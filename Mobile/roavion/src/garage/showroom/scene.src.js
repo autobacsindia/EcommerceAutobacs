@@ -441,7 +441,30 @@ function placeModel(gltf, spec) {
     meshes.forEach((m) => pivot.attach(m));
     return pivot;
   });
-  return { body: holder, wheels, fit: spec.fit };
+  return { body: holder, wheels, fit: spec.fit, models: partModels(gltf) };
+}
+
+/**
+ * The real part models shipped in the car's file (its scene "parts"), by model
+ * name. Made by scripts/build-showroom-model.mjs: front to +X, metres, middle of
+ * the footprint at x = z = 0, bottom at y = 0.
+ */
+function partModels(gltf) {
+  const out = {};
+  const scene = (gltf.scenes || []).find((s) => s.name === 'parts');
+  if (!scene) return out;
+  [...scene.children].forEach((node) => {
+    const name = /^part_([a-z-]+)$/.exec(node.name || '');
+    if (!name) return;
+    scene.remove(node);
+    node.traverse((o) => {
+      if (o.isMesh) o.castShadow = true;
+    });
+    node.updateMatrixWorld(true);
+    node.userData.size = new Box3().setFromObject(node).getSize(new Vector3());
+    out[name[1]] = node;
+  });
+  return out;
 }
 
 // ── sample parts ────────────────────────────────────────────────────────────
@@ -653,6 +676,75 @@ const PART_BUILDERS = {
     return rack;
   },
 };
+
+// ── real part models ────────────────────────────────────────────────────────
+// Slots that have a real 3D model (see partModels). Each piece names its model and
+// where it goes, from the car's fit points `f` and the model's own size `s`:
+//   at    – where the middle of the model's footprint goes (its bottom is y = 0)
+//   scale – one number, or [x, y, z]
+//   tilt  – nose up/down (radians about Z); roll – lean sideways (about X)
+//   material – replaces the model's own (body colour, powder coat)
+// Slots not listed here, and the drawn fallback car, use PART_BUILDERS.
+
+const PART_MODELS = {
+  bumper: [
+    {
+      model: 'bumper',
+      place: (f, s) => {
+        const k = ((f.halfW + 0.04) * 2) / s.z;
+        return { scale: k, at: [f.front + 0.12 - (s.x * k) / 2, f.bumperLow - 0.1, 0] };
+      },
+    },
+  ],
+  snorkel: [{ model: 'snorkel', place: (f, s) => ({ at: [f.cowlX - 0.08, f.archTop + 0.02, -(f.halfW + 0.05 - s.z / 2)] }) }],
+  'roll-bar': [
+    {
+      model: 'roll-bar',
+      material: powder,
+      place: (f, s) => {
+        const k = (f.bedHalfW * 2 + 0.04) / s.z;
+        const h = (f.roof - 0.02 - f.bedRail) / s.y;
+        return { scale: [k, h, k], at: [f.cabBack - 0.1 - (s.x * k) / 2, f.bedRail - 0.02, 0] };
+      },
+    },
+    { model: 'led-bar', place: (f, s) => ({ at: [f.cabBack - 0.1 - s.x / 2, f.roof - 0.02, 0] }) },
+  ],
+  'bonnet-hood': [
+    {
+      model: 'bonnet-scoop',
+      material: paint,
+      place: (f, s) => {
+        const k = 0.56 / s.z;
+        return { scale: [k, k * 0.8, k], tilt: Math.atan(f.bonnetSlope), at: [f.bonnetX - 0.02, f.bonnetY - 0.01 - f.bonnetSlope * 0.02, 0] };
+      },
+    },
+  ],
+};
+
+/** A copy of a part model, placed on the car. */
+function fitModel(template, piece, f) {
+  const { at, scale = 1, tilt = 0, roll = 0 } = piece.place(f, template.userData.size);
+  const m = template.clone();
+  if (piece.material) {
+    m.traverse((o) => {
+      if (o.isMesh) o.material = piece.material;
+    });
+  }
+  const g = new Group();
+  g.add(m);
+  if (Array.isArray(scale)) g.scale.set(...scale);
+  else g.scale.setScalar(scale);
+  g.rotation.set(roll, 0, tilt);
+  g.position.set(...at);
+  return g;
+}
+
+/** How slot `key` is built on the car on stage: its real model when the car's file has it, else drawn. */
+function partBuilder(key, models) {
+  const pieces = PART_MODELS[key];
+  if (pieces && pieces.every((p) => models[p.model])) return (f) => group(...pieces.map((p) => fitModel(models[p.model], p, f)));
+  return PART_BUILDERS[key];
+}
 
 /** Not a bolt-on: a lift kit raises the body and fits taller tyres. */
 const LIFT_KEY = 'lift-kit';
@@ -1163,12 +1255,14 @@ function start() {
   let body = new Group();
   let wheels = [];
   let fit = DRAWN_FIT;
+  let models = {};
   let carShown = false;
 
   function showCar(next) {
     body = next.body;
     wheels = next.wheels;
     fit = next.fit;
+    models = next.models || {};
     car.add(body);
     // Wheels hang off the car, not the body, so the lift kit can raise the body over them.
     wheels.forEach((w) => car.attach(w));
@@ -1299,7 +1393,7 @@ function start() {
       }
     });
     want.forEach((k) => {
-      const build = PART_BUILDERS[k];
+      const build = partBuilder(k, models);
       if (!build || fitted.has(k)) return;
       // Wrapped, so the drop-in below moves the wrapper and never the part's own placement.
       const node = group(build(fit));

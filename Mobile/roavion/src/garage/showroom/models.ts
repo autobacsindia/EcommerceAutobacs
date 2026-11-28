@@ -19,7 +19,9 @@ const MODELS: Record<string, ShowroomModel> = {
   'toyota-hilux': {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     asset: require('../../../assets/models/toyota-hilux.glb'),
-    credit: '3D model "2022 Toyota Hilux" by BHP3D, CC BY 4.0, adapted',
+    // The file also carries the part models (scripts/build-showroom-model.mjs); CREDITS.md has every source.
+    // The scoop's licence (Sketchfab Standard) needs no credit, so the line stays short.
+    credit: '3D models (CC BY 4.0, adapted): BHP3D, T-FLEX CAD ST, billymodeler, UltraPatcher, CN Entertainment',
   },
 };
 

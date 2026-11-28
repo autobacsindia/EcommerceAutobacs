@@ -12,6 +12,7 @@ import {
 } from '../showroom/showroomHtml.ts';
 import { SCENE_JS, SCENE_SOURCE_HASH } from '../showroom/sceneBundle.generated.ts';
 import { sceneSourceHash } from '../../../scripts/build-showroom.mjs';
+import { PARTS, PARTS_SCENE } from '../../../scripts/build-showroom-model.mjs';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 
@@ -213,7 +214,7 @@ test('the bundled Hilux model has what the scene relies on (paint, glass, four w
   const scene = readFileSync(new URL('../showroom/scene.src.js', import.meta.url), 'utf8');
   assert.ok(scene.includes(String.raw`wheels: /^(wheel_rf(?:\.?\d{3})?)_wheel_rf\.?\d/,`), 'scene and test use the same wheel pattern');
   assert.match(scene, /'toyota-hilux':\s*\{\s*paint: \['primary', 'hilux_mb01\.7'\]/);
-  assert.match(readFileSync(new URL('../showroom/models.ts', import.meta.url), 'utf8'), /BHP3D, CC BY 4\.0/);
+  assert.match(readFileSync(new URL('../showroom/models.ts', import.meta.url), 'utf8'), /CC BY 4\.0[^']*BHP3D/);
 });
 
 test('the camera-focus script only ever carries a slot key', () => {
@@ -228,10 +229,50 @@ test('every slot has a camera view and a part builder fitted from the measured p
   for (const s of car.slots) assert.ok(focus.includes(`'${s.key}':`) || focus.includes(`\n  ${s.key}:`), `no camera view for ${s.key}`);
   assert.ok(focus.includes('paint:'), 'no camera view for colours');
   // Builders take the car's fit points; a part placed by fixed numbers would float on the real model.
-  const builders = scene.slice(scene.indexOf('const PART_BUILDERS = {'), scene.indexOf('const LIFT_KEY'));
+  const builders = scene.slice(scene.indexOf('const PART_BUILDERS = {'), scene.indexOf('// ── real part models'));
   const arities = [...builders.matchAll(/^  (?:'[a-z-]+'|[a-z]+): \((\w*)\) =>/gm)].map((m) => m[1]);
   assert.equal(arities.length, car.slots.length - 1, 'one builder per slot except the lift kit');
   assert.ok(arities.every((a) => a === 'f'), 'every builder takes the fit points');
   // The drop-in animation must move a wrapper, never the part's own placement.
   assert.match(scene, /const node = group\(build\(fit\)\);/);
 });
+
+/** The JSON chunk of a .glb. */
+function glbJson(path) {
+  const glb = readFileSync(new URL(path, import.meta.url));
+  return JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
+}
+
+test('the Hilux file carries every real part model the scene fits, apart from the car', () => {
+  const json = glbJson('../../../assets/models/toyota-hilux.glb');
+  // The car stays the default scene: the loader shows that one, and the parts only when fitted.
+  assert.notEqual(json.scenes[json.scene ?? 0].name, PARTS_SCENE);
+  const partsScene = json.scenes.find((sc) => sc.name === PARTS_SCENE);
+  assert.ok(partsScene, 'no parts scene: rebuild with scripts/build-showroom-model.mjs');
+  const inFile = partsScene.nodes.map((i) => json.nodes[i].name);
+  assert.deepEqual([...inFile].sort(), PARTS.map((p) => `part_${p.key}`).sort(), 'file and build script list the same parts');
+  // three.js strips dots and colons from node names; the scene matches /^part_([a-z-]+)$/.
+  for (const name of inFile) assert.match(name, /^part_[a-z-]+$/);
+  // Part materials are prefixed, so none can take the car's paint or glass name.
+  const carMaterials = ['primary', 'hilux_mb01.7', 'glass', 'glass.001'];
+  for (const name of carMaterials) assert.equal(json.materials.filter((m) => m.name === name).length, 1, `${name} must stay unique`);
+
+  const scene = readFileSync(new URL('../showroom/scene.src.js', import.meta.url), 'utf8');
+  const models = scene.slice(scene.indexOf('const PART_MODELS = {'), scene.indexOf('/** A copy of a part model'));
+  const used = [...models.matchAll(/model: '([a-z-]+)'/g)].map((m) => m[1]);
+  assert.ok(used.length > 0);
+  for (const key of used) assert.ok(inFile.includes(`part_${key}`), `scene fits model ${key}, which the file lacks`);
+  // Every slot with a model is a real slot, and keeps a drawn builder for the fallback car.
+  const slots = [...models.matchAll(/^  (?:'([a-z-]+)'|([a-z]+)): \[/gm)].map((m) => m[1] ?? m[2]);
+  assert.ok(slots.length > 0);
+  for (const key of slots) {
+    assert.ok(findSlot(car, key), `PART_MODELS has unknown slot ${key}`);
+    assert.match(scene, new RegExp(`^  (?:'${key}'|${key}): \\(f\\) =>`, 'm'), `${key} has no drawn fallback`);
+  }
+  // Licences: every part's maker is credited in CREDITS.md and on screen.
+  const credits = readFileSync(new URL('../../../assets/models/CREDITS.md', import.meta.url), 'utf8');
+  for (const p of PARTS) assert.ok(credits.includes(`\`part_${p.key}\``) || credits.includes(`\`${p.key}\``), `${p.key} missing from CREDITS.md`);
+  const onScreen = readFileSync(new URL('../showroom/models.ts', import.meta.url), 'utf8');
+  for (const author of ['BHP3D', 'T-FLEX CAD ST', 'billymodeler', 'UltraPatcher', 'CN Entertainment']) assert.ok(onScreen.includes(author), `${author} not credited on screen`);
+});
+
