@@ -23,6 +23,7 @@ jest.unstable_mockModule('../../../services/cacheService.js', () => ({
 }));
 
 const { default: atlasSearchService } = await import('../../../services/atlasSearchService.js');
+const { default: Product } = await import('../../../models/Product.js');
 
 beforeEach(() => {
   redisAvailable = true;
@@ -67,6 +68,69 @@ describe('readiness — what searchService fallback depends on', () => {
     // the expensive-but-correct MongoDB scan rather than towards showing an
     // empty catalogue to a shopper.
     await expect(atlasSearchService.getIndexedDocumentCount()).resolves.toBeNull();
+  });
+});
+
+describe('readiness probe stays off the request path', () => {
+  // Regression: listSearchIndexes takes 290–945 ms on production Atlas. It used
+  // to run inline every 30 s, so ~17% of GET /products sat at a flat ~0.95 s.
+  let probeSpy;
+  let release;
+
+  const pendingProbe = (indexes) => {
+    probeSpy = jest.spyOn(Product.collection, 'listSearchIndexes').mockImplementation(() => ({
+      toArray: () => new Promise((resolve) => { release = () => resolve(indexes); }),
+    }));
+  };
+  const readyIndex = [{ name: atlasSearchService.indexName, status: 'READY' }];
+  const expireAnswer = (ready) => {
+    atlasSearchService.readiness = {
+      ...atlasSearchService.readiness, ready, status: ready ? 'READY' : 'FAILED', lastChecked: Date.now() - 31_000,
+    };
+  };
+
+  afterEach(() => probeSpy?.mockRestore());
+
+  it('serves an expired answer at once instead of waiting for the slow probe', async () => {
+    pendingProbe(readyIndex);
+    expireAnswer(true);
+    // The probe never settles until released; the call must not wait for it.
+    await expect(atlasSearchService.isConnected()).resolves.toBe(true);
+    expect(probeSpy).toHaveBeenCalledTimes(1);
+    release();
+  });
+
+  it('fires ONE probe for many concurrent requests (single-flight)', async () => {
+    pendingProbe(readyIndex);
+    expireAnswer(true);
+    const answers = await Promise.all(Array.from({ length: 10 }, () => atlasSearchService.isConnected()));
+    expect(answers).toEqual(Array(10).fill(true));
+    expect(probeSpy).toHaveBeenCalledTimes(1);
+    release();
+    await atlasSearchService.readinessProbe;
+  });
+
+  it('picks up a status change from the background probe on the next call', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    pendingProbe([{ name: atlasSearchService.indexName, status: 'FAILED' }]);
+    expireAnswer(true);
+    await expect(atlasSearchService.isConnected()).resolves.toBe(true);
+    const probe = atlasSearchService.readinessProbe;
+    release();
+    await probe;
+    await expect(atlasSearchService.isConnected()).resolves.toBe(false);
+    expect(atlasSearchService.getConnectionStatus()).toMatchObject({ status: 'FAILED' });
+    errorSpy.mockRestore();
+  });
+
+  it('waits for the probe on the very first call, when there is no answer yet', async () => {
+    pendingProbe(readyIndex);
+    let settled = false;
+    const call = atlasSearchService.isConnected().then((v) => { settled = true; return v; });
+    await new Promise((r) => setImmediate(r));
+    expect(settled).toBe(false);
+    release();
+    await expect(call).resolves.toBe(true);
   });
 });
 

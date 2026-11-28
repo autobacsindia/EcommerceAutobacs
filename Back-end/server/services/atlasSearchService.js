@@ -1204,11 +1204,13 @@ class AtlasSearchService {
     this.indexName = ATLAS_SEARCH_INDEX_NAME;
     this.readiness = { ready: false, status: null, capabilities: EMPTY_CAPABILITIES, lastChecked: null, cacheTimeout: 30000 };
     this.indexPopulation = { count: null, lastChecked: null, cacheTimeout: 60000 };
+    this.readinessProbe = null;
   }
 
   __resetReadiness() {
     this.readiness = { ready: false, status: null, capabilities: EMPTY_CAPABILITIES, lastChecked: null, cacheTimeout: 30000 };
     this.indexPopulation = { count: null, lastChecked: null, cacheTimeout: 60000 };
+    this.readinessProbe = null;
   }
 
   /**
@@ -1220,6 +1222,17 @@ class AtlasSearchService {
    * all. So readiness is resolved from the index STATUS, not from whether a query
    * threw. Anything other than READY reports unavailable, which routes searches
    * to the MongoDB fallback: expensive, but correct.
+   *
+   * The probe is OFF the request path once we have any answer. listSearchIndexes
+   * is slow on Atlas — measured on production 2026-11-28 at 290–945 ms, against
+   * 55 ms for a ping or a countDocuments — and it used to run inline every 30 s,
+   * so the first catalogue cache-miss after each expiry (plus every request
+   * arriving while it was in flight, each firing its own probe) waited ~0.95 s:
+   * ~17% of GET /products in a tight 900–1000 ms band. Now an expired answer is
+   * served as-is while ONE background probe refreshes it (stale-while-revalidate,
+   * single-flight). Only the very first call in a process waits. The cost is that
+   * a status change is noticed one probe (~1 s) later than before, on top of the
+   * existing 30 s window.
    */
   async isConnected() {
     if (mongoose.connection?.readyState !== 1) return false;
@@ -1229,6 +1242,26 @@ class AtlasSearchService {
       return this.readiness.ready;
     }
 
+    if (this.readiness.lastChecked) {
+      // probeReadiness never rejects (it catches everything), so nothing leaks.
+      this.refreshReadiness();
+      return this.readiness.ready;
+    }
+    return this.refreshReadiness();
+  }
+
+  /** Single-flight: concurrent callers share one in-flight probe. */
+  refreshReadiness() {
+    if (!this.readinessProbe) {
+      this.readinessProbe = this.probeReadiness().finally(() => {
+        this.readinessProbe = null;
+      });
+    }
+    return this.readinessProbe;
+  }
+
+  async probeReadiness() {
+    const now = Date.now();
     try {
       const indexes = await Product.collection.listSearchIndexes(this.indexName).toArray();
       const index = indexes.find((i) => i.name === this.indexName);
