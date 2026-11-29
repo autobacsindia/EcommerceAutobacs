@@ -9,6 +9,8 @@ import { api, errorMessage, type Listing } from '../../../src/api';
 import { listingKey, refreshLists, storeListing } from '../../../src/features/listingCache';
 import { LISTING_STATUS, StatusChip } from '../../../src/features/status';
 import { StockToggle } from '../../../src/features/StockToggle';
+import { StockCard } from '../../../src/features/StockCard';
+import { fitmentLabel } from '../../../src/lib/inventoryForm';
 import { formatPaise, supplierPayout } from '../../../src/lib/money';
 import { confirm } from '../../../src/lib/dialog';
 import { colors, radius, spacing } from '../../../src/theme';
@@ -103,17 +105,25 @@ export default function ListingDetail() {
             <Card style={{ marginTop: spacing.md }}>
               <View style={styles.between}>
                 <View>
-                  <T kind="bodyBold">Stock</T>
+                  <T kind="bodyBold">On the website</T>
                   <T kind="caption">Dispatch in {l.dispatchDays ?? '—'} day{l.dispatchDays === 1 ? '' : 's'}</T>
                 </View>
                 <StockToggle listing={l} />
               </View>
             </Card>
           ) : null}
+          {l.status !== 'withdrawn' ? <StockCard key={l.id} listing={l} /> : null}
 
           <Card style={{ marginTop: spacing.md }}>
-            <Detail label="Fits" value={l.fits} />
+            <Detail label="SKU" value={l.sku} />
+            <Detail label="Barcode" value={l.barcode} />
+            <Detail label="HSN" value={l.hsnCode} />
+            <Detail label="MRP" value={l.mrpPaise ? formatPaise(l.mrpPaise) : ''} />
+            <Detail label="Fits" value={[l.fits, ...l.fitment.map(fitmentLabel)].filter(Boolean).join('\n')} />
             <Detail label="Category" value={l.categoryHint} />
+            <Detail label="Warranty" value={[l.warrantyMonths != null ? `${l.warrantyMonths} months` : '', l.warrantyNote].filter(Boolean).join(' · ')} />
+            <Detail label="Weight" value={l.weightGrams ? `${l.weightGrams} g` : ''} />
+            <Detail label="Size" value={[l.dimensionsMm.length, l.dimensionsMm.width, l.dimensionsMm.height].every(Boolean) ? `${l.dimensionsMm.length} × ${l.dimensionsMm.width} × ${l.dimensionsMm.height} mm` : ''} />
             {l.specs.map((sp, i) => (
               <Detail key={`${sp.label}-${i}`} label={sp.label} value={sp.value} />
             ))}

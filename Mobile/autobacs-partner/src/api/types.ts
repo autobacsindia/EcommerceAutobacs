@@ -63,6 +63,52 @@ export type Listing = {
   submittedAt: string | null;
   liveAt: string | null;
   updatedAt: string | null;
+  // Their own product record and stock (supplier-side only; never what customers see).
+  sku: string;
+  barcode: string;
+  hsnCode: string;
+  mrpPaise: number | null;
+  warrantyMonths: number | null;
+  warrantyNote: string;
+  weightGrams: number | null;
+  dimensionsMm: { length: number | null; width: number | null; height: number | null };
+  fitment: Fitment[];
+  variants: Variant[];
+  stock: StockInfo;
+};
+
+export type Fitment = { make: string; model: string; yearFrom: number | null; yearTo: number | null };
+export type Variant = { id: string; name: string; sku: string; barcode: string; costPaise: number | null; qty: number };
+/** untracked until the first stock change; with variants, qty is their total. */
+export type StockInfo = { tracked: boolean; qty: number; lowAt: number; state: 'untracked' | 'ok' | 'low' | 'out' };
+
+export type StockReason = 'opening' | 'received' | 'sold' | 'returned' | 'damaged' | 'count' | 'adjust';
+export type StockMove = {
+  id: string; listingId: string; variantId: string | null; title: string; variantName: string;
+  reason: StockReason; delta: number; qtyAfter: number; note: string; at: string;
+};
+export type StockMoveInput = {
+  type: 'in' | 'out' | 'count';
+  qty: number;
+  reason?: StockReason;
+  note?: string;
+  variantId?: string;
+  /** Same key = same change: a retry after a lost reply is not counted twice. */
+  key: string;
+};
+
+export type StockFilter = 'low' | 'out' | 'untracked';
+
+export type Dashboard = {
+  linked: boolean;
+  products: { total: number; live: number; waiting: number; needsFix: number; drafts: number };
+  /** valuePaise is at YOUR cost (what Autobacs pays you), not a selling price. */
+  stock: { tracked: number; units: number; valuePaise: number; low: number; out: number };
+  lowStock: { id: string; title: string; sku: string; qty: number; lowAt: number; state: 'low' | 'out' }[];
+  enquiriesWaiting: number;
+  enquiriesWaitingMore: boolean;
+  owedPaise: number | null;
+  recentMoves: StockMove[];
 };
 
 export type Page<T> = { items: T[]; nextCursor: string | null };
@@ -104,6 +150,21 @@ export type ListingInput = {
   gstPct: number;
   availability: Availability;
   dispatchDays: number;
+  sku?: string;
+  barcode?: string;
+  hsnCode?: string;
+  mrpPaise?: number | null;
+  warrantyMonths?: number | null;
+  warrantyNote?: string;
+  weightGrams?: number | null;
+  lengthMm?: number | null;
+  widthMm?: number | null;
+  heightMm?: number | null;
+  lowStockAt?: number;
+  fitment?: Fitment[];
+  variants?: { id?: string; name: string; sku: string; costPaise: number | null }[];
+  /** New product only, without variants: how many you have now. */
+  openingQty?: number | null;
 };
 
 // ── enquiries (procurement asks: "do you have this, at what price?") ─────────
@@ -204,11 +265,11 @@ export type SupplierPayment = {
 
 // ── Updates feed (derived on the server from the records themselves) ─────────
 
-export type UpdateTarget = { type: 'listing'; id: string } | { type: 'enquiry'; id: string } | { type: 'payments' } | { type: 'profile' };
+export type UpdateTarget = { type: 'listing'; id: string } | { type: 'enquiry'; id: string } | { type: 'payments' } | { type: 'profile' } | { type: 'products' };
 
 export type Update = {
   id: string;
-  kind: 'account' | 'listing' | 'enquiry' | 'payment';
+  kind: 'account' | 'listing' | 'enquiry' | 'payment' | 'stock';
   at: string;
   title: string;
   body: string;
@@ -241,7 +302,10 @@ export interface PartnerApi {
   uploadDocument(kind: DocumentKind, file: LocalFile): Promise<SupplierAccount>;
   submitForReview(): Promise<SupplierAccount>;
 
-  listListings(params: { status?: ListingStatus; cursor?: string | null; limit?: number }): Promise<Page<Listing>>;
+  /** `q` searches title / SKU / brand / part no. / barcode; `stock` narrows by your own count. */
+  listListings(params: { status?: ListingStatus; cursor?: string | null; limit?: number; q?: string; stock?: StockFilter }): Promise<Page<Listing>>;
+  /** Home screen numbers (all worked out by the server). */
+  dashboard(): Promise<Dashboard>;
   getListing(id: string): Promise<Listing>;
   createListing(input: ListingInput): Promise<Listing>;
   updateListing(id: string, rev: number, input: ListingInput): Promise<Listing>;
@@ -251,6 +315,10 @@ export interface PartnerApi {
   submitListing(id: string): Promise<Listing>;
   withdrawListing(id: string): Promise<Listing>;
   setAvailability(id: string, availability: Availability): Promise<Listing>;
+  /** Your own stock count (never changes what the website shows). */
+  moveStock(id: string, input: StockMoveInput): Promise<{ listing: Listing; move: StockMove; replayed: boolean }>;
+  /** Stock history, newest first. `listingId` null = every product. */
+  listStockMoves(params: { listingId?: string | null; cursor?: string | null; limit?: number }): Promise<Page<StockMove>>;
 
   /** Enquiries sent to this supplier (empty + linked:false until procurement links the account). */
   listEnquiries(params: { filter?: EnquiryFilter; cursor?: string | null; limit?: number }): Promise<EnquiryPage>;

@@ -20,6 +20,9 @@ import type {
   SupplierPayment,
   Update,
   Listing,
+  StockMove,
+  StockFilter,
+  Dashboard,
   ListingInput,
   ListingStatus,
   LocalFile,
@@ -91,10 +94,12 @@ export const partnerApi: PartnerApi = {
     return account(await http.post<Envelope>(`${P}/me/submit`, {}));
   },
 
-  async listListings({ status, cursor, limit = 20 }: { status?: ListingStatus; cursor?: string | null; limit?: number }) {
+  async listListings({ status, cursor, limit = 20, q: text, stock }: { status?: ListingStatus; cursor?: string | null; limit?: number; q?: string; stock?: StockFilter }) {
     const q = new URLSearchParams({ limit: String(limit) });
     if (status) q.set('status', status);
     if (cursor) q.set('cursor', cursor);
+    if (text) q.set('q', text);
+    if (stock) q.set('stock', stock);
     const r = await http.get<Envelope>(`${P}/listings?${q.toString()}`);
     return {
       items: pick<Listing[]>(r, 'listings', 'items'),
@@ -121,6 +126,20 @@ export const partnerApi: PartnerApi = {
   },
   async withdrawListing(id) {
     return listing(await http.post<Envelope>(`${P}/listings/${encodeURIComponent(id)}/withdraw`, {}));
+  },
+  async dashboard() {
+    return (await http.get<Envelope>(`${P}/dashboard`)) as unknown as Dashboard;
+  },
+  async moveStock(id, input) {
+    const r = await http.post<Envelope>(`${P}/listings/${encodeURIComponent(id)}/stock`, input);
+    return { listing: listing(r), move: pick<StockMove>(r, 'move'), replayed: r.replayed === true };
+  },
+  async listStockMoves({ listingId = null, cursor, limit = 20 }) {
+    const q = new URLSearchParams({ limit: String(limit) });
+    if (cursor) q.set('cursor', cursor);
+    const path = listingId ? `${P}/listings/${encodeURIComponent(listingId)}/stock-moves` : `${P}/stock-moves`;
+    const r = await http.get<Envelope>(`${path}?${q.toString()}`);
+    return { items: pick<StockMove[]>(r, 'items'), nextCursor: ((r.nextCursor ?? r.data?.nextCursor) as string | null | undefined) ?? null };
   },
   async setAvailability(id, availability: Availability) {
     return listing(await http.patch<Envelope>(`${P}/listings/${encodeURIComponent(id)}/availability`, { availability }));
