@@ -17,6 +17,7 @@
  * Page API (called from the app with injectJavaScript):
  *   window.showroom.setParts(['bumper', 'snorkel'])   – what is fitted
  *   window.showroom.setPaint('#a3151c')               – body colour
+ *   window.showroom.setLooks({ bumper: { version, finish } }) – each part's version
  *   window.showroom.setWheels({ design, finish, size, tyre }) – the wheel look
  *                                                       (design 'stock' = the car's own)
  *   window.showroom.setInsets(0.1, 0.4)               – share of the screen the
@@ -328,6 +329,18 @@ const finishMats = {};
 function finishMaterial(key) {
   if (!finishMats[key]) finishMats[key] = new MeshStandardMaterial({ ...(WHEEL_FINISHES[key] || WHEEL_FINISHES.black), side: DoubleSide });
   return finishMats[key];
+}
+
+/** Part looks from the app: plain slot keys to { version, finish } of plain words only. */
+function cleanLooks(v) {
+  const out = {};
+  if (!v || typeof v !== 'object') return out;
+  const word = /^[a-z0-9-]{1,40}$/;
+  Object.entries(v).forEach(([k, look]) => {
+    if (!word.test(k) || !look || typeof look !== 'object') return;
+    out[k] = { version: word.test(look.version) ? look.version : '', finish: word.test(look.finish) ? look.finish : '' };
+  });
+  return out;
 }
 
 /** A wheel setup from the app, each field checked on its own (unknown → the default). */
@@ -810,7 +823,11 @@ function partModels(gltf) {
     if (!name) return;
     scene.remove(node);
     node.traverse((o) => {
-      if (o.isMesh) o.castShadow = true;
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      // Lamps and lenses keep their own look; the rest is the part's metal (the finish recolours it).
+      const m = o.material;
+      if (m && !Array.isArray(m) && !m.transparent && !(m.emissive && m.emissive.getHex() > 0)) m.userData.partMetal = true;
     });
     node.updateMatrixWorld(true);
     node.userData.size = new Box3().setFromObject(node).getSize(new Vector3());
@@ -827,8 +844,21 @@ function partModels(gltf) {
 const powder = new MeshStandardMaterial({ color: '#141515', metalness: 0.55, roughness: 0.42 });
 const ribbed = new MeshStandardMaterial({ color: '#2a2c2c', metalness: 0.7, roughness: 0.35 });
 const led = new MeshStandardMaterial({ color: '#fff8e8', emissive: '#ffe9b8', emissiveIntensity: 2.2, roughness: 0.2 });
+/** The stainless finish: polished steel in place of black powder coat. */
+const polished = new MeshStandardMaterial({ color: '#cdd1d4', metalness: 0.95, roughness: 0.18 });
+const shackleRed = new MeshStandardMaterial({ color: '#b3121b', metalness: 0.4, roughness: 0.4 });
+const ropeRed = new MeshStandardMaterial({ color: '#c2261d', metalness: 0, roughness: 0.75 });
 
 const side = (fn) => group(fn(1), fn(-1));
+
+/** The rear step bumper every front-bumper version comes with. */
+function rearStep(f) {
+  const w = f.halfW + 0.03;
+  return group(
+    box(0.2, 0.2, w * 2, powder, f.rear - 0.08, f.rearBumperY - 0.08, 0),
+    box(0.18, 0.025, 0.9, ribbed, f.rear - 0.12, f.rearBumperY + 0.03, 0),
+  );
+}
 
 /** A smooth bent tube through the given points (snorkels, hoops). */
 function bentTube(points, r, mat) {
@@ -883,9 +913,7 @@ const PART_BUILDERS = {
       side((s) => bentTube([[x - 0.04, f.bumperY + 0.16, s * 0.42], [x - 0.12, f.bumperY + 0.3, s * (w - 0.12)], [x - 0.3, f.bumperY + 0.16, s * w]], 0.026, powder)),
       roundLamp(x + 0.1, f.bumperY + 0.02, 0.62, 0.075),
       roundLamp(x + 0.1, f.bumperY + 0.02, -0.62, 0.075),
-      // rear step bumper
-      box(0.2, 0.2, w * 2, powder, f.rear - 0.08, f.rearBumperY - 0.08, 0),
-      box(0.18, 0.025, 0.9, ribbed, f.rear - 0.12, f.rearBumperY + 0.03, 0),
+      rearStep(f),
     );
   },
   // Winch on a cradle under the grille (it sits inside the bull bar when both are fitted).
@@ -1095,16 +1123,255 @@ function fitModel(template, piece, f) {
   return g;
 }
 
-/** How slot `key` is built on the car on stage: its real model when the car's file has it, else drawn. */
-function partBuilder(key, models) {
-  const pieces = PART_MODELS[key];
-  if (pieces && pieces.every((p) => models[p.model])) return (f) => group(...pieces.map((p) => fitModel(models[p.model], p, f)));
-  return PART_BUILDERS[key];
+// ── part versions ───────────────────────────────────────────────────────────
+// Every part comes in versions (shapes) and finishes; keys match the slots'
+// `versions` and `finishes` in src/garage/slots.ts (a test checks both ways).
+// The first version of each slot is the one PART_BUILDERS / PART_MODELS draw.
+
+/** Hoop, cross tube and two lamps in front of the grille; the car's own bumper stays. */
+function nudgeBar(f) {
+  const x = f.front + 0.08;
+  const y = f.bumperY;
+  const mount = (s) => box(0.05, 0.05, 0.05, powder, x + 0.01, y + 0.34, s * 0.3);
+  return group(
+    bentTube([[x - 0.12, y - 0.08, 0.46], [x, y + 0.06, 0.46], [x + 0.01, y + 0.3, 0.4], [x + 0.01, y + 0.3, -0.4], [x, y + 0.06, -0.46], [x - 0.12, y - 0.08, -0.46]], 0.032, powder),
+    tube([x + 0.005, y + 0.13, 0.45], [x + 0.005, y + 0.13, -0.45], 0.022, powder),
+    mount(1),
+    mount(-1),
+    roundLamp(x + 0.05, y + 0.4, 0.3, 0.062),
+    roundLamp(x + 0.05, y + 0.4, -0.3, 0.062),
+    rearStep(f),
+  );
+}
+
+/** A short steel bumper with a winch plate, recovery shackles and two corner lamps. */
+function winchBumper(f) {
+  const x = f.front + 0.05;
+  const w = f.halfW - 0.06;
+  const beam = slab([[0.14, 0.17], [0.1, -0.12], [-0.22, -0.2], [-0.26, 0.17]], w * 2, powder, 0.02);
+  beam.position.set(x, f.bumperY, 0);
+  const shackle = (s) => {
+    const t = new Mesh(new TorusGeometry(0.036, 0.012, 8, 18), shackleRed);
+    t.rotation.y = Math.PI / 2;
+    t.position.set(x + 0.17, f.bumperY - 0.07, s * 0.44);
+    t.castShadow = true;
+    return t;
+  };
+  const skid = box(0.34, 0.03, 0.8, ribbed, x - 0.12, f.bumperLow - 0.04, 0);
+  skid.rotation.z = 0.25;
+  return group(
+    beam,
+    skid,
+    box(0.03, 0.15, 0.5, ribbed, x + 0.135, f.bumperY + 0.03, 0),
+    box(0.02, 0.05, 0.24, steel, x + 0.155, f.bumperY + 0.03, 0),
+    shackle(1),
+    shackle(-1),
+    roundLamp(x + 0.04, f.bumperY + 0.24, w - 0.14, 0.058),
+    roundLamp(x + 0.04, f.bumperY + 0.24, -(w - 0.14), 0.058),
+    rearStep(f),
+  );
+}
+
+/** A round tube step along each side, bent back to the body at both ends, with step pads. */
+function tubeSteps(f) {
+  const y = f.stepY - 0.02;
+  return side((s) => {
+    const z = s * (f.stepZ + 0.02);
+    const zb = s * (f.stepZ - 0.12);
+    const g = group(
+      tube([f.stepFront - 0.08, y, z], [f.stepBack + 0.08, y, z], 0.038, powder),
+      bentTube([[f.stepFront - 0.08, y, z], [f.stepFront + 0.0, y + 0.01, (z + zb) / 2], [f.stepFront + 0.02, y + 0.02, zb]], 0.038, powder),
+      bentTube([[f.stepBack + 0.08, y, z], [f.stepBack + 0.0, y + 0.01, (z + zb) / 2], [f.stepBack - 0.02, y + 0.02, zb]], 0.038, powder),
+    );
+    [f.stepFront - 0.35, (f.stepFront + f.stepBack) / 2, f.stepBack + 0.35].forEach((px) => g.add(box(0.16, 0.012, 0.07, rubber, px, y + 0.04, z)));
+    return g;
+  });
+}
+
+/** Rock sliders: a square steel rail low along each sill, with kick-outs and body brackets. */
+function rockSliders(f) {
+  const y = f.stepY - 0.06;
+  const len = f.stepFront - f.stepBack + 0.1;
+  const mid = (f.stepFront + f.stepBack) / 2;
+  return side((s) => {
+    const z = s * (f.stepZ - 0.01);
+    const g = group(box(len, 0.075, 0.075, powder, mid, y, z));
+    // Kick-outs: a second rail standing off the first, and plates between.
+    g.add(tube([f.stepFront - 0.25, y + 0.01, z], [f.stepFront - 0.4, y + 0.02, z + s * 0.1], 0.025, powder));
+    g.add(tube([f.stepBack + 0.25, y + 0.01, z], [f.stepBack + 0.4, y + 0.02, z + s * 0.1], 0.025, powder));
+    g.add(tube([f.stepFront - 0.4, y + 0.02, z + s * 0.1], [f.stepBack + 0.4, y + 0.02, z + s * 0.1], 0.025, powder));
+    [f.stepFront - 0.2, mid, f.stepBack + 0.2].forEach((bx) => g.add(box(0.06, 0.08, 0.14, powder, bx, y + 0.05, s * (f.stepZ - 0.1))));
+    return g;
+  });
+}
+
+/** Snorkel with a cyclone pre-cleaner (a drum with a cap) in place of the ram head. */
+function preCleanerSnorkel(f) {
+  const g = PART_BUILDERS.snorkel(f);
+  // Swap the ram head (the slab, second child) for the pre-cleaner.
+  const head = g.children[1];
+  g.remove(head);
+  const zp = -(f.pillarZ + 0.11);
+  const xTop = f.roofFront + 0.12;
+  const yTop = f.roof + 0.08;
+  const drum = new Mesh(new CylinderGeometry(0.085, 0.085, 0.16, 24), powder);
+  drum.position.set(xTop, yTop + 0.1, zp);
+  drum.castShadow = true;
+  const cap = new Mesh(new CylinderGeometry(0.05, 0.1, 0.05, 24), ribbed);
+  cap.position.set(xTop, yTop + 0.205, zp);
+  const bowl = new Mesh(new CylinderGeometry(0.095, 0.095, 0.02, 24), ribbed);
+  bowl.position.set(xTop, yTop + 0.03, zp);
+  g.add(drum, cap, bowl);
+  return g;
+}
+
+/** Wide "pocket" flares with bolt heads round the rim. */
+function pocketFlares(f) {
+  const one = (x, s) => {
+    const r = (x > 0 ? f.archTop : f.archTopR) - f.wheelR;
+    const g = group(arch(r - 0.01, r + 0.1, 0.05, Math.PI - 0.08, 0.13, powder));
+    for (let i = 0; i < 9; i += 1) {
+      const a = 0.12 + (i * (Math.PI - 0.3)) / 8;
+      const bolt = new Mesh(new CylinderGeometry(0.009, 0.009, 0.02, 6), chrome);
+      bolt.rotation.x = Math.PI / 2;
+      bolt.position.set(Math.cos(a) * (r + 0.065), Math.sin(a) * (r + 0.065), 0.075);
+      g.add(bolt);
+    }
+    g.position.set(x, f.wheelR, s * (f.sillZ + 0.03));
+    if (s < 0) g.rotation.y = Math.PI;
+    return g;
+  };
+  return group(one(f.axleF, 1), one(f.axleF, -1), one(f.axleR, 1), one(f.axleR, -1));
+}
+
+/** Two louvred vents on the bonnet instead of a scoop. */
+function ventedBonnet(f) {
+  const g = new Group();
+  [0.33, -0.33].forEach((z) => {
+    g.add(box(0.36, 0.025, 0.24, gloss, 0, 0.012, z));
+    for (let i = 0; i < 5; i += 1) g.add(box(0.025, 0.02, 0.2, trim, -0.12 + i * 0.06, 0.03, z));
+  });
+  g.position.set(f.bonnetX - 0.12, f.bonnetY + f.bonnetSlope * 0.12, 0);
+  g.rotation.z = Math.atan(f.bonnetSlope);
+  return g;
+}
+
+/** Platform rack with raised side rails: a basket. */
+function basketRack(f) {
+  const g = PART_BUILDERS['roof-rack'](f);
+  const y = f.roof + 0.2;
+  const z = f.roofHalfW - 0.02;
+  const xf = f.roofFront - 0.02;
+  const xb = f.roofBack + 0.04;
+  [1, -1].forEach((s) => {
+    g.add(tube([xf, y, s * z], [xb, y, s * z], 0.018, powder));
+    for (let x = xf; x >= xb - 0.001; x -= (xf - xb) / 4) g.add(tube([x, f.roof + 0.1, s * z], [x, y, s * z], 0.014, powder));
+  });
+  g.add(tube([xb, y, z], [xb, y, -z], 0.018, powder));
+  return g;
+}
+
+/** Two cross bars on feet. */
+function crossBars(f) {
+  const y = f.roof + 0.08;
+  const z = f.roofHalfW - 0.02;
+  const g = new Group();
+  [f.roofFront - 0.18, f.roofBack + 0.22].forEach((x) => {
+    g.add(box(0.06, 0.03, z * 2 + 0.12, powder, x, y, 0));
+    g.add(box(0.07, y - f.roof + 0.03, 0.06, powder, x, f.roof - 0.01 + (y - f.roof) / 2, z));
+    g.add(box(0.07, y - f.roof + 0.03, 0.06, powder, x, f.roof - 0.01 + (y - f.roof) / 2, -z));
+  });
+  return g;
+}
+
+/** The roller shutter with two load bars across it. */
+function shutterWithBars(f) {
+  const g = PART_BUILDERS['roller-shutter'](f);
+  const w = f.bedHalfW + 0.04;
+  const y = f.bedRail + 0.17;
+  [f.cabBack - 0.45, f.bedBack + 0.35].forEach((x) => {
+    g.add(box(0.05, 0.03, w * 2 + 0.04, powder, x, y, 0));
+    g.add(box(0.05, 0.14, 0.04, powder, x, f.bedRail + 0.1, w));
+    g.add(box(0.05, 0.14, 0.04, powder, x, f.bedRail + 0.1, -w));
+  });
+  return g;
+}
+
+/** A low hard lid over the bed, with a small spoiler at the tailgate. */
+function sportLid(f) {
+  const x0 = f.cabBack - 0.04;
+  const x1 = f.bedBack + 0.02;
+  const len = x0 - x1;
+  const w = (f.bedHalfW + 0.06) * 2;
+  const lid = slab([[0, 0], [0, 0.07], [-len + 0.1, 0.09], [-len, 0.05], [-len, 0]], w, paint, 0.02);
+  lid.position.set(x0, f.bedRail, 0);
+  const spoiler = box(0.12, 0.02, w - 0.1, paint, x1 + 0.08, f.bedRail + 0.14, 0);
+  spoiler.rotation.z = 0.25;
+  return group(lid, spoiler, side((s) => box(0.08, 0.06, 0.02, trim, x1 + 0.1, f.bedRail + 0.11, s * (w / 2 - 0.08))));
+}
+
+/** The winch with steel cable in place of synthetic rope. */
+function winchWith(rope) {
+  return (f) => {
+    const g = PART_BUILDERS.winch(f);
+    // The drum (first child) carries the rope's colour.
+    g.children[0].material = rope;
+    return g;
+  };
+}
+
+const PART_VERSIONS = {
+  bumper: { 'winch-bumper': winchBumper, 'nudge-bar': nudgeBar },
+  'side-step': { tube: tubeSteps, slider: rockSliders },
+  snorkel: { 'pre-cleaner': preCleanerSnorkel },
+  'fender-flare': { pocket: pocketFlares },
+  'bonnet-hood': { vented: ventedBonnet },
+  'roof-rack': { basket: basketRack, bars: crossBars },
+  'roller-shutter': { bars: shutterWithBars },
+  canopy: { 'sport-lid': sportLid },
+  winch: { synthetic: winchWith(ropeRed), steel: winchWith(steel) },
+  'roll-bar': { braced: PART_BUILDERS['roll-bar'] },
+};
+
+/**
+ * Recolour a built part for its finish. Black is how parts are drawn; stainless
+ * swaps the black powder coat (and a real model's metal) for polished steel;
+ * body colour paints it; black on a painted part (canopy, bonnet) makes it gloss black.
+ */
+function applyFinish(node, finish) {
+  if (!finish) return node;
+  node.traverse((o) => {
+    if (!o.isMesh || Array.isArray(o.material)) return;
+    const m = o.material;
+    if (finish === 'silver' && (m === powder || m.userData.partMetal)) o.material = polished;
+    else if (finish === 'body' && (m === powder || m === gloss || m.userData.partMetal)) o.material = paint;
+    else if (finish === 'black' && m === paint) o.material = gloss;
+  });
+  return node;
+}
+
+/**
+ * How slot `key` is built on the car on stage, as `look` ({ version, finish })
+ * asks. The slot's first version is its real model when the car's file has one,
+ * else the drawn part; other versions are drawn.
+ */
+function partBuilder(key, models, look) {
+  const version = look && look.version;
+  const other = version && PART_VERSIONS[key] && PART_VERSIONS[key][version];
+  let build = other || null;
+  if (!build) {
+    const pieces = PART_MODELS[key];
+    build = pieces && pieces.every((p) => models[p.model]) ? (f) => group(...pieces.map((p) => fitModel(models[p.model], p, f))) : PART_BUILDERS[key];
+  }
+  if (!build) return null;
+  return (f) => applyFinish(build(f), look && look.finish);
 }
 
 /** Not a bolt-on: a lift kit raises the body and fits taller tyres. */
 const LIFT_KEY = 'lift-kit';
 const LIFT_BODY = 0.13;
+/** Share of the full lift each lift-kit version gives (the 3-inch kit is the full one). */
+const LIFT_VERSIONS = { '2-inch': 0.67, '3-inch': 1 };
 const LIFT_WHEEL = 1.1;
 /** How far above its place a newly fitted part starts. */
 const PART_DROP = 0.35;
@@ -2364,6 +2631,10 @@ function start() {
   const fitted = new Map();
   let currentPaint = cfg.paint || '#a3151c';
   let wheelSetup = cleanWheelSetup(cfg.wheels);
+  /** Version and finish of each slot, { slot: { version, finish } } (setLooks). */
+  let looks = cleanLooks(cfg.looks);
+  const lookSig = (k) => (looks[k] ? `${looks[k].version}/${looks[k].finish}` : '');
+  const liftShare = () => LIFT_VERSIONS[looks[LIFT_KEY] && looks[LIFT_KEY].version] || 1;
   let lift = 0;
   let liftTarget = 0;
   let insetTop = Number(cfg.insetTop) || 0;
@@ -2375,7 +2646,7 @@ function start() {
   function setParts(keys) {
     const want = new Set(Array.isArray(keys) ? keys : []);
     wanted = want;
-    liftTarget = want.has(LIFT_KEY) && !stockView ? 1 : 0;
+    liftTarget = want.has(LIFT_KEY) && !stockView ? liftShare() : 0;
     if (!carShown) {
       // Remembered (not built) until there is a car body to fit them on.
       fitted.clear();
@@ -2386,13 +2657,14 @@ function start() {
       m.visible = stockView || !want.has(k);
     }));
     fitted.forEach((entry, k) => {
-      if (!want.has(k)) {
+      // Gone, or now a different version or finish: taken off (and rebuilt below).
+      if (!want.has(k) || entry.sig !== lookSig(k)) {
         body.remove(entry.node);
         fitted.delete(k);
       }
     });
     want.forEach((k) => {
-      const build = partBuilder(k, models);
+      const build = partBuilder(k, models, looks[k]);
       if (!build || fitted.has(k)) return;
       // Wrapped, so the drop-in below moves the wrapper and never the part's own placement.
       const node = group(build(fit));
@@ -2400,7 +2672,7 @@ function start() {
       node.position.y = cfg.still ? 0 : PART_DROP;
       node.visible = !stockView;
       body.add(node);
-      fitted.set(k, { node, fit: cfg.still ? 1 : 0 });
+      fitted.set(k, { node, fit: cfg.still ? 1 : 0, sig: lookSig(k) });
     });
     if (lamps) lamps.setLevel(night, fitted.has('roll-bar'));
     shadowsStale = true;
@@ -2422,7 +2694,7 @@ function start() {
           m.visible = stockView || !wanted.has(k);
         }));
       }
-      liftTarget = wanted.has(LIFT_KEY) && !stockView ? 1 : 0;
+      liftTarget = wanted.has(LIFT_KEY) && !stockView ? liftShare() : 0;
       applyWheels();
       shadowsStale = true;
     }
@@ -2513,6 +2785,12 @@ function start() {
     }
     shadowsStale = true;
     redraw();
+  }
+
+  /** The version and finish of each fitted part; changed parts are rebuilt in place. */
+  function setLooks(next) {
+    looks = cleanLooks(next);
+    setParts([...wanted]);
   }
 
   function setWheels(setup) {
@@ -2713,7 +2991,7 @@ function start() {
     stopTour();
     focus(key);
   };
-  window.showroom = { setParts, setPaint, setWheels, setInsets, focus: focusFromApp, setView, tour: startTour, modelChunk, modelFailed: () => modelFailed('app-could-not-read') };
+  window.showroom = { setParts, setLooks, setPaint, setWheels, setInsets, focus: focusFromApp, setView, tour: startTour, modelChunk, modelFailed: () => modelFailed('app-could-not-read') };
   // The web preview (an iframe) is driven by postMessage instead of injected script.
   window.addEventListener('message', (ev) => {
     let msg = ev.data;
@@ -2726,6 +3004,7 @@ function start() {
     if (msg.type === 'parts') setParts(msg.parts);
     if (msg.type === 'paint') setPaint(msg.paint);
     if (msg.type === 'wheels') setWheels(msg.wheels);
+    if (msg.type === 'looks') setLooks(msg.looks);
     if (msg.type === 'insets') setInsets(msg.top, msg.bottom);
     if (msg.type === 'focus' && typeof msg.key === 'string') focusFromApp(msg.key);
     if (msg.type === 'view') setView(msg.view);

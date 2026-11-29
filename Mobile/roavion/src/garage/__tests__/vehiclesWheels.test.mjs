@@ -173,3 +173,91 @@ test('only known wheel versions reach the 3D page', () => {
   const js = setWheelsScript({ design: 'beadlock', finish: 'black', size: 17, tyre: 'mud', extra: '<b>' });
   assert.equal(js, 'window.showroom&&window.showroom.setWheels({"design":"beadlock","finish":"black","size":17,"tyre":"mud"});true;');
 });
+
+// ── Hilux part versions, finishes and variants ──────────────────────────────
+import { defaultLook, displacedBy, fitPart, fittedSlotKeys as onCar, planCart as plan, removePart, removeSlot, setLook, setVariant } from '../build.ts';
+import { MORE_MODELS_NOTE, PART_FINISHES } from '../slots.ts';
+import { cleanLooks, setLooksScript } from '../showroom/showroomHtml.ts';
+
+const sceneSrc = readFileSync(new URL('../showroom/scene.src.js', import.meta.url), 'utf8');
+const prod = (id) => ({ productId: id, slug: `p-${id}`, name: `Part ${id}`, image: '', needsOption: false });
+
+test('every Hilux part comes in at least two versions, each drawn by the scene', () => {
+  const versionsBlock = sceneSrc.slice(sceneSrc.indexOf('const PART_VERSIONS = {'), sceneSrc.indexOf('function applyFinish'));
+  for (const slot of car.slots) {
+    assert.ok(slot.versions.length >= 2, `${slot.key} has one version`);
+    assert.equal(new Set(slot.versions.map((v) => v.key)).size, slot.versions.length);
+    for (const f of slot.finishes) assert.ok(PART_FINISHES.some((x) => x.key === f), `${slot.key}: unknown finish ${f}`);
+    // The first version is the part's own builder/model; the lift kit's are heights in the scene.
+    if (slot.key === 'lift-kit') {
+      for (const v of slot.versions) assert.ok(sceneSrc.includes(`'${v.key}':`), `lift ${v.key}`);
+      continue;
+    }
+    const line = versionsBlock.split('\n').find((l) => l.trim().startsWith(`${slot.key}:`) || l.trim().startsWith(`'${slot.key}':`));
+    assert.ok(line, `${slot.key} missing from PART_VERSIONS`);
+    for (const v of slot.versions.slice(1)) assert.ok(line.includes(`'${v.key}':`) || line.includes(` ${v.key}:`), `${slot.key}/${v.key} not drawn`);
+  }
+});
+
+test('the Hilux has Revo and Travo; the build remembers which', () => {
+  assert.deepEqual(car.variants.map((v) => v.key), ['revo', 'travo']);
+  const b = emptyBuild(car);
+  assert.equal(b.variant, 'revo');
+  assert.equal(setVariant(car, b, 'travo').variant, 'travo');
+  assert.equal(setVariant(car, b, 'vigo'), b);
+  assert.equal(parseBuild(car, serializeBuild(setVariant(car, b, 'travo'))).variant, 'travo');
+  assert.ok(MORE_MODELS_NOTE.length > 0);
+});
+
+test('a version can go on the car with no product, and never reaches the cart', () => {
+  const b = setLook(car, emptyBuild(car), 'bumper', { version: 'winch-bumper' });
+  assert.deepEqual(b.looks.bumper, { version: 'winch-bumper', finish: 'black' });
+  assert.deepEqual(onCar(car, b), ['bumper']);
+  assert.deepEqual(plan(car, b, []).add, []);
+});
+
+test('versions and finishes a part does not come in change nothing', () => {
+  const b = emptyBuild(car);
+  assert.equal(setLook(car, b, 'bumper', { version: 'hoop' }), b);
+  assert.equal(setLook(car, b, 'bumper', { finish: 'body' }), b);
+  assert.equal(setLook(car, b, 'winch', { finish: 'black' }), b);
+  assert.equal(setLook(car, b, 'nope', { version: 'x' }), b);
+  assert.deepEqual(setLook(car, b, 'canopy', { finish: 'black' }).looks.canopy, { version: 'hardtop', finish: 'black' });
+});
+
+test('picking a product keeps the chosen version; without one it gets the first', () => {
+  let b = setLook(car, emptyBuild(car), 'side-step', { version: 'slider', finish: 'silver' });
+  b = fitPart(car, b, 'side-step', prod('s1'));
+  assert.deepEqual(b.looks['side-step'], { version: 'slider', finish: 'silver' });
+  b = fitPart(car, b, 'snorkel', prod('k1'));
+  assert.deepEqual(b.looks.snorkel, defaultLook(car, 'snorkel'));
+});
+
+test('a version that cannot sit beside another takes it off, product and all', () => {
+  let b = fitPart(car, emptyBuild(car), 'roll-bar', prod('r1'));
+  assert.deepEqual(displacedBy(car, b, 'canopy'), ['roll-bar']);
+  b = setLook(car, b, 'canopy', { version: 'sport-lid' });
+  assert.ok(!('roll-bar' in b.parts) && !('roll-bar' in b.looks));
+  assert.deepEqual(onCar(car, b), ['canopy']);
+});
+
+test('unpicking the product leaves the part on as a look; taking it off removes both', () => {
+  let b = fitPart(car, emptyBuild(car), 'bumper', prod('b1'));
+  b = removePart(b, 'bumper');
+  assert.deepEqual(onCar(car, b), ['bumper']);
+  assert.ok(!('bumper' in b.parts));
+  b = removeSlot(b, 'bumper');
+  assert.deepEqual(onCar(car, b), []);
+});
+
+test('saved looks come back, and bad ones are dropped one by one', () => {
+  const b = setLook(car, setLook(car, emptyBuild(car), 'roof-rack', { version: 'basket', finish: 'silver' }), 'lift-kit', { version: '2-inch' });
+  assert.deepEqual(parseBuild(car, serializeBuild(b)).looks, b.looks);
+  const bad = JSON.stringify({ looks: { bumper: { version: 'hoop' }, 'roof-rack': 'x', canopy: { version: 'hardtop', finish: 'gold' }, nope: { version: 'a' }, snorkel: { version: 'pre-cleaner', finish: 'black' } } });
+  assert.deepEqual(parseBuild(car, bad).looks, { snorkel: { version: 'pre-cleaner', finish: 'black' } });
+});
+
+test('only plain words reach the 3D page as part looks', () => {
+  assert.deepEqual(cleanLooks({ bumper: { version: 'bull-bar', finish: '</script>' }, 'x y': { version: 'a' }, snorkel: 7 }), { bumper: { version: 'bull-bar', finish: '' } });
+  assert.equal(setLooksScript({ bumper: { version: 'nudge-bar', finish: 'black' } }), 'window.showroom&&window.showroom.setLooks({"bumper":{"version":"nudge-bar","finish":"black"}});true;');
+});

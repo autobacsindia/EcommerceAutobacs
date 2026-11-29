@@ -6,7 +6,9 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
-import { emptyBuild, fitPart, parseBuild, removePart, serializeBuild, setPaint, setWheels, type Build, type BuildPart } from './build';
+import {
+  emptyBuild, fitPart, parseBuild, removePart, removeSlot, serializeBuild, setLook, setPaint, setVariant, setWheels, type Build, type BuildPart, type PartLook,
+} from './build';
 import type { ShowroomCar } from './slots';
 import type { WheelSetup } from './wheels';
 
@@ -44,8 +46,11 @@ export function useBuild(car: ShowroomCar) {
   const remove = useCallback((slotKey: string) => setBuild((b) => removePart(b, slotKey)), []);
   const paint = useCallback((paintKey: string) => setBuild((b) => setPaint(car, b, paintKey)), [car]);
   const wheels = useCallback((next: WheelSetup) => setBuild((b) => setWheels(b, next)), []);
-  // "Remove all parts" takes the products off; the colour and wheel look stay.
-  const clear = useCallback(() => setBuild((b) => ({ ...emptyBuild(car), paint: b.paint, wheels: b.wheels })), [car]);
+  const look = useCallback((slotKey: string, change: Partial<PartLook>) => setBuild((b) => setLook(car, b, slotKey, change)), [car]);
+  const takeOff = useCallback((slotKey: string) => setBuild((b) => removeSlot(b, slotKey)), []);
+  const variant = useCallback((key: string) => setBuild((b) => setVariant(car, b, key)), [car]);
+  // "Remove all parts" takes every part off; the colour, wheels and car version stay.
+  const clear = useCallback(() => setBuild((b) => ({ ...emptyBuild(car), paint: b.paint, wheels: b.wheels, variant: b.variant })), [car]);
 
-  return { build, loaded, fit, remove, paint, wheels, clear };
+  return { build, loaded, fit, remove, takeOff, look, paint, wheels, variant, clear };
 }

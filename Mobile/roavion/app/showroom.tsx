@@ -23,11 +23,13 @@ import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { fetchProducts, type Product } from '../src/api/catalogue';
 import { Photo } from '../src/components/ui';
-import { displacedBy, fittedSlotKeys, paintHex, partCount, planCart, type BuildPart } from '../src/garage/build';
+import { defaultLook, displacedBy, fittedSlotKeys, paintHex, partCount, planCart, type BuildPart, type PartLook } from '../src/garage/build';
 import Showroom3D from '../src/garage/showroom/Showroom3D';
 import { showroomModel } from '../src/garage/showroom/models';
 import { STAGE_BG } from '../src/garage/showroom/showroomHtml';
-import { DEFAULT_SHOWROOM_CAR, findSlot, showroomCarBySlug, showroomCarFor, SLOT_GROUPS, slotsInGroup, type Slot, type SlotGroup } from '../src/garage/slots';
+import {
+  DEFAULT_SHOWROOM_CAR, findSlot, MORE_MODELS_NOTE, PART_FINISHES, showroomCarBySlug, showroomCarFor, SLOT_GROUPS, slotsInGroup, type Slot, type SlotGroup,
+} from '../src/garage/slots';
 import { useBuild } from '../src/garage/useBuild';
 import {
   isStockWheels, pickDesign, setWheelField, TYRE_TYPES, WHEEL_DESIGNS, WHEEL_FINISHES, WHEEL_SIZES, wheelSummary,
@@ -77,7 +79,8 @@ export default function ShowroomScreen() {
   const car = showroomCarBySlug(params.car) ?? showroomCarFor(garage?.make, garage?.model) ?? DEFAULT_SHOWROOM_CAR;
   const model = showroomModel(car.slug);
 
-  const { build, loaded, fit, remove, paint, wheels: setWheels, clear } = useBuild(car);
+  const { build, loaded, fit, remove, takeOff, look, paint, wheels: setWheels, variant, clear } = useBuild(car);
+  const variantInfo = car.variants.find((v) => v.key === build.variant) ?? car.variants[0];
 
   const [group, setGroup] = useState<Tab>('wheels');
   const [choice, setChoice] = useState<string>(WHEEL_STEPS[0].key);
@@ -118,6 +121,7 @@ export default function ShowroomScreen() {
     [build.wheels, setWheels],
   );
 
+  /** On the car: every part with a look or a product. Only products can go in the cart. */
   const fitted = useMemo(() => fittedSlotKeys(car, build), [car, build]);
   const count = partCount(build);
   const hex = paintHex(car, build);
@@ -154,6 +158,20 @@ export default function ShowroomScreen() {
       }
     },
     [car, build, fit, toast],
+  );
+
+  /** Pick a part's version or finish: it goes on the car at once (no product needed to try it). */
+  const onLook = useCallback(
+    (sl: Slot, change: Partial<PartLook>) => {
+      const pushedOut = displacedBy(car, build, sl.key)
+        .map((k) => findSlot(car, k)?.label)
+        .filter(Boolean);
+      look(sl.key, change);
+      if (pushedOut.length) {
+        toast.show({ message: `${sl.label} fitted. ${pushedOut.join(' and ')} removed — they can't go on together.`, icon: 'swap-horizontal' });
+      }
+    },
+    [car, build, look, toast],
   );
 
   /** A part tapped on the car opens its list in the strip (and the camera glides to it). */
@@ -256,6 +274,7 @@ export default function ShowroomScreen() {
               modelAsset={model?.asset ?? null}
               focus={wheelStep ? WHEELS_FOCUS : current?.key ?? PAINT}
               parts={fitted}
+              looks={build.looks}
               paint={hex}
               wheels={build.wheels}
               still={reduce}
@@ -287,20 +306,43 @@ export default function ShowroomScreen() {
             haptic="selection"
             style={{ flex: 1 }}
             accessibilityRole="button"
-            accessibilityLabel={`${car.make} ${car.model}. Change vehicle`}
+            accessibilityLabel={`${car.make} ${car.model} ${variantInfo?.label ?? ''}. Change vehicle`}
           >
             <View style={s.overRow}>
               <Stripes width={10} height={3} gap={2} onDark />
               <Text style={s.over}>My garage · Change</Text>
             </View>
             <View style={s.overRow}>
-              <Text style={[s.title, { flexShrink: 1 }]} numberOfLines={1} accessibilityRole="header">{car.make} {car.model}</Text>
+              <Text style={[s.title, { flexShrink: 1 }]} numberOfLines={1} accessibilityRole="header">{car.make} {car.model} {variantInfo?.label}</Text>
               <Ionicons name="chevron-down" size={16} color={colors.white} />
             </View>
           </PressScale>
           <IconButton icon="cart-outline" label={`Cart, ${cart.totalItems} items`} tone="glass" onPress={() => router.push('/(tabs)/cart')} badge={cart.totalItems} />
         </View>
       </LinearGradient>
+
+      {/* Which Hilux: Revo or Travo. Only the Hilux is built so far; the note says more are coming. */}
+      <View style={[s.variantBar, { top: insets.top + HEADER_H + spacing.xs }]} pointerEvents="box-none">
+        <View style={s.variants} accessibilityRole="radiogroup">
+          {car.variants.map((v) => {
+            const on = v.key === variantInfo?.key;
+            return (
+              <PressScale
+                key={v.key}
+                onPress={() => variant(v.key)}
+                haptic="selection"
+                style={[s.variant, on && s.variantOn]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`${car.model} ${v.label}, ${v.note}`}
+              >
+                <Text style={[s.variantText, on && s.variantTextOn]}>{v.label}</Text>
+              </PressScale>
+            );
+          })}
+        </View>
+        <Text style={s.soonNote}>{MORE_MODELS_NOTE}</Text>
+      </View>
 
       {/* Stage tools: night mode, before/after, and the tour. */}
       {stage === 'ready' && (
@@ -324,6 +366,18 @@ export default function ShowroomScreen() {
 
       <View style={s.panel} onLayout={onPanelLayout} pointerEvents="box-none">
         <LinearGradient colors={[alpha(colors.void, 0), alpha(colors.void, 0.82)]} style={s.fade} pointerEvents="none" />
+
+        {/* A part's versions and finishes: tap to see it on the car, no product needed. */}
+        {slot && slot.versions.length > 0 && (
+          <PartVersions
+            slot={slot}
+            current={build.looks[slot.key] ?? null}
+            paintHex={hex}
+            onPick={(change) => onLook(slot, change)}
+            onOff={() => takeOff(slot.key)}
+            fallback={defaultLook(car, slot.key)}
+          />
+        )}
 
         {/* What can go in this slot. The strip is see-through so the car shows behind it. */}
         <View style={s.options}>
@@ -377,7 +431,9 @@ export default function ShowroomScreen() {
               <PremiumButton label="Try again" variant="light" size="sm" onPress={() => products.refetch()} style={{ marginTop: spacing.sm }} />
             </View>
           ) : list.length === 0 ? (
-            <View style={s.optionsCenter}><Text style={s.note}>No {slot?.label.toLowerCase()} listed for the {car.model} yet.</Text></View>
+            <View style={s.optionsCenter}>
+              <Text style={s.note}>No {slot?.label.toLowerCase()} in the shop for the {car.model} yet — try the versions above, then ask us.</Text>
+            </View>
           ) : (
             <FlatList
               horizontal
@@ -447,7 +503,7 @@ export default function ShowroomScreen() {
             <IconButton icon="chevron-back" label="Previous" tone="plain" color={colors.white} onPress={() => step(-1)} />
             <View style={s.stepMid}>
               <View style={s.stepTitleRow}>
-                {(current?.key === PAINT || (current && current.key in build.parts) || (wheelStep && customWheels)) && <View style={s.dotOn} />}
+                {(current?.key === PAINT || (current && (current.key in build.parts || current.key in build.looks)) || (wheelStep && customWheels)) && <View style={s.dotOn} />}
                 <Text style={s.stepTitle} accessibilityRole="header">{current?.label}</Text>
               </View>
               <View style={s.pips}>
@@ -462,7 +518,7 @@ export default function ShowroomScreen() {
           <View style={s.groups} accessibilityRole="tablist">
             {TABS.map((g) => {
               const on = g.key === group;
-              const has = g.key === 'wheels' ? customWheels : slotsInGroup(car, g.key).some((x) => x.key in build.parts);
+              const has = g.key === 'wheels' ? customWheels : slotsInGroup(car, g.key).some((x) => x.key in build.parts || x.key in build.looks);
               return (
                 <PressScale key={g.key} onPress={() => pickGroup(g.key)} haptic="selection" style={s.groupTab} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={g.label}>
                   {has && <View style={s.dotOn} />}
@@ -473,8 +529,8 @@ export default function ShowroomScreen() {
           </View>
 
           <View style={s.actions}>
-            <PressScale onPress={() => setSheetOpen(true)} style={s.buildBtn} accessibilityLabel={`My build, ${count} ${count === 1 ? 'part' : 'parts'}. Open the list.`}>
-              <Text style={s.buildBtnText}>My build · {count}</Text>
+            <PressScale onPress={() => setSheetOpen(true)} style={s.buildBtn} accessibilityLabel={`My build, ${fitted.length} ${fitted.length === 1 ? 'part' : 'parts'} on the car. Open the list.`}>
+              <Text style={s.buildBtnText}>My build · {fitted.length}</Text>
             </PressScale>
             <PremiumButton label="Add to cart" icon="cart-outline" variant="green" loading={adding} disabled={count === 0} onPress={addBuildToCart} style={{ flex: 1.3 }} />
           </View>
@@ -484,7 +540,7 @@ export default function ShowroomScreen() {
       <Sheet
         visible={sheetOpen}
         onClose={() => setSheetOpen(false)}
-        title={`My ${car.model} build`}
+        title={`My ${car.model} ${variantInfo?.label ?? ''} build`}
         footer={
           count > 0 ? (
             <PremiumButton label={plan.add.length > 0 ? `Add ${plan.add.length} to cart` : 'Go to cart'} icon="cart-outline" variant="green" loading={adding} onPress={addBuildToCart} full />
@@ -504,19 +560,48 @@ export default function ShowroomScreen() {
             <IconButton icon="close" label="Back to stock wheels" tone="plain" size={36} onPress={() => pickWheel('design', 'stock')} />
           </View>
         )}
-        {count === 0 ? (
+        {fitted.length === 0 ? (
           <EmptyState icon="construct-outline" title="Nothing fitted yet" body="Tap any part to fit it on the car and start your build." />
         ) : (
           <View style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.md }}>
             {fitted.map((key) => {
               const part = build.parts[key];
+              const sl = findSlot(car, key);
+              const lk = build.looks[key];
+              const lookName = [sl?.versions.find((v) => v.key === lk?.version)?.label, PART_FINISHES.find((f) => f.key === lk?.finish)?.label].filter(Boolean).join(' · ');
+              if (!part) {
+                return (
+                  <View key={key} style={s.row}>
+                    <View style={[s.rowImg, s.wheelIcon]}>
+                      <Ionicons name={(sl?.icon ?? 'construct-outline') as ComponentProps<typeof Ionicons>['name']} size={24} color={colors.green} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.rowSlot}>{sl?.label}</Text>
+                      <Text style={s.rowName} numberOfLines={2}>{lookName || 'Fitted'}</Text>
+                      <PressScale
+                        onPress={() => {
+                          setSheetOpen(false);
+                          if (sl) {
+                            setGroup(sl.group);
+                            setChoice(sl.key);
+                          }
+                        }}
+                        accessibilityLabel={`Pick a product for the ${sl?.label ?? 'part'}`}
+                      >
+                        <Text style={s.rowLink}>Look only — pick a product ›</Text>
+                      </PressScale>
+                    </View>
+                    <IconButton icon="close" label={`Take the ${sl?.label ?? 'part'} off`} tone="plain" size={36} onPress={() => takeOff(key)} />
+                  </View>
+                );
+              }
               const inCart = plan.alreadyInCart.includes(part);
               const needs = plan.needOption.includes(part);
               return (
                 <View key={key} style={s.row}>
                   <Photo uri={part.image} style={s.rowImg} />
                   <View style={{ flex: 1 }}>
-                    <Text style={s.rowSlot}>{findSlot(car, key)?.label}</Text>
+                    <Text style={s.rowSlot}>{sl?.label}{lookName ? ` · ${lookName}` : ''}</Text>
                     <Text style={s.rowName} numberOfLines={2}>{part.name}</Text>
                     {inCart ? (
                       <Text style={s.rowNote}>Already in your cart</Text>
@@ -532,7 +617,7 @@ export default function ShowroomScreen() {
                       </PressScale>
                     ) : null}
                   </View>
-                  <IconButton icon="close" label={`Remove ${part.name}`} tone="plain" size={36} onPress={() => remove(key)} />
+                  <IconButton icon="close" label={`Take the ${sl?.label ?? 'part'} off`} tone="plain" size={36} onPress={() => takeOff(key)} />
                 </View>
               );
             })}
@@ -543,6 +628,68 @@ export default function ShowroomScreen() {
           </View>
         )}
       </Sheet>
+    </View>
+  );
+}
+
+/**
+ * A part's versions (shapes) and finishes as chips over the product strip.
+ * Tapping the fitted version again takes the part off.
+ */
+function PartVersions({ slot, current, paintHex: bodyHex, onPick, onOff, fallback }: {
+  slot: Slot;
+  current: PartLook | null;
+  paintHex: string;
+  onPick: (change: Partial<PartLook>) => void;
+  onOff: () => void;
+  fallback: PartLook;
+}) {
+  const shown = current ?? fallback;
+  return (
+    <View style={s.versionsRow}>
+      <FlatList
+        horizontal
+        data={slot.versions}
+        keyExtractor={(v) => v.key}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={s.chips}
+        renderItem={({ item: v }) => {
+          const on = !!current && current.version === v.key;
+          return (
+            <PressScale
+              onPress={() => (on ? onOff() : onPick({ version: v.key }))}
+              haptic="selection"
+              style={[s.chip, on && s.chipOn]}
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={on ? `${slot.label}: ${v.label}, fitted. Tap to take it off` : `${slot.label}: try the ${v.label}`}
+            >
+              <Text style={[s.chipText, on && s.chipTextOn]}>{v.label}</Text>
+            </PressScale>
+          );
+        }}
+        ListFooterComponent={
+          slot.finishes.length > 0 ? (
+            <View style={s.finishes}>
+              {slot.finishes.map((key) => {
+                const fin = PART_FINISHES.find((f) => f.key === key);
+                const on = !!current && current.finish === key;
+                return (
+                  <PressScale
+                    key={key}
+                    onPress={() => onPick({ version: shown.version, finish: key })}
+                    haptic="selection"
+                    style={[s.finishRing, on && s.finishRingOn]}
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={`${slot.label} finish: ${fin?.label ?? key}`}
+                  >
+                    <View style={[s.finishDot, { backgroundColor: fin?.hex ?? bodyHex }]} />
+                  </PressScale>
+                );
+              })}
+            </View>
+          ) : undefined
+        }
+      />
     </View>
   );
 }
@@ -608,6 +755,29 @@ const s = StyleSheet.create({
   cardFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, marginTop: 2 },
   cardPrice: { flex: 1, fontFamily: font.bold, fontSize: 12.5, color: colors.white },
 
+  versionsRow: { paddingBottom: spacing.xs },
+  chips: { paddingHorizontal: spacing.lg, gap: spacing.xs, alignItems: 'center' },
+  chip: {
+    height: 32, paddingHorizontal: spacing.md, borderRadius: radius.pill, justifyContent: 'center',
+    backgroundColor: alpha(colors.carbon, 0.78), borderWidth: 1, borderColor: colors.onDarkFaint,
+  },
+  chipOn: { backgroundColor: alpha(colors.greenDeep, 0.9), borderColor: colors.greenOnDark },
+  chipText: { fontFamily: font.medium, fontSize: 12.5, color: alpha(colors.white, 0.8) },
+  chipTextOn: { fontFamily: font.bold, color: colors.white },
+  finishes: { flexDirection: 'row', gap: 6, marginLeft: spacing.sm, paddingLeft: spacing.sm, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.onDarkFaint },
+  finishRing: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
+  finishRingOn: { borderColor: colors.white },
+  finishDot: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: colors.onDarkFaint },
+  variantBar: { position: 'absolute', left: spacing.md, gap: 6, alignItems: 'flex-start' },
+  variants: { flexDirection: 'row', padding: 3, borderRadius: radius.pill, backgroundColor: colors.glassDark, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.onDarkFaint },
+  variant: { paddingHorizontal: spacing.md, height: 28, borderRadius: radius.pill, justifyContent: 'center' },
+  variantOn: { backgroundColor: colors.white },
+  variantText: { fontFamily: font.semibold, fontSize: 12.5, color: alpha(colors.white, 0.8) },
+  variantTextOn: { color: colors.ink },
+  soonNote: {
+    fontFamily: font.medium, fontSize: 11, color: colors.white, paddingHorizontal: spacing.sm, paddingVertical: 3,
+    borderRadius: radius.pill, backgroundColor: alpha(colors.void, 0.55), overflow: 'hidden',
+  },
   version: {
     width: 108, borderRadius: radius.lg, padding: spacing.sm, backgroundColor: alpha(colors.carbon, 0.78),
     borderWidth: 1, borderColor: colors.onDarkFaint, gap: 3,
