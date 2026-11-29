@@ -339,3 +339,17 @@ export type HrViewer = {
   role?: string;
   staff?: { team: string; isHead?: boolean } | null;
 };
+
+/** A staff login HR can link to a profile (GET /hr/logins). Never carries secrets. */
+export type StaffLogin = {
+  id: string;
+  name: string;
+  /** Empty for a company account (it signs in with `username`). */
+  email: string;
+  username: string;
+  role: 'staff' | 'admin';
+  team: string;
+  active: boolean;
+  /** The profile that already has this login, if any. */
+  linkedTo?: { id: string; name: string; employeeCode: string } | null;
+};

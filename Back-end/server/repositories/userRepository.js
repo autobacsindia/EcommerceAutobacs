@@ -1,5 +1,6 @@
 import BaseRepository from './baseRepository.js';
 import User from '../models/User.js';
+import { escapeRegex as escapeRegexForSearch } from '../utils/listQuery.js';
 
 class UserRepository extends BaseRepository {
   constructor() {
@@ -237,6 +238,24 @@ class UserRepository extends BaseRepository {
   /** Role + staff membership + name, for linking an HR profile to a login. */
   async findStaffPrincipal(id) {
     return User.findById(id).select('name role staff').lean();
+  }
+
+  /**
+   * HR's login picker: active staff + admins whose name, email or username
+   * matches. Bounded; `role` is indexed and staff are a few hundred at most.
+   */
+  async searchStaffLogins(q, limit) {
+    const filter = { $or: [{ role: 'admin' }, { role: 'staff', 'staff.active': true }] };
+    if (q) {
+      const re = new RegExp(escapeRegexForSearch(q), 'i');
+      filter.$and = [{ $or: [{ name: re }, { email: re }, { username: re }] }];
+    }
+    return User.find(filter).select('name email username role staff.team').sort({ name: 1, _id: 1 }).limit(limit).lean();
+  }
+
+  /** The login linked to an HR profile, for display (no secrets). */
+  async findLoginSummary(id) {
+    return User.findById(id).select('name email username role companyAccount staff.team staff.active').lean();
   }
 
   /** Fresh role/staff/session state for re-checking a long-lived chat stream. */
