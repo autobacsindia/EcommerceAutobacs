@@ -161,6 +161,12 @@ SupplierListingSchema.index(
   { unique: true, name: 'listing_product_supplier', partialFilterExpression: { productId: { $type: 'objectId' } } }
 );
 
+// Procurement's "Supplier stock" list: tracked products only, newest change first.
+SupplierListingSchema.index(
+  { updatedAt: -1, _id: -1 },
+  { name: 'listing_tracked_updated', partialFilterExpression: { trackStock: { $eq: true } } }
+);
+
 // A supplier's SKU is unique within their own records.
 SupplierListingSchema.index(
   { supplierAccount: 1, skuKey: 1 },

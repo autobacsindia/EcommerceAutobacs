@@ -23,6 +23,17 @@ const VALUE_PAISE = {
   ],
 };
 
+const STOCK_LIST_STATUSES = LISTING_STATUS_VALUES.filter((s) => s !== LISTING_STATUS.WITHDRAWN);
+
+/** The stock-state filter shared by the supplier's list and procurement's stock list. */
+function stockClause(stock) {
+  if (stock === 'untracked') return { trackStock: { $ne: true } };
+  if (stock === 'low') return { trackStock: true, $expr: { $and: [{ $gt: [TOTAL_QTY, 0] }, { $gt: [LOW_AT, 0] }, { $lte: [TOTAL_QTY, LOW_AT] }] } };
+  if (stock === 'out') return { trackStock: true, $expr: { $lte: [TOTAL_QTY, 0] } };
+  if (stock === 'ok') return { trackStock: true, $expr: { $and: [{ $gt: [TOTAL_QTY, 0] }, { $or: [{ $lte: [LOW_AT, 0] }, { $gt: [TOTAL_QTY, LOW_AT] }] }] } };
+  return null;
+}
+
 const supplierListingRepository = {
   /**
    * The dashboard in ONE owner-scoped aggregation: counts by status, stock totals
@@ -82,9 +93,8 @@ const supplierListingRepository = {
       const re = new RegExp(search, 'i');
       and.push({ $or: [{ title: re }, { sku: re }, { brand: re }, { partNumber: re }, { barcode: re }, { 'variants.sku': re }, { 'variants.barcode': re }] });
     }
-    if (stock === 'untracked') and.push({ trackStock: { $ne: true } });
-    if (stock === 'low') and.push({ trackStock: true, $expr: { $and: [{ $gt: [TOTAL_QTY, 0] }, { $gt: [LOW_AT, 0] }, { $lte: [TOTAL_QTY, LOW_AT] }] } });
-    if (stock === 'out') and.push({ trackStock: true, $expr: { $lte: [TOTAL_QTY, 0] } });
+    const stockWhere = stockClause(stock);
+    if (stockWhere) and.push(stockWhere);
     if (after) {
       and.push({ $or: [
         { updatedAt: { $lt: after.updatedAt } },
@@ -92,6 +102,30 @@ const supplierListingRepository = {
       ] });
     }
     return SupplierListing.find(and.length === 1 ? and[0] : { $and: and })
+      .sort({ updatedAt: -1, _id: -1 })
+      .limit(limit)
+      .lean();
+  },
+
+  /**
+   * PROCUREMENT: every supplier's tracked stock (or one supplier's), newest change
+   * first, keyset on (updatedAt, _id). Withdrawn products are left out. Rides
+   * `listing_tracked_updated` (partial on trackStock true) or, for one supplier,
+   * `listing_owner_updated`; the low/out/ok state is a post-filter on that bounded scan.
+   */
+  trackedStockPage: ({ accountId = null, stock = null, after = null, limit }) => {
+    const and = [{ trackStock: true, status: { $in: STOCK_LIST_STATUSES } }];
+    if (accountId) and.push({ supplierAccount: accountId });
+    const stockWhere = stockClause(stock);
+    if (stockWhere) and.push(stockWhere);
+    if (after) {
+      and.push({ $or: [
+        { updatedAt: { $lt: after.updatedAt } },
+        { updatedAt: after.updatedAt, _id: { $lt: after.id } },
+      ] });
+    }
+    return SupplierListing.find({ $and: and })
+      .select('supplierAccount status title brand sku partNumber costPaise trackStock qty lowStockAt variants.name variants.qty variants.sku updatedAt productId')
       .sort({ updatedAt: -1, _id: -1 })
       .limit(limit)
       .lean();

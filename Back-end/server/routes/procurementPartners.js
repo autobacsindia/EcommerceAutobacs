@@ -5,6 +5,7 @@ import { authenticatedUserRateLimit } from '../middleware/rateLimitMiddleware.js
 import * as accounts from '../services/procurementPartners/accounts.js';
 import * as logins from '../services/procurementPartners/logins.js';
 import * as listings from '../services/procurementPartners/listings.js';
+import * as stock from '../services/procurementPartners/stock.js';
 import * as priceReviews from '../services/procurementPartners/priceReviews.js';
 import * as marginRules from '../services/procurementPartners/marginRules.js';
 import { counts } from '../services/procurementPartners/counts.js';
@@ -69,6 +70,14 @@ for (const [path, fn] of [['request-changes', accounts.requestChanges], ['reject
 }
 
 // ── Listings ───────────────────────────────────────────────────────────────
+// GET /stock?account=&stock=low|out|ok&after=   suppliers' own stock (read-only, never the storefront's)
+router.get('/stock', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await stock.list(req.user, req.query)) });
+}));
+// GET /listings/:id/stock-moves?after=
+router.get('/listings/:id/stock-moves', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await stock.moves(req.user, req.params.id, req.query)) });
+}));
 // GET /listings?status=submitted|changes_requested|live|rejected|withdrawn&after=
 router.get('/listings', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await listings.list(req.user, req.query)) });
