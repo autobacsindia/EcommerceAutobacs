@@ -24,6 +24,7 @@ const accounts = new Map<string, Row>();
 const listings = new Map<string, Listing>();
 const enquiries = new Map<string, Enquiry>();
 let current: string | null = null; // email of the signed-in account
+let updatesSeenAt: string | null = null;
 
 function seed() {
   const email = 'demo@partner.test';
@@ -34,6 +35,13 @@ function seed() {
     hasGstCertificate: true, hasCancelledCheque: true,
     bank: { accountName: 'Kerala Auto Parts', accountLast4: '9012', ifsc: 'HDFC0001234', upiId: '' },
     status: 'approved', reviewNote: '', submittedAt: now(),
+  });
+  // A login procurement just made: signs in with the temporary password, then must set their own.
+  accounts.set('new@partner.test', {
+    id: 'acct-new', email: 'new@partner.test', emailVerified: true, password: 'Temp2345ab', mustChangePassword: true,
+    companyName: 'Sharma Auto Parts', contactName: 'Ravi Sharma', phone: '9123456780', city: 'Kochi', address: '', gstin: '', pan: '',
+    hasGstCertificate: false, hasCancelledCheque: false, bank: { accountName: '', accountLast4: '', ifsc: '', upiId: '' },
+    status: 'approved', reviewNote: '', submittedAt: null,
   });
   const base: Omit<Listing, 'id' | 'status' | 'title' | 'fits' | 'costPaise' | 'gstPct' | 'availability'> = { brand: '', partNumber: '', description: '', categoryHint: '', specs: [], images: [], availabilityAt: now(), dispatchDays: 2, reviewNote: '', submittedAt: null, liveAt: null, updatedAt: now(), rev: 1 };
   const demo: Listing[] = [
@@ -134,6 +142,15 @@ export const mockApi: PartnerApi = {
     if (a!.status === 'email_unverified') a!.status = 'draft';
     current = a!.email;
     return { token: `mock-${a!.id}`, account: view(a!) };
+  },
+  async changePassword(currentPassword, newPassword) {
+    await wait();
+    const a = me();
+    if (a.password !== currentPassword) fail('Your current password is not right.', 400, 'WRONG_PASSWORD');
+    if (newPassword === currentPassword) fail('Choose a new password, different from the one you were given.', 400, 'SAME_PASSWORD');
+    a.password = newPassword;
+    a.mustChangePassword = false;
+    return { token: `mock-${a.id}-2`, account: view(a) };
   },
   async signOutEverywhere() {
     await wait();
@@ -308,6 +325,23 @@ export const mockApi: PartnerApi = {
         { id: 'p3', number: 'PR-0850', state: 'paid', currency: 'INR', amountPaise: 945_000, creditUsedPaise: 0, byCredit: false, paidAt: day(12), reference: '432198765012', orderNumber: 'AB-10102', createdAt: day(13) },
       ],
     };
+  },
+
+  async updates() {
+    await wait();
+    me();
+    const h = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString();
+    const notifications = [
+      { id: 'u1', kind: 'enquiry' as const, at: h(2), title: 'New enquiry', body: 'ENQ-2611-014: 2 items — reply with your price.', note: '', target: { type: 'enquiry' as const, id: 'enq1' } },
+      { id: 'u2', kind: 'listing' as const, at: h(20), title: 'Product needs a fix', body: 'Ceramic brake pads, front: procurement asked for a change.', note: 'Please add a clear photo of the box with the part number.', target: { type: 'profile' as const } },
+      { id: 'u3', kind: 'payment' as const, at: h(96), title: 'Payment sent', body: '₹18,200.50 sent (PR-0874).', note: '', target: { type: 'payments' as const } },
+      { id: 'u4', kind: 'account' as const, at: h(400), title: 'You are approved', body: 'Your account is approved. You can add products now.', note: '', target: { type: 'profile' as const } },
+    ];
+    return { notifications, unread: notifications.filter((x) => !updatesSeenAt || x.at > updatesSeenAt).length, seenAt: updatesSeenAt };
+  },
+  async markUpdatesSeen() {
+    await wait(150);
+    updatesSeenAt = now();
   },
 };
 

@@ -28,6 +28,7 @@ import * as profile from '../services/supplierPortal/profile.js';
 import * as listings from '../services/supplierPortal/listings.js';
 import * as enquiries from '../services/supplierPortal/enquiries.js';
 import * as payments from '../services/supplierPortal/payments.js';
+import * as notifications from '../services/supplierPortal/notifications.js';
 
 const router = express.Router();
 
@@ -78,6 +79,7 @@ router.post('/auth/forgot', limits.forgot, asyncHandler(async (req, res) => ok(r
 router.post('/auth/reset', limits.reset, asyncHandler(async (req, res) => ok(res, await auth.reset(req.body || {}))));
 router.post('/auth/verify-email', limits.verify, me, asyncHandler(async (req, res) => ok(res, await auth.verifyEmail(sid(req), req.body || {}))));
 router.post('/auth/resend-code', limits.resend, me, asyncHandler(async (req, res) => ok(res, await auth.resendCode(sid(req)))));
+router.post('/auth/change-password', limits.reset, me, asyncHandler(async (req, res) => ok(res, await auth.changePassword(sid(req), req.body || {}))));
 router.post('/auth/logout-all', me, asyncHandler(async (req, res) => ok(res, await auth.logoutAll(sid(req)))));
 
 // ── profile ──────────────────────────────────────────────────────────────────
@@ -114,6 +116,10 @@ router.get('/payments/summary', me, canRead, asyncHandler(async (req, res) => ok
 router.get('/payments', me, canRead, asyncHandler(async (req, res) => ok(res, await payments.list(req.supplier, {
   cursor: req.query.cursor, limit: req.query.limit,
 }))));
+
+// ── Updates feed (derived from the records themselves; read marker only) ────
+router.get('/notifications', me, canRead, asyncHandler(async (req, res) => ok(res, await notifications.feed(req.supplier))));
+router.post('/notifications/seen', me, canRead, asyncHandler(async (req, res) => ok(res, await notifications.markSeen(req.supplier))));
 
 // Unknown partner path → JSON 404 (not the site's HTML/notFound handler).
 router.use((req, res) => res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Not found.' }));
