@@ -44,7 +44,7 @@ export function verifySupplierToken(token) {
 
 const deny = (res, message, code) => res.status(401).json({ success: false, message, ...(code ? { code } : {}) });
 
-/** Sets req.supplier = { _id, status, supplierId, companyName, sessionVersion }. Never 200 on failure. */
+/** Sets req.supplier = { _id, status, supplierId, companyName, sessionVersion, mustChangePassword }. Never 200 on failure. */
 export async function protectSupplier(req, res, next) {
   const auth = req.headers.authorization || '';
   if (!auth.startsWith('Bearer ')) return deny(res, 'Please sign in');
@@ -56,7 +56,7 @@ export async function protectSupplier(req, res, next) {
   }
   try {
     const account = await SupplierAccount.findById(decoded.sid)
-      .select('_id status supplierId companyName sessionVersion')
+      .select('_id status supplierId companyName sessionVersion mustChangePassword')
       .lean();
     if (!account) return deny(res, 'Please sign in again');
     if ((account.sessionVersion || 0) !== decoded.sv) return deny(res, 'Session expired. Please sign in again.', 'SESSION_REVOKED');
@@ -74,6 +74,11 @@ export const requireSupplierStatus = (...statuses) => {
     if (!req.supplier) return deny(res, 'Please sign in');
     if (!allowed.includes(req.supplier.status)) {
       return res.status(403).json({ success: false, message: 'Your account cannot do this yet', code: 'SUPPLIER_STATUS', status: req.supplier.status });
+    }
+    // A temporary password handed out by procurement (which staff have seen) opens
+    // nothing until the supplier has chosen their own.
+    if (req.supplier.mustChangePassword) {
+      return res.status(403).json({ success: false, message: 'Please set your own password first.', code: 'PASSWORD_CHANGE_REQUIRED' });
     }
     return next();
   };

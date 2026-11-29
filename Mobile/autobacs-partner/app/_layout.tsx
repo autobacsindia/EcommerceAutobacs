@@ -6,6 +6,7 @@
  *   email_unverified (signed in)        → email code
  *   draft · changes_requested · in_review · rejected · suspended → onboarding (form or status)
  *   approved                            → products, profile, add/edit product
+ *   approved + mustChangePassword       → choose your own password (login made by procurement)
  * `Stack.Protected` removes the other screens entirely, so a deep link cannot
  * reach a screen the supplier's status does not allow.
  */
@@ -15,17 +16,25 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
-import { SessionProvider, useSession } from '../src/auth/session';
-import { errorMessage, IS_MOCK } from '../src/api';
+import { ME_KEY, SessionProvider, useSession } from '../src/auth/session';
+import { ApiError, errorMessage, IS_MOCK } from '../src/api';
 import { colors, font } from '../src/theme';
 import { Button, ErrorState, Logo, Screen } from '../src/ui';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
+// The server says "set your own password first" (e.g. procurement reset it while
+// the app was open): reload /me so the gate shows the set-password screen.
+const onApiError = (err: unknown) => {
+  if (err instanceof ApiError && err.code === 'PASSWORD_CHANGE_REQUIRED') void queryClient.invalidateQueries({ queryKey: ME_KEY });
+};
+
 const queryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: onApiError }),
+  mutationCache: new MutationCache({ onError: onApiError }),
   defaultOptions: {
     // Supplier data is the supplier's own and changes when procurement acts:
     // short freshness, refetch on focus so a status change shows up promptly.
@@ -76,7 +85,9 @@ function Gate() {
   const status = account?.status;
   const unverified = status === 'email_unverified';
   const onboarding = !!status && ONBOARDING.has(status);
-  const approved = status === 'approved';
+  // A login procurement made / reset: nothing else opens until they choose their own password.
+  const mustChange = status === 'approved' && account?.mustChangePassword === true;
+  const approved = status === 'approved' && !mustChange;
 
   return (
     <>
@@ -104,6 +115,9 @@ function Gate() {
         </Stack.Protected>
         <Stack.Protected guard={onboarding}>
           <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+        </Stack.Protected>
+        <Stack.Protected guard={mustChange}>
+          <Stack.Screen name="set-password" options={{ headerShown: false }} />
         </Stack.Protected>
         <Stack.Protected guard={approved}>
           <Stack.Screen name="(app)" options={{ headerShown: false }} />

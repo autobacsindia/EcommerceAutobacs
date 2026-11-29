@@ -16,7 +16,7 @@ import Category from '../models/Category.js';
 
 // What procurement's queue rows need — never the password / code / lock fields
 // (those are `select: false` on the model anyway).
-const ACCOUNT_ROW = 'companyName contactName email phone city status submittedAt reviewedAt reviewedByName supplierId createdAt';
+const ACCOUNT_ROW = 'companyName contactName email phone city status submittedAt reviewedAt reviewedByName supplierId createdAt mustChangePassword createdByStaffName';
 const LISTING_ROW = 'supplierAccount supplierId status rev title brand partNumber costPaise gstPct availability images submittedAt reviewNote productId liveAt editedSinceLive updatedAt';
 
 // Status constants, re-exported so services never import a model (eslint rule).
@@ -38,6 +38,19 @@ const supplierPartnerAdminRepository = {
   ).lean(),
   findAccountBySupplierId: (supplierId) => SupplierAccount.findOne({ supplierId }).select('_id companyName').lean(),
   countAccounts: (status) => SupplierAccount.countDocuments({ status }),
+  /** Is this email already a login? (emailKey is unique.) */
+  findAccountByEmailKey: (emailKey) => SupplierAccount.findOne({ emailKey }).select('_id companyName').lean(),
+  /** A login procurement made. Returns the plain stored row. */
+  createAccount: async (doc) => (await SupplierAccount.create(doc)).toObject(),
+  /**
+   * A new temporary password: the old one stops working, every phone is signed out
+   * (sessionVersion), any sign-in lock is cleared, and the supplier must pick their own.
+   */
+  setTemporaryPassword: (id, passwordHash, set = {}) => SupplierAccount.findOneAndUpdate(
+    { _id: id },
+    { $set: { passwordHash, mustChangePassword: true, failedLogins: 0, lockedUntil: null, ...set }, $inc: { sessionVersion: 1 } },
+    { new: true },
+  ).lean(),
 
   // ── Listings ─────────────────────────────────────────────────────────────
   listingPage: (query, { sort, limit }) => SupplierListing.find(query).select(LISTING_ROW).sort(sort).limit(limit).lean(),

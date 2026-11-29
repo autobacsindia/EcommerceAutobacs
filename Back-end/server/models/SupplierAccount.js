@@ -56,6 +56,12 @@ const SupplierAccountSchema = new mongoose.Schema(
     emailKey: { type: String, required: true },
     emailVerifiedAt: { type: Date, default: null },
     passwordHash: { type: String, required: true, select: false },
+    // Set when procurement made the login (or reset its password) and handed out a
+    // temporary password: the app makes the supplier choose their own before
+    // anything else (requireSupplierStatus refuses every data route until then).
+    mustChangePassword: { type: Boolean, default: false },
+    // Who in procurement created this login ('' for a self sign-up).
+    createdByStaffName: { type: String, default: '', maxlength: 120 },
 
     companyName: { type: String, required: true, trim: true, maxlength: 120 },
     contactName: { type: String, required: true, trim: true, maxlength: 120 },

@@ -3,6 +3,7 @@ import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
 import { authenticatedUserRateLimit } from '../middleware/rateLimitMiddleware.js';
 import * as accounts from '../services/procurementPartners/accounts.js';
+import * as logins from '../services/procurementPartners/logins.js';
 import * as listings from '../services/procurementPartners/listings.js';
 import * as priceReviews from '../services/procurementPartners/priceReviews.js';
 import * as marginRules from '../services/procurementPartners/marginRules.js';
@@ -39,6 +40,17 @@ router.get('/accounts', asyncHandler(async (req, res) => {
 }));
 router.get('/accounts/:id', asyncHandler(async (req, res) => {
   res.json({ success: true, account: await accounts.get(req.user, req.params.id) });
+}));
+// POST /accounts { mode: 'new'|'link', supplierId?, companyName, contactName, email, phone, city? }
+//   → 201 { account, credentials: { email, temporaryPassword } } — the password is shown this once.
+router.post('/accounts', asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store'); // carries a password
+  res.status(201).json({ success: true, ...(await logins.createLogin(req.user, req.body || {}, req)) });
+}));
+// POST /accounts/:id/reset-password → { account, credentials } (signs the supplier out everywhere)
+router.post('/accounts/:id/reset-password', asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store'); // carries a password
+  res.json({ success: true, ...(await logins.resetLogin(req.user, req.params.id, req)) });
 }));
 // GET /accounts/:id/documents/gst-certificate|cancelled-cheque   the private file
 router.get('/accounts/:id/documents/:kind', asyncHandler(async (req, res) => {

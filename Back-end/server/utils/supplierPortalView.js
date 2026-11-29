@@ -37,6 +37,7 @@ export function toSupplierAccountView(a) {
     status: a.status,
     reviewNote: a.reviewNote || '',
     submittedAt: date(a.submittedAt),
+    mustChangePassword: a.mustChangePassword === true,
   };
 }
 

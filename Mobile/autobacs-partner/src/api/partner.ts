@@ -74,6 +74,9 @@ export const partnerApi: PartnerApi = {
   async signOutEverywhere() {
     await http.post(`${P}/auth/logout-all`, {});
   },
+  async changePassword(currentPassword, newPassword) {
+    return auth(await http.post<Envelope>(`${P}/auth/change-password`, { currentPassword, newPassword }));
+  },
 
   async me() {
     return account(await http.get<Envelope>(`${P}/me`));

@@ -13,8 +13,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import PriceBox, { priceSendable, priceState, type PriceBoxValue } from './PriceBox';
 import Listings from './Listings';
-import { ApproveBox } from './Accounts';
-import { marginOf, ruleFor, suggestPrice, type AccountDetail, type ListingDetail } from './api';
+import { AddLogin, ApproveBox, CredentialsCard } from './Accounts';
+import { mailtoLink, marginOf, ruleFor, shareText, suggestPrice, whatsappLink, type AccountDetail, type ListingDetail, type LoginCredentials } from './api';
 
 const get = jest.fn();
 const post = jest.fn();
@@ -182,5 +182,63 @@ describe('approve a supplier', () => {
     fireEvent.click(screen.getByRole('radio', { name: /add as a new supplier/i }));
     fireEvent.click(screen.getByRole('button', { name: /approve supplier/i }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/procurement/partners/accounts/a1/approve', { mode: 'new' }));
+  });
+});
+
+describe('supplier logins made by procurement', () => {
+  const made: LoginCredentials = {
+    account: { id: 'a1', companyName: 'Sharma Auto', contactName: 'Ravi', email: 'ravi@sharma.test', phone: '9876543210', status: 'approved', supplierId: 's1', mustChangePassword: true },
+    credentials: { email: 'ravi@sharma.test', temporaryPassword: 'Ab3k9QwZ7m' },
+  };
+
+  test('share links carry the message; wa.me gets 91 + the 10 digits', () => {
+    const text = shareText(made.credentials, 'Sharma Auto');
+    expect(text).toContain('Ab3k9QwZ7m');
+    expect(whatsappLink('98765 43210', text)).toMatch(/^https:\/\/wa\.me\/919876543210\?text=/);
+    expect(whatsappLink('919876543210', 'x')).toBe('https://wa.me/919876543210?text=x');
+    expect(decodeURIComponent(mailtoLink('ravi@sharma.test', text))).toContain('Temporary password: Ab3k9QwZ7m');
+  });
+
+  test('credentials card shows the password once with copy / WhatsApp / email', () => {
+    const onClose = jest.fn();
+    render(<CredentialsCard result={made} heading="Login made" onClose={onClose} />);
+    expect(screen.getByText('Ab3k9QwZ7m')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /whatsapp/i })).toHaveAttribute('href', expect.stringContaining('wa.me/919876543210'));
+    expect(screen.getByRole('link', { name: /email/i })).toHaveAttribute('href', expect.stringContaining('mailto:'));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  test('new supplier: the form sends mode new and the fields; nothing sent until it is complete', async () => {
+    post.mockResolvedValueOnce(made);
+    const onDone = jest.fn();
+    wrap(<AddLogin onCancel={() => {}} onDone={onDone} />);
+    fireEvent.click(screen.getByLabelText(/a new supplier/i));
+    const make = screen.getByRole('button', { name: 'Make login' });
+    expect(make).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/company name/i), { target: { value: 'Sharma Auto' } });
+    fireEvent.change(screen.getByLabelText(/contact person/i), { target: { value: 'Ravi Sharma' } });
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'ravi@sharma.test' } });
+    fireEvent.change(screen.getByLabelText(/mobile/i), { target: { value: '98765 43210' } });
+    expect(make).toBeEnabled();
+    fireEvent.click(make);
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(made));
+    expect(post).toHaveBeenCalledWith('/procurement/partners/accounts', expect.objectContaining({
+      mode: 'new', companyName: 'Sharma Auto', contactName: 'Ravi Sharma', email: 'ravi@sharma.test', phone: '98765 43210',
+    }));
+    expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('supplierId');
+  });
+
+  test('link: picking a supplier fills its details and sends its id', async () => {
+    get.mockResolvedValue({ suppliers: [{ id: 's9', name: 'Kerala Tyres', contactPerson: 'Anil', phone: '9123456780', email: 'anil@kt.test', gstin: '', payment: {} }], nextCursor: null });
+    post.mockResolvedValueOnce(made);
+    wrap(<AddLogin onCancel={() => {}} onDone={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Make login' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/search suppliers/i), { target: { value: 'Ker' } });
+    fireEvent.click(await screen.findByRole('button', { name: /kerala tyres/i }));
+    expect(screen.getByLabelText(/company name/i)).toHaveValue('Kerala Tyres');
+    expect(screen.getByLabelText(/email/i)).toHaveValue('anil@kt.test');
+    fireEvent.click(screen.getByRole('button', { name: 'Make login' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/procurement/partners/accounts', expect.objectContaining({ mode: 'link', supplierId: 's9' })));
   });
 });
