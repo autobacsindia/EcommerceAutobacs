@@ -10,7 +10,7 @@
  * be reached.
  */
 import { ApiError, loadToken } from './client';
-import type { AccountStatus, Enquiry, Listing, ListingInput, PartnerApi, StockMove, SupplierAccount } from './types';
+import type { AccountStatus, Enquiry, Expense, ExpenseCategory, Listing, ListingInput, PartnerApi, StockMove, SupplierAccount } from './types';
 
 const CODE = '123456';
 const wait = (ms = 350) => new Promise((r) => setTimeout(r, ms));
@@ -26,6 +26,22 @@ const enquiries = new Map<string, Enquiry>();
 let current: string | null = null; // email of the signed-in account
 let updatesSeenAt: string | null = null;
 const stockMoves: StockMove[] = [];
+// Private expenses ledger (mock): a few lines across recent months.
+const expenses: Expense[] = (() => {
+  const t = new Date(Date.now() + 330 * 60000);
+  const day = (back: number, d: number) => {
+    const x = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() - back, d));
+    return x.toISOString().slice(0, 10);
+  };
+  const rows: [number, number, ExpenseCategory, number, string][] = [
+    [0, 1, 'rent', 2500000, 'Shop rent'], [0, 1, 'salaries', 4200000, ''], [0, 1, 'transport', 85000, 'Courier to Kochi'],
+    [1, 1, 'rent', 2500000, 'Shop rent'], [1, 5, 'purchase', 12000000, 'Bosch stock'], [1, 1, 'utilities', 320000, ''],
+    [2, 1, 'rent', 2500000, 'Shop rent'], [2, 1, 'salaries', 4000000, ''], [3, 1, 'rent', 2500000, ''], [4, 1, 'tax', 1800000, 'GST filing'],
+  ];
+  return rows.map(([back, d, category, amountPaise, note], i) => ({
+    id: `exp${i}`, day: day(back, d), category, amountPaise, method: 'upi' as const, paidTo: '', note, createdAt: new Date().toISOString(),
+  }));
+})();
 
 const NO_INVENTORY = {
   sku: '', barcode: '', hsnCode: '', mrpPaise: null, warrantyMonths: null, warrantyNote: '', weightGrams: null,
@@ -328,6 +344,80 @@ export const mockApi: PartnerApi = {
       owedPaise: 4250000,
       recentMoves: stockMoves.slice(0, 5),
     };
+  },
+  async importListings(csv, apply) {
+    await wait(600);
+    const lines = csv.trim().split(/\r?\n/);
+    const head = lines[0].toLowerCase().split(',').map((h) => h.trim().replace(/[\s_-]/g, ''));
+    if (!head.includes('sku')) fail('The file needs a "sku" column — it is how each row finds its product.', 400, 'BAD_CSV');
+    const rows = lines.slice(1).filter(Boolean).map((line, i) => {
+      const cells = line.split(',');
+      const cell = (k: string) => (cells[head.indexOf(k)] ?? '').trim();
+      const sku = cell('sku');
+      const found = [...listings.values()].find((l) => l.sku && l.sku.toLowerCase() === sku.toLowerCase());
+      const errors: string[] = [];
+      if (!sku) errors.push('SKU is empty');
+      if (!found && cell('title').length < 3) errors.push('Title needs at least 3 characters.');
+      if (!found && !/^\d+(\.\d{1,2})?$/.test(cell('cost'))) errors.push('Cost must be rupees, like 1800 or 1800.50');
+      return { line: i + 2, sku, title: cell('title') || found?.title || '', action: found ? 'update' as const : 'create' as const, listingId: found?.id ?? null, errors, stock: cell('stock') ? Number(cell('stock')) : null };
+    });
+    const ok = rows.filter((r) => !r.errors.length);
+    const summary = { rows: rows.length, create: ok.filter((r) => r.action === 'create').length, update: ok.filter((r) => r.action === 'update').length, withErrors: rows.length - ok.length };
+    if (!apply) return { applied: false, summary, rows };
+    if (summary.withErrors) fail(`Fix the ${summary.withErrors} rows with problems first. Nothing was saved.`, 400, 'IMPORT_HAS_ERRORS');
+    return { applied: true, summary: { ...summary, saved: rows.length, failed: 0 }, rows: rows.map((r) => ({ ...r, saved: true, error: '' })) };
+  },
+  async listExpenses({ month, category = null, cursor, limit = 30 }) {
+    await wait();
+    me();
+    const rows = expenses
+      .filter((e) => (!month || e.day.startsWith(month)) && (!category || e.category === category))
+      .sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : b.id.localeCompare(a.id)));
+    const start = cursor ? Number(cursor) : 0;
+    const page = rows.slice(start, start + limit);
+    return { items: page, nextCursor: start + limit < rows.length ? String(start + limit) : null };
+  },
+  async expenseReport({ to, months }) {
+    await wait();
+    const shift = (m: string, n: number) => {
+      const [y, mo] = m.split('-').map(Number);
+      const x = y * 12 + mo - 1 + n;
+      return `${Math.floor(x / 12)}-${String((x % 12) + 1).padStart(2, '0')}`;
+    };
+    const list = Array.from({ length: months }, (_, i) => shift(to, i - months + 1));
+    const inSpan = expenses.filter((e) => list.includes(e.day.slice(0, 7)));
+    const cats = (rows: Expense[]) => {
+      const m = new Map<ExpenseCategory, number>();
+      rows.forEach((e) => m.set(e.category, (m.get(e.category) || 0) + e.amountPaise));
+      return [...m].map(([category, totalPaise]) => ({ category, totalPaise })).sort((a, b) => b.totalPaise - a.totalPaise);
+    };
+    const monthsOut = list.map((month) => {
+      const rows = inSpan.filter((e) => e.day.startsWith(month));
+      return { month, totalPaise: rows.reduce((n, e) => n + e.amountPaise, 0), count: rows.length, byCategory: cats(rows) };
+    });
+    return { from: list[0], to, totalPaise: inSpan.reduce((n, e) => n + e.amountPaise, 0), months: monthsOut, byCategory: cats(inSpan) };
+  },
+  async createExpense(input, key) {
+    await wait();
+    if (me().status !== 'approved') fail('Your account is not approved yet.', 403, 'NOT_APPROVED');
+    const earlier = expenses.find((e) => e.id === key);
+    if (earlier) return earlier;
+    const e: Expense = { ...input, id: key, createdAt: now() };
+    expenses.push(e);
+    return e;
+  },
+  async updateExpense(id, input) {
+    await wait();
+    const e = expenses.find((x) => x.id === id);
+    if (!e) fail('Not found.', 404, 'NOT_FOUND');
+    Object.assign(e!, input);
+    return { ...e! };
+  },
+  async deleteExpense(id) {
+    await wait();
+    const i = expenses.findIndex((x) => x.id === id);
+    if (i < 0) fail('Not found.', 404, 'NOT_FOUND');
+    expenses.splice(i, 1);
   },
   async moveStock(id, input) {
     await wait();

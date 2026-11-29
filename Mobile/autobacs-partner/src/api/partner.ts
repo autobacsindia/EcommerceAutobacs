@@ -23,6 +23,9 @@ import type {
   StockMove,
   StockFilter,
   Dashboard,
+  Expense,
+  ImportResult,
+  ExpenseReport,
   ListingInput,
   ListingStatus,
   LocalFile,
@@ -140,6 +143,29 @@ export const partnerApi: PartnerApi = {
     const path = listingId ? `${P}/listings/${encodeURIComponent(listingId)}/stock-moves` : `${P}/stock-moves`;
     const r = await http.get<Envelope>(`${path}?${q.toString()}`);
     return { items: pick<StockMove[]>(r, 'items'), nextCursor: ((r.nextCursor ?? r.data?.nextCursor) as string | null | undefined) ?? null };
+  },
+  async importListings(csv, apply) {
+    return (await http.post<Envelope>(`${P}/listings/import`, { csv, apply })) as unknown as ImportResult;
+  },
+  async listExpenses({ month, category = null, cursor, limit = 30 }) {
+    const q = new URLSearchParams({ limit: String(limit) });
+    if (month) q.set('month', month);
+    if (category) q.set('category', category);
+    if (cursor) q.set('cursor', cursor);
+    const r = await http.get<Envelope>(`${P}/expenses?${q.toString()}`);
+    return { items: pick<Expense[]>(r, 'items'), nextCursor: ((r.nextCursor ?? r.data?.nextCursor) as string | null | undefined) ?? null };
+  },
+  async expenseReport({ to, months }) {
+    return (await http.get<Envelope>(`${P}/expenses/report?to=${encodeURIComponent(to)}&months=${months}`)) as unknown as ExpenseReport;
+  },
+  async createExpense(input, key) {
+    return pick<Expense>(await http.post<Envelope>(`${P}/expenses`, { ...input, key }), 'expense');
+  },
+  async updateExpense(id, input) {
+    return pick<Expense>(await http.patch<Envelope>(`${P}/expenses/${encodeURIComponent(id)}`, input), 'expense');
+  },
+  async deleteExpense(id) {
+    await http.del<Envelope>(`${P}/expenses/${encodeURIComponent(id)}`);
   },
   async setAvailability(id, availability: Availability) {
     return listing(await http.patch<Envelope>(`${P}/listings/${encodeURIComponent(id)}/availability`, { availability }));
