@@ -43,3 +43,8 @@ export const EXPENSE_METHODS = Object.freeze(['cash', 'upi', 'bank', 'card', 'ch
 export const MAX_EXPENSE_PAISE = 10_000_000_00; // ₹1 crore — one expense line
 export const EXPENSE_REPORT_MAX_MONTHS = 12;
 export const EXPENSES_PAGE_MAX = 50;
+
+// ── CSV bulk add / edit ───────────────────────────────────────────────────────
+export const IMPORT_MAX_ROWS = 500;
+// Below the app-wide 500 kB JSON body limit (app.js), so the file always reaches the parser.
+export const IMPORT_MAX_BYTES = 400 * 1024;

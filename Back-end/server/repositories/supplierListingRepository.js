@@ -131,6 +131,10 @@ const supplierListingRepository = {
       .lean();
   },
 
+  /** CSV import: this supplier's listings with any of these SKU keys (bounded by the file size). */
+  findOwnedBySkuKeys: (ownerId, skuKeys) => SupplierListing.find({ supplierAccount: ownerId, skuKey: { $in: skuKeys } })
+    .select('_id title status skuKey variants trackStock qty costPaise gstPct rev').lean(),
+
   /** Compare-and-set update of an owned listing. null when the filter no longer matches. */
   /**
    * The Updates feed: an owner's listings REVIEWED since `since`. Keyed on reviewedAt,

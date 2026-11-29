@@ -35,7 +35,8 @@ type Photo = { kind: 'saved'; key: string; url: string | null } | { kind: 'local
 
 type FormErrors = Partial<Record<'title' | 'cost' | 'dispatchDays' | 'photos' | 'fits', string>>;
 
-export function ListingEditor({ initial }: { initial?: Listing }) {
+/** `barcode` prefills a NEW product (from the scanner's "add it"). */
+export function ListingEditor({ initial, barcode }: { initial?: Listing; barcode?: string }) {
   const qc = useQueryClient();
   const [listing, setListing] = useState<Listing | undefined>(initial);
   const [photos, setPhotos] = useState<Photo[]>(() => (initial?.images ?? []).map((i) => ({ kind: 'saved' as const, key: i.key, url: i.url })));
@@ -50,7 +51,7 @@ export function ListingEditor({ initial }: { initial?: Listing }) {
   const [gstPct, setGstPct] = useState<number>(initial?.gstPct ?? 18);
   const [dispatchDays, setDispatchDays] = useState(String(initial?.dispatchDays ?? 2));
   const [availability, setAvailability] = useState<Availability>(initial?.availability ?? 'in');
-  const [inv, setInv] = useState<InventoryForm>(() => inventoryFormOf(initial));
+  const [inv, setInv] = useState<InventoryForm>(() => ({ ...inventoryFormOf(initial), ...(!initial && barcode ? { barcode } : {}) }));
   const [invErrors, setInvErrors] = useState<InventoryErrors>({});
   const [errors, setErrors] = useState<FormErrors>({});
   const [busy, setBusy] = useState<null | 'save' | 'submit'>(null);

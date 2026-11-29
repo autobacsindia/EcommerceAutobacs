@@ -32,6 +32,7 @@ import * as notifications from '../services/supplierPortal/notifications.js';
 import * as stock from '../services/supplierPortal/stock.js';
 import * as dashboard from '../services/supplierPortal/dashboard.js';
 import * as expenses from '../services/supplierPortal/expenses.js';
+import { importCsv } from '../services/supplierPortal/csvImport.js';
 
 const router = express.Router();
 
@@ -96,6 +97,9 @@ router.post('/me/submit', me, asyncHandler(async (req, res) => ok(res, { account
 router.get('/listings', me, canRead, asyncHandler(async (req, res) => ok(res, await listings.list(sid(req), {
   cursor: req.query.cursor, status: req.query.status, limit: req.query.limit, q: req.query.q, stock: req.query.stock,
 }))));
+// POST /listings/import { csv, apply? }  preview (default) or apply a CSV of products (SKU = identity)
+router.post('/listings/import', limits.upload, me, approved,
+  asyncHandler(async (req, res) => ok(res, await importCsv(req.supplier, req.body || {}))));
 router.get('/listings/:id', me, canRead, asyncHandler(async (req, res) => ok(res, { listing: await listings.get(sid(req), req.params.id) })));
 router.post('/listings', me, approved, asyncHandler(async (req, res) => ok(res, { listing: await listings.create(req.supplier, req.body || {}) }, 201)));
 router.patch('/listings/:id', me, approved, asyncHandler(async (req, res) => ok(res, { listing: await listings.update(sid(req), req.params.id, req.body || {}) })));

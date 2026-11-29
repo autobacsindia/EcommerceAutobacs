@@ -71,6 +71,13 @@ export default function Products() {
     <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.header}>
         <Logo size={34} />
+        <View style={{ flex: 1 }} />
+        <Pressable onPress={() => router.push('/scan')} hitSlop={8} style={styles.headerBtn} accessibilityRole="button" accessibilityLabel="Scan a barcode">
+          <Ionicons name="barcode-outline" size={24} color={colors.green} />
+        </Pressable>
+        <Pressable onPress={() => router.push('/import')} hitSlop={8} style={styles.headerBtn} accessibilityRole="button" accessibilityLabel="Add or update many from a CSV file">
+          <Ionicons name="document-text-outline" size={23} color={colors.green} />
+        </Pressable>
       </View>
       <View style={{ paddingHorizontal: spacing.lg }}>
         <T kind="display" style={{ fontSize: 26 }}>
@@ -194,6 +201,7 @@ function Row({ listing }: { listing: Listing }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   header: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, flexDirection: 'row', alignItems: 'center' },
+  headerBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: colors.greenSoft, marginLeft: spacing.sm },
   card: { backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, padding: spacing.md, ...elevation.e1 },
   thumb: { width: 64, height: 64, borderRadius: radius.md, backgroundColor: colors.page, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   qty: { borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'flex-start' },

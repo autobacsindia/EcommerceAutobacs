@@ -113,6 +113,17 @@ export type ExpenseReport = {
   byCategory: { category: ExpenseCategory; totalPaise: number }[];
 };
 
+/** CSV bulk add / edit: one row of the preview or the result. */
+export type ImportRow = {
+  line: number; sku: string; title: string; action: 'create' | 'update' | null; listingId: string | null;
+  errors?: string[]; stock?: number | null; saved?: boolean; error?: string;
+};
+export type ImportResult = {
+  applied: boolean;
+  summary: { rows: number; create: number; update: number; withErrors: number; saved?: number; failed?: number };
+  rows: ImportRow[];
+};
+
 export type Dashboard = {
   linked: boolean;
   products: { total: number; live: number; waiting: number; needsFix: number; drafts: number };
@@ -333,6 +344,9 @@ export interface PartnerApi {
   moveStock(id: string, input: StockMoveInput): Promise<{ listing: Listing; move: StockMove; replayed: boolean }>;
   /** Stock history, newest first. `listingId` null = every product. */
   listStockMoves(params: { listingId?: string | null; cursor?: string | null; limit?: number }): Promise<Page<StockMove>>;
+
+  /** CSV of products (SKU finds each one). `apply` false = preview only, nothing saved. */
+  importListings(csv: string, apply: boolean): Promise<ImportResult>;
 
   /** Your private expenses, newest day first. `month` is YYYY-MM. */
   listExpenses(params: { month?: string; category?: ExpenseCategory | null; cursor?: string | null; limit?: number }): Promise<Page<Expense>>;
