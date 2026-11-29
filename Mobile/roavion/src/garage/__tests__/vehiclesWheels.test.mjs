@@ -11,9 +11,12 @@ import {
   cleanWheels, finishHex, isStockWheels, pickDesign, setWheelField, STOCK_WHEELS, TYRE_TYPES, WHEEL_DESIGNS, WHEEL_FINISHES, WHEEL_SIZES,
   wheelSummary,
 } from '../wheels.ts';
-import { emptyBuild, parseBuild, serializeBuild, setWheels } from '../build.ts';
-import { DEFAULT_SHOWROOM_CAR as car, showroomCarFor } from '../slots.ts';
-import { setWheelsScript, showroomConfig } from '../showroom/showroomHtml.ts';
+import {
+  defaultLook, displacedBy, emptyBuild, fitPart, fittedSlotKeys as onCar, parseBuild, planCart as plan, removePart, removeSlot, serializeBuild, setLook,
+  setVariant, setWheels,
+} from '../build.ts';
+import { DEFAULT_SHOWROOM_CAR as car, MORE_MODELS_NOTE, PART_FINISHES, showroomCarFor } from '../slots.ts';
+import { cleanLooks, setLooksScript, setWheelsScript, showroomConfig } from '../showroom/showroomHtml.ts';
 
 const thar = { make: 'Mahindra', model: 'Thar' };
 const hilux = { make: 'Toyota', model: 'Hilux' };
@@ -175,9 +178,6 @@ test('only known wheel versions reach the 3D page', () => {
 });
 
 // ── Hilux part versions, finishes and variants ──────────────────────────────
-import { defaultLook, displacedBy, fitPart, fittedSlotKeys as onCar, planCart as plan, removePart, removeSlot, setLook, setVariant } from '../build.ts';
-import { MORE_MODELS_NOTE, PART_FINISHES } from '../slots.ts';
-import { cleanLooks, setLooksScript } from '../showroom/showroomHtml.ts';
 
 const sceneSrc = readFileSync(new URL('../showroom/scene.src.js', import.meta.url), 'utf8');
 const prod = (id) => ({ productId: id, slug: `p-${id}`, name: `Part ${id}`, image: '', needsOption: false });
