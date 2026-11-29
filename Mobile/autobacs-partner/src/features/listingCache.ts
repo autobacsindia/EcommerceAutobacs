@@ -5,8 +5,9 @@
 import type { InfiniteData, QueryClient } from '@tanstack/react-query';
 import type { Listing, Page } from '../api';
 
-export const listingsKey = (status?: string) => ['listings', status ?? 'all'] as const;
+export const listingsKey = (status?: string, q = '', stock = '') => ['listings', status ?? 'all', q, stock] as const;
 export const listingKey = (id: string) => ['listing', id] as const;
+export const dashboardKey = ['dashboard'] as const;
 
 export function storeListing(qc: QueryClient, l: Listing) {
   qc.setQueryData(listingKey(l.id), l);
@@ -19,5 +20,6 @@ export function storeListing(qc: QueryClient, l: Listing) {
 
 /** After create / status change the list order or filter membership may change. */
 export function refreshLists(qc: QueryClient) {
+  void qc.invalidateQueries({ queryKey: dashboardKey });
   return qc.invalidateQueries({ queryKey: ['listings'] });
 }

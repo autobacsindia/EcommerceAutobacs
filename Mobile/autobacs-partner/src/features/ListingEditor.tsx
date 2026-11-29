@@ -21,6 +21,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, errorMessage, type Availability, type Listing, type ListingInput, type LocalFile, type Spec } from '../api';
 import { choosePhotoSource, pickPhoto } from '../lib/pickPhoto';
 import { formatPaise, GST_RATES, paiseToInput, rupeesToPaise, supplierPayout } from '../lib/money';
+import { inventoryFormOf, inventoryInput, type InventoryErrors, type InventoryForm } from '../lib/inventoryForm';
+import { InventorySections } from './InventorySections';
 import { colors, radius, spacing } from '../theme';
 import { Banner, Button, Card, Chips, Field, Screen, Section, T } from '../ui';
 import { AVAILABILITY } from './status';
@@ -33,7 +35,8 @@ type Photo = { kind: 'saved'; key: string; url: string | null } | { kind: 'local
 
 type FormErrors = Partial<Record<'title' | 'cost' | 'dispatchDays' | 'photos' | 'fits', string>>;
 
-export function ListingEditor({ initial }: { initial?: Listing }) {
+/** `barcode` prefills a NEW product (from the scanner's "add it"). */
+export function ListingEditor({ initial, barcode }: { initial?: Listing; barcode?: string }) {
   const qc = useQueryClient();
   const [listing, setListing] = useState<Listing | undefined>(initial);
   const [photos, setPhotos] = useState<Photo[]>(() => (initial?.images ?? []).map((i) => ({ kind: 'saved' as const, key: i.key, url: i.url })));
@@ -48,6 +51,8 @@ export function ListingEditor({ initial }: { initial?: Listing }) {
   const [gstPct, setGstPct] = useState<number>(initial?.gstPct ?? 18);
   const [dispatchDays, setDispatchDays] = useState(String(initial?.dispatchDays ?? 2));
   const [availability, setAvailability] = useState<Availability>(initial?.availability ?? 'in');
+  const [inv, setInv] = useState<InventoryForm>(() => ({ ...inventoryFormOf(initial), ...(!initial && barcode ? { barcode } : {}) }));
+  const [invErrors, setInvErrors] = useState<InventoryErrors>({});
   const [errors, setErrors] = useState<FormErrors>({});
   const [busy, setBusy] = useState<null | 'save' | 'submit'>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -76,10 +81,14 @@ export function ListingEditor({ initial }: { initial?: Listing }) {
     const days = Number(dispatchDays);
     if (!/^\d{1,2}$/.test(dispatchDays) || days > 60) e.dispatchDays = 'Whole days, 0 to 60';
     if (forSubmit && photos.length === 0) e.photos = 'Add at least one photo before sending for check';
-    if (forSubmit && fits.trim().length < 2) e.fits = 'Say which cars it fits (or "Universal")';
+    if (forSubmit && fits.trim().length < 2 && !inv.fitment.some((f) => f.make.trim())) e.fits = 'Say which cars it fits (or "Universal")';
+    const extra = inventoryInput(inv, { isNew: !listing });
     setErrors(e);
-    if (Object.keys(e).length || !parsed.ok) return null;
+    setInvErrors(extra.ok ? {} : extra.errors);
+    if (Object.keys(e).length || !parsed.ok || !extra.ok) return null;
     return {
+      ...extra.input,
+      ...(listing ? {} : { openingQty: extra.openingQty }),
       title: title.trim(),
       brand: brand.trim(),
       partNumber: partNumber.trim(),
@@ -256,6 +265,8 @@ export function ListingEditor({ initial }: { initial?: Listing }) {
         {specs.length < 30 ? <Button small variant="ghost" icon="add" label="Add a spec" onPress={() => setSpecs((x) => [...x, { label: '', value: '' }])} style={{ alignSelf: 'flex-start' }} /> : null}
       </Section>
 
+      <InventorySections form={inv} onChange={setInv} errors={invErrors} isNew={!listing} />
+
       <Section title="Your cost" hint="What you want for ONE unit, before GST. This is what Autobacs pays you.">
         <Field label="Cost per unit (without GST)" value={cost} onChangeText={setCost} error={errors.cost} keyboardType="decimal-pad" prefix="₹" placeholder="1800" />
         <T kind="label" style={{ marginBottom: 8 }}>
@@ -291,6 +302,24 @@ export function ListingEditor({ initial }: { initial?: Listing }) {
           onChangeText={(v) => setDispatchDays(v.replace(/\D/g, '').slice(0, 2))}
           error={errors.dispatchDays}
           keyboardType="number-pad"
+        />
+        {!listing && !inv.variants.some((v) => v.name.trim()) ? (
+          <Field
+            label="How many you have now (optional)"
+            value={inv.openingQty}
+            onChangeText={(v) => setInv((f) => ({ ...f, openingQty: v.replace(/\D/g, '').slice(0, 7) }))}
+            error={invErrors.openingQty}
+            keyboardType="number-pad"
+            hint="Only for your own records. It does not change what the website shows."
+          />
+        ) : null}
+        <Field
+          label="Warn me when stock is at or below"
+          value={inv.lowStockAt}
+          onChangeText={(v) => setInv((f) => ({ ...f, lowStockAt: v.replace(/\D/g, '').slice(0, 7) }))}
+          error={invErrors.lowStockAt}
+          keyboardType="number-pad"
+          placeholder="e.g. 5"
           containerStyle={{ marginBottom: 0 }}
         />
       </Section>

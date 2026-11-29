@@ -29,6 +29,8 @@ import { deleteHostedImages } from '../storage/publicImageDeletes.js';
 import {
   PAGE_SIZE, cleanPrice, fail, guard, idOf, iso, priceDecision, pricingView, readSupplierFile, requireId, requireNote, stamp, text,
 } from './shared.js';
+import { stockOf } from '../../utils/supplierPortalView.js';
+import { recentMoves } from './stock.js';
 import { cleanProductForm, copyListingImages, createProduct, updateProduct } from './productWrites.js';
 
 export const LISTING_QUEUE_STATUSES = Object.freeze([L.SUBMITTED, L.CHANGES_REQUESTED, L.LIVE, L.REJECTED, L.WITHDRAWN]);
@@ -132,13 +134,34 @@ async function possibleDuplicates(l) {
   return top.map((id) => productCard(byId.get(id))).filter(Boolean);
 }
 
+/** The supplier's own record of the part: codes, warranty, size, fitment, variants (with their costs). */
+function inventoryOf(l) {
+  return {
+    sku: l.sku || '',
+    barcode: l.barcode || '',
+    hsnCode: l.hsnCode || '',
+    mrpPaise: l.mrpPaise ?? null,
+    warrantyMonths: l.warrantyMonths ?? null,
+    warrantyNote: l.warrantyNote || '',
+    weightGrams: l.weightGrams ?? null,
+    lengthMm: l.lengthMm ?? null,
+    widthMm: l.widthMm ?? null,
+    heightMm: l.heightMm ?? null,
+    fitment: (l.fitment || []).map((f) => ({ make: f.make || '', model: f.model || '', yearFrom: f.yearFrom ?? null, yearTo: f.yearTo ?? null })),
+    variants: (l.variants || []).map((v) => ({
+      id: idOf(v._id), name: v.name, sku: v.sku || '', barcode: v.barcode || '', costPaise: v.costPaise ?? null, qty: v.qty || 0,
+    })),
+  };
+}
+
 export async function get(actor, id) {
   guard(actor);
   const l = await load(id);
-  const [account, product, duplicates] = await Promise.all([
+  const [account, product, duplicates, moves] = await Promise.all([
     repo.findAccount(l.supplierAccount),
     l.productId ? repo.findProduct(l.productId) : null,
     l.status === L.SUBMITTED ? possibleDuplicates(l) : [],
+    l.trackStock === true ? recentMoves(l) : [],
   ]);
   return {
     ...rowOf(l, account?.companyName || ''),
@@ -153,6 +176,9 @@ export async function get(actor, id) {
     reviewNote: l.reviewNote || '',
     reviewedByName: l.reviewedByName || '',
     drivesStock: Boolean(l.drivesStock),
+    inventory: inventoryOf(l),
+    stock: stockOf(l),
+    recentMoves: moves,
     product: productCard(product),
     duplicates,
     pricing: await pricingView({ costPaise: l.costPaise, gstPct: l.gstPct, categoryIds: product?.categories || [], price: product?.price || null }),

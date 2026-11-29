@@ -250,6 +250,26 @@ const paymentRequestRepository = {
     { new: true, session },
   ).lean(),
 
+  /**
+   * Autobacs Partner: one supplier's payments in `statuses`, newest first, keyset on
+   * (createdAt, _id) — index payment_request_supplier. Only the fields the app shows.
+   */
+  pageForSupplier: (supplier, statuses, { after = null, limit }) => PaymentRequest.find({
+    supplier,
+    kind: 'supplier',
+    status: { $in: statuses },
+    ...(after ? { $or: [{ createdAt: { $lt: after.createdAt } }, { createdAt: after.createdAt, _id: { $lt: after.id } }] } : {}),
+  })
+    .select('number status currency amount foreignAmount credit.amount payment.method payment.reference payment.paidAt payment.transactionAt payment.fromAccount orderNumber createdAt')
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit)
+    .lean(),
+  /** The Updates feed: one supplier's PAID payments raised since `since` (index payment_request_supplier). */
+  paidForSupplierSince: (supplier, since, limit) => PaymentRequest.find({ supplier, kind: 'supplier', status: 'paid', createdAt: { $gte: since } })
+    .select('number currency amount foreignAmount payment.method payment.paidAt payment.transactionAt createdAt')
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit)
+    .lean(),
   findByIds: (ids) => PaymentRequest.find({ _id: { $in: ids } }).select('-history').lean(),
 
   /** One request by its PR-0000 number (index payment_request_number). */

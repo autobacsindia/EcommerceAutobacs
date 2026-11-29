@@ -99,3 +99,12 @@ test('reply: prefill round-trips a saved quote; cannotSupply answers every item 
   assert.equal(f[1].available, '');
   assert.deepEqual(cannotSupply(['a', 'b']).quotes.map((q) => q.available), ['no', 'no']);
 });
+
+// ── support links ────────────────────────────────────────────────────────────
+import { waDigits } from '../src/lib/waDigits.ts';
+
+test('WhatsApp number: digits only, Indian 10-digit gets 91', () => {
+  assert.equal(waDigits('+91 98765 43210'), '919876543210');
+  assert.equal(waDigits('98765-43210'), '919876543210');
+  assert.equal(waDigits('919876543210'), '919876543210');
+});

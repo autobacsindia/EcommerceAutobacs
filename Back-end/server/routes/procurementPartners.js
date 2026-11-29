@@ -3,7 +3,9 @@ import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
 import { authenticatedUserRateLimit } from '../middleware/rateLimitMiddleware.js';
 import * as accounts from '../services/procurementPartners/accounts.js';
+import * as logins from '../services/procurementPartners/logins.js';
 import * as listings from '../services/procurementPartners/listings.js';
+import * as stock from '../services/procurementPartners/stock.js';
 import * as priceReviews from '../services/procurementPartners/priceReviews.js';
 import * as marginRules from '../services/procurementPartners/marginRules.js';
 import { counts } from '../services/procurementPartners/counts.js';
@@ -40,6 +42,17 @@ router.get('/accounts', asyncHandler(async (req, res) => {
 router.get('/accounts/:id', asyncHandler(async (req, res) => {
   res.json({ success: true, account: await accounts.get(req.user, req.params.id) });
 }));
+// POST /accounts { mode: 'new'|'link', supplierId?, companyName, contactName, email, phone, city? }
+//   → 201 { account, credentials: { email, temporaryPassword } } — the password is shown this once.
+router.post('/accounts', asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store'); // carries a password
+  res.status(201).json({ success: true, ...(await logins.createLogin(req.user, req.body || {}, req)) });
+}));
+// POST /accounts/:id/reset-password → { account, credentials } (signs the supplier out everywhere)
+router.post('/accounts/:id/reset-password', asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store'); // carries a password
+  res.json({ success: true, ...(await logins.resetLogin(req.user, req.params.id, req)) });
+}));
 // GET /accounts/:id/documents/gst-certificate|cancelled-cheque   the private file
 router.get('/accounts/:id/documents/:kind', asyncHandler(async (req, res) => {
   sendFile(res, await accounts.getDocument(req.user, req.params.id, req.params.kind));
@@ -57,6 +70,14 @@ for (const [path, fn] of [['request-changes', accounts.requestChanges], ['reject
 }
 
 // ── Listings ───────────────────────────────────────────────────────────────
+// GET /stock?account=&stock=low|out|ok&after=   suppliers' own stock (read-only, never the storefront's)
+router.get('/stock', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await stock.list(req.user, req.query)) });
+}));
+// GET /listings/:id/stock-moves?after=
+router.get('/listings/:id/stock-moves', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await stock.moves(req.user, req.params.id, req.query)) });
+}));
 // GET /listings?status=submitted|changes_requested|live|rejected|withdrawn&after=
 router.get('/listings', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await listings.list(req.user, req.query)) });

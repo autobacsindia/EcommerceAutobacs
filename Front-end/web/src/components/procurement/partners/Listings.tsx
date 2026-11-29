@@ -6,7 +6,7 @@ import { ArrowLeft, CheckCircle2, Link2, PackagePlus } from 'lucide-react';
 import { useCategories } from '@/hooks/queries/useCategories';
 import { enquiryKeys, searchCatalog } from '../enquiry';
 import {
-  AVAILABILITY_LABEL, LISTING_STATUS_LABEL, approveLink, approveNew, errorCode, errorMessage, getListing, getMarginRules,
+  AVAILABILITY_LABEL, LISTING_STATUS_LABEL, STOCK_LABEL, approveLink, fitmentLine, inventorySpecs, listStockMoves, moveLabel, approveNew, errorCode, errorMessage, getListing, getMarginRules,
   listListings, listingAction, listingImageUrl, paiseToRupees, partnerKeys, ruleFor, rupees,
   type ListingDetail, type ListingStatus, type ProductCard, type ProductForm,
 } from './api';
@@ -91,7 +91,72 @@ function SupplierSide({ l }: { l: ListingDetail }) {
       {l.specs.length > 0 && (
         <ul className="text-sm text-gray-800">{l.specs.map((s) => <li key={s.label}><span className="text-gray-500">{s.label}:</span> {s.value}</li>)}</ul>
       )}
+      <InventoryBlock l={l} />
     </section>
+  );
+}
+
+const dash = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? '—' : String(v));
+
+/** The supplier's own record: codes, warranty, size, fitment, variants (with their cost) and their stock. */
+function InventoryBlock({ l }: { l: ListingDetail }) {
+  const inv = l.inventory;
+  const [allMoves, setAllMoves] = useState(false);
+  const size = inv.lengthMm && inv.widthMm && inv.heightMm ? `${inv.lengthMm} × ${inv.widthMm} × ${inv.heightMm} mm` : '';
+  return (
+    <div className="space-y-3 border-t border-gray-200 pt-3">
+      <h4 className="text-sm font-semibold text-gray-700">Their inventory record</h4>
+      <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1 text-sm">
+        <dt className="text-gray-500">Their SKU</dt><dd>{dash(inv.sku)}</dd>
+        <dt className="text-gray-500">Barcode</dt><dd>{dash(inv.barcode)}</dd>
+        <dt className="text-gray-500">HSN</dt><dd>{dash(inv.hsnCode)}</dd>
+        <dt className="text-gray-500">MRP</dt><dd>{inv.mrpPaise ? paiseToRupees(inv.mrpPaise) : '—'}</dd>
+        <dt className="text-gray-500">Warranty</dt><dd>{inv.warrantyMonths ? `${inv.warrantyMonths} months` : '—'}{inv.warrantyNote ? ` · ${inv.warrantyNote}` : ''}</dd>
+        <dt className="text-gray-500">Weight</dt><dd>{inv.weightGrams ? `${inv.weightGrams} g` : '—'}</dd>
+        <dt className="text-gray-500">Size</dt><dd>{size || '—'}</dd>
+        <dt className="text-gray-500">Fits cars</dt><dd>{inv.fitment.length ? inv.fitment.map(fitmentLine).join(', ') : '—'}</dd>
+      </dl>
+      {inv.variants.length > 0 && (
+        <table className="w-full text-sm">
+          <caption className="text-left text-xs text-gray-500">Sizes / types</caption>
+          <thead><tr className="text-left text-gray-500"><th className="font-normal">Name</th><th className="font-normal">SKU</th><th className="font-normal">Their price</th><th className="font-normal">Stock</th></tr></thead>
+          <tbody>
+            {inv.variants.map((v) => (
+              <tr key={v.id}><td>{v.name}</td><td>{dash(v.sku)}</td><td>{paiseToRupees(v.costPaise ?? l.costPaise)}</td><td>{l.stock.tracked ? v.qty : '—'}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="text-sm">
+        <span className="text-gray-500">Their stock: </span>
+        {l.stock.tracked ? `${l.stock.qty} · ${STOCK_LABEL[l.stock.state]}${l.stock.lowAt ? ` (alert at ${l.stock.lowAt})` : ''}` : 'They do not count this one'}
+      </p>
+      <p className="text-xs text-gray-500">The supplier&apos;s own count. It does not change our website&apos;s stock.</p>
+      {l.recentMoves.length > 0 && (allMoves ? <AllMoves id={l.id} /> : (
+        <div>
+          <ul className="text-sm text-gray-700">{l.recentMoves.map((m) => <li key={m.id}>{when(m.at)} · {moveLabel(m)}{m.note ? ` · ${m.note}` : ''}</li>)}</ul>
+          {l.recentMoves.length >= 10 && <button type="button" className="mt-1 text-sm text-blue-700 underline" onClick={() => setAllMoves(true)}>Show all stock history</button>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function AllMoves({ id }: { id: string }) {
+  const q = useInfiniteQuery({
+    queryKey: partnerKeys.stockMoves(id),
+    queryFn: ({ pageParam }) => listStockMoves(id, pageParam),
+    initialPageParam: '',
+    getNextPageParam: (last) => last.nextCursor || undefined,
+  });
+  const rows = q.data?.pages.flatMap((p) => p.items) ?? [];
+  if (q.isPending) return <Loading />;
+  if (q.isError) return <LoadError error={q.error} retry={() => q.refetch()} what="stock history" />;
+  return (
+    <div>
+      <ul className="text-sm text-gray-700">{rows.map((m) => <li key={m.id}>{when(m.at)} · {moveLabel(m)}{m.note ? ` · ${m.note}` : ''}</li>)}</ul>
+      <MoreButton hasMore={!!q.hasNextPage} loading={q.isFetchingNextPage} onMore={() => q.fetchNextPage()} />
+    </div>
   );
 }
 
@@ -103,7 +168,12 @@ function ReviewBody({ listing: l, onBack }: { listing: ListingDetail; onBack: ()
   const [mode, setMode] = useState<'new' | 'link'>(l.duplicates.length ? 'link' : 'new');
   const [form, setForm] = useState<ProductForm>({
     name: l.title, description: l.description, shortDescription: '', categories: [], brand: l.brand, sku: l.partNumber,
-    specifications: l.specs.map((s) => ({ key: s.label, value: s.value })),
+    // The supplier's own specs, then warranty / weight / size / fits from their inventory record
+    // (skipping a label they already wrote). Procurement edits all of it before approving.
+    specifications: [
+      ...l.specs.map((s) => ({ key: s.label, value: s.value })),
+      ...inventorySpecs(l.inventory).filter((x) => !l.specs.some((s) => s.label.toLowerCase() === x.key.toLowerCase())),
+    ],
   });
   const [images, setImages] = useState<number[]>(l.images.map((i) => i.index));
   const [keepHidden, setKeepHidden] = useState(false);
