@@ -59,8 +59,10 @@ export function showroomHtml(init: ShowroomInit): string {
 <style>
 html,body{margin:0;padding:0;height:100%;overflow:hidden;background:${STAGE_BG};-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 canvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse 85% 70% at 50% 42%,rgba(0,0,0,0) 55%,rgba(0,0,0,.5) 100%)}
 </style></head><body>
 <canvas id="c"></canvas>
+<div id="vignette"></div>
 <script>window.__SHOWROOM__=${inlineJson(showroomConfig(init))};</script>
 <script>${SCENE_JS}</script>
 </body></html>`;
