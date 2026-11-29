@@ -2,9 +2,10 @@ import mongoose from 'mongoose';
 import Reel from '../models/Reel.js';
 import ReelLike from '../models/ReelLike.js';
 import ReelReport from '../models/ReelReport.js';
+import ReelSave from '../models/ReelSave.js';
 
 /**
- * Data access for shoppable reels (models/Reel.js, ReelLike.js, ReelReport.js).
+ * Data access for shoppable reels (models/Reel.js, ReelLike.js, ReelReport.js, ReelSave.js).
  *
  * Every list read is a bounded keyset page (`after` = an `afterClause` from
  * utils/listQuery.js), lean, and projected to what a card needs.
@@ -148,6 +149,57 @@ class ReelRepository {
     }
     if (inserted) await Reel.updateOne({ _id: reelId }, { $inc: { reportCount: 1 } });
     return inserted;
+  }
+
+  /**
+   * Save (bookmark), idempotently. The unique (user, reel) row is the truth.
+   * @returns {Promise<boolean>} true when this call created the save
+   */
+  async save(reelId, userId, at = new Date()) {
+    try {
+      const res = await ReelSave.updateOne(
+        { user: userId, reel: reelId },
+        { $setOnInsert: { user: userId, reel: reelId, createdAt: at } },
+        { upsert: true },
+      );
+      return res.upsertedCount === 1;
+    } catch (err) {
+      // Concurrent upserts race on the unique index; the save exists either way.
+      if (isDuplicateKey(err)) return false;
+      throw err;
+    }
+  }
+
+  /** Unsave, idempotently. @returns {Promise<boolean>} true when a save was removed */
+  async unsave(reelId, userId) {
+    const res = await ReelSave.deleteOne({ user: userId, reel: reelId });
+    return res.deletedCount === 1;
+  }
+
+  /** The subset of `reelIds` this user has saved — one indexed read for a whole page. */
+  async savedReelIds(userId, reelIds) {
+    if (!userId || !reelIds?.length) return new Set();
+    const rows = await ReelSave.find({ user: userId, reel: { $in: reelIds } })
+      .select('reel')
+      .limit(reelIds.length)
+      .lean();
+    return new Set(rows.map((r) => String(r.reel)));
+  }
+
+  /** One page of a user's saves, newest first (reel_save_user_recent). */
+  async findSavePage({ userId, after = null, limit }) {
+    const query = after ? { user: userId, ...after } : { user: userId };
+    return ReelSave.find(query)
+      .select('reel createdAt')
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(limit)
+      .lean();
+  }
+
+  /** Reels by id (any status), card fields only. Bounded by the ids given. */
+  async findByIds(ids) {
+    if (!ids?.length) return [];
+    return Reel.find({ _id: { $in: ids } }).select(CARD_FIELDS).limit(ids.length).lean();
   }
 }
 
