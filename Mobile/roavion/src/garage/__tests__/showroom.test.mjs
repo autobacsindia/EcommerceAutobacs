@@ -13,6 +13,7 @@ import {
 } from '../showroom/showroomHtml.ts';
 import { SCENE_JS, SCENE_SOURCE_HASH } from '../showroom/sceneBundle.generated.ts';
 import { firstOf, readFreshly, withRetry } from '../showroom/retry.ts';
+import { roomLight } from '../showroom/roomLight.js';
 import { sceneSourceHash } from '../../../scripts/build-showroom.mjs';
 import { PARTS, PARTS_SCENE, turnAbout, turnBack } from '../../../scripts/build-showroom-model.mjs';
 import { readFileSync } from 'node:fs';
@@ -374,4 +375,38 @@ test('when one way of reading the model fails, the next is tried', async () => {
   // Every way failing: the last error comes out, so the retry and then the drawn car follow.
   await assert.rejects(firstOf([async () => { throw new Error('a'); }, async () => { throw new Error('b'); }]), /b/);
   await assert.rejects(firstOf([]), /no way/);
+});
+
+// ── garage light: bright once open, and after night mode ─────────────────────
+const FULL = { panels: 1, lines: 1, deck: 1, env: 1, hemi: 1, key: 1, fill: 1, rim: 1 };
+
+test('once the opening is over, every garage light is at full strength', () => {
+  // The bug: the last flicker step ended at t = 1, so the opening finished with the
+  // bulbs "off" — the car dimmed (key light 2.0 → 0.6) about three seconds in.
+  assert.deepEqual(roomLight(1, 0), FULL);
+  for (const t of [0.7, 0.8, 0.9, 0.99]) assert.deepEqual(roomLight(t, 0), FULL, `t = ${t}`);
+});
+
+test('after the lights catch, the garage only gets brighter until it is open', () => {
+  const keys = Object.keys(FULL);
+  let prev = roomLight(0.23, 0);
+  for (let i = 24; i <= 100; i++) {
+    const now = roomLight(i / 100, 0);
+    for (const k of keys) assert.ok(now[k] >= prev[k] - 1e-12, `${k} dropped at t = ${i / 100}`);
+    prev = now;
+  }
+});
+
+test('the opening starts dark, and night mode dims the room but keeps the car outlined', () => {
+  const dark = roomLight(0, 0);
+  assert.ok(dark.key < 0.1 && dark.env < 0.1 && dark.panels < 0.1);
+  const night = roomLight(1, 1);
+  assert.ok(night.key < 0.25 && night.env < 0.25);
+  assert.ok(night.rim > night.key, 'rim light keeps the outline at night');
+});
+
+test('switching night mode back to day returns the garage to full light', () => {
+  // The scene eases night 1 → 0 and recomputes with t = 1 each frame.
+  for (const n of [1, 0.5, 0.1]) assert.ok(roomLight(1, n).key < 1);
+  assert.deepEqual(roomLight(1, 0), FULL);
 });

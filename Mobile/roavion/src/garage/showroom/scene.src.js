@@ -84,6 +84,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 // The real AUTOBACS logo, inlined as a data URL by the build (no file is fetched).
 import LOGO_URL from '../../../assets/autobacs-logo.png';
+import { ease, roomLight } from './roomLight.js';
 
 const cfg = window.__SHOWROOM__ || {};
 const ACCENT = cfg.accent || '#0a5c33';
@@ -2433,25 +2434,18 @@ function start() {
   const introFrom = focusPosition([1.95, 1.42, 1.18]);
   const introTo = focusPosition(FOCUS.paint);
   if (intro) camera.position.copy(introFrom);
-  // Flicker: the panels' on/off steps as the starter catches.
-  const FLICKER = [[0.06, 0.1], [0.15, 0.2], [0.23, 1]];
-  const ease = (a, b, v) => {
-    const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
-    return t * t * (3 - 2 * t);
-  };
   // Night mode (0 = garage lights, 1 = lights down, the car's own lamps on), eased.
   let night = 0;
   let nightTarget = 0;
   /** Room light for opening time t (0–1; 1 once open) and the night level. */
   function lightLevels(t) {
-    const bulbs = FLICKER.some(([a, b]) => t >= a && t < b) ? 1 : 0.04;
-    const room = (0.12 + 0.88 * ease(0.22, 0.6, t)) * (1 - 0.82 * night);
-    studio.setLight(bulbs * (1 - 0.8 * night), ease(0.3, 0.55, t) * (1 - 0.85 * night), ease(0.45, 0.7, t));
-    scene.environmentIntensity = ENV_LEVEL * Math.max(0.06, room * (bulbs > 0.5 ? 1 : 0.4));
-    hemi.intensity = HEMI_LEVEL * room;
-    key.intensity = KEY_LEVEL * room * (bulbs > 0.5 ? 1 : 0.3);
-    fill.intensity = FILL_LEVEL * room;
-    rim.intensity = RIM_LEVEL * room * (1 + night); // keep the car's outline at night
+    const l = roomLight(t, night);
+    studio.setLight(l.panels, l.lines, l.deck);
+    scene.environmentIntensity = ENV_LEVEL * l.env;
+    hemi.intensity = HEMI_LEVEL * l.hemi;
+    key.intensity = KEY_LEVEL * l.key;
+    fill.intensity = FILL_LEVEL * l.fill;
+    rim.intensity = RIM_LEVEL * l.rim;
   }
   if (intro) lightLevels(0);
 
