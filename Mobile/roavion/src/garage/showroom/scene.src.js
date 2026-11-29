@@ -29,12 +29,15 @@
  */
 import {
   ACESFilmicToneMapping,
+  AdditiveBlending,
+  BackSide,
   Box3,
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   CatmullRomCurve3,
   CanvasTexture,
+  CircleGeometry,
   Color,
   CylinderGeometry,
   DirectionalLight,
@@ -51,8 +54,8 @@ import {
   PerspectiveCamera,
   PlaneGeometry,
   PMREMGenerator,
-  PointLight,
   RepeatWrapping,
+  RingGeometry,
   Scene,
   Shape,
   Spherical,
@@ -63,7 +66,6 @@ import {
   WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -508,7 +510,7 @@ function mergeByMaterial(holder, root, keepApart) {
   root.traverse((o) => {
     if (!o.isMesh || keepApart.has(o) || Array.isArray(o.material) || o.isSkinnedMesh || o.morphTargetInfluences) return;
     const g = o.geometry;
-    if (!g.attributes.position || g.groups.length > 1) return;
+    if (!g.attributes.position) return;
     const withUv = Boolean(g.attributes.uv && g.attributes.normal);
     const key = `${o.material.uuid}|${withUv}|${Boolean(g.attributes.normal)}`;
     if (!sets.has(key)) sets.set(key, { material: o.material, withUv, meshes: [] });
@@ -903,165 +905,173 @@ function rng(seed) {
   };
 }
 
-function grime(g, w, h, rand, base, spots) {
-  g.fillStyle = base;
-  g.fillRect(0, 0, w, h);
-  for (let i = 0; i < spots; i += 1) {
-    const x = rand() * w;
-    const y = rand() * h;
-    const r = 4 + rand() * 60;
-    const dark = rand() < 0.6;
-    const grad = g.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, dark ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.06)');
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = grad;
-    g.fillRect(x - r, y - r, r * 2, r * 2);
-  }
-}
-
-const TAG_COLOURS = ['#e2336b', '#2ec4d6', '#8b5cf6', '#f2c14e', '#e85d2a', '#ffffff', '#46d37d'];
-const TAG_WORDS = ['4X4', 'OFF ROAD', 'TRAIL', 'MUD', 'LIFTED', 'TORQUE', 'DIESEL', 'SEND IT'];
-
-function concreteWall(g, w, h) {
-  const rand = rng(7);
-  grime(g, w, h, rand, '#4a4846', 900);
-  // Formwork panel seams and tie holes.
-  g.strokeStyle = 'rgba(0,0,0,0.35)';
-  g.lineWidth = 3;
-  for (let x = 0; x <= w; x += w / 4) {
-    g.beginPath();
-    g.moveTo(x, 0);
-    g.lineTo(x, h);
-    g.stroke();
-  }
-  g.beginPath();
-  g.moveTo(0, h * 0.5);
-  g.lineTo(w, h * 0.5);
-  g.stroke();
-  g.fillStyle = 'rgba(0,0,0,0.45)';
-  for (let x = w / 8; x < w; x += w / 4) {
-    for (const y of [h * 0.25, h * 0.75]) {
-      g.beginPath();
-      g.arc(x, y, 5, 0, Math.PI * 2);
-      g.fill();
+/** Edges of a hexagon grid (cells of side `a`) clipped to a w × d rectangle round the origin, as [x1, z1, x2, z2]. */
+function hexEdges(w, d, a) {
+  const hw = w / 2;
+  const hd = d / 2;
+  const dx = a * 1.5;
+  const dz = a * Math.sqrt(3);
+  const out = new Map();
+  // Clip p→q to the rectangle (Liang–Barsky); null when it misses.
+  const clip = (x1, z1, x2, z2) => {
+    let t0 = 0;
+    let t1 = 1;
+    const ex = x2 - x1;
+    const ez = z2 - z1;
+    for (const [p, q] of [[-ex, x1 + hw], [ex, hw - x1], [-ez, z1 + hd], [ez, hd - z1]]) {
+      if (p === 0) {
+        if (q < 0) return null;
+      } else {
+        const r = q / p;
+        if (p < 0) t0 = Math.max(t0, r);
+        else t1 = Math.min(t1, r);
+      }
+    }
+    return t0 < t1 - 1e-6 ? [x1 + ex * t0, z1 + ez * t0, x1 + ex * t1, z1 + ez * t1] : null;
+  };
+  const ni = Math.ceil(hw / dx) + 1;
+  const nj = Math.ceil(hd / dz) + 1;
+  for (let i = -ni; i <= ni; i += 1) {
+    for (let j = -nj; j <= nj; j += 1) {
+      const cx = i * dx;
+      const cz = j * dz + (Math.abs(i) % 2 ? dz / 2 : 0);
+      for (let k = 0; k < 6; k += 1) {
+        const a0 = (k * Math.PI) / 3;
+        const a1 = ((k + 1) * Math.PI) / 3;
+        const seg = clip(cx + a * Math.cos(a0), cz + a * Math.sin(a0), cx + a * Math.cos(a1), cz + a * Math.sin(a1));
+        if (!seg) continue;
+        const key = `${((seg[0] + seg[2]) / 2).toFixed(3)},${((seg[1] + seg[3]) / 2).toFixed(3)}`;
+        out.set(key, seg);
+      }
     }
   }
-  // Water stains running down from the top.
-  for (let i = 0; i < 40; i += 1) {
-    const x = rand() * w;
-    const len = h * (0.15 + rand() * 0.5);
-    const grad = g.createLinearGradient(0, 0, 0, len);
-    grad.addColorStop(0, 'rgba(20,16,12,0.45)');
-    grad.addColorStop(1, 'rgba(20,16,12,0)');
-    g.fillStyle = grad;
-    g.fillRect(x, 0, 3 + rand() * 14, len);
-  }
-  // Graffiti tags along the lower half.
-  for (let i = 0; i < 14; i += 1) {
-    const x = (i + rand() * 0.4) * (w / 14);
-    const y = h * (0.45 + rand() * 0.45);
-    const colour = TAG_COLOURS[Math.floor(rand() * TAG_COLOURS.length)];
-    g.save();
-    g.translate(x, y);
-    g.rotate((rand() - 0.5) * 0.3);
-    if (rand() < 0.55) {
-      const word = TAG_WORDS[Math.floor(rand() * TAG_WORDS.length)];
-      g.font = `900 ${Math.round(h * (0.1 + rand() * 0.09))}px Impact, 'Arial Black', sans-serif`;
-      g.lineJoin = 'round';
-      g.lineWidth = 14;
-      g.strokeStyle = 'rgba(10,10,10,0.85)';
-      g.strokeText(word, 0, 0);
-      g.fillStyle = colour;
-      g.globalAlpha = 0.85;
-      g.fillText(word, 0, 0);
-    } else {
-      g.strokeStyle = colour;
-      g.globalAlpha = 0.8;
-      g.lineWidth = 3 + rand() * 4;
-      g.beginPath();
-      g.moveTo(0, 0);
-      for (let k = 0; k < 7; k += 1) g.bezierCurveTo(rand() * 90 - 20, -rand() * 70, rand() * 110, rand() * 40, 20 + k * 22, (rand() - 0.5) * 40);
-      g.stroke();
-    }
-    g.restore();
-  }
+  // The frame round the grid.
+  out.set('f1', [-hw, -hd, hw, -hd]);
+  out.set('f2', [-hw, hd, hw, hd]);
+  out.set('f3', [-hw, -hd, -hw, hd]);
+  out.set('f4', [hw, -hd, hw, hd]);
+  return [...out.values()];
 }
 
-function concreteFloor(g, w, h) {
-  const rand = rng(11);
-  grime(g, w, h, rand, '#2e2f30', 700);
-  // Oil patches.
-  for (let i = 0; i < 10; i += 1) {
-    const x = rand() * w;
-    const y = rand() * h;
-    const r = 20 + rand() * 70;
-    const grad = g.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, 'rgba(5,5,8,0.55)');
-    grad.addColorStop(1, 'rgba(5,5,8,0)');
-    g.fillStyle = grad;
-    g.beginPath();
-    g.ellipse(x, y, r, r * (0.5 + rand() * 0.5), rand() * 3, 0, Math.PI * 2);
-    g.fill();
-  }
-  // Saw-cut joints.
-  g.strokeStyle = 'rgba(0,0,0,0.5)';
-  g.lineWidth = 2;
-  g.beginPath();
-  g.moveTo(0, 1);
-  g.lineTo(w, 1);
-  g.moveTo(1, 0);
-  g.lineTo(1, h);
-  g.stroke();
-}
-
-function ceilingConcrete(g, w, h) {
-  grime(g, w, h, rng(3), '#242424', 300);
-}
-
-/** Bay lines painted on the floor round the car. */
-function bayLines(g, w, h) {
-  g.clearRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(230,230,220,0.75)';
-  g.lineWidth = 14;
-  g.strokeRect(20, 20, w - 40, h - 40);
-  g.globalAlpha = 0.85;
-  g.strokeStyle = ACCENT;
-  g.lineWidth = 10;
-  for (let x = 60; x < w - 60; x += 70) {
-    g.beginPath();
-    g.moveTo(x, h - 20);
-    g.lineTo(x + 40, h - 60);
-    g.stroke();
-  }
-}
-
-/** A glowing neon sign: the tube itself (text or a path) on a transparent board. */
-function neonTexture(draw, colour, w = 512, h = 256) {
-  return canvasTexture(w, h, (g) => {
-    g.clearRect(0, 0, w, h);
-    g.strokeStyle = colour;
-    g.fillStyle = colour;
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
-    for (const [blur, alpha, width] of [[40, 0.5, 18], [18, 0.8, 10], [0, 1, 5]]) {
-      g.shadowColor = colour;
-      g.shadowBlur = blur;
-      g.globalAlpha = alpha;
-      g.lineWidth = width;
-      draw(g, w, h);
-    }
-    // The bright core of the tube.
-    g.shadowBlur = 0;
-    g.globalAlpha = 0.9;
-    g.strokeStyle = '#ffffff';
-    g.lineWidth = 2;
-    draw(g, w, h);
+/** The hexagon LED ceiling light as ONE mesh (one draw call), lit side down, at height y. */
+function hexLight(w, d, a, y, mat) {
+  const parts = hexEdges(w, d, a).map(([x1, z1, x2, z2]) => {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const g = new BoxGeometry(len + 0.03, 0.03, 0.045);
+    g.rotateY(-Math.atan2(z2 - z1, x2 - x1));
+    g.translate((x1 + x2) / 2, y, (z1 + z2) / 2);
+    return g;
   });
+  const m = new Mesh(mergeGeometries(parts), mat);
+  parts.forEach((g) => g.dispose());
+  return m;
 }
 
-function neonSign(tex, width, height) {
-  const m = new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
-  return m;
+/** Charcoal acoustic slats, upright. */
+function slatWall(g, w, h) {
+  g.fillStyle = '#131417';
+  g.fillRect(0, 0, w, h);
+  const step = w / 32;
+  for (let x = 0; x < w; x += step) {
+    const grad = g.createLinearGradient(x, 0, x + step, 0);
+    grad.addColorStop(0, 'rgba(255,255,255,0.05)');
+    grad.addColorStop(0.5, 'rgba(255,255,255,0.015)');
+    grad.addColorStop(0.86, 'rgba(0,0,0,0.25)');
+    grad.addColorStop(1, 'rgba(0,0,0,0.7)');
+    g.fillStyle = grad;
+    g.fillRect(x, 0, step, h);
+  }
+}
+
+/** Black epoxy with a fine metallic flake. */
+function epoxyFloor(g, w, h) {
+  const rand = rng(11);
+  g.fillStyle = '#0d0e10';
+  g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 5000; i += 1) {
+    const v = 40 + Math.floor(rand() * 90);
+    g.fillStyle = `rgba(${v},${v},${v + 8},${0.18 + rand() * 0.25})`;
+    g.fillRect(rand() * w, rand() * h, 1 + rand() * 1.5, 1 + rand() * 1.5);
+  }
+}
+
+/** Fine concentric lines: a turned-aluminium turntable top. */
+function turnedMetal(g, w, h) {
+  g.fillStyle = '#17181a';
+  g.fillRect(0, 0, w, h);
+  const rand = rng(23);
+  for (let r = 4; r < w / 2; r += 1.5) {
+    const v = 22 + Math.floor(rand() * 18);
+    g.strokeStyle = `rgba(${v},${v},${v + 3},0.9)`;
+    g.lineWidth = 1;
+    g.beginPath();
+    g.arc(w / 2, h / 2, r, 0, Math.PI * 2);
+    g.stroke();
+  }
+}
+
+/**
+ * Shade under the car, for the turntable (as its ambient-occlusion map): the car
+ * hides the ceiling from the floor beneath it, which a reflection map alone
+ * cannot know. `r` is the disc's radius; the car stands centred on its wheelbase.
+ */
+function underCar(r) {
+  return (g, w, h) => {
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, w, h);
+    const cx = w / 2 + ((AXLE_F + AXLE_R) / 2 / r) * (w / 2);
+    const sx = (2.9 / r) * (w / 2);
+    const sz = (1.15 / r) * (h / 2);
+    g.save();
+    g.translate(cx, h / 2);
+    g.scale(sx, sz);
+    const grad = g.createRadialGradient(0, 0, 0, 0, 0, 1.35);
+    grad.addColorStop(0, 'rgba(20,20,20,1)');
+    grad.addColorStop(0.6, 'rgba(45,45,45,1)');
+    grad.addColorStop(0.78, 'rgba(120,120,120,1)');
+    grad.addColorStop(1, 'rgba(255,255,255,1)');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(0, 0, 1.35, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  };
+}
+
+/** A soft ring of light, brightest at `peak` (0–1 of the radius). */
+function glowRing(peak) {
+  return (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    const grad = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    grad.addColorStop(0, 'rgba(255,255,255,0)');
+    grad.addColorStop(Math.max(0, peak - 0.12), 'rgba(255,255,255,0)');
+    grad.addColorStop(peak, 'rgba(255,255,255,0.85)');
+    grad.addColorStop(Math.min(1, peak + 0.16), 'rgba(255,255,255,0)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, w, h);
+  };
+}
+
+/** The backlit brand wall: letter-spaced wordmark with a halo. */
+function wordmark(g, w, h) {
+  g.clearRect(0, 0, w, h);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = `800 ${Math.round(h * 0.42)}px 'Helvetica Neue', Arial, sans-serif`;
+  if ('letterSpacing' in g) g.letterSpacing = `${Math.round(h * 0.08)}px`;
+  for (const [blur, alpha] of [[60, 0.55], [24, 0.7], [0, 1]]) {
+    g.shadowColor = 'rgba(220,235,255,1)';
+    g.shadowBlur = blur;
+    g.globalAlpha = alpha;
+    g.fillStyle = '#f4f8ff';
+    g.fillText('AUTOBACS', w / 2, h * 0.42);
+  }
+  g.shadowBlur = 0;
+  g.globalAlpha = 0.75;
+  g.font = `600 ${Math.round(h * 0.11)}px 'Helvetica Neue', Arial, sans-serif`;
+  if ('letterSpacing' in g) g.letterSpacing = `${Math.round(h * 0.06)}px`;
+  g.fillText('PERFORMANCE  GARAGE', w / 2, h * 0.84);
 }
 
 function tyre(r, wdt) {
@@ -1069,188 +1079,194 @@ function tyre(r, wdt) {
   t.scale.z = 1.4;
   t.castShadow = true;
   t.receiveShadow = true;
-  const rim = new Mesh(new CylinderGeometry(r * 0.55, r * 0.55, wdt * 0.8, 20), powder);
+  const rim = new Mesh(new CylinderGeometry(r * 0.55, r * 0.55, wdt * 0.8, 20), chrome);
   rim.rotation.x = Math.PI / 2;
   return group(t, rim);
 }
 
-function buildGarage(scene, lights) {
-  const wallTex = canvasTexture(2048, 512, concreteWall, 2, 1);
-  const wallMat = new MeshStandardMaterial({ map: wallTex, roughness: 0.92, metalness: 0 });
-  // Four walls as separate planes, so each gets the tags the right way up.
-  const walls = [
+/** The ceiling light grid's size and cell. */
+const HEX_W = 7.6;
+const HEX_D = 4.6;
+const HEX_A = 0.42;
+
+/**
+ * The studio's reflection map: what the paint, glass, chrome and floor mirror.
+ * The same hexagon grid and wall strips as the room, brighter than white so the
+ * clear coat throws them back. Rendered once into a blurred map: free per frame.
+ */
+function studioEnvironment(renderer) {
+  const env = new Scene();
+  const dark = new MeshBasicMaterial({ color: '#060607', side: BackSide });
+  // Centred on the car's middle, not the floor.
+  const y0 = -TARGET_Y;
+  env.add(box(ROOM_X * 2, ROOM_H, ROOM_Z * 2, dark, 0, y0 + ROOM_H / 2, 0));
+  const hot = new MeshBasicMaterial({ color: new Color(1, 1, 1).multiplyScalar(9) });
+  env.add(hexLight(HEX_W, HEX_D, HEX_A, y0 + ROOM_H - 0.06, hot));
+  const strip = new MeshBasicMaterial({ color: new Color('#dfe8ff').multiplyScalar(6) });
+  for (let z = -ROOM_Z + 1.2; z < ROOM_Z; z += 2.4) {
+    env.add(box(0.05, ROOM_H - 1, 0.05, strip, -ROOM_X + 0.05, y0 + ROOM_H / 2, z));
+    env.add(box(0.05, ROOM_H - 1, 0.05, strip, ROOM_X - 0.05, y0 + ROOM_H / 2, z));
+  }
+  // Two tall softboxes either side: long, soft highlights down the body sides.
+  const soft = new MeshBasicMaterial({ color: new Color(1, 1, 1).multiplyScalar(2.6) });
+  [-1, 1].forEach((side) => {
+    env.add(box(9, 0.5, 0.05, soft, 0, y0 + 1.6, side * (ROOM_Z - 0.4)));
+    env.add(box(0.05, 0.5, 9, soft, side * (ROOM_X - 0.4), y0 + 1.6, 0));
+  });
+  const pmrem = new PMREMGenerator(renderer);
+  const map = pmrem.fromScene(env, 0.02).texture;
+  pmrem.dispose();
+  env.traverse((o) => {
+    if (o.isMesh) o.geometry.dispose();
+  });
+  return map;
+}
+
+/**
+ * A private detailing studio: glossy black epoxy floor, a hexagon LED ceiling
+ * (its reflection runs over the paint, as in the real thing), charcoal slat
+ * walls with upright light strips, a lit turntable under the car, a backlit
+ * brand wall, a tool wall and a tyre rack. No coloured point lights — the room
+ * lights the car through its reflection map (studioEnvironment): the old neon
+ * point lights measured at ~38% of a frame. Returns the pieces the opening
+ * light-up sequence animates.
+ */
+function buildGarage(scene) {
+  const room = new Group();
+  scene.add(room);
+
+  const slats = new MeshStandardMaterial({ map: canvasTexture(1024, 64, slatWall, 6, 1), roughness: 0.75, metalness: 0.1, envMapIntensity: 0.4 });
+  [
     [ROOM_X * 2, [0, ROOM_H / 2, -ROOM_Z], 0],
     [ROOM_X * 2, [0, ROOM_H / 2, ROOM_Z], Math.PI],
     [ROOM_Z * 2, [-ROOM_X, ROOM_H / 2, 0], Math.PI / 2],
     [ROOM_Z * 2, [ROOM_X, ROOM_H / 2, 0], -Math.PI / 2],
-  ];
-  walls.forEach(([len, pos, ry]) => {
-    const m = new Mesh(new PlaneGeometry(len, ROOM_H), wallMat);
+  ].forEach(([len, pos, ry]) => {
+    const m = new Mesh(new PlaneGeometry(len, ROOM_H), slats);
     m.position.set(...pos);
     m.rotation.y = ry;
     m.receiveShadow = true;
-    scene.add(m);
+    room.add(m);
   });
 
-  const floorMat = new MeshStandardMaterial({ map: canvasTexture(512, 512, concreteFloor, ROOM_X / 2, ROOM_Z / 2), roughness: 0.5, metalness: 0.12, envMapIntensity: 0.35 });
+  // Epoxy floor: glossy enough to carry the ceiling's reflection.
+  const floorMat = new MeshStandardMaterial({ map: canvasTexture(512, 512, epoxyFloor, ROOM_X / 1.5, ROOM_Z / 1.5), roughness: 0.2, metalness: 0.2, envMapIntensity: 0.9 });
   const floor = new Mesh(new PlaneGeometry(ROOM_X * 2, ROOM_Z * 2), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
-  scene.add(floor);
-  const bay = new Mesh(new PlaneGeometry(7.2, 3.8), new MeshStandardMaterial({ map: canvasTexture(1024, 540, bayLines), transparent: true, roughness: 0.5, depthWrite: false }));
-  bay.rotation.x = -Math.PI / 2;
-  bay.position.y = 0.004;
-  bay.receiveShadow = true;
-  scene.add(bay);
+  room.add(floor);
 
-  const ceiling = new Mesh(new PlaneGeometry(ROOM_X * 2, ROOM_Z * 2), new MeshStandardMaterial({ map: canvasTexture(256, 256, ceilingConcrete, 4, 4), roughness: 1 }));
+  const ceiling = new Mesh(new PlaneGeometry(ROOM_X * 2, ROOM_Z * 2), new MeshStandardMaterial({ color: '#0b0b0c', roughness: 1 }));
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.y = ROOM_H;
-  scene.add(ceiling);
+  room.add(ceiling);
 
-  // Ducts and pipes overhead.
-  const duct = new MeshStandardMaterial({ color: '#3b3d3f', metalness: 0.7, roughness: 0.45 });
-  const pipeRed = new MeshStandardMaterial({ color: '#6d1a1a', metalness: 0.3, roughness: 0.6 });
-  const pipeGrey = new MeshStandardMaterial({ color: '#555a5c', metalness: 0.5, roughness: 0.5 });
-  scene.add(box(ROOM_X * 2, 0.45, 0.7, duct, 0, ROOM_H - 0.32, -ROOM_Z + 1.6));
-  scene.add(box(0.6, 0.4, ROOM_Z * 2, duct, -ROOM_X + 1.8, ROOM_H - 0.3, 0));
-  for (let x = -ROOM_X + 1; x < ROOM_X; x += 2.2) scene.add(box(0.05, 0.47, 0.72, pipeGrey, x, ROOM_H - 0.32, -ROOM_Z + 1.6));
-  scene.add(tube([-ROOM_X, ROOM_H - 0.15, -ROOM_Z + 0.4], [ROOM_X, ROOM_H - 0.15, -ROOM_Z + 0.4], 0.06, pipeRed));
-  scene.add(tube([-ROOM_X, ROOM_H - 0.25, ROOM_Z - 2.5], [ROOM_X, ROOM_H - 0.25, ROOM_Z - 2.5], 0.05, pipeGrey));
-  scene.add(tube([-ROOM_X + 0.15, 0, -ROOM_Z + 0.4], [-ROOM_X + 0.15, ROOM_H, -ROOM_Z + 0.4], 0.05, pipeRed));
-  scene.add(tube([ROOM_X - 0.15, 0, -ROOM_Z + 2.6], [ROOM_X - 0.15, ROOM_H, -ROOM_Z + 2.6], 0.04, pipeGrey));
+  // Hexagon LED ceiling over the car, and its shallow black housing.
+  const hexMat = new MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
+  room.add(hexLight(HEX_W, HEX_D, HEX_A, ROOM_H - 0.06, hexMat));
+  room.add(box(HEX_W + 0.3, 0.04, HEX_D + 0.3, gloss, 0, ROOM_H - 0.02, 0));
 
-  // Fluorescent strip lights.
-  const stripLit = new MeshBasicMaterial({ color: '#f4f8ff', toneMapped: false });
-  const housing = new MeshStandardMaterial({ color: '#1b1c1d', metalness: 0.6, roughness: 0.5 });
-  [[-2.4, -1.6], [2.4, -1.6], [-2.4, 1.6], [2.4, 1.6], [0, 4.6], [-6, -4], [6, -4]].forEach(([x, z]) => {
-    scene.add(box(2.6, 0.08, 0.2, housing, x, ROOM_H - 0.08, z));
-    scene.add(box(2.4, 0.04, 0.07, stripLit, x, ROOM_H - 0.14, z));
-  });
+  // Upright light strips down the walls.
+  const stripMat = new MeshBasicMaterial({ color: '#dfe8ff', toneMapped: false });
+  for (let z = -ROOM_Z + 1.2; z < ROOM_Z; z += 2.4) {
+    room.add(box(0.04, ROOM_H - 1, 0.04, stripMat, -ROOM_X + 0.03, ROOM_H / 2, z));
+    room.add(box(0.04, ROOM_H - 1, 0.04, stripMat, ROOM_X - 0.03, ROOM_H / 2, z));
+  }
+  for (let x = -ROOM_X + 1.2; x < ROOM_X; x += 2.4) {
+    if (Math.abs(x + 1.5) < 3) continue; // clear of the brand wall
+    room.add(box(0.04, ROOM_H - 1, 0.04, stripMat, x, ROOM_H / 2, -ROOM_Z + 0.03));
+    room.add(box(0.04, ROOM_H - 1, 0.04, stripMat, x, ROOM_H / 2, ROOM_Z - 0.03));
+  }
+  // A light line along the foot of every wall.
+  room.add(box(ROOM_X * 2, 0.03, 0.03, stripMat, 0, 0.06, -ROOM_Z + 0.03));
+  room.add(box(ROOM_X * 2, 0.03, 0.03, stripMat, 0, 0.06, ROOM_Z - 0.03));
+  room.add(box(0.03, 0.03, ROOM_Z * 2, stripMat, -ROOM_X + 0.03, 0.06, 0));
+  room.add(box(0.03, 0.03, ROOM_Z * 2, stripMat, ROOM_X - 0.03, 0.06, 0));
 
-  // Neon: a pink tube on the left wall, signs on the back wall.
-  const pink = new MeshBasicMaterial({ color: '#ff4f8b', toneMapped: false });
-  const tubePink = box(4.5, 0.05, 0.05, pink, 4.5, 3.5, -ROOM_Z + 0.06);
-  scene.add(tubePink);
-  const word = neonSign(
-    neonTexture((g, w, h) => {
-      g.font = `900 ${Math.round(h * 0.55)}px 'Arial Black', Impact, sans-serif`;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.strokeText('GARAGE', w / 2, h / 2);
-    }, '#ff3d7f', 1024, 256),
-    3.4,
-    0.85,
+  // Brand wall: a black gloss panel with the backlit wordmark.
+  room.add(box(6.2, 2.4, 0.06, gloss, -1.5, 2.9, -ROOM_Z + 0.04));
+  const mark = new Mesh(
+    new PlaneGeometry(5.4, 1.35),
+    new MeshBasicMaterial({ map: canvasTexture(1024, 256, wordmark), transparent: true, depthWrite: false, toneMapped: false }),
   );
-  word.position.set(-ROOM_X + 0.05, 3.1, 0.6);
-  word.rotation.y = Math.PI / 2;
-  scene.add(word);
-  const wrench = neonSign(
-    neonTexture((g, w, h) => {
-      // A spanner: two open jaws joined by a handle.
-      g.beginPath();
-      g.arc(w * 0.22, h * 0.5, h * 0.26, 0.6, Math.PI * 2 - 0.6);
-      g.moveTo(w * 0.22 + h * 0.2, h * 0.42);
-      g.lineTo(w * 0.78 - h * 0.2, h * 0.42);
-      g.moveTo(w * 0.22 + h * 0.2, h * 0.58);
-      g.lineTo(w * 0.78 - h * 0.2, h * 0.58);
-      g.moveTo(w * 0.78 + h * 0.1, h * 0.28);
-      g.arc(w * 0.78, h * 0.5, h * 0.26, Math.PI + 0.6, Math.PI - 0.6);
-      g.stroke();
-    }, '#2ee6f0'),
-    1.7,
-    0.85,
+  mark.position.set(-1.5, 2.95, -ROOM_Z + 0.08);
+  room.add(mark);
+
+  // Turntable: turned-aluminium disc, a thin accent light round its edge, and the edge's glow on the floor.
+  const ringColour = new Color(ACCENT).lerp(new Color('#ffffff'), 0.25);
+  const disc = new Mesh(
+    new CircleGeometry(3.3, 96),
+    new MeshStandardMaterial({
+      map: canvasTexture(1024, 1024, turnedMetal),
+      aoMap: canvasTexture(256, 256, underCar(3.3)),
+      aoMapIntensity: 1,
+      color: '#cfd2d6',
+      metalness: 0.6,
+      roughness: 0.42,
+      envMapIntensity: 0.5,
+    }),
   );
-  wrench.position.set(-3.6, 2.6, -ROOM_Z + 0.05);
-  scene.add(wrench);
-  const gear = neonSign(
-    neonTexture((g, w, h) => {
-      const cx = w / 2;
-      const cy = h / 2;
-      const R = h * 0.36;
-      g.beginPath();
-      for (let i = 0; i <= 24; i += 1) {
-        const a = (i / 24) * Math.PI * 2;
-        const r = i % 2 ? R : R * 0.8;
-        g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-      }
-      g.moveTo(cx + R * 0.35, cy);
-      g.arc(cx, cy, R * 0.35, 0, Math.PI * 2);
-      g.stroke();
-    }, '#9b6bff', 256, 256),
-    1.1,
-    1.1,
-  );
-  gear.position.set(0.4, 2.7, -ROOM_Z + 0.05);
-  scene.add(gear);
-  const red = new MeshBasicMaterial({ color: '#ff2a3d', toneMapped: false });
-  const tubeRed = box(0.05, 0.05, 3.2, red, -ROOM_X + 0.06, 3.9, -4.5);
-  scene.add(tubeRed);
-  // The neon actually lights the room (and the car's paint).
-  lights.push([new PointLight('#ff3d7f', 9, 9, 1.6), [-2.5, 3.2, -ROOM_Z + 0.8]]);
-  lights.push([new PointLight('#7d5cff', 7, 8, 1.6), [0.4, 2.6, -ROOM_Z + 0.8]]);
-  lights.push([new PointLight('#25d9e6', 6, 8, 1.6), [-3.6, 2.5, -ROOM_Z + 0.8]]);
-  lights.push([new PointLight('#ff3d7f', 8, 9, 1.6), [-ROOM_X + 0.8, 3, 0.6]]);
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.y = 0.004;
+  disc.receiveShadow = true;
+  room.add(disc);
+  const ringMat = new MeshBasicMaterial({ color: ringColour, toneMapped: false, transparent: true });
+  const ring = new Mesh(new RingGeometry(3.3, 3.37, 160), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.007;
+  room.add(ring);
+  const glowMat = new MeshBasicMaterial({
+    map: canvasTexture(512, 512, glowRing(3.335 / 4.2)),
+    color: ringColour,
+    transparent: true,
+    opacity: 0.55,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const glow = new Mesh(new PlaneGeometry(8.4, 8.4), glowMat);
+  glow.rotation.x = -Math.PI / 2;
+  glow.position.y = 0.006;
+  room.add(glow);
 
-  // Metal stairs up the back-left corner.
-  const stairMat = new MeshStandardMaterial({ color: '#2c2f31', metalness: 0.7, roughness: 0.5 });
-  for (let i = 0; i < 14; i += 1) scene.add(box(0.28, 0.04, 1.1, stairMat, -ROOM_X + 0.6 + i * 0.27, 0.3 + i * 0.3, -ROOM_Z + 3.4));
-  scene.add(tube([-ROOM_X + 0.5, 1.2, -ROOM_Z + 2.85], [-ROOM_X + 4.3, 4.5, -ROOM_Z + 2.85], 0.03, stairMat));
-  scene.add(tube([-ROOM_X + 0.5, 1.2, -ROOM_Z + 3.95], [-ROOM_X + 4.3, 4.5, -ROOM_Z + 3.95], 0.03, stairMat));
+  // Tool wall on the left: a run of black gloss cabinets, chrome pulls, a lit worktop and a pegboard.
+  const cab = new MeshStandardMaterial({ color: '#0e0f11', metalness: 0.5, roughness: 0.25 });
+  const top = new MeshStandardMaterial({ color: '#3a2a1e', metalness: 0, roughness: 0.55 });
+  const wx = -ROOM_X + 0.4;
+  for (let i = 0; i < 6; i += 1) {
+    const z = -3.75 + i * 0.75;
+    room.add(box(0.7, 0.95, 0.72, cab, wx, 0.5, z));
+    for (let k = 0; k < 4; k += 1) room.add(box(0.02, 0.02, 0.5, chrome, wx + 0.36, 0.2 + k * 0.22, z));
+  }
+  room.add(box(0.78, 0.05, 4.6, top, wx, 1.0, -1.88));
+  room.add(box(0.02, 0.02, 4.5, stripMat, wx + 0.38, 0.97, -1.88));
+  const peg = new MeshStandardMaterial({ color: '#1b1d20', metalness: 0.3, roughness: 0.6 });
+  room.add(box(0.03, 1.3, 4.6, peg, -ROOM_X + 0.03, 1.85, -1.88));
+  const toolMat = new MeshStandardMaterial({ color: '#b5babd', metalness: 0.9, roughness: 0.25 });
+  for (let i = 0; i < 14; i += 1) {
+    const len = 0.18 + (i % 4) * 0.06;
+    const t = box(0.02, len, 0.04, toolMat, -ROOM_X + 0.07, 1.95 - (i % 2) * 0.35, -3.9 + i * 0.3);
+    t.rotation.x = (i % 3) * 0.15 - 0.15;
+    room.add(t);
+  }
 
-  // Shelving with boxes and cans against the right wall.
-  const shelfMat = new MeshStandardMaterial({ color: '#5a1d1d', metalness: 0.5, roughness: 0.55 });
-  const sx = ROOM_X - 0.45;
-  const sz = -ROOM_Z + 3;
-  [-1.1, 1.1].forEach((dz) => [-0.3, 0.3].forEach((dx) => scene.add(box(0.05, 2.6, 0.05, shelfMat, sx + dx, 1.3, sz + dz))));
-  const stock = ['#c23b22', '#2b6cb0', '#d69e2e', '#2f855a', '#e2e8f0', '#1a202c', '#9b2c2c'];
-  const rand = rng(5);
-  [0.4, 1.1, 1.8, 2.5].forEach((y) => {
-    scene.add(box(0.65, 0.04, 2.3, shelfMat, sx, y, sz));
-    for (let z = sz - 1; z < sz + 1; z += 0.22 + rand() * 0.18) {
-      const hgt = 0.12 + rand() * 0.3;
-      const mat = new MeshStandardMaterial({ color: stock[Math.floor(rand() * stock.length)], roughness: 0.6, metalness: rand() * 0.4 });
-      scene.add(rand() < 0.5 ? box(0.3 + rand() * 0.2, hgt, 0.16, mat, sx, y + 0.02 + hgt / 2, z) : new Mesh(new CylinderGeometry(0.06, 0.06, hgt, 12), mat).translateX(sx).translateY(y + 0.02 + hgt / 2).translateZ(z));
-    }
+  // Tyre rack on the brand wall's right: wheels on show.
+  const rackMat = new MeshStandardMaterial({ color: '#202225', metalness: 0.7, roughness: 0.4 });
+  room.add(box(2.6, 0.05, 0.3, rackMat, 4.4, 1.0, -ROOM_Z + 0.2));
+  room.add(box(2.6, 0.05, 0.3, rackMat, 4.4, 2.05, -ROOM_Z + 0.2));
+  [[3.6, 1.45], [4.4, 1.45], [5.2, 1.45], [3.6, 2.5], [4.4, 2.5], [5.2, 2.5]].forEach(([x, y]) => {
+    const t = tyre(0.4, 0.26);
+    t.position.set(x, y, -ROOM_Z + 0.25);
+    room.add(t);
   });
 
-  // Red tool chest.
-  const chestMat = new MeshStandardMaterial({ color: '#8f1d1d', metalness: 0.45, roughness: 0.4 });
-  const cx = ROOM_X - 0.6;
-  const cz = -1.2;
-  scene.add(box(0.7, 1.0, 1.4, chestMat, cx, 0.55, cz));
-  for (let i = 0; i < 5; i += 1) scene.add(box(0.02, 0.02, 1.1, chrome, cx - 0.36, 0.25 + i * 0.17, cz));
-  scene.add(box(0.75, 0.04, 1.45, rubber, cx, 1.07, cz));
-
-  // Spare tyres: one stack and a few lying about.
-  [[-ROOM_X + 0.7, 4.6], [-ROOM_X + 0.7, 4.6], [-ROOM_X + 0.7, 4.6]].forEach(([x, z], i) => {
-    const t = tyre(0.42, 0.28);
-    t.rotation.x = Math.PI / 2;
-    t.position.set(x, 0.15 + i * 0.29, z);
-    scene.add(t);
+  // Join the room's pieces by material: a few dozen draw calls instead of hundreds.
+  room.updateMatrixWorld(true);
+  mergeByMaterial(room, room, new Set([mark, ring, glow, disc, floor]));
+  room.traverse((o) => {
+    if (o.isMesh && o !== floor && o !== disc && o !== glow && o !== ring && o !== mark) o.receiveShadow = true;
   });
-  [[-ROOM_X + 1.6, 3.6, 0.4], [3.2, -ROOM_Z + 1.1, -0.6]].forEach(([x, z, ry]) => {
-    const t = tyre(0.42, 0.28);
-    t.rotation.set(Math.PI / 2, 0, ry);
-    t.position.set(x, 0.15, z);
-    scene.add(t);
-  });
-  const lean = tyre(0.42, 0.28);
-  lean.rotation.set(0, 0.4, 0.2);
-  lean.position.set(2.2, 0.42, -ROOM_Z + 0.5);
-  scene.add(lean);
-
-  // Tools on the floor.
-  const toolMat = new MeshStandardMaterial({ color: '#9aa0a3', metalness: 0.9, roughness: 0.3 });
-  [[1.2, -3.2, 0.3], [2.1, -3.9, -0.8], [-4.1, 2.6, 1.2], [3.4, -3.1, 0.5], [-3.8, -3.2, -0.3]].forEach(([x, z, ry]) => {
-    const spanner = box(0.32, 0.015, 0.035, toolMat, x, 0.01, z);
-    spanner.rotation.y = ry;
-    scene.add(spanner);
-  });
-  const jack = group(box(0.6, 0.08, 0.28, chestMat, 0, 0.06, 0), tube([0.2, 0.1, 0], [0.9, 0.5, 0], 0.02, toolMat));
-  jack.position.set(-4.4, 0, -3.4);
-  jack.rotation.y = 0.6;
-  scene.add(jack);
+  return { hexMat, stripMat, ringMat, glowMat, mark };
 }
 
 // ── scene ───────────────────────────────────────────────────────────────────
@@ -1294,13 +1310,17 @@ function start() {
   const camera = new PerspectiveCamera(40, 1, 0.1, 80);
   camera.position.copy(focusPosition(FOCUS.paint));
 
-  // The room environment is what the paint and chrome reflect.
-  scene.environment = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.55;
-  scene.add(new HemisphereLight('#d8e2ff', '#1a1412', 0.35));
-  // The strip lights overhead: one shadow-casting key straight down on the car,
-  // two soft points for the bodywork, and a cool rim from behind.
-  const key = new DirectionalLight('#f3f6ff', 2.0);
+  // The studio's reflection map is what the paint, glass and chrome mirror.
+  const ENV_LEVEL = 1.0;
+  scene.environment = studioEnvironment(renderer);
+  scene.environmentIntensity = ENV_LEVEL;
+  const HEMI_LEVEL = 0.4;
+  const hemi = new HemisphereLight('#d8e2ff', '#1a1412', HEMI_LEVEL);
+  scene.add(hemi);
+  // The hexagon ceiling as light: one shadow-casting key straight down on the car,
+  // a low fill from the front, and a cool rim from behind. Four lights in all.
+  const KEY_LEVEL = 2.2;
+  const key = new DirectionalLight('#f3f6ff', KEY_LEVEL);
   key.position.set(1.5, 9, 2.5);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
@@ -1311,30 +1331,57 @@ function start() {
   key.shadow.radius = 6;
   key.shadow.bias = -0.0005;
   scene.add(key);
-  const stripA = new PointLight('#eef3ff', 12, 9, 1.8);
-  stripA.position.set(-2.4, 3.6, 1.6);
-  stripA.position.y = ROOM_H - 0.4;
-  const stripB = new PointLight('#eef3ff', 12, 9, 1.8);
-  stripB.position.set(2.4, 3.6, -1.6);
-  stripB.position.y = ROOM_H - 0.4;
-  const rim = new DirectionalLight('#9fb8ff', 0.8);
+  const FILL_LEVEL = 0.5;
+  const fill = new DirectionalLight('#ffffff', FILL_LEVEL);
+  fill.position.set(6, 2.2, 3);
+  const RIM_LEVEL = 0.9;
+  const rim = new DirectionalLight('#9fb8ff', RIM_LEVEL);
   rim.position.set(-6, 3, -6);
-  scene.add(stripA, stripB, rim);
-  const neon = [];
-  buildGarage(scene, neon);
-  neon.forEach(([light, pos]) => {
-    light.position.set(...pos);
-    scene.add(light);
-  });
+  scene.add(fill, rim);
+  const studio = buildGarage(scene);
+
+  /**
+   * The opening: the studio powers up — the hexagon ceiling flickers on, the room
+   * fills with light, the turntable ring glows — while the camera sweeps in from a
+   * low angle to the opening view. Off when the phone asks for reduced motion.
+   */
+  const INTRO_S = 3.2;
+  let intro = cfg.still ? null : { t: 0, camera: true };
+  const introFrom = focusPosition([1.95, 1.42, 1.18]);
+  const introTo = focusPosition(FOCUS.paint);
+  if (intro) camera.position.copy(introFrom);
+  // Flicker: the ceiling's on/off steps as the starter catches.
+  const FLICKER = [[0.06, 0.1], [0.15, 0.2], [0.23, 1]];
+  const ease = (a, b, v) => {
+    const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  function lightLevels(t) {
+    const hexOn = FLICKER.some(([a, b]) => t >= a && t < b) ? 1 : 0.04;
+    const room = 0.12 + 0.88 * ease(0.22, 0.6, t);
+    const ringOn = ease(0.45, 0.7, t);
+    studio.hexMat.color.setScalar(hexOn);
+    studio.stripMat.color.set('#dfe8ff').multiplyScalar(ease(0.3, 0.55, t));
+    studio.ringMat.opacity = ringOn;
+    studio.glowMat.opacity = 0.55 * ringOn;
+    studio.mark.material.opacity = ease(0.5, 0.8, t);
+    scene.environmentIntensity = ENV_LEVEL * Math.max(0.08, room * (hexOn > 0.5 ? 1 : 0.4));
+    hemi.intensity = HEMI_LEVEL * room;
+    key.intensity = KEY_LEVEL * room * (hexOn > 0.5 ? 1 : 0.3);
+    fill.intensity = FILL_LEVEL * room;
+    rim.intensity = RIM_LEVEL * room;
+  }
+  if (intro) lightLevels(0);
 
   // A soft dark patch under the car, so it sits on the floor rather than floating.
   const contact = new Mesh(
-    new PlaneGeometry(6.4, 3),
+    new PlaneGeometry(6.8, 3.3),
     new MeshBasicMaterial({
       map: canvasTexture(256, 128, (g, w, h) => {
         const grad = g.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2);
-        grad.addColorStop(0, 'rgba(0,0,0,0.85)');
-        grad.addColorStop(0.55, 'rgba(0,0,0,0.5)');
+        // Dark right under the car: the car hides the ceiling light from the floor there.
+        grad.addColorStop(0, 'rgba(0,0,0,0.96)');
+        grad.addColorStop(0.6, 'rgba(0,0,0,0.78)');
         grad.addColorStop(1, 'rgba(0,0,0,0)');
         g.setTransform(1, 0, 0, h / w, 0, 0);
         g.fillStyle = grad;
@@ -1346,6 +1393,8 @@ function start() {
   );
   contact.rotation.x = -Math.PI / 2;
   contact.position.y = 0.008;
+  // After the turntable's glow, whatever the camera angle.
+  contact.renderOrder = 2;
   scene.add(contact);
 
   // The car, standing on the plinth. Its body and wheels arrive in showCar():
@@ -1439,10 +1488,14 @@ function start() {
   // Highest the camera may go: just under the ducts and strip lights.
   controls.minPolarAngle = Math.acos((ROOM_H - 0.8 - TARGET_Y) / controls.maxDistance);
   controls.maxPolarAngle = Math.PI / 2 - 0.06;
-  controls.autoRotate = !cfg.still;
+  // Slow turntable spin — after the opening sweep, until the customer takes over.
+  controls.autoRotate = !cfg.still && !intro;
   controls.autoRotateSpeed = 0.7;
+  let touched = false;
   // The moment the customer takes hold of the car, it is theirs to turn.
   controls.addEventListener('start', () => {
+    touched = true;
+    if (intro) intro.camera = false;
     controls.autoRotate = false;
     glide = null;
   });
@@ -1453,6 +1506,8 @@ function start() {
     const preset = FOCUS[key];
     if (!preset) return;
     const to = [preset[0], Math.max(preset[1], controls.minPolarAngle), preset[2]];
+    if (intro) intro.camera = false;
+    touched = true;
     controls.autoRotate = false;
     const end = focusPosition(to);
     if (cfg.still) {
@@ -1564,6 +1619,24 @@ function start() {
       if (glide.t >= 1) glide = null;
     }
     let moving = controls.update() || glide !== null;
+    // The opening runs once the car is on stage (behind the app's loading cover till then).
+    if (intro && carShown) {
+      intro.t = Math.min(1, intro.t + dt / INTRO_S);
+      lightLevels(intro.t);
+      if (intro.camera) {
+        const e = ease(0.18, 1, intro.t);
+        const from = new Spherical().setFromVector3(introFrom.clone().sub(controls.target));
+        const to = new Spherical().setFromVector3(introTo.clone().sub(controls.target));
+        let dTheta = to.theta - from.theta;
+        dTheta = Math.atan2(Math.sin(dTheta), Math.cos(dTheta));
+        camera.position.setFromSpherical(new Spherical(from.radius + (to.radius - from.radius) * e, from.phi + (to.phi - from.phi) * e, from.theta + dTheta * e)).add(controls.target);
+      }
+      if (intro.t >= 1) {
+        intro = null;
+        controls.autoRotate = !cfg.still && !touched;
+      }
+      moving = true;
+    }
     if (Math.abs(lift - liftTarget) > 0.001) {
       lift += (liftTarget - lift) * Math.min(1, dt * 6);
       moving = true;
