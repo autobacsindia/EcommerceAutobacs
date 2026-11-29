@@ -62,6 +62,8 @@ export type Employee = EmployeeListRow & {
  * write-only: the server encrypts them and returns only the last four.
  */
 export type EmployeeInput = {
+  /** Create only: the staff login this person signs in with. */
+  user?: string;
   name?: string;
   designation?: string;
   phone?: string;
