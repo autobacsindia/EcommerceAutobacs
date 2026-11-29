@@ -53,6 +53,8 @@ const clientErrorSchema = new mongoose.Schema({
   resolvedAt: { type: Date, default: null },
   resolvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   resolvedNote: { type: String, default: '' },
+  /** Which outside source made this browser noise (utils/clientErrorNoise.js NOISE_RULES). */
+  noiseRule: { type: String, default: undefined },
   /** Set when a resolved error happened again: it reopens itself. */
   reopenedAt: { type: Date, default: null },
 

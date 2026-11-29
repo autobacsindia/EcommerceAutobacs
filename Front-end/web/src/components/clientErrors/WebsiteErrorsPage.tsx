@@ -48,7 +48,9 @@ export interface ClientErrorRow {
   firstSeenAt: string;
   lastSeenAt: string;
   lastRelease?: string;
-  status: 'open' | 'resolved';
+  status: 'open' | 'resolved' | 'noise';
+  /** Set when status is 'noise': which outside source threw it (NOISE_LABELS). */
+  noiseRule?: string;
   resolvedAt?: string | null;
   resolvedNote?: string;
   resolvedBy?: { name?: string } | null;
@@ -98,7 +100,22 @@ const STATUS_TABS = [
   { value: 'open', label: 'Open' },
   { value: 'resolved', label: 'Resolved' },
   { value: '', label: 'All' },
+  { value: 'noise', label: 'Filtered' },
 ];
+
+/**
+ * Errors the customer's own browser, app or extension threw — not our code, nothing we
+ * can fix (Back-end/server/utils/clientErrorNoise.js keeps the rules). They are still
+ * counted, under "Filtered", so nothing is hidden.
+ */
+export const NOISE_LABELS: Record<string, string> = {
+  'crypto-wallet': 'Crypto-wallet app or extension',
+  'ios-in-app-browser': "iPhone app's built-in browser (Instagram, Facebook, Firefox…)",
+  'android-in-app-browser': "Android app's built-in browser (Instagram, Facebook…)",
+  'safari-extension': 'Safari extension on the shopper\'s phone',
+  'link-scanner': 'Email link scanner (Outlook / Bing)',
+};
+const noiseLabel = (rule?: string) => (rule && NOISE_LABELS[rule]) || 'Customer\'s browser or app';
 
 export default function WebsiteErrorsPage({ intro }: { intro?: string }) {
   return (
@@ -203,7 +220,8 @@ function WebsiteErrors({ intro }: { intro?: string }) {
             )}
             {!loading && rows.length === 0 && (
               <tr><td colSpan={6} className="px-3 py-8 text-center text-gray-500">
-                {status === 'open' ? 'No open errors. Customers are not hitting any problems we know of.' : 'Nothing matches these filters.'}
+                {status === 'open' ? 'No open errors. Customers are not hitting any problems we know of.'
+                  : status === 'noise' ? 'Nothing filtered in this range.' : 'Nothing matches these filters.'}
               </td></tr>
             )}
             {rows.map((r) => (
@@ -212,6 +230,7 @@ function WebsiteErrors({ intro }: { intro?: string }) {
                   <FeatureBadge feature={r.feature} level={r.level} />
                   {r.status === 'resolved' && <span className="ml-1 rounded bg-green-100 px-1.5 py-0.5 text-xs text-green-800">Resolved</span>}
                   {r.reopenedAt && r.status === 'open' && <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-800">Back again</span>}
+                  {r.status === 'noise' && <span className="mt-1 block text-xs text-gray-500">Not our code: {noiseLabel(r.noiseRule)}</span>}
                 </td>
                 <td className="max-w-md px-3 py-2">
                   <button type="button" className="text-left" onClick={(e) => { e.stopPropagation(); setOpenId(r._id); }}>
@@ -317,13 +336,15 @@ function ErrorDetail({ id, canResolve, onClose, onChanged }: {
               <dt className="text-gray-500">Deploy</dt><dd className="font-mono text-xs">{row.lastRelease || '—'}</dd>
               <dt className="text-gray-500">Status</dt>
               <dd>
-                {row.status === 'resolved'
+                {row.status === 'noise'
+                  ? `Filtered automatically — thrown by: ${noiseLabel(row.noiseRule)}. Not our code; counted, not shown under Open.`
+                  : row.status === 'resolved'
                   ? `Resolved ${formatDateTimeIST(row.resolvedAt)}${row.resolvedBy?.name ? ` by ${row.resolvedBy.name}` : ''}${row.resolvedNote ? ` — ${row.resolvedNote}` : ''}`
                   : row.reopenedAt ? `Open — came back ${formatDateTimeIST(row.reopenedAt)} after being resolved` : 'Open'}
               </dd>
             </dl>
 
-            {canResolve && (
+            {canResolve && row.status !== 'noise' && (
               <div className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3">
                 {row.status === 'open' ? (
                   <>
