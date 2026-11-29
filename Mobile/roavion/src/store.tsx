@@ -17,12 +17,16 @@ import {
 } from './api/cart';
 import { fetchMe, login as apiLogin, logout as apiLogout, register as apiRegister, type Customer } from './api/account';
 
-const GARAGE_KEY = 'roavion.garage';
+import {
+  activeVehicle, addVehicle, NO_VEHICLES, parseVehicles, removeVehicle, selectVehicle, serializeVehicles, vehicleKey,
+  type MyVehicles, type Vehicle,
+} from './garage/vehicles';
 
-export interface Garage {
-  make: string;
-  model?: string;
-}
+/** The one vehicle older app versions saved; read once to carry it into the list. */
+const LEGACY_GARAGE_KEY = 'roavion.garage';
+const VEHICLES_KEY = 'roavion.vehicles';
+
+export type Garage = Vehicle;
 
 interface AppState {
   /** null = signed out, undefined = still checking on launch. */
@@ -40,8 +44,16 @@ interface AppState {
   setQuantity: (productId: string, quantity: number, variantId?: string | null) => Promise<void>;
   removeItem: (productId: string, variantId?: string | null) => Promise<void>;
 
+  /** The current vehicle: "fits my car" everywhere, and the one the 3D garage opens. */
   garage: Garage | null;
-  saveGarage: (garage: Garage | null) => Promise<void>;
+  /** Every saved vehicle, newest first (the current one included). */
+  garages: Garage[];
+  /** Save a vehicle and make it the current one; null forgets the current one. */
+  saveGarage: (garage: Garage | null) => void;
+  /** Switch to another saved vehicle. */
+  selectGarage: (garage: Garage) => void;
+  /** Forget a saved vehicle. */
+  removeGarage: (garage: Garage) => void;
 }
 
 const EMPTY_CART: Cart = { items: [], totalItems: 0, totalPrice: 0, couponCode: null };
@@ -53,7 +65,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useState<Cart>(EMPTY_CART);
   const [cartBusy, setCartBusy] = useState(false);
   const [cartError, setCartError] = useState(false);
-  const [garage, setGarage] = useState<Garage | null>(null);
+  const [vehicles, setVehicles] = useState<MyVehicles>(NO_VEHICLES);
+  /** Nothing is written back before the saved list has been read (it would wipe it). */
+  const [vehiclesLoaded, setVehiclesLoaded] = useState(false);
 
   const refreshCart = useCallback(async () => {
     try {
@@ -69,18 +83,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // On launch: restore the session, the cart and the saved vehicle together.
   useEffect(() => {
     (async () => {
-      const [me, saved] = await Promise.all([
+      const [me, saved, legacy] = await Promise.all([
         fetchMe(),
-        SecureStore.getItemAsync(GARAGE_KEY).catch(() => null),
+        SecureStore.getItemAsync(VEHICLES_KEY).catch(() => null),
+        SecureStore.getItemAsync(LEGACY_GARAGE_KEY).catch(() => null),
       ]);
       setCustomer(me);
-      if (saved) {
-        try {
-          setGarage(JSON.parse(saved) as Garage);
-        } catch {
-          /* corrupt value — ignore it */
-        }
-      }
+      // A corrupt value reads as no vehicles; it never blocks the launch. A car
+      // saved in the moment before this read finished is kept on top.
+      setVehicles((now) => {
+        let merged = parseVehicles(saved, legacy);
+        for (const v of [...now.list].reverse()) merged = addVehicle(merged, v);
+        return now.active ? selectVehicle(merged, now.active) : merged;
+      });
+      setVehiclesLoaded(true);
       await refreshCart();
     })();
   }, [refreshCart]);
@@ -132,23 +148,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [run],
   );
 
-  const saveGarage = useCallback(async (next: Garage | null) => {
-    setGarage(next);
-    try {
-      if (next) await SecureStore.setItemAsync(GARAGE_KEY, JSON.stringify(next));
-      else await SecureStore.deleteItemAsync(GARAGE_KEY);
-    } catch {
-      /* remembering the car is a convenience, never a blocker */
-    }
+  // Every change is written once the saved list has been read. Remembering the
+  // car is a convenience, never a blocker: a failed write is ignored.
+  useEffect(() => {
+    if (!vehiclesLoaded) return;
+    SecureStore.setItemAsync(VEHICLES_KEY, serializeVehicles(vehicles)).catch(() => {});
+  }, [vehicles, vehiclesLoaded]);
+
+  const saveGarage = useCallback((next: Garage | null) => {
+    setVehicles((now) => (next ? addVehicle(now, next) : now.active ? removeVehicle(now, now.active) : now));
   }, []);
+  const selectGarage = useCallback((v: Garage) => setVehicles((now) => selectVehicle(now, vehicleKey(v))), []);
+  const removeGarage = useCallback((v: Garage) => setVehicles((now) => removeVehicle(now, vehicleKey(v))), []);
+  const garage = useMemo(() => activeVehicle(vehicles), [vehicles]);
 
   const value = useMemo<AppState>(
     () => ({
       customer, signIn, signUp, signOut,
       cart, cartBusy, cartError, refreshCart, addItem, setQuantity, removeItem,
-      garage, saveGarage,
+      garage, garages: vehicles.list, saveGarage, selectGarage, removeGarage,
     }),
-    [customer, signIn, signUp, signOut, cart, cartBusy, cartError, refreshCart, addItem, setQuantity, removeItem, garage, saveGarage],
+    [customer, signIn, signUp, signOut, cart, cartBusy, cartError, refreshCart, addItem, setQuantity, removeItem, garage, vehicles.list, saveGarage, selectGarage, removeGarage],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

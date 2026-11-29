@@ -12,7 +12,7 @@ import {
   tourScript,
 } from '../showroom/showroomHtml.ts';
 import { SCENE_JS, SCENE_SOURCE_HASH } from '../showroom/sceneBundle.generated.ts';
-import { withRetry } from '../showroom/retry.ts';
+import { firstOf, readFreshly, withRetry } from '../showroom/retry.ts';
 import { sceneSourceHash } from '../../../scripts/build-showroom.mjs';
 import { PARTS, PARTS_SCENE, turnAbout, turnBack } from '../../../scripts/build-showroom-model.mjs';
 import { readFileSync } from 'node:fs';
@@ -333,4 +333,45 @@ test('a dropped model download is tried again before the drawn car is shown', as
   // Still failing after every try: the last error comes out (the page then shows the drawn car).
   calls = 0;
   await assert.rejects(withRetry(async () => { calls += 1; throw new Error(`drop ${calls}`); }, [1, 1], wait), /drop 3/);
+});
+
+test('a cached model file the phone deleted is downloaded again, not read from memory', async () => {
+  // Like expo-asset: once `downloaded`, downloadAsync answers from memory without fetching.
+  let fetches = 0;
+  let onDisk = true;
+  const asset = {
+    downloaded: true,
+    localUri: 'file:///cache/hilux.glb',
+    async downloadAsync() {
+      if (this.downloaded) return this;
+      fetches += 1;
+      onDisk = true;
+      this.downloaded = true;
+      return this;
+    },
+  };
+  onDisk = false; // the phone cleared its cache
+  const read = async () => {
+    if (!onDisk) throw new Error('ENOENT');
+    return 'glb';
+  };
+  assert.equal(await readFreshly(asset, read, [1, 1], async () => {}), 'glb');
+  assert.equal(fetches, 1);
+
+  // Nothing on the phone at all: an error, so the page shows the drawn car.
+  const empty = { downloaded: false, localUri: null, async downloadAsync() { this.downloaded = true; } };
+  await assert.rejects(readFreshly(empty, read, [1], async () => {}), /not available/);
+});
+
+test('when one way of reading the model fails, the next is tried', async () => {
+  const calls = [];
+  const out = await firstOf([
+    async () => { calls.push('asset'); throw new Error('Unable to download asset'); },
+    async () => { calls.push('fetch'); return 'glb'; },
+  ]);
+  assert.equal(out, 'glb');
+  assert.deepEqual(calls, ['asset', 'fetch']);
+  // Every way failing: the last error comes out, so the retry and then the drawn car follow.
+  await assert.rejects(firstOf([async () => { throw new Error('a'); }, async () => { throw new Error('b'); }]), /b/);
+  await assert.rejects(firstOf([]), /no way/);
 });
