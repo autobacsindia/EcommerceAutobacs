@@ -9,7 +9,7 @@ import type { Showroom3DProps } from './Showroom3D';
 import { readModelBytes } from './modelFile.web';
 import { showroomHtml, STAGE_BG } from './showroomHtml';
 
-function Showroom3D({ car, modelAsset, focus, parts, looks, paint, wheels, still, insetTop, insetBottom, night, stock, tour, onReady, onError, onPick, onTourEnd }: Showroom3DProps) {
+function Showroom3D({ car, modelAsset, focus, focusSeq, parts, looks, paint, wheels, still, insetTop, insetBottom, night, stock, tour, onReady, onError, onPick, onTourEnd }: Showroom3DProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   // Built once from the first props; later changes are posted to the page.
@@ -56,7 +56,7 @@ function Showroom3D({ car, modelAsset, focus, parts, looks, paint, wheels, still
 
   useEffect(() => {
     if (ready) frame.current?.contentWindow?.postMessage(JSON.stringify({ type: 'focus', key: focus }), '*');
-  }, [ready, focus]);
+  }, [ready, focus, focusSeq]);
 
   useEffect(() => {
     if (ready) frame.current?.contentWindow?.postMessage(JSON.stringify({ type: 'paint', paint }), '*');

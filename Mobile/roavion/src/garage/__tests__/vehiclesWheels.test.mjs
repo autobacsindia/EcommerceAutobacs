@@ -199,14 +199,24 @@ test('every Hilux part comes in at least two versions, each drawn by the scene',
   }
 });
 
-test('the Hilux has Revo and Travo; the build remembers which', () => {
-  assert.deepEqual(car.variants.map((v) => v.key), ['revo', 'travo']);
+test('the Hilux has one 3D body for now: no Revo/Travo switch, and old saved variants are ignored', () => {
+  assert.deepEqual(car.variants, []);
   const b = emptyBuild(car);
-  assert.equal(b.variant, 'revo');
-  assert.equal(setVariant(car, b, 'travo').variant, 'travo');
-  assert.equal(setVariant(car, b, 'vigo'), b);
-  assert.equal(parseBuild(car, serializeBuild(setVariant(car, b, 'travo'))).variant, 'travo');
+  assert.equal(b.variant, '');
+  assert.equal(setVariant(car, b, 'travo'), b);
+  // A build saved while the switch existed still opens, without the variant.
+  const saved = JSON.stringify({ ...JSON.parse(serializeBuild(b)), variant: 'travo' });
+  assert.equal(parseBuild(car, saved).variant, '');
   assert.ok(MORE_MODELS_NOTE.length > 0);
+});
+
+test('a car with two or more variants remembers which one was picked', () => {
+  const two = { ...car, variants: [{ key: 'revo', label: 'Revo', note: '' }, { key: 'travo', label: 'Travo', note: '' }] };
+  const b = emptyBuild(two);
+  assert.equal(b.variant, 'revo');
+  assert.equal(setVariant(two, b, 'travo').variant, 'travo');
+  assert.equal(setVariant(two, b, 'vigo'), b);
+  assert.equal(parseBuild(two, serializeBuild(setVariant(two, b, 'travo'))).variant, 'travo');
 });
 
 test('a version can go on the car with no product, and never reaches the cart', () => {

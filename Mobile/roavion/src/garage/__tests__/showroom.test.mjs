@@ -410,3 +410,33 @@ test('switching night mode back to day returns the garage to full light', () => 
   for (const n of [1, 0.5, 0.1]) assert.ok(roomLight(1, n).key < 1);
   assert.deepEqual(roomLight(1, 0), FULL);
 });
+
+// ── camera close-ups: every part has one, and it is a safe place to stand ────
+test('every slot zooms to its part, from a spot outside the car, inside the room and under the lights', () => {
+  const src = readFileSync(new URL('../showroom/scene.src.js', import.meta.url), 'utf8');
+  const start = src.indexOf('const FOCUS = {');
+  const FOCUS = new Function(`return ${src.slice(src.indexOf('{', start), src.indexOf('};', start) + 1)}`)();
+  const num = (name) => Number(new RegExp(`const ${name} = ([\\d.]+);`).exec(src)[1]);
+  const START_DISTANCE = num('START_DISTANCE');
+  const ROOM_X = num('ROOM_X');
+  const ROOM_Z = num('ROOM_Z');
+  const ROOM_H = num('ROOM_H');
+  // The car's box (measured from the model with its parts): front +x, right +z.
+  const CAR = { x: 2.8, y: 2.1, z: 1.0 };
+  const aimed = Object.keys(FOCUS).filter((k) => FOCUS[k][3]);
+  for (const s of car.slots) if (s.key !== 'lift-kit') assert.ok(aimed.includes(s.key), `${s.key} has no close-up`);
+  assert.ok(aimed.includes('wheels'));
+  assert.equal(FOCUS.paint[3], undefined, 'paint is the whole-car view');
+  for (const key of aimed) {
+    const [turn, polar, share, [ax, ay, az]] = FOCUS[key];
+    assert.ok(Math.abs(ax) <= CAR.x && ay <= CAR.y + 0.1 && Math.abs(az) <= CAR.z, `${key} aims off the car`);
+    const r = START_DISTANCE * share;
+    const theta = Math.PI / 2 - turn;
+    const cam = { x: ax + r * Math.sin(polar) * Math.sin(theta), y: ay + r * Math.cos(polar), z: az + r * Math.sin(polar) * Math.cos(theta) };
+    assert.ok(Math.abs(cam.x) < ROOM_X - 0.3 && Math.abs(cam.z) < ROOM_Z - 0.3, `${key}: camera through a wall`);
+    assert.ok(cam.y < ROOM_H - 0.8 && cam.y > 0.2, `${key}: camera in the ceiling lights or the floor`);
+    const inside = Math.abs(cam.x) < CAR.x && Math.abs(cam.z) < CAR.z && cam.y < CAR.y;
+    assert.ok(!inside, `${key}: camera inside the car`);
+    assert.ok(r < START_DISTANCE * 0.6, `${key}: not a close-up`);
+  }
+});

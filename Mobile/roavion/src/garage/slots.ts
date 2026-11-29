@@ -142,10 +142,9 @@ const HILUX: ShowroomCar = {
     { key: 'grey', label: 'Grey', hex: '#5b6064' },
     { key: 'black', label: 'Black', hex: '#17191a' },
   ],
-  variants: [
-    { key: 'revo', label: 'Revo', note: 'Current shape' },
-    { key: 'travo', label: 'Travo', note: 'New generation' },
-  ],
+  // One 3D body for now. A Travo (new generation) needs its own 3D model; add it
+  // here with that model and the garage shows a Revo/Travo switch again.
+  variants: [],
 };
 
 /** Shown in the 3D garage: only the Hilux is built so far. */
