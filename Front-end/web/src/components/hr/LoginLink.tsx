@@ -32,8 +32,12 @@ function useDebounced(value: string, ms: number) {
   return v;
 }
 
-function LoginPicker({ employee, onPick, onCancel, busy }: {
-  employee: Employee; onPick: (l: StaffLogin) => void; onCancel: () => void; busy: boolean;
+/**
+ * Search staff logins and pick one. `employee` is the profile being linked (its
+ * own login shows as "Linked here"); leave it out when adding a new employee.
+ */
+export function LoginPicker({ employee, onPick, onCancel, busy }: {
+  employee?: Employee; onPick: (l: StaffLogin) => void; onCancel: () => void; busy: boolean;
 }) {
   const [text, setText] = useState('');
   const q = useDebounced(text.trim(), SEARCH_DELAY_MS);
@@ -56,8 +60,8 @@ function LoginPicker({ employee, onPick, onCancel, busy }: {
         !results.data.items.length ? <p className="text-sm text-gray-500">No staff login matches. Add them in the staff panel first.</p> : (
           <ul className="max-h-72 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-200">
             {results.data.items.map((l) => {
-              const takenByOther = !!l.linkedTo && l.linkedTo.id !== employee.id;
-              const isCurrent = l.id === employee.user;
+              const takenByOther = !!l.linkedTo && l.linkedTo.id !== employee?.id;
+              const isCurrent = !!employee?.user && l.id === employee.user;
               return (
                 <li key={l.id}>
                   <button
@@ -71,7 +75,7 @@ function LoginPicker({ employee, onPick, onCancel, busy }: {
                       <span className="block truncate text-xs text-gray-500">{loginLine(l)}</span>
                     </span>
                     <span className="shrink-0 text-xs text-gray-500">
-                      {isCurrent ? 'Linked here' : takenByOther ? `Used by ${l.linkedTo!.name} (${l.linkedTo!.employeeCode})` : 'Link'}
+                      {isCurrent ? 'Linked here' : takenByOther ? `Used by ${l.linkedTo!.name} (${l.linkedTo!.employeeCode})` : employee ? 'Link' : 'Choose'}
                     </span>
                   </button>
                 </li>
