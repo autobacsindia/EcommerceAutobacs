@@ -111,6 +111,7 @@ function Body({ d }: { d: Dashboard }) {
       ) : null}
 
       <Button label="Add a product" icon="add" onPress={() => router.push('/listing/new')} />
+      <Button label="My expenses" icon="receipt-outline" variant="ghost" onPress={() => router.push('/expenses')} />
     </View>
   );
 }

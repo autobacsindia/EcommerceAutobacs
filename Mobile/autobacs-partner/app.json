@@ -33,6 +33,15 @@
       "expo-secure-store",
       "expo-font",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Autobacs Partner uses the camera to scan product barcodes.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      "expo-document-picker",
+      [
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",

@@ -99,6 +99,31 @@ export type StockMoveInput = {
 
 export type StockFilter = 'low' | 'out' | 'untracked';
 
+/** One line of the supplier's PRIVATE expenses ledger (Autobacs never sees it). */
+export type ExpenseCategory = 'purchase' | 'rent' | 'salaries' | 'transport' | 'utilities' | 'repairs' | 'marketing' | 'tax' | 'other';
+export type ExpenseMethod = 'cash' | 'upi' | 'bank' | 'card' | 'cheque' | 'other';
+export type Expense = {
+  id: string; day: string; category: ExpenseCategory; amountPaise: number; method: ExpenseMethod; paidTo: string; note: string; createdAt: string | null;
+};
+export type ExpenseInput = { day: string; category: ExpenseCategory; amountPaise: number; method: ExpenseMethod; paidTo: string; note: string };
+/** Sums are the server's. Months oldest first, every month present. */
+export type ExpenseReport = {
+  from: string; to: string; totalPaise: number;
+  months: { month: string; totalPaise: number; count: number; byCategory: { category: ExpenseCategory; totalPaise: number }[] }[];
+  byCategory: { category: ExpenseCategory; totalPaise: number }[];
+};
+
+/** CSV bulk add / edit: one row of the preview or the result. */
+export type ImportRow = {
+  line: number; sku: string; title: string; action: 'create' | 'update' | null; listingId: string | null;
+  errors?: string[]; stock?: number | null; saved?: boolean; error?: string;
+};
+export type ImportResult = {
+  applied: boolean;
+  summary: { rows: number; create: number; update: number; withErrors: number; saved?: number; failed?: number };
+  rows: ImportRow[];
+};
+
 export type Dashboard = {
   linked: boolean;
   products: { total: number; live: number; waiting: number; needsFix: number; drafts: number };
@@ -319,6 +344,18 @@ export interface PartnerApi {
   moveStock(id: string, input: StockMoveInput): Promise<{ listing: Listing; move: StockMove; replayed: boolean }>;
   /** Stock history, newest first. `listingId` null = every product. */
   listStockMoves(params: { listingId?: string | null; cursor?: string | null; limit?: number }): Promise<Page<StockMove>>;
+
+  /** CSV of products (SKU finds each one). `apply` false = preview only, nothing saved. */
+  importListings(csv: string, apply: boolean): Promise<ImportResult>;
+
+  /** Your private expenses, newest day first. `month` is YYYY-MM. */
+  listExpenses(params: { month?: string; category?: ExpenseCategory | null; cursor?: string | null; limit?: number }): Promise<Page<Expense>>;
+  /** Totals for `months` months ending with `to` (YYYY-MM). */
+  expenseReport(params: { to: string; months: number }): Promise<ExpenseReport>;
+  /** `key` makes a retried save add ONE line. */
+  createExpense(input: ExpenseInput, key: string): Promise<Expense>;
+  updateExpense(id: string, input: Partial<ExpenseInput>): Promise<Expense>;
+  deleteExpense(id: string): Promise<void>;
 
   /** Enquiries sent to this supplier (empty + linked:false until procurement links the account). */
   listEnquiries(params: { filter?: EnquiryFilter; cursor?: string | null; limit?: number }): Promise<EnquiryPage>;
