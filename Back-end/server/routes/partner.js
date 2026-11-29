@@ -27,6 +27,7 @@ import * as auth from '../services/supplierPortal/auth.js';
 import * as profile from '../services/supplierPortal/profile.js';
 import * as listings from '../services/supplierPortal/listings.js';
 import * as enquiries from '../services/supplierPortal/enquiries.js';
+import * as payments from '../services/supplierPortal/payments.js';
 
 const router = express.Router();
 
@@ -107,6 +108,12 @@ router.get('/enquiries', me, canRead, asyncHandler(async (req, res) => ok(res, a
 router.get('/enquiries/:id', me, canRead, asyncHandler(async (req, res) => ok(res, { enquiry: await enquiries.get(req.supplier, req.params.id) })));
 // Replying is a supplier action: approved only (a suspended supplier can still read).
 router.put('/enquiries/:id/reply', me, approved, asyncHandler(async (req, res) => ok(res, { enquiry: await enquiries.reply(req.supplier, req.params.id, req.body || {}) })));
+
+// ── payments: READ ONLY (no write route exists), linked Supplier record only ──
+router.get('/payments/summary', me, canRead, asyncHandler(async (req, res) => ok(res, await payments.summary(req.supplier))));
+router.get('/payments', me, canRead, asyncHandler(async (req, res) => ok(res, await payments.list(req.supplier, {
+  cursor: req.query.cursor, limit: req.query.limit,
+}))));
 
 // Unknown partner path → JSON 404 (not the site's HTML/notFound handler).
 router.use((req, res) => res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Not found.' }));

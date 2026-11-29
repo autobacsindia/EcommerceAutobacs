@@ -359,6 +359,10 @@ PaymentRequestSchema.index(
   tests/linkLookupIndexUsage.test.js). One small null key per other payment is cheaper.
 */
 PaymentRequestSchema.index({ project: 1, createdAt: -1, _id: -1 }, { name: 'payment_request_project' });
+// One supplier's payments, newest first (the Autobacs Partner app's "Payments", keyset on
+// createdAt, _id). Not partial, for the same reason as payment_request_project.
+// Built by scripts/create-supplier-portal-indexes.js (prod runs autoIndex off).
+PaymentRequestSchema.index({ supplier: 1, createdAt: -1, _id: -1 }, { name: 'payment_request_supplier' });
 // One task's payments, newest first (the task's Reimbursements box). Not partial, for
 // the same reason as payment_request_project.
 PaymentRequestSchema.index({ task: 1, createdAt: -1, _id: -1 }, { name: 'payment_request_task' });

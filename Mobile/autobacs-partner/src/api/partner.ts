@@ -15,7 +15,9 @@ import type {
   Enquiry,
   EnquiryFilter,
   EnquirySummary,
+  PaymentsSummary,
   ReplyInput,
+  SupplierPayment,
   Listing,
   ListingInput,
   ListingStatus,
@@ -135,5 +137,22 @@ export const partnerApi: PartnerApi = {
   },
   async replyEnquiry(id, input: ReplyInput) {
     return pick<Enquiry>(await http.put<Envelope>(`${P}/enquiries/${encodeURIComponent(id)}/reply`, input), 'enquiry');
+  },
+
+  async paymentsSummary() {
+    const r = await http.get<Envelope>(`${P}/payments/summary`);
+    if ((r.linked ?? r.data?.linked) === false) return { linked: false };
+    type Linked = Extract<PaymentsSummary, { linked: true }>;
+    return { linked: true, owed: pick<Linked['owed']>(r, 'owed'), credit: pick<Linked['credit']>(r, 'credit') };
+  },
+  async listPayments({ cursor, limit = 20 }: { cursor?: string | null; limit?: number }) {
+    const q = new URLSearchParams({ limit: String(limit) });
+    if (cursor) q.set('cursor', cursor);
+    const r = await http.get<Envelope>(`${P}/payments?${q.toString()}`);
+    return {
+      items: pick<SupplierPayment[]>(r, 'payments', 'items'),
+      nextCursor: ((r.nextCursor ?? r.data?.nextCursor) as string | null | undefined) ?? null,
+      linked: (r.linked ?? r.data?.linked) !== false,
+    };
   },
 };

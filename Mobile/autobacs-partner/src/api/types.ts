@@ -162,6 +162,44 @@ export type ReplyInput = {
   note?: string;
 };
 
+// ── payments (READ ONLY: every number comes from the server) ────────────────
+
+export type OwedBill = {
+  id: string;
+  number: string;
+  billNumber: string;
+  billDate: string;
+  dueDate: string;
+  /** null = procurement has not entered the bill amount yet. */
+  amountPaise: number | null;
+  paidPaise: number;
+  owedPaise: number | null;
+  orderNumber: string;
+};
+
+export type PaymentsSummary =
+  | { linked: false }
+  | {
+      linked: true;
+      owed: { totalPaise: number; bills: OwedBill[]; more: boolean; amountMissing: number };
+      /** What the supplier owes us, per currency — comes off their next payments. */
+      credit: { currency: string; owedToUsPaise: number }[];
+    };
+
+export type SupplierPayment = {
+  id: string;
+  number: string;
+  state: 'approved' | 'paid';
+  currency: string;
+  amountPaise: number;
+  creditUsedPaise: number;
+  byCredit: boolean;
+  paidAt: string | null;
+  reference: string;
+  orderNumber: string;
+  createdAt: string;
+};
+
 export type AuthResult = { token: string; account: SupplierAccount };
 
 /** Everything the screens may call. Implemented by the real API and the dev mock. */
@@ -199,4 +237,7 @@ export interface PartnerApi {
   getEnquiry(id: string): Promise<Enquiry>;
   /** Replaces this supplier's whole answer (safe to send twice). */
   replyEnquiry(id: string, input: ReplyInput): Promise<Enquiry>;
+
+  paymentsSummary(): Promise<PaymentsSummary>;
+  listPayments(params: { cursor?: string | null; limit?: number }): Promise<Page<SupplierPayment> & { linked: boolean }>;
 }

@@ -275,6 +275,40 @@ export const mockApi: PartnerApi = {
     e!.repliedAt = e!.repliedAt ?? now();
     return JSON.parse(JSON.stringify(e!)) as Enquiry;
   },
+
+  async paymentsSummary() {
+    await wait();
+    me();
+    return {
+      linked: true,
+      owed: {
+        totalPaise: 1_245_000,
+        more: false,
+        amountMissing: 1,
+        bills: [
+          { id: 'b1', number: 'SB-0041', billNumber: 'KAP/1123', billDate: '2026-11-18', dueDate: '2026-12-03', amountPaise: 945_000, paidPaise: 0, owedPaise: 945_000, orderNumber: 'AB-10233' },
+          { id: 'b2', number: 'SB-0044', billNumber: 'KAP/1131', billDate: '2026-11-24', dueDate: '2026-12-09', amountPaise: 500_000, paidPaise: 200_000, owedPaise: 300_000, orderNumber: '' },
+          { id: 'b3', number: 'SB-0047', billNumber: 'KAP/1140', billDate: '2026-11-27', dueDate: '2026-12-12', amountPaise: null, paidPaise: 0, owedPaise: null, orderNumber: 'AB-10301' },
+        ],
+      },
+      credit: [{ currency: 'INR', owedToUsPaise: 150_000 }],
+    };
+  },
+  async listPayments({ cursor }) {
+    await wait();
+    me();
+    if (cursor) return { items: [], nextCursor: null, linked: true };
+    const day = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
+    return {
+      linked: true,
+      nextCursor: null,
+      items: [
+        { id: 'p1', number: 'PR-0912', state: 'approved', currency: 'INR', amountPaise: 300_000, creditUsedPaise: 0, byCredit: false, paidAt: null, reference: '', orderNumber: '', createdAt: day(1) },
+        { id: 'p2', number: 'PR-0874', state: 'paid', currency: 'INR', amountPaise: 1_820_050, creditUsedPaise: 150_000, byCredit: false, paidAt: day(4), reference: 'HDFCN52026112412345', orderNumber: 'AB-10188', createdAt: day(6) },
+        { id: 'p3', number: 'PR-0850', state: 'paid', currency: 'INR', amountPaise: 945_000, creditUsedPaise: 0, byCredit: false, paidAt: day(12), reference: '432198765012', orderNumber: 'AB-10102', createdAt: day(13) },
+      ],
+    };
+  },
 };
 
 /** Stand-in for procurement, used by the dev-only buttons on the status screens. */
