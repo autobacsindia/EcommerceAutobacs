@@ -27,6 +27,7 @@ import { fetchProduct, fetchProducts, type Product, type Variant } from '../../s
 import ProductCard from '../../src/components/ProductCard';
 import { Photo } from '../../src/components/ui';
 import { useReelFeed } from '../../src/reels/useReels';
+import { BackInStockButton } from '../../src/product/BackInStockButton';
 import { alpha, colors, elevation, font, inr, palette, radius, spacing, type } from '../../src/theme';
 import { useApp, type Garage } from '../../src/store';
 import {
@@ -476,7 +477,12 @@ export default function ProductScreen() {
                   {needsOption && !allOptionsOut ? `Try another ${optionName} above.` : 'Our specialists can suggest an alternative.'}
                 </Text>
               </View>
-              <PremiumButton label="Shop similar" variant="outline" size="sm" onPress={() => router.push('/(tabs)/shop')} haptic={false} />
+              {/* A specific item to wait for (the product, or the chosen option): offer the alert. */}
+              {!needsOption || variant ? (
+                <BackInStockButton productId={p.id} variantId={variant?.id ?? null} slug={p.slug} />
+              ) : (
+                <PremiumButton label="Shop similar" variant="outline" size="sm" onPress={() => router.push('/(tabs)/shop')} haptic={false} />
+              )}
             </View>
           ) : (
             <>

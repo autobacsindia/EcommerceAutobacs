@@ -16,6 +16,7 @@ import {
   type Cart,
 } from './api/cart';
 import { fetchMe, login as apiLogin, logout as apiLogout, register as apiRegister, type Customer } from './api/account';
+import { disablePushForThisPhone, ensurePushRegistered } from './notifications/push';
 
 import {
   activeVehicle, addVehicle, NO_VEHICLES, parseVehicles, removeVehicle, selectVehicle, serializeVehicles, vehicleKey,
@@ -117,10 +118,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [refreshCart]);
 
   const signOut = useCallback(async () => {
+    // While still signed in: this phone stops getting this customer's updates.
+    await disablePushForThisPhone();
     await apiLogout();
     setCustomer(null);
     setCart(EMPTY_CART);
   }, []);
+
+  // Signed in on a phone that already allowed notifications: (re)register it
+  // silently. Never asks — asking happens after an order or on an alert tap.
+  const customerId = customer?.id;
+  useEffect(() => {
+    if (customerId) ensurePushRegistered();
+  }, [customerId]);
 
   /** Every cart write returns the new server cart, so state is never guessed. */
   const run = useCallback(async (action: () => Promise<Cart>) => {

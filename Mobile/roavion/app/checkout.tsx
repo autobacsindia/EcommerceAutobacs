@@ -24,6 +24,7 @@ import { colors, elevation, font, inr, radius, spacing, type } from '../src/them
 import { Card, EmptyState, Overline, PremiumButton } from '../src/ui';
 import { useApp } from '../src/store';
 import { ADDRESS_FIELD_TEXT, ADDRESS_LIMITS, firstAddressProblem } from '../src/deliveryAddress';
+import { PushPrompt } from '../src/notifications/PushPrompt';
 
 interface Address {
   fullName: string;
@@ -232,6 +233,7 @@ export default function CheckoutScreen() {
             }}
             secondary={{ label: 'Continue shopping', onPress: () => router.replace('/(tabs)') }}
           />
+          <PushPrompt />
         </View>
       </>
     );
