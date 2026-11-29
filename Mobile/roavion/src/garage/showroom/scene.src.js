@@ -48,7 +48,6 @@ import {
   DirectionalLight,
   DoubleSide,
   ExtrudeGeometry,
-  Fog,
   Group,
   HemisphereLight,
   Matrix4,
@@ -62,10 +61,10 @@ import {
   PMREMGenerator,
   Raycaster,
   RepeatWrapping,
-  RingGeometry,
   Scene,
   Shape,
   Spherical,
+  SphereGeometry,
   SpotLight,
   Sprite,
   SpriteMaterial,
@@ -891,13 +890,29 @@ const FOCUS = {
 };
 
 // ── the garage ──────────────────────────────────────────────────────────────
-// An underground workshop: raw concrete with tags on it, neon on the walls,
-// strip lights and ducts overhead, a wet floor, tyres and tools lying about.
+// A bright Indian workshop, in the spirit of a brand's display garage: red brick,
+// rows of dome lamps over the car, a polished tile floor, a teak display deck,
+// a rolling shutter with a marigold garland, posters, a tool bench and tyres.
 
 const ROOM_X = 8.5; // half the room's width (along the car)
 const ROOM_Z = 8.5; // half its depth
 const ROOM_H = 5.0;
-const PLINTH_H = 0; // the car stands on the floor, like in a real workshop
+const PLINTH_H = 0.16; // the teak display deck the car stands on
+
+/** The display deck: a rounded rectangle round the car's footprint. */
+const DECK_L = 6.6;
+const DECK_W = 3.4;
+const DECK_R = 0.32;
+
+/** Dome lamps over the deck: rows along the car and across it, shade rim height. */
+const LAMP_XS = [-3.6, -2.4, -1.2, 0, 1.2, 2.4, 3.6];
+const LAMP_ZS = [-2.4, -1.2, 0, 1.2, 2.4];
+const LAMP_Y = 3.55;
+const LAMP_R = 0.24;
+
+/** Warm bulbs and cool tube lights, as their full-on colours. */
+const BULB = '#fff1d6';
+const TUBE = '#f1f6ff';
 
 /** A picture drawn in code, so the garage needs no image files. */
 function canvasTexture(w, h, draw, repeatX = 1, repeatY = 1) {
@@ -923,214 +938,462 @@ function rng(seed) {
   };
 }
 
-/** Edges of a hexagon grid (cells of side `a`) clipped to a w × d rectangle round the origin, as [x1, z1, x2, z2]. */
-function hexEdges(w, d, a) {
-  const hw = w / 2;
-  const hd = d / 2;
-  const dx = a * 1.5;
-  const dz = a * Math.sqrt(3);
-  const out = new Map();
-  // Clip p→q to the rectangle (Liang–Barsky); null when it misses.
-  const clip = (x1, z1, x2, z2) => {
-    let t0 = 0;
-    let t1 = 1;
-    const ex = x2 - x1;
-    const ez = z2 - z1;
-    for (const [p, q] of [[-ex, x1 + hw], [ex, hw - x1], [-ez, z1 + hd], [ez, hd - z1]]) {
-      if (p === 0) {
-        if (q < 0) return null;
-      } else {
-        const r = q / p;
-        if (p < 0) t0 = Math.max(t0, r);
-        else t1 = Math.min(t1, r);
-      }
-    }
-    return t0 < t1 - 1e-6 ? [x1 + ex * t0, z1 + ez * t0, x1 + ex * t1, z1 + ez * t1] : null;
-  };
-  const ni = Math.ceil(hw / dx) + 1;
-  const nj = Math.ceil(hd / dz) + 1;
-  for (let i = -ni; i <= ni; i += 1) {
-    for (let j = -nj; j <= nj; j += 1) {
-      const cx = i * dx;
-      const cz = j * dz + (Math.abs(i) % 2 ? dz / 2 : 0);
-      for (let k = 0; k < 6; k += 1) {
-        const a0 = (k * Math.PI) / 3;
-        const a1 = ((k + 1) * Math.PI) / 3;
-        const seg = clip(cx + a * Math.cos(a0), cz + a * Math.sin(a0), cx + a * Math.cos(a1), cz + a * Math.sin(a1));
-        if (!seg) continue;
-        const key = `${((seg[0] + seg[2]) / 2).toFixed(3)},${((seg[1] + seg[3]) / 2).toFixed(3)}`;
-        out.set(key, seg);
-      }
-    }
+/** Fine grain over a whole picture (wraps cleanly: single pixels). */
+function speckle(g, w, h, seed, count, dark, light) {
+  const rand = rng(seed);
+  for (let i = 0; i < count; i += 1) {
+    g.fillStyle = rand() < 0.5 ? `rgba(0,0,0,${dark * rand()})` : `rgba(255,255,255,${light * rand()})`;
+    g.fillRect(Math.floor(rand() * w), Math.floor(rand() * h), 1 + Math.floor(rand() * 2), 1);
   }
-  // The frame round the grid.
-  out.set('f1', [-hw, -hd, hw, -hd]);
-  out.set('f2', [-hw, hd, hw, hd]);
-  out.set('f3', [-hw, -hd, -hw, hd]);
-  out.set('f4', [hw, -hd, hw, hd]);
-  return [...out.values()];
 }
 
-/** The hexagon LED ceiling light as ONE mesh (one draw call), lit side down, at height y. */
-function hexLight(w, d, a, y, mat) {
-  const parts = hexEdges(w, d, a).map(([x1, z1, x2, z2]) => {
-    const len = Math.hypot(x2 - x1, z2 - z1);
-    const g = new BoxGeometry(len + 0.03, 0.03, 0.045);
-    g.rotateY(-Math.atan2(z2 - z1, x2 - x1));
-    g.translate((x1 + x2) / 2, y, (z1 + z2) / 2);
-    return g;
+/** Red brick in stretcher bond, 8 bricks across and 24 courses: 2 m × 2 m of wall. */
+function brickWall(g, w, h) {
+  const rand = rng(5);
+  g.fillStyle = '#b9b0a2';
+  g.fillRect(0, 0, w, h);
+  const across = 8;
+  const rows = 24;
+  const bw = w / across;
+  const bh = h / rows;
+  // One colour per brick, by its place in the course, so a brick cut by the
+  // texture's edge is the same brick on both sides of the seam.
+  const tone = Array.from({ length: rows * across }, () => {
+    const burnt = rand() < 0.12;
+    const r = burnt ? 92 + rand() * 20 : 132 + rand() * 30;
+    return [r, r * (0.46 + rand() * 0.06), r * (0.36 + rand() * 0.05)];
   });
-  const m = new Mesh(mergeGeometries(parts), mat);
-  parts.forEach((g) => g.dispose());
-  return m;
+  for (let row = 0; row < rows; row += 1) {
+    const off = row % 2 ? bw / 2 : 0;
+    for (let i = -1; i <= across; i += 1) {
+      const [r, gr, b] = tone[row * across + ((i % across) + across) % across];
+      const x = i * bw + off + 3;
+      const y = row * bh + 3;
+      g.fillStyle = `rgb(${r | 0},${gr | 0},${b | 0})`;
+      g.fillRect(x, y, bw - 6, bh - 6);
+      g.fillStyle = 'rgba(255,240,220,0.10)';
+      g.fillRect(x, y, bw - 6, 2);
+      g.fillStyle = 'rgba(0,0,0,0.22)';
+      g.fillRect(x, y + bh - 9, bw - 6, 3);
+    }
+  }
+  speckle(g, w, h, 6, 14000, 0.28, 0.12);
 }
 
-/** Charcoal acoustic slats, upright. */
-function slatWall(g, w, h) {
-  g.fillStyle = '#131417';
+/** Lime-washed plaster, faintly mottled. */
+function plasterWall(g, w, h) {
+  const rand = rng(9);
+  g.fillStyle = '#ebe3d4';
   g.fillRect(0, 0, w, h);
-  const step = w / 32;
-  for (let x = 0; x < w; x += step) {
-    const grad = g.createLinearGradient(x, 0, x + step, 0);
-    grad.addColorStop(0, 'rgba(255,255,255,0.05)');
-    grad.addColorStop(0.5, 'rgba(255,255,255,0.015)');
-    grad.addColorStop(0.86, 'rgba(0,0,0,0.25)');
-    grad.addColorStop(1, 'rgba(0,0,0,0.7)');
+  for (let i = 0; i < 90; i += 1) {
+    const x = rand() * w;
+    const y = rand() * h;
+    const r = 20 + rand() * 70;
+    const a = 0.03 + rand() * 0.04;
+    const tint = rand() < 0.5 ? `rgba(160,140,110,${a})` : `rgba(255,255,255,${a})`;
+    // Drawn on every side of the edge it crosses, so the repeat has no seam.
+    for (const dx of [-w, 0, w]) {
+      for (const dy of [-h, 0, h]) {
+        const grad = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+        grad.addColorStop(0, tint);
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = grad;
+        g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+      }
+    }
+  }
+  speckle(g, w, h, 10, 6000, 0.1, 0.08);
+}
+
+/** Polished dark-grey vitrified tiles, 60 cm: 2 × 2 tiles per repeat. */
+function tileFloor(g, w, h) {
+  const rand = rng(17);
+  const n = 2;
+  const s = w / n;
+  for (let i = 0; i < n; i += 1) {
+    for (let j = 0; j < n; j += 1) {
+      const v = 70 + rand() * 8;
+      g.fillStyle = `rgb(${v | 0},${v | 0},${(v - 2) | 0})`;
+      g.fillRect(i * s, j * s, s, s);
+    }
+  }
+  speckle(g, w, h, 18, 5000, 0.08, 0.06);
+  // Grout, split across the texture's edges so the lines meet in the repeat.
+  g.fillStyle = '#3e3d3a';
+  for (let k = 0; k <= n; k += 1) {
+    g.fillRect(k * s - 1.5, 0, 3, h);
+    g.fillRect(0, k * s - 1.5, w, 3);
+  }
+}
+
+/** Teak planks with grain, running along the car: 2 m × 0.6 m (four planks). */
+function teakDeck(g, w, h) {
+  const rand = rng(31);
+  const planks = 4;
+  const ph = h / planks;
+  for (let p = 0; p < planks; p += 1) {
+    let x = -rand() * 300;
+    while (x < w) {
+      const len = 340 + rand() * 420;
+      const v = 0.85 + rand() * 0.25;
+      g.fillStyle = `rgb(${(150 * v) | 0},${(96 * v) | 0},${(56 * v) | 0})`;
+      g.fillRect(x, p * ph, len, ph);
+      for (let k = 0; k < 14; k += 1) {
+        g.strokeStyle = `rgba(60,30,10,${0.08 + rand() * 0.12})`;
+        g.lineWidth = 0.6 + rand() * 1.2;
+        g.beginPath();
+        const y0 = p * ph + rand() * ph;
+        g.moveTo(x, y0);
+        for (let s = 0; s <= len; s += 40) g.lineTo(x + s, y0 + Math.sin((s + k * 37) / 90) * 2.5);
+        g.stroke();
+      }
+      g.fillStyle = 'rgba(30,14,4,0.55)';
+      g.fillRect(x, p * ph, 2, ph); // end joint
+      x += len;
+    }
+    g.fillStyle = 'rgba(30,14,4,0.6)';
+    g.fillRect(0, p * ph, w, 2); // gap between planks
+  }
+}
+
+/** A galvanised rolling shutter, slats and a lock at the foot. */
+function rollingShutter(g, w, h) {
+  const rand = rng(41);
+  g.fillStyle = '#9da2a4';
+  g.fillRect(0, 0, w, h);
+  const slat = 14;
+  for (let y = 0; y < h; y += slat) {
+    const grad = g.createLinearGradient(0, y, 0, y + slat);
+    grad.addColorStop(0, 'rgba(255,255,255,0.35)');
+    grad.addColorStop(0.45, 'rgba(255,255,255,0.05)');
+    grad.addColorStop(0.8, 'rgba(0,0,0,0.18)');
+    grad.addColorStop(1, 'rgba(0,0,0,0.45)');
     g.fillStyle = grad;
-    g.fillRect(x, 0, step, h);
+    g.fillRect(0, y, w, slat);
   }
+  for (let i = 0; i < 40; i += 1) {
+    g.fillStyle = `rgba(80,70,60,${0.03 + rand() * 0.05})`;
+    g.fillRect(rand() * w, 0, 2 + rand() * 8, h);
+  }
+  g.fillStyle = '#5b6064';
+  g.fillRect(0, h - 26, w, 26);
+  g.fillStyle = '#2c2f31';
+  g.fillRect(w / 2 - 14, h - 22, 28, 16);
 }
 
-/** Black epoxy with a fine metallic flake. */
-function epoxyFloor(g, w, h) {
-  const rand = rng(11);
-  g.fillStyle = '#0d0e10';
+/** Yellow and black hazard stripes. */
+function hazard(g, w, h) {
+  g.fillStyle = '#1b1b1b';
   g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 5000; i += 1) {
-    const v = 40 + Math.floor(rand() * 90);
-    g.fillStyle = `rgba(${v},${v},${v + 8},${0.18 + rand() * 0.25})`;
-    g.fillRect(rand() * w, rand() * h, 1 + rand() * 1.5, 1 + rand() * 1.5);
-  }
-}
-
-/** Fine concentric lines: a turned-aluminium turntable top. */
-function turnedMetal(g, w, h) {
-  g.fillStyle = '#17181a';
-  g.fillRect(0, 0, w, h);
-  const rand = rng(23);
-  for (let r = 4; r < w / 2; r += 1.5) {
-    const v = 22 + Math.floor(rand() * 18);
-    g.strokeStyle = `rgba(${v},${v},${v + 3},0.9)`;
-    g.lineWidth = 1;
+  g.fillStyle = '#e8b21a';
+  const s = h;
+  for (let x = -h; x < w + h; x += s * 2) {
     g.beginPath();
-    g.arc(w / 2, h / 2, r, 0, Math.PI * 2);
-    g.stroke();
-  }
-}
-
-/**
- * Shade under the car, for the turntable (as its ambient-occlusion map): the car
- * hides the ceiling from the floor beneath it, which a reflection map alone
- * cannot know. `r` is the disc's radius; the car stands centred on its wheelbase.
- */
-function underCar(r) {
-  return (g, w, h) => {
-    g.fillStyle = '#ffffff';
-    g.fillRect(0, 0, w, h);
-    const cx = w / 2 + ((AXLE_F + AXLE_R) / 2 / r) * (w / 2);
-    const sx = (2.9 / r) * (w / 2);
-    const sz = (1.15 / r) * (h / 2);
-    g.save();
-    g.translate(cx, h / 2);
-    g.scale(sx, sz);
-    const grad = g.createRadialGradient(0, 0, 0, 0, 0, 1.35);
-    grad.addColorStop(0, 'rgba(20,20,20,1)');
-    grad.addColorStop(0.6, 'rgba(45,45,45,1)');
-    grad.addColorStop(0.78, 'rgba(120,120,120,1)');
-    grad.addColorStop(1, 'rgba(255,255,255,1)');
-    g.fillStyle = grad;
-    g.beginPath();
-    g.arc(0, 0, 1.35, 0, Math.PI * 2);
+    g.moveTo(x, h);
+    g.lineTo(x + s, h);
+    g.lineTo(x + s + h, 0);
+    g.lineTo(x + h, 0);
+    g.closePath();
     g.fill();
-    g.restore();
-  };
+  }
 }
 
-/** A soft ring of light, brightest at `peak` (0–1 of the radius). */
-function glowRing(peak) {
-  return (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    const grad = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-    grad.addColorStop(0, 'rgba(255,255,255,0)');
-    grad.addColorStop(Math.max(0, peak - 0.12), 'rgba(255,255,255,0)');
-    grad.addColorStop(peak, 'rgba(255,255,255,0.85)');
-    grad.addColorStop(Math.min(1, peak + 0.16), 'rgba(255,255,255,0)');
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, w, h);
-  };
-}
+const SANS = "'Helvetica Neue', Arial, sans-serif";
 
-/** The backlit brand wall: letter-spaced wordmark with a halo. */
-function wordmark(g, w, h) {
-  g.clearRect(0, 0, w, h);
+/** The shop's signboard: painted in the brand's green, cream border, white letters. */
+function signboard(g, w, h) {
+  const grad = g.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, new Color(ACCENT).lerp(new Color('#ffffff'), 0.12).getStyle());
+  grad.addColorStop(1, new Color(ACCENT).multiplyScalar(0.7).getStyle());
+  g.fillStyle = grad;
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#efe3c8';
+  g.lineWidth = 10;
+  g.strokeRect(14, 14, w - 28, h - 28);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.font = `800 ${Math.round(h * 0.42)}px 'Helvetica Neue', Arial, sans-serif`;
-  if ('letterSpacing' in g) g.letterSpacing = `${Math.round(h * 0.08)}px`;
-  for (const [blur, alpha] of [[60, 0.55], [24, 0.7], [0, 1]]) {
-    g.shadowColor = 'rgba(220,235,255,1)';
-    g.shadowBlur = blur;
-    g.globalAlpha = alpha;
-    g.fillStyle = '#f4f8ff';
-    g.fillText('AUTOBACS', w / 2, h * 0.42);
-  }
-  g.shadowBlur = 0;
-  g.globalAlpha = 0.75;
-  g.font = `600 ${Math.round(h * 0.11)}px 'Helvetica Neue', Arial, sans-serif`;
+  g.fillStyle = '#ffffff';
+  g.shadowColor = 'rgba(0,0,0,0.35)';
+  g.shadowOffsetY = 4;
+  g.shadowBlur = 6;
+  g.font = `800 ${Math.round(h * 0.4)}px ${SANS}`;
   if ('letterSpacing' in g) g.letterSpacing = `${Math.round(h * 0.06)}px`;
-  g.fillText('PERFORMANCE  GARAGE', w / 2, h * 0.84);
+  g.fillText('AUTOBACS', w / 2, h * 0.43);
+  g.shadowBlur = 0;
+  g.shadowOffsetY = 0;
+  g.fillStyle = '#f3c74a';
+  g.fillRect(w * 0.2, h * 0.67, w * 0.6, 4);
+  g.fillStyle = '#efe3c8';
+  g.font = `600 ${Math.round(h * 0.11)}px ${SANS}`;
+  if ('letterSpacing' in g) g.letterSpacing = `${Math.round(h * 0.03)}px`;
+  g.fillText('CAR ACCESSORIES  ·  FITMENT  ·  SERVICE', w / 2, h * 0.8);
+}
+
+/** Four posters side by side (one texture, so they draw as one mesh). */
+const POSTERS = 4;
+function posters(g, w, h) {
+  const pw = w / POSTERS;
+  const title = (text, y, size, colour) => {
+    g.fillStyle = colour;
+    g.textAlign = 'center';
+    g.font = `800 ${size}px ${SANS}`;
+    g.fillText(text, pw / 2, y);
+  };
+  const draw = [
+    () => {
+      // Sunset over the ghats, a pickup on the ridge.
+      const sky = g.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, '#f6b24a');
+      sky.addColorStop(0.55, '#d8572c');
+      sky.addColorStop(1, '#5a1f1a');
+      g.fillStyle = sky;
+      g.fillRect(0, 0, pw, h);
+      g.fillStyle = '#ffe3a1';
+      g.beginPath();
+      g.arc(pw * 0.62, h * 0.36, 34, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#2b1312';
+      g.beginPath();
+      g.moveTo(0, h * 0.62);
+      g.lineTo(pw * 0.3, h * 0.44);
+      g.lineTo(pw * 0.55, h * 0.58);
+      g.lineTo(pw * 0.8, h * 0.47);
+      g.lineTo(pw, h * 0.56);
+      g.lineTo(pw, h);
+      g.lineTo(0, h);
+      g.fill();
+      g.fillRect(pw * 0.26, h * 0.415, 44, 12);
+      g.fillRect(pw * 0.26, h * 0.4, 24, 10);
+      title('OFF-ROAD', h * 0.8, 34, '#ffe9c2');
+      title('READY', h * 0.89, 34, '#f6b24a');
+    },
+    () => {
+      // A road running into the distance.
+      g.fillStyle = '#1f5f63';
+      g.fillRect(0, 0, pw, h);
+      g.fillStyle = '#2f3434';
+      g.beginPath();
+      g.moveTo(pw * 0.47, h * 0.18);
+      g.lineTo(pw * 0.53, h * 0.18);
+      g.lineTo(pw * 0.9, h * 0.68);
+      g.lineTo(pw * 0.1, h * 0.68);
+      g.fill();
+      g.fillStyle = '#f3c74a';
+      for (let k = 0; k < 6; k += 1) {
+        const t0 = k / 6;
+        const t1 = t0 + 0.08;
+        g.fillRect(pw / 2 - 1 - t0 * 4, h * (0.18 + t0 * 0.5), 2 + t0 * 8, h * (t1 - t0) * 0.5);
+      }
+      title('BUILT FOR', h * 0.8, 28, '#e9f3ef');
+      title('INDIAN ROADS', h * 0.89, 28, '#f3c74a');
+    },
+    () => {
+      // A tyre, drawn large.
+      g.fillStyle = '#efe6d3';
+      g.fillRect(0, 0, pw, h);
+      const cx = pw / 2;
+      const cy = h * 0.4;
+      g.fillStyle = '#1d1d1d';
+      g.beginPath();
+      g.arc(cx, cy, 92, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = '#3a3a3a';
+      g.lineWidth = 6;
+      for (let k = 0; k < 28; k += 1) {
+        const a = (k / 28) * Math.PI * 2;
+        g.beginPath();
+        g.moveTo(cx + Math.cos(a) * 78, cy + Math.sin(a) * 78);
+        g.lineTo(cx + Math.cos(a) * 92, cy + Math.sin(a) * 92);
+        g.stroke();
+      }
+      g.fillStyle = '#b8bcbf';
+      g.beginPath();
+      g.arc(cx, cy, 48, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#6c7174';
+      g.beginPath();
+      g.arc(cx, cy, 14, 0, Math.PI * 2);
+      g.fill();
+      title('GENUINE', h * 0.8, 32, '#a3151c');
+      title('PARTS', h * 0.89, 32, '#1d1d1d');
+    },
+    () => {
+      // Racing stripes.
+      g.fillStyle = '#16233a';
+      g.fillRect(0, 0, pw, h);
+      [['#d8312b', 0], ['#f3c74a', 34], ['#efe6d3', 68]].forEach(([c, off]) => {
+        g.fillStyle = c;
+        g.beginPath();
+        g.moveTo(-40 + off, h * 0.7);
+        g.lineTo(-10 + off, h * 0.7);
+        g.lineTo(pw + 20 + off - 60, 0);
+        g.lineTo(pw - 10 + off - 60, 0);
+        g.fill();
+      });
+      title('DRIVE', h * 0.8, 36, '#efe6d3');
+      title('YOUR WAY', h * 0.89, 30, '#f3c74a');
+    },
+  ];
+  draw.forEach((fn, i) => {
+    g.save();
+    g.translate(i * pw, 0);
+    g.beginPath();
+    g.rect(0, 0, pw, h);
+    g.clip();
+    fn();
+    g.restore();
+  });
+}
+
+/** A plane showing poster `i` of the strip. */
+function posterPlane(i, w, h, mat) {
+  const geo = new PlaneGeometry(w, h);
+  const uv = geo.attributes.uv;
+  for (let k = 0; k < uv.count; k += 1) uv.setX(k, (i + uv.getX(k)) / POSTERS);
+  return new Mesh(geo, mat);
+}
+
+/** The shop clock, at ten past ten. */
+function clockFace(g, w, h) {
+  const c = w / 2;
+  g.fillStyle = '#a3151c';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#fbf8f1';
+  g.beginPath();
+  g.arc(c, c, c * 0.9, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#1d1d1d';
+  for (let k = 0; k < 60; k += 1) {
+    const a = (k / 60) * Math.PI * 2;
+    const long = k % 5 === 0;
+    g.lineWidth = long ? 5 : 2;
+    g.beginPath();
+    g.moveTo(c + Math.cos(a) * c * (long ? 0.7 : 0.78), c + Math.sin(a) * c * (long ? 0.7 : 0.78));
+    g.lineTo(c + Math.cos(a) * c * 0.84, c + Math.sin(a) * c * 0.84);
+    g.stroke();
+  }
+  g.lineCap = 'round';
+  const hand = (turns, len, width) => {
+    const a = turns * Math.PI * 2 - Math.PI / 2;
+    g.lineWidth = width;
+    g.beginPath();
+    g.moveTo(c, c);
+    g.lineTo(c + Math.cos(a) * len, c + Math.sin(a) * len);
+    g.stroke();
+  };
+  hand(10.17 / 12, c * 0.45, 9);
+  hand(10 / 60, c * 0.66, 6);
+  g.fillStyle = '#1d1d1d';
+  g.textAlign = 'center';
+  g.font = `700 ${Math.round(w * 0.07)}px ${SANS}`;
+  g.fillText('AUTOBACS', c, c * 1.35);
+}
+
+/** No-smoking board, in English and Hindi, as every workshop has. */
+function noSmoking(g, w, h) {
+  g.fillStyle = '#fbf8f1';
+  g.fillRect(0, 0, w, h);
+  const c = w / 2;
+  const cy = h * 0.36;
+  const r = w * 0.32;
+  g.fillStyle = '#2a2a2a';
+  g.fillRect(c - r * 0.62, cy - 8, r * 1.1, 16);
+  g.fillStyle = '#e07b26';
+  g.fillRect(c + r * 0.48, cy - 8, r * 0.16, 16);
+  g.strokeStyle = '#c4121c';
+  g.lineWidth = 18;
+  g.beginPath();
+  g.arc(c, cy, r, 0, Math.PI * 2);
+  g.stroke();
+  g.beginPath();
+  g.moveTo(c - r * 0.7, cy - r * 0.7);
+  g.lineTo(c + r * 0.7, cy + r * 0.7);
+  g.stroke();
+  g.fillStyle = '#c4121c';
+  g.textAlign = 'center';
+  g.font = `800 ${Math.round(w * 0.12)}px ${SANS}`;
+  g.fillText('NO SMOKING', c, h * 0.8);
+  g.font = `700 ${Math.round(w * 0.1)}px sans-serif`;
+  g.fillText('धूम्रपान वर्जित', c, h * 0.93);
+}
+
+/** Soft warm light spilling onto the floor round the deck: bright at its edge, gone by `pad`. */
+function deckSpill(l, w, r, pad) {
+  return (g, cw, ch) => {
+    const img = g.createImageData(cw, ch);
+    const hl = l / 2 - r;
+    const hw = w / 2 - r;
+    for (let y = 0; y < ch; y += 1) {
+      for (let x = 0; x < cw; x += 1) {
+        const px = Math.abs(((x + 0.5) / cw - 0.5) * (l + pad * 2)) - hl;
+        const pz = Math.abs(((y + 0.5) / ch - 0.5) * (w + pad * 2)) - hw;
+        const d = Math.hypot(Math.max(px, 0), Math.max(pz, 0)) - r; // outside the deck's outline
+        const a = d < 0 ? 0 : Math.max(0, 1 - d / pad) ** 2.2;
+        const o = (y * cw + x) * 4;
+        img.data[o] = 255;
+        img.data[o + 1] = 255;
+        img.data[o + 2] = 255;
+        img.data[o + 3] = Math.round(a * 255);
+      }
+    }
+    g.putImageData(img, 0, 0);
+  };
+}
+
+/** A rounded rectangle, centred, l along x and w along y. */
+function roundedRect(l, w, r, shape = new Shape()) {
+  const x = l / 2;
+  const y = w / 2;
+  shape.moveTo(-x + r, -y);
+  shape.lineTo(x - r, -y);
+  shape.quadraticCurveTo(x, -y, x, -y + r);
+  shape.lineTo(x, y - r);
+  shape.quadraticCurveTo(x, y, x - r, y);
+  shape.lineTo(-x + r, y);
+  shape.quadraticCurveTo(-x, y, -x, y - r);
+  shape.lineTo(-x, -y + r);
+  shape.quadraticCurveTo(-x, -y, -x + r, -y);
+  return shape;
+}
+
+/** A rounded-rectangle outline shape laid flat: `outer` grown by `band` round it. */
+function flatExtrude(shape, depth) {
+  const geo = new ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 10 });
+  geo.rotateX(-Math.PI / 2); // the shape lies on the floor, the depth rises
+  return geo;
 }
 
 function tyre(r, wdt) {
   const t = new Mesh(new TorusGeometry(r - wdt * 0.45, wdt * 0.5, 10, 28), rubber);
   t.scale.z = 1.4;
-  t.castShadow = true;
-  t.receiveShadow = true;
   const rim = new Mesh(new CylinderGeometry(r * 0.55, r * 0.55, wdt * 0.8, 20), chrome);
   rim.rotation.x = Math.PI / 2;
   return group(t, rim);
 }
 
-/** The ceiling light grid's size and cell. */
-const HEX_W = 7.6;
-const HEX_D = 4.6;
-const HEX_A = 0.42;
-
 /**
- * The studio's reflection map: what the paint, glass, chrome and floor mirror.
- * The same hexagon grid and wall strips as the room, brighter than white so the
- * clear coat throws them back. Rendered once into a blurred map: free per frame.
+ * The garage's reflection map: what the paint, glass, chrome and floor mirror —
+ * the same room, simplified: cream walls, red brick, a pale ceiling, the dome
+ * lamps as hot dots and the tube lights as bright bars. Rendered once into a
+ * blurred map, so it is free per frame and is most of what lights the room.
  */
-function studioEnvironment(renderer) {
+function garageEnvironment(renderer) {
   const env = new Scene();
-  const dark = new MeshBasicMaterial({ color: '#060607', side: BackSide });
-  // Centred on the car's middle, not the floor.
-  const y0 = -TARGET_Y;
-  env.add(box(ROOM_X * 2, ROOM_H, ROOM_Z * 2, dark, 0, y0 + ROOM_H / 2, 0));
-  const hot = new MeshBasicMaterial({ color: new Color(1, 1, 1).multiplyScalar(9) });
-  env.add(hexLight(HEX_W, HEX_D, HEX_A, y0 + ROOM_H - 0.06, hot));
-  const strip = new MeshBasicMaterial({ color: new Color('#dfe8ff').multiplyScalar(6) });
-  for (let z = -ROOM_Z + 1.2; z < ROOM_Z; z += 2.4) {
-    env.add(box(0.05, ROOM_H - 1, 0.05, strip, -ROOM_X + 0.05, y0 + ROOM_H / 2, z));
-    env.add(box(0.05, ROOM_H - 1, 0.05, strip, ROOM_X - 0.05, y0 + ROOM_H / 2, z));
+  const y0 = -(PLINTH_H + 0.95); // centred on the car's middle, not the floor
+  const face = (hex, k) => new MeshBasicMaterial({ color: new Color(hex).multiplyScalar(k), side: BackSide });
+  const brick = face('#9a5a44', 0.9);
+  const plaster = face('#efe6d6', 1.05);
+  // BoxGeometry faces: +x, -x, +y, -y, +z, -z.
+  env.add(box(ROOM_X * 2, ROOM_H, ROOM_Z * 2, [brick, plaster, face('#e6e0d6', 0.9), face('#8c8b88', 0.55), plaster, brick], 0, y0 + ROOM_H / 2, 0));
+  const hot = new MeshBasicMaterial({ color: new Color(BULB).multiplyScalar(14) });
+  LAMP_XS.forEach((x) => LAMP_ZS.forEach((z) => env.add(box(0.34, 0.04, 0.34, hot, x, y0 + LAMP_Y, z))));
+  const tube = new MeshBasicMaterial({ color: new Color(TUBE).multiplyScalar(7) });
+  for (const s of [-1, 1]) {
+    for (const a of [-5.5, -2, 2, 5.5]) {
+      env.add(box(1.2, 0.06, 0.06, tube, a, y0 + 4.35, s * (ROOM_Z - 0.15)));
+      env.add(box(0.06, 0.06, 1.2, tube, s * (ROOM_X - 0.15), y0 + 4.35, a));
+    }
   }
-  // Two tall softboxes either side: long, soft highlights down the body sides.
-  const soft = new MeshBasicMaterial({ color: new Color(1, 1, 1).multiplyScalar(2.6) });
-  [-1, 1].forEach((side) => {
-    env.add(box(9, 0.5, 0.05, soft, 0, y0 + 1.6, side * (ROOM_Z - 0.4)));
-    env.add(box(0.05, 0.5, 9, soft, side * (ROOM_X - 0.4), y0 + 1.6, 0));
-  });
   const pmrem = new PMREMGenerator(renderer);
   const map = pmrem.fromScene(env, 0.02).texture;
   pmrem.dispose();
@@ -1141,150 +1404,295 @@ function studioEnvironment(renderer) {
 }
 
 /**
- * A private detailing studio: glossy black epoxy floor, a hexagon LED ceiling
- * (its reflection runs over the paint, as in the real thing), charcoal slat
- * walls with upright light strips, a lit turntable under the car, a backlit
- * brand wall, a tool wall and a tyre rack. No coloured point lights — the room
- * lights the car through its reflection map (studioEnvironment): the old neon
- * point lights measured at ~38% of a frame. Returns the pieces the opening
- * light-up sequence animates.
+ * Builds the workshop round the car. Walls: red brick behind the car (-Z) with
+ * the green signboard and posters, brick on the right (+X) with the clock;
+ * lime-washed plaster with a painted dado on the left (-X, the rolling shutter
+ * with its marigold garland) and in front (+Z, the tool bench and oil shelf).
+ * Pieces that share a material are joined (a few dozen draw calls in all) and
+ * nothing in the room casts a shadow: only the car does, onto the deck and floor.
+ * Returns setLight(bulbs, tubes, deck), each 0–1, for the opening and night mode.
  */
 function buildGarage(scene) {
   const room = new Group();
   scene.add(room);
-
-  const slats = new MeshStandardMaterial({ map: canvasTexture(1024, 64, slatWall, 6, 1), roughness: 0.75, metalness: 0.1, envMapIntensity: 0.4 });
-  [
-    [ROOM_X * 2, [0, ROOM_H / 2, -ROOM_Z], 0],
-    [ROOM_X * 2, [0, ROOM_H / 2, ROOM_Z], Math.PI],
-    [ROOM_Z * 2, [-ROOM_X, ROOM_H / 2, 0], Math.PI / 2],
-    [ROOM_Z * 2, [ROOM_X, ROOM_H / 2, 0], -Math.PI / 2],
-  ].forEach(([len, pos, ry]) => {
-    const m = new Mesh(new PlaneGeometry(len, ROOM_H), slats);
+  const add = (...items) => items.forEach((o) => room.add(o));
+  const wallAt = (mat, len, pos, ry) => {
+    const m = new Mesh(new PlaneGeometry(len, ROOM_H), mat);
     m.position.set(...pos);
     m.rotation.y = ry;
-    m.receiveShadow = true;
-    room.add(m);
-  });
+    return m;
+  };
+  /** Something hung flat on a wall: `side` is '-z', '+x', '-x' or '+z'; `along` runs left to right as you face it. */
+  const onWall = (obj, side, along, y, off = 0.02) => {
+    const at = {
+      '-z': [along, y, -ROOM_Z + off, 0],
+      '+z': [-along, y, ROOM_Z - off, Math.PI],
+      '-x': [-ROOM_X + off, y, -along, Math.PI / 2],
+      '+x': [ROOM_X - off, y, along, -Math.PI / 2],
+    }[side];
+    obj.position.set(at[0], at[1], at[2]);
+    obj.rotation.y = at[3];
+    return obj;
+  };
 
-  // Epoxy floor: glossy enough to carry the ceiling's reflection.
-  const floorMat = new MeshStandardMaterial({ map: canvasTexture(512, 512, epoxyFloor, ROOM_X / 1.5, ROOM_Z / 1.5), roughness: 0.2, metalness: 0.2, envMapIntensity: 0.9 });
+  // Walls, floor and ceiling.
+  const brickMat = new MeshStandardMaterial({ map: canvasTexture(1024, 1008, brickWall, ROOM_X, ROOM_H / 2), roughness: 0.9, envMapIntensity: 0.7 });
+  const plasterMat = new MeshStandardMaterial({ map: canvasTexture(512, 512, plasterWall, ROOM_X / 1.5, ROOM_H / 3), roughness: 0.95, envMapIntensity: 0.8 });
+  add(
+    wallAt(brickMat, ROOM_X * 2, [0, ROOM_H / 2, -ROOM_Z], 0),
+    wallAt(brickMat, ROOM_Z * 2, [ROOM_X, ROOM_H / 2, 0], -Math.PI / 2),
+    wallAt(plasterMat, ROOM_Z * 2, [-ROOM_X, ROOM_H / 2, 0], Math.PI / 2),
+    wallAt(plasterMat, ROOM_X * 2, [0, ROOM_H / 2, ROOM_Z], Math.PI),
+  );
+  // Oil-painted dado on the plaster walls, with a maroon band at its top.
+  const dado = new MeshStandardMaterial({ color: '#56645e', roughness: 0.45, envMapIntensity: 0.6 });
+  const band = new MeshStandardMaterial({ color: '#7a2a22', roughness: 0.5 });
+  add(box(0.02, 1.1, ROOM_Z * 2, dado, -ROOM_X + 0.01, 0.55, 0), box(ROOM_X * 2, 1.1, 0.02, dado, 0, 0.55, ROOM_Z - 0.01));
+  add(box(0.025, 0.06, ROOM_Z * 2, band, -ROOM_X + 0.012, 1.13, 0), box(ROOM_X * 2, 0.06, 0.025, band, 0, 1.13, ROOM_Z - 0.012));
+  // A cement skirting along the foot of the brick walls.
+  const skirting = new MeshStandardMaterial({ color: '#5b5955', roughness: 0.8 });
+  add(box(ROOM_X * 2, 0.14, 0.03, skirting, 0, 0.07, -ROOM_Z + 0.015), box(0.03, 0.14, ROOM_Z * 2, skirting, ROOM_X - 0.015, 0.07, 0));
+
+  const floorMat = new MeshStandardMaterial({ map: canvasTexture(512, 512, tileFloor, (ROOM_X * 2) / 1.2, (ROOM_Z * 2) / 1.2), roughness: 0.3, metalness: 0, envMapIntensity: 0.5 });
   const floor = new Mesh(new PlaneGeometry(ROOM_X * 2, ROOM_Z * 2), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
-  room.add(floor);
+  add(floor);
 
-  const ceiling = new Mesh(new PlaneGeometry(ROOM_X * 2, ROOM_Z * 2), new MeshStandardMaterial({ color: '#0b0b0c', roughness: 1 }));
+  const ceiling = new Mesh(new PlaneGeometry(ROOM_X * 2, ROOM_Z * 2), new MeshStandardMaterial({ color: '#ddd8cf', roughness: 1 }));
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.y = ROOM_H;
-  room.add(ceiling);
+  add(ceiling);
+  // Painted steel roof beams.
+  const beamMat = new MeshStandardMaterial({ color: '#3d4247', metalness: 0.4, roughness: 0.55 });
+  [-6.3, -3.6, 3.6, 6.3].forEach((x) => add(box(0.2, 0.34, ROOM_Z * 2, beamMat, x, ROOM_H - 0.17, 0)));
+  add(box(ROOM_X * 2, 0.22, 0.16, beamMat, 0, ROOM_H - 0.11, -3.2), box(ROOM_X * 2, 0.22, 0.16, beamMat, 0, ROOM_H - 0.11, 3.2));
 
-  // Hexagon LED ceiling over the car, and its shallow black housing.
-  const hexMat = new MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
-  room.add(hexLight(HEX_W, HEX_D, HEX_A, ROOM_H - 0.06, hexMat));
-  room.add(box(HEX_W + 0.3, 0.04, HEX_D + 0.3, gloss, 0, ROOM_H - 0.02, 0));
+  // Dome lamps over the deck: dark shade, lit inside, a warm bulb, a cord to the roof.
+  const shadeMat = new MeshStandardMaterial({ color: '#25282b', metalness: 0.65, roughness: 0.32 });
+  const shadeInMat = new MeshBasicMaterial({ color: BULB, side: BackSide, toneMapped: false });
+  const bulbMat = new MeshBasicMaterial({ color: BULB, toneMapped: false });
+  const dome = (r) => new SphereGeometry(r, 20, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+  LAMP_XS.forEach((x) => LAMP_ZS.forEach((z) => {
+    const shade = new Mesh(dome(LAMP_R), shadeMat);
+    shade.position.set(x, LAMP_Y, z);
+    const inner = new Mesh(dome(LAMP_R - 0.008), shadeInMat);
+    inner.position.set(x, LAMP_Y, z);
+    const bulb = new Mesh(new SphereGeometry(0.065, 12, 8), bulbMat);
+    bulb.position.set(x, LAMP_Y + 0.03, z);
+    const top = LAMP_Y + LAMP_R;
+    add(shade, inner, bulb, box(0.014, ROOM_H - top, 0.014, trim, x, (ROOM_H + top) / 2, z));
+  }));
 
-  // Upright light strips down the walls.
-  const stripMat = new MeshBasicMaterial({ color: '#dfe8ff', toneMapped: false });
-  for (let z = -ROOM_Z + 1.2; z < ROOM_Z; z += 2.4) {
-    room.add(box(0.04, ROOM_H - 1, 0.04, stripMat, -ROOM_X + 0.03, ROOM_H / 2, z));
-    room.add(box(0.04, ROOM_H - 1, 0.04, stripMat, ROOM_X - 0.03, ROOM_H / 2, z));
+  // Tube lights high on every wall.
+  const fitMat = new MeshStandardMaterial({ color: '#e9e9e6', roughness: 0.6 });
+  const tubeMat = new MeshBasicMaterial({ color: TUBE, toneMapped: false });
+  for (const side of ['-z', '+z', '-x', '+x']) {
+    for (const a of [-5.5, -2, 2, 5.5]) {
+      add(onWall(box(1.26, 0.05, 0.09, fitMat, 0, 0, 0), side, a, 4.4, 0.06));
+      add(onWall(box(1.2, 0.035, 0.035, tubeMat, 0, 0, 0), side, a, 4.35, 0.1));
+    }
   }
-  for (let x = -ROOM_X + 1.2; x < ROOM_X; x += 2.4) {
-    if (Math.abs(x + 1.5) < 3) continue; // clear of the brand wall
-    room.add(box(0.04, ROOM_H - 1, 0.04, stripMat, x, ROOM_H / 2, -ROOM_Z + 0.03));
-    room.add(box(0.04, ROOM_H - 1, 0.04, stripMat, x, ROOM_H / 2, ROOM_Z - 0.03));
-  }
-  // A light line along the foot of every wall.
-  room.add(box(ROOM_X * 2, 0.03, 0.03, stripMat, 0, 0.06, -ROOM_Z + 0.03));
-  room.add(box(ROOM_X * 2, 0.03, 0.03, stripMat, 0, 0.06, ROOM_Z - 0.03));
-  room.add(box(0.03, 0.03, ROOM_Z * 2, stripMat, -ROOM_X + 0.03, 0.06, 0));
-  room.add(box(0.03, 0.03, ROOM_Z * 2, stripMat, ROOM_X - 0.03, 0.06, 0));
 
-  // Brand wall: a black gloss panel with the backlit wordmark.
-  room.add(box(6.2, 2.4, 0.06, gloss, -1.5, 2.9, -ROOM_Z + 0.04));
-  const mark = new Mesh(
-    new PlaneGeometry(5.4, 1.35),
-    new MeshBasicMaterial({ map: canvasTexture(1024, 256, wordmark), transparent: true, depthWrite: false, toneMapped: false }),
-  );
-  mark.position.set(-1.5, 2.95, -ROOM_Z + 0.08);
-  room.add(mark);
-
-  // Turntable: turned-aluminium disc, a thin accent light round its edge, and the edge's glow on the floor.
-  const ringColour = new Color(ACCENT).lerp(new Color('#ffffff'), 0.25);
-  const disc = new Mesh(
-    new CircleGeometry(3.3, 96),
-    new MeshStandardMaterial({
-      map: canvasTexture(1024, 1024, turnedMetal),
-      aoMap: canvasTexture(256, 256, underCar(3.3)),
-      aoMapIntensity: 1,
-      color: '#cfd2d6',
-      metalness: 0.6,
-      roughness: 0.42,
-      envMapIntensity: 0.5,
-    }),
-  );
-  disc.rotation.x = -Math.PI / 2;
-  disc.position.y = 0.004;
-  disc.receiveShadow = true;
-  room.add(disc);
-  const ringMat = new MeshBasicMaterial({ color: ringColour, toneMapped: false, transparent: true });
-  const ring = new Mesh(new RingGeometry(3.3, 3.37, 160), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.007;
-  room.add(ring);
+  // The teak display deck, its edge trim, a warm LED line under the lip and its spill on the floor.
+  const deckMats = [
+    new MeshStandardMaterial({ map: canvasTexture(1024, 256, teakDeck, 0.5, 1 / 0.6), roughness: 0.5, envMapIntensity: 0.45 }),
+    new MeshStandardMaterial({ color: '#2a2622', metalness: 0.5, roughness: 0.4 }),
+  ];
+  const deck = new Mesh(flatExtrude(roundedRect(DECK_L, DECK_W, DECK_R), PLINTH_H - 0.035), deckMats);
+  deck.position.y = 0.035;
+  deck.receiveShadow = true;
+  const plinthBase = new Mesh(flatExtrude(roundedRect(DECK_L - 0.12, DECK_W - 0.12, DECK_R - 0.06), 0.035), deckMats[1]);
+  const ledMat = new MeshBasicMaterial({ color: BULB, toneMapped: false, transparent: true });
+  const ledShape = roundedRect(DECK_L - 0.1, DECK_W - 0.1, DECK_R - 0.05);
+  ledShape.holes.push(roundedRect(DECK_L - 0.14, DECK_W - 0.14, DECK_R - 0.07));
+  const led = new Mesh(flatExtrude(ledShape, 0.012), ledMat);
+  led.position.y = 0.012;
+  const spillPad = 1.1;
   const glowMat = new MeshBasicMaterial({
-    map: canvasTexture(512, 512, glowRing(3.335 / 4.2)),
-    color: ringColour,
+    map: canvasTexture(256, 140, deckSpill(DECK_L, DECK_W, DECK_R, spillPad)),
+    color: BULB,
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.35,
     blending: AdditiveBlending,
     depthWrite: false,
     toneMapped: false,
   });
-  const glow = new Mesh(new PlaneGeometry(8.4, 8.4), glowMat);
+  const glow = new Mesh(new PlaneGeometry(DECK_L + spillPad * 2, DECK_W + spillPad * 2), glowMat);
   glow.rotation.x = -Math.PI / 2;
-  glow.position.y = 0.006;
-  room.add(glow);
+  glow.position.y = 0.004;
+  add(deck, plinthBase, led, glow);
 
-  // Tool wall on the left: a run of black gloss cabinets, chrome pulls, a lit worktop and a pegboard.
-  const cab = new MeshStandardMaterial({ color: '#0e0f11', metalness: 0.5, roughness: 0.25 });
-  const top = new MeshStandardMaterial({ color: '#3a2a1e', metalness: 0, roughness: 0.55 });
-  const wx = -ROOM_X + 0.4;
-  for (let i = 0; i < 6; i += 1) {
-    const z = -3.75 + i * 0.75;
-    room.add(box(0.7, 0.95, 0.72, cab, wx, 0.5, z));
-    for (let k = 0; k < 4; k += 1) room.add(box(0.02, 0.02, 0.5, chrome, wx + 0.36, 0.2 + k * 0.22, z));
+  // Back wall (-Z): the signboard with two gooseneck lamps, framed posters, a wheel rack.
+  const signTex = canvasTexture(1024, 256, signboard);
+  const signMat = new MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: '#ffffff', emissiveIntensity: 0.22, roughness: 0.55 });
+  const steelFrame = new MeshStandardMaterial({ color: '#2b2e31', metalness: 0.6, roughness: 0.4 });
+  add(onWall(box(6.4, 1.75, 0.08, steelFrame, 0, 0, 0), '-z', -3.3, 3.0, 0.04));
+  add(onWall(new Mesh(new PlaneGeometry(6.2, 1.55), signMat), '-z', -3.3, 3.0, 0.085));
+  [-5.4, -3.3, -1.2].forEach((a) => {
+    add(onWall(box(0.04, 0.04, 0.55, steelFrame, 0, 0, 0), '-z', a, 4.15, 0.27));
+    const head = onWall(box(0.24, 0.08, 0.14, steelFrame, 0, 0, 0), '-z', a, 4.1, 0.55);
+    head.rotation.x = 0.5;
+    add(head, onWall(box(0.2, 0.012, 0.09, bulbMat, 0, 0, 0), '-z', a, 4.06, 0.55));
+  });
+
+  const posterMat = new MeshStandardMaterial({ map: canvasTexture(1024, 384, posters), roughness: 0.6 });
+  const frameMat = new MeshStandardMaterial({ color: '#3a2618', roughness: 0.5 });
+  const poster = (i, side, along) => {
+    add(onWall(box(1.38, 2.02, 0.05, frameMat, 0, 0, 0), side, along, 2.3, 0.03));
+    add(onWall(posterPlane(i, 1.24, 1.86, posterMat), side, along, 2.3, 0.06));
+  };
+  poster(0, '-z', 1.0);
+  poster(1, '-z', 2.75);
+
+  const rackMat = new MeshStandardMaterial({ color: '#30343a', metalness: 0.6, roughness: 0.4 });
+  [1.0, 2.05].forEach((y) => add(onWall(box(2.6, 0.05, 0.32, rackMat, 0, 0, 0), '-z', 5.8, y, 0.2)));
+  [[5.0, 1.45], [5.8, 1.45], [6.6, 1.45], [5.0, 2.5], [5.8, 2.5], [6.6, 2.5]].forEach(([a, y]) => {
+    add(onWall(tyre(0.4, 0.26), '-z', a, y, 0.26));
+  });
+
+  // Right wall (+X): the clock, two posters, a red tool chest.
+  const clock = onWall(new Mesh(new CircleGeometry(0.32, 40), new MeshStandardMaterial({ map: canvasTexture(256, 256, clockFace), roughness: 0.4 })), '+x', 0, 3.4, 0.04);
+  add(clock, onWall(box(0.7, 0.7, 0.03, frameMat, 0, 0, 0), '+x', 0, 3.4, 0.02));
+  poster(2, '+x', -2.2);
+  poster(3, '+x', 2.2);
+  const red = new MeshStandardMaterial({ color: '#b3231f', metalness: 0.45, roughness: 0.35 });
+  add(onWall(box(1.0, 1.15, 0.55, red, 0, 0, 0), '+x', 5.4, 0.58, 0.3));
+  for (let k = 0; k < 5; k += 1) add(onWall(box(0.8, 0.02, 0.02, chrome, 0, 0, 0), '+x', 5.4, 0.2 + k * 0.2, 0.58));
+
+  // Left wall (-X): the rolling shutter, a marigold garland and mango-leaf toran over it,
+  // hazard stripes at its foot, a no-smoking board and an extinguisher.
+  const shutterMat = new MeshStandardMaterial({ map: canvasTexture(256, 512, rollingShutter), metalness: 0.55, roughness: 0.45 });
+  const shutterSteel = new MeshStandardMaterial({ color: '#7d8285', metalness: 0.6, roughness: 0.4 });
+  const SHUT_AT = 2.6; // along the wall as you face it: towards the back wall
+  const shutZ = -SHUT_AT;
+  const SHUT_W = 4.2;
+  const SHUT_H = 3.5;
+  add(onWall(new Mesh(new PlaneGeometry(SHUT_W, SHUT_H), shutterMat), '-x', SHUT_AT, SHUT_H / 2, 0.06));
+  add(onWall(box(SHUT_W + 0.4, 0.5, 0.42, shutterSteel, 0, 0, 0), '-x', SHUT_AT, SHUT_H + 0.25, 0.21));
+  [-1, 1].forEach((s) => add(onWall(box(0.1, SHUT_H, 0.12, shutterSteel, 0, 0, 0), '-x', SHUT_AT + s * (SHUT_W / 2 + 0.05), SHUT_H / 2, 0.06)));
+  const hazardMat = new MeshStandardMaterial({ map: canvasTexture(512, 32, hazard), roughness: 0.6 });
+  const stripe = new Mesh(new PlaneGeometry(SHUT_W, 0.22), hazardMat);
+  stripe.rotation.x = -Math.PI / 2;
+  stripe.rotation.z = Math.PI / 2;
+  stripe.position.set(-ROOM_X + 0.45, 0.003, shutZ);
+  add(stripe);
+
+  const orange = new MeshStandardMaterial({ color: '#ef7d12', roughness: 0.7 });
+  const yellow = new MeshStandardMaterial({ color: '#f6b40e', roughness: 0.7 });
+  const leaf = new MeshStandardMaterial({ color: '#3f7a2a', roughness: 0.6, side: DoubleSide });
+  const bead = new SphereGeometry(0.045, 7, 5);
+  const gx = -ROOM_X + 0.5; // just in front of the shutter box
+  const gTop = SHUT_H + 0.02;
+  const span = SHUT_W + 0.3;
+  const sag = (u) => gTop - 0.32 * Math.sin(Math.PI * u);
+  let n = 0;
+  for (let u = 0; u <= 1.0001; u += 1 / 70) {
+    const m = new Mesh(bead, n % 2 ? yellow : orange);
+    m.position.set(gx, sag(u), shutZ - span / 2 + u * span);
+    add(m);
+    n += 1;
   }
-  room.add(box(0.78, 0.05, 4.6, top, wx, 1.0, -1.88));
-  room.add(box(0.02, 0.02, 4.5, stripMat, wx + 0.38, 0.97, -1.88));
-  const peg = new MeshStandardMaterial({ color: '#1b1d20', metalness: 0.3, roughness: 0.6 });
-  room.add(box(0.03, 1.3, 4.6, peg, -ROOM_X + 0.03, 1.85, -1.88));
+  // Hanging strands, and the mango-leaf toran along the top.
+  [0, 0.25, 0.5, 0.75, 1].forEach((u, si) => {
+    for (let k = 1; k <= 7; k += 1) {
+      const m = new Mesh(bead, (k + si) % 2 ? yellow : orange);
+      m.position.set(gx, sag(u) - k * 0.075, shutZ - span / 2 + u * span);
+      add(m);
+    }
+  });
+  for (let u = 0.04; u < 1; u += 1 / 18) {
+    const l = new Mesh(new PlaneGeometry(0.07, 0.2), leaf);
+    l.position.set(gx + 0.02, gTop + 0.08, shutZ - span / 2 + u * span);
+    l.rotation.y = Math.PI / 2;
+    add(l);
+  }
+
+  add(onWall(new Mesh(new PlaneGeometry(0.5, 0.62), new MeshStandardMaterial({ map: canvasTexture(256, 320, noSmoking), roughness: 0.6 })), '-x', 0.9, 2.0, 0.03));
+  const ext = new Mesh(new CylinderGeometry(0.1, 0.1, 0.55, 16), red);
+  ext.position.set(-ROOM_X + 0.18, 0.95, -0.4);
+  add(ext, box(0.06, 0.08, 0.06, trim, -ROOM_X + 0.18, 1.27, -0.4));
+
+  // Front wall (+Z): tool bench with a pegboard, an oil shelf, a stack of tyres in the corner.
+  const benchTop = new MeshStandardMaterial({ color: '#7a5434', roughness: 0.6 });
+  const benchSteel = new MeshStandardMaterial({ color: '#3a4a5a', metalness: 0.45, roughness: 0.45 });
+  const bx = -2.8; // along the wall as you face it
+  add(onWall(box(3.4, 0.07, 0.75, benchTop, 0, 0, 0), '+z', bx, 0.95, 0.4));
+  [-1.6, 1.6].forEach((o) => add(onWall(box(0.06, 0.92, 0.7, benchSteel, 0, 0, 0), '+z', bx + o, 0.46, 0.4)));
+  add(onWall(box(1.0, 0.8, 0.62, red, 0, 0, 0), '+z', bx - 1.0, 0.42, 0.38));
+  for (let k = 0; k < 4; k += 1) add(onWall(box(0.8, 0.02, 0.02, chrome, 0, 0, 0), '+z', bx - 1.0, 0.18 + k * 0.18, 0.7));
+  const peg = new MeshStandardMaterial({ color: '#c8b089', roughness: 0.8 });
+  add(onWall(box(3.4, 1.2, 0.03, peg, 0, 0, 0), '+z', bx, 1.95, 0.02));
   const toolMat = new MeshStandardMaterial({ color: '#b5babd', metalness: 0.9, roughness: 0.25 });
-  for (let i = 0; i < 14; i += 1) {
-    const len = 0.18 + (i % 4) * 0.06;
-    const t = box(0.02, len, 0.04, toolMat, -ROOM_X + 0.07, 1.95 - (i % 2) * 0.35, -3.9 + i * 0.3);
-    t.rotation.x = (i % 3) * 0.15 - 0.15;
-    room.add(t);
+  for (let k = 0; k < 16; k += 1) {
+    const len = 0.16 + (k % 4) * 0.06;
+    const t = onWall(box(0.035, len, 0.02, k % 5 === 0 ? red : toolMat, 0, 0, 0), '+z', bx - 1.5 + k * 0.2, 2.05 - (k % 2) * 0.4, 0.05);
+    t.rotation.z = (k % 3) * 0.15 - 0.15;
+    add(t);
   }
 
-  // Tyre rack on the brand wall's right: wheels on show.
-  const rackMat = new MeshStandardMaterial({ color: '#202225', metalness: 0.7, roughness: 0.4 });
-  room.add(box(2.6, 0.05, 0.3, rackMat, 4.4, 1.0, -ROOM_Z + 0.2));
-  room.add(box(2.6, 0.05, 0.3, rackMat, 4.4, 2.05, -ROOM_Z + 0.2));
-  [[3.6, 1.45], [4.4, 1.45], [5.2, 1.45], [3.6, 2.5], [4.4, 2.5], [5.2, 2.5]].forEach(([x, y]) => {
-    const t = tyre(0.4, 0.26);
-    t.position.set(x, y, -ROOM_Z + 0.25);
-    room.add(t);
+  const shelfX = 3.2;
+  [0.1, 0.7, 1.3, 1.9].forEach((y) => add(onWall(box(1.8, 0.04, 0.45, benchSteel, 0, 0, 0), '+z', shelfX, y, 0.25)));
+  [-0.88, 0.88].forEach((o) => add(onWall(box(0.04, 2.1, 0.45, benchSteel, 0, 0, 0), '+z', shelfX + o, 1.05, 0.25)));
+  const cans = [orange, red, new MeshStandardMaterial({ color: '#1f4f9a', metalness: 0.3, roughness: 0.4 }), yellow];
+  const card = new MeshStandardMaterial({ color: '#b08a5a', roughness: 0.85 });
+  const can = new CylinderGeometry(0.08, 0.08, 0.26, 12);
+  [0.12, 0.72, 1.32].forEach((y, row) => {
+    for (let k = 0; k < 7; k += 1) {
+      if ((k + row) % 4 === 3) {
+        add(onWall(box(0.3, 0.24, 0.32, card, 0, 0, 0), '+z', shelfX - 0.75 + k * 0.24, y + 0.14, 0.25));
+        continue;
+      }
+      add(onWall(new Mesh(can, cans[(k + row) % cans.length]), '+z', shelfX - 0.75 + k * 0.24, y + 0.15, 0.25));
+    }
+  });
+
+  for (let k = 0; k < 4; k += 1) {
+    const t = tyre(0.38, 0.24);
+    t.rotation.x = Math.PI / 2;
+    t.position.set(-ROOM_X + 1.0, 0.12 + k * 0.25, ROOM_Z - 1.0);
+    add(t);
+  }
+
+  // Floor-standing kit: an air compressor by the wheel rack, a tool trolley by the bench.
+  const tank = new Mesh(new CylinderGeometry(0.26, 0.26, 1.0, 18), red);
+  tank.rotation.x = Math.PI / 2;
+  tank.position.set(ROOM_X - 0.7, 0.36, -5.6);
+  add(tank, box(0.34, 0.26, 0.4, benchSteel, ROOM_X - 0.7, 0.74, -5.75), box(0.1, 0.1, 0.04, chrome, ROOM_X - 0.7, 0.68, -5.08));
+  [[-0.35, -1], [0.35, -1], [-0.35, 1], [0.35, 1]].forEach(([dz, s]) => add(box(0.06, 0.12, 0.06, trim, ROOM_X - 0.7 + s * 0.16, 0.06, -5.6 + dz)));
+  add(box(0.75, 0.9, 0.48, red, 0.6, 0.55, ROOM_Z - 0.8));
+  for (let k = 0; k < 4; k += 1) add(box(0.6, 0.02, 0.02, chrome, 0.6, 0.3 + k * 0.18, ROOM_Z - 1.05));
+  add(box(0.7, 0.03, 0.03, chrome, 0.6, 1.08, ROOM_Z - 1.07));
+  [[-0.3, -0.18], [0.3, -0.18], [-0.3, 0.18], [0.3, 0.18]].forEach(([dx, dz]) => {
+    const w = new Mesh(new CylinderGeometry(0.05, 0.05, 0.04, 12), rubber);
+    w.rotation.x = Math.PI / 2;
+    w.position.set(0.6 + dx, 0.05, ROOM_Z - 0.8 + dz);
+    add(w);
   });
 
   // Join the room's pieces by material: a few dozen draw calls instead of hundreds.
   room.updateMatrixWorld(true);
-  mergeByMaterial(room, room, new Set([mark, ring, glow, disc, floor]));
+  mergeByMaterial(room, room, new Set([floor, deck, led, glow]));
+  // Only the car casts a shadow; only the floor and deck receive one.
   room.traverse((o) => {
-    if (o.isMesh && o !== floor && o !== disc && o !== glow && o !== ring && o !== mark) o.receiveShadow = true;
+    if (!o.isMesh) return;
+    o.castShadow = false;
+    o.receiveShadow = o === floor || o === deck;
   });
-  return { hexMat, stripMat, ringMat, glowMat, mark };
+
+  const bulbColour = new Color(BULB);
+  const tubeColour = new Color(TUBE);
+  return {
+    /** Each 0–1: the dome lamps, the tube lights, the deck's LED line and its spill. */
+    setLight(bulbs, tubes, deckLed) {
+      bulbMat.color.copy(bulbColour).multiplyScalar(bulbs);
+      shadeInMat.color.copy(bulbColour).multiplyScalar(0.15 + 0.85 * bulbs);
+      tubeMat.color.copy(tubeColour).multiplyScalar(tubes);
+      ledMat.opacity = deckLed;
+      glowMat.opacity = 0.35 * deckLed;
+      signMat.emissiveIntensity = 0.22 * Math.max(bulbs, 0.3);
+    },
+  };
 }
 
 // ── night mode: headlights and the LED bar ─────────────────────────────────
@@ -1419,7 +1827,7 @@ function start() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); // see pace()
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFSoftShadowMap;
   // Nothing that casts a shadow moves when the camera turns, so the shadow map is
@@ -1428,23 +1836,23 @@ function start() {
   let shadowsStale = true;
 
   const scene = new Scene();
-  scene.background = new Color('#0d0d0f');
-  scene.fog = new Fog('#0d0d0f', 13, 26);
+  scene.background = new Color('#d9d2c6');
 
   const camera = new PerspectiveCamera(40, 1, 0.1, 80);
   camera.position.copy(focusPosition(FOCUS.paint));
 
-  // The studio's reflection map is what the paint, glass and chrome mirror.
+  // The garage's reflection map is what the paint, glass and chrome mirror, and
+  // most of what lights the room.
   const ENV_LEVEL = 1.0;
-  scene.environment = studioEnvironment(renderer);
+  scene.environment = garageEnvironment(renderer);
   scene.environmentIntensity = ENV_LEVEL;
-  const HEMI_LEVEL = 0.4;
-  const hemi = new HemisphereLight('#d8e2ff', '#1a1412', HEMI_LEVEL);
+  const HEMI_LEVEL = 0.75;
+  const hemi = new HemisphereLight('#fff3e0', '#6e5d4c', HEMI_LEVEL);
   scene.add(hemi);
-  // The hexagon ceiling as light: one shadow-casting key straight down on the car,
-  // a low fill from the front, and a cool rim from behind. Four lights in all.
-  const KEY_LEVEL = 2.2;
-  const key = new DirectionalLight('#f3f6ff', KEY_LEVEL);
+  // The dome lamps as light: one shadow-casting key straight down on the car, a
+  // low fill from the front and a warm rim from behind. Four lights in all.
+  const KEY_LEVEL = 2.0;
+  const key = new DirectionalLight('#fff2dc', KEY_LEVEL);
   key.position.set(1.5, 9, 2.5);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
@@ -1455,18 +1863,18 @@ function start() {
   key.shadow.radius = 6;
   key.shadow.bias = -0.0005;
   scene.add(key);
-  const FILL_LEVEL = 0.5;
+  const FILL_LEVEL = 0.6;
   const fill = new DirectionalLight('#ffffff', FILL_LEVEL);
   fill.position.set(6, 2.2, 3);
-  const RIM_LEVEL = 0.9;
-  const rim = new DirectionalLight('#9fb8ff', RIM_LEVEL);
+  const RIM_LEVEL = 0.5;
+  const rim = new DirectionalLight('#ffe6c4', RIM_LEVEL);
   rim.position.set(-6, 3, -6);
   scene.add(fill, rim);
   const studio = buildGarage(scene);
 
   /**
-   * The opening: the studio powers up — the hexagon ceiling flickers on, the room
-   * fills with light, the turntable ring glows — while the camera sweeps in from a
+   * The opening: the garage powers up — the dome lamps flicker on, the room
+   * fills with light, the deck's LED line glows — while the camera sweeps in from a
    * low angle to the opening view. Off when the phone asks for reduced motion.
    */
   const INTRO_S = 3.2;
@@ -1474,28 +1882,23 @@ function start() {
   const introFrom = focusPosition([1.95, 1.42, 1.18]);
   const introTo = focusPosition(FOCUS.paint);
   if (intro) camera.position.copy(introFrom);
-  // Flicker: the ceiling's on/off steps as the starter catches.
+  // Flicker: the lamps' on/off steps as the starter catches.
   const FLICKER = [[0.06, 0.1], [0.15, 0.2], [0.23, 1]];
   const ease = (a, b, v) => {
     const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
     return t * t * (3 - 2 * t);
   };
-  // Night mode (0 = studio lights, 1 = lights down, the car's own lamps on), eased.
+  // Night mode (0 = garage lights, 1 = lights down, the car's own lamps on), eased.
   let night = 0;
   let nightTarget = 0;
   /** Room light for opening time t (0–1; 1 once open) and the night level. */
   function lightLevels(t) {
-    const hexOn = FLICKER.some(([a, b]) => t >= a && t < b) ? 1 : 0.04;
+    const bulbs = FLICKER.some(([a, b]) => t >= a && t < b) ? 1 : 0.04;
     const room = (0.12 + 0.88 * ease(0.22, 0.6, t)) * (1 - 0.82 * night);
-    const ringOn = ease(0.45, 0.7, t);
-    studio.hexMat.color.setScalar(hexOn * (1 - 0.8 * night));
-    studio.stripMat.color.set('#dfe8ff').multiplyScalar(ease(0.3, 0.55, t) * (1 - 0.7 * night));
-    studio.ringMat.opacity = ringOn;
-    studio.glowMat.opacity = 0.55 * ringOn;
-    studio.mark.material.opacity = ease(0.5, 0.8, t);
-    scene.environmentIntensity = ENV_LEVEL * Math.max(0.06, room * (hexOn > 0.5 ? 1 : 0.4));
+    studio.setLight(bulbs * (1 - 0.8 * night), ease(0.3, 0.55, t) * (1 - 0.85 * night), ease(0.45, 0.7, t));
+    scene.environmentIntensity = ENV_LEVEL * Math.max(0.06, room * (bulbs > 0.5 ? 1 : 0.4));
     hemi.intensity = HEMI_LEVEL * room;
-    key.intensity = KEY_LEVEL * room * (hexOn > 0.5 ? 1 : 0.3);
+    key.intensity = KEY_LEVEL * room * (bulbs > 0.5 ? 1 : 0.3);
     fill.intensity = FILL_LEVEL * room;
     rim.intensity = RIM_LEVEL * room * (1 + night); // keep the car's outline at night
   }
@@ -1520,8 +1923,8 @@ function start() {
     }),
   );
   contact.rotation.x = -Math.PI / 2;
-  contact.position.y = 0.008;
-  // After the turntable's glow, whatever the camera angle.
+  contact.position.y = PLINTH_H + 0.004;
+  // After the deck's floor glow, whatever the camera angle.
   contact.renderOrder = 2;
   scene.add(contact);
 
@@ -1628,10 +2031,10 @@ function start() {
   controls.dampingFactor = 0.08;
   controls.minDistance = 4.2;
   controls.maxDistance = START_DISTANCE + 0.3; // never through a wall
-  // Highest the camera may go: just under the ducts and strip lights.
+  // Highest the camera may go: just under the roof beams and tube lights.
   controls.minPolarAngle = Math.acos((ROOM_H - 0.8 - TARGET_Y) / controls.maxDistance);
   controls.maxPolarAngle = Math.PI / 2 - 0.06;
-  // Slow turntable spin — after the opening sweep, until the customer takes over.
+  // Slow display spin — after the opening sweep, until the customer takes over.
   controls.autoRotate = !cfg.still && !intro;
   controls.autoRotateSpeed = 0.7;
   let touched = false;
