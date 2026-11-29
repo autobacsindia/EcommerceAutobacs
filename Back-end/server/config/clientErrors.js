@@ -38,7 +38,11 @@ export const MARKETING_CLIENT_ERROR_FEATURES = Object.freeze([
 /** `warning` = the customer chose it or could recover (closed the payment window). */
 export const CLIENT_ERROR_LEVELS = Object.freeze(['error', 'warning']);
 
-export const CLIENT_ERROR_STATUSES = Object.freeze({ OPEN: 'open', RESOLVED: 'resolved' });
+/**
+ * `noise` = thrown by the customer's own browser, app or extension, not our code
+ * (utils/clientErrorNoise.js). Still counted, shown under "Filtered", never in Open.
+ */
+export const CLIENT_ERROR_STATUSES = Object.freeze({ OPEN: 'open', RESOLVED: 'resolved', NOISE: 'noise' });
 export const CLIENT_ERROR_STATUS_VALUES = Object.freeze(Object.values(CLIENT_ERROR_STATUSES));
 
 export const CLIENT_ERROR_LIMITS = Object.freeze({

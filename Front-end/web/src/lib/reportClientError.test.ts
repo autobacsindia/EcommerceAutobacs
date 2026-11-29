@@ -75,16 +75,24 @@ describe('reportClientError', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  test('in-app browser bridge errors (Instagram / Facebook) are ignored', () => {
+  test('in-app browser bridge errors are SENT, so the server can file them under Filtered and count them', () => {
     reportClientError({ feature: 'script', message: 'Error invoking postMessage: Java object is gone' });
-    reportClientError({ feature: 'script', message: 'Error invoking postMessage: Java exception was raised during method invocation' });
     reportClientError({ feature: 'script', message: 'WebViewJavascriptBridge is not defined' });
     const iab = new Error('bridge'); iab.stack = 'Error: bridge\n    at sendDataToNative (iabjs://abc:1:11722)';
     reportClientError({ feature: 'script', error: iab });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  test('a failed script download that the auto-reload will fix is not sent; one the reload did not fix is', () => {
+    window.sessionStorage.clear();
+    const chunk = Object.assign(new Error('Loading chunk 20595 failed.'), { name: 'ChunkLoadError' });
+    reportClientError({ feature: 'page-crash', step: 'route-error', error: chunk });
     expect(fetchMock).not.toHaveBeenCalled();
-    // A real error from our own code still goes through.
-    reportClientError({ feature: 'script', message: 'Cannot read properties of undefined' });
+    // The tab already reloaded a moment ago: this failure is what the customer sees.
+    window.sessionStorage.setItem('chunk-reload-at', String(Date.now() - 1000));
+    reportClientError({ feature: 'page-crash', step: 'route-error', error: chunk });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    window.sessionStorage.clear();
   });
 
   test('the same error is sent once per 30 seconds, and at most 15 per page load', () => {

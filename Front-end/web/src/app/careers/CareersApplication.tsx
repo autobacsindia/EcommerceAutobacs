@@ -409,6 +409,15 @@ function buildMarkup(postings: CareerPosting[]) {
     .replace('<!--ROLE_OPTIONS-->', roleOptionsHtml(postings));
 }
 
+/** A random id for one filled-in application form (see the submit handler). */
+function newSubmissionId(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  } catch { /* fall through */ }
+  // Older browsers without randomUUID: still unique enough for one person's retries.
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 export default function CareersApplication({ postings = [] }: { postings?: CareerPosting[] }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const markup = useMemo(() => buildMarkup(postings), [postings]);
@@ -422,6 +431,10 @@ export default function CareersApplication({ postings = [] }: { postings?: Caree
     const ac = new AbortController();
     const { signal } = ac;
     let unmounted = false;
+    // One id for this filled-in form, re-sent on every retry. If a submit is saved
+    // but the answer never reaches the browser (slow network, a server restart),
+    // the retry is recognised and does not create a second application.
+    const submissionId = newSubmissionId();
 
     const byId = <T extends HTMLElement = HTMLElement>(id: string) =>
       root.querySelector<T>(`#${id}`);
@@ -830,7 +843,8 @@ export default function CareersApplication({ postings = [] }: { postings?: Caree
           setOverall(92, 'Saving your application…');
           step = 'submit';
           if (btn) btn.textContent = 'Saving…';
-          await apiClient.post('/careers/applications', {
+          const saved = await apiClient.post<{ duplicate?: boolean }>('/careers/applications', {
+            submissionId,
             role,
             fullName: el('fullName')?.value || '',
             city: el('city')?.value || '',
@@ -840,6 +854,14 @@ export default function CareersApplication({ postings = [] }: { postings?: Caree
             howFound,
             files: uploaded,
           });
+
+          if (saved?.duplicate) {
+            // An earlier attempt was already saved: this attempt's fresh uploads are
+            // attached to nothing. Hand them back (the endpoint refuses any file a
+            // real application references). Best-effort.
+            const extra = Object.values(uploaded).map((u) => u.publicId).filter(Boolean);
+            if (extra.length) apiClient.post('/careers/applications/cleanup', { publicIds: extra }).catch(() => {});
+          }
 
           if (unmounted) return;
           setOverall(100, 'Done.');

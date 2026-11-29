@@ -10,6 +10,11 @@ class JobApplicationRepository {
   countDocuments(...args) { return JobApplication.countDocuments(...args); }
   save(doc) { return doc.save(); }
 
+  /** The application already saved for this form (retry of a timed-out submit). Uses the email index. */
+  findBySubmission({ email, submissionId }) {
+    return JobApplication.findOne({ email, submissionId }).select('_id').lean();
+  }
+
   /** Paginated admin list, newest first, optional status filter. */
   async listPaged({ filter = {}, page = 1, limit = 25 }) {
     const skip = (Math.max(1, page) - 1) * limit;

@@ -356,6 +356,70 @@ describe('POST /client-errors', () => {
   });
 });
 
+// ── Browser noise ─────────────────────────────────────────────────────────────
+
+describe('browser noise (utils/clientErrorNoise.js)', () => {
+  const IAB_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 Instagram 300.0';
+  const javaGone = (o = {}) => report({
+    feature: 'script', step: 'uncaught', message: 'Error invoking postMessage: Java object is gone',
+    stack: 'Error: Error invoking postMessage: Java object is gone\n    at sendDataToNative (iabjs://abc:1:11722)',
+    url: 'https://www.autobacsindia.com/products/snorkel', ...o,
+  });
+
+  test('is stored and counted as `noise` with its rule, never as open', async () => {
+    await send(javaGone(), { ua: IAB_UA });
+    expect(await waitForCount(1)).toBe(1);
+    await send(javaGone(), { ua: IAB_UA });
+    const end = Date.now() + 3000;
+    let doc;
+    do { doc = await ClientError.findOne().lean(); await settle(); } while (doc.count < 2 && Date.now() < end);
+    expect(doc).toMatchObject({ status: 'noise', noiseRule: 'android-in-app-browser', count: 2 });
+  });
+
+  test('the same message thrown through OUR bundle stays an open error', async () => {
+    await send(javaGone({ stack: 'Error\n    at x (https://www.autobacsindia.com/_next/static/chunks/app/page-1a2b3c.js:1:1)' }));
+    expect(await waitForCount(1)).toBe(1);
+    expect((await ClientError.findOne().lean()).status).toBe('open');
+  });
+
+  test('an open record from before the rule moves to noise the next time it happens', async () => {
+    const cleaned = cleanReport(javaGone(), { userAgent: IAB_UA }).report;
+    await ClientError.create({
+      signature: cleaned.signature, feature: 'script', step: 'uncaught', message: cleaned.message, status: 'open',
+      count: 96, firstSeenAt: new Date(Date.now() - 86400000), lastSeenAt: new Date(Date.now() - 86400000), expireAt: new Date(Date.now() + 86400000),
+    });
+    expect(await recordClientError(cleaned)).toBe('stored');
+    const doc = await ClientError.findOne().lean();
+    expect(doc).toMatchObject({ status: 'noise', noiseRule: 'android-in-app-browser', count: 97 });
+  });
+
+  test('a resolved noise error is not reopened as "Back again"', async () => {
+    const cleaned = cleanReport(javaGone(), { userAgent: IAB_UA }).report;
+    await recordClientError(cleaned);
+    await recordClientError(cleaned);
+    const doc = await ClientError.findOne().lean();
+    expect(doc.status).toBe('noise');
+    expect(doc.reopenedAt).toBeNull();
+  });
+
+  test('lists: Open and All leave noise out; status=noise shows it; staff cannot set noise by hand', async () => {
+    const mk = (sig, status, extra = {}) => ClientError.create({
+      signature: sig, feature: 'script', message: sig, status, count: 1,
+      firstSeenAt: new Date(), lastSeenAt: new Date(), expireAt: new Date(Date.now() + 86400000), ...extra,
+    });
+    await mk('ours-open', 'open');
+    await mk('ours-resolved', 'resolved');
+    const noisy = await mk('wallet', 'noise', { noiseRule: 'crypto-wallet' });
+    const { token } = await makeUser('admin');
+    const q = async (qs) => (await auth(request(app).get(`${BASE}/client-errors?${qs}`), token)).body.errors.map((e) => e.message).sort();
+    expect(await q('status=open')).toEqual(['ours-open']);
+    expect(await q('')).toEqual(['ours-open', 'ours-resolved']);
+    expect(await q('status=noise')).toEqual(['wallet']);
+    const res = await withCsrf(auth(request(app).patch(`${BASE}/client-errors/${noisy._id}/status`), token)).send({ status: 'noise' });
+    expect(res.status).toBe(400);
+  });
+});
+
 // ── Panel reads ───────────────────────────────────────────────────────────────
 
 describe('panel access and list', () => {

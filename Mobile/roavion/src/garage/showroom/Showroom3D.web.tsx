@@ -9,11 +9,11 @@ import type { Showroom3DProps } from './Showroom3D';
 import { readModelBytes } from './modelFile.web';
 import { showroomHtml, STAGE_BG } from './showroomHtml';
 
-function Showroom3D({ car, modelAsset, focus, parts, paint, still, insetTop, insetBottom, night, stock, tour, onReady, onError, onPick, onTourEnd }: Showroom3DProps) {
+function Showroom3D({ car, modelAsset, focus, focusSeq, parts, looks, paint, wheels, still, insetTop, insetBottom, night, stock, tour, onReady, onError, onPick, onTourEnd }: Showroom3DProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   // Built once from the first props; later changes are posted to the page.
-  const [html] = useState(() => showroomHtml({ car, model: modelAsset != null, parts, paint, accent: colors.green, still, insetTop, insetBottom }));
+  const [html] = useState(() => showroomHtml({ car, model: modelAsset != null, parts, looks, paint, wheels, accent: colors.green, still, insetTop, insetBottom }));
 
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -47,16 +47,24 @@ function Showroom3D({ car, modelAsset, focus, parts, paint, still, insetTop, ins
   }, [onReady, onError, onPick, onTourEnd, modelAsset]);
 
   useEffect(() => {
+    if (ready) frame.current?.contentWindow?.postMessage(JSON.stringify({ type: 'looks', looks }), '*');
+  }, [ready, looks]);
+
+  useEffect(() => {
     if (ready) frame.current?.contentWindow?.postMessage(JSON.stringify({ type: 'parts', parts }), '*');
   }, [ready, parts]);
 
   useEffect(() => {
     if (ready) frame.current?.contentWindow?.postMessage(JSON.stringify({ type: 'focus', key: focus }), '*');
-  }, [ready, focus]);
+  }, [ready, focus, focusSeq]);
 
   useEffect(() => {
     if (ready) frame.current?.contentWindow?.postMessage(JSON.stringify({ type: 'paint', paint }), '*');
   }, [ready, paint]);
+
+  useEffect(() => {
+    if (ready) frame.current?.contentWindow?.postMessage(JSON.stringify({ type: 'wheels', wheels }), '*');
+  }, [ready, wheels]);
 
   useEffect(() => {
     if (ready) frame.current?.contentWindow?.postMessage(JSON.stringify({ type: 'insets', top: insetTop, bottom: insetBottom }), '*');

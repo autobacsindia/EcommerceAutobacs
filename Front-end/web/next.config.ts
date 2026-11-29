@@ -98,12 +98,6 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        // PostHog's static bundles (array.js, surveys.js, recorder.js) are
-        // content-addressed and effectively immutable, but the /ingest/static/*
-        // rewrite re-fetched them from us-assets.i.posthog.com on every miss —
-        // measured 16.4 MB of Fast Origin Transfer in 12h for surveys.js alone,
-        // and Fast Origin Transfer is a PAID meter while edge cache hits are not.
-        // s-maxage lets the Vercel edge serve repeats without touching PostHog.
         // The push worker must always be fresh (a stale one keeps old code), and
         // may control the whole site from /. It caches nothing itself.
         source: '/push-sw.js',
@@ -113,9 +107,25 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // PostHog's lazy scripts (web-vitals.js, surveys.js, recorder.js …) fetched
+        // through the /ingest/static/* rewrite. The BROWSER may cache them for an
+        // hour; the Vercel EDGE must NOT.
+        //
+        // Why not the edge: these come from an external rewrite, and Vercel's edge
+        // cache keeps ONE copy per URL — in whatever compression the first visitor's
+        // browser asked for (brotli, gzip …) — and serves those same bytes to
+        // everyone after, without looking at their Accept-Encoding. Checked live
+        // 2026-11-29: a request asking for plain text got gzip back. A browser (or an
+        // antivirus/office proxy) that can't unpack that copy runs the compressed
+        // bytes as JavaScript and throws "SyntaxError: Invalid or unexpected token"
+        // at line 1, column 1 — 176 times on the Website errors page, every one from
+        // /ingest/static/web-vitals.js. The edge cache only ever saved a few MB a day
+        // of origin transfer; a correct script for every shopper is worth more.
+        // See src/__tests__/nextConfigHeaders.test.ts.
         source: '/ingest/static/:path*',
         headers: [
-          { key: 'Cache-Control', value: 'public, max-age=3600, s-maxage=604800, stale-while-revalidate=86400' },
+          { key: 'Cache-Control', value: 'public, max-age=3600' },
+          { key: 'Vercel-CDN-Cache-Control', value: 'no-store' },
         ],
       },
       {
