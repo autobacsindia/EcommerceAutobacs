@@ -32,7 +32,6 @@
  * Units are metres. +X is the front of the car, +Y is up.
  */
 import {
-  ACESFilmicToneMapping,
   AdditiveBlending,
   BackSide,
   Box3,
@@ -55,6 +54,7 @@ import {
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  NeutralToneMapping,
   PCFSoftShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
@@ -92,7 +92,8 @@ function post(msg) {
 // ── materials ───────────────────────────────────────────────────────────────
 
 // Car paint: a lacquered metallic, so the garage lights glint off a clear coat.
-const paint = new MeshPhysicalMaterial({ color: cfg.paint || '#a3151c', metalness: 0.5, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.06 });
+// Metallic base under a thick clear coat, like factory paint.
+const paint = new MeshPhysicalMaterial({ color: cfg.paint || '#a3151c', metalness: 0.4, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.03 });
 const glass = new MeshStandardMaterial({ color: '#0d1413', metalness: 0.85, roughness: 0.08 });
 const trim = new MeshStandardMaterial({ color: '#151717', metalness: 0.25, roughness: 0.7 });
 const gloss = new MeshStandardMaterial({ color: '#0c0d0d', metalness: 0.7, roughness: 0.22 });
@@ -399,8 +400,24 @@ const MODELS = {
     fit: HILUX_FIT,
     // The chrome side step; our side steps go in its place.
     stock: { 'side-step': /^hilux_mb02_wheel_rf0_0$/ },
+    // The source file is matte everywhere (roughness 1, no metal), which reads as
+    // a toy. Real finishes by material name; anything else still fully matte
+    // gets satin (SATIN), as car plastics, rubber and cloth are.
+    finish: {
+      'wheel_rf.0': { color: '#a7abae', metalness: 0.85, roughness: 0.26 }, // alloy wheels
+      'wheel_rf.1': { color: '#161616', roughness: 0.7 }, // tyre inners, brakes
+      'wheel_rf.5': { roughness: 0.85 }, // tread and sidewalls
+      'hilux_mb01.6': { color: '#1d1f21', roughness: 0.5 }, // arch trim the source left plain white
+      'hilux_mb05.1': { roughness: 0.5 },
+      'hilux_mb05.5': { roughness: 0.45 },
+      'hilux_mb05.13': { roughness: 0.5 },
+      'hilux_headlight.0': { roughness: 0.1 },
+    },
   },
 };
+
+/** Roughness given to the model's other fully matte surfaces (trim, rubber, cloth). */
+const SATIN = 0.68;
 
 /** Waiting longer than this for the app to send the model shows the drawn car. */
 const MODEL_WAIT_MS = 30000;
@@ -444,11 +461,20 @@ function placeModel(gltf, spec) {
         // shared lacquer instead, which setPaint recolours (canopy included).
         o.material = Array.isArray(o.material) ? o.material.map((x) => (x === m ? paint : x)) : paint;
       } else if (spec.glass.includes(m.name)) {
-        m.color.set('#0b1112');
-        m.opacity = 0.72;
-        m.metalness = 0.6;
-        m.roughness = 0.05;
+        // Dark tinted glass with a mirror-sharp surface.
+        m.color.set('#0a0f10');
+        m.opacity = 0.8;
+        m.metalness = 0.15;
+        m.roughness = 0;
+        m.envMapIntensity = 1.3;
         m.transparent = true;
+      } else if (spec.finish && spec.finish[m.name]) {
+        const f = spec.finish[m.name];
+        if (f.color) m.color.set(f.color);
+        if (f.metalness !== undefined) m.metalness = f.metalness;
+        m.roughness = f.roughness;
+      } else if (spec.finish && m.isMeshStandardMaterial && m.roughness >= 0.99 && m.metalness === 0) {
+        m.roughness = SATIN;
       }
     });
   });
@@ -890,9 +916,10 @@ const FOCUS = {
 };
 
 // ── the garage ──────────────────────────────────────────────────────────────
-// A bright Indian workshop, in the spirit of a brand's display garage: red brick,
-// rows of dome lamps over the car, a polished tile floor, a teak display deck,
-// a rolling shutter with a marigold garland, posters, a tool bench and tyres.
+// A bright, classic Indian workshop, in the spirit of a brand's display garage:
+// red brick and walnut, a timber ceiling with rows of dome lamps over the car, a
+// polished tile floor, a teak display deck, a rolling shutter with a marigold
+// garland, a customer lounge, posters, a tool bench and tyres.
 
 const ROOM_X = 8.5; // half the room's width (along the car)
 const ROOM_Z = 8.5; // half its depth
@@ -904,11 +931,12 @@ const DECK_L = 6.6;
 const DECK_W = 3.4;
 const DECK_R = 0.32;
 
-/** Dome lamps over the deck: rows along the car and across it, shade rim height. */
+/** Dome lamps over the deck: rows along the car and across it, shade rim height.
+ * Hung high, above the highest the camera goes, so they frame the view and never block it. */
 const LAMP_XS = [-3.6, -2.4, -1.2, 0, 1.2, 2.4, 3.6];
-const LAMP_ZS = [-2.4, -1.2, 0, 1.2, 2.4];
-const LAMP_Y = 3.55;
-const LAMP_R = 0.24;
+const LAMP_ZS = [-1.6, 0, 1.6];
+const LAMP_Y = 4.28;
+const LAMP_R = 0.21;
 
 /** Warm bulbs and cool tube lights, as their full-on colours. */
 const BULB = '#fff1d6';
@@ -1096,6 +1124,105 @@ function hazard(g, w, h) {
     g.closePath();
     g.fill();
   }
+}
+
+/** Walnut wainscot: upright tongue-and-groove boards, 1.2 m across (six boards). */
+function woodPanel(g, w, h) {
+  const rand = rng(53);
+  const boards = 6;
+  const bw = w / boards;
+  for (let b = 0; b < boards; b += 1) {
+    const v = 0.85 + rand() * 0.2;
+    g.fillStyle = `rgb(${(88 * v) | 0},${(56 * v) | 0},${(34 * v) | 0})`;
+    g.fillRect(b * bw, 0, bw, h);
+    for (let k = 0; k < 10; k += 1) {
+      g.strokeStyle = `rgba(30,16,6,${0.1 + rand() * 0.15})`;
+      g.lineWidth = 0.6 + rand();
+      g.beginPath();
+      const x0 = b * bw + rand() * bw;
+      g.moveTo(x0, 0);
+      for (let y = 0; y <= h; y += 32) g.lineTo(x0 + Math.sin((y + k * 29) / 70) * 2, y);
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(15,8,3,0.7)';
+    g.fillRect(b * bw, 0, 3, h); // groove
+    g.fillStyle = 'rgba(255,230,200,0.08)';
+    g.fillRect(b * bw + 3, 0, 2, h);
+  }
+}
+
+/** A cotton dhurrie: indigo field, madder-red border, cream diamonds. */
+function dhurrie(g, w, h) {
+  g.fillStyle = '#7d2a22';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#e9dcc0';
+  g.fillRect(14, 14, w - 28, h - 28);
+  g.fillStyle = '#26365a';
+  g.fillRect(24, 24, w - 48, h - 48);
+  // Border teeth.
+  g.fillStyle = '#e9dcc0';
+  for (let x = 30; x < w - 30; x += 22) {
+    g.beginPath();
+    g.moveTo(x, 24);
+    g.lineTo(x + 11, 36);
+    g.lineTo(x + 22, 24);
+    g.fill();
+    g.beginPath();
+    g.moveTo(x, h - 24);
+    g.lineTo(x + 11, h - 36);
+    g.lineTo(x + 22, h - 24);
+    g.fill();
+  }
+  const diamond = (cx, cy, rx, ry, fill) => {
+    g.fillStyle = fill;
+    g.beginPath();
+    g.moveTo(cx, cy - ry);
+    g.lineTo(cx + rx, cy);
+    g.lineTo(cx, cy + ry);
+    g.lineTo(cx - rx, cy);
+    g.fill();
+  };
+  diamond(w / 2, h / 2, w * 0.2, h * 0.3, '#e9dcc0');
+  diamond(w / 2, h / 2, w * 0.13, h * 0.2, '#7d2a22');
+  diamond(w / 2, h / 2, w * 0.06, h * 0.09, '#e0a640');
+  [0.18, 0.82].forEach((u) => {
+    diamond(w * u, h / 2, w * 0.07, h * 0.16, '#e0a640');
+    diamond(w * u, h / 2, w * 0.035, h * 0.08, '#26365a');
+  });
+  speckle(g, w, h, 61, 9000, 0.12, 0.08);
+}
+
+/** The vintage petrol pump's dial face. */
+function pumpFace(g, w, h) {
+  g.fillStyle = '#f1e7d0';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#a3151c';
+  g.fillRect(0, 0, w, h * 0.24);
+  g.fillStyle = '#f1e7d0';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = `800 ${Math.round(h * 0.14)}px ${SANS}`;
+  g.fillText('PETROL', w / 2, h * 0.12);
+  g.strokeStyle = '#1d1d1d';
+  g.lineWidth = 4;
+  g.beginPath();
+  g.arc(w / 2, h * 0.58, w * 0.3, 0, Math.PI * 2);
+  g.stroke();
+  for (let k = 0; k < 10; k += 1) {
+    const a = Math.PI * 0.75 + (k / 9) * Math.PI * 1.5;
+    g.beginPath();
+    g.moveTo(w / 2 + Math.cos(a) * w * 0.22, h * 0.58 + Math.sin(a) * w * 0.22);
+    g.lineTo(w / 2 + Math.cos(a) * w * 0.28, h * 0.58 + Math.sin(a) * w * 0.28);
+    g.stroke();
+  }
+  g.strokeStyle = '#a3151c';
+  g.beginPath();
+  g.moveTo(w / 2, h * 0.58);
+  g.lineTo(w / 2 + w * 0.18, h * 0.58 - w * 0.12);
+  g.stroke();
+  g.fillStyle = '#1d1d1d';
+  g.font = `700 ${Math.round(h * 0.07)}px ${SANS}`;
+  g.fillText('LITRES', w / 2, h * 0.9);
 }
 
 const SANS = "'Helvetica Neue', Arial, sans-serif";
@@ -1382,11 +1509,12 @@ function garageEnvironment(renderer) {
   const y0 = -(PLINTH_H + 0.95); // centred on the car's middle, not the floor
   const face = (hex, k) => new MeshBasicMaterial({ color: new Color(hex).multiplyScalar(k), side: BackSide });
   const brick = face('#9a5a44', 0.9);
-  const plaster = face('#efe6d6', 1.05);
-  // BoxGeometry faces: +x, -x, +y, -y, +z, -z.
-  env.add(box(ROOM_X * 2, ROOM_H, ROOM_Z * 2, [brick, plaster, face('#e6e0d6', 0.9), face('#8c8b88', 0.55), plaster, brick], 0, y0 + ROOM_H / 2, 0));
+  const plaster = face('#efe6d6', 0.9);
+  // BoxGeometry faces: +x, -x, +y, -y, +z, -z. The dark wooden ceiling gives the
+  // paint a deep top half with the lamps as bright points in it, as in a showroom.
+  env.add(box(ROOM_X * 2, ROOM_H, ROOM_Z * 2, [brick, plaster, face('#4a3424', 0.5), face('#5a5956', 0.5), plaster, brick], 0, y0 + ROOM_H / 2, 0));
   const hot = new MeshBasicMaterial({ color: new Color(BULB).multiplyScalar(14) });
-  LAMP_XS.forEach((x) => LAMP_ZS.forEach((z) => env.add(box(0.34, 0.04, 0.34, hot, x, y0 + LAMP_Y, z))));
+  LAMP_XS.forEach((x) => LAMP_ZS.forEach((z) => env.add(box(0.3, 0.04, 0.3, hot, x, y0 + LAMP_Y, z))));
   const tube = new MeshBasicMaterial({ color: new Color(TUBE).multiplyScalar(7) });
   for (const s of [-1, 1]) {
     for (const a of [-5.5, -2, 2, 5.5]) {
@@ -1404,10 +1532,12 @@ function garageEnvironment(renderer) {
 }
 
 /**
- * Builds the workshop round the car. Walls: red brick behind the car (-Z) with
- * the green signboard and posters, brick on the right (+X) with the clock;
- * lime-washed plaster with a painted dado on the left (-X, the rolling shutter
- * with its marigold garland) and in front (+Z, the tool bench and oil shelf).
+ * Builds the workshop round the car, classic and warm: a dark timber ceiling on
+ * beams with brass-rimmed dome lamps. Walls: red brick behind the car (-Z) with
+ * the green signboard and posters under brass picture lights; brick on the right
+ * (+X) with the clock, a leather Chesterfield on a dhurrie and a vintage petrol
+ * pump; lime-washed plaster over walnut wainscot on the left (-X, the rolling
+ * shutter with its marigold garland) and in front (+Z, the tool bench and oil shelf).
  * Pieces that share a material are joined (a few dozen draw calls in all) and
  * nothing in the room casts a shadow: only the car does, onto the deck and floor.
  * Returns setLight(bulbs, tubes, deck), each 0–1, for the opening and night mode.
@@ -1444,27 +1574,30 @@ function buildGarage(scene) {
     wallAt(plasterMat, ROOM_Z * 2, [-ROOM_X, ROOM_H / 2, 0], Math.PI / 2),
     wallAt(plasterMat, ROOM_X * 2, [0, ROOM_H / 2, ROOM_Z], Math.PI),
   );
-  // Oil-painted dado on the plaster walls, with a maroon band at its top.
-  const dado = new MeshStandardMaterial({ color: '#56645e', roughness: 0.45, envMapIntensity: 0.6 });
-  const band = new MeshStandardMaterial({ color: '#7a2a22', roughness: 0.5 });
+  // Walnut wainscot on the plaster walls, under a moulded cap rail.
+  const dado = new MeshStandardMaterial({ map: canvasTexture(512, 512, woodPanel, (ROOM_Z * 2) / 1.2, 1), roughness: 0.45, envMapIntensity: 0.6 });
+  const band = new MeshStandardMaterial({ color: '#3a2416', roughness: 0.4 });
   add(box(0.02, 1.1, ROOM_Z * 2, dado, -ROOM_X + 0.01, 0.55, 0), box(ROOM_X * 2, 1.1, 0.02, dado, 0, 0.55, ROOM_Z - 0.01));
-  add(box(0.025, 0.06, ROOM_Z * 2, band, -ROOM_X + 0.012, 1.13, 0), box(ROOM_X * 2, 0.06, 0.025, band, 0, 1.13, ROOM_Z - 0.012));
+  add(box(0.06, 0.07, ROOM_Z * 2, band, -ROOM_X + 0.03, 1.13, 0), box(ROOM_X * 2, 0.07, 0.06, band, 0, 1.13, ROOM_Z - 0.03));
   // A cement skirting along the foot of the brick walls.
   const skirting = new MeshStandardMaterial({ color: '#5b5955', roughness: 0.8 });
   add(box(ROOM_X * 2, 0.14, 0.03, skirting, 0, 0.07, -ROOM_Z + 0.015), box(0.03, 0.14, ROOM_Z * 2, skirting, ROOM_X - 0.015, 0.07, 0));
 
-  const floorMat = new MeshStandardMaterial({ map: canvasTexture(512, 512, tileFloor, (ROOM_X * 2) / 1.2, (ROOM_Z * 2) / 1.2), roughness: 0.3, metalness: 0, envMapIntensity: 0.5 });
+  const floorMat = new MeshStandardMaterial({ map: canvasTexture(512, 512, tileFloor, (ROOM_X * 2) / 1.2, (ROOM_Z * 2) / 1.2), roughness: 0.2, metalness: 0, envMapIntensity: 0.6 });
   const floor = new Mesh(new PlaneGeometry(ROOM_X * 2, ROOM_Z * 2), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   add(floor);
 
-  const ceiling = new Mesh(new PlaneGeometry(ROOM_X * 2, ROOM_Z * 2), new MeshStandardMaterial({ color: '#ddd8cf', roughness: 1 }));
+  // Dark-stained timber ceiling (the deck's planks, darkened) on timber beams.
+  const ceiling = new Mesh(
+    new PlaneGeometry(ROOM_X * 2, ROOM_Z * 2),
+    new MeshStandardMaterial({ map: canvasTexture(1024, 256, teakDeck, (ROOM_X * 2) / 2, (ROOM_Z * 2) / 0.6), color: '#6a5444', roughness: 0.7 }),
+  );
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.y = ROOM_H;
   add(ceiling);
-  // Painted steel roof beams.
-  const beamMat = new MeshStandardMaterial({ color: '#3d4247', metalness: 0.4, roughness: 0.55 });
+  const beamMat = new MeshStandardMaterial({ color: '#2e2017', roughness: 0.6 });
   [-6.3, -3.6, 3.6, 6.3].forEach((x) => add(box(0.2, 0.34, ROOM_Z * 2, beamMat, x, ROOM_H - 0.17, 0)));
   add(box(ROOM_X * 2, 0.22, 0.16, beamMat, 0, ROOM_H - 0.11, -3.2), box(ROOM_X * 2, 0.22, 0.16, beamMat, 0, ROOM_H - 0.11, 3.2));
 
@@ -1472,7 +1605,9 @@ function buildGarage(scene) {
   const shadeMat = new MeshStandardMaterial({ color: '#25282b', metalness: 0.65, roughness: 0.32 });
   const shadeInMat = new MeshBasicMaterial({ color: BULB, side: BackSide, toneMapped: false });
   const bulbMat = new MeshBasicMaterial({ color: BULB, toneMapped: false });
+  const brass = new MeshStandardMaterial({ color: '#c9a25a', metalness: 0.9, roughness: 0.3 });
   const dome = (r) => new SphereGeometry(r, 20, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+  const rimRing = new TorusGeometry(LAMP_R, 0.012, 6, 28);
   LAMP_XS.forEach((x) => LAMP_ZS.forEach((z) => {
     const shade = new Mesh(dome(LAMP_R), shadeMat);
     shade.position.set(x, LAMP_Y, z);
@@ -1480,8 +1615,11 @@ function buildGarage(scene) {
     inner.position.set(x, LAMP_Y, z);
     const bulb = new Mesh(new SphereGeometry(0.065, 12, 8), bulbMat);
     bulb.position.set(x, LAMP_Y + 0.03, z);
+    const rimMesh = new Mesh(rimRing, brass);
+    rimMesh.rotation.x = Math.PI / 2;
+    rimMesh.position.set(x, LAMP_Y, z);
     const top = LAMP_Y + LAMP_R;
-    add(shade, inner, bulb, box(0.014, ROOM_H - top, 0.014, trim, x, (ROOM_H + top) / 2, z));
+    add(shade, inner, bulb, rimMesh, box(0.014, ROOM_H - top, 0.014, trim, x, (ROOM_H + top) / 2, z));
   }));
 
   // Tube lights high on every wall.
@@ -1541,6 +1679,10 @@ function buildGarage(scene) {
   const poster = (i, side, along) => {
     add(onWall(box(1.38, 2.02, 0.05, frameMat, 0, 0, 0), side, along, 2.3, 0.03));
     add(onWall(posterPlane(i, 1.24, 1.86, posterMat), side, along, 2.3, 0.06));
+    // A brass picture light over it.
+    add(onWall(box(0.7, 0.06, 0.08, brass, 0, 0, 0), side, along, 3.42, 0.2));
+    add(onWall(box(0.04, 0.04, 0.18, brass, 0, 0, 0), side, along, 3.42, 0.09));
+    add(onWall(box(0.64, 0.01, 0.05, bulbMat, 0, 0, 0), side, along, 3.385, 0.2));
   };
   poster(0, '-z', 1.0);
   poster(1, '-z', 2.75);
@@ -1551,14 +1693,61 @@ function buildGarage(scene) {
     add(onWall(tyre(0.4, 0.26), '-z', a, y, 0.26));
   });
 
-  // Right wall (+X): the clock, two posters, a red tool chest.
+  // Right wall (+X): the clock, two posters, a customer lounge (leather sofa on a
+  // dhurrie, a side table) and a vintage petrol pump.
   const clock = onWall(new Mesh(new CircleGeometry(0.32, 40), new MeshStandardMaterial({ map: canvasTexture(256, 256, clockFace), roughness: 0.4 })), '+x', 0, 3.4, 0.04);
   add(clock, onWall(box(0.7, 0.7, 0.03, frameMat, 0, 0, 0), '+x', 0, 3.4, 0.02));
   poster(2, '+x', -2.2);
   poster(3, '+x', 2.2);
   const red = new MeshStandardMaterial({ color: '#b3231f', metalness: 0.45, roughness: 0.35 });
-  add(onWall(box(1.0, 1.15, 0.55, red, 0, 0, 0), '+x', 5.4, 0.58, 0.3));
-  for (let k = 0; k < 5; k += 1) add(onWall(box(0.8, 0.02, 0.02, chrome, 0, 0, 0), '+x', 5.4, 0.2 + k * 0.2, 0.58));
+  const leather = new MeshStandardMaterial({ color: '#5b2c17', roughness: 0.42, envMapIntensity: 0.8 });
+  const darkWood = new MeshStandardMaterial({ color: '#2a1a10', roughness: 0.45 });
+  const sx = ROOM_X - 0.5; // the sofa's middle, front to back
+  add(box(0.9, 0.3, 2.5, leather, sx, 0.3, 0)); // base
+  add(box(0.72, 0.14, 2.2, leather, sx - 0.06, 0.52, 0)); // seat cushion
+  add(box(0.24, 0.55, 2.5, leather, sx + 0.33, 0.72, 0)); // back
+  [-1, 1].forEach((s) => {
+    const arm = new Mesh(new CylinderGeometry(0.15, 0.15, 0.9, 16), leather);
+    arm.rotation.z = Math.PI / 2;
+    arm.position.set(sx, 0.62, s * 1.18);
+    add(arm, box(0.9, 0.3, 0.3, leather, sx, 0.45, s * 1.18));
+    [-0.35, 0.35].forEach((dx) => add(box(0.06, 0.15, 0.06, darkWood, sx + dx, 0.075, s * 1.15)));
+  });
+  // Buttons tufted into the back, Chesterfield style.
+  for (let k = 0; k < 9; k += 1) {
+    for (let r = 0; r < 2; r += 1) add(box(0.02, 0.025, 0.025, darkWood, sx + 0.21, 0.72 + r * 0.16, -1.0 + k * 0.25 + (r ? 0.125 : 0)));
+  }
+  const rug = new Mesh(new PlaneGeometry(1.9, 3.0), new MeshStandardMaterial({ map: canvasTexture(256, 384, dhurrie), roughness: 0.95 }));
+  rug.rotation.x = -Math.PI / 2;
+  rug.rotation.z = Math.PI / 2;
+  rug.position.set(ROOM_X - 1.55, 0.003, 0);
+  add(rug);
+  const tableTop = new Mesh(new CylinderGeometry(0.35, 0.35, 0.04, 24), darkWood);
+  tableTop.position.set(ROOM_X - 1.6, 0.48, 0);
+  const tableLeg = new Mesh(new CylinderGeometry(0.04, 0.12, 0.46, 12), brass);
+  tableLeg.position.set(ROOM_X - 1.6, 0.23, 0);
+  add(tableTop, tableLeg);
+
+  // The vintage pump: red body, cream dial, a lit glass globe, a hose to its nozzle.
+  const pz = 5.4;
+  const px = ROOM_X - 0.45;
+  add(box(0.5, 1.45, 0.5, red, px, 0.78, pz), box(0.62, 0.06, 0.62, darkWood, px, 0.03, pz));
+  const dial = new Mesh(new PlaneGeometry(0.4, 0.55), new MeshStandardMaterial({ map: canvasTexture(128, 176, pumpFace), roughness: 0.4 }));
+  dial.rotation.y = -Math.PI / 2;
+  dial.position.set(px - 0.255, 1.12, pz);
+  add(dial);
+  const cap = new Mesh(new CylinderGeometry(0.2, 0.25, 0.12, 20), chrome);
+  cap.position.set(px, 1.57, pz);
+  const globe = new Mesh(new SphereGeometry(0.2, 18, 12), bulbMat);
+  globe.position.set(px, 1.8, pz);
+  add(cap, globe);
+  const hose = new Mesh(new TubeGeometry(new CatmullRomCurve3([
+    new Vector3(px - 0.25, 1.0, pz + 0.2),
+    new Vector3(px - 0.4, 0.5, pz + 0.3),
+    new Vector3(px - 0.3, 0.15, pz + 0.35),
+    new Vector3(px - 0.27, 0.9, pz + 0.27),
+  ]), 24, 0.022, 6), rubber);
+  add(hose, box(0.06, 0.14, 0.06, chrome, px - 0.27, 0.95, pz + 0.27));
 
   // Left wall (-X): the rolling shutter, a marigold garland and mango-leaf toran over it,
   // hazard stripes at its foot, a no-smoking board and an extinguisher.
@@ -1826,8 +2015,10 @@ function start() {
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); // see pace()
   renderer.outputColorSpace = SRGBColorSpace;
-  renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  // Khronos PBR Neutral: made for product shots — the paint shows its true colour
+  // (ACES shifted the red towards salmon pink under bright light).
+  renderer.toneMapping = NeutralToneMapping;
+  renderer.toneMappingExposure = 1.2;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFSoftShadowMap;
   // Nothing that casts a shadow moves when the camera turns, so the shadow map is
@@ -1846,7 +2037,7 @@ function start() {
   const ENV_LEVEL = 1.0;
   scene.environment = garageEnvironment(renderer);
   scene.environmentIntensity = ENV_LEVEL;
-  const HEMI_LEVEL = 0.75;
+  const HEMI_LEVEL = 0.9;
   const hemi = new HemisphereLight('#fff3e0', '#6e5d4c', HEMI_LEVEL);
   scene.add(hemi);
   // The dome lamps as light: one shadow-casting key straight down on the car, a
@@ -1906,13 +2097,13 @@ function start() {
 
   // A soft dark patch under the car, so it sits on the floor rather than floating.
   const contact = new Mesh(
-    new PlaneGeometry(6.8, 3.3),
+    new PlaneGeometry(5.9, 2.6), // inside the deck's edge, so the teak still reads as teak
     new MeshBasicMaterial({
       map: canvasTexture(256, 128, (g, w, h) => {
         const grad = g.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2);
         // Dark right under the car: the car hides the ceiling light from the floor there.
-        grad.addColorStop(0, 'rgba(0,0,0,0.96)');
-        grad.addColorStop(0.6, 'rgba(0,0,0,0.78)');
+        grad.addColorStop(0, 'rgba(0,0,0,0.85)');
+        grad.addColorStop(0.55, 'rgba(0,0,0,0.6)');
         grad.addColorStop(1, 'rgba(0,0,0,0)');
         g.setTransform(1, 0, 0, h / w, 0, 0);
         g.fillStyle = grad;
