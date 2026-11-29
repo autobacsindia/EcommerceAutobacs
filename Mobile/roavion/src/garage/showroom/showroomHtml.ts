@@ -83,6 +83,16 @@ export function setFocusScript(key: string): string {
   return SLOT.test(key) ? `window.showroom&&window.showroom.focus(${inlineJson(key)});true;` : 'true;';
 }
 
+/** Script the app injects to switch night mode and the before/after (stock) view. Booleans only. */
+export function setViewScript(night: boolean, stock: boolean): string {
+  return `window.showroom&&window.showroom.setView(${inlineJson({ night: night === true, stock: stock === true })});true;`;
+}
+
+/** Script the app injects to start the camera tour over the given slots. Slot keys only. */
+export function tourScript(keys: string[]): string {
+  return `window.showroom&&window.showroom.tour(${inlineJson(keys.filter((k) => SLOT.test(k)))});true;`;
+}
+
 /** Script the app injects when its own top/bottom controls change size. Numbers only. */
 export function setInsetsScript(top: number, bottom: number): string {
   return `window.showroom&&window.showroom.setInsets(${share(top)},${share(bottom)});true;`;

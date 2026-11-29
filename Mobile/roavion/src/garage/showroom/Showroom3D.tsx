@@ -14,7 +14,7 @@ import { StyleSheet, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { colors } from '../../theme';
 import { readModelBase64 } from './modelFile';
-import { MODEL_FAILED_SCRIPT, modelChunkScripts, setFocusScript, setInsetsScript, setPaintScript, setPartsScript, showroomHtml, STAGE_BG } from './showroomHtml';
+import { MODEL_FAILED_SCRIPT, modelChunkScripts, setFocusScript, setInsetsScript, setPaintScript, setPartsScript, setViewScript, showroomHtml, STAGE_BG, tourScript } from './showroomHtml';
 
 const ORIGINS = ['about:*'];
 
@@ -31,12 +31,24 @@ export interface Showroom3DProps {
   /** Share of the screen (0–0.8) the app's own controls cover, so the car is framed in what is left. */
   insetTop: number;
   insetBottom: number;
+  /** Night mode: the studio lights go down and the car's lamps come on. */
+  night: boolean;
+  /** Before/after: show the car as it left the factory, without the build. */
+  stock: boolean;
+  /** A camera tour over these slots; a new `n` starts it again. */
+  tour: { n: number; keys: string[] } | null;
   onReady: () => void;
   /** WebGL is unavailable on this phone, or the 3D page crashed twice. */
   onError: () => void;
+  /** The customer tapped a fitted part on the car (its slot key). */
+  onPick: (key: string) => void;
+  /** The tour reached its end or the customer took over. */
+  onTourEnd: () => void;
 }
 
-function Showroom3D({ car, modelAsset, focus, parts, paint, still, insetTop, insetBottom, onReady, onError }: Showroom3DProps) {
+const SLOT_KEY = /^[a-z0-9-]{1,40}$/;
+
+function Showroom3D({ car, modelAsset, focus, parts, paint, still, insetTop, insetBottom, night, stock, tour, onReady, onError, onPick, onTourEnd }: Showroom3DProps) {
   // `WebView<object>`: the class's default type parameter makes its props `never` once a ref pins it.
   const web = useRef<WebView<object>>(null);
   const [ready, setReady] = useState(false);
@@ -59,6 +71,14 @@ function Showroom3D({ car, modelAsset, focus, parts, paint, still, insetTop, ins
   useEffect(() => {
     if (ready) web.current?.injectJavaScript(setInsetsScript(insetTop, insetBottom));
   }, [ready, insetTop, insetBottom]);
+
+  useEffect(() => {
+    if (ready) web.current?.injectJavaScript(setViewScript(night, stock));
+  }, [ready, night, stock]);
+
+  useEffect(() => {
+    if (ready && tour) web.current?.injectJavaScript(tourScript(tour.keys));
+  }, [ready, tour]);
 
   /**
    * The page asked for the car model: read the bundled file and hand it in, piece
@@ -86,9 +106,9 @@ function Showroom3D({ car, modelAsset, focus, parts, paint, still, insetTop, ins
 
   const onMessage = useCallback(
     (e: WebViewMessageEvent) => {
-      let msg: { type?: string } | null = null;
+      let msg: { type?: string; key?: unknown } | null = null;
       try {
-        msg = JSON.parse(e.nativeEvent.data) as { type?: string };
+        msg = JSON.parse(e.nativeEvent.data) as { type?: string; key?: unknown };
       } catch {
         return;
       }
@@ -101,9 +121,13 @@ function Showroom3D({ car, modelAsset, focus, parts, paint, still, insetTop, ins
         onReady();
       } else if (msg?.type === 'error') {
         onError();
+      } else if (msg?.type === 'pick' && typeof msg.key === 'string' && SLOT_KEY.test(msg.key)) {
+        onPick(msg.key);
+      } else if (msg?.type === 'tour-end') {
+        onTourEnd();
       }
     },
-    [onReady, onError, sendModel],
+    [onReady, onError, onPick, onTourEnd, sendModel],
   );
 
   const onCrash = useCallback(() => {

@@ -9,7 +9,7 @@ import type { Showroom3DProps } from './Showroom3D';
 import { readModelBytes } from './modelFile.web';
 import { showroomHtml, STAGE_BG } from './showroomHtml';
 
-function Showroom3D({ car, modelAsset, focus, parts, paint, still, insetTop, insetBottom, onReady, onError }: Showroom3DProps) {
+function Showroom3D({ car, modelAsset, focus, parts, paint, still, insetTop, insetBottom, night, stock, tour, onReady, onError, onPick, onTourEnd }: Showroom3DProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   // Built once from the first props; later changes are posted to the page.
@@ -19,7 +19,7 @@ function Showroom3D({ car, modelAsset, focus, parts, paint, still, insetTop, ins
     const onMessage = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow || typeof e.data !== 'string') return;
       try {
-        const msg = JSON.parse(e.data) as { type?: string };
+        const msg = JSON.parse(e.data) as { type?: string; key?: unknown };
         if (msg.type === 'want-model') {
           const target = frame.current?.contentWindow;
           if (modelAsset == null) target?.postMessage(JSON.stringify({ type: 'model-failed' }), '*');
@@ -36,13 +36,15 @@ function Showroom3D({ car, modelAsset, focus, parts, paint, still, insetTop, ins
           setReady(true);
           onReady();
         } else if (msg.type === 'error') onError();
+        else if (msg.type === 'pick' && typeof msg.key === 'string' && /^[a-z0-9-]{1,40}$/.test(msg.key)) onPick(msg.key);
+        else if (msg.type === 'tour-end') onTourEnd();
       } catch {
         /* not ours */
       }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [onReady, onError, modelAsset]);
+  }, [onReady, onError, onPick, onTourEnd, modelAsset]);
 
   useEffect(() => {
     if (ready) frame.current?.contentWindow?.postMessage(JSON.stringify({ type: 'parts', parts }), '*');
@@ -59,6 +61,14 @@ function Showroom3D({ car, modelAsset, focus, parts, paint, still, insetTop, ins
   useEffect(() => {
     if (ready) frame.current?.contentWindow?.postMessage(JSON.stringify({ type: 'insets', top: insetTop, bottom: insetBottom }), '*');
   }, [ready, insetTop, insetBottom]);
+
+  useEffect(() => {
+    if (ready) frame.current?.contentWindow?.postMessage(JSON.stringify({ type: 'view', view: { night, stock } }), '*');
+  }, [ready, night, stock]);
+
+  useEffect(() => {
+    if (ready && tour) frame.current?.contentWindow?.postMessage(JSON.stringify({ type: 'tour', keys: tour.keys }), '*');
+  }, [ready, tour]);
 
   return (
     <iframe

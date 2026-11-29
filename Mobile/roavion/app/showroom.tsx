@@ -11,7 +11,7 @@
  * Money rule: this screen shows each product's own server price and nothing
  * else. It never adds prices up — the build's total exists only in the cart.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ComponentProps } from 'react';
 import { FlatList, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -65,6 +65,10 @@ export default function ShowroomScreen() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [panelH, setPanelH] = useState(0);
+  // Stage extras: night mode, the before/after (stock) view, and the camera tour.
+  const [night, setNight] = useState(false);
+  const [stockView, setStockView] = useState(false);
+  const [tour, setTour] = useState<{ n: number; keys: string[] } | null>(null);
 
   /** What the ‹ › arrows step through in this group: colours first under Style, then the slots. */
   const choices = useMemo(
@@ -112,6 +116,26 @@ export default function ShowroomScreen() {
     },
     [car, build, fit, toast],
   );
+
+  /** A part tapped on the car opens its list in the strip (and the camera glides to it). */
+  const onPick = useCallback(
+    (key: string) => {
+      const picked = findSlot(car, key);
+      if (!picked) return;
+      setGroup(picked.group);
+      setChoice(picked.key);
+    },
+    [car],
+  );
+  const startTour = useCallback(() => {
+    if (fitted.length === 0) {
+      toast.show({ message: 'Fit a part first, then take the tour.', icon: 'construct-outline' });
+      return;
+    }
+    setStockView(false);
+    setTour((t) => ({ n: (t?.n ?? 0) + 1, keys: fitted }));
+  }, [fitted, toast]);
+  const onTourEnd = useCallback(() => setTour(null), []);
 
   const onReady = useCallback(() => setStage('ready'), []);
   const onFailed = useCallback(() => setStage('failed'), []);
@@ -182,7 +206,23 @@ export default function ShowroomScreen() {
           // Mounted once the saved build and the panel's size are known, so the
           // car opens already fitted and already framed above the controls.
           loaded && panelH > 0 && (
-            <Showroom3D car={car.slug} modelAsset={model?.asset ?? null} focus={current?.key ?? PAINT} parts={fitted} paint={hex} still={reduce} insetTop={insetTop} insetBottom={insetBottom} onReady={onReady} onError={onFailed} />
+            <Showroom3D
+              car={car.slug}
+              modelAsset={model?.asset ?? null}
+              focus={current?.key ?? PAINT}
+              parts={fitted}
+              paint={hex}
+              still={reduce}
+              insetTop={insetTop}
+              insetBottom={insetBottom}
+              night={night}
+              stock={stockView}
+              tour={tour}
+              onReady={onReady}
+              onError={onFailed}
+              onPick={onPick}
+              onTourEnd={onTourEnd}
+            />
           )
         )}
         {stage === 'loading' && (
@@ -206,6 +246,26 @@ export default function ShowroomScreen() {
           <IconButton icon="cart-outline" label={`Cart, ${cart.totalItems} items`} tone="glass" onPress={() => router.push('/(tabs)/cart')} badge={cart.totalItems} />
         </View>
       </LinearGradient>
+
+      {/* Stage tools: night mode, before/after, and the tour. */}
+      {stage === 'ready' && (
+        <View style={[s.tools, { top: insets.top + HEADER_H + spacing.md }]} pointerEvents="box-none">
+          <StageTool icon={night ? 'sunny-outline' : 'moon-outline'} label={night ? 'Day' : 'Night'} on={night} a11y={night ? 'Turn the garage lights back on' : 'Night mode: lights down, headlights on'} onPress={() => setNight((v) => !v)} />
+          <StageTool
+            icon={stockView ? 'construct-outline' : 'eye-outline'}
+            label={stockView ? 'My build' : 'Stock'}
+            on={stockView}
+            a11y={stockView ? 'Show my build again' : 'Before and after: show the car without my parts'}
+            onPress={() => setStockView((v) => !v)}
+          />
+          <StageTool icon="play-outline" label="Tour" on={!!tour} a11y={tour ? 'Tour running. Tap to start it again' : 'Tour my build: the camera visits each part'} onPress={startTour} />
+        </View>
+      )}
+      {stockView && (
+        <View style={[s.badge, { top: insets.top + HEADER_H + spacing.md }]} pointerEvents="none">
+          <Text style={s.badgeText}>STOCK · BEFORE</Text>
+        </View>
+      )}
 
       <View style={s.panel} onLayout={onPanelLayout} pointerEvents="box-none">
         <LinearGradient colors={[alpha(colors.void, 0), alpha(colors.void, 0.82)]} style={s.fade} pointerEvents="none" />
@@ -389,6 +449,18 @@ export default function ShowroomScreen() {
   );
 }
 
+/** A round glass button on the stage with a small caption under it. */
+function StageTool({ icon, label, on, a11y, onPress }: { icon: ComponentProps<typeof Ionicons>['name']; label: string; on: boolean; a11y: string; onPress: () => void }) {
+  return (
+    <PressScale onPress={onPress} haptic="selection" style={s.tool} accessibilityRole="button" accessibilityLabel={a11y} accessibilityState={{ selected: on }}>
+      <View style={[s.toolCircle, on && s.toolCircleOn]}>
+        <Ionicons name={icon} size={20} color={colors.white} />
+      </View>
+      <Text style={[s.toolText, on && s.toolTextOn]}>{label}</Text>
+    </PressScale>
+  );
+}
+
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: STAGE_BG },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
@@ -401,6 +473,21 @@ const s = StyleSheet.create({
   title: { fontFamily: font.heading, fontSize: 20, lineHeight: 26, color: colors.white },
 
   panel: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+
+  tools: { position: 'absolute', right: spacing.md, gap: spacing.md, alignItems: 'center' },
+  tool: { alignItems: 'center', gap: 4 },
+  toolCircle: {
+    width: 44, height: 44, borderRadius: 22, backgroundColor: colors.glassDark, alignItems: 'center', justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth, borderColor: colors.onDarkFaint,
+  },
+  toolCircleOn: { backgroundColor: alpha(colors.greenDeep, 0.9), borderColor: colors.greenOnDark },
+  toolText: { fontFamily: font.medium, fontSize: 10.5, letterSpacing: 0.4, color: alpha(colors.white, 0.75) },
+  toolTextOn: { fontFamily: font.bold, color: colors.white },
+  badge: {
+    position: 'absolute', alignSelf: 'center', paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.pill,
+    backgroundColor: alpha(colors.void, 0.7), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.onDarkFaint,
+  },
+  badgeText: { fontFamily: font.bold, fontSize: 11, letterSpacing: 1.6, color: colors.white },
   fade: { position: 'absolute', left: 0, right: 0, top: 0, height: 150 },
 
   options: { height: 150, justifyContent: 'flex-end' },
