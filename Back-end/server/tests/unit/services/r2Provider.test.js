@@ -15,6 +15,7 @@
 import { jest } from '@jest/globals';
 
 const mockSend = jest.fn();
+let lastClientConfig = null;
 const mockGetSignedUrl = jest.fn();
 
 jest.unstable_mockModule('@aws-sdk/client-s3', () => {
@@ -22,7 +23,7 @@ jest.unstable_mockModule('@aws-sdk/client-s3', () => {
   // the input without depending on real SDK class internals.
   const cmd = (type) => class { constructor(input) { this.__type = type; this.input = input; } };
   return {
-    S3Client: class { send(...a) { return mockSend(...a); } },
+    S3Client: class { constructor(cfg) { lastClientConfig = cfg; } send(...a) { return mockSend(...a); } },
     PutObjectCommand:     cmd('Put'),
     GetObjectCommand:     cmd('Get'),
     HeadObjectCommand:    cmd('Head'),
@@ -60,6 +61,22 @@ const sdkError = (name, httpStatusCode) => {
   e.$metadata = { httpStatusCode };
   return e;
 };
+
+describe('client time limits', () => {
+  test('every R2 call has a connect timeout and an idle timeout (a stalled socket cannot hang a request)', async () => {
+    mockSend.mockResolvedValue({ ContentLength: 1 });
+    await r2.headObject({ key: 'autobacs/careers/a/cv.pdf', scope: 'private' });
+    expect(lastClientConfig.requestHandler).toEqual({
+      connectionTimeout: r2.R2_CONNECT_TIMEOUT_MS,
+      requestTimeout: r2.R2_IDLE_TIMEOUT_MS,
+    });
+    // Short enough that a careers submit's storage checks finish well inside the
+    // browser's 30 s limit, long enough for a slow-but-moving phone upload.
+    expect(r2.R2_CONNECT_TIMEOUT_MS).toBeLessThanOrEqual(5_000);
+    expect(r2.R2_IDLE_TIMEOUT_MS).toBeLessThanOrEqual(15_000);
+    expect(lastClientConfig.maxAttempts).toBe(3);
+  });
+});
 
 describe('putObject', () => {
   test('writes to the PUBLIC bucket and returns a delivery URL', async () => {

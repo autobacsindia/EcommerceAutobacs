@@ -135,6 +135,11 @@ const JobApplicationSchema = new mongoose.Schema(
     */
     mediaPurgedAt: { type: Date, default: null },
 
+    // The browser's id for ONE filled-in form, kept across its retries. A submit
+    // that timed out in the browser but was saved here is recognised on retry
+    // (same email + submissionId) instead of creating a second application.
+    submissionId: { type: String, default: undefined },
+
     // Abuse triage only — never surfaced to the applicant.
     meta: {
       ip: { type: String, default: "" },

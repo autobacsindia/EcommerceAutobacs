@@ -42,6 +42,8 @@ const MB = 1024 * 1024;
 const VIDEO_MAX_BYTES = 30 * MB;
 const PDF_MAX_BYTES = 10 * MB;
 const EMAIL_RE = /^\S+@\S+\.\S+$/;
+/** crypto.randomUUID() from the storefront; anything else is ignored (no idempotency). */
+const SUBMISSION_ID_RE = /^[A-Za-z0-9-]{16,64}$/;
 
 const STATUSES = ['new', 'reviewing', 'shortlisted', 'rejected', 'hired'];
 
@@ -253,6 +255,18 @@ export const submitApplication = async (req, res) => {
 
   // Resolve the role to a posting when the title matches an open one (snapshot
   // title is kept regardless, so open applications and later edits are safe).
+  // Retry-safe: the storefront sends one submissionId per filled-in form and
+  // re-sends it on every retry. If the first attempt was saved but the browser
+  // gave up waiting (slow network, a deploy), the retry gets the same answer
+  // instead of a duplicate application. Checked before any storage work.
+  const submissionId = typeof b.submissionId === 'string' && SUBMISSION_ID_RE.test(b.submissionId) ? b.submissionId : undefined;
+  if (submissionId) {
+    const existing = await jobApplicationRepository.findBySubmission({ email, submissionId });
+    if (existing) {
+      return res.status(200).json({ success: true, duplicate: true, message: 'Application received.' });
+    }
+  }
+
   const match = await jobPostingRepository.findOpenIdByTitle(roleTitle);
   const posting = match ? match._id : null;
 
@@ -303,6 +317,7 @@ export const submitApplication = async (req, res) => {
     whatYouBring,
     howFound,
     files,
+    submissionId,
     meta: { ip: clientIp(req), userAgent: str(req.headers['user-agent'], 400) },
   });
 
