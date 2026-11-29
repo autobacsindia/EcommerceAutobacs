@@ -420,7 +420,7 @@ const MODELS = {
 const SATIN = 0.68;
 
 /** Waiting longer than this for the app to send the model shows the drawn car. */
-const MODEL_WAIT_MS = 30000;
+const MODEL_WAIT_MS = 60000; // the app retries a slow download for a while first
 
 function base64Bytes(text) {
   const bin = atob(text);

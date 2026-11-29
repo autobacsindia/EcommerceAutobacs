@@ -12,7 +12,7 @@ import {
   tourScript,
 } from '../showroom/showroomHtml.ts';
 import { SCENE_JS, SCENE_SOURCE_HASH } from '../showroom/sceneBundle.generated.ts';
-import { readFreshly, withRetry } from '../showroom/retry.ts';
+import { firstOf, readFreshly, withRetry } from '../showroom/retry.ts';
 import { sceneSourceHash } from '../../../scripts/build-showroom.mjs';
 import { PARTS, PARTS_SCENE, turnAbout, turnBack } from '../../../scripts/build-showroom-model.mjs';
 import { readFileSync } from 'node:fs';
@@ -361,4 +361,17 @@ test('a cached model file the phone deleted is downloaded again, not read from m
   // Nothing on the phone at all: an error, so the page shows the drawn car.
   const empty = { downloaded: false, localUri: null, async downloadAsync() { this.downloaded = true; } };
   await assert.rejects(readFreshly(empty, read, [1], async () => {}), /not available/);
+});
+
+test('when one way of reading the model fails, the next is tried', async () => {
+  const calls = [];
+  const out = await firstOf([
+    async () => { calls.push('asset'); throw new Error('Unable to download asset'); },
+    async () => { calls.push('fetch'); return 'glb'; },
+  ]);
+  assert.equal(out, 'glb');
+  assert.deepEqual(calls, ['asset', 'fetch']);
+  // Every way failing: the last error comes out, so the retry and then the drawn car follow.
+  await assert.rejects(firstOf([async () => { throw new Error('a'); }, async () => { throw new Error('b'); }]), /b/);
+  await assert.rejects(firstOf([]), /no way/);
 });
