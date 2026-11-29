@@ -31,6 +31,8 @@ import {
   ACESFilmicToneMapping,
   Box3,
   BoxGeometry,
+  BufferAttribute,
+  BufferGeometry,
   CatmullRomCurve3,
   CanvasTexture,
   Color,
@@ -40,6 +42,7 @@ import {
   Fog,
   Group,
   HemisphereLight,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
@@ -63,6 +66,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const cfg = window.__SHOWROOM__ || {};
 const ACCENT = cfg.accent || '#0a5c33';
@@ -458,7 +462,79 @@ function placeModel(gltf, spec) {
     meshes.forEach((m) => pivot.attach(m));
     return pivot;
   });
+  // Wheels moved to their pivots above; stock pieces must stay hideable.
+  const keepApart = new Set(Object.values(stock).flat());
+  mergeByMaterial(holder, root, keepApart);
   return { body: holder, wheels, fit: spec.fit, models: partModels(gltf), stock };
+}
+
+/** A geometry's position / normal / uv as plain floats, indexed, in `matrix`'s space. */
+function plainGeometry(geo, matrix, withUv) {
+  const read = (a, size) => {
+    const out = new Float32Array(a.count * size);
+    for (let i = 0; i < a.count; i += 1) {
+      // getX/Y/Z undo quantisation (normalised integers) and interleaving.
+      out[i * size] = a.getX(i);
+      out[i * size + 1] = a.getY(i);
+      if (size === 3) out[i * size + 2] = a.getZ(i);
+    }
+    return new BufferAttribute(out, size);
+  };
+  const g = new BufferGeometry();
+  g.setAttribute('position', read(geo.attributes.position, 3));
+  if (geo.attributes.normal) g.setAttribute('normal', read(geo.attributes.normal, 3));
+  if (withUv) g.setAttribute('uv', read(geo.attributes.uv, 2));
+  const n = geo.attributes.position.count;
+  const index = geo.index ? Array.from(geo.index.array) : Array.from({ length: n }, (_, i) => i);
+  // A mirrored piece's triangles turn inside out once its mirror is baked in; turn them back.
+  if (matrix.determinant() < 0) {
+    for (let i = 0; i + 2 < index.length; i += 3) [index[i + 1], index[i + 2]] = [index[i + 2], index[i + 1]];
+  }
+  g.setIndex(index);
+  g.applyMatrix4(matrix);
+  return g;
+}
+
+/**
+ * Joins the car's fixed pieces that share a material into one mesh each. The
+ * file has ~300 pieces, and every one is a draw call (twice, with its shadow):
+ * measured, that is most of what a phone spends turning the car. Pieces in
+ * `keepApart` (and wheels, already moved off `root`) stay as they are.
+ */
+function mergeByMaterial(holder, root, keepApart) {
+  holder.updateMatrixWorld(true);
+  const toHolder = new Matrix4().copy(holder.matrixWorld).invert();
+  const sets = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh || keepApart.has(o) || Array.isArray(o.material) || o.isSkinnedMesh || o.morphTargetInfluences) return;
+    const g = o.geometry;
+    if (!g.attributes.position || g.groups.length > 1) return;
+    const withUv = Boolean(g.attributes.uv && g.attributes.normal);
+    const key = `${o.material.uuid}|${withUv}|${Boolean(g.attributes.normal)}`;
+    if (!sets.has(key)) sets.set(key, { material: o.material, withUv, meshes: [] });
+    sets.get(key).meshes.push(o);
+  });
+  sets.forEach(({ material, withUv, meshes }) => {
+    if (meshes.length < 2) return;
+    let merged = null;
+    try {
+      merged = mergeGeometries(meshes.map((m) => plainGeometry(m.geometry, toHolder.clone().multiply(m.matrixWorld), withUv)));
+    } catch {
+      merged = null;
+    }
+    // Could not join (an odd piece): leave these as they were.
+    if (!merged) return;
+    merged.computeBoundingSphere();
+    const joined = new Mesh(merged, material);
+    joined.castShadow = true;
+    joined.receiveShadow = meshes.some((m) => m.receiveShadow);
+    joined.name = `joined_${material.name || 'material'}`;
+    holder.add(joined);
+    meshes.forEach((m) => {
+      m.removeFromParent();
+      m.geometry.dispose();
+    });
+  });
 }
 
 /**
@@ -1200,12 +1276,16 @@ function start() {
     post({ type: 'error', message: 'webgl-unavailable' });
     return;
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); // see pace()
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFSoftShadowMap;
+  // Nothing that casts a shadow moves when the camera turns, so the shadow map is
+  // redrawn only when the car or its parts change (shadowsStale), not every frame.
+  renderer.shadowMap.autoUpdate = false;
+  let shadowsStale = true;
 
   const scene = new Scene();
   scene.background = new Color('#0d0d0f');
@@ -1291,6 +1371,7 @@ function start() {
     wheels.forEach((w) => car.attach(w));
     paint.color.set(currentPaint);
     carShown = true;
+    shadowsStale = true;
     // Parts asked for before the car arrived are fitted now.
     const keys = [...fitted.keys()];
     fitted.clear();
@@ -1428,6 +1509,7 @@ function start() {
       body.add(node);
       fitted.set(k, { node, fit: cfg.still ? 1 : 0 });
     });
+    shadowsStale = true;
     redraw();
   }
 
@@ -1485,9 +1567,11 @@ function start() {
     if (Math.abs(lift - liftTarget) > 0.001) {
       lift += (liftTarget - lift) * Math.min(1, dt * 6);
       moving = true;
+      shadowsStale = true;
     } else if (lift !== liftTarget) {
       lift = liftTarget;
       moving = true;
+      shadowsStale = true;
     }
     const wheelScale = 1 + (LIFT_WHEEL - 1) * lift;
     let wheelR = WHEEL_R;
@@ -1504,12 +1588,61 @@ function start() {
         const e = 1 - Math.pow(1 - entry.fit, 3);
         entry.node.position.y = PART_DROP * (1 - e);
         moving = true;
+        shadowsStale = true;
       }
     });
 
     // Draw only when something changed: an idle garage costs no battery.
-    if (dirty || moving) draw();
+    if (dirty || moving) {
+      draw();
+      pace(dt);
+    } else {
+      paceGap();
+    }
     requestAnimationFrame(frame);
+  }
+
+  // Resolution that keeps up. While the picture is moving, the time between
+  // frames is watched: a phone that cannot hold ~40 fps steps down in sharpness
+  // (never below 1 pixel per CSS pixel), and steps back up after a long smooth run.
+  const MAX_RATIO = Math.min(window.devicePixelRatio || 1, 2);
+  let ratio = MAX_RATIO;
+  let paceSum = 0;
+  let paceN = 0;
+  let smoothRun = 0;
+  let prevDrawn = false;
+  function pace(dt) {
+    // The first frame after a pause measures the pause, not the drawing.
+    if (!prevDrawn) {
+      prevDrawn = true;
+      return;
+    }
+    paceSum += dt;
+    paceN += 1;
+    if (paceN < 20) return;
+    const avg = paceSum / paceN;
+    paceSum = 0;
+    paceN = 0;
+    if (avg > 1 / 40 && ratio > 1) {
+      setRatio(Math.max(1, ratio - 0.25));
+      smoothRun = 0;
+    } else if (avg < 1 / 55) {
+      smoothRun += 1;
+      if (smoothRun >= 6 && ratio < MAX_RATIO) {
+        setRatio(Math.min(MAX_RATIO, ratio + 0.25));
+        smoothRun = 0;
+      }
+    } else {
+      smoothRun = 0;
+    }
+  }
+  function paceGap() {
+    prevDrawn = false;
+  }
+  function setRatio(r) {
+    ratio = r;
+    renderer.setPixelRatio(r);
+    resize();
   }
 
   /** Show a change at once (after the first picture), without waiting for a frame. */
@@ -1519,6 +1652,10 @@ function start() {
   }
 
   function draw() {
+    if (shadowsStale) {
+      renderer.shadowMap.needsUpdate = true;
+      shadowsStale = false;
+    }
     renderer.render(scene, camera);
     dirty = false;
     // "ready" lifts the app's loading cover, so it waits for the car itself.
