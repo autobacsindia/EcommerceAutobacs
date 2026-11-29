@@ -35,6 +35,7 @@ import {
   type Product,
 } from '../api/catalogue';
 import ProductCard from './ProductCard';
+import FitsMyCarBar from './FitsMyCarBar';
 import ScrollTopButton from './ScrollTopButton';
 import {
   EMPTY_FILTERS,
@@ -205,6 +206,11 @@ export default function ProductListing({
         </Animated.ScrollView>
       )}
 
+      <FitsMyCarBar
+        on={filters.fitsMyCar && !!garage}
+        onToggle={() => setFilters((f) => ({ ...f, fitsMyCar: !f.fitsMyCar }))}
+      />
+
       {refreshing && (
         <View style={s.updating}>
           <StripeLoader size="sm" label="Updating results" />
@@ -290,6 +296,14 @@ export default function ProductListing({
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={header}
         ListEmptyComponent={
+          filters.fitsMyCar && carLabel ? (
+            <EmptyState
+              icon="car-sport-outline"
+              title={`Nothing listed for your ${carLabel} here`}
+              body="Parts are matched to the cars they are listed for. Try another department, or see every part."
+              action={{ label: 'Show all parts', onPress: () => setFilters((f) => ({ ...f, fitsMyCar: false })) }}
+            />
+          ) : (
           <EmptyState
             icon="cube-outline"
             title={filtered ? 'Nothing matches those filters' : 'Nothing here yet'}
@@ -304,6 +318,7 @@ export default function ProductListing({
                 : { label: 'Browse departments', onPress: () => router.push('/(tabs)/shop') }
             }
           />
+          )
         }
         // Half a screen early, so the next page is usually already there.
         onEndReachedThreshold={0.5}
