@@ -20,6 +20,7 @@ import type {
   SupplierPayment,
   Update,
   Listing,
+  StockMove,
   ListingInput,
   ListingStatus,
   LocalFile,
@@ -121,6 +122,17 @@ export const partnerApi: PartnerApi = {
   },
   async withdrawListing(id) {
     return listing(await http.post<Envelope>(`${P}/listings/${encodeURIComponent(id)}/withdraw`, {}));
+  },
+  async moveStock(id, input) {
+    const r = await http.post<Envelope>(`${P}/listings/${encodeURIComponent(id)}/stock`, input);
+    return { listing: listing(r), move: pick<StockMove>(r, 'move'), replayed: r.replayed === true };
+  },
+  async listStockMoves({ listingId = null, cursor, limit = 20 }) {
+    const q = new URLSearchParams({ limit: String(limit) });
+    if (cursor) q.set('cursor', cursor);
+    const path = listingId ? `${P}/listings/${encodeURIComponent(listingId)}/stock-moves` : `${P}/stock-moves`;
+    const r = await http.get<Envelope>(`${path}?${q.toString()}`);
+    return { items: pick<StockMove[]>(r, 'items'), nextCursor: ((r.nextCursor ?? r.data?.nextCursor) as string | null | undefined) ?? null };
   },
   async setAvailability(id, availability: Availability) {
     return listing(await http.patch<Envelope>(`${P}/listings/${encodeURIComponent(id)}/availability`, { availability }));

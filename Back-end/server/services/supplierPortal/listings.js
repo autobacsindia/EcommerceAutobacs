@@ -19,6 +19,9 @@ import { fail, notFound } from './errors.js';
 import { onlyKeys, str, int, oneOf, isPlainObject } from './validate.js';
 import { storeFiles, removeFiles, signedUrlMap } from './uploads.js';
 import { syncPriceReview, supersedePriceReview, pushStock } from './liveSync.js';
+import stockRepo from '../../repositories/supplierStockRepository.js';
+import { INVENTORY_FIELDS, inventoryFields, mergeVariants, skuKeyOf } from './inventoryFields.js';
+import { MAX_STOCK_QTY } from '../../config/supplierPortal.js';
 
 export const PAGE_MAX = 50;
 export const PAGE_DEFAULT = 20;
@@ -27,8 +30,15 @@ export const SUBMITTABLE = Object.freeze([L.DRAFT, L.CHANGES_REQUESTED]);
 export const WITHDRAWABLE = Object.freeze([L.DRAFT, L.SUBMITTED, L.CHANGES_REQUESTED, L.LIVE]);
 const CAS_TRIES = 4;
 
-const CONTENT_FIELDS = ['title', 'brand', 'partNumber', 'description', 'fits', 'categoryHint', 'specs'];
-const LISTING_FIELDS = [...CONTENT_FIELDS, 'costPaise', 'gstPct', 'availability', 'dispatchDays'];
+// A change to any of these on a live product flags it for procurement (editedSinceLive).
+const CONTENT_FIELDS = [
+  'title', 'brand', 'partNumber', 'description', 'fits', 'categoryHint', 'specs',
+  'sku', 'barcode', 'hsnCode', 'mrpPaise', 'warrantyMonths', 'warrantyNote', 'weightGrams', 'lengthMm', 'widthMm', 'heightMm', 'fitment', 'variants',
+];
+const LISTING_FIELDS = [
+  'title', 'brand', 'partNumber', 'description', 'fits', 'categoryHint', 'specs',
+  'costPaise', 'gstPct', 'availability', 'dispatchDays', ...INVENTORY_FIELDS,
+];
 
 const isId = (v) => /^[a-f0-9]{24}$/i.test(String(v || ''));
 
@@ -85,10 +95,28 @@ export function listingFields(body, { requireAll = false } = {}) {
   if (requireAll || has('gstPct')) out.gstPct = oneOf(body.gstPct, 'GST %', GST_RATES);
   if (has('availability')) out.availability = oneOf(body.availability, 'Availability', SUPPLIER_AVAILABILITY);
   if (has('dispatchDays')) out.dispatchDays = int(body.dispatchDays, 'Dispatch days', { min: 0, max: 60 });
-  return out;
+  return { ...out, ...inventoryFields(body) };
 }
 
-const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+// Variants compare by what the supplier can change (not key order / ObjectId form).
+const comparable = (k, v) => (k === 'variants'
+  ? (v || []).map((x) => [String(x._id ?? ''), x.name, x.sku || '', x.barcode || '', x.costPaise ?? null, x.qty ?? 0])
+  : v);
+const same = (a, b, k = '') => JSON.stringify(comparable(k, a) ?? null) === JSON.stringify(comparable(k, b) ?? null);
+
+const NO_REV_FIELDS = Object.freeze(['lowStockAt']);
+
+const skuTaken = (title) => fail(409, 'SKU_TAKEN', `You already use this SKU on "${title}". Each product needs its own SKU.`, { field: 'sku' });
+
+async function checkSkuFree(ownerId, sku, exceptId = null) {
+  const key = skuKeyOf(sku);
+  if (!key) return;
+  const other = await stockRepo.findSkuOwner(ownerId, key, exceptId);
+  if (other) throw skuTaken(other.title);
+}
+
+/** The unique index (listing_owner_sku) caught a race the pre-check missed. */
+const isSkuDup = (err) => err?.code === 11000 && /skuKey|listing_owner_sku/.test(String(err.message));
 
 // ── reads ────────────────────────────────────────────────────────────────────
 
@@ -120,17 +148,31 @@ export const get = async (ownerId, id) => viewOf(await loadOwned(ownerId, id));
 // ── writes ───────────────────────────────────────────────────────────────────
 
 export async function create(supplier, body) {
-  onlyKeys(body, LISTING_FIELDS);
-  const fields = listingFields(body, { requireAll: true });
-  const row = await listings.create({
+  onlyKeys(body, [...LISTING_FIELDS, 'openingQty']);
+  const { variants, ...fields } = listingFields(body, { requireAll: true });
+  const openingQty = body.openingQty === undefined || body.openingQty === null
+    ? null : int(body.openingQty, 'Stock now', { min: 0, max: MAX_STOCK_QTY });
+  if (openingQty !== null && variants?.length) {
+    throw fail(400, 'INVALID_FIELD', 'With variants, add stock to each variant after saving.', { field: 'openingQty' });
+  }
+  await checkSkuFree(supplier._id, fields.sku);
+  const doc = {
     ...fields,
+    ...(fields.sku ? { skuKey: skuKeyOf(fields.sku) } : {}),
+    variants: mergeVariants([], variants || []),
     supplierAccount: supplier._id,
     supplierId: supplier.supplierId || null,
     status: L.DRAFT,
     rev: 0,
     availabilityAt: new Date(),
-  });
-  return viewOf(row.toObject());
+  };
+  try {
+    const row = openingQty === null ? (await listings.create(doc)).toObject() : await stockRepo.createWithOpening(doc, openingQty);
+    return viewOf(row);
+  } catch (err) {
+    if (isSkuDup(err)) throw skuTaken('another product');
+    throw err;
+  }
 }
 
 const lockedListing = (status) => fail(409, 'LISTING_LOCKED', status === L.WITHDRAWN
@@ -156,7 +198,25 @@ export async function update(ownerId, id, body) {
       throw fail(409, 'STALE', 'This product was changed elsewhere. Reload it and try again.', { rev: before.rev });
     }
     const $set = {};
-    for (const [k, v] of Object.entries(fields)) if (!same(before[k], v)) $set[k] = v;
+    const $unset = {};
+    const where = { rev: before.rev, status: before.status };
+    for (const [k, v] of Object.entries(fields)) {
+      const value = k === 'variants' ? mergeVariants(before.variants, v) : v;
+      if (!same(before[k], value, k)) $set[k] = value;
+    }
+    if ('variants' in $set) {
+      // Stock lives on each variant once there are variants: move it there first.
+      if (!(before.variants || []).length && $set.variants.length && (before.qty || 0) > 0) {
+        throw fail(409, 'HAS_STOCK', `This product has ${before.qty} in stock. Set it to 0 before adding variants, then add stock to each variant.`, { field: 'variants' });
+      }
+      // never write back a stale variant qty (older rows have no stockRev yet)
+      where.stockRev = before.stockRev === undefined ? { $exists: false } : before.stockRev;
+    }
+    if ('sku' in $set) {
+      await checkSkuFree(ownerId, $set.sku, id);
+      if ($set.sku) $set.skuKey = skuKeyOf($set.sku);
+      else $unset.skuKey = '';
+    }
     if (!Object.keys($set).length) {
       after = before; // nothing changed: no rev bump, no side effects beyond the stock re-push below
       break;
@@ -166,7 +226,14 @@ export async function update(ownerId, id, body) {
     if ('availability' in $set) $set.availabilityAt = now;
     if (before.status === L.LIVE && CONTENT_FIELDS.some((k) => k in $set)) $set.editedSinceLive = true;
      
-    after = await listings.updateOwned(ownerId, id, { rev: before.rev, status: before.status }, { $set, $inc: { rev: 1 } });
+    try {
+      // The warning level is the supplier's own setting: it never invalidates a pending approval.
+      const bump = Object.keys($set).some((k) => !NO_REV_FIELDS.includes(k));
+      after = await listings.updateOwned(ownerId, id, where, { $set, ...(bump ? { $inc: { rev: 1 } } : {}), ...(Object.keys($unset).length ? { $unset } : {}) });
+    } catch (err) {
+      if (isSkuDup(err)) throw skuTaken('another product');
+      throw err;
+    }
   }
   if (!after) throw fail(409, 'BUSY', 'This product is being changed elsewhere. Please try again.');
 

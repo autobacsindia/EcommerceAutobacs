@@ -10,7 +10,7 @@
  * be reached.
  */
 import { ApiError, loadToken } from './client';
-import type { AccountStatus, Enquiry, Listing, PartnerApi, SupplierAccount } from './types';
+import type { AccountStatus, Enquiry, Listing, ListingInput, PartnerApi, StockMove, SupplierAccount } from './types';
 
 const CODE = '123456';
 const wait = (ms = 350) => new Promise((r) => setTimeout(r, ms));
@@ -25,6 +25,34 @@ const listings = new Map<string, Listing>();
 const enquiries = new Map<string, Enquiry>();
 let current: string | null = null; // email of the signed-in account
 let updatesSeenAt: string | null = null;
+const stockMoves: StockMove[] = [];
+
+const NO_INVENTORY = {
+  sku: '', barcode: '', hsnCode: '', mrpPaise: null, warrantyMonths: null, warrantyNote: '', weightGrams: null,
+  dimensionsMm: { length: null, width: null, height: null }, fitment: [], variants: [],
+  stock: { tracked: false, qty: 0, lowAt: 0, state: 'untracked' as const },
+};
+
+/** ListingInput's inventory fields → the stored view shape (keeps variant stock by id). */
+function applyInventory(l: Listing, input: ListingInput) {
+  const { lengthMm, widthMm, heightMm, lowStockAt, variants, openingQty: _o, ...rest } = input;
+  Object.assign(l, rest);
+  if (lengthMm !== undefined || widthMm !== undefined || heightMm !== undefined) {
+    l.dimensionsMm = { length: lengthMm ?? null, width: widthMm ?? null, height: heightMm ?? null };
+  }
+  if (variants) {
+    const old = new Map(l.variants.map((v) => [v.id, v]));
+    l.variants = variants.map((v) => ({ id: v.id ?? nextId(), name: v.name, sku: v.sku, barcode: '', costPaise: v.costPaise, qty: old.get(v.id ?? '')?.qty ?? 0 }));
+  }
+  if (lowStockAt !== undefined) l.stock = { ...l.stock, lowAt: lowStockAt };
+  restock(l, l.stock.qty);
+}
+
+function restock(l: Listing, plainQty: number) {
+  const qty = l.variants.length ? l.variants.reduce((n, v) => n + v.qty, 0) : plainQty;
+  const { tracked, lowAt } = l.stock;
+  l.stock = { tracked, qty, lowAt, state: !tracked ? 'untracked' : qty <= 0 ? 'out' : lowAt > 0 && qty <= lowAt ? 'low' : 'ok' };
+}
 
 function seed() {
   const email = 'demo@partner.test';
@@ -43,9 +71,19 @@ function seed() {
     hasGstCertificate: false, hasCancelledCheque: false, bank: { accountName: '', accountLast4: '', ifsc: '', upiId: '' },
     status: 'approved', reviewNote: '', submittedAt: null,
   });
-  const base: Omit<Listing, 'id' | 'status' | 'title' | 'fits' | 'costPaise' | 'gstPct' | 'availability'> = { brand: '', partNumber: '', description: '', categoryHint: '', specs: [], images: [], availabilityAt: now(), dispatchDays: 2, reviewNote: '', submittedAt: null, liveAt: null, updatedAt: now(), rev: 1 };
+  const base: Omit<Listing, 'id' | 'status' | 'title' | 'fits' | 'costPaise' | 'gstPct' | 'availability'> = { ...NO_INVENTORY, brand: '', partNumber: '', description: '', categoryHint: '', specs: [], images: [], availabilityAt: now(), dispatchDays: 2, reviewNote: '', submittedAt: null, liveAt: null, updatedAt: now(), rev: 1 };
   const demo: Listing[] = [
-    { ...base, id: nextId(), status: 'live', title: 'LED headlamp bulb H4, 6000K (pair)', brand: 'Osram', partNumber: 'H4-LED-6K', fits: 'Swift 2018+, Baleno, Dzire', categoryHint: 'Lighting', costPaise: 180000, gstPct: 18, availability: 'in', liveAt: now(), specs: [{ label: 'Colour', value: '6000K white' }] },
+    {
+      ...base, id: nextId(), status: 'live', title: 'LED headlamp bulb H4, 6000K (pair)', brand: 'Osram', partNumber: 'H4-LED-6K', fits: 'Swift 2018+, Baleno, Dzire', categoryHint: 'Lighting', costPaise: 180000, gstPct: 18, availability: 'in', liveAt: now(), specs: [{ label: 'Colour', value: '6000K white' }],
+      sku: 'OS-H4-6K', barcode: '4062172215202', hsnCode: '8539', mrpPaise: 349900, warrantyMonths: 12, warrantyNote: 'Replacement against defects', weightGrams: 240,
+      dimensionsMm: { length: 140, width: 90, height: 60 }, fitment: [{ make: 'Maruti', model: 'Swift', yearFrom: 2018, yearTo: null }, { make: 'Maruti', model: 'Baleno', yearFrom: null, yearTo: null }],
+      stock: { tracked: true, qty: 3, lowAt: 5, state: 'low' },
+    },
+    {
+      ...base, id: nextId(), status: 'draft', title: 'Wiper blade, frameless', brand: 'Bosch', fits: 'Most cars', costPaise: 45000, gstPct: 18, availability: 'in', sku: 'BO-WB',
+      variants: [{ id: 'v-16', name: '16 inch', sku: 'BO-WB-16', barcode: '', costPaise: 42000, qty: 8 }, { id: 'v-22', name: '22 inch', sku: 'BO-WB-22', barcode: '', costPaise: null, qty: 0 }],
+      stock: { tracked: true, qty: 8, lowAt: 4, state: 'ok' },
+    },
     { ...base, id: nextId(), status: 'submitted', title: '3D floor mats, black', brand: 'Autofurnish', fits: 'Creta 2020+', categoryHint: 'Interior', costPaise: 245050, gstPct: 28, availability: 'low', submittedAt: now() },
     { ...base, id: nextId(), status: 'changes_requested', title: 'Ceramic brake pads, front', brand: 'Brembo', partNumber: 'P 30 056', fits: 'City 2017–2022', categoryHint: 'Brakes', costPaise: 320000, gstPct: 28, availability: 'in', reviewNote: 'Please add a clear photo of the box with the part number.' },
     { ...base, id: nextId(), status: 'draft', title: 'Roof rail cross bars', fits: 'XUV700', costPaise: 520000, gstPct: 18, availability: 'out' },
@@ -207,7 +245,13 @@ export const mockApi: PartnerApi = {
   async createListing(input) {
     await wait();
     if (me().status !== 'approved') fail('Your account cannot do this yet', 403, 'SUPPLIER_STATUS');
-    const l: Listing = { ...input, id: nextId(), status: 'draft', rev: 1, images: [], reviewNote: '', submittedAt: null, liveAt: null, availabilityAt: now(), updatedAt: now() };
+    const l = { ...NO_INVENTORY, title: input.title, id: nextId(), status: 'draft', rev: 1, images: [], reviewNote: '', submittedAt: null, liveAt: null, availabilityAt: now(), updatedAt: now() } as unknown as Listing;
+    applyInventory(l, input);
+    if (input.openingQty != null) {
+      l.stock = { ...l.stock, tracked: true };
+      restock(l, input.openingQty);
+      stockMoves.unshift({ id: nextId(), listingId: l.id, variantId: null, title: l.title, variantName: '', reason: 'opening', delta: input.openingQty, qtyAfter: input.openingQty, note: '', at: now() });
+    }
     listings.set(l.id, l);
     return { ...l };
   },
@@ -216,7 +260,8 @@ export const mockApi: PartnerApi = {
     const l = own(id);
     if (l.rev !== rev) throw new ApiError('This product changed on another device. Reload it and try again.', 409, 'STALE', { rev: l.rev });
     if (!EDITABLE.includes(l.status)) fail('This product is with procurement. Withdraw it to make changes.', 409, 'LISTING_LOCKED');
-    Object.assign(l, input, { rev: l.rev + 1, updatedAt: now(), status: l.status === 'rejected' ? 'draft' : l.status });
+    applyInventory(l, input);
+    Object.assign(l, { rev: l.rev + 1, updatedAt: now(), status: l.status === 'rejected' ? 'draft' : l.status });
     return { ...l };
   },
   async uploadListingPhoto(id, file) {
@@ -256,6 +301,32 @@ export const mockApi: PartnerApi = {
     l.availability = availability;
     l.availabilityAt = now();
     return { ...l };
+  },
+
+  async moveStock(id, input) {
+    await wait();
+    const l = own(id);
+    const earlier = stockMoves.find((m) => m.id === input.key);
+    if (earlier) return { listing: { ...l }, move: earlier, replayed: true };
+    const v = input.variantId ? l.variants.find((x) => x.id === input.variantId) : undefined;
+    if (l.variants.length && !v) fail('Choose which variant.', 400, 'INVALID_FIELD');
+    const current = v ? v.qty : l.stock.qty;
+    const delta = input.type === 'in' ? input.qty : input.type === 'out' ? -input.qty : input.qty - current;
+    if (current + delta < 0) fail(`Only ${current} in stock. Use "Count" if the number is wrong.`, 409, 'NOT_ENOUGH_STOCK');
+    if (v) v.qty = current + delta;
+    l.stock = { ...l.stock, tracked: true };
+    restock(l, v ? 0 : current + delta);
+    const reason = input.reason ?? (input.type === 'in' ? 'received' : input.type === 'out' ? 'sold' : 'count');
+    const move: StockMove = { id: input.key, listingId: l.id, variantId: v?.id ?? null, title: l.title, variantName: v?.name ?? '', reason, delta, qtyAfter: current + delta, note: input.note ?? '', at: now() };
+    stockMoves.unshift(move);
+    return { listing: { ...l }, move, replayed: false };
+  },
+  async listStockMoves({ listingId = null, cursor, limit = 20 }) {
+    await wait();
+    me();
+    const all = stockMoves.filter((m) => !listingId || m.listingId === listingId);
+    const start = cursor ? Number(cursor) : 0;
+    return { items: all.slice(start, start + limit), nextCursor: start + limit < all.length ? String(start + limit) : null };
   },
 
   async listEnquiries({ filter = 'open', cursor, limit = 20 }) {

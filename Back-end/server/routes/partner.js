@@ -29,6 +29,7 @@ import * as listings from '../services/supplierPortal/listings.js';
 import * as enquiries from '../services/supplierPortal/enquiries.js';
 import * as payments from '../services/supplierPortal/payments.js';
 import * as notifications from '../services/supplierPortal/notifications.js';
+import * as stock from '../services/supplierPortal/stock.js';
 
 const router = express.Router();
 
@@ -96,6 +97,12 @@ router.get('/listings', me, canRead, asyncHandler(async (req, res) => ok(res, aw
 router.get('/listings/:id', me, canRead, asyncHandler(async (req, res) => ok(res, { listing: await listings.get(sid(req), req.params.id) })));
 router.post('/listings', me, approved, asyncHandler(async (req, res) => ok(res, { listing: await listings.create(req.supplier, req.body || {}) }, 201)));
 router.patch('/listings/:id', me, approved, asyncHandler(async (req, res) => ok(res, { listing: await listings.update(sid(req), req.params.id, req.body || {}) })));
+// Their own stock count (supplier-side only — never changes what the website shows).
+router.post('/listings/:id/stock', me, approved, asyncHandler(async (req, res) => ok(res, await stock.move(sid(req), req.params.id, req.body || {}))));
+router.get('/listings/:id/stock-moves', me, canRead, asyncHandler(async (req, res) => ok(res, await stock.moves(sid(req), {
+  listingId: req.params.id, cursor: req.query.cursor, limit: req.query.limit,
+}))));
+router.get('/stock-moves', me, canRead, asyncHandler(async (req, res) => ok(res, await stock.moves(sid(req), { cursor: req.query.cursor, limit: req.query.limit }))));
 router.patch('/listings/:id/availability', me, approved, asyncHandler(async (req, res) => ok(res, { listing: await listings.setAvailability(sid(req), req.params.id, req.body || {}) })));
 router.post('/listings/:id/submit', me, approved, asyncHandler(async (req, res) => ok(res, { listing: await listings.submit(sid(req), req.params.id) })));
 router.post('/listings/:id/withdraw', me, approved, asyncHandler(async (req, res) => ok(res, { listing: await listings.withdraw(sid(req), req.params.id) })));
