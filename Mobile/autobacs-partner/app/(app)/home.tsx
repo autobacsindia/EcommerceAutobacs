@@ -1,0 +1,151 @@
+/**
+ * Home: the supplier's day at a glance — what needs them (enquiries to answer,
+ * products to fix, stock running low), their stock (units and value at THEIR
+ * cost), their products by status, and what Autobacs owes them. Every number
+ * is the server's (GET /partner/dashboard).
+ */
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { router, type Href } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useQuery } from '@tanstack/react-query';
+import { api, errorMessage, type Dashboard } from '../../src/api';
+import { useSession } from '../../src/auth/session';
+import { MoveRow } from '../../src/features/StockCard';
+import { dashboardKey } from '../../src/features/listingCache';
+import { formatPaise } from '../../src/lib/money';
+import { colors, elevation, radius, spacing } from '../../src/theme';
+import { Button, Card, ErrorState, Loading, Logo, T, type IconName } from '../../src/ui';
+
+export default function Home() {
+  const { account } = useSession();
+  const q = useQuery({ queryKey: dashboardKey, queryFn: () => api.dashboard() });
+  return (
+    <SafeAreaView style={styles.screen} edges={['top']}>
+      <ScrollView
+        contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl }}
+        refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.green} />}
+      >
+        <View style={{ paddingVertical: spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Logo size={34} />
+          <Pressable onPress={() => router.navigate('/profile')} style={styles.me} accessibilityRole="button" accessibilityLabel="Profile and help" hitSlop={8}>
+            <Ionicons name="business-outline" size={20} color={colors.green} />
+          </Pressable>
+        </View>
+        <T kind="small">Hello{account?.contactName ? `, ${account.contactName.split(' ')[0]}` : ''}</T>
+        <T kind="display" style={{ fontSize: 26, marginBottom: spacing.md }} numberOfLines={1}>
+          {account?.companyName ?? 'Your business'}
+        </T>
+        {q.isPending ? <Loading /> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : <Body d={q.data} />}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function Body({ d }: { d: Dashboard }) {
+  const todo: { icon: IconName; text: string; href: Href; tone: string }[] = [];
+  if (d.enquiriesWaiting > 0) todo.push({ icon: 'chatbubbles-outline', text: `${d.enquiriesWaiting}${d.enquiriesWaitingMore ? '+' : ''} enquir${d.enquiriesWaiting === 1 ? 'y' : 'ies'} waiting for your price`, href: '/enquiries', tone: colors.green });
+  if (d.products.needsFix > 0) todo.push({ icon: 'construct-outline', text: d.products.needsFix === 1 ? '1 product needs a fix' : `${d.products.needsFix} products need a fix`, href: '/products', tone: colors.gold });
+  if (d.stock.out > 0) todo.push({ icon: 'alert-circle-outline', text: `${d.stock.out} out of stock`, href: '/products', tone: colors.red });
+  if (d.stock.low > 0) todo.push({ icon: 'trending-down-outline', text: `${d.stock.low} running low`, href: '/products', tone: colors.gold });
+
+  return (
+    <View style={{ gap: spacing.md }}>
+      {todo.length ? (
+        <Card style={{ gap: 2, paddingVertical: spacing.sm }}>
+          <T kind="label" style={{ marginTop: 4 }}>Needs you</T>
+          {todo.map((t) => (
+            <Pressable key={t.text} onPress={() => router.navigate(t.href)} style={styles.todo} accessibilityRole="button" accessibilityLabel={t.text}>
+              <Ionicons name={t.icon} size={20} color={t.tone} />
+              <T style={{ flex: 1 }}>{t.text}</T>
+              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            </Pressable>
+          ))}
+        </Card>
+      ) : (
+        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <Ionicons name="checkmark-circle" size={22} color={colors.green} />
+          <T>All caught up. Nothing needs you right now.</T>
+        </Card>
+      )}
+
+      <View style={styles.tiles}>
+        <Tile label="Units in stock" value={d.stock.tracked ? d.stock.units.toLocaleString('en-IN') : '—'} sub={d.stock.tracked ? `${d.stock.tracked} product${d.stock.tracked === 1 ? '' : 's'} counted` : 'Use Received / Count on a product'} />
+        <Tile label="Stock value" value={d.stock.tracked ? formatPaise(d.stock.valuePaise) : '—'} sub="at your cost, before GST" />
+        <Tile label="Live on Autobacs" value={String(d.products.live)} sub={`${d.products.total} product${d.products.total === 1 ? '' : 's'} in all`} onPress={() => router.navigate('/products')} />
+        <Tile label="Autobacs owes you" value={d.owedPaise == null ? '—' : formatPaise(d.owedPaise)} sub={d.linked ? 'open bills' : 'after we connect your account'} onPress={() => router.navigate('/payments')} />
+      </View>
+
+      <Card style={{ gap: spacing.xs }}>
+        <T kind="label">Products</T>
+        <View style={styles.statusRow}>
+          <Stat n={d.products.live} label="Live" color={colors.green} />
+          <Stat n={d.products.waiting} label="Waiting" color={colors.ink2} />
+          <Stat n={d.products.needsFix} label="To fix" color={colors.gold} />
+          <Stat n={d.products.drafts} label="Drafts" color={colors.muted} />
+        </View>
+      </Card>
+
+      {d.lowStock.length ? (
+        <Card style={{ gap: 2 }}>
+          <T kind="label">Running low</T>
+          {d.lowStock.map((l) => (
+            <Pressable key={l.id} onPress={() => router.push({ pathname: '/listing/[id]', params: { id: l.id } })} style={styles.lowRow} accessibilityRole="button" accessibilityLabel={`${l.title}, ${l.qty} left`}>
+              <View style={{ flex: 1 }}>
+                <T numberOfLines={1}>{l.title}</T>
+                {l.sku ? <T kind="caption">{l.sku}</T> : null}
+              </View>
+              <View style={[styles.pill, { backgroundColor: l.state === 'out' ? colors.redSoft : colors.goldSoft }]}>
+                <T kind="caption" style={{ color: l.state === 'out' ? colors.red : colors.gold }}>{l.state === 'out' ? 'None left' : `${l.qty} left`}</T>
+              </View>
+            </Pressable>
+          ))}
+        </Card>
+      ) : null}
+
+      {d.recentMoves.length ? (
+        <Card style={{ gap: 2 }}>
+          <T kind="label">Latest stock changes</T>
+          {d.recentMoves.map((m) => <MoveRow key={m.id} m={m} showTitle />)}
+        </Card>
+      ) : null}
+
+      <Button label="Add a product" icon="add" onPress={() => router.push('/listing/new')} />
+    </View>
+  );
+}
+
+function Tile({ label, value, sub, onPress }: { label: string; value: string; sub: string; onPress?: () => void }) {
+  const body = (
+    <>
+      <T kind="caption">{label}</T>
+      <T kind="h1" style={{ color: colors.ink }} numberOfLines={1}>{value}</T>
+      <T kind="caption" numberOfLines={2}>{sub}</T>
+    </>
+  );
+  return onPress ? (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.tile, pressed && { opacity: 0.9 }]} accessibilityRole="button" accessibilityLabel={`${label}: ${value}`}>{body}</Pressable>
+  ) : (
+    <View style={styles.tile}>{body}</View>
+  );
+}
+
+function Stat({ n, label, color }: { n: number; label: string; color: string }) {
+  return (
+    <View style={{ alignItems: 'center', flex: 1 }}>
+      <T kind="h1" style={{ color }}>{n}</T>
+      <T kind="caption">{label}</T>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  me: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
+  todo: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 10 },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  tile: { flexBasis: '47%', flexGrow: 1, backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, padding: spacing.md, gap: 2, ...elevation.e1 },
+  statusRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  lowRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 8 },
+  pill: { borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3 },
+});

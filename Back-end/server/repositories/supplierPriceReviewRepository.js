@@ -25,6 +25,11 @@ const supplierPriceReviewRepository = {
     { $set: { status: PRICE_REVIEW_STATUS.SUPERSEDED, note: 'Supplier withdrew the listing' } },
   ),
 
+  /** The supplier's Updates feed: their price changes decided since `since` (index price_review_supplier_decided). */
+  decidedForSupplierSince: (ownerId, since, limit) => SupplierPriceReview.find({
+    supplierAccount: ownerId, decidedAt: { $gte: since }, status: { $in: [PRICE_REVIEW_STATUS.APPLIED, PRICE_REVIEW_STATUS.KEPT] },
+  }).select('listing newCostPaise decidedAt').populate('listing', 'title').sort({ decidedAt: -1 }).limit(limit).lean(),
+
   findPending: (listingId) => SupplierPriceReview.findOne({ listing: listingId, status: PRICE_REVIEW_STATUS.PENDING }).lean(),
 };
 

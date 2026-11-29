@@ -121,6 +121,10 @@ const SupplierListingSchema = new mongoose.Schema(
     // so it can never write back a stale variant qty. (Separate from `rev`, so a
     // stock move never invalidates a pending procurement approval.)
     stockRev: { type: Number, default: 0 },
+    // Set when a stock move takes the count to or below lowStockAt (or to 0): the
+    // Updates feed shows "running low" once per crossing, not on every edit.
+    stockAlertAt: { type: Date, default: null },
+    stockAlertState: { type: String, enum: ['low', 'out', null], default: null },
 
     // The supplier's own price per unit, WITHOUT GST, in whole paise.
     costPaise: { type: Number, required: true, min: 1, max: MAX_COST_PAISE, validate: Number.isInteger },

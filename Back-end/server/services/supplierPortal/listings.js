@@ -120,15 +120,22 @@ const isSkuDup = (err) => err?.code === 11000 && /skuKey|listing_owner_sku/.test
 
 // ── reads ────────────────────────────────────────────────────────────────────
 
-export async function list(ownerId, { cursor, status, limit } = {}) {
+export const STOCK_FILTERS = Object.freeze(['low', 'out', 'untracked']);
+const escapeRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export async function list(ownerId, { cursor, status, limit, q, stock } = {}) {
   let size = PAGE_DEFAULT;
   if (limit !== undefined && limit !== '') {
     size = Number(limit);
     if (!Number.isInteger(size) || size < 1 || size > PAGE_MAX) throw fail(400, 'INVALID_FIELD', `limit must be 1 to ${PAGE_MAX}.`, { field: 'limit' });
   }
   if (status !== undefined && status !== '') oneOf(status, 'status', Object.values(L));
+  if (stock !== undefined && stock !== '') oneOf(stock, 'stock', STOCK_FILTERS);
+  const text = q === undefined ? '' : str(String(q), 'Search', { max: 60 });
   const after = decodeCursor(cursor);
-  const rows = await listings.listOwned(ownerId, { status: status || null, after, limit: size + 1 });
+  const rows = await listings.listOwned(ownerId, {
+    status: status || null, after, limit: size + 1, search: text ? escapeRe(text) : null, stock: stock || null,
+  });
   const page = rows.slice(0, size);
   return {
     listings: await viewsOf(page, { coverOnly: true }),

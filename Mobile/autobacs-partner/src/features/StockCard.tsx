@@ -14,7 +14,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, type Listing, type StockMove, type StockMoveInput } from '../api';
 import { moveLabel } from '../lib/inventoryForm';
 import { shortDate } from './enquiry';
-import { storeListing } from './listingCache';
+import { dashboardKey, storeListing } from './listingCache';
 import { colors, radius, spacing } from '../theme';
 import { Banner, Button, Card, Chips, Field, T } from '../ui';
 
@@ -51,6 +51,9 @@ export function StockCard({ listing }: { listing: Listing }) {
     onSuccess: (r) => {
       storeListing(qc, r.listing);
       void qc.invalidateQueries({ queryKey: ['stock-moves'] });
+      void qc.invalidateQueries({ queryKey: dashboardKey });
+      // Low / out filters may now include or drop this product.
+      void qc.invalidateQueries({ queryKey: ['listings'] });
       setKind(null);
       setQty('');
       setNote('');

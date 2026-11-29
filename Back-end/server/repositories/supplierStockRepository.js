@@ -59,6 +59,7 @@ const supplierStockRepository = {
           update = { $set: { qty: qtyAfter, trackStock: true }, $inc: { stockRev: 1 } };
         }
         if (qtyAfter < 0) throw new StockMoveRefused('NOT_ENOUGH', { have: qtyAfter - p.delta });
+        if (p.alert) update.$set = { ...update.$set, stockAlertAt: new Date(), stockAlertState: p.alert };
         const saved = await SupplierListing.findOneAndUpdate(
           { supplierAccount: ownerId, _id: listingId, stockRev: listing.stockRev ?? { $exists: false } },
           update,
