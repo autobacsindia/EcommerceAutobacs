@@ -12,7 +12,7 @@
  * route /reels/watch, which has no tab bar, so no tab needs a dark surround.
  */
 import { Tabs, useRouter } from 'expo-router';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import type { ColorValue } from 'react-native';
 import { FloatingTabBar } from '../../src/ui';
 
@@ -23,9 +23,9 @@ function icon(off: IconName, on: IconName) {
   };
 }
 
-function GarageIcon({ focused, color, size }: { focused: boolean; color: ColorValue; size: number }) {
-  return <MaterialCommunityIcons name={focused ? 'garage-open-variant' : 'garage-variant'} size={size + 2} color={color as string} />;
-}
+// Ionicons, like every other tab: a second icon font (MaterialCommunityIcons, 1.3 MB)
+// failed to download in Expo Go ("Font file … is empty") and was used only here.
+const GarageIcon = icon('car-sport-outline', 'car-sport');
 
 /** Screens that stay in the tab navigator but have no button in the bar. */
 const HIDDEN = ['cart'];
