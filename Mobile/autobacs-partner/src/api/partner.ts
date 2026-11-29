@@ -24,6 +24,7 @@ import type {
   StockFilter,
   Dashboard,
   Expense,
+  ImportResult,
   ExpenseReport,
   ListingInput,
   ListingStatus,
@@ -142,6 +143,9 @@ export const partnerApi: PartnerApi = {
     const path = listingId ? `${P}/listings/${encodeURIComponent(listingId)}/stock-moves` : `${P}/stock-moves`;
     const r = await http.get<Envelope>(`${path}?${q.toString()}`);
     return { items: pick<StockMove[]>(r, 'items'), nextCursor: ((r.nextCursor ?? r.data?.nextCursor) as string | null | undefined) ?? null };
+  },
+  async importListings(csv, apply) {
+    return (await http.post<Envelope>(`${P}/listings/import`, { csv, apply })) as unknown as ImportResult;
   },
   async listExpenses({ month, category = null, cursor, limit = 30 }) {
     const q = new URLSearchParams({ limit: String(limit) });

@@ -345,6 +345,28 @@ export const mockApi: PartnerApi = {
       recentMoves: stockMoves.slice(0, 5),
     };
   },
+  async importListings(csv, apply) {
+    await wait(600);
+    const lines = csv.trim().split(/\r?\n/);
+    const head = lines[0].toLowerCase().split(',').map((h) => h.trim().replace(/[\s_-]/g, ''));
+    if (!head.includes('sku')) fail('The file needs a "sku" column — it is how each row finds its product.', 400, 'BAD_CSV');
+    const rows = lines.slice(1).filter(Boolean).map((line, i) => {
+      const cells = line.split(',');
+      const cell = (k: string) => (cells[head.indexOf(k)] ?? '').trim();
+      const sku = cell('sku');
+      const found = [...listings.values()].find((l) => l.sku && l.sku.toLowerCase() === sku.toLowerCase());
+      const errors: string[] = [];
+      if (!sku) errors.push('SKU is empty');
+      if (!found && cell('title').length < 3) errors.push('Title needs at least 3 characters.');
+      if (!found && !/^\d+(\.\d{1,2})?$/.test(cell('cost'))) errors.push('Cost must be rupees, like 1800 or 1800.50');
+      return { line: i + 2, sku, title: cell('title') || found?.title || '', action: found ? 'update' as const : 'create' as const, listingId: found?.id ?? null, errors, stock: cell('stock') ? Number(cell('stock')) : null };
+    });
+    const ok = rows.filter((r) => !r.errors.length);
+    const summary = { rows: rows.length, create: ok.filter((r) => r.action === 'create').length, update: ok.filter((r) => r.action === 'update').length, withErrors: rows.length - ok.length };
+    if (!apply) return { applied: false, summary, rows };
+    if (summary.withErrors) fail(`Fix the ${summary.withErrors} rows with problems first. Nothing was saved.`, 400, 'IMPORT_HAS_ERRORS');
+    return { applied: true, summary: { ...summary, saved: rows.length, failed: 0 }, rows: rows.map((r) => ({ ...r, saved: true, error: '' })) };
+  },
   async listExpenses({ month, category = null, cursor, limit = 30 }) {
     await wait();
     me();
