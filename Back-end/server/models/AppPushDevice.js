@@ -18,8 +18,6 @@ const AppPushDeviceSchema = new mongoose.Schema(
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     token: { type: String, required: true, maxlength: 250 },
     platform: { type: String, enum: ['ios', 'android', 'unknown'], default: 'unknown' },
-    /** The last time Expo accepted a notification for this phone. */
-    lastSentAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

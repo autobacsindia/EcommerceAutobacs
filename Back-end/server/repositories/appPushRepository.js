@@ -27,9 +27,6 @@ const appPushRepository = {
   },
   removeByIds: (ids) => AppPushDevice.deleteMany({ _id: { $in: ids } }),
 
-  /** Expo took a message for these phones. `timestamps:false` keeps "last seen" honest. */
-  markSent: (tokens) => AppPushDevice.updateMany({ token: { $in: tokens } }, { $set: { lastSentAt: new Date() } }, { timestamps: false }),
-
   removeNotSeenSince: (before) => AppPushDevice.deleteMany({ updatedAt: { $lt: before } }),
 
   /**

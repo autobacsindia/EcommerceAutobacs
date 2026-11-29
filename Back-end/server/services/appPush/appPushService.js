@@ -88,9 +88,9 @@ const toExpoMessage = (token, { title, body, data }) => ({
  * @throws ExpoTransportError when Expo could not be reached / answered 5xx or 429 (retry)
  */
 export async function sendToUser(userId, message, deps = {}) {
-  const send = deps.sendExpoPush || sendExpoPush;
-  const devices = await appPushRepository.findForUser(userId, MAX_DEVICES_PER_USER);
+  const devices = deps.devices || await appPushRepository.findForUser(userId, MAX_DEVICES_PER_USER);
   if (!devices.length) return { status: 'no-device', accepted: 0, removed: 0 };
+  const send = deps.sendExpoPush || sendExpoPush;
 
   const tokens = devices.map((d) => d.token);
   const results = await send(tokens.map((t) => toExpoMessage(t, message)));
@@ -104,10 +104,7 @@ export async function sendToUser(userId, message, deps = {}) {
   });
 
   if (dead.length) await appPushRepository.removeByTokens(dead).catch((e) => console.error('[AppPush] remove dead failed:', e.message));
-  if (ok.length) {
-    await appPushRepository.markSent(ok.map((t) => t.token)).catch(() => {});
-    scheduleReceiptCheck(ok.filter((t) => t.id));
-  }
+  if (ok.length) scheduleReceiptCheck(ok.filter((t) => t.id));
   return { status: ok.length ? 'sent' : 'rejected', accepted: ok.length, removed: dead.length };
 }
 
@@ -118,13 +115,14 @@ export async function sendToUser(userId, message, deps = {}) {
  */
 export async function sendOnce(key, userId, message, deps = {}) {
   if (await appPushRepository.hasSent(key)) return { status: 'skipped' };
-  // No phone, no claim: nothing was sent, so nothing to guard.
-  const devices = await appPushRepository.findForUser(userId, 1);
+  // No phone, no claim: nothing was sent, so nothing to guard. The list read here
+  // is the one sent to (one read per message, not two).
+  const devices = await appPushRepository.findForUser(userId, MAX_DEVICES_PER_USER);
   if (!devices.length) return { status: 'no-device' };
 
   if (!(await appPushRepository.claimSend(key, userId))) return { status: 'skipped' };
   try {
-    return await sendToUser(userId, message, deps);
+    return await sendToUser(userId, message, { ...deps, devices });
   } catch (err) {
     // The transport throws only for a transient Expo failure (unreachable, 5xx, 429);
     // a refusal comes back per phone. Give the claim back so the BullMQ retry can send.
