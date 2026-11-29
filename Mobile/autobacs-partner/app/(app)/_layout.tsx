@@ -20,6 +20,10 @@ export default function AppTabs() {
       }}
     >
       <Tabs.Screen
+        name="home"
+        options={{ title: 'Home', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'home' : 'home-outline'} size={24} color={color as string} /> }}
+      />
+      <Tabs.Screen
         name="products"
         options={{ title: 'Products', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'cube' : 'cube-outline'} size={24} color={color as string} /> }}
       />
@@ -41,7 +45,8 @@ export default function AppTabs() {
       />
       <Tabs.Screen
         name="profile"
-        options={{ title: 'Profile', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'business' : 'business-outline'} size={24} color={color as string} /> }}
+        // Five tabs fit a phone's tab bar; Profile opens from the button on Home.
+        options={{ href: null, title: 'Profile', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'business' : 'business-outline'} size={24} color={color as string} /> }}
       />
     </Tabs>
   );

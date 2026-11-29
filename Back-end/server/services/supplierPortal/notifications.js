@@ -8,6 +8,9 @@
  *   product reviewed     SupplierListing.reviewedAt + status (live / changes_requested / rejected)
  *   new enquiry          SupplierEnquiry.createdAt (sent to their linked Supplier)
  *   payment sent         PaymentRequest.payment.transactionAt|paidAt (status paid)
+ *   price change checked SupplierPriceReview.decidedAt (applied / kept) — never our price
+ *   stock running low    SupplierListing.stockAlertAt (set when a stock move crosses
+ *                        into low / out; shown only while it is still low / out)
  *
  * So the feed reads those (last FEED_DAYS days, each bounded and indexed) and
  * merges them newest first. Nothing new to write on every procurement action,
@@ -21,6 +24,8 @@ import accounts from '../../repositories/supplierAccountRepository.js';
 import listingsRepo from '../../repositories/supplierListingRepository.js';
 import enquiriesRepo from '../../repositories/supplierEnquiryRepository.js';
 import paymentRequestRepository from '../../repositories/paymentRequestRepository.js';
+import priceReviewRepo from '../../repositories/supplierPriceReviewRepository.js';
+import { stockOf } from '../../utils/supplierPortalView.js';
 import { notFound } from './errors.js';
 
 export const FEED_DAYS = 30;
@@ -93,23 +98,56 @@ function paymentEvents(rows, since) {
     });
 }
 
+function priceReviewEvents(rows) {
+  return rows.filter((r) => r.decidedAt).map((r) => ({
+    id: `price:${r._id}`,
+    kind: 'listing',
+    at: iso(r.decidedAt),
+    title: 'Price change checked',
+    // The supplier's own new cost only — never our selling price or what we decided.
+    body: `${r.listing?.title || 'Your product'}: your new cost ${rupees(r.newCostPaise)} + GST is checked.`,
+    note: '',
+    target: r.listing?._id ? { type: 'listing', id: String(r.listing._id) } : { type: 'products' },
+  }));
+}
+
+function stockEvents(rows) {
+  return rows
+    .map((l) => ({ l, now: stockOf(l) }))
+    // Only while it is still low / out (received since → the alert is old news).
+    .filter(({ l, now }) => l.status !== 'withdrawn' && (now.state === 'low' || now.state === 'out'))
+    .map(({ l, now }) => ({
+      id: `stock:${l._id}:${l.stockAlertAt.getTime()}`,
+      kind: 'stock',
+      at: iso(l.stockAlertAt),
+      title: now.state === 'out' ? 'Out of stock' : 'Running low',
+      body: now.state === 'out' ? `${l.title}: none left in your stock.` : `${l.title}: ${now.qty} left (you asked to be told at ${now.lowAt}).`,
+      note: '',
+      target: { type: 'listing', id: String(l._id) },
+    }));
+}
+
 /** The feed, newest first, plus how many are newer than the last "seen". */
 export async function feed(supplierRef, now = new Date()) {
   const account = await accounts.findNotificationState(supplierRef._id);
   if (!account) throw notFound();
   const since = new Date(now.getTime() - FEED_DAYS * DAY);
   const sid = account.supplierId;
-  const [listingRows, enquiryRows, paymentRows] = await Promise.all([
+  const [listingRows, enquiryRows, paymentRows, priceRows, stockRows] = await Promise.all([
     listingsRepo.reviewedSince(account._id, since, PER_SOURCE),
     sid ? enquiriesRepo.sentSince(sid, since, PER_SOURCE) : [],
     // A payment raised before the window can be paid inside it: look back further on createdAt.
     sid ? paymentRequestRepository.paidForSupplierSince(sid, new Date(since.getTime() - 60 * DAY), PER_SOURCE) : [],
+    priceReviewRepo.decidedForSupplierSince(account._id, since, PER_SOURCE),
+    listingsRepo.stockAlertsSince(account._id, since, PER_SOURCE),
   ]);
   const items = [
     ...accountEvents(account, since),
     ...listingEvents(listingRows, since),
     ...enquiryEvents(enquiryRows),
     ...paymentEvents(paymentRows, since),
+    ...priceReviewEvents(priceRows),
+    ...stockEvents(stockRows),
   ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id.localeCompare(b.id))).slice(0, FEED_MAX);
   const seenAt = account.notificationsSeenAt || null;
   return {

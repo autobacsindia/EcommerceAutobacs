@@ -124,7 +124,12 @@ function Gate() {
           <Stack.Screen name="listing/new" options={{ title: 'Add a product', presentation: 'modal' }} />
           <Stack.Screen name="listing/[id]/index" options={{ title: 'Product' }} />
           <Stack.Screen name="listing/[id]/edit" options={{ title: 'Edit product', presentation: 'modal' }} />
+          <Stack.Screen name="listing/[id]/stock" options={{ title: 'Stock changes' }} />
           <Stack.Screen name="enquiry/[id]" options={{ title: 'Enquiry' }} />
+          <Stack.Screen name="expenses/index" options={{ title: 'My expenses' }} />
+          <Stack.Screen name="import" options={{ title: 'Add or update from CSV', presentation: 'modal' }} />
+          <Stack.Screen name="scan" options={{ title: 'Scan a barcode', presentation: 'modal' }} />
+          <Stack.Screen name="expenses/edit" options={{ title: 'Expense', presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>
       {IS_MOCK ? <MockRibbon /> : null}

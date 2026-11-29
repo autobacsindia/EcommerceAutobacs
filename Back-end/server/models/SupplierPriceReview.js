@@ -50,5 +50,7 @@ SupplierPriceReviewSchema.index(
 );
 SupplierPriceReviewSchema.index({ status: 1, createdAt: 1, _id: 1 }, { name: 'price_review_status_created' });
 SupplierPriceReviewSchema.index({ product: 1, createdAt: -1, _id: -1 }, { name: 'price_review_product_history' });
+// The supplier's Updates feed: "your price change was checked".
+SupplierPriceReviewSchema.index({ supplierAccount: 1, decidedAt: -1 }, { name: 'price_review_supplier_decided' });
 
 export default mongoose.models.SupplierPriceReview || mongoose.model('SupplierPriceReview', SupplierPriceReviewSchema);

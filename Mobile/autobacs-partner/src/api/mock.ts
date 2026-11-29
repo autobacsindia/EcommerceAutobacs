@@ -10,7 +10,7 @@
  * be reached.
  */
 import { ApiError, loadToken } from './client';
-import type { AccountStatus, Enquiry, Listing, PartnerApi, SupplierAccount } from './types';
+import type { AccountStatus, Enquiry, Expense, ExpenseCategory, Listing, ListingInput, PartnerApi, StockMove, SupplierAccount } from './types';
 
 const CODE = '123456';
 const wait = (ms = 350) => new Promise((r) => setTimeout(r, ms));
@@ -25,6 +25,50 @@ const listings = new Map<string, Listing>();
 const enquiries = new Map<string, Enquiry>();
 let current: string | null = null; // email of the signed-in account
 let updatesSeenAt: string | null = null;
+const stockMoves: StockMove[] = [];
+// Private expenses ledger (mock): a few lines across recent months.
+const expenses: Expense[] = (() => {
+  const t = new Date(Date.now() + 330 * 60000);
+  const day = (back: number, d: number) => {
+    const x = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() - back, d));
+    return x.toISOString().slice(0, 10);
+  };
+  const rows: [number, number, ExpenseCategory, number, string][] = [
+    [0, 1, 'rent', 2500000, 'Shop rent'], [0, 1, 'salaries', 4200000, ''], [0, 1, 'transport', 85000, 'Courier to Kochi'],
+    [1, 1, 'rent', 2500000, 'Shop rent'], [1, 5, 'purchase', 12000000, 'Bosch stock'], [1, 1, 'utilities', 320000, ''],
+    [2, 1, 'rent', 2500000, 'Shop rent'], [2, 1, 'salaries', 4000000, ''], [3, 1, 'rent', 2500000, ''], [4, 1, 'tax', 1800000, 'GST filing'],
+  ];
+  return rows.map(([back, d, category, amountPaise, note], i) => ({
+    id: `exp${i}`, day: day(back, d), category, amountPaise, method: 'upi' as const, paidTo: '', note, createdAt: new Date().toISOString(),
+  }));
+})();
+
+const NO_INVENTORY = {
+  sku: '', barcode: '', hsnCode: '', mrpPaise: null, warrantyMonths: null, warrantyNote: '', weightGrams: null,
+  dimensionsMm: { length: null, width: null, height: null }, fitment: [], variants: [],
+  stock: { tracked: false, qty: 0, lowAt: 0, state: 'untracked' as const },
+};
+
+/** ListingInput's inventory fields → the stored view shape (keeps variant stock by id). */
+function applyInventory(l: Listing, input: ListingInput) {
+  const { lengthMm, widthMm, heightMm, lowStockAt, variants, openingQty: _o, ...rest } = input;
+  Object.assign(l, rest);
+  if (lengthMm !== undefined || widthMm !== undefined || heightMm !== undefined) {
+    l.dimensionsMm = { length: lengthMm ?? null, width: widthMm ?? null, height: heightMm ?? null };
+  }
+  if (variants) {
+    const old = new Map(l.variants.map((v) => [v.id, v]));
+    l.variants = variants.map((v) => ({ id: v.id ?? nextId(), name: v.name, sku: v.sku, barcode: '', costPaise: v.costPaise, qty: old.get(v.id ?? '')?.qty ?? 0 }));
+  }
+  if (lowStockAt !== undefined) l.stock = { ...l.stock, lowAt: lowStockAt };
+  restock(l, l.stock.qty);
+}
+
+function restock(l: Listing, plainQty: number) {
+  const qty = l.variants.length ? l.variants.reduce((n, v) => n + v.qty, 0) : plainQty;
+  const { tracked, lowAt } = l.stock;
+  l.stock = { tracked, qty, lowAt, state: !tracked ? 'untracked' : qty <= 0 ? 'out' : lowAt > 0 && qty <= lowAt ? 'low' : 'ok' };
+}
 
 function seed() {
   const email = 'demo@partner.test';
@@ -43,9 +87,19 @@ function seed() {
     hasGstCertificate: false, hasCancelledCheque: false, bank: { accountName: '', accountLast4: '', ifsc: '', upiId: '' },
     status: 'approved', reviewNote: '', submittedAt: null,
   });
-  const base: Omit<Listing, 'id' | 'status' | 'title' | 'fits' | 'costPaise' | 'gstPct' | 'availability'> = { brand: '', partNumber: '', description: '', categoryHint: '', specs: [], images: [], availabilityAt: now(), dispatchDays: 2, reviewNote: '', submittedAt: null, liveAt: null, updatedAt: now(), rev: 1 };
+  const base: Omit<Listing, 'id' | 'status' | 'title' | 'fits' | 'costPaise' | 'gstPct' | 'availability'> = { ...NO_INVENTORY, brand: '', partNumber: '', description: '', categoryHint: '', specs: [], images: [], availabilityAt: now(), dispatchDays: 2, reviewNote: '', submittedAt: null, liveAt: null, updatedAt: now(), rev: 1 };
   const demo: Listing[] = [
-    { ...base, id: nextId(), status: 'live', title: 'LED headlamp bulb H4, 6000K (pair)', brand: 'Osram', partNumber: 'H4-LED-6K', fits: 'Swift 2018+, Baleno, Dzire', categoryHint: 'Lighting', costPaise: 180000, gstPct: 18, availability: 'in', liveAt: now(), specs: [{ label: 'Colour', value: '6000K white' }] },
+    {
+      ...base, id: nextId(), status: 'live', title: 'LED headlamp bulb H4, 6000K (pair)', brand: 'Osram', partNumber: 'H4-LED-6K', fits: 'Swift 2018+, Baleno, Dzire', categoryHint: 'Lighting', costPaise: 180000, gstPct: 18, availability: 'in', liveAt: now(), specs: [{ label: 'Colour', value: '6000K white' }],
+      sku: 'OS-H4-6K', barcode: '4062172215202', hsnCode: '8539', mrpPaise: 349900, warrantyMonths: 12, warrantyNote: 'Replacement against defects', weightGrams: 240,
+      dimensionsMm: { length: 140, width: 90, height: 60 }, fitment: [{ make: 'Maruti', model: 'Swift', yearFrom: 2018, yearTo: null }, { make: 'Maruti', model: 'Baleno', yearFrom: null, yearTo: null }],
+      stock: { tracked: true, qty: 3, lowAt: 5, state: 'low' },
+    },
+    {
+      ...base, id: nextId(), status: 'draft', title: 'Wiper blade, frameless', brand: 'Bosch', fits: 'Most cars', costPaise: 45000, gstPct: 18, availability: 'in', sku: 'BO-WB',
+      variants: [{ id: 'v-16', name: '16 inch', sku: 'BO-WB-16', barcode: '', costPaise: 42000, qty: 8 }, { id: 'v-22', name: '22 inch', sku: 'BO-WB-22', barcode: '', costPaise: null, qty: 0 }],
+      stock: { tracked: true, qty: 8, lowAt: 4, state: 'ok' },
+    },
     { ...base, id: nextId(), status: 'submitted', title: '3D floor mats, black', brand: 'Autofurnish', fits: 'Creta 2020+', categoryHint: 'Interior', costPaise: 245050, gstPct: 28, availability: 'low', submittedAt: now() },
     { ...base, id: nextId(), status: 'changes_requested', title: 'Ceramic brake pads, front', brand: 'Brembo', partNumber: 'P 30 056', fits: 'City 2017–2022', categoryHint: 'Brakes', costPaise: 320000, gstPct: 28, availability: 'in', reviewNote: 'Please add a clear photo of the box with the part number.' },
     { ...base, id: nextId(), status: 'draft', title: 'Roof rail cross bars', fits: 'XUV700', costPaise: 520000, gstPct: 18, availability: 'out' },
@@ -189,12 +243,15 @@ export const mockApi: PartnerApi = {
     return view(a);
   },
 
-  async listListings({ status, cursor, limit = 20 }) {
+  async listListings({ status, cursor, limit = 20, q, stock }) {
     await wait();
     await resume();
     me();
+    const needle = (q ?? '').trim().toLowerCase();
     const all = [...listings.values()]
       .filter((l) => !status || l.status === status)
+      .filter((l) => !needle || [l.title, l.sku, l.brand, l.partNumber, l.barcode, ...l.variants.map((v) => v.sku)].some((x) => x.toLowerCase().includes(needle)))
+      .filter((l) => !stock || (stock === 'untracked' ? !l.stock.tracked : l.stock.state === stock))
       .sort((x, y) => (y.updatedAt ?? '').localeCompare(x.updatedAt ?? '') || y.id.localeCompare(x.id));
     const start = cursor ? all.findIndex((l) => l.id === cursor) + 1 : 0;
     const items = all.slice(start, start + limit);
@@ -207,7 +264,13 @@ export const mockApi: PartnerApi = {
   async createListing(input) {
     await wait();
     if (me().status !== 'approved') fail('Your account cannot do this yet', 403, 'SUPPLIER_STATUS');
-    const l: Listing = { ...input, id: nextId(), status: 'draft', rev: 1, images: [], reviewNote: '', submittedAt: null, liveAt: null, availabilityAt: now(), updatedAt: now() };
+    const l = { ...NO_INVENTORY, title: input.title, id: nextId(), status: 'draft', rev: 1, images: [], reviewNote: '', submittedAt: null, liveAt: null, availabilityAt: now(), updatedAt: now() } as unknown as Listing;
+    applyInventory(l, input);
+    if (input.openingQty != null) {
+      l.stock = { ...l.stock, tracked: true };
+      restock(l, input.openingQty);
+      stockMoves.unshift({ id: nextId(), listingId: l.id, variantId: null, title: l.title, variantName: '', reason: 'opening', delta: input.openingQty, qtyAfter: input.openingQty, note: '', at: now() });
+    }
     listings.set(l.id, l);
     return { ...l };
   },
@@ -216,7 +279,8 @@ export const mockApi: PartnerApi = {
     const l = own(id);
     if (l.rev !== rev) throw new ApiError('This product changed on another device. Reload it and try again.', 409, 'STALE', { rev: l.rev });
     if (!EDITABLE.includes(l.status)) fail('This product is with procurement. Withdraw it to make changes.', 409, 'LISTING_LOCKED');
-    Object.assign(l, input, { rev: l.rev + 1, updatedAt: now(), status: l.status === 'rejected' ? 'draft' : l.status });
+    applyInventory(l, input);
+    Object.assign(l, { rev: l.rev + 1, updatedAt: now(), status: l.status === 'rejected' ? 'draft' : l.status });
     return { ...l };
   },
   async uploadListingPhoto(id, file) {
@@ -256,6 +320,129 @@ export const mockApi: PartnerApi = {
     l.availability = availability;
     l.availabilityAt = now();
     return { ...l };
+  },
+
+  async dashboard() {
+    await wait();
+    const a = me();
+    const all = [...listings.values()];
+    const live = all.filter((l) => l.status !== 'withdrawn');
+    const tracked = live.filter((l) => l.stock.tracked);
+    const costOf = (l: Listing) => (l.variants.length ? l.variants.reduce((n, v) => n + v.qty * (v.costPaise ?? l.costPaise), 0) : l.stock.qty * l.costPaise);
+    const count = (s: Listing['status']) => all.filter((l) => l.status === s).length;
+    return {
+      linked: a.status === 'approved',
+      products: { total: live.length, live: count('live'), waiting: count('submitted'), needsFix: count('changes_requested'), drafts: count('draft') },
+      stock: {
+        tracked: tracked.length, units: tracked.reduce((n, l) => n + l.stock.qty, 0), valuePaise: tracked.reduce((n, l) => n + costOf(l), 0),
+        low: tracked.filter((l) => l.stock.state === 'low').length, out: tracked.filter((l) => l.stock.state === 'out').length,
+      },
+      lowStock: tracked.filter((l) => l.stock.state === 'low' || l.stock.state === 'out').sort((x, y) => x.stock.qty - y.stock.qty).slice(0, 10)
+        .map((l) => ({ id: l.id, title: l.title, sku: l.sku, qty: l.stock.qty, lowAt: l.stock.lowAt, state: l.stock.state as 'low' | 'out' })),
+      enquiriesWaiting: [...enquiries.values()].filter((e) => e.state === 'waiting').length,
+      enquiriesWaitingMore: false,
+      owedPaise: 4250000,
+      recentMoves: stockMoves.slice(0, 5),
+    };
+  },
+  async importListings(csv, apply) {
+    await wait(600);
+    const lines = csv.trim().split(/\r?\n/);
+    const head = lines[0].toLowerCase().split(',').map((h) => h.trim().replace(/[\s_-]/g, ''));
+    if (!head.includes('sku')) fail('The file needs a "sku" column — it is how each row finds its product.', 400, 'BAD_CSV');
+    const rows = lines.slice(1).filter(Boolean).map((line, i) => {
+      const cells = line.split(',');
+      const cell = (k: string) => (cells[head.indexOf(k)] ?? '').trim();
+      const sku = cell('sku');
+      const found = [...listings.values()].find((l) => l.sku && l.sku.toLowerCase() === sku.toLowerCase());
+      const errors: string[] = [];
+      if (!sku) errors.push('SKU is empty');
+      if (!found && cell('title').length < 3) errors.push('Title needs at least 3 characters.');
+      if (!found && !/^\d+(\.\d{1,2})?$/.test(cell('cost'))) errors.push('Cost must be rupees, like 1800 or 1800.50');
+      return { line: i + 2, sku, title: cell('title') || found?.title || '', action: found ? 'update' as const : 'create' as const, listingId: found?.id ?? null, errors, stock: cell('stock') ? Number(cell('stock')) : null };
+    });
+    const ok = rows.filter((r) => !r.errors.length);
+    const summary = { rows: rows.length, create: ok.filter((r) => r.action === 'create').length, update: ok.filter((r) => r.action === 'update').length, withErrors: rows.length - ok.length };
+    if (!apply) return { applied: false, summary, rows };
+    if (summary.withErrors) fail(`Fix the ${summary.withErrors} rows with problems first. Nothing was saved.`, 400, 'IMPORT_HAS_ERRORS');
+    return { applied: true, summary: { ...summary, saved: rows.length, failed: 0 }, rows: rows.map((r) => ({ ...r, saved: true, error: '' })) };
+  },
+  async listExpenses({ month, category = null, cursor, limit = 30 }) {
+    await wait();
+    me();
+    const rows = expenses
+      .filter((e) => (!month || e.day.startsWith(month)) && (!category || e.category === category))
+      .sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : b.id.localeCompare(a.id)));
+    const start = cursor ? Number(cursor) : 0;
+    const page = rows.slice(start, start + limit);
+    return { items: page, nextCursor: start + limit < rows.length ? String(start + limit) : null };
+  },
+  async expenseReport({ to, months }) {
+    await wait();
+    const shift = (m: string, n: number) => {
+      const [y, mo] = m.split('-').map(Number);
+      const x = y * 12 + mo - 1 + n;
+      return `${Math.floor(x / 12)}-${String((x % 12) + 1).padStart(2, '0')}`;
+    };
+    const list = Array.from({ length: months }, (_, i) => shift(to, i - months + 1));
+    const inSpan = expenses.filter((e) => list.includes(e.day.slice(0, 7)));
+    const cats = (rows: Expense[]) => {
+      const m = new Map<ExpenseCategory, number>();
+      rows.forEach((e) => m.set(e.category, (m.get(e.category) || 0) + e.amountPaise));
+      return [...m].map(([category, totalPaise]) => ({ category, totalPaise })).sort((a, b) => b.totalPaise - a.totalPaise);
+    };
+    const monthsOut = list.map((month) => {
+      const rows = inSpan.filter((e) => e.day.startsWith(month));
+      return { month, totalPaise: rows.reduce((n, e) => n + e.amountPaise, 0), count: rows.length, byCategory: cats(rows) };
+    });
+    return { from: list[0], to, totalPaise: inSpan.reduce((n, e) => n + e.amountPaise, 0), months: monthsOut, byCategory: cats(inSpan) };
+  },
+  async createExpense(input, key) {
+    await wait();
+    if (me().status !== 'approved') fail('Your account is not approved yet.', 403, 'NOT_APPROVED');
+    const earlier = expenses.find((e) => e.id === key);
+    if (earlier) return earlier;
+    const e: Expense = { ...input, id: key, createdAt: now() };
+    expenses.push(e);
+    return e;
+  },
+  async updateExpense(id, input) {
+    await wait();
+    const e = expenses.find((x) => x.id === id);
+    if (!e) fail('Not found.', 404, 'NOT_FOUND');
+    Object.assign(e!, input);
+    return { ...e! };
+  },
+  async deleteExpense(id) {
+    await wait();
+    const i = expenses.findIndex((x) => x.id === id);
+    if (i < 0) fail('Not found.', 404, 'NOT_FOUND');
+    expenses.splice(i, 1);
+  },
+  async moveStock(id, input) {
+    await wait();
+    const l = own(id);
+    const earlier = stockMoves.find((m) => m.id === input.key);
+    if (earlier) return { listing: { ...l }, move: earlier, replayed: true };
+    const v = input.variantId ? l.variants.find((x) => x.id === input.variantId) : undefined;
+    if (l.variants.length && !v) fail('Choose which variant.', 400, 'INVALID_FIELD');
+    const current = v ? v.qty : l.stock.qty;
+    const delta = input.type === 'in' ? input.qty : input.type === 'out' ? -input.qty : input.qty - current;
+    if (current + delta < 0) fail(`Only ${current} in stock. Use "Count" if the number is wrong.`, 409, 'NOT_ENOUGH_STOCK');
+    if (v) v.qty = current + delta;
+    l.stock = { ...l.stock, tracked: true };
+    restock(l, v ? 0 : current + delta);
+    const reason = input.reason ?? (input.type === 'in' ? 'received' : input.type === 'out' ? 'sold' : 'count');
+    const move: StockMove = { id: input.key, listingId: l.id, variantId: v?.id ?? null, title: l.title, variantName: v?.name ?? '', reason, delta, qtyAfter: current + delta, note: input.note ?? '', at: now() };
+    stockMoves.unshift(move);
+    return { listing: { ...l }, move, replayed: false };
+  },
+  async listStockMoves({ listingId = null, cursor, limit = 20 }) {
+    await wait();
+    me();
+    const all = stockMoves.filter((m) => !listingId || m.listingId === listingId);
+    const start = cursor ? Number(cursor) : 0;
+    return { items: all.slice(start, start + limit), nextCursor: start + limit < all.length ? String(start + limit) : null };
   },
 
   async listEnquiries({ filter = 'open', cursor, limit = 20 }) {

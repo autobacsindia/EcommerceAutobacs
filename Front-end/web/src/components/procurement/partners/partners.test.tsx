@@ -13,8 +13,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import PriceBox, { priceSendable, priceState, type PriceBoxValue } from './PriceBox';
 import Listings from './Listings';
+import Stock from './Stock';
 import { AddLogin, ApproveBox, CredentialsCard } from './Accounts';
-import { mailtoLink, marginOf, ruleFor, shareText, suggestPrice, whatsappLink, type AccountDetail, type ListingDetail, type LoginCredentials } from './api';
+import { inventorySpecs, mailtoLink, marginOf, ruleFor, shareText, suggestPrice, whatsappLink, type AccountDetail, type ListingDetail, type LoginCredentials } from './api';
 
 const get = jest.fn();
 const post = jest.fn();
@@ -97,6 +98,13 @@ const LISTING: ListingDetail = {
   images: [{ index: 0, contentType: 'image/jpeg' }, { index: 1, contentType: 'image/jpeg' }], dispatchDays: 2, availabilityAt: null,
   reviewNote: '', reviewedByName: '', drivesStock: false, product: null,
   duplicates: [], pricing: { costPaise: 180000, gstPct: 18, rule: { targetBp: 3000, floorBp: 1000, source: 'built-in' }, suggestedPrice: 3035 },
+  inventory: {
+    sku: 'ACM-24', barcode: '890100', hsnCode: '8512', mrpPaise: 450000, warrantyMonths: 12, warrantyNote: '', weightGrams: 300,
+    lengthMm: 600, widthMm: 30, heightMm: 20, fitment: [{ make: 'Hyundai', model: 'Creta', yearFrom: 2020, yearTo: null }],
+    variants: [{ id: 'v1', name: '24 in', sku: 'ACM-24A', barcode: '', costPaise: 175000, qty: 3 }],
+  },
+  stock: { tracked: true, qty: 3, lowAt: 5, state: 'low' },
+  recentMoves: [{ id: 'm1', listingId: 'l1', variantId: 'v1', title: 'Bosch wiper 24', variantName: '24 in', reason: 'sold', delta: -2, qtyAfter: 3, note: '', at: '2026-11-21T06:00:00.000Z' }],
 };
 const RULES = { builtIn: { targetBp: 3000, floorBp: 1000 }, default: null, categories: [] };
 
@@ -127,6 +135,11 @@ describe('listing review', () => {
       rev: 4, price: 3035, keepHidden: false, drivesStock: true, imageIndexes: [1],
       product: { name: 'Bosch Aerotwin 24', categories: ['cat1'], brand: 'Bosch', sku: 'AP24U' },
     });
+    // The supplier's own spec, then their inventory facts prefilled (never MRP / HSN / their price).
+    expect(body.product.specifications).toEqual([
+      { key: 'Length', value: '24 in' }, { key: 'Warranty', value: '12 months' }, { key: 'Weight', value: '300 g' },
+      { key: 'Size', value: '600 × 30 × 20 mm' }, { key: 'Fits', value: 'Hyundai Creta 2020 on' },
+    ]);
     expect(body).not.toHaveProperty('override');
     expect(await screen.findByRole('status')).toHaveTextContent(/live on the website at ₹3,035/i);
   });
@@ -240,5 +253,42 @@ describe('supplier logins made by procurement', () => {
     expect(screen.getByLabelText(/email/i)).toHaveValue('anil@kt.test');
     fireEvent.click(screen.getByRole('button', { name: 'Make login' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/procurement/partners/accounts', expect.objectContaining({ mode: 'link', supplierId: 's9' })));
+  });
+});
+
+describe('supplier stock (read-only)', () => {
+  test('the review screen shows their inventory record, variant cost and stock, and says it is not the website stock', async () => {
+    get.mockImplementation((url: string) => {
+      if (url.includes('/margin-rules')) return Promise.resolve({ rules: RULES });
+      if (url.includes('/listings/l1')) return Promise.resolve({ listing: LISTING });
+      return Promise.reject(new Error(`unexpected ${url}`));
+    });
+    wrap(<Listings openId="l1" onOpen={() => {}} />);
+    expect(await screen.findByText('Their inventory record')).toBeInTheDocument();
+    expect(screen.getByText('ACM-24')).toBeInTheDocument();
+    expect(screen.getByText('Hyundai Creta 2020 on')).toBeInTheDocument();
+    expect(screen.getByText('₹1,750')).toBeInTheDocument(); // the variant's own cost
+    expect(screen.getByText(/3 · Running low \(alert at 5\)/)).toBeInTheDocument();
+    expect(screen.getByText(/does not change our website/i)).toBeInTheDocument();
+    expect(screen.getByText(/Sold -2 \(24 in\) → 3/)).toBeInTheDocument();
+  });
+
+  test('a spec label the supplier already wrote is not added twice', () => {
+    expect(inventorySpecs({ ...LISTING.inventory, fitment: [] }).map((x) => x.key)).toEqual(['Warranty', 'Weight', 'Size']);
+  });
+
+  test('the stock list asks the server for the picked level and opens the product', async () => {
+    get.mockResolvedValue({ items: [{
+      id: 'l1', companyName: 'Acme Parts', supplierAccountId: 'a1', status: 'live', title: 'Bosch wiper 24', brand: 'Bosch', sku: 'ACM-24', partNumber: '',
+      costPaise: 180000, variants: [], stock: { tracked: true, qty: 0, lowAt: 0, state: 'out' }, productId: 'p1', updatedAt: '2026-11-21T06:00:00.000Z',
+    }], nextCursor: null });
+    const onOpen = jest.fn();
+    wrap(<Stock onOpen={onOpen} />);
+    expect(await screen.findByText('0 · Out of stock')).toBeInTheDocument();
+    expect(get).toHaveBeenLastCalledWith('/procurement/partners/stock?');
+    fireEvent.click(screen.getByRole('tab', { name: 'Running low' }));
+    await waitFor(() => expect(get).toHaveBeenLastCalledWith('/procurement/partners/stock?stock=low'));
+    fireEvent.click(await screen.findByRole('button', { name: /bosch wiper 24/i }));
+    expect(onOpen).toHaveBeenCalledWith('l1');
   });
 });
