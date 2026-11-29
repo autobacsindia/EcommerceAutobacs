@@ -14,6 +14,12 @@ const supplierBillRepository = {
     .limit(limit)
     .lean(),
   findByClientId: (createdBy, clientId) => SupplierBill.findOne({ createdBy, clientId }).lean(),
+  /** Autobacs Partner: one supplier's open, unsettled bills, soonest due first (index supplier_bill_supplier). */
+  openForSupplier: (supplier, limit) => SupplierBill.find({ supplier, status: 'open', settled: false })
+    .select('number billNumber billDate dueDate amountPaise paidPaise orderNumber')
+    .sort({ dueDate: 1, _id: 1 })
+    .limit(limit)
+    .lean(),
   findOpenByKey: (supplier, billKey) => SupplierBill.findOne({ supplier, status: 'open', billKey }).lean(),
 
   /** A page of bills (keyset: the caller passes the cursor clause and sort). Served by supplier_bill_due / supplier_bill_supplier. */

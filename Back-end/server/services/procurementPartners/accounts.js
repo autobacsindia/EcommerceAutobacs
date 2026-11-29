@@ -49,6 +49,9 @@ function rowOf(a) {
     reviewedAt: iso(a.reviewedAt),
     reviewedByName: a.reviewedByName || '',
     supplierId: idOf(a.supplierId),
+    // Made by procurement (not a self sign-up), and still on the temporary password.
+    createdByStaffName: a.createdByStaffName || '',
+    mustChangePassword: a.mustChangePassword === true,
   };
 }
 
