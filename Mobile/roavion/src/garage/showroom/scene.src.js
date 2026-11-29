@@ -20,10 +20,14 @@
  *   window.showroom.setInsets(0.1, 0.4)               – share of the screen the
  *                                                       app covers, top / bottom
  *   window.showroom.focus('bumper')                   – glide the camera to a part
+ *   window.showroom.setView({ night, stock })         – night mode (lamps on) and
+ *                                                       the before/after stock view
+ *   window.showroom.tour(['bumper', 'snorkel'])       – camera visits each part
  *   window.showroom.modelChunk(i, n, 'base64…')       – piece i of n of the .glb
  *   window.showroom.modelFailed()                     – the app could not read it
- * The page posts {type:'ready'} once the first frame is drawn, and
- * {type:'error', message} if WebGL is unavailable.
+ * The page posts {type:'ready'} once the first frame is drawn,
+ * {type:'error', message} if WebGL is unavailable, {type:'pick', key} when a
+ * fitted part is tapped on the car, and {type:'tour-end'} when a tour stops.
  *
  * Units are metres. +X is the front of the car, +Y is up.
  */
@@ -39,8 +43,10 @@ import {
   CanvasTexture,
   CircleGeometry,
   Color,
+  ConeGeometry,
   CylinderGeometry,
   DirectionalLight,
+  DoubleSide,
   ExtrudeGeometry,
   Fog,
   Group,
@@ -54,14 +60,19 @@ import {
   PerspectiveCamera,
   PlaneGeometry,
   PMREMGenerator,
+  Raycaster,
   RepeatWrapping,
   RingGeometry,
   Scene,
   Shape,
   Spherical,
+  SpotLight,
+  Sprite,
+  SpriteMaterial,
   SRGBColorSpace,
   TorusGeometry,
   TubeGeometry,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from 'three';
@@ -325,6 +336,10 @@ const HILUX_FIT = {
   bedBack: -2.6,
   bedHalfW: 0.8,
   bedFloor: 0.8,
+  // Middle of each headlight cluster (night mode's beams start here).
+  headX: 2.33,
+  headY: 1.02,
+  headZ: 0.66,
 };
 
 /** The same points on the code-drawn fallback car. */
@@ -361,6 +376,9 @@ const DRAWN_FIT = {
   bedBack: -2.66,
   bedHalfW: HALF_W - 0.08,
   bedFloor: 0.85,
+  headX: 2.66,
+  headY: BELT - 0.05,
+  headZ: HALF_W - 0.22,
 };
 
 // ── real car models ─────────────────────────────────────────────────────────
@@ -1269,6 +1287,112 @@ function buildGarage(scene) {
   return { hexMat, stripMat, ringMat, glowMat, mark };
 }
 
+// ── night mode: headlights and the LED bar ─────────────────────────────────
+
+/** A soft round flare. */
+function flare(g, w, h) {
+  g.clearRect(0, 0, w, h);
+  const grad = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.18, 'rgba(255,248,230,0.85)');
+  grad.addColorStop(0.45, 'rgba(255,236,200,0.25)');
+  grad.addColorStop(1, 'rgba(255,236,200,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, w, h);
+}
+
+/** Bright at the lamp, gone by the far end (a beam's alpha along its length). */
+function beamFade(g, w, h) {
+  const grad = g.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(0.35, '#6a6a6a');
+  grad.addColorStop(1, '#000000');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, w, h);
+}
+
+const LAMP_WARM = '#fff1d6';
+
+/**
+ * The lamps that come on in night mode, in the car body's space (they rise with a
+ * lift kit): two headlight beams with flares and spotlights that throw light on
+ * the floor ahead, and a wide beam from the LED bar when the roll bar carries it.
+ * A beam is a faint additive cone, bright at the lamp and fading out. Everything
+ * starts hidden; setLevel(0–1) fades it in. Kept out of the picture (and out of
+ * the shader's light count) while off, so day mode costs nothing extra.
+ */
+function buildLamps(f) {
+  const rig = new Group();
+  rig.visible = false;
+  const flareTex = canvasTexture(128, 128, flare);
+  const fadeTex = canvasTexture(4, 128, beamFade);
+  const beamMat = new MeshBasicMaterial({
+    color: LAMP_WARM,
+    alphaMap: fadeTex,
+    transparent: true,
+    opacity: 0,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    side: DoubleSide,
+    toneMapped: false,
+  });
+  const flareMat = new SpriteMaterial({ map: flareTex, color: LAMP_WARM, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+  const cone = (len, radius) => {
+    const g = new ConeGeometry(radius, len, 40, 1, true);
+    g.translate(0, -len / 2, 0); // the tip at the lamp
+    g.rotateZ(Math.PI / 2); // opening forward (+X)
+    return new Mesh(g, beamMat);
+  };
+  const spots = [];
+  const spot = (x, y, z, aim, angle) => {
+    const light = new SpotLight(LAMP_WARM, 0, 16, angle, 0.65, 1.1);
+    light.position.set(x, y, z);
+    light.target.position.set(x + aim[0], y + aim[1], z + aim[2]);
+    rig.add(light, light.target);
+    spots.push(light);
+    return light;
+  };
+  [1, -1].forEach((side) => {
+    const z = side * f.headZ;
+    const b = cone(7, 1.05);
+    b.position.set(f.headX, f.headY, z);
+    b.rotation.set(0, -side * 0.05, -0.07);
+    const glow = new Sprite(flareMat);
+    glow.scale.setScalar(0.55);
+    glow.position.set(f.headX + 0.06, f.headY, z);
+    rig.add(b, glow);
+    spot(f.headX, f.headY, z, [6, -0.95, side * 0.35], 0.42);
+  });
+  // The LED bar on the roll bar: one wide beam over the cab.
+  const bar = group();
+  const barBeam = cone(8, 2.3);
+  barBeam.scale.set(1, 0.45, 1); // flatter than tall, like a light bar's spread
+  barBeam.rotation.z = -0.1;
+  const barX = f.cabBack - 0.1;
+  const barY = f.roof + 0.05;
+  barBeam.position.set(barX, barY, 0);
+  const barGlow = new Sprite(flareMat);
+  barGlow.scale.set(1.6, 0.35, 1);
+  barGlow.position.set(barX + 0.08, barY, 0);
+  bar.add(barBeam, barGlow);
+  rig.add(bar);
+  const barSpot = spot(barX, barY, 0, [7, -1.6, 0], 0.62);
+
+  return {
+    node: rig,
+    /** 0 = lamps off, 1 = full; `withBar` lights the LED bar too. */
+    setLevel(level, withBar) {
+      rig.visible = level > 0.001;
+      beamMat.opacity = 0.17 * level;
+      flareMat.opacity = level;
+      bar.visible = withBar;
+      spots.forEach((l) => {
+        l.intensity = (l === barSpot ? (withBar ? 26 : 0) : 22) * level;
+      });
+    },
+  };
+}
+
 // ── scene ───────────────────────────────────────────────────────────────────
 
 const TARGET_Y = PLINTH_H + 0.95;
@@ -1356,20 +1480,24 @@ function start() {
     const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
     return t * t * (3 - 2 * t);
   };
+  // Night mode (0 = studio lights, 1 = lights down, the car's own lamps on), eased.
+  let night = 0;
+  let nightTarget = 0;
+  /** Room light for opening time t (0–1; 1 once open) and the night level. */
   function lightLevels(t) {
     const hexOn = FLICKER.some(([a, b]) => t >= a && t < b) ? 1 : 0.04;
-    const room = 0.12 + 0.88 * ease(0.22, 0.6, t);
+    const room = (0.12 + 0.88 * ease(0.22, 0.6, t)) * (1 - 0.82 * night);
     const ringOn = ease(0.45, 0.7, t);
-    studio.hexMat.color.setScalar(hexOn);
-    studio.stripMat.color.set('#dfe8ff').multiplyScalar(ease(0.3, 0.55, t));
+    studio.hexMat.color.setScalar(hexOn * (1 - 0.8 * night));
+    studio.stripMat.color.set('#dfe8ff').multiplyScalar(ease(0.3, 0.55, t) * (1 - 0.7 * night));
     studio.ringMat.opacity = ringOn;
     studio.glowMat.opacity = 0.55 * ringOn;
     studio.mark.material.opacity = ease(0.5, 0.8, t);
-    scene.environmentIntensity = ENV_LEVEL * Math.max(0.08, room * (hexOn > 0.5 ? 1 : 0.4));
+    scene.environmentIntensity = ENV_LEVEL * Math.max(0.06, room * (hexOn > 0.5 ? 1 : 0.4));
     hemi.intensity = HEMI_LEVEL * room;
     key.intensity = KEY_LEVEL * room * (hexOn > 0.5 ? 1 : 0.3);
     fill.intensity = FILL_LEVEL * room;
-    rim.intensity = RIM_LEVEL * room;
+    rim.intensity = RIM_LEVEL * room * (1 + night); // keep the car's outline at night
   }
   if (intro) lightLevels(0);
 
@@ -1408,6 +1536,10 @@ function start() {
   let models = {};
   let stock = {};
   let carShown = false;
+  let lamps = null;
+  // Before/after: the car as it left the factory (fitted parts hidden, stock pieces back).
+  let stockView = false;
+  let wanted = new Set();
 
   function showCar(next) {
     body = next.body;
@@ -1416,6 +1548,17 @@ function start() {
     models = next.models || {};
     stock = next.stock || {};
     car.add(body);
+    lamps = buildLamps(fit);
+    body.add(lamps.node);
+    // Build night mode's shaders now, behind the loading cover, so the first switch to
+    // night does not stall a frame while the phone compiles them.
+    lamps.node.visible = true;
+    try {
+      renderer.compile(scene, camera);
+    } catch {
+      /* compiled on first use instead */
+    }
+    lamps.setLevel(night, fitted.has('roll-bar'));
     // Wheels hang off the car, not the body, so the lift kit can raise the body over them.
     wheels.forEach((w) => car.attach(w));
     paint.color.set(currentPaint);
@@ -1495,6 +1638,7 @@ function start() {
   // The moment the customer takes hold of the car, it is theirs to turn.
   controls.addEventListener('start', () => {
     touched = true;
+    stopTour();
     if (intro) intro.camera = false;
     controls.autoRotate = false;
     glide = null;
@@ -1538,7 +1682,8 @@ function start() {
 
   function setParts(keys) {
     const want = new Set(Array.isArray(keys) ? keys : []);
-    liftTarget = want.has(LIFT_KEY) ? 1 : 0;
+    wanted = want;
+    liftTarget = want.has(LIFT_KEY) && !stockView ? 1 : 0;
     if (!carShown) {
       // Remembered (not built) until there is a car body to fit them on.
       fitted.clear();
@@ -1546,7 +1691,7 @@ function start() {
       return;
     }
     Object.entries(stock).forEach(([k, meshes]) => meshes.forEach((m) => {
-      m.visible = !want.has(k);
+      m.visible = stockView || !want.has(k);
     }));
     fitted.forEach((entry, k) => {
       if (!want.has(k)) {
@@ -1561,11 +1706,85 @@ function start() {
       const node = group(build(fit));
       // A new part drops into place from just above.
       node.position.y = cfg.still ? 0 : PART_DROP;
+      node.visible = !stockView;
       body.add(node);
       fitted.set(k, { node, fit: cfg.still ? 1 : 0 });
     });
+    if (lamps) lamps.setLevel(night, fitted.has('roll-bar'));
     shadowsStale = true;
     redraw();
+  }
+
+  /** { night, stock }: lights down with the car's lamps on; the stock car (before) vs the build (after). */
+  function setView(view) {
+    const v = view && typeof view === 'object' ? view : {};
+    nightTarget = v.night === true ? 1 : 0;
+    const nextStock = v.stock === true;
+    if (nextStock !== stockView) {
+      stockView = nextStock;
+      if (carShown) {
+        fitted.forEach((entry) => {
+          if (entry) entry.node.visible = !stockView;
+        });
+        Object.entries(stock).forEach(([k, meshes]) => meshes.forEach((m) => {
+          m.visible = stockView || !wanted.has(k);
+        }));
+      }
+      liftTarget = wanted.has(LIFT_KEY) && !stockView ? 1 : 0;
+      shadowsStale = true;
+    }
+    redraw();
+  }
+
+  // ── tap a part on the car → the app opens that part's list ──
+  const ray = new Raycaster();
+  let downAt = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    downAt = { x: e.clientX, y: e.clientY, t: performance.now() };
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    const d = downAt;
+    downAt = null;
+    // A tap, not a drag or a long press.
+    if (!d || !carShown || stockView || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 450) return;
+    const rect = canvas.getBoundingClientRect();
+    const at = new Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    ray.setFromCamera(at, camera);
+    const nodes = [];
+    fitted.forEach((entry, k) => {
+      if (entry) nodes.push([entry.node, k]);
+    });
+    // The car body is tested too, so a part hidden behind it is not picked through it.
+    // (A raycast ignores visibility: hidden pieces and the night-mode beams are skipped by hand.)
+    const shown = (o) => {
+      for (let p = o; p; p = p.parent) if (!p.visible || (lamps && p === lamps.node)) return false;
+      return true;
+    };
+    const hit = ray.intersectObject(body, true).find((h) => shown(h.object));
+    if (!hit) return;
+    // Which fitted part the hit piece belongs to (none: the customer tapped the car itself).
+    for (let o = hit.object; o; o = o.parent) {
+      const found = nodes.find(([n]) => n === o);
+      if (found) {
+        post({ type: 'pick', key: found[1] });
+        return;
+      }
+    }
+  });
+
+  // ── tour: the camera glides from part to part, then back to the opening view ──
+  const TOUR_DWELL_S = 2.4;
+  let tour = null;
+  function startTour(keys) {
+    const stops = (Array.isArray(keys) ? keys : []).filter((k) => typeof k === 'string' && FOCUS[k]);
+    if (!stops.length) return;
+    tour = { stops: [...stops, 'paint'], i: 0, wait: 0 };
+    focus(tour.stops[0]);
+  }
+  function stopTour() {
+    if (!tour) return;
+    tour = null;
+    post({ type: 'tour-end' });
   }
 
   function setPaint(hex) {
@@ -1645,6 +1864,21 @@ function start() {
       lift = liftTarget;
       moving = true;
       shadowsStale = true;
+    }
+    if (night !== nightTarget) {
+      night += Math.sign(nightTarget - night) * Math.min(Math.abs(nightTarget - night), dt * 1.6);
+      lightLevels(intro ? intro.t : 1);
+      if (lamps) lamps.setLevel(night, fitted.has('roll-bar'));
+      moving = true;
+    }
+    if (tour && !glide) {
+      tour.wait += dt;
+      if (tour.wait >= (tour.stops[tour.i] === 'paint' ? 0 : TOUR_DWELL_S)) {
+        tour.i += 1;
+        tour.wait = 0;
+        if (tour.i >= tour.stops.length) stopTour();
+        else focus(tour.stops[tour.i]);
+      }
     }
     const wheelScale = 1 + (LIFT_WHEEL - 1) * lift;
     let wheelR = WHEEL_R;
@@ -1739,7 +1973,12 @@ function start() {
   }
 
   window.addEventListener('resize', resize);
-  window.showroom = { setParts, setPaint, setInsets, focus, modelChunk, modelFailed: () => modelFailed('app-could-not-read') };
+  // A focus from the app (the customer picked a slot) ends a tour; the tour's own glides do not.
+  const focusFromApp = (key) => {
+    stopTour();
+    focus(key);
+  };
+  window.showroom = { setParts, setPaint, setInsets, focus: focusFromApp, setView, tour: startTour, modelChunk, modelFailed: () => modelFailed('app-could-not-read') };
   // The web preview (an iframe) is driven by postMessage instead of injected script.
   window.addEventListener('message', (ev) => {
     let msg = ev.data;
@@ -1752,7 +1991,9 @@ function start() {
     if (msg.type === 'parts') setParts(msg.parts);
     if (msg.type === 'paint') setPaint(msg.paint);
     if (msg.type === 'insets') setInsets(msg.top, msg.bottom);
-    if (msg.type === 'focus' && typeof msg.key === 'string') focus(msg.key);
+    if (msg.type === 'focus' && typeof msg.key === 'string') focusFromApp(msg.key);
+    if (msg.type === 'view') setView(msg.view);
+    if (msg.type === 'tour') startTour(msg.keys);
     if (msg.type === 'model' && msg.bytes instanceof ArrayBuffer) loadModel(new Uint8Array(msg.bytes));
     if (msg.type === 'model-failed') modelFailed('app-could-not-read');
   });

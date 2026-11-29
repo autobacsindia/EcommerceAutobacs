@@ -8,11 +8,12 @@ import {
   displacedBy, emptyBuild, fitPart, fittedSlotKeys, paintHex, parseBuild, partCount, planCart, removePart, serializeBuild, setPaint,
 } from '../build.ts';
 import {
-  MODEL_FAILED_SCRIPT, modelChunkScripts, setFocusScript, setInsetsScript, setPaintScript, setPartsScript, showroomConfig, showroomHtml,
+  MODEL_FAILED_SCRIPT, modelChunkScripts, setFocusScript, setInsetsScript, setPaintScript, setPartsScript, setViewScript, showroomConfig, showroomHtml,
+  tourScript,
 } from '../showroom/showroomHtml.ts';
 import { SCENE_JS, SCENE_SOURCE_HASH } from '../showroom/sceneBundle.generated.ts';
 import { sceneSourceHash } from '../../../scripts/build-showroom.mjs';
-import { PARTS, PARTS_SCENE } from '../../../scripts/build-showroom-model.mjs';
+import { PARTS, PARTS_SCENE, turnAbout, turnBack } from '../../../scripts/build-showroom-model.mjs';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 
@@ -276,3 +277,41 @@ test('the Hilux file carries every real part model the scene fits, apart from th
   for (const author of ['BHP3D', 'T-FLEX CAD ST', 'billymodeler', 'UltraPatcher', 'CN Entertainment']) assert.ok(onScreen.includes(author), `${author} not credited on screen`);
 });
 
+
+test('night mode, before/after and the tour reach the page only as booleans and slot keys', () => {
+  assert.equal(setViewScript(true, false), 'window.showroom&&window.showroom.setView({"night":true,"stock":false});true;');
+  // Anything that is not exactly true is false: a stray string can't switch a mode or become script.
+  assert.equal(setViewScript('");alert(1);//', 1), 'window.showroom&&window.showroom.setView({"night":false,"stock":false});true;');
+  assert.equal(tourScript(['bumper', '");alert(1);//', 'roll-bar']), 'window.showroom&&window.showroom.tour(["bumper","roll-bar"]);true;');
+  assert.equal(tourScript([]), 'window.showroom&&window.showroom.tour([]);true;');
+});
+
+test('the page offers the new controls and answers a tap only with a fitted slot', () => {
+  const scene = readFileSync(new URL('../showroom/scene.src.js', import.meta.url), 'utf8');
+  assert.match(scene, /window\.showroom = \{[^}]*setView[^}]*tour: startTour/);
+  // A tapped piece is walked up to its fitted part; only that part's slot key is posted.
+  assert.match(scene, /post\(\{ type: 'pick', key: found\[1\] \}\)/);
+  const native = readFileSync(new URL('../showroom/Showroom3D.tsx', import.meta.url), 'utf8');
+  assert.match(native, /msg\?\.type === 'pick' && typeof msg\.key === 'string' && SLOT_KEY\.test\(msg\.key\)/);
+});
+
+test('the garage keeps its measured frame budget: no point lights, car pieces joined, shadows redrawn only on change', () => {
+  const scene = readFileSync(new URL('../showroom/scene.src.js', import.meta.url), 'utf8');
+  // The coloured point lights were ~38% of a frame; the room lights the car through its reflection map.
+  assert.ok(!/new PointLight\(/.test(scene), 'a point light is back in the garage');
+  assert.match(scene, /mergeByMaterial\(holder, root, keepApart\)/);
+  assert.match(scene, /renderer\.shadowMap\.autoUpdate = false;/);
+});
+
+test('the snorkel bend turns points rigidly and can be undone exactly', () => {
+  const pivot = [-0.2, 1.22, -1.2];
+  const p = [-0.6, 1.9, -1.1];
+  const q = turnAbout(p, pivot, 0.45, 0.12);
+  // Rigid: the distance to the pivot is kept.
+  const dist = (a) => Math.hypot(a[0] - pivot[0], a[1] - pivot[1], a[2] - pivot[2]);
+  assert.ok(Math.abs(dist(q) - dist(p)) < 1e-9);
+  // Leans back (towards the car's rear, −X) as it rises.
+  assert.ok(q[0] < p[0]);
+  const back = turnBack(q, pivot, 0.45, 0.12);
+  back.forEach((v, i) => assert.ok(Math.abs(v - p[i]) < 1e-9));
+});

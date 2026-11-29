@@ -88,7 +88,7 @@ const smoothstep = (a, b, v) => {
 };
 
 /** Turns [x, y, z] about pivot [px, py, pz]: `inward` about X (up leans to +Z), then `back` about Z (up leans to −X, the car's rear). */
-function turnAbout([x, y, z], [px, py, pz], back, inward) {
+export function turnAbout([x, y, z], [px, py, pz], back, inward) {
   let dx = x - px;
   let dy = y - py;
   let dz = z - pz;
@@ -102,7 +102,7 @@ function turnAbout([x, y, z], [px, py, pz], back, inward) {
 }
 
 /** Undoes turnAbout (back first, then inward). */
-function turnBack([x, y, z], [px, py, pz], back, inward) {
+export function turnBack([x, y, z], [px, py, pz], back, inward) {
   let dx = x - px;
   let dy = y - py;
   let dz = z - pz;
