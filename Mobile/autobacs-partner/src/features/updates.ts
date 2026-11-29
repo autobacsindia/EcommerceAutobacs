@@ -15,6 +15,9 @@ export function openTarget(t: UpdateTarget) {
     case 'payments':
       router.navigate('/payments');
       return;
+    case 'products':
+      router.navigate('/products');
+      return;
     default:
       router.navigate('/profile');
   }

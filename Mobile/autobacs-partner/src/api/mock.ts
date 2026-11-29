@@ -227,12 +227,15 @@ export const mockApi: PartnerApi = {
     return view(a);
   },
 
-  async listListings({ status, cursor, limit = 20 }) {
+  async listListings({ status, cursor, limit = 20, q, stock }) {
     await wait();
     await resume();
     me();
+    const needle = (q ?? '').trim().toLowerCase();
     const all = [...listings.values()]
       .filter((l) => !status || l.status === status)
+      .filter((l) => !needle || [l.title, l.sku, l.brand, l.partNumber, l.barcode, ...l.variants.map((v) => v.sku)].some((x) => x.toLowerCase().includes(needle)))
+      .filter((l) => !stock || (stock === 'untracked' ? !l.stock.tracked : l.stock.state === stock))
       .sort((x, y) => (y.updatedAt ?? '').localeCompare(x.updatedAt ?? '') || y.id.localeCompare(x.id));
     const start = cursor ? all.findIndex((l) => l.id === cursor) + 1 : 0;
     const items = all.slice(start, start + limit);
@@ -303,6 +306,29 @@ export const mockApi: PartnerApi = {
     return { ...l };
   },
 
+  async dashboard() {
+    await wait();
+    const a = me();
+    const all = [...listings.values()];
+    const live = all.filter((l) => l.status !== 'withdrawn');
+    const tracked = live.filter((l) => l.stock.tracked);
+    const costOf = (l: Listing) => (l.variants.length ? l.variants.reduce((n, v) => n + v.qty * (v.costPaise ?? l.costPaise), 0) : l.stock.qty * l.costPaise);
+    const count = (s: Listing['status']) => all.filter((l) => l.status === s).length;
+    return {
+      linked: a.status === 'approved',
+      products: { total: live.length, live: count('live'), waiting: count('submitted'), needsFix: count('changes_requested'), drafts: count('draft') },
+      stock: {
+        tracked: tracked.length, units: tracked.reduce((n, l) => n + l.stock.qty, 0), valuePaise: tracked.reduce((n, l) => n + costOf(l), 0),
+        low: tracked.filter((l) => l.stock.state === 'low').length, out: tracked.filter((l) => l.stock.state === 'out').length,
+      },
+      lowStock: tracked.filter((l) => l.stock.state === 'low' || l.stock.state === 'out').sort((x, y) => x.stock.qty - y.stock.qty).slice(0, 10)
+        .map((l) => ({ id: l.id, title: l.title, sku: l.sku, qty: l.stock.qty, lowAt: l.stock.lowAt, state: l.stock.state as 'low' | 'out' })),
+      enquiriesWaiting: [...enquiries.values()].filter((e) => e.state === 'waiting').length,
+      enquiriesWaitingMore: false,
+      owedPaise: 4250000,
+      recentMoves: stockMoves.slice(0, 5),
+    };
+  },
   async moveStock(id, input) {
     await wait();
     const l = own(id);

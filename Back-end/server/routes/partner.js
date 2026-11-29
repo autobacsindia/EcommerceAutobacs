@@ -30,6 +30,7 @@ import * as enquiries from '../services/supplierPortal/enquiries.js';
 import * as payments from '../services/supplierPortal/payments.js';
 import * as notifications from '../services/supplierPortal/notifications.js';
 import * as stock from '../services/supplierPortal/stock.js';
+import * as dashboard from '../services/supplierPortal/dashboard.js';
 
 const router = express.Router();
 
@@ -92,7 +93,7 @@ router.post('/me/submit', me, asyncHandler(async (req, res) => ok(res, { account
 
 // ── listings (approved suppliers; every query filtered by the owner) ─────────
 router.get('/listings', me, canRead, asyncHandler(async (req, res) => ok(res, await listings.list(sid(req), {
-  cursor: req.query.cursor, status: req.query.status, limit: req.query.limit,
+  cursor: req.query.cursor, status: req.query.status, limit: req.query.limit, q: req.query.q, stock: req.query.stock,
 }))));
 router.get('/listings/:id', me, canRead, asyncHandler(async (req, res) => ok(res, { listing: await listings.get(sid(req), req.params.id) })));
 router.post('/listings', me, approved, asyncHandler(async (req, res) => ok(res, { listing: await listings.create(req.supplier, req.body || {}) }, 201)));
@@ -125,6 +126,7 @@ router.get('/payments', me, canRead, asyncHandler(async (req, res) => ok(res, aw
 }))));
 
 // ── Updates feed (derived from the records themselves; read marker only) ────
+router.get('/dashboard', me, canRead, asyncHandler(async (req, res) => ok(res, await dashboard.get(req.supplier))));
 router.get('/notifications', me, canRead, asyncHandler(async (req, res) => ok(res, await notifications.feed(req.supplier))));
 router.post('/notifications/seen', me, canRead, asyncHandler(async (req, res) => ok(res, await notifications.markSeen(req.supplier))));
 

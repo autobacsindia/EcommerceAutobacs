@@ -34,6 +34,13 @@ const supplierEnquiryRepository = {
     .limit(limit)
     .lean(),
 
+  /** Open enquiries this supplier has not answered yet (dashboard), capped. */
+  waitingForSupplier: (supplierId, cap = 100) => SupplierEnquiry.countDocuments({
+    'suppliers.supplier': supplierId,
+    status: { $in: ['sent', 'replied'] },
+    suppliers: { $elemMatch: { supplier: supplierId, repliedAt: null } },
+  }, { limit: cap, maxTimeMS: 5000 }),
+
   /** The Updates feed: enquiries sent to `supplierId` since `since`, newest first. */
   sentSince: (supplierId, since, limit) => SupplierEnquiry.find({ 'suppliers.supplier': supplierId, createdAt: { $gte: since } })
     .select('ref createdAt items._id')

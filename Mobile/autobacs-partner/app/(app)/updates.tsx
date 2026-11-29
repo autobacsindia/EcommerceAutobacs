@@ -19,6 +19,7 @@ const ICON: Record<Update['kind'], IconName> = {
   listing: 'cube-outline',
   enquiry: 'chatbubbles-outline',
   payment: 'wallet-outline',
+  stock: 'alert-circle-outline',
 };
 
 export default function Updates() {

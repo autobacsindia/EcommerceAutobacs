@@ -47,6 +47,19 @@ export function parseMove(body) {
   return { type, qty, reason, note, variantId: body.variantId || null, key: body.key || null };
 }
 
+const RANK = { ok: 0, low: 1, out: 2 };
+const levelOf = (qty, lowAt) => (qty <= 0 ? 'out' : lowAt > 0 && qty <= lowAt ? 'low' : 'ok');
+
+/**
+ * 'low' / 'out' when this move makes things WORSE (ok → low, ok/low → out), so
+ * the Updates feed says it once per crossing. Untracked counts as ok before.
+ */
+export function alertFor(before, after, lowAt, tracked) {
+  const from = tracked ? levelOf(before, lowAt) : 'ok';
+  const to = levelOf(after, lowAt);
+  return RANK[to] > RANK[from] ? to : null;
+}
+
 export async function move(ownerId, listingId, body) {
   if (!isId(listingId)) throw notFound();
   const m = parseMove(body);
@@ -67,7 +80,9 @@ export async function move(ownerId, listingId, body) {
       }
       const delta = m.type === 'in' ? m.qty : m.type === 'out' ? -m.qty : m.qty - current;
       if (m.type === 'out' && m.qty > current) throw new StockMoveRefused('NOT_ENOUGH', { have: current });
-      return { variantId: variants.length ? m.variantId : null, variantName, delta, reason: m.reason, note: m.note };
+      const total = variants.length ? variants.reduce((n, v) => n + (v.qty || 0), 0) : (listing.qty || 0);
+      const alert = alertFor(total, total + delta, listing.lowStockAt || 0, listing.trackStock === true);
+      return { variantId: variants.length ? m.variantId : null, variantName, delta, reason: m.reason, note: m.note, alert };
     });
   } catch (err) {
     if (!(err instanceof StockMoveRefused)) throw err;

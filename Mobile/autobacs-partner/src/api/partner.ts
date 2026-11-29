@@ -21,6 +21,8 @@ import type {
   Update,
   Listing,
   StockMove,
+  StockFilter,
+  Dashboard,
   ListingInput,
   ListingStatus,
   LocalFile,
@@ -92,10 +94,12 @@ export const partnerApi: PartnerApi = {
     return account(await http.post<Envelope>(`${P}/me/submit`, {}));
   },
 
-  async listListings({ status, cursor, limit = 20 }: { status?: ListingStatus; cursor?: string | null; limit?: number }) {
+  async listListings({ status, cursor, limit = 20, q: text, stock }: { status?: ListingStatus; cursor?: string | null; limit?: number; q?: string; stock?: StockFilter }) {
     const q = new URLSearchParams({ limit: String(limit) });
     if (status) q.set('status', status);
     if (cursor) q.set('cursor', cursor);
+    if (text) q.set('q', text);
+    if (stock) q.set('stock', stock);
     const r = await http.get<Envelope>(`${P}/listings?${q.toString()}`);
     return {
       items: pick<Listing[]>(r, 'listings', 'items'),
@@ -122,6 +126,9 @@ export const partnerApi: PartnerApi = {
   },
   async withdrawListing(id) {
     return listing(await http.post<Envelope>(`${P}/listings/${encodeURIComponent(id)}/withdraw`, {}));
+  },
+  async dashboard() {
+    return (await http.get<Envelope>(`${P}/dashboard`)) as unknown as Dashboard;
   },
   async moveStock(id, input) {
     const r = await http.post<Envelope>(`${P}/listings/${encodeURIComponent(id)}/stock`, input);
