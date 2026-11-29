@@ -29,14 +29,24 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 /**
  * The parts. `keep` picks the source's meshes by node name (all when absent);
  * `turn` rotates in order ([axis, radians]); `mirrorZ` swaps the part's left and
- * right (applied first); `simplify` is the share of triangles to keep.
+ * right (applied first); `simplify` is the share of triangles to keep; `bend`
+ * re-angles an upright section (see bendUpper).
  */
 export const PARTS = [
   // Steel bull bar with a centre hoop and wings.
   { key: 'bumper', file: 'offroad_bumper.glb', turn: [['y', Math.PI / 2]], simplify: 0.3 },
   // One of four snorkels in the file: the pipe and its ram head. Built for the
-  // other side of a car, so mirrored onto the Hilux's left.
-  { key: 'snorkel', file: 'various_stainless_steel_snorkels.glb', keep: /^Object_[456]$/, mirrorZ: true, simplify: 0.45 },
+  // other side of a car, so mirrored onto the Hilux's left. Its riser climbs at
+  // 56°; the Hilux's A-pillar rakes back at 30°, so the riser is bent back (and in,
+  // with the pillar's tumblehome) to lie along it, and the ram head turned back level.
+  {
+    key: 'snorkel',
+    file: 'various_stainless_steel_snorkels.glb',
+    keep: /^Object_[456]$/,
+    mirrorZ: true,
+    simplify: 0.45,
+    bend: { at: [-0.2, 1.22, -1.2], top: [-0.68, 1.86, -1.12], blend: 0.14, back: 0.45, inward: 0.12, headBlend: 0.06 },
+  },
   // The bed bars off the Ford Ranger model.
   { key: 'roll-bar', file: 'ford_ranger_offroad.glb', keep: /^rollcage\.001_rollcage\.004_0$/, turn: [['y', -Math.PI / 2]] },
   // LED light bar; its lamps face +Y in the source, turned to face forward.
@@ -70,6 +80,73 @@ function rotation(axis, a) {
   if (axis === 'y') return [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1];
   if (axis === 'z') return [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
   throw new Error(`unknown axis ${axis}`);
+}
+
+const smoothstep = (a, b, v) => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** Turns [x, y, z] about pivot [px, py, pz]: `inward` about X (up leans to +Z), then `back` about Z (up leans to −X, the car's rear). */
+export function turnAbout([x, y, z], [px, py, pz], back, inward) {
+  let dx = x - px;
+  let dy = y - py;
+  let dz = z - pz;
+  const ci = Math.cos(inward);
+  const si = Math.sin(inward);
+  [dy, dz] = [dy * ci - dz * si, dy * si + dz * ci];
+  const cb = Math.cos(back);
+  const sb = Math.sin(back);
+  [dx, dy] = [dx * cb - dy * sb, dx * sb + dy * cb];
+  return [dx + px, dy + py, dz + pz];
+}
+
+/** Undoes turnAbout (back first, then inward). */
+export function turnBack([x, y, z], [px, py, pz], back, inward) {
+  let dx = x - px;
+  let dy = y - py;
+  let dz = z - pz;
+  const cb = Math.cos(-back);
+  const sb = Math.sin(-back);
+  [dx, dy] = [dx * cb - dy * sb, dx * sb + dy * cb];
+  const ci = Math.cos(-inward);
+  const si = Math.sin(-inward);
+  [dy, dz] = [dy * ci - dz * si, dy * si + dz * ci];
+  return [dx + px, dy + py, dz + pz];
+}
+
+/**
+ * Bends what rises above the elbow `at` back and in, rigidly (a pipe stays
+ * round), easing in over `blend` metres so the elbow stays smooth. Above the
+ * riser's `top` the bend is undone again about that point's new place, so a ram
+ * head keeps facing forward. Works on the part's baked vertices and normals.
+ */
+function bendUpper(mesh, { at, top, blend, back, inward, headBlend }) {
+  const headPivot = turnAbout(top, at, back, inward);
+  const ORIGIN = [0, 0, 0];
+  const done = new Set();
+  for (const prim of mesh.listPrimitives()) {
+    const pos = prim.getAttribute('POSITION');
+    const nor = prim.getAttribute('NORMAL');
+    if (done.has(pos)) continue;
+    done.add(pos);
+    const v = [0, 0, 0];
+    const n = [0, 0, 0];
+    for (let i = 0; i < pos.getCount(); i += 1) {
+      pos.getElement(i, v);
+      const t = smoothstep(at[1], at[1] + blend, v[1]);
+      const h = smoothstep(top[1], top[1] + headBlend, v[1]);
+      let p = turnAbout(v, at, back * t, inward * t);
+      if (h > 0) p = turnBack(p, headPivot, back * h, inward * h);
+      pos.setElement(i, p);
+      if (nor) {
+        nor.getElement(i, n);
+        let q = turnAbout(n, ORIGIN, back * t, inward * t);
+        if (h > 0) q = turnBack(q, ORIGIN, back * h, inward * h);
+        nor.setElement(i, q);
+      }
+    }
+  }
 }
 
 async function main() {
@@ -124,6 +201,7 @@ async function main() {
       mesh.setName(`part_${part.key}_${i}`);
       holder.addChild(doc.createNode(`part_${part.key}_${i}`).setMesh(mesh));
     });
+    if (part.bend) holder.listChildren().forEach((n) => bendUpper(n.getMesh(), part.bend));
     for (const s of doc.getRoot().listScenes()) if (s !== fresh) s.dispose();
     doc.getRoot().setDefaultScene(fresh);
     await doc.transform(prune());

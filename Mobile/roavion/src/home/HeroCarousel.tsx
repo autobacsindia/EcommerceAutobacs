@@ -198,12 +198,13 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
     },
   });
 
+  // No dependency list: on phones Reanimated tracks what the worklet reads (w
+  // included) and warns that a list "should only be used on the web".
   useAnimatedReaction(
     () => Math.round(scrollX.value / w),
     (i, prev) => {
       if (i !== prev) runOnJS(setIndex)(i);
     },
-    [w],
   );
 
   // Auto-advance while Home is focused and the customer isn't touching it.
