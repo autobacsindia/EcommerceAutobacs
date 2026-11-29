@@ -21,16 +21,48 @@ export function isChunkLoadError(error: unknown): boolean {
   return /Loading (CSS )?chunk [\w-]+ failed|Failed to fetch dynamically imported module|Importing a module script failed/i.test(msg);
 }
 
-/** True (and records the attempt) when this tab has not auto-reloaded recently. */
-export function shouldAutoReload(now: number = Date.now()): boolean {
+/** Set once this page load has started its one automatic reload. */
+let reloadStarted = false;
+
+/** Whether an auto-reload is allowed right now — a peek: records nothing. */
+function canAutoReload(now: number): boolean {
   try {
     const last = Number(window.sessionStorage.getItem(KEY) || 0);
-    if (last && now - last < AUTO_RELOAD_WINDOW_MS) return false;
-    window.sessionStorage.setItem(KEY, String(now));
-    return true;
+    return !(last && now - last < AUTO_RELOAD_WINDOW_MS);
   } catch {
     return false;
   }
+}
+
+/** True (and records the attempt) when this tab has not auto-reloaded recently. */
+export function shouldAutoReload(now: number = Date.now()): boolean {
+  if (!canAutoReload(now)) return false;
+  try {
+    window.sessionStorage.setItem(KEY, String(now));
+  } catch {
+    return false;
+  }
+  reloadStarted = true;
+  return true;
+}
+
+/**
+ * True when this error is a failed script download that the automatic reload
+ * handles (or is already handling): the customer sees a quick "Reloading…", not
+ * an error page. lib/reportClientError skips these, so Website errors lists only
+ * the failures a customer actually SAW — the reload did not help, or storage is
+ * blocked so we could not safely reload.
+ *
+ * Order-independent: it gives the same answer whether the error page's report
+ * runs before or after its useChunkErrorReload effect.
+ */
+export function chunkErrorWillRecover(error: unknown, now: number = Date.now()): boolean {
+  return isChunkLoadError(error) && (reloadStarted || canAutoReload(now));
+}
+
+/** Test seam. */
+export function resetChunkRecovery(): void {
+  reloadStarted = false;
 }
 
 /** Full page reload — its own function so tests can observe it. */
