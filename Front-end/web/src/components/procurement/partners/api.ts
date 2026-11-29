@@ -20,6 +20,8 @@ export const partnerKeys = {
   priceReviews: (status: string) => [...partnerKeys.all, 'price-reviews', status] as const,
   priceHistory: (productId: string) => [...partnerKeys.all, 'price-history', productId] as const,
   marginRules: () => [...partnerKeys.all, 'margin-rules'] as const,
+  stock: (state: string) => [...partnerKeys.all, 'stock', state] as const,
+  stockMoves: (id: string) => [...partnerKeys.all, 'stock-moves', id] as const,
 };
 
 export type Counts = { accounts: number; listings: number; priceReviews: number; total: number };
@@ -28,6 +30,10 @@ export type AccountStatus = 'in_review' | 'changes_requested' | 'approved' | 'su
 export type AccountRow = {
   id: string; companyName: string; contactName: string; email: string; phone: string; city: string;
   status: AccountStatus; submittedAt: string | null; reviewedAt: string | null; reviewedByName: string; supplierId: string | null;
+  /** Set when procurement made the login (not a self sign-up). */
+  createdByStaffName?: string;
+  /** Still on the temporary password procurement shared. */
+  mustChangePassword?: boolean;
 };
 export type PossibleSupplier = { id: string; name: string; gstin: string; phone: string; accountMasked: string; ifsc: string; upiId: string };
 export type AccountDetail = AccountRow & {
@@ -53,12 +59,30 @@ export type Pricing = {
   costPaise: number; gstPct: number; rule: MarginRule; suggestedPrice: number;
   currentPrice?: number; currentMarginBp?: number; currentBelowFloor?: boolean; currentBelowCost?: boolean;
 };
+/** The supplier's OWN stock record — never the website's in / low / out. */
+export type StockState = 'ok' | 'low' | 'out' | 'untracked';
+export type StockInfo = { tracked: boolean; qty: number; lowAt: number; state: StockState };
+export type StockMove = {
+  id: string; listingId: string; variantId: string | null; title: string; variantName: string;
+  reason: string; delta: number; qtyAfter: number; note: string; at: string | null;
+};
+export type Inventory = {
+  sku: string; barcode: string; hsnCode: string; mrpPaise: number | null; warrantyMonths: number | null; warrantyNote: string;
+  weightGrams: number | null; lengthMm: number | null; widthMm: number | null; heightMm: number | null;
+  fitment: { make: string; model: string; yearFrom: number | null; yearTo: number | null }[];
+  variants: { id: string; name: string; sku: string; barcode: string; costPaise: number | null; qty: number }[];
+};
+export type StockRow = {
+  id: string; companyName: string; supplierAccountId: string; status: ListingStatus | 'draft'; title: string; brand: string; sku: string;
+  partNumber: string; costPaise: number; variants: { name: string; sku: string; qty: number }[]; stock: StockInfo; productId: string | null; updatedAt: string | null;
+};
 export type ListingDetail = ListingRow & {
   supplier: { id: string; companyName: string; status: string; city: string; phone: string } | null;
   description: string; fits: string; categoryHint: string; specs: { label: string; value: string }[];
   images: { index: number; contentType: string }[]; dispatchDays: number; availabilityAt: string | null;
   reviewNote: string; reviewedByName: string; drivesStock: boolean;
   product: ProductCard | null; duplicates: ProductCard[]; pricing: Pricing;
+  inventory: Inventory; stock: StockInfo; recentMoves: StockMove[];
 };
 
 export type PriceReview = {
@@ -88,6 +112,36 @@ export type AccountAction = 'request-changes' | 'reject' | 'suspend' | 'unsuspen
 export const accountAction = (id: string, action: AccountAction, note = '') =>
   apiClient.post<{ account: AccountDetail }>(`${BASE}/accounts/${enc(id)}/${action}`, { note });
 
+/** Procurement makes the login. The temporary password is in this one response only. */
+export type CreateLoginInput = {
+  mode: 'new' | 'link'; supplierId?: string; companyName: string; contactName: string; email: string; phone: string; city?: string;
+};
+export type LoginCredentials = {
+  account: Pick<AccountRow, 'id' | 'companyName' | 'contactName' | 'email' | 'phone' | 'status' | 'supplierId'> & { mustChangePassword: boolean };
+  credentials: { email: string; temporaryPassword: string };
+};
+export const createLogin = (body: CreateLoginInput) => apiClient.post<LoginCredentials>(`${BASE}/accounts`, body);
+export const resetLogin = (id: string) => apiClient.post<LoginCredentials>(`${BASE}/accounts/${enc(id)}/reset-password`, {});
+
+/** The message staff send the supplier themselves (we send nothing). */
+export function shareText(c: LoginCredentials['credentials'], companyName: string) {
+  return [
+    `Hello ${companyName},`,
+    'Your Autobacs Partner app login:',
+    `Email: ${c.email}`,
+    `Temporary password: ${c.temporaryPassword}`,
+    'Install "Autobacs Partner", sign in, and choose your own password when asked.',
+  ].join('\n');
+}
+/** wa.me wants digits only with the country code; Indian 10-digit mobiles get 91. */
+export const whatsappLink = (phone: string, text: string) => {
+  const d = phone.replace(/\D/g, '');
+  const to = d.length === 10 ? `91${d}` : d;
+  return `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
+};
+export const mailtoLink = (email: string, text: string) =>
+  `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('Your Autobacs Partner app login')}&body=${encodeURIComponent(text)}`;
+
 export const listListings = (status: string, after = '') => apiClient.get<Page<ListingRow>>(`${BASE}/listings?${qs({ status, after })}`);
 export const getListing = (id: string) => apiClient.get<{ listing: ListingDetail }>(`${BASE}/listings/${enc(id)}`).then((r) => r.listing);
 export const listingImageUrl = (id: string, index: number) => `/api/v1${BASE}/listings/${enc(id)}/images/${index}`;
@@ -108,6 +162,9 @@ export const approveNew = (id: string, body: ApproveNewInput) => apiClient.post<
 export const approveLink = (id: string, body: ApproveLinkInput) => apiClient.post<ApproveResult>(`${BASE}/listings/${enc(id)}/approve-link`, body);
 export const listingAction = (id: string, action: 'request-changes' | 'reject', note: string) =>
   apiClient.post<{ listing: ListingRow }>(`${BASE}/listings/${enc(id)}/${action}`, { note });
+
+export const listStock = (stock: string, after = '') => apiClient.get<Page<StockRow>>(`${BASE}/stock?${qs({ stock, after })}`);
+export const listStockMoves = (id: string, after = '') => apiClient.get<Page<StockMove>>(`${BASE}/listings/${enc(id)}/stock-moves?${qs({ after })}`);
 
 export const listPriceReviews = (status: string, after = '') => apiClient.get<Page<PriceReview>>(`${BASE}/price-reviews?${qs({ status, after })}`);
 export const priceHistory = (productId: string) =>
@@ -165,3 +222,20 @@ export const ACCOUNT_STATUS_LABEL: Record<AccountStatus, string> = {
 export const LISTING_STATUS_LABEL: Record<ListingStatus, string> = {
   submitted: 'Waiting for review', changes_requested: 'Asked to fix', live: 'Live', rejected: 'Rejected', withdrawn: 'Withdrawn',
 };
+
+export const STOCK_LABEL: Record<StockState, string> = { ok: 'In stock', low: 'Running low', out: 'Out of stock', untracked: 'Not counted' };
+const MOVE_LABEL: Record<string, string> = { received: 'Received', sold: 'Sold', returned: 'Returned', damaged: 'Damaged', count: 'Counted', opening: 'Opening stock', adjust: 'Corrected' };
+export const moveLabel = (m: StockMove) => `${MOVE_LABEL[m.reason] ?? m.reason} ${m.delta > 0 ? '+' : ''}${m.delta}${m.variantName ? ` (${m.variantName})` : ''} → ${m.qtyAfter}`;
+export function fitmentLine(f: Inventory['fitment'][number]) {
+  const years = f.yearFrom && f.yearTo ? `${f.yearFrom}–${f.yearTo}` : f.yearFrom ? `${f.yearFrom} on` : f.yearTo ? `up to ${f.yearTo}` : '';
+  return [f.make, f.model, years].filter(Boolean).join(' ');
+}
+/** The supplier's spec facts worth showing customers, as product specifications (approve-new prefill). */
+export function inventorySpecs(inv: Inventory): { key: string; value: string }[] {
+  const out: { key: string; value: string }[] = [];
+  if (inv.warrantyMonths) out.push({ key: 'Warranty', value: `${inv.warrantyMonths} month${inv.warrantyMonths === 1 ? '' : 's'}${inv.warrantyNote ? ` (${inv.warrantyNote})` : ''}` });
+  if (inv.weightGrams) out.push({ key: 'Weight', value: inv.weightGrams >= 1000 ? `${(inv.weightGrams / 1000).toLocaleString('en-IN')} kg` : `${inv.weightGrams} g` });
+  if (inv.lengthMm && inv.widthMm && inv.heightMm) out.push({ key: 'Size', value: `${inv.lengthMm} × ${inv.widthMm} × ${inv.heightMm} mm` });
+  if (inv.fitment.length) out.push({ key: 'Fits', value: inv.fitment.map(fitmentLine).join(', ').slice(0, 200) });
+  return out;
+}

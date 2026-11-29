@@ -37,6 +37,7 @@ export function toSupplierAccountView(a) {
     status: a.status,
     reviewNote: a.reviewNote || '',
     submittedAt: date(a.submittedAt),
+    mustChangePassword: a.mustChangePassword === true,
   };
 }
 
@@ -64,6 +65,50 @@ export function toSupplierListingView(l, { imageUrl = () => null } = {}) {
     submittedAt: date(l.submittedAt),
     liveAt: date(l.liveAt),
     updatedAt: date(l.updatedAt),
+    // Their own product record and stock (supplier-side only).
+    sku: l.sku || '',
+    barcode: l.barcode || '',
+    hsnCode: l.hsnCode || '',
+    mrpPaise: l.mrpPaise ?? null,
+    warrantyMonths: l.warrantyMonths ?? null,
+    warrantyNote: l.warrantyNote || '',
+    weightGrams: l.weightGrams ?? null,
+    dimensionsMm: { length: l.lengthMm ?? null, width: l.widthMm ?? null, height: l.heightMm ?? null },
+    fitment: (l.fitment || []).map((f) => ({ make: f.make, model: f.model || '', yearFrom: f.yearFrom ?? null, yearTo: f.yearTo ?? null })),
+    variants: (l.variants || []).map((v) => ({
+      id: id(v._id), name: v.name, sku: v.sku || '', barcode: v.barcode || '', costPaise: v.costPaise ?? null, qty: v.qty || 0,
+    })),
+    stock: stockOf(l),
+  };
+}
+
+/**
+ * { tracked, qty, lowAt, state }. With variants, qty is their total and the
+ * warning is on that total. state: untracked | ok | low | out.
+ */
+export function stockOf(l) {
+  const variants = l.variants || [];
+  const qty = variants.length ? variants.reduce((n, v) => n + (v.qty || 0), 0) : (l.qty || 0);
+  const lowAt = l.lowStockAt || 0;
+  const tracked = l.trackStock === true;
+  let state = 'untracked';
+  if (tracked) state = qty <= 0 ? 'out' : lowAt > 0 && qty <= lowAt ? 'low' : 'ok';
+  return { tracked, qty, lowAt, state };
+}
+
+export function toSupplierStockMoveView(m) {
+  if (!m) return null;
+  return {
+    id: id(m._id),
+    listingId: id(m.listing),
+    variantId: m.variantId ? id(m.variantId) : null,
+    title: m.title || '',
+    variantName: m.variantName || '',
+    reason: m.reason,
+    delta: m.delta,
+    qtyAfter: m.qtyAfter,
+    note: m.note || '',
+    at: date(m.createdAt),
   };
 }
 

@@ -56,6 +56,12 @@ const SupplierAccountSchema = new mongoose.Schema(
     emailKey: { type: String, required: true },
     emailVerifiedAt: { type: Date, default: null },
     passwordHash: { type: String, required: true, select: false },
+    // Set when procurement made the login (or reset its password) and handed out a
+    // temporary password: the app makes the supplier choose their own before
+    // anything else (requireSupplierStatus refuses every data route until then).
+    mustChangePassword: { type: Boolean, default: false },
+    // Who in procurement created this login ('' for a self sign-up).
+    createdByStaffName: { type: String, default: '', maxlength: 120 },
 
     companyName: { type: String, required: true, trim: true, maxlength: 120 },
     contactName: { type: String, required: true, trim: true, maxlength: 120 },
@@ -88,6 +94,10 @@ const SupplierAccountSchema = new mongoose.Schema(
     reviewedAt: { type: Date, default: null },
     reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     reviewedByName: { type: String, default: '' },
+
+    // The app's "Updates" feed (services/supplierPortal/notifications.js): everything newer
+    // than this is unread. Only ever moved forward.
+    notificationsSeenAt: { type: Date, default: null },
 
     // The procurement supplier record this login acts for (set on approval).
     supplierId: { type: mongoose.Schema.Types.ObjectId, ref: 'Supplier', default: null },

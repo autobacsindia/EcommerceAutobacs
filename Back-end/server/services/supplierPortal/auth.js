@@ -25,6 +25,9 @@ const ROUNDS = process.env.NODE_ENV === 'test' ? 4 : 12;
 // both paths cost one bcrypt.
 const DUMMY_HASH = bcrypt.hashSync('autobacs-partner-dummy-password', ROUNDS);
 
+/** bcrypt at the app's cost — shared with procurement's "create login" / "reset password". */
+export const hashPassword = (pw) => bcrypt.hash(pw, ROUNDS);
+
 const LOGIN_FAILED = () => fail(401, 'INVALID_LOGIN', 'Email or password is wrong. After 5 wrong tries, sign-in pauses for 15 minutes.');
 
 const session = (account) => ({ token: signSupplierToken(account), account: toSupplierAccountView(account) });
@@ -141,6 +144,31 @@ export async function reset(body) {
   if (account.status === S.EMAIL_UNVERIFIED) Object.assign($set, { status: S.DRAFT, emailVerifiedAt: new Date() });
   // sessionVersion bump signs out every device that had the old password.
   const done = await consumeCode(account, 'reset', code, { $set, $inc: { sessionVersion: 1 } });
+  return session(done);
+}
+
+/**
+ * The supplier chooses their own password (always allowed; required after a
+ * procurement-made or procurement-reset login). The old password must be right.
+ * Signs out every other phone and returns a fresh session for this one.
+ */
+export async function changePassword(supplierId, body) {
+  onlyKeys(body, ['currentPassword', 'newPassword']);
+  if (typeof body.currentPassword !== 'string' || !body.currentPassword) throw fail(400, 'INVALID_FIELD', 'Enter your current password.', { field: 'currentPassword' });
+  const pw = passwordOf(body.newPassword);
+  const account = await accounts.findByIdForLogin(supplierId);
+  if (!account) throw fail(401, 'UNAUTHENTICATED', 'Please sign in again');
+  if (!(await bcrypt.compare(body.currentPassword, account.passwordHash))) {
+    throw fail(400, 'WRONG_PASSWORD', 'Your current password is not right.', { field: 'currentPassword' });
+  }
+  if (await bcrypt.compare(pw, account.passwordHash)) {
+    throw fail(400, 'SAME_PASSWORD', 'Choose a new password, different from the one you were given.', { field: 'newPassword' });
+  }
+  const done = await accounts.updateWhere(
+    { _id: supplierId },
+    { $set: { passwordHash: await hashPassword(pw), mustChangePassword: false, failedLogins: 0, lockedUntil: null }, $inc: { sessionVersion: 1 } },
+  );
+  if (!done) throw fail(401, 'UNAUTHENTICATED', 'Please sign in again');
   return session(done);
 }
 

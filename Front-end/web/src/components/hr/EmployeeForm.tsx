@@ -60,14 +60,16 @@ function Field({ label, children, hint }: { label: string; children: React.React
 }
 
 export default function EmployeeForm({
-  employee, onSubmit, onCancel, submitLabel,
+  employee, defaults, onSubmit, onCancel, submitLabel,
 }: {
   employee?: Employee;
+  /** New employee only: starting values, e.g. from a picked staff login. */
+  defaults?: Partial<Pick<Fields, 'name' | 'workEmail' | 'phone'>>;
   onSubmit: (input: EmployeeInput) => Promise<unknown>;
   onCancel?: () => void;
   submitLabel: string;
 }) {
-  const [f, setF] = useState<Fields>(() => fromEmployee(employee));
+  const [f, setF] = useState<Fields>(() => ({ ...fromEmployee(employee), ...(employee ? {} : defaults) }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = <K extends keyof Fields>(k: K) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
