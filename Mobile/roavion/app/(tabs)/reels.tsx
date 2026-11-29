@@ -74,6 +74,7 @@ export default function ReelsTab() {
           </View>
         )}
         <View style={{ flex: 1 }} />
+        {customer && <IconButton icon="bookmark-outline" label="Saved reels" tone="plain" onPress={() => router.push('/reels/saved')} />}
         {customer && <IconButton icon="albums-outline" label="My reels" tone="plain" onPress={() => router.push('/reels/mine')} />}
       </View>
 

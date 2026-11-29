@@ -56,6 +56,8 @@ export interface Reel {
   product: ReelProduct | null;
   likeCount: number;
   viewerLiked: boolean;
+  /** This viewer saved it (Account → Saved reels). Private: there is no public save count. */
+  viewerSaved: boolean;
   /** The product page URL; null if the server has no site URL configured. */
   shareUrl: string | null;
   /** Only on /reels/mine, for a rejected reel. */
@@ -119,6 +121,14 @@ export function fetchMyReels(cursor: string | null, signal?: AbortSignal): Promi
   return res.then((p) => ({ reels: (p?.reels ?? []).filter((r) => !!r?.id), nextCursor: p?.nextCursor ?? null }));
 }
 
+/** The viewer's saved reels, newest save first. Only reels that are still live come back. */
+export function fetchSavedReels(cursor: string | null, signal?: AbortSignal): Promise<ReelPage> {
+  const res: Promise<Wrapped<Partial<ReelPage>>> = REELS_MOCK
+    ? mock.fetchSavedReels(cursor, PAGE_SIZE)
+    : api.get(`/reels/saved${qs({ cursor, limit: PAGE_SIZE })}`, signal);
+  return res.then(normalisePage);
+}
+
 // ── engagement ──────────────────────────────────────────────────────────────
 
 /** Idempotent; the server answers with the authoritative state and count. */
@@ -127,6 +137,14 @@ export function likeReel(id: string, liked: boolean): Promise<{ liked?: boolean;
   const path = `/reels/${encodeURIComponent(id)}/like`;
   const res: Promise<LikeRes> = REELS_MOCK ? mock.likeReel(id, liked) : liked ? api.post<LikeRes>(path) : api.del<LikeRes>(path);
   return res.then((r) => ({ liked: r?.liked, likeCount: r?.likeCount }));
+}
+
+/** Save / unsave. Idempotent; the server answers with the authoritative state. */
+export function saveReel(id: string, saved: boolean): Promise<{ saved?: boolean }> {
+  type SaveRes = Wrapped<{ saved?: boolean }>;
+  const path = `/reels/${encodeURIComponent(id)}/save`;
+  const res: Promise<SaveRes> = REELS_MOCK ? mock.saveReel(id, saved) : saved ? api.post<SaveRes>(path) : api.del<SaveRes>(path);
+  return res.then((r) => ({ saved: r?.saved }));
 }
 
 /** Fire-and-forget: a view count must never interrupt playback. */
