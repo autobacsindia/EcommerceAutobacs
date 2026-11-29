@@ -111,6 +111,8 @@ function Gate() {
         <Stack.Screen name="marks" options={{ title: 'Marks and overtime' }} />
         <Stack.Screen name="documents" options={{ title: 'My documents' }} />
         <Stack.Screen name="holidays" options={{ title: 'Holidays' }} />
+        <Stack.Screen name="tasks/[id]" options={{ title: 'Task' }} />
+        <Stack.Screen name="jobs/[id]" options={{ title: 'Job' }} />
       </Stack.Protected>
     </Stack>
   );
