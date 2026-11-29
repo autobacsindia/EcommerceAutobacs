@@ -26,6 +26,7 @@ import { PartnerError } from '../services/supplierPortal/errors.js';
 import * as auth from '../services/supplierPortal/auth.js';
 import * as profile from '../services/supplierPortal/profile.js';
 import * as listings from '../services/supplierPortal/listings.js';
+import * as enquiries from '../services/supplierPortal/enquiries.js';
 
 const router = express.Router();
 
@@ -98,6 +99,14 @@ router.post('/listings/:id/withdraw', me, approved, asyncHandler(async (req, res
 router.post('/listings/:id/photos', limits.upload, me, approved, attachmentSizeGuard, upload.array('photo', MAX_LISTING_IMAGES), uploadErrors,
   asyncHandler(async (req, res) => ok(res, { listing: await listings.addPhotos(sid(req), req.params.id, req.files) })));
 router.delete('/listings/:id/photos/:photoId', me, approved, asyncHandler(async (req, res) => ok(res, { listing: await listings.removePhoto(sid(req), req.params.id, req.params.photoId) })));
+
+// ── enquiries procurement sent this supplier (linked Supplier record only) ──
+router.get('/enquiries', me, canRead, asyncHandler(async (req, res) => ok(res, await enquiries.list(req.supplier, {
+  cursor: req.query.cursor, filter: req.query.filter, limit: req.query.limit,
+}))));
+router.get('/enquiries/:id', me, canRead, asyncHandler(async (req, res) => ok(res, { enquiry: await enquiries.get(req.supplier, req.params.id) })));
+// Replying is a supplier action: approved only (a suspended supplier can still read).
+router.put('/enquiries/:id/reply', me, approved, asyncHandler(async (req, res) => ok(res, { enquiry: await enquiries.reply(req.supplier, req.params.id, req.body || {}) })));
 
 // Unknown partner path → JSON 404 (not the site's HTML/notFound handler).
 router.use((req, res) => res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Not found.' }));

@@ -3,7 +3,8 @@
  * autoIndex off, so a deploy never builds them; this script does, from the
  * schemas themselves (declared == built, no hand-copied specs to drift).
  *
- * All four collections are NEW and empty when this first runs, so every build is
+ * The four supplier-portal collections were NEW and empty when this first ran (SupplierEnquiry,
+ * added later, is small), so every build is
  * instant. Safe to run more than once. Run it right after the code is deployed.
  *
  * Usage (from Back-end/server; prod via `railway run`, no dotenv):
@@ -18,10 +19,13 @@ import SupplierAccount from '../models/SupplierAccount.js';
 import SupplierListing from '../models/SupplierListing.js';
 import SupplierPriceReview from '../models/SupplierPriceReview.js';
 import MarginRule from '../models/MarginRule.js';
+import SupplierEnquiry from '../models/SupplierEnquiry.js';
 
 const APPLY = process.argv.includes('--apply');
 const TAG = '[supplier-portal-indexes]';
-export const MODELS = [SupplierAccount, SupplierListing, SupplierPriceReview, MarginRule];
+// SupplierEnquiry: its existing indexes report "already there"; only supplier_enquiry_supplier
+// (2026-11-29, the app's enquiry list) is new. A small collection — an instant build.
+export const MODELS = [SupplierAccount, SupplierListing, SupplierPriceReview, MarginRule, SupplierEnquiry];
 
 export async function buildIndexes({ apply = APPLY, log = console.log } = {}) {
   const out = [];

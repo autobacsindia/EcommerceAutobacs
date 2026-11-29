@@ -24,6 +24,25 @@ const supplierEnquiryRepository = {
    * version), so two people saving at once cannot both win. null when it did not match.
    */
   updateWhere: (match, update, opts = {}) => SupplierEnquiry.findOneAndUpdate(match, update, { new: true, ...opts }).lean(),
+
+  // ── Autobacs Partner app (services/supplierPortal/enquiries.js): always scoped to ONE supplier ──
+
+  /** A keyset page of the enquiries sent to `supplierId` (index supplier_enquiry_supplier). */
+  pageForSupplier: (supplierId, query, limit) => SupplierEnquiry.find({ ...query, 'suppliers.supplier': supplierId })
+    .select('ref status createdAt neededBy items.name items.qty items.unit suppliers.supplier suppliers.repliedAt')
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit)
+    .lean(),
+
+  /** One enquiry, only if it was sent to `supplierId`. */
+  findForSupplier: (id, supplierId) => SupplierEnquiry.findOne({ _id: id, 'suppliers.supplier': supplierId }).lean(),
+
+  /** Set fields on THAT supplier's row of an enquiry that is not closed. null when closed / not theirs. */
+  setSupplierRow: (id, supplierId, fields) => SupplierEnquiry.findOneAndUpdate(
+    { _id: id, status: { $ne: 'closed' }, 'suppliers.supplier': supplierId },
+    { $set: Object.fromEntries(Object.entries(fields).map(([k, v]) => [`suppliers.$[r].${k}`, v])) },
+    { new: true, arrayFilters: [{ 'r.supplier': supplierId }] },
+  ).lean(),
 };
 
 export default supplierEnquiryRepository;

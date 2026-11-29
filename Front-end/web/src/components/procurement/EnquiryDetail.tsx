@@ -201,7 +201,7 @@ function SupplierRow({ e, row, closed, onSent, quoting, onQuote, onSaved }: {
           <div className="text-xs text-gray-500">
             {row.phone || 'No WhatsApp number saved'}
             {' · '}
-            {row.repliedAt ? <span className="text-green-700">Replied {formatDateTimeIST(row.repliedAt)}</span>
+            {row.repliedAt ? <span className="text-green-700">Replied {formatDateTimeIST(row.repliedAt)}{row.repliedVia === 'app' ? ' in the Partner app' : ''}</span>
               : row.sentAt ? <span>Sent {formatDateTimeIST(row.sentAt)}</span>
               : <span className="text-amber-700">Not sent yet</span>}
           </div>

@@ -12,6 +12,10 @@ import type {
   Availability,
   AuthResult,
   DocumentKind,
+  Enquiry,
+  EnquiryFilter,
+  EnquirySummary,
+  ReplyInput,
   Listing,
   ListingInput,
   ListingStatus,
@@ -114,5 +118,22 @@ export const partnerApi: PartnerApi = {
   },
   async setAvailability(id, availability: Availability) {
     return listing(await http.patch<Envelope>(`${P}/listings/${encodeURIComponent(id)}/availability`, { availability }));
+  },
+
+  async listEnquiries({ filter = 'open', cursor, limit = 20 }: { filter?: EnquiryFilter; cursor?: string | null; limit?: number }) {
+    const q = new URLSearchParams({ limit: String(limit), filter });
+    if (cursor) q.set('cursor', cursor);
+    const r = await http.get<Envelope>(`${P}/enquiries?${q.toString()}`);
+    return {
+      items: pick<EnquirySummary[]>(r, 'enquiries', 'items'),
+      nextCursor: ((r.nextCursor ?? r.data?.nextCursor) as string | null | undefined) ?? null,
+      linked: (r.linked ?? r.data?.linked) !== false,
+    };
+  },
+  async getEnquiry(id) {
+    return pick<Enquiry>(await http.get<Envelope>(`${P}/enquiries/${encodeURIComponent(id)}`), 'enquiry');
+  },
+  async replyEnquiry(id, input: ReplyInput) {
+    return pick<Enquiry>(await http.put<Envelope>(`${P}/enquiries/${encodeURIComponent(id)}/reply`, input), 'enquiry');
   },
 };

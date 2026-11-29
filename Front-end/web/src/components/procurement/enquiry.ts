@@ -52,6 +52,8 @@ export type EnquirySupplier = {
   phone: string;
   sentAt: string | null;
   repliedAt: string | null;
+  /** 'app': the supplier answered in the Autobacs Partner app; 'staff': typed in here. */
+  repliedVia?: '' | 'staff' | 'app';
   note: string;
   quotes: Quote[];
 };

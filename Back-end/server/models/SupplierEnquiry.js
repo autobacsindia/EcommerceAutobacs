@@ -54,6 +54,9 @@ const SupplierRowSchema = new mongoose.Schema({
   // First time someone opened WhatsApp / shared the message for this supplier.
   sentAt: { type: Date, default: null },
   repliedAt: { type: Date, default: null },
+  // Who typed the reply: procurement from a WhatsApp answer ('staff'), or the
+  // supplier in the Autobacs Partner app ('app'). '' on rows from before the app.
+  repliedVia: { type: String, enum: ['', 'staff', 'app'], default: '' },
   quotes: { type: [QuoteSchema], default: [] },
   note: { type: String, default: '', maxlength: 500 },
 });
@@ -87,6 +90,9 @@ SupplierEnquirySchema.index({ ref: 1 }, { unique: true, name: 'supplier_enquiry_
 // The list, newest first (keyset on createdAt + _id), with and without the status filter.
 SupplierEnquirySchema.index({ createdAt: -1, _id: -1 }, { name: 'supplier_enquiry_newest' });
 SupplierEnquirySchema.index({ status: 1, createdAt: -1, _id: -1 }, { name: 'supplier_enquiry_status_newest' });
+// The Autobacs Partner app: "enquiries sent to me", newest first (keyset on createdAt + _id).
+// Built by scripts/create-supplier-portal-indexes.js (prod runs autoIndex off).
+SupplierEnquirySchema.index({ 'suppliers.supplier': 1, createdAt: -1, _id: -1 }, { name: 'supplier_enquiry_supplier' });
 // $type, not $exists/$ne: a partialFilterExpression rejects $ne (see root CLAUDE.md).
 SupplierEnquirySchema.index(
   { createdBy: 1, formKey: 1 },
