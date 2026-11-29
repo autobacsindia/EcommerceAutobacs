@@ -22,7 +22,7 @@ export default function NewEmployee() {
   return (
     <div className="max-w-3xl">
       <Link href="/hr/employees" className="mb-3 inline-flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900"><ArrowLeft className="h-4 w-4" aria-hidden="true" /> All employees</Link>
-      <HrPageHeader title="Add employee" sub="They get an EMP code and the onboarding checklist. Their login can be linked later." />
+      <HrPageHeader title="Add employee" sub="They get an EMP code and the onboarding checklist. Link their app login on the next page." />
       <div className={`${hrCard} p-4`}>
         <EmployeeForm submitLabel="Add employee" onSubmit={create} onCancel={() => router.push('/hr/employees')} />
       </div>

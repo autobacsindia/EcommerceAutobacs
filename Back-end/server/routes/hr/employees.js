@@ -9,6 +9,7 @@ import { hrOrAdmin, requireEmployeeAccess, loadSelfEmployee } from '../../middle
 import {
   listEmployees, createEmployee, updateEmployee, setOnboardingItem, shapeEmployee,
 } from '../../services/hr/employeeService.js';
+import { searchStaffLogins, getEmployeeLogin, setEmployeeLogin } from '../../services/hr/employeeLogin.js';
 
 const router = express.Router();
 
@@ -27,6 +28,11 @@ router.post('/employees', hrOrAdmin, asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, employee });
 }));
 
+// Staff logins HR can link to a profile (the "Link login" picker).
+router.get('/logins', hrOrAdmin, asyncHandler(async (req, res) => {
+  res.json({ success: true, items: await searchStaffLogins(req.query.q) });
+}));
+
 router.get('/employees/:employeeId', requireEmployeeAccess('profile'), (req, res) => {
   res.json({ success: true, employee: shapeEmployee(req.employee) });
 });
@@ -35,6 +41,16 @@ router.patch('/employees/:employeeId', hrOrAdmin, requireEmployeeAccess('profile
   const { rev, reason, ...input } = req.body || {};
   const employee = await updateEmployee(req.user, req.employee._id, input, { rev, reason, req });
   res.json({ success: true, employee });
+}));
+
+router.get('/employees/:employeeId/login', hrOrAdmin, requireEmployeeAccess('profile'), asyncHandler(async (req, res) => {
+  res.json({ success: true, login: await getEmployeeLogin(req.employee) });
+}));
+
+// { user: <login id> | null, rev, reason? } — link, change or unlink the app login.
+router.put('/employees/:employeeId/login', hrOrAdmin, requireEmployeeAccess('profile'), asyncHandler(async (req, res) => {
+  const { user, rev, reason } = req.body || {};
+  res.json({ success: true, ...(await setEmployeeLogin(req.user, req.employee._id, { user, rev, reason }, req)) });
 }));
 
 router.put('/employees/:employeeId/onboarding/:key', hrOrAdmin, requireEmployeeAccess('profile'), asyncHandler(async (req, res) => {
