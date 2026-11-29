@@ -8,6 +8,7 @@
  * Pure: runs under `node --test`.
  */
 import { findSlot, type ShowroomCar } from './slots';
+import { cleanWheels, STOCK_WHEELS, type WheelSetup } from './wheels';
 
 export interface BuildPart {
   productId: string;
@@ -23,10 +24,12 @@ export interface Build {
   paint: string;
   /** One product per slot, keyed by slot key. */
   parts: Record<string, BuildPart>;
+  /** How the wheels and tyres look (a look, not a product: no price). */
+  wheels: WheelSetup;
 }
 
 export function emptyBuild(car: ShowroomCar): Build {
-  return { paint: car.paints[0]?.key ?? '', parts: {} };
+  return { paint: car.paints[0]?.key ?? '', parts: {}, wheels: STOCK_WHEELS };
 }
 
 /** Fit a product in a slot. It replaces what was there and removes anything it cannot sit beside. */
@@ -50,6 +53,10 @@ export function removePart(build: Build, slotKey: string): Build {
 
 export function setPaint(car: ShowroomCar, build: Build, paintKey: string): Build {
   return car.paints.some((p) => p.key === paintKey) ? { ...build, paint: paintKey } : build;
+}
+
+export function setWheels(build: Build, wheels: unknown): Build {
+  return { ...build, wheels: cleanWheels(wheels) };
 }
 
 /** Slots another fit would push out — so the screen can say so before it happens. */
@@ -94,8 +101,9 @@ export function parseBuild(car: ShowroomCar, raw: string | null | undefined): Bu
     return build;
   }
   if (!data || typeof data !== 'object') return build;
-  const saved = data as { paint?: unknown; parts?: unknown };
+  const saved = data as { paint?: unknown; parts?: unknown; wheels?: unknown };
   build = setPaint(car, build, str(saved.paint));
+  build = setWheels(build, saved.wheels);
   if (!saved.parts || typeof saved.parts !== 'object') return build;
   for (const slot of car.slots) {
     const p = (saved.parts as Record<string, unknown>)[slot.key];

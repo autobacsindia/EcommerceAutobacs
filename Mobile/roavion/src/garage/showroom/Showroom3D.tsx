@@ -14,7 +14,8 @@ import { StyleSheet, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { colors } from '../../theme';
 import { readModelBase64 } from './modelFile';
-import { MODEL_FAILED_SCRIPT, modelChunkScripts, setFocusScript, setInsetsScript, setPaintScript, setPartsScript, setViewScript, showroomHtml, STAGE_BG, tourScript } from './showroomHtml';
+import type { WheelSetup } from '../wheels';
+import { MODEL_FAILED_SCRIPT, modelChunkScripts, setFocusScript, setInsetsScript, setPaintScript, setPartsScript, setViewScript, setWheelsScript, showroomHtml, STAGE_BG, tourScript } from './showroomHtml';
 
 const ORIGINS = ['about:*'];
 
@@ -27,6 +28,8 @@ export interface Showroom3DProps {
   /** The slot being browsed ('paint' for colours): the camera glides to it. */
   focus: string;
   paint: string;
+  /** The wheel look; changes are pushed in like the paint. */
+  wheels: WheelSetup;
   still: boolean;
   /** Share of the screen (0–0.8) the app's own controls cover, so the car is framed in what is left. */
   insetTop: number;
@@ -48,13 +51,13 @@ export interface Showroom3DProps {
 
 const SLOT_KEY = /^[a-z0-9-]{1,40}$/;
 
-function Showroom3D({ car, modelAsset, focus, parts, paint, still, insetTop, insetBottom, night, stock, tour, onReady, onError, onPick, onTourEnd }: Showroom3DProps) {
+function Showroom3D({ car, modelAsset, focus, parts, paint, wheels, still, insetTop, insetBottom, night, stock, tour, onReady, onError, onPick, onTourEnd }: Showroom3DProps) {
   // `WebView<object>`: the class's default type parameter makes its props `never` once a ref pins it.
   const web = useRef<WebView<object>>(null);
   const [ready, setReady] = useState(false);
   // Built once from the first props; later changes are injected, not re-rendered.
   // `page.n` goes up when the page is rebuilt after the OS kills the WebView (low memory).
-  const [page, setPage] = useState(() => ({ n: 0, html: showroomHtml({ car, model: modelAsset != null, parts, paint, accent: colors.green, still, insetTop, insetBottom }) }));
+  const [page, setPage] = useState(() => ({ n: 0, html: showroomHtml({ car, model: modelAsset != null, parts, paint, wheels, accent: colors.green, still, insetTop, insetBottom }) }));
 
   useEffect(() => {
     if (ready) web.current?.injectJavaScript(setPartsScript(parts));
@@ -67,6 +70,10 @@ function Showroom3D({ car, modelAsset, focus, parts, paint, still, insetTop, ins
   useEffect(() => {
     if (ready) web.current?.injectJavaScript(setPaintScript(paint));
   }, [ready, paint]);
+
+  useEffect(() => {
+    if (ready) web.current?.injectJavaScript(setWheelsScript(wheels));
+  }, [ready, wheels]);
 
   useEffect(() => {
     if (ready) web.current?.injectJavaScript(setInsetsScript(insetTop, insetBottom));
@@ -137,8 +144,8 @@ function Showroom3D({ car, modelAsset, focus, parts, paint, still, insetTop, ins
       onError();
       return;
     }
-    setPage({ n: page.n + 1, html: showroomHtml({ car, model: modelAsset != null, parts, paint, accent: colors.green, still, insetTop, insetBottom }) });
-  }, [car, modelAsset, page.n, parts, paint, still, insetTop, insetBottom, onError]);
+    setPage({ n: page.n + 1, html: showroomHtml({ car, model: modelAsset != null, parts, paint, wheels, accent: colors.green, still, insetTop, insetBottom }) });
+  }, [car, modelAsset, page.n, parts, paint, wheels, still, insetTop, insetBottom, onError]);
 
   return (
     <View style={s.fill}>

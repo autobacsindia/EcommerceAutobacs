@@ -17,6 +17,8 @@
  * Page API (called from the app with injectJavaScript):
  *   window.showroom.setParts(['bumper', 'snorkel'])   – what is fitted
  *   window.showroom.setPaint('#a3151c')               – body colour
+ *   window.showroom.setWheels({ design, finish, size, tyre }) – the wheel look
+ *                                                       (design 'stock' = the car's own)
  *   window.showroom.setInsets(0.1, 0.4)               – share of the screen the
  *                                                       app covers, top / bottom
  *   window.showroom.focus('bumper')                   – glide the camera to a part
@@ -49,6 +51,7 @@ import {
   ExtrudeGeometry,
   Group,
   HemisphereLight,
+  LatheGeometry,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -299,6 +302,214 @@ function buildWheel(x, z) {
   return w;
 }
 
+// ── wheels and tyres the customer picks ─────────────────────────────────────
+// Drawn in code, so every version fits every car: the outer tyre size is the
+// car's own (wheel pivots carry it), and the rim size sets how tall the sidewall
+// is. Wheel space: the axle along +Z, the outer face towards +Z, centre at 0.
+// Versions match src/garage/wheels.ts (a test checks every key is here).
+
+const WHEEL_DESIGNS = ['six-spoke', 'five-spoke', 'beadlock', 'mesh'];
+const WHEEL_SIZES = [17, 18, 20];
+const TYRE_TYPES = ['road', 'all-terrain', 'mud'];
+const WHEEL_FINISHES = {
+  black: { color: '#0e0f10', metalness: 0.15, roughness: 0.62 },
+  gunmetal: { color: '#33373c', metalness: 0.75, roughness: 0.36 },
+  silver: { color: '#c3c7cb', metalness: 0.92, roughness: 0.2 },
+  bronze: { color: '#8c6a3c', metalness: 0.85, roughness: 0.3 },
+};
+/** A rim's visible lip stands a little proud of its nominal (bead seat) size. */
+const RIM_LIP = 0.018;
+
+const tyreRubber = new MeshStandardMaterial({ color: '#1a1a1b', metalness: 0, roughness: 0.88 });
+// Double-sided: the lathed rim pieces are seen from both sides through the spokes.
+const rimInside = new MeshStandardMaterial({ color: '#3a3d40', metalness: 0.7, roughness: 0.45, side: DoubleSide });
+const caliperRed = new MeshStandardMaterial({ color: '#b0141b', metalness: 0.3, roughness: 0.4 });
+const finishMats = {};
+function finishMaterial(key) {
+  if (!finishMats[key]) finishMats[key] = new MeshStandardMaterial({ ...(WHEEL_FINISHES[key] || WHEEL_FINISHES.black), side: DoubleSide });
+  return finishMats[key];
+}
+
+/** A wheel setup from the app, each field checked on its own (unknown → the default). */
+function cleanWheelSetup(v) {
+  const w = v && typeof v === 'object' ? v : {};
+  return {
+    design: WHEEL_DESIGNS.includes(w.design) ? w.design : 'stock',
+    finish: WHEEL_FINISHES[w.finish] ? w.finish : 'black',
+    size: WHEEL_SIZES.includes(w.size) ? w.size : 17,
+    tyre: TYRE_TYPES.includes(w.tyre) ? w.tyre : 'all-terrain',
+  };
+}
+
+/** A solid of revolution round the axle (+Z) from [radius, z] pairs. */
+function lathe(points, segments) {
+  const geo = new LatheGeometry(points.map(([r, z]) => new Vector2(r, z)), segments);
+  // Lathe spins round Y; the axle is Z.
+  geo.rotateX(Math.PI / 2);
+  return geo;
+}
+
+/** A box placed round the axle: `a` angle, `r` radius, `z` across; dims radial × along × across; `tilt` turns it on the tread. */
+function ringBox(a, r, z, dr, dc, dz, tilt = 0) {
+  const g = new BoxGeometry(dr, dc, dz);
+  const m = new Matrix4().makeRotationZ(a);
+  if (tilt) m.multiply(new Matrix4().makeRotationX(tilt));
+  m.setPosition(Math.cos(a) * r, Math.sin(a) * r, z);
+  g.applyMatrix4(m);
+  return g;
+}
+
+/** The tyre: a lathed carcass (bulging sidewalls) plus, off-road, tread blocks. */
+function tyreGeometry(type, R, rimR, w) {
+  const hw = w / 2;
+  const blocks = type === 'mud' ? 0.024 : type === 'all-terrain' ? 0.013 : 0;
+  const crown = R - blocks;
+  const side = (rimR + crown) / 2;
+  const groove = type === 'road' ? 0.007 : 0;
+  const carcass = lathe([
+    [rimR - 0.004, -hw * 0.84], [rimR + 0.012, -hw * 0.97], [side, -hw - 0.012], [crown - 0.035, -hw * 0.98],
+    [crown - 0.01, -hw * 0.86], [crown, -hw * 0.62], [crown, -hw * 0.3], [crown - groove, -hw * 0.27],
+    [crown - groove, -hw * 0.19], [crown, -hw * 0.16], [crown, hw * 0.16], [crown - groove, hw * 0.19],
+    [crown - groove, hw * 0.27], [crown, hw * 0.3], [crown, hw * 0.62], [crown - 0.01, hw * 0.86],
+    [crown - 0.035, hw * 0.98], [side, hw + 0.012], [rimR + 0.012, hw * 0.97], [rimR - 0.004, hw * 0.84],
+  ], 56);
+  if (!blocks) return carcass;
+  const parts = [carcass.toNonIndexed()];
+  const push = (g) => parts.push(g.toNonIndexed());
+  if (type === 'all-terrain') {
+    // Two staggered rows of small chevron blocks, and shoulder blocks.
+    const n = 42;
+    for (let i = 0; i < n; i += 1) {
+      const a = (i * 2 * Math.PI) / n;
+      const b = a + Math.PI / n;
+      push(ringBox(a, crown + blocks / 2, -hw * 0.36, blocks, 0.048, hw * 0.6, 0.28));
+      push(ringBox(b, crown + blocks / 2, hw * 0.36, blocks, 0.048, hw * 0.6, -0.28));
+      push(ringBox(a, crown - 0.008, -hw * 0.9, 0.03, 0.04, hw * 0.22));
+      push(ringBox(b, crown - 0.008, hw * 0.9, 0.03, 0.04, hw * 0.22));
+    }
+  } else {
+    // Big lugs, wide gaps, and shoulder lugs that wrap down the sidewall.
+    const n = 24;
+    for (let i = 0; i < n; i += 1) {
+      const a = (i * 2 * Math.PI) / n;
+      const b = a + Math.PI / n;
+      push(ringBox(a, crown + blocks / 2, -hw * 0.34, blocks, 0.085, hw * 0.8, 0.32));
+      push(ringBox(b, crown + blocks / 2, hw * 0.34, blocks, 0.085, hw * 0.8, -0.32));
+      push(ringBox(a, crown - 0.022, -hw - 0.004, 0.065, 0.07, 0.02));
+      push(ringBox(b, crown - 0.022, hw + 0.004, 0.065, 0.07, 0.02));
+    }
+  }
+  const merged = mergeGeometries(parts);
+  parts.forEach((g) => g.dispose());
+  return merged;
+}
+
+/** One spoke: a flat taper from the hub (r0, half-width h0) to the lip (r1, h1), `depth` thick. */
+function spoke(r0, r1, h0, h1, depth, angle, z) {
+  const shape = new Shape();
+  shape.moveTo(r0, -h0);
+  shape.lineTo(r1, -h1);
+  shape.lineTo(r1, h1);
+  shape.lineTo(r0, h0);
+  shape.closePath();
+  const g = new ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 1 });
+  g.translate(0, 0, z - depth);
+  g.rotateZ(angle);
+  return g.toNonIndexed();
+}
+
+/** Pieces of the rim, by material: the finish, the chrome bolts, the dark barrel. */
+function rimGeometry(design, rimR, w) {
+  const hw = w / 2;
+  const face = [];
+  const bolts = [];
+  const lipR = rimR + RIM_LIP;
+  const plain = (g) => g.toNonIndexed();
+  // How deep the spokes sit behind the lip: a beadlock is deep-dished.
+  const faceZ = design === 'beadlock' ? hw * 0.32 : design === 'six-spoke' ? hw * 0.5 : hw * 0.66;
+  // The lip: a rounded ring at the outer face.
+  face.push(plain(lathe([[rimR - 0.012, hw * 0.72], [lipR - 0.004, hw * 0.74], [lipR, hw * 0.8], [lipR - 0.006, hw * 0.86], [rimR - 0.01, hw * 0.84]], 56)));
+  // The dish from the lip down to the spokes.
+  face.push(plain(lathe([[rimR - 0.006, hw * 0.74], [rimR - 0.012, faceZ]], 56)));
+  const r0 = rimR * 0.26;
+  const r1 = rimR - 0.008;
+  const spokes = {
+    'six-spoke': { n: 6, h0: 0.026, h1: 0.042, d: 0.034 },
+    'five-spoke': { n: 5, h0: 0.03, h1: 0.058, d: 0.03 },
+    beadlock: { n: 8, h0: 0.016, h1: 0.026, d: 0.028 },
+    mesh: { n: 10, h0: 0.012, h1: 0.02, d: 0.026 },
+  }[design];
+  for (let i = 0; i < spokes.n; i += 1) {
+    const a = (i * 2 * Math.PI) / spokes.n + Math.PI / 2;
+    face.push(spoke(r0, r1, spokes.h0, spokes.h1, spokes.d, a, faceZ + spokes.d * 0.5));
+    // Mesh wheels: a second, thinner spoke between each pair.
+    if (design === 'mesh') face.push(spoke(r0 + 0.02, r1, spokes.h0 * 0.7, spokes.h1 * 0.7, spokes.d * 0.8, a + Math.PI / spokes.n, faceZ + spokes.d * 0.3));
+  }
+  // The hub and centre cap.
+  face.push(plain(lathe([[0.001, faceZ + 0.03], [r0 * 0.55, faceZ + 0.028], [r0 * 0.9, faceZ + 0.016], [r0 + 0.006, faceZ - 0.01]], 32)));
+  // Lug nuts on a circle round the cap.
+  const lugs = design === 'five-spoke' || design === 'mesh' ? 5 : 6;
+  for (let i = 0; i < lugs; i += 1) {
+    const a = (i * 2 * Math.PI) / lugs;
+    const nut = new CylinderGeometry(0.0105, 0.0105, 0.02, 6);
+    nut.rotateX(Math.PI / 2);
+    nut.translate(Math.cos(a) * r0 * 0.72, Math.sin(a) * r0 * 0.72, faceZ + 0.018);
+    bolts.push(plain(nut));
+  }
+  if (design === 'beadlock') {
+    // The beadlock ring clamped over the lip, held by a ring of bolts.
+    face.push(plain(lathe([[rimR - 0.03, hw * 0.88], [lipR + 0.008, hw * 0.88], [lipR + 0.008, hw * 0.98], [rimR - 0.03, hw * 0.98], [rimR - 0.03, hw * 0.88]], 56)));
+    const n = 24;
+    for (let i = 0; i < n; i += 1) {
+      const a = (i * 2 * Math.PI) / n;
+      const bolt = new CylinderGeometry(0.0075, 0.0075, 0.014, 6);
+      bolt.rotateX(Math.PI / 2);
+      bolt.translate(Math.cos(a) * (rimR - 0.01), Math.sin(a) * (rimR - 0.01), hw * 0.99);
+      bolts.push(plain(bolt));
+    }
+  }
+  // The barrel (inside of the rim) and the brake disc behind the spokes.
+  const inside = [plain(new CylinderGeometry(rimR - 0.01, rimR - 0.01, w * 0.84, 40, 1, true).rotateX(Math.PI / 2))];
+  const disc = new CylinderGeometry(rimR * 0.78, rimR * 0.78, 0.026, 40);
+  disc.rotateX(Math.PI / 2);
+  disc.translate(0, 0, faceZ - 0.06);
+  inside.push(plain(disc));
+  return { face: mergeGeometries(face), bolts: mergeGeometries(bolts), inside: mergeGeometries(inside), caliperZ: faceZ - 0.06 };
+}
+
+/**
+ * One wheel as the customer set it up, for a tyre of radius R and width w.
+ * Five meshes (one per material), shared by all four wheels through clone().
+ */
+function customWheel(setup, R, w) {
+  const tyreW = Math.max(0.2, Math.min(0.34, w || 0.27));
+  const rimR = Math.min(R - 0.07, (setup.size * 0.0254) / 2);
+  const rim = rimGeometry(setup.design, rimR, tyreW);
+  const mesh = (geo, mat) => {
+    const m = new Mesh(geo, mat);
+    m.castShadow = true;
+    return m;
+  };
+  const caliper = new BoxGeometry(0.05, rimR * 0.5, 0.05);
+  caliper.translate(rimR * 0.62, 0, rim.caliperZ);
+  caliper.rotateZ(Math.PI * 0.2);
+  const g = group(
+    mesh(tyreGeometry(setup.tyre, R, rimR, tyreW), tyreRubber),
+    mesh(rim.face, finishMaterial(setup.finish)),
+    mesh(rim.bolts, chrome),
+    mesh(rim.inside, rimInside),
+    mesh(caliper, caliperRed),
+  );
+  g.name = 'custom-wheel';
+  return g;
+}
+
+function disposeWheel(node) {
+  node.traverse((o) => {
+    if (o.isMesh) o.geometry.dispose();
+  });
+}
+
 // ── where parts sit on each car ─────────────────────────────────────────────
 // Measured points of the car body (metres, body space: +X front, +Y up, +Z the
 // car's right). Parts are built from these, so the same part fits whichever car
@@ -503,6 +714,8 @@ function placeModel(gltf, spec) {
     const pivot = new Group();
     pivot.position.copy(c);
     pivot.userData.r = c.y;
+    // Tyre width, for drawing the customer's wheels in the same space.
+    pivot.userData.w = boxOf(meshes).getSize(new Vector3()).z;
     holder.add(pivot);
     pivot.updateMatrixWorld(true);
     meshes.forEach((m) => pivot.attach(m));
@@ -908,6 +1121,7 @@ const FOCUS = {
   'bonnet-hood': [0.45, 1.02, 0.82],
   snorkel: [-0.75, 1.3, 0.85],
   'fender-flare': [1.25, 1.42, 0.98],
+  wheels: [1.3, 1.4, 0.95],
   'side-step': [1.45, 1.42, 1],
   'lift-kit': [1.35, 1.45, 1],
   'roll-bar': [2.35, 1.12, 0.9],
@@ -2034,6 +2248,7 @@ function start() {
     lamps.setLevel(night, fitted.has('roll-bar'));
     // Wheels hang off the car, not the body, so the lift kit can raise the body over them.
     wheels.forEach((w) => car.attach(w));
+    applyWheels();
     paint.color.set(currentPaint);
     carShown = true;
     shadowsStale = true;
@@ -2048,7 +2263,10 @@ function start() {
   function showDrawnCar() {
     if (carShown) return;
     const drawn = [buildWheel(AXLE_F, WHEEL_Z), buildWheel(AXLE_F, -WHEEL_Z), buildWheel(AXLE_R, WHEEL_Z), buildWheel(AXLE_R, -WHEEL_Z)];
-    drawn.forEach((w) => { w.userData.r = WHEEL_R; });
+    drawn.forEach((w) => {
+      w.userData.r = WHEEL_R;
+      w.userData.w = 0.3;
+    });
     showCar({ body: buildBody(), wheels: drawn, fit: DRAWN_FIT });
   }
 
@@ -2145,6 +2363,7 @@ function start() {
   // Fitted parts, by slot key. `fit` eases 0 → 1 so a new part grows into place.
   const fitted = new Map();
   let currentPaint = cfg.paint || '#a3151c';
+  let wheelSetup = cleanWheelSetup(cfg.wheels);
   let lift = 0;
   let liftTarget = 0;
   let insetTop = Number(cfg.insetTop) || 0;
@@ -2204,6 +2423,7 @@ function start() {
         }));
       }
       liftTarget = wanted.has(LIFT_KEY) && !stockView ? 1 : 0;
+      applyWheels();
       shadowsStale = true;
     }
     redraw();
@@ -2258,6 +2478,48 @@ function start() {
     if (!tour) return;
     tour = null;
     post({ type: 'tour-end' });
+  }
+
+  /**
+   * Draw the customer's wheels on the car (or put its own back). One wheel is
+   * built and cloned onto the four pivots, so they share geometry; the car's own
+   * wheel pieces stay on the pivot, hidden, for the stock look.
+   */
+  let wheelTemplate = null;
+  function applyWheels() {
+    if (!carShown) return;
+    const custom = wheelSetup.design !== 'stock' && !stockView;
+    if (wheelTemplate) {
+      wheels.forEach((pivot) => {
+        if (pivot.userData.custom) pivot.remove(pivot.userData.custom);
+        pivot.userData.custom = null;
+      });
+      disposeWheel(wheelTemplate);
+      wheelTemplate = null;
+    }
+    wheels.forEach((pivot) => pivot.children.forEach((c) => {
+      c.visible = !custom;
+    }));
+    if (custom && wheels.length) {
+      const first = wheels[0].userData;
+      wheelTemplate = customWheel(wheelSetup, first.r || WHEEL_R, first.w || 0.27);
+      wheels.forEach((pivot) => {
+        const w = wheelTemplate.clone();
+        // The outer face looks out of the car on both sides.
+        if (pivot.position.z < 0) w.rotation.y = Math.PI;
+        pivot.add(w);
+        pivot.userData.custom = w;
+      });
+    }
+    shadowsStale = true;
+    redraw();
+  }
+
+  function setWheels(setup) {
+    const next = cleanWheelSetup(setup);
+    if (JSON.stringify(next) === JSON.stringify(wheelSetup)) return;
+    wheelSetup = next;
+    applyWheels();
   }
 
   function setPaint(hex) {
@@ -2451,7 +2713,7 @@ function start() {
     stopTour();
     focus(key);
   };
-  window.showroom = { setParts, setPaint, setInsets, focus: focusFromApp, setView, tour: startTour, modelChunk, modelFailed: () => modelFailed('app-could-not-read') };
+  window.showroom = { setParts, setPaint, setWheels, setInsets, focus: focusFromApp, setView, tour: startTour, modelChunk, modelFailed: () => modelFailed('app-could-not-read') };
   // The web preview (an iframe) is driven by postMessage instead of injected script.
   window.addEventListener('message', (ev) => {
     let msg = ev.data;
@@ -2463,6 +2725,7 @@ function start() {
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'parts') setParts(msg.parts);
     if (msg.type === 'paint') setPaint(msg.paint);
+    if (msg.type === 'wheels') setWheels(msg.wheels);
     if (msg.type === 'insets') setInsets(msg.top, msg.bottom);
     if (msg.type === 'focus' && typeof msg.key === 'string') focusFromApp(msg.key);
     if (msg.type === 'view') setView(msg.view);

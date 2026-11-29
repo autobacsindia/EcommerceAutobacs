@@ -7,6 +7,7 @@
  * Pure: runs under `node --test`.
  */
 import { SCENE_JS } from './sceneBundle.generated';
+import { cleanWheels, type WheelSetup } from '../wheels';
 
 /** The garage's own dark, shown for the instant before the first picture is drawn. */
 export const STAGE_BG = '#1a1b1b';
@@ -20,6 +21,8 @@ export interface ShowroomInit {
   parts: string[];
   /** Body colour, #rrggbb. */
   paint: string;
+  /** The wheel look (absent = the car's own wheels). */
+  wheels?: WheelSetup;
   /** Brand colour for the turntable ring, #rrggbb. */
   accent: string;
   /** No spin and no grow-in animation (the phone asks for reduced motion). */
@@ -43,6 +46,7 @@ export function showroomConfig(init: ShowroomInit) {
     model: init.model === true,
     parts: init.parts.filter((k) => SLOT.test(k)),
     paint: HEX.test(init.paint) ? init.paint : '#a3151c',
+    wheels: cleanWheels(init.wheels),
     accent: HEX.test(init.accent) ? init.accent : '#0a5c33',
     still: init.still === true,
     insetTop: share(init.insetTop),
@@ -76,6 +80,11 @@ export function setPartsScript(parts: string[]): string {
 /** Script the app injects to repaint the car. Ignored unless it is a plain hex colour. */
 export function setPaintScript(hex: string): string {
   return HEX.test(hex) ? `window.showroom&&window.showroom.setPaint(${inlineJson(hex)});true;` : 'true;';
+}
+
+/** Script the app injects to change the wheel look. Only known versions get through (cleanWheels). */
+export function setWheelsScript(wheels: WheelSetup): string {
+  return `window.showroom&&window.showroom.setWheels(${inlineJson(cleanWheels(wheels))});true;`;
 }
 
 /** Script the app injects to glide the camera to a slot ('paint' = the opening view). Slot keys only. */

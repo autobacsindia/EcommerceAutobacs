@@ -79,9 +79,13 @@ export function showroomCarBySlug(slug: string | null | undefined): ShowroomCar 
   return CARS.find((c) => c.slug === norm(slug)) ?? null;
 }
 
-/** The showroom for a saved garage car, if that car has one. */
+/**
+ * The showroom for a saved garage car, if that car has one. A model name that
+ * starts with the showroom car's ("Hilux Revo", "Hilux Travo") gets that car too.
+ */
 export function showroomCarFor(make: string | null | undefined, model: string | null | undefined): ShowroomCar | null {
-  return CARS.find((c) => norm(c.make) === norm(make) && norm(c.model) === norm(model)) ?? null;
+  const m = norm(model);
+  return CARS.find((c) => norm(c.make) === norm(make) && (m === norm(c.model) || m.startsWith(`${norm(c.model)} `))) ?? null;
 }
 
 /** The car a customer with no matching garage car is offered to try. */

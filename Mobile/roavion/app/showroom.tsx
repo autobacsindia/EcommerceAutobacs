@@ -1,6 +1,8 @@
 /**
- * 3D garage — the car stands in a garage that fills the whole screen. Turn it,
- * fit parts on it from the strip at the bottom, then buy the build.
+ * 3D garage — the customer's own vehicle stands in a garage that fills the
+ * whole screen. Turn it, change its wheels and tyres (the main thing people
+ * change, so the first tab), fit parts from the strip at the bottom, then buy
+ * the build. "Change" in the header goes to My garage to switch vehicle.
  *
  * The car on the stage is a SAMPLE drawing (see src/garage/showroom); the parts
  * in the strip are real products that fit the car, read from the shop.
@@ -25,8 +27,12 @@ import { displacedBy, fittedSlotKeys, paintHex, partCount, planCart, type BuildP
 import Showroom3D from '../src/garage/showroom/Showroom3D';
 import { showroomModel } from '../src/garage/showroom/models';
 import { STAGE_BG } from '../src/garage/showroom/showroomHtml';
-import { DEFAULT_SHOWROOM_CAR, findSlot, showroomCarBySlug, SLOT_GROUPS, slotsInGroup, type Slot, type SlotGroup } from '../src/garage/slots';
+import { DEFAULT_SHOWROOM_CAR, findSlot, showroomCarBySlug, showroomCarFor, SLOT_GROUPS, slotsInGroup, type Slot, type SlotGroup } from '../src/garage/slots';
 import { useBuild } from '../src/garage/useBuild';
+import {
+  isStockWheels, pickDesign, setWheelField, TYRE_TYPES, WHEEL_DESIGNS, WHEEL_FINISHES, WHEEL_SIZES, wheelSummary,
+  type WheelChoice, type WheelField, type WheelSetup,
+} from '../src/garage/wheels';
 import { useApp } from '../src/store';
 import { alpha, colors, font, inr, radius, spacing, type } from '../src/theme';
 import { EmptyState, IconButton, PremiumButton, PressScale, Sheet, StripeLoader, Stripes, useReduceMotion, useToast } from '../src/ui';
@@ -36,6 +42,19 @@ const CARD_W = 128;
 /** The colour picker sits beside the part slots, but it is not a part. */
 const PAINT = 'paint';
 const HEADER_H = 56;
+
+/** Wheels come first: the main thing customers change. Not a shop category: a look in versions. */
+type Tab = 'wheels' | SlotGroup;
+const TABS: { key: Tab; label: string }[] = [{ key: 'wheels', label: 'Wheels' }, ...SLOT_GROUPS];
+/** The scene's camera stop for every wheel choice. */
+const WHEELS_FOCUS = 'wheels';
+const WHEEL_STEPS: { key: string; field: WheelField; label: string; options: WheelChoice<string | number>[] }[] = [
+  { key: 'wheel-design', field: 'design', label: 'Wheel design', options: WHEEL_DESIGNS },
+  { key: 'wheel-finish', field: 'finish', label: 'Wheel finish', options: WHEEL_FINISHES },
+  { key: 'wheel-size', field: 'size', label: 'Wheel size', options: WHEEL_SIZES },
+  { key: 'wheel-tyre', field: 'tyre', label: 'Tyres', options: TYRE_TYPES },
+];
+const FINISH_HEX: Record<string, string> = Object.fromEntries(WHEEL_FINISHES.map((f) => [f.key, f.hex]));
 
 const toPart = (p: Product): BuildPart => ({
   productId: p.id,
@@ -53,14 +72,15 @@ export default function ShowroomScreen() {
   const reduce = useReduceMotion();
   const { height } = useWindowDimensions();
   const params = useLocalSearchParams<{ car?: string }>();
-  const car = showroomCarBySlug(params.car) ?? DEFAULT_SHOWROOM_CAR;
+  const { cart, addItem, garage } = useApp();
+  // The car asked for, else the customer's own vehicle when it has a 3D garage, else the sample car.
+  const car = showroomCarBySlug(params.car) ?? showroomCarFor(garage?.make, garage?.model) ?? DEFAULT_SHOWROOM_CAR;
   const model = showroomModel(car.slug);
 
-  const { cart, addItem } = useApp();
-  const { build, loaded, fit, remove, paint, clear } = useBuild(car);
+  const { build, loaded, fit, remove, paint, wheels: setWheels, clear } = useBuild(car);
 
-  const [group, setGroup] = useState<SlotGroup>('style');
-  const [choice, setChoice] = useState<string>(PAINT);
+  const [group, setGroup] = useState<Tab>('wheels');
+  const [choice, setChoice] = useState<string>(WHEEL_STEPS[0].key);
   const [stage, setStage] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [sheetOpen, setSheetOpen] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -72,12 +92,31 @@ export default function ShowroomScreen() {
 
   /** What the ‹ › arrows step through in this group: colours first under Style, then the slots. */
   const choices = useMemo(
-    () => [...(group === 'style' ? [{ key: PAINT, label: 'Colours' }] : []), ...slotsInGroup(car, group).map((s) => ({ key: s.key, label: s.label }))],
+    () =>
+      group === 'wheels'
+        ? WHEEL_STEPS.map((w) => ({ key: w.key, label: w.label }))
+        : [...(group === 'style' ? [{ key: PAINT, label: 'Colours' }] : []), ...slotsInGroup(car, group).map((s) => ({ key: s.key, label: s.label }))],
     [car, group],
   );
   const index = Math.max(0, choices.findIndex((c) => c.key === choice));
   const current = choices[index];
-  const slot = current && current.key !== PAINT ? findSlot(car, current.key) : null;
+  const wheelStep = WHEEL_STEPS.find((w) => w.key === current?.key) ?? null;
+  const slot = current && current.key !== PAINT && !wheelStep ? findSlot(car, current.key) : null;
+  const customWheels = !isStockWheels(build.wheels);
+
+  /** A finish, size or tyre picked on stock wheels starts from a design, so the tap always shows. */
+  const pickWheel = useCallback(
+    (field: WheelField, value: string | number) => {
+      let next: WheelSetup = build.wheels;
+      if (field === 'design') next = pickDesign(next, value as WheelSetup['design']);
+      else {
+        if (isStockWheels(next)) next = pickDesign(next, 'six-spoke');
+        next = setWheelField(next, field, value);
+      }
+      setWheels(next);
+    },
+    [build.wheels, setWheels],
+  );
 
   const fitted = useMemo(() => fittedSlotKeys(car, build), [car, build]);
   const count = partCount(build);
@@ -90,9 +129,9 @@ export default function ShowroomScreen() {
   });
 
   const pickGroup = useCallback(
-    (g: SlotGroup) => {
+    (g: Tab) => {
       setGroup(g);
-      setChoice(g === 'style' ? PAINT : slotsInGroup(car, g)[0]?.key ?? PAINT);
+      setChoice(g === 'wheels' ? WHEEL_STEPS[0].key : g === 'style' ? PAINT : slotsInGroup(car, g)[0]?.key ?? PAINT);
     },
     [car],
   );
@@ -120,6 +159,11 @@ export default function ShowroomScreen() {
   /** A part tapped on the car opens its list in the strip (and the camera glides to it). */
   const onPick = useCallback(
     (key: string) => {
+      if (key === WHEELS_FOCUS) {
+        setGroup('wheels');
+        setChoice(WHEEL_STEPS[0].key);
+        return;
+      }
       const picked = findSlot(car, key);
       if (!picked) return;
       setGroup(picked.group);
@@ -128,13 +172,14 @@ export default function ShowroomScreen() {
     [car],
   );
   const startTour = useCallback(() => {
-    if (fitted.length === 0) {
-      toast.show({ message: 'Fit a part first, then take the tour.', icon: 'construct-outline' });
+    const keys = customWheels ? [WHEELS_FOCUS, ...fitted] : fitted;
+    if (keys.length === 0) {
+      toast.show({ message: 'Fit a part or change the wheels first, then take the tour.', icon: 'construct-outline' });
       return;
     }
     setStockView(false);
-    setTour((t) => ({ n: (t?.n ?? 0) + 1, keys: fitted }));
-  }, [fitted, toast]);
+    setTour((t) => ({ n: (t?.n ?? 0) + 1, keys }));
+  }, [fitted, customWheels, toast]);
   const onTourEnd = useCallback(() => setTour(null), []);
 
   const onReady = useCallback(() => setStage('ready'), []);
@@ -209,9 +254,10 @@ export default function ShowroomScreen() {
             <Showroom3D
               car={car.slug}
               modelAsset={model?.asset ?? null}
-              focus={current?.key ?? PAINT}
+              focus={wheelStep ? WHEELS_FOCUS : current?.key ?? PAINT}
               parts={fitted}
               paint={hex}
+              wheels={build.wheels}
               still={reduce}
               insetTop={insetTop}
               insetBottom={insetBottom}
@@ -236,13 +282,22 @@ export default function ShowroomScreen() {
       <LinearGradient colors={[alpha(colors.void, 0.78), alpha(colors.void, 0)]} style={[s.header, { paddingTop: insets.top, height: insets.top + HEADER_H + 24 }]} pointerEvents="box-none">
         <View style={s.headerRow}>
           <IconButton icon="chevron-back" label="Back" tone="glass" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
-          <View style={{ flex: 1 }}>
+          <PressScale
+            onPress={() => router.push('/garage?next=showroom')}
+            haptic="selection"
+            style={{ flex: 1 }}
+            accessibilityRole="button"
+            accessibilityLabel={`${car.make} ${car.model}. Change vehicle`}
+          >
             <View style={s.overRow}>
               <Stripes width={10} height={3} gap={2} onDark />
-              <Text style={s.over}>My garage</Text>
+              <Text style={s.over}>My garage · Change</Text>
             </View>
-            <Text style={s.title} numberOfLines={1} accessibilityRole="header">{car.make} {car.model}</Text>
-          </View>
+            <View style={s.overRow}>
+              <Text style={[s.title, { flexShrink: 1 }]} numberOfLines={1} accessibilityRole="header">{car.make} {car.model}</Text>
+              <Ionicons name="chevron-down" size={16} color={colors.white} />
+            </View>
+          </PressScale>
           <IconButton icon="cart-outline" label={`Cart, ${cart.totalItems} items`} tone="glass" onPress={() => router.push('/(tabs)/cart')} badge={cart.totalItems} />
         </View>
       </LinearGradient>
@@ -272,7 +327,35 @@ export default function ShowroomScreen() {
 
         {/* What can go in this slot. The strip is see-through so the car shows behind it. */}
         <View style={s.options}>
-          {current?.key === PAINT ? (
+          {wheelStep ? (
+            <FlatList
+              horizontal
+              data={wheelStep.options}
+              keyExtractor={(o) => String(o.key)}
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={s.rail}
+              renderItem={({ item: o }) => {
+                const on = build.wheels[wheelStep.field] === o.key && (wheelStep.field === 'design' || customWheels);
+                return (
+                  <PressScale
+                    onPress={() => pickWheel(wheelStep.field, o.key)}
+                    haptic="selection"
+                    style={[s.version, on && s.cardOn]}
+                    accessibilityLabel={`${wheelStep.label}: ${o.label}. ${o.note}`}
+                    accessibilityState={{ selected: on }}
+                  >
+                    {wheelStep.field === 'finish' ? (
+                      <View style={[s.swatch, { backgroundColor: FINISH_HEX[String(o.key)] }]} />
+                    ) : (
+                      <Ionicons name={wheelStep.field === 'tyre' ? 'disc-outline' : o.key === 'stock' ? 'refresh-outline' : 'aperture-outline'} size={22} color={on ? colors.white : colors.onDarkMuted} />
+                    )}
+                    <Text style={s.versionLabel} numberOfLines={1}>{o.label}</Text>
+                    <Text style={s.versionNote} numberOfLines={2}>{o.note}</Text>
+                  </PressScale>
+                );
+              }}
+            />
+          ) : current?.key === PAINT ? (
             <View style={s.paints}>
               {car.paints.map((p) => {
                 const on = build.paint === p.key;
@@ -355,14 +438,16 @@ export default function ShowroomScreen() {
         </View>
 
         <View style={[s.controls, { paddingBottom: insets.bottom + spacing.sm }]}>
-          <Text style={s.disclaimer}>Parts in 3D are samples; the real parts may look different.{model ? ` ${model.credit}.` : ''}</Text>
+          <Text style={s.disclaimer}>
+            {wheelStep ? `${wheelSummary(build.wheels)}. Wheel looks are previews — ask us for wheels and tyres that fit.` : `Parts in 3D are samples; the real parts may look different.${model ? ` ${model.credit}.` : ''}`}
+          </Text>
 
           {/* ‹ Roll bar › — step through what can be changed in this group. */}
           <View style={s.stepper}>
             <IconButton icon="chevron-back" label="Previous" tone="plain" color={colors.white} onPress={() => step(-1)} />
             <View style={s.stepMid}>
               <View style={s.stepTitleRow}>
-                {(current?.key === PAINT || (current && current.key in build.parts)) && <View style={s.dotOn} />}
+                {(current?.key === PAINT || (current && current.key in build.parts) || (wheelStep && customWheels)) && <View style={s.dotOn} />}
                 <Text style={s.stepTitle} accessibilityRole="header">{current?.label}</Text>
               </View>
               <View style={s.pips}>
@@ -375,9 +460,9 @@ export default function ShowroomScreen() {
           </View>
 
           <View style={s.groups} accessibilityRole="tablist">
-            {SLOT_GROUPS.map((g) => {
+            {TABS.map((g) => {
               const on = g.key === group;
-              const has = slotsInGroup(car, g.key).some((x) => x.key in build.parts);
+              const has = g.key === 'wheels' ? customWheels : slotsInGroup(car, g.key).some((x) => x.key in build.parts);
               return (
                 <PressScale key={g.key} onPress={() => pickGroup(g.key)} haptic="selection" style={s.groupTab} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={g.label}>
                   {has && <View style={s.dotOn} />}
@@ -406,6 +491,19 @@ export default function ShowroomScreen() {
           ) : undefined
         }
       >
+        {customWheels && (
+          <View style={[s.row, { marginHorizontal: spacing.lg }]}>
+            <View style={[s.rowImg, s.wheelIcon]}>
+              <Ionicons name="aperture-outline" size={28} color={colors.green} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.rowSlot}>Wheels &amp; tyres</Text>
+              <Text style={s.rowName} numberOfLines={2}>{wheelSummary(build.wheels)}</Text>
+              <Text style={s.rowNote}>A look, not in the cart — our specialists will match real wheels and tyres to it.</Text>
+            </View>
+            <IconButton icon="close" label="Back to stock wheels" tone="plain" size={36} onPress={() => pickWheel('design', 'stock')} />
+          </View>
+        )}
         {count === 0 ? (
           <EmptyState icon="construct-outline" title="Nothing fitted yet" body="Tap any part to fit it on the car and start your build." />
         ) : (
@@ -509,6 +607,15 @@ const s = StyleSheet.create({
   cardName: { fontFamily: font.medium, fontSize: 11.5, lineHeight: 15, color: colors.white, marginTop: 6, minHeight: 30 },
   cardFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, marginTop: 2 },
   cardPrice: { flex: 1, fontFamily: font.bold, fontSize: 12.5, color: colors.white },
+
+  version: {
+    width: 108, borderRadius: radius.lg, padding: spacing.sm, backgroundColor: alpha(colors.carbon, 0.78),
+    borderWidth: 1, borderColor: colors.onDarkFaint, gap: 3,
+  },
+  versionLabel: { fontFamily: font.bold, fontSize: 12.5, color: colors.white, marginTop: 2 },
+  versionNote: { fontFamily: font.regular, fontSize: 10.5, lineHeight: 13, color: colors.onDarkMuted, minHeight: 26 },
+  swatch: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: colors.onDarkFaint },
+  wheelIcon: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.greenFaint },
 
   paints: { flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-end', gap: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
   paintItem: { alignItems: 'center', gap: 6 },
