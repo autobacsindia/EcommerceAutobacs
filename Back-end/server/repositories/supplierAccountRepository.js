@@ -20,6 +20,7 @@ const supplierAccountRepository = {
 
   findByEmailForLogin: (emailKey) => SupplierAccount.findOne({ emailKey }).select(AUTH_SECRETS).lean(),
 
+  findByIdForLogin: (id) => SupplierAccount.findById(id).select(AUTH_SECRETS).lean(),
   findByEmail: (emailKey) => SupplierAccount.findOne({ emailKey }).lean(),
 
   findByIdWithCode: (id) => SupplierAccount.findById(id).select(CODE_FIELDS).lean(),

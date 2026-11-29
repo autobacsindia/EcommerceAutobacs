@@ -36,6 +36,13 @@ function seed() {
     bank: { accountName: 'Kerala Auto Parts', accountLast4: '9012', ifsc: 'HDFC0001234', upiId: '' },
     status: 'approved', reviewNote: '', submittedAt: now(),
   });
+  // A login procurement just made: signs in with the temporary password, then must set their own.
+  accounts.set('new@partner.test', {
+    id: 'acct-new', email: 'new@partner.test', emailVerified: true, password: 'Temp2345ab', mustChangePassword: true,
+    companyName: 'Sharma Auto Parts', contactName: 'Ravi Sharma', phone: '9123456780', city: 'Kochi', address: '', gstin: '', pan: '',
+    hasGstCertificate: false, hasCancelledCheque: false, bank: { accountName: '', accountLast4: '', ifsc: '', upiId: '' },
+    status: 'approved', reviewNote: '', submittedAt: null,
+  });
   const base: Omit<Listing, 'id' | 'status' | 'title' | 'fits' | 'costPaise' | 'gstPct' | 'availability'> = { brand: '', partNumber: '', description: '', categoryHint: '', specs: [], images: [], availabilityAt: now(), dispatchDays: 2, reviewNote: '', submittedAt: null, liveAt: null, updatedAt: now(), rev: 1 };
   const demo: Listing[] = [
     { ...base, id: nextId(), status: 'live', title: 'LED headlamp bulb H4, 6000K (pair)', brand: 'Osram', partNumber: 'H4-LED-6K', fits: 'Swift 2018+, Baleno, Dzire', categoryHint: 'Lighting', costPaise: 180000, gstPct: 18, availability: 'in', liveAt: now(), specs: [{ label: 'Colour', value: '6000K white' }] },
@@ -135,6 +142,15 @@ export const mockApi: PartnerApi = {
     if (a!.status === 'email_unverified') a!.status = 'draft';
     current = a!.email;
     return { token: `mock-${a!.id}`, account: view(a!) };
+  },
+  async changePassword(currentPassword, newPassword) {
+    await wait();
+    const a = me();
+    if (a.password !== currentPassword) fail('Your current password is not right.', 400, 'WRONG_PASSWORD');
+    if (newPassword === currentPassword) fail('Choose a new password, different from the one you were given.', 400, 'SAME_PASSWORD');
+    a.password = newPassword;
+    a.mustChangePassword = false;
+    return { token: `mock-${a.id}-2`, account: view(a) };
   },
   async signOutEverywhere() {
     await wait();

@@ -16,8 +16,8 @@ export default function Welcome() {
       edges={['top', 'bottom']}
       footer={
         <>
-          <Button label="Create an account" onPress={() => router.push('/sign-up')} />
-          <Button label="I already have an account" variant="ghost" onPress={() => router.push('/sign-in')} />
+          <Button label="Sign in" onPress={() => router.push('/sign-in')} />
+          <Button label="How do I get a login?" variant="ghost" onPress={() => router.push('/help')} />
         </>
       }
     >
@@ -26,7 +26,7 @@ export default function Welcome() {
         Sell with Autobacs
       </T>
       <T style={{ marginTop: spacing.sm }}>
-        List your car parts and accessories on autobacsindia.com. Sign up, send your GST and bank details, and start adding products once we approve you.
+        Your stock, prices and enquiries with Autobacs, in one app. Our procurement team creates your login and sends you the email and a temporary password.
       </T>
       <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
         {POINTS.map((p) => (

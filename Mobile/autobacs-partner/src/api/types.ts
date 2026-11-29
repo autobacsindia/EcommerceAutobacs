@@ -31,6 +31,8 @@ export type SupplierAccount = {
   status: AccountStatus;
   reviewNote: string;
   submittedAt: string | null;
+  /** Procurement made or reset this login: the supplier must choose their own password first. */
+  mustChangePassword?: boolean;
 };
 
 export type ListingStatus = 'draft' | 'submitted' | 'changes_requested' | 'live' | 'rejected' | 'withdrawn';
@@ -231,6 +233,8 @@ export interface PartnerApi {
   /** Signs in on success (old tokens are revoked server-side). */
   resetPassword(email: string, code: string, password: string): Promise<AuthResult>;
   signOutEverywhere(): Promise<void>;
+  /** Choose a new password (required after procurement makes / resets the login). Signs out other phones; returns a fresh session. */
+  changePassword(currentPassword: string, newPassword: string): Promise<AuthResult>;
 
   me(): Promise<SupplierAccount>;
   updateMe(input: ProfileInput): Promise<SupplierAccount>;

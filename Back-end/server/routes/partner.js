@@ -79,6 +79,7 @@ router.post('/auth/forgot', limits.forgot, asyncHandler(async (req, res) => ok(r
 router.post('/auth/reset', limits.reset, asyncHandler(async (req, res) => ok(res, await auth.reset(req.body || {}))));
 router.post('/auth/verify-email', limits.verify, me, asyncHandler(async (req, res) => ok(res, await auth.verifyEmail(sid(req), req.body || {}))));
 router.post('/auth/resend-code', limits.resend, me, asyncHandler(async (req, res) => ok(res, await auth.resendCode(sid(req)))));
+router.post('/auth/change-password', limits.reset, me, asyncHandler(async (req, res) => ok(res, await auth.changePassword(sid(req), req.body || {}))));
 router.post('/auth/logout-all', me, asyncHandler(async (req, res) => ok(res, await auth.logoutAll(sid(req)))));
 
 // ── profile ──────────────────────────────────────────────────────────────────

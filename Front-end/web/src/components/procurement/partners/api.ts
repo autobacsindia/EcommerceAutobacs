@@ -28,6 +28,10 @@ export type AccountStatus = 'in_review' | 'changes_requested' | 'approved' | 'su
 export type AccountRow = {
   id: string; companyName: string; contactName: string; email: string; phone: string; city: string;
   status: AccountStatus; submittedAt: string | null; reviewedAt: string | null; reviewedByName: string; supplierId: string | null;
+  /** Set when procurement made the login (not a self sign-up). */
+  createdByStaffName?: string;
+  /** Still on the temporary password procurement shared. */
+  mustChangePassword?: boolean;
 };
 export type PossibleSupplier = { id: string; name: string; gstin: string; phone: string; accountMasked: string; ifsc: string; upiId: string };
 export type AccountDetail = AccountRow & {
@@ -87,6 +91,36 @@ export const approveAccount = (id: string, body: ApproveAccountInput) =>
 export type AccountAction = 'request-changes' | 'reject' | 'suspend' | 'unsuspend';
 export const accountAction = (id: string, action: AccountAction, note = '') =>
   apiClient.post<{ account: AccountDetail }>(`${BASE}/accounts/${enc(id)}/${action}`, { note });
+
+/** Procurement makes the login. The temporary password is in this one response only. */
+export type CreateLoginInput = {
+  mode: 'new' | 'link'; supplierId?: string; companyName: string; contactName: string; email: string; phone: string; city?: string;
+};
+export type LoginCredentials = {
+  account: Pick<AccountRow, 'id' | 'companyName' | 'contactName' | 'email' | 'phone' | 'status' | 'supplierId'> & { mustChangePassword: boolean };
+  credentials: { email: string; temporaryPassword: string };
+};
+export const createLogin = (body: CreateLoginInput) => apiClient.post<LoginCredentials>(`${BASE}/accounts`, body);
+export const resetLogin = (id: string) => apiClient.post<LoginCredentials>(`${BASE}/accounts/${enc(id)}/reset-password`, {});
+
+/** The message staff send the supplier themselves (we send nothing). */
+export function shareText(c: LoginCredentials['credentials'], companyName: string) {
+  return [
+    `Hello ${companyName},`,
+    'Your Autobacs Partner app login:',
+    `Email: ${c.email}`,
+    `Temporary password: ${c.temporaryPassword}`,
+    'Install "Autobacs Partner", sign in, and choose your own password when asked.',
+  ].join('\n');
+}
+/** wa.me wants digits only with the country code; Indian 10-digit mobiles get 91. */
+export const whatsappLink = (phone: string, text: string) => {
+  const d = phone.replace(/\D/g, '');
+  const to = d.length === 10 ? `91${d}` : d;
+  return `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
+};
+export const mailtoLink = (email: string, text: string) =>
+  `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('Your Autobacs Partner app login')}&body=${encodeURIComponent(text)}`;
 
 export const listListings = (status: string, after = '') => apiClient.get<Page<ListingRow>>(`${BASE}/listings?${qs({ status, after })}`);
 export const getListing = (id: string) => apiClient.get<{ listing: ListingDetail }>(`${BASE}/listings/${enc(id)}`).then((r) => r.listing);

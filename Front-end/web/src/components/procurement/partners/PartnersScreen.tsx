@@ -26,7 +26,7 @@ const TABS: { key: Tab; label: string; count?: 'accounts' | 'listings' | 'priceR
   { key: 'margins', label: 'Margin rules' },
 ];
 const INTRO: Record<Tab, string> = {
-  suppliers: 'Suppliers who signed up in the Autobacs Partner app. Check their GST and bank documents, then approve them — link to a supplier we already buy from, or add them as new.',
+  suppliers: 'Make each supplier\'s Autobacs Partner app login here and share it with them. You can reset a forgotten password or disable a login. Older self sign-ups wait under "Waiting".',
   products: 'Products suppliers listed with their own price. Edit how each shows on our website, set our selling price, and approve. Customers only ever see our price.',
   prices: 'A supplier changed their price on a product that is already live. Our website price only changes when you decide here.',
   margins: 'How much margin we aim for, and the lowest we sell at without a reason.',

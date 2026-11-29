@@ -8,6 +8,10 @@ import { Button, Divider, Screen, Section, T } from '../src/ui';
 
 const FAQ: { q: string; a: string }[] = [
   {
+    q: 'How do I get a login?',
+    a: 'Our procurement team creates it and sends you your email and a temporary password. Sign in with them and choose your own password. Forgot it? Tap "Forgot password" on the sign-in screen, or ask us to reset it.',
+  },
+  {
     q: 'What price do I enter for a product?',
     a: 'Your own price to us, per unit, without GST — for example ₹1,800 + 18% GST. Our team sets the price customers pay. Changing your price on a live product sends it to our team to check; the shop price does not change by itself.',
   },
