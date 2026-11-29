@@ -33,7 +33,8 @@ export default function GlobalError({
   useEffect(() => {
     console.error('[global-error]', error);
     const chunk = isChunkLoadError(error);
-    // Sent before any reload: keepalive lets the report outlive the page.
+    // Skipped by the reporter when the auto-reload below will handle it
+    // (chunkErrorWillRecover); sent — with keepalive — when it will not.
     reportClientError({ feature: 'page-crash', step: chunk ? 'root-chunk-load' : 'root-crash', error, context: { digest: error.digest, chunkLoad: chunk } });
     if (chunk && shouldAutoReload()) {
       setReloading(true);

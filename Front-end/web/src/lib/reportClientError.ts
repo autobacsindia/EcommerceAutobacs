@@ -16,6 +16,8 @@
  *     at most 15 reports per page load.
  */
 
+import { chunkErrorWillRecover } from '@/lib/chunkErrorRecovery';
+
 export type ClientErrorFeature = 'page-crash' | 'script' | 'checkout' | 'payment' | 'careers';
 
 export interface ClientErrorReport {
@@ -99,6 +101,11 @@ export function reportClientError(input: ClientErrorReport): void {
     if (viewerIsStaff) return;
     const path = window.location.pathname || '/';
     if (isStaffPath(path)) return;
+
+    // A failed script download that the one automatic reload fixes is not an error
+    // the customer saw (lib/chunkErrorRecovery). If the reload does not fix it, the
+    // second failure shows the error page and IS reported.
+    if (input.error !== undefined && chunkErrorWillRecover(input.error)) return;
 
     const { name, message, stack } = describe(input.error, input.message);
     if (IGNORED_MESSAGES.some((re) => re.test(message)) || name === 'AbortError') return;

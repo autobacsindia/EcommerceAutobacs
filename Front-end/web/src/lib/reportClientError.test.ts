@@ -87,6 +87,18 @@ describe('reportClientError', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  test('a failed script download that the auto-reload will fix is not sent; one the reload did not fix is', () => {
+    window.sessionStorage.clear();
+    const chunk = Object.assign(new Error('Loading chunk 20595 failed.'), { name: 'ChunkLoadError' });
+    reportClientError({ feature: 'page-crash', step: 'route-error', error: chunk });
+    expect(fetchMock).not.toHaveBeenCalled();
+    // The tab already reloaded a moment ago: this failure is what the customer sees.
+    window.sessionStorage.setItem('chunk-reload-at', String(Date.now() - 1000));
+    reportClientError({ feature: 'page-crash', step: 'route-error', error: chunk });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    window.sessionStorage.clear();
+  });
+
   test('the same error is sent once per 30 seconds, and at most 15 per page load', () => {
     const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
     try {
