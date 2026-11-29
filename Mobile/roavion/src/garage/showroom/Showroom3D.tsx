@@ -27,8 +27,10 @@ export interface Showroom3DProps {
   parts: string[];
   /** Version and finish of each fitted part, by slot. */
   looks: Record<string, { version: string; finish: string }>;
-  /** The slot being browsed ('paint' for colours): the camera glides to it. */
+  /** The slot being browsed ('paint' for colours, the whole car): the camera glides to it. */
   focus: string;
+  /** Bumped to glide to `focus` again (a part was just fitted) when the key itself has not changed. */
+  focusSeq: number;
   paint: string;
   /** The wheel look; changes are pushed in like the paint. */
   wheels: WheelSetup;
@@ -53,7 +55,7 @@ export interface Showroom3DProps {
 
 const SLOT_KEY = /^[a-z0-9-]{1,40}$/;
 
-function Showroom3D({ car, modelAsset, focus, parts, looks, paint, wheels, still, insetTop, insetBottom, night, stock, tour, onReady, onError, onPick, onTourEnd }: Showroom3DProps) {
+function Showroom3D({ car, modelAsset, focus, focusSeq, parts, looks, paint, wheels, still, insetTop, insetBottom, night, stock, tour, onReady, onError, onPick, onTourEnd }: Showroom3DProps) {
   // `WebView<object>`: the class's default type parameter makes its props `never` once a ref pins it.
   const web = useRef<WebView<object>>(null);
   const [ready, setReady] = useState(false);
@@ -72,7 +74,7 @@ function Showroom3D({ car, modelAsset, focus, parts, looks, paint, wheels, still
 
   useEffect(() => {
     if (ready) web.current?.injectJavaScript(setFocusScript(focus));
-  }, [ready, focus]);
+  }, [ready, focus, focusSeq]);
 
   useEffect(() => {
     if (ready) web.current?.injectJavaScript(setPaintScript(paint));

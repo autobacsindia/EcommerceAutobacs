@@ -84,6 +84,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 // The real AUTOBACS logo, inlined as a data URL by the build (no file is fetched).
 import LOGO_URL from '../../../assets/autobacs-logo.png';
+import { ease, roomLight } from './roomLight.js';
 
 const cfg = window.__SHOWROOM__ || {};
 const ACCENT = cfg.accent || '#0a5c33';
@@ -1377,24 +1378,28 @@ const LIFT_WHEEL = 1.1;
 const PART_DROP = 0.35;
 
 /**
- * Where the camera goes when a slot is chosen, so the part is in view (as in
- * motorbike configurators). [turn around the car (0 = straight at the front,
- * + towards its right side), height angle from straight down, distance].
+ * Where the camera goes when a slot is chosen or a part is fitted: close in on
+ * that part, centred on screen. [turn around the car (0 = straight at the front,
+ * + towards its right side), height angle from straight down, distance as a
+ * share of the whole-car distance, the point to aim at (x along the car, front
+ * +; y up from the floor; z across, right +)]. No point = the middle of the car.
+ * Points measured from the fitted part models (and the front-right wheel).
+ * 'paint' is the whole-car view the "Whole car" button goes back to.
  */
 const FOCUS = {
   paint: [0.78, 1.3, 1],
-  bumper: [0.35, 1.38, 0.78],
-  winch: [0.2, 1.4, 0.72],
-  'bonnet-hood': [0.45, 1.02, 0.82],
-  snorkel: [-0.75, 1.3, 0.85],
-  'fender-flare': [1.25, 1.42, 0.98],
-  wheels: [1.3, 1.4, 0.95],
-  'side-step': [1.45, 1.42, 1],
-  'lift-kit': [1.35, 1.45, 1],
-  'roll-bar': [2.35, 1.12, 0.9],
-  'roller-shutter': [2.5, 0.95, 0.9],
-  canopy: [2.3, 1.2, 0.95],
-  'roof-rack': [0.95, 0.85, 0.95],
+  bumper: [0.4, 1.36, 0.5, [2.3, 0.85, 0]],
+  winch: [0.25, 1.42, 0.4, [2.75, 0.7, 0]],
+  'bonnet-hood': [0.5, 1.0, 0.46, [1.7, 1.4, 0]],
+  snorkel: [-0.8, 1.25, 0.44, [1.4, 1.5, -0.85]],
+  'fender-flare': [1.05, 1.36, 0.44, [1.6, 0.85, 0.85]],
+  wheels: [1.2, 1.42, 0.4, [1.6, 0.54, 0.79]],
+  'side-step': [1.5, 1.4, 0.5, [0.05, 0.55, 0.95]],
+  'lift-kit': [1.35, 1.45, 0.8],
+  'roll-bar': [2.4, 1.1, 0.5, [-1.6, 1.65, 0]],
+  'roller-shutter': [2.55, 1.0, 0.5, [-1.8, 1.4, 0]],
+  canopy: [2.3, 1.15, 0.55, [-1.8, 1.6, 0]],
+  'roof-rack': [0.95, 1.12, 0.5, [-0.2, 2.0, 0]],
 };
 
 // ── the garage ──────────────────────────────────────────────────────────────
@@ -2359,9 +2364,15 @@ const START_DISTANCE = 7.6;
 const CAR_HALF_SPAN = 3.0;
 
 /** Camera position for a FOCUS entry: turn from the car's front (+X) towards its right (+Z). */
-function focusPosition([turn, polar, share]) {
+/** The point the camera aims at for a FOCUS preset: the part, or the middle of the car. */
+function focusTarget(preset) {
+  const at = preset[3];
+  return at ? new Vector3(at[0], at[1], at[2]) : new Vector3(0, TARGET_Y, 0);
+}
+
+function focusPosition([turn, polar, share], target = new Vector3(0, TARGET_Y, 0)) {
   const sph = new Spherical(START_DISTANCE * share, polar, Math.PI / 2 - turn);
-  return new Vector3().setFromSpherical(sph).add(new Vector3(0, TARGET_Y, 0));
+  return new Vector3().setFromSpherical(sph).add(target);
 }
 
 function start() {
@@ -2433,25 +2444,18 @@ function start() {
   const introFrom = focusPosition([1.95, 1.42, 1.18]);
   const introTo = focusPosition(FOCUS.paint);
   if (intro) camera.position.copy(introFrom);
-  // Flicker: the panels' on/off steps as the starter catches.
-  const FLICKER = [[0.06, 0.1], [0.15, 0.2], [0.23, 1]];
-  const ease = (a, b, v) => {
-    const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
-    return t * t * (3 - 2 * t);
-  };
   // Night mode (0 = garage lights, 1 = lights down, the car's own lamps on), eased.
   let night = 0;
   let nightTarget = 0;
   /** Room light for opening time t (0–1; 1 once open) and the night level. */
   function lightLevels(t) {
-    const bulbs = FLICKER.some(([a, b]) => t >= a && t < b) ? 1 : 0.04;
-    const room = (0.12 + 0.88 * ease(0.22, 0.6, t)) * (1 - 0.82 * night);
-    studio.setLight(bulbs * (1 - 0.8 * night), ease(0.3, 0.55, t) * (1 - 0.85 * night), ease(0.45, 0.7, t));
-    scene.environmentIntensity = ENV_LEVEL * Math.max(0.06, room * (bulbs > 0.5 ? 1 : 0.4));
-    hemi.intensity = HEMI_LEVEL * room;
-    key.intensity = KEY_LEVEL * room * (bulbs > 0.5 ? 1 : 0.3);
-    fill.intensity = FILL_LEVEL * room;
-    rim.intensity = RIM_LEVEL * room * (1 + night); // keep the car's outline at night
+    const l = roomLight(t, night);
+    studio.setLight(l.panels, l.lines, l.deck);
+    scene.environmentIntensity = ENV_LEVEL * l.env;
+    hemi.intensity = HEMI_LEVEL * l.hemi;
+    key.intensity = KEY_LEVEL * l.key;
+    fill.intensity = FILL_LEVEL * l.fill;
+    rim.intensity = RIM_LEVEL * l.rim;
   }
   if (intro) lightLevels(0);
 
@@ -2584,11 +2588,30 @@ function start() {
   controls.enablePan = false;
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
-  controls.minDistance = 4.2;
-  controls.maxDistance = START_DISTANCE + 0.3; // never through a wall
-  // Highest the camera may go: just under the roof beams and tube lights.
-  controls.minPolarAngle = Math.acos((ROOM_H - 0.8 - TARGET_Y) / controls.maxDistance);
   controls.maxPolarAngle = Math.PI / 2 - 0.06;
+  /**
+   * How near, how far and how high the customer may move the camera round its
+   * aim point. Whole car: anywhere round it, never through a wall. Close on a
+   * part: nearer, but only on that part's side of the car (±70°), so turning
+   * round the part never takes the camera through the body.
+   */
+  const ROOM_REACH = START_DISTANCE + 0.3;
+  function limitsFor(target, side) {
+    const off = Math.hypot(target.x, target.z);
+    const maxDistance = side == null ? ROOM_REACH : Math.min(5, ROOM_REACH - off);
+    return {
+      minDistance: side == null ? 4.2 : 1.8,
+      maxDistance,
+      // Highest the camera may go: just under the roof beams and tube lights.
+      minPolarAngle: Math.acos(Math.min(1, Math.max(0, (ROOM_H - 0.8 - target.y) / maxDistance))),
+      minAzimuthAngle: side == null ? -Infinity : Math.atan2(Math.sin(side - 1.2), Math.cos(side - 1.2)),
+      maxAzimuthAngle: side == null ? Infinity : Math.atan2(Math.sin(side + 1.2), Math.cos(side + 1.2)),
+    };
+  }
+  /** While the camera glides, nothing clamps it (the glide's own path stays clear of the car). */
+  const FREE = { minDistance: 0, maxDistance: Infinity, minPolarAngle: 0, minAzimuthAngle: -Infinity, maxAzimuthAngle: Infinity };
+  const setLimits = (l) => Object.assign(controls, l);
+  setLimits(limitsFor(controls.target, null));
   // Slow display spin — after the opening sweep, until the customer takes over.
   controls.autoRotate = !cfg.still && !intro;
   controls.autoRotateSpeed = 0.7;
@@ -2599,6 +2622,11 @@ function start() {
     stopTour();
     if (intro) intro.camera = false;
     controls.autoRotate = false;
+    if (glide) {
+      // Taken over mid-glide: the limits of where the camera is now aiming.
+      const side = glide.side == null ? null : new Spherical().setFromVector3(camera.position.clone().sub(controls.target)).theta;
+      setLimits(limitsFor(controls.target, side));
+    }
     glide = null;
   });
 
@@ -2607,23 +2635,28 @@ function start() {
   function focus(key) {
     const preset = FOCUS[key];
     if (!preset) return;
-    const to = [preset[0], Math.max(preset[1], controls.minPolarAngle), preset[2]];
     if (intro) intro.camera = false;
     touched = true;
     controls.autoRotate = false;
-    const end = focusPosition(to);
+    const target = focusTarget(preset);
+    const side = preset[3] ? Math.PI / 2 - preset[0] : null;
+    const limits = limitsFor(target, side);
+    const end = focusPosition([preset[0], Math.max(preset[1], limits.minPolarAngle), preset[2]], target);
     if (cfg.still) {
+      controls.target.copy(target);
       camera.position.copy(end);
+      setLimits(limits);
       controls.update();
       redraw();
       return;
     }
     const from = new Spherical().setFromVector3(camera.position.clone().sub(controls.target));
-    const goal = new Spherical().setFromVector3(end.sub(controls.target));
+    const goal = new Spherical().setFromVector3(end.clone().sub(target));
     // Turn the short way round.
     let dTheta = goal.theta - from.theta;
     dTheta = Math.atan2(Math.sin(dTheta), Math.cos(dTheta));
-    glide = { from, dTheta, goal, t: 0 };
+    setLimits(FREE);
+    glide = { from, dTheta, goal, t: 0, fromTarget: controls.target.clone(), toTarget: target, side, limits };
     redraw();
   }
 
@@ -2847,8 +2880,12 @@ function start() {
         glide.from.phi + (glide.goal.phi - glide.from.phi) * e,
         glide.from.theta + glide.dTheta * e,
       );
+      controls.target.lerpVectors(glide.fromTarget, glide.toTarget, e);
       camera.position.setFromSpherical(sph).add(controls.target);
-      if (glide.t >= 1) glide = null;
+      if (glide.t >= 1) {
+        setLimits(glide.limits);
+        glide = null;
+      }
     }
     let moving = controls.update() || glide !== null;
     // The opening runs once the car is on stage (behind the app's loading cover till then).

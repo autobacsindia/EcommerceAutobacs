@@ -13,7 +13,7 @@
  * Money rule: this screen shows each product's own server price and nothing
  * else. It never adds prices up — the build's total exists only in the cart.
  */
-import { useCallback, useMemo, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { FlatList, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -81,6 +81,7 @@ export default function ShowroomScreen() {
 
   const { build, loaded, fit, remove, takeOff, look, paint, wheels: setWheels, variant, clear } = useBuild(car);
   const variantInfo = car.variants.find((v) => v.key === build.variant) ?? car.variants[0];
+  const carTitle = [car.make, car.model, car.variants.length > 1 ? variantInfo?.label : null].filter(Boolean).join(' ');
 
   const [group, setGroup] = useState<Tab>('wheels');
   const [choice, setChoice] = useState<string>(WHEEL_STEPS[0].key);
@@ -92,6 +93,11 @@ export default function ShowroomScreen() {
   const [night, setNight] = useState(false);
   const [stockView, setStockView] = useState(false);
   const [tour, setTour] = useState<{ n: number; keys: string[] } | null>(null);
+  // The camera closes in on the part being browsed or just fitted; "Whole car" steps back.
+  // n re-runs the glide when the part stays the same (a second version fitted).
+  // The garage opens on the whole car; the first browse or fit closes in.
+  const [zoom, setZoom] = useState({ whole: true, n: 0 });
+  const zoomIn = useCallback(() => setZoom((z) => ({ whole: false, n: z.n + 1 })), []);
 
   /** What the ‹ › arrows step through in this group: colours first under Style, then the slots. */
   const choices = useMemo(
@@ -106,6 +112,13 @@ export default function ShowroomScreen() {
   const wheelStep = WHEEL_STEPS.find((w) => w.key === current?.key) ?? null;
   const slot = current && current.key !== PAINT && !wheelStep ? findSlot(car, current.key) : null;
   const customWheels = !isStockWheels(build.wheels);
+  const partFocus = wheelStep ? WHEELS_FOCUS : current?.key ?? PAINT;
+  // Browsing to another part closes in on it, even after "Whole car" (not on opening).
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) zoomIn();
+    opened.current = true;
+  }, [partFocus, zoomIn]);
 
   /** A finish, size or tyre picked on stock wheels starts from a design, so the tap always shows. */
   const pickWheel = useCallback(
@@ -117,8 +130,9 @@ export default function ShowroomScreen() {
         next = setWheelField(next, field, value);
       }
       setWheels(next);
+      zoomIn();
     },
-    [build.wheels, setWheels],
+    [build.wheels, setWheels, zoomIn],
   );
 
   /** On the car: every part with a look or a product. Only products can go in the cart. */
@@ -153,11 +167,12 @@ export default function ShowroomScreen() {
         .map((k) => findSlot(car, k)?.label)
         .filter(Boolean);
       fit(s.key, toPart(p));
+      zoomIn();
       if (pushedOut.length) {
         toast.show({ message: `${s.label} fitted. ${pushedOut.join(' and ')} removed — they can't go on together.`, icon: 'swap-horizontal' });
       }
     },
-    [car, build, fit, toast],
+    [car, build, fit, toast, zoomIn],
   );
 
   /** Pick a part's version or finish: it goes on the car at once (no product needed to try it). */
@@ -167,11 +182,12 @@ export default function ShowroomScreen() {
         .map((k) => findSlot(car, k)?.label)
         .filter(Boolean);
       look(sl.key, change);
+      zoomIn();
       if (pushedOut.length) {
         toast.show({ message: `${sl.label} fitted. ${pushedOut.join(' and ')} removed — they can't go on together.`, icon: 'swap-horizontal' });
       }
     },
-    [car, build, look, toast],
+    [car, build, look, toast, zoomIn],
   );
 
   /** A part tapped on the car opens its list in the strip (and the camera glides to it). */
@@ -272,7 +288,8 @@ export default function ShowroomScreen() {
             <Showroom3D
               car={car.slug}
               modelAsset={model?.asset ?? null}
-              focus={wheelStep ? WHEELS_FOCUS : current?.key ?? PAINT}
+              focus={zoom.whole ? PAINT : partFocus}
+              focusSeq={zoom.n}
               parts={fitted}
               looks={build.looks}
               paint={hex}
@@ -306,14 +323,14 @@ export default function ShowroomScreen() {
             haptic="selection"
             style={{ flex: 1 }}
             accessibilityRole="button"
-            accessibilityLabel={`${car.make} ${car.model} ${variantInfo?.label ?? ''}. Change vehicle`}
+            accessibilityLabel={`${carTitle}. Change vehicle`}
           >
             <View style={s.overRow}>
               <Stripes width={10} height={3} gap={2} onDark />
               <Text style={s.over}>My garage · Change</Text>
             </View>
             <View style={s.overRow}>
-              <Text style={[s.title, { flexShrink: 1 }]} numberOfLines={1} accessibilityRole="header">{car.make} {car.model} {variantInfo?.label}</Text>
+              <Text style={[s.title, { flexShrink: 1 }]} numberOfLines={1} accessibilityRole="header">{carTitle}</Text>
               <Ionicons name="chevron-down" size={16} color={colors.white} />
             </View>
           </PressScale>
@@ -321,32 +338,43 @@ export default function ShowroomScreen() {
         </View>
       </LinearGradient>
 
-      {/* Which Hilux: Revo or Travo. Only the Hilux is built so far; the note says more are coming. */}
+      {/* Which version of the car, when it has more than one 3D body; and a note that more cars are coming. */}
       <View style={[s.variantBar, { top: insets.top + HEADER_H + spacing.xs }]} pointerEvents="box-none">
-        <View style={s.variants} accessibilityRole="radiogroup">
-          {car.variants.map((v) => {
-            const on = v.key === variantInfo?.key;
-            return (
-              <PressScale
-                key={v.key}
-                onPress={() => variant(v.key)}
-                haptic="selection"
-                style={[s.variant, on && s.variantOn]}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={`${car.model} ${v.label}, ${v.note}`}
-              >
-                <Text style={[s.variantText, on && s.variantTextOn]}>{v.label}</Text>
-              </PressScale>
-            );
-          })}
-        </View>
+        {car.variants.length > 1 && (
+          <View style={s.variants} accessibilityRole="radiogroup">
+            {car.variants.map((v) => {
+              const on = v.key === variantInfo?.key;
+              return (
+                <PressScale
+                  key={v.key}
+                  onPress={() => variant(v.key)}
+                  haptic="selection"
+                  style={[s.variant, on && s.variantOn]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`${car.model} ${v.label}, ${v.note}`}
+                >
+                  <Text style={[s.variantText, on && s.variantTextOn]}>{v.label}</Text>
+                </PressScale>
+              );
+            })}
+          </View>
+        )}
         <Text style={s.soonNote}>{MORE_MODELS_NOTE}</Text>
       </View>
 
-      {/* Stage tools: night mode, before/after, and the tour. */}
+      {/* Stage tools: zoom (part / whole car), night mode, before/after, and the tour. */}
       {stage === 'ready' && (
         <View style={[s.tools, { top: insets.top + HEADER_H + spacing.md }]} pointerEvents="box-none">
+          {partFocus !== PAINT && (
+            <StageTool
+              icon={zoom.whole ? 'scan-outline' : 'contract-outline'}
+              label={zoom.whole ? 'Zoom in' : 'Whole car'}
+              on={false}
+              a11y={zoom.whole ? `Zoom in on ${current?.label ?? 'the part'}` : 'Zoom out to see the whole car'}
+              onPress={() => (zoom.whole ? zoomIn() : setZoom((z) => ({ whole: true, n: z.n + 1 })))}
+            />
+          )}
           <StageTool icon={night ? 'sunny-outline' : 'moon-outline'} label={night ? 'Day' : 'Night'} on={night} a11y={night ? 'Turn the garage lights back on' : 'Night mode: lights down, headlights on'} onPress={() => setNight((v) => !v)} />
           <StageTool
             icon={stockView ? 'construct-outline' : 'eye-outline'}
@@ -540,7 +568,7 @@ export default function ShowroomScreen() {
       <Sheet
         visible={sheetOpen}
         onClose={() => setSheetOpen(false)}
-        title={`My ${car.model} ${variantInfo?.label ?? ''} build`}
+        title={`My ${carTitle.replace(`${car.make} `, '')} build`}
         footer={
           count > 0 ? (
             <PremiumButton label={plan.add.length > 0 ? `Add ${plan.add.length} to cart` : 'Go to cart'} icon="cart-outline" variant="green" loading={adding} onPress={addBuildToCart} full />

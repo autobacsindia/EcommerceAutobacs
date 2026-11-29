@@ -13,12 +13,14 @@ const src = join(root, 'src/garage/showroom/scene.src.js');
 const out = join(root, 'src/garage/showroom/sceneBundle.generated.ts');
 /** Images the scene imports (inlined as data URLs): a changed logo makes the bundle stale too. */
 const images = [join(root, 'assets/autobacs-logo.png')];
+/** Local modules the scene imports: editing one makes the bundle stale too. */
+const modules = [join(root, 'src/garage/showroom/roomLight.js')];
 
 /** Source + three version: what the test recomputes to spot a stale bundle. */
 export function sceneSourceHash() {
   const three = JSON.parse(readFileSync(join(root, 'node_modules/three/package.json'), 'utf8')).version;
   const hash = createHash('sha256').update(readFileSync(src)).update(`three@${three}`);
-  images.forEach((f) => hash.update(readFileSync(f)));
+  [...modules, ...images].forEach((f) => hash.update(readFileSync(f)));
   return hash.digest('hex').slice(0, 16);
 }
 
