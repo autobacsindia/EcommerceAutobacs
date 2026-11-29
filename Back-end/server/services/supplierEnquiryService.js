@@ -240,6 +240,7 @@ function shape(e) {
       phone: r.phone || '',
       sentAt: r.sentAt || null,
       repliedAt: r.repliedAt || null,
+      repliedVia: r.repliedVia || '',
       note: r.note || '',
       quotes: (r.quotes || []).map((q) => ({
         itemId: String(q.item), unitPaise: q.unitPaise ?? null, gstRate: q.gstRate ?? null, gstIncluded: q.gstIncluded === true,
@@ -449,6 +450,7 @@ export async function recordQuote(actor, id, rowId, input = {}, req) {
         'suppliers.$[r].quotes': quotes,
         'suppliers.$[r].note': note,
         'suppliers.$[r].repliedAt': replied ? (row.repliedAt || now) : null,
+        'suppliers.$[r].repliedVia': replied ? 'staff' : '',
         'suppliers.$[r].sentAt': row.sentAt || (replied ? now : null),
       },
     },

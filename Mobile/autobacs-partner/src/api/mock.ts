@@ -10,7 +10,7 @@
  * be reached.
  */
 import { ApiError, loadToken } from './client';
-import type { AccountStatus, Listing, PartnerApi, SupplierAccount } from './types';
+import type { AccountStatus, Enquiry, Listing, PartnerApi, SupplierAccount } from './types';
 
 const CODE = '123456';
 const wait = (ms = 350) => new Promise((r) => setTimeout(r, ms));
@@ -22,6 +22,7 @@ type Row = SupplierAccount & { password: string };
 
 const accounts = new Map<string, Row>();
 const listings = new Map<string, Listing>();
+const enquiries = new Map<string, Enquiry>();
 let current: string | null = null; // email of the signed-in account
 
 function seed() {
@@ -48,6 +49,21 @@ function seed() {
   demo.forEach((l, i) => listings.set(l.id, { ...l, updatedAt: new Date(Date.now() - i * 3600_000).toISOString() }));
 }
 seed();
+
+function seedEnquiries() {
+  const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+  const item = (id: string, name: string, qty: number, extra: Partial<Enquiry['items'][number]> = {}) => ({
+    id, name, qty, unit: 'pcs', brand: '', partNo: '', fitment: '', note: '', image: '', targetPaise: null, ...extra,
+  });
+  const base = { deliverTo: 'Autobacs warehouse, Kochi', notes: '', contactName: 'Anu (procurement)', closedAt: null, repliedAt: null, reply: { note: '', quotes: [] } };
+  const list: Enquiry[] = [
+    { ...base, id: 'enq1', ref: 'ENQ-2611-014', state: 'waiting', createdAt: ago(2), neededBy: ago(-48), itemCount: 2, firstItems: [], notes: 'Customer is waiting — please reply today.', items: [item('i1', 'Brake pads, front', 2, { brand: 'Brembo', partNo: 'P 30 056', fitment: 'Honda City 2017–2022', unit: 'sets', targetPaise: 280000 }), item('i2', 'Wiper blade 22"', 4, { brand: 'Bosch' })] },
+    { ...base, id: 'enq2', ref: 'ENQ-2611-009', state: 'replied', createdAt: ago(30), neededBy: null, itemCount: 1, firstItems: [], repliedAt: ago(28), items: [item('i3', 'H4 LED bulb pair', 10, { fitment: 'Swift 2018+' })], reply: { note: 'Ready stock', quotes: [{ itemId: 'i3', unitPaise: 175000, gstRate: 18, gstIncluded: false, available: 'yes', dispatchDays: 1, note: '' }] } },
+    { ...base, id: 'enq3', ref: 'ENQ-2610-120', state: 'closed', createdAt: ago(400), neededBy: null, itemCount: 1, firstItems: [], closedAt: ago(300), items: [item('i4', 'Roof rails', 1)] },
+  ];
+  for (const e of list) enquiries.set(e.id, { ...e, firstItems: e.items.slice(0, 3).map((i) => ({ name: i.name, qty: i.qty, unit: i.unit })) });
+}
+seedEnquiries();
 
 const view = ({ password: _pw, ...a }: Row): SupplierAccount => ({ ...a });
 const fail = (msg: string, status = 400, code?: string): never => {
@@ -223,6 +239,41 @@ export const mockApi: PartnerApi = {
     l.availability = availability;
     l.availabilityAt = now();
     return { ...l };
+  },
+
+  async listEnquiries({ filter = 'open', cursor, limit = 20 }) {
+    await wait();
+    me();
+    const all = [...enquiries.values()]
+      .filter((e) => (filter === 'all' ? true : filter === 'closed' ? e.state === 'closed' : e.state !== 'closed'))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const start = cursor ? Number(cursor) : 0;
+    const items = all.slice(start, start + limit).map(({ items: _i, reply: _r, ...summary }) => summary);
+    return { items, nextCursor: start + limit < all.length ? String(start + limit) : null, linked: true };
+  },
+  async getEnquiry(id) {
+    await wait();
+    me();
+    const e = enquiries.get(id);
+    if (!e) fail('Not found.', 404, 'NOT_FOUND');
+    return JSON.parse(JSON.stringify(e!)) as Enquiry;
+  },
+  async replyEnquiry(id, input) {
+    await wait(700);
+    me();
+    const e = enquiries.get(id);
+    if (!e) fail('Not found.', 404, 'NOT_FOUND');
+    if (e!.state === 'closed') fail('Procurement has closed this enquiry, so it cannot be answered any more.', 409, 'ENQUIRY_CLOSED');
+    e!.reply = {
+      note: input.note ?? '',
+      quotes: input.quotes.map((q) => ({
+        itemId: q.itemId, available: q.available, unitPaise: q.unitPaise ?? null, gstRate: q.gstRate ?? null,
+        gstIncluded: q.gstIncluded ?? false, dispatchDays: q.dispatchDays ?? null, note: q.note ?? '',
+      })),
+    };
+    e!.state = 'replied';
+    e!.repliedAt = e!.repliedAt ?? now();
+    return JSON.parse(JSON.stringify(e!)) as Enquiry;
   },
 };
 

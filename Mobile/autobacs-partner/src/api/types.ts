@@ -104,6 +104,64 @@ export type ListingInput = {
   dispatchDays: number;
 };
 
+// ── enquiries (procurement asks: "do you have this, at what price?") ─────────
+
+export type EnquiryState = 'waiting' | 'replied' | 'closed';
+export type EnquiryFilter = 'open' | 'closed' | 'all';
+export type Availability3 = 'yes' | 'partial' | 'no';
+
+export type EnquirySummary = {
+  id: string;
+  ref: string;
+  state: EnquiryState;
+  createdAt: string;
+  neededBy: string | null;
+  itemCount: number;
+  firstItems: { name: string; qty: number; unit: string }[];
+  repliedAt: string | null;
+};
+
+export type EnquiryItem = {
+  id: string;
+  name: string;
+  brand: string;
+  partNo: string;
+  fitment: string;
+  qty: number;
+  unit: string;
+  note: string;
+  image: string;
+  /** Only when procurement chose to show it; per unit, without GST. */
+  targetPaise: number | null;
+};
+
+export type EnquiryQuote = {
+  itemId: string;
+  unitPaise: number | null;
+  gstRate: number | null;
+  gstIncluded: boolean;
+  available: Availability3;
+  dispatchDays: number | null;
+  note: string;
+};
+
+export type Enquiry = EnquirySummary & {
+  deliverTo: string;
+  notes: string;
+  contactName: string;
+  closedAt: string | null;
+  items: EnquiryItem[];
+  reply: { note: string; quotes: EnquiryQuote[] };
+};
+
+export type EnquiryPage = Page<EnquirySummary> & { linked: boolean };
+
+/** What the app sends: one answer per item it answers. */
+export type ReplyInput = {
+  quotes: { itemId: string; available: Availability3; unitPaise?: number; gstRate?: number; gstIncluded?: boolean; dispatchDays?: number; note?: string }[];
+  note?: string;
+};
+
 export type AuthResult = { token: string; account: SupplierAccount };
 
 /** Everything the screens may call. Implemented by the real API and the dev mock. */
@@ -135,4 +193,10 @@ export interface PartnerApi {
   submitListing(id: string): Promise<Listing>;
   withdrawListing(id: string): Promise<Listing>;
   setAvailability(id: string, availability: Availability): Promise<Listing>;
+
+  /** Enquiries sent to this supplier (empty + linked:false until procurement links the account). */
+  listEnquiries(params: { filter?: EnquiryFilter; cursor?: string | null; limit?: number }): Promise<EnquiryPage>;
+  getEnquiry(id: string): Promise<Enquiry>;
+  /** Replaces this supplier's whole answer (safe to send twice). */
+  replyEnquiry(id: string, input: ReplyInput): Promise<Enquiry>;
 }
