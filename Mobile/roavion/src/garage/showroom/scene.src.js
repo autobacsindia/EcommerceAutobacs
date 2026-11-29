@@ -288,32 +288,37 @@ function buildWheel(x, z) {
 
 const HILUX_FIT = {
   front: 2.59, // nose of the front bumper
-  bumperY: 0.82, // middle of the front bumper
-  bumperLow: 0.6,
-  rear: -2.69, // back of the rear bumper
-  rearBumperY: 0.8,
-  halfW: 0.91, // body side
+  bumperY: 0.62, // middle of the front bumper
+  bumperLow: 0.45, // its underside
+  rear: -2.72, // back of the rear step bumper
+  rearBumperY: 0.58,
+  halfW: 0.9, // body side
   axleF: 1.602,
   axleR: -1.482,
   wheelR: 0.382,
-  archTop: 1.1, // top of the wheel arch
-  sillY: 0.58, // underside of the sill (door bottom)
-  sillZ: 0.906,
+  archTop: 0.97, // top of the front wheel arch
+  archTopR: 0.875, // top of the rear one
+  sillY: 0.5, // underside of the doors
+  sillZ: 0.88,
+  stepY: 0.37, // top of the side step (where the stock chrome step is)
+  stepZ: 0.86,
+  stepFront: 1.05,
+  stepBack: -0.95,
   bonnetX: 1.75,
-  bonnetY: 1.49,
-  bonnetSlope: -0.113, // height change per metre forward
-  cowlX: 1.2, // bottom of the windscreen
-  cowlY: 1.57,
-  roof: 2.0,
+  bonnetY: 1.268,
+  bonnetSlope: -0.11, // height change per metre forward
+  cowlX: 1.3, // bottom of the windscreen
+  cowlY: 1.3,
+  roof: 1.785,
   roofFront: 0.42,
-  roofBack: -0.88,
-  roofHalfW: 0.64,
-  pillarZ: 0.78, // A-pillar side at mid height
-  cabBack: -0.99,
-  bedRail: 1.495,
-  bedBack: -2.64,
+  roofBack: -0.9,
+  roofHalfW: 0.6,
+  pillarZ: 0.74, // A-pillar side at mid height
+  cabBack: -0.97,
+  bedRail: 1.2,
+  bedBack: -2.6,
   bedHalfW: 0.8,
-  bedFloor: 1.02,
+  bedFloor: 0.8,
 };
 
 /** The same points on the code-drawn fallback car. */
@@ -328,8 +333,13 @@ const DRAWN_FIT = {
   axleR: AXLE_R,
   wheelR: WHEEL_R,
   archTop: 1.0,
+  archTopR: 1.0,
   sillY: 0.47,
   sillZ: HALF_W,
+  stepY: 0.42,
+  stepZ: HALF_W + 0.06,
+  stepFront: AXLE_F - (1.0 - WHEEL_R) - 0.06,
+  stepBack: AXLE_R + (1.0 - WHEEL_R) + 0.06,
   bonnetX: 1.86,
   bonnetY: 1.2,
   bonnetSlope: -0.067,
@@ -354,6 +364,7 @@ const DRAWN_FIT = {
 //   wheels – matches the pieces of each wheel; group 1 names which wheel it
 //            belongs to (four wheels; they grow with the lift kit)
 //   yaw    – turn (radians) so the car's front faces +X like the drawn car
+//   stock  – the car's own pieces a fitted part replaces, by slot (hidden while it is fitted)
 
 const MODELS = {
   'toyota-hilux': {
@@ -363,6 +374,8 @@ const MODELS = {
     wheels: /^(wheel_rf(?:\.?\d{3})?)_wheel_rf\.?\d/,
     yaw: -Math.PI / 2,
     fit: HILUX_FIT,
+    // The chrome side step; our side steps go in its place.
+    stock: { 'side-step': /^hilux_mb02_wheel_rf0_0$/ },
   },
 };
 
@@ -387,7 +400,11 @@ function placeModel(gltf, spec) {
   // Wheel pieces, grouped per wheel (compressing a model flattens its node tree,
   // so the pieces are matched by name rather than by a parent "wheel" node).
   const wheelParts = new Map();
+  const stock = {};
   root.traverse((o) => {
+    Object.entries(spec.stock || {}).forEach(([slot, re]) => {
+      if (o.isMesh && re.test(o.name || '')) (stock[slot] = stock[slot] || []).push(o);
+    });
     const wheel = (o.name || '').match(spec.wheels);
     if (wheel) {
       const key = wheel[1].replace('.', '');
@@ -441,7 +458,7 @@ function placeModel(gltf, spec) {
     meshes.forEach((m) => pivot.attach(m));
     return pivot;
   });
-  return { body: holder, wheels, fit: spec.fit, models: partModels(gltf) };
+  return { body: holder, wheels, fit: spec.fit, models: partModels(gltf), stock };
 }
 
 /**
@@ -575,27 +592,29 @@ const PART_BUILDERS = {
   },
   // Bolt-on flares round all four arches.
   'fender-flare': (f) => {
-    const r = f.archTop - f.wheelR;
     const one = (x, s) => {
-      const m = arch(r - 0.03, r + 0.09, 0.12, Math.PI - 0.12, 0.12, powder);
-      m.position.set(x, f.wheelR, s * (f.sillZ + 0.03));
+      const r = (x > 0 ? f.archTop : f.archTopR) - f.wheelR;
+      // A slim band hugging the arch's lip: 7 cm proud of it, standing 5 cm off the body.
+      const m = arch(r - 0.01, r + 0.06, 0.07, Math.PI - 0.1, 0.1, powder);
+      m.position.set(x, f.wheelR, s * (f.sillZ + 0.015));
       return m;
     };
     return group(one(f.axleF, 1), one(f.axleF, -1), one(f.axleR, 1), one(f.axleR, -1));
   },
   // Steel side steps between the arches, with a ribbed tread.
   'side-step': (f) => {
-    const x0 = f.axleF - (f.archTop - f.wheelR) - 0.06;
-    const x1 = f.axleR + (f.archTop - f.wheelR) + 0.06;
-    const len = x0 - x1;
-    const mid = (x0 + x1) / 2;
-    const y = f.sillY - 0.08;
+    // Takes the place of the car's own step (hidden while this one is fitted).
+    const len = f.stepFront - f.stepBack;
+    const mid = (f.stepFront + f.stepBack) / 2;
+    const y = f.stepY - 0.03;
     return side((s) => {
-      const g = group(
-        box(len, 0.06, 0.24, powder, mid, y, s * (f.sillZ + 0.06)),
-        box(len - 0.12, 0.012, 0.18, ribbed, mid, y + 0.036, s * (f.sillZ + 0.06)),
-      );
-      [x0 - 0.35, mid, x1 + 0.35].forEach((bx) => g.add(box(0.05, 0.08, 0.16, powder, bx, y + 0.06, s * (f.sillZ - 0.02))));
+      const z = s * f.stepZ;
+      const g = group(box(len, 0.06, 0.2, powder, mid, y, z));
+      // Rubber tread strips and end caps.
+      for (let i = -1; i <= 1; i += 1) g.add(box(len - 0.1, 0.008, 0.035, rubber, mid, y + 0.034, z + i * 0.06));
+      g.add(box(0.04, 0.07, 0.2, ribbed, f.stepFront - 0.02, y, z), box(0.04, 0.07, 0.2, ribbed, f.stepBack + 0.02, y, z));
+      // Brackets back to the body.
+      [f.stepFront - 0.3, mid, f.stepBack + 0.3].forEach((bx) => g.add(box(0.05, 0.05, 0.14, powder, bx, y + 0.02, s * (f.stepZ - 0.14))));
       return g;
     });
   },
@@ -696,7 +715,9 @@ const PART_MODELS = {
       },
     },
   ],
-  snorkel: [{ model: 'snorkel', place: (f, s) => ({ at: [f.cowlX - 0.08, f.archTop + 0.02, -(f.halfW + 0.05 - s.z / 2)] }) }],
+  // Its run sits on the fender's side under the shoulder line; the riser (bent to
+  // the pillar's rake when the file was built) then lies along the A-pillar.
+  snorkel: [{ model: 'snorkel', place: (f, s) => ({ at: [f.cowlX + 0.07, f.archTop + 0.14, -(f.halfW + 0.08 - s.z / 2)] }) }],
   'roll-bar': [
     {
       model: 'roll-bar',
@@ -1256,6 +1277,7 @@ function start() {
   let wheels = [];
   let fit = DRAWN_FIT;
   let models = {};
+  let stock = {};
   let carShown = false;
 
   function showCar(next) {
@@ -1263,6 +1285,7 @@ function start() {
     wheels = next.wheels;
     fit = next.fit;
     models = next.models || {};
+    stock = next.stock || {};
     car.add(body);
     // Wheels hang off the car, not the body, so the lift kit can raise the body over them.
     wheels.forEach((w) => car.attach(w));
@@ -1386,6 +1409,9 @@ function start() {
       want.forEach((k) => fitted.set(k, null));
       return;
     }
+    Object.entries(stock).forEach(([k, meshes]) => meshes.forEach((m) => {
+      m.visible = !want.has(k);
+    }));
     fitted.forEach((entry, k) => {
       if (!want.has(k)) {
         body.remove(entry.node);
