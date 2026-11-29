@@ -1,6 +1,6 @@
 // Bundles the 3D showroom scene (src/garage/showroom/scene.src.js + three.js)
 // into ONE script string the WebView runs offline — no CDN, nothing fetched at
-// run time. Run `npm run build:showroom` after editing the scene or upgrading
+// run time (the wall logo is inlined as a data URL). Run `npm run build:showroom` after editing the scene or upgrading
 // three; `showroom.test.mjs` fails when the committed bundle is stale.
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -11,11 +11,15 @@ import { build } from 'esbuild';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = join(root, 'src/garage/showroom/scene.src.js');
 const out = join(root, 'src/garage/showroom/sceneBundle.generated.ts');
+/** Images the scene imports (inlined as data URLs): a changed logo makes the bundle stale too. */
+const images = [join(root, 'assets/autobacs-logo.png')];
 
 /** Source + three version: what the test recomputes to spot a stale bundle. */
 export function sceneSourceHash() {
   const three = JSON.parse(readFileSync(join(root, 'node_modules/three/package.json'), 'utf8')).version;
-  return createHash('sha256').update(readFileSync(src)).update(`three@${three}`).digest('hex').slice(0, 16);
+  const hash = createHash('sha256').update(readFileSync(src)).update(`three@${three}`);
+  images.forEach((f) => hash.update(readFileSync(f)));
+  return hash.digest('hex').slice(0, 16);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -26,6 +30,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     format: 'iife',
     target: ['es2019'],
     legalComments: 'none',
+    loader: { '.png': 'dataurl' },
     write: false,
   });
   // "</script" inside the bundle would end the inline <script> tag early.
