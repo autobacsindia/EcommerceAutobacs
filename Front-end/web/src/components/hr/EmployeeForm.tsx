@@ -6,15 +6,16 @@ import type { Employee, EmployeeInput, EmploymentType } from '@/lib/hr/types';
 import { hrBtnGhost, hrBtnPrimary, hrInput } from './HrStates';
 
 type Fields = {
-  name: string; designation: string; phone: string; workEmail: string; joinDate: string;
+  name: string; designation: string; phone: string; workPhone: string; workEmail: string; joinDate: string; dob: string;
+  hideCelebrations: 'no' | 'yes';
   employmentType: EmploymentType; status: 'onboarding' | 'active';
   pan: string; aadhaar: string; uan: string;
   bankHolder: string; bankAccount: string; bankIfsc: string; upi: string;
 };
 
 const fromEmployee = (e?: Employee): Fields => ({
-  name: e?.name ?? '', designation: e?.designation ?? '', phone: e?.phone ?? '', workEmail: e?.workEmail ?? '',
-  joinDate: e?.joinDate ?? '', employmentType: e?.employmentType ?? 'full_time',
+  name: e?.name ?? '', designation: e?.designation ?? '', phone: e?.phone ?? '', workPhone: e?.workPhone ?? '', workEmail: e?.workEmail ?? '',
+  joinDate: e?.joinDate ?? '', dob: e?.dob ?? '', hideCelebrations: e?.celebrationsOptOut ? 'yes' : 'no', employmentType: e?.employmentType ?? 'full_time',
   status: e?.status === 'active' ? 'active' : 'onboarding',
   // Write-only: never pre-filled, the server only ever sends the last four.
   pan: '', aadhaar: '', uan: e?.uan ?? '',
@@ -33,6 +34,9 @@ export function buildEmployeeInput(f: Fields, before?: Employee): EmployeeInput 
   if (changed('name')) out.name = f.name.trim();
   if (changed('designation')) out.designation = f.designation.trim();
   if (changed('phone')) out.phone = f.phone.trim();
+  if (changed('workPhone')) out.workPhone = f.workPhone.trim();
+  if (changed('dob')) out.dob = f.dob || null;
+  if (changed('hideCelebrations') && (before || f.hideCelebrations === 'yes')) out.celebrationsOptOut = f.hideCelebrations === 'yes';
   if (changed('workEmail')) out.workEmail = f.workEmail.trim();
   if (changed('joinDate')) out.joinDate = f.joinDate || null;
   if (changed('employmentType')) out.employmentType = f.employmentType;
@@ -97,9 +101,16 @@ export default function EmployeeForm({
         <legend className="mb-2 text-sm font-bold text-gray-900">Basic details</legend>
         <Field label="Full name *"><input required value={f.name} onChange={set('name')} className={hrInput} autoComplete="off" /></Field>
         <Field label="Designation"><input value={f.designation} onChange={set('designation')} className={hrInput} /></Field>
-        <Field label="Phone"><input value={f.phone} onChange={set('phone')} inputMode="tel" className={hrInput} /></Field>
+        <Field label="Personal phone" hint="Only HR sees this."><input value={f.phone} onChange={set('phone')} inputMode="tel" className={hrInput} /></Field>
+        <Field label="Work phone" hint="Shown to colleagues in the team app directory (call / WhatsApp)."><input value={f.workPhone} onChange={set('workPhone')} inputMode="tel" className={hrInput} /></Field>
         <Field label="Work email"><input type="email" value={f.workEmail} onChange={set('workEmail')} className={hrInput} /></Field>
         <Field label="Joining date"><input type="date" value={f.joinDate} onChange={set('joinDate')} className={hrInput} /></Field>
+        <Field label="Date of birth" hint="Colleagues see only the day and month, never the year."><input type="date" value={f.dob} onChange={set('dob')} className={hrInput} /></Field>
+        <Field label="Birthday and work anniversary">
+          <select value={f.hideCelebrations} onChange={set('hideCelebrations')} className={hrInput}>
+            <option value="no">Show to colleagues in the app</option><option value="yes">Keep private</option>
+          </select>
+        </Field>
         <Field label="Employment type">
           <select value={f.employmentType} onChange={set('employmentType')} className={hrInput}>
             <option value="full_time">Full time</option><option value="part_time">Part time</option>

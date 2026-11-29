@@ -15,6 +15,7 @@ import { formatClock, formatDay, formatMinutes, formatTime, greeting, istMonth }
 import { PUNCH_LABEL } from '../../src/lib/labels';
 import { colors, font, spacing, type } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, ErrorState, Li, Loading, Row, Screen, T } from '../../src/ui';
+import { HomeDailyCards } from '../../src/daily/HomeCards';
 
 function useNow(ms = 30_000) {
   const [now, setNow] = useState(() => Date.now());
@@ -100,6 +101,8 @@ export default function Today() {
           <Loading />
         )}
       </Card>
+
+      <HomeDailyCards />
     </Screen>
   );
 }

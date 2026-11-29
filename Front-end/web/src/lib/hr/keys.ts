@@ -34,4 +34,7 @@ export const hrKeys = {
   sites: () => [...hrKeys.all, 'sites'] as const,
   shifts: () => [...hrKeys.all, 'shifts'] as const,
   settings: () => [...hrKeys.all, 'settings'] as const,
+  announcements: () => [...hrKeys.all, 'announcements'] as const,
+  announcementList: () => [...hrKeys.announcements(), 'list'] as const,
+  announcementReads: (id: string) => [...hrKeys.announcements(), 'reads', id] as const,
 };

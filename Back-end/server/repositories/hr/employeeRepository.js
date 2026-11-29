@@ -34,6 +34,16 @@ const employeeRepository = {
     },
     { new: true, runValidators: true, ...(tickLogin ? { arrayFilters: [{ 'ob.key': 'login', 'ob.done': false }] } : {}) },
   ).lean(),
+  /**
+   * The employee's own "hide my birthday" switch. A preference, not part of the
+   * HR record HR edits under `rev`, so it does NOT bump rev (an HR editor with the
+   * profile open is not 409'd by it). Returns the new doc, or null if exited.
+   */
+  setCelebrationsOptOut: (id, optOut) => EmployeeProfile.findOneAndUpdate(
+    { _id: id, status: { $ne: 'exited' } },
+    { $set: { celebrationsOptOut: optOut } },
+    { new: true },
+  ).select('celebrationsOptOut').lean(),
   setOnboardingItem: (id, key, done, actorId, at) => EmployeeProfile.findOneAndUpdate(
     { _id: id, 'onboarding.key': key, status: { $ne: 'exited' } },
     {

@@ -47,6 +47,8 @@ export function shapeEmployee(p) {
     workEmail: p.workEmail || '',
     personalEmail: p.personalEmail || '',
     phone: p.phone || '',
+    workPhone: p.workPhone || '',
+    celebrationsOptOut: !!p.celebrationsOptOut,
     designation: p.designation || '',
     team: p.team || '',
     manager: id(p.manager),
@@ -154,6 +156,12 @@ export function buildProfileSet(input = {}) {
     if (v && !PHONE_RE.test(v)) throw fail('Phone number is not valid', 400);
     set.phone = v;
   }
+  if (input.workPhone !== undefined) {
+    const v = str(input.workPhone, 20).replace(/[\s-]/g, '');
+    if (v && !PHONE_RE.test(v)) throw fail('Work phone number is not valid', 400);
+    set.workPhone = v;
+  }
+  if (input.celebrationsOptOut !== undefined) set.celebrationsOptOut = input.celebrationsOptOut === true;
   put('designation', str(input.designation, 120));
   put('address', str(input.address, 500));
   put('joinDate', optDate(input.joinDate, 'Joining date'));
@@ -322,6 +330,19 @@ export async function updateEmployee(actor, employeeId, input = {}, { rev, reaso
     changes: diffFields(auditView(flatBefore), auditView(set)),
   });
   return shapeEmployee(updated);
+}
+
+/** The employee's own switch: hide (or show) my birthday + work anniversary to colleagues. */
+export async function setCelebrationsOptOut(actor, employee, optOut, req = null) {
+  const updated = await employeeRepository.setCelebrationsOptOut(employee._id, optOut === true);
+  if (!updated) throw fail('Employee not found', 404);
+  if (!!employee.celebrationsOptOut !== (optOut === true)) {
+    await recordHrAudit({
+      action: 'employee.celebrations_opt_out', entity: 'EmployeeProfile', entityId: employee._id, subject: employee._id, actor, req,
+      changes: [{ field: 'celebrationsOptOut', from: !!employee.celebrationsOptOut, to: optOut === true }],
+    });
+  }
+  return !!updated.celebrationsOptOut;
 }
 
 /** HR/admin: tick or untick one onboarding checklist item. */

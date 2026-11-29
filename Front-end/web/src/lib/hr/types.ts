@@ -37,6 +37,10 @@ export type Employee = EmployeeListRow & {
   employmentType: EmploymentType;
   exitDate: string | null;
   dob: string | null;
+  /** Company phone shown to colleagues in the app directory (personal `phone` never is). */
+  workPhone?: string;
+  /** Hide this person's birthday + work anniversary from colleagues. */
+  celebrationsOptOut?: boolean;
   gender: '' | 'male' | 'female' | 'other';
   address: string;
   emergencyContact: { name: string; relation: string; phone: string };
@@ -65,9 +69,12 @@ export type EmployeeInput = {
   name?: string;
   designation?: string;
   phone?: string;
+  workPhone?: string;
   workEmail?: string;
   personalEmail?: string;
   joinDate?: string | null;
+  dob?: string | null;
+  celebrationsOptOut?: boolean;
   employmentType?: EmploymentType;
   status?: 'onboarding' | 'active';
   pan?: string;

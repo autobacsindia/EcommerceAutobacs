@@ -36,7 +36,9 @@ const EmployeeProfileSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 120 },
   workEmail: { type: String, default: '', lowercase: true, trim: true, maxlength: 200 },
   personalEmail: { type: String, default: '', lowercase: true, trim: true, maxlength: 200 },
-  phone: { type: String, default: '', maxlength: 20 },
+  phone: { type: String, default: '', maxlength: 20 }, // personal — never in the staff directory
+  // The company phone colleagues may call / WhatsApp (the app's directory shows ONLY this one).
+  workPhone: { type: String, default: '', maxlength: 20 },
   designation: { type: String, default: '', maxlength: 120 },
   team: { type: String, default: '', maxlength: 40 }, // snapshot of User.staff.team for lists
   manager: { type: ObjectId, ref: 'User', default: null },
@@ -44,6 +46,8 @@ const EmployeeProfileSchema = new mongoose.Schema({
   joinDate: { type: String, default: null, match: DATE_RE },
   exitDate: { type: String, default: null, match: DATE_RE },
   dob: { type: String, default: null, match: DATE_RE },
+  // "Don't show my birthday or work anniversary to colleagues" (app + HR can set it).
+  celebrationsOptOut: { type: Boolean, default: false },
   gender: { type: String, enum: ['male', 'female', 'other', ''], default: '' },
   address: { type: String, default: '', maxlength: 500 },
   emergencyContact: {

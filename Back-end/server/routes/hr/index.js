@@ -17,6 +17,7 @@ import leaveRoutes from './leave.js';
 import payrollRoutes from './payroll.js';
 import appRoutes from './app.js';
 import overtimeRoutes from './overtime.js';
+import announcementRoutes from './announcements.js';
 
 const router = express.Router();
 
@@ -28,5 +29,6 @@ router.use(leaveRoutes);
 router.use(payrollRoutes);
 router.use(appRoutes);
 router.use(overtimeRoutes);
+router.use(announcementRoutes);
 
 export default router;
