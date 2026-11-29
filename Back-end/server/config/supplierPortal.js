@@ -36,3 +36,10 @@ export const MAX_FITMENT_ROWS = 50;
 export const STOCK_REASONS = Object.freeze(['opening', 'received', 'sold', 'returned', 'damaged', 'count', 'adjust']);
 export const STOCK_IN_REASONS = Object.freeze(['received', 'returned', 'adjust']);
 export const STOCK_OUT_REASONS = Object.freeze(['sold', 'damaged', 'adjust']);
+
+// ── The supplier's private expenses ledger (owner, 2026-11-29) ────────────────
+export const EXPENSE_CATEGORIES = Object.freeze(['purchase', 'rent', 'salaries', 'transport', 'utilities', 'repairs', 'marketing', 'tax', 'other']);
+export const EXPENSE_METHODS = Object.freeze(['cash', 'upi', 'bank', 'card', 'cheque', 'other']);
+export const MAX_EXPENSE_PAISE = 10_000_000_00; // ₹1 crore — one expense line
+export const EXPENSE_REPORT_MAX_MONTHS = 12;
+export const EXPENSES_PAGE_MAX = 50;

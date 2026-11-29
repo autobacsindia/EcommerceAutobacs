@@ -31,6 +31,7 @@ import * as payments from '../services/supplierPortal/payments.js';
 import * as notifications from '../services/supplierPortal/notifications.js';
 import * as stock from '../services/supplierPortal/stock.js';
 import * as dashboard from '../services/supplierPortal/dashboard.js';
+import * as expenses from '../services/supplierPortal/expenses.js';
 
 const router = express.Router();
 
@@ -126,6 +127,18 @@ router.get('/payments', me, canRead, asyncHandler(async (req, res) => ok(res, aw
 }))));
 
 // ── Updates feed (derived from the records themselves; read marker only) ────
+// The supplier's PRIVATE expenses ledger (no staff route reads it).
+router.get('/expenses', me, canRead, asyncHandler(async (req, res) => ok(res, await expenses.list(sid(req), {
+  month: req.query.month, category: req.query.category, cursor: req.query.cursor, limit: req.query.limit,
+}))));
+router.get('/expenses/report', me, canRead, asyncHandler(async (req, res) => ok(res, await expenses.report(sid(req), { to: req.query.to, months: req.query.months }))));
+router.post('/expenses', me, approved, asyncHandler(async (req, res) => {
+  const out = await expenses.create(sid(req), req.body || {});
+  ok(res, out, out.replayed ? 200 : 201);
+}));
+router.patch('/expenses/:id', me, approved, asyncHandler(async (req, res) => ok(res, await expenses.update(sid(req), req.params.id, req.body || {}))));
+router.delete('/expenses/:id', me, approved, asyncHandler(async (req, res) => ok(res, await expenses.remove(sid(req), req.params.id))));
+
 router.get('/dashboard', me, canRead, asyncHandler(async (req, res) => ok(res, await dashboard.get(req.supplier))));
 router.get('/notifications', me, canRead, asyncHandler(async (req, res) => ok(res, await notifications.feed(req.supplier))));
 router.post('/notifications/seen', me, canRead, asyncHandler(async (req, res) => ok(res, await notifications.markSeen(req.supplier))));
