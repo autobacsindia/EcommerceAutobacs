@@ -1,12 +1,14 @@
 /**
- * Garage — save the customer's car once, then shop only what fits.
+ * Garage — the customer's vehicles. They set their vehicle first; it stays as
+ * theirs (every visit starts filtered to it, and the 3D garage opens it), and
+ * they can save more vehicles and switch between them in one tap.
  *
  * This is the app's main advantage over the website: the choice is remembered
- * on the device, so every visit starts filtered to their vehicle.
+ * on the device.
  */
 import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,14 +16,22 @@ import { fetchVehicles } from '../src/api/catalogue';
 import { colors, elevation, font, radius, spacing, type } from '../src/theme';
 import { EmptyState, ErrorState, IconButton, Overline, PremiumButton, PressScale, SectionHeader, Shimmer, Stripes } from '../src/ui';
 import { DEFAULT_SHOWROOM_CAR, showroomCarFor } from '../src/garage/slots';
+import { vehicleKey, vehicleName } from '../src/garage/vehicles';
 import { useApp } from '../src/store';
 
 export default function GarageScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { garage, saveGarage } = useApp();
-  const [make, setMake] = useState<string | null>(garage?.make ?? null);
+  // `next=showroom`: the customer came from the 3D garage to change vehicle, so a
+  // vehicle that has a 3D garage opens there straight after it is picked.
+  const params = useLocalSearchParams<{ next?: string }>();
+  const toShowroom = params.next === 'showroom';
+  const { garage, garages, saveGarage, selectGarage, removeGarage } = useApp();
+  const [make, setMake] = useState<string | null>(null);
+  // Adding another vehicle opens the picker; with no vehicle saved it is always open.
+  const [adding, setAdding] = useState(toShowroom);
+  const picking = !garage || adding;
 
   const vehicles = useQuery({ queryKey: ['vehicles'], queryFn: () => fetchVehicles() });
 
@@ -30,19 +40,26 @@ export default function GarageScreen() {
     [vehicles.data],
   );
   /*
-    Save the car and go straight to its parts. Saving without navigating is
-    what made the old flow feel broken: the customer picked their car, nothing
-    appeared to happen, and the way to the products was a separate button
-    further up the screen.
+    Save the car and go straight on: to its 3D garage when the customer came
+    from there, else to its parts. Saving without navigating is what made the
+    old flow feel broken: the customer picked their car, nothing appeared to
+    happen, and the way to the products was a separate button further up.
   */
   const shop = useCallback(
     (pickedMake: string, model?: string) => {
       saveGarage(model ? { make: pickedMake, model } : { make: pickedMake });
+      setAdding(false);
+      setMake(null);
+      const car3d = showroomCarFor(pickedMake, model);
+      if (toShowroom && car3d) {
+        router.replace(`/showroom?car=${car3d.slug}`);
+        return;
+      }
       const qs = new URLSearchParams({ vehicleMake: pickedMake });
       if (model) qs.set('vehicleModel', model);
       router.push(`/search?${qs}`);
     },
-    [saveGarage, router],
+    [saveGarage, router, toShowroom],
   );
 
   const models = useMemo(
@@ -52,9 +69,10 @@ export default function GarageScreen() {
 
   const tileW = (width - spacing.lg * 2 - spacing.sm * 2) / 3;
 
-  // The 3D showroom exists for a few cars only. A customer whose saved car has
-  // one opens their own; everyone else is offered the first car to try it.
-  const showroomCar = showroomCarFor(garage?.make, garage?.model) ?? DEFAULT_SHOWROOM_CAR;
+  // The 3D garage exists for a few cars only. The current vehicle opens its own;
+  // a customer whose vehicle has none yet is offered the first car to try it.
+  const ownShowroom = garage ? showroomCarFor(garage.make, garage.model) : null;
+  const tryCar = ownShowroom ?? DEFAULT_SHOWROOM_CAR;
 
   return (
     <View style={s.screen}>
@@ -74,35 +92,16 @@ export default function GarageScreen() {
             <Text style={s.title} accessibilityRole="header">My garage</Text>
           </View>
         </View>
-        <Text style={s.subtitle}>Save your car to see parts that fit</Text>
+        <Text style={s.subtitle}>{garage ? 'Your vehicles, and the parts that fit them' : 'First, set your vehicle'}</Text>
       </View>
 
       <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xxl }} showsVerticalScrollIndicator={false}>
-        <PressScale
-          onPress={() => router.push(`/showroom?car=${showroomCar.slug}`)}
-          haptic="light"
-          style={s.showroom}
-          accessibilityLabel={`Open the 3D showroom for the ${showroomCar.make} ${showroomCar.model}`}
-        >
-          <View style={s.showroomIcon}>
-            <Ionicons name="cube-outline" size={22} color={colors.green} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <View style={s.overRow}>
-              <Overline>New · 3D showroom</Overline>
-            </View>
-            <Text style={s.showroomTitle}>Build your {showroomCar.make} {showroomCar.model}</Text>
-            <Text style={s.showroomBody}>Turn the car around and fit parts on it.</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.green} />
-        </PressScale>
-
         {garage && (
           <View style={s.carCard}>
             <View style={s.carStripes} pointerEvents="none">
               <Stripes width={40} height={140} gap={10} onDark />
             </View>
-            <Overline onDark>Your car</Overline>
+            <Overline onDark>Your vehicle</Overline>
             <View style={s.savedRow}>
               <View style={s.savedIcon}>
                 <Ionicons name="car-sport" size={26} color={colors.white} />
@@ -112,6 +111,18 @@ export default function GarageScreen() {
                 {!!garage.model && <Text style={s.carModel} numberOfLines={1}>{garage.model}</Text>}
               </View>
             </View>
+            {ownShowroom ? (
+              <PremiumButton
+                label="Build it in 3D"
+                variant="green"
+                icon="cube-outline"
+                full
+                onPress={() => router.push(`/showroom?car=${ownShowroom.slug}`)}
+                style={{ marginTop: spacing.lg }}
+              />
+            ) : (
+              <Text style={s.soon}>The 3D garage for the {garage.model || garage.make} is coming soon.</Text>
+            )}
             <PremiumButton
               label="Shop parts that fit"
               variant="light"
@@ -122,15 +133,74 @@ export default function GarageScreen() {
                   `/search?vehicleMake=${encodeURIComponent(garage.make)}${garage.model ? `&vehicleModel=${encodeURIComponent(garage.model)}` : ''}`,
                 )
               }
-              style={{ marginTop: spacing.lg }}
+              style={{ marginTop: spacing.sm }}
             />
-            <PressScale onPress={() => { saveGarage(null); setMake(null); }} style={s.clear} accessibilityLabel="Remove this vehicle">
+            <PressScale onPress={() => removeGarage(garage)} style={s.clear} accessibilityLabel={`Remove the ${vehicleName(garage)} from my garage`}>
               <Text style={s.clearText}>Remove this vehicle</Text>
             </PressScale>
           </View>
         )}
 
-        {vehicles.isLoading ? (
+        {garage && (
+          <>
+            <SectionHeader inset={false} overline="Switch" title="My vehicles" />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.myRow} style={s.myScroll}>
+              {garages.map((v) => {
+                const on = vehicleKey(v) === vehicleKey(garage);
+                return (
+                  <PressScale
+                    key={vehicleKey(v)}
+                    onPress={() => selectGarage(v)}
+                    haptic="selection"
+                    style={[s.myChip, on && s.tileOn]}
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={on ? `${vehicleName(v)}, your current vehicle` : `Switch to the ${vehicleName(v)}`}
+                  >
+                    <Ionicons name={on ? 'checkmark-circle' : 'car-sport-outline'} size={16} color={on ? colors.green : colors.steel} />
+                    <Text style={[s.myText, on && s.tileTextOn]} numberOfLines={1}>{vehicleName(v)}</Text>
+                    {!!showroomCarFor(v.make, v.model) && <Ionicons name="cube-outline" size={13} color={on ? colors.green : colors.muted} />}
+                  </PressScale>
+                );
+              })}
+              <PressScale
+                onPress={() => {
+                  setAdding((a) => !a);
+                  setMake(null);
+                }}
+                haptic="selection"
+                style={[s.myChip, s.addChip, adding && s.tileOn]}
+                accessibilityState={{ expanded: adding }}
+                accessibilityLabel={adding ? 'Close the vehicle picker' : 'Add another vehicle'}
+              >
+                <Ionicons name={adding ? 'close' : 'add'} size={16} color={colors.green} />
+                <Text style={[s.myText, s.tileTextOn]}>{adding ? 'Cancel' : 'Add vehicle'}</Text>
+              </PressScale>
+            </ScrollView>
+          </>
+        )}
+
+        {!ownShowroom && (
+          <PressScale
+            onPress={() => router.push(`/showroom?car=${tryCar.slug}`)}
+            haptic="light"
+            style={s.showroom}
+            accessibilityLabel={`Open the 3D garage with a ${tryCar.make} ${tryCar.model}`}
+          >
+            <View style={s.showroomIcon}>
+              <Ionicons name="cube-outline" size={22} color={colors.green} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={s.overRow}>
+                <Overline>New · 3D garage</Overline>
+              </View>
+              <Text style={s.showroomTitle}>Try it on a {tryCar.make} {tryCar.model}</Text>
+              <Text style={s.showroomBody}>Turn the car around, change wheels and fit parts.</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.green} />
+          </PressScale>
+        )}
+
+        {picking && (vehicles.isLoading ? (
           <View style={s.grid}>
             {Array.from({ length: 9 }, (_, i) => (
               <Shimmer key={i} width={tileW} height={64} radius={radius.lg} />
@@ -142,7 +212,7 @@ export default function GarageScreen() {
           <EmptyState icon="car-sport-outline" title="No cars listed yet" body="Our specialists can still help you find parts that fit." />
         ) : (
           <>
-            <SectionHeader inset={false} overline={garage ? 'Change vehicle' : 'Step 1'} title={garage ? 'Pick another make' : 'Pick your make'} />
+            <SectionHeader inset={false} overline={garage ? 'Add a vehicle' : 'Step 1'} title="Pick your make" />
             <View style={s.grid}>
               {makes.map((m) => {
                 const on = make === m;
@@ -195,7 +265,7 @@ export default function GarageScreen() {
                 />
                 <View style={s.grid}>
                   {models.map((v) => {
-                    const on = garage?.make === make && garage?.model === v.model;
+                    const on = garages.some((g) => vehicleKey(g) === vehicleKey({ make: v.make, model: v.model }));
                     return (
                       <PressScale
                         key={`${v.make}-${v.model}`}
@@ -230,7 +300,7 @@ export default function GarageScreen() {
               </Text>
             </View>
           </>
-        )}
+        ))}
       </ScrollView>
     </View>
   );
@@ -256,6 +326,7 @@ const s = StyleSheet.create({
   },
   carMake: { ...type.h1, color: colors.white },
   carModel: { ...type.body, color: colors.onDarkMuted },
+  soon: { ...type.small, color: colors.onDarkMuted, marginTop: spacing.lg },
   clear: { marginTop: spacing.md, alignSelf: 'center', padding: spacing.xs },
   clearText: { fontFamily: font.medium, fontSize: 13, color: colors.onDarkMuted, textDecorationLine: 'underline' },
 
@@ -268,6 +339,14 @@ const s = StyleSheet.create({
   showroomBody: { ...type.small },
 
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
+  myScroll: { marginHorizontal: -spacing.lg, marginBottom: spacing.xl },
+  myRow: { paddingHorizontal: spacing.lg, gap: spacing.sm, paddingTop: spacing.md },
+  myChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, height: 42, paddingHorizontal: spacing.md, borderRadius: radius.pill,
+    backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, maxWidth: 220,
+  },
+  myText: { fontFamily: font.semibold, fontSize: 13, color: colors.ink, flexShrink: 1 },
+  addChip: { borderStyle: 'dashed', borderColor: colors.green },
   makeTile: {
     height: 64, borderRadius: radius.lg, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line,
     alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: spacing.xs, ...elevation.e1,

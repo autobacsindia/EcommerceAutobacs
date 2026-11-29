@@ -1,4 +1,6 @@
-import { AUTO_RELOAD_WINDOW_MS, isChunkLoadError, shouldAutoReload } from '../chunkErrorRecovery';
+import {
+  AUTO_RELOAD_WINDOW_MS, chunkErrorWillRecover, isChunkLoadError, resetChunkRecovery, shouldAutoReload,
+} from '../chunkErrorRecovery';
 
 describe('isChunkLoadError', () => {
   it.each([
@@ -38,5 +40,32 @@ describe('shouldAutoReload', () => {
     });
     expect(shouldAutoReload()).toBe(false);
     spy.mockRestore();
+  });
+});
+
+describe('chunkErrorWillRecover — what the Website errors reporter skips', () => {
+  const chunk = () => Object.assign(new Error('Loading chunk 20595 failed.'), { name: 'ChunkLoadError' });
+  beforeEach(() => { window.sessionStorage.clear(); resetChunkRecovery(); });
+
+  it('a first chunk failure will be fixed by the reload (whether checked before or after the reload starts)', () => {
+    expect(chunkErrorWillRecover(chunk(), 1_000_000)).toBe(true);
+    expect(shouldAutoReload(1_000_000)).toBe(true);
+    expect(chunkErrorWillRecover(chunk(), 1_000_000)).toBe(true);
+  });
+
+  it('a second failure right after the reload will NOT recover (the customer sees the error page)', () => {
+    window.sessionStorage.setItem('chunk-reload-at', String(1_000_000));
+    expect(chunkErrorWillRecover(chunk(), 1_000_000 + 2_000)).toBe(false);
+  });
+
+  it('an ordinary crash is never skipped', () => {
+    expect(chunkErrorWillRecover(new Error('Cannot read properties of undefined'), 1_000_000)).toBe(false);
+  });
+
+  it('storage blocked → no auto-reload → not skipped', () => {
+    const spy = jest.spyOn(window.sessionStorage.__proto__, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+    try {
+      expect(chunkErrorWillRecover(chunk(), 1_000_000)).toBe(false);
+    } finally { spy.mockRestore(); }
   });
 });

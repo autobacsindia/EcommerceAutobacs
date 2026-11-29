@@ -7,6 +7,7 @@
  * Pure: runs under `node --test`.
  */
 import { SCENE_JS } from './sceneBundle.generated';
+import { cleanWheels, type WheelSetup } from '../wheels';
 
 /** The garage's own dark, shown for the instant before the first picture is drawn. */
 export const STAGE_BG = '#1a1b1b';
@@ -20,6 +21,10 @@ export interface ShowroomInit {
   parts: string[];
   /** Body colour, #rrggbb. */
   paint: string;
+  /** The wheel look (absent = the car's own wheels). */
+  wheels?: WheelSetup;
+  /** Version and finish of each fitted part, by slot. */
+  looks?: Record<string, { version: string; finish: string }>;
   /** Brand colour for the turntable ring, #rrggbb. */
   accent: string;
   /** No spin and no grow-in animation (the phone asks for reduced motion). */
@@ -43,6 +48,8 @@ export function showroomConfig(init: ShowroomInit) {
     model: init.model === true,
     parts: init.parts.filter((k) => SLOT.test(k)),
     paint: HEX.test(init.paint) ? init.paint : '#a3151c',
+    wheels: cleanWheels(init.wheels),
+    looks: cleanLooks(init.looks),
     accent: HEX.test(init.accent) ? init.accent : '#0a5c33',
     still: init.still === true,
     insetTop: share(init.insetTop),
@@ -76,6 +83,31 @@ export function setPartsScript(parts: string[]): string {
 /** Script the app injects to repaint the car. Ignored unless it is a plain hex colour. */
 export function setPaintScript(hex: string): string {
   return HEX.test(hex) ? `window.showroom&&window.showroom.setPaint(${inlineJson(hex)});true;` : 'true;';
+}
+
+/** Part looks with plain-word keys and values only; anything else is dropped. */
+export function cleanLooks(looks: unknown): Record<string, { version: string; finish: string }> {
+  const out: Record<string, { version: string; finish: string }> = {};
+  if (!looks || typeof looks !== 'object') return out;
+  for (const [k, v] of Object.entries(looks as Record<string, unknown>)) {
+    if (!SLOT.test(k) || !v || typeof v !== 'object') continue;
+    const { version, finish } = v as { version?: unknown; finish?: unknown };
+    out[k] = {
+      version: typeof version === 'string' && SLOT.test(version) ? version : '',
+      finish: typeof finish === 'string' && SLOT.test(finish) ? finish : '',
+    };
+  }
+  return out;
+}
+
+/** Script the app injects to change parts' versions and finishes. */
+export function setLooksScript(looks: Record<string, { version: string; finish: string }>): string {
+  return `window.showroom&&window.showroom.setLooks(${inlineJson(cleanLooks(looks))});true;`;
+}
+
+/** Script the app injects to change the wheel look. Only known versions get through (cleanWheels). */
+export function setWheelsScript(wheels: WheelSetup): string {
+  return `window.showroom&&window.showroom.setWheels(${inlineJson(cleanWheels(wheels))});true;`;
 }
 
 /** Script the app injects to glide the camera to a slot ('paint' = the opening view). Slot keys only. */

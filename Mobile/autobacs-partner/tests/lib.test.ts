@@ -66,3 +66,36 @@ test('onboarding checks', () => {
   assert.equal(passwordProblem('short1'), 'Use at least 8 characters');
   assert.equal(passwordProblem('longenough1'), null);
 });
+
+// ── enquiry reply ────────────────────────────────────────────────────────────
+import { buildReply, cannotSupply, formFromReply, type ItemForm } from '../src/lib/enquiryReply.ts';
+
+const blank = (itemId: string, over: Partial<ItemForm> = {}): ItemForm => ({ itemId, available: '', price: '', gstRate: 18, gstIncluded: false, dispatchDays: '', note: '', ...over });
+
+test('reply: yes needs a price; no needs nothing; unanswered items are left out', () => {
+  const bad = buildReply([blank('a', { available: 'yes' })], '');
+  assert.equal(bad.ok, false);
+  assert.equal(!bad.ok && bad.errors.a, 'Enter your price per unit');
+
+  const r = buildReply([blank('a', { available: 'yes', price: '1,250.50', dispatchDays: '2' }), blank('b', { available: 'no' }), blank('c')], ' ok ');
+  assert.deepEqual(r.ok && r.body, {
+    quotes: [
+      { itemId: 'a', available: 'yes', unitPaise: 125050, gstRate: 18, gstIncluded: false, dispatchDays: 2 },
+      { itemId: 'b', available: 'no' },
+    ],
+    note: 'ok',
+  });
+});
+
+test('reply: nothing answered, bad days and bad price are refused', () => {
+  assert.equal(buildReply([blank('a')], '').ok, false);
+  assert.equal(buildReply([blank('a', { available: 'partial', price: '10', dispatchDays: '1.5' })], '').ok, false);
+  assert.equal(buildReply([blank('a', { available: 'yes', price: 'abc' })], '').ok, false);
+});
+
+test('reply: prefill round-trips a saved quote; cannotSupply answers every item no', () => {
+  const f = formFromReply(['a', 'b'], [{ itemId: 'a', unitPaise: 175005, gstRate: 5, gstIncluded: true, available: 'partial', dispatchDays: 3, note: 'x' }]);
+  assert.deepEqual(f[0], { itemId: 'a', available: 'partial', price: '1750.05', gstRate: 5, gstIncluded: true, dispatchDays: '3', note: 'x' });
+  assert.equal(f[1].available, '');
+  assert.deepEqual(cannotSupply(['a', 'b']).quotes.map((q) => q.available), ['no', 'no']);
+});
