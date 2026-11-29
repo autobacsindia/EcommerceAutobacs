@@ -12,6 +12,7 @@ import {
   tourScript,
 } from '../showroom/showroomHtml.ts';
 import { SCENE_JS, SCENE_SOURCE_HASH } from '../showroom/sceneBundle.generated.ts';
+import { withRetry } from '../showroom/retry.ts';
 import { sceneSourceHash } from '../../../scripts/build-showroom.mjs';
 import { PARTS, PARTS_SCENE, turnAbout, turnBack } from '../../../scripts/build-showroom-model.mjs';
 import { readFileSync } from 'node:fs';
@@ -314,4 +315,22 @@ test('the snorkel bend turns points rigidly and can be undone exactly', () => {
   assert.ok(q[0] < p[0]);
   const back = turnBack(q, pivot, 0.45, 0.12);
   back.forEach((v, i) => assert.ok(Math.abs(v - p[i]) < 1e-9));
+});
+
+test('a dropped model download is tried again before the drawn car is shown', async () => {
+  const waits = [];
+  const wait = async (ms) => { waits.push(ms); };
+  let calls = 0;
+  const flaky = async () => {
+    calls += 1;
+    if (calls < 3) throw new Error(`drop ${calls}`);
+    return 'glb';
+  };
+  assert.equal(await withRetry(flaky, [600, 1500], wait), 'glb');
+  assert.equal(calls, 3);
+  assert.deepEqual(waits, [600, 1500]);
+
+  // Still failing after every try: the last error comes out (the page then shows the drawn car).
+  calls = 0;
+  await assert.rejects(withRetry(async () => { calls += 1; throw new Error(`drop ${calls}`); }, [1, 1], wait), /drop 3/);
 });
