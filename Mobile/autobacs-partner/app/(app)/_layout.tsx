@@ -1,8 +1,14 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../../src/api';
+import { updatesKey } from '../../src/features/updates';
 import { colors, font } from '../../src/theme';
 
 export default function AppTabs() {
+  // The unread badge. The feed is a few small indexed reads; every 2 minutes while open is plenty.
+  const updates = useQuery({ queryKey: updatesKey, queryFn: () => api.updates(), refetchInterval: 120_000 });
+  const unread = updates.data?.unread ?? 0;
   return (
     <Tabs
       screenOptions={{
@@ -24,6 +30,14 @@ export default function AppTabs() {
       <Tabs.Screen
         name="payments"
         options={{ title: 'Payments', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'wallet' : 'wallet-outline'} size={24} color={color as string} /> }}
+      />
+      <Tabs.Screen
+        name="updates"
+        options={{
+          title: 'Updates',
+          tabBarBadge: unread > 0 ? (unread > 9 ? '9+' : unread) : undefined,
+          tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'notifications' : 'notifications-outline'} size={24} color={color as string} />,
+        }}
       />
       <Tabs.Screen
         name="profile"

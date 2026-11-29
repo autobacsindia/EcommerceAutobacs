@@ -1,5 +1,7 @@
 /** Company, documents, bank (last 4 only), sign out, sign out everywhere. */
-import { Linking, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import { SUPPORT } from '../../src/lib/support';
 import { confirm } from '../../src/lib/dialog';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,7 +11,6 @@ import { useAccount, useSession } from '../../src/auth/session';
 import { colors, spacing } from '../../src/theme';
 import { Banner, Button, Divider, Logo, Screen, Section, T } from '../../src/ui';
 
-const SUPPORT = (Constants.expoConfig?.extra as { supportEmail?: string } | undefined)?.supportEmail ?? 'support@autobacsindia.com';
 
 export default function Profile() {
   const account = useAccount();
@@ -48,7 +49,7 @@ export default function Profile() {
         <Row label="PAN" value={account.pan} />
       </Section>
 
-      <Section title="Bank and documents" hint="To change these, email us — procurement re-checks bank changes.">
+      <Section title="Bank and documents" hint={`To change these, email ${SUPPORT.email} from your registered email — procurement re-checks every bank change.`}>
         <Row label="Account" value={account.bank.accountLast4 ? `•••• ${account.bank.accountLast4}` : '—'} />
         <Row label="IFSC" value={account.bank.ifsc} />
         {account.bank.upiId ? <Row label="UPI" value={account.bank.upiId} /> : null}
@@ -57,8 +58,8 @@ export default function Profile() {
         <Doc label="Cancelled cheque" ok={account.hasCancelledCheque} />
       </Section>
 
-      <Section title="Help" hint={`Questions about an order, a payment or a product check: ${SUPPORT}`}>
-        <Button label="Email support" variant="ghost" icon="mail-outline" onPress={() => void Linking.openURL(`mailto:${SUPPORT}?subject=${encodeURIComponent(`Autobacs Partner — ${account.companyName}`)}`)} />
+      <Section title="Help" hint={`Questions about an enquiry, a payment or a product check: ${SUPPORT.email}`}>
+        <Button label="Help and contact" variant="ghost" icon="help-circle-outline" onPress={() => router.push('/help')} />
       </Section>
 
       {everywhere.isError ? <Banner tone="error">{errorMessage(everywhere.error)}</Banner> : null}

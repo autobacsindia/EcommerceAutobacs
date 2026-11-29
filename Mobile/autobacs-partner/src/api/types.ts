@@ -200,6 +200,22 @@ export type SupplierPayment = {
   createdAt: string;
 };
 
+// ── Updates feed (derived on the server from the records themselves) ─────────
+
+export type UpdateTarget = { type: 'listing'; id: string } | { type: 'enquiry'; id: string } | { type: 'payments' } | { type: 'profile' };
+
+export type Update = {
+  id: string;
+  kind: 'account' | 'listing' | 'enquiry' | 'payment';
+  at: string;
+  title: string;
+  body: string;
+  note: string;
+  target: UpdateTarget;
+};
+
+export type UpdatesFeed = { notifications: Update[]; unread: number; seenAt: string | null };
+
 export type AuthResult = { token: string; account: SupplierAccount };
 
 /** Everything the screens may call. Implemented by the real API and the dev mock. */
@@ -240,4 +256,7 @@ export interface PartnerApi {
 
   paymentsSummary(): Promise<PaymentsSummary>;
   listPayments(params: { cursor?: string | null; limit?: number }): Promise<Page<SupplierPayment> & { linked: boolean }>;
+
+  updates(): Promise<UpdatesFeed>;
+  markUpdatesSeen(): Promise<void>;
 }

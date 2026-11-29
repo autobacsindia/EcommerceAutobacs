@@ -28,6 +28,7 @@ import * as profile from '../services/supplierPortal/profile.js';
 import * as listings from '../services/supplierPortal/listings.js';
 import * as enquiries from '../services/supplierPortal/enquiries.js';
 import * as payments from '../services/supplierPortal/payments.js';
+import * as notifications from '../services/supplierPortal/notifications.js';
 
 const router = express.Router();
 
@@ -114,6 +115,10 @@ router.get('/payments/summary', me, canRead, asyncHandler(async (req, res) => ok
 router.get('/payments', me, canRead, asyncHandler(async (req, res) => ok(res, await payments.list(req.supplier, {
   cursor: req.query.cursor, limit: req.query.limit,
 }))));
+
+// ── Updates feed (derived from the records themselves; read marker only) ────
+router.get('/notifications', me, canRead, asyncHandler(async (req, res) => ok(res, await notifications.feed(req.supplier))));
+router.post('/notifications/seen', me, canRead, asyncHandler(async (req, res) => ok(res, await notifications.markSeen(req.supplier))));
 
 // Unknown partner path → JSON 404 (not the site's HTML/notFound handler).
 router.use((req, res) => res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Not found.' }));

@@ -31,6 +31,12 @@ const supplierListingRepository = {
   },
 
   /** Compare-and-set update of an owned listing. null when the filter no longer matches. */
+  /** The Updates feed: an owner's listings touched since `since` (index listing_owner_updated). */
+  reviewedSince: (ownerId, since, limit) => SupplierListing.find({ supplierAccount: ownerId, updatedAt: { $gte: since } })
+    .select('title status reviewedAt reviewNote')
+    .sort({ updatedAt: -1, _id: -1 })
+    .limit(limit)
+    .lean(),
   updateOwned: (ownerId, id, where, update) => SupplierListing.findOneAndUpdate(
     { supplierAccount: ownerId, _id: id, ...where },
     update,

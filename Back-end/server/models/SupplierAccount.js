@@ -89,6 +89,10 @@ const SupplierAccountSchema = new mongoose.Schema(
     reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     reviewedByName: { type: String, default: '' },
 
+    // The app's "Updates" feed (services/supplierPortal/notifications.js): everything newer
+    // than this is unread. Only ever moved forward.
+    notificationsSeenAt: { type: Date, default: null },
+
     // The procurement supplier record this login acts for (set on approval).
     supplierId: { type: mongoose.Schema.Types.ObjectId, ref: 'Supplier', default: null },
 

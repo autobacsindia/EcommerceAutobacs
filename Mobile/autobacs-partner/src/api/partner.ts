@@ -18,6 +18,7 @@ import type {
   PaymentsSummary,
   ReplyInput,
   SupplierPayment,
+  Update,
   Listing,
   ListingInput,
   ListingStatus,
@@ -154,5 +155,17 @@ export const partnerApi: PartnerApi = {
       nextCursor: ((r.nextCursor ?? r.data?.nextCursor) as string | null | undefined) ?? null,
       linked: (r.linked ?? r.data?.linked) !== false,
     };
+  },
+
+  async updates() {
+    const r = await http.get<Envelope>(`${P}/notifications`);
+    return {
+      notifications: pick<Update[]>(r, 'notifications'),
+      unread: Number(r.unread ?? r.data?.unread ?? 0),
+      seenAt: ((r.seenAt ?? r.data?.seenAt) as string | null | undefined) ?? null,
+    };
+  },
+  async markUpdatesSeen() {
+    await http.post(`${P}/notifications/seen`, {});
   },
 };

@@ -34,6 +34,13 @@ const supplierEnquiryRepository = {
     .limit(limit)
     .lean(),
 
+  /** The Updates feed: enquiries sent to `supplierId` since `since`, newest first. */
+  sentSince: (supplierId, since, limit) => SupplierEnquiry.find({ 'suppliers.supplier': supplierId, createdAt: { $gte: since } })
+    .select('ref createdAt items._id')
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit)
+    .lean(),
+
   /** One enquiry, only if it was sent to `supplierId`. */
   findForSupplier: (id, supplierId) => SupplierEnquiry.findOne({ _id: id, 'suppliers.supplier': supplierId }).lean(),
 

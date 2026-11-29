@@ -91,6 +91,8 @@ function Gate() {
         }}
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
+        {/* Help is plain information: reachable in every state, signed in or not. */}
+        <Stack.Screen name="help" options={{ title: 'Help' }} />
         <Stack.Protected guard={signedOut}>
           <Stack.Screen name="welcome" options={{ headerShown: false }} />
           <Stack.Screen name="sign-up" options={{ title: 'Create your account' }} />

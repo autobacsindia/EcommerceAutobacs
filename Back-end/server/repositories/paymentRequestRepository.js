@@ -264,6 +264,12 @@ const paymentRequestRepository = {
     .sort({ createdAt: -1, _id: -1 })
     .limit(limit)
     .lean(),
+  /** The Updates feed: one supplier's PAID payments raised since `since` (index payment_request_supplier). */
+  paidForSupplierSince: (supplier, since, limit) => PaymentRequest.find({ supplier, kind: 'supplier', status: 'paid', createdAt: { $gte: since } })
+    .select('number currency amount foreignAmount payment.method payment.paidAt payment.transactionAt createdAt')
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit)
+    .lean(),
   findByIds: (ids) => PaymentRequest.find({ _id: { $in: ids } }).select('-history').lean(),
 
   /** One request by its PR-0000 number (index payment_request_number). */
