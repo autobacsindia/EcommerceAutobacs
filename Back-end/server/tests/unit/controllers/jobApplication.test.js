@@ -227,6 +227,55 @@ describe('submitApplication — success', () => {
   });
 });
 
+describe('submitApplication — retry-safe (submissionId)', () => {
+  const SID = '0f8fad5b-d9cb-469f-a165-70867728950e';
+
+  test('a retry of a submit that was already saved returns success WITHOUT a second application', async () => {
+    const first = mockRes();
+    await controller.submitApplication(reqOf(baseBody({ submissionId: SID })), first);
+    expect(first.statusCode).toBe(201);
+    enqueueNotification.mockClear();
+    getCareersResource.mockClear();
+
+    // The browser timed out and the applicant pressed Submit again (fresh uploads).
+    const retry = mockRes();
+    await controller.submitApplication(reqOf(baseBody({
+      submissionId: SID,
+      files: { ...goodFiles(), resume: F('autobacs/careers/n2/cv.pdf') },
+    })), retry);
+    expect(retry.statusCode).toBe(200);
+    expect(retry.body).toMatchObject({ success: true, duplicate: true });
+    expect(await JobApplication.countDocuments({ email: 'asha@example.com' })).toBe(1);
+    expect(enqueueNotification).not.toHaveBeenCalled(); // no second email
+    expect(getCareersResource).not.toHaveBeenCalled(); // answered before any storage work
+  });
+
+  test('the same submissionId with a DIFFERENT email is a new application', async () => {
+    await controller.submitApplication(reqOf(baseBody({ submissionId: SID })), mockRes());
+    const res = mockRes();
+    await controller.submitApplication(reqOf(baseBody({ submissionId: SID, email: 'other@example.com' })), res);
+    expect(res.statusCode).toBe(201);
+    expect(await JobApplication.countDocuments()).toBe(2);
+  });
+
+  test('a malformed submissionId is ignored (no lookup by attacker-chosen values), submit still works', async () => {
+    const res = mockRes();
+    await controller.submitApplication(reqOf(baseBody({ submissionId: { $ne: null } })), res);
+    expect(res.statusCode).toBe(201);
+    const saved = await JobApplication.findOne({ email: 'asha@example.com' }).lean();
+    expect(saved.submissionId).toBeUndefined();
+  });
+
+  test('a failed (400) attempt does not block the corrected retry with the same id', async () => {
+    const bad = mockRes();
+    await controller.submitApplication(reqOf(baseBody({ submissionId: SID, files: { ...goodFiles(), resume: undefined } })), bad);
+    expect(bad.statusCode).toBe(400);
+    const ok = mockRes();
+    await controller.submitApplication(reqOf(baseBody({ submissionId: SID })), ok);
+    expect(ok.statusCode).toBe(201);
+  });
+});
+
 describe('submitApplication — cannot be manipulated via crafted requests', () => {
   test('privileged fields in the body are ignored (no mass assignment)', async () => {
     // A console/curl attacker tries to self-approve and inject internal fields.

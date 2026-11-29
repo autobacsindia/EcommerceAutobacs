@@ -48,6 +48,10 @@ let _client = null;
  * the module graph is built); memoised because the SDK client holds a connection
  * pool and rebuilding it per call would leak sockets under load.
  */
+/** See the S3Client options below. Exported for tests. */
+export const R2_CONNECT_TIMEOUT_MS = 5_000;
+export const R2_IDLE_TIMEOUT_MS = 15_000;
+
 const client = () => {
   if (_client) return _client;
   assertR2Configured();
@@ -63,6 +67,14 @@ const client = () => {
     // the SDK default and is right here: an upload is user-facing, so failing
     // fast and surfacing a retryable error beats a long silent stall.
     maxAttempts: 3,
+    // Time limits. The SDK's default HTTP handler has NONE, so one stalled socket
+    // to R2 could hang a request until the browser gave up — a careers applicant
+    // saw "Request timeout exceeded after 30000ms" (Website errors, 27 Nov) while
+    // the server was still waiting on storage. connectionTimeout bounds the TCP/TLS
+    // connect; requestTimeout is an IDLE limit (no bytes for that long), so a big
+    // upload or download that keeps moving is never cut off. A timed-out attempt
+    // is retried by maxAttempts like any other network error.
+    requestHandler: { connectionTimeout: R2_CONNECT_TIMEOUT_MS, requestTimeout: R2_IDLE_TIMEOUT_MS },
   });
   return _client;
 };

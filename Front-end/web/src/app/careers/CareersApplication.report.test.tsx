@@ -99,3 +99,46 @@ it('a failed file upload is reported with the slot, provider and status, not the
     global.XMLHttpRequest = orig;
   }
 });
+
+it('retry-safe: a timed-out submit and its retry send the SAME submissionId; a "duplicate" answer shows success and returns the extra uploads', async () => {
+  let attempt = 0;
+  post.mockImplementation(async (url: string) => {
+    if (url.endsWith('upload-signature')) {
+      attempt += 1;
+      return {
+        success: true, provider: 'r2', folder: 'f',
+        uploads: ['videoOne', 'videoTwo', 'resume'].map((slot) => ({ slot, uploadUrl: `https://r2.test/a${attempt}/${slot}`, key: `a${attempt}/${slot}`, contentType: 'video/mp4' })),
+      };
+    }
+    if (url === '/careers/applications') {
+      if (attempt === 1) throw Object.assign(new Error('Request timeout exceeded after 30000ms.'), { name: 'TimeoutError' });
+      return { success: true, duplicate: true };
+    }
+    return {};
+  });
+  class FakeXHR {
+    status = 200; upload = { onprogress: null }; onload: (() => void) | null = null; onerror: (() => void) | null = null;
+    open() {} setRequestHeader() {}
+    send() { setTimeout(() => this.onload?.(), 0); }
+  }
+  const orig = global.XMLHttpRequest;
+  (global as unknown as { XMLHttpRequest: unknown }).XMLHttpRequest = FakeXHR;
+  try {
+    const { container } = render(<CareersApplication postings={[posting]} />);
+    fillAndSubmit(container);
+    await waitFor(() => expect(report).toHaveBeenCalledWith(expect.objectContaining({ step: 'submit' })));
+    fillAndSubmit(container);
+    await waitFor(() => expect((container.querySelector('#rv-success') as HTMLElement).style.display).toBe('flex'));
+
+    const submits = post.mock.calls.filter(([u]) => u === '/careers/applications').map(([, body]) => body as { submissionId: string });
+    expect(submits).toHaveLength(2);
+    expect(submits[0].submissionId).toEqual(expect.any(String));
+    expect(submits[0].submissionId.length).toBeGreaterThanOrEqual(16);
+    expect(submits[1].submissionId).toBe(submits[0].submissionId);
+    // The second attempt's uploads are attached to nothing → handed back.
+    const cleanups = post.mock.calls.filter(([u]) => u === '/careers/applications/cleanup').map(([, b]) => (b as { publicIds: string[] }).publicIds);
+    expect(cleanups.some((ids) => ids.length > 0 && ids.every((id) => id.startsWith('a2/')))).toBe(true);
+  } finally {
+    global.XMLHttpRequest = orig;
+  }
+});
