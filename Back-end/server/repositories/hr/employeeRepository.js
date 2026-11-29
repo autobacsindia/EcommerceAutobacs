@@ -8,6 +8,8 @@ import EmployeeProfile from '../../models/hr/EmployeeProfile.js';
 const employeeRepository = {
   findById: (id) => EmployeeProfile.findById(id).lean(),
   findByUser: (userId) => EmployeeProfile.findOne({ user: userId }).lean(),
+  /** Which of these logins already have a profile (the login picker shows it). */
+  findByUsers: (userIds) => EmployeeProfile.find({ user: { $in: userIds } }).select('user name employeeCode').lean(),
   list: (query, { select, sort, limit }) => EmployeeProfile.find(query).select(select).sort(sort).limit(limit).lean(),
   create: (doc) => EmployeeProfile.create(doc),
   /** CAS update: matches only when `rev` is unchanged; returns the new doc or null. */
@@ -15,6 +17,22 @@ const employeeRepository = {
     { _id: id, rev },
     { $set: { ...set, updatedBy: actorId }, $inc: { rev: 1 } },
     { new: true, runValidators: true },
+  ).lean(),
+  /**
+   * CAS link/unlink of the login. Linking also ticks the 'login' onboarding item
+   * in the SAME write (arrayFilters match nothing when the item is absent or done).
+   */
+  setLoginIfRev: (id, rev, set, actorId, { tickLogin = false, at = new Date() } = {}) => EmployeeProfile.findOneAndUpdate(
+    { _id: id, rev, status: { $ne: 'exited' } },
+    {
+      $set: {
+        ...set,
+        updatedBy: actorId,
+        ...(tickLogin ? { 'onboarding.$[ob].done': true, 'onboarding.$[ob].doneAt': at, 'onboarding.$[ob].doneBy': actorId } : {}),
+      },
+      $inc: { rev: 1 },
+    },
+    { new: true, runValidators: true, ...(tickLogin ? { arrayFilters: [{ 'ob.key': 'login', 'ob.done': false }] } : {}) },
   ).lean(),
   setOnboardingItem: (id, key, done, actorId, at) => EmployeeProfile.findOneAndUpdate(
     { _id: id, 'onboarding.key': key, status: { $ne: 'exited' } },

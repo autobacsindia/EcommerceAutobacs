@@ -12,7 +12,7 @@ import { ApiError } from '@/lib/api-types';
 import type {
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
   LeaveBalance, LeaveDecision, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
-  SalaryInput, SalaryStructure, Shift, TodayBoard, WorkSite,
+  SalaryInput, SalaryStructure, Shift, StaffLogin, TodayBoard, WorkSite,
 } from './types';
 
 const WRITE = { retries: 0 } as const;
@@ -52,6 +52,12 @@ export const hrApi = {
     apiClient.get<Page<EmployeeListRow>>(`/hr/employees${qs({ status, team, q, cursor, limit: HR_PAGE_SIZE })}`),
   getEmployee: (id: string) => apiClient.get<{ employee: Employee }>(`/hr/employees/${seg(id)}`),
   createEmployee: (input: EmployeeInput) => apiClient.post<{ employee: Employee }>('/hr/employees', input, WRITE),
+  /** Staff logins for the "Link login" picker (bounded, server-filtered). */
+  searchLogins: (q: string) => apiClient.get<{ items: StaffLogin[] }>(`/hr/logins${qs({ q: q.trim() })}`),
+  employeeLogin: (id: string) => apiClient.get<{ login: StaffLogin | null }>(`/hr/employees/${seg(id)}/login`),
+  /** Link (`user` = login id), change, or unlink (`user` = null). CAS on rev. */
+  setEmployeeLogin: (id: string, rev: number, user: string | null) =>
+    apiClient.put<{ employee: Employee; login: StaffLogin | null }>(`/hr/employees/${seg(id)}/login`, { user, rev }, WRITE),
   updateEmployee: (id: string, rev: number, input: EmployeeInput, reason = '') =>
     apiClient.patch<{ employee: Employee }>(`/hr/employees/${seg(id)}`, { ...input, rev, reason }, WRITE),
   setOnboardingItem: (id: string, key: string, done: boolean) =>
