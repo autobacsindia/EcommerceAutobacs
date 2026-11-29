@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import mongoose from 'mongoose';
+import { classifyNoise } from './clientErrorNoise.js';
 import {
   CLIENT_ERROR_FEATURE_VALUES,
   CLIENT_ERROR_LEVELS,
@@ -198,6 +199,7 @@ export function cleanReport(body, { userAgent } = {}) {
       context: cleanContext(body.context),
       ...parseUserAgent(userAgent),
       signature: signatureOf({ feature, step, name, message, stack }),
+      noise: classifyNoise({ message, stack }),
     },
   };
 }

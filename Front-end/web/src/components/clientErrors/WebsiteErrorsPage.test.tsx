@@ -77,3 +77,17 @@ it('shows the API error instead of an empty list', async () => {
   render(<WebsiteErrorsPage />);
   expect(await screen.findByRole('alert')).toHaveTextContent('Not authorized');
 });
+
+it('Filtered tab: browser noise says which outside source threw it and offers no resolve button', async () => {
+  api.get.mockImplementation(async (url: string) => (url.startsWith('/client-errors?')
+    ? { errors: [{ ...row, status: 'noise', noiseRule: 'android-in-app-browser' }], nextCursor: null, features: ['careers'], canResolve: true }
+    : { error: { ...detail, status: 'noise', noiseRule: 'android-in-app-browser' }, canResolve: true }));
+  render(<WebsiteErrorsPage />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'Filtered' }));
+  expect(replace).toHaveBeenCalledWith(expect.stringContaining('status=noise'), expect.anything());
+  expect(await screen.findByText(/Not our code: Android app's built-in browser/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText('A file failed to upload'));
+  expect(await screen.findByText(/Filtered automatically/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Mark resolved' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Reopen' })).toBeNull();
+});

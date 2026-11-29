@@ -102,6 +102,10 @@ export async function recordClientError(report, { userId = null, now = new Date(
       orderId: report.orderId,
       ...(report.context ? { context: report.context } : {}),
     };
+    // Browser noise is stored and counted like any error, but as status `noise` —
+    // and an existing record of the same error moves there too (one written before
+    // the rule existed), so it leaves the Open list the next time it happens.
+    const noise = report.noise || null;
     const update = {
       $setOnInsert: {
         feature: report.feature,
@@ -111,13 +115,14 @@ export async function recordClientError(report, { userId = null, now = new Date(
         message: report.message,
         path: report.path,
         firstSeenAt: now,
-        status: CLIENT_ERROR_STATUSES.OPEN,
+        ...(noise ? {} : { status: CLIENT_ERROR_STATUSES.OPEN }),
       },
       $inc: { count: inc },
       $set: {
         lastSeenAt: now,
         expireAt: new Date(now.getTime() + L.retentionDays * DAY),
         ...(report.release ? { lastRelease: report.release } : {}),
+        ...(noise ? { status: CLIENT_ERROR_STATUSES.NOISE, noiseRule: noise } : {}),
       },
       $push: { samples: { $each: [sample], $slice: -L.samples } },
     };
@@ -134,6 +139,7 @@ export async function recordClientError(report, { userId = null, now = new Date(
     }
     if (!res.matchedCount && !res.upsertedCount) return 'dropped';
     if (res.upsertedCount) recordCount.value += 1;
+    if (noise) return 'stored';
 
     // A resolved error that happens again was not fixed: reopen it. Matches nothing
     // (and writes nothing) for an open error.
@@ -178,10 +184,11 @@ export async function listClientErrors(rawQuery, access) {
   const f = plainQuery(rawQuery);
   const features = f.feature && access.features.includes(f.feature) ? [f.feature] : access.features;
   const status = CLIENT_ERROR_STATUS_VALUES.includes(f.status) ? f.status : null;
+  // "All" means every error of OURS (open + resolved); browser noise has its own tab.
   const seen = istRange(f.from, f.to);
   const query = and(
     features.length === CLIENT_ERROR_FEATURE_VALUES.length ? {} : { feature: { $in: features } },
-    status ? { status } : {},
+    status ? { status } : { status: { $ne: CLIENT_ERROR_STATUSES.NOISE } },
     seen ? { lastSeenAt: seen } : {},
     searchClauses(searchWords(f.q), SEARCH_FIELDS),
   );
@@ -208,7 +215,8 @@ export async function getClientError(id, access) {
 
 /** Marks one error resolved (with an optional note) or open again. Returns the updated record or null. */
 export async function setClientErrorStatus(id, { status, note }, user) {
-  if (!toId(id) || !CLIENT_ERROR_STATUS_VALUES.includes(status)) return null;
+  // Staff choose open/resolved only; `noise` is set by the classifier, never by hand.
+  if (!toId(id) || ![CLIENT_ERROR_STATUSES.OPEN, CLIENT_ERROR_STATUSES.RESOLVED].includes(status)) return null;
   const resolved = status === CLIENT_ERROR_STATUSES.RESOLVED;
   return ClientError.findOneAndUpdate(
     { _id: id },

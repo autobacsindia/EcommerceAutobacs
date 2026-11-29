@@ -75,16 +75,12 @@ describe('reportClientError', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  test('in-app browser bridge errors (Instagram / Facebook) are ignored', () => {
+  test('in-app browser bridge errors are SENT, so the server can file them under Filtered and count them', () => {
     reportClientError({ feature: 'script', message: 'Error invoking postMessage: Java object is gone' });
-    reportClientError({ feature: 'script', message: 'Error invoking postMessage: Java exception was raised during method invocation' });
     reportClientError({ feature: 'script', message: 'WebViewJavascriptBridge is not defined' });
     const iab = new Error('bridge'); iab.stack = 'Error: bridge\n    at sendDataToNative (iabjs://abc:1:11722)';
     reportClientError({ feature: 'script', error: iab });
-    expect(fetchMock).not.toHaveBeenCalled();
-    // A real error from our own code still goes through.
-    reportClientError({ feature: 'script', message: 'Cannot read properties of undefined' });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   test('the same error is sent once per 30 seconds, and at most 15 per page load', () => {
