@@ -25,8 +25,10 @@ import {
   type Filters,
 } from '../src/components/ListingControls';
 import ProductCard from '../src/components/ProductCard';
+import FitsMyCarBar from '../src/components/FitsMyCarBar';
 import { GridSkeleton, useGridColumn } from '../src/components/ProductListing';
 import { useApp } from '../src/store';
+import { carName } from '../src/garage/fitment';
 import { colors, elevation, font, radius, spacing, type } from '../src/theme';
 import { EmptyState, ErrorState, IconButton, Overline, PressScale } from '../src/ui';
 
@@ -151,6 +153,14 @@ export default function SearchScreen() {
           </View>
         </View>
 
+        {/* Not on a "parts for <car>" page: that list is already one car's parts. */}
+        {searching && !params.vehicleMake && !showSuggestions && (
+          <FitsMyCarBar
+            on={filters.fitsMyCar && !!garage}
+            onToggle={() => setFilters((f) => ({ ...f, fitsMyCar: !f.fitsMyCar }))}
+          />
+        )}
+
         {searching && !results.isLoading && !results.error && !showSuggestions && (
           <ListingToolbar
             total={results.data?.total ?? products.length}
@@ -216,6 +226,13 @@ export default function SearchScreen() {
               </>
             )}
           </ScrollView>
+        ) : products.length === 0 && filters.fitsMyCar && garage ? (
+          <EmptyState
+            icon="car-sport-outline"
+            title={`Nothing listed for your ${carName(garage)}`}
+            body="Parts are matched to the cars they are listed for. Try another word, or see every part."
+            action={{ label: 'Show all parts', onPress: () => setFilters((f) => ({ ...f, fitsMyCar: false })) }}
+          />
         ) : products.length === 0 ? (
           <EmptyState
             icon="cube-outline"
@@ -249,7 +266,7 @@ export default function SearchScreen() {
           visible={sheet === 'filter'}
           filters={filters}
           facets={facets.data ?? null}
-          carLabel={garage ? `${garage.make}${garage.model ? ` ${garage.model}` : ''}` : null}
+          carLabel={garage ? carName(garage) : null}
           onChange={setFilters}
           onClear={() => setFilters(EMPTY_FILTERS)}
           onClose={() => setSheet('none')}

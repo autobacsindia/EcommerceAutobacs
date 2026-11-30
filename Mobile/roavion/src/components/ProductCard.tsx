@@ -19,6 +19,7 @@ import { alpha, colors, elevation, font, radius, spacing } from '../theme';
 import type { Product } from '../api/catalogue';
 import { useApp } from '../store';
 import { Photo } from './ui';
+import FitBadge from './FitBadge';
 import { Badge, PressScale, Price, Rating, StripeLoader, haptic, usePressScale } from '../ui';
 import Animated from 'react-native-reanimated';
 
@@ -78,6 +79,7 @@ function ProductCard({
         <View style={s.rowBody}>
           {!!product.brand && <Text style={s.brand} numberOfLines={1}>{product.brand}</Text>}
           <Text style={s.name} numberOfLines={2}>{product.name}</Text>
+          <FitBadge vehicleIds={product.vehicleIds} />
           <Rating rating={product.rating} count={product.reviews} compact />
           <Price price={product.price} mrp={onSale ? product.mrp : null} offPercent={product.discountPercent} size="sm" />
           {soldOut && <Text style={s.soldOut}>Out of stock</Text>}
@@ -127,6 +129,7 @@ function ProductCard({
             )}
           </View>
           <Text style={s.name} numberOfLines={2}>{product.name}</Text>
+          <FitBadge vehicleIds={product.vehicleIds} />
           <Rating rating={product.rating} count={product.reviews} compact />
         </View>
       </Pressable>

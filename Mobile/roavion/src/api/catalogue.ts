@@ -52,8 +52,8 @@ export interface RawProduct {
   returnPolicy?: { returnable?: boolean; cancellable?: boolean } | null;
   categories?: ({ _id?: string; name?: string; slug?: string } | string)[];
   complementaryProducts?: RawProduct[];
-  /** Populated on the detail endpoint ({ make, model }), bare ids on listings. */
-  compatibleVehicles?: ({ make?: string; model?: string } | string)[];
+  /** Populated on the detail endpoint ({ _id, make, model }), bare ids on listings. */
+  compatibleVehicles?: ({ _id?: string; make?: string; model?: string } | string)[];
 }
 
 /** What every product card and detail screen in the app uses. */
@@ -110,6 +110,12 @@ export interface Product {
   returnable: boolean;
   /** Cars this part is listed as compatible with (detail endpoint only; empty on listings). */
   fits: { make: string; model: string }[];
+  /**
+   * Ids of the cars this part is listed for — on listings AND the detail page,
+   * so a card can say "Fits your Hilux" without a second request. Empty means
+   * no car is listed (which is NOT the same as "fits every car").
+   */
+  vehicleIds: string[];
   /** Primary category — the breadcrumb and the "more in this category" link. */
   category: { name: string; slug: string } | null;
 }
@@ -201,6 +207,9 @@ export function toProduct(p: RawProduct): Product {
     fits: (p.compatibleVehicles ?? [])
       .filter((v): v is { make?: string; model?: string } => typeof v === 'object' && !!v?.make)
       .map((v) => ({ make: v.make as string, model: v.model ?? '' })),
+    vehicleIds: (p.compatibleVehicles ?? [])
+      .map((v) => (typeof v === 'string' ? v : v?._id ? String(v._id) : ''))
+      .filter(Boolean),
     category: firstCategory(p.categories),
   };
 }
@@ -351,6 +360,8 @@ export async function fetchVehicleMakes(signal?: AbortSignal): Promise<string[]>
 }
 
 export interface VehicleModel {
+  /** The Vehicle id products list in `compatibleVehicles`. */
+  id: string;
   make: string;
   model: string;
   slug: string;
@@ -361,13 +372,13 @@ export interface VehicleModel {
  * `make` filter, so it is fetched once and grouped in the app.
  */
 export async function fetchVehicles(signal?: AbortSignal): Promise<VehicleModel[]> {
-  const res = await api.get<{ vehicles?: { make?: string; model?: string; slug?: string }[] }>(
+  const res = await api.get<{ vehicles?: { _id?: string; make?: string; model?: string; slug?: string }[] }>(
     '/vehicles?limit=500',
     signal,
   );
   return (res.vehicles ?? [])
     .filter((v) => !!v.make && !!v.model)
-    .map((v) => ({ make: v.make as string, model: v.model as string, slug: v.slug ?? '' }))
+    .map((v) => ({ id: String(v._id ?? ''), make: v.make as string, model: v.model as string, slug: v.slug ?? '' }))
     .sort((a, b) => a.make.localeCompare(b.make) || a.model.localeCompare(b.model));
 }
 
