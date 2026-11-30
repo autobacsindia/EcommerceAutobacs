@@ -22,6 +22,8 @@ export const validateTaskList = [
   query('view').optional().isIn(['mine', 'following', 'created', 'team', 'personal', 'project', 'approvals']).withMessage('Invalid view'),
   query('project').optional().custom(isObjectId).withMessage('Invalid project'),
   query('state').optional().isIn(['open', 'done', 'archived']).withMessage('Invalid state'),
+  // "Approve dates": the admin's own queue (default) or every pending date.
+  query('scope').optional().isIn(['mine', 'all']).withMessage('Invalid scope'),
   query('due').optional().isIn(['overdue', 'today', 'late', 'week']).withMessage('Invalid due filter'),
   query('priority').optional().isIn(TASK_PRIORITIES).withMessage('Invalid priority'),
   query('q').optional().isString().isLength({ max: 100 }).withMessage('Search is too long'),

@@ -97,7 +97,7 @@ function EmptyState({ view, narrowed, onNew }: { view: TaskView; narrowed: boole
         : view === 'personal' ? ['Your private list is empty', 'Add reminders and to-dos only you can see. Nobody else can open them, not even the admin.']
         : view === 'following' ? ['You aren’t following any tasks', 'Open a task and press Follow to hear about it without doing it.']
         : view === 'project' ? ['No open tasks in this project', 'Add one here, or open any task and pick this project in its Project field.']
-        : view === 'approvals' ? ['No dates to approve', 'When someone asks for a new date on a task you gave, or sets one more than 9 days away, it waits here for you.']
+        : view === 'approvals' ? ['No dates to approve', 'When someone you approve for asks for a new date, or sets one more than 9 days away, it waits here for you.']
         : ['No open tasks in the team', 'Everyone is up to date.'];
   return (
     <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-white px-6 py-12 text-center">
@@ -129,8 +129,8 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
   base: string; canSeeTeam: boolean; myTeam?: string | null; myTeamLabel?: string; isHead?: boolean;
 }) {
   const isAdmin = base.startsWith('/admin');
-  // Heads and the admin approve far due dates (services/taskDueRules.js); anyone approves
-  // a new date on a task they gave (lateDates.tsx), so the tab shows for them when one waits.
+  // Date requests go to the asker's team head, and a head's own to the admin
+  // (services/staffTaskService.js routeApproval): only they decide, so only they get the tab.
   const approver = isAdmin || isHead;
   const [editingRules, setEditingRules] = useState(false);
   const router = useRouter();
@@ -150,7 +150,7 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
   const setGroupBy = (g: TaskGroupBy) => { setGroupByState(g); write(GROUP_KEY, g); };
 
   const { values: lp, set: setList, clear: clearList } = useListParams({
-    view: 'mine', team: '', list: '', project: '', plist: '', due: '', priority: '', assignee: '', tag: '', q: '', sort: 'due',
+    view: 'mine', team: '', list: '', project: '', plist: '', due: '', priority: '', assignee: '', tag: '', q: '', sort: 'due', scope: '',
   });
   // The Inbox (?view=inbox) is not a list of tasks: it replaces the list, filters and board.
   const inInbox = lp.view === 'inbox';
@@ -184,7 +184,7 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
   const dueNow = !inOther && view === 'mine' && due === 'late';
   // Leaving "Today & overdue" (My tasks + the Late filter) drops that filter too,
   // or "My tasks" would look dead: same list, same filter, nothing changes.
-  const setView = (v: TaskView, nextTeam = '') => setList({ view: v, team: v === 'team' ? nextTeam : '', list: '', project: '', plist: '', ...(dueNow ? { due: '' } : {}) });
+  const setView = (v: TaskView, nextTeam = '') => setList({ view: v, team: v === 'team' ? nextTeam : '', list: '', project: '', plist: '', scope: '', ...(dueNow ? { due: '' } : {}) });
   const openProject = (id: string) => setList({ view: 'project', project: id, plist: '', team: '', list: '', assignee: '', ...(dueNow ? { due: '' } : {}) });
   const showProjects = () => setList({ view: 'projects', project: '', plist: '', team: '', list: '', assignee: '', due: '' });
   // A team's space in the side menu: the whole team, one list, or 'none' (Other tasks).
@@ -242,7 +242,9 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
     ...(approver || (summary.data?.approvals ?? 0) > 0 || view === 'approvals' ? [{ value: 'approvals' as const, label: 'Approve dates' }] : []),
     ...(canSeeTeam ? [{ value: 'team' as const, label: isAdmin ? 'All teams' : 'My team' }] : []),
   ];
-  const filters: TaskFilters = { view, due, priority, q, tag, sort, assignee, team, list, project: projectId, projectList };
+  // The admin's "Approve dates": the heads' requests (their own queue), or All (every team's, to step in).
+  const scope = view === 'approvals' && isAdmin && lp.scope === 'all' ? 'all' : '';
+  const filters: TaskFilters = { view, due, priority, q, tag, sort, assignee, team, list, project: projectId, projectList, scope };
   const project = useProject(projectId || null);
   // A project this person may not see (or one deleted since): nothing to list under it.
   const projectGone = view === 'project' && project.isError;
@@ -281,7 +283,7 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
   // Not in "Approve dates": that list is other people's requests.
   const quickAddFor = view === 'approvals' ? null : (view === 'team' || view === 'project') && assignee ? assignee : undefined;
   // Whose tasks (and which team), and the order, are where you are — not filters.
-  const clear = () => { clearList(['view', 'team', 'list', 'project', 'sort']); setSearch(''); };
+  const clear = () => { clearList(['view', 'team', 'list', 'project', 'sort', 'scope']); setSearch(''); };
   const showDueNow = () => setList({ view: 'mine', team: '', list: '', due: dueNow ? '' : 'late' });
   const filterTag = (t: string) => setList({ tag: tag === t ? '' : t });
 
@@ -611,6 +613,21 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
               {TASK_PRIORITIES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
             </select>
           </label>
+          {view === 'approvals' && isAdmin && (
+            <div className="col-span-2 flex shrink-0 gap-0.5 rounded-full border border-gray-200 bg-white p-0.5 sm:col-span-1" role="group" aria-label="Whose requests">
+              {([['', 'Heads’ requests'], ['all', 'All']] as const).map(([value, label]) => (
+                <button
+                  key={value || 'mine'}
+                  aria-pressed={scope === value}
+                  onClick={() => setList({ scope: value })}
+                  title={value ? 'Every date waiting anywhere — you can decide any of them' : 'Requests from team heads, and from teams with no head'}
+                  className={`h-7 flex-1 whitespace-nowrap rounded-full px-2.5 text-[13px] font-medium transition sm:flex-none ${scope === value ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           {layout !== 'calendar' && <div className="col-span-2 flex shrink-0 gap-0.5 rounded-full border border-gray-200 bg-white p-0.5 sm:col-span-1" role="group" aria-label="Due date">
             {DUES.map((d) => {
               const on = due === d.value || (d.value === 'overdue' && due === 'late');

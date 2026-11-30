@@ -28,6 +28,8 @@ export type TaskFilters = {
   assignee?: string;
   /** The admin's team list only: one team ('admin' = the admin's own). */
   team?: string;
+  /** The admin's "Approve dates" only: 'all' = every pending date, not just the heads' requests. */
+  scope?: 'all' | '';
   /** Only tasks with this tag. */
   tag?: string;
   sort?: TaskSort;
@@ -240,6 +242,8 @@ export type DueApproval = {
   status: 'pending' | 'approved' | 'rejected';
   dueOn: string;
   auto: boolean;
+  /** While pending: who decides it — "Rahul (GTM head)" or "the admin". */
+  waitingOn?: string | null;
   requestedBy: Person;
   requestedAt: string | null;
   decidedBy: Person | null;
@@ -269,6 +273,8 @@ export type LateRequest = {
   fromDue: string;
   dueOn: string;
   dueTime: string | null;
+  /** While pending: who decides it — "Rahul (GTM head)" or "the admin". */
+  waitingOn?: string | null;
   requestedBy: Person;
   requestedAt: string | null;
   decidedBy: Person | null;
@@ -716,3 +722,6 @@ export const PROJECT_UPDATE_FILES_MAX = COMMENT_FILES_MAX;
 
 export type ProjectPage = { projects: Project[]; nextCursor: string | null; canCreate: boolean; canPickOwner?: boolean };
 export type ProjectPick = { id: string; code?: string | null; name: string; colour: string };
+
+/** "Waiting for Rahul (GTM head)" — who a pending date request waits on (the server decides it). */
+export const waitingForText = (waitingOn?: string | null) => `Waiting for ${waitingOn || 'a manager'} to approve.`;
