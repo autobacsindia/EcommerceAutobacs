@@ -8,6 +8,8 @@ import { deleteHostedImages } from "../services/storage/publicImageDeletes.js";
 import { AddressBookError, normaliseAddressBook, normalisePhone } from "../utils/addressBook.js";
 import { normaliseProfileUpdate, phoneVariants, ProfileUpdateError } from "../utils/profileUpdate.js";
 import { STAFF_TEAM_LABELS } from "../config/staff.js";
+import { setOwnAccountType } from "../services/customerTypeService.js";
+import AppError from "../utils/AppError.js";
 
 const router = express.Router();
 
@@ -95,6 +97,18 @@ router.put("/addresses", protect, asyncHandler(async (req, res) => {
 //          sent. Keyed on req.user.id only — there is no :id, so nobody can
 //          address another person's profile through this route.
 // @access  Private
+// @route  PUT /profile/account-type { accountType: 'business'|'personal', business?: { legalName, tradeName?, gstin, billingAddress? } }
+// @desc   The customer answers "business or personal?" (Google/Facebook sign-ups are
+//         asked once), moves personal → business, or updates their own company
+//         details. Business → personal is refused: only accounts can do that.
+router.put("/account-type", protect, asyncHandler(async (req, res) => {
+  if (req.user.role !== "customer") {
+    throw new AppError("Only customer accounts have a business / personal type.", 403, { expose: true });
+  }
+  const result = await setOwnAccountType(req, req.body);
+  res.json({ success: true, ...result });
+}));
+
 router.put("/", protect, asyncHandler(async (req, res) => {
   let update;
   try {

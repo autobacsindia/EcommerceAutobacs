@@ -468,3 +468,10 @@ export const reelKeys = {
   admin: () => ['reels', 'admin'] as const,
   adminList: (status: string) => ['reels', 'admin', status] as const,
 };
+
+/** Accounts' customer list: business (B2B) / personal (B2C) accounts (`/staff/customers`). */
+export const customerTypeKeys = {
+  all: ['customer-types'] as const,
+  list: (filter: string, q: string) => ['customer-types', 'list', filter, q] as const,
+  one: (id: string) => ['customer-types', 'one', id] as const,
+};

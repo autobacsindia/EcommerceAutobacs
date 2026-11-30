@@ -41,6 +41,10 @@ export default function CartPage() {
 
 function CartPageContent() {
   const { cart, removeFromCart, updateQuantity, clearCart, isLoading, refreshCart, applyCoupon, removeCoupon } = useCart();
+  // Business (B2B) account: no offers (owner 2026-11-30). The server enforces it;
+  // this only stops the page offering coupons it would refuse.
+  const { user: cartUser } = useAuth();
+  const businessAccount = cartUser?.accountType === 'enterprise';
 
   const [couponInput, setCouponInput] = useState('');
   const [couponError, setCouponError] = useState<string | null>(null);
@@ -49,10 +53,11 @@ function CartPageContent() {
   const [availableCoupons, setAvailableCoupons] = useState<{ code: string; description?: string }[]>([]);
 
   useEffect(() => {
+    if (businessAccount) { setAvailableCoupons([]); return; }
     apiClient.get<{ success: boolean; coupons: { code: string; description?: string }[] }>(API_ENDPOINTS.COUPONS_AVAILABLE)
       .then((r) => setAvailableCoupons(r.coupons || []))
       .catch(() => setAvailableCoupons([]));
-  }, []);
+  }, [businessAccount]);
 
   // The server prices the cart; this mirrors it for display only. Order creation
   // re-computes from scratch, so nothing here can influence what the buyer is charged.
@@ -101,6 +106,7 @@ function CartPageContent() {
 
   useEffect(() => {
     if (autoAppliedRef.current) return;
+    if (businessAccount) return;
     if (!campaignStatus?.eligible || !campaignStatus.couponCode) return;
     if (cart?.couponCode) return;
     if (!cart?.items?.length) return;
@@ -123,7 +129,7 @@ function CartPageContent() {
       });
       autoAppliedRef.current = false;
     });
-  }, [campaignStatus?.eligible, campaignStatus?.couponCode, cart?.couponCode, cart?.items?.length, applyCoupon]);
+  }, [businessAccount, campaignStatus?.eligible, campaignStatus?.couponCode, cart?.couponCode, cart?.items?.length, applyCoupon]);
 
   /*
     ── Dropping an offer that stopped being theirs ────────────────────────────
@@ -162,7 +168,10 @@ function CartPageContent() {
       would have their coupon silently deleted on the strength of the old response.
     */
     if (quotedCouponCode !== code) return;
-    if (quote?.couponErrorCode !== 'campaign') return;
+    // 'b2b_no_offers': a coupon that sat on the cart from before the account became
+    // a business one. It can never apply now, so take it off rather than leave a red
+    // error the customer can do nothing about.
+    if (quote?.couponErrorCode !== 'campaign' && quote?.couponErrorCode !== 'b2b_no_offers') return;
 
     staleCouponRef.current = code;
     removeCoupon().catch((err) => {
@@ -616,7 +625,14 @@ function CartPageContent() {
                 <p className="text-xs text-ink-muted font-display">🔒 Secure Checkout · Safe Payment</p>
               </div>
 
+              {businessAccount && (
+                <p className="mt-6 pt-6 border-t border-hairline text-xs text-ink-muted font-display">
+                  Business (B2B) account: you pay the regular website price and get a GST invoice.
+                  Offers and coupons are for personal customers.
+                </p>
+              )}
               {/* Promo code */}
+              {!businessAccount && (
               <div className="mt-6 pt-6 border-t border-hairline">
                 <p className="text-sm font-display font-bold text-ink/70 uppercase tracking-[0.12em] mb-2">Have a promo code?</p>
 
@@ -724,6 +740,7 @@ function CartPageContent() {
                   )
                 )}
               </div>
+              )}
             </div>
           </div>
         </div>

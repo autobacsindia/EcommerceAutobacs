@@ -15,6 +15,11 @@ import { FaFacebook } from 'react-icons/fa';
 import OfferStrip from '@/components/offer/OfferStrip';
 import { getOffer } from '@/lib/offers';
 import { PasswordInput } from '@/components/ui/PasswordInput';
+import AccountTypeFields from '@/components/account/AccountTypeFields';
+import {
+  EMPTY_BUSINESS_FORM, businessFormErrors, toAccountTypePayload,
+  type AccountChoice, type BusinessForm,
+} from '@/lib/accountType';
 
 function RegisterPageInner() {
   const router = useRouter();
@@ -43,6 +48,9 @@ function RegisterPageInner() {
     password: '',
     confirmPassword: '',
   });
+  // "Business or personal?" (owner 2026-11-30). No default: the customer picks.
+  const [accountChoice, setAccountChoice] = useState<AccountChoice | null>(null);
+  const [businessForm, setBusinessForm] = useState<BusinessForm>(EMPTY_BUSINESS_FORM);
   const [isLoading, setIsLoading] = useState(false);
   const [registered, setRegistered] = useState(false);
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
@@ -65,6 +73,8 @@ function RegisterPageInner() {
     if (formData.password !== formData.confirmPassword) {
       errors.confirmPassword = 'Passwords do not match';
     }
+    if (!accountChoice) errors.choice = 'Choose Personal or Business';
+    if (accountChoice === 'business') Object.assign(errors, businessFormErrors(businessForm));
     setValidationErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -83,7 +93,7 @@ function RegisterPageInner() {
     if (!validateForm()) return;
     try {
       setIsLoading(true);
-      await register(formData.name, formData.email, formData.password);
+      await register(formData.name, formData.email, formData.password, toAccountTypePayload(accountChoice!, businessForm));
       setRegistered(true);
       setTimeout(() => router.push(redirectTo), 2000);
     } catch (err: any) {
@@ -218,6 +228,21 @@ function RegisterPageInner() {
                 </p>
               )}
             </div>
+
+            <AccountTypeFields
+              idPrefix="register"
+              choice={accountChoice}
+              onChoice={(c) => {
+                setAccountChoice(c);
+                setValidationErrors((prev) => { const n = { ...prev }; delete n.choice; return n; });
+              }}
+              business={businessForm}
+              onBusiness={(b) => {
+                setBusinessForm(b);
+                setValidationErrors((prev) => { const n = { ...prev }; delete n.legalName; delete n.gstin; return n; });
+              }}
+              errors={validationErrors}
+            />
 
             <button
               type="submit"

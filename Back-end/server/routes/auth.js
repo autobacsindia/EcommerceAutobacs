@@ -27,6 +27,7 @@ import {
   magicLinkVerifyRateLimit
 } from "../middleware/rateLimitMiddleware.js";
 import { protect, optionalAuth } from "../middleware/authMiddleware.js";
+import { parseSignupType, signupChangeRecord, shapeAccountType } from "../services/customerTypeService.js";
 import { generateTokenPair as generateCryptoTokenPair, hashToken } from "../utils/tokenUtils.js";
 import { passwordResetEmail, emailVerificationEmail, passwordChangedEmail } from "../utils/emailTemplates.js";
 import { 
@@ -87,6 +88,12 @@ const sendWelcomeOnce = async (user) => {
 router.post("/register", registerRateLimit, validateRegister, asyncHandler(async (req, res) => {
   const { name, email, password } = req.body;
 
+  // "Business or personal?" (owner 2026-11-30). Validated BEFORE anything is
+  // written, so a mistyped GSTIN never leaves a half-made account behind.
+  // Absent → an older client (the phone app) that does not ask yet: the account
+  // is personal and the website asks once after login.
+  const signupType = parseSignupType(req.body);
+
   // Check if user exists
   const existingUser = await User.findOne({ email });
   if (existingUser) {
@@ -110,7 +117,14 @@ router.post("/register", registerRateLimit, validateRegister, asyncHandler(async
     passwordHash,
     isVerified: false,
     verificationToken: verificationTokenHash,
-    verificationTokenExpire: new Date(Date.now() + 24 * 60 * 60 * 1000) // 24 hours
+    verificationTokenExpire: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
+    ...(signupType
+      ? {
+        buyerType: signupType.buyerType,
+        ...(signupType.businessProfile && { businessProfile: signupType.businessProfile }),
+        buyerTypeChanges: [signupChangeRecord(signupType.buyerType, signupType.businessProfile)],
+      }
+      : { buyerTypePending: true }),
   });
   await newUser.save();
 
@@ -182,7 +196,8 @@ router.post("/register", registerRateLimit, validateRegister, asyncHandler(async
       email: newUser.email,
       role: newUser.role,
       isVerified: newUser.isVerified,
-      avatar: newUser.avatar?.url || ''
+      avatar: newUser.avatar?.url || '',
+      ...shapeAccountType(newUser)
     }
   });
 }));
@@ -288,7 +303,8 @@ router.post("/login", loginRateLimit, validateLogin, asyncHandler(async (req, re
       avatar: user.avatar?.url || '',
       // Team profile for staff (null otherwise) — lets the client land staff on /team.
       staff: describeStaff(user),
-      username: user.username || null
+      username: user.username || null,
+      ...shapeAccountType(user)
     },
     ...(appClient ? tokenBody(tokens) : {})
   });
@@ -314,7 +330,10 @@ router.get("/me", protect, asyncHandler(async (req, res) => {
       // revalidation and immediately updates state without waiting for TTL expiry.
       sessionVersion: req.user.sessionVersion ?? 0,
       staff: describeStaff(req.user),
-      username: req.user.username || null
+      username: req.user.username || null,
+      // Business (B2B) / personal account + company details; `accountTypePending`
+      // = a new Google/Facebook sign-up the website should ask once.
+      ...shapeAccountType(req.user)
     }
   });
 }));
@@ -884,7 +903,10 @@ const findOrCreateSocialUser = async ({ name, email, isVerified }) => {
       name: name?.trim() || normalizedEmail,
       email: normalizedEmail,
       passwordHash,
-      isVerified: !!isVerified
+      isVerified: !!isVerified,
+      // Google/Facebook skip the sign-up form, so they are asked "business or
+      // personal?" once after their first login (owner 2026-11-30).
+      buyerTypePending: true
     });
     await user.save();
     // Social signups are created already-verified by the provider, so welcome them now.
@@ -1355,7 +1377,7 @@ router.post(
     // Fetch and return user data so the frontend can hydrate auth state
     // immediately without a second GET /me round-trip.
     const user = await User.findById(parsedCode.userId)
-      .select('_id name email role isVerified sessionVersion avatar')
+      .select('_id name email role isVerified sessionVersion avatar buyerType buyerTypePending businessProfile')
       .lean();
 
     console.log('[Auth] Sending success response');
@@ -1371,6 +1393,9 @@ router.post(
             isVerified: user.isVerified,
             sessionVersion: user.sessionVersion ?? 0,
             avatar: user.avatar?.url || '',
+            // Google/Facebook sign-ups land here: `accountTypePending` makes the
+            // website ask "business or personal?" once.
+            ...shapeAccountType(user),
           }
         : undefined,
     });

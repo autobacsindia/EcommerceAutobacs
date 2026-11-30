@@ -95,11 +95,13 @@ describe('RegisterPage Integration', () => {
     fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'test@example.com' } });
     fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: 'password123' } });
     fireEvent.change(screen.getByLabelText(/re-enter password/i), { target: { value: 'password123' } });
-    
+    // Every sign-up now says who the account is for (business B2B or personal B2C).
+    fireEvent.click(screen.getByLabelText(/^Personal/));
+
     fireEvent.click(screen.getByRole('button', { name: /continue/i }));
-    
+
     await waitFor(() => {
-      expect(mockRegister).toHaveBeenCalledWith('Test User', 'test@example.com', 'password123');
+      expect(mockRegister).toHaveBeenCalledWith('Test User', 'test@example.com', 'password123', { accountType: 'personal' });
     });
   });
 });

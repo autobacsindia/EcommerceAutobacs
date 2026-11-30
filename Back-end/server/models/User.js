@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { STAFF_TEAM_VALUES } from "../config/staff.js";
+import { BUYER_TYPE_VALUES } from "../config/buyer.js";
 
 const AddressSchema = new mongoose.Schema({
   fullName: { type: String, required: true },
@@ -53,6 +54,9 @@ const AddressSchema = new mongoose.Schema({
 const BusinessProfileSchema = new mongoose.Schema({
   legalName: { type: String, required: true },
   gstin: { type: String, required: true },
+  // Optional "doing business as" name (owner 2026-11-30). Display only — the
+  // receipt uses legalName.
+  tradeName: String,
   stateCode: String,
   billingAddress: {
     addressLine1: String,
@@ -136,6 +140,46 @@ const UserSchema = new mongoose.Schema({
    * Mongoose footgun that put a fake return request on 1,521 orders.
    */
   businessProfile: { type: BusinessProfileSchema, default: undefined },
+
+  /**
+   * Business (B2B) or personal (B2C) ACCOUNT — owner, 2026-11-30.
+   * Same values as Order.buyer.type (config/buyer.js): `enterprise` = B2B.
+   * ABSENT = personal: every account created before this field is a personal one,
+   * so readers must use services/customerTypeService.js accountTypeOf(), never
+   * `user.buyerType === 'individual'`.
+   *
+   * Server-only: written by customerTypeService (sign-up answer, the customer
+   * upgrading themself, accounts/admin switching). Pricing reads it from the
+   * database on every quote and order — a client-sent type is never trusted.
+   * A business account gets no website offers (coupons, festival offer, karma,
+   * ₹0-delivery offer). Catalogue sale prices still apply.
+   */
+  buyerType: { type: String, enum: BUYER_TYPE_VALUES, default: undefined },
+  // True on a NEW Google/Facebook sign-up that has not answered "business or
+  // personal?" yet; the website asks once after login, then $unsets it. Never set
+  // on existing accounts, so nobody already registered is nagged.
+  buyerTypePending: { type: Boolean, default: undefined },
+  /**
+   * Every change of type or company details: who, when, old → new, why.
+   * Kept on the user (not only in AuditLog, which expires after 2 years)
+   * because it is the record of why this customer stopped getting offers.
+   * Capped at the newest 50 by customerTypeService ($slice).
+   */
+  buyerTypeChanges: {
+    type: [new mongoose.Schema({
+      at: { type: Date, required: true },
+      by: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+      byName: String,
+      source: { type: String, enum: ["signup", "customer", "accounts"], required: true },
+      from: { type: String, enum: BUYER_TYPE_VALUES },
+      to: { type: String, enum: BUYER_TYPE_VALUES, required: true },
+      reason: String,
+      // Company details before/after, when they changed. Copies, never live refs.
+      before: { legalName: String, tradeName: String, gstin: String },
+      after: { legalName: String, tradeName: String, gstin: String },
+    }, { _id: false })],
+    default: undefined,
+  },
   
   // Email verification fields
   isVerified: { type: Boolean, default: false },
