@@ -1,10 +1,16 @@
 /**
- * The Hilux idling in the 3D garage: when the engine sound plays, and when it
- * must stop. Pure (the player is passed in), so the rules run under `node --test`.
+ * The Hilux in the 3D garage: it starts up when the garage opens, then idles
+ * until the customer leaves. Pure (players and timers are passed in), so the
+ * rules run under `node --test`.
  *
- * One rule decides everything: the engine runs only while the garage is open on
- * screen, the app is in the foreground, and the customer has not muted it.
- * Leaving the screen releases the player, so no sound can outlive the garage.
+ * One rule decides whether anything sounds: the garage is open on screen, the
+ * app is in the foreground, and the customer has not muted it.
+ *
+ * - Opening the garage plays the start-up once, and the idle loop takes over
+ *   just before the start-up ends (they overlap so there is no gap).
+ * - Background or mute pauses. Coming back resumes the idle: the engine was
+ *   already running, so it does not crank again.
+ * - Leaving the garage releases everything; opening it again starts the engine again.
  */
 
 /** The little of expo-audio's AudioPlayer this needs. */
@@ -16,6 +22,18 @@ export interface EnginePlayer {
   remove(): void;
 }
 
+export interface EngineSounds {
+  /** The start-up (crank and catch), played once per visit. */
+  start: () => EnginePlayer;
+  /** The seamless idle loop. */
+  idle: () => EnginePlayer;
+}
+
+export interface EngineTimers {
+  set(fn: () => void, ms: number): unknown;
+  clear(handle: unknown): void;
+}
+
 export interface EngineState {
   /** The garage screen is focused and its scene has opened. */
   open: boolean;
@@ -24,67 +42,137 @@ export interface EngineState {
   muted: boolean;
 }
 
-/** Idle is background ambience: clearly there, never louder than the customer's thoughts. */
-export const ENGINE_VOLUME = 0.45;
+/** Clearly audible on a phone speaker, still background: never louder than a video or call. */
+export const ENGINE_VOLUME = 0.7;
 
 export function shouldRun(s: EngineState): boolean {
   return s.open && s.foreground && !s.muted;
 }
 
 export interface EngineController {
-  /** Apply the latest state: starts, pauses or releases the player. */
+  /** Apply the latest state: starts, pauses or releases the sound. */
   update(next: Partial<EngineState>): void;
-  /** The screen is gone: stop and free the player. Later updates do nothing. */
+  /** The screen is gone: stop and free everything. Later updates do nothing. */
   dispose(): void;
   /** For tests and debugging. */
-  readonly running: boolean;
+  readonly phase: 'off' | 'starting' | 'idling' | 'paused';
 }
 
+const realTimers: EngineTimers = {
+  set: (fn, ms) => setTimeout(fn, ms),
+  clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+};
+
 /**
- * @param createPlayer makes a loaded player; called lazily, the first time the
- *   engine should run, and again after the screen was left and re-opened.
+ * @param sounds makes loaded players; called lazily, only when needed.
+ * @param idleAfterMs when the idle loop comes in, from the start of the start-up
+ *   (a little before the start-up ends, so the two overlap).
  */
-export function createEngineController(createPlayer: () => EnginePlayer, initial: EngineState): EngineController {
+export function createEngineController(
+  sounds: EngineSounds,
+  initial: EngineState,
+  idleAfterMs: number,
+  timers: EngineTimers = realTimers,
+): EngineController {
   let state = { ...initial };
-  let player: EnginePlayer | null = null;
-  let running = false;
+  let start: EnginePlayer | null = null;
+  let idle: EnginePlayer | null = null;
+  let idleTimer: unknown = null;
+  /** The engine has been started on this visit to the garage. */
+  let cranked = false;
+  let phase: EngineController['phase'] = 'off';
   let disposed = false;
 
-  const release = () => {
-    if (!player) return;
+  const free = (p: EnginePlayer | null) => {
+    if (!p) return;
     try {
-      player.pause();
-      player.remove();
+      p.pause();
+      p.remove();
     } catch {
       // A player the OS already tore down: nothing left to stop.
     }
-    player = null;
-    running = false;
+  };
+
+  const cancelIdleTimer = () => {
+    if (idleTimer !== null) timers.clear(idleTimer);
+    idleTimer = null;
+  };
+
+  const releaseAll = () => {
+    cancelIdleTimer();
+    free(start);
+    free(idle);
+    start = null;
+    idle = null;
+    cranked = false;
+    phase = 'off';
+  };
+
+  const make = (factory: () => EnginePlayer, loop: boolean): EnginePlayer => {
+    const p = factory();
+    p.loop = loop;
+    p.volume = ENGINE_VOLUME;
+    return p;
+  };
+
+  const playIdle = () => {
+    try {
+      if (!idle) idle = make(sounds.idle, true);
+      idle.play();
+      phase = 'idling';
+    } catch {
+      // No audio on this device (or it failed to load): the garage works silently.
+      free(idle);
+      idle = null;
+      phase = 'off';
+    }
+  };
+
+  const crank = () => {
+    cranked = true;
+    try {
+      start = make(sounds.start, false);
+      start.play();
+      phase = 'starting';
+      idleTimer = timers.set(() => {
+        idleTimer = null;
+        if (disposed || phase !== 'starting') return;
+        playIdle(); // the start-up plays out its last moment underneath
+      }, idleAfterMs);
+    } catch {
+      free(start);
+      start = null;
+      playIdle(); // no start-up available: just idle
+    }
+  };
+
+  const pause = () => {
+    // Cut the start-up short (or its tail, still fading under the idle);
+    // coming back goes straight to the idle.
+    cancelIdleTimer();
+    free(start);
+    start = null;
+    try {
+      idle?.pause();
+    } catch {
+      // nothing to pause
+    }
+    phase = 'paused';
   };
 
   const apply = () => {
     if (disposed) return;
     if (!state.open) {
-      release(); // left the garage: unload, not just pause
+      releaseAll(); // left the garage: unload, not just pause
       return;
     }
     const want = shouldRun(state);
-    if (want && !running) {
-      try {
-        if (!player) {
-          player = createPlayer();
-          player.loop = true;
-          player.volume = ENGINE_VOLUME;
-        }
-        player.play();
-        running = true;
-      } catch {
-        // No audio on this device (or it failed to load): the garage works silently.
-        release();
-      }
-    } else if (!want && running && player) {
-      player.pause(); // background or muted: keep it loaded to resume instantly
-      running = false;
+    const sounding = phase === 'starting' || phase === 'idling';
+    if (want && !sounding) {
+      if (cranked) playIdle();
+      else crank();
+    } else if (!want && sounding) {
+      pause();
     }
   };
 
@@ -96,11 +184,11 @@ export function createEngineController(createPlayer: () => EnginePlayer, initial
       apply();
     },
     dispose() {
-      release();
+      releaseAll();
       disposed = true;
     },
-    get running() {
-      return running;
+    get phase() {
+      return phase;
     },
   };
 }
