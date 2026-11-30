@@ -2519,9 +2519,12 @@ function start() {
     lamps.setLevel(night, fitted.has('roll-bar'));
     // Wheels hang off the car, not the body, so the lift kit can raise the body over them.
     wheels.forEach((w) => car.attach(w));
+    // Marked shown BEFORE the build goes on: applyWheels() and setParts() do nothing
+    // while no car is shown, and the saved wheels must be on the very first frame
+    // (setWheels() skips a setup it already holds, so the app's re-send cannot fix it).
+    carShown = true;
     applyWheels();
     paint.color.set(currentPaint);
-    carShown = true;
     shadowsStale = true;
     // Parts asked for before the car arrived are fitted now.
     const keys = [...fitted.keys()];
