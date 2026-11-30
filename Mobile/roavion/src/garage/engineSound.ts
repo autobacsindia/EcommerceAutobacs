@@ -24,8 +24,8 @@ export interface EngineState {
   muted: boolean;
 }
 
-/** Idle is background ambience: clearly there, never louder than the customer's thoughts. */
-export const ENGINE_VOLUME = 0.45;
+/** Clearly audible on a phone speaker, still background: never louder than a video or call. */
+export const ENGINE_VOLUME = 0.7;
 
 export function shouldRun(s: EngineState): boolean {
   return s.open && s.foreground && !s.muted;
