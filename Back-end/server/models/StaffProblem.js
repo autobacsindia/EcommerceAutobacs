@@ -59,7 +59,7 @@ const StaffProblemSchema = new mongoose.Schema(
 // Each branch of the visibility $or has its own index, and every list sorts by _id or updatedAt.
 StaffProblemSchema.index({ by: 1, _id: -1 }, { name: 'staff_problem_by' });
 StaffProblemSchema.index({ status: 1, _id: -1 }, { name: 'staff_problem_status' });
-StaffProblemSchema.index({ team: 1, status: 1, _id: -1 }, { name: 'staff_problem_team' });
+StaffProblemSchema.index({ team: 1, _id: -1 }, { name: 'staff_problem_team' });
 StaffProblemSchema.index({ updatedAt: -1, _id: -1 }, { name: 'staff_problem_updated' });
 StaffProblemSchema.index(
   { by: 1, clientId: 1 },
