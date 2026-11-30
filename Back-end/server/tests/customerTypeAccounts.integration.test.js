@@ -30,6 +30,7 @@ const GSTIN = '27AAPFU0939F1ZV';
 const BAD_CHECKSUM = '27AAPFU0939F1ZW';
 const COMPANY = { legalName: 'ABC Motors Pvt Ltd', tradeName: 'ABC Auto', gstin: GSTIN };
 
+const TEST_PASSWORD = 'SecurePass123!'; // fake, test-only
 let seq = 0;
 async function signIn(role, extra = {}) {
   seq += 1;
@@ -46,7 +47,7 @@ async function signIn(role, extra = {}) {
 const staff = (team, extra = {}) => signIn('staff', { staff: { team, active: true }, ...extra });
 const auth = (r, token) => r.set('Authorization', `Bearer ${token}`);
 const register = (body) => request(app).post(`${BASE}/auth/register`).send({
-  name: 'New Buyer', email: `reg${++seq}@example.com`, password: 'Sturdy-Pass-9182', ...body,
+  name: 'New Buyer', email: `reg${++seq}@example.com`, password: TEST_PASSWORD, ...body,
 });
 
 beforeAll(async () => { await dbHandler.connect(); }, 120000);
