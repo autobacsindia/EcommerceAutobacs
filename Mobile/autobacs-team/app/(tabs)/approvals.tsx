@@ -9,6 +9,7 @@
  */
 import { useState } from 'react';
 import { View } from 'react-native';
+import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, errorMessage, type Decision } from '../../src/api';
 import { canApproveAnything, useCapabilities } from '../../src/auth/capabilities';
@@ -40,6 +41,7 @@ export default function Approvals() {
   return (
     <Screen>
       <T kind="h1">Approvals</T>
+      {caps.canSeeToday ? <Button label="Today at work" icon="people-outline" onPress={() => router.push('/today')} /> : null}
       {sections.length > 1 ? (
         <Segmented value={section} onChange={setPicked} options={sections.map((s) => ({ value: s, label: SECTION_LABEL[s] }))} />
       ) : null}

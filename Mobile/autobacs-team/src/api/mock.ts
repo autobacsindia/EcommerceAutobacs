@@ -5,6 +5,7 @@
  */
 import type { HrApi } from './hr';
 import { ApiError } from './http';
+import { addDays, istDate } from '../lib/dates';
 import type {
   AttendanceDay,
   AttendanceStatus,
@@ -245,7 +246,7 @@ export function createMockApi(): HrApi {
       throw new ApiError('PDFs are not in the demo.', 400);
     },
 
-    capabilities: async () => ({ canApprove: { leave: true, fixDay: true, overtime: true }, isHr: true, isHead: false }),
+    capabilities: async () => ({ canApprove: { leave: true, fixDay: true, overtime: true }, canSeeToday: true, isHr: true, isHead: false }),
     documents: async () => {
       await wait();
       return {
@@ -295,6 +296,36 @@ export function createMockApi(): HrApi {
       await wait();
       const o = ot.find((x) => x.dayId === item.dayId);
       if (o) o.done = true;
+    },
+
+    async teamCalendar(from, to) {
+      await wait();
+      const pick = (n: number) => addDays(from, n);
+      const leave = [
+        { employeeId: 'e2', name: 'Ravi Sample', team: 'sales', date: pick(2), half: false, leaveType: 'Casual leave', me: false },
+        { employeeId: 'e2', name: 'Ravi Sample', team: 'sales', date: pick(3), half: false, leaveType: 'Casual leave', me: false },
+        { employeeId: 'e3', name: 'Neha Sample', team: 'sales', date: pick(3), half: true, leaveType: 'Sick leave', me: false },
+        { employeeId: 'e1', name: 'Meera Sample', team: 'sales', date: pick(5), half: false, leaveType: 'Earned leave', me: true },
+      ].filter((l) => l.date <= to);
+      return { from, to, scope: 'employee', teamSize: 6, truncated: false, holidays: [], leave };
+    },
+    async todaySummary() {
+      await wait();
+      return {
+        date: istDate(),
+        total: 9,
+        truncated: false,
+        counts: { present: 4, late: 1, on_leave: 1, not_in: 2, clocked_out: 1, off: 1 },
+      };
+    },
+    async todayPeople(group) {
+      await wait();
+      const base = { employeeCode: 'AB-0001', team: 'sales', designation: 'Sales', off: null, shift: { start: '10:00', end: '19:00' } };
+      const people = [
+        { ...base, id: 'p1', name: 'Ravi Sample', status: 'present' as const, late: true, lateMinutes: 22, firstIn: new Date().toISOString() },
+        { ...base, id: 'p2', name: 'Neha Sample', status: 'not_in' as const, late: false, lateMinutes: 0, firstIn: null },
+      ];
+      return { items: people.filter((p) => (group === 'late' ? p.late : p.status === group)), nextCursor: null };
     },
   };
 }

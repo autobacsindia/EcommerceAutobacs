@@ -8,7 +8,8 @@
  *     drift: a product turned off hides its reels on the very next read.
  *  2. The product block (price, MRP, rating, availability) is built LIVE and is
  *     display-only. Nothing here is ever read by checkout; pricingService recomputes.
- *  3. Like / report are idempotent (unique rows; counters move only on insert/delete).
+ *  3. Like / report / save are idempotent (unique rows; counters move only on insert/delete).
+ *     Saves are private to the saver: no public count, and only the saver can list them.
  *  4. Views are a Redis counter, deduplicated per client IP — never a Mongo write.
  *  5. Attribution credits a creator only if they are an ACTIVE affiliate and not the
  *     buyer, and it works exactly like clicking their affiliate link (see attribute()).
@@ -127,7 +128,7 @@ const toCreatorBlock = (user) => (user
  * Public shape of a reel (the contract's `Reel`). `withModeration` adds the fields only
  * the creator and staff may see.
  */
-async function toReel(reel, { product, creator, liked, withModeration = false }) {
+async function toReel(reel, { product, creator, liked, saved, withModeration = false }) {
   const urls = await reelPlaybackUrls(reel.media);
   const origin = storefrontOrigin();
   const out = {
@@ -141,6 +142,7 @@ async function toReel(reel, { product, creator, liked, withModeration = false })
     product,
     likeCount: reel.likeCount || 0,
     viewerLiked: Boolean(liked),
+    viewerSaved: Boolean(saved),
     // The product page for now — there is no standalone /reels web page yet.
     shareUrl: origin && product?.slug ? `${origin}/products/${product.slug}` : null,
   };
@@ -161,7 +163,7 @@ async function festivalLiveForDisplay() {
 
 /**
  * Turn a page of reel rows into contract Reels with ONE read each for products,
- * creators and likes — never a query per reel.
+ * creators, likes and saves — never a query per reel.
  *
  * @param {object[]} rows
  * @param {object}   opts
@@ -174,10 +176,12 @@ async function hydrate(rows, { viewerId = null, publicOnly = true, withModeratio
   const productIds = [...new Set(rows.map((r) => String(r.product)))];
   const creatorIds = [...new Set(rows.map((r) => r.creator).filter(Boolean).map(String))];
 
-  const [products, creators, liked, festivalLive] = await Promise.all([
+  const reelIds = rows.map((r) => r._id);
+  const [products, creators, liked, saved, festivalLive] = await Promise.all([
     productRepository.findReelCardsByIds(productIds),
     userRepository.findDisplayByIds(creatorIds),
-    reelRepository.likedReelIds(viewerId, rows.map((r) => r._id)),
+    reelRepository.likedReelIds(viewerId, reelIds),
+    reelRepository.savedReelIds(viewerId, reelIds),
     festivalLiveForDisplay(),
   ]);
   const creatorById = new Map(creators.map((u) => [String(u._id), u]));
@@ -192,6 +196,7 @@ async function hydrate(rows, { viewerId = null, publicOnly = true, withModeratio
       product: toProductBlock(p, { festivalLive, now }),
       creator: toCreatorBlock(r.creator ? creatorById.get(String(r.creator)) : null),
       liked: liked.has(String(r._id)),
+      saved: saved.has(String(r._id)),
       withModeration,
     }));
   }
@@ -254,6 +259,44 @@ export async function listMine({ userId, cursor = null, limit }) {
   const rows = await reelRepository.findPageByCreator({ creator: userId, after, limit: want });
   const reels = await hydrate(rows, { viewerId: userId, publicOnly: false, withModeration: true });
   const nextCursor = rows.length === want ? encodeCursor('mine', CREATED_SORT, rows[rows.length - 1]) : null;
+  return { reels, nextCursor };
+}
+
+/**
+ * The caller's saved reels, newest save first. Only reels that are still public
+ * (approved, product live) are returned — a saved reel that was later removed or whose
+ * product went offline simply drops out, and comes back if it is published again.
+ *
+ * Like the feed, hidden rows are skipped after the read, so it over-reads in a bounded
+ * number of passes; the cursor is the last SAVE row read, so nothing repeats or is lost.
+ */
+export async function listSaved({ userId, cursor = null, limit }) {
+  const want = clampLimit(limit);
+  let after = readCursor('saved', CREATED_SORT, cursor);
+  const reels = [];
+  let lastRow = null;
+  let exhausted = false;
+
+  for (let pass = 0; pass < REEL_FEED_MAX_PASSES && reels.length < want; pass += 1) {
+    const batch = Math.min((want - reels.length) * REEL_FEED_OVERFETCH, REEL_PAGE_MAX * REEL_FEED_OVERFETCH);
+    const saves = await reelRepository.findSavePage({ userId, after, limit: batch });
+    if (!saves.length) { exhausted = true; break; }
+
+    const found = await reelRepository.findByIds(saves.map((s) => s.reel));
+    const approved = found.filter((r) => r.status === REEL_STATUS.APPROVED);
+    const visible = await hydrate(approved, { viewerId: userId });
+    const visibleById = new Map(visible.map((v) => [v.id, v]));
+    for (const save of saves) {
+      if (reels.length >= want) break;
+      lastRow = save;
+      const v = visibleById.get(String(save.reel));
+      if (v) reels.push(v);
+    }
+    if (saves.length < batch && lastRow === saves[saves.length - 1]) { exhausted = true; break; }
+    after = afterClause(CREATED_SORT, { value: lastRow.createdAt, id: lastRow._id });
+  }
+
+  const nextCursor = !exhausted && lastRow ? encodeCursor('saved', CREATED_SORT, lastRow) : null;
   return { reels, nextCursor };
 }
 
@@ -357,6 +400,24 @@ export async function unlikeReel(id, userId) {
   const reel = await requireApproved(id);
   await reelRepository.unlike(reel._id, userId);
   return { liked: false, likeCount: await reelRepository.likeCount(reel._id) };
+}
+
+/** Save a public reel for later. Idempotent: saving twice is one save. */
+export async function saveReel(id, userId) {
+  const reel = await requireApproved(id);
+  await reelRepository.save(reel._id, userId);
+  return { saved: true };
+}
+
+/**
+ * Unsave. Works on ANY reel the caller saved — including one that has since been
+ * taken down — so nothing a person saved is ever stuck. Idempotent.
+ */
+export async function unsaveReel(id, userId) {
+  const rid = toObjectId(id);
+  if (!rid) throw fail('Reel not found', 404);
+  await reelRepository.unsave(rid, userId);
+  return { saved: false };
 }
 
 export async function reportReel(id, userId, reason) {
@@ -514,6 +575,6 @@ export async function teamUpload({ staffId, creatorUserId = null, publicId, prod
 }
 
 export default {
-  listFeed, getPublicReel, listMine, createReel, likeReel, unlikeReel, reportReel, recordView,
+  listFeed, getPublicReel, listMine, listSaved, createReel, likeReel, unlikeReel, saveReel, unsaveReel, reportReel, recordView,
   attributionCodeFor, adminList, approveReel, rejectReel, removeReel, teamUpload, toProductBlock, clampLimit,
 };

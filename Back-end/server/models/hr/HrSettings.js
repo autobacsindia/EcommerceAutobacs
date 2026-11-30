@@ -40,6 +40,11 @@ const HrSettingsSchema = new mongoose.Schema({
   punctualityFullMaxMarks: { type: Number, default: 2, min: 0, max: 62 },
   punctualityHalfMaxMarks: { type: Number, default: 4, min: 0, max: 62 },
 
+  // Phone reminders (Autobacs Team app). "You haven't clocked in" ~15 min after
+  // shift start + grace; "Forgot to clock out?" ~1 h after shift end. Working days only.
+  clockInReminder: { type: Boolean, default: true },
+  clockOutReminder: { type: Boolean, default: true },
+
   // Leave approval chain: head then HR (headStep false = HR only).
   leaveHeadStep: { type: Boolean, default: true },
 

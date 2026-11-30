@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { hrApi } from '@/lib/hr/api';
 import { hrKeys } from '@/lib/hr/keys';
@@ -10,6 +10,7 @@ import { STAFF_TEAM_OPTIONS } from '@/lib/staffTeams';
 import StatusChip, { type ChipTone } from './StatusChip';
 import { PersonCell } from './Initials';
 import { useHrList } from './useHrList';
+import TeamToday from './TeamToday';
 import {
   HrEmpty, HrErrorState, HrLoadMore, HrLoading, HrPageHeader, hrBtnGhost, hrCard, hrField, hrInput, hrTable, hrTd, hrTh,
 } from './HrStates';
@@ -52,18 +53,6 @@ export default function AttendanceBoard() {
   const [filter, setFilter] = useState<BoardFilter>('all');
   const list = useHrList<TodayRow, TodayBoard>(hrKeys.today({ team }), (cursor) => hrApi.todayBoard({ team: team || undefined, cursor }));
 
-  const stats = useMemo(() => {
-    const s = { present: 0, late: 0, leave: 0, review: 0, notIn: 0 };
-    for (const r of list.rows) {
-      const d = r.day;
-      if (!d) { s.notIn += 1; continue; }
-      if (d.needsReview) s.review += 1;
-      if (d.status === 'leave' || d.status === 'half_leave') s.leave += 1;
-      else if (d.status === 'present' || d.status === 'half_day' || d.status === 'holiday_worked') s.present += 1;
-      if (d.isLate) s.late += 1;
-    }
-    return s;
-  }, [list.rows]);
   const shown = list.rows.filter((r) => matches(r, filter));
 
   return (
@@ -87,20 +76,7 @@ export default function AttendanceBoard() {
 
       {list.isError ? <HrErrorState error={list.error} onRetry={() => list.refetch()} /> : (
         <>
-          <dl className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[
-              ['Present', stats.present, 'text-emerald-700'],
-              ['Late', stats.late, 'text-amber-700'],
-              ['On leave', stats.leave, 'text-sky-700'],
-              ['Needs review', stats.review, 'text-red-700'],
-            ].map(([label, value, cls]) => (
-              <div key={label as string} className={`${hrCard} p-4`}>
-                <dd className={`text-2xl font-bold ${cls}`}>{value as number}</dd>
-                <dt className="text-xs font-medium text-gray-500">{label as string}</dt>
-              </div>
-            ))}
-          </dl>
-          {list.hasNextPage && <p className="mb-2 text-xs text-gray-500">Counts cover the people loaded so far — load more to include everyone.</p>}
+          <TeamToday team={team || undefined} />
 
           <div role="tablist" aria-label="Filter" className="mb-3 flex flex-wrap gap-2">
             {FILTERS.map((f) => (

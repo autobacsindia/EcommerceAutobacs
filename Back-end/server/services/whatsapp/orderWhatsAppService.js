@@ -33,6 +33,7 @@ import { storefrontOrigin, trackOrderUrl } from '../../utils/storefrontUrl.js';
 import { notificationKey, stillRelevant, paymentFailedEmailDelayMs } from '../orderNotificationRules.js';
 import { sendTemplateMessage } from './whatsappClient.js';
 import { STILL_ON_IT_LINES } from '../../utils/orderProgressEmail.js';
+import { enqueueOrderPush } from '../appPush/orderPush.js';
 
 export const WHATSAPP_JOB = 'send-order-whatsapp';
 
@@ -247,6 +248,12 @@ const queueConfigured = () => !!(process.env.REDIS_URL || process.env.QUEUE_REDI
  * @param {{shipmentId?: string, occurrence?: string|number, amount?: number, delayMs?: number}} [opts]
  */
 export function enqueueOrderWhatsApp(orderId, status, opts = {}) {
+  // The app notification for the same event rides on this call — every customer
+  // order event already reaches here — and is queued BEFORE any WhatsApp check, so
+  // it goes out whether or not WhatsApp is set up or the customer opted in. Its own
+  // job and its own idempotency (services/appPush/orderPush.js); WhatsApp below is
+  // unchanged.
+  enqueueOrderPush(orderId, status, opts);
   if (!WHATSAPP_EVENTS.has(status) || !queueConfigured()) return null;
   const cfg = getWhatsAppConfig(toE164India);
   if (!cfg || !cfg.templates[status]) return null;

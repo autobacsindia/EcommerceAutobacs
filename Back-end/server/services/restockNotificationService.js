@@ -8,6 +8,8 @@
  *      events and BullMQ retries can't double-send, and enqueues one send job per
  *      claimed request.
  *   2. emailBackInStock(requestId) — provider-only send for a single claimed request.
+ *      Beside it, a send-back-in-stock-push job (services/appPush/appPushService.js)
+ *      sends the app notification to the same customer, once per request.
  *
  * DB access goes through repositories; idempotency lives in the atomic claim; the
  * actual send is provider-only in emailHandler.sendBackInStockEmail.
@@ -18,6 +20,7 @@ import stockNotificationRequestRepository from '../repositories/stockNotificatio
 import { isPurchasable } from '../utils/stockStatus.js';
 import { getNotificationsQueue } from '../queue/queues.js';
 import emailHandler from './emailHandler.js';
+import { RESTOCK_PUSH_JOB } from './appPush/appPushService.js';
 
 /** Current availability of the specific target (variant if given, else parent). */
 function currentStockOf(product, variantId) {
@@ -61,6 +64,11 @@ export const fanOutRestock = async (productId, variantId = null) => {
     queue
       .add('send-back-in-stock-email', { requestId: _id.toString() })
       .catch(err => console.error('[Restock] Failed to enqueue send-back-in-stock-email:', err.message));
+    // The app notification for the same request: its own job, so an email retry
+    // never re-sends the push (and the reverse). No phone → the job is a no-op.
+    queue
+      .add(RESTOCK_PUSH_JOB, { requestId: _id.toString() }, { jobId: `app-push|restock|${_id}` })
+      .catch(err => console.error(`[Restock] Failed to enqueue ${RESTOCK_PUSH_JOB}:`, err.message));
   }
 
   return { status: 'ok', claimed };

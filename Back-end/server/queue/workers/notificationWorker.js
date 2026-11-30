@@ -15,6 +15,10 @@
  *   send-magic-link-email    { email, token, orderId }
  *   notify-back-in-stock       { productId, variantId } — fan out to everyone waiting on a recovered item
  *   send-back-in-stock-email   { requestId }            — provider send for one claimed request
+ *   send-back-in-stock-push    { requestId }            — app notification for one claimed request (once per request)
+ *   send-order-push            { orderId, status, shipmentId?, occurrence?, amount? } — app notification twin of the
+ *                            order email/WhatsApp (services/appPush/orderPush.js), once per event key
+ *   check-app-push-receipts    { tickets }             — ~15 min after a push: drop phones Apple/Google call gone
  *   send-admin-review-alert          { reviewId }       — notify support inbox of a new customer review
  *   send-admin-consultation-alert    { consultationId } — notify support inbox of a new consultation request
  *   send-staff-sales-paid-alert      { orderId } — a paid order entered the team workflow: Accounts/Procurement/Operations heads + the seller
@@ -57,6 +61,8 @@ import { emailDeliveryUpdate } from '../../services/deliveryUpdateEmailService.j
 import { emailAffiliateApproved, emailAffiliatePayoutSent } from '../../services/affiliateEmailService.js';
 import { emailReviewRequest } from '../../services/reviewRequestService.js';
 import { fanOutRestock, emailBackInStock } from '../../services/restockNotificationService.js';
+import { sendOrderPush, ORDER_PUSH_JOB } from '../../services/appPush/orderPush.js';
+import { sendBackInStockPush, checkReceipts, RESTOCK_PUSH_JOB, RECEIPTS_JOB } from '../../services/appPush/appPushService.js';
 import { emailCareersAcknowledgement, emailCareersRejection } from '../../services/careersApplicantEmailService.js';
 import {
   emailAdminReviewAlert,
@@ -181,6 +187,19 @@ const handlers = {
     const { requestId } = job.data;
     await emailBackInStock(requestId);
   },
+
+  // App notifications (Expo push). Each throws only on a transient Expo failure
+  // (claim given back first), so a retry sends once; everything else returns.
+  [RESTOCK_PUSH_JOB]: async (job) => sendBackInStockPush(job.data.requestId),
+  [ORDER_PUSH_JOB]: async (job) => {
+    const { orderId, status, shipmentId, occurrence, amount } = job.data;
+    return sendOrderPush(orderId, status, {
+      shipmentId: shipmentId || null,
+      occurrence: occurrence ?? null,
+      amount: amount ?? null,
+    });
+  },
+  [RECEIPTS_JOB]: async (job) => checkReceipts(job.data.tickets),
 
   'send-admin-review-alert': async (job) => {
     const { reviewId } = job.data;

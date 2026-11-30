@@ -27,7 +27,12 @@ export function clampOtMinutes(minutes: number, max: number): number {
   return Math.max(0, Math.min(max, stepped));
 }
 
-export const NO_CAPS: AppCapabilities = { canApprove: { leave: false, fixDay: false, overtime: false }, isHr: false, isHead: false };
+export const NO_CAPS: AppCapabilities = {
+  canApprove: { leave: false, fixDay: false, overtime: false },
+  canSeeToday: false,
+  isHr: false,
+  isHead: false,
+};
 
 export function canApproveAnything(c: AppCapabilities | undefined): boolean {
   return !!c && (c.canApprove.leave || c.canApprove.fixDay || c.canApprove.overtime);

@@ -9,6 +9,10 @@ import type {
   Decision,
   EmployeeDocument,
   Holiday,
+  TeamCalendar,
+  TodayGroup,
+  TodayPerson,
+  TodaySummary,
   OvertimeItem,
   PushRegistration,
   AttendanceStatus,
@@ -73,6 +77,11 @@ export interface HrApi {
   employeeName(employeeId: string): Promise<{ name: string; employeeCode: string }>;
   pendingOvertime(): Promise<Page<OvertimeItem>>;
   decideOvertime(item: OvertimeItem, decision: Decision, approvedMinutes: number, note: string): Promise<void>;
+
+  // team views — the server decides whose names come back
+  teamCalendar(from: string, to: string): Promise<TeamCalendar>;
+  todaySummary(): Promise<TodaySummary>;
+  todayPeople(group: TodayGroup, cursor?: string | null): Promise<Page<TodayPerson>>;
 }
 
 const enc = encodeURIComponent;
@@ -283,6 +292,15 @@ export function createHrApi({ http, isWeb, downloadPdf, baseUrl }: Deps): HrApi 
         note,
         overtimeMinutes: item.overtimeMinutes,
       });
+    },
+
+    teamCalendar: (from, to) => http.get<TeamCalendar>(`/hr/team/calendar?from=${enc(from)}&to=${enc(to)}`),
+    todaySummary: () => http.get<TodaySummary>('/hr/team/today'),
+    todayPeople: async (group, cursor) => {
+      const r = await http.get<Page<TodayPerson>>(
+        `/hr/team/today/people?group=${enc(group)}&limit=50${cursor ? `&cursor=${enc(cursor)}` : ''}`,
+      );
+      return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
     },
   };
 }

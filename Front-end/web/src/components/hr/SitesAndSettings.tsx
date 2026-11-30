@@ -124,6 +124,8 @@ function SettingsForm({ settings }: { settings: HrSettings }) {
   const [f, setF] = useState<Required<HrSettingsInput>>({
     maxFaceAttempts: settings.maxFaceAttempts, offlineMaxHours: settings.offlineMaxHours, gpsMaxAccuracyM: settings.gpsMaxAccuracyM,
     payday: settings.payday, leaveHeadStep: settings.leaveHeadStep, includeIncentives: settings.includeIncentives,
+    // Older servers send nothing → on (the server default).
+    clockInReminder: settings.clockInReminder !== false, clockOutReminder: settings.clockOutReminder !== false,
   });
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const save = useMutation({
@@ -160,6 +162,14 @@ function SettingsForm({ settings }: { settings: HrSettings }) {
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={f.includeIncentives} onChange={(e) => setF((p) => ({ ...p, includeIncentives: e.target.checked }))} />
         Show approved Roav Points on payslips
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={f.clockInReminder} onChange={(e) => setF((p) => ({ ...p, clockInReminder: e.target.checked }))} />
+        Phone reminder: &ldquo;You haven&rsquo;t clocked in&rdquo; (15 min after shift start + grace)
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={f.clockOutReminder} onChange={(e) => setF((p) => ({ ...p, clockOutReminder: e.target.checked }))} />
+        Phone reminder: &ldquo;Forgot to clock out?&rdquo; (1 hour after shift end)
       </label>
       <div className="flex items-center gap-3 sm:col-span-2">
         <button type="submit" className={hrBtnPrimary} disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save settings'}</button>

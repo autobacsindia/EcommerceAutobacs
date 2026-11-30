@@ -17,6 +17,7 @@ const EDITABLE = [
   'pfEmployeeRate', 'pfEmployerRate', 'pfWageCeilingPaise', 'esiEmployeeRate', 'esiEmployerRate',
   'esiGrossThresholdPaise', 'ptSlabs', 'includeIncentives', 'onboardingItems',
   'marksPerHalfDayLop', 'overtimeMultiplier', 'punctualityBonusPaise', 'punctualityFullMaxMarks', 'punctualityHalfMaxMarks',
+  'clockInReminder', 'clockOutReminder',
 ];
 
 const plain = (doc) => {

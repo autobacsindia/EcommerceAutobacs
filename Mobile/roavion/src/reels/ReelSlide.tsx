@@ -21,7 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { Reel } from '../api/reels';
 import type { SlotState } from './usePlayerPool';
 import { ReelProductCard } from './ReelProductCard';
-import { useFollowing, useSaved } from './localPrefs';
+import { useFollowing } from './localPrefs';
 import { alpha, colors, font, palette, radius, spacing } from '../theme';
 import { PressScale, StripeLoader, haptic, useReduceMotion } from '../ui';
 
@@ -190,7 +190,7 @@ function ReelSlideImpl(props: ReelSlideProps) {
   const { reel, height, active, player, slot, paused, muted, bottomInset, busy } = props;
   const { width } = useWindowDimensions();
   const reduce = useReduceMotion();
-  const saved = useSaved(reel.id);
+  const saved = reel.viewerSaved;
   const following = useFollowing(reel.creator.id);
   const [expanded, setExpanded] = useState(false);
   const [bursts, setBursts] = useState<{ id: number; x: number; y: number }[]>([]);

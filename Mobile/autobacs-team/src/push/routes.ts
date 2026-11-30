@@ -3,7 +3,7 @@
  * notification data; only these screens are allowed, so a crafted payload can
  * never deep-link somewhere unexpected. Pure — tested in tests/push.test.ts.
  */
-export const PUSH_PATHS = ['/', '/history', '/leave', '/payslips', '/marks', '/approvals', '/holidays', '/documents'] as const;
+export const PUSH_PATHS = ['/', '/history', '/leave', '/payslips', '/marks', '/approvals', '/holidays', '/documents', '/team-calendar', '/today'] as const;
 export type PushPath = (typeof PUSH_PATHS)[number];
 
 export function pushTarget(data: unknown): PushPath | null {
