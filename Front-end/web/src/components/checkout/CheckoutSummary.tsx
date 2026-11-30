@@ -23,6 +23,8 @@ interface Props {
   deliveryPin?: string;
   /** Reports the live pricing + selections up to the checkout page. */
   onChange: (state: { couponCode?: string; redeemKarmaPoints: number; quote: CheckoutQuote | null }) => void;
+  /** "Buying for a business" on this order — the server removes offers for it. */
+  buyerType?: 'individual' | 'enterprise';
 }
 
 const money = (n: number) => formatRupees((n ?? 0), { exact: true });
@@ -33,7 +35,7 @@ const money = (n: number) => formatRupees((n ?? 0), { exact: true });
  * coupon code and redeem amount and renders the result. The order is recomputed
  * authoritatively at creation, so these values are display + intent only.
  */
-export default function CheckoutSummary({ items, isAuthenticated, deliveryPin, onChange }: Props) {
+export default function CheckoutSummary({ items, isAuthenticated, deliveryPin, buyerType, onChange }: Props) {
   const [redeemPoints, setRedeemPoints] = useState(0);
   const [karma, setKarma] = useState<KarmaInfo | null>(null);
 
@@ -48,7 +50,10 @@ export default function CheckoutSummary({ items, isAuthenticated, deliveryPin, o
   const { quote, loading } = useCheckoutQuote(items, appliedCode || undefined, redeemPoints, {
     deliveryPin,
     applyDeliveryFeeOffer: offerRequested,
+    buyerType,
   });
+  // The SERVER's answer: a business (B2B) buyer gets no offers.
+  const businessBuyer = quote?.offersAllowed === false;
 
   // Karma balance/config (coupon discovery now lives on the cart page).
   useEffect(() => {
@@ -71,11 +76,16 @@ export default function CheckoutSummary({ items, isAuthenticated, deliveryPin, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quote?.maxRedeemablePoints]);
 
-  const karmaEnabled = isAuthenticated && karma?.config?.enabled && (karma?.balance ?? 0) > 0;
+  const karmaEnabled = !businessBuyer && isAuthenticated && karma?.config?.enabled && (karma?.balance ?? 0) > 0;
   const maxRedeem = quote?.maxRedeemablePoints ?? 0;
 
   return (
     <div className="space-y-5">
+      {businessBuyer && !appliedCode && (
+        <p className="text-ink-muted text-xs font-display bg-obsidian border border-hairline rounded-lg px-3 py-2">
+          Business (B2B) purchase: you pay the regular website price. Offers and coupons are for personal customers.
+        </p>
+      )}
       {/* ── Coupon (applied on the cart page; read-only here) ────────────────── */}
       {appliedCode && (
         <div>

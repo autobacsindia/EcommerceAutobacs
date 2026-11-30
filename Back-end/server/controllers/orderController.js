@@ -25,6 +25,7 @@ import { extractMetaTracking } from '../utils/metaTracking.js';
 import { extractAffiliateRef } from '../utils/affiliateAttribution.js';
 import { resolveBuyerAndAcceptance } from '../services/buyerService.js';
 import { BUYER_TYPES } from '../config/buyer.js';
+import { buyerInputForAccount, isBusinessAccount } from '../services/customerTypeService.js';
 import { contentIdForLineItem } from '../utils/metaCatalogId.js';
 import { customerOrderProgress } from '../utils/customerOrderProgress.js';
 import { orderMoment } from '../utils/orderMoment.js';
@@ -554,9 +555,14 @@ export const createOrder = async (req, res) => {
     // Buyer category, GSTIN and the accepted terms version are resolved BEFORE
     // anything is written. Throws a 400 on an invalid GSTIN or a missing
     // acceptance, so an order can never exist without a recorded consent.
-    const { buyer, legalAcceptance } = resolveBuyerAndAcceptance(req.body, {
-      ipHash: acceptanceIpHash(req),
-    });
+    // A business ACCOUNT's order is a B2B order whatever the browser sent
+    // (owner 2026-11-30): GST details come from the checkout form when it sent an
+    // enterprise buyer, else from the saved profile. Substituted BEFORE resolving,
+    // so the buyer and the legal-acceptance track are derived from the same input.
+    const { buyer, legalAcceptance } = resolveBuyerAndAcceptance(
+      { ...req.body, buyer: buyerInputForAccount(req.body?.buyer, req.user, shippingAddress) },
+      { ipHash: acceptanceIpHash(req) },
+    );
 
     const order = await orderService.createOrder(
       req.user.id,
@@ -577,7 +583,10 @@ export const createOrder = async (req, res) => {
 
     // Save the enterprise details for next time. Best-effort: a profile write
     // must never fail an order that is already committed.
-    if (buyer.type === BUYER_TYPES.ENTERPRISE) {
+    // Not for a business ACCOUNT: its GST details are the accounts-managed record
+    // (changed only through customerTypeService, with history), so a checkout
+    // must not silently rewrite them.
+    if (buyer.type === BUYER_TYPES.ENTERPRISE && !isBusinessAccount(req.user)) {
       saveBusinessProfile(req.user.id, buyer).catch((err) =>
         console.error('[Order] businessProfile save failed:', err.message)
       );

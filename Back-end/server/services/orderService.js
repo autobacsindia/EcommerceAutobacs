@@ -146,7 +146,28 @@ class OrderService {
       // Self-referral keys for an affiliate coupon. A guest has no userId, so the
       // email/phone on the order are the only things that identify them.
       buyer: { email: orderData.guestEmail || orderData.email, phone: orderData.phone },
+      // The resolved order buyer (controllers/orderController.js — a business
+      // account's order is always enterprise). Enterprise → no offers.
+      orderBuyerType: orderData.buyer?.type || null,
     });
+    /*
+      Switched mid-checkout (owner 2026-11-30): accounts turned this customer into a
+      business (or back) after the checkout page priced the cart. The checkout
+      sends the account type it priced for; if the server now disagrees, refuse
+      with 409 so the page re-quotes and shows the new total BEFORE any payment,
+      instead of charging a total the customer was never shown. Absent (older
+      clients: the phone app) → no check; the server's price still stands.
+    */
+    const seenType = typeof orderData.pricedAccountType === 'string' ? orderData.pricedAccountType : null;
+    if (seenType && seenType !== quote.accountType) {
+      throw new AppError(
+        quote.accountType === 'enterprise'
+          ? 'Your account is now a business (B2B) account, so offers no longer apply. Please review your new total.'
+          : 'Your account type changed. Please review your new total.',
+        409,
+        { expose: true },
+      );
+    }
     // An explicitly-supplied coupon that turned out invalid is a hard failure here.
     pricingService.assertCouponApplied(quote, couponCode);
 

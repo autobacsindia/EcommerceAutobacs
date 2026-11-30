@@ -153,6 +153,7 @@ import { setPayDetails, readPayDetailsQr } from '../services/salesPayDetailsServ
 import { canSell, STAFF_TEAMS } from '../config/staff.js';
 import { listSellers, listWebsiteOrders, getWebsiteOrder, setSeller, getProofFile } from '../services/orderAttributionService.js';
 import { listPins, pinOrder, unpinOrder } from '../services/orderPinService.js';
+import * as customerType from '../services/customerTypeService.js';
 import {
   recordBankTransfer, recordExtraChargeTransfer, confirmBankTransfer, rejectBankTransfer, listBankTransfers, transferFilterOptions, getBankTransfer, getBankTransferDetails,
   editBankTransfer, withdrawBankTransfer, getTransferFile,
@@ -585,6 +586,30 @@ router.post('/orders/:id/sales-type-check', validateSalesTypeApprove, validateRe
 router.post('/orders/:id/sales-type-change', validateSalesTypeChange, validateRequest, asyncHandler(async (req, res) => {
   const { to, reason, buyer } = req.body;
   res.json({ success: true, ...(await salesType.changeSalesType(req.user, req.params.id, { to, reason, buyer }, req)) });
+}));
+
+// ── Customer accounts: business (B2B) / personal (B2C) — owner 2026-11-30 ─
+// Scope enforced in customerTypeService (accounts team + admin; everyone else 403).
+
+// @route  GET /staff/customers?q=&filter=all|business|personal|likely_business&cursor=&limit=
+router.get('/customers', asyncHandler(async (req, res) => {
+  const { q, filter, cursor, limit } = req.query;
+  res.json({ success: true, ...(await customerType.listCustomers(req, {
+    q: typeof q === 'string' ? q : '',
+    filter: typeof filter === 'string' && filter ? filter : 'all',
+    cursor: typeof cursor === 'string' ? cursor : undefined,
+    limit,
+  })) });
+}));
+
+// @route  GET /staff/customers/:id — one customer + their change history
+router.get('/customers/:id', asyncHandler(async (req, res) => {
+  res.json({ success: true, customer: await customerType.getCustomer(req, req.params.id) });
+}));
+
+// @route  PUT /staff/customers/:id/account-type { accountType, business?, reason, expectedType }
+router.put('/customers/:id/account-type', asyncHandler(async (req, res) => {
+  res.json({ success: true, customer: await customerType.setCustomerTypeByStaff(req, req.params.id, req.body || {}) });
 }));
 
 // ── Ship before payment (scope enforced in payLaterService: approve = admin, accounts; B2B only) ─

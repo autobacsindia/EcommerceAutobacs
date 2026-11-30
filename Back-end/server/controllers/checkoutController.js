@@ -29,6 +29,9 @@ export const getCheckoutQuote = asyncHandler(async (req, res) => {
       commission on the sale.
     */
     referralCode: extractAffiliateRef(req),
+    // "Buying for a business" ticked on this order: can only REMOVE offers (see
+    // computeQuote). A business ACCOUNT is read from the database, not from here.
+    orderBuyerType: typeof req.body?.buyer?.type === 'string' ? req.body.buyer.type : null,
   });
 
   // orderItems + the raw fee block are internal — not for the client.
