@@ -1,6 +1,7 @@
 /**
  * Me: my profile as HR holds it (GET /hr/me — read-only here; changes go
- * through HR), links to marks/overtime, documents and holidays, app version,
+ * through HR), links to marks/overtime, documents, holidays and the team
+ * calendar, app version,
  * and sign out. Bank/PAN show only the last 4 digits the server sends.
  */
 import { Pressable, View } from 'react-native';
@@ -18,6 +19,7 @@ const LINKS: { to: Href; label: string; hint: string; icon: IconName }[] = [
   { to: '/marks', label: 'Marks and overtime', hint: 'Late, early and overtime this month', icon: 'stopwatch-outline' },
   { to: '/documents', label: 'My documents', hint: 'Offer letter, ID and other files', icon: 'folder-open-outline' },
   { to: '/holidays', label: 'Holidays', hint: 'Days the company is closed', icon: 'sunny-outline' },
+  { to: '/team-calendar', label: 'Team calendar', hint: 'Who on your team is on leave', icon: 'people-outline' },
 ];
 
 const TYPE_LABEL: Record<string, string> = { full_time: 'Full time', part_time: 'Part time', contract: 'Contract', intern: 'Intern' };
