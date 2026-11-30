@@ -313,6 +313,8 @@ export const taskKeys = {
   all: [...staffKeys.all, 'tasks'] as const,
   lists: () => [...taskKeys.all, 'list'] as const,
   list: (filters: object) => [...taskKeys.lists(), filters] as const,
+  /** "My month" (MonthView.tsx): under lists(), so every task change refreshes it too. */
+  month: (params: object) => [...taskKeys.lists(), 'month', params] as const,
   one: (id: string) => [...taskKeys.all, 'one', id] as const,
   comments: (id: string) => [...taskKeys.all, 'comments', id] as const,
   /** The sub-tasks listed under one task. */
