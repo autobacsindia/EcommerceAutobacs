@@ -1,5 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
-import SearchPage from './page';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import SearchPage, { SEARCH_LOAD_FAILED } from './SearchClient';
+import { searchQueryKey } from '@/lib/searchProducts';
 import { useSearchParams, useRouter } from 'next/navigation';
 import apiClient from '@/lib/api';
 jest.mock('@/hooks/queries/useDeliveryEstimates', () => ({
@@ -70,7 +71,7 @@ jest.mock('@/hooks/queries/useCampaign', () => ({
 // Mock fetch
 // global.fetch = jest.fn();
 
-describe('SearchPage', () => {
+describe('SearchClient', () => {
   const mockPush = jest.fn();
   const mockSearchParams = new URLSearchParams();
   
@@ -267,6 +268,107 @@ describe('SearchPage', () => {
       screen.getByRole('button', { name: /show more|load more/i }).click();
       await waitFor(() => expect(screen.getByText('Product 2')).toBeInTheDocument());
       expect(new URL(window.location.href).searchParams.get('shown')).toBe('2');
+    });
+  });
+
+  describe('first page from the server', () => {
+    const card = (n: number) => ({ _id: `s${n}`, name: `Server ${n}`, slug: `server-${n}`, price: 100, images: [], stock: 'in' });
+    const seedFor = (params: Record<string, string>, hasNext = false) => ({
+      queryKey: searchQueryKey(params),
+      result: { products: [card(1)], total: hasNext ? 3 : 1, hasNext, relaxed: false, corrections: [] },
+    });
+    const pageOf = (url: string) => Number(new URL(url, 'http://x').searchParams.get('page'));
+
+    beforeEach(() => {
+      for (const k of Array.from(mockSearchParams.keys())) mockSearchParams.delete(k);
+      mockSearchParams.set('q', 'seat');
+      window.history.replaceState(null, '', '/products/search?q=seat');
+    });
+    afterEach(() => window.history.replaceState(null, '', '/'));
+
+    it('shows the server page at once and does not fetch it again', async () => {
+      (apiClient.get as jest.Mock).mockResolvedValue({ products: [], total: 0, hasNext: false });
+      render(<SearchPage initial={seedFor({ q: 'seat' })} />);
+      // On the very first render — no skeleton, no wait.
+      expect(screen.getByText('Server 1')).toBeInTheDocument();
+      expect(screen.queryByText('Loading products…')).not.toBeInTheDocument();
+      await new Promise((r) => setTimeout(r, 0));
+      const listCalls = (apiClient.get as jest.Mock).mock.calls.map(([u]) => u).filter((u: string) => u.startsWith('/products?'));
+      expect(listCalls).toEqual([]);
+    });
+
+    it('ignores a server page that answers a different search', async () => {
+      (apiClient.get as jest.Mock).mockResolvedValue({ products: [card(9)], total: 1, hasNext: false });
+      render(<SearchPage initial={seedFor({ q: 'mat' })} />);
+      expect(screen.queryByText('Server 1')).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.getByText('Server 9')).toBeInTheDocument());
+    });
+
+    it('coming back with shown=3 keeps the server page and fetches only pages 2–3', async () => {
+      window.history.replaceState(null, '', '/products/search?q=seat&shown=3');
+      mockSearchParams.set('shown', '3');
+      (apiClient.get as jest.Mock).mockImplementation((url: string) => {
+        const n = pageOf(url);
+        return Promise.resolve({ products: [card(n)], total: 3, hasNext: n < 3 });
+      });
+      render(<SearchPage initial={seedFor({ q: 'seat' }, true)} />);
+      expect(screen.getByText('Server 1')).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByText('Server 3')).toBeInTheDocument());
+      const pages = (apiClient.get as jest.Mock).mock.calls.map(([u]) => u).filter((u: string) => u.startsWith('/products?')).map(pageOf);
+      expect(pages).toEqual([2, 3]);
+      expect(screen.getAllByText(/^Server \d$/).map((el) => el.textContent)).toEqual(['Server 1', 'Server 2', 'Server 3']);
+      mockSearchParams.delete('shown');
+    });
+  });
+
+  describe('a failed search is an error, never "no results"', () => {
+    beforeEach(() => {
+      for (const k of Array.from(mockSearchParams.keys())) mockSearchParams.delete(k);
+      mockSearchParams.set('q', 'seat');
+      window.history.replaceState(null, '', '/products/search?q=seat');
+    });
+    afterEach(() => window.history.replaceState(null, '', '/'));
+
+    it('shows Try again instead of the empty state, and Try again loads the results', async () => {
+      let fail = true;
+      (apiClient.get as jest.Mock).mockImplementation(() => {
+        if (fail) return Promise.reject(Object.assign(new Error('Request timeout'), { name: 'TimeoutError' }));
+        return Promise.resolve({ products: [{ _id: 'r1', name: 'Recovered', slug: 'recovered', price: 100, images: [], stock: 'in' }], total: 1, hasNext: false });
+      });
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      render(<SearchPage />);
+
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(SEARCH_LOAD_FAILED));
+      expect(screen.queryByText(/No products found/i)).not.toBeInTheDocument();
+      expect(screen.queryByText('0 results')).not.toBeInTheDocument();
+
+      fail = false;
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(screen.getByText('Recovered')).toBeInTheDocument());
+      expect(screen.queryByText(SEARCH_LOAD_FAILED)).not.toBeInTheDocument();
+      (console.error as jest.Mock).mockRestore();
+    });
+
+    it('a genuinely empty search still says no products were found', async () => {
+      (apiClient.get as jest.Mock).mockResolvedValue({ products: [], total: 0, hasNext: false });
+      render(<SearchPage />);
+      await waitFor(() => expect(screen.getByText(/No products found matching/i)).toBeInTheDocument());
+      expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    });
+
+    it('a failed "Load more" says so and keeps the button', async () => {
+      const pageOf = (url: string) => Number(new URL(url, 'http://x').searchParams.get('page'));
+      (apiClient.get as jest.Mock).mockImplementation((url: string) => {
+        if (pageOf(url) === 2) return Promise.reject(new Error('Request timeout'));
+        return Promise.resolve({ products: [{ _id: 'p1', name: 'Product 1', slug: 'product-1', price: 100, images: [], stock: 'in' }], total: 2, hasNext: true });
+      });
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      render(<SearchPage />);
+      await waitFor(() => expect(screen.getByText('Product 1')).toBeInTheDocument());
+      fireEvent.click(screen.getByRole('button', { name: /load more/i }));
+      await waitFor(() => expect(screen.getByText(/Couldn’t load more products/)).toBeInTheDocument());
+      expect(screen.getByRole('button', { name: /load more/i })).toBeInTheDocument();
+      (console.error as jest.Mock).mockRestore();
     });
   });
 });
