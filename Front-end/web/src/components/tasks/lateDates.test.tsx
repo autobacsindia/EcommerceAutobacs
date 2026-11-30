@@ -129,10 +129,15 @@ describe('whoever gave it', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/tasks/t1/new-date/decision', { rev: 3, decision: 'reject', note: 'Call RK now' }));
   });
 
-  it('anyone else sees who it waits for, and no buttons', () => {
-    wrap(<NewDatePanel task={task({ lateRequest: asked(), needsReason: false, can: { ...can } })} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Waiting for Priya to approve.');
+  it('anyone else sees who it waits for — the asker\'s head, named by the server — and no buttons', () => {
+    wrap(<NewDatePanel task={task({ lateRequest: asked({ waitingOn: 'Priya (Procurement head)' }), needsReason: false, can: { ...can } })} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Waiting for Priya (Procurement head) to approve.');
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('a head\'s own ask waits for the admin', () => {
+    wrap(<NewDatePanel task={task({ lateRequest: asked({ waitingOn: 'the admin' }), needsReason: false, can: { ...can } })} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Waiting for the admin to approve.');
   });
 });
 

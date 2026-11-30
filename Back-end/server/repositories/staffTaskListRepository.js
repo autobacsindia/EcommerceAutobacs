@@ -11,6 +11,8 @@ const staffTaskListRepository = {
 
   create: async (doc) => (await StaffTaskList.create(doc)).toObject(),
   findById: (id) => StaffTaskList.findById(id).lean(),
+  /** Names of a few lists / folders (the month report's filter). */
+  findByIds: (ids) => StaffTaskList.find({ _id: { $in: ids } }).select('name kind folder').limit(ids.length).lean(),
   /** A space's live folders and lists, in order (staff_task_list_team). */
   findLive: (team) => StaffTaskList.find({ team, archivedAt: null }).sort({ order: 1, _id: 1 }).lean(),
   countLive: (team) => StaffTaskList.countDocuments({ team, archivedAt: null }),

@@ -322,6 +322,8 @@ export const taskKeys = {
   all: [...staffKeys.all, 'tasks'] as const,
   lists: () => [...taskKeys.all, 'list'] as const,
   list: (filters: object) => [...taskKeys.lists(), filters] as const,
+  /** "My month" (MonthView.tsx): under lists(), so every task change refreshes it too. */
+  month: (params: object) => [...taskKeys.lists(), 'month', params] as const,
   one: (id: string) => [...taskKeys.all, 'one', id] as const,
   comments: (id: string) => [...taskKeys.all, 'comments', id] as const,
   /** The sub-tasks listed under one task. */
@@ -474,4 +476,11 @@ export const reelKeys = {
   /** Prefix for every admin list — approve/reject/remove/upload invalidate all tabs at once. */
   admin: () => ['reels', 'admin'] as const,
   adminList: (status: string) => ['reels', 'admin', status] as const,
+};
+
+/** Accounts' customer list: business (B2B) / personal (B2C) accounts (`/staff/customers`). */
+export const customerTypeKeys = {
+  all: ['customer-types'] as const,
+  list: (filter: string, q: string) => ['customer-types', 'list', filter, q] as const,
+  one: (id: string) => ['customer-types', 'one', id] as const,
 };

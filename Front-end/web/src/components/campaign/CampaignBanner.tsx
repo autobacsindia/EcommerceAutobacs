@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useAuth } from '@/context/AuthContext';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Gift, X } from 'lucide-react';
@@ -45,6 +46,7 @@ export default function CampaignBanner({
   const { data: campaign } = useCampaign(0);
   const claimsSlot = useRewardRibbonClaimsSlot();
   const pathname = usePathname();
+  const { user } = useAuth();
 
   // Trailing slash normalised, as everywhere else — next.config.ts sets
   // `skipTrailingSlashRedirect`, so an exact match would miss '/'.
@@ -55,6 +57,8 @@ export default function CampaignBanner({
   // `campaign` is redundant with claimsSlot at runtime (it only claims the slot
   // when the campaign is eligible) but keeps the type narrowed for the tier maths.
   if (!claimsSlot || dismissed || !campaign) return null;
+  // Business (B2B) accounts get no website offers (owner 2026-11-30).
+  if (user?.accountType === 'enterprise') return null;
 
   /*
     Two campaign shapes, two honest sentences.

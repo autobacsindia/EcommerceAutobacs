@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useAuth } from '@/context/AuthContext';
 import {
   applyFestivalOffer,
   festivalPriceRange,
@@ -51,6 +52,20 @@ export function FestivalOfferProvider({
   }, [offer]);
 
   return <OfferContext.Provider value={{ offer, live }}>{children}</OfferContext.Provider>;
+}
+
+/**
+ * Business (B2B) accounts get no website offers (owner 2026-11-30), so for them the
+ * festival offer is OFF on every product card, buy box and cart — the same prices
+ * the server charges them. Mounted inside AuthProvider (the offer provider sits
+ * outside it). The first render has no user yet, matching the cached HTML, so
+ * there is no hydration mismatch; the switch happens after sign-in resolves.
+ */
+export function HideOffersForBusiness({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  const parent = useContext(OfferContext);
+  if (user?.accountType !== 'enterprise') return <>{children}</>;
+  return <OfferContext.Provider value={{ offer: parent.offer, live: false }}>{children}</OfferContext.Provider>;
 }
 
 /** The live offer, or null. */

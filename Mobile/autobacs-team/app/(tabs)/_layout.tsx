@@ -10,6 +10,7 @@ import { Logo, type IconName } from '../../src/ui';
 const TABS: { name: string; title: string; icon: IconName; approverOnly?: boolean }[] = [
   { name: 'index', title: 'Today', icon: 'time-outline' },
   { name: 'history', title: 'History', icon: 'calendar-outline' },
+  { name: 'tasks', title: 'Tasks', icon: 'checkbox-outline' },
   { name: 'leave', title: 'Leave', icon: 'leaf-outline' },
   // Heads and HR only — and only when the server says so (GET /hr/me/app).
   { name: 'approvals', title: 'Approvals', icon: 'checkmark-done-outline', approverOnly: true },

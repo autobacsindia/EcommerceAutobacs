@@ -135,6 +135,15 @@ const DueApprovalSchema = new mongoose.Schema(
     decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     decidedByName: { type: String, default: '' },
     decidedAt: { type: Date, default: null },
+    /**
+     * Who must decide (owner, 2026-11-30): the team whose head approves — the
+     * requester's own team — or null for the admin (a head's own request, no team,
+     * or no other head in it). Set when asked; absent on requests made before this,
+     * which stay with the admin. services/staffTaskService.js routeApproval.
+     */
+    approverTeam: { type: String, default: null },
+    /** The head(s) it went to when asked, for "Waiting for Rahul (Sales head)". */
+    approverName: { type: String, default: '' },
     /** "Auto": approved because whoever set the date is a manager of it. */
     auto: { type: Boolean, default: undefined },
     note: { type: String, default: '', maxlength: 500 },
@@ -180,6 +189,15 @@ const LateRequestSchema = new mongoose.Schema(
     decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     decidedByName: { type: String, default: '' },
     decidedAt: { type: Date, default: null },
+    /**
+     * Who must decide (owner, 2026-11-30): the team whose head approves — the
+     * requester's own team — or null for the admin (a head's own request, no team,
+     * or no other head in it). Set when asked; absent on requests made before this,
+     * which stay with the admin. services/staffTaskService.js routeApproval.
+     */
+    approverTeam: { type: String, default: null },
+    /** The head(s) it went to when asked, for "Waiting for Rahul (Sales head)". */
+    approverName: { type: String, default: '' },
     /** The date the approver gave — theirs when they picked a different one. */
     approvedDue: { type: String, default: '' },
     decisionNote: { type: String, default: '', maxlength: 500 },

@@ -24,7 +24,7 @@ import { CalendarCheck, CalendarClock, Loader2, OctagonAlert, TriangleAlert } fr
 import apiClient from '@/lib/api-client';
 import { taskKeys } from '@/hooks/queries/keys';
 import { errorMessage } from '@/components/staff/sales/types';
-import { LATE_REASONS, formatDueKey, timeIST, todayIST, type LateReason, type Task } from './types';
+import { LATE_REASONS, formatDueKey, timeIST, todayIST, waitingForText, type LateReason, type Task } from './types';
 import { DueTimeSelect } from './ui';
 import { useRefreshTasks } from './hooks';
 
@@ -62,7 +62,7 @@ export function LateMark({ task }: { task: Pick<Task, 'bucket' | 'danger' | 'mis
   }
   if (task.lateRequest?.status === 'pending') {
     return (
-      <span title={`New date asked for: ${due(task.lateRequest.dueOn, task.lateRequest.dueTime)}`} className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
+      <span title={`New date asked for: ${due(task.lateRequest.dueOn, task.lateRequest.dueTime)} — ${waitingForText(task.lateRequest.waitingOn)}`} className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
         <CalendarClock aria-hidden className="h-3 w-3" /> New date asked
       </span>
     );
@@ -253,7 +253,7 @@ export function NewDatePanel({ task }: { task: Task }) {
           <span>
             <strong>{lr.late ? 'Late — new date asked for' : lr.atStart ? 'Can’t make this date' : 'More time asked for'}:</strong> {lr.requestedBy.name || 'Someone'} asks for {due(lr.dueOn, lr.dueTime)}.
             {' '}<span className="block">{lr.reasonLabel}: “{lr.note}”</span>
-            {!task.can.decideNewDate && <span className="block text-amber-800">Waiting for {task.createdBy.name || 'whoever gave it'} to approve.</span>}
+            {!task.can.decideNewDate && <span className="block text-amber-800">{waitingForText(lr.waitingOn)}</span>}
           </span>
         </p>
         {task.can.decideNewDate && <DecideForm task={task} />}

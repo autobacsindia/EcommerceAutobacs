@@ -14,6 +14,10 @@ export interface CheckoutQuote {
    */
   subtotalBeforeTax?: number;
   couponDiscount: number;
+  /** The account type the server priced this for (absent from an older API). */
+  accountType?: 'individual' | 'enterprise';
+  /** false = business (B2B) buyer: no coupons, festival offer, karma or ₹0-delivery offer. */
+  offersAllowed?: boolean;
   freeShippingApplied: boolean;
   karmaDiscount: number;
   discount: number;
@@ -177,13 +181,19 @@ export interface QuoteDeliveryOptions {
   deliveryPin?: string;
   /** The customer tapped "Apply Black Friday offer". The server decides if it applies. */
   applyDeliveryFeeOffer?: boolean;
+  /**
+   * "Buying for a business" ticked on this order. Sent so the preview matches the
+   * order: the server can only REMOVE offers for it, never add them. A business
+   * ACCOUNT is read by the server from the database regardless.
+   */
+  buyerType?: 'individual' | 'enterprise';
 }
 
 export function useCheckoutQuote(
   items: QuoteItem[],
   couponCode: string | undefined,
   redeemKarmaPoints: number,
-  { deliveryPin, applyDeliveryFeeOffer = false }: QuoteDeliveryOptions = {},
+  { deliveryPin, applyDeliveryFeeOffer = false, buyerType }: QuoteDeliveryOptions = {},
 ) {
   const [quote, setQuote] = useState<CheckoutQuote | null>(null);
   /*
@@ -218,6 +228,7 @@ export function useCheckoutQuote(
             // Shipping is never sent: the server computes every delivery fee itself.
             ...(deliveryPin && /^[1-9]\d{5}$/.test(deliveryPin) ? { deliveryPin } : {}),
             applyDeliveryFeeOffer,
+            ...(buyerType ? { buyer: { type: buyerType } } : {}),
           },
         );
         if (seq !== seqRef.current) return; // a newer request superseded this one
@@ -233,7 +244,7 @@ export function useCheckoutQuote(
     }, 350);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemsKey, couponCode, redeemKarmaPoints, deliveryPin, applyDeliveryFeeOffer]);
+  }, [itemsKey, couponCode, redeemKarmaPoints, deliveryPin, applyDeliveryFeeOffer, buyerType]);
 
   return { quote, quotedCouponCode, loading, error };
 }

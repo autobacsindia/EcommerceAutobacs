@@ -1,0 +1,157 @@
+import { createHttp, type TokenPair, type TokenStore } from '../src/api/http';
+import { createTasksApi, fileUrl, type JobDetails, type TaskRow } from '../src/api/tasks';
+import { dueLabel, groupTasks, isImage, jobFacts, jobVehicle, photoNote } from '../src/lib/tasks';
+import { pushTarget } from '../src/push/routes';
+
+const TODAY = '2026-11-29';
+
+function row(id: string, dueOn: string | null, extra: Partial<TaskRow> = {}): TaskRow {
+  return {
+    id, code: `T-${id}`, title: id, status: 'todo', statusLabel: 'To do', priority: 'normal', priorityLabel: 'Normal',
+    dueOn, dueTime: null, overdue: false, dueToday: dueOn === TODAY, danger: false, needsAccept: false,
+    assignees: [], createdBy: { id: 'x', name: 'X' }, project: null, checklist: { done: 0, total: 0 }, commentCount: 0,
+    bucket: 'open', rev: 1, can: { status: true, comment: true, checklist: true, accept: false, edit: false }, ...extra,
+  };
+}
+
+describe('groupTasks', () => {
+  test('Overdue / Today / Upcoming / No date, server order kept, empty groups dropped', () => {
+    const g = groupTasks(
+      [row('a', '2026-11-27'), row('b', TODAY), row('c', TODAY, { overdue: true }), row('d', '2026-12-02'), row('e', null), row('f', '2026-11-28')],
+      TODAY,
+    );
+    expect(g.map((x) => [x.key, x.tasks.map((t) => t.id)])).toEqual([
+      ['overdue', ['a', 'c', 'f']],
+      ['today', ['b']],
+      ['upcoming', ['d']],
+      ['none', ['e']],
+    ]);
+  });
+  test('the server flag wins: due today at a passed time is overdue', () => {
+    expect(groupTasks([row('a', TODAY, { overdue: true, dueTime: '09:00' })], TODAY)[0].key).toBe('overdue');
+  });
+  test('empty list → no groups', () => {
+    expect(groupTasks([], TODAY)).toEqual([]);
+  });
+});
+
+test('dueLabel', () => {
+  expect(dueLabel({ dueOn: null, dueTime: null })).toBe('');
+  expect(dueLabel({ dueOn: '2026-12-03', dueTime: null })).toBe('Due Thu 3 Dec');
+  expect(dueLabel({ dueOn: '2026-12-03', dueTime: '10:30' })).toBe('Due Thu 3 Dec, 10:30');
+});
+
+describe('job card facts', () => {
+  const details: JobDetails = {
+    template: 'sales',
+    templateLabel: 'Sales job',
+    order: { id: 'o1', number: 'AB12CD34' },
+    custom: [{ label: 'Bay', value: 'Garage 2' }, { label: 'Empty', value: ' ' }],
+    values: {
+      customerName: 'Sample', vehicleReg: 'KL 07 AB 1234', vehicleModel: 'Hilux', vehicleReceivedOn: '2026-11-29',
+      workToDo: 'Seat covers', amountQuoted: 1500000, advancePaid: 500000, conditionNotes: '',
+    },
+  };
+  test('shows the work facts in order, dates formatted, never money', () => {
+    const facts = jobFacts(details);
+    expect(facts.map((f) => f.label)).toEqual(['Customer', 'Vehicle', 'Registration', 'Received', 'Work to do', 'Order', 'Bay']);
+    expect(facts.find((f) => f.label === 'Received')?.value).toBe('Sun 29 Nov');
+    expect(JSON.stringify(facts)).not.toMatch(/1500000|500000/);
+  });
+  test('no details → nothing', () => {
+    expect(jobFacts(null)).toEqual([]);
+    expect(jobVehicle(null)).toBe('');
+  });
+  test('vehicle line', () => {
+    expect(jobVehicle(details)).toBe('KL 07 AB 1234 · Hilux');
+  });
+});
+
+test('photoNote and isImage', () => {
+  expect(photoNote('before', '')).toBe('Before photo');
+  expect(photoNote('after', ' all fitted ')).toBe('After photo — all fitted');
+  expect(photoNote('progress', '')).toBe('Work photo');
+  expect(isImage({ mime: 'image/jpeg' })).toBe(true);
+  expect(isImage({ kind: 'image' })).toBe(true);
+  expect(isImage({ mime: 'application/pdf', kind: 'file' })).toBe(false);
+});
+
+test('push may open one task by id, nothing else new', () => {
+  expect(pushTarget({ path: '/tasks/0123456789abcdef01234567' })).toBe('/tasks/0123456789abcdef01234567');
+  expect(pushTarget({ path: '/tasks' })).toBe('/tasks');
+  expect(pushTarget({ path: '/tasks/../face/check' })).toBeNull();
+  expect(pushTarget({ path: '/tasks/123' })).toBeNull();
+  expect(pushTarget({ path: '/jobs/0123456789abcdef01234567' })).toBeNull();
+});
+
+test('fileUrl puts /api/v1 file paths on the API host', () => {
+  expect(fileUrl('https://api.test/api/v1', '/api/v1/staff/tasks/t/files/a.jpg')).toBe('https://api.test/api/v1/staff/tasks/t/files/a.jpg');
+  expect(fileUrl('https://api.test/api/v1/', '/api/v1/x')).toBe('https://api.test/api/v1/x');
+  expect(fileUrl('https://api.test/api/v1', 'https://cdn.test/x.jpg')).toBe('https://cdn.test/x.jpg');
+});
+
+describe('tasks API uses the panel endpoints', () => {
+  function harness(reply: (path: string, init: RequestInit) => { status: number; body: unknown }) {
+    const saved: TokenPair = { accessToken: 'tok', refreshToken: 'r', signedIn: true };
+    const tokens: TokenStore = { load: async () => saved, save: async () => {} };
+    const calls: { path: string; method: string; body?: unknown; headers: Record<string, string> }[] = [];
+    const fetchFn = (async (url: string, init: RequestInit = {}) => {
+      const path = url.replace('https://api.test/api/v1', '');
+      calls.push({ path, method: (init.method as string) ?? 'GET', body: init.body, headers: init.headers as Record<string, string> });
+      const r = reply(path, init);
+      const text = JSON.stringify(r.body);
+      return { ok: r.status < 300, status: r.status, text: async () => text } as Response;
+    }) as unknown as typeof fetch;
+    const http = createHttp({ baseUrl: 'https://api.test/api/v1', fetch: fetchFn, tokens });
+    const downloadPdf = jest.fn(async () => 'file:///job.pdf');
+    const api = createTasksApi({ http, isWeb: false, baseUrl: 'https://api.test/api/v1', downloadPdf });
+    return { api, calls, downloadPdf };
+  }
+
+  test('my tasks: mine + open, cursor passed through', async () => {
+    const h = harness(() => ({ status: 200, body: { tasks: [], nextCursor: null } }));
+    await h.api.myTasks();
+    await h.api.myTasks('abc=');
+    expect(h.calls.map((c) => c.path)).toEqual(['/staff/tasks?view=mine&state=open', '/staff/tasks?view=mine&state=open&cursor=abc%3D']);
+    expect(h.calls[0].headers.Authorization).toBe('Bearer tok');
+  });
+
+  test('status change sends the rev the screen saw (server rejects a stale one)', async () => {
+    const h = harness(() => ({ status: 200, body: { task: { id: 't1' } } }));
+    await h.api.setStatus({ id: 't1', rev: 7 }, 'done');
+    expect(h.calls[0]).toMatchObject({ path: '/staff/tasks/t1', method: 'PATCH', body: JSON.stringify({ rev: 7, status: 'done' }) });
+  });
+
+  test('a 409 from the server reaches the screen as an error, not a success', async () => {
+    const h = harness(() => ({ status: 409, body: { success: false, message: 'Someone changed this task just now.' } }));
+    await expect(h.api.setStatus({ id: 't1', rev: 1 }, 'done')).rejects.toMatchObject({ status: 409 });
+  });
+
+  test('comment: multipart with the clientId and the photo on `files`', async () => {
+    const h = harness(() => ({ status: 201, body: { comment: { id: 'c1' } } }));
+    await h.api.addComment('t1', { text: ' hi ', clientId: 'cid-123456', photo: { uri: 'file:///p.jpg', mimeType: 'image/jpeg' } });
+    const form = h.calls[0].body as FormData;
+    expect(h.calls[0]).toMatchObject({ path: '/staff/tasks/t1/comments', method: 'POST' });
+    expect(form.get('text')).toBe('hi');
+    expect(form.get('clientId')).toBe('cid-123456');
+    expect(form.get('files')).toBeTruthy();
+  });
+
+  test('jobs are projects; job card is the job_card slip with the auth header', async () => {
+    const h = harness((path) => ({ status: 200, body: path.includes('/updates') ? { updates: [], nextBefore: null } : { projects: [], nextCursor: null } }));
+    await h.api.jobs();
+    await h.api.jobTasks('p1');
+    await h.api.jobUpdates('p1', 'u9');
+    expect(h.calls.map((c) => c.path)).toEqual([
+      '/staff/tasks/projects?state=active',
+      '/staff/tasks?view=project&project=p1&state=open',
+      '/staff/tasks/projects/p1/updates?before=u9',
+    ]);
+    await h.api.jobCardPdf('p1');
+    expect(h.downloadPdf).toHaveBeenCalledWith(
+      'https://api.test/api/v1/staff/tasks/projects/p1/slip/job_card',
+      expect.objectContaining({ Authorization: 'Bearer tok' }),
+      'job-card-p1.pdf',
+    );
+  });
+});
