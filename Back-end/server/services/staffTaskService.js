@@ -68,6 +68,7 @@ import staffTaskInboxRepository, { INBOX_UNREAD_CAP } from '../repositories/staf
 import orderRepository from '../repositories/orderRepository.js';
 import staffTaskTimeRepository from '../repositories/staffTaskTimeRepository.js';
 import { sendToUsers } from './pushService.js';
+import { notifyTaskInbox } from './hr/notify/index.js';
 import { getTaskRules, checkDue, daysAhead } from './taskDueRules.js';
 import { listForTask, liveList } from './staffTaskListService.js';
 import { inProjectAccess, loadVisibleProject, projectForTask, projectName, projectById, stageFor } from './staffProjectService.js';
@@ -740,6 +741,9 @@ async function toInboxAll(t, actor, parts) {
         by: actor._id, byName: actor.name || '', text: String(text).slice(0, 200),
       })));
     await staffTaskInboxRepository.insertMany(rows);
+    // The same lines reach the Team app as a phone push ("new task", "mentioned you").
+    // Keyed per event and person, so a retried write pushes nothing new; never throws.
+    void notifyTaskInbox(rows);
   } catch (err) {
     console.error('[StaffTask] inbox write failed (ignored):', err.message);
   }

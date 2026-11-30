@@ -113,6 +113,8 @@ function Gate() {
         <Stack.Screen name="holidays" options={{ title: 'Holidays' }} />
         <Stack.Screen name="team-calendar" options={{ title: 'Team calendar' }} />
         <Stack.Screen name="today" options={{ title: 'Today at work' }} />
+        <Stack.Screen name="tasks/[id]" options={{ title: 'Task' }} />
+        <Stack.Screen name="jobs/[id]" options={{ title: 'Job' }} />
       </Stack.Protected>
     </Stack>
   );

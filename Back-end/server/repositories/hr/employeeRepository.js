@@ -9,7 +9,7 @@ const employeeRepository = {
   findById: (id) => EmployeeProfile.findById(id).lean(),
   findByUser: (userId) => EmployeeProfile.findOne({ user: userId }).lean(),
   /** Which of these logins already have a profile (the login picker shows it). */
-  findByUsers: (userIds) => EmployeeProfile.find({ user: { $in: userIds } }).select('user name employeeCode').lean(),
+  findByUsers: (userIds) => EmployeeProfile.find({ user: { $in: userIds } }).select('user name employeeCode status').lean(),
   list: (query, { select, sort, limit }) => EmployeeProfile.find(query).select(select).sort(sort).limit(limit).lean(),
   create: (doc) => EmployeeProfile.create(doc),
   /** CAS update: matches only when `rev` is unchanged; returns the new doc or null. */
