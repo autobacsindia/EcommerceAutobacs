@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { AlarmClock, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageSquareQuote, ThumbsUp, IndianRupee, ClipboardCheck, UserCog, Bug } from 'lucide-react';
+import { AlarmClock, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageSquareQuote, ThumbsUp, IndianRupee, ClipboardCheck, UserCog, Bug, Lightbulb } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useChatUnreadTotal } from '@/hooks/queries/useTeamChat';
@@ -47,6 +47,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
     { href: '/team/tasks', label: 'Tasks', icon: ListTodo },
     // Every team: what each person owns that is late, due today or pending.
     { href: '/team/delays', label: 'My delays', icon: AlarmClock },
+    // Every team: problems people hit, what they tried, and how they solved them.
+    { href: '/team/problems', label: 'Problems', icon: Lightbulb },
     // Every team: training that heads and admins post.
     { href: '/team/lessons', label: 'Lessons', icon: GraduationCap },
     { href: '/team/training', label: 'Training', icon: BookOpenCheck },
@@ -176,7 +178,7 @@ export default function TeamLayoutClient({
     icon,
     // Marketing screens and tasks have detail pages (a coupon, a campaign, one task) under them.
     active: pathname === href
-      || ((href.startsWith(`${MARKETING_BASE}/`) || href === '/team/tasks') && pathname.startsWith(`${href}/`)),
+      || ((href.startsWith(`${MARKETING_BASE}/`) || href === '/team/tasks' || href === '/team/problems') && pathname.startsWith(`${href}/`)),
     count: href === '/team/chat' ? unread : undefined,
   }));
   const current = items.find((i) => i.active);

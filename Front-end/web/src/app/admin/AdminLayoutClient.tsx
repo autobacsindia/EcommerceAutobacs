@@ -5,7 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { AlarmClock, BookOpenCheck,
   BellRing, Briefcase, Building2, Car, ChartLine, CreditCard, Factory, FerrisWheel, FolderTree, Gift, Globe,
-  GraduationCap, HandCoins, Handshake, History, Hourglass, IdCard, Images, Inbox, Landmark, LayoutDashboard, ListTodo, Megaphone,
+  GraduationCap, HandCoins, Lightbulb, Handshake, History, Hourglass, IdCard, Images, Inbox, Landmark, LayoutDashboard, ListTodo, Megaphone,
   MessagesSquare, Package, ScanSearch, ShoppingBag, Sparkles, SquarePen, Star, Tag, Target, TicketPercent, Timer, Undo2, UserMinus, UserRoundCog,
   Users, Wallet, Zap, Coins, ShieldCheck, Trophy, Calculator, MessageSquareQuote, Truck, ThumbsUp, Printer, Clapperboard, ClipboardCheck, Percent, Bug } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -36,6 +36,7 @@ const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
       { href: '/admin/lookup', label: 'Find by ID', icon: ScanSearch },
       { href: '/admin/chat', label: 'Team Chat', icon: MessagesSquare },
       { href: '/admin/tasks', label: 'Tasks', icon: ListTodo },
+      { href: '/admin/problems', label: 'Problems', icon: Lightbulb },
       { href: '/admin/lessons', label: 'Lessons', icon: GraduationCap },
       { href: '/admin/training', label: 'Training', icon: BookOpenCheck },
       { href: '/admin/handover', label: 'Handover', icon: Handshake },
