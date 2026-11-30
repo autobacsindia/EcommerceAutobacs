@@ -15,6 +15,7 @@ import {
   validateCommentAssign,
   validateCommentResolve,
   validateAssignedCommentList,
+  validateMonth,
   validateOverview,
   validateTaskFileName,
   validateChecklistAdd,
@@ -62,6 +63,7 @@ import {
   listJobTemplates, saveJobTemplate, deleteJobTemplate, createProjectFromTemplate,
 } from '../services/staffJobTemplateService.js';
 import { listProjectUpdates, addProjectUpdate, deleteProjectUpdate, readProjectFile } from '../services/staffProjectUpdateService.js';
+import { listMonth } from '../services/staffTaskMonthService.js';
 import { listLinks, linkOptions, addLink, removeLink } from '../services/staffTaskLinkService.js';
 import { getSpace, createListItem, updateListItem, deleteListItem } from '../services/staffTaskListService.js';
 import { listInbox, setInboxState, readAllInbox } from '../services/staffTaskInboxService.js';
@@ -129,6 +131,11 @@ router.get('/', validateTaskList, validateRequest, asyncHandler(async (req, res)
 // @route  GET /staff/tasks/assigned-comments?state=open|resolved&before= — comments given to the caller
 router.get('/assigned-comments', validateAssignedCommentList, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await listAssignedComments(req.user, req.query)) });
+}));
+
+// @route  GET /staff/tasks/month?month=YYYY-MM&group=&who=&status=&priority=&place=&timing=&sort=&cursor= — the caller's own month
+router.get('/month', validateMonth, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await listMonth(req.user, req.query)) });
 }));
 
 // @route  GET /staff/tasks/overview?team= — one team's numbers

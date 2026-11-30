@@ -107,6 +107,8 @@ const staffTaskRepository = {
     { $set: { list: null }, $inc: { rev: 1 }, $push: { history: { $each: [entry], $slice: -HISTORY_CAP } } },
   ),
   /** Open tasks per list in one team's space (null = "Other tasks"), from staff_task_teams. */
+  /** The month report's pipeline (services/staffTaskMonthService.js): its first $match is index-bounded. */
+  aggregateMonth: (pipeline) => StaffTask.aggregate(pipeline),
   openCountsByList: (team) => StaffTask.aggregate([
     { $match: { teams: team, bucket: 'open' } },
     { $group: { _id: '$list', n: { $sum: 1 } } },

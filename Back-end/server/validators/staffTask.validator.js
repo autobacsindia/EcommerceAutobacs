@@ -135,6 +135,13 @@ export const validateCommentAssign = [
   body('userId').custom((v) => v === null || (typeof v === 'string' && /^[a-f\d]{24}$/i.test(v))).withMessage('Pick who to assign it to'),
 ];
 export const validateCommentResolve = [...commentParams, body('resolved').isBoolean().withMessage('Say whether it is resolved')];
+/** GET /staff/tasks/month — the service checks each value; these only bound the input. */
+export const validateMonth = [
+  query('month').optional().matches(/^\d{4}-\d{2}$/).withMessage('Pick a month'),
+  ...['group', 'who', 'status', 'priority', 'timing', 'sort'].map((f) => query(f).optional().isString().isLength({ max: 20 }).withMessage(`Invalid ${f}`)),
+  query('place').optional().matches(/^(none|(list|folder|project):[a-f\d]{24})$/i).withMessage('Invalid list or project'),
+  query('cursor').optional().isString().isLength({ max: 300 }).withMessage('Invalid page cursor'),
+];
 export const validateAssignedCommentList = [
   query('state').optional().isIn(['open', 'resolved']).withMessage('Invalid list'),
   query('before').optional().isMongoId().withMessage('Invalid page'),

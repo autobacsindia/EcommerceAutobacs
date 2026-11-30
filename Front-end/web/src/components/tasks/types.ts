@@ -716,3 +716,42 @@ export const PROJECT_UPDATE_FILES_MAX = COMMENT_FILES_MAX;
 
 export type ProjectPage = { projects: Project[]; nextCursor: string | null; canCreate: boolean; canPickOwner?: boolean };
 export type ProjectPick = { id: string; code?: string | null; name: string; colour: string };
+
+// ── My month (GET /staff/tasks/month) ──────────────────────────────────────
+
+export type MonthGroup = 'all' | 'completed' | 'overdue' | 'pending';
+export type MonthSort = 'due' | 'completed' | 'priority' | 'title' | 'number';
+export type MonthWho = 'me' | 'byMe';
+export type MonthTiming = '' | 'late' | 'onTime';
+/** Where a task of the month sits: its flags for that month. */
+export type MonthFlags = { late: boolean; completed: boolean; overdue: boolean; pending: boolean };
+export type MonthTask = Task & { month: MonthFlags };
+export type MonthCounts = { all: number; completed: number; overdue: number; pending: number; finishedLate: number };
+export type MonthPlaces = {
+  lists: { id: string; name: string; folder: { id: string; name: string } | null }[];
+  projects: { id: string; name: string }[];
+  hasNone: boolean;
+};
+export type MonthPage = {
+  month: string;
+  tasks: MonthTask[];
+  nextCursor: string | null;
+  sort: MonthSort;
+  /** First page only. */
+  counts?: MonthCounts;
+  places?: MonthPlaces;
+};
+
+/** 'YYYY-MM' moved by `by` months. */
+export function shiftMonth(month: string, by: number): string {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + by, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+/** "November 2026". */
+export function monthLabel(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+/** The earliest month the server accepts (tasks began in 2025). */
+export const FIRST_MONTH = '2025-01';
