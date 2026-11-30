@@ -47,6 +47,13 @@ router.get('/mine', protect, asyncHandler(async (req, res) => {
   res.json({ success: true, ...page });
 }));
 
+// GET /reels/saved — the caller's saved reels (still-public ones), newest save first
+router.get('/saved', protect, asyncHandler(async (req, res) => {
+  noStore(res);
+  const page = await reelService.listSaved({ userId: req.user._id, cursor: req.query.cursor, limit: req.query.limit });
+  res.json({ success: true, ...page });
+}));
+
 // POST /reels/upload-signature { contentType, size, team? } — a presigned R2 PUT
 // for one video, into a fresh folder under the caller's own prefix. The client PUTs
 // the raw file to `uploadUrl`, then sends `publicId` (the key) to POST /reels.
@@ -84,6 +91,14 @@ router.post('/:id/like', protect, reelEngageRateLimit, asyncHandler(async (req, 
 
 router.delete('/:id/like', protect, reelEngageRateLimit, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await reelService.unlikeReel(req.params.id, req.user._id)) });
+}));
+
+router.post('/:id/save', protect, reelEngageRateLimit, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await reelService.saveReel(req.params.id, req.user._id)) });
+}));
+
+router.delete('/:id/save', protect, reelEngageRateLimit, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await reelService.unsaveReel(req.params.id, req.user._id)) });
 }));
 
 router.post('/:id/report', protect, reelEngageRateLimit, asyncHandler(async (req, res) => {

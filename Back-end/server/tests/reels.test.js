@@ -3,7 +3,7 @@
  *
  * The cases a swipe-through demo misses: a pending/rejected/removed reel or a draft
  * product leaking into the public feed, cursor pages that skip or repeat, a double
- * like counting twice, a foreign or over-length upload being accepted, and — on the
+ * like or save counting twice, a foreign or over-length upload being accepted, and — on the
  * money side — a reel tap crediting a suspended affiliate, the buyer themselves, or
  * beating a code the buyer typed.
  *
@@ -41,6 +41,7 @@ const { default: Product } = await import('../models/Product.js');
 const { default: Reel } = await import('../models/Reel.js');
 const { default: ReelLike } = await import('../models/ReelLike.js');
 const { default: ReelReport } = await import('../models/ReelReport.js');
+const { default: ReelSave } = await import('../models/ReelSave.js');
 const { default: Affiliate } = await import('../models/Affiliate.js');
 const { default: Coupon } = await import('../models/Coupon.js');
 const { AFFILIATE_STATUS, ATTRIBUTION_SOURCE } = await import('../config/affiliate.js');
@@ -444,6 +445,136 @@ describe('Reels API', () => {
       const publicId = upload(reelKey(userPrefix(creator)));
       expect((await me.post('/reels', { publicId, productId: String(draft._id) })).status).toBe(400);
       expect((await me.post('/reels', { publicId, productId: 'nope' })).status).toBe(400);
+    });
+  });
+
+  // ── Saved reels ─────────────────────────────────────────────────────────────
+
+  describe('saved reels', () => {
+    it('save twice = one save; viewerSaved reflects it; unsave twice = zero', async () => {
+      const p = await mkProduct();
+      const reel = await mkReel(creator, p);
+      const me = await signIn(buyer.email);
+
+      const a = await me.post(`/reels/${reel._id}/save`);
+      const b = await me.post(`/reels/${reel._id}/save`);
+      expect(a.status).toBe(200);
+      expect(a.body).toMatchObject({ success: true, saved: true });
+      expect(b.body).toMatchObject({ saved: true });
+      expect(await ReelSave.countDocuments()).toBe(1);
+
+      const [mine] = (await me.get('/reels')).body.reels;
+      expect(mine.viewerSaved).toBe(true);
+      expect(mine.viewerLiked).toBe(false); // independent of likes
+      expect((await me.get(`/reels/${reel._id}`)).body.reel.viewerSaved).toBe(true);
+      const [anonView] = (await (await anonymous()).get('/reels')).body.reels;
+      expect(anonView.viewerSaved).toBe(false);
+      // Someone else's save never shows as yours.
+      const other = await signIn(creator.email);
+      expect((await other.get('/reels')).body.reels[0].viewerSaved).toBe(false);
+
+      await me.del(`/reels/${reel._id}/save`);
+      const c = await me.del(`/reels/${reel._id}/save`);
+      expect(c.status).toBe(200);
+      expect(c.body).toMatchObject({ saved: false });
+      expect(await ReelSave.countDocuments()).toBe(0);
+    });
+
+    it('concurrent saves by one person still make one save', async () => {
+      const p = await mkProduct();
+      const reel = await mkReel(creator, p);
+      const me = await signIn(buyer.email);
+      const results = await Promise.all(Array.from({ length: 5 }, () => me.post(`/reels/${reel._id}/save`)));
+      results.forEach((r) => expect(r.status).toBe(200));
+      expect(await ReelSave.countDocuments()).toBe(1);
+    });
+
+    it('saving needs sign-in and a public reel', async () => {
+      const p = await mkProduct();
+      const pending = await mkReel(creator, p, { status: REEL_STATUS.PENDING });
+      const live = await mkReel(creator, p);
+      const me = await signIn(buyer.email);
+      expect((await me.post(`/reels/${pending._id}/save`)).status).toBe(404);
+      expect((await me.post('/reels/not-an-id/save')).status).toBe(404);
+      expect((await me.del('/reels/not-an-id/save')).status).toBe(404);
+      const anon = await anonymous();
+      expect((await anon.post(`/reels/${live._id}/save`)).status).toBe(401);
+      expect((await anon.get('/reels/saved')).status).toBe(401);
+      expect(await ReelSave.countDocuments()).toBe(0);
+    });
+
+    it('lists only my saves, newest save first, and only reels still public', async () => {
+      const p = await mkProduct();
+      const draft = await mkProduct({ isActive: false });
+      const first = await mkReel(creator, p);
+      const second = await mkReel(creator, p);
+      const willBeRemoved = await mkReel(creator, p);
+      const draftProductReel = await mkReel(creator, p);
+      const me = await signIn(buyer.email);
+      for (const r of [first, willBeRemoved, draftProductReel, second]) {
+        expect((await me.post(`/reels/${r._id}/save`)).status).toBe(200);
+      }
+      // Someone else's save is not in my list.
+      const theirs = await mkReel(creator, p);
+      await (await signIn(creator.email)).post(`/reels/${theirs._id}/save`);
+
+      await Reel.updateOne({ _id: willBeRemoved._id }, { status: REEL_STATUS.REMOVED });
+      await Reel.updateOne({ _id: draftProductReel._id }, { product: draft._id });
+
+      const res = await me.get('/reels/saved');
+      expect(res.status).toBe(200);
+      expect(res.headers['cache-control']).toMatch(/no-store/);
+      expect(res.body.reels.map((r) => r.id)).toEqual([String(second._id), String(first._id)]);
+      res.body.reels.forEach((r) => expect(r.viewerSaved).toBe(true));
+      expect(res.body.nextCursor).toBeNull();
+
+      // A saved reel that was taken down can still be unsaved.
+      expect((await me.del(`/reels/${willBeRemoved._id}/save`)).status).toBe(200);
+      expect(await ReelSave.countDocuments({ user: buyer._id })).toBe(3);
+    });
+
+    it('pages with a cursor: no repeats, no gaps, even with hidden reels between pages', async () => {
+      const p = await mkProduct();
+      const me = await signIn(buyer.email);
+      const reels = [];
+      for (let i = 0; i < 7; i += 1) reels.push(await mkReel(creator, p));
+      // Save with distinct times, oldest first, so the expected order is fixed.
+      const base = Date.now() - 100_000;
+      await ReelSave.insertMany(reels.map((r, i) => ({ user: buyer._id, reel: r._id, createdAt: new Date(base + i * 1000) })));
+      // Two reels in the middle go private.
+      await Reel.updateMany({ _id: { $in: [reels[4]._id, reels[2]._id] } }, { status: REEL_STATUS.REMOVED });
+
+      const expected = [6, 5, 3, 1, 0].map((i) => String(reels[i]._id));
+      const seen = [];
+      let cursor = null;
+      for (let guard = 0; guard < 10; guard += 1) {
+        const q = cursor ? `/reels/saved?limit=2&cursor=${encodeURIComponent(cursor)}` : '/reels/saved?limit=2';
+        const page = await me.get(q);
+        expect(page.status).toBe(200);
+        expect(page.body.reels.length).toBeLessThanOrEqual(2);
+        seen.push(...page.body.reels.map((r) => r.id));
+        cursor = page.body.nextCursor;
+        if (!cursor) break;
+      }
+      expect(seen).toEqual(expected);
+    });
+
+    it('rejects a junk cursor, and a feed cursor is not a saved-list cursor', async () => {
+      const p = await mkProduct();
+      await mkReel(creator, p);
+      await mkReel(creator, p);
+      const me = await signIn(buyer.email);
+      expect((await me.get('/reels/saved?cursor=garbage')).status).toBe(400);
+      const feedCursor = (await me.get('/reels?limit=1')).body.nextCursor;
+      expect(feedCursor).toBeTruthy();
+      expect((await me.get(`/reels/saved?cursor=${encodeURIComponent(feedCursor)}`)).status).toBe(400);
+    });
+
+    it('/reels/saved is not mistaken for a reel id', async () => {
+      const me = await signIn(buyer.email);
+      const res = await me.get('/reels/saved');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ success: true, reels: [], nextCursor: null });
     });
   });
 
