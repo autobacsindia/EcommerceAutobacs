@@ -752,7 +752,11 @@ class CronService {
     const { removeStaleDevices } = await import('./pushService.js');
     const result = await removeStaleDevices(now);
     console.log(`[CronService] Pop-up device clean-up: removed ${result.removed}`);
-    return result;
+    // Customer app phones not re-registered for appPushService.STALE_DAYS.
+    const appPush = await import('./appPush/appPushService.js');
+    const app = await appPush.removeStaleDevices(now);
+    console.log(`[CronService] App phone clean-up: removed ${app.removed}`);
+    return { ...result, appRemoved: app.removed };
   }
 
   /** One scan per IST day (see scheduleEtaReminders). Never throws. */

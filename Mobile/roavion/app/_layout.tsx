@@ -26,6 +26,7 @@ import {
 import { AppProvider } from '../src/store';
 import { colors, font } from '../src/theme';
 import { LaunchIntro, ToastProvider } from '../src/ui';
+import { useNotificationTaps } from '../src/notifications/useNotificationTaps';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -95,10 +96,17 @@ export default function RootLayout() {
             <Stack.Screen name="reels/mine" options={{ title: 'My reels' }} />
             <Stack.Screen name="reels/saved" options={{ title: 'Saved reels' }} />
           </Stack>
+          <NotificationTaps />
           <LaunchIntro onReady={hideSplash} />
           </ToastProvider>
         </AppProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
   );
+}
+
+/** Tapping an order or back-in-stock notification opens that order / product. */
+function NotificationTaps() {
+  useNotificationTaps();
+  return null;
 }
