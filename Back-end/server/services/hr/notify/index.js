@@ -23,6 +23,7 @@
  *   missed clock-out  ./cronJobs.js daily → sendMissedPunchReminders
  *   overtime decided  attendance-policy calls notifyOvertimeDecided
  *   payslip ready     payroll calls notifyPayslipReady
+ *   task given / @me  services/staffTaskService.js toInboxAll → notifyTaskInbox
  */
 import mongoose from 'mongoose';
 import teamPushRepository from '../../../repositories/hr/teamPushRepository.js';
@@ -225,6 +226,53 @@ export function notifyMissedPunch({ employeeId, date }) {
   });
 }
 
+/** Inbox kinds that also go to the phone; everything else stays in the panel's Inbox. */
+export const TASK_PUSH_KINDS = Object.freeze({
+  assigned: { type: 'task_assigned', title: (r) => `New task from ${r.byName || 'your team'}` },
+  mention: { type: 'task_mentioned', title: (r) => `${r.byName || 'Someone'} mentioned you` },
+});
+const OBJECT_ID_RE = /^[a-f\d]{24}$/i;
+
+/**
+ * Staff-task Inbox lines → phone pushes for the people who use the Team app.
+ * Takes the same rows the task service writes to the Inbox (user, key, kind,
+ * task, number, title, byName, text), so the phone hears exactly what the panel
+ * shows. Only "given you a task" and "mentioned you" go out. The key is the
+ * Inbox line's own event key plus the person, so a retried write sends nothing
+ * new. One profile lookup for the whole batch; a login with no HR profile (or
+ * an exited one) gets nothing. Never throws.
+ */
+export async function notifyTaskInbox(rows = []) {
+  try {
+    const wanted = rows.filter((r) => r && TASK_PUSH_KINDS[r.kind] && r.user && r.key && r.task);
+    if (!wanted.length) return { queued: 0 };
+    const users = [...new Set(wanted.map((r) => String(r.user)))];
+    const profiles = await employeeRepository.findByUsers(users);
+    const byUser = new Map(profiles.filter((p) => p.user && p.status !== 'exited').map((p) => [String(p.user), p._id]));
+    let queued = 0;
+    for (const r of wanted) {
+      const employeeId = byUser.get(String(r.user));
+      const taskId = String(r.task?._id ?? r.task);
+      if (!employeeId || !OBJECT_ID_RE.test(taskId)) continue;
+      const kind = TASK_PUSH_KINDS[r.kind];
+      const said = String(r.text || '').trim();
+      const res = await notifyEmployee({
+        employeeId,
+        type: kind.type,
+        key: `task:${r.key}:${r.user}`,
+        title: kind.title(r),
+        body: `T-${r.number} · ${r.title}${said ? ` · ${said}` : ''}`,
+        path: `/tasks/${taskId}`,
+      });
+      if (res.status === 'queued') queued += 1;
+    }
+    return { queued };
+  } catch (err) {
+    warn(`task push failed: ${err.message}`);
+    return { queued: 0, error: true };
+  }
+}
+
 const istDate = (now) => new Date(now.getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
 
 /** Cron: yesterday's auto-closed days → one reminder each (idempotent per key). */
@@ -242,6 +290,6 @@ export async function sendMissedPunchReminders(now = new Date()) {
 }
 
 export default {
-  registerPushToken, unregisterPushToken, notifyEmployee, deliverNotification,
+  registerPushToken, unregisterPushToken, notifyEmployee, deliverNotification, notifyTaskInbox,
   notifyLeaveDecided, notifyOvertimeDecided, notifyPayslipReady, notifyMissedPunch, sendMissedPunchReminders,
 };
