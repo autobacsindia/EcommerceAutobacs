@@ -183,22 +183,70 @@ const inTaskProject = (u, t) => !!t.project && inProjectAccess(u, t.project);
 
 /** A Personal-list task belongs to its maker alone: this comes before every other rule, the admin's included. */
 const ownPersonal = (u, t) => same(u?._id, t.createdBy);
-export const canSee = (u, t) => (t.personal ? ownPersonal(u, t) : isAdmin(u) || isDoing(u, t) || isFollowing(u, t) || same(u?._id, t.createdBy) || teamOnTask(u, t) || inTaskProject(u, t));
+export const canSee = (u, t) => (t.personal ? ownPersonal(u, t) : isAdmin(u) || isDoing(u, t) || isFollowing(u, t) || same(u?._id, t.createdBy) || teamOnTask(u, t) || inTaskProject(u, t) || awaitsHead(u, t));
 export const canEdit = (u, t) => (t.personal ? ownPersonal(u, t) : isAdmin(u) || same(u?._id, t.createdBy) || headOnTask(u, t));
 const canSetStatus = (u, t) => canEdit(u, t) || isDoing(u, t);
 const canReassign = (u, t) => !t.personal && canEdit(u, t);
 
 /*
-  ── Due-date approval (services/taskDueRules.js has the rules themselves) ──
-  The manager of a task's date is a head of a team on the task, or the admin.
-  Nobody approves their own request — a head's date for their own task goes to
-  the admin. A personal task is seen by its maker alone, so it never waits.
+  ── Who approves a date (owner, 2026-11-30) ─────────────────────────────────
+  Both kinds of date request — a far due date (services/taskDueRules.js) and
+  "I need a new date" — go to ONE approver, chosen when asked from the person
+  ASKING (not from the task's teams):
+    a team member      → the head(s) of their own team
+    a head             → the admin
+    no team / no head  → the admin (also: the only head is the one asking)
+  It is stored on the request (`approverTeam`, null = admin), so the list, the
+  badge, the notice and the permission check all read the same answer, and a
+  head can never decide another team's request. The admin may decide anything
+  (an override, so nothing gets stuck). Requests made before this have no
+  `approverTeam` and stay with the admin. Nobody decides their own request. A
+  personal task is seen by its maker alone, so it never waits.
 */
 const realTeams = (t) => teamsOf(t).filter(Boolean);
+/** The team whose head decides request `r`; null = the admin (also every older request). */
+const approverTeamOf = (r) => r?.approverTeam || null;
+/*
+  A head sees a task waiting for their decision even when it isn't their team's
+  (a teammate set a far date on another team's task): they can't decide what
+  they can't open. Seeing only — editing it stays with canEdit.
+*/
+function awaitsHead(u, t) {
+  return [t.dueApproval, t.lateRequest].some((r) => r?.status === 'pending' && !!approverTeamOf(r) && headOf(u, approverTeamOf(r)));
+}
+/** May `u` decide request `r` (a `dueApproval` or `lateRequest`) on task `t`? */
+const mayDecide = (u, t, r) => !t.personal
+  && !!r?.requestedBy
+  && !same(u?._id, r.requestedBy)
+  && (isAdmin(u) || headOf(u, approverTeamOf(r)));
+/**
+ * Where a request from `requester` goes: `{ approverTeam, approverName }`. One
+ * small read (a team's heads). The requester is never their own approver.
+ */
+export async function routeApproval(requester) {
+  const admin = { approverTeam: null, approverName: '' };
+  const team = teamOf(requester);
+  if (!team || isHead(requester)) return admin;
+  const heads = (await userRepository.findTeamHeads([team])).filter((h) => !same(h._id, requester?._id));
+  if (!heads.length) return admin;
+  return { approverTeam: team, approverName: heads.map((h) => h.name).filter(Boolean).join(', ') };
+}
+/** "Rahul (Sales head)" / "the admin" — who a pending request waits on. */
+export function approverLabel(r) {
+  const team = approverTeamOf(r);
+  if (!team) return 'the admin';
+  const head = `${STAFF_TEAM_LABELS[team] || team} head`;
+  return r.approverName ? `${r.approverName} (${head})` : `the ${head}`;
+}
+/** Who to tell about request `r`: its team's heads, else (or when none is left) the admins. Never whoever asked. */
+async function approverIds(r) {
+  const notMe = (x) => !same(x, r.requestedBy);
+  const team = approverTeamOf(r);
+  const heads = team ? (await userRepository.findTeamHeads([team])).map((u) => u._id).filter(notMe) : [];
+  return heads.length ? heads : (await userRepository.findAdmins()).map((u) => u._id).filter(notMe);
+}
 /** May `u` approve or refuse the date `t` is waiting on? */
-export const mayApproveDue = (u, t) => !t.personal
-  && !same(u?._id, t.dueApproval?.requestedBy)
-  && (isAdmin(u) || headOnTask(u, t));
+export const mayApproveDue = (u, t) => mayDecide(u, t, t.dueApproval);
 /**
  * Is whoever sets this date already its manager, so it needs no one else? The
  * admin; or a head of every team on the task, when it isn't only for themselves.
@@ -208,12 +256,15 @@ const managesDue = (u, t) => isAdmin(u) || (
   && teamsOf(t).every((team) => headOf(u, team))
   && !peopleOf(t).every((p) => same(u?._id, p.user))
 );
-/** The approval record for `dueOn` set by `actor` on (what will be) task `t`. */
-function approvalFor(actor, t, dueOn, now) {
+/**
+ * The approval record for `dueOn` set by `actor` on (what will be) task `t`.
+ * `route` is routeApproval(actor), read once by the caller (only needed when pending).
+ */
+function approvalFor(actor, t, dueOn, now, route) {
   const base = { dueOn, requestedBy: actor._id, requestedByName: actor.name || '', requestedAt: now };
   return managesDue(actor, t)
     ? { ...base, status: 'approved', auto: true, decidedBy: actor._id, decidedByName: actor.name || '', decidedAt: now }
-    : { ...base, status: 'pending' };
+    : { ...base, status: 'pending', ...route };
 }
 const APPROVAL_LABELS = Object.freeze({ pending: 'waiting for approval', approved: 'approved', rejected: 'not approved' });
 
@@ -221,15 +272,13 @@ const APPROVAL_LABELS = Object.freeze({ pending: 'waiting for approval', approve
   ── A new date for a late (or soon-late) task ──────────────────────────────
   Owner's rule (2026-11-24): "everyone must take approval if they didn't finish
   on time". The person doing it gives a reason and a new date; whoever gave the
-  task approves it — or a head of its team, or the admin. Never the person who
+  task approved it at first; since 2026-11-30 the head of the asker's team does
+  (or the admin — see "Who approves a date" above). Never the person who
   asked. Once the deadline has passed, the people doing it can't move it
   themselves, even when they could edit it otherwise (a head's own task): only
   the admin's own late tasks are theirs to move.
 */
-export const mayDecideNewDate = (u, t) => !t.personal
-  && !!t.lateRequest?.requestedBy
-  && !same(u?._id, t.lateRequest.requestedBy)
-  && (isAdmin(u) || same(u?._id, t.createdBy) || headOnTask(u, t));
+export const mayDecideNewDate = (u, t) => mayDecide(u, t, t.lateRequest);
 /** Asks for more time made BEFORE the deadline, per task. After it, asking is how a late task moves, so no limit. */
 export const EARLY_ASKS_MAX = 2;
 export const LATE_NOTE_MIN = 5;
@@ -493,6 +542,7 @@ export function shape(t, viewer, { full = false, today = todayIST(), now = timeI
       approvedDue: lr.approvedDue || '',
       decisionNote: lr.decisionNote || '',
       atStart: !!lr.atStart,
+      waitingOn: lr.status === 'pending' ? approverLabel(lr) : null,
     } : null,
     // Given to them by someone else and not answered: Accept, or "can't make this date".
     needsAccept: awaitsAccept(viewer, t),
@@ -517,6 +567,7 @@ export function shape(t, viewer, { full = false, today = todayIST(), now = timeI
       decidedBy: t.dueApproval.decidedBy ? { id: idOf(t.dueApproval.decidedBy), name: t.dueApproval.decidedByName || '' } : null,
       decidedAt: t.dueApproval.decidedAt || null,
       note: t.dueApproval.note || '',
+      waitingOn: t.dueApproval.status === 'pending' ? approverLabel(t.dueApproval) : null,
     } : null,
     estimateMinutes: t.estimateMinutes ?? null,
     repeat: t.repeat?.unit ? { every: t.repeat.every, unit: t.repeat.unit, day: t.repeat.day ?? null, label: repeatLabel(t.repeat) } : null,
@@ -723,15 +774,13 @@ async function notifyStatus(t, actor, skip = []) {
 }
 
 /**
- * "Please approve this date": the heads of the task's teams, or — when there is
- * no such head other than whoever asked — the admins. Inbox, then a pop-up.
+ * "Please approve this date": whoever it was routed to (routeApproval) — the
+ * asker's team head(s), else the admins. Inbox, then a pop-up.
  */
 async function notifyApprovers(t, actor) {
   try {
     const a = t.dueApproval;
-    const heads = realTeams(t).length ? await userRepository.findTeamHeads(realTeams(t)) : [];
-    let ids = heads.map((u) => u._id).filter((x) => !same(x, a.requestedBy));
-    if (!ids.length) ids = (await userRepository.findAdmins()).map((u) => u._id).filter((x) => !same(x, a.requestedBy));
+    const ids = await approverIds(a);
     const key = revKey(t, 'approval_requested');
     await toInbox(t, actor, ids, { kind: 'approval_requested', key, text: `due ${a.dueOn}` });
     void notifyPeople(t, actor, ids, {
@@ -861,7 +910,7 @@ async function withTime(rows) {
   return rows.map((r) => ({ ...r, timeSeconds: seconds.get(r.id) ?? 0, waitingOn: waiting.get(r.id) ?? 0 }));
 }
 
-export async function listTasks(actor, { view = 'mine', state = 'open', due, dueFrom, dueTo, assignee, team, list, project, projectList, priority, tag, q, sort, cursor } = {}) {
+export async function listTasks(actor, { view = 'mine', state = 'open', due, dueFrom, dueTo, assignee, team, list, project, projectList, priority, tag, q, sort, cursor, scope } = {}) {
   const query = { bucket: state };
   if (view === 'mine') {
     query['assignees.user'] = actor._id;
@@ -897,7 +946,10 @@ export async function listTasks(actor, { view = 'mine', state = 'open', due, due
       query['assignees.user'] = new mongoose.Types.ObjectId(assignee);
     }
   } else if (view === 'approvals') {
-    query.$or = approvalsOr(actor, team);
+    const or = approvalsOr(actor, team, scope === 'all' ? 'all' : 'mine');
+    // Nothing is ever routed to them: an empty list, without a query.
+    if (!or.length) return { tasks: [], nextCursor: null, sort: TASK_SORTS[sort] ? sort : 'due', ...(!cursor && state === 'open' ? { summary: { count: 0, capped: false } } : {}) };
+    query.$or = or;
   } else if (view === 'project') {
     // Every task of one project — to whoever sees the project (and so may open each of them).
     const p = await loadVisibleProject(actor, project);
@@ -1043,21 +1095,30 @@ export async function summaryFor(user) {
  *   new dates       tasks they gave, their team's (a head), every team's (the admin)
  * Never what they asked for themselves.
  */
-export function approvalsOr(actor, team) {
+export function approvalsOr(actor, team, scope = 'mine') {
   const due = { 'dueApproval.status': 'pending', 'dueApproval.requestedBy': { $ne: actor._id } };
   const asked = { 'lateRequest.status': 'pending', 'lateRequest.requestedBy': { $ne: actor._id } };
   if (isAdmin(actor)) {
     const teams = team ? { teams: team === 'admin' ? null : team } : {};
-    return [{ ...due, ...teams }, { ...asked, ...teams }];
+    // "All": every pending date (the override). Otherwise the admin's own queue:
+    // the heads' requests and the ones with no head to go to (null = also older ones).
+    if (scope === 'all') return [{ ...due, ...teams }, { ...asked, ...teams }];
+    return [
+      { ...due, ...teams, 'dueApproval.approverTeam': null },
+      { ...asked, ...teams, 'lateRequest.approverTeam': null },
+    ];
   }
-  const mine = [{ ...asked, createdBy: actor._id }];
-  if (!isHead(actor)) return mine;
-  return [{ ...due, teams: actor.staff.team }, { ...asked, teams: actor.staff.team }, ...mine];
+  // Only a head decides anything, and only what was routed to their own team.
+  if (!isHead(actor)) return [];
+  const own = actor.staff.team;
+  return [{ ...due, 'dueApproval.approverTeam': own }, { ...asked, 'lateRequest.approverTeam': own }];
 }
 
 /** How many dates wait for `user` to decide (far due dates and asked-for new dates). */
 async function countApprovalsFor(user) {
-  return (await staffTaskRepository.countUpTo({ bucket: 'open', $or: approvalsOr(user) }, 99)).count;
+  const or = approvalsOr(user);
+  if (!or.length) return 0;
+  return (await staffTaskRepository.countUpTo({ bucket: 'open', $or: or }, 99)).count;
 }
 
 /** The bell: open tasks given to `user` that are overdue or due today. */
@@ -1183,6 +1244,8 @@ export async function createTask(actor, input = {}, req, { note = true } = {}) {
   }
 
   const now = new Date();
+  // Whoever sets the date is the one asking: one approver for every copy.
+  const route = needsApproval && !personal ? await routeApproval(actor) : null;
   const results = [];
   for (const who of rows) {
     const key = keyFor(who);
@@ -1190,7 +1253,7 @@ export async function createTask(actor, input = {}, req, { note = true } = {}) {
     if (existing) { results.push({ doc: existing, created: false }); continue; }
     const number = await counterRepository.next(COUNTER);
     // Each copy has its own people and teams, so its own manager.
-    const dueApproval = needsApproval && !personal ? approvalFor(actor, { ...peopleFields(who), personal }, dueOn, now) : undefined;
+    const dueApproval = needsApproval && !personal ? approvalFor(actor, { ...peopleFields(who), personal }, dueOn, now, route) : undefined;
     const history = [{ at: now, by: actor._id, byName: actor.name || '', action: 'created', to: namesOf(peopleFields(who).assignees) }];
     if (dueApproval) history.push({ at: now, by: actor._id, byName: actor.name || '', action: 'due_approval', from: '', to: dueApproval.auto ? 'approved (set by a manager)' : `asked: due ${dueOn}` });
     for (const f of followers) history.push({ ...checkEntry(actor, 'follower_added', f.name), at: now });
@@ -1409,7 +1472,7 @@ async function applyUpdate(actor, t, input, req) {
   } else if ((dayMoved || set.priority !== undefined) && nextDue) {
     const { needsApproval } = checkDue({ dueOn: nextDue, priority: set.priority ?? t.priority, today: todayIST(), rules: await getTaskRules() });
     if (dayMoved && needsApproval && !t.personal) {
-      set.dueApproval = approvalFor(actor, t, nextDue, now);
+      set.dueApproval = approvalFor(actor, t, nextDue, now, await routeApproval(actor));
       note('due_approval', t.dueApproval?.status ? APPROVAL_LABELS[t.dueApproval.status] : '', set.dueApproval.auto ? 'approved (set by a manager)' : `asked: due ${nextDue}`);
     } else if (dayMoved && t.dueApproval?.status) {
       // Within the limit now: nothing to approve any more.
@@ -1693,7 +1756,7 @@ export async function decideDueApproval(actor, id, { rev: rawRev, decision, note
   const a = t.dueApproval;
   if (a?.status !== 'pending') throw fail('This due date isn’t waiting for approval any more.', 409);
   if (same(actor._id, a.requestedBy)) throw fail('You asked for this date, so someone else must approve it.', 403);
-  if (!mayApproveDue(actor, t)) throw fail('Only a head of this task’s team or the admin can approve its due date.', 403);
+  if (!mayApproveDue(actor, t)) throw fail(`This date is waiting for ${approverLabel(a)} to approve.`, 403);
   const note = String(rawNote ?? '').replace(/\s+/g, ' ').trim();
   if (note.length > APPROVAL_NOTE_MAX) throw fail(`Keep the note under ${APPROVAL_NOTE_MAX} characters.`, 400);
   if (decision === 'reject' && !note) throw fail('Say why, or which date would do.', 400);
@@ -1725,20 +1788,22 @@ function refusePastDue(dueOn, dueTime, today = todayIST(), now = timeIST()) {
 const dueLabel = (dueOn, dueTime) => dueKey(dueOn, dueTime);
 
 /**
- * "Please approve a new date": whoever gave the task — or, when they asked it
- * themselves or have left, the heads of its teams, else the admins. A second
- * miss (or more) also goes to the heads, so it can't stay between two people.
+ * "Please approve a new date": whoever it was routed to (routeApproval) — the
+ * asker's team head(s), else the admins. A second miss (or more) is also told
+ * to the heads of the task's teams, so it can't stay between two people (they
+ * see it; deciding stays with the approver or the admin).
  */
 async function notifyNewDateAsked(t, actor) {
   try {
     const lr = t.lateRequest;
-    const giver = !same(t.createdBy, lr.requestedBy) ? (await userRepository.findChatUsersByIds([idOf(t.createdBy)]))[0] : null;
-    const heads = realTeams(t).length ? (await userRepository.findTeamHeads(realTeams(t))).map((u) => u._id) : [];
     const notMe = (x) => !same(x, lr.requestedBy);
-    let ids = giver ? [giver._id] : heads.filter(notMe);
-    if (!ids.length) ids = (await userRepository.findAdmins()).map((u) => u._id).filter(notMe);
+    let ids = await approverIds(lr);
     const misses = (t.misses || 0) + (lr.late ? 1 : 0);
-    if (lr.late && misses >= 2) ids = [...ids, ...heads.filter(notMe)];
+    if (lr.late && misses >= 2) {
+      const heads = realTeams(t).length ? (await userRepository.findTeamHeads(realTeams(t))).map((u) => u._id) : [];
+      const told = new Set(ids.map(idOf));
+      ids = [...ids, ...heads.filter((x) => notMe(x) && !told.has(idOf(x)))];
+    }
     const asked = dueLabel(lr.dueOn, lr.dueTime);
     const text = `${lr.late ? `Late (missed ${misses}×)` : lr.atStart ? 'Can’t make this date' : 'Asks for more time'} · ${LATE_REASONS[lr.reason]}: ${lr.note} · new date ${asked}`;
     await toInbox(t, actor, ids, { kind: 'late_requested', key: revKey(t, 'late_requested'), text });
@@ -1848,6 +1913,7 @@ export async function askNewDate(actor, id, input = {}, req) {
     lateRequest: {
       status: 'pending', late, ...(atStart && { atStart: true }), reason, note, fromDue, dueOn, dueTime,
       requestedBy: actor._id, requestedByName: actor.name || '', requestedAt: now,
+      ...(await routeApproval(actor)),
     },
   };
   const entry = { at: now, by: actor._id, byName: actor.name || '', action: 'late_request', from: fromDue, to: `${atStart ? 'can’t make this date — ' : ''}asked: due ${dueKey(dueOn, dueTime)} — ${LATE_REASONS[reason]}: ${note}` };
@@ -1877,7 +1943,7 @@ export async function decideNewDate(actor, id, input = {}, req) {
   const lr = t.lateRequest;
   if (lr?.status !== 'pending') throw fail('This new date isn’t waiting for approval any more.', 409);
   if (same(actor._id, lr.requestedBy)) throw fail('You asked for this date, so someone else must approve it.', 403);
-  if (!mayDecideNewDate(actor, t)) throw fail('Only whoever gave this task, a head of its team or the admin can decide this.', 403);
+  if (!mayDecideNewDate(actor, t)) throw fail(`This new date is waiting for ${approverLabel(lr)} to decide.`, 403);
   const note = cleanLine(input.note);
   if (note.length > APPROVAL_NOTE_MAX) throw fail(`Keep the note under ${APPROVAL_NOTE_MAX} characters.`, 400);
 
@@ -1902,7 +1968,7 @@ export async function decideNewDate(actor, id, input = {}, req) {
     // does not apply — the task is already past it, and someone in charge said yes.
     const rules = await getTaskRules();
     const far = daysAhead(dueOn, todayIST()) > rules.approvalAfterDays;
-    if (far && !isAdmin(actor) && !headOnTask(actor, t)) {
+    if (far && !isAdmin(actor) && !headOf(actor, approverTeamOf(lr))) {
       throw fail(`A date more than ${rules.approvalAfterDays} days away needs a team head or the admin.`, 403);
     }
     const fromDue = dueKey(t.dueOn, t.dueTime);

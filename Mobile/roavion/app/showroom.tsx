@@ -33,6 +33,7 @@ import {
 } from '../src/garage/slots';
 import { buyBuild, buyHadProblems, buySummary, looksNote, skipNote } from '../src/garage/buyBuild';
 import { useBuild } from '../src/garage/useBuild';
+import { useEngineSound } from '../src/garage/useEngineSound';
 import {
   isStockWheels, pickDesign, setWheelField, TYRE_TYPES, WHEEL_DESIGNS, WHEEL_FINISHES, WHEEL_SIZES, wheelSummary,
   type WheelChoice, type WheelField, type WheelSetup,
@@ -223,6 +224,8 @@ export default function ShowroomScreen() {
   const onTourEnd = useCallback(() => setTour(null), []);
 
   const onReady = useCallback(() => setStage('ready'), []);
+  // The Hilux idles while the garage is open; stops when the customer leaves.
+  const { muted: engineMuted, toggleMute: toggleEngineMute } = useEngineSound(stage === 'ready');
   const onFailed = useCallback(() => setStage('failed'), []);
   const onPanelLayout = useCallback((e: LayoutChangeEvent) => setPanelH(Math.round(e.nativeEvent.layout.height)), []);
 
@@ -390,6 +393,13 @@ export default function ShowroomScreen() {
             onPress={() => setStockView((v) => !v)}
           />
           <StageTool icon="play-outline" label="Tour" on={!!tour} a11y={tour ? 'Tour running. Tap to start it again' : 'Tour my build: the camera visits each part'} onPress={startTour} />
+          <StageTool
+            icon={engineMuted ? 'volume-mute-outline' : 'volume-high-outline'}
+            label={engineMuted ? 'Sound off' : 'Sound'}
+            on={!engineMuted}
+            a11y={engineMuted ? 'Turn the engine sound on' : 'Mute the engine sound'}
+            onPress={toggleEngineMute}
+          />
         </View>
       )}
       {stockView && (

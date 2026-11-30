@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { AlarmClock, ArrowDownUp, BellDot, CalendarClock, CalendarDays, SlidersHorizontal, ChevronRight, CircleCheck, CircleHelp, Columns3, Eye, Flag, FolderKanban, Inbox, Info, Keyboard, Layers, List, ListTodo, Lock, MessageSquareText, Plus, Search, Send, Tag, Trash2, TriangleAlert, User, Users, X, Zap } from 'lucide-react';
+import { AlarmClock, ArrowDownUp, BellDot, CalendarClock, CalendarDays, CalendarRange, SlidersHorizontal, ChevronRight, CircleCheck, CircleHelp, Columns3, Eye, Flag, FolderKanban, Inbox, Info, Keyboard, Layers, List, ListTodo, Lock, MessageSquareText, Plus, Search, Send, Tag, Trash2, TriangleAlert, User, Users, X, Zap } from 'lucide-react';
 import { Kbd, ShortcutsDialog, isTypingIn, useHotkeys, type ShortcutGroup } from '@/components/panel/shortcuts';
 import { ListResultLine } from '@/components/panel/ListControls';
 import { useListParams } from '@/lib/hooks/useListParams';
@@ -19,6 +19,7 @@ import TaskForm, { useAssignees } from './TaskForm';
 import { Dialog, TaskWindow } from './Overlays';
 import { groupTasks } from './grouping';
 import { AssignedComments } from './AssignedComments';
+import { MonthView } from './MonthView';
 import { StatTile } from './StatTile';
 import { TeamOverview } from './TeamOverview';
 import InboxView, { inboxOrder, useInboxPages } from './Inbox';
@@ -97,7 +98,7 @@ function EmptyState({ view, narrowed, onNew }: { view: TaskView; narrowed: boole
         : view === 'personal' ? ['Your private list is empty', 'Add reminders and to-dos only you can see. Nobody else can open them, not even the admin.']
         : view === 'following' ? ['You aren’t following any tasks', 'Open a task and press Follow to hear about it without doing it.']
         : view === 'project' ? ['No open tasks in this project', 'Add one here, or open any task and pick this project in its Project field.']
-        : view === 'approvals' ? ['No dates to approve', 'When someone asks for a new date on a task you gave, or sets one more than 9 days away, it waits here for you.']
+        : view === 'approvals' ? ['No dates to approve', 'When someone you approve for asks for a new date, or sets one more than 9 days away, it waits here for you.']
         : ['No open tasks in the team', 'Everyone is up to date.'];
   return (
     <div className="flex flex-col items-center rounded-xl border border-dashed border-gray-300 bg-white px-6 py-12 text-center">
@@ -129,8 +130,8 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
   base: string; canSeeTeam: boolean; myTeam?: string | null; myTeamLabel?: string; isHead?: boolean;
 }) {
   const isAdmin = base.startsWith('/admin');
-  // Heads and the admin approve far due dates (services/taskDueRules.js); anyone approves
-  // a new date on a task they gave (lateDates.tsx), so the tab shows for them when one waits.
+  // Date requests go to the asker's team head, and a head's own to the admin
+  // (services/staffTaskService.js routeApproval): only they decide, so only they get the tab.
   const approver = isAdmin || isHead;
   const [editingRules, setEditingRules] = useState(false);
   const router = useRouter();
@@ -150,7 +151,7 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
   const setGroupBy = (g: TaskGroupBy) => { setGroupByState(g); write(GROUP_KEY, g); };
 
   const { values: lp, set: setList, clear: clearList } = useListParams({
-    view: 'mine', team: '', list: '', project: '', plist: '', due: '', priority: '', assignee: '', tag: '', q: '', sort: 'due',
+    view: 'mine', team: '', list: '', project: '', plist: '', due: '', priority: '', assignee: '', tag: '', q: '', sort: 'due', scope: '',
   });
   // The Inbox (?view=inbox) is not a list of tasks: it replaces the list, filters and board.
   const inInbox = lp.view === 'inbox';
@@ -161,7 +162,9 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
   const inOverview = lp.view === 'overview' && canSeeTeam;
   // Projects (?view=projects): the cards. One project (?view=project&project=<id>) is a task list like any other.
   const inProjects = lp.view === 'projects';
-  const inOther = inInbox || inTrash || inAssigned || inOverview || inProjects;
+  // My month (?view=month): the person's tasks due or finished in one month.
+  const inMonth = lp.view === 'month';
+  const inOther = inInbox || inTrash || inAssigned || inOverview || inProjects || inMonth;
   const [inboxFilter, setInboxFilter] = useState<InboxFilter>('all');
   // A view this person cannot see (an old or shared link) falls back to "My tasks".
   const view: TaskView = inTrash ? (isAdmin || isHead ? 'team' : 'created') : lp.view === 'project' && lp.project ? 'project' : lp.view === 'created' || lp.view === 'following' || lp.view === 'personal' || (lp.view === 'team' && canSeeTeam) || lp.view === 'approvals' ? lp.view : 'mine';
@@ -184,7 +187,7 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
   const dueNow = !inOther && view === 'mine' && due === 'late';
   // Leaving "Today & overdue" (My tasks + the Late filter) drops that filter too,
   // or "My tasks" would look dead: same list, same filter, nothing changes.
-  const setView = (v: TaskView, nextTeam = '') => setList({ view: v, team: v === 'team' ? nextTeam : '', list: '', project: '', plist: '', ...(dueNow ? { due: '' } : {}) });
+  const setView = (v: TaskView, nextTeam = '') => setList({ view: v, team: v === 'team' ? nextTeam : '', list: '', project: '', plist: '', scope: '', ...(dueNow ? { due: '' } : {}) });
   const openProject = (id: string) => setList({ view: 'project', project: id, plist: '', team: '', list: '', assignee: '', ...(dueNow ? { due: '' } : {}) });
   const showProjects = () => setList({ view: 'projects', project: '', plist: '', team: '', list: '', assignee: '', due: '' });
   // A team's space in the side menu: the whole team, one list, or 'none' (Other tasks).
@@ -242,7 +245,9 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
     ...(approver || (summary.data?.approvals ?? 0) > 0 || view === 'approvals' ? [{ value: 'approvals' as const, label: 'Approve dates' }] : []),
     ...(canSeeTeam ? [{ value: 'team' as const, label: isAdmin ? 'All teams' : 'My team' }] : []),
   ];
-  const filters: TaskFilters = { view, due, priority, q, tag, sort, assignee, team, list, project: projectId, projectList };
+  // The admin's "Approve dates": the heads' requests (their own queue), or All (every team's, to step in).
+  const scope = view === 'approvals' && isAdmin && lp.scope === 'all' ? 'all' : '';
+  const filters: TaskFilters = { view, due, priority, q, tag, sort, assignee, team, list, project: projectId, projectList, scope };
   const project = useProject(projectId || null);
   // A project this person may not see (or one deleted since): nothing to list under it.
   const projectGone = view === 'project' && project.isError;
@@ -267,7 +272,7 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
   */
   const order = useMemo(() => {
     if (inInbox) return inboxOrder(inboxPages.data);
-    if (inAssigned || inOverview) return [];
+    if (inAssigned || inOverview || inMonth) return [];
     if (inTrash) return (trashPages.data?.pages ?? []).flatMap((pg) => pg.tasks.map((t) => t.id));
     const open = (openPages.data?.pages ?? []).flatMap((pg) => pg.tasks);
     const rows: Task[] = layout === 'board'
@@ -276,12 +281,12 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
         : open.filter((t) => t.status === st.value)))
       : groupTasks(open, groupBy).flatMap((g) => g.tasks);
     return [...new Set(rows.map((t) => t.id))];
-  }, [inInbox, inAssigned, inOverview, inboxPages.data, inTrash, trashPages.data, openPages.data, donePages.data, layout, groupBy, filters.due]);
+  }, [inInbox, inAssigned, inOverview, inMonth, inboxPages.data, inTrash, trashPages.data, openPages.data, donePages.data, layout, groupBy, filters.due]);
   // Quick add in the team list with one person picked gives it to them; otherwise to me.
   // Not in "Approve dates": that list is other people's requests.
   const quickAddFor = view === 'approvals' ? null : (view === 'team' || view === 'project') && assignee ? assignee : undefined;
   // Whose tasks (and which team), and the order, are where you are — not filters.
-  const clear = () => { clearList(['view', 'team', 'list', 'project', 'sort']); setSearch(''); };
+  const clear = () => { clearList(['view', 'team', 'list', 'project', 'sort', 'scope']); setSearch(''); };
   const showDueNow = () => setList({ view: 'mine', team: '', list: '', due: dueNow ? '' : 'late' });
   const filterTag = (t: string) => setList({ tag: tag === t ? '' : t });
 
@@ -316,7 +321,7 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
   const listTitle = list === 'none' ? 'Other tasks' : shownList?.name ?? (list ? 'List' : '');
   const spaceLabel = space?.label || (spaceTeam === myTeam ? myTeamLabel : '') || spaceData?.teamLabel || '';
   const overviewLabel = space?.label || myTeamLabel || 'Team';
-  const title = inProjects ? 'Projects' : view === 'project' ? project.data?.name ?? 'Project' : inInbox ? 'Inbox' : inAssigned ? 'Assigned comments' : inOverview ? `${overviewLabel} overview` : inTrash ? 'Trash' : listTitle ? listTitle : view === 'team' && space ? `${space.label} tasks` : view === 'team' && !isAdmin && myTeamLabel ? `${myTeamLabel} tasks` : dueNow ? 'Today & overdue' : view === 'mine' ? 'My tasks' : (views.find((v) => v.value === view) ?? views[0]).label;
+  const title = inProjects ? 'Projects' : view === 'project' ? project.data?.name ?? 'Project' : inInbox ? 'Inbox' : inAssigned ? 'Assigned comments' : inMonth ? 'My month' : inOverview ? `${overviewLabel} overview` : inTrash ? 'Trash' : listTitle ? listTitle : view === 'team' && space ? `${space.label} tasks` : view === 'team' && !isAdmin && myTeamLabel ? `${myTeamLabel} tasks` : dueNow ? 'Today & overdue' : view === 'mine' ? 'My tasks' : (views.find((v) => v.value === view) ?? views[0]).label;
   const late = summary.data?.late ?? 0;
   const assignedCount = summary.data?.assignedComments ?? 0;
   const today = summary.data?.today ?? 0;
@@ -405,6 +410,9 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
                 {late + today}<span className="sr-only"> due now</span>
               </span>
             )}
+          </button>
+          <button aria-pressed={inMonth} onClick={() => setList({ view: 'month', team: '', list: '', project: '', plist: '', due: '' })} className={navItem}>
+            <CalendarRange aria-hidden className="hidden h-4 w-4 text-gray-500 lg:block" />My month
           </button>
           {personal.slice(1).map(viewButton)}
         </div>
@@ -525,6 +533,7 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
           <p className={!inOther && view === 'personal' ? 'text-[13px] text-gray-600' : 'sr-only'}>
             {inInbox ? 'What happened on your tasks: new tasks, status changes, comments and mentions.'
               : inAssigned ? 'Comments someone has asked you to act on. Resolve each one when it is done.'
+              : inMonth ? 'Your tasks for one month: what you finished, what went late and what is still pending.'
               : inOverview ? 'How the team’s work stands right now.'
               : inTrash ? 'Deleted tasks. Restore any of them — nothing here is lost.'
               : inProjects ? 'Work that spans teams: each project has an owner, a deadline and a progress bar.'
@@ -543,6 +552,8 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
           <InboxView filter={inboxFilter} onFilter={setInboxFilter} openId={openId} onOpen={setOpenId} />
         ) : inAssigned ? (
           <AssignedComments onOpen={setOpenId} />
+        ) : inMonth ? (
+          <MonthView onOpen={setOpenId} />
         ) : inProjects ? (
           <ProjectsView onOpen={openProject} isAdmin={isAdmin} />
         ) : inOverview ? (
@@ -611,6 +622,21 @@ export default function TasksWorkspace({ base, canSeeTeam, myTeam = null, myTeam
               {TASK_PRIORITIES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
             </select>
           </label>
+          {view === 'approvals' && isAdmin && (
+            <div className="col-span-2 flex shrink-0 gap-0.5 rounded-full border border-gray-200 bg-white p-0.5 sm:col-span-1" role="group" aria-label="Whose requests">
+              {([['', 'Heads’ requests'], ['all', 'All']] as const).map(([value, label]) => (
+                <button
+                  key={value || 'mine'}
+                  aria-pressed={scope === value}
+                  onClick={() => setList({ scope: value })}
+                  title={value ? 'Every date waiting anywhere — you can decide any of them' : 'Requests from team heads, and from teams with no head'}
+                  className={`h-7 flex-1 whitespace-nowrap rounded-full px-2.5 text-[13px] font-medium transition sm:flex-none ${scope === value ? 'bg-blue-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           {layout !== 'calendar' && <div className="col-span-2 flex shrink-0 gap-0.5 rounded-full border border-gray-200 bg-white p-0.5 sm:col-span-1" role="group" aria-label="Due date">
             {DUES.map((d) => {
               const on = due === d.value || (d.value === 'overdue' && due === 'late');

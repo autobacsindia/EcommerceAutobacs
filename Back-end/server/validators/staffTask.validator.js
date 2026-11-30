@@ -22,6 +22,8 @@ export const validateTaskList = [
   query('view').optional().isIn(['mine', 'following', 'created', 'team', 'personal', 'project', 'approvals']).withMessage('Invalid view'),
   query('project').optional().custom(isObjectId).withMessage('Invalid project'),
   query('state').optional().isIn(['open', 'done', 'archived']).withMessage('Invalid state'),
+  // "Approve dates": the admin's own queue (default) or every pending date.
+  query('scope').optional().isIn(['mine', 'all']).withMessage('Invalid scope'),
   query('due').optional().isIn(['overdue', 'today', 'late', 'week']).withMessage('Invalid due filter'),
   query('priority').optional().isIn(TASK_PRIORITIES).withMessage('Invalid priority'),
   query('q').optional().isString().isLength({ max: 100 }).withMessage('Search is too long'),
@@ -135,6 +137,13 @@ export const validateCommentAssign = [
   body('userId').custom((v) => v === null || (typeof v === 'string' && /^[a-f\d]{24}$/i.test(v))).withMessage('Pick who to assign it to'),
 ];
 export const validateCommentResolve = [...commentParams, body('resolved').isBoolean().withMessage('Say whether it is resolved')];
+/** GET /staff/tasks/month — the service checks each value; these only bound the input. */
+export const validateMonth = [
+  query('month').optional().matches(/^\d{4}-\d{2}$/).withMessage('Pick a month'),
+  ...['group', 'who', 'status', 'priority', 'timing', 'sort'].map((f) => query(f).optional().isString().isLength({ max: 20 }).withMessage(`Invalid ${f}`)),
+  query('place').optional().matches(/^(none|(list|folder|project):[a-f\d]{24})$/i).withMessage('Invalid list or project'),
+  query('cursor').optional().isString().isLength({ max: 300 }).withMessage('Invalid page cursor'),
+];
 export const validateAssignedCommentList = [
   query('state').optional().isIn(['open', 'resolved']).withMessage('Invalid list'),
   query('before').optional().isMongoId().withMessage('Invalid page'),
