@@ -6,8 +6,9 @@
  * What must hold:
  *   - once the deadline has passed, the people doing it can't move it themselves
  *     (not even a head on their own task); they give a reason and a new date
- *   - whoever gave it approves (or a head of its team, or the admin) — never
- *     whoever asked; a decision lands once (rev)
+ *   - the head of the asker's team approves, or the admin (owner, 2026-11-30;
+ *     before that, whoever gave it) — never whoever asked; a decision lands once (rev)
+ *     (routing itself: staffTaskApprover.test.js)
  *   - every late move counts as a miss; two misses = danger; moving the date
  *     never wipes the record (dateMoves); asking early is not a miss, but is
  *     limited per task
@@ -107,7 +108,7 @@ describe('asking for a new date', () => {
     await status(409, () => ask(bala, { ...t, rev: t.rev - 1 }));
   });
 
-  it('waits for whoever gave it, who hears about it; a second ask is refused', async () => {
+  it('waits for the asker\'s team head, who hears about it; a second ask is refused', async () => {
     const t = await goLate(await make(arun, { assigneeId: String(bala._id) }));
     const asked = await ask(bala, t);
     await settle();
@@ -115,11 +116,12 @@ describe('asking for a new date', () => {
     // The date stays as it was until approved, and the task stays red — but the pop-up stops asking.
     expect(asked).toMatchObject({ dueOn: day(-1), overdue: true, needsReason: false });
     expect(asked.can.askNewDate).toBe(false);
-    expect(await inbox(arun, 'late_requested')).toHaveLength(1);
-    expect((await inbox(arun, 'late_requested'))[0].text).toMatch(/Too much other work: Was on the Hilux delivery/);
-    expect(pushedTo(arun)).toHaveLength(1);
-    // A first miss stays between the two of them.
-    expect(await inbox(head, 'late_requested')).toHaveLength(0);
+    expect(asked.lateRequest.waitingOn).toBe('Priya (Procurement head)');
+    expect(await inbox(head, 'late_requested')).toHaveLength(1);
+    expect((await inbox(head, 'late_requested'))[0].text).toMatch(/Too much other work: Was on the Hilux delivery/);
+    expect(pushedTo(head)).toHaveLength(1);
+    // Whoever gave it is no longer the one asked to decide.
+    expect(await inbox(arun, 'late_requested')).toHaveLength(0);
     await status(409, () => ask(bala, asked), /already waiting/i);
   });
 
@@ -131,34 +133,36 @@ describe('asking for a new date', () => {
 });
 
 describe('deciding a new date', () => {
-  it('only whoever gave it, a head of its team or the admin decides — never whoever asked', async () => {
+  it('only the asker\'s team head or the admin decides — never whoever asked, nor whoever gave it', async () => {
     const t = await goLate(await make(arun, { assigneeId: String(bala._id) }));
     const asked = await ask(bala, t);
     await status(403, () => decide(bala, asked, 'approve'), /someone else/i);
     await status(404, () => decide(salesHead, asked, 'approve'));
     expect((await view(head, asked)).can.decideNewDate).toBe(true);
-    expect((await view(arun, asked)).can.decideNewDate).toBe(true);
+    expect((await view(arun, asked)).can.decideNewDate).toBe(false);
+    await status(403, () => decide(arun, asked, 'approve'), /waiting for Priya/i);
+    expect((await view(admin, asked)).can.decideNewDate).toBe(true);
   });
 
   it('approving moves the date, counts the miss and keeps the record', async () => {
     const t = await goLate(await make(arun, { assigneeId: String(bala._id) }));
     const asked = await ask(bala, t);
     pushes.length = 0;
-    const done = await decide(arun, asked, 'approve');
+    const done = await decide(head, asked, 'approve');
     await settle();
     expect(done).toMatchObject({ dueOn: day(2), overdue: false, misses: 1, danger: false });
-    expect(done.lateRequest).toMatchObject({ status: 'approved', approvedDue: day(2), decidedBy: { name: 'Arun' } });
+    expect(done.lateRequest).toMatchObject({ status: 'approved', approvedDue: day(2), decidedBy: { name: 'Priya' } });
     expect(done.dateMoves).toEqual([expect.objectContaining({ fromDue: day(-1), toDue: day(2), late: true, how: 'request', reason: 'Too much other work' })]);
     expect(await inbox(bala, 'late_decided')).toHaveLength(1);
     expect(pushedTo(bala)).toHaveLength(1);
     // Decided once: a second click on the same rev changes nothing.
-    await status(409, () => decide(arun, asked, 'approve'));
+    await status(409, () => decide(head, asked, 'approve'));
     expect((await StaffTask.findById(t.id).lean()).misses).toBe(1);
   });
 
   it('may give a different date than the one asked for', async () => {
     const t = await goLate(await make(arun, { assigneeId: String(bala._id) }));
-    const done = await decide(arun, await ask(bala, t, { dueOn: day(5) }), 'approve', { dueOn: day(1), dueTime: '17:00' });
+    const done = await decide(head, await ask(bala, t, { dueOn: day(5) }), 'approve', { dueOn: day(1), dueTime: '17:00' });
     expect(done).toMatchObject({ dueOn: day(1), dueTime: '17:00' });
     expect(done.lateRequest.approvedDue).toBe(`${day(1)} 17:00`);
   });
@@ -166,8 +170,8 @@ describe('deciding a new date', () => {
   it('a refusal needs a note, keeps the date, and asks the person again', async () => {
     const t = await goLate(await make(arun, { assigneeId: String(bala._id) }));
     const asked = await ask(bala, t);
-    await status(400, () => decide(arun, asked, 'reject'), /why/i);
-    const no = await decide(arun, asked, 'reject', { note: 'Needed today, call RK now' });
+    await status(400, () => decide(head, asked, 'reject'), /why/i);
+    const no = await decide(head, asked, 'reject', { note: 'Needed today, call RK now' });
     expect(no).toMatchObject({ dueOn: day(-1), misses: 1 });
     expect(no.lateRequest).toMatchObject({ status: 'rejected', decisionNote: 'Needed today, call RK now' });
     const again = await view(bala, no);
@@ -175,10 +179,9 @@ describe('deciding a new date', () => {
     expect(again.can.askNewDate).toBe(true);
   });
 
-  it('a far date needs a head or the admin, and is then approved for good', async () => {
+  it('a far date is approved for good by the head', async () => {
     const t = await goLate(await make(arun, { assigneeId: String(bala._id) }));
     const asked = await ask(bala, t, { dueOn: day(12) });
-    await status(403, () => decide(arun, asked, 'approve'), /head or the admin/i);
     const done = await decide(head, asked, 'approve');
     expect(done.dueOn).toBe(day(12));
     expect(done.dueApproval).toMatchObject({ status: 'approved', dueOn: day(12) });
@@ -188,14 +191,16 @@ describe('deciding a new date', () => {
 describe('missing again', () => {
   it('a second miss is danger, and the team head hears about it', async () => {
     const t = await goLate(await make(arun, { assigneeId: String(bala._id) }));
-    const first = await decide(arun, await ask(bala, t), 'approve');
+    const first = await decide(head, await ask(bala, t), 'approve');
     const late2 = await goLate(first);
     const seen = await view(bala, late2);
     expect(seen).toMatchObject({ misses: 2, danger: true, needsReason: true });
     pushes.length = 0;
     await ask(bala, late2);
     await settle();
-    expect(await inbox(head, 'late_requested')).toHaveLength(1);
+    // Priya decides both asks (she is Bala's head); the second one carries the danger sign.
+    expect(await inbox(head, 'late_requested')).toHaveLength(2);
+    expect(pushedTo(head)).toHaveLength(1);
     expect(pushedTo(head)[0].message.title).toMatch(/⚠/);
   });
 });
@@ -205,10 +210,10 @@ describe('asking early', () => {
     let t = await make(arun, { assigneeId: String(bala._id), dueOn: day(1) });
     // Accepted first: before that, asking is "can't make this date" (staffTaskAccept.test.js).
     t = await tasks.acceptTask(bala, t.id, { rev: t.rev }, req);
-    t = await decide(arun, await ask(bala, t, { dueOn: day(2) }), 'approve');
+    t = await decide(head, await ask(bala, t, { dueOn: day(2) }), 'approve');
     expect(t).toMatchObject({ misses: 0, danger: false });
     expect(t.dateMoves[0]).toMatchObject({ late: false, how: 'request' });
-    t = await decide(arun, await ask(bala, t, { dueOn: day(3) }), 'approve');
+    t = await decide(head, await ask(bala, t, { dueOn: day(3) }), 'approve');
     await status(400, () => ask(bala, t, { dueOn: day(4) }), /2 times/);
   });
 });
@@ -235,12 +240,15 @@ describe('the Approve dates list', () => {
     const t = await goLate(await make(arun, { assigneeId: String(bala._id) }));
     await ask(bala, t);
     const ids = async (u) => (await tasks.listTasks(u, { view: 'approvals' })).tasks.map((x) => x.id);
-    expect(await ids(arun)).toEqual([t.id]);
+    expect(await ids(arun)).toEqual([]);
     expect(await ids(head)).toEqual([t.id]);
-    expect(await ids(admin)).toEqual([t.id]);
+    // Not in the admin's own queue (Priya has it), but in "All".
+    expect(await ids(admin)).toEqual([]);
+    expect((await tasks.listTasks(admin, { view: 'approvals', scope: 'all' })).tasks.map((x) => x.id)).toEqual([t.id]);
     expect(await ids(bala)).toEqual([]);
     expect(await ids(salesHead)).toEqual([]);
-    expect((await tasks.summaryFor(arun)).approvals).toBe(1);
+    expect((await tasks.summaryFor(head)).approvals).toBe(1);
+    expect((await tasks.summaryFor(arun)).approvals).toBe(0);
     expect((await tasks.summaryFor(bala)).approvals).toBe(0);
   });
 });

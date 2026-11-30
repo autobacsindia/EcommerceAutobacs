@@ -136,22 +136,25 @@ describe('accepting', () => {
 });
 
 describe('"I can\'t make this date"', () => {
-  it('waits for whoever gave it, who hears "can\'t make the date"', async () => {
+  // Procurement has no head here, so the ask goes to the admin (owner, 2026-11-30:
+  // date requests go to the asker's team head, else the admin — staffTaskApprover.test.js).
+  it('waits for the admin (no head in the team), who hears "can\'t make the date"', async () => {
     const t = await make(arun, { assigneeId: String(bala._id) });
     const asked = await cantMake(bala, t);
     await settle();
     expect(asked.lateRequest).toMatchObject({ status: 'pending', late: false, atStart: true, dueOn: day(4) });
     expect(asked).toMatchObject({ dueOn: day(2), needsAccept: true });
     expect(asked.can.accept).toBe(false);
-    const line = await StaffTaskInbox.findOne({ user: arun._id, kind: 'late_requested' }).lean();
+    expect(asked.lateRequest.waitingOn).toBe('the admin');
+    const line = await StaffTaskInbox.findOne({ user: admin._id, kind: 'late_requested' }).lean();
     expect(line.text).toMatch(/^Can’t make this date · Too much other work/);
-    expect(pushes.find((p) => p.recipients[0].userId === String(arun._id)).message.title).toMatch(/Bala can’t make the date on T-\d+/);
+    expect(pushes.find((p) => p.recipients.some((r) => r.userId === String(admin._id))).message.title).toMatch(/Bala can’t make the date on T-\d+/);
   });
 
   it('approved: the date moves, they have accepted it, it is no miss and no early ask', async () => {
     const t = await make(arun, { assigneeId: String(bala._id) });
     const asked = await cantMake(bala, t);
-    const ok = await decide(arun, asked, 'approve');
+    const ok = await decide(admin, asked, 'approve');
     expect(ok).toMatchObject({ dueOn: day(4), needsAccept: false, notAccepted: [], misses: 0 });
     const full = await view(arun, t);
     expect(full.dateMoves[0]).toMatchObject({ how: 'start', late: false });
@@ -159,7 +162,7 @@ describe('"I can\'t make this date"', () => {
     let cur = await view(bala, t);
     for (const d of [5, 6]) {
       cur = await cantMake(bala, cur, { dueOn: day(d) });
-      cur = await decide(arun, cur, 'approve');
+      cur = await decide(admin, cur, 'approve');
     }
     await status(400, () => cantMake(bala, cur, { dueOn: day(7) }), /2 times/);
   });
@@ -167,7 +170,7 @@ describe('"I can\'t make this date"', () => {
   it('refused: still theirs to accept, or to ask again', async () => {
     const t = await make(arun, { assigneeId: String(bala._id) });
     const asked = await cantMake(bala, t);
-    const no = await decide(arun, asked, 'reject', { note: 'Needed by Thursday — hand the Hilux to Chitra' });
+    const no = await decide(admin, asked, 'reject', { note: 'Needed by Thursday — hand the Hilux to Chitra' });
     const mine = await view(bala, t);
     expect(mine).toMatchObject({ dueOn: day(2), needsAccept: true });
     expect(mine.can.accept).toBe(true);

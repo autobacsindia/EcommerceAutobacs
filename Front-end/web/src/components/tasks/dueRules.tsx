@@ -19,7 +19,7 @@ import { CalendarCheck, CalendarClock, CalendarX2, Loader2 } from 'lucide-react'
 import apiClient from '@/lib/api-client';
 import { taskKeys } from '@/hooks/queries/keys';
 import { errorMessage } from '@/components/staff/sales/types';
-import { formatDueDay, TASK_PRIORITIES, todayIST, type Assignee, type Task, type TaskPriority, type TaskRules } from './types';
+import { formatDueDay, TASK_PRIORITIES, todayIST, waitingForText, type Assignee, type Task, type TaskPriority, type TaskRules } from './types';
 import { useRefreshTasks } from './hooks';
 
 /** What the server ships with, used until the real numbers arrive. */
@@ -94,7 +94,7 @@ export function DueApprovalBadge({ task }: { task: Pick<Task, 'dueApproval'> }) 
   const a = task.dueApproval;
   if (!a || a.status === 'approved') return null;
   return a.status === 'pending' ? (
-    <span title="The due date waits for a manager's approval" className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
+    <span title={`The due date waits for ${a.waitingOn || 'a manager'} to approve`} className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
       <CalendarClock aria-hidden className="h-3 w-3" /> Date needs approval
     </span>
   ) : (
@@ -155,6 +155,7 @@ export function DueApprovalPanel({ task }: { task: Task }) {
         <CalendarClock aria-hidden className="h-4 w-4 shrink-0" />
         <span><strong>Waiting for approval:</strong> {a.requestedBy.name || 'Someone'} asked for {formatDueDay(a.dueOn)}.</span>
       </p>
+      {!task.can.approveDue && <p className="text-amber-800">{waitingForText(a.waitingOn)}</p>}
       {task.can.approveDue && !refusing && (
         <div className="flex flex-wrap gap-2">
           <button type="button" disabled={decide.isPending} onClick={() => decide.mutate('approve')} className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">

@@ -292,16 +292,20 @@ describe('the Approve dates list: far dates and new dates asked for (one $or)', 
       $set: { lateRequest: { status: 'pending', late: true, reason: 'other', note: 'late', fromDue: TODAY, dueOn: ymd(2), requestedBy: people[2], requestedAt: new Date() } },
     });
   });
-  const explainFor = (u) => listExplain({ bucket: 'open', $or: approvalsOr(u) });
+  const explainFor = (u, scope) => listExplain({ bucket: 'open', $or: approvalsOr(u, undefined, scope) });
   const planText = (ex) => JSON.stringify(ex.queryPlanner.winningPlan);
 
-  for (const [who, u] of [
-    ['a member (tasks they gave)', () => actor('staff', { team: 'sales' })],
-    ['a head (their team + tasks they gave)', () => actor('staff', { team: 'procurement', isHead: true })],
-    ['the admin (everyone)', () => actor('admin')],
+  it('a member decides nothing (owner, 2026-11-30): no query at all', () => {
+    expect(approvalsOr(actor('staff', { team: 'sales' }))).toEqual([]);
+  });
+
+  for (const [who, u, scope] of [
+    ['a head (requests routed to their team)', () => actor('staff', { team: 'procurement', isHead: true })],
+    ['the admin (the heads\' requests)', () => actor('admin')],
+    ['the admin, All (everyone)', () => actor('admin'), 'all'],
   ]) {
     it(`${who}: only the waiting tasks' keys, never a scan`, async () => {
-      const ex = await explainFor(u());
+      const ex = await explainFor(u(), scope);
       const s = stats(ex);
       expect(planText(ex)).not.toContain('COLLSCAN');
       expect(planText(ex)).not.toContain('staff_task_all');
@@ -313,10 +317,9 @@ describe('the Approve dates list: far dates and new dates asked for (one $or)', 
     });
   }
 
-  it('the new-date branches use the new partial indexes', async () => {
+  it('each branch rides a partial index of waiting tasks only', async () => {
     const plan = planText(await explainFor(actor('staff', { team: 'procurement', isHead: true })));
-    expect(plan).toContain('staff_task_new_date_giver');
-    expect(plan).toContain('staff_task_new_date_team');
     expect(plan).toContain('staff_task_due_approval');
+    expect(plan).toMatch(/staff_task_new_date_(giver|team)/);
   });
 });

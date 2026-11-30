@@ -9,8 +9,9 @@
  *   - each priority has a latest date (Urgent today, High today or tomorrow,
  *     Normal 30 days, Low 60) — a hard limit, checked when the date or the
  *     priority changes, counted in IST calendar days
- *   - the manager is a head of a team on the task, or the admin; nobody approves
- *     their own request; a manager setting the date approves it there and then
+ *   - the manager is the head of the ASKER's team, or the admin for a head's own
+ *     request (owner, 2026-11-30; routing in staffTaskApprover.test.js); nobody
+ *     approves their own request; a manager setting the date approves it there and then
  *   - a decision lands once (rev), is told to the people concerned, and is in the
  *     task's history
  *   - the admin changes the numbers; the change affects the next date set only
@@ -244,14 +245,16 @@ describe('a date more than 9 days away', () => {
     expect(ok.dueApproval).toMatchObject({ status: 'approved', decidedBy: { name: 'Owner' } });
   });
 
-  it('a head who gives a task to another team does not approve for that team', async () => {
+  it('a head who gives a far date to another team asks the admin, not that team\'s head', async () => {
     const t = await make(head, { assigneeId: String(salesMember._id), dueOn: day(10) });
-    expect(t.dueApproval.status).toBe('pending');
+    expect(t.dueApproval).toMatchObject({ status: 'pending', waitingOn: 'the admin' });
     await settle();
-    expect(pushedTo(salesHead).some((p) => /approve a due date/.test(p.message.title))).toBe(true);
+    expect(pushedTo(salesHead).some((p) => /approve a due date/.test(p.message.title))).toBe(false);
+    expect(pushedTo(admin).some((p) => /approve a due date/.test(p.message.title))).toBe(true);
     const fresh = await tasks.getTask(salesHead, t.id);
-    expect(fresh.can.approveDue).toBe(true);
-    expect((await decide(salesHead, fresh, 'approve')).dueApproval.status).toBe('approved');
+    expect(fresh.can.approveDue).toBe(false);
+    await status(403, () => decide(salesHead, fresh, 'approve'), /waiting for the admin/);
+    expect((await decide(admin, fresh, 'approve')).dueApproval.status).toBe('approved');
   });
 
   it('a team with no head sends the request to the admin', async () => {
@@ -266,13 +269,15 @@ describe('a date more than 9 days away', () => {
     expect(mine.dueApproval).toBeNull();
   });
 
-  it('one copy each: every copy has its own manager', async () => {
+  it('one copy each: every copy goes to the asker\'s head, who may open it', async () => {
     const r = await tasks.createTask(arun, { title: 'Count', dueOn: day(10), assigneeIds: [String(bala._id), String(salesMember._id)] }, req);
     expect(r.tasks.map((t) => t.dueApproval.status)).toEqual(['pending', 'pending']);
     const [proc, sales] = r.tasks;
     expect((await tasks.getTask(head, proc.id)).can.approveDue).toBe(true);
-    await status(404, () => tasks.getTask(head, sales.id));
-    expect((await tasks.getTask(salesHead, sales.id)).can.approveDue).toBe(true);
+    // Another team's task, but Arun's request: Priya sees it to decide it, and can't edit it.
+    const seen = await tasks.getTask(head, sales.id);
+    expect(seen.can).toMatchObject({ approveDue: true, edit: false });
+    expect((await tasks.getTask(salesHead, sales.id)).can.approveDue).toBe(false);
   });
 });
 
@@ -281,7 +286,7 @@ describe('deciding', () => {
     const t = await make(arun, { dueOn: day(10) });
     expect(t.can.approveDue).toBe(false);
     await status(403, () => decide(arun, t, 'approve'), /someone else/);
-    await status(403, () => decide(bala, t, 'approve'), /head of this task’s team or the admin/);
+    await status(403, () => decide(bala, t, 'approve'), /waiting for Priya \(Procurement head\)/);
     await status(404, () => decide(salesHead, t, 'approve'));
     expect((await tasks.getTask(head, t.id)).can.approveDue).toBe(true);
   });
@@ -368,15 +373,17 @@ describe('the "Waiting for my approval" list and count', () => {
     const titles = async (u, opts = {}) => (await tasks.listTasks(u, { view: 'approvals', ...opts })).tasks.map((t) => t.title);
     expect(await titles(head)).toEqual(['proc far']);
     expect(await titles(salesHead)).toEqual(['sales far']);
-    expect(await titles(admin)).toEqual(['proc far', 'sales far', 'head own']);
-    expect(await titles(admin, { team: 'sales' })).toEqual(['sales far']);
+    // The admin's own queue is the heads' requests; "All" is everything (the override).
+    expect(await titles(admin)).toEqual(['head own']);
+    expect(await titles(admin, { scope: 'all' })).toEqual(['proc far', 'sales far', 'head own']);
+    expect(await titles(admin, { team: 'sales', scope: 'all' })).toEqual(['sales far']);
     // A member approves no far dates (only new dates on tasks they gave: staffTaskNewDate.test.js).
     expect(await titles(arun)).toEqual([]);
     // The open list is what waits; nothing done is waiting.
     expect(await titles(head, { state: 'done' })).toEqual([]);
 
     expect((await tasks.summaryFor(head)).approvals).toBe(1);
-    expect((await tasks.summaryFor(admin)).approvals).toBe(3);
+    expect((await tasks.summaryFor(admin)).approvals).toBe(1);
     expect((await tasks.summaryFor(arun)).approvals).toBe(0);
     await decide(head, proc, 'approve');
     expect(await titles(head)).toEqual([]);
@@ -390,7 +397,7 @@ describe('the "Waiting for my approval" list and count', () => {
         number: 1000 + i, title: `far ${i}`, priority: 'normal', status: 'todo', dueOn: day(10), assignee: arun._id,
         assignees: [{ user: arun._id, name: 'Arun', team: 'procurement' }], teams: ['procurement'], team: 'procurement',
         createdBy: arun._id, bucket: 'open', rank: day(10),
-        dueApproval: { status: 'pending', dueOn: day(10), requestedBy: arun._id, requestedAt: new Date() },
+        dueApproval: { status: 'pending', dueOn: day(10), requestedBy: arun._id, requestedAt: new Date(), approverTeam: 'procurement' },
       });
     }
     const first = await tasks.listTasks(head, { view: 'approvals' });

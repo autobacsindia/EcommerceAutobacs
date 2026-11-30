@@ -177,10 +177,11 @@ describe('the task window', () => {
     expect(await screen.findByText('“Finish by Friday”')).toBeInTheDocument();
   });
 
-  it('the person who asked sees where it stands, with no buttons', async () => {
-    serve({ t: task({ dueApproval: pending, can: { ...can, approveDue: false } }) });
+  it('the person who asked sees where it stands — and who it waits for — with no buttons', async () => {
+    serve({ t: task({ dueApproval: { ...pending, waitingOn: 'Rahul (GTM head)' }, can: { ...can, approveDue: false } }) });
     wrap(<TaskDetail id="t1" base="/team/tasks" onClose={() => {}} />);
     expect(await screen.findByText(/Waiting for approval:/)).toBeInTheDocument();
+    expect(screen.getByText('Waiting for Rahul (GTM head) to approve.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve date' })).toBeNull();
   });
 
