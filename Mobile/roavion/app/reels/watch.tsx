@@ -35,8 +35,8 @@ import Constants from 'expo-constants';
 import { attributeReel, recordView, reportReel, REELS_MOCK, type Reel } from '../../src/api/reels';
 import { ReelSlide } from '../../src/reels/ReelSlide';
 import { POOL_SIZE, usePlayerPool } from '../../src/reels/usePlayerPool';
-import { useLikeReel, useReelFeed } from '../../src/reels/useReels';
-import { toggleFollow, toggleSave } from '../../src/reels/localPrefs';
+import { useLikeReel, useReelFeed, useSaveReel } from '../../src/reels/useReels';
+import { toggleFollow } from '../../src/reels/localPrefs';
 import { ReelFeedSkeleton } from '../../src/reels/ReelFeedSkeleton';
 import { ApiError } from '../../src/api/client';
 import { useApp } from '../../src/store';
@@ -55,8 +55,13 @@ export default function ReelsViewer() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { customer, addItem } = useApp();
-  const feed = useReelFeed();
+  // Opened from a reel circle on Home: start at that reel. Opened from Account →
+  // Saved reels: `source=saved` swipes through the saved list instead of the feed.
+  const { start, source } = useLocalSearchParams<{ start?: string; source?: string }>();
+  const fromSaved = source === 'saved';
+  const feed = useReelFeed(fromSaved ? 'saved' : 'feed', !fromSaved || !!customer);
   const like = useLikeReel();
+  const save = useSaveReel();
   const pool = usePlayerPool();
 
   const [height, setHeight] = useState(0);
@@ -69,8 +74,6 @@ export default function ReelsViewer() {
   const [refreshing, setRefreshing] = useState(false);
   const toast = useToast();
   const listRef = useRef<FlatList<Row>>(null);
-  // Opened from a reel circle on Home: start at that reel.
-  const { start } = useLocalSearchParams<{ start?: string }>();
 
   const reels = feed.reels;
   const rows = useMemo<Row[]>(() => {
@@ -192,13 +195,18 @@ export default function ReelsViewer() {
     [customer, like, requireSignIn, showToast],
   );
 
-  // Follow + Save are on-device only for now (no API yet) — see src/reels/localPrefs.ts.
+  // Saves live on the server (Account → Saved reels). Follow is on-device only for
+  // now (no API yet) — see src/reels/localPrefs.ts.
   const onSave = useCallback(
     (reel: Reel) => {
-      const on = toggleSave(reel.id);
-      if (on) showToast('Saved', 'info', 'bookmark');
+      if (!customer) return requireSignIn('Sign in to save reels for later.');
+      const next = !reel.viewerSaved;
+      haptic.light();
+      save(reel, next)
+        .then(() => showToast(next ? 'Saved · find it in Account → Saved reels' : 'Removed from saved', 'info', 'bookmark'))
+        .catch(() => showToast("Couldn't update your saved reels", 'error', 'alert-circle'));
     },
-    [showToast],
+    [customer, save, requireSignIn, showToast],
   );
   const onFollow = useCallback(
     (reel: Reel) => {
@@ -310,14 +318,25 @@ export default function ReelsViewer() {
     if (item.kind === 'end') {
       return (
         <View style={[s.endPage, { height }]}>
-          <StateLayout
-            icon="checkmark-done"
-            title="You're all caught up"
-            body="New reels from the Autobacs community land here every day."
-            action={{ label: 'Watch from the start', onPress: () => listRef.current?.scrollToOffset({ offset: 0, animated: true }) }}
-            secondary={{ label: 'Post your own reel', onPress: onPost }}
-            onDark
-          />
+          {fromSaved ? (
+            <StateLayout
+              icon="bookmark"
+              title="That's all your saved reels"
+              body="Tap the bookmark on any reel to keep it here."
+              action={{ label: 'Watch from the start', onPress: () => listRef.current?.scrollToOffset({ offset: 0, animated: true }) }}
+              secondary={{ label: 'Close', onPress: () => close() }}
+              onDark
+            />
+          ) : (
+            <StateLayout
+              icon="checkmark-done"
+              title="You're all caught up"
+              body="New reels from the Autobacs community land here every day."
+              action={{ label: 'Watch from the start', onPress: () => listRef.current?.scrollToOffset({ offset: 0, animated: true }) }}
+              secondary={{ label: 'Post your own reel', onPress: onPost }}
+              onDark
+            />
+          )}
         </View>
       );
     }
@@ -352,7 +371,17 @@ export default function ReelsViewer() {
   };
 
   let body: React.ReactNode;
-  if (feed.isPending) {
+  if (fromSaved && !customer) {
+    body = (
+      <EmptyState
+        icon="bookmark-outline"
+        title="Sign in to see your saved reels"
+        action={{ label: 'Sign in', onPress: () => router.push('/login?next=/reels/saved') }}
+        secondary={{ label: 'Close', onPress: () => close() }}
+        onDark
+      />
+    );
+  } else if (feed.isPending) {
     body = <ReelFeedSkeleton topInset={insets.top} />;
   } else if (feed.isError && !reels.length) {
     body = (
@@ -360,6 +389,16 @@ export default function ReelsViewer() {
         error={feed.error}
         message={feed.error instanceof ApiError ? feed.error.message : "We couldn't load reels right now."}
         onRetry={() => feed.refetch()}
+        onDark
+      />
+    );
+  } else if (!reels.length && fromSaved) {
+    body = (
+      <EmptyState
+        icon="bookmark-outline"
+        title="No saved reels"
+        body="Tap the bookmark on any reel to keep it for later."
+        secondary={{ label: 'Close', onPress: () => close() }}
         onDark
       />
     );

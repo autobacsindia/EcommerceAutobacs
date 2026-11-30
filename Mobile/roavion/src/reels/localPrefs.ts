@@ -1,14 +1,12 @@
 /**
- * Follow + Save for reels — UI ONLY, kept in memory on this phone for this app
- * session. The reels API has no follow or bookmark endpoint yet, so nothing is
- * sent to the server and nothing here survives an app restart. When the API
- * grows those endpoints, swap the bodies of `toggle*` for the API calls; the
- * hooks keep the same shape.
+ * Follow for reels — UI ONLY, kept in memory on this phone for this app session.
+ * The reels API has no follow endpoint yet, so nothing is sent to the server and
+ * nothing here survives an app restart. (Save used to live here too; it is now
+ * on the server — see useSaveReel in ./useReels.)
  */
 import { useSyncExternalStore } from 'react';
 
 const followed = new Set<string>();
-const saved = new Set<string>();
 const listeners = new Set<() => void>();
 let version = 0;
 
@@ -31,21 +29,8 @@ export function toggleFollow(creatorId: string): boolean {
   return on;
 }
 
-/** Returns the new state. */
-export function toggleSave(reelId: string): boolean {
-  const on = !saved.has(reelId);
-  if (on) saved.add(reelId);
-  else saved.delete(reelId);
-  emit();
-  return on;
-}
-
 export function useFollowing(creatorId: string | null): boolean {
   useSyncExternalStore(subscribe, snapshot, snapshot);
   return creatorId != null && followed.has(creatorId);
 }
 
-export function useSaved(reelId: string): boolean {
-  useSyncExternalStore(subscribe, snapshot, snapshot);
-  return saved.has(reelId);
-}

@@ -155,6 +155,7 @@ export default function AccountScreen() {
               onPress: () => router.push('/garage'),
             },
             { icon: 'film-outline', label: 'My reels', onPress: () => router.push(customer ? '/reels/mine' : '/login?next=/reels/mine') },
+            { icon: 'bookmark-outline', label: 'Saved reels', onPress: () => router.push(customer ? '/reels/saved' : '/login?next=/reels/saved') },
           ]}
         />
 

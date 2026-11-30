@@ -1,26 +1,34 @@
 /**
- * React Query wiring for reels: the cursor-paginated feed, the creator's own
- * reels, and likes.
+ * React Query wiring for reels: the cursor-paginated feed, the viewer's saved
+ * reels, the creator's own reels, likes and saves.
  *
- * Likes are optimistic (cheap and reversible, like a wishlist) and roll back if
- * the server refuses. Nothing about money is optimistic here.
+ * Likes and saves are optimistic (cheap and reversible, like a wishlist) and roll
+ * back if the server refuses. Nothing about money is optimistic here.
  */
 import { useCallback, useMemo } from 'react';
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { fetchMyReels, fetchReels, likeReel, type Reel, type ReelPage } from '../api/reels';
+import { fetchMyReels, fetchReels, fetchSavedReels, likeReel, saveReel, type Reel, type ReelPage } from '../api/reels';
+import { patchReelInPages, withLike, withSaved } from './reelCache';
 
 export const reelKeys = {
   feed: ['reels', 'feed'] as const,
   mine: ['reels', 'mine'] as const,
+  saved: ['reels', 'saved'] as const,
 };
 
-export function useReelFeed() {
+/** Which list a viewer swipes through: everyone's feed, or this person's saved reels. */
+export type ReelSource = 'feed' | 'saved';
+
+export function useReelFeed(source: ReelSource = 'feed', enabled = true) {
+  const saved = source === 'saved';
   const q = useInfiniteQuery({
-    queryKey: reelKeys.feed,
-    queryFn: ({ pageParam, signal }) => fetchReels(pageParam, signal),
+    queryKey: saved ? reelKeys.saved : reelKeys.feed,
+    queryFn: ({ pageParam, signal }) => (saved ? fetchSavedReels(pageParam, signal) : fetchReels(pageParam, signal)),
     initialPageParam: null as string | null,
     getNextPageParam: (last: ReelPage) => last.nextCursor ?? undefined,
-    staleTime: 2 * 60_000,
+    // Saved changes from other screens; the feed can sit for a couple of minutes.
+    staleTime: saved ? 0 : 2 * 60_000,
+    enabled,
   });
 
   // Flatten and de-duplicate: a reel can shift pages between fetches.
@@ -51,33 +59,30 @@ export function useMyReels(enabled: boolean) {
   });
 }
 
-/** Toggle (or force on) a like, optimistically, rolling back on failure. */
-export function useLikeReel() {
-  const qc = useQueryClient();
+/** Lists a reel can appear in; a like or save is reflected in every one. */
+const LISTS = [reelKeys.feed, reelKeys.saved] as const;
 
-  const patch = useCallback(
-    (id: string, liked: boolean, exactCount?: number) => {
-      qc.setQueryData<InfiniteData<ReelPage>>(reelKeys.feed, (data) =>
-        data
-          ? {
-              ...data,
-              pages: data.pages.map((p) => ({
-                ...p,
-                reels: p.reels.map((r) =>
-                  r.id !== id
-                    ? r
-                    : exactCount != null
-                      ? { ...r, viewerLiked: liked, likeCount: exactCount }
-                      : r.viewerLiked !== liked
-                        ? { ...r, viewerLiked: liked, likeCount: Math.max(0, r.likeCount + (liked ? 1 : -1)) }
-                        : r,
-                ),
-              })),
-            }
-          : data,
-      );
+/** Patch one reel wherever it is cached. */
+function usePatchReel() {
+  const qc = useQueryClient();
+  return useCallback(
+    (id: string, change: (r: Reel) => Reel) => {
+      for (const key of LISTS) {
+        qc.setQueryData<InfiniteData<ReelPage>>(key, (data) => patchReelInPages(data, id, change));
+      }
     },
     [qc],
+  );
+}
+
+/** Toggle (or force on) a like, optimistically, rolling back on failure. */
+export function useLikeReel() {
+  const patchReel = usePatchReel();
+
+  const patch = useCallback(
+    (id: string, liked: boolean, exactCount?: number) =>
+      patchReel(id, (r) => withLike(r, liked, exactCount)),
+    [patchReel],
   );
 
   return useCallback(
@@ -94,5 +99,33 @@ export function useLikeReel() {
       }
     },
     [patch],
+  );
+}
+
+/**
+ * Save or unsave, optimistically, rolling back on failure. The Saved list is
+ * marked stale but NOT refetched here: un-saving while swiping through Saved
+ * must not pull the reel out from under the viewer. It refreshes next time the
+ * Saved screen is opened.
+ */
+export function useSaveReel() {
+  const qc = useQueryClient();
+  const patchReel = usePatchReel();
+  const set = useCallback((id: string, saved: boolean) => patchReel(id, (r) => withSaved(r, saved)), [patchReel]);
+
+  return useCallback(
+    async (reel: Reel, saved: boolean) => {
+      if (reel.viewerSaved === saved) return;
+      set(reel.id, saved);
+      try {
+        const res = await saveReel(reel.id, saved);
+        if (typeof res?.saved === 'boolean' && res.saved !== saved) set(reel.id, res.saved);
+        void qc.invalidateQueries({ queryKey: reelKeys.saved, refetchType: 'none' });
+      } catch (err) {
+        set(reel.id, !saved);
+        throw err;
+      }
+    },
+    [qc, set],
   );
 }

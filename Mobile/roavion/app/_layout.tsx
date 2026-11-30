@@ -93,6 +93,7 @@ export default function RootLayout() {
             <Stack.Screen name="showroom" options={{ headerShown: false }} />
             <Stack.Screen name="reels/new" options={{ title: 'Post a reel', presentation: 'modal' }} />
             <Stack.Screen name="reels/mine" options={{ title: 'My reels' }} />
+            <Stack.Screen name="reels/saved" options={{ title: 'Saved reels' }} />
           </Stack>
           <LaunchIntro onReady={hideSplash} />
           </ToastProvider>
