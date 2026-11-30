@@ -45,7 +45,13 @@
           "microphonePermission": "Autobacs records sound with your reel."
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-notifications",
+        {
+          "color": "#0a5c33"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

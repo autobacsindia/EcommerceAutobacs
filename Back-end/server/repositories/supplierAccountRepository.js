@@ -20,6 +20,7 @@ const supplierAccountRepository = {
 
   findByEmailForLogin: (emailKey) => SupplierAccount.findOne({ emailKey }).select(AUTH_SECRETS).lean(),
 
+  findByIdForLogin: (id) => SupplierAccount.findById(id).select(AUTH_SECRETS).lean(),
   findByEmail: (emailKey) => SupplierAccount.findOne({ emailKey }).lean(),
 
   findByIdWithCode: (id) => SupplierAccount.findById(id).select(CODE_FIELDS).lean(),
@@ -30,6 +31,11 @@ const supplierAccountRepository = {
    * Conditional update; returns the updated doc or null when `filter` no longer matches.
    * Field setters run on the update (bank.accountNumber is encrypted by its setter).
    */
+  /** What the Updates feed needs: review state, link and the read marker. */
+  findNotificationState: (id) => SupplierAccount.findById(id)
+    .select('status reviewedAt reviewNote supplierId notificationsSeenAt').lean(),
+  /** Move the read marker forward to `at` (never back: $max). */
+  markNotificationsSeen: (id, at) => SupplierAccount.updateOne({ _id: id }, { $max: { notificationsSeenAt: at } }),
   updateWhere: (filter, update) => SupplierAccount.findOneAndUpdate(filter, update, { new: true, runValidators: true }).lean(),
 
 };

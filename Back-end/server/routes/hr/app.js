@@ -26,6 +26,9 @@ export function appCapabilities(user) {
       fixDay: hr, // POST /corrections/:id/decide is HR/admin only
       overtime: hr || head, // OT approval: HR, or the employee's team head (contract)
     },
+    // Today dashboard (GET /team/today). A manager who is not a head is also
+    // allowed by the server; the app shows the entry for HR and heads.
+    canSeeToday: hr || head,
     isHr: hr,
     isHead: head,
   };

@@ -142,6 +142,23 @@ describe('HR links a profile to a staff login', () => {
     expect(r.body.message).toContain(vysProfile.employeeCode);
   });
 
+  test('adding an existing staffer: created already linked, "Login created" ticked, app works; a used login → 409', async () => {
+    const r = await hr.post('/api/v1/hr/employees').send({ name: 'Ravi', user: ravi.id });
+    expect(r.status).toBe(201);
+    expect(r.body.employee).toMatchObject({ user: ravi.id, team: 'procurement' });
+    expect(r.body.employee.onboarding.find((i) => i.key === 'login')).toMatchObject({ done: true });
+    expect((await (await ravi.agent()).get('/api/v1/hr/me')).status).toBe(200);
+
+    // The same login cannot get a second profile — clear message, no profile created.
+    const again = await hr.post('/api/v1/hr/employees').send({ name: 'Ravi again', user: ravi.id });
+    expect(again.status).toBe(409);
+    expect(again.body.message).toContain(r.body.employee.employeeCode);
+    expect(await EmployeeProfile.countDocuments({ user: ravi.user._id })).toBe(1);
+
+    // A customer login is refused.
+    expect((await hr.post('/api/v1/hr/employees').send({ name: 'Shopper', user: customer.id })).status).toBe(400);
+  });
+
   test('CAS: a stale rev → 409 and nothing changes', async () => {
     const r = await link(hr, vysProfile, vys.id, vysProfile.rev - 1);
     expect(r.status).toBe(409);

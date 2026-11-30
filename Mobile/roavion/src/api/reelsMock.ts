@@ -158,6 +158,8 @@ function loadProducts(): Promise<(ReelProduct | null)[]> {
 }
 
 const likes = new Map<string, boolean>();
+/** Saved reel ids, most recent save first. */
+const saves: string[] = [];
 
 function buildReel(i: number, products: (ReelProduct | null)[], status: Reel['status'] = 'approved'): Reel {
   const demo = DEMO[i % TOTAL];
@@ -176,6 +178,7 @@ function buildReel(i: number, products: (ReelProduct | null)[], status: Reel['st
     product,
     likeCount: 120 + ((i * 97) % 900) + (likes.get(id) ? 1 : 0),
     viewerLiked: likes.get(id) ?? false,
+    viewerSaved: saves.includes(id),
     // null = server has no site URL configured; the app falls back itself.
     shareUrl: i === 2 || !product ? null : `https://www.autobacsindia.com/products/${product.slug}`,
   };
@@ -216,6 +219,24 @@ export async function likeReel(id: string, liked: boolean): Promise<Ok<{ liked: 
   const i = Number(id.replace('mock-reel-', '')) - 1;
   const base = Number.isFinite(i) ? 120 + ((i * 97) % 900) : 0;
   return { success: true, liked, likeCount: base + (liked ? 1 : 0) };
+}
+
+export async function saveReel(id: string, saved: boolean): Promise<Ok<{ saved: boolean }>> {
+  await delay(250);
+  const at = saves.indexOf(id);
+  if (at >= 0) saves.splice(at, 1);
+  if (saved) saves.unshift(id);
+  return { success: true, saved };
+}
+
+export async function fetchSavedReels(cursor: string | null, limit: number): Promise<Ok<ReelPage>> {
+  await delay(400);
+  const products = await loadProducts();
+  const start = cursor ? Number(cursor) : 0;
+  const ids = saves.slice(start, start + limit);
+  const reels = ids.map((id) => buildReel(Number(id.replace('mock-reel-', '')) - 1, products));
+  const end = start + ids.length;
+  return { success: true, reels, nextCursor: end < saves.length ? String(end) : null };
 }
 
 /** Same shape as the server's presigned R2 PUT. Nothing is ever sent to it. */

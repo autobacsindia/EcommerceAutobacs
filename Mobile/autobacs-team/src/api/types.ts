@@ -32,8 +32,52 @@ export type Employee = {
 /** GET /hr/me/app — what this login may do. Only decides what the app SHOWS. */
 export type AppCapabilities = {
   canApprove: { leave: boolean; fixDay: boolean; overtime: boolean };
+  /** Today dashboard (GET /hr/team/today). Missing on older servers = no. */
+  canSeeToday?: boolean;
   isHr: boolean;
   isHead: boolean;
+};
+
+/** GET /hr/team/calendar — approved leave + holidays. Never the leave reason. */
+export type TeamLeaveDay = {
+  employeeId: string;
+  name: string;
+  team: string;
+  date: string;
+  half: boolean;
+  leaveType: string;
+  me: boolean;
+};
+export type TeamCalendar = {
+  from: string;
+  to: string;
+  scope: 'hr' | 'head' | 'manager' | 'employee';
+  teamSize: number;
+  truncated: boolean;
+  holidays: { date: string; name: string; allSites: boolean }[];
+  leave: TeamLeaveDay[];
+};
+
+export type TodayGroup = 'present' | 'late' | 'on_leave' | 'not_in' | 'clocked_out' | 'off';
+/** GET /hr/team/today — counts over everyone this login may see. */
+export type TodaySummary = {
+  date: string;
+  total: number;
+  truncated: boolean;
+  counts: Record<TodayGroup, number>;
+};
+export type TodayPerson = {
+  id: string;
+  name: string;
+  employeeCode: string;
+  team: string;
+  designation: string;
+  status: TodayGroup;
+  off: 'weekly_off' | 'holiday' | null;
+  late: boolean;
+  lateMinutes: number;
+  firstIn: string | null;
+  shift: { start: string; end: string };
 };
 
 export type PushRegistration = { deviceId: string; token: string; platform: 'ios' | 'android' };

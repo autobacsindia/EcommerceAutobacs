@@ -15,8 +15,17 @@ import type {
   Enquiry,
   EnquiryFilter,
   EnquirySummary,
+  PaymentsSummary,
   ReplyInput,
+  SupplierPayment,
+  Update,
   Listing,
+  StockMove,
+  StockFilter,
+  Dashboard,
+  Expense,
+  ImportResult,
+  ExpenseReport,
   ListingInput,
   ListingStatus,
   LocalFile,
@@ -71,6 +80,9 @@ export const partnerApi: PartnerApi = {
   async signOutEverywhere() {
     await http.post(`${P}/auth/logout-all`, {});
   },
+  async changePassword(currentPassword, newPassword) {
+    return auth(await http.post<Envelope>(`${P}/auth/change-password`, { currentPassword, newPassword }));
+  },
 
   async me() {
     return account(await http.get<Envelope>(`${P}/me`));
@@ -85,10 +97,12 @@ export const partnerApi: PartnerApi = {
     return account(await http.post<Envelope>(`${P}/me/submit`, {}));
   },
 
-  async listListings({ status, cursor, limit = 20 }: { status?: ListingStatus; cursor?: string | null; limit?: number }) {
+  async listListings({ status, cursor, limit = 20, q: text, stock }: { status?: ListingStatus; cursor?: string | null; limit?: number; q?: string; stock?: StockFilter }) {
     const q = new URLSearchParams({ limit: String(limit) });
     if (status) q.set('status', status);
     if (cursor) q.set('cursor', cursor);
+    if (text) q.set('q', text);
+    if (stock) q.set('stock', stock);
     const r = await http.get<Envelope>(`${P}/listings?${q.toString()}`);
     return {
       items: pick<Listing[]>(r, 'listings', 'items'),
@@ -116,6 +130,43 @@ export const partnerApi: PartnerApi = {
   async withdrawListing(id) {
     return listing(await http.post<Envelope>(`${P}/listings/${encodeURIComponent(id)}/withdraw`, {}));
   },
+  async dashboard() {
+    return (await http.get<Envelope>(`${P}/dashboard`)) as unknown as Dashboard;
+  },
+  async moveStock(id, input) {
+    const r = await http.post<Envelope>(`${P}/listings/${encodeURIComponent(id)}/stock`, input);
+    return { listing: listing(r), move: pick<StockMove>(r, 'move'), replayed: r.replayed === true };
+  },
+  async listStockMoves({ listingId = null, cursor, limit = 20 }) {
+    const q = new URLSearchParams({ limit: String(limit) });
+    if (cursor) q.set('cursor', cursor);
+    const path = listingId ? `${P}/listings/${encodeURIComponent(listingId)}/stock-moves` : `${P}/stock-moves`;
+    const r = await http.get<Envelope>(`${path}?${q.toString()}`);
+    return { items: pick<StockMove[]>(r, 'items'), nextCursor: ((r.nextCursor ?? r.data?.nextCursor) as string | null | undefined) ?? null };
+  },
+  async importListings(csv, apply) {
+    return (await http.post<Envelope>(`${P}/listings/import`, { csv, apply })) as unknown as ImportResult;
+  },
+  async listExpenses({ month, category = null, cursor, limit = 30 }) {
+    const q = new URLSearchParams({ limit: String(limit) });
+    if (month) q.set('month', month);
+    if (category) q.set('category', category);
+    if (cursor) q.set('cursor', cursor);
+    const r = await http.get<Envelope>(`${P}/expenses?${q.toString()}`);
+    return { items: pick<Expense[]>(r, 'items'), nextCursor: ((r.nextCursor ?? r.data?.nextCursor) as string | null | undefined) ?? null };
+  },
+  async expenseReport({ to, months }) {
+    return (await http.get<Envelope>(`${P}/expenses/report?to=${encodeURIComponent(to)}&months=${months}`)) as unknown as ExpenseReport;
+  },
+  async createExpense(input, key) {
+    return pick<Expense>(await http.post<Envelope>(`${P}/expenses`, { ...input, key }), 'expense');
+  },
+  async updateExpense(id, input) {
+    return pick<Expense>(await http.patch<Envelope>(`${P}/expenses/${encodeURIComponent(id)}`, input), 'expense');
+  },
+  async deleteExpense(id) {
+    await http.del<Envelope>(`${P}/expenses/${encodeURIComponent(id)}`);
+  },
   async setAvailability(id, availability: Availability) {
     return listing(await http.patch<Envelope>(`${P}/listings/${encodeURIComponent(id)}/availability`, { availability }));
   },
@@ -135,5 +186,34 @@ export const partnerApi: PartnerApi = {
   },
   async replyEnquiry(id, input: ReplyInput) {
     return pick<Enquiry>(await http.put<Envelope>(`${P}/enquiries/${encodeURIComponent(id)}/reply`, input), 'enquiry');
+  },
+
+  async paymentsSummary() {
+    const r = await http.get<Envelope>(`${P}/payments/summary`);
+    if ((r.linked ?? r.data?.linked) === false) return { linked: false };
+    type Linked = Extract<PaymentsSummary, { linked: true }>;
+    return { linked: true, owed: pick<Linked['owed']>(r, 'owed'), credit: pick<Linked['credit']>(r, 'credit') };
+  },
+  async listPayments({ cursor, limit = 20 }: { cursor?: string | null; limit?: number }) {
+    const q = new URLSearchParams({ limit: String(limit) });
+    if (cursor) q.set('cursor', cursor);
+    const r = await http.get<Envelope>(`${P}/payments?${q.toString()}`);
+    return {
+      items: pick<SupplierPayment[]>(r, 'payments', 'items'),
+      nextCursor: ((r.nextCursor ?? r.data?.nextCursor) as string | null | undefined) ?? null,
+      linked: (r.linked ?? r.data?.linked) !== false,
+    };
+  },
+
+  async updates() {
+    const r = await http.get<Envelope>(`${P}/notifications`);
+    return {
+      notifications: pick<Update[]>(r, 'notifications'),
+      unread: Number(r.unread ?? r.data?.unread ?? 0),
+      seenAt: ((r.seenAt ?? r.data?.seenAt) as string | null | undefined) ?? null,
+    };
+  },
+  async markUpdatesSeen() {
+    await http.post(`${P}/notifications/seen`, {});
   },
 };

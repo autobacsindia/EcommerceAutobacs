@@ -6,7 +6,7 @@
  * Fixed screens, plus one task by id (`/tasks/<24-hex>`): "new task" and
  * "mentioned you" pushes open that task.
  */
-export const PUSH_PATHS = ['/', '/history', '/leave', '/payslips', '/marks', '/approvals', '/holidays', '/documents', '/tasks'] as const;
+export const PUSH_PATHS = ['/', '/history', '/leave', '/payslips', '/marks', '/approvals', '/holidays', '/documents', '/team-calendar', '/today', '/tasks'] as const;
 export type PushPath = (typeof PUSH_PATHS)[number] | `/tasks/${string}`;
 
 const TASK_PATH = /^\/tasks\/[a-f\d]{24}$/i;

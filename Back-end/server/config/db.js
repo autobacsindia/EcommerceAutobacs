@@ -760,6 +760,8 @@ export async function ensureCriticalIndexes() {
     await db.collection('reels').createIndex({ 'media.publicId': 1 }, { unique: true, name: 'reel_public_id', background: true });
     await db.collection('reellikes').createIndex({ reel: 1, user: 1 }, { unique: true, name: 'reel_like_reel_user', background: true });
     await db.collection('reelreports').createIndex({ reel: 1, user: 1 }, { unique: true, name: 'reel_report_reel_user', background: true });
+    await db.collection('reelsaves').createIndex({ user: 1, reel: 1 }, { unique: true, name: 'reel_save_user_reel', background: true });
+    await db.collection('reelsaves').createIndex({ user: 1, createdAt: -1, _id: -1 }, { name: 'reel_save_user_recent', background: true });
     console.log('✓ Reel indexes confirmed');
 
     // Supplier deals (models/SupplierDeal.js) and their part payments — same names

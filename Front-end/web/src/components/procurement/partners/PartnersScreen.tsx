@@ -12,22 +12,25 @@ import { getCounts, partnerKeys } from './api';
  * (?tab=&id=), so a link to one supplier or product opens it directly.
  */
 export type Area = 'team' | 'admin';
-type Tab = 'suppliers' | 'products' | 'prices' | 'margins';
+type Tab = 'suppliers' | 'products' | 'stock' | 'prices' | 'margins';
 
 const Accounts = lazy(() => import('./Accounts'));
 const Listings = lazy(() => import('./Listings'));
+const Stock = lazy(() => import('./Stock'));
 const PriceReviews = lazy(() => import('./PriceReviews'));
 const MarginRules = lazy(() => import('./MarginRules'));
 
 const TABS: { key: Tab; label: string; count?: 'accounts' | 'listings' | 'priceReviews' }[] = [
   { key: 'suppliers', label: 'Supplier partners', count: 'accounts' },
   { key: 'products', label: 'Supplier products', count: 'listings' },
+  { key: 'stock', label: 'Supplier stock' },
   { key: 'prices', label: 'Price reviews', count: 'priceReviews' },
   { key: 'margins', label: 'Margin rules' },
 ];
 const INTRO: Record<Tab, string> = {
-  suppliers: 'Suppliers who signed up in the Autobacs Partner app. Check their GST and bank documents, then approve them — link to a supplier we already buy from, or add them as new.',
+  suppliers: 'Make each supplier\'s Autobacs Partner app login here and share it with them. You can reset a forgotten password or disable a login. Older self sign-ups wait under "Waiting".',
   products: 'Products suppliers listed with their own price. Edit how each shows on our website, set our selling price, and approve. Customers only ever see our price.',
+  stock: 'What each supplier says they hold, from the stock they count in their app. Read only — it never changes our website\'s in / low / out stock.',
   prices: 'A supplier changed their price on a product that is already live. Our website price only changes when you decide here.',
   margins: 'How much margin we aim for, and the lowest we sell at without a reason.',
 };
@@ -72,6 +75,7 @@ function Partners({ area }: { area: Area }) {
       <Suspense fallback={<div className="h-40 animate-pulse rounded-xl bg-gray-100" aria-busy="true" />}>
         {tab === 'suppliers' && <Accounts openId={id} onOpen={(x) => go('suppliers', x)} />}
         {tab === 'products' && <Listings openId={id} onOpen={(x) => go('products', x)} />}
+        {tab === 'stock' && <Stock onOpen={(x) => go('products', x)} />}
         {tab === 'prices' && <PriceReviews />}
         {tab === 'margins' && <MarginRules />}
       </Suspense>

@@ -264,6 +264,9 @@ export async function createEmployee(actor, input = {}, req = null) {
     if (!u || !(u.role === 'admin' || (u.role === 'staff' && u.staff?.active))) {
       throw fail('That login is not an active staff account', 400);
     }
+    // Checked here with a clear message; hr_employee_user_unique is the race backstop.
+    const other = await employeeRepository.findByUser(u._id);
+    if (other) throw fail(`This login is already linked to ${other.name} (${other.employeeCode})`, 409);
     userId = u._id;
     team = u.staff?.team || '';
   }
@@ -271,6 +274,11 @@ export async function createEmployee(actor, input = {}, req = null) {
   const settings = await getHrSettings();
   const onboarding = settings.onboardingItems.slice(0, MAX_ONBOARDING_ITEMS)
     .map((i) => ({ key: i.key, label: i.label, done: false }));
+  // Created already linked to a login: "Login created" is done.
+  if (userId) {
+    const item = onboarding.find((i) => i.key === 'login');
+    if (item) Object.assign(item, { done: true, doneAt: new Date(), doneBy: actor._id });
+  }
 
   // `bank.x` dotted keys from buildProfileSet → nested object for create().
   const doc = { onboarding, team, user: userId, createdBy: actor._id, employeeCode: await nextEmployeeCode() };

@@ -45,6 +45,7 @@ import wishlistRoutes from './wishlist.js';
 import reviewRoutes from './reviews.js';
 import orderRatingRoutes from './orderRatings.js';
 import stockNotificationRoutes from './stockNotifications.js';
+import appPushRoutes from './appPush.js';
 
 import orderRoutes from './orders.js';
 import returnRoutes from './returnRoutes.js';
@@ -155,6 +156,8 @@ apiRouter.use('/reviews', publicBrowsingRateLimit, reviewRoutes);  // Reviews ca
 apiRouter.use('/order-ratings', publicBrowsingRateLimit, orderRatingRoutes);
 // Back-in-stock ("Notify me") — self endpoints (auth) + admin demand list (guarded in-route)
 apiRouter.use('/stock-notifications', authenticatedUserRateLimit, stockNotificationRoutes);
+// Customer app phones for notifications (Expo push) — register / sign-out.
+apiRouter.use('/app-push', authenticatedUserRateLimit, appPushRoutes);
 
 // ============================================================================
 // ORDER DOMAIN

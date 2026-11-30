@@ -21,15 +21,17 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
+import { fetchCart } from '../src/api/cart';
 import { fetchProducts, type Product } from '../src/api/catalogue';
 import { Photo } from '../src/components/ui';
-import { defaultLook, displacedBy, fittedSlotKeys, paintHex, partCount, planCart, type BuildPart, type PartLook } from '../src/garage/build';
+import { defaultLook, displacedBy, fittedSlotKeys, paintHex, partCount, planCart, type Build, type BuildPart, type PartLook } from '../src/garage/build';
 import Showroom3D from '../src/garage/showroom/Showroom3D';
 import { showroomModel } from '../src/garage/showroom/models';
 import { STAGE_BG } from '../src/garage/showroom/showroomHtml';
 import {
   DEFAULT_SHOWROOM_CAR, findSlot, MORE_MODELS_NOTE, PART_FINISHES, showroomCarBySlug, showroomCarFor, SLOT_GROUPS, slotsInGroup, type Slot, type SlotGroup,
 } from '../src/garage/slots';
+import { buyBuild, buyHadProblems, buySummary, looksNote, skipNote } from '../src/garage/buyBuild';
 import { useBuild } from '../src/garage/useBuild';
 import {
   isStockWheels, pickDesign, setWheelField, TYRE_TYPES, WHEEL_DESIGNS, WHEEL_FINISHES, WHEEL_SIZES, wheelSummary,
@@ -74,7 +76,7 @@ export default function ShowroomScreen() {
   const reduce = useReduceMotion();
   const { height } = useWindowDimensions();
   const params = useLocalSearchParams<{ car?: string }>();
-  const { cart, addItem, garage } = useApp();
+  const { cart, addItem, refreshCart, garage } = useApp();
   // The car asked for, else the customer's own vehicle when it has a 3D garage, else the sample car.
   const car = showroomCarBySlug(params.car) ?? showroomCarFor(garage?.make, garage?.model) ?? DEFAULT_SHOWROOM_CAR;
   const model = showroomModel(car.slug);
@@ -88,6 +90,10 @@ export default function ShowroomScreen() {
   const [stage, setStage] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [sheetOpen, setSheetOpen] = useState(false);
   const [adding, setAdding] = useState(false);
+  /** Set synchronously on the first tap, so a second tap in the same frame is ignored. */
+  const buying = useRef(false);
+  /** The last "Buy this build" result line; cleared when the build changes. */
+  const [lastBuy, setLastBuy] = useState<{ build: Build; text: string; problems: boolean; refused: Record<string, string> } | null>(null);
   const [panelH, setPanelH] = useState(0);
   // Stage extras: night mode, the before/after (stock) view, and the camera tour.
   const [night, setNight] = useState(false);
@@ -222,49 +228,49 @@ export default function ShowroomScreen() {
 
   const plan = useMemo(() => planCart(car, build, cart.items.map((i) => i.productId)), [car, build, cart.items]);
 
-  /**
-   * Put the build in the cart, one part at a time. Each add is confirmed by the
-   * server before the next; parts already in the cart are skipped, so a second
-   * tap or a retry after a failure can never double a part.
-   */
-  const addBuildToCart = useCallback(async () => {
-    if (adding) return;
-    setAdding(true);
-    let added = 0;
-    let failed: string | null = null;
-    try {
-      for (const part of plan.add) {
-        try {
-          await addItem(part.productId, 1, null);
-          added += 1;
-        } catch {
-          failed = part.name;
-          break;
-        }
-      }
-    } finally {
-      setAdding(false);
-    }
+  // A result describes the build it was run on; any change to the build makes it stale.
+  const bought = lastBuy?.build === build ? lastBuy : null;
+  // Parts still to buy, minus the ones the server just refused (tapping again would only fail again).
+  const toBuy = plan.add.filter((p) => !bought?.refused[p.productId]);
 
-    if (failed) {
-      toast.show({
-        message: `${added > 0 ? `${added} added. ` : ''}Couldn't add "${failed}". Check your connection and try again.`,
-        tone: 'error',
-      });
-      return;
-    }
-    if (plan.needOption.length > 0) {
+
+  /**
+   * "Buy this build": put every fitted product in the cart, one part at a time,
+   * each confirmed by the server before the next. The cart is read from the
+   * server first, so a part already there (an earlier tap, or an add whose reply
+   * was lost) is skipped rather than doubled. No price is computed here.
+   */
+  const buyThisBuild = useCallback(async () => {
+    if (buying.current) return;
+    buying.current = true;
+    setAdding(true);
+    try {
+      let inCart: string[];
+      try {
+        inCart = (await fetchCart()).items.map((i) => i.productId);
+      } catch {
+        toast.show({ message: "Couldn't reach the shop. Nothing was added — check your connection and try again.", tone: 'error' });
+        return;
+      }
+      const result = await buyBuild(planCart(car, build, inCart), (part) => addItem(part.productId, 1, null));
+      // After a dropped connection the phone's copy of the cart may be behind the server's.
+      if (result.stopped) await refreshCart();
+      const text = buySummary(result);
+      const problems = buyHadProblems(result);
+      const refused: Record<string, string> = {};
+      for (const sk of result.skipped) refused[sk.part.productId] = skipNote(sk.reason);
+      setLastBuy({ build, text, problems, refused });
       setSheetOpen(true);
       toast.show({
-        message: `${added > 0 ? `${added} added to cart. ` : ''}${plan.needOption.length} ${plan.needOption.length === 1 ? 'part needs' : 'parts need'} an option chosen first.`,
-        icon: 'options-outline',
+        message: text,
+        tone: result.stopped ? 'error' : problems ? undefined : 'success',
+        icon: !result.stopped && problems ? 'information-circle-outline' : undefined,
       });
-      return;
+    } finally {
+      buying.current = false;
+      setAdding(false);
     }
-    setSheetOpen(false);
-    if (added > 0) toast.show({ message: `${added} ${added === 1 ? 'part' : 'parts'} added to cart`, tone: 'success' });
-    router.push('/(tabs)/cart');
-  }, [adding, plan, addItem, toast, router]);
+  }, [car, build, addItem, refreshCart, toast]);
 
   const list = products.data?.products ?? [];
   const more = (products.data?.total ?? 0) > list.length;
@@ -560,7 +566,16 @@ export default function ShowroomScreen() {
             <PressScale onPress={() => setSheetOpen(true)} style={s.buildBtn} accessibilityLabel={`My build, ${fitted.length} ${fitted.length === 1 ? 'part' : 'parts'} on the car. Open the list.`}>
               <Text style={s.buildBtnText}>My build · {fitted.length}</Text>
             </PressScale>
-            <PremiumButton label="Add to cart" icon="cart-outline" variant="green" loading={adding} disabled={count === 0} onPress={addBuildToCart} style={{ flex: 1.3 }} />
+            <PremiumButton
+              label="Buy this build"
+              icon="bag-check-outline"
+              variant="green"
+              loading={adding}
+              disabled={count === 0}
+              onPress={buyThisBuild}
+              style={{ flex: 1.3 }}
+              accessibilityLabel={count === 0 ? 'Buy this build. Fit a part from the shop first.' : `Buy this build, ${count} ${count === 1 ? 'part' : 'parts'}`}
+            />
           </View>
         </View>
       </View>
@@ -571,7 +586,30 @@ export default function ShowroomScreen() {
         title={`My ${carTitle.replace(`${car.make} `, '')} build`}
         footer={
           count > 0 ? (
-            <PremiumButton label={plan.add.length > 0 ? `Add ${plan.add.length} to cart` : 'Go to cart'} icon="cart-outline" variant="green" loading={adding} onPress={addBuildToCart} full />
+            <View>
+              {bought && (
+                <View style={[s.result, bought.problems && s.resultWarn]} accessibilityLiveRegion="polite" accessibilityRole="summary">
+                  <Ionicons name={bought.problems ? 'information-circle' : 'checkmark-circle'} size={18} color={bought.problems ? colors.ink : colors.green} />
+                  <Text style={s.resultText}>{bought.text}</Text>
+                </View>
+              )}
+              <Text style={s.looksNote}>{looksNote(fitted.length - count)}</Text>
+              {toBuy.length > 0 ? (
+                <PremiumButton label={`Buy this build · ${toBuy.length} ${toBuy.length === 1 ? 'part' : 'parts'}`} icon="bag-check-outline" variant="green" loading={adding} onPress={buyThisBuild} full />
+              ) : (
+                // The only money on this screen: the cart subtotal exactly as the server returned it.
+                <PremiumButton
+                  label={cart.totalItems > 0 ? `Go to cart · ${inr(cart.totalPrice)}` : 'Go to cart'}
+                  icon="cart-outline"
+                  variant="green"
+                  onPress={() => {
+                    setSheetOpen(false);
+                    router.push('/(tabs)/cart');
+                  }}
+                  full
+                />
+              )}
+            </View>
           ) : undefined
         }
       >
@@ -633,6 +671,8 @@ export default function ShowroomScreen() {
                     <Text style={s.rowName} numberOfLines={2}>{part.name}</Text>
                     {inCart ? (
                       <Text style={s.rowNote}>Already in your cart</Text>
+                    ) : bought?.refused[part.productId] ? (
+                      <Text style={[s.rowNote, s.rowNoteWarn]}>{bought.refused[part.productId]}</Text>
                     ) : needs ? (
                       <PressScale
                         onPress={() => {
@@ -851,8 +891,16 @@ const s = StyleSheet.create({
   rowSlot: { ...type.tiny, color: colors.green },
   rowName: { fontFamily: font.medium, fontSize: 13.5, lineHeight: 18, color: colors.ink },
   rowNote: { ...type.tiny, marginTop: 2 },
+  rowNoteWarn: { color: colors.red, fontFamily: font.semibold },
   rowLink: { fontFamily: font.bold, fontSize: 12.5, color: colors.green, marginTop: 4 },
   sheetNote: { ...type.small, marginTop: spacing.lg, textAlign: 'center' },
+  result: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, padding: spacing.md, marginBottom: spacing.sm,
+    borderRadius: radius.md, backgroundColor: colors.greenSoft,
+  },
+  resultWarn: { backgroundColor: colors.goldSoft },
+  resultText: { ...type.small, flex: 1, color: colors.ink, fontFamily: font.semibold },
+  looksNote: { ...type.tiny, textAlign: 'center', marginBottom: spacing.sm },
   clear: { alignSelf: 'center', padding: spacing.md },
   clearText: { fontFamily: font.medium, fontSize: 13, color: colors.muted, textDecorationLine: 'underline' },
 });

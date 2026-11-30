@@ -25,3 +25,26 @@ export const DEFAULT_BUY_MIN_BP = 3000;
 
 export const MAX_LISTING_IMAGES = 6;
 export const MAX_COST_PAISE = 100_000_000; // ₹10,00,000 per unit — anything above is a typo
+
+// ── Supplier inventory (their own stock; never drives the storefront by itself) ──
+// Owner, 2026-11-29: quantities live in supplier records ONLY. The storefront keeps
+// the in/low/out the supplier (or staff) set; making quantity drive it is an owner call.
+export const MAX_STOCK_QTY = 1_000_000;
+export const MAX_VARIANTS = 20;
+export const MAX_FITMENT_ROWS = 50;
+// Why stock moved. `count` = "I counted, there are N" (sets the number).
+export const STOCK_REASONS = Object.freeze(['opening', 'received', 'sold', 'returned', 'damaged', 'count', 'adjust']);
+export const STOCK_IN_REASONS = Object.freeze(['received', 'returned', 'adjust']);
+export const STOCK_OUT_REASONS = Object.freeze(['sold', 'damaged', 'adjust']);
+
+// ── The supplier's private expenses ledger (owner, 2026-11-29) ────────────────
+export const EXPENSE_CATEGORIES = Object.freeze(['purchase', 'rent', 'salaries', 'transport', 'utilities', 'repairs', 'marketing', 'tax', 'other']);
+export const EXPENSE_METHODS = Object.freeze(['cash', 'upi', 'bank', 'card', 'cheque', 'other']);
+export const MAX_EXPENSE_PAISE = 10_000_000_00; // ₹1 crore — one expense line
+export const EXPENSE_REPORT_MAX_MONTHS = 12;
+export const EXPENSES_PAGE_MAX = 50;
+
+// ── CSV bulk add / edit ───────────────────────────────────────────────────────
+export const IMPORT_MAX_ROWS = 500;
+// Below the app-wide 500 kB JSON body limit (app.js), so the file always reaches the parser.
+export const IMPORT_MAX_BYTES = 400 * 1024;

@@ -31,6 +31,8 @@ export type SupplierAccount = {
   status: AccountStatus;
   reviewNote: string;
   submittedAt: string | null;
+  /** Procurement made or reset this login: the supplier must choose their own password first. */
+  mustChangePassword?: boolean;
 };
 
 export type ListingStatus = 'draft' | 'submitted' | 'changes_requested' | 'live' | 'rejected' | 'withdrawn';
@@ -61,6 +63,77 @@ export type Listing = {
   submittedAt: string | null;
   liveAt: string | null;
   updatedAt: string | null;
+  // Their own product record and stock (supplier-side only; never what customers see).
+  sku: string;
+  barcode: string;
+  hsnCode: string;
+  mrpPaise: number | null;
+  warrantyMonths: number | null;
+  warrantyNote: string;
+  weightGrams: number | null;
+  dimensionsMm: { length: number | null; width: number | null; height: number | null };
+  fitment: Fitment[];
+  variants: Variant[];
+  stock: StockInfo;
+};
+
+export type Fitment = { make: string; model: string; yearFrom: number | null; yearTo: number | null };
+export type Variant = { id: string; name: string; sku: string; barcode: string; costPaise: number | null; qty: number };
+/** untracked until the first stock change; with variants, qty is their total. */
+export type StockInfo = { tracked: boolean; qty: number; lowAt: number; state: 'untracked' | 'ok' | 'low' | 'out' };
+
+export type StockReason = 'opening' | 'received' | 'sold' | 'returned' | 'damaged' | 'count' | 'adjust';
+export type StockMove = {
+  id: string; listingId: string; variantId: string | null; title: string; variantName: string;
+  reason: StockReason; delta: number; qtyAfter: number; note: string; at: string;
+};
+export type StockMoveInput = {
+  type: 'in' | 'out' | 'count';
+  qty: number;
+  reason?: StockReason;
+  note?: string;
+  variantId?: string;
+  /** Same key = same change: a retry after a lost reply is not counted twice. */
+  key: string;
+};
+
+export type StockFilter = 'low' | 'out' | 'untracked';
+
+/** One line of the supplier's PRIVATE expenses ledger (Autobacs never sees it). */
+export type ExpenseCategory = 'purchase' | 'rent' | 'salaries' | 'transport' | 'utilities' | 'repairs' | 'marketing' | 'tax' | 'other';
+export type ExpenseMethod = 'cash' | 'upi' | 'bank' | 'card' | 'cheque' | 'other';
+export type Expense = {
+  id: string; day: string; category: ExpenseCategory; amountPaise: number; method: ExpenseMethod; paidTo: string; note: string; createdAt: string | null;
+};
+export type ExpenseInput = { day: string; category: ExpenseCategory; amountPaise: number; method: ExpenseMethod; paidTo: string; note: string };
+/** Sums are the server's. Months oldest first, every month present. */
+export type ExpenseReport = {
+  from: string; to: string; totalPaise: number;
+  months: { month: string; totalPaise: number; count: number; byCategory: { category: ExpenseCategory; totalPaise: number }[] }[];
+  byCategory: { category: ExpenseCategory; totalPaise: number }[];
+};
+
+/** CSV bulk add / edit: one row of the preview or the result. */
+export type ImportRow = {
+  line: number; sku: string; title: string; action: 'create' | 'update' | null; listingId: string | null;
+  errors?: string[]; stock?: number | null; saved?: boolean; error?: string;
+};
+export type ImportResult = {
+  applied: boolean;
+  summary: { rows: number; create: number; update: number; withErrors: number; saved?: number; failed?: number };
+  rows: ImportRow[];
+};
+
+export type Dashboard = {
+  linked: boolean;
+  products: { total: number; live: number; waiting: number; needsFix: number; drafts: number };
+  /** valuePaise is at YOUR cost (what Autobacs pays you), not a selling price. */
+  stock: { tracked: number; units: number; valuePaise: number; low: number; out: number };
+  lowStock: { id: string; title: string; sku: string; qty: number; lowAt: number; state: 'low' | 'out' }[];
+  enquiriesWaiting: number;
+  enquiriesWaitingMore: boolean;
+  owedPaise: number | null;
+  recentMoves: StockMove[];
 };
 
 export type Page<T> = { items: T[]; nextCursor: string | null };
@@ -102,6 +175,21 @@ export type ListingInput = {
   gstPct: number;
   availability: Availability;
   dispatchDays: number;
+  sku?: string;
+  barcode?: string;
+  hsnCode?: string;
+  mrpPaise?: number | null;
+  warrantyMonths?: number | null;
+  warrantyNote?: string;
+  weightGrams?: number | null;
+  lengthMm?: number | null;
+  widthMm?: number | null;
+  heightMm?: number | null;
+  lowStockAt?: number;
+  fitment?: Fitment[];
+  variants?: { id?: string; name: string; sku: string; costPaise: number | null }[];
+  /** New product only, without variants: how many you have now. */
+  openingQty?: number | null;
 };
 
 // ── enquiries (procurement asks: "do you have this, at what price?") ─────────
@@ -162,6 +250,60 @@ export type ReplyInput = {
   note?: string;
 };
 
+// ── payments (READ ONLY: every number comes from the server) ────────────────
+
+export type OwedBill = {
+  id: string;
+  number: string;
+  billNumber: string;
+  billDate: string;
+  dueDate: string;
+  /** null = procurement has not entered the bill amount yet. */
+  amountPaise: number | null;
+  paidPaise: number;
+  owedPaise: number | null;
+  orderNumber: string;
+};
+
+export type PaymentsSummary =
+  | { linked: false }
+  | {
+      linked: true;
+      owed: { totalPaise: number; bills: OwedBill[]; more: boolean; amountMissing: number };
+      /** What the supplier owes us, per currency — comes off their next payments. */
+      credit: { currency: string; owedToUsPaise: number }[];
+    };
+
+export type SupplierPayment = {
+  id: string;
+  number: string;
+  state: 'approved' | 'paid';
+  currency: string;
+  amountPaise: number;
+  creditUsedPaise: number;
+  byCredit: boolean;
+  paidAt: string | null;
+  reference: string;
+  orderNumber: string;
+  createdAt: string;
+};
+
+// ── Updates feed (derived on the server from the records themselves) ─────────
+
+export type UpdateTarget = { type: 'listing'; id: string } | { type: 'enquiry'; id: string } | { type: 'payments' } | { type: 'profile' } | { type: 'products' };
+
+export type Update = {
+  id: string;
+  kind: 'account' | 'listing' | 'enquiry' | 'payment' | 'stock';
+  at: string;
+  title: string;
+  body: string;
+  note: string;
+  target: UpdateTarget;
+};
+
+export type UpdatesFeed = { notifications: Update[]; unread: number; seenAt: string | null };
+
 export type AuthResult = { token: string; account: SupplierAccount };
 
 /** Everything the screens may call. Implemented by the real API and the dev mock. */
@@ -177,13 +319,18 @@ export interface PartnerApi {
   /** Signs in on success (old tokens are revoked server-side). */
   resetPassword(email: string, code: string, password: string): Promise<AuthResult>;
   signOutEverywhere(): Promise<void>;
+  /** Choose a new password (required after procurement makes / resets the login). Signs out other phones; returns a fresh session. */
+  changePassword(currentPassword: string, newPassword: string): Promise<AuthResult>;
 
   me(): Promise<SupplierAccount>;
   updateMe(input: ProfileInput): Promise<SupplierAccount>;
   uploadDocument(kind: DocumentKind, file: LocalFile): Promise<SupplierAccount>;
   submitForReview(): Promise<SupplierAccount>;
 
-  listListings(params: { status?: ListingStatus; cursor?: string | null; limit?: number }): Promise<Page<Listing>>;
+  /** `q` searches title / SKU / brand / part no. / barcode; `stock` narrows by your own count. */
+  listListings(params: { status?: ListingStatus; cursor?: string | null; limit?: number; q?: string; stock?: StockFilter }): Promise<Page<Listing>>;
+  /** Home screen numbers (all worked out by the server). */
+  dashboard(): Promise<Dashboard>;
   getListing(id: string): Promise<Listing>;
   createListing(input: ListingInput): Promise<Listing>;
   updateListing(id: string, rev: number, input: ListingInput): Promise<Listing>;
@@ -193,10 +340,32 @@ export interface PartnerApi {
   submitListing(id: string): Promise<Listing>;
   withdrawListing(id: string): Promise<Listing>;
   setAvailability(id: string, availability: Availability): Promise<Listing>;
+  /** Your own stock count (never changes what the website shows). */
+  moveStock(id: string, input: StockMoveInput): Promise<{ listing: Listing; move: StockMove; replayed: boolean }>;
+  /** Stock history, newest first. `listingId` null = every product. */
+  listStockMoves(params: { listingId?: string | null; cursor?: string | null; limit?: number }): Promise<Page<StockMove>>;
+
+  /** CSV of products (SKU finds each one). `apply` false = preview only, nothing saved. */
+  importListings(csv: string, apply: boolean): Promise<ImportResult>;
+
+  /** Your private expenses, newest day first. `month` is YYYY-MM. */
+  listExpenses(params: { month?: string; category?: ExpenseCategory | null; cursor?: string | null; limit?: number }): Promise<Page<Expense>>;
+  /** Totals for `months` months ending with `to` (YYYY-MM). */
+  expenseReport(params: { to: string; months: number }): Promise<ExpenseReport>;
+  /** `key` makes a retried save add ONE line. */
+  createExpense(input: ExpenseInput, key: string): Promise<Expense>;
+  updateExpense(id: string, input: Partial<ExpenseInput>): Promise<Expense>;
+  deleteExpense(id: string): Promise<void>;
 
   /** Enquiries sent to this supplier (empty + linked:false until procurement links the account). */
   listEnquiries(params: { filter?: EnquiryFilter; cursor?: string | null; limit?: number }): Promise<EnquiryPage>;
   getEnquiry(id: string): Promise<Enquiry>;
   /** Replaces this supplier's whole answer (safe to send twice). */
   replyEnquiry(id: string, input: ReplyInput): Promise<Enquiry>;
+
+  paymentsSummary(): Promise<PaymentsSummary>;
+  listPayments(params: { cursor?: string | null; limit?: number }): Promise<Page<SupplierPayment> & { linked: boolean }>;
+
+  updates(): Promise<UpdatesFeed>;
+  markUpdatesSeen(): Promise<void>;
 }

@@ -1,0 +1,102 @@
+/**
+ * Today at work (managers / HR): counts per group from GET /hr/team/today,
+ * tap a group for the names (GET /hr/team/today/people, 50 a page).
+ * Counts are computed by the server over everyone this login may see.
+ */
+import { useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { api, errorMessage, type TodayGroup } from '../src/api';
+import { formatDay, formatTime } from '../src/lib/dates';
+import { TODAY_GROUPS, groupLabel } from '../src/lib/teamCalendar';
+import { colors, radius, spacing } from '../src/theme';
+import { Button, Card, Chip, ErrorState, Li, Loading, Screen, T } from '../src/ui';
+
+export default function TodayScreen() {
+  const [group, setGroup] = useState<TodayGroup>('not_in');
+  const s = useQuery({ queryKey: ['team-today'], queryFn: () => api.todaySummary(), refetchInterval: 60_000 });
+
+  return (
+    <Screen edges={['bottom']} refreshing={s.isRefetching} onRefresh={() => void s.refetch()}>
+      {s.isPending ? (
+        <Loading />
+      ) : s.error ? (
+        <ErrorState message={errorMessage(s.error)} onRetry={() => void s.refetch()} />
+      ) : (
+        <>
+          <T kind="small">
+            {formatDay(s.data.date)} · {s.data.total} people
+          </T>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+            {TODAY_GROUPS.map((g) => {
+              const on = g.key === group;
+              return (
+                <Pressable
+                  key={g.key}
+                  onPress={() => setGroup(g.key)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  style={{
+                    width: '31%',
+                    padding: spacing.md,
+                    borderRadius: radius.md,
+                    borderWidth: 1.5,
+                    borderColor: on ? colors.primary : colors.line,
+                    backgroundColor: colors.card,
+                  }}
+                >
+                  <T kind="h1">{String(s.data.counts[g.key] ?? 0)}</T>
+                  <T kind="caption">{g.label}</T>
+                </Pressable>
+              );
+            })}
+          </View>
+          {s.data.truncated ? <T kind="small">Too many people to count them all; numbers are for the first 2000.</T> : null}
+          <People group={group} />
+        </>
+      )}
+    </Screen>
+  );
+}
+
+function People({ group }: { group: TodayGroup }) {
+  const q = useInfiniteQuery({
+    queryKey: ['team-today', group],
+    queryFn: ({ pageParam }) => api.todayPeople(group, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+  const rows = q.data?.pages.flatMap((p) => p.items) ?? [];
+  if (q.isPending) return <Loading />;
+  if (q.error) return <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
+  return (
+    <>
+      <T kind="h2">{groupLabel(group)}</T>
+      {rows.length ? (
+        <Card style={{ paddingVertical: 4 }}>
+          {rows.map((p, i) => (
+            <Li key={p.id} last={i === rows.length - 1}>
+              <View style={{ flex: 1 }}>
+                <T kind="bodyBold">{p.name}</T>
+                <T kind="small">
+                  {[p.designation || p.team, p.firstIn ? `In at ${formatTime(p.firstIn)}` : `Shift ${p.shift.start}`]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </T>
+              </View>
+              {p.late ? <Chip label={`Late ${p.lateMinutes}m`} tone="warn" /> : null}
+              {p.off ? <Chip label={p.off === 'holiday' ? 'Holiday' : 'Weekly off'} /> : null}
+            </Li>
+          ))}
+        </Card>
+      ) : (
+        <Card>
+          <T kind="small">Nobody here.</T>
+        </Card>
+      )}
+      {q.hasNextPage ? (
+        <Button label="Show more" onPress={() => void q.fetchNextPage()} loading={q.isFetchingNextPage} />
+      ) : null}
+    </>
+  );
+}

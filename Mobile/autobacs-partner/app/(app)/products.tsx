@@ -2,20 +2,20 @@
  * My products: the supplier's own listings, newest change first, cursor-paged
  * (infinite scroll), filterable by status, with the quick In/Low/Out toggle.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, View, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { api, errorMessage, type Listing, type ListingStatus } from '../../src/api';
+import { api, errorMessage, type Listing, type ListingStatus, type StockFilter } from '../../src/api';
 import { listingsKey } from '../../src/features/listingCache';
 import { StatusChip } from '../../src/features/status';
 import { StockToggle } from '../../src/features/StockToggle';
 import { formatPaise } from '../../src/lib/money';
 import { colors, elevation, radius, spacing } from '../../src/theme';
-import { Banner, Button, Chips, EmptyState, ErrorState, Loading, Logo, T } from '../../src/ui';
+import { Banner, Button, Chips, EmptyState, ErrorState, Field, Loading, Logo, T } from '../../src/ui';
 
 type Filter = 'all' | ListingStatus;
 const FILTERS: { value: Filter; label: string }[] = [
@@ -27,15 +27,38 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'rejected', label: 'Rejected' },
   { value: 'withdrawn', label: 'Withdrawn' },
 ];
+const STOCK: { value: 'any' | StockFilter; label: string }[] = [
+  { value: 'any', label: 'Any stock' },
+  { value: 'low', label: 'Running low' },
+  { value: 'out', label: 'None left' },
+  { value: 'untracked', label: 'Not counted' },
+];
 const PAGE = 20;
+const STOCK_PILL = {
+  ok: { bg: colors.greenSoft, fg: colors.green },
+  low: { bg: colors.goldSoft, fg: colors.gold },
+  out: { bg: colors.redSoft, fg: colors.red },
+} as const;
 
 export default function Products() {
   const [filter, setFilter] = useState<Filter>('all');
+  const [stockFilter, setStockFilter] = useState<'any' | StockFilter>('any');
+  const [text, setText] = useState('');
+  const [search, setSearch] = useState('');
+  // Search after a short pause in typing, not on every key.
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onSearch = (v: string) => {
+    setText(v);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setSearch(v.trim().slice(0, 60)), 300);
+  };
   const status = filter === 'all' ? undefined : filter;
+  const stock = stockFilter === 'any' ? undefined : stockFilter;
+  const narrowed = filter !== 'all' || !!stock || !!search;
 
   const q = useInfiniteQuery({
-    queryKey: listingsKey(status),
-    queryFn: ({ pageParam }) => api.listListings({ status, cursor: pageParam, limit: PAGE }),
+    queryKey: listingsKey(status, search, stock),
+    queryFn: ({ pageParam }) => api.listListings({ status, cursor: pageParam, limit: PAGE, q: search || undefined, stock }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
@@ -48,14 +71,34 @@ export default function Products() {
     <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.header}>
         <Logo size={34} />
+        <View style={{ flex: 1 }} />
+        <Pressable onPress={() => router.push('/scan')} hitSlop={8} style={styles.headerBtn} accessibilityRole="button" accessibilityLabel="Scan a barcode">
+          <Ionicons name="barcode-outline" size={24} color={colors.green} />
+        </Pressable>
+        <Pressable onPress={() => router.push('/import')} hitSlop={8} style={styles.headerBtn} accessibilityRole="button" accessibilityLabel="Add or update many from a CSV file">
+          <Ionicons name="document-text-outline" size={23} color={colors.green} />
+        </Pressable>
       </View>
       <View style={{ paddingHorizontal: spacing.lg }}>
         <T kind="display" style={{ fontSize: 26 }}>
           My products
         </T>
       </View>
-      <View style={{ paddingLeft: spacing.lg, paddingVertical: spacing.md }}>
+      <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.md }}>
+        <Field
+          label="Search"
+          value={text}
+          onChangeText={onSearch}
+          placeholder="Name, SKU, brand, part no. or barcode"
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          containerStyle={{ marginBottom: spacing.sm }}
+        />
+      </View>
+      <View style={{ paddingLeft: spacing.lg, gap: spacing.sm, paddingBottom: spacing.md }}>
         <Chips scroll options={FILTERS} value={filter} onChange={setFilter} />
+        <Chips scroll options={STOCK} value={stockFilter} onChange={setStockFilter} />
       </View>
 
       {q.isPending ? (
@@ -85,9 +128,9 @@ export default function Products() {
           ListEmptyComponent={
             <EmptyState
               icon="cube-outline"
-              title={filter === 'all' ? 'No products yet' : 'Nothing here'}
-              body={filter === 'all' ? 'Add your first product. Procurement checks it before it goes live.' : 'No products with this status.'}
-              action={filter === 'all' ? <Button label="Add a product" icon="add" onPress={() => router.push('/listing/new')} /> : undefined}
+              title={narrowed ? 'Nothing here' : 'No products yet'}
+              body={narrowed ? (search ? `Nothing matches "${search}".` : 'No products match these filters.') : 'Add your first product. Procurement checks it before it goes live.'}
+              action={narrowed ? undefined : <Button label="Add a product" icon="add" onPress={() => router.push('/listing/new')} />}
             />
           }
         />
@@ -128,10 +171,15 @@ function Row({ listing }: { listing: Listing }) {
             {[listing.brand, listing.fits].filter(Boolean).join(' · ') || ' '}
           </T>
           <T kind="caption" style={{ color: colors.ink2, marginTop: 4 }}>
-            You get {formatPaise(listing.costPaise)} + GST
+            You get {formatPaise(listing.costPaise)} + GST{listing.sku ? `  ·  ${listing.sku}` : ''}
           </T>
-          <View style={{ marginTop: 6 }}>
+          <View style={{ marginTop: 6, flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
             <StatusChip status={listing.status} />
+            {listing.stock.tracked && listing.stock.state !== 'untracked' ? (
+              <View style={[styles.qty, { backgroundColor: STOCK_PILL[listing.stock.state].bg }]}>
+                <T kind="caption" style={{ color: STOCK_PILL[listing.stock.state].fg }}>{listing.stock.qty} in stock</T>
+              </View>
+            ) : null}
           </View>
         </View>
       </View>
@@ -142,7 +190,7 @@ function Row({ listing }: { listing: Listing }) {
       ) : null}
       {listing.status !== 'rejected' ? (
         <View style={styles.stockRow}>
-          <T kind="caption">Stock</T>
+          <T kind="caption">{listing.status === 'live' ? 'On the website' : 'Website stock, once live'}</T>
           <StockToggle listing={listing} />
         </View>
       ) : null}
@@ -153,8 +201,10 @@ function Row({ listing }: { listing: Listing }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   header: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, flexDirection: 'row', alignItems: 'center' },
+  headerBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: colors.greenSoft, marginLeft: spacing.sm },
   card: { backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, padding: spacing.md, ...elevation.e1 },
   thumb: { width: 64, height: 64, borderRadius: radius.md, backgroundColor: colors.page, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  qty: { borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'flex-start' },
   stockRow: {
     flexDirection: 'row',
     alignItems: 'center',

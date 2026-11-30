@@ -12,7 +12,7 @@ import { ApiError } from '@/lib/api-types';
 import type {
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
   LeaveBalance, LeaveDecision, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
-  SalaryInput, SalaryStructure, Shift, StaffLogin, TodayBoard, WorkSite,
+  SalaryInput, SalaryStructure, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
 } from './types';
 
 const WRITE = { retries: 0 } as const;
@@ -67,6 +67,11 @@ export const hrApi = {
   getSettings: () => apiClient.get<{ settings: HrSettings }>('/hr/settings'),
   updateSettings: (rev: number, input: HrSettingsInput, reason = '') =>
     apiClient.patch<{ settings: HrSettings }>('/hr/settings', { ...input, rev, reason }, WRITE),
+
+  // ── Team today (counts over everyone in scope; names one group at a time) ──
+  teamToday: ({ team }: { team?: string } = {}) => apiClient.get<TeamTodaySummary>(`/hr/team/today${qs({ team })}`),
+  teamTodayPeople: ({ group, team, cursor }: { group: TeamTodayGroup; team?: string; cursor?: string | null }) =>
+    apiClient.get<Page<TeamTodayPerson>>(`/hr/team/today/people${qs({ group, team, cursor, limit: HR_PAGE_SIZE })}`),
 
   // ── Attendance ──
   todayBoard: ({ team, cursor }: { team?: string; cursor?: string | null } = {}) =>

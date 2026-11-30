@@ -62,6 +62,8 @@ export type Employee = EmployeeListRow & {
  * write-only: the server encrypts them and returns only the last four.
  */
 export type EmployeeInput = {
+  /** Create only: the staff login this person signs in with. */
+  user?: string;
   name?: string;
   designation?: string;
   phone?: string;
@@ -103,6 +105,10 @@ export type HrSettings = {
   punctualityFullMaxMarks: number;
   /** …half bonus at or below this many; none above. */
   punctualityHalfMaxMarks: number;
+  /** App push: "You haven't clocked in" (shift start + grace + 15 min). */
+  clockInReminder: boolean;
+  /** App push: "Forgot to clock out?" (1 h after shift end). */
+  clockOutReminder: boolean;
   rev: number;
 };
 
@@ -112,7 +118,18 @@ export type PolicySettingsInput = Partial<Pick<HrSettings,
 
 /** The settings HR edits from the panel (the statutory rates stay with the owner/CA). */
 export type HrSettingsInput = Partial<Pick<HrSettings,
-  'maxFaceAttempts' | 'offlineMaxHours' | 'gpsMaxAccuracyM' | 'leaveHeadStep' | 'payday' | 'includeIncentives'>>;
+  'maxFaceAttempts' | 'offlineMaxHours' | 'gpsMaxAccuracyM' | 'leaveHeadStep' | 'payday' | 'includeIncentives'
+  | 'clockInReminder' | 'clockOutReminder'>>;
+
+// ── Team today (GET /hr/team/today) ──────────────────────────────────────────
+export type TeamTodayGroup = 'present' | 'late' | 'on_leave' | 'not_in' | 'clocked_out' | 'off';
+/** Counts computed by the server over everyone the caller may see. */
+export type TeamTodaySummary = { date: string; total: number; truncated: boolean; counts: Record<TeamTodayGroup, number> };
+export type TeamTodayPerson = {
+  id: string; name: string; employeeCode: string; team: string; designation: string;
+  status: TeamTodayGroup; off: 'weekly_off' | 'holiday' | null; late: boolean; lateMinutes: number;
+  firstIn: string | null; shift: { start: string; end: string };
+};
 
 // ── Attendance (hr-attendance) ───────────────────────────────────────────────
 export type DayStatus =

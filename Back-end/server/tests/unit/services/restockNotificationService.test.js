@@ -67,8 +67,11 @@ describe('fanOutRestock', () => {
     const result = await fanOutRestock(product._id.toString(), v1.toString());
 
     expect(result).toEqual({ status: 'ok', claimed: 2 });
-    expect(queueAdd).toHaveBeenCalledTimes(2);
+    // One email job and one app-notification job per claimed request.
+    expect(queueAdd).toHaveBeenCalledTimes(4);
+    expect(queueAdd.mock.calls.filter(([name]) => name === 'send-back-in-stock-email')).toHaveLength(2);
     expect(queueAdd).toHaveBeenCalledWith('send-back-in-stock-email', expect.objectContaining({ requestId: expect.any(String) }));
+    expect(queueAdd).toHaveBeenCalledWith('send-back-in-stock-push', expect.objectContaining({ requestId: expect.any(String) }), expect.objectContaining({ jobId: expect.stringMatching(/^app-push\|restock\|/) }));
 
     // v1 requests flipped to notified; v2's request untouched.
     const notified = await StockNotificationRequest.countDocuments({ variantId: v1, status: 'notified' });
