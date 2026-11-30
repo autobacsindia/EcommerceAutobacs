@@ -76,6 +76,7 @@ import {
 } from '../validators/staff.validator.js';
 import staffTaskRoutes from './staffTasks.js';
 import staffLessonRoutes from './staffLessons.js';
+import staffProblemRoutes from './staffProblems.js';
 import staffTrainingRoutes from './staffTraining.js';
 import staffDepartureRoutes from './staffDepartures.js';
 import staffPastMemberRoutes from './staffPastMembers.js';
@@ -190,6 +191,9 @@ router.use('/tasks', staffTaskRoutes);
 
 // The Lesson Library: training that heads and admins post.
 router.use('/lessons', staffLessonRoutes);
+
+// Problems staff ran into, what they tried and how they solved them (shared know-how).
+router.use('/problems', staffProblemRoutes);
 
 // Training paths, the module test and the head's sign-off.
 router.use('/training', staffTrainingRoutes);

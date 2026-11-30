@@ -857,6 +857,16 @@ export async function ensureCriticalIndexes() {
       { by: 1, clientId: 1 },
       { unique: true, partialFilterExpression: { clientId: { $type: 'string' } }, name: 'staff_project_update_client_id', background: true }
     );
+    // Staff problems (models/StaffProblem.js): one index per visibility branch, the
+    // "recently updated" sort, and one save per double-tapped report.
+    await db.collection('staffproblems').createIndex({ by: 1, _id: -1 }, { name: 'staff_problem_by', background: true });
+    await db.collection('staffproblems').createIndex({ status: 1, _id: -1 }, { name: 'staff_problem_status', background: true });
+    await db.collection('staffproblems').createIndex({ team: 1, status: 1, _id: -1 }, { name: 'staff_problem_team', background: true });
+    await db.collection('staffproblems').createIndex({ updatedAt: -1, _id: -1 }, { name: 'staff_problem_updated', background: true });
+    await db.collection('staffproblems').createIndex(
+      { by: 1, clientId: 1 },
+      { unique: true, partialFilterExpression: { clientId: { $type: 'string' } }, name: 'staff_problem_client_id', background: true }
+    );
     await db.collection('staffprojects').createIndex(
       { createdBy: 1, clientId: 1 },
       { unique: true, partialFilterExpression: { clientId: { $type: 'string' } }, name: 'staff_project_client_id', background: true }
