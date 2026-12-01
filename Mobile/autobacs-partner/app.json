@@ -27,7 +27,7 @@
       "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0f1111"
+        "backgroundColor": "#000000"
       },
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
