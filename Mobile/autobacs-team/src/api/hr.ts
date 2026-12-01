@@ -48,6 +48,8 @@ export interface HrApi {
   challenge(purpose: ChallengePurpose): Promise<Challenge>;
   consent(version: string, deviceId: string): Promise<FaceStatus>;
   enrol(challengeId: string, frames: Frame[], deviceId: string): Promise<FaceStatus>;
+  /** Withdraw face consent: the server deletes my face template. Set up again any time. */
+  withdrawFace(): Promise<FaceStatus>;
   punch(input: PunchInput): Promise<PunchResult>;
   requestReview(clientPunchId: string, frame: Frame): Promise<PunchResult>;
   corrections(): Promise<Page<Correction>>;
@@ -245,6 +247,7 @@ export function createHrApi({ http, isWeb, downloadPdf, baseUrl }: Deps): HrApi 
       await appendFrames(form, frames, isWeb);
       return (await http.upload<{ face: FaceStatus }>('/hr/me/face/enrol', form)).face;
     },
+    withdrawFace: async () => (await http.del<{ face: FaceStatus }>('/hr/me/face')).face,
     async punch(input) {
       const form = punchForm(input);
       await appendFrames(form, input.frames, isWeb);

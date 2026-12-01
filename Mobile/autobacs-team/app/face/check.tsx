@@ -11,7 +11,7 @@
  *  Frames are deleted from the phone as soon as the server has answered.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
@@ -45,6 +45,7 @@ const ACTION_MS = 2600;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export default function FaceCheck() {
+  const { height: winH } = useWindowDimensions();
   const params = useLocalSearchParams<{ purpose: 'enrol' | 'punch'; type?: PunchType }>();
   const purpose = params.purpose === 'enrol' ? 'enrol' : 'punch';
   const punchType = (params.type ?? 'in') as PunchType;
@@ -333,6 +334,9 @@ export default function FaceCheck() {
   }
 
   // ── camera ──
+  // The oval shrinks on short screens (small Android phones, iPhone SE with
+  // large text) so Cancel never falls below the fold; same 230:296 shape.
+  const ovalH = Math.round(Math.min(296, winH * 0.42));
   const stepIndex = step.kind === 'look' ? 1 : step.kind === 'action' ? 2 : step.kind === 'sending' ? 3 : 0;
   const message =
     step.kind === 'preparing'
@@ -351,7 +355,7 @@ export default function FaceCheck() {
           <View key={i} style={[styles.stepBar, i <= stepIndex && { backgroundColor: colors.greenOnDark }]} />
         ))}
       </View>
-      <View style={styles.oval}>
+      <View style={[styles.oval, { height: ovalH, width: Math.round(ovalH * (230 / 296)) }]}>
         {simulated ? (
           <Ionicons name="person-outline" size={96} color={colors.camText} style={{ opacity: 0.5 }} />
         ) : (
