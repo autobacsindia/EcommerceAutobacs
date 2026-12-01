@@ -39,6 +39,16 @@ const others = c(OTHER, 'Others', true);
 export const REIMBURSEMENT = 'reimbursement';
 const reimbursement = c(REIMBURSEMENT, 'Reimbursement');
 
+/*
+  Custom payment (owner, 2026-11-30): accounts only. A free-form payment that fits
+  no other option — rows of description × qty × rate (+ GST, discount), worked out
+  by the server (services/customPayment.js). Its own category name, payment mode
+  and date live on the request's `custom`. Being on accounts' list only is what
+  keeps every other team from raising one: the server checks the list.
+*/
+export const CUSTOM = 'custom';
+const custom = c(CUSTOM, 'Custom payment');
+
 /** Team (config/staff.js STAFF_TEAMS value) → the options it may choose, in order. */
 export const TEAM_EXPENSE_CATEGORIES = Object.freeze({
   procurement: Object.freeze([
@@ -53,6 +63,7 @@ export const TEAM_EXPENSE_CATEGORIES = Object.freeze({
   ]),
   accounts: Object.freeze([
     reimbursement,
+    custom,
     c('gst', 'GST', true),
     c('salary', 'Salary', true),
     c('epf', 'EPF', true),

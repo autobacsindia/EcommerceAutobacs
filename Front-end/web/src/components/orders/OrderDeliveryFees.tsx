@@ -1,4 +1,5 @@
 import { formatRupees } from '@/lib/formatRupees';
+import { saleEventName } from '@/lib/festival/themes';
 
 /** The delivery-fee snapshot stored on an order (never re-derived from today's rates). */
 export interface OrderDeliveryFeesSnapshot {
@@ -56,7 +57,7 @@ export default function OrderDeliveryFees({ fees, shippingCost, admin = false, l
             // Black Friday: the full fee, struck through, and the ₹0 the customer paid.
             <span className="text-right">
               <s className="text-ink-muted">{money(l.amount)}</s>{' '}
-              <span className="font-semibold text-green-700">{money(0)} (Black Friday offer)</span>
+              <span className="font-semibold text-green-700">{money(0)} ({saleEventName(fees.offer.code)} offer)</span>
             </span>
           ) : (
             <span className={waived ? 'text-ink-muted line-through' : 'text-ink/70'}>{money(l.amount)}</span>

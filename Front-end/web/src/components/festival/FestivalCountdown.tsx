@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { useFestival } from './FestivalThemeContext';
 import { festivalVars } from './festivalStyle';
 
@@ -33,6 +34,9 @@ export default function FestivalCountdown() {
   const festival = useFestival();
   const endsAt = festival?.theme.endsAt ? Date.parse(festival.theme.endsAt) : NaN;
   const [left, setLeft] = useState<number | null>(null);
+  // Christmas home page: the hero's big countdown is the only one (owner's reference).
+  const path = usePathname();
+  const heroHasIt = festival?.tokens.style === 'christmas' && (path === '/' || path === '');
 
   useEffect(() => {
     if (Number.isNaN(endsAt)) return;
@@ -42,7 +46,7 @@ export default function FestivalCountdown() {
     return () => clearInterval(id);
   }, [endsAt]);
 
-  if (!festival || Number.isNaN(endsAt)) return null;
+  if (!festival || Number.isNaN(endsAt) || heroHasIt) return null;
   return (
     <div className="fx-countdown" data-fx-style={festival.tokens.style} style={festivalVars(festival.tokens)} role="timer" aria-live="off" data-testid="festival-countdown">
       <span aria-hidden="true">{festival.tokens.icons.lamp}</span>

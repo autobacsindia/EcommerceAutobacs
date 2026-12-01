@@ -42,7 +42,7 @@ function TeamPayments() {
   const qc = useQueryClient();
   const team = user?.staff?.team;
   // Which form is open: an expense, or a supplier payment not for one order.
-  const [adding, setAddingMode] = useState<false | 'expense' | 'supplier'>(false);
+  const [adding, setAddingMode] = useState<false | 'expense' | 'supplier' | 'custom'>(false);
   const setAdding = (open: boolean) => { setAddingMode(open ? 'expense' : false); setDraft(undefined); };
   // What an expense form carried over when switched to a supplier payment.
   const [draft, setDraft] = useState<StockDraft | undefined>(undefined);
@@ -106,6 +106,13 @@ function TeamPayments() {
                 : 'inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700'}>
               <Plus className="h-4 w-4" /> New expense
             </button>
+            {/* Accounts only (the server refuses it from any other team): a free-form payment with rows and GST. */}
+            {isAccounts && (
+              <button type="button" onClick={() => { setAddingMode('custom'); setDraft(undefined); setNotice(''); }}
+                className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50">
+                <Plus className="h-4 w-4" /> Custom payment
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -138,6 +145,7 @@ function TeamPayments() {
           // A new form (fresh one-time submit key) when switching between the two.
           key={String(adding)}
           stock={adding === 'supplier'}
+          preset={adding === 'custom' ? 'custom' : undefined}
           initial={adding === 'supplier' ? draft : undefined}
           onSwitchToSupplier={paysSuppliers ? (d) => { setDraft(d); setAddingMode('supplier'); } : undefined}
           onCancel={() => setAdding(false)}

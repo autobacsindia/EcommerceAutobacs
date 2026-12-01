@@ -4,6 +4,7 @@
  */
 import apiClient from '@/lib/api-client';
 import type { SlipRead } from './slipReader';
+import type { CustomOptions, CustomPayment } from './customPayment';
 import { tokenManager } from '@/lib/http/tokenManager';
 
 export type PaymentMargin = {
@@ -64,6 +65,8 @@ export type PaymentRequest = {
   task?: { id: string; code: string; title: string } | null;
   /** A Reimbursement: its kind, the day spent, and for Fuel the km and the rate it was claimed at (amount = km × rate, server-worked). */
   reimbursement?: ReimbursementClaim | null;
+  /** A Custom payment (accounts): its rows and every figure, as the SERVER worked them out (amount = total). */
+  custom?: CustomPayment | null;
   /** Any other ID it belongs to (a supplier invoice number, a courier AWB), or ''. */
   reference?: string;
   itemNames: string[];
@@ -246,6 +249,8 @@ export type ExpenseOptions = {
   baseCurrency: string;
   /** The Reimbursement form: sub-types, today's per-km fuel rate, the limits, and this person's last UPI/bank. */
   reimbursement?: ReimbursementOptions;
+  /** The Custom payment form — accounts only: modes, limits, and this person's past category names. */
+  custom?: CustomOptions;
 };
 
 export const REIMBURSEMENT = 'reimbursement';

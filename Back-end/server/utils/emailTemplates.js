@@ -8,6 +8,7 @@ import { describeEmiPlan } from './paymentMethodDetails.js';
 import { buildOrderLines, variantDisplayName } from './orderLines.js';
 import { discountLabel } from './quoteDiscount.js';
 import { deliveryFeeBreakdown } from './deliveryFeeBreakdown.js';
+import { saleEventName } from '../config/festivalThemes.js';
 
 /**
  * The plain-text name of one display line, WITH its variant.
@@ -590,12 +591,12 @@ export const orderConfirmationEmail = ({ order, user = null, company = {} }) => 
   const shippingValue = shippingExtra
     ? 'Extra — paid on delivery'
     : fees?.offer?.applied
-      ? `${inr(0)} (Black Friday offer — you saved ${inr(fees.offer.saving)})`
+      ? `${inr(0)} (${saleEventName(fees.offer.code)} offer — you saved ${inr(fees.offer.saving)})`
       : inr(order.shippingCost);
   // Every fee line, from the snapshot: struck through as ₹0 when the Black Friday
   // offer waived them, a normal payable line otherwise.
   const feeView = deliveryFeeBreakdown(order);
-  const bfZero = `${inr(0)} (Black Friday offer)`;
+  const bfZero = `${inr(0)} (${saleEventName(fees?.offer?.code)} offer)`;
   const feeText = feeView
     ? [
       ...feeView.lines.map((l) => (feeView.waived

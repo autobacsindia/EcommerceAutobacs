@@ -1157,3 +1157,361 @@ html[data-festival-style='neon'] .sh-quad-media { outline-color: #ff2d46; }
 }
 @keyframes bfh-perks { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 
+
+/* ── CHRISTMAS DRIVE (festival style 'christmas'; BlackFridayHero.tsx + ChristmasDecor.tsx) ──
+   The sale-event layout (perks strip, deal cards, countdown, offer tiles) re-dressed
+   for Christmas: snowy pine-green night, Christmas red, warm gold. Same rules as the
+   neon set: literal colours (dark in both site themes), fixed sizes (no CLS), motion
+   only under no-preference and transform/opacity only. Scoped to
+   [data-fx-style='christmas'] (server-rendered), so switching the theme off leaves
+   nothing behind. */
+.sh-bar a.sh-bar-fx[data-fx-style='christmas'] { background: linear-gradient(90deg, #e0253f, #b3121f); color: #fff; box-shadow: 0 0 0 1px rgba(244, 199, 82, 0.55), 0 0 14px rgba(224, 37, 63, 0.45); }
+.sh-bar a.sh-bar-fx[data-fx-style='christmas']:hover { background: linear-gradient(90deg, #ef3a53, #c8102e); }
+html[data-festival-style='christmas'] .sh-quad-media { outline-color: #b3121f; }
+.sh[data-fx-style='christmas'], .sh-header[data-fx-style='christmas'] { --g: #b3121f; --g-600: #c8102e; --g-700: #7d0b16; --g-100: rgba(179, 18, 31, 0.13); --g-50: rgba(179, 18, 31, 0.06); }
+.sh-header[data-fx-style='christmas'] .sh-vehicle-btn { border-color: rgba(244, 199, 82, 0.5); background: rgba(179, 18, 31, 0.3); }
+.sh-header[data-fx-style='christmas'] .sh-vehicle-ico { background: #b3121f; }
+.sh-header[data-fx-style='christmas'] .sh-vehicle-chev { color: #ffe3a3; }
+/* Department bar: deep pine green with a snow edge and a pine garland hanging under it
+   (absolute, pointer-events none: covers nothing clickable, moves nothing). */
+.sh-header[data-fx-style='christmas'] .sh-bar { position: relative; background: linear-gradient(90deg, #072a17, #0e3d22 50%, #072a17); box-shadow: inset 0 -2px 0 rgba(255, 255, 255, 0.55); }
+.sh-header[data-fx-style='christmas'] .sh-bar::after { content: ''; position: absolute; left: 0; right: 0; bottom: -11px; height: 14px; z-index: 5; pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 70%, #e0253f 0 3px, transparent 3.5px) 0 0 / 140px 14px repeat-x,
+    radial-gradient(circle at 50% 70%, #f4c752 0 3px, transparent 3.5px) 70px 0 / 140px 14px repeat-x,
+    radial-gradient(ellipse 12px 6px at 50% 0, #1f6b3a 0 98%, transparent) 0 0 / 18px 10px repeat-x,
+    radial-gradient(ellipse 10px 5px at 50% 0, #2a8a4c 0 98%, transparent) 9px 2px / 18px 9px repeat-x; }
+@media (max-width: 768px) { .sh-header[data-fx-style='christmas'] .sh-bar::after { height: 10px; bottom: -8px; } }
+
+.bfh[data-fx-style='christmas'] {
+  background:
+    radial-gradient(ellipse 40% 50% at 72% 38%, rgba(255, 196, 92, 0.18), transparent 70%),
+    radial-gradient(ellipse 60% 40% at 50% 105%, rgba(179, 18, 31, 0.32), transparent 70%),
+    linear-gradient(170deg, #06213a 0%, #071a2c 45%, #0a2a1a 100%); }
+.bfh[data-fx-style='christmas']::before { opacity: 0.5; background-image: radial-gradient(rgba(255, 255, 255, 0.45) 0.8px, transparent 1.2px); background-size: 46px 46px; }
+
+/* Two layers of falling snow: a tile of soft dots, translated down (composited). */
+.xmh-snow { position: absolute; left: 0; right: 0; top: -300px; height: calc(100% + 300px); background-repeat: repeat; }
+.xmh-snow-far { opacity: 0.5; background-image:
+  radial-gradient(circle, #fff 0 1.2px, transparent 1.6px), radial-gradient(circle, #fff 0 1px, transparent 1.4px);
+  background-size: 120px 150px, 90px 110px; background-position: 10px 20px, 60px 80px; }
+.xmh-snow-near { opacity: 0.85; background-image:
+  radial-gradient(circle, #fff 0 2.2px, transparent 2.8px), radial-gradient(circle, rgba(255, 255, 255, 0.85) 0 1.8px, transparent 2.4px);
+  background-size: 220px 300px, 170px 260px; background-position: 30px 40px, 120px 160px; }
+
+.bfh[data-fx-style='christmas'] .bfh-eyebrow { border-color: rgba(244, 199, 82, 0.6); background: rgba(244, 199, 82, 0.08); color: #f4c752; }
+.bfh[data-fx-style='christmas'] .bfh-title { text-transform: none; line-height: 0.95; }
+.bfh[data-fx-style='christmas'] .bfh-t1, .bfh[data-fx-style='christmas'] .bfh-t2 { transform: none; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 700; letter-spacing: -0.01em; }
+.bfh[data-fx-style='christmas'] .bfh-t1 { position: relative; white-space: nowrap; font-size: clamp(50px, 6vw, 96px); background: linear-gradient(180deg, #ffffff 0%, #f3f6fa 55%, #c9d6e2 100%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.45)); }
+/* Santa hat on the "C" — decoration only, sits in the padding, never changes the box. */
+.bfh[data-fx-style='christmas'] .bfh-t1::before { content: ''; position: absolute; left: -0.08em; top: -0.18em; width: 0.62em; height: 0.42em; transform: rotate(-18deg); pointer-events: none;
+  background:
+    radial-gradient(circle at 92% 30%, #fff 0 0.07em, transparent 0.075em),
+    linear-gradient(#fff, #fff) 0 100% / 100% 0.11em no-repeat,
+    linear-gradient(160deg, #e0253f, #8e0a1a);
+  clip-path: polygon(0 100%, 8% 40%, 40% 6%, 75% 4%, 100% 30%, 92% 38%, 80% 22%, 62% 26%, 100% 100%);
+  -webkit-text-fill-color: initial; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4)); }
+.bfh[data-fx-style='christmas'] .bfh-t2 { white-space: nowrap; font-size: clamp(46px, 5.4vw, 92px); margin-left: 0.45em; background: linear-gradient(180deg, #fff3c4 0%, #f4c752 45%, #c99520 100%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.45)); }
+.bfh[data-fx-style='christmas'] .bfh-t2::after { background: radial-gradient(closest-side, rgba(244, 199, 82, 0.22), transparent); }
+.xmh-ribbon { position: relative; display: inline-flex; align-items: baseline; gap: 10px; margin: 2px 0 16px; padding: 8px 34px 10px; color: #fff; text-decoration: none; text-transform: uppercase; font-family: var(--font-montserrat), sans-serif; transform: rotate(-3deg);
+  background: linear-gradient(180deg, #e0253f, #9e0d1b); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  clip-path: polygon(0 0, 100% 0, 96% 50%, 100% 100%, 0 100%, 4% 50%); }
+.xmh-ribbon-up, .xmh-ribbon-off { font-size: 22px; font-weight: 800; letter-spacing: 0.04em; }
+.xmh-ribbon b { font-size: 46px; line-height: 0.9; font-weight: 900; color: #fff3c4; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3); }
+.xmh-ribbon:focus-visible { outline: 3px solid #f4c752; outline-offset: 3px; }
+.bfh[data-fx-style='christmas'] .bfh-sub { color: #e4ecf3; }
+.bfh[data-fx-style='christmas'] .bfh-stats div { border-left-color: #f4c752; }
+.bfh[data-fx-style='christmas'] .bfh-stats dt { color: #c7d3de; }
+.bfh[data-fx-style='christmas'] .bfh-btn-red { background: linear-gradient(90deg, #e0253f, #b3121f); box-shadow: inset 0 0 0 1.5px rgba(244, 199, 82, 0.75), 0 10px 30px rgba(224, 37, 63, 0.4); }
+.bfh[data-fx-style='christmas'] .bfh-btn-ghost { border-color: rgba(255, 255, 255, 0.75); }
+.bfh[data-fx-style='christmas'] .bfh-btn:focus-visible { outline-color: #f4c752; }
+.bfh[data-fx-style='christmas'] .bfh-count-label { color: #f4c752; }
+.bfh[data-fx-style='christmas'] .bfh-count-box { background: linear-gradient(#0e2f22, #061a12); border-color: rgba(244, 199, 82, 0.65); box-shadow: 0 0 14px rgba(244, 199, 82, 0.18), inset 0 2px 0 rgba(255, 255, 255, 0.55); }
+.bfh[data-fx-style='christmas'] .bfh-count-unit { color: #c7d3de; }
+.bfh[data-fx-style='christmas'] .bfh-card { box-shadow: 0 0 0 2px rgba(244, 199, 82, 0.85), 0 0 26px rgba(255, 215, 106, 0.25), 0 26px 50px rgba(0, 0, 0, 0.6); }
+.bfh[data-fx-style='christmas'] .bfh-card::before { content: ''; position: absolute; left: 6px; right: 6px; top: -5px; height: 10px; z-index: 3; border-radius: 10px 10px 6px 6px; pointer-events: none;
+  background: radial-gradient(ellipse 14px 7px at 50% 100%, #fff 0 95%, transparent) 0 0 / 22px 10px repeat-x; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.15)); }
+@media (hover: hover) and (min-width: 769px) {
+  .bfh[data-fx-style='christmas'] .bfh-card:hover { box-shadow: 0 0 0 2px #f4c752, 0 0 36px rgba(255, 215, 106, 0.4), 0 30px 56px rgba(0, 0, 0, 0.65); }
+}
+.bfh[data-fx-style='christmas'] .bfh-card:hover .bfh-card-name { color: #b3121f; }
+.bfh[data-fx-style='christmas'] .bfh-card-tag { background: #b3121f; box-shadow: none; }
+.bfh[data-fx-style='christmas'] .bfh-card-cta-quiet { box-shadow: inset 0 0 0 1px rgba(244, 199, 82, 0.5); }
+.bfh[data-fx-style='christmas'] .bfh-floor { background: radial-gradient(ellipse 50% 55% at 50% 0%, rgba(255, 255, 255, 0.28), transparent 70%); }
+.bfh[data-fx-style='christmas'] .bfh-card-link:focus-visible, .bfh[data-fx-style='christmas'] .bfh-card-cta:focus-visible { outline-color: #f4c752; }
+
+
+/* Christmas benefits strip: red lead, pine-green chips with gold edges. */
+.bfh[data-fx-style='christmas'] .bfh-perks { background: linear-gradient(180deg, #0c3a20, #06210f); border-color: rgba(244, 199, 82, 0.6); box-shadow: inset 0 0 22px rgba(244, 199, 82, 0.12), 0 10px 28px -12px rgba(0, 0, 0, 0.8); }
+.bfh[data-fx-style='christmas'] .bfh-perks-lead { background: linear-gradient(135deg, #e0253f, #9e0d1b); }
+.bfh[data-fx-style='christmas'] .bfh-perks-lead b { color: #fff; }
+.bfh[data-fx-style='christmas'] .bfh-perk { background: linear-gradient(180deg, #145a31, #0b3a1f) padding-box, linear-gradient(120deg, #f4c752, #c99520) border-box; box-shadow: 0 0 14px -4px rgba(244, 199, 82, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+.bfh[data-fx-style='christmas'] .bfh-perk-icon path { stroke: #0b3a1f; }
+
+/* Offer tiles under the category cards. */
+.bfo[data-fx-style='christmas'] .bfo-card-red { background: radial-gradient(ellipse 50% 90% at 100% 0, rgba(255, 255, 255, 0.12), transparent 60%), linear-gradient(120deg, #7d0b16, #b3121f 55%, #e0253f); box-shadow: 0 10px 26px rgba(179, 18, 31, 0.3); border-bottom: 4px solid #fff; }
+.bfo[data-fx-style='christmas'] .bfo-card-gold { background: radial-gradient(ellipse 60% 90% at 100% 0%, rgba(244, 199, 82, 0.18), transparent 60%), linear-gradient(120deg, #072a17, #0e4a28); border: 1px solid rgba(244, 199, 82, 0.6); border-bottom: 4px solid #fff; }
+.bfo[data-fx-style='christmas'] .bfo-card-gold .bfo-big { color: #f4c752; }
+.bfo[data-fx-style='christmas'] .bfo-card-dark { background: linear-gradient(120deg, #0d1a26, #10283a); border: 1px solid rgba(244, 199, 82, 0.45); box-shadow: none; border-bottom: 4px solid #fff; }
+.bfo[data-fx-style='christmas'] .bfo-big { font-style: italic; }
+.bfo-flake { position: absolute; right: 12px; top: 8px; font-size: 26px; line-height: 30px; color: rgba(255, 255, 255, 0.4); pointer-events: none; }
+.bfo[data-fx-style='christmas'] .bfo-card:focus-visible { outline-color: #f4c752; }
+
+/* Budget picks + the closing band. */
+.fxg[data-fx-style='christmas'] { background: radial-gradient(ellipse 50% 80% at 100% 0%, rgba(244, 199, 82, 0.16), transparent 60%), linear-gradient(135deg, #072a17, #0c3a20 60%, #072a17); border: 1px solid rgba(244, 199, 82, 0.4); color: #fff; }
+.fxg[data-fx-style='christmas'] .fxg-sub { color: #d6e4da; }
+.fxg[data-fx-style='christmas'] .fxg-link, .fxg[data-fx-style='christmas'] .fxg-tier-name { color: #f4c752; }
+.fxg[data-fx-style='christmas'] .fxg-tier { border-color: rgba(244, 199, 82, 0.4); }
+.fxw[data-fx-style='christmas'] { background: linear-gradient(90deg, #7d0b16, #b3121f 50%, #7d0b16); border-top: 4px solid #fff; color: #ffe9ec; }
+.fxw[data-fx-style='christmas'] .fxw-title { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 700; color: #fff; }
+
+/* Page background: a quiet snowy night either side of the content. */
+.sh[data-fx-style='christmas'] {
+  --bg: #071a2c;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(38% 46% at 0% 18%, rgba(31, 107, 58, 0.32), transparent 72%),
+    radial-gradient(38% 46% at 100% 52%, rgba(179, 18, 31, 0.2), transparent 72%),
+    radial-gradient(30% 30% at 0% 92%, rgba(244, 199, 82, 0.07), transparent 72%);
+  background-attachment: fixed;
+}
+.sh[data-fx-style='christmas'] .st-card { border: 1px solid rgba(244, 199, 82, 0.3); box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.6); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .xmh-snow-far { animation: xmh-fall 26s linear infinite; }
+  .xmh-snow-near { animation: xmh-fall 14s linear infinite; }
+  .xmh-ribbon { animation: xmh-pop 0.5s 0.35s cubic-bezier(.2, 1.4, .4, 1) both; }
+  .bfo[data-fx-style='christmas'] .bfo-flake { animation: xmh-spin 14s linear infinite; }
+}
+@keyframes xmh-fall { from { transform: translateY(0); } to { transform: translateY(300px); } }
+@keyframes xmh-twinkle { from { opacity: 0.45; } to { opacity: 1; } }
+@keyframes xmh-pop { from { transform: scale(0.6) rotate(-3deg); opacity: 0; } to { transform: rotate(-3deg); opacity: 1; } }
+@keyframes xmh-spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 1100px) {
+}
+@media (max-width: 768px) {
+  .bfh[data-fx-style='christmas'] .bfh-t1 { font-size: 50px; }
+  .bfh[data-fx-style='christmas'] .bfh-t2 { font-size: 48px; margin-left: 0.4em; }
+  .xmh-ribbon { padding: 6px 26px 8px; }
+  .xmh-ribbon-up, .xmh-ribbon-off { font-size: 16px; }
+  .xmh-ribbon b { font-size: 34px; }
+}
+/* Phones: lighter motion set — one snow layer. */
+@media (max-width: 768px) and (prefers-reduced-motion: no-preference) {
+  .xmh-snow-far { animation: none; display: none; }
+}
+
+/* ── CHRISTMAS: reference match (owner's 375.webp, 2026-12-01) ─────────────────
+   Pine garland in the header corners, a Santa hat on the logo, holly by the
+   headline, a snowy pine forest and ground in the hero, icons on the offer tiles.
+   All SVG from components/festival/ChristmasArt.tsx; decorative, pointer-events
+   none, fixed boxes (no CLS). */
+.sh-header[data-fx-style='christmas'] .sh-top { position: relative;
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.5) 0.8px, transparent 1.2px) 0 0 / 38px 30px,
+    radial-gradient(ellipse 30% 120% at 50% 0%, rgba(179, 18, 31, 0.25), transparent 70%),
+    var(--hdr); }
+.xmc-corner { position: absolute; top: 0; z-index: 6; width: 96px; height: 78px; pointer-events: none; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.45)); }
+.xmc-corner-l { left: -6px; }
+.xmc-corner-r { right: -6px; }
+@media (min-width: 1200px) {
+  /* Room for the boughs, so they never sit over the logo or the cart. */
+  .sh-header[data-fx-style='christmas'] .sh-top { padding-left: 74px; padding-right: 74px; }
+}
+@media (max-width: 1199px) { .xmc-corner { width: 58px; height: 47px; } }
+@media (max-width: 768px) { .xmc-corner { display: none; } }
+.sh-logo { position: relative; }
+.xmc-logo-hat { position: absolute; right: -4px; top: -6px; width: 34px; height: 25px; transform: rotate(16deg); pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4)); }
+@media (max-width: 768px) { .xmc-logo-hat { width: 24px; height: 18px; right: -2px; top: -2px; } }
+
+/* Benefits strip: pine at both ends; chips sit in a gold-edged pine box. */
+.xmh-perks-pine { position: absolute; top: -6px; z-index: 4; width: 120px; height: 40px; pointer-events: none; }
+.xmh-perks-pine-l { left: -14px; }
+.xmh-perks-pine-r { right: -14px; }
+.bfh[data-fx-style='christmas'] .bfh-perks { overflow: visible; max-width: 1440px; margin: 8px auto 0; border: 1px solid rgba(244, 199, 82, 0.6); border-radius: 12px; }
+.bfh[data-fx-style='christmas'] .bfh-perks-lead { border-radius: 11px 0 0 11px; }
+@media (min-width: 1101px) {
+  .xmh-perks-pine-l { left: -96px; }
+  .xmh-perks-pine-r { right: -96px; }
+}
+@media (max-width: 1100px) {
+  .bfh[data-fx-style='christmas'] .bfh-perks { margin: 6px 10px 0; }
+  .xmh-perks-pine { display: none; }
+}
+.bfh[data-fx-style='christmas'] .bfh-perks-track { overflow: hidden; }
+@media (max-width: 768px) { .xmh-perks-pine { width: 70px; height: 24px; } }
+
+/* Hero scene: full-bleed like the poster (content stays in .bfh-inner's 1500px);
+   .sh clips the sideways overflow 100vw would add beside a scrollbar. */
+.sh[data-fx-style='christmas'] { overflow-x: clip; }
+.bfh[data-fx-style='christmas'] { margin-left: calc(50% - 50vw); margin-right: calc(50% - 50vw); }
+/* Hero scene (ChristmasDecor.tsx ChristmasScene): the owner's plain background
+   (379.webp) below the benefits strip, with the live copy and cards on top, laid out
+   like the owner's reference (378/380). Desktop: the picture fills the width; copy
+   on the left (9.6–38%), cards bottom-right (50–91%, from the door line down), the sign
+   lettered live. Fixed aspect ratio, so nothing shifts when it loads (CLS). */
+.bfh[data-fx-style='christmas'] { background: linear-gradient(180deg, #0b1830 0%, #0c1a2c 45%, #0a1420 100%); }
+.bfh[data-fx-style='christmas']::before { display: none; }
+.xmh-body { position: relative; }
+.xmh-scene { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.xmh-pic { position: relative; container-type: inline-size; }
+.xmh-scene picture, .xmh-scene-img { display: block; width: 100%; height: auto; }
+.xmh-scene-img { aspect-ratio: 1774 / 630;
+  -webkit-mask-image: linear-gradient(180deg, #000 84%, transparent); mask-image: linear-gradient(180deg, #000 84%, transparent); }
+.xmh-fx { position: absolute; inset: 0; }
+/* A soft shade behind the copy column so the words stay readable over the trees and headlights. */
+.xmh-pic::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(6, 12, 28, 0.5) 0%, rgba(6, 12, 28, 0.42) 26%, rgba(6, 12, 28, 0.12) 38%, transparent 46%); }
+.bfh[data-fx-style='christmas'] .bfh-sub, .bfh[data-fx-style='christmas'] .bfh-stats { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 12px rgba(0, 0, 0, 0.6); }
+.xmh-twinkle { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; mix-blend-mode: screen; opacity: 0.35;
+  background: radial-gradient(circle, rgba(255, 250, 215, 0.95), rgba(255, 205, 90, 0.45) 40%, transparent 70%); }
+.xmh-flicker { position: absolute; left: 5.1%; top: 87%; width: 7%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; mix-blend-mode: screen; opacity: 0.5;
+  background: radial-gradient(circle, rgba(255, 200, 100, 0.85), rgba(255, 150, 40, 0.25) 45%, transparent 70%); }
+/* "Christmas Specials" on the blank wooden sign (sign: x 87.9–98.6%, y 23–45%). */
+.xmh-sign { position: absolute; left: 88.4%; width: 9.8%; top: 25%; height: 16.5%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  transform: rotate(-3deg); font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 700; line-height: 0.95; font-size: 1.95cqw; color: #fff1cf;
+  text-shadow: 0 0 6px rgba(255, 196, 92, 0.85), 0 0 14px rgba(255, 160, 60, 0.45), 0 2px 1px rgba(60, 20, 0, 0.7); white-space: nowrap; }
+.xmh-sign span + span { margin-left: 1.2em; }
+@media (min-width: 1101px) {
+  .bfh[data-fx-style='christmas'] .bfh-inner { max-width: none; min-height: 35.5vw; padding: 1.4vw 9vw 64px 9.6vw;
+    grid-template-columns: 28.4vw 41vw; column-gap: 12vw; align-items: start; }
+  .bfh[data-fx-style='christmas'] .bfh-t1 { font-size: clamp(46px, 4.7vw, 104px); }
+  .bfh[data-fx-style='christmas'] .bfh-t2 { font-size: clamp(42px, 4.3vw, 96px); }
+  .bfh[data-fx-style='christmas'] .bfh-art { min-height: 0; padding-top: 17.6vw; align-items: flex-start; }
+  .bfh[data-fx-style='christmas'] .bfh-cards { max-width: none; }
+  .bfh[data-fx-style='christmas'] .bfh-cards-3 .bfh-card:nth-child(2) { transform: none; }
+}
+@media (max-width: 1100px) {
+  /* Tablets and phones: the truck-tree-and-sign crop as a banner on top, cards and copy below. */
+  .xmh-scene { position: relative; inset: auto; }
+  .xmh-scene-img { aspect-ratio: 900 / 374;
+    -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent); mask-image: linear-gradient(180deg, #000 70%, transparent); }
+  .xmh-fx, .xmh-snow-far { display: none; }
+  /* Sign in the phone crop: x 81.5–98%, y 17.7–47%. */
+  .xmh-sign { left: 82.3%; width: 15%; top: 21%; height: 22%; font-size: 3cqw; }
+  .bfh[data-fx-style='christmas'] .bfh-inner { padding-top: 0; margin-top: -8vw; }
+}
+@media (max-width: 768px) {
+  /* Phones keep the deals-first order: truck, the swipe row of cards, then the copy. */
+  .bfh[data-fx-style='christmas'] .bfh-art { padding-top: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .xmh-twinkle { animation: xmh-twinkle 1.5s ease-in-out infinite alternate; }
+  .xmh-flicker { animation: xmh-flicker 2.3s steps(1, end) infinite; }
+}
+@keyframes xmh-flicker { 0% { opacity: 0.5; } 18% { opacity: 0.32; } 22% { opacity: 0.58; } 47% { opacity: 0.42; } 61% { opacity: 0.62; } 80% { opacity: 0.36; } 88% { opacity: 0.55; } }
+
+.xmh-holly { display: inline-block; width: 0.5em; height: 0.38em; margin-left: 0.04em; vertical-align: 0.4em; -webkit-text-fill-color: initial; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4)); }
+.xmh-btn-gift { width: 20px; height: 20px; flex: none; }
+.xmh-alarm { display: inline-block; width: 16px; height: 16px; margin: -3px 8px 0 0; vertical-align: middle; }
+
+/* Offer tiles: straight under the hero (as on the poster), icon left, snow along the foot. */
+.sh[data-fx-style='christmas'] .bfo { order: -1; position: relative; z-index: 3; margin-top: -64px; }
+.sh[data-fx-style='christmas'] .sh-quads { margin-top: 0; }
+@media (max-width: 768px) { .sh[data-fx-style='christmas'] .bfo { margin-top: -40px; } }
+.bfo[data-fx-style='christmas'] .bfo-card { padding-left: 92px; border-bottom: 0; }
+.bfo[data-fx-style='christmas'] .bfo-card::before { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 12px; z-index: 1; pointer-events: none;
+  background: radial-gradient(ellipse 16px 9px at 50% 100%, #fff 0 95%, transparent) 0 0 / 26px 12px repeat-x; }
+.bfo-ico { position: absolute; left: 24px; top: 50%; width: 48px; height: 44px; margin-top: -22px; color: #fff; }
+.bfo-card-gold .bfo-ico, .bfo-card-dark .bfo-ico { color: #f4c752; }
+.bfo[data-fx-style='christmas'] .bfo-kicker { color: #ffe3a3; font-style: italic; }
+@media (max-width: 768px) {
+  .bfo[data-fx-style='christmas'] .bfo-card { padding-left: 74px; }
+  .bfo-ico { left: 16px; width: 40px; height: 36px; margin-top: -18px; }
+}
+
+/* ── CHRISTMAS: SITE-WIDE ──────────────────────────────────────────────────────
+   html[data-festival-style='christmas'] is set by FestivalThemeProvider on every
+   storefront page (and, calm, on checkout) only while the admin theme is live —
+   off, none of this matches. Colour, garland and snow only: nothing here changes
+   a size, hides text or moves a control, and contrast stays at the light/dark
+   theme's own levels. */
+html[data-festival-style='christmas'] {
+  --xmc-flakes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cg stroke='%23b3121f' stroke-opacity='.07' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M30 18v24M18 30h24M21.5 21.5l17 17M38.5 21.5l-17 17'/%3E%3Cpath d='M90 76v20M80 86h20M83 79l14 14M97 79 83 93' stroke='%230e4a28'/%3E%3C/g%3E%3C/svg%3E");
+}
+/* Page backgrounds: faint red/green snowflakes over the page's own colour. */
+html[data-festival-style='christmas'] :is(.sp.sh-theme, .bg-obsidian-deep) { background-image: var(--xmc-flakes); background-size: 120px 120px; }
+html[data-festival-style='christmas'][data-theme='dark'] :is(.sp.sh-theme, .bg-obsidian-deep) { background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1.4px); background-size: 34px 34px; }
+
+/* Product cards (listing, search, shelves): gold hairline and a snow cap. */
+html[data-festival-style='christmas'] [data-fx-card] { border-color: rgba(201, 149, 32, 0.45); overflow: visible; }
+html[data-festival-style='christmas'] [data-fx-card]::before { content: ''; position: absolute; left: 8px; right: 8px; top: -4px; height: 9px; z-index: 3; pointer-events: none; border-radius: 8px 8px 4px 4px;
+  background: radial-gradient(ellipse 12px 6px at 50% 100%, #fff 0 95%, transparent) 0 0 / 20px 9px repeat-x; filter: drop-shadow(0 1px 1px rgba(15, 40, 60, 0.25)); }
+html[data-festival-style='christmas'] [data-fx-card] > :first-child { border-radius: 0.75rem 0.75rem 0 0; overflow: hidden; }
+html[data-festival-style='christmas'] [data-fx-card]:hover { border-color: rgba(201, 149, 32, 0.8); box-shadow: 0 10px 26px rgba(179, 18, 31, 0.14); }
+/* Badges: the red saving badge wears a snowflake; brand-green fills turn pine with a gold edge. */
+html[data-festival-style='christmas'] [data-testid='card-save-badge']::before { content: '❄ '; }
+html[data-festival-style='christmas'] .sh-theme .bg-gold:not(.text-gold) { background-image: linear-gradient(135deg, #0e5a2c, #0a4a23); box-shadow: inset 0 0 0 1px rgba(244, 199, 82, 0.7); }
+html[data-festival-style='christmas'] .st-badge { background: linear-gradient(135deg, #e0253f, #b3121f); }
+
+/* Footer: red "Back to top" under a garland, pine-green help band, snowy brand area. */
+html[data-festival-style='christmas'] .sf-top { position: relative; background: linear-gradient(90deg, #7d0b16, #b3121f 50%, #7d0b16); }
+html[data-festival-style='christmas'] .sf-top:hover { background: linear-gradient(90deg, #8e0a1a, #c8102e 50%, #8e0a1a); }
+html[data-festival-style='christmas'] .sf-top::before { content: ''; position: absolute; left: 0; right: 0; top: -9px; height: 14px; pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 70%, #e0253f 0 3px, transparent 3.5px) 0 0 / 140px 14px repeat-x,
+    radial-gradient(circle at 50% 70%, #f4c752 0 3px, transparent 3.5px) 70px 0 / 140px 14px repeat-x,
+    radial-gradient(ellipse 12px 6px at 50% 100%, #1f6b3a 0 98%, transparent) 0 0 / 18px 10px repeat-x,
+    radial-gradient(ellipse 10px 5px at 50% 100%, #2a8a4c 0 98%, transparent) 9px 2px / 18px 9px repeat-x; }
+html[data-festival-style='christmas'] .sf-band { background: linear-gradient(90deg, #072a17, #0e4a28 50%, #072a17); border-top: 2px solid rgba(244, 199, 82, 0.6); }
+html[data-festival-style='christmas'] .sf-band a:hover { background: rgba(255, 255, 255, 0.07); }
+html[data-festival-style='christmas'] .sf-main { background-image: var(--xmc-flakes); background-size: 120px 120px; }
+html[data-festival-style='christmas'] .sf-social a { background: rgba(179, 18, 31, 0.1); color: #b3121f; }
+html[data-festival-style='christmas'] .sf-social a:hover { background: #b3121f; color: #fff; }
+
+/* Empty states (listing/search/brand .sp-empty, cart and wishlist [data-fx-empty]):
+   a small wrapped gift above the message. */
+html[data-festival-style='christmas'] :is(.sp-empty, [data-fx-empty])::before { content: ''; display: block; width: 56px; height: 56px; margin: 0 auto 14px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect x='6' y='16' width='28' height='20' rx='2' fill='%23b3121f'/%3E%3Crect x='4' y='11' width='32' height='7' rx='2' fill='%23e0253f'/%3E%3Crect x='18' y='11' width='4' height='25' fill='%23f4c752'/%3E%3Cpath d='M20 11c-4-7-11-6-9-1 1 2 5 1 9 1zm0 0c4-7 11-6 9-1-1 2-5 1-9 1z' fill='none' stroke='%23f4c752' stroke-width='2.2'/%3E%3C/svg%3E") center / contain no-repeat;
+  filter: drop-shadow(0 6px 10px rgba(179, 18, 31, 0.25)); }
+
+/* Store page headings (listing, category, brand, vehicle, search, offers, help …,
+   components/store/StorePageHeader.tsx): a snowy pine-and-red band with a garland
+   along its foot, white type. Literal colours, so it reads the same in both site
+   themes (white on #0b2e1c is ~13:1). */
+html[data-festival-style='christmas'] .sp-head { position: relative; border-bottom: 0; color: #fff;
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.55) 0.9px, transparent 1.3px) 0 0 / 34px 28px,
+    radial-gradient(ellipse 40% 140% at 100% 0%, rgba(179, 18, 31, 0.55), transparent 70%),
+    linear-gradient(100deg, #072a17, #0b3a20 55%, #0d2a3a); }
+html[data-festival-style='christmas'] .sp-head::after { content: ''; position: absolute; left: 0; right: 0; bottom: -9px; height: 14px; z-index: 2; pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 70%, #e0253f 0 3px, transparent 3.5px) 0 0 / 140px 14px repeat-x,
+    radial-gradient(circle at 50% 70%, #f4c752 0 3px, transparent 3.5px) 70px 0 / 140px 14px repeat-x,
+    radial-gradient(ellipse 12px 6px at 50% 0, #1f6b3a 0 98%, transparent) 0 0 / 18px 10px repeat-x,
+    radial-gradient(ellipse 10px 5px at 50% 0, #2a8a4c 0 98%, transparent) 9px 2px / 18px 9px repeat-x; }
+html[data-festival-style='christmas'] .sp-head .sp-title { color: #fff; }
+html[data-festival-style='christmas'] .sp-head .sp-title::after { content: ' ✦'; color: #f4c752; font-size: 0.55em; vertical-align: 0.4em; }
+html[data-festival-style='christmas'] .sp-head :is(.sp-sub, .sp-head-aside, .sp-crumbs) { color: #d7e4dc; }
+html[data-festival-style='christmas'] .sp-head .sp-crumbs a { color: #ffe3a3; }
+html[data-festival-style='christmas'] .sp-head .sp-crumb [aria-current] { color: #fff; }
+/* Chips and the help band. */
+html[data-festival-style='christmas'] :is(.sp-chip[aria-pressed='true'], .sp-chip[aria-current='page'], .sp-chip.is-on) { background: linear-gradient(90deg, #e0253f, #b3121f); border-color: #b3121f; box-shadow: inset 0 0 0 1px rgba(244, 199, 82, 0.6); }
+html[data-festival-style='christmas'] .sp-chip:hover { border-color: #b3121f; color: #b3121f; }
+html[data-festival-style='christmas'] .sp-help { background: linear-gradient(120deg, #7d0b16, #b3121f 60%, #0e4a28); box-shadow: inset 0 0 0 1px rgba(244, 199, 82, 0.5); }
+html[data-festival-style='christmas'] :is(.sp-tile, .sp-card) { border-color: rgba(201, 149, 32, 0.35); }
+/* Product page: the gallery + buy box card gets the hero cards' snow cap and gold edge,
+   with a pine-and-berry garland across its top-right corner. */
+html[data-festival-style='christmas'] [data-testid='pdp-main-grid'] { position: relative; box-shadow: 0 0 0 1px rgba(201, 149, 32, 0.55), 0 18px 40px -20px rgba(179, 18, 31, 0.35); }
+html[data-festival-style='christmas'] [data-testid='pdp-main-grid']::before { content: ''; position: absolute; left: 14px; right: 14px; top: -6px; height: 12px; z-index: 3; pointer-events: none;
+  background: radial-gradient(ellipse 16px 8px at 50% 100%, #fff 0 95%, transparent) 0 0 / 26px 12px repeat-x; filter: drop-shadow(0 1px 1px rgba(15, 40, 60, 0.25)); }
+html[data-festival-style='christmas'] .sp > div > .sp-crumbs a { color: #b3121f; }
+/* ChristmasPageBand (cart, checkout, account, orders, wishlist). */
+.xmc-band { position: relative; display: flex; align-items: center; justify-content: center; min-height: 46px; margin-bottom: 22px; padding: 10px 120px; border-radius: 12px; overflow: hidden; color: #fff;
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.5) 0.9px, transparent 1.3px) 0 0 / 30px 24px,
+    linear-gradient(100deg, #7d0b16, #b3121f 45%, #0e4a28 100%);
+  box-shadow: inset 0 0 0 1px rgba(244, 199, 82, 0.65), 0 10px 24px -14px rgba(179, 18, 31, 0.6); }
+.xmc-band-text { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 700; font-size: 17px; text-align: center; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
+.xmc-band-pine { position: absolute; top: 50%; width: 110px; height: 36px; margin-top: -18px; pointer-events: none; }
+.xmc-band-pine-l { left: 4px; }
+.xmc-band-pine-r { right: 4px; }
+
+.xmc-band-slim { min-height: 38px; margin-bottom: 12px; padding-top: 6px; padding-bottom: 6px; }
+.xmc-band-slim .xmc-band-text { font-size: 15px; }
+@media (max-width: 640px) {
+  .xmc-band, .xmc-band.xmc-band-slim { padding: 8px 12px; min-height: 36px; margin-bottom: 12px; }
+  .xmc-band .xmc-band-text { font-size: 13.5px; white-space: nowrap; }
+  .xmc-band-pine { display: none; }
+}

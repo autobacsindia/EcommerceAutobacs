@@ -159,7 +159,7 @@ describe('Expense options per team, and foreign-currency bills', () => {
     // here too, on purpose.
     const EXPECTED = {
       procurement: ['reimbursement', 'product_purchase', 'import_purchase', 'forwarder_cha', 'dispatch', 'other'],
-      accounts: ['reimbursement', 'gst', 'salary', 'epf', 'other'],
+      accounts: ['reimbursement', 'custom', 'gst', 'salary', 'epf', 'other'],
       operations: ['reimbursement', 'fuel', 'food', 'travel', 'other'],
       marketing: ['reimbursement', 'meta_ads', 'google_ads', 'claude', 'tools', 'other'],
       developer: ['reimbursement', 'hosting', 'domains', 'software', 'ai_tools', 'other'],
@@ -195,8 +195,9 @@ describe('Expense options per team, and foreign-currency bills', () => {
       expect(proc.currencies[0].code).toBe('INR');
 
       const acc = (await accounts.session.get('/payment-requests/expense-options')).body.options;
-      // Reimbursement keeps its own rule (only its Others sub-type needs details).
-      expect(acc.categories.filter((c) => c.value !== 'reimbursement').every((c) => c.noteRequired)).toBe(true);
+      // Reimbursement keeps its own rule (only its Others sub-type needs details);
+      // a Custom payment's rows say what it was for.
+      expect(acc.categories.filter((c) => !['reimbursement', 'custom'].includes(c.value)).every((c) => c.noteRequired)).toBe(true);
     });
 
     it('an admin names the team; a customer cannot ask', async () => {

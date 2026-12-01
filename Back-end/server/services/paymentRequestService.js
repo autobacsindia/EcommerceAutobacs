@@ -43,8 +43,9 @@ import { orderNumber } from './invoiceService.js';
 import { STAFF_TEAMS, STAFF_TEAM_LABELS, STAFF_TEAM_VALUES } from '../config/staff.js';
 import {
   BASE_CURRENCY, MAX_FX_RATE, MIN_FX_RATE, categoriesFor, categoriesNamed, categoryLabel, expenseOptionsFor,
-  filterCategories, findCategory, isCurrencyAllowed, noteRequiredFor, SUBSCRIPTION_CATEGORY, REIMBURSEMENT, REIMBURSEMENT_TYPES,
+  filterCategories, findCategory, isCurrencyAllowed, noteRequiredFor, SUBSCRIPTION_CATEGORY, REIMBURSEMENT, REIMBURSEMENT_TYPES, CUSTOM,
 } from '../config/expenseCategories.js';
+import * as customPay from './customPayment.js';
 import * as claims from './reimbursement.js';
 import { taskForLink, taskFields, taskCode } from './taskLink.js';
 import { workflowView, STAGE } from '../utils/teamWorkflow.js';
@@ -264,6 +265,29 @@ async function claimMoney(input, current = null) {
   const amount = worked ?? (filled(input.amount) || !current ? cleanAmount(input.amount) : current.amount);
   if (worked != null && worked > MAX_AMOUNT) throw fail('That amount looks too large — check the km.', 400);
   return { reimbursement, money: { amount, currency: BASE_CURRENCY, foreignAmount: null, fxRate: null } };
+}
+
+/**
+ * The money on a Custom payment (services/customPayment.js): always rupees, and
+ * always the server's own sum of the rows — an `amount` the browser sent is ignored,
+ * and a `clientTotal` that differs from ours is refused. `current` (an edit): the
+ * request as stored; an edit that sends no rows keeps its rows and amount as they are.
+ */
+function customMoney(input, current = null) {
+  if (filled(input.currency) && String(input.currency).trim().toUpperCase() !== BASE_CURRENCY) {
+    throw fail('A custom payment is entered in rupees — enter the rates in ₹.', 400);
+  }
+  const was = current?.category === CUSTOM && current.custom?.label ? current.custom : null;
+  if (!filled(input.custom) && was) {
+    return { custom: was, money: { amount: current.amount, currency: BASE_CURRENCY, foreignAmount: null, fxRate: null } };
+  }
+  const { custom, amount } = customPay.cleanCustom(input.custom, { current: was });
+  return { custom, money: { amount, currency: BASE_CURRENCY, foreignAmount: null, fxRate: null } };
+}
+
+/** A custom payment says who was paid: the "Pay to" name. */
+function checkCustomPayee(payee) {
+  if (String(payee?.name || '').trim().length < 2) throw fail('Say who was paid — fill in “Pay to”.', 400);
 }
 
 /** The parts of a claim an edit compares. */
@@ -520,7 +544,9 @@ const what = (r) => (r.kind === 'supplier'
 /** "Reimbursement – Fuel (42 km × ₹15)" for a reimbursement; the category's name otherwise. */
 export const expenseLabel = (r) => (r?.category === REIMBURSEMENT && r.reimbursement?.type
   ? `${categoryLabel(r.category)} – ${claims.claimLabel(r.reimbursement)}`
-  : categoryLabel(r?.category));
+  : r?.category === CUSTOM && r.custom?.label
+    ? `${categoryLabel(r.category)} – ${r.custom.label}`
+    : categoryLabel(r?.category));
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
@@ -613,6 +639,8 @@ export function shape(r, viewer) {
       from: r.reimbursement.from || '',
       to: r.reimbursement.to || '',
     } : null,
+    // A Custom payment: its rows and every figure, as the server worked them out.
+    custom: customPay.shapeCustom(r.custom),
     description: r.description,
     payee: {
       ...r.payee,
@@ -706,10 +734,13 @@ export async function createExpense(actor, input, uploaded, req) {
   const claim = category === REIMBURSEMENT ? await claimMoney(input) : null;
   if (claim) claims.checkClaimNote(claim.reimbursement, description);
   else checkNote(team, category, description);
-  const money = claim ? claim.money : cleanMoney(team, input);
+  // A custom payment (accounts): the server's own sum of its rows.
+  const custom = category === CUSTOM ? customMoney(input) : null;
+  const money = claim ? claim.money : custom ? custom.money : cleanMoney(team, input);
   const { amount } = money;
   // Every pay detail is optional on an expense: accounts usually fills them in.
   const payee = cleanPayee(input.payee, { optional: true });
+  if (custom) checkCustomPayee(payee);
 
   const link = await expenseOrderLink(input.orderId);
   const extra = await otherLinks(actor, input);
@@ -730,6 +761,7 @@ export async function createExpense(actor, input, uploaded, req) {
       number: await nextNumber(),
       kind: 'expense',
       ...(claim ? { reimbursement: claim.reimbursement } : {}),
+      ...(custom ? { custom: custom.custom } : {}),
       ...link,
       ...extra,
       status: 'submitted',
@@ -1680,7 +1712,8 @@ export async function update(actor, id, input = {}, uploaded = {}, req) {
   // amount is ALWAYS km × its rate, recomputed here, never a typed figure.
   const nextCategory = isExpense && input.category != null ? String(input.category) : r0.category;
   const claim = isExpense && nextCategory === REIMBURSEMENT ? await claimMoney(input, r0) : null;
-  const billMoney = claim ? claim.money : isExpense
+  const customed = isExpense && nextCategory === CUSTOM ? customMoney(input, r0) : null;
+  const billMoney = claim ? claim.money : customed ? customed.money : isExpense
     ? cleanMoney(r0.team, input, { amount: r0.amount, ...before })
     : supplierMoney(input, r0.deal || r0.supplierBill || creditPaise ? { currency: before.currency } : null, { amount: billAmount, ...billBefore });
   // The bill edited below the credit used: the credit drops to the whole bill (nothing to
@@ -1709,6 +1742,9 @@ export async function update(actor, id, input = {}, uploaded = {}, req) {
   const claimWas = r0.category === REIMBURSEMENT && r0.reimbursement?.type ? r0.reimbursement : null;
   const claimNow = claim?.reimbursement || null;
   const claimChanged = JSON.stringify(claimWas && claimDiffKey(claimWas)) !== JSON.stringify(claimNow && claimDiffKey(claimNow));
+  const customWas = r0.category === CUSTOM && r0.custom?.label ? r0.custom : null;
+  const customNow = customed?.custom || null;
+  const customChanged = customPay.customDiffKey(customWas) !== customPay.customDiffKey(customNow);
   const fxChanged = money.currency !== before.currency || money.foreignAmount !== before.foreignAmount || money.fxRate !== before.fxRate;
 
   let payee = r0.payee;
@@ -1722,6 +1758,7 @@ export async function update(actor, id, input = {}, uploaded = {}, req) {
     payee = cleanPayee(input.payee, { optional: isExpense });
     if (payKeyOf(payee, 'x') !== payKeyOf(r0.payee, 'x')) { supplier = null; bankNotice = null; }
   }
+  if (customNow) checkCustomPayee(payee);
   // A payment not for one order is found under its supplier only through the saved link.
   if (r0.kind === 'supplier' && !r0.order && !supplier) {
     throw fail('Pick the supplier from the list — a payment not for one order must be linked to a saved supplier.', 400);
@@ -1755,6 +1792,7 @@ export async function update(actor, id, input = {}, uploaded = {}, req) {
   if (category !== r0.category) change('What for', categoryLabel(r0.category), categoryLabel(category));
   if (description !== (r0.description || '')) change('Details', plainLine(r0.description), plainLine(description));
   if (creditBack) change('Supplier credit', deals.moneyOf(creditPaise, money.currency), `${deals.moneyOf(creditNow, money.currency)} (${deals.moneyOf(creditBack, money.currency)} given back)`);
+  if (customChanged && customNow) change('Custom payment', customPay.customSummary(customWas), customPay.customSummary(customNow));
   if (claimChanged && claimNow) change('Reimbursement', claimWas ? `${claims.claimLabel(claimWas)} (${claimWas.on})` : '', `${claims.claimLabel(claimNow)} (${claimNow.on})`);
   for (const f of removing) change('Attachment removed', `${FILE_NOUN[f.kind]}${f.name ? ` (${f.name})` : ''}`, '');
   newFiles.forEach((f, i) => { if (f?.buffer?.length) change('Attachment added', '', `${FILE_NOUN[newKinds[i]]}${f.originalname ? ` (${String(f.originalname).slice(0, 120)})` : ''}`); });
@@ -1849,6 +1887,7 @@ export async function update(actor, id, input = {}, uploaded = {}, req) {
     rev: (r0.rev || 0) + 1,
     editedAt: at,
     ...(claimChanged ? { reimbursement: claimNow } : {}),
+    ...(customChanged ? { custom: customNow } : {}),
     ...(creditBack ? { credit: money.credit } : {}),
     ...(r0.deal ? { part } : {}),
     ...(marginChanged && margin ? { margin } : {}),
@@ -2099,6 +2138,10 @@ export async function list(actor, params = {}) {
   return { ...page, requests: await withDeals(await withHoldHistory(items), (r) => shape(r, actor)) };
 }
 
+/** How many of this person's recent custom payments are read for category suggestions, and how many names are offered. */
+const CUSTOM_LABEL_ROWS = 200;
+const CUSTOM_LABELS_MAX = 30;
+
 /**
  * What the expense form offers this person: their team's options and currencies.
  * An admin asks for a team (`team`), as when raising on its behalf.
@@ -2107,12 +2150,22 @@ export async function expenseOptions(actor, { team } = {}) {
   const which = isAdmin(actor) ? String(team || '') : (isActiveStaff(actor) ? actor.staff.team : '');
   if (!isAdmin(actor) && !isActiveStaff(actor)) throw fail('Not authorized.', 403);
   if (!EXPENSE_TEAMS.includes(which)) throw fail('Choose the team the expense is for.', 400);
-  const [reimbursement, last] = await Promise.all([
+  const offersCustom = categoriesFor(which).some((c) => c.value === CUSTOM);
+  const [reimbursement, last, customRows] = await Promise.all([
     claims.claimOptions(),
     paymentRequestRepository.lastOwnPayee(actor._id, REIMBURSEMENT),
+    offersCustom ? paymentRequestRepository.ownCustomLabels(actor._id, CUSTOM_LABEL_ROWS) : [],
   ]);
   return {
     ...expenseOptionsFor(which),
+    // The Custom payment form (accounts only): modes, limits, and the category names
+    // this person used before, newest first, each once.
+    ...(offersCustom ? {
+      custom: {
+        ...customPay.customOptions(),
+        labels: [...new Set(customRows.map((x) => x.custom?.label).filter(Boolean))].slice(0, CUSTOM_LABELS_MAX),
+      },
+    } : {}),
     reimbursement: {
       ...reimbursement,
       // Pre-fills "paid to" with the UPI / bank of this person's last reimbursement (they can change it).

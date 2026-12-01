@@ -20,6 +20,9 @@ import User from '../models/User.js';
 import Order from '../models/Order.js';
 import Coupon from '../models/Coupon.js';
 import FestivalOffer from '../models/FestivalOffer.js';
+import FestivalTheme from '../models/FestivalTheme.js';
+import cacheService from '../services/cacheService.js';
+import { FESTIVAL_THEME_CACHE_TAG } from '../services/festivalThemeService.js';
 import DeliveryFeeConfig from '../models/DeliveryFeeConfig.js';
 import RemotePin from '../models/RemotePin.js';
 import PinLocation from '../models/PinLocation.js';
@@ -363,7 +366,7 @@ describe('order creation (authoritative)', () => {
     const user = await seedUser();
     const before = await Order.countDocuments({ user: user._id });
     await expect(orderService.createOrder(user._id, [{ product: p._id, quantity: 1 }], ADDRESS, { applyDeliveryFeeOffer: true }))
-      .rejects.toMatchObject({ statusCode: 409, message: expect.stringMatching(/Black Friday offer has ended/) });
+      .rejects.toMatchObject({ statusCode: 409, message: expect.stringMatching(/offer has ended/) });
     expect(await Order.countDocuments({ user: user._id })).toBe(before);
   });
 
@@ -515,5 +518,55 @@ describe('Maybach conversion kit to Kochi, no size data', () => {
     const fees = (await quote(kit, { deliveryPin: '682019' })).deliveryFees;
     expect(line(fees, 'shipping')).toBe(6210); // 276 kg × ₹22.50
     expect(line(fees, 'payment')).toBeGreaterThan(10000); // no cap: 2% of ₹5,05,000+
+  });
+});
+/*
+  Christmas 2026 keeps Black Friday's offers exactly (owner, 2026-12-01). Here the REAL
+  theme gate is used (no test seam): the festival theme switched to 'christmas' turns
+  the same fee waiver on, the order snapshot names it 'christmas', and Diwali never
+  turns it on.
+*/
+describe('Christmas theme runs the same ₹0-fee offer (real theme gate)', () => {
+  const themeOn = async (themeKey) => {
+    await FestivalTheme.findOneAndUpdate(
+      { key: 'default' },
+      { $set: { enabled: true, themeKey, startsAt: null, endsAt: null } },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    );
+    await cacheService.invalidatePattern(FESTIVAL_THEME_CACHE_TAG);
+  };
+  beforeEach(() => setBlackFridayGateForTests(null));
+  afterEach(async () => {
+    setBlackFridayGateForTests(async () => true);
+    await FestivalTheme.deleteMany({});
+    await cacheService.invalidatePattern(FESTIVAL_THEME_CACHE_TAG);
+  });
+
+  it('christmas: same waiver, same saving, snapshot code "christmas"', async () => {
+    const p = await seedProduct(5000);
+    await feesOn();
+    await bfOfferOn();
+    await themeOn('christmas');
+    const without = await quote(p, { deliveryPin: '400001' });
+    const withOffer = await quote(p, { deliveryPin: '400001', applyDeliveryFeeOffer: true });
+    expect(withOffer.deliveryFees.offer).toMatchObject({ code: 'christmas', applied: true, saving: without.deliveryFees.total });
+    expect(withOffer.shippingCost).toBe(0);
+    expect(withOffer.totalAmount).toBe(5000);
+
+    const user = await seedUser();
+    const order = await orderService.createOrder(user._id, [{ product: p._id, quantity: 1 }], ADDRESS, { applyDeliveryFeeOffer: true });
+    const stored = await Order.findById(order._id).lean();
+    expect(stored.deliveryFees.offer).toMatchObject({ code: 'christmas', applied: true });
+    expect(stored.totalAmount).toBe(5000);
+  });
+
+  it('diwali: the waiver stays off even with the offer switch on', async () => {
+    const p = await seedProduct(5000);
+    await feesOn();
+    await bfOfferOn();
+    await themeOn('diwali');
+    const q = await quote(p, { deliveryPin: '400001', applyDeliveryFeeOffer: true });
+    expect(q.deliveryFees.offer).toMatchObject({ available: false, applied: false, error: 'offer_ended' });
+    expect(q.shippingCost).toBe(q.deliveryFees.total);
   });
 });

@@ -13,7 +13,8 @@ import { loginHref } from '@/lib/utils';
 import { SUPPORT_PHONE_TEL, whatsappLink } from '@/lib/contactInfo';
 import VehiclePicker from './VehiclePicker';
 import StoreSearch from './StoreSearch';
-import { useFestival } from '@/components/festival/FestivalThemeContext';
+import { useFestivalChrome } from '@/components/festival/FestivalThemeContext';
+import { PineCorner, SantaHat } from '@/components/festival/ChristmasArt';
 import { festivalVars } from '@/components/festival/festivalStyle';
 import './store.css';
 
@@ -50,7 +51,11 @@ export default function StoreHeader({ categories }: { categories: HeaderCategory
   const cartLabel = itemCount > 0 ? `Cart, ${itemCount} item${itemCount === 1 ? '' : 's'}` : 'Cart';
 
   // Festival pill at the front of the bar (null outside the admin festival window).
-  const festival = useFestival();
+  // Chrome, not the full festival: at checkout a Christmas theme dresses the header
+  // too (calm — no motion), so the store looks the same all the way to payment.
+  const fxTokens = useFestivalChrome();
+  const festival = fxTokens ? { tokens: fxTokens } : null;
+  const xmas = fxTokens?.style === 'christmas';
   const barLinks = [
     { label: "Today's Deals", href: '/offers' },
     ...categories.slice(0, 9).map((c) => ({ label: c.name, href: c.href })),
@@ -61,12 +66,19 @@ export default function StoreHeader({ categories }: { categories: HeaderCategory
 
   return (
     <header className="sh-header" data-fx-style={festival?.tokens.style}>
+      {xmas && (
+        <>
+          <PineCorner className="xmc-corner xmc-corner-l" />
+          <PineCorner className="xmc-corner xmc-corner-r" flip />
+        </>
+      )}
       <div className="sh-top">
         <button type="button" className="sh-burger" aria-label="Open menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
           <span /><span /><span />
         </button>
         <Link href="/" className="sh-logo" aria-label={brand.logoAlt}>
           <Img src={brand.logo} alt={brand.logoAlt} className="sh-logo-img" sizes="(max-width: 768px) 140px, 190px" width={960} height={226} priority />
+          {xmas && <SantaHat className="xmc-logo-hat" />}
         </Link>
         <span className="sh-divider sh-only-desktop" aria-hidden="true" />
         <div className="sh-only-desktop"><VehiclePicker /></div>

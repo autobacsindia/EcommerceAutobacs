@@ -7,11 +7,13 @@ import ProductRow from './ProductRow';
 import { useCurrency } from '@/context/CurrencyContext';
 import { useFestival } from '@/components/festival/FestivalThemeContext';
 import { festivalVars } from '@/components/festival/festivalStyle';
+import { isSaleEventTheme } from '@/lib/festival/themes';
 import { GIFT_BAND_LIMITS, type GiftTier } from './giftTiers';
 import BlackFridayHero from './BlackFridayHero';
 import type { StoreProduct } from './storeData';
 import type { StockStatus } from '@/lib/stock';
 import type { FestivalOfferSetting } from '@/lib/festival/festivalOffer';
+import { CarIcon, GiftIcon, TruckIcon } from '@/components/festival/ChristmasArt';
 
 /**
  * The festive dress for the store home page, switched by the admin festival
@@ -83,7 +85,7 @@ export function FestiveHero({
   const { formatPrice } = useCurrency();
   if (!festival) return null;
   const { tokens } = festival;
-  if (tokens.style === 'neon') {
+  if (isSaleEventTheme(tokens)) {
     return (
       <BlackFridayHero
         tokens={tokens}
@@ -159,7 +161,7 @@ export function FestiveHero({
  * Black Friday offer cards, under the category cards. Three doors into the sale:
  * the real top saving, the free-delivery promise (only for a theme that sets the
  * seal — it must match what checkout charges), and shop-by-car. Renders nothing
- * outside a neon-style festival.
+ * outside a sale-event festival (Black Friday, Christmas).
  */
 export function FestiveOffers({
   maxOff,
@@ -172,31 +174,38 @@ export function FestiveOffers({
   freeDelivery?: boolean;
 }) {
   const festival = useFestival();
-  if (!festival || festival.tokens.style !== 'neon') return null;
+  if (!festival || !isSaleEventTheme(festival.tokens)) return null;
   const { tokens } = festival;
   const seal = freeDelivery ? tokens.freeDeliverySeal : undefined;
+  const xmas = tokens.style === 'christmas';
   return (
-    <section className="bfo" style={festivalVars(tokens)} aria-label={`${tokens.name} offers`} data-testid="festive-offers">
+    <section className="bfo" data-fx-style={tokens.style} style={festivalVars(tokens)} aria-label={`${tokens.name} offers`} data-testid="festive-offers">
       {maxOff > 0 && (
         <Link href="/offers" className="bfo-card bfo-card-red" data-festive-tap>
+          {xmas && <GiftIcon className="bfo-ico" />}
           <span className="bfo-kicker">{tokens.name} deals</span>
           <span className="bfo-big">Up to {maxOff}% off</span>
           <span className="bfo-text">
             {dealsTotal > 0 ? `${dealsTotal} ${dealsTotal === 1 ? 'product' : 'products'} on sale` : 'On genuine parts'} · Shop now →
           </span>
+          {xmas && <span className="bfo-flake" aria-hidden="true">❄</span>}
         </Link>
       )}
       {seal && (
         <Link href="/offers" className="bfo-card bfo-card-gold">
+          {xmas && <TruckIcon className="bfo-ico" />}
           <span className="bfo-kicker">{seal.top}</span>
           <span className="bfo-big">{seal.middle}</span>
           <span className="bfo-text">{seal.bottom} on {tokens.name} orders</span>
+          {xmas && <span className="bfo-flake" aria-hidden="true">❄</span>}
         </Link>
       )}
       <Link href="/vehicles" className="bfo-card bfo-card-dark">
-        <span className="bfo-kicker">Made for your car</span>
+        {xmas && <CarIcon className="bfo-ico" />}
+        <span className="bfo-kicker">{xmas ? 'Make it Christmas-ready' : 'Made for your car'}</span>
         <span className="bfo-big">Shop by vehicle</span>
         <span className="bfo-text">Pick your car — see only parts that fit →</span>
+        {xmas && <span className="bfo-flake" aria-hidden="true">❄</span>}
       </Link>
     </section>
   );

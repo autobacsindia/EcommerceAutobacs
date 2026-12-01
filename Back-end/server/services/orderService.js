@@ -181,7 +181,7 @@ class OrderService {
     */
     if (quote.deliveryFeeBlock?.offer.error === OFFER_ERROR.ENDED) {
       throw new AppError(
-        `The Black Friday offer has ended. Delivery fees of ₹${quote.deliveryFeeBlock.total} now apply — please review your new total.`,
+        `The ₹0 delivery fees offer has ended. Delivery fees of ₹${quote.deliveryFeeBlock.total} now apply — please review your new total.`,
         409,
         { expose: true },
       );

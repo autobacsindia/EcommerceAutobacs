@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { usePathname } from 'next/navigation';
 import {
   isFestivalLive,
+  isCalmFestiveRoute,
   isFestiveRoute,
   isStaffPanelRoute,
   msUntilNextBoundary,
@@ -20,9 +21,11 @@ interface FestivalState {
   trailLive: boolean;
   /** Inside its date window, on ANY route (the cart and checkout name the offer too). */
   windowLive: boolean;
+  /** Header/page colours: every decorated route, plus checkout for Christmas (calm: no motion). */
+  chromeLive: boolean;
 }
 
-const FestivalContext = createContext<FestivalState>({ theme: null, tokens: null, live: false, trailLive: false, windowLive: false });
+const FestivalContext = createContext<FestivalState>({ theme: null, tokens: null, live: false, trailLive: false, windowLive: false, chromeLive: false });
 
 /** setTimeout's ceiling (~24.8 days); longer waits just re-arm. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -64,13 +67,16 @@ export function FestivalThemeProvider({
   const tokens = getThemeTokens(theme?.themeKey);
   const active = live && !!tokens && isFestiveRoute(pathname);
   const trailActive = active || (live && !!tokens && isStaffPanelRoute(pathname));
+  const chromeActive = active || (live && tokens?.style === 'christmas' && isCalmFestiveRoute(pathname));
 
   // Page-wide accents (rangoli behind headings) hang off <html data-festival>.
   // Set after hydration and purely decorative: it adds a background, never size.
+  // `data-festival` (cursor, motion) only on decorated routes; checkout's calm
+  // Christmas chrome gets the style attribute alone.
   useEffect(() => {
     const root = document.documentElement;
-    if (!active || !tokens) return;
-    root.dataset.festival = tokens.key;
+    if (!chromeActive || !tokens) return;
+    if (active) root.dataset.festival = tokens.key;
     root.dataset.festivalStyle = tokens.style;
     root.style.setProperty('--fx-primary', tokens.colors.primary);
     root.style.setProperty('--fx-accent', tokens.colors.accent);
@@ -80,10 +86,10 @@ export function FestivalThemeProvider({
       root.style.removeProperty('--fx-primary');
       root.style.removeProperty('--fx-accent');
     };
-  }, [active, tokens]);
+  }, [active, chromeActive, tokens]);
 
   return (
-    <FestivalContext.Provider value={{ theme, tokens, live: active, trailLive: trailActive, windowLive: live && !!tokens }}>
+    <FestivalContext.Provider value={{ theme, tokens, live: active, trailLive: trailActive, windowLive: live && !!tokens, chromeLive: chromeActive }}>
       {children}
     </FestivalContext.Provider>
   );
@@ -112,8 +118,27 @@ export function useFestivalOfferLabel(): { icon: string; name: string; before: s
   return { icon: t.icons.lamp, name: t.copy.offerName, before: t.copy.offerBefore };
 }
 
+/**
+ * The festival in its date window on ANY route (cart and checkout included), or
+ * null — for words and the "offer applied" celebration's look, never for money.
+ */
+export function useFestivalWindowTokens(): FestivalThemeTokens | null {
+  const { tokens, windowLive } = useContext(FestivalContext);
+  return windowLive && tokens ? tokens : null;
+}
+
 /** The theme tokens if THIS page has a sparkle trail, or null. */
 export function useFestivalTrail(): FestivalThemeTokens | null {
   const { tokens, trailLive } = useContext(FestivalContext);
   return trailLive ? tokens : null;
+}
+
+/**
+ * The theme tokens for the page CHROME (header colours, garland), or null: every
+ * decorated route, plus checkout while Christmas runs. Looks only — no offers,
+ * no motion, never money.
+ */
+export function useFestivalChrome(): FestivalThemeTokens | null {
+  const { tokens, chromeLive } = useContext(FestivalContext);
+  return chromeLive ? tokens : null;
 }

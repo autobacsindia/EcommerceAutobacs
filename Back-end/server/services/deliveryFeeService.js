@@ -30,8 +30,22 @@ import { isPurchasable } from '../utils/stockStatus.js';
 import { effectivePrice } from '../utils/productPrice.js';
 import { applyFestivalOffer, resolveFestivalSetting } from '../utils/festivalOffer.js';
 
-/** Snapshotted on orders; follows the event the owner runs (Black Friday 2026). */
+/**
+ * Snapshotted on orders. The fallback code; while a sale event is live the block
+ * carries that event's key instead ('christmas' from Dec 2026), so the order, its
+ * invoice and its email name the right event. Naming only — never decides money.
+ */
 export const DELIVERY_FEE_OFFER_CODE = 'blackfriday';
+
+/** The live sale event's key, or the fallback code. Never throws. */
+async function offerCodeFor(now) {
+  try {
+    const fn = festivalThemeService.activeSaleEventKey;
+    return (typeof fn === 'function' && (await fn(now))) || DELIVERY_FEE_OFFER_CODE;
+  } catch {
+    return DELIVERY_FEE_OFFER_CODE;
+  }
+}
 
 export const DELIVERY_FEE_CACHE_TAG = 'public:delivery-fees';
 const CACHE_KEY = `${CACHE_VERSION}:${DELIVERY_FEE_CACHE_TAG}`;
@@ -198,12 +212,13 @@ export async function quoteDeliveryFees({ orderItems, goodsPaise, pin = null, ap
   const requested = applyOffer === true;
   const wants = requested || applyOffer === OFFER_AUTO;
   const offerLive = await isFeeOfferLiveForPricing(now, session);
+  const offerCode = offerLive ? await offerCodeFor(now) : DELIVERY_FEE_OFFER_CODE;
   const offerBlock = (savingPaise, hasPin) => {
     let error = null;
     if (requested && !offerLive) error = OFFER_ERROR.ENDED;
     else if (requested && !hasPin) error = OFFER_ERROR.PIN_REQUIRED;
     return {
-      code: DELIVERY_FEE_OFFER_CODE,
+      code: offerCode,
       available: offerLive,
       requested,
       // Never applied without a PIN: no fees are priced yet, so there is nothing to waive.
@@ -388,7 +403,7 @@ export async function resolvePublicDeliveryFeeConfig(now = new Date()) {
         cfg: {
           chargeAtCheckout: Boolean(card?.chargeAtCheckout),
           offer: {
-            code: DELIVERY_FEE_OFFER_CODE,
+            code: await offerCodeFor(now),
             // `live` is as of the cache fill; the window lets the client switch it off
             // at endsAt itself. Display only — the quote decides what is charged.
             // Only meaningful while fees are charged: with fees off there is nothing to waive.

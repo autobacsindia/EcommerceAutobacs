@@ -18,6 +18,7 @@ import MyReviewsCard from '@/components/profile/MyReviewsCard';
 import AffiliateCard from '@/components/profile/AffiliateCard';
 import PhotoEditor from '@/components/profile/PhotoEditor';
 import { ADDRESS_FIELD_TEXT, firstAddressProblem, isAddressComplete, streetLines } from '@/lib/deliveryAddress';
+import ChristmasPageBand from '@/components/festival/ChristmasPageBand';
 
 const inputClass = 'mt-1 block w-full bg-obsidian-raised border border-hairline text-ink placeholder:text-ink-muted rounded-lg p-2 focus:outline-none focus:border-gold font-display text-sm';
 const labelClass = 'block text-[12px] font-display font-bold text-ink-muted uppercase tracking-[0.12em] mb-1';
@@ -220,6 +221,7 @@ export default function ProfilePage() {
   return (
     <div className="min-h-screen bg-obsidian-deep py-8">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <ChristmasPageBand />
         <div className="mb-10">
           <p className="font-display text-[12px] uppercase tracking-[0.12em] text-gold font-semibold">Account</p>
           <h1 className="mt-4 text-[clamp(24px,3vw,36px)] font-bold leading-[0.95] tracking-[-0.01em] text-ink">My Profile</h1>
