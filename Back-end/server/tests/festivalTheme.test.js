@@ -15,9 +15,10 @@ import {
   toPublicTheme,
   toPublicEvents,
   isBlackFridayActive,
+  activeSaleEventKey,
   FESTIVAL_THEME_CACHE_TAG,
 } from '../services/festivalThemeService.js';
-import { FESTIVAL_THEME_KEYS, BLACK_FRIDAY_THEME_KEY } from '../config/festivalThemes.js';
+import { FESTIVAL_THEME_KEYS, BLACK_FRIDAY_THEME_KEY, SALE_EVENT_THEME_KEYS, saleEventName } from '../config/festivalThemes.js';
 import { festivalThemeTags } from '../utils/nextTags.js';
 import { pathsForPatterns } from '../config/cdnPurgeUrls.js';
 import * as dbHandler from './db-handler.js';
@@ -79,21 +80,35 @@ describe('toPublicEvents (the Black Friday flag)', () => {
     expect(BLACK_FRIDAY_THEME_KEY).toBe('blackfriday');
   });
   it('is inactive with no theme (off all year)', () => {
-    expect(toPublicEvents(null, NOW)).toEqual({ blackFriday: { active: false, startsAt: null, endsAt: null } });
+    expect(toPublicEvents(null, NOW)).toEqual({ blackFriday: { active: false, key: null, startsAt: null, endsAt: null } });
   });
   it('is inactive while a DIFFERENT festival is on', () => {
     const diwali = { themeKey: 'diwali', startsAt: null, endsAt: null, live: true };
-    expect(toPublicEvents(diwali, NOW).blackFriday).toEqual({ active: false, startsAt: null, endsAt: null });
+    expect(toPublicEvents(diwali, NOW).blackFriday).toEqual({ active: false, key: null, startsAt: null, endsAt: null });
   });
   it('is active inside the window and carries the window', () => {
     const s = at(-HOUR).toISOString();
     const e = at(HOUR).toISOString();
-    expect(toPublicEvents(bf(s, e), NOW).blackFriday).toEqual({ active: true, startsAt: s, endsAt: e });
+    expect(toPublicEvents(bf(s, e), NOW).blackFriday).toEqual({ active: true, key: 'blackfriday', startsAt: s, endsAt: e });
   });
   it('re-checks the clock instead of trusting a cached live:true (not started / ended)', () => {
     expect(toPublicEvents(bf(at(1).toISOString(), null), NOW).blackFriday.active).toBe(false);
     expect(toPublicEvents(bf(null, NOW.toISOString()), NOW).blackFriday.active).toBe(false);
     expect(toPublicEvents(bf(null, null), NOW).blackFriday.active).toBe(true);
+  });
+  // Christmas 2026 keeps Black Friday's offers (owner, 2026-12-01): the same event flag.
+  it('Christmas is an allowed key and runs the same sale event; Diwali does not', () => {
+    expect(FESTIVAL_THEME_KEYS).toContain('christmas');
+    expect(SALE_EVENT_THEME_KEYS).toEqual(['blackfriday', 'christmas']);
+    const xmas = { themeKey: 'christmas', startsAt: null, endsAt: null, live: true };
+    expect(toPublicEvents(xmas, NOW).blackFriday).toEqual({ active: true, key: 'christmas', startsAt: null, endsAt: null });
+    expect(toPublicEvents({ ...xmas, endsAt: NOW.toISOString() }, NOW).blackFriday.active).toBe(false);
+  });
+  it('names the event from the order snapshot code', () => {
+    expect(saleEventName('blackfriday')).toBe('Black Friday');
+    expect(saleEventName('christmas')).toBe('Christmas');
+    expect(saleEventName(undefined)).toBe('Festive');
+    expect(saleEventName('diwali')).toBe('Festive');
   });
 });
 
@@ -211,14 +226,14 @@ describe('Festival theme API', () => {
   });
 
   it('exposes events.blackFriday on the public read', async () => {
-    expect((await getActive()).body.events).toEqual({ blackFriday: { active: false, startsAt: null, endsAt: null } });
+    expect((await getActive()).body.events).toEqual({ blackFriday: { active: false, key: null, startsAt: null, endsAt: null } });
 
     const startsAt = new Date(Date.now() - HOUR).toISOString();
     const endsAt = new Date(Date.now() + HOUR).toISOString();
     expect((await put({ enabled: true, themeKey: 'blackfriday', startsAt, endsAt })).status).toBe(200);
     const res = await getActive();
     expect(res.body.theme).toMatchObject({ themeKey: 'blackfriday', live: true });
-    expect(res.body.events).toEqual({ blackFriday: { active: true, startsAt, endsAt } });
+    expect(res.body.events).toEqual({ blackFriday: { active: true, key: 'blackfriday', startsAt, endsAt } });
     expect(await isBlackFridayActive()).toBe(true);
   });
 
@@ -237,9 +252,24 @@ describe('Festival theme API', () => {
     expect((await getActive()).body.events.blackFriday.active).toBe(false);
   });
 
+  it('Christmas switches the sale event on for the server, and names it', async () => {
+    await put({ enabled: true, themeKey: 'christmas' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await isBlackFridayActive()).toBe(true);
+    expect(await activeSaleEventKey()).toBe('christmas');
+    expect((await getActive()).body.events.blackFriday).toMatchObject({ active: true, key: 'christmas' });
+
+    await put({ enabled: true, themeKey: 'diwali' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await isBlackFridayActive()).toBe(false);
+    expect(await activeSaleEventKey()).toBeNull();
+  });
+
   it('isBlackFridayActive answers false (never throws) when the read fails', async () => {
     jest.spyOn(cacheService, 'wrap').mockRejectedValueOnce(new Error('redis down'));
     await expect(isBlackFridayActive()).resolves.toBe(false);
+    jest.spyOn(cacheService, 'wrap').mockRejectedValueOnce(new Error('redis down'));
+    await expect(activeSaleEventKey()).resolves.toBeNull();
   });
 
   it('lets the admin read the current settings uncached', async () => {

@@ -29,6 +29,7 @@ export function loadEngine(tokens: FestivalThemeTokens): Promise<FestivalEngine 
         lamp: tokens.icons.lamp,
         glow: tokens.colors.glow,
         quality: computeQuality(),
+        trailStyle: tokens.style === 'christmas' ? 'snow' : 'spark',
       }),
     )
     .catch(() => {

@@ -33,13 +33,13 @@ const LINES = [
 ];
 const FEES_TOTAL = 6915;
 
-const snapshot = (applied) => ({
+const snapshot = (applied, code = 'blackfriday') => ({
   pin: '682019', mode: 'freight', chargedKg: 276, lines: LINES,
   total: FEES_TOTAL, charged: applied ? 0 : FEES_TOTAL,
-  offer: { code: 'blackfriday', applied, saving: applied ? FEES_TOTAL : 0 },
+  offer: { code, applied, saving: applied ? FEES_TOTAL : 0 },
 });
 
-const order = (applied) => ({
+const order = (applied, code) => ({
   _id: '64b7f0c2a1b2c3d4e5f60718',
   status: 'confirmed',
   createdAt: new Date('2026-11-28T10:00:00Z'),
@@ -51,7 +51,7 @@ const order = (applied) => ({
   subtotal: 505000, tax: 77033.9, discount: 0,
   shippingCost: applied ? 0 : FEES_TOTAL,
   totalAmount: applied ? 505000 : 505000 + FEES_TOTAL,
-  deliveryFees: snapshot(applied),
+  deliveryFees: snapshot(applied, code),
   statusHistory: [],
   spinReward: null,
 });
@@ -121,6 +121,13 @@ describe('invoice PDF', () => {
     expect(texts).not.toContain('Black Friday offer (delivery fees waived):');
   });
 
+  it('Christmas order: the same box, named for Christmas', async () => {
+    const texts = (await drawCalls(order(true, 'christmas'))).map((d) => d.text);
+    expect(texts.filter((t) => /\(Christmas offer\)$/.test(t)).length).toBeGreaterThanOrEqual(LINES.length);
+    expect(texts).toContain('Christmas offer — delivery fees waived');
+    expect(texts.some((t) => /Black Friday/.test(t))).toBe(false);
+  });
+
   it('no offer: fees are normal payable rows, nothing struck through, no savings box', async () => {
     const drawn = await drawCalls(order(false));
     const texts = drawn.map((d) => d.text);
@@ -145,6 +152,12 @@ describe('confirmation email', () => {
     expect(html).toContain('<s style="color:#999;">₹4,416.00</s>');
     expect(html).toContain('Total savings');
     expect(text).not.toMatch(/paid on delivery/);
+  });
+
+  it('Christmas order: fees say "(Christmas offer)"', () => {
+    const { text } = orderConfirmationEmail({ order: order(true, 'christmas'), company });
+    expect(text).toMatch(/Shipping fee: ₹4,416\.00 → ₹0\.00 \(Christmas offer\)/);
+    expect(text).not.toMatch(/Black Friday/);
   });
 
   it('no offer: every fee is a payable line, nothing struck through', () => {

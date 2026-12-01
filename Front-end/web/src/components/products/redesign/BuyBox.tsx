@@ -6,6 +6,7 @@ import FestivalOfferTag from '@/components/festival/FestivalOfferTag';
 import { resolveFestivalSetting, type FestivalOfferSetting, type FestivalVariantSetting } from '@/lib/festival/festivalOffer';
 import FestivalDealBadge from '@/components/festival/FestivalDealBadge';
 import { useFestivalOfferLabel } from '@/components/festival/FestivalThemeContext';
+import { saleEventName } from '@/lib/festival/themes';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ShoppingBag, Zap, Heart, Shield, Truck, RotateCcw, CreditCard, Star } from 'lucide-react';
@@ -104,7 +105,7 @@ export default function BuyBox({
   const { isInWishlist, addToWishlist, removeFromWishlist } = useWishlist();
   const { formatPrice } = useCurrency();
   // Display only: how delivery is charged right now (the checkout quote prices it).
-  const { chargeAtCheckout, offerLive: deliveryOfferLive } = useDeliveryFeesPublic();
+  const { chargeAtCheckout, offerLive: deliveryOfferLive, offerCode: deliveryOfferCode } = useDeliveryFeesPublic();
   // Delivery window ("Delivered by …"): the server's, from this product's size class.
   const delivery = useDeliveryEstimates([product._id]);
   const badges = trustBadges(chargeAtCheckout);
@@ -300,7 +301,7 @@ export default function BuyBox({
         {needsSelection ? 'Select a model to see its price · ' : ''}Inclusive of all taxes · {shippingStatement(chargeAtCheckout).toLowerCase()}
         {/* Not on a sold-out item: an offer you cannot use reads as a broken promise. */}
         {deliveryOfferLive && !outOfStock && (
-          <span className="ml-1 font-semibold text-[#E3132C]">· Black Friday: apply the offer at checkout for ₹0 delivery fees</span>
+          <span className="ml-1 font-semibold text-[#E3132C]">· {saleEventName(deliveryOfferCode)}: apply the offer at checkout for ₹0 delivery fees</span>
         )}
       </p>
       {/* Sold out: no estimate to show, so no reserved blank line either. The

@@ -155,10 +155,10 @@ export default function FestivalOfferPanel({
             data-testid="waive-delivery-fees"
           />
           <span>
-            <span className="font-medium">Black Friday offer: customers can tap &quot;Apply offer&quot; for ₹0 delivery fees</span>
+            <span className="font-medium">Black Friday / Christmas offer: customers can tap &quot;Apply offer&quot; for ₹0 delivery fees</span>
             <span className="block text-xs text-gray-500">
               Separate from the discount above — either can be on alone. Uses the same start and end dates.
-              Needs delivery fees switched on (Admin → Delivery fees).
+              Needs delivery fees switched on (Admin → Delivery fees) and the festival theme above set to Black Friday or Christmas and on.
               {saved?.deliveryFeeOfferLive ? ' Live now.' : ''}
             </span>
           </span>

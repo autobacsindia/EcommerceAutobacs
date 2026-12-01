@@ -16,6 +16,7 @@ import Eyebrow from '@/components/ui/Eyebrow';
 import Reveal from '@/components/ui/Reveal';
 import { useCampaignProductRates } from '@/hooks/queries/useCampaignProductRates';
 import { useAddedToCartToast } from '@/hooks/useAddedToCartToast';
+import ChristmasPageBand from '@/components/festival/ChristmasPageBand';
 
 export default function WishlistPage() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
@@ -99,7 +100,7 @@ export default function WishlistPage() {
   if (wishlistItems.length === 0) {
     return (
       <div className="min-h-screen bg-obsidian-deep flex items-center justify-center">
-        <div className="text-center py-12 px-6">
+        <div className="text-center py-12 px-6" data-fx-empty="">
           <Heart className="mx-auto h-16 w-16 text-ink-muted/50 mb-8" strokeWidth={1} />
           <Eyebrow className="mb-4">Saved Items</Eyebrow>
           <h2 className="text-[clamp(24px,3vw,36px)] font-bold leading-tight text-ink mb-4">Your wishlist is empty</h2>
@@ -118,6 +119,7 @@ export default function WishlistPage() {
   return (
     <div className="min-h-screen bg-obsidian-deep py-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <ChristmasPageBand />
         <Reveal className="flex flex-wrap items-end justify-between gap-4 mb-10">
           <div>
             <Eyebrow>Saved Items</Eyebrow>

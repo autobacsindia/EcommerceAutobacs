@@ -9,7 +9,7 @@ const TICKER_REPEAT = 4;
 
 /**
  * The festive strip along the top of the page — a hanging toran for Diwali, a
- * neon ticker for Black Friday. Plain CSS (no JS animation), a fixed height so
+ * ticker for the sale events (Black Friday neon, Christmas snow). Plain CSS (no JS animation), a fixed height so
  * it never shifts the layout, decorative only (aria-hidden, pointer-events:
  * none). Moves only when the visitor allows motion.
  */
@@ -18,13 +18,13 @@ export default function FestiveToran() {
   if (!festival) return null;
   const { tokens } = festival;
 
-  if (tokens.style === 'neon') {
+  if (tokens.ticker?.length) {
     const words = tokens.ticker?.length ? tokens.ticker : [tokens.name];
     // Two identical halves: the row slides left by exactly one half and loops
     // seamlessly (transform only — composited, no layout or paint per frame).
     const half = Array.from({ length: TICKER_REPEAT }, () => words).flat();
     return (
-      <div className="fx-ticker" style={festivalVars(tokens)} aria-hidden="true" data-testid="festive-toran">
+      <div className="fx-ticker" data-fx-style={tokens.style} style={festivalVars(tokens)} aria-hidden="true" data-testid="festive-toran">
         <div className="fx-ticker-row">
           {[0, 1].map((copy) => (
             <span key={copy} className="fx-ticker-half">

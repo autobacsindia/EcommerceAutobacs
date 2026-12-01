@@ -26,6 +26,7 @@ import { useCardFeeWaivers } from '@/hooks/queries/useCardFeeWaivers';
 import { variantImageIndex } from '@/lib/variantImage';
 import BuyBox, { type ProductVariant } from '@/components/products/redesign/BuyBox';
 import ConsultSpecialistBanner from '@/components/products/ConsultSpecialistBanner';
+import ChristmasPageBand from '@/components/festival/ChristmasPageBand';
 
 /**
  * `null` means the product genuinely does not exist (the API said 404). Any other
@@ -236,6 +237,7 @@ export function ProductDetailPageClient({ product }: { product: Product | null }
   return (
     <div className="sp sh-theme">
       <div className="mx-auto max-w-[1400px] px-3 py-4 sm:px-6 sm:py-6">
+        <ChristmasPageBand className="xmc-band-slim" />
         {/* Breadcrumb */}
         <nav className="sp-crumbs" aria-label="Breadcrumb">
           {productBreadcrumbs(product).map((crumb, index) => (

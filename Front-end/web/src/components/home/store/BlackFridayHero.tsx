@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import Img from '../redesign/Img';
 import type { FestivalThemeTokens } from '@/lib/festival/themes';
@@ -10,6 +10,8 @@ import { countdownParts } from '@/components/festival/FestivalCountdown';
 import type { FestiveHeroPhoto } from './FestiveHome';
 import { useCardFeeWaivers } from '@/hooks/queries/useCardFeeWaivers';
 import BlackFridayHeroCard from './BlackFridayHeroCard';
+import { ChristmasScene } from './ChristmasDecor';
+import { AlarmIcon, GiftIcon, HollySprig, PineRun } from '@/components/festival/ChristmasArt';
 
 /**
  * The Black Friday hero ("neon" festival style): night stage, neon-red light
@@ -54,7 +56,10 @@ export default function BlackFridayHero({
   const art = photos.slice(0, 3);
   // Black Friday: "Save ₹X+" also counts the delivery fees waived (server figures).
   const fee = useCardFeeWaivers(art.map((p) => p.id ?? '').filter(Boolean));
-  const seal = showSeal ? tokens.freeDeliverySeal : undefined;
+  const xmas = tokens.style === 'christmas';
+  // Christmas: the ₹0 promise is carried by the "Christmas benefits" strip and the
+  // offer tile (as on the owner's poster), so no round seal over the deal cards.
+  const seal = showSeal && !xmas ? tokens.freeDeliverySeal : undefined;
   // While checkout really waives the fees (the same server check as the seal) the
   // offer covers the whole catalogue, so the stat says so with the real count.
   // Otherwise — or if the count is unknown — it stays "N products on sale".
@@ -66,24 +71,35 @@ export default function BlackFridayHero({
   ].filter(Boolean) as { value: string; label: string }[];
 
   return (
-    <section className="bfh" style={festivalVars(tokens)} aria-label={copy.heroEyebrow} data-testid="festive-hero" data-fx-style="neon">
-      <div className="bfh-stage" aria-hidden="true">
-        <span className="bfh-beam bfh-beam-1" />
-        <span className="bfh-beam bfh-beam-2" />
-        <span className="bfh-beam bfh-beam-3" />
-        <span className="bfh-sweep" />
-      </div>
+    <section className="bfh" style={festivalVars(tokens)} aria-label={copy.heroEyebrow} data-testid="festive-hero" data-fx-style={tokens.style}>
+      {!xmas && (
+        <div className="bfh-stage" aria-hidden="true">
+          <span className="bfh-beam bfh-beam-1" />
+          <span className="bfh-beam bfh-beam-2" />
+          <span className="bfh-beam bfh-beam-3" />
+          <span className="bfh-sweep" />
+        </div>
+      )}
 
-      {showSeal && tokens.perks?.length ? <PerksCarousel perks={tokens.perks} /> : null}
+      {showSeal && tokens.perks?.length ? (
+        <PerksCarousel perks={tokens.perks} lead={tokens.perksLead ?? ['Zero', 'hidden fees']} label={`${tokens.name} delivery offer`} garland={xmas} />
+      ) : null}
 
+      <SceneBody xmas={xmas}>
       <div className="bfh-inner">
         <div className="bfh-copy">
           <p className="bfh-eyebrow">{copy.heroEyebrow}</p>
           <h2 className="bfh-title">
-            <span className="bfh-t1">{line1}</span>
+            <span className="bfh-t1">{line1}{xmas && <HollySprig className="xmh-holly" />}</span>
             <span className="bfh-t2">{line2}</span>
             {line3 && <span className="bfh-t3"><span>{line3}</span></span>}
           </h2>
+          {/* Christmas: the real top saving as a red ribbon under the headline. */}
+          {xmas && maxOff > 0 && (
+            <Link href="/offers" className="xmh-ribbon" aria-label={`Up to ${maxOff}% off — shop the deals`}>
+              <span className="xmh-ribbon-up">Up to</span> <b>{maxOff}%</b> <span className="xmh-ribbon-off">Off</span>
+            </Link>
+          )}
           <p className="bfh-sub">{copy.heroSubtitle}</p>
           {stats.length > 0 && (
             <dl className="bfh-stats">
@@ -97,15 +113,15 @@ export default function BlackFridayHero({
           )}
           <div className="bfh-ctas">
             <Link href="/offers" className="bfh-btn bfh-btn-red" data-festive-tap>
-              {copy.heroCta} <span aria-hidden="true">→</span>
+              {xmas && <GiftIcon className="xmh-btn-gift" />}{copy.heroCta} <span aria-hidden="true">→</span>
             </Link>
             <Link href="/vehicles" className="bfh-btn bfh-btn-ghost">Find parts for my car</Link>
           </div>
-          <HeroCountdown endsAt={theme.endsAt} label={tokens.copy.countdownLabel} />
+          <HeroCountdown endsAt={theme.endsAt} label={tokens.copy.countdownLabel} icon={xmas} />
         </div>
 
         <div className="bfh-art">
-          {maxOff > 0 && (
+          {!xmas && maxOff > 0 && (
             <Link href="/offers" className="bfh-tag" aria-label={`Up to ${maxOff}% off — shop the deals`}>
               <span className="bfh-tag-glow" aria-hidden="true" />
               <span className="bfh-tag-up">Up to</span>
@@ -121,8 +137,8 @@ export default function BlackFridayHero({
               <TruckIcon />
             </p>
           )}
-          <span className="bfh-cube bfh-cube-1" aria-hidden="true">%</span>
-          <span className="bfh-cube bfh-cube-2" aria-hidden="true">%</span>
+          {!xmas && <span className="bfh-cube bfh-cube-1" aria-hidden="true">%</span>}
+          {!xmas && <span className="bfh-cube bfh-cube-2" aria-hidden="true">%</span>}
           {art.length > 0 && (
             <div className={`bfh-cards bfh-cards-${art.length}`}>
               {art.map((p, k) => (
@@ -139,7 +155,24 @@ export default function BlackFridayHero({
           <span className="bfh-floor" aria-hidden="true" />
         </div>
       </div>
+      </SceneBody>
     </section>
+  );
+}
+
+/**
+ * Christmas: the full-bleed scene picture (ChristmasDecor) sits behind the copy and
+ * the deal cards, below the benefits strip — as on the owner's design. The design's
+ * title and card areas are empty, so the live HTML lands on clear sky.
+ * Other themes: unchanged.
+ */
+function SceneBody({ xmas, children }: { xmas: boolean; children: ReactNode }) {
+  if (!xmas) return <>{children}</>;
+  return (
+    <div className="xmh-body">
+      <ChristmasScene />
+      {children}
+    </div>
   );
 }
 
@@ -156,20 +189,26 @@ const PERK_REPEAT = 2;
  * A fixed lead label ("Zero hidden fees") sits at the left; only the chips move.
  * Motion pauses on hover and while a keyboard user is inside the strip.
  */
-function PerksCarousel({ perks }: { perks: { strong: string; text: string }[] }) {
+function PerksCarousel({ perks, lead, label, garland = false }: { perks: { strong: string; text: string }[]; lead: [string, string]; label: string; garland?: boolean }) {
   const half = Array.from({ length: PERK_REPEAT }, () => perks).flat();
   return (
     <div className="bfh-perks" data-testid="offer-perks">
+      {garland && (
+        <>
+          <PineRun className="xmh-perks-pine xmh-perks-pine-l" />
+          <PineRun className="xmh-perks-pine xmh-perks-pine-r" flip />
+        </>
+      )}
       <p className="bfh-perks-lead">
         <ShieldIcon />
         <span>
-          Zero <b>hidden fees</b>
+          {lead[0]} <b>{lead[1]}</b>
         </span>
       </p>
       <div className="bfh-perks-track">
         <div className="bfh-perks-row">
           {[0, 1].map((copy) => (
-            <ul key={copy} className="bfh-perks-half" aria-hidden={copy === 1 ? true : undefined} aria-label={copy === 0 ? 'Black Friday delivery offer' : undefined}>
+            <ul key={copy} className="bfh-perks-half" aria-hidden={copy === 1 ? true : undefined} aria-label={copy === 0 ? label : undefined}>
               {half.map((p, i) => (
                 <li key={i} className="bfh-perk" aria-hidden={copy === 0 && i >= perks.length ? true : undefined}>
                   <CheckIcon />
@@ -225,7 +264,7 @@ const UNITS = [
  * (the server cannot know the visitor's clock); filled after mount into boxes of
  * fixed size, so nothing moves. No end date → no countdown.
  */
-function HeroCountdown({ endsAt, label }: { endsAt: string | null; label: string }) {
+function HeroCountdown({ endsAt, label, icon = false }: { endsAt: string | null; label: string; icon?: boolean }) {
   const end = endsAt ? Date.parse(endsAt) : NaN;
   const [left, setLeft] = useState<number | null>(null);
 
@@ -241,7 +280,7 @@ function HeroCountdown({ endsAt, label }: { endsAt: string | null; label: string
   const parts = left === null ? null : countdownParts(left);
   return (
     <div className="bfh-count" role="timer" aria-live="off" data-testid="hero-countdown">
-      <p className="bfh-count-label">{label}</p>
+      <p className="bfh-count-label">{icon && <AlarmIcon className="xmh-alarm" />}{label}</p>
       <ol className="bfh-count-boxes">
         {UNITS.map(([k, name]) => {
           const v = parts ? String(parts[k]).padStart(2, '0') : '--';

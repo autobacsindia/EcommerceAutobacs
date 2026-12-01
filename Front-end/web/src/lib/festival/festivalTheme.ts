@@ -55,6 +55,16 @@ export function isFestiveRoute(pathname: string | null | undefined): boolean {
   );
 }
 
+/**
+ * Checkout keeps its focus (no snow trail, no motion, no festive offers), but a
+ * Christmas theme still dresses its chrome — header colours and garland — so the
+ * store looks the same from home to payment (owner, 2026-12-01). Christmas only.
+ */
+export function isCalmFestiveRoute(pathname: string | null | undefined): boolean {
+  const path = (pathname || '/').replace(/\/+$/, '') || '/';
+  return path === '/checkout' || path.startsWith('/checkout/');
+}
+
 /** The staff panels: no decoration and the normal mouse, but a gentle sparkle trail. */
 export function isStaffPanelRoute(pathname: string | null | undefined): boolean {
   const path = (pathname || '/').replace(/\/+$/, '') || '/';

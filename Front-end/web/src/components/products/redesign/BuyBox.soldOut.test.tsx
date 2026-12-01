@@ -20,9 +20,10 @@ jest.mock('@/context/CurrencyContext', () => ({
   }),
 }));
 jest.mock('react-hot-toast', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
-// The Black Friday ₹0-delivery offer is live.
+// The ₹0-delivery offer is live; the server names the event by its code.
+let mockOfferCode = 'blackfriday';
 jest.mock('@/hooks/queries/useDeliveryFeesPublic', () => ({
-  useDeliveryFeesPublic: () => ({ chargeAtCheckout: true, offerLive: true, isLoading: false }),
+  useDeliveryFeesPublic: () => ({ chargeAtCheckout: true, offerLive: true, offerCode: mockOfferCode, isLoading: false }),
 }));
 jest.mock('@/hooks/useAddedToCartToast', () => ({ useAddedToCartToast: () => jest.fn() }));
 jest.mock('@/hooks/queries/useCampaignProductRates', () => ({ useCampaignProductRates: () => ({ data: undefined }) }));
@@ -43,6 +44,14 @@ const renderBox = (stock: 'in' | 'out') => render(
 );
 
 describe('BuyBox — sold-out product', () => {
+  beforeEach(() => { mockOfferCode = 'blackfriday'; });
+
+  it('Christmas: the same offer line, named for Christmas (server code)', () => {
+    mockOfferCode = 'christmas';
+    renderBox('in');
+    expect(screen.getByText(/Christmas: apply the offer at checkout for ₹0 delivery fees/)).toBeInTheDocument();
+  });
+
   it('in stock: shows the delivery line and the live delivery offer', () => {
     renderBox('in');
     expect(screen.getByTestId('delivery-estimate')).toBeInTheDocument();

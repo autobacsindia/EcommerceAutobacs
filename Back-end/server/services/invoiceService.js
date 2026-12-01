@@ -32,6 +32,7 @@ import paymentRepository from '../repositories/paymentRepository.js';
 import { describeEmiPlan } from '../utils/paymentMethodDetails.js';
 import { discountLabel } from '../utils/quoteDiscount.js';
 import { deliveryFeeBreakdown } from '../utils/deliveryFeeBreakdown.js';
+import { saleEventName } from '../config/festivalThemes.js';
 import { streetLines } from '../utils/deliveryAddress.js';
 
 /** Payment enum → invoice-facing label. */
@@ -542,7 +543,7 @@ export const generateInvoicePdf = async (order, user = null) => {
         doc.restore();
         let by = top + pad;
         doc.font(FONT_BOLD).fontSize(10).fillColor('#92400e')
-          .text('Black Friday offer — delivery fees waived', LEFT + pad, by, { width: inner, lineBreak: false });
+          .text(`${saleEventName(order.deliveryFees?.offer?.code)} offer — delivery fees waived`, LEFT + pad, by, { width: inner, lineBreak: false });
         by += 16;
         doc.font(FONT).fontSize(7.5).fillColor('#78350f')
           .text('These fees were not charged and are not part of the invoice total (shown for information).',
@@ -554,7 +555,7 @@ export const generateInvoicePdf = async (order, user = null) => {
           // Full price struck through, then ₹0 — what the fee would have been, and is.
           doc.fillColor('#888').text(rs(line.amount), wasX, by, { width: 92, align: 'right', strike: true, lineBreak: false });
           doc.font(FONT_BOLD).fillColor('#15803d')
-            .text(`${rs(0)} (Black Friday offer)`, zeroX, by, { width: 150, align: 'right', lineBreak: false });
+            .text(`${rs(0)} (${saleEventName(order.deliveryFees?.offer?.code)} offer)`, zeroX, by, { width: 150, align: 'right', lineBreak: false });
           by += rowH;
         }
         // Savings breakdown: delivery fees waived · discount · total savings.

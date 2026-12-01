@@ -19,6 +19,8 @@ export interface EngineOptions {
   glow: string;
   /** 0–1 particle budget multiplier; see computeQuality(). */
   quality: number;
+  /** What the cursor sheds: twinkling sparks (default) or falling snowflakes (Christmas). */
+  trailStyle?: 'spark' | 'snow';
 }
 
 interface Particle {
@@ -34,6 +36,8 @@ interface Particle {
   trail?: boolean;
   /** Phase for the star's twinkle. */
   spin?: number;
+  /** Drawn as a snowflake that sways as it falls (Christmas cursor trail). */
+  flake?: boolean;
 }
 
 /**
@@ -77,6 +81,19 @@ function drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number
   ctx.quadraticCurveTo(x - k, y + k, x - r, y);
   ctx.quadraticCurveTo(x - k, y - k, x, y - r);
   ctx.fill();
+}
+
+/** A small six-armed snowflake, radius `r`, centred on (x, y). Strokes only — cheap. */
+function drawFlake(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, turn: number) {
+  ctx.beginPath();
+  for (let k = 0; k < 3; k++) {
+    const a = turn + (k * Math.PI) / 3;
+    const dx = Math.cos(a) * r;
+    const dy = Math.sin(a) * r;
+    ctx.moveTo(x - dx, y - dy);
+    ctx.lineTo(x + dx, y + dy);
+  }
+  ctx.stroke();
 }
 
 export function createEngine(opts: EngineOptions) {
@@ -170,7 +187,25 @@ export function createEngine(opts: EngineOptions) {
       const alpha = Math.max(0, Math.min(1, p.life / (p.maxLife * 0.5)));
       ctx.globalAlpha = alpha;
       ctx.fillStyle = p.color;
-      if (p.star) {
+      if (p.flake) {
+        // Sway sideways as it falls; a soft halo, then the flake (or a plain dot when tiny).
+        p.spin = (p.spin ?? 0) + 0.05 * dt;
+        p.x += Math.sin(p.spin * 2) * 0.35 * dt;
+        ctx.globalAlpha = alpha * 0.25;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * 1.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = alpha;
+        if (p.size >= 3) {
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = 1.1;
+          drawFlake(ctx, p.x, p.y, p.size, p.spin);
+        } else {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * 0.7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (p.star) {
         p.spin = (p.spin ?? 0) + 0.18 * dt;
         const r = p.size * (0.75 + 0.35 * Math.sin(p.spin));
         // Soft halo first (a plain translucent disc — far cheaper than shadowBlur).
@@ -253,6 +288,25 @@ export function createEngine(opts: EngineOptions) {
         return;
       }
       if (trailing >= MAX_TRAIL * opts.quality) return;
+      if (opts.trailStyle === 'snow') {
+        // Snow: one or two flakes drift down from the pointer and melt away in ~1.3s.
+        const flakes = Math.random() < 0.55 ? 1 : 2;
+        for (let i = 0; i < flakes; i++) {
+          const life = 50 + Math.random() * 30;
+          particles.push({
+            x: x + (Math.random() - 0.5) * 14,
+            y: y + 4 + Math.random() * 6,
+            vx: (Math.random() - 0.5) * 0.5,
+            vy: 0.5 + Math.random() * 0.8,
+            life, maxLife: life,
+            size: 1.8 + Math.random() * 3.4,
+            color: pick(), gravity: 0.012, drag: 0.985,
+            flake: true, trail: true, spin: Math.random() * Math.PI * 2,
+          });
+        }
+        run();
+        return;
+      }
       const count = Math.random() < 0.6 ? 2 : 3;
       for (let i = 0; i < count; i++) {
         const star = Math.random() < 0.6;

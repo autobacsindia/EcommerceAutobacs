@@ -17,6 +17,7 @@ import { variantDisplayName } from '@/lib/orderLines';
 import type { ShipmentSummary } from '@/lib/orderFulfilment';
 import { PaymentStatusTag } from '@/components/orders/PaymentSummary';
 import { formatRupees } from '@/lib/formatRupees';
+import ChristmasPageBand from '@/components/festival/ChristmasPageBand';
 
 interface Order {
   _id: string;
@@ -191,6 +192,7 @@ export default function OrdersPage() {
   return (
     <div className="min-h-screen bg-obsidian-deep py-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <ChristmasPageBand />
         {/* Header */}
         <div className="mb-10">
           <p className="font-display text-[12px] uppercase tracking-[0.12em] text-gold font-semibold">Account</p>
