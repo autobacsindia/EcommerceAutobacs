@@ -1,0 +1,159 @@
+/**
+ * Data hooks for the chat screens: people, chats, a chat's timeline (with
+ * "load older"), a thread, sending, reading, reacting.
+ *
+ * Sending is shown at once (a chat message is not money — the house rule allows
+ * it) as `pending: 'sending'`, then replaced by the server's copy matched on
+ * `clientId`. The same clientId is reused on "Tap to try again", and the server
+ * treats a repeated clientId as the same message — so a retry after a lost
+ * reply can never post it twice.
+ */
+import { useCallback, useEffect, useRef } from 'react';
+import { useLiveState } from '../live/LiveContext';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '../api';
+import type { Channel, Message, Person, SendInput } from '../api/types';
+import { newClientId } from '../lib/ids';
+import { upsert, upsertReply } from '../lib/timeline';
+import { keys, type Timeline } from '../state/keys';
+import type { Outgoing } from './Composer';
+
+/** Stable empty lists, so `?? NONE` does not change identity every render. */
+export const NO_PEOPLE: Person[] = [];
+export const NO_MESSAGES: Message[] = [];
+
+export const usePeople = () => useQuery({ queryKey: keys.people, queryFn: () => api.people(), staleTime: 5 * 60_000 });
+
+export const useChannels = () => useQuery({ queryKey: keys.channels, queryFn: () => api.channels(), staleTime: 15_000 });
+
+export function useChannel(id: string): Channel | undefined {
+  return useChannels().data?.find((c) => c.id === id);
+}
+
+export function useTimeline(channelId: string) {
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: keys.timeline(channelId),
+    queryFn: async (): Promise<Timeline> => {
+      const page = await api.messages(channelId);
+      // Keep anything still sending (or failed) across a refetch.
+      const prev = qc.getQueryData<Timeline>(keys.timeline(channelId));
+      const pending = prev?.messages.filter((m) => m.pending) ?? [];
+      return { messages: pending.reduce(upsert, page.messages), nextBefore: page.nextBefore };
+    },
+  });
+  const loadingOlder = useRef(false);
+  const loadOlder = useCallback(async () => {
+    const t = qc.getQueryData<Timeline>(keys.timeline(channelId));
+    if (!t?.nextBefore || loadingOlder.current) return;
+    loadingOlder.current = true;
+    try {
+      const page = await api.messages(channelId, t.nextBefore);
+      qc.setQueryData<Timeline>(keys.timeline(channelId), (cur) =>
+        cur ? { messages: page.messages.reduce(upsert, cur.messages), nextBefore: page.nextBefore } : cur,
+      );
+    } finally {
+      loadingOlder.current = false;
+    }
+  }, [qc, channelId]);
+  return { ...q, loadOlder };
+}
+
+export const useThread = (rootId: string) => useQuery({ queryKey: keys.thread(rootId), queryFn: () => api.thread(rootId) });
+
+/** Shown at once, replaced by the server's copy; failures stay with "Tap to try again". */
+export function useSend(channelId: string, me: Person | null, threadRoot: string | null = null) {
+  const qc = useQueryClient();
+
+  const put = useCallback(
+    (m: Message) => {
+      if (threadRoot) {
+        qc.setQueryData<{ root: Message; replies: Message[] }>(keys.thread(threadRoot), (t) => (t ? { ...t, replies: upsertReply(t.replies, m) } : t));
+      } else {
+        qc.setQueryData<Timeline>(keys.timeline(channelId), (t) => (t ? { ...t, messages: upsert(t.messages, m) } : t));
+      }
+    },
+    [qc, channelId, threadRoot],
+  );
+
+  const deliver = useCallback(
+    async (draft: Message, input: SendInput) => {
+      put({ ...draft, pending: 'sending' });
+      try {
+        const { message, thread } = await api.send(channelId, input);
+        put(message);
+        if (thread) qc.setQueryData<Timeline>(keys.timeline(channelId), (t) => (t ? { ...t, messages: upsert(t.messages, thread) } : t));
+        void qc.invalidateQueries({ queryKey: keys.channels });
+      } catch {
+        put({ ...draft, pending: 'failed' });
+      }
+    },
+    [put, qc, channelId],
+  );
+
+  const inputs = useRef(new Map<string, SendInput>());
+
+  const send = useCallback(
+    (out: Outgoing) => {
+      const clientId = newClientId();
+      const input: SendInput = { text: out.text, clientId, mentions: out.mentions, threadRoot, files: out.files };
+      inputs.current.set(clientId, input);
+      const draft: Message = {
+        id: `local-${clientId}`, channelId, seq: 0, kind: 'user', text: out.text, deleted: false, sender: me, clientId,
+        // Local photos show as files until the server's copy (with real URLs) arrives.
+        attachments: out.files.map((f) => ({ url: f.uri, kind: 'file', name: f.name, mime: f.mime, size: f.size ?? 0 })),
+        mentions: out.mentions, mentionTeams: [], mentionAll: false, quote: null, forwarded: null, reactions: [], pinned: null,
+        createdAt: new Date().toISOString(), edited: false, editableUntil: null, threadRoot, activitySeq: null, replyCount: 0, lastReply: null,
+      };
+      void deliver(draft, input);
+    },
+    [channelId, me, threadRoot, deliver],
+  );
+
+  const retry = useCallback(
+    (m: Message) => {
+      const input = m.clientId ? inputs.current.get(m.clientId) : undefined;
+      if (input) void deliver(m, input);
+    },
+    [deliver],
+  );
+
+  // Back online (the live feed reconnected): resend what failed, like WhatsApp.
+  // Safe to repeat — the server treats the same clientId as the same message.
+  const live = useLiveState();
+  useEffect(() => {
+    if (live !== 'live') return;
+    const list = threadRoot
+      ? qc.getQueryData<{ root: Message; replies: Message[] }>(keys.thread(threadRoot))?.replies
+      : qc.getQueryData<Timeline>(keys.timeline(channelId))?.messages;
+    for (const m of list ?? []) if (m.pending === 'failed') retry(m);
+  }, [live, qc, channelId, threadRoot, retry]);
+
+  return { send, retry };
+}
+
+/**
+ * Marks the chat read up to the newest message on screen — once per new
+ * message, not per render — and clears its badge in the list straight away.
+ */
+export function useMarkRead(channelId: string, newestSeq: number | null) {
+  const qc = useQueryClient();
+  const sent = useRef(0);
+  useEffect(() => {
+    if (!newestSeq || newestSeq <= sent.current) return;
+    sent.current = newestSeq;
+    qc.setQueryData<Channel[]>(keys.channels, (list) =>
+      list?.map((c) => (c.id === channelId ? { ...c, unread: 0, unreadMentions: 0, lastReadSeq: Math.max(c.lastReadSeq, newestSeq) } : c)),
+    );
+    api.markRead(channelId, newestSeq).catch(() => {
+      sent.current = 0; // try again on the next message or visit
+    });
+  }, [qc, channelId, newestSeq]);
+}
+
+export function useReact() {
+  return useCallback((m: Message, emoji: string, on: boolean) => {
+    // The live stream brings everyone's new reaction list back, this phone included.
+    api.react(m.id, emoji, on).catch(() => {});
+  }, []);
+}

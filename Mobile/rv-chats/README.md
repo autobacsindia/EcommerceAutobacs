@@ -1,0 +1,63 @@
+# RV Chats
+
+The staff chat app — a company WhatsApp. It is the **same Team Chat as the RV web
+panel** (staff/admin → Chat): same chats, same messages, same unread counts. A
+message typed on the phone shows on the website within a second, and the other way
+round. Staff sign in with their normal RV panel login.
+
+One of three staff apps: RV Employee (HR), **RV Chats** (this), RV Workspace.
+
+## What it does
+
+| Screen | What |
+|---|---|
+| Chats | Every 1-to-1, group and team space you can read, newest first, unread badges, filter (All / Unread / Groups & teams), find by name |
+| A chat | Live messages, photos, videos and files (PDF, Excel, Word, CSV), @mentions, emoji reactions, edit/delete your own (30 min, like the web), "Tap to try again" if sending failed |
+| Thread | Reply in a thread, like the web |
+| New chat | Tap a person for a 1-to-1; long-press several for a group (up to 8 people) |
+| Mentions | Every message that @mentions you, your team or @all |
+| Search | Search all your chats (same search as the web) |
+| Chat info | People, notifications for this chat (All / @ only / Off — the same setting as the web), pinned messages, shared files |
+
+Not in this version: voice notes (the web chat has no audio yet) and voice/video
+calls.
+
+## How it talks to the server
+
+- All of it is the existing `/api/v1/chat/*` API the web panel uses
+  (`Back-end/server/routes/chat.js`). Login is `POST /auth/login` with
+  `X-Client: rv-chats`, so the token pair comes back in the body (kept in
+  SecureStore) and is sent as `Authorization: Bearer` — the same pattern as the
+  Autobacs Team app. `protect` checks `sessionVersion`, so "sign out everywhere"
+  on the web ends the app session too.
+- Live updates: `GET /chat/stream` (Server-Sent Events, read over XHR because React
+  Native has no EventSource). Open only while the app is in the foreground;
+  after every reconnect the app re-reads the chats list and open chats so nothing
+  is missed.
+- Notifications: the only new server endpoints — `PUT/DELETE /chat/push-token`.
+  The server sends an Expo push for each new message to everyone who can read it,
+  following each person's own per-chat setting (`services/chatPhonePush.js`).
+
+## Run it
+
+```bash
+npm install
+EXPO_PUBLIC_API_URL=http://<your-mac-ip>:8080/api/v1 npm start    # Expo Go / dev client
+npm run web                                                       # browser preview
+npm run typecheck && npm run lint && npm test
+```
+
+## Before the first real build (owner)
+
+1. **EAS project:** run `eas init` once in this folder with the company Expo
+   account. It writes `extra.eas.projectId` into `app.json`; phone notifications
+   need it. Until then the app works but cannot receive notifications.
+2. **Android notifications** need the Firebase (FCM) key on that EAS project —
+   the same one-time step the Team app needed.
+3. **Server:** after the backend change is live, build the new indexes once:
+   `railway run node scripts/create-chat-push-indexes.js --apply` (in `Back-end/server`).
+4. Test APK: `eas build -p android --profile preview` (an installable APK; this
+   is a paid cloud build — run it when you are ready).
+
+The app icon is the Autobacs Team icon for now; swap `assets/icon.png`,
+`adaptive-icon.png` and `splash-icon.png` when there is an RV Chats icon.

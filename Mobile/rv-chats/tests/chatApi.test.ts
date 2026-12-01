@@ -1,0 +1,56 @@
+import { createChatApi } from '../src/api/chat';
+import type { Http } from '../src/api/http';
+
+function fakeHttp() {
+  const calls: { method: string; path: string; body?: unknown; form?: boolean }[] = [];
+  const reply = (r: unknown) => Promise.resolve(r);
+  const http = {
+    get: (path: string) => (calls.push({ method: 'GET', path }), reply({ channels: [], people: [], messages: [], nextBefore: null })),
+    post: (path: string, body?: unknown) => (calls.push({ method: 'POST', path, body }), reply({ message: {}, thread: null, channel: { id: 'c9' } })),
+    put: (path: string, body?: unknown) => (calls.push({ method: 'PUT', path, body }), reply({})),
+    patch: (path: string, body?: unknown) => (calls.push({ method: 'PATCH', path, body }), reply({ message: {} })),
+    del: (path: string, body?: unknown) => (calls.push({ method: 'DELETE', path, body }), reply({})),
+    upload: (path: string) => (calls.push({ method: 'POST', path, form: true }), reply({ message: {}, thread: null })),
+    request: (path: string, o: { method?: string; body?: unknown }) => (calls.push({ method: o.method ?? 'GET', path, body: o.body }), reply({ accessToken: 'a', refreshToken: 'r' })),
+    setTokens: jest.fn(async () => {}),
+    logout: jest.fn(async () => {}),
+  } as unknown as Http;
+  return { http, calls };
+}
+
+test('uses the existing web chat endpoints', async () => {
+  const { http, calls } = fakeHttp();
+  const api = createChatApi(http);
+  await api.channels();
+  await api.messages('c1', 40);
+  await api.send('c1', { text: 'hi @Priya', clientId: 'cid-12345678', mentions: ['u2'] });
+  await api.send('c1', { text: 'reply', clientId: 'cid-87654321', threadRoot: 'r1' });
+  await api.markRead('c1', 12);
+  await api.openDm(['u2']);
+  await api.openDm(['u2', 'u3']);
+  await api.search('brake pads');
+  await api.setNotify('c1', 'mentions');
+  await api.registerPush('ExponentPushToken[abc]', 'android');
+  expect(calls).toEqual([
+    { method: 'GET', path: '/chat/channels' },
+    { method: 'GET', path: '/chat/channels/c1/messages?before=40&limit=40' },
+    { method: 'POST', path: '/chat/channels/c1/messages', body: { text: 'hi @Priya', clientId: 'cid-12345678', mentions: ['u2'] } },
+    { method: 'POST', path: '/chat/channels/c1/messages', body: { text: 'reply', clientId: 'cid-87654321', threadRoot: 'r1' } },
+    { method: 'POST', path: '/chat/channels/c1/read', body: { seq: 12, part: 'all' } },
+    { method: 'POST', path: '/chat/dm', body: { userId: 'u2' } },
+    { method: 'POST', path: '/chat/dm', body: { userIds: ['u2', 'u3'] } },
+    { method: 'GET', path: '/chat/search?q=brake%20pads&limit=25' },
+    { method: 'PUT', path: '/chat/channels/c1/notify', body: { notify: 'mentions' } },
+    { method: 'PUT', path: '/chat/push-token', body: { token: 'ExponentPushToken[abc]', platform: 'android' } },
+  ]);
+});
+
+test('files go as one multipart upload; login keeps the token pair', async () => {
+  const { http, calls } = fakeHttp();
+  const api = createChatApi(http);
+  await api.send('c1', { text: '', clientId: 'cid-12345678', files: [{ uri: 'file:///a.jpg', name: 'a.jpg', mime: 'image/jpeg' }] });
+  expect(calls[0]).toEqual({ method: 'POST', path: '/chat/channels/c1/messages', form: true });
+  await api.login(' priya@autobacs.test ', 'pw');
+  expect(calls[1]).toEqual({ method: 'POST', path: '/auth/login', body: { email: 'priya@autobacs.test', password: 'pw' } });
+  expect(http.setTokens).toHaveBeenCalledWith({ accessToken: 'a', refreshToken: 'r', signedIn: true });
+});

@@ -1,0 +1,254 @@
+/**
+ * RV Chats (Mobile/rv-chats) — the staff chat phone app — on the server side.
+ *
+ * What must hold:
+ *   - `X-Client: rv-chats` signs in exactly like the Team app: the token pair in
+ *     the body, no auth cookies, and Bearer works on the chat API. Customers
+ *     still get 403 on every chat route, phone or not.
+ *   - PUT/DELETE /chat/push-token: a valid Expo token is saved for the caller;
+ *     a token re-registered by someone else MOVES to them (shared phone);
+ *     sign-out removes only the caller's own row; junk is a 400.
+ *   - A new message pops up on the phones of everyone who can read it except
+ *     the sender, following each person's "All / @mentions only / Off" setting,
+ *     with the conversation (and thread) in `data` so a tap opens it.
+ *   - Works with NO browser-push keys set (phones do not need VAPID).
+ *   - Expo saying DeviceNotRegistered removes that phone at once; the daily
+ *     clean-up removes phones not seen for 60 days; at most 5 phones per person.
+ */
+import bcrypt from 'bcryptjs';
+import mongoose from 'mongoose';
+import { jest } from '@jest/globals';
+
+delete process.env.VAPID_PUBLIC_KEY;
+delete process.env.VAPID_PRIVATE_KEY;
+
+const pushed = [];
+let goneTokens = new Set();
+jest.unstable_mockModule('../services/hr/notify/expoPush.js', () => ({
+  EXPO_TOKEN_RE: /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,100}\]$/,
+  EXPO_PUSH_URL: 'https://exp.host/--/api/v2/push/send',
+  ExpoTransportError: class extends Error {},
+  getExpoReceipts: async () => ({}),
+  sendExpoPush: async (messages) => {
+    pushed.push(...messages);
+    return messages.map((m) => (goneTokens.has(m.to) ? { ok: false, gone: true } : { ok: true, id: 't' }));
+  },
+}));
+const mockQueue = { add: () => Promise.resolve({}) };
+jest.unstable_mockModule('../queue/queues.js', () => ({
+  getNotificationsQueue: () => mockQueue, getOrderQueue: () => mockQueue, getMediaQueue: () => mockQueue,
+  getSearchSyncQueue: () => mockQueue, variantJobId: (...a) => a.join(':'), enqueueVariantGeneration: () => Promise.resolve(),
+  enqueueNotification: () => {}, closeQueues: () => Promise.resolve(),
+}));
+
+const request = (await import('supertest')).default;
+const { app, cronService, adaptiveThrottlingService } = await import('../app.js');
+const dbHandler = await import('./db-handler.js');
+const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+const { default: User } = await import('../models/User.js');
+const { default: ChatPushDevice } = await import('../models/ChatPushDevice.js');
+const { MAX_DEVICES_PER_USER } = await import('../services/chatPhonePush.js');
+
+const PW = 'SecurePass123!';
+const APP = { 'X-Client': 'rv-chats' };
+const B = '/api/v1';
+const token = (k) => `ExponentPushToken[${k.padEnd(22, 'x')}]`;
+const cookieNames = (res) => (res.headers['set-cookie'] || []).map((c) => c.split('=')[0]);
+const settle = async () => { for (let i = 0; i < 40 && !pushed.length; i += 1) await new Promise((r) => setTimeout(r, 25)); await new Promise((r) => setTimeout(r, 60)); };
+
+let n = 0;
+async function person(name, role, staff) {
+  n += 1;
+  const email = `${name.toLowerCase()}${n}@autobacs.test`;
+  const user = await User.create({ name, email, role, staff, phone: '9876543210', passwordHash: await bcrypt.hash(PW, 4) });
+  const res = await request(server).post(`${B}/auth/login`).set(APP).send({ email, password: PW });
+  expect(res.status).toBe(200);
+  const h = { ...APP, Authorization: `Bearer ${res.body.accessToken}` };
+  return {
+    user, id: String(user._id), login: res,
+    get: (u) => request(server).get(`${B}${u}`).set(h),
+    post: (u, body = {}) => request(server).post(`${B}${u}`).set(h).send(body),
+    put: (u, body = {}) => request(server).put(`${B}${u}`).set(h).send(body),
+    del: (u, body = {}) => request(server).delete(`${B}${u}`).set(h).send(body),
+  };
+}
+const staff = (team) => ({ team, isHead: false, active: true });
+let cid = 0;
+const say = async (who, channelId, body) => {
+  const res = await who.post(`/chat/channels/${channelId}/messages`, { clientId: `rvchats-${++cid}-test`, ...body });
+  expect(res.status).toBe(201);
+  return res.body.message;
+};
+
+beforeAll(async () => { await dbHandler.connect(); await ChatPushDevice.init(); });
+afterAll(async () => {
+  await new Promise((resolve) => { server.close(resolve); });
+  await dbHandler.closeDatabase();
+  if (cronService?.shutdown) cronService.shutdown();
+  if (adaptiveThrottlingService?.shutdown) adaptiveThrottlingService.shutdown();
+});
+beforeEach(() => { pushed.length = 0; goneTokens = new Set(); });
+afterEach(async () => { await dbHandler.clearDatabase(); });
+
+describe('RV Chats sign-in', () => {
+  test('X-Client: rv-chats → token pair in the body, no auth cookies, Bearer reads chat', async () => {
+    const priya = await person('Priya', 'staff', staff('sales'));
+    expect(priya.login.body).toMatchObject({ tokenType: 'Bearer', accessToken: expect.any(String), refreshToken: expect.any(String) });
+    expect(cookieNames(priya.login)).not.toContain('accessToken');
+    expect(cookieNames(priya.login)).not.toContain('refreshToken');
+    const res = await priya.get('/chat/channels');
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body.channels)).toBe(true);
+  });
+
+  test('a customer signing in through the app still cannot use chat', async () => {
+    const cust = await person('Cust', 'customer');
+    expect((await cust.get('/chat/channels')).status).toBe(403);
+    expect((await cust.put('/chat/push-token', { token: token('cust'), platform: 'android' })).status).toBe(403);
+  });
+
+  test('no token → refused, never 200', async () => {
+    // A write with no Bearer and no cookie is stopped by CSRF (403) before auth (401).
+    const res = await request(server).put(`${B}/chat/push-token`).set(APP).send({ token: token('x'), platform: 'ios' });
+    expect([401, 403]).toContain(res.status);
+    expect((await request(server).get(`${B}/chat/channels`).set(APP)).status).toBe(401);
+  });
+});
+
+describe('PUT / DELETE /chat/push-token', () => {
+  test('saves, rejects junk, moves a shared phone, and sign-out removes only your own', async () => {
+    const priya = await person('Priya', 'staff', staff('sales'));
+    const sana = await person('Sana', 'staff', staff('sales'));
+
+    expect((await priya.put('/chat/push-token', { token: 'nope', platform: 'android' })).status).toBe(400);
+    expect((await priya.put('/chat/push-token', { token: token('p1'), platform: 'windows' })).status).toBe(400);
+
+    const ok = await priya.put('/chat/push-token', { token: token('p1'), platform: 'android' });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({ success: true, registered: true });
+    // Same launch twice: one row.
+    await priya.put('/chat/push-token', { token: token('p1'), platform: 'android' });
+    expect(await ChatPushDevice.countDocuments({})).toBe(1);
+
+    // Sana signs in on Priya's phone: the token is hers now.
+    await sana.put('/chat/push-token', { token: token('p1'), platform: 'android' });
+    const row = await ChatPushDevice.findOne({ token: token('p1') }).lean();
+    expect(String(row.user)).toBe(sana.id);
+
+    // Priya signing out elsewhere cannot remove Sana's phone.
+    await priya.del('/chat/push-token', { token: token('p1') });
+    expect(await ChatPushDevice.countDocuments({})).toBe(1);
+    const out = await sana.del('/chat/push-token', { token: token('p1') });
+    expect(out.body).toMatchObject({ registered: false });
+    expect(await ChatPushDevice.countDocuments({})).toBe(0);
+    expect((await sana.del('/chat/push-token', { token: 'junk' })).status).toBe(400);
+  });
+
+  test(`keeps at most ${MAX_DEVICES_PER_USER} phones per person (oldest dropped)`, async () => {
+    const priya = await person('Priya', 'staff', staff('sales'));
+    for (let i = 0; i < MAX_DEVICES_PER_USER + 2; i += 1) {
+      await priya.put('/chat/push-token', { token: token(`dev${i}`), platform: 'ios' });
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    const left = (await ChatPushDevice.find({ user: priya.user._id }).lean()).map((d) => d.token);
+    expect(left).toHaveLength(MAX_DEVICES_PER_USER);
+    expect(left).not.toContain(token('dev0'));
+    expect(left).toContain(token(`dev${MAX_DEVICES_PER_USER + 1}`));
+  });
+});
+
+describe('phone pop-ups for new messages', () => {
+  let priya; let pavan; let sana; let team;
+  beforeEach(async () => {
+    priya = await person('Priya', 'staff', staff('procurement'));
+    pavan = await person('Pavan', 'staff', staff('procurement'));
+    sana = await person('Sana', 'staff', staff('sales'));
+    for (const [p, k] of [[priya, 'priya'], [pavan, 'pavan'], [sana, 'sana']]) {
+      await p.put('/chat/push-token', { token: token(k), platform: 'android' });
+    }
+    team = (await priya.get('/chat/channels')).body.channels.find((c) => c.key === 'team:procurement');
+    pushed.length = 0;
+  });
+
+  test('a team message reaches team-mates only — not the sender, not other teams — with no VAPID keys', async () => {
+    await say(priya, team.id, { text: 'Stock check at 4' });
+    await settle();
+    expect(pushed.map((m) => m.to)).toEqual([token('pavan')]);
+    expect(pushed[0]).toMatchObject({
+      title: expect.stringContaining('Priya'), body: 'Stock check at 4', channelId: 'chat',
+      data: { type: 'chat', channelId: team.id },
+    });
+  });
+
+  test('a DM pops up for the other person with the conversation to open', async () => {
+    const dm = (await priya.post('/chat/dm', { userId: sana.id })).body.channel;
+    await say(priya, dm.id, { text: 'hi Sana' });
+    await settle();
+    expect(pushed.map((m) => m.to)).toEqual([token('sana')]);
+    expect(pushed[0].data).toEqual({ type: 'chat', channelId: dm.id });
+  });
+
+  test('a thread reply carries the thread to open', async () => {
+    const root = await say(priya, team.id, { text: 'root' });
+    await settle();
+    pushed.length = 0;
+    await say(priya, team.id, { text: 'reply', threadRoot: root.id });
+    await settle();
+    expect(pushed.length).toBeGreaterThan(0);
+    expect(pushed[0].data).toMatchObject({ channelId: team.id, threadRoot: root.id });
+  });
+
+  test('"Off" silences the phone; "@mentions only" pops up only when mentioned', async () => {
+    expect((await pavan.put(`/chat/channels/${team.id}/notify`, { notify: 'off' })).status).toBe(200);
+    await say(priya, team.id, { text: 'quiet please' });
+    await settle();
+    expect(pushed).toHaveLength(0);
+
+    await pavan.put(`/chat/channels/${team.id}/notify`, { notify: 'mentions' });
+    await say(priya, team.id, { text: 'no mention' });
+    await settle();
+    expect(pushed).toHaveLength(0);
+    await say(priya, team.id, { text: '@Pavan look', mentions: [pavan.id] });
+    await settle();
+    expect(pushed.map((m) => m.to)).toEqual([token('pavan')]);
+  });
+
+  test('a phone Expo says is gone is removed at once', async () => {
+    goneTokens = new Set([token('pavan')]);
+    await say(priya, team.id, { text: 'ping' });
+    await settle();
+    expect(await ChatPushDevice.countDocuments({ token: token('pavan') })).toBe(0);
+    expect(await ChatPushDevice.countDocuments({ token: token('priya') })).toBe(1);
+  });
+
+  test('nobody registered → nothing is sent', async () => {
+    await ChatPushDevice.deleteMany({});
+    await say(priya, team.id, { text: 'hello' });
+    await settle();
+    expect(pushed).toHaveLength(0);
+  });
+});
+
+describe('daily clean-up', () => {
+  test('removes phones not seen for 60 days, keeps the rest', async () => {
+    const u = new mongoose.Types.ObjectId();
+    await ChatPushDevice.create({ user: u, token: token('fresh'), platform: 'ios' });
+    await ChatPushDevice.collection.insertOne({ user: u, token: token('stale'), platform: 'ios', createdAt: new Date(0), updatedAt: new Date(Date.now() - 61 * 864e5) });
+    const res = await cronService.runPushCleanupOnce();
+    expect(res.chatRemoved).toBe(1);
+    expect((await ChatPushDevice.find({}).lean()).map((d) => d.token)).toEqual([token('fresh')]);
+  });
+});
+
+describe('index script', () => {
+  test('builds both indexes once, then reports them as there (dry run builds nothing)', async () => {
+    const { buildIndexes } = await import('../scripts/create-chat-push-indexes.js');
+    await ChatPushDevice.collection.dropIndexes().catch(() => {});
+    const dry = await buildIndexes({ apply: false, log: () => {} });
+    expect(dry.map(([, s]) => s)).toEqual(['would build', 'would build']);
+    const built = await buildIndexes({ apply: true, log: () => {} });
+    expect(built.map(([, s]) => s)).toEqual(['built', 'built']);
+    const again = await buildIndexes({ apply: true, log: () => {} });
+    expect(again.map(([, s]) => s)).toEqual(['already there', 'already there']);
+  });
+});
