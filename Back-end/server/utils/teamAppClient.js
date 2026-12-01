@@ -15,10 +15,13 @@
 import jwt from 'jsonwebtoken';
 
 export const TEAM_APP_CLIENT = 'autobacs-team';
+/** RV Chats (Mobile/rv-chats): the same staff login, the same Bearer handling. */
+export const RV_CHATS_CLIENT = 'rv-chats';
+const BEARER_APP_CLIENTS = new Set([TEAM_APP_CLIENT, RV_CHATS_CLIENT]);
 
 export function isTeamAppClient(req) {
   const v = req?.headers?.['x-client'];
-  return typeof v === 'string' && v.trim().toLowerCase() === TEAM_APP_CLIENT;
+  return typeof v === 'string' && BEARER_APP_CLIENTS.has(v.trim().toLowerCase());
 }
 
 const iso = (d) => {

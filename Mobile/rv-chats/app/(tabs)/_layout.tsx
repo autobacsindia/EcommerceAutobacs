@@ -1,0 +1,76 @@
+import { Platform, Pressable, Text, View } from 'react-native';
+import { router, Tabs } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useChannels } from '../../src/chat/hooks';
+import { useLiveState } from '../../src/live/LiveContext';
+import { totalUnread } from '../../src/lib/timeline';
+import { unreadLabel } from '../../src/lib/format';
+import { colors, font } from '../../src/theme';
+import { Logo, type IconName } from '../../src/ui';
+
+const TABS: { name: string; title: string; icon: IconName }[] = [
+  { name: 'index', title: 'Chats', icon: 'chatbubbles-outline' },
+  { name: 'mentions', title: 'Mentions', icon: 'at-outline' },
+  { name: 'search', title: 'Search', icon: 'search-outline' },
+  { name: 'me', title: 'Me', icon: 'person-circle-outline' },
+];
+
+function Header() {
+  const insets = useSafeAreaInsets();
+  const live = useLiveState();
+  return (
+    <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 18, paddingBottom: 8, backgroundColor: colors.bg }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Logo />
+        <Pressable
+          onPress={() => router.push('/new')}
+          accessibilityRole="button"
+          accessibilityLabel="New chat"
+          style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Ionicons name="create-outline" size={19} color={colors.white} />
+        </Pressable>
+      </View>
+      {live === 'live' ? null : (
+        <Text style={{ fontFamily: font.medium, fontSize: 12, color: colors.warn, marginTop: 4 }} accessibilityLiveRegion="polite">
+          {live === 'connecting' ? 'Connecting…' : 'Offline — new messages will arrive when you are back online.'}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+export default function TabsLayout() {
+  const unread = totalUnread(useChannels().data ?? []);
+  return (
+    <Tabs
+      screenOptions={{
+        header: () => <Header />,
+        tabBarActiveTintColor: colors.green,
+        tabBarInactiveTintColor: colors.muted,
+        tabBarStyle: {
+          backgroundColor: colors.card,
+          borderTopColor: colors.line,
+          ...(Platform.OS === 'web' ? { height: 62, paddingBottom: 8 } : null),
+        },
+        tabBarLabelStyle: { fontFamily: font.medium, fontSize: 11 },
+        sceneStyle: { backgroundColor: colors.bg },
+      }}
+    >
+      {TABS.map((t) => (
+        <Tabs.Screen
+          key={t.name}
+          name={t.name}
+          options={{
+            title: t.title,
+            tabBarIcon: ({ color, size }) => <Ionicons name={t.icon} size={size - 2} color={color as string} />,
+            ...(t.name === 'index' && unread > 0
+              ? { tabBarBadge: unreadLabel(unread), tabBarBadgeStyle: { backgroundColor: colors.green, fontFamily: font.bold, fontSize: 11 } }
+              : null),
+          }}
+        />
+      ))}
+    </Tabs>
+  );
+}

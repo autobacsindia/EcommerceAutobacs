@@ -1,0 +1,123 @@
+/**
+ * Keeping a chat's message list right as live events and our own sends arrive.
+ * The rules match the web panel (hooks/queries/useTeamChat.ts):
+ *   - the timeline holds top-level messages, ordered by latest thread activity
+ *     (`activitySeq`), so a thread with a new reply moves to the bottom;
+ *   - a message we sent is shown at once (`pending: 'sending'`) and replaced by
+ *     the server's copy, matched by `clientId` — never shown twice;
+ *   - the same event twice changes nothing (the stream may replay on reconnect).
+ * Pure — tests/timeline.test.ts.
+ */
+import type { Channel, ChatEvent, Message, Reaction } from '../api/types';
+
+const order = (m: Message) => m.activitySeq ?? m.seq ?? Number.MAX_SAFE_INTEGER;
+
+export function sortTimeline(list: Message[]): Message[] {
+  // Pending sends (no seq yet) stay at the bottom in the order they were typed.
+  return [...list].sort((a, b) => {
+    const pa = a.pending ? 1 : 0;
+    const pb = b.pending ? 1 : 0;
+    if (pa !== pb) return pa - pb;
+    return order(a) - order(b);
+  });
+}
+
+/** Add or replace one top-level message (by id, or by our clientId for a pending send). */
+export function upsert(list: Message[], m: Message): Message[] {
+  const i = list.findIndex((x) => x.id === m.id || (!!m.clientId && x.clientId === m.clientId));
+  if (i === -1) return sortTimeline([...list, m]);
+  const prev = list[i];
+  const next = [...list];
+  // Keep my own per-viewer fields (starred) — a broadcast does not carry them.
+  next[i] = { ...m, starred: m.starred ?? prev.starred };
+  return sortTimeline(next);
+}
+
+export function patch(list: Message[], id: string, fn: (m: Message) => Message): Message[] {
+  let hit = false;
+  const next = list.map((m) => {
+    if (m.id !== id) return m;
+    hit = true;
+    return fn(m);
+  });
+  return hit ? next : list;
+}
+
+export const setReactions = (list: Message[], id: string, reactions: Reaction[]) => patch(list, id, (m) => ({ ...m, reactions }));
+
+export const markDeleted = (list: Message[], id: string) =>
+  patch(list, id, (m) => ({ ...m, deleted: true, text: '', attachments: [], reactions: [], editableUntil: null }));
+
+/** Apply a live event to one chat's top-level timeline. Returns the same array when nothing changed. */
+export function applyToTimeline(list: Message[], ev: ChatEvent): Message[] {
+  switch (ev.type) {
+    case 'message':
+      // A reply lives in its thread; the timeline only moves its root.
+      if (ev.message.threadRoot) return ev.thread ? upsert(list, ev.thread) : list;
+      return upsert(list, ev.message);
+    case 'message_edited':
+      if (ev.message.threadRoot) return ev.thread ? upsert(list, ev.thread) : list;
+      return list.some((m) => m.id === ev.message.id) ? upsert(list, ev.message) : list;
+    case 'message_deleted': {
+      const next = markDeleted(list, ev.messageId);
+      return ev.thread ? upsert(next, ev.thread) : next;
+    }
+    case 'message_reactions':
+      return ev.threadRoot ? list : setReactions(list, ev.messageId, ev.reactions);
+    default:
+      return list;
+  }
+}
+
+/** Apply a live event to one thread's replies (root handled separately). */
+export function applyToThread(rootId: string, replies: Message[], ev: ChatEvent): Message[] {
+  switch (ev.type) {
+    case 'message':
+      if (ev.message.threadRoot !== rootId) return replies;
+      return upsertBySeq(replies, ev.message);
+    case 'message_edited':
+      return ev.message.threadRoot === rootId && replies.some((m) => m.id === ev.message.id) ? upsertBySeq(replies, ev.message) : replies;
+    case 'message_deleted':
+      return markDeleted(replies, ev.messageId);
+    case 'message_reactions':
+      return ev.threadRoot === rootId ? setReactions(replies, ev.messageId, ev.reactions) : replies;
+    default:
+      return replies;
+  }
+}
+
+function upsertBySeq(list: Message[], m: Message): Message[] {
+  const i = list.findIndex((x) => x.id === m.id || (!!m.clientId && x.clientId === m.clientId));
+  const next = i === -1 ? [...list, m] : list.map((x, j) => (j === i ? m : x));
+  return next.sort((a, b) => (a.pending ? 1 : 0) - (b.pending ? 1 : 0) || (a.seq ?? 0) - (b.seq ?? 0));
+}
+export { upsertBySeq as upsertReply };
+
+/**
+ * The chats list after a new message: the preview, the time, and — unless I
+ * sent it or I am reading that chat right now — one more unread. The server's
+ * next list refresh corrects anything this guesses (mentions-only counts).
+ */
+export function bumpChannel(channels: Channel[], m: Message, meId: string, openChannelId: string | null): Channel[] {
+  const i = channels.findIndex((c) => c.id === m.channelId);
+  if (i === -1) return channels;
+  const c = channels[i];
+  if (m.seq <= c.lastMessageSeq) return channels; // already counted (replayed event)
+  const mine = m.sender?.id === meId;
+  const reading = openChannelId === m.channelId;
+  const mentionsMe = m.mentions.includes(meId) || m.mentionAll;
+  const next: Channel = {
+    ...c,
+    lastMessageSeq: m.seq,
+    lastMessageAt: m.createdAt,
+    lastPreview: { by: m.sender?.name ?? '', mine, text: m.text || (m.attachments.length ? '📎 File' : ''), deleted: false },
+    ...(mine || reading
+      ? { lastReadSeq: m.seq, unread: 0, unreadMentions: 0 }
+      : { unread: c.unread + 1, unreadMentions: c.unreadMentions + (mentionsMe ? 1 : 0) }),
+  };
+  // Order is the screen's job (lib/channels sortChannels).
+  return channels.map((x, j) => (j === i ? next : x));
+}
+
+export const totalUnread = (channels: Channel[]): number =>
+  channels.reduce((n, c) => n + (c.notify === 'mentions' ? c.unreadMentions : c.notify === 'off' ? 0 : c.unread), 0);
