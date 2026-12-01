@@ -2,7 +2,7 @@
 
 import * as Sentry from '@sentry/nextjs';
 
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { Trash2, Plus, Minus, ShoppingBag, ArrowRight, AlertTriangle } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
@@ -22,6 +22,7 @@ import CheckoutErrorBoundary from '@/components/checkout/CheckoutErrorBoundary';
 import Eyebrow from '@/components/ui/Eyebrow';
 import Reveal from '@/components/ui/Reveal';
 import { useCheckoutQuote } from '@/hooks/useCheckoutQuote';
+import CouponGiftCelebration from '@/components/festival/CouponGiftCelebration';
 import { usePendingCouponAutoApply } from '@/hooks/usePendingCouponAutoApply';
 import { findFestivalOfferLine } from '@/lib/festival/festivalOfferQuote';
 import FestivalOfferTag from '@/components/festival/FestivalOfferTag';
@@ -49,6 +50,9 @@ function CartPageContent() {
   const [couponInput, setCouponInput] = useState('');
   const [couponError, setCouponError] = useState<string | null>(null);
   const [couponBusy, setCouponBusy] = useState(false);
+  // Christmas: the code to celebrate once the server's quote confirms its saving.
+  const [celebrateCode, setCelebrateCode] = useState<string | null>(null);
+  const disarmCelebration = useCallback(() => setCelebrateCode(null), []);
   // Public (visibility: 'public') coupons only. Hidden ones still work when typed.
   const [availableCoupons, setAvailableCoupons] = useState<{ code: string; description?: string }[]>([]);
 
@@ -205,6 +209,7 @@ function CartPageContent() {
       */
       if (discountApplied) {
         toast.success(`${code} applied`);
+        setCelebrateCode(code);
       } else {
         toast(message || `${code} saved — no discount on this order`);
       }
@@ -585,6 +590,14 @@ function CartPageContent() {
                 {/* Delivery fees, itemised and server-computed, with the Black Friday
                     button. While the shop has fees off this prints the old "Extra —
                     paid on delivery" row instead. Fees appear once a PIN is entered. */}
+                <CouponGiftCelebration
+                  armedCode={celebrateCode}
+                  onDisarm={disarmCelebration}
+                  quotedCode={quote?.appliedCoupon?.code ?? null}
+                  discount={quote?.couponDiscount ?? null}
+                  loading={quoteLoading}
+                  format={(n) => formatPrice(n, { exact: true })}
+                />
                 <DeliveryFeeBreakdown
                   fees={quote ? (quote.deliveryFees ?? null) : undefined}
                   loading={quoteLoading}

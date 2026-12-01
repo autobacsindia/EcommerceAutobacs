@@ -5,9 +5,12 @@ import { Loader2, PartyPopper, Tag, X } from 'lucide-react';
 import { formatRupees } from '@/lib/formatRupees';
 import type { DeliveryFeesQuote } from '@/hooks/useCheckoutQuote';
 import { hasCelebratedOffer, markOfferCelebrated } from '@/hooks/useDeliveryFeeOffer';
+import { saleEventName } from '@/lib/festival/themes';
+import { useFestivalWindowTokens } from '@/components/festival/FestivalThemeContext';
+import SantaGiftCelebration from '@/components/festival/SantaGiftCelebration';
 
 /**
- * Itemised delivery fees + the Black Friday "Apply offer" button.
+ * Itemised delivery fees + the sale-event (Black Friday / Christmas) "Apply offer" button.
  *
  * Every figure comes from the server quote (`quote.deliveryFees`); this renders it and
  * collects one intent — "apply the offer". It never computes or zeroes a fee itself:
@@ -80,6 +83,8 @@ export default function DeliveryFeeBreakdown({
   }
 
   const { offer } = fees;
+  // Named from the server's code ('blackfriday' | 'christmas'): words only.
+  const eventName = saleEventName(offer.code);
   // The tap is waiting for the server: block a second tap (double-tap guard) and show
   // a spinner instead of a ₹0 the server has not confirmed yet.
   const pending = loading || offer.requested !== requested;
@@ -139,7 +144,7 @@ export default function DeliveryFeeBreakdown({
         >
           {pending
             ? <><Loader2 className="h-5 w-5 animate-spin" /> Applying…</>
-            : <><Tag className="h-5 w-5" /> Apply Black Friday offer{fees.total > 0 ? ` — save ${format(fees.total)}` : ''}</>}
+            : <><Tag className="h-5 w-5" /> Apply {eventName} offer{fees.total > 0 ? ` — save ${format(fees.total)}` : ''}</>}
         </button>
       )}
 
@@ -153,7 +158,7 @@ export default function DeliveryFeeBreakdown({
         <div className="mt-2 rounded-lg border border-green-600/40 bg-green-600/10 px-3 py-2" data-testid="offer-applied">
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm font-display font-bold text-green-700">
-            Black Friday offer applied — every delivery fee is ₹0
+            {eventName} offer applied — every delivery fee is ₹0
           </span>
           <button
             type="button"
@@ -176,7 +181,7 @@ export default function DeliveryFeeBreakdown({
 
       {offer.error === 'offer_ended' && !pending && (
         <p role="alert" className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-display text-amber-800">
-          The Black Friday offer has ended, so the delivery fees above now apply. Your total has been updated.
+          The {eventName} offer has ended, so the delivery fees above now apply. Your total has been updated.
         </p>
       )}
 
@@ -185,6 +190,7 @@ export default function DeliveryFeeBreakdown({
         saving={offer.saving}
         rows={savingsRows(savings, offer.saving)}
         format={format}
+        eventName={eventName}
         reducedMotionOverride={reducedMotionOverride}
       />
     </div>
@@ -199,8 +205,11 @@ export default function DeliveryFeeBreakdown({
 type SavingsRow = { label: string; amount: number; total: boolean };
 
 function FeeOfferCelebration({
-  applied, saving, rows, format, reducedMotionOverride,
-}: { applied: boolean; saving: number; rows: SavingsRow[]; format: (n: number) => string; reducedMotionOverride?: boolean }) {
+  applied, saving, rows, format, eventName, reducedMotionOverride,
+}: { applied: boolean; saving: number; rows: SavingsRow[]; format: (n: number) => string; eventName: string; reducedMotionOverride?: boolean }) {
+  // Christmas: Santa hands over the gift instead of the party popper. Look only —
+  // it still fires only on the server-confirmed transition below.
+  const christmas = useFestivalWindowTokens()?.style === 'christmas';
   const [shown, setShown] = useState(false);
   const [frozenRows, setFrozenRows] = useState<SavingsRow[]>([]);
   // "Worth celebrating" = applied with a real saving. A tap before the PIN is known
@@ -232,6 +241,18 @@ function FeeOfferCelebration({
   const reduced = reducedMotionOverride
     ?? (typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches));
 
+  if (christmas) {
+    return (
+      <SantaGiftCelebration
+        rows={frozenRows}
+        note="Every delivery fee is ₹0 on this order."
+        format={format}
+        onClose={() => setShown(false)}
+        reduced={reduced}
+      />
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="fee-offer-title">
       <style>{`
@@ -262,7 +283,7 @@ function FeeOfferCelebration({
           <X size={18} />
         </button>
         <PartyPopper size={34} className={`mx-auto mb-3 text-[#E3132C] ${reduced ? '' : 'animate-bounce'}`} />
-        <p className="text-xs font-display font-bold uppercase tracking-[0.2em] text-[#E3132C]">Black Friday</p>
+        <p className="text-xs font-display font-bold uppercase tracking-[0.2em] text-[#E3132C]">{eventName}</p>
         <h2 id="fee-offer-title" className="mt-1 text-xl font-display font-extrabold">Congratulations!</h2>
         <dl className="mt-3 space-y-1 text-left text-sm font-display">
           {frozenRows.map((r) => (

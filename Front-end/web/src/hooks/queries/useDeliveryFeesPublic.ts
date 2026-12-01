@@ -32,5 +32,5 @@ export function useDeliveryFeesPublic() {
   const offerLive = Boolean(
     data?.chargeAtCheckout && data.offer.live && (!data.offer.endsAt || Date.parse(data.offer.endsAt) > Date.now()),
   );
-  return { chargeAtCheckout: Boolean(data?.chargeAtCheckout), offerLive, isLoading: q.isLoading };
+  return { chargeAtCheckout: Boolean(data?.chargeAtCheckout), offerLive, offerCode: data?.offer.code ?? null, isLoading: q.isLoading };
 }

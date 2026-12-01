@@ -23,6 +23,7 @@ import {
 import type { CardFeeWaiver } from '@/hooks/queries/useCardFeeWaivers';
 import { ZeroDeliveryRibbon, zeroDeliverySaveLabel } from '@/components/products/ZeroDeliveryRibbon';
 import { useFestival } from '@/components/festival/FestivalThemeContext';
+import { isSaleEventTheme } from '@/lib/festival/themes';
 import DeliveryEstimate from '@/components/products/delivery/DeliveryEstimate';
 import type { DeliveryWindow } from '@/lib/deliveryWindow';
 
@@ -106,7 +107,7 @@ export default function StoreProductCard({
   // Black Friday: a sold-out or variable card advertises no ₹0 delivery (nothing to check
   // out / no single box). Otherwise the badge also counts the fees the offer waives.
   // Server-rendered festival theme: known on first paint, so layout keyed off it never shifts.
-  const blackFriday = useFestival()?.theme.themeKey === 'blackfriday';
+  const blackFriday = isSaleEventTheme(useFestival()?.tokens);
   const unavailable = !isVariable && (product.stock === 'out' || product.stock === 'backorder') ? product.stock : null;
   const waiver = !isVariable && !unavailable ? feeWaiver ?? null : null;
   const saveLabel = zeroDeliverySaveLabel(waiver, (n) => formatPrice(n))

@@ -11,7 +11,7 @@
 
 import festivalThemeRepository from '../repositories/festivalThemeRepository.js';
 import cacheService, { CACHE_VERSION } from './cacheService.js';
-import { BLACK_FRIDAY_THEME_KEY } from '../config/festivalThemes.js';
+import { SALE_EVENT_THEME_KEYS } from '../config/festivalThemes.js';
 
 export const FESTIVAL_THEME_CACHE_TAG = 'public:festival-theme';
 const CACHE_KEY = `${CACHE_VERSION}:${FESTIVAL_THEME_CACHE_TAG}`;
@@ -69,13 +69,17 @@ export async function resolvePublicFestivalTheme() {
  * `live`, so a 60-second-old cache entry cannot report an event that has ended.
  *
  * Shape (stable — the checkout reads it):
- *   { blackFriday: { active: boolean, startsAt: ISO|null, endsAt: ISO|null } }
+ *   { blackFriday: { active: boolean, key: string|null, startsAt: ISO|null, endsAt: ISO|null } }
+ *
+ * `blackFriday` is the ₹0-delivery-fee SALE EVENT, whichever sale theme runs it
+ * (SALE_EVENT_THEME_KEYS — Black Friday, then Christmas); `key` says which.
  */
 export function toPublicEvents(theme, now = new Date()) {
-  const isBf = !!theme && theme.themeKey === BLACK_FRIDAY_THEME_KEY;
+  const isBf = !!theme && SALE_EVENT_THEME_KEYS.includes(theme.themeKey);
   return {
     blackFriday: {
       active: isBf && isFestivalThemeLive({ enabled: true, startsAt: theme.startsAt, endsAt: theme.endsAt }, now),
+      key: isBf ? theme.themeKey : null,
       startsAt: isBf ? theme.startsAt : null,
       endsAt: isBf ? theme.endsAt : null,
     },
@@ -97,6 +101,20 @@ export async function isBlackFridayActive(now = new Date()) {
   }
 }
 
+/**
+ * Which sale event is live right now ('blackfriday' | 'christmas'), or null. Same
+ * cached read and clock re-check as isBlackFridayActive; never throws (null).
+ * Used only to NAME the offer on the order snapshot — never to decide money.
+ */
+export async function activeSaleEventKey(now = new Date()) {
+  try {
+    const ev = toPublicEvents(await resolvePublicFestivalTheme(), now).blackFriday;
+    return ev.active ? ev.key : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Uncached admin read — an admin who just saved must see their own edit. */
 export async function getFestivalThemeConfig() {
   return festivalThemeRepository.getSingleton();
@@ -111,6 +129,7 @@ export default {
   toPublicTheme,
   toPublicEvents,
   isBlackFridayActive,
+  activeSaleEventKey,
   resolvePublicFestivalTheme,
   getFestivalThemeConfig,
   updateFestivalThemeConfig,

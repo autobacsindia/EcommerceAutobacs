@@ -9,7 +9,7 @@ import { formatDateTimeIST } from '@/lib/datetime';
 import FestivalOfferPanel from '@/components/admin/FestivalOfferPanel';
 
 /**
- * Admin — festival theme: Diwali or Black Friday (decoration, cursor, deal badges,
+ * Admin — festival theme: Diwali, Black Friday or Christmas (decoration, cursor, deal badges,
  * countdown, the festive home page). One theme at a time; Black Friday being the
  * chosen theme IS the Black Friday event switch (events.blackFriday on the public read).
  *
@@ -35,6 +35,7 @@ const hint = 'mt-1 text-xs text-gray-500';
 const THEME_HELP: Record<string, string> = {
   diwali: 'Toran along the top, diya mouse pointer and sparkles, gold "Diwali Deal" badges, lantern home page, fireworks when an order is confirmed.',
   blackfriday: 'Black-and-red neon look: moving "Black Friday" strip on top, red price-tag mouse pointer with sparks, big countdown, "Up to X% off" tag (the real top saving), red "Black Friday Deal" badges and offer cards. The gold "Without shipping, packing, delivery charges" seal appears only while the price offer below waives delivery fees, so it never promises what checkout does not do. Suggested dates: 23 Nov 00:00 to 30 Nov 23:59.',
+  christmas: 'Christmas Drive look with the SAME offers as Black Friday (the ₹0 delivery-fees offer works exactly as it did): red "Christmas Drive Sale" strip on top, snowy hero with a tree, Santa presenting the deals and a "Christmas benefits" ₹0 strip, big countdown, snowflakes following the mouse (computers only), and "Santa gave you a gift!" when an offer or coupon is applied. To end it, switch this off or let the end date pass. Suggested dates: 1 Dec 00:00 to 31 Dec 23:59.',
 };
 
 function statusText(s: ThemeSettings): string {
@@ -103,7 +104,7 @@ export default function AdminFestivalThemePage() {
     <div className="p-8 max-w-2xl">
       <h1 className="text-3xl font-bold mb-2">Festival theme</h1>
       <p className="text-gray-600 mb-6">
-        Festive look for the shop — Diwali or Black Friday. Pick one, set the dates and switch it
+        Festive look for the shop — Diwali, Black Friday or Christmas. Pick one, set the dates and switch it
         on. It switches itself off at the end time, and the normal site comes back by itself.
         It never shows in the admin or staff panels, or on checkout.
       </p>

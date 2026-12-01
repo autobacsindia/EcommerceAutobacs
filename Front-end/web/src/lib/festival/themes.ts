@@ -13,9 +13,20 @@ export interface FestivalThemeTokens {
   /**
    * Which artwork set draws the decoration. 'diwali' = toran, lanterns and diyas;
    * 'neon' = the Black Friday night stage (neon ticker strip, red light beams,
-   * neon price tag). Colours and words still come from the tokens below.
+   * neon price tag); 'christmas' = the Christmas Drive (snowy night, pine
+   * garland, Santa presenting the deals, snow cursor). Colours and words still
+   * come from the tokens below.
    */
-  style: 'diwali' | 'neon';
+  style: 'diwali' | 'neon' | 'christmas';
+  /**
+   * This theme runs the ₹0-delivery-fee SALE EVENT and its layout (perks strip,
+   * hero deal cards, offer tiles, "Save ₹X+" badges). Must match the backend's
+   * SALE_EVENT_THEME_KEYS (Back-end/server/config/festivalThemes.js): the server
+   * alone decides whether a fee is waived; this only picks the layout.
+   */
+  saleEvent?: boolean;
+  /** The fixed label at the left of the perks strip: [plain, highlighted]. */
+  perksLead?: [string, string];
   colors: {
     /** Strip / badge background. */
     primary: string;
@@ -133,6 +144,8 @@ export const FESTIVAL_THEMES: Record<string, FestivalThemeTokens> = {
     key: 'blackfriday',
     name: 'Black Friday',
     style: 'neon',
+    saleEvent: true,
+    perksLead: ['Zero', 'hidden fees'],
     colors: {
       primary: '#c8102e',
       onPrimary: '#ffffff',
@@ -182,9 +195,82 @@ export const FESTIVAL_THEMES: Record<string, FestivalThemeTokens> = {
       wishSubtitle: 'Prices this low don\u2019t wait. Upgrade your ride before the clock runs out.',
     },
   },
+  /*
+   * Christmas Drive (owner, 2026-12-01) — the SAME offers as Black Friday (same
+   * server switch: SALE_EVENT_THEME_KEYS), dressed for Christmas: deep pine green,
+   * Christmas red, warm gold, snow. Words follow the owner's reference poster.
+   */
+  christmas: {
+    key: 'christmas',
+    name: 'Christmas',
+    style: 'christmas',
+    saleEvent: true,
+    perksLead: ['Christmas', 'benefits'],
+    colors: {
+      primary: '#b3121f',
+      onPrimary: '#ffffff',
+      accent: '#f4c752',
+      glow: 'rgba(255, 220, 140, 0.85)',
+    },
+    // Snow first: the cursor trail picks from these (mostly white flakes, a little gold).
+    particles: ['#ffffff', '#ffffff', '#eaf4ff', '#ffffff', '#f4c752', '#ff4d5e'],
+    icons: {
+      lamp: '🎁',
+      garland: ['🎄'],
+    },
+    copy: {
+      dealBadge: 'Christmas Deal',
+      orderConfirmed: 'Merry Christmas! Your order is confirmed 🎄',
+      countdownLabel: 'Christmas deals end in',
+      offerName: 'Christmas offer',
+      offerBefore: 'Before Christmas',
+    },
+    ticker: ['Christmas Drive Sale', 'Festive offers on premium car upgrades', 'Limited time only'],
+    freeDeliverySeal: { top: 'Without', middle: 'Shipping, packing, delivery', bottom: 'charges' },
+    // Same real fee lines as Black Friday (word for word with checkout).
+    perks: [
+      { strong: '₹0', text: 'Platform fee' },
+      { strong: '₹0', text: 'Fuel surcharge' },
+      { strong: '₹0', text: 'Docket / processing fee' },
+      { strong: '₹0', text: 'Remote area fee' },
+      { strong: '₹0', text: 'GST on fees' },
+      { strong: '₹0', text: 'Shipping fee' },
+      { strong: '₹0', text: 'Packing fee' },
+      { strong: '₹0', text: 'Handling fee' },
+    ],
+    home: {
+      navLabel: 'Christmas Deals',
+      heroEyebrow: 'The Christmas Drive',
+      heroTitle: ['Christmas', 'Drive Sale', ''],
+      heroSubtitle: 'Make every drive merry. Festive offers on premium automotive upgrades & accessories.',
+      heroCta: 'Explore Christmas Deals',
+      dealsTitle: 'Christmas Deals',
+      dealsSubtitle: 'Festive savings on genuine parts — M.R.P. shown on every deal',
+      giftTitle: 'Christmas gifts for every car',
+      giftSubtitle: 'Upgrades at every budget, for your own car or someone special',
+      giftTiers: ['Stocking fillers', 'Festive upgrades', 'The big gift'],
+      wishTitle: 'Merry Christmas from Team Autobacs',
+      wishSubtitle: 'Wishing you safe roads, warm nights and a happy new year.',
+    },
+  },
 };
 
 export function getThemeTokens(themeKey: string | null | undefined): FestivalThemeTokens | null {
   if (!themeKey) return null;
   return FESTIVAL_THEMES[themeKey] ?? null;
+}
+
+/** Runs the ₹0-fee sale-event layout (Black Friday, Christmas). Layout only — never money. */
+export function isSaleEventTheme(tokens: FestivalThemeTokens | null | undefined): boolean {
+  return !!tokens?.saleEvent;
+}
+
+/**
+ * Customer-facing name of the ₹0-delivery-fee offer from its server code
+ * ('blackfriday' → "Black Friday", 'christmas' → "Christmas"). An order keeps the
+ * code it was placed with, so a Black Friday order still says Black Friday.
+ */
+export function saleEventName(code: string | null | undefined): string {
+  const t = code ? FESTIVAL_THEMES[code] : undefined;
+  return t?.saleEvent ? t.name : 'Festive';
 }

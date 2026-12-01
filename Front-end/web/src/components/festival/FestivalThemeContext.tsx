@@ -112,6 +112,15 @@ export function useFestivalOfferLabel(): { icon: string; name: string; before: s
   return { icon: t.icons.lamp, name: t.copy.offerName, before: t.copy.offerBefore };
 }
 
+/**
+ * The festival in its date window on ANY route (cart and checkout included), or
+ * null — for words and the "offer applied" celebration's look, never for money.
+ */
+export function useFestivalWindowTokens(): FestivalThemeTokens | null {
+  const { tokens, windowLive } = useContext(FestivalContext);
+  return windowLive && tokens ? tokens : null;
+}
+
 /** The theme tokens if THIS page has a sparkle trail, or null. */
 export function useFestivalTrail(): FestivalThemeTokens | null {
   const { tokens, trailLive } = useContext(FestivalContext);

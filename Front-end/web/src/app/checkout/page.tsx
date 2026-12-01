@@ -43,6 +43,7 @@ import { useCheckoutQuote, type CheckoutQuote } from '@/hooks/useCheckoutQuote';
 import { findFestivalOfferLine } from '@/lib/festival/festivalOfferQuote';
 import FestivalOfferTag from '@/components/festival/FestivalOfferTag';
 import { useFestivalOfferLabel } from '@/components/festival/FestivalThemeContext';
+import { saleEventName } from '@/lib/festival/themes';
 import { formatRupees } from '@/lib/formatRupees';
 import EnhancedImage from '@/components/layout/EnhancedImage';
 import { firstImageUrl } from '@/lib/firstImageUrl';
@@ -724,7 +725,7 @@ function CheckoutPageContent() {
         // the summary re-quotes with the fees, and let the customer review the new
         // total before paying — never charge more than they were shown.
         setOfferRequested(false);
-        toast.error(err.message || 'The Black Friday offer has ended. Please review your new total.', { duration: 8000 });
+        toast.error(err.message || 'The ₹0 delivery fees offer has ended. Please review your new total.', { duration: 8000 });
       } else {
         toast.error(err.message || 'Failed to place order');
         // Report only (the "Website errors" page): the HTTP status and message, no cart or address.
@@ -1489,7 +1490,7 @@ function CheckoutPageContent() {
             {pricing.quote?.deliveryFees?.offer.available && !pricing.quote.deliveryFees.offer.applied && (
               <div className="mb-4 flex flex-col gap-2 rounded-lg border-2 border-[#E3132C] bg-[#E3132C]/5 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm font-display text-ink">
-                  You haven&apos;t applied your <strong>Black Friday offer</strong> — save{' '}
+                  You haven&apos;t applied your <strong>{saleEventName(pricing.quote.deliveryFees.offer.code)} offer</strong> — save{' '}
                   <strong>{formatRupees(pricing.quote.deliveryFees.total, { exact: true })}</strong> on delivery fees.
                 </p>
                 <button

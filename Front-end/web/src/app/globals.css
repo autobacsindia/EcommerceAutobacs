@@ -743,6 +743,41 @@ html[data-festival-style='neon'] .st-h3::before {
   -webkit-mask: none; mask: none;
 }
 
+/* ── Christmas (festival style 'christmas'; lib/festival/themes.ts) ──────────
+   Same switches and rules as the neon set above: inert all year, fixed sizes,
+   motion only under no-preference. */
+.fx-ticker[data-fx-style='christmas'] {
+  background: linear-gradient(90deg, #7d0b16, #b3121f 50%, #7d0b16);
+  border-bottom: 1px solid rgba(244, 199, 82, 0.7);
+  box-shadow: inset 0 -5px 10px -8px rgba(0, 0, 0, 0.6);
+}
+.fx-ticker[data-fx-style='christmas'] .fx-ticker-item { color: #fff; }
+.fx-ticker[data-fx-style='christmas'] .fx-ticker-item:nth-child(2n) { color: #ffe3a3; }
+.fx-ticker[data-fx-style='christmas'] .fx-ticker-dot { width: 8px; height: 8px; background: none; box-shadow: none; position: relative; }
+.fx-ticker[data-fx-style='christmas'] .fx-ticker-dot::before { content: '❄'; position: absolute; inset: -4px -2px; font-size: 11px; line-height: 16px; font-style: normal; color: #fff; }
+.fx-countdown[data-fx-style='christmas'] {
+  background: linear-gradient(90deg, #072a17, #0e4a28 50%, #072a17);
+  font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase;
+}
+.fx-deal-badge[data-fx-style='christmas'] {
+  background: linear-gradient(90deg, #e0253f, #b3121f);
+  box-shadow: inset 0 -2px 0 rgba(255, 255, 255, 0.45);
+}
+/* Christmas keeps the visitor's own mouse pointer (the snow trail is the effect). */
+@media (hover: hover) and (pointer: fine) {
+  html[data-festival][data-festival-style='christmas'],
+  html[data-festival][data-festival-style='christmas'] [data-fx-cursor='base'] { cursor: auto; }
+  html[data-festival][data-festival-style='christmas'] :is(a[href], button:not(:disabled), [role='button']:not([aria-disabled='true']), summary, label[for], select:not(:disabled), input:is([type='checkbox'], [type='radio'], [type='submit'], [type='button']):not(:disabled), [data-fx-cursor='hand']:not(:disabled, [aria-disabled='true'])):not([class*='cursor-grab']) { cursor: pointer; }
+}
+/* Section headings: a small gold star instead of the rangoli. */
+html[data-festival-style='christmas'] .st-h2::before,
+html[data-festival-style='christmas'] .st-h3::before {
+  opacity: 0.4; width: 22px; height: 22px; margin-top: -11px; left: -8px; border-radius: 0;
+  background: #f4c752;
+  -webkit-mask: none; mask: none;
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+}
+
 /* Touch screens: iPhones zoom the whole page when a field smaller than 16px gets
    focus, and don't zoom back out. Larger display fields keep their own size. */
 @media (pointer: coarse) {

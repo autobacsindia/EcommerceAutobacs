@@ -11,6 +11,7 @@ import FestivalOfferTag from '@/components/festival/FestivalOfferTag';
 import type { CardFeeWaiver } from '@/hooks/queries/useCardFeeWaivers';
 import { ZeroDeliveryRibbon, zeroDeliverySaveLabel } from '@/components/products/ZeroDeliveryRibbon';
 import { useFestival } from '@/components/festival/FestivalThemeContext';
+import { isSaleEventTheme } from '@/lib/festival/themes';
 import DeliveryEstimate from '@/components/products/delivery/DeliveryEstimate';
 import type { DeliveryWindow } from '@/lib/deliveryWindow';
 
@@ -56,7 +57,7 @@ export default function ProductTile({
   // A sold-out/backorder tile makes no ₹0 claim even if a waiver slipped through.
   const waiver = unavailable ? null : feeWaiver;
   // Server-rendered festival theme: known on first paint, so hiding the brand never shifts.
-  const blackFriday = useFestival()?.theme.themeKey === 'blackfriday';
+  const blackFriday = isSaleEventTheme(useFestival()?.tokens);
   return (
     <Link href={p.href} className="st-tile">
       <div className="st-tile-media">

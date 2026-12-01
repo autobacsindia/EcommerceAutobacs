@@ -1157,3 +1157,205 @@ html[data-festival-style='neon'] .sh-quad-media { outline-color: #ff2d46; }
 }
 @keyframes bfh-perks { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 
+
+/* ── CHRISTMAS DRIVE (festival style 'christmas'; BlackFridayHero.tsx + ChristmasDecor.tsx) ──
+   The sale-event layout (perks strip, deal cards, countdown, offer tiles) re-dressed
+   for Christmas: snowy pine-green night, Christmas red, warm gold. Same rules as the
+   neon set: literal colours (dark in both site themes), fixed sizes (no CLS), motion
+   only under no-preference and transform/opacity only. Scoped to
+   [data-fx-style='christmas'] (server-rendered), so switching the theme off leaves
+   nothing behind. */
+.sh-bar a.sh-bar-fx[data-fx-style='christmas'] { background: linear-gradient(90deg, #e0253f, #b3121f); color: #fff; box-shadow: 0 0 0 1px rgba(244, 199, 82, 0.55), 0 0 14px rgba(224, 37, 63, 0.45); }
+.sh-bar a.sh-bar-fx[data-fx-style='christmas']:hover { background: linear-gradient(90deg, #ef3a53, #c8102e); }
+html[data-festival-style='christmas'] .sh-quad-media { outline-color: #b3121f; }
+.sh[data-fx-style='christmas'], .sh-header[data-fx-style='christmas'] { --g: #b3121f; --g-600: #c8102e; --g-700: #7d0b16; --g-100: rgba(179, 18, 31, 0.13); --g-50: rgba(179, 18, 31, 0.06); }
+.sh-header[data-fx-style='christmas'] .sh-vehicle-btn { border-color: rgba(244, 199, 82, 0.5); background: rgba(179, 18, 31, 0.3); }
+.sh-header[data-fx-style='christmas'] .sh-vehicle-ico { background: #b3121f; }
+.sh-header[data-fx-style='christmas'] .sh-vehicle-chev { color: #ffe3a3; }
+/* Department bar: deep pine green with a snow edge and a pine garland hanging under it
+   (absolute, pointer-events none: covers nothing clickable, moves nothing). */
+.sh-header[data-fx-style='christmas'] .sh-bar { position: relative; background: linear-gradient(90deg, #072a17, #0e3d22 50%, #072a17); box-shadow: inset 0 -2px 0 rgba(255, 255, 255, 0.55); }
+.sh-header[data-fx-style='christmas'] .sh-bar::after { content: ''; position: absolute; left: 0; right: 0; bottom: -11px; height: 14px; z-index: 5; pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 70%, #e0253f 0 3px, transparent 3.5px) 0 0 / 140px 14px repeat-x,
+    radial-gradient(circle at 50% 70%, #f4c752 0 3px, transparent 3.5px) 70px 0 / 140px 14px repeat-x,
+    radial-gradient(ellipse 12px 6px at 50% 0, #1f6b3a 0 98%, transparent) 0 0 / 18px 10px repeat-x,
+    radial-gradient(ellipse 10px 5px at 50% 0, #2a8a4c 0 98%, transparent) 9px 2px / 18px 9px repeat-x; }
+@media (max-width: 768px) { .sh-header[data-fx-style='christmas'] .sh-bar::after { height: 10px; bottom: -8px; } }
+
+.bfh[data-fx-style='christmas'] {
+  background:
+    radial-gradient(ellipse 40% 50% at 72% 38%, rgba(255, 196, 92, 0.18), transparent 70%),
+    radial-gradient(ellipse 60% 40% at 50% 105%, rgba(179, 18, 31, 0.32), transparent 70%),
+    linear-gradient(170deg, #06213a 0%, #071a2c 45%, #0a2a1a 100%); }
+.bfh[data-fx-style='christmas']::before { opacity: 0.5; background-image: radial-gradient(rgba(255, 255, 255, 0.45) 0.8px, transparent 1.2px); background-size: 46px 46px; }
+
+.xmh-stage { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+/* Two layers of falling snow: a tile of soft dots, translated down (composited). */
+.xmh-snow { position: absolute; left: 0; right: 0; top: -300px; height: calc(100% + 300px); background-repeat: repeat; }
+.xmh-snow-far { opacity: 0.5; background-image:
+  radial-gradient(circle, #fff 0 1.2px, transparent 1.6px), radial-gradient(circle, #fff 0 1px, transparent 1.4px);
+  background-size: 120px 150px, 90px 110px; background-position: 10px 20px, 60px 80px; }
+.xmh-snow-near { opacity: 0.85; background-image:
+  radial-gradient(circle, #fff 0 2.2px, transparent 2.8px), radial-gradient(circle, rgba(255, 255, 255, 0.85) 0 1.8px, transparent 2.4px);
+  background-size: 220px 300px, 170px 260px; background-position: 30px 40px, 120px 160px; }
+.xmh-drift { position: absolute; left: -5%; right: -5%; bottom: 60px; height: 90px; border-radius: 50% 50% 0 0 / 100% 100% 0 0; background: linear-gradient(#f2f7fb, #d9e6ef); opacity: 0.12; }
+
+.bfh[data-fx-style='christmas'] .bfh-eyebrow { border-color: rgba(244, 199, 82, 0.6); background: rgba(244, 199, 82, 0.08); color: #f4c752; }
+.bfh[data-fx-style='christmas'] .bfh-title { text-transform: none; line-height: 0.95; }
+.bfh[data-fx-style='christmas'] .bfh-t1, .bfh[data-fx-style='christmas'] .bfh-t2 { transform: none; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 700; letter-spacing: -0.01em; }
+.bfh[data-fx-style='christmas'] .bfh-t1 { position: relative; white-space: nowrap; font-size: clamp(50px, 6vw, 96px); background: linear-gradient(180deg, #ffffff 0%, #f3f6fa 55%, #c9d6e2 100%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.45)); }
+/* Santa hat on the "C" — decoration only, sits in the padding, never changes the box. */
+.bfh[data-fx-style='christmas'] .bfh-t1::before { content: ''; position: absolute; left: -0.08em; top: -0.18em; width: 0.62em; height: 0.42em; transform: rotate(-18deg); pointer-events: none;
+  background:
+    radial-gradient(circle at 92% 30%, #fff 0 0.07em, transparent 0.075em),
+    linear-gradient(#fff, #fff) 0 100% / 100% 0.11em no-repeat,
+    linear-gradient(160deg, #e0253f, #8e0a1a);
+  clip-path: polygon(0 100%, 8% 40%, 40% 6%, 75% 4%, 100% 30%, 92% 38%, 80% 22%, 62% 26%, 100% 100%);
+  -webkit-text-fill-color: initial; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4)); }
+.bfh[data-fx-style='christmas'] .bfh-t2 { white-space: nowrap; font-size: clamp(46px, 5.4vw, 92px); margin-left: 0.45em; background: linear-gradient(180deg, #fff3c4 0%, #f4c752 45%, #c99520 100%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.45)); }
+.bfh[data-fx-style='christmas'] .bfh-t2::after { background: radial-gradient(closest-side, rgba(244, 199, 82, 0.22), transparent); }
+.xmh-ribbon { position: relative; display: inline-flex; align-items: baseline; gap: 10px; margin: 2px 0 16px; padding: 8px 34px 10px; color: #fff; text-decoration: none; text-transform: uppercase; font-family: var(--font-montserrat), sans-serif; transform: rotate(-3deg);
+  background: linear-gradient(180deg, #e0253f, #9e0d1b); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  clip-path: polygon(0 0, 100% 0, 96% 50%, 100% 100%, 0 100%, 4% 50%); }
+.xmh-ribbon-up, .xmh-ribbon-off { font-size: 22px; font-weight: 800; letter-spacing: 0.04em; }
+.xmh-ribbon b { font-size: 46px; line-height: 0.9; font-weight: 900; color: #fff3c4; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3); }
+.xmh-ribbon:focus-visible { outline: 3px solid #f4c752; outline-offset: 3px; }
+.bfh[data-fx-style='christmas'] .bfh-sub { color: #e4ecf3; }
+.bfh[data-fx-style='christmas'] .bfh-stats div { border-left-color: #f4c752; }
+.bfh[data-fx-style='christmas'] .bfh-stats dt { color: #c7d3de; }
+.bfh[data-fx-style='christmas'] .bfh-btn-red { background: linear-gradient(90deg, #e0253f, #b3121f); box-shadow: inset 0 0 0 1.5px rgba(244, 199, 82, 0.75), 0 10px 30px rgba(224, 37, 63, 0.4); }
+.bfh[data-fx-style='christmas'] .bfh-btn-ghost { border-color: rgba(255, 255, 255, 0.75); }
+.bfh[data-fx-style='christmas'] .bfh-btn:focus-visible { outline-color: #f4c752; }
+.bfh[data-fx-style='christmas'] .bfh-count-label { color: #f4c752; }
+.bfh[data-fx-style='christmas'] .bfh-count-box { background: linear-gradient(#0e2f22, #061a12); border-color: rgba(244, 199, 82, 0.65); box-shadow: 0 0 14px rgba(244, 199, 82, 0.18), inset 0 2px 0 rgba(255, 255, 255, 0.55); }
+.bfh[data-fx-style='christmas'] .bfh-count-unit { color: #c7d3de; }
+.bfh[data-fx-style='christmas'] .bfh-art { min-height: 600px; }
+.bfh[data-fx-style='christmas'] .bfh-card { box-shadow: 0 0 0 2px rgba(244, 199, 82, 0.85), 0 0 26px rgba(255, 215, 106, 0.25), 0 26px 50px rgba(0, 0, 0, 0.6); }
+.bfh[data-fx-style='christmas'] .bfh-card::before { content: ''; position: absolute; left: 6px; right: 6px; top: -5px; height: 10px; z-index: 3; border-radius: 10px 10px 6px 6px; pointer-events: none;
+  background: radial-gradient(ellipse 14px 7px at 50% 100%, #fff 0 95%, transparent) 0 0 / 22px 10px repeat-x; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.15)); }
+@media (hover: hover) and (min-width: 769px) {
+  .bfh[data-fx-style='christmas'] .bfh-card:hover { box-shadow: 0 0 0 2px #f4c752, 0 0 36px rgba(255, 215, 106, 0.4), 0 30px 56px rgba(0, 0, 0, 0.65); }
+}
+.bfh[data-fx-style='christmas'] .bfh-card:hover .bfh-card-name { color: #b3121f; }
+.bfh[data-fx-style='christmas'] .bfh-card-tag { background: #b3121f; box-shadow: none; }
+.bfh[data-fx-style='christmas'] .bfh-card-cta-quiet { box-shadow: inset 0 0 0 1px rgba(244, 199, 82, 0.5); }
+.bfh[data-fx-style='christmas'] .bfh-floor { background: radial-gradient(ellipse 50% 55% at 50% 0%, rgba(255, 255, 255, 0.28), transparent 70%); }
+.bfh[data-fx-style='christmas'] .bfh-card-link:focus-visible, .bfh[data-fx-style='christmas'] .bfh-card-cta:focus-visible { outline-color: #f4c752; }
+
+
+/* Christmas benefits strip: red lead, pine-green chips with gold edges. */
+.bfh[data-fx-style='christmas'] .bfh-perks { background: linear-gradient(180deg, #0c3a20, #06210f); border-color: rgba(244, 199, 82, 0.6); box-shadow: inset 0 0 22px rgba(244, 199, 82, 0.12), 0 10px 28px -12px rgba(0, 0, 0, 0.8); }
+.bfh[data-fx-style='christmas'] .bfh-perks-lead { background: linear-gradient(135deg, #e0253f, #9e0d1b); }
+.bfh[data-fx-style='christmas'] .bfh-perks-lead b { color: #fff; }
+.bfh[data-fx-style='christmas'] .bfh-perk { background: linear-gradient(180deg, #145a31, #0b3a1f) padding-box, linear-gradient(120deg, #f4c752, #c99520) border-box; box-shadow: 0 0 14px -4px rgba(244, 199, 82, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+.bfh[data-fx-style='christmas'] .bfh-perk-icon path { stroke: #0b3a1f; }
+
+/* Offer tiles under the category cards. */
+.bfo[data-fx-style='christmas'] .bfo-card-red { background: radial-gradient(ellipse 50% 90% at 100% 0, rgba(255, 255, 255, 0.12), transparent 60%), linear-gradient(120deg, #7d0b16, #b3121f 55%, #e0253f); box-shadow: 0 10px 26px rgba(179, 18, 31, 0.3); border-bottom: 4px solid #fff; }
+.bfo[data-fx-style='christmas'] .bfo-card-gold { background: radial-gradient(ellipse 60% 90% at 100% 0%, rgba(244, 199, 82, 0.18), transparent 60%), linear-gradient(120deg, #072a17, #0e4a28); border: 1px solid rgba(244, 199, 82, 0.6); border-bottom: 4px solid #fff; }
+.bfo[data-fx-style='christmas'] .bfo-card-gold .bfo-big { color: #f4c752; }
+.bfo[data-fx-style='christmas'] .bfo-card-dark { background: linear-gradient(120deg, #0d1a26, #10283a); border: 1px solid rgba(244, 199, 82, 0.45); box-shadow: none; border-bottom: 4px solid #fff; }
+.bfo[data-fx-style='christmas'] .bfo-big { font-style: italic; }
+.bfo-flake { position: absolute; right: 12px; top: 8px; font-size: 26px; line-height: 30px; color: rgba(255, 255, 255, 0.4); pointer-events: none; }
+.bfo[data-fx-style='christmas'] .bfo-card:focus-visible { outline-color: #f4c752; }
+
+/* Budget picks + the closing band. */
+.fxg[data-fx-style='christmas'] { background: radial-gradient(ellipse 50% 80% at 100% 0%, rgba(244, 199, 82, 0.16), transparent 60%), linear-gradient(135deg, #072a17, #0c3a20 60%, #072a17); border: 1px solid rgba(244, 199, 82, 0.4); color: #fff; }
+.fxg[data-fx-style='christmas'] .fxg-sub { color: #d6e4da; }
+.fxg[data-fx-style='christmas'] .fxg-link, .fxg[data-fx-style='christmas'] .fxg-tier-name { color: #f4c752; }
+.fxg[data-fx-style='christmas'] .fxg-tier { border-color: rgba(244, 199, 82, 0.4); }
+.fxw[data-fx-style='christmas'] { background: linear-gradient(90deg, #7d0b16, #b3121f 50%, #7d0b16); border-top: 4px solid #fff; color: #ffe9ec; }
+.fxw[data-fx-style='christmas'] .fxw-title { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 700; color: #fff; }
+
+/* Page background: a quiet snowy night either side of the content. */
+.sh[data-fx-style='christmas'] {
+  --bg: #071a2c;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(38% 46% at 0% 18%, rgba(31, 107, 58, 0.32), transparent 72%),
+    radial-gradient(38% 46% at 100% 52%, rgba(179, 18, 31, 0.2), transparent 72%),
+    radial-gradient(30% 30% at 0% 92%, rgba(244, 199, 82, 0.07), transparent 72%);
+  background-attachment: fixed;
+}
+.sh[data-fx-style='christmas'] .st-card { border: 1px solid rgba(244, 199, 82, 0.3); box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.6); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .xmh-snow-far { animation: xmh-fall 26s linear infinite; }
+  .xmh-snow-near { animation: xmh-fall 14s linear infinite; }
+  .xmh-ribbon { animation: xmh-pop 0.5s 0.35s cubic-bezier(.2, 1.4, .4, 1) both; }
+  .bfo[data-fx-style='christmas'] .bfo-flake { animation: xmh-spin 14s linear infinite; }
+}
+@keyframes xmh-fall { from { transform: translateY(0); } to { transform: translateY(300px); } }
+@keyframes xmh-twinkle { from { opacity: 0.45; } to { opacity: 1; } }
+@keyframes xmh-pop { from { transform: scale(0.6) rotate(-3deg); opacity: 0; } to { transform: rotate(-3deg); opacity: 1; } }
+@keyframes xmh-spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 1100px) {
+}
+@media (max-width: 768px) {
+  .bfh[data-fx-style='christmas'] .bfh-t1 { font-size: 50px; }
+  .bfh[data-fx-style='christmas'] .bfh-t2 { font-size: 48px; margin-left: 0.4em; }
+  .xmh-ribbon { padding: 6px 26px 8px; }
+  .xmh-ribbon-up, .xmh-ribbon-off { font-size: 16px; }
+  .xmh-ribbon b { font-size: 34px; }
+}
+/* Phones: lighter motion set — one snow layer. */
+@media (max-width: 768px) and (prefers-reduced-motion: no-preference) {
+  .xmh-snow-far { animation: none; display: none; }
+}
+
+/* ── Christmas hero centrepiece: Santa's Hilux (ChristmasDecor.tsx ChristmasHilux) ──
+   The picture and the deal cards share .xmh-scene, sized by the cards: the picture
+   is 138.2% of the cards' width, shifted so its transparent "card window"
+   (x 15.4–90.5%, from 52.5% down) sits right behind the cards. A fixed
+   aspect-ratio box, so nothing moves when it loads (CLS). */
+.xmh-scene { position: relative; width: 100%; max-width: 640px; container-type: inline-size; }
+.xmh-scene .bfh-cards { position: relative; z-index: 2; max-width: none; margin-top: 32cqw; }
+.xmh-hilux { position: absolute; z-index: 0; left: -23.4%; top: 0; width: 138.2%; pointer-events: none; }
+.xmh-hilux-pic { position: relative; width: 100%; aspect-ratio: 985 / 392; }
+.xmh-hilux-img { display: block; width: 100%; height: 100%;
+  /* Soft edges, so the picture melts into the hero's own night sky. */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 93%, transparent), linear-gradient(180deg, transparent, #000 9%);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent, #000 4%, #000 93%, transparent), linear-gradient(180deg, transparent, #000 9%); mask-composite: intersect; }
+.xmh-lamp { position: absolute; width: 2.6%; aspect-ratio: 1; margin: -1.3% 0 0 -1.3%; border-radius: 50%; background: radial-gradient(circle, rgba(255, 248, 210, 0.95), rgba(255, 210, 90, 0.5) 45%, transparent 70%); opacity: 0.25; mix-blend-mode: screen; }
+.xmh-headlight { position: absolute; width: 9%; aspect-ratio: 2 / 1; margin: -2% 0 0 -4.5%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 244, 200, 0.75), transparent); opacity: 0.35; mix-blend-mode: screen; }
+.xmh-kick { position: absolute; left: 4%; top: 80%; width: 14%; height: 18%; }
+.xmh-kick i { position: absolute; left: 50%; bottom: 0; width: 7px; height: 7px; border-radius: 50%; background: #fff; opacity: 0; box-shadow: 0 0 6px rgba(255, 255, 255, 0.8); }
+.xmh-kick i:nth-child(2n) { width: 5px; height: 5px; left: 30%; }
+.xmh-kick i:nth-child(3n) { width: 4px; height: 4px; left: 70%; }
+.xmh-hilux-bubble { position: absolute; left: 44%; top: 4%; white-space: nowrap; padding: 6px 12px; border-radius: 14px; background: #fff; color: #7d0b16; font-size: 12.5px; font-weight: 800; box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4); transform-origin: 0 100%; }
+.xmh-hilux-bubble b { color: #0e3d22; }
+.xmh-hilux-bubble::after { content: ''; position: absolute; left: 10px; bottom: -7px; border: 8px solid transparent; border-top-color: #fff; border-bottom: 0; }
+/* Under the countdown (the hero keeps 120px below it), behind the copy — never over a control. */
+.xmh-lantern { position: absolute; z-index: 1; left: -6px; bottom: 0; width: 112px; height: 118px; pointer-events: none; }
+.xmh-lantern-img { display: block; width: 100%; height: 100%; object-fit: cover;
+  -webkit-mask-image: radial-gradient(ellipse 70% 70% at 45% 55%, #000 55%, transparent 100%); mask-image: radial-gradient(ellipse 70% 70% at 45% 55%, #000 55%, transparent 100%); }
+.xmh-lantern-glow { position: absolute; left: 30%; top: 28%; width: 36%; height: 36%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 196, 92, 0.7), transparent); mix-blend-mode: screen; opacity: 0.4; }
+/* The scene box is as tall as picture + cards, so the art column needs no extra room. */
+.bfh[data-fx-style='christmas'] .bfh-art { min-height: 0; }
+.bfh[data-fx-style='christmas'] .bfh-inner { padding-bottom: 120px; }
+@media (min-width: 1101px) {
+  .bfh[data-fx-style='christmas'] .bfh-inner { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); }
+}
+.bfh[data-fx-style='christmas'] .bfh-copy { position: relative; z-index: 3; }
+@media (prefers-reduced-motion: no-preference) {
+  .xmh-lamp { animation: xmh-twinkle 1.4s ease-in-out infinite alternate; }
+  .xmh-headlight { animation: xmh-twinkle 2.2s ease-in-out infinite alternate; }
+  .xmh-kick i { animation: xmh-kick 1.6s ease-out infinite; }
+  .xmh-hilux-bubble { animation: xmh-pop 0.45s 1s cubic-bezier(.2, 1.4, .4, 1) both; }
+  .xmh-lantern-glow { animation: xmh-twinkle 1.9s ease-in-out infinite alternate; }
+}
+@keyframes xmh-kick { 0% { transform: translate(0, 0) scale(0.6); opacity: 0; } 15% { opacity: 0.95; } 100% { transform: translate(-60px, -46px) scale(1.2); opacity: 0; } }
+@media (max-width: 1100px) { .xmh-lantern { display: none; } }
+@media (max-width: 768px) {
+  /* Phones: the whole truck, full width, above the swipe row of cards (the row
+     scrolls sideways, so nothing may hang outside it); the row is pulled up over the
+     picture's lower part (its card window), as on desktop. */
+  .bfh[data-fx-style='christmas'] .bfh-art { padding-top: 0; }
+  .xmh-scene { max-width: none; container-type: normal; }
+  .xmh-hilux { position: relative; left: auto; top: auto; width: 112%; margin-left: -6%; }
+  .xmh-scene .bfh-cards { margin-top: -19vw; }
+  .xmh-kick { display: none; }
+  .xmh-hilux-bubble { left: auto; right: 2%; top: 6%; font-size: 10.5px; padding: 4px 9px; }
+}
