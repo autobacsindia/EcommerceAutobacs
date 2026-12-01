@@ -10,7 +10,7 @@ import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { colors, font, radius, spacing, type } from '../theme';
+import { CHROME_FONT_SCALE, colors, font, radius, spacing, type } from '../theme';
 import { IconButton, PressScale, Stripes } from '../ui';
 
 const LOGO = require('../../assets/autobacs-logo.png');
@@ -73,6 +73,7 @@ export function Field({ label, icon, secureToggle, style, onFocus, onBlur, ...re
             onBlur?.(e);
           }}
           style={[s.input, style]}
+          maxFontSizeMultiplier={CHROME_FONT_SCALE}
           placeholderTextColor={colors.steel}
           selectionColor={colors.green}
         />
@@ -113,11 +114,11 @@ const s = StyleSheet.create({
   },
   label: { fontFamily: font.semibold, fontSize: 13, color: colors.ink2, marginBottom: 6 },
   inputWrap: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, height: 52, paddingHorizontal: spacing.lg,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 52, paddingHorizontal: spacing.lg,
     backgroundColor: colors.white, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line,
   },
   inputFocus: { borderColor: colors.green, borderWidth: 1.5 },
-  input: { flex: 1, height: '100%', fontFamily: font.regular, fontSize: 15, color: colors.ink },
+  input: { flex: 1, paddingVertical: 12, fontFamily: font.regular, fontSize: 15, color: colors.ink },
   show: { fontFamily: font.semibold, fontSize: 13, color: colors.green },
   msg: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, marginBottom: spacing.sm },
   msgText: { flex: 1, fontFamily: font.medium, fontSize: 13, lineHeight: 18 },

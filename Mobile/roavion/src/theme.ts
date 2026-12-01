@@ -272,3 +272,11 @@ export function inr(amount: number | null | undefined): string {
   const n = Number(amount ?? 0);
   return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 }
+
+/**
+ * Largest Android/iOS font scale applied to text inside FIXED-SIZE chrome
+ * (buttons, pills, badges, tab labels, single-line inputs). Body text still
+ * grows with the phone's setting; only the bits with a fixed height are capped
+ * so "Largest" text never clips a button label or overflows a 32-pt pill.
+ */
+export const CHROME_FONT_SCALE = 1.25;

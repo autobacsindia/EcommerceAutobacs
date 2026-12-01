@@ -7,7 +7,7 @@
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image, type ImageStyle } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, font, radius, spacing, type } from '../theme';
+import { CHROME_FONT_SCALE, colors, font, radius, spacing, type } from '../theme';
 import {
   Badge as PBadge,
   Card as PCard,
@@ -156,7 +156,7 @@ export function Chip({ label, onPress, active }: { label: string; onPress: () =>
       android_ripple={{ color: colors.pressedOnLight }}
       style={({ pressed }) => [s.chip, active && s.chipOn, pressed && { opacity: 0.8 }]}
     >
-      <Text style={[s.chipText, active && s.chipTextOn]} numberOfLines={1}>{label}</Text>
+      <Text style={[s.chipText, active && s.chipTextOn]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{label}</Text>
     </Pressable>
   );
 }

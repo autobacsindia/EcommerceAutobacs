@@ -83,8 +83,10 @@ export default function ProductScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const galleryH = Math.round(width * 1.02);
+  const { width, height } = useWindowDimensions();
+  // Square-ish on phones; on a tablet (or a short landscape window) the photo
+  // stops at ~55% of the screen so the price and Add to cart stay in view.
+  const galleryH = Math.round(Math.min(width * 1.02, Math.max(320, height * 0.55)));
   const toast = useToast();
   const { addItem, cartBusy, cart, customer, garage } = useApp();
   const [photo, setPhoto] = useState(0);

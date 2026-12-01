@@ -35,6 +35,8 @@ interface AppState {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string, phone?: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /** After the server saved a profile edit: show the new name/phone everywhere. */
+  patchCustomer: (patch: Partial<Pick<Customer, 'name' | 'phone'>>) => void;
 
   cart: Cart;
   cartBusy: boolean;
@@ -125,6 +127,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setCart(EMPTY_CART);
   }, []);
 
+  const patchCustomer = useCallback((patch: Partial<Pick<Customer, 'name' | 'phone'>>) => {
+    setCustomer((c) => (c ? { ...c, ...patch } : c));
+  }, []);
+
   // Signed in on a phone that already allowed notifications: (re)register it
   // silently. Never asks — asking happens after an order or on an alert tap.
   const customerId = customer?.id;
@@ -174,11 +180,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<AppState>(
     () => ({
-      customer, signIn, signUp, signOut,
+      customer, signIn, signUp, signOut, patchCustomer,
       cart, cartBusy, cartError, refreshCart, addItem, setQuantity, removeItem,
       garage, garages: vehicles.list, saveGarage, selectGarage, removeGarage,
     }),
-    [customer, signIn, signUp, signOut, cart, cartBusy, cartError, refreshCart, addItem, setQuantity, removeItem, garage, vehicles.list, saveGarage, selectGarage, removeGarage],
+    [customer, signIn, signUp, signOut, patchCustomer, cart, cartBusy, cartError, refreshCart, addItem, setQuantity, removeItem, garage, vehicles.list, saveGarage, selectGarage, removeGarage],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
