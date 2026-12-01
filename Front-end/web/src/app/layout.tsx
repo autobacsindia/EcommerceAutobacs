@@ -19,7 +19,8 @@ import { getActivePromoBanner } from "@/lib/promoBanner";
 import { getFestivalTheme, isFestivalLive } from "@/lib/festival/festivalTheme";
 import { FestivalThemeProvider } from "@/components/festival/FestivalThemeContext";
 import { getFestivalOffer, isOfferLive } from "@/lib/festival/festivalOffer";
-import { FestivalOfferProvider } from "@/components/festival/FestivalOfferContext";
+import { FestivalOfferProvider, HideOffersForBusiness } from "@/components/festival/FestivalOfferContext";
+import AccountTypePrompt from "@/components/account/AccountTypePrompt";
 import FestivalEffectsLoader from "@/components/festival/FestivalEffectsLoader";
 import ConditionalFooter from "@/components/layout/ConditionalFooter";
 import SessionExpiredPrompt from "@/components/layout/SessionExpiredPrompt";
@@ -343,6 +344,7 @@ export default async function RootLayout({
           <FestivalThemeProvider theme={festivalTheme} initialLive={isFestivalLive(festivalTheme)}>
           <FestivalOfferProvider offer={festivalOffer} initialLive={isOfferLive(festivalOffer)}>
           <AuthProvider>
+          <HideOffersForBusiness>
             <CartProvider>
               <WishlistProvider>
                 <RateLimitProvider>
@@ -361,6 +363,8 @@ export default async function RootLayout({
                       <main className="flex-1 flex flex-col min-h-screen">{children}</main>
                       <ConditionalFooter />
                       <SessionExpiredPrompt />
+                      {/* "Business or personal?" — once, after a Google/Facebook sign-up. */}
+                      <AccountTypePrompt />
                       {/* Customer-facing errors → the "Website errors" panel page. Renders nothing. */}
                       <ClientErrorReporter />
                       <ThemeSync />
@@ -405,6 +409,7 @@ export default async function RootLayout({
                 </RateLimitProvider>
               </WishlistProvider>
             </CartProvider>
+          </HideOffersForBusiness>
           </AuthProvider>
           </FestivalOfferProvider>
           </FestivalThemeProvider>

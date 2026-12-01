@@ -18,6 +18,12 @@ jest.mock('@/hooks/queries/useCampaign', () => ({
   useCampaign: () => mockCampaign(),
 }));
 
+// Business (B2B) accounts get no offers, so the ribbon asks who is signed in.
+const mockUser = jest.fn<{ accountType?: string } | null, []>(() => null);
+jest.mock('@/context/AuthContext', () => ({
+  useAuth: () => ({ user: mockUser() }),
+}));
+
 // The ribbon states the offer in rupees, so it needs the page's own formatter.
 jest.mock('@/context/CurrencyContext', () => ({
   useCurrency: () => ({
@@ -45,7 +51,19 @@ function renderBanner(path: string, props: { inHomeSlot?: boolean; className?: s
 const ribbon = () => screen.getByText(/Your reward is active/i).closest('div')!.parentElement!;
 
 describe('CampaignBanner placement', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => { jest.clearAllMocks(); mockUser.mockReturnValue(null); });
+
+  it('shows nothing to a business (B2B) account — offers are for personal customers', () => {
+    mockUser.mockReturnValue({ accountType: 'enterprise' });
+    const { container } = renderBanner('/products');
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('still shows for a personal account', () => {
+    mockUser.mockReturnValue({ accountType: 'individual' });
+    renderBanner('/products');
+    expect(screen.getByText(/Your reward is active/i)).toBeInTheDocument();
+  });
 
   it('states the ceiling in rupees, and quotes no rate', () => {
     /* A ribbon sits above the whole site with no product beside it — a percentage there

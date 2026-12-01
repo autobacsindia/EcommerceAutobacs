@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import AccountTypeCard from '@/components/account/AccountTypeCard';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
@@ -325,6 +326,9 @@ export default function ProfilePage() {
 
         {/* The ONLY in-app route to /account/affiliate. See the component header. */}
         <AffiliateCard />
+
+        {/* Business (B2B) / personal (B2C) account */}
+        <AccountTypeCard />
 
         {/* Addresses + account actions */}
         <div className="bg-obsidian border border-hairline rounded-lg p-6 mb-6">

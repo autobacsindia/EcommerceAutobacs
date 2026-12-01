@@ -280,6 +280,15 @@ export const lessonKeys = {
   meta: () => [...lessonKeys.all, 'meta'] as const,
 };
 
+/** Staff problems: what people ran into, what they tried, how they solved it. */
+export const problemKeys = {
+  all: [...staffKeys.all, 'problems'] as const,
+  lists: () => [...problemKeys.all, 'list'] as const,
+  list: (filters: object) => [...problemKeys.lists(), filters] as const,
+  one: (id: string) => [...problemKeys.all, 'one', id] as const,
+  meta: () => [...problemKeys.all, 'meta'] as const,
+};
+
 export const handoverKeys = {
   all: [...staffKeys.all, 'handover'] as const,
   list: () => [...handoverKeys.all, 'list'] as const,
@@ -467,4 +476,11 @@ export const reelKeys = {
   /** Prefix for every admin list — approve/reject/remove/upload invalidate all tabs at once. */
   admin: () => ['reels', 'admin'] as const,
   adminList: (status: string) => ['reels', 'admin', status] as const,
+};
+
+/** Accounts' customer list: business (B2B) / personal (B2C) accounts (`/staff/customers`). */
+export const customerTypeKeys = {
+  all: ['customer-types'] as const,
+  list: (filter: string, q: string) => ['customer-types', 'list', filter, q] as const,
+  one: (id: string) => ['customer-types', 'one', id] as const,
 };
