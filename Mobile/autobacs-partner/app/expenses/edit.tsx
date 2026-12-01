@@ -58,7 +58,7 @@ export default function EditExpense() {
   const busy = save.isPending || remove.isPending;
 
   return (
-    <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <T kind="small" style={{ marginBottom: spacing.lg }}>Only you see this. It is not a bill to Autobacs.</T>
       <Field label="Amount" prefix="₹" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="1500"
         error={tried && !parsedAmount.ok ? parsedAmount.error : undefined} />

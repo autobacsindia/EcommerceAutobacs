@@ -16,6 +16,8 @@ export default function AppTabs() {
         tabBarActiveTintColor: colors.green,
         tabBarInactiveTintColor: colors.muted,
         tabBarLabelStyle: { fontFamily: font.bold, fontSize: 12 },
+        // Five tabs on a 320-pt phone: scaled labels would truncate to "Enq…".
+        tabBarAllowFontScaling: false,
         tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.line },
       }}
     >
