@@ -1,0 +1,87 @@
+/**
+ * Words and labels for the chat screens. Pure (tests/format.test.ts); dates in
+ * the phone's own time zone, India-style.
+ */
+import type { Channel, Message } from '../api/types';
+
+const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+
+export function clock(iso: string | Date): string {
+  const d = new Date(iso);
+  let h = d.getHours();
+  const m = d.getMinutes();
+  const ap = h >= 12 ? 'pm' : 'am';
+  h = h % 12 || 12;
+  return `${h}:${String(m).padStart(2, '0')} ${ap}`;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** Chats list: "4:05 pm" today, "Yesterday", a weekday this week, else "3 Nov". */
+export function listTime(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  if (sameDay(d, now)) return clock(d);
+  const y = new Date(now);
+  y.setDate(now.getDate() - 1);
+  if (sameDay(d, y)) return 'Yesterday';
+  const diffDays = (now.getTime() - d.getTime()) / 86_400_000;
+  if (diffDays < 7 && diffDays > 0) return DAYS[d.getDay()];
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}`;
+}
+
+/** Day divider in a chat: "Today", "Yesterday", "Mon, 3 Nov". */
+export function dayLabel(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  if (sameDay(d, now)) return 'Today';
+  const y = new Date(now);
+  y.setDate(now.getDate() - 1);
+  if (sameDay(d, y)) return 'Yesterday';
+  return `${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}`;
+}
+
+export const dayKey = (iso: string): string => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+};
+
+/** The grey line under a chat's name in the list. */
+export function previewLine(c: Pick<Channel, 'lastPreview' | 'kind' | 'group'>): string {
+  const p = c.lastPreview;
+  if (!p) return 'No messages yet';
+  if (p.deleted) return 'Message deleted';
+  const text = (p.text || '📎 File').replace(/\s+/g, ' ').trim();
+  if (p.mine) return `You: ${text}`;
+  // In a 1-to-1 the name is the chat's own title; elsewhere say who wrote it.
+  const oneToOne = c.kind === 'dm' && !c.group;
+  return !oneToOne && p.by ? `${p.by.split(/\s+/)[0]}: ${text}` : text;
+}
+
+export function initials(name: string): string {
+  const parts = name.replace(/^#/, '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  return ((parts[0][0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] ?? '' : '')).toUpperCase();
+}
+
+/** A steady colour per name (the same person is always the same colour). */
+const AVATAR = ['#0a5c33', '#1f4f99', '#9a5b00', '#7a2e8e', '#b42318', '#0e7490', '#4d5d1a', '#8a3b12'];
+export function avatarColor(seed: string): string {
+  let h = 0;
+  for (let i = 0; i < seed.length; i += 1) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+  return AVATAR[h % AVATAR.length];
+}
+
+export const unreadLabel = (n: number): string => (n > 99 ? '99+' : String(n));
+
+/** Unread count a chat's badge shows (an "@mentions only" chat counts only those). */
+export const badgeCount = (c: Pick<Channel, 'notify' | 'unread' | 'unreadMentions'>): number =>
+  c.notify === 'mentions' ? c.unreadMentions : c.notify === 'off' ? 0 : c.unread;
+
+export function senderName(m: Pick<Message, 'kind' | 'sender'>): string {
+  return m.kind === 'system' ? 'Autobacs update' : m.sender?.name ?? 'Former member';
+}
+
+export const isEditable = (m: Pick<Message, 'editableUntil'>, now = Date.now()): boolean =>
+  !!m.editableUntil && new Date(m.editableUntil).getTime() > now;

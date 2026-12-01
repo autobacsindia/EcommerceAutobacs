@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useFestival } from './FestivalThemeContext';
 import { festivalVars } from './festivalStyle';
+import { isHomePath } from '@/lib/routePath';
 
 /** Whole days/hours/minutes/seconds left; never negative. */
 export function countdownParts(ms: number): { d: number; h: number; m: number; s: number } {
@@ -35,8 +36,10 @@ export default function FestivalCountdown() {
   const endsAt = festival?.theme.endsAt ? Date.parse(festival.theme.endsAt) : NaN;
   const [left, setLeft] = useState<number | null>(null);
   // Christmas home page: the hero's big countdown is the only one (owner's reference).
+  // isHomePath also reads Vercel's ISR '/index' as home, so the server and the
+  // browser agree (see lib/routePath.ts).
   const path = usePathname();
-  const heroHasIt = festival?.tokens.style === 'christmas' && (path === '/' || path === '');
+  const heroHasIt = festival?.tokens.style === 'christmas' && isHomePath(path);
 
   useEffect(() => {
     if (Number.isNaN(endsAt)) return;

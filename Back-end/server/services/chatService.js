@@ -20,6 +20,8 @@ import { STAFF_TEAM_LABELS, STAFF_TEAM_VALUES } from '../config/staff.js';
 import { publishChatEvent } from './chatEvents.js';
 import { claimTyping } from './chatTyping.js';
 import { pushConfigured, sendToUsers } from './pushService.js';
+import { sendToPhones } from './chatPhonePush.js';
+import chatPushRepository from '../repositories/chatPushRepository.js';
 import { onlineAmong } from './chatPresence.js';
 import { uploadChatAttachments, copyChatAttachments, MAX_ATTACHMENTS_PER_MESSAGE, CHAT_FILE_NAME, chatFolder, chatFileType } from './chatAttachmentService.js';
 import { readPrivateAsset } from './storage/privateUploads.js';
@@ -1008,7 +1010,10 @@ async function pushForMessage(channel, {
   kind, text, attachments = [], sender, updates = false, mentions = [], mentionTeams = [], mentionAll = false, threadRoot = null,
 }) {
   try {
-    if (!pushConfigured()) return;
+    // Browser pop-ups need the VAPID keys; phone pop-ups (RV Chats) need only a
+    // registered phone. Neither → nothing to do, and no staff list is read.
+    const web = pushConfigured();
+    if (!web && !(await chatPushRepository.anyDevice())) return;
     const senderId = idOf(sender);
     const people = await userRepository.findChatUsers();
     const readers = people.filter((u) => idOf(u) !== senderId && canAccess(u, channel));
@@ -1023,7 +1028,16 @@ async function pushForMessage(channel, {
       : channel.audience === 'teams' ? pairName(channel.teams || [])
         : (channel.team ? STAFF_TEAM_LABELS[channel.team] || channel.team : spaceLabel(channel));
     const body = (text || (attachments.length ? '📎 Shared a file' : '')).replace(/\s+/g, ' ').slice(0, 200);
-    await sendToUsers(
+    const title = kind === 'system' ? `Autobacs update${where ? ` · ${where}` : ''}` : `${sender?.name || 'Message'}${where ? ` · ${where}` : ''}`;
+    // The phone app opens the same conversation (and thread) on tap.
+    const phone = sendToPhones(
+      recipients.map((u) => ({
+        userId: idOf(u),
+        data: { type: 'chat', channelId: idOf(channel), ...(threadRoot && { threadRoot: idOf(threadRoot) }), ...(updates && { updates: true }) },
+      })),
+      { title, body },
+    );
+    if (web) await sendToUsers(
       // An order update opens that space's Order updates tab, a thread reply
       // opens its thread, a message opens Chat.
       recipients.map((u) => ({
@@ -1031,12 +1045,13 @@ async function pushForMessage(channel, {
         url: `${isAdmin(u) ? '/admin/chat' : '/team/chat'}?c=${idOf(channel)}${updates ? '&t=updates' : ''}${threadRoot ? `&th=${idOf(threadRoot)}` : ''}`,
       })),
       {
-        title: kind === 'system' ? `Autobacs update${where ? ` · ${where}` : ''}` : `${sender?.name || 'Message'}${where ? ` · ${where}` : ''}`,
+        title,
         body,
         // Separate tags, so an order update never replaces a chat pop-up (or vice versa).
         tag: `chat-${idOf(channel)}${updates ? '-updates' : ''}`,
       },
     );
+    await phone; // never rejects (sendToPhones catches everything)
   } catch (err) {
     console.error('[Chat] push failed (ignored):', err.message);
   }

@@ -1,0 +1,75 @@
+/**
+ * Chat building blocks: avatar, unread badge, a signed-in image.
+ */
+import { useState } from 'react';
+import { Image, Pressable, Text, View, type ImageStyle, type StyleProp } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useQuery } from '@tanstack/react-query';
+import { fileSource } from '../api';
+import { avatarColor, initials, unreadLabel } from '../lib/format';
+import { colors, font, radius } from '../theme';
+
+export function Avatar({
+  name,
+  url,
+  size = 46,
+  icon,
+}: {
+  name: string;
+  url?: string | null;
+  size?: number;
+  icon?: 'people' | 'megaphone' | 'chatbubbles';
+}) {
+  const [failed, setFailed] = useState(false);
+  const bg = icon ? colors.greenSoft : avatarColor(name);
+  const box = { width: size, height: size, borderRadius: size / 2 };
+  if (url && !failed && /^https:\/\//.test(url)) {
+    return <Image source={{ uri: url }} style={box} onError={() => setFailed(true)} accessibilityIgnoresInvertColors />;
+  }
+  return (
+    <View style={[box, { backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }]} accessibilityElementsHidden>
+      {icon ? (
+        <Ionicons name={icon} size={size * 0.46} color={colors.green} />
+      ) : (
+        <Text style={{ color: colors.white, fontFamily: font.bold, fontSize: size * 0.38 }}>{initials(name)}</Text>
+      )}
+    </View>
+  );
+}
+
+export function Badge({ count, muted }: { count: number; muted?: boolean }) {
+  if (count <= 0) return null;
+  return (
+    <View
+      style={{
+        minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center',
+        backgroundColor: muted ? colors.muted : colors.green,
+      }}
+      accessibilityLabel={`${count} unread`}
+    >
+      <Text style={{ color: colors.white, fontFamily: font.bold, fontSize: 12 }}>{unreadLabel(count)}</Text>
+    </View>
+  );
+}
+
+/** A chat photo: the API serves it only to people in the chat, so the request carries the Bearer header. */
+export function ChatImage({ url, style, onPress }: { url: string; style?: StyleProp<ImageStyle>; onPress?: () => void }) {
+  const q = useQuery({ queryKey: ['file-src', url], queryFn: () => fileSource(url), staleTime: 10 * 60_000 });
+  const [failed, setFailed] = useState(false);
+  const box: StyleProp<ImageStyle> = [{ width: 220, height: 220, borderRadius: radius.md, backgroundColor: colors.line }, style];
+  if (!q.data || failed) {
+    return (
+      <View style={[box as object, { alignItems: 'center', justifyContent: 'center' }]}>
+        <Ionicons name={failed ? 'image-outline' : 'hourglass-outline'} size={26} color={colors.muted} />
+      </View>
+    );
+  }
+  const img = <Image source={q.data} style={box} resizeMode="cover" onError={() => setFailed(true)} accessibilityIgnoresInvertColors />;
+  return onPress ? (
+    <Pressable onPress={onPress} accessibilityRole="imagebutton" accessibilityLabel="Open photo">
+      {img}
+    </Pressable>
+  ) : (
+    img
+  );
+}

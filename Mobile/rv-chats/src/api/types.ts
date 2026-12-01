@@ -1,0 +1,108 @@
+/**
+ * The Team Chat API's shapes (Back-end/server/services/chatService.js —
+ * personOf, shapeMessage, listChannels). The same chat the RV web panel uses,
+ * so a message sent here is the same record the website shows.
+ */
+
+export type Person = {
+  id: string;
+  name: string;
+  role: 'admin' | 'staff' | string;
+  team: string | null;
+  teamLabel: string | null;
+  isHead: boolean;
+  avatarUrl: string;
+  status?: { text: string; until: string | null } | null;
+};
+
+export type NotifyLevel = 'all' | 'mentions' | 'off';
+
+export type Channel = {
+  id: string;
+  kind: 'space' | 'dm';
+  key: string | null;
+  name: string;
+  description: string;
+  audience?: string;
+  team: string | null;
+  system: boolean;
+  partner: Person | null;
+  memberCount: number | null;
+  group?: boolean;
+  memberIds?: string[];
+  canManageMembers: boolean;
+  lastMessageSeq: number;
+  lastMessageAt: string | null;
+  lastPreview: { by: string; mine: boolean; text: string; deleted: boolean } | null;
+  lastReadSeq: number;
+  unread: number;
+  notify: NotifyLevel;
+  unreadMentions: number;
+};
+
+export type Attachment = { url: string; kind: 'image' | 'video' | 'file' | string; name: string; mime: string; size: number };
+
+export type Reaction = { emoji: string; count: number; userIds: string[] };
+
+export type Message = {
+  id: string;
+  channelId: string;
+  seq: number;
+  kind: 'user' | 'system' | string;
+  text: string;
+  deleted: boolean;
+  sender: Person | null;
+  clientId: string | null;
+  attachments: Attachment[];
+  mentions: string[];
+  mentionTeams: string[];
+  mentionAll: boolean;
+  quote: { id: string; seq: number; by: string; preview: string; deleted: boolean } | null;
+  forwarded: { by: string; at: string } | null;
+  reactions: Reaction[];
+  pinned: { by: string; at: string } | null;
+  createdAt: string;
+  edited: boolean;
+  editableUntil: string | null;
+  threadRoot: string | null;
+  activitySeq: number | null;
+  replyCount: number;
+  lastReply: { at: string; by: string; preview: string } | null;
+  starred?: boolean;
+  /** Set only on search / mentions results (which span channels). */
+  channel?: string;
+  channelName?: string;
+  channelKind?: 'space' | 'dm';
+  /** Client-only: still being sent / failed to send (never from the server). */
+  pending?: 'sending' | 'failed';
+};
+
+export type MessagePage = { messages: Message[]; nextBefore: number | null };
+export type ThreadPage = { root: Message; replies: Message[] };
+export type CrossPage<C> = { messages: Message[]; nextBefore: C | null };
+
+export type Me = { userId: string; canCreateSpace: boolean };
+
+/** A file chosen on the phone, ready to upload (multipart). */
+export type LocalFile = { uri: string; name: string; mime: string; size?: number };
+
+export type SendInput = {
+  text: string;
+  clientId: string;
+  mentions?: string[];
+  threadRoot?: string | null;
+  files?: LocalFile[];
+};
+
+/** What the live stream (GET /chat/stream) sends. Unknown types are ignored. */
+export type ChatEvent =
+  | { type: 'connected' | 'heartbeat' }
+  | { type: 'message'; channelId: string; message: Message; thread?: Message }
+  | { type: 'message_preview'; channelId: string; message?: Message }
+  | { type: 'message_edited'; channelId: string; message: Message; thread?: Message }
+  | { type: 'message_deleted'; channelId: string; messageId: string; thread?: Message }
+  | { type: 'message_reactions'; channelId: string; messageId: string; threadRoot: string | null; reactions: Reaction[] }
+  | { type: 'message_pinned'; channelId: string }
+  | { type: 'typing'; channelId: string; threadRoot: string | null; userId: string; name: string }
+  | { type: 'channel'; channelId: string }
+  | { type: 'status' };

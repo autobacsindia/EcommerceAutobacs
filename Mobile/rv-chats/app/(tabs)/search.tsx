@@ -1,0 +1,84 @@
+/**
+ * Search every chat this person can read (GET /chat/search — the same search
+ * as the web panel). Waits until 2 letters and a short pause before asking.
+ */
+import { useEffect, useMemo, useState } from 'react';
+import { FlatList, StyleSheet, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { api, errorMessage } from '../../src/api';
+import { usePeople } from '../../src/chat/hooks';
+import { ResultRow } from '../../src/chat/ResultRow';
+import { colors, font, radius, spacing } from '../../src/theme';
+import { ErrorState, Loading, T } from '../../src/ui';
+
+const DEBOUNCE_MS = 350;
+
+export default function Search() {
+  const names = (usePeople().data ?? []).map((p) => p.name);
+  const [text, setText] = useState('');
+  const [term, setTerm] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setTerm(text.trim()), DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [text]);
+
+  const q = useInfiniteQuery({
+    queryKey: ['search', term],
+    queryFn: ({ pageParam }) => api.search(term, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextBefore,
+    enabled: term.length >= 2,
+    staleTime: 30_000,
+  });
+  const rows = useMemo(() => q.data?.pages.flatMap((p) => p.messages) ?? [], [q.data]);
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.white }}>
+      <View style={styles.head}>
+        <View style={styles.box}>
+          <Ionicons name="search" size={16} color={colors.muted} />
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            placeholder="Search all messages"
+            placeholderTextColor={colors.muted}
+            style={styles.input}
+            autoCorrect={false}
+            returnKeyType="search"
+            accessibilityLabel="Search all messages"
+          />
+          {text ? <Ionicons name="close-circle" size={18} color={colors.muted} onPress={() => setText('')} accessibilityLabel="Clear" /> : null}
+        </View>
+      </View>
+      {term.length < 2 ? (
+        <View style={styles.hint}><T kind="small">Type at least 2 letters — a word, a name or an order number.</T></View>
+      ) : q.isPending ? (
+        <Loading />
+      ) : q.isError ? (
+        <View style={{ padding: spacing.lg }}><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></View>
+      ) : (
+        <FlatList
+          data={rows}
+          keyExtractor={(m) => m.id}
+          renderItem={({ item }) => <ResultRow m={item} names={names} />}
+          ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: colors.line }} />}
+          onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          ListEmptyComponent={<View style={styles.hint}><T kind="small">Nothing found for “{term}”.</T></View>}
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  head: { padding: spacing.md, backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: colors.line },
+  box: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line,
+    borderRadius: radius.pill, paddingHorizontal: 14,
+  },
+  input: { flex: 1, paddingVertical: 10, fontFamily: font.regular, fontSize: 15, color: colors.ink },
+  hint: { padding: spacing.xl, alignItems: 'center' },
+});

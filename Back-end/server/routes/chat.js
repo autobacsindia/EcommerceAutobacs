@@ -83,6 +83,7 @@ import { onChatEvent } from '../services/chatEvents.js';
 import { markOnline, markOffline } from '../services/chatPresence.js';
 import { uploadChatFiles, handleChatUploadError } from '../services/chatAttachmentService.js';
 import { attachmentSizeGuard } from '../middleware/uploadMiddleware.js';
+import { registerDevice, unregisterDevice } from '../services/chatPhonePush.js';
 
 /**
  * Team chat API (/api/v1/chat) — admins and active staff only. Customers get 403
@@ -159,6 +160,16 @@ router.get('/stream', protect, staffOrAdmin, (req, res) => {
 router.use(authenticatedUserRateLimit, protect, staffOrAdmin);
 
 // GET /chat/me — what this person may do in chat
+// PUT /chat/push-token { token, platform } — this RV Chats phone's Expo token (every launch)
+router.put('/push-token', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await registerDevice(req.user, req.body || {})) });
+}));
+
+// DELETE /chat/push-token { token } — on sign-out, so a shared phone stops showing your chats
+router.delete('/push-token', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await unregisterDevice(req.user, req.body?.token)) });
+}));
+
 router.get('/me', asyncHandler(async (req, res) => {
   res.json({ success: true, canCreateSpace: canCreateSpace(req.user), userId: String(req.user._id) });
 }));

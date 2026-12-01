@@ -388,3 +388,35 @@ export type OvertimeItem = {
 };
 
 export type Decision = 'approved' | 'rejected';
+
+// ── my salary (GET /hr/me/salary — newest first) ─────────────────────────────
+
+export type SalaryComponent = { code: string; label: string; kind: 'earning' | 'deduction'; monthlyPaise: number; prorate: boolean };
+
+export type SalaryStructure = {
+  id: string;
+  /** YYYY-MM the row starts from. */
+  effectiveFrom: string;
+  components: SalaryComponent[];
+  /** Server sum of the earnings — the app never adds money up itself. */
+  grossMonthlyPaise: number;
+  pfApplicable: boolean;
+  esiApplicable: boolean;
+  overtimeEligible: boolean;
+};
+
+// ── HR: clock-ins the face/location check doubted (GET /hr/punches/review) ───
+
+export type ReviewReason = 'face' | 'offline_late' | 'impossible_jump' | string;
+
+export type ReviewPunch = {
+  id: string;
+  employee: string;
+  type: PunchType;
+  at: string;
+  date: string;
+  offline: boolean;
+  geo: { verdict: string; distanceM: number | null };
+  face: { verdict: string; score: number | null };
+  reasons: ReviewReason[];
+};

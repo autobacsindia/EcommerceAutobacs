@@ -17,6 +17,7 @@ import type {
   Payslip,
   Punch,
   PunchType,
+  ReviewPunch,
 } from './types';
 
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
@@ -87,6 +88,16 @@ export function createMockApi(): HrApi {
   ];
   const fixes: Correction[] = [
     { id: 'f1', employee: 'e3', rev: 0, date: '2026-11-24', punchType: 'out', at: '2026-11-24T19:05:00+05:30', reason: 'Phone battery died', status: 'pending' },
+  ];
+  const mine: Correction[] = [
+    { id: 'm1', date: '2026-11-27', punchType: 'in', at: '2026-11-27T09:40:00+05:30', reason: 'Face check would not load', status: 'pending', createdAt: '2026-11-27T10:00:00Z' },
+    { id: 'm2', date: '2026-11-20', punchType: 'out', at: '2026-11-20T19:10:00+05:30', reason: 'Forgot to clock out', status: 'approved', createdAt: '2026-11-21T09:00:00Z' },
+  ];
+  const held: (ReviewPunch & { done?: boolean })[] = [
+    {
+      id: 'p1', employee: 'e5', type: 'in', at: '2026-11-30T09:12:00+05:30', date: '2026-11-30', offline: false,
+      geo: { verdict: 'inside', distanceM: 40 }, face: { verdict: 'mismatch', score: 0.41 }, reasons: ['face'],
+    },
   ];
   const ot: (OvertimeItem & { done?: boolean })[] = [
     { dayId: 'o1', employeeId: 'e4', employeeName: 'Kiran Sample', employeeCode: 'AB-0014', date: '2026-11-22', workedMinutes: 660, overtimeMinutes: 120 },
@@ -196,7 +207,15 @@ export function createMockApi(): HrApi {
     async requestReview() {
       throw new ApiError('Not in the demo.', 400);
     },
-    corrections: async () => ({ items: [], nextCursor: null }),
+    corrections: async () => ({ items: [...mine], nextCursor: null }),
+    async cancelCorrection(id) {
+      await wait();
+      const c = mine.find((x) => x.id === id);
+      if (!c) throw new ApiError('Not found', 404);
+      if (c.status !== 'pending') throw new ApiError('This correction was already decided', 409);
+      c.status = 'cancelled';
+      return { ...c };
+    },
     async createCorrection(input) {
       await wait();
       return { correction: { id: 'c1', date: input.date, punchType: input.punchType, at: input.at, reason: input.reason, status: 'pending' }, replay: false };
@@ -245,6 +264,22 @@ export function createMockApi(): HrApi {
     async payslipPdf() {
       throw new ApiError('PDFs are not in the demo.', 400);
     },
+    async mySalary() {
+      await wait();
+      return {
+        items: [
+          {
+            id: 's1', effectiveFrom: '2026-04', grossMonthlyPaise: 3_200_000, pfApplicable: true, esiApplicable: false, overtimeEligible: true,
+            components: [
+              { code: 'basic', label: 'Basic', kind: 'earning', monthlyPaise: 1_600_000, prorate: true },
+              { code: 'hra', label: 'House rent allowance', kind: 'earning', monthlyPaise: 800_000, prorate: true },
+              { code: 'special', label: 'Special allowance', kind: 'earning', monthlyPaise: 800_000, prorate: true },
+            ],
+          },
+        ],
+        nextCursor: null,
+      };
+    },
 
     capabilities: async () => ({ canApprove: { leave: true, fixDay: true, overtime: true }, canSeeToday: true, isHr: true, isHead: false }),
     documents: async () => {
@@ -291,6 +326,16 @@ export function createMockApi(): HrApi {
       if (f) f.status = decision;
     },
     employeeName: async () => ({ name: 'Meera Sample', employeeCode: 'AB-0012' }),
+    reviewPunches: async () => ({ items: held.filter((h) => !h.done), nextCursor: null }),
+    reviewPhoto: async () => {
+      throw new ApiError('Photos are not in the demo.', 404);
+    },
+    async decidePunch(id) {
+      await wait();
+      const h = held.find((x) => x.id === id);
+      if (!h || h.done) throw new ApiError('This punch was already decided', 409);
+      h.done = true;
+    },
     pendingOvertime: async () => ({ items: ot.filter((o) => !o.done), nextCursor: null }),
     async decideOvertime(item) {
       await wait();

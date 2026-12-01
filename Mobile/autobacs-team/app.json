@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Autobacs Team",
+    "name": "RV Employee",
     "slug": "autobacs-team",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -14,8 +14,8 @@
       "supportsTablet": false,
       "bundleIdentifier": "in.autobacs.team",
       "infoPlist": {
-        "NSCameraUsageDescription": "Autobacs Team uses the front camera to check it is you when you clock in or out. Photos go only to Autobacs.",
-        "NSLocationWhenInUseUsageDescription": "Autobacs Team checks you are at your work site when you clock in or out. It does not track you."
+        "NSCameraUsageDescription": "RV Employee uses the front camera to check it is you when you clock in or out. Photos go only to Autobacs.",
+        "NSLocationWhenInUseUsageDescription": "RV Employee checks you are at your work site when you clock in or out. It does not track you."
       }
     },
     "android": {
@@ -58,7 +58,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Autobacs Team uses the front camera to check it is you when you clock in or out. Photos go only to Autobacs.",
+          "cameraPermission": "RV Employee uses the front camera to check it is you when you clock in or out. Photos go only to Autobacs.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
@@ -66,7 +66,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Autobacs Team checks you are at your work site when you clock in or out. It does not track you.",
+          "locationWhenInUsePermission": "RV Employee checks you are at your work site when you clock in or out. It does not track you.",
           "isAndroidBackgroundLocationEnabled": false,
           "isIosBackgroundLocationEnabled": false
         }
