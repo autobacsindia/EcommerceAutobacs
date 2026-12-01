@@ -4,7 +4,9 @@
  * calendar, app version,
  * and sign out. Bank/PAN show only the last 4 digits the server sends.
  */
-import { Pressable, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, errorMessage } from '../../src/api';
 import { router, type Href } from 'expo-router';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,6 +25,55 @@ const LINKS: { to: Href; label: string; hint: string; icon: IconName }[] = [
 ];
 
 const TYPE_LABEL: Record<string, string> = { full_time: 'Full time', part_time: 'Part time', contract: 'Contract', intern: 'Intern' };
+
+/**
+ * Face attendance data: staff can see whether their face is set up and remove
+ * it (DELETE /hr/me/face deletes the stored template; HR's audit log records it).
+ * They can set it up again from Today at any time. Face data never leaves our
+ * own server.
+ */
+function FaceCard() {
+  const qc = useQueryClient();
+  const status = useQuery({ queryKey: ['status'], queryFn: () => api.status() });
+  const withdraw = useMutation({
+    mutationFn: () => api.withdrawFace(),
+    meta: { haptic: true },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['status'] }),
+    onError: (err) => Alert.alert('Could not remove', errorMessage(err)),
+  });
+  const face = status.data?.face;
+  if (!face || status.data?.manualAttendance) return null;
+  const on = face.status === 'enrolled' || face.status === 'reenrol_allowed';
+  const confirm = () =>
+    Alert.alert(
+      'Remove my face data?',
+      'Your saved face will be deleted from our server. You will need to set up face check again before your next clock-in.',
+      [
+        { text: 'Keep it', style: 'cancel' },
+        { text: 'Remove', style: 'destructive', onPress: () => withdraw.mutate() },
+      ],
+    );
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <T kind="label">Face check</T>
+      <T kind="small">
+        {on
+          ? `Set up${face.enrolledAt ? ` on ${formatDay(face.enrolledAt.slice(0, 10))}` : ''}. Used only to confirm it is you when you clock in.`
+          : 'Not set up. Open Today to set it up before clocking in.'}
+      </T>
+      {on ? (
+        <Button
+          label="Remove my face data"
+          variant="outline"
+          icon="trash-outline"
+          onPress={confirm}
+          loading={withdraw.isPending}
+          disabled={withdraw.isPending}
+        />
+      ) : null}
+    </Card>
+  );
+}
 
 function Info({ label, value, last }: { label: string; value: string | null | undefined; last?: boolean }) {
   if (!value) return null;
@@ -97,6 +148,8 @@ export default function Me() {
           <Info label="Phone" value={ec.phone} last />
         </Card>
       ) : null}
+
+      <FaceCard />
 
       <T kind="small">Something wrong here? Ask HR to change it.</T>
       <Button label="Sign out" variant="danger" icon="log-out-outline" onPress={() => void confirmSignOut(e, signOut)} />

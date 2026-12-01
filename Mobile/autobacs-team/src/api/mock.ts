@@ -183,6 +183,11 @@ export function createMockApi(): HrApi {
       consent = true;
       return { status: 'none', consentVersion: '2026-11-v1', consentCurrent: true, currentConsentVersion: '2026-11-v1', enrolledAt: null };
     },
+    async withdrawFace() {
+      enrolled = false;
+      consent = false;
+      return { status: 'withdrawn', consentVersion: null, consentCurrent: false, currentConsentVersion: '2026-11-v1', enrolledAt: null };
+    },
     async enrol() {
       await wait(900);
       enrolled = true;

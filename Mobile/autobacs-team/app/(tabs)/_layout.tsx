@@ -68,6 +68,8 @@ export default function TabsLayout() {
           ...(Platform.OS === 'web' ? { height: 62, paddingBottom: 8 } : null),
         },
         tabBarLabelStyle: { fontFamily: font.medium, fontSize: 11 },
+        // Up to six tabs on a 320-pt phone: scaled labels would truncate.
+        tabBarAllowFontScaling: false,
         sceneStyle: { backgroundColor: colors.bg },
       }}
     >

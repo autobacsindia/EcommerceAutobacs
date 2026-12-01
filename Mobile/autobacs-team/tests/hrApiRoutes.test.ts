@@ -59,3 +59,12 @@ describe('my salary', () => {
     expect(calls[0].path).toBe('/hr/me/salary?limit=5');
   });
 });
+
+describe('remove my face data', () => {
+  test('DELETEs my own face route (no id) and returns the new status', async () => {
+    const face = { status: 'withdrawn', consentVersion: null, consentCurrent: false, currentConsentVersion: 'v1', enrolledAt: null };
+    const { api, calls } = make({ face });
+    expect(await api.withdrawFace()).toBe(face);
+    expect(calls).toEqual([{ method: 'DELETE', path: '/hr/me/face', body: undefined }]);
+  });
+});
