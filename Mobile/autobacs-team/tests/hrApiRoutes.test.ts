@@ -1,0 +1,61 @@
+/**
+ * The RV Employee additions talk to existing /hr routes with the exact words
+ * those routes expect (the corrections/punch routes do NOT speak 'approved').
+ */
+import { createHrApi } from '../src/api/hr';
+import type { Http } from '../src/api/http';
+
+function fakeHttp(reply: unknown = {}) {
+  const calls: { method: string; path: string; body?: unknown }[] = [];
+  const rec = (method: string) => async (path: string, body?: unknown) => {
+    calls.push({ method, path, body });
+    return reply;
+  };
+  const http = { get: rec('GET'), post: rec('POST'), put: rec('PUT'), del: rec('DELETE') } as unknown as Http;
+  return { http, calls };
+}
+
+const make = (reply?: unknown) => {
+  const f = fakeHttp(reply);
+  return { api: createHrApi({ http: f.http, isWeb: false, downloadPdf: async () => '', baseUrl: 'https://x/api/v1' }), calls: f.calls };
+};
+
+describe('face-check queue (HR)', () => {
+  test('approve → accept, reject → reject, id is URL-encoded', async () => {
+    const { api, calls } = make();
+    await api.decidePunch('a/b', 'approved', '');
+    await api.decidePunch('p1', 'rejected', 'not him');
+    expect(calls).toEqual([
+      { method: 'POST', path: '/hr/punches/a%2Fb/decide', body: { decision: 'accept', note: '' } },
+      { method: 'POST', path: '/hr/punches/p1/decide', body: { decision: 'reject', note: 'not him' } },
+    ]);
+  });
+  test('the list is bounded and a missing items array reads as empty', async () => {
+    const { api, calls } = make({});
+    expect(await api.reviewPunches()).toEqual({ items: [], nextCursor: null });
+    expect(calls[0].path).toBe('/hr/punches/review?limit=50');
+  });
+  test('photo link route', async () => {
+    const { api, calls } = make({ url: 'https://signed' });
+    expect(await api.reviewPhoto('p1')).toEqual({ url: 'https://signed' });
+    expect(calls[0]).toEqual({ method: 'GET', path: '/hr/punches/p1/photo', body: undefined });
+  });
+});
+
+describe('my fix-day requests', () => {
+  test('cancel posts to my own route and returns the server row', async () => {
+    const row = { id: 'c1', status: 'cancelled' };
+    const { api, calls } = make({ correction: row });
+    expect(await api.cancelCorrection('c1')).toBe(row);
+    expect(calls[0]).toMatchObject({ method: 'POST', path: '/hr/me/corrections/c1/cancel' });
+  });
+});
+
+describe('my salary', () => {
+  test('reads /hr/me/salary, newest first as served', async () => {
+    const items = [{ id: 's2', effectiveFrom: '2026-10' }, { id: 's1', effectiveFrom: '2026-04' }];
+    const { api, calls } = make({ items, nextCursor: '2026-04' });
+    expect(await api.mySalary()).toEqual({ items, nextCursor: '2026-04' });
+    expect(calls[0].path).toBe('/hr/me/salary?limit=5');
+  });
+});

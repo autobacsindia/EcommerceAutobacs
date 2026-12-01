@@ -1,8 +1,8 @@
-import { canApproveAnything, clampOtMinutes, decisionError, NO_CAPS, visibleSections } from '../src/lib/approvals';
+import { canApproveAnything, clampOtMinutes, decisionError, NO_CAPS, reviewReasonText, visibleSections } from '../src/lib/approvals';
 import { pushTarget } from '../src/push/routes';
 import { toOvertimePage, toPayslip, toPayslipPage } from '../src/api/hr';
 
-const caps = (leave: boolean, fixDay: boolean, overtime: boolean) => ({ canApprove: { leave, fixDay, overtime }, isHr: false, isHead: false });
+const caps = (leave: boolean, fixDay: boolean, overtime: boolean, isHr = false) => ({ canApprove: { leave, fixDay, overtime }, canSeeToday: false, isHr, isHead: false });
 
 describe('approvals', () => {
   test('the tab shows only when the server allows something', () => {
@@ -14,6 +14,20 @@ describe('approvals', () => {
     expect(visibleSections(caps(true, false, true))).toEqual(['leave', 'overtime']);
     expect(visibleSections(caps(true, true, true))).toEqual(['leave', 'fixDay', 'overtime']);
     expect(visibleSections(NO_CAPS)).toEqual([]);
+  });
+  test('face-check queue: HR only (the server route is HR/admin only), last in the row', () => {
+    expect(visibleSections(caps(true, true, true, true))).toEqual(['leave', 'fixDay', 'overtime', 'facePunch']);
+    // A team head approves leave/overtime but never sees held clock-ins.
+    expect(visibleSections(caps(true, false, true, false))).not.toContain('facePunch');
+    // HR with nothing else switched on still gets the tab, for the queue.
+    expect(canApproveAnything(caps(false, false, false, true))).toBe(true);
+  });
+  test('why a clock-in was held, in plain words', () => {
+    expect(reviewReasonText(['face'])).toBe('Face did not match');
+    expect(reviewReasonText(['face', 'impossible_jump'])).toBe('Face did not match · Location jumped too far');
+    expect(reviewReasonText(['offline_late'])).toBe('Sent late from offline');
+    expect(reviewReasonText(['something_new', 'other_new'])).toBe('Needs a look');
+    expect(reviewReasonText([])).toBe('Needs a look');
   });
   test('a rejection needs a reason; an approval does not', () => {
     expect(decisionError('rejected', '  ')).toMatch(/reason/);

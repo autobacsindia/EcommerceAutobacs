@@ -60,7 +60,7 @@ export function PhotoTaker({ visible, onClose, onPhoto }: { visible: boolean; on
             <T kind="h2" style={{ color: colors.white }}>Camera needed</T>
             <T style={{ color: colors.camText }}>Allow the camera to add a photo of the work.</T>
             {perm.canAskAgain ? <Button label="Allow camera" variant="primary" onPress={() => void requestPerm()} /> : (
-              <T style={{ color: colors.camText }}>Turn the camera on for Autobacs Team in your phone&apos;s Settings.</T>
+              <T style={{ color: colors.camText }}>Turn the camera on for RV Employee in your phone&apos;s Settings.</T>
             )}
             <Button label="Cancel" onPress={onClose} />
           </View>
