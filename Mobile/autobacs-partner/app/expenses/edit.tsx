@@ -42,9 +42,10 @@ export default function EditExpense() {
 
   const save = useMutation({
     mutationFn: (input: ExpenseInput) => (editing ? api.updateExpense(editing.id, input) : api.createExpense(input, key)),
+    meta: { haptic: true },
     onSuccess: done,
   });
-  const remove = useMutation({ mutationFn: () => api.deleteExpense(editing!.id), onSuccess: done });
+  const remove = useMutation({ mutationFn: () => api.deleteExpense(editing!.id), meta: { haptic: true }, onSuccess: done });
 
   const submit = () => {
     setTried(true);

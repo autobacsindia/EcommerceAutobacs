@@ -15,7 +15,7 @@ import { StatusChip } from '../../src/features/status';
 import { StockToggle } from '../../src/features/StockToggle';
 import { formatPaise } from '../../src/lib/money';
 import { colors, elevation, radius, spacing } from '../../src/theme';
-import { Banner, Button, Chips, EmptyState, ErrorState, Field, Loading, Logo, T } from '../../src/ui';
+import { Banner, Button, Chips, EmptyState, ErrorState, Field, Logo, SkeletonList, T } from '../../src/ui';
 
 type Filter = 'all' | ListingStatus;
 const FILTERS: { value: Filter; label: string }[] = [
@@ -102,7 +102,7 @@ export default function Products() {
       </View>
 
       {q.isPending ? (
-        <Loading />
+        <SkeletonList thumb />
       ) : q.isError && !items.length ? (
         <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
       ) : (

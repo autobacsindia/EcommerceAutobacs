@@ -11,11 +11,23 @@
  * - A 401 while signed in means the session is gone (expired, or "sign out
  *   everywhere" bumped sessionVersion) → the app signs out locally.
  * - Network failure becomes one plain sentence, never a stack trace.
+ * - Every request has a time limit (reads 15s, writes 30s, photo/CSV uploads
+ *   60s), so a hung server shows "taking longer than usual" instead of a
+ *   spinner forever. A request that could not connect at all marks the app
+ *   offline (src/net/connectivity.ts → the offline banner); a merely slow one
+ *   does not.
  */
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import type { LocalFile } from './types';
+import { reportNetworkFailure, reportNetworkSuccess } from '../net/connectivity';
+import { fetchWithTimeout, TimeoutError } from '../net/timeout';
+
+const READ_TIMEOUT_MS = 15_000;
+const WRITE_TIMEOUT_MS = 30_000;
+const UPLOAD_TIMEOUT_MS = 60_000;
+const PING_TIMEOUT_MS = 8_000;
 
 export const API_URL: string =
   process.env.EXPO_PUBLIC_API_URL ||
@@ -42,6 +54,7 @@ export class ApiError extends Error {
 }
 
 export const OFFLINE_MESSAGE = 'No internet connection. Check your network and try again.';
+export const TIMEOUT_MESSAGE = 'This is taking longer than usual. Check your connection and try again.';
 
 // ── token storage ────────────────────────────────────────────────────────────
 // SecureStore is native-only. On Expo web (used for previews) fall back to
@@ -101,7 +114,7 @@ let csrfToken: string | null = null;
 async function getCsrf(force = false): Promise<string | null> {
   if (csrfToken && !force) return csrfToken;
   try {
-    const res = await fetch(`${API_URL}/csrf-token`, { headers: { Accept: 'application/json' }, credentials: 'include' });
+    const res = await fetchWithTimeout(`${API_URL}/csrf-token`, { headers: { Accept: 'application/json' }, credentials: 'include' }, PING_TIMEOUT_MS);
     if (!res.ok) return null;
     const data = (await res.json()) as { csrfToken?: string };
     csrfToken = data.csrfToken ?? null;
@@ -131,17 +144,27 @@ async function request<T>(path: string, options: Options = {}, retried = false):
 
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, {
-      method,
-      headers,
-      credentials: 'include',
-      body: form ?? (body !== undefined ? JSON.stringify(body) : undefined),
-      signal,
-    });
+    res = await fetchWithTimeout(
+      `${API_URL}${path}`,
+      {
+        method,
+        headers,
+        credentials: 'include',
+        body: form ?? (body !== undefined ? JSON.stringify(body) : undefined),
+        signal,
+      },
+      form ? UPLOAD_TIMEOUT_MS : writes ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS,
+    );
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') throw err;
+    // Slow is not offline: a timeout does not raise the offline banner. A timed-out
+    // WRITE may still have landed on the server, so the screens never replay it
+    // automatically (mutations retry: 0) — the supplier sees the result on refresh.
+    if (err instanceof TimeoutError) throw new ApiError(TIMEOUT_MESSAGE, 0, 'TIMEOUT');
+    reportNetworkFailure();
     throw new ApiError(OFFLINE_MESSAGE, 0, 'OFFLINE');
   }
+  reportNetworkSuccess();
 
   const text = await res.text();
   let data: unknown = null;
@@ -173,6 +196,21 @@ async function request<T>(path: string, options: Options = {}, retried = false):
     );
   }
   return (data ?? {}) as T;
+}
+
+/**
+ * Cheapest "can we reach the server?" check, used by the offline banner. Any
+ * HTTP answer counts as reachable; only a failed connection does not.
+ */
+export async function pingApi(): Promise<boolean> {
+  try {
+    await fetchWithTimeout(`${API_URL}/csrf-token`, { headers: { Accept: 'application/json' }, credentials: 'include' }, PING_TIMEOUT_MS);
+    reportNetworkSuccess();
+    return true;
+  } catch {
+    reportNetworkFailure();
+    return false;
+  }
 }
 
 /** Build a multipart body from a picked photo, on native and on web. */

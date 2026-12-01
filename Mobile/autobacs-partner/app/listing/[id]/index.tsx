@@ -26,6 +26,7 @@ export default function ListingDetail() {
 
   const act = useMutation({
     mutationFn: (what: 'submit' | 'withdraw') => (what === 'submit' ? api.submitListing(id) : api.withdrawListing(id)),
+    meta: { haptic: true },
     onSuccess: async (l) => {
       storeListing(qc, l);
       await refreshLists(qc);

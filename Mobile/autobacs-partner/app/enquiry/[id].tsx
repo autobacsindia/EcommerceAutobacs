@@ -31,6 +31,7 @@ export default function EnquiryDetail() {
 
   const save = useMutation({
     mutationFn: (body: ReplyInput) => api.replyEnquiry(id, body),
+    meta: { haptic: true },
     onSuccess: async (e) => {
       qc.setQueryData(enquiryKey(id), e);
       await refreshEnquiries(qc);

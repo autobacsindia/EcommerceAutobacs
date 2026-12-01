@@ -14,15 +14,20 @@ export default function SignIn() {
 
   // An account that never confirmed its email signs in as email_unverified;
   // the navigator then shows the email-code screen.
-  const signIn = useMutation({ mutationFn: () => api.signIn(clean, password), onSuccess: completeSignIn });
+  const signIn = useMutation({ mutationFn: () => api.signIn(clean, password), meta: { haptic: true }, onSuccess: completeSignIn });
+  const ready = EMAIL_RE.test(clean) && !!password && !signIn.isPending;
+  // The keyboard's Go key must obey the same rules as the button: no double submit, no empty form.
+  const submit = () => {
+    if (ready) signIn.mutate();
+  };
 
   return (
     <Screen
-      footer={<Button label="Sign in" onPress={() => signIn.mutate()} disabled={!EMAIL_RE.test(clean) || !password} loading={signIn.isPending} />}
+      footer={<Button label="Sign in" onPress={submit} disabled={!EMAIL_RE.test(clean) || !password} loading={signIn.isPending} />}
     >
       {signIn.isError ? <Banner tone="error">{errorMessage(signIn.error)}</Banner> : null}
-      <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
-      <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password" onSubmitEditing={() => signIn.mutate()} />
+      <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="username" returnKeyType="next" />
+      <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password" returnKeyType="go" onSubmitEditing={submit} />
       <LinkButton label="Forgot password?" onPress={() => router.push({ pathname: '/forgot', params: { email: clean } })} />
     </Screen>
   );

@@ -10,7 +10,7 @@ import { api, errorMessage, type OwedBill, type PaymentsSummary, type SupplierPa
 import { shortDate } from '../../src/features/enquiry';
 import { formatPaise } from '../../src/lib/money';
 import { colors, elevation, radius, spacing } from '../../src/theme';
-import { Banner, Button, EmptyState, ErrorState, Loading, Logo, T } from '../../src/ui';
+import { Banner, Button, EmptyState, Bone, ErrorState, Logo, SkeletonList, T } from '../../src/ui';
 
 /** "₹1,800" for rupees; "THB 1,200" for another currency (paise-style hundredths). */
 const money = (paise: number, currency = 'INR') => (currency === 'INR' ? formatPaise(paise) : `${currency} ${formatPaise(paise).replace('₹', '')}`);
@@ -40,7 +40,7 @@ export default function Payments() {
       <T kind="display" style={{ fontSize: 26 }}>
         Payments
       </T>
-      {summary.isPending ? <Loading /> : summary.isError ? <ErrorState message={errorMessage(summary.error)} onRetry={() => void summary.refetch()} /> : <Summary s={summary.data} />}
+      {summary.isPending ? <Bone h={110} r={16} /> : summary.isError ? <ErrorState message={errorMessage(summary.error)} onRetry={() => void summary.refetch()} /> : <Summary s={summary.data} />}
       {list.isError && payments.length ? <Banner tone="warn">{`Could not refresh payments. ${errorMessage(list.error)}`}</Banner> : null}
       {summary.data?.linked !== false ? <T kind="label" style={{ marginTop: spacing.md }}>Payments from Autobacs</T> : null}
     </View>
@@ -69,7 +69,7 @@ export default function Payments() {
         }
         ListEmptyComponent={
           summary.data?.linked === false ? undefined : list.isPending ? (
-            <Loading />
+            <SkeletonList rows={3} style={{ paddingHorizontal: 0 }} />
           ) : list.isError ? (
             <ErrorState message={errorMessage(list.error)} onRetry={() => void list.refetch()} />
           ) : (
