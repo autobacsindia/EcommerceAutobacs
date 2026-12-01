@@ -11,6 +11,8 @@
  *  - the snow cursor trail is capped.
  */
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
+import { hydrateRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { FestivalThemeProvider } from '@/components/festival/FestivalThemeContext';
 import FestiveToran from '@/components/festival/FestiveToran';
@@ -313,6 +315,39 @@ describe('Christmas across the whole store (owner, 2026-12-01)', () => {
     mockPath = '/products';
     render(wrap(theme('christmas'), <FestivalCountdown />));
     expect(screen.getByTestId('festival-countdown')).toBeInTheDocument();
+  });
+
+  // Live bug 2026-12-01: Vercel re-renders the ISR home page as '/index'. The server
+  // then drew the bar, the browser (at '/') did not, and React left the server's bar
+  // orphaned and frozen at "--:--:--".
+  it("Vercel's ISR '/index' render of home draws no bar either, so it hydrates cleanly at '/'", () => {
+    mockPath = '/index';
+    const html: string = renderToString(wrap(theme('christmas'), <FestivalCountdown />));
+    expect(html).not.toContain('festival-countdown');
+    const host = document.createElement('div');
+    host.innerHTML = html;
+    document.body.appendChild(host);
+    const errors: unknown[] = [];
+    mockPath = '/';
+    act(() => { hydrateRoot(host, wrap(theme('christmas'), <FestivalCountdown />), { onRecoverableError: (e: unknown) => errors.push(e) }); });
+    expect(errors).toEqual([]);
+    expect(host.querySelector('[data-testid="festival-countdown"]')).toBeNull();
+    host.remove();
+  });
+
+  it('on other pages the bar ticks: the time fills in after mount and counts down', () => {
+    jest.useFakeTimers();
+    try {
+      mockPath = '/products/some-part';
+      render(wrap(theme('christmas', { endsAt: new Date(Date.now() + 3 * 3600_000).toISOString() }), <FestivalCountdown />));
+      const time = () => screen.getByTestId('festival-countdown').querySelector('.fx-countdown-time')!.textContent;
+      expect(time()).toMatch(/^0[23]:\d\d:\d\d$/);
+      const before = time();
+      act(() => { jest.advanceTimersByTime(2000); });
+      expect(time()).not.toBe(before);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('Black Friday home page keeps its countdown bar', () => {
