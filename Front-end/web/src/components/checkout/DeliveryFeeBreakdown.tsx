@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, PartyPopper, Tag, X } from 'lucide-react';
 import { formatRupees } from '@/lib/formatRupees';
 import type { DeliveryFeesQuote } from '@/hooks/useCheckoutQuote';
 import { hasCelebratedOffer, markOfferCelebrated } from '@/hooks/useDeliveryFeeOffer';
 import { saleEventName } from '@/lib/festival/themes';
-import { useFestivalWindowTokens } from '@/components/festival/FestivalThemeContext';
+import { useFestival, useFestivalWindowTokens } from '@/components/festival/FestivalThemeContext';
+import ScratchCardSlot from '@/components/festival/christmas/ScratchCardSlot';
+import { hasOnce, markOnce, SCRATCH_REVEALED_KEY } from '@/lib/festival/christmasOnce';
 import SantaGiftCelebration from '@/components/festival/SantaGiftCelebration';
 
 /**
@@ -35,6 +37,11 @@ interface Props {
   savings?: SavingsBreakdown | null;
   /** Test seam — forces the no-motion rendering. */
   reducedMotionOverride?: boolean;
+  /**
+   * Cart only: while Christmas is live, a scratch card sits in front of the Apply
+   * button (with "Tap to reveal" and "Skip"). Visual only — never on checkout.
+   */
+  christmasScratch?: boolean;
 }
 
 const defaultFormat = (n: number) => formatRupees(n ?? 0, { exact: true });
@@ -69,9 +76,19 @@ function focusPinField() {
 
 export default function DeliveryFeeBreakdown({
   fees, loading = false, requested, onRequestChange, pinInput, format = defaultFormat, savings, reducedMotionOverride,
+  christmasScratch = false,
 }: Props) {
   // "Apply" tapped before a PIN: the fees are unknown, so the offer waits for one.
   const [pinHint, setPinHint] = useState(false);
+  // Christmas scratch card: decoration only. Live theme + a decorated route
+  // (useFestival is null on checkout) + the cart asked for it. Scratched or
+  // skipped once → the plain Apply button for the rest of the visit. The quote
+  // (and so this whole block) only exists client-side, so reading storage in the
+  // initialiser cannot mismatch the server HTML.
+  const festival = useFestival();
+  const scratchOn = christmasScratch && festival?.tokens.style === 'christmas';
+  const [scratched, setScratched] = useState(() => (typeof window === 'undefined' ? false : hasOnce(SCRATCH_REVEALED_KEY)));
+  const onScratched = useCallback(() => { markOnce(SCRATCH_REVEALED_KEY); setScratched(true); }, []);
   if (fees === undefined) return null; // no quote yet
   if (fees === null) {
     return (
@@ -129,7 +146,11 @@ export default function DeliveryFeeBreakdown({
         </>
       )}
 
-      {offer.available && !waived && (
+      {offer.available && !waived && scratchOn && !scratched && !pending && (
+        <ScratchCardSlot onReveal={onScratched} />
+      )}
+
+      {offer.available && !waived && !(scratchOn && !scratched && !pending) && (
         <button
           type="button"
           onClick={() => {
