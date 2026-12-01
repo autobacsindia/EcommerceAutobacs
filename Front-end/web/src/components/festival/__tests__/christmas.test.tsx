@@ -24,6 +24,10 @@ import { CurrencyProvider } from '@/context/CurrencyContext';
 import StoreHome, { buildFestiveHero, buildSlides } from '@/components/home/store/StoreHome';
 import type { StoreHomeData, StoreProduct } from '@/components/home/store/storeData';
 import { createEngine } from '../effects/engine';
+import SantaGiftCelebration from '@/components/festival/SantaGiftCelebration';
+import ChristmasPageBand from '@/components/festival/ChristmasPageBand';
+import FestivalCountdown from '@/components/festival/FestivalCountdown';
+import { isCalmFestiveRoute } from '@/lib/festival/festivalTheme';
 
 let mockPath = '/';
 jest.mock('next/navigation', () => ({ usePathname: () => mockPath, useRouter: () => ({ push: jest.fn() }) }));
@@ -96,15 +100,25 @@ describe('Christmas tokens', () => {
 });
 
 describe('Christmas home page', () => {
-  it('live + fees waived: Christmas hero with the Santa Hilux, real top saving and the benefits strip', () => {
+  it('live + fees waived: Christmas hero on the scene picture, real top saving and the benefits strip', () => {
     const { maxOff } = buildFestiveHero(baseData, buildSlides(baseData));
     render(wrap(theme('christmas'), <StoreHome data={baseData} freeDelivery />));
     const hero = screen.getByTestId('festive-hero');
     expect(hero).toHaveAttribute('data-fx-style', 'christmas');
-    // Centrepiece: Santa's Hilux behind the cards, in a fixed-ratio box, decorative only.
-    const scene = hero.querySelector('.xmh-scene');
-    expect(scene?.querySelector('.xmh-hilux[aria-hidden="true"] img')).toHaveAttribute('src', expect.stringContaining('/images/christmas/hilux-santa.webp'));
-    expect(scene?.querySelectorAll('.bfh-card').length).toBe(3);
+    // Centrepiece: the full-bleed scene picture behind the live copy and cards —
+    // decorative only, sized (no layout shift), loaded first, with a phone crop.
+    const scene = hero.querySelector('.xmh-scene[aria-hidden="true"]');
+    const img = scene?.querySelector('img');
+    expect(img).toHaveAttribute('src', '/images/christmas/hero-1774.webp');
+    expect(img).toHaveAttribute('alt', '');
+    expect(img).toHaveAttribute('width', '1774');
+    expect(img).toHaveAttribute('height', '630');
+    expect(img).toHaveAttribute('fetchpriority', 'high');
+    expect(scene?.querySelector('source[media="(max-width: 1100px)"][type="image/avif"]')).toHaveAttribute('srcset', '/images/christmas/hero-mobile.avif');
+    // The owner's blank sign is lettered live.
+    expect(scene?.querySelector('.xmh-sign')).toHaveTextContent(/Christmas\s*Specials/);
+    // The real cards sit on top of the picture (not baked into it).
+    expect(hero.querySelector('.xmh-body .bfh-cards')?.querySelectorAll('.bfh-card').length).toBe(3);
     expect(within(hero).getByRole('link', { name: `Up to ${maxOff}% off — shop the deals` })).toHaveAttribute('href', '/offers');
     expect(within(hero).getByRole('link', { name: /Explore Christmas Deals/ })).toHaveAttribute('href', '/offers');
     expect(screen.getByTestId('offer-perks')).toHaveTextContent(/Christmas\s*benefits/);
@@ -239,5 +253,136 @@ describe('snow cursor trail', () => {
     engine.destroy();
     getContext.mockRestore();
     raf.mockRestore();
+  });
+});
+
+describe('Christmas across the whole store (owner, 2026-12-01)', () => {
+  afterEach(() => {
+    delete document.documentElement.dataset.festival;
+    delete document.documentElement.dataset.festivalStyle;
+  });
+
+  it('only checkout is a "calm" route (colours only)', () => {
+    expect(isCalmFestiveRoute('/checkout')).toBe(true);
+    expect(isCalmFestiveRoute('/checkout/')).toBe(true);
+    expect(isCalmFestiveRoute('/checkout/success')).toBe(true);
+    for (const p of ['/', '/cart', '/payment', '/admin/festival-theme', '/checkouts-guide']) expect(isCalmFestiveRoute(p)).toBe(false);
+  });
+
+  it('shopping pages get the festive band, words only — no number, no offer promise', () => {
+    mockPath = '/cart';
+    render(wrap(theme('christmas'), <ChristmasPageBand />));
+    const band = screen.getByTestId('christmas-band');
+    expect(band).toHaveTextContent('Merry Christmas from Team Autobacs');
+    expect(band.textContent).not.toMatch(/₹|\d|free/i);
+    expect(document.documentElement.dataset.festivalStyle).toBe('christmas');
+    expect(document.documentElement.dataset.festival).toBe('christmas');
+  });
+
+  it('checkout: Christmas colours and band, but no festive motion switch (data-festival stays off)', () => {
+    mockPath = '/checkout';
+    render(wrap(theme('christmas'), <ChristmasPageBand />));
+    expect(screen.getByTestId('christmas-band')).toBeInTheDocument();
+    expect(document.documentElement.dataset.festivalStyle).toBe('christmas');
+    expect(document.documentElement.dataset.festival).toBeUndefined();
+  });
+
+  it('checkout stays plain for every other festival', () => {
+    mockPath = '/checkout';
+    render(wrap(theme('blackfriday'), <ChristmasPageBand />));
+    expect(screen.queryByTestId('christmas-band')).toBeNull();
+    expect(document.documentElement.dataset.festivalStyle).toBeUndefined();
+  });
+
+  it('switched off or ended → no band and no html attribute: the site is back to normal', () => {
+    mockPath = '/cart';
+    const { unmount } = render(wrap(null, <ChristmasPageBand />));
+    expect(screen.queryByTestId('christmas-band')).toBeNull();
+    expect(document.documentElement.dataset.festivalStyle).toBeUndefined();
+    unmount();
+    render(wrap(theme('christmas', { endsAt: new Date(Date.now() - 1000).toISOString() }), <ChristmasPageBand />));
+    expect(screen.queryByTestId('christmas-band')).toBeNull();
+    expect(document.documentElement.dataset.festivalStyle).toBeUndefined();
+  });
+
+  it('home page: the hero holds the only countdown; other pages keep the countdown bar', () => {
+    mockPath = '/';
+    const { unmount } = render(wrap(theme('christmas'), <FestivalCountdown />));
+    expect(screen.queryByTestId('festival-countdown')).toBeNull();
+    unmount();
+    mockPath = '/products';
+    render(wrap(theme('christmas'), <FestivalCountdown />));
+    expect(screen.getByTestId('festival-countdown')).toBeInTheDocument();
+  });
+
+  it('Black Friday home page keeps its countdown bar', () => {
+    mockPath = '/';
+    render(wrap(theme('blackfriday'), <FestivalCountdown />));
+    expect(screen.getByTestId('festival-countdown')).toBeInTheDocument();
+  });
+
+  it('offer tiles sit first, carry icons, and the ₹0 tile never says "free"', () => {
+    render(wrap(theme('christmas'), <StoreHome data={baseData} freeDelivery />));
+    const tiles = screen.getByTestId('festive-offers');
+    expect(tiles).toHaveTextContent(/₹0 shipping & packing/);
+    expect(tiles).toHaveTextContent(/No delivery charges on Christmas orders/);
+    expect(tiles).toHaveTextContent(/Make it Christmas-ready/);
+    expect(tiles.textContent).not.toMatch(/free/i);
+    expect(tiles.querySelectorAll('svg.bfo-ico').length).toBe(3);
+  });
+
+  it('the ₹0 tile is only there while the server says fees are waived', () => {
+    render(wrap(theme('christmas'), <StoreHome data={baseData} freeDelivery={false} />));
+    expect(screen.getByTestId('festive-offers')).not.toHaveTextContent(/₹0 shipping/);
+  });
+});
+
+describe('Santa gift popup (owner design 376)', () => {
+  const fmt = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const rows = [
+    { label: 'Shipping & fees waived', amount: 8518.66, total: false, struck: true },
+    { label: 'Discount', amount: 9000, total: false },
+    { label: 'Total savings', amount: 17518.66, total: true },
+  ];
+
+  it('shows the server rows as given: waived fees struck through, discount, and the exact total', () => {
+    render(<SantaGiftCelebration rows={rows} note="Every delivery fee is ₹0 on this order." format={fmt} onClose={jest.fn()} reduced />);
+    const dlg = screen.getByTestId('santa-gift');
+    expect(within(dlg).getByRole('heading', { name: 'Santa gave you a gift!' })).toBeInTheDocument();
+    const waived = within(dlg).getByText('₹8,518.66');
+    expect(waived).toHaveClass('line-through');
+    expect(within(dlg).getByText('₹9,000.00')).not.toHaveClass('line-through');
+    expect(dlg).toHaveTextContent(/You saved\s*₹17,518.66/);
+    expect(dlg).toHaveTextContent('Every delivery fee is ₹0 on this order.');
+    // Artwork is decorative.
+    dlg.querySelectorAll('img').forEach((img) => expect(img).toHaveAttribute('alt', ''));
+    expect(within(dlg).getByRole('button', { name: 'Continue' })).toBeInTheDocument();
+  });
+
+  it('the count-up is display only: readers get the total at once, and the number lands on exactly the server figure', () => {
+    jest.useFakeTimers();
+    let now = 0;
+    const raf: FrameRequestCallback[] = [];
+    const perf = jest.spyOn(performance, 'now').mockImplementation(() => now);
+    const req = jest.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { raf.push(cb); return raf.length; });
+    render(<SantaGiftCelebration rows={rows} format={fmt} onClose={jest.fn()} reduced={false} />);
+    const dlg = screen.getByTestId('santa-gift');
+    expect(dlg).toHaveTextContent(/You saved\s*₹17,518.66/); // screen-reader copy, from the start
+    const shown = () => dlg.querySelector('dd span[aria-hidden]')?.textContent;
+    expect(shown()).toBe('₹0.00');
+    act(() => { now = 500; raf.shift()?.(now); });
+    expect(shown()).not.toBe('₹17,518.66');
+    act(() => { now = 2000; while (raf.length) raf.shift()?.(now); });
+    expect(shown()).toBe('₹17,518.66');
+    perf.mockRestore();
+    req.mockRestore();
+    jest.useRealTimers();
+  });
+
+  it('a coupon-only gift has just the total', () => {
+    render(<SantaGiftCelebration rows={[{ label: 'You saved', amount: 450, total: true }]} format={fmt} onClose={jest.fn()} reduced />);
+    const dlg = screen.getByTestId('santa-gift');
+    expect(dlg).toHaveTextContent(/You saved\s*₹450.00/);
+    expect(dlg).not.toHaveTextContent('Discount');
   });
 });

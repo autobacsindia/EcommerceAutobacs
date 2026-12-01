@@ -13,6 +13,7 @@ import BlackFridayHero from './BlackFridayHero';
 import type { StoreProduct } from './storeData';
 import type { StockStatus } from '@/lib/stock';
 import type { FestivalOfferSetting } from '@/lib/festival/festivalOffer';
+import { CarIcon, GiftIcon, TruckIcon } from '@/components/festival/ChristmasArt';
 
 /**
  * The festive dress for the store home page, switched by the admin festival
@@ -176,31 +177,35 @@ export function FestiveOffers({
   if (!festival || !isSaleEventTheme(festival.tokens)) return null;
   const { tokens } = festival;
   const seal = freeDelivery ? tokens.freeDeliverySeal : undefined;
+  const xmas = tokens.style === 'christmas';
   return (
     <section className="bfo" data-fx-style={tokens.style} style={festivalVars(tokens)} aria-label={`${tokens.name} offers`} data-testid="festive-offers">
       {maxOff > 0 && (
         <Link href="/offers" className="bfo-card bfo-card-red" data-festive-tap>
+          {xmas && <GiftIcon className="bfo-ico" />}
           <span className="bfo-kicker">{tokens.name} deals</span>
           <span className="bfo-big">Up to {maxOff}% off</span>
           <span className="bfo-text">
             {dealsTotal > 0 ? `${dealsTotal} ${dealsTotal === 1 ? 'product' : 'products'} on sale` : 'On genuine parts'} · Shop now →
           </span>
-          {tokens.style === 'christmas' && <span className="bfo-flake" aria-hidden="true">❄</span>}
+          {xmas && <span className="bfo-flake" aria-hidden="true">❄</span>}
         </Link>
       )}
       {seal && (
         <Link href="/offers" className="bfo-card bfo-card-gold">
+          {xmas && <TruckIcon className="bfo-ico" />}
           <span className="bfo-kicker">{seal.top}</span>
           <span className="bfo-big">{seal.middle}</span>
           <span className="bfo-text">{seal.bottom} on {tokens.name} orders</span>
-          {tokens.style === 'christmas' && <span className="bfo-flake" aria-hidden="true">❄</span>}
+          {xmas && <span className="bfo-flake" aria-hidden="true">❄</span>}
         </Link>
       )}
       <Link href="/vehicles" className="bfo-card bfo-card-dark">
-        <span className="bfo-kicker">Made for your car</span>
+        {xmas && <CarIcon className="bfo-ico" />}
+        <span className="bfo-kicker">{xmas ? 'Make it Christmas-ready' : 'Made for your car'}</span>
         <span className="bfo-big">Shop by vehicle</span>
         <span className="bfo-text">Pick your car — see only parts that fit →</span>
-        {tokens.style === 'christmas' && <span className="bfo-flake" aria-hidden="true">❄</span>}
+        {xmas && <span className="bfo-flake" aria-hidden="true">❄</span>}
       </Link>
     </section>
   );

@@ -1,75 +1,72 @@
-import Image from 'next/image';
-
 /**
- * Christmas Drive artwork for the sale-event hero (festival style 'christmas').
+ * Christmas Drive scene for the sale-event hero (festival style 'christmas').
  *
- * CSS snow + two small optimised WebPs (store.css, "CHRISTMAS"); fixed boxes so
- * nothing shifts (CLS).
- * Every piece is decorative — aria-hidden and pointer-events: none — so it can
- * never sit on top of a button. All motion is CSS transform/opacity and is
- * declared only under prefers-reduced-motion: no-preference.
+ * One full-bleed background supplied by the owner (379.webp, 2026-12-01): snowy
+ * pines with lights, the lantern with gifts, Santa's red Toyota Hilux with the
+ * reindeer, the cabin, a blank lit wooden sign and garlands in the top corners (top 50px of
+ * sky trimmed so the truck sits where the reference has it).
+ * "HILUX" was retouched off the door (owner's request); the grille badge stays.
+ * The headline, counts, buttons, countdown, deal cards and the sign's
+ * "Christmas Specials" are live HTML on top of it.
+ *
+ * - AVIF with WebP fallback, two widths for desktop and a separate crop for phones
+ *   (truck, tree and sign). Pre-sized files in /public: the site's image loader only
+ *   resizes R2/Cloudinary images, so this is a plain <picture>.
+ * - The box has a fixed aspect ratio in CSS, so nothing shifts when it loads (CLS);
+ *   fetchPriority high because it is the home page's largest picture (LCP).
+ * - Light motion on top, CSS only and off under reduced motion: falling snow,
+ *   twinkling roof-bar and tree lights, the lantern flickering.
+ * - Decorative throughout: aria-hidden, pointer-events none.
  */
+export const SCENE_W = 1774;
+export const SCENE_H = 630;
 
-/** The night stage behind the hero: two layers of falling snow and a soft snowdrift. */
-export function ChristmasStage() {
+/** Light points as % of the desktop picture: [left %, top %, size %]. */
+const TWINKLES: [number, number, number][] = [
+  // roof light bar
+  [54.7, 21.4, 2.4], [56.8, 21.0, 2.4], [59.0, 20.3, 2.4], [61.2, 19.7, 2.4], [63.5, 19.0, 2.4],
+  // the lit tree behind the truck, and its star
+  [41.4, 14.2, 2.2], [41.7, 28.5, 1.1], [40.6, 38.0, 1.1], [42.8, 34.9, 1.1], [39.5, 31.8, 1.0], [43.6, 42.3, 1.0],
+  // the small tree in the bed, the cabin windows
+  [77.3, 17.4, 1.4], [84.6, 38.9, 1.6],
+  // the pines on the left
+  [3.4, 39.6, 1.0], [6.2, 47.7, 1.0], [4.5, 58.8, 1.0], [8.0, 35.2, 0.9],
+];
+
+export function ChristmasScene() {
   return (
-    <div className="xmh-stage" aria-hidden="true">
+    <div className="xmh-scene" aria-hidden="true">
+      <div className="xmh-pic">
+        <picture>
+          <source media="(max-width: 1100px)" type="image/avif" srcSet="/images/christmas/hero-mobile.avif" />
+          <source media="(max-width: 1100px)" type="image/webp" srcSet="/images/christmas/hero-mobile.webp" />
+          <source type="image/avif" srcSet="/images/christmas/hero-1200.avif 1200w, /images/christmas/hero-1774.avif 1774w" sizes="100vw" />
+          <img
+            className="xmh-scene-img"
+            src="/images/christmas/hero-1774.webp"
+            srcSet="/images/christmas/hero-1200.webp 1200w, /images/christmas/hero-1774.webp 1774w"
+            sizes="100vw"
+            width={SCENE_W}
+            height={SCENE_H}
+            alt=""
+            fetchPriority="high"
+            decoding="async"
+          />
+        </picture>
+        <span className="xmh-fx">
+          {TWINKLES.map(([x, y, s], i) => (
+            <span key={i} className="xmh-twinkle" style={{ left: `${x}%`, top: `${y}%`, width: `${s}%`, animationDelay: `${(i * -0.37).toFixed(2)}s` }} />
+          ))}
+          <span className="xmh-flicker" />
+        </span>
+        {/* The owner's blank lit sign, lettered live. */}
+        <span className="xmh-sign">
+          <span>Christmas</span>
+          <span>Specials</span>
+        </span>
+      </div>
       <span className="xmh-snow xmh-snow-far" />
       <span className="xmh-snow xmh-snow-near" />
-      <span className="xmh-drift" />
     </div>
-  );
-}
-
-/**
- * The centrepiece (owner's reference, 2026-12-01): Santa driving a red Toyota Hilux
- * — reindeer riding along, wreath on the grille, gifts in the bed. One optimised
- * WebP (public/images/christmas/hilux-santa.webp, cut from the owner's artwork; the
- * area behind the deal cards is transparent so the REAL cards sit on the hero sky).
- *
- * Its box has a fixed aspect ratio in CSS, so the image arriving moves nothing
- * (CLS). Light, cheap motion on top: the roof light bar twinkles, snow kicks up
- * from the front wheel, and Santa's "Ho ho ho!" bubble pops in once — all CSS,
- * all off under reduced motion. Decorative: aria-hidden, never takes a tap.
- */
-export const HILUX_W = 985;
-export const HILUX_H = 392;
-
-export function ChristmasHilux() {
-  return (
-    <div className="xmh-hilux" aria-hidden="true">
-      <div className="xmh-hilux-pic">
-      <Image
-        src="/images/christmas/hilux-santa.webp"
-        alt=""
-        width={HILUX_W}
-        height={HILUX_H}
-        priority
-        // One pre-sized 86 kB WebP in /public: the site's loader only resizes R2 and
-        // Cloudinary images, so a srcset would list the same file six times.
-        unoptimized
-        className="xmh-hilux-img"
-      />
-      {/* Roof light bar: five lamps, twinkling in turn. Positions are % of the picture. */}
-      {[[29.8, 7.2], [32.6, 5.6], [35.5, 5.1], [38.9, 4.3], [42.3, 3.8]].map(([x, y], i) => (
-        <span key={i} className="xmh-lamp" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${i * -0.32}s` }} />
-      ))}
-      <span className="xmh-headlight" style={{ left: '28.8%', top: '44%' }} />
-      <span className="xmh-kick">
-        {Array.from({ length: 7 }, (_, i) => <i key={i} style={{ animationDelay: `${i * 0.22}s` }} />)}
-      </span>
-      </div>
-      <span className="xmh-hilux-bubble">Ho ho ho! <b>Christmas deals</b> ↓</span>
-    </div>
-  );
-}
-
-/** The glowing lantern with gifts, bottom-left of the hero (desktop). */
-export function ChristmasLantern() {
-  return (
-    <span className="xmh-lantern" aria-hidden="true">
-      <Image src="/images/christmas/lantern-gifts.webp" alt="" width={180} height={190} unoptimized className="xmh-lantern-img" />
-      <span className="xmh-lantern-glow" />
-    </span>
   );
 }

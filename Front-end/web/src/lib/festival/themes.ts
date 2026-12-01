@@ -215,7 +215,7 @@ export const FESTIVAL_THEMES: Record<string, FestivalThemeTokens> = {
     // Snow first: the cursor trail picks from these (mostly white flakes, a little gold).
     particles: ['#ffffff', '#ffffff', '#eaf4ff', '#ffffff', '#f4c752', '#ff4d5e'],
     icons: {
-      lamp: '🎁',
+      lamp: '🎄',
       garland: ['🎄'],
     },
     copy: {
@@ -225,8 +225,11 @@ export const FESTIVAL_THEMES: Record<string, FestivalThemeTokens> = {
       offerName: 'Christmas offer',
       offerBefore: 'Before Christmas',
     },
-    ticker: ['Christmas Drive Sale', 'Festive offers on premium car upgrades', 'Limited time only'],
-    freeDeliverySeal: { top: 'Without', middle: 'Shipping, packing, delivery', bottom: 'charges' },
+    ticker: ['🎄 Christmas Drive Sale', 'Festive offers on premium car upgrades', 'Limited time only 🎁'],
+    // The offer tile. The owner's poster word for it is banned on this site
+    // (app/shippingWording.test.ts), so the tile names the ₹0 instead.
+    // Shown only while checkout really waives the fees (server flag).
+    freeDeliverySeal: { top: 'Christmas special', middle: '₹0 shipping & packing', bottom: 'No delivery charges' },
     // Same real fee lines as Black Friday (word for word with checkout).
     perks: [
       { strong: '₹0', text: 'Platform fee' },

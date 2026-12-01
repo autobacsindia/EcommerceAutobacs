@@ -31,6 +31,7 @@ import { useCampaign } from '@/hooks/queries/useCampaign';
 import CampaignMeter from '@/components/campaign/CampaignMeter';
 import CampaignCartNotice from '@/components/campaign/CampaignCartNotice';
 import CartLineDiscount from '@/components/campaign/CartLineDiscount';
+import ChristmasPageBand from '@/components/festival/ChristmasPageBand';
 
 export default function CartPage() {
   return (
@@ -321,7 +322,7 @@ function CartPageContent() {
   if (!cart || cart.items?.length === 0) {
     return (
       <div className="min-h-screen bg-obsidian-deep flex items-center justify-center">
-        <div className="text-center py-12 px-6">
+        <div className="text-center py-12 px-6" data-fx-empty="">
           <ShoppingBag className="mx-auto h-16 w-16 text-ink-muted/50 mb-8" strokeWidth={1} />
           <Eyebrow className="mb-4">Your bag</Eyebrow>
           <h2 className="text-[clamp(24px,3vw,36px)] font-bold leading-tight text-ink mb-4">Your cart is empty</h2>
@@ -344,6 +345,7 @@ function CartPageContent() {
           the time, and never gates the checkout button behind being dismissed. */}
       <SavingsCelebration quote={quote} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <ChristmasPageBand />
         {/* Header */}
         <Reveal className="mb-10">
           <Eyebrow>Your bag</Eyebrow>

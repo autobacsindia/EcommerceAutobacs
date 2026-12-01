@@ -777,6 +777,8 @@ html[data-festival-style='christmas'] .st-h3::before {
   -webkit-mask: none; mask: none;
   clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
 }
+/* Card headings sit flush with the card edge, where the star would cover the first letter. */
+html[data-festival-style='christmas'] .st-h3::before { content: none; }
 
 /* Touch screens: iPhones zoom the whole page when a field smaller than 16px gets
    focus, and don't zoom back out. Larger display fields keep their own size. */

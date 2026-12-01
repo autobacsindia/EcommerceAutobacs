@@ -10,7 +10,8 @@ import { countdownParts } from '@/components/festival/FestivalCountdown';
 import type { FestiveHeroPhoto } from './FestiveHome';
 import { useCardFeeWaivers } from '@/hooks/queries/useCardFeeWaivers';
 import BlackFridayHeroCard from './BlackFridayHeroCard';
-import { ChristmasHilux, ChristmasLantern, ChristmasStage } from './ChristmasDecor';
+import { ChristmasScene } from './ChristmasDecor';
+import { AlarmIcon, GiftIcon, HollySprig, PineRun } from '@/components/festival/ChristmasArt';
 
 /**
  * The Black Friday hero ("neon" festival style): night stage, neon-red light
@@ -71,9 +72,7 @@ export default function BlackFridayHero({
 
   return (
     <section className="bfh" style={festivalVars(tokens)} aria-label={copy.heroEyebrow} data-testid="festive-hero" data-fx-style={tokens.style}>
-      {xmas ? (
-        <ChristmasStage />
-      ) : (
+      {!xmas && (
         <div className="bfh-stage" aria-hidden="true">
           <span className="bfh-beam bfh-beam-1" />
           <span className="bfh-beam bfh-beam-2" />
@@ -83,14 +82,15 @@ export default function BlackFridayHero({
       )}
 
       {showSeal && tokens.perks?.length ? (
-        <PerksCarousel perks={tokens.perks} lead={tokens.perksLead ?? ['Zero', 'hidden fees']} label={`${tokens.name} delivery offer`} />
+        <PerksCarousel perks={tokens.perks} lead={tokens.perksLead ?? ['Zero', 'hidden fees']} label={`${tokens.name} delivery offer`} garland={xmas} />
       ) : null}
 
+      <SceneBody xmas={xmas}>
       <div className="bfh-inner">
         <div className="bfh-copy">
           <p className="bfh-eyebrow">{copy.heroEyebrow}</p>
           <h2 className="bfh-title">
-            <span className="bfh-t1">{line1}</span>
+            <span className="bfh-t1">{line1}{xmas && <HollySprig className="xmh-holly" />}</span>
             <span className="bfh-t2">{line2}</span>
             {line3 && <span className="bfh-t3"><span>{line3}</span></span>}
           </h2>
@@ -113,11 +113,11 @@ export default function BlackFridayHero({
           )}
           <div className="bfh-ctas">
             <Link href="/offers" className="bfh-btn bfh-btn-red" data-festive-tap>
-              {copy.heroCta} <span aria-hidden="true">→</span>
+              {xmas && <GiftIcon className="xmh-btn-gift" />}{copy.heroCta} <span aria-hidden="true">→</span>
             </Link>
             <Link href="/vehicles" className="bfh-btn bfh-btn-ghost">Find parts for my car</Link>
           </div>
-          <HeroCountdown endsAt={theme.endsAt} label={tokens.copy.countdownLabel} />
+          <HeroCountdown endsAt={theme.endsAt} label={tokens.copy.countdownLabel} icon={xmas} />
         </div>
 
         <div className="bfh-art">
@@ -140,7 +140,6 @@ export default function BlackFridayHero({
           {!xmas && <span className="bfh-cube bfh-cube-1" aria-hidden="true">%</span>}
           {!xmas && <span className="bfh-cube bfh-cube-2" aria-hidden="true">%</span>}
           {art.length > 0 && (
-            <CardsScene xmas={xmas}>
             <div className={`bfh-cards bfh-cards-${art.length}`}>
               {art.map((p, k) => (
                 <BlackFridayHeroCard
@@ -152,27 +151,26 @@ export default function BlackFridayHero({
                 />
               ))}
             </div>
-            </CardsScene>
           )}
-          {xmas && art.length === 0 && <ChristmasHilux />}
           <span className="bfh-floor" aria-hidden="true" />
         </div>
       </div>
-      {xmas && <ChristmasLantern />}
+      </SceneBody>
     </section>
   );
 }
 
 /**
- * Christmas: the Hilux scene and the deal cards share one box, so the picture's
- * transparent "card window" always sits exactly behind the cards at every width.
- * Other themes: the cards as they were.
+ * Christmas: the full-bleed scene picture (ChristmasDecor) sits behind the copy and
+ * the deal cards, below the benefits strip — as on the owner's design. The design's
+ * title and card areas are empty, so the live HTML lands on clear sky.
+ * Other themes: unchanged.
  */
-function CardsScene({ xmas, children }: { xmas: boolean; children: ReactNode }) {
+function SceneBody({ xmas, children }: { xmas: boolean; children: ReactNode }) {
   if (!xmas) return <>{children}</>;
   return (
-    <div className="xmh-scene">
-      <ChristmasHilux />
+    <div className="xmh-body">
+      <ChristmasScene />
       {children}
     </div>
   );
@@ -191,10 +189,16 @@ const PERK_REPEAT = 2;
  * A fixed lead label ("Zero hidden fees") sits at the left; only the chips move.
  * Motion pauses on hover and while a keyboard user is inside the strip.
  */
-function PerksCarousel({ perks, lead, label }: { perks: { strong: string; text: string }[]; lead: [string, string]; label: string }) {
+function PerksCarousel({ perks, lead, label, garland = false }: { perks: { strong: string; text: string }[]; lead: [string, string]; label: string; garland?: boolean }) {
   const half = Array.from({ length: PERK_REPEAT }, () => perks).flat();
   return (
     <div className="bfh-perks" data-testid="offer-perks">
+      {garland && (
+        <>
+          <PineRun className="xmh-perks-pine xmh-perks-pine-l" />
+          <PineRun className="xmh-perks-pine xmh-perks-pine-r" flip />
+        </>
+      )}
       <p className="bfh-perks-lead">
         <ShieldIcon />
         <span>
@@ -260,7 +264,7 @@ const UNITS = [
  * (the server cannot know the visitor's clock); filled after mount into boxes of
  * fixed size, so nothing moves. No end date → no countdown.
  */
-function HeroCountdown({ endsAt, label }: { endsAt: string | null; label: string }) {
+function HeroCountdown({ endsAt, label, icon = false }: { endsAt: string | null; label: string; icon?: boolean }) {
   const end = endsAt ? Date.parse(endsAt) : NaN;
   const [left, setLeft] = useState<number | null>(null);
 
@@ -276,7 +280,7 @@ function HeroCountdown({ endsAt, label }: { endsAt: string | null; label: string
   const parts = left === null ? null : countdownParts(left);
   return (
     <div className="bfh-count" role="timer" aria-live="off" data-testid="hero-countdown">
-      <p className="bfh-count-label">{label}</p>
+      <p className="bfh-count-label">{icon && <AlarmIcon className="xmh-alarm" />}{label}</p>
       <ol className="bfh-count-boxes">
         {UNITS.map(([k, name]) => {
           const v = parts ? String(parts[k]).padStart(2, '0') : '--';

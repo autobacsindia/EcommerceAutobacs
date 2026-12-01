@@ -50,6 +50,7 @@ import { firstImageUrl } from '@/lib/firstImageUrl';
 import CheckoutDeliveryNote from '@/components/checkout/CheckoutDeliveryNote';
 import PromoCodeBox from '@/components/checkout/PromoCodeBox';
 import { usePendingCouponAutoApply } from '@/hooks/usePendingCouponAutoApply';
+import ChristmasPageBand from '@/components/festival/ChristmasPageBand';
 
 type CheckoutStep = 'cart' | 'address' | 'payment' | 'review' | 'confirmation';
 
@@ -862,6 +863,7 @@ function CheckoutPageContent() {
   return (
     <div className="min-h-screen bg-obsidian-deep py-8">
       <div className="max-w-4xl mx-auto px-4">
+        <ChristmasPageBand />
         <div className="mb-10">
           <p className="font-display text-[12px] uppercase tracking-[0.12em] text-gold font-semibold">Secure</p>
           <h1 className="mt-4 text-[clamp(24px,3vw,36px)] font-bold leading-[0.95] tracking-[-0.01em] text-ink">Checkout</h1>

@@ -367,10 +367,10 @@ export default function StoreProductCard({
   );
 
   return url ? (
-    <Link href={url} className={shell}>
+    <Link href={url} className={shell} data-fx-card="">
       {CardInner}
     </Link>
   ) : (
-    <div className={shell}>{CardInner}</div>
+    <div className={shell} data-fx-card="">{CardInner}</div>
   );
 }

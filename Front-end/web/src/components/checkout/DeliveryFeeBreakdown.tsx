@@ -50,7 +50,7 @@ export const PIN_FIRST_MESSAGE = 'Enter your PIN code first to see your delivery
 function savingsRows(savings: SavingsBreakdown | null | undefined, feeSaving: number) {
   if (savings && typeof savings.deliveryFees === 'number') {
     return [
-      { label: 'Shipping & fees waived', amount: savings.deliveryFees, total: false },
+      { label: 'Shipping & fees waived', amount: savings.deliveryFees, total: false, struck: true },
       ...((savings.discount ?? 0) > 0 ? [{ label: 'Discount', amount: savings.discount as number, total: false }] : []),
       { label: 'Total savings', amount: savings.total, total: true },
     ];
@@ -202,7 +202,7 @@ export default function DeliveryFeeBreakdown({
  * session (a re-quote, PIN change or later page says nothing). Dismissible, never blocks checkout, and all
  * motion sits behind prefers-reduced-motion.
  */
-type SavingsRow = { label: string; amount: number; total: boolean };
+type SavingsRow = { label: string; amount: number; total: boolean; struck?: boolean };
 
 function FeeOfferCelebration({
   applied, saving, rows, format, eventName, reducedMotionOverride,
