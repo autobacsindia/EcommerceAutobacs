@@ -216,6 +216,37 @@ const PaymentRequestSchema = new mongoose.Schema(
       }, { _id: false }),
       default: undefined,
     },
+    // A Custom payment (category 'custom', accounts only — services/customPayment.js):
+    // free-form rows and the figures the SERVER worked out from them; `amount` = `total`.
+    // Rupees, two decimals (worked out in paise). Absent on every other request.
+    custom: {
+      type: new mongoose.Schema({
+        on: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+        mode: { type: String, enum: ['cash', 'upi', 'bank', 'cheque', 'card', 'other'], required: true },
+        modeOther: { type: String, default: '', maxlength: 60 },
+        label: { type: String, required: true, maxlength: 60 },
+        rows: {
+          type: [new mongoose.Schema({
+            description: { type: String, required: true, maxlength: 200 },
+            qty: { type: Number, required: true, min: 0 },
+            rate: { type: Number, required: true, min: 0 },
+            gstPct: { type: Number, default: 0, min: 0, max: 100 },
+            discount: { type: Number, default: 0, min: 0 },
+            gst: { type: Number, default: 0, min: 0 },
+            amount: { type: Number, required: true }, // the row's total: (qty × rate − discount) + GST
+          }, { _id: false })],
+          default: [],
+        },
+        subtotal: { type: Number, required: true },
+        discount: { type: Number, default: 0 },
+        gst: { type: Number, default: 0 },
+        roundOff: { type: Number, default: 0 },
+        extraLabel: { type: String, default: '', maxlength: 60 },
+        extra: { type: Number, default: 0 }, // + a charge, − a deduction
+        total: { type: Number, required: true },
+      }, { _id: false }),
+      default: undefined,
+    },
     // Optional: any other ID the cost belongs to (a supplier invoice number, a
     // courier AWB, a ClickUp task) — free text, searched by the admin's lookup.
     reference: { type: String, default: '', maxlength: 60 },
@@ -372,6 +403,7 @@ PaymentRequestSchema.index(
   { name: 'payment_request_reimbursement_on', partialFilterExpression: { 'reimbursement.on': { $type: 'string' } } }
 );
 // "My last reimbursement's UPI" — the expense form prefills it on every open (lastOwnPayee).
+// Also the Custom payment form's category suggestions (customLabels: this person's own).
 // Measured: 6,000 payments read for one without it (tests/reimbursementIndexUsage.test.js).
 PaymentRequestSchema.index({ requestedBy: 1, category: 1, createdAt: -1 }, { name: 'payment_request_requester_category' });
 // "Which payments carry reference INV-2231?" — only rows that have one.

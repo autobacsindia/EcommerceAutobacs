@@ -1,5 +1,6 @@
 'use client';
 
+import CustomPaymentView from './CustomPaymentView';
 import MarginBox from './MarginBox';
 import CopyId from '@/components/ui/CopyId';
 import EntityLink from '@/components/ui/EntityLink';
@@ -274,7 +275,7 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
         {r && (
           <div className="space-y-5">
             <div className="rounded-xl bg-gray-50 p-4">
-              <p className="text-xs uppercase tracking-wide text-gray-500">{r.kind === 'supplier' ? (r.partLabel ? `Supplier payment — ${r.partLabel}` : 'Supplier payment') : r.reimbursement ? categoryName(r) : `${categoryName(r)} expense`} · {r.teamLabel}</p>
+              <p className="text-xs uppercase tracking-wide text-gray-500">{r.kind === 'supplier' ? (r.partLabel ? `Supplier payment — ${r.partLabel}` : 'Supplier payment') : r.reimbursement || r.custom ? categoryName(r) : `${categoryName(r)} expense`} · {r.teamLabel}</p>
               <p className="text-2xl font-bold text-gray-900">{amountText(r)}</p>
               {r.paidFrom
                 ? <p className="text-sm text-gray-700">Paid from {accountName(r.paidFrom)} — no rupees debited.</p>
@@ -284,6 +285,7 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
               <p className="text-sm text-gray-600">to {r.payee.name || 'payee not given yet'}</p>
               {r.credit && r.bill != null && <CreditSum r={r} />}
             </div>
+            {r.custom && <CustomPaymentView c={r.custom} />}
             {r.can.credit && r.supplier && <CreditControl r={r} onSaved={done} />}
             {r.supplierRefund && (
               <SupplierRefundLine requestId={r.id} refund={r.supplierRefund} currency={r.currency || 'INR'} bill={r.bill ?? (r.currency !== 'INR' ? r.foreignAmount ?? 0 : r.amount)} />
