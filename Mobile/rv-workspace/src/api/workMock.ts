@@ -196,6 +196,14 @@ export function createMockWorkApi(): WorkApi {
       return next;
     },
 
+    async addProblemPhoto(id, photo) {
+      await wait(400);
+      const p = find(problems, id);
+      const next: Problem = { ...p, files: [...p.files, { url: photo.uri, name: `photo-${p.files.length + 1}.jpg`, mime: 'image/jpeg', size: 0 }] };
+      problems = problems.map((x) => (x.id === id ? next : x));
+      return next;
+    },
+
     async quotations({ tab, q }) {
       await wait();
       const word = q?.trim().toLowerCase();
