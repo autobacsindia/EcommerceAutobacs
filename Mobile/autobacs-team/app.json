@@ -16,6 +16,9 @@
       "infoPlist": {
         "NSCameraUsageDescription": "RV Employee uses the front camera to check it is you when you clock in or out. Photos go only to Autobacs.",
         "NSLocationWhenInUseUsageDescription": "RV Employee checks you are at your work site when you clock in or out. It does not track you."
+      },
+      "config": {
+        "usesNonExemptEncryption": false
       }
     },
     "android": {

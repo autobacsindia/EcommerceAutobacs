@@ -12,7 +12,7 @@ import { api, ApiError, errorMessage, type Correction, type PunchType } from '..
 import { addDays, formatDay, formatTime, istDate, istInstant, isRealDate } from '../src/lib/dates';
 import { newClientId } from '../src/lib/device';
 import { colors, spacing } from '../src/theme';
-import { Button, Card, Chip, Field, Li, Row, Screen, Segmented, T, type Tone } from '../src/ui';
+import { Button, Card, Chip, Field, haptic, Li, Row, Screen, Segmented, T, type Tone } from '../src/ui';
 import { DateField } from '../src/ui/DateField';
 
 const TIME_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;
@@ -32,6 +32,7 @@ function MyRequests() {
   const q = useQuery({ queryKey: MY_FIXES_KEY, queryFn: () => api.corrections() });
   const cancel = useMutation({
     mutationFn: (c: Correction) => api.cancelCorrection(c.id),
+    meta: { haptic: true },
     // Never optimistic: the row changes only after the server said so and the list is fetched again.
     onSettled: () => void qc.invalidateQueries({ queryKey: MY_FIXES_KEY }),
   });
@@ -102,8 +103,10 @@ export default function FixDay() {
       await api.createCorrection({ clientRequestId: requestId.current, date, punchType, at: istInstant(date, hhmm), reason: reason.trim() });
       void qc.invalidateQueries({ queryKey: ['month'] });
       void qc.invalidateQueries({ queryKey: MY_FIXES_KEY });
+      haptic.success();
       setDone(true);
     } catch (err) {
+      haptic.error();
       setServerError(errorMessage(err));
     } finally {
       setBusy(false);

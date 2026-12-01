@@ -3,7 +3,7 @@
  * Buttons come from the server's `allowedTypes` — the phone never guesses
  * whether you are clocked in.
  */
-import { useEffect, useState, type ComponentProps } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
@@ -14,7 +14,7 @@ import { usePunchQueue } from '../../src/punch/PunchProvider';
 import { formatClock, formatDay, formatMinutes, formatTime, greeting, istMonth } from '../../src/lib/dates';
 import { PUNCH_LABEL } from '../../src/lib/labels';
 import { colors, font, spacing, type } from '../../src/theme';
-import { Button, Card, Chip, ComingSoon, ErrorState, Li, Loading, Row, Screen, T } from '../../src/ui';
+import { Bone, Button, Card, Chip, ComingSoon, ErrorState, haptic, Li, Row, Screen, SkeletonToday, T } from '../../src/ui';
 
 function useNow(ms = 30_000) {
   const [now, setNow] = useState(() => Date.now());
@@ -46,7 +46,7 @@ export default function Today() {
           {greeting(now)}, {first}
         </T>
         {status.isPending ? (
-          <Loading />
+          <SkeletonToday />
         ) : status.error ? (
           (status.error as { notAvailable?: boolean }).notAvailable ? (
             <ComingSoon what="Clocking in" />
@@ -97,7 +97,11 @@ export default function Today() {
         ) : month.error ? (
           <T kind="small">{(month.error as { notAvailable?: boolean }).notAvailable ? 'Coming soon.' : errorMessage(month.error)}</T>
         ) : (
-          <Loading />
+          <View style={{ flexDirection: 'row', justifyContent: 'space-around' }} accessibilityLabel="Loading">
+            {[0, 1, 2].map((i) => (
+              <Bone key={i} w={48} h={34} />
+            ))}
+          </View>
         )}
       </Card>
     </Screen>
@@ -114,6 +118,8 @@ function Stat({ n, label }: { n: number; label: string }) {
 }
 
 function PunchPanel({ s, now }: { s: AttendanceStatus; now: number }) {
+  // A quick double tap must open ONE camera, not two stacked on each other.
+  const lastTap = useRef(0);
   const { today, shift, face } = s;
   const working = today.state === 'in' || today.state === 'break';
   const firstIn = today.day?.firstIn ?? today.punches.find((p) => p.type === 'in')?.at ?? null;
@@ -127,8 +133,14 @@ function PunchPanel({ s, now }: { s: AttendanceStatus; now: number }) {
   }
 
   const needsSetup = face.status !== 'enrolled';
-  const go = (type: PunchType) =>
-    needsSetup ? router.push('/face/consent') : router.push({ pathname: '/face/check', params: { purpose: 'punch', type } });
+  const go = (type: PunchType) => {
+    const t = Date.now();
+    if (t - lastTap.current < 1200) return;
+    lastTap.current = t;
+    haptic.light();
+    if (needsSetup) router.push('/face/consent');
+    else router.push({ pathname: '/face/check', params: { purpose: 'punch', type } });
+  };
 
   const primary: PunchType | undefined = today.allowedTypes.find((t) => t === 'in' || t === 'out');
   const breakType = today.allowedTypes.find((t) => t === 'break_start' || t === 'break_end');
@@ -154,7 +166,7 @@ function PunchPanel({ s, now }: { s: AttendanceStatus; now: number }) {
       {needsSetup ? (
         <View style={{ gap: 8 }}>
           <T>Set up your face once, then clock in with a quick look at the camera.</T>
-          <BigButton label="Set up face check" icon="scan-outline" onPress={() => router.push('/face/consent')} />
+          <BigButton label="Set up face check" icon="scan-outline" onPress={() => go('in')} />
         </View>
       ) : primary ? (
         <BigButton
@@ -184,6 +196,7 @@ function BigButton({ label, icon, onPress, dark }: { label: string; icon: Compon
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityLabel={label}
       style={({ pressed }) => ({
         backgroundColor: dark ? colors.ink : colors.green,
         borderRadius: 18,

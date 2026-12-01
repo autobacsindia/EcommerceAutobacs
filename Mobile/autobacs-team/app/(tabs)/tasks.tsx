@@ -13,7 +13,7 @@ import { istDate } from '../../src/lib/dates';
 import { dueLabel, groupTasks, jobVehicle } from '../../src/lib/tasks';
 import { JOBS_KEY, MY_TASKS_KEY } from '../../src/tasks/keys';
 import { colors, spacing } from '../../src/theme';
-import { Button, Card, Chip, ComingSoon, ErrorState, Li, Loading, Screen, Segmented, T, type Tone } from '../../src/ui';
+import { Button, Card, Chip, ComingSoon, ErrorState, Li, Screen, Segmented, SkeletonList, T, type Tone } from '../../src/ui';
 
 
 type Tab = 'tasks' | 'jobs';
@@ -49,7 +49,7 @@ function MyTasks() {
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
-  if (q.isPending) return <Loading />;
+  if (q.isPending) return <SkeletonList rows={5} />;
   if (q.error) {
     return (q.error as { notAvailable?: boolean }).notAvailable ? <ComingSoon what="Tasks" /> : (
       <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
@@ -101,7 +101,7 @@ function Jobs() {
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
-  if (q.isPending) return <Loading />;
+  if (q.isPending) return <SkeletonList rows={5} />;
   if (q.error) {
     return (q.error as { notAvailable?: boolean }).notAvailable ? <ComingSoon what="Jobs" /> : (
       <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />

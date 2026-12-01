@@ -7,7 +7,7 @@ import { api, errorMessage } from '../../src/api';
 import { formatDay, formatMinutes, formatMonth, formatTime, istMonth, shiftMonth } from '../../src/lib/dates';
 import { dayChip } from '../../src/lib/labels';
 import { colors } from '../../src/theme';
-import { Button, Card, Chip, ComingSoon, ErrorState, Li, Loading, Row, Screen, T } from '../../src/ui';
+import { Button, Card, Chip, ComingSoon, ErrorState, Li, Row, Screen, SkeletonList, T } from '../../src/ui';
 
 export default function History() {
   const thisMonth = istMonth();
@@ -35,7 +35,7 @@ export default function History() {
       </Row>
 
       {q.isPending ? (
-        <Loading />
+        <SkeletonList rows={5} />
       ) : q.error ? (
         (q.error as { notAvailable?: boolean }).notAvailable ? (
           <ComingSoon what="Your attendance history" />

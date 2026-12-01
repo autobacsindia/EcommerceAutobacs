@@ -47,6 +47,7 @@ function Comments({ taskId, canComment }: { taskId: string; canComment: boolean 
   });
   const send = useMutation({
     mutationFn: () => tasksApi.addComment(taskId, { text, clientId: clientId.current, photo }),
+    meta: { haptic: true },
     onSuccess: async () => {
       setText('');
       setPhoto(null);
@@ -142,8 +143,8 @@ export default function TaskScreen() {
     // Someone changed it first (409): show them what it is now.
     if (e instanceof ApiError && e.status === 409) await q.refetch();
   }
-  const status = useMutation({ mutationFn: (s: Task['status']) => tasksApi.setStatus(q.data!, s as never), onSuccess: afterChange, onError: onFail });
-  const accept = useMutation({ mutationFn: () => tasksApi.accept(q.data!), onSuccess: afterChange, onError: onFail });
+  const status = useMutation({ mutationFn: (s: Task['status']) => tasksApi.setStatus(q.data!, s as never), meta: { haptic: true }, onSuccess: afterChange, onError: onFail });
+  const accept = useMutation({ mutationFn: () => tasksApi.accept(q.data!), meta: { haptic: true }, onSuccess: afterChange, onError: onFail });
   const tick = useMutation({
     mutationFn: ({ itemId, done }: { itemId: string; done: boolean }) => tasksApi.tickStep(id, itemId, done),
     onSuccess: afterChange,
