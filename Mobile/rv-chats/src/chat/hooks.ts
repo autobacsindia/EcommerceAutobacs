@@ -9,6 +9,7 @@
  * reply can never post it twice.
  */
 import { useCallback, useEffect, useRef } from 'react';
+import { useLiveState } from '../live/LiveContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import type { Channel, Message, Person, SendInput } from '../api/types';
@@ -116,6 +117,17 @@ export function useSend(channelId: string, me: Person | null, threadRoot: string
     },
     [deliver],
   );
+
+  // Back online (the live feed reconnected): resend what failed, like WhatsApp.
+  // Safe to repeat — the server treats the same clientId as the same message.
+  const live = useLiveState();
+  useEffect(() => {
+    if (live !== 'live') return;
+    const list = threadRoot
+      ? qc.getQueryData<{ root: Message; replies: Message[] }>(keys.thread(threadRoot))?.replies
+      : qc.getQueryData<Timeline>(keys.timeline(channelId))?.messages;
+    for (const m of list ?? []) if (m.pending === 'failed') retry(m);
+  }, [live, qc, channelId, threadRoot, retry]);
 
   return { send, retry };
 }
