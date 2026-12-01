@@ -1313,8 +1313,10 @@ html[data-festival-style='christmas'] .sh-quad-media { outline-color: #b3121f; }
     radial-gradient(ellipse 30% 120% at 50% 0%, rgba(179, 18, 31, 0.25), transparent 70%),
     var(--hdr); }
 .xmc-corner { position: absolute; top: 0; z-index: 6; width: 96px; height: 78px; pointer-events: none; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.45)); }
-.xmc-corner-l { left: -6px; }
-.xmc-corner-r { right: -6px; }
+.xmc-corner-l { left: 0; }
+/* Never a negative right offset: the header is page-wide and does not clip, so
+   anything past the right edge widens the page (6px sideways scroll on desktop). */
+.xmc-corner-r { right: 0; }
 @media (min-width: 1200px) {
   /* Room for the boughs, so they never sit over the logo or the cart. */
   .sh-header[data-fx-style='christmas'] .sh-top { padding-left: 74px; padding-right: 74px; }
