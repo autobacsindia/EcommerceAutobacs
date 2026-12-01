@@ -4,10 +4,12 @@ import { useEffect } from 'react';
 import { useFestival, useFestivalTrail } from './FestivalThemeContext';
 import { loadEngine, prefersReducedMotion, stopEngine } from './loadEngine';
 import type { FestivalEngine } from './effects/engine';
-import { CART_ADD_INTENT_EVENT } from '@/lib/festival/events';
+import { CART_ADD_INTENT_EVENT, CART_ADD_SUCCESS_EVENT } from '@/lib/festival/events';
 
 /** A tap this recent is taken as the origin of an add-to-cart. */
 const POINTER_FRESH_MS = 1500;
+/** Christmas: the server's "added" must land this soon after the tap to fly the gift. */
+export const GIFT_SUCCESS_WINDOW_MS = 10_000;
 
 /**
  * Primary actions that get a 0.5s tap sparkle: product links and tiles,
@@ -129,11 +131,20 @@ export default function FestivalEffects() {
       else engine.trail(e.clientX, e.clientY);
     };
 
+    // Christmas waits for the server: the tap is remembered on the intent and the
+    // gift flies only on CartContext's success event (a refused add flies nothing).
+    const giftOnSuccess = tokens.style === 'christmas';
+    let pendingGift: { x: number; y: number; at: number } | null = null;
+
     const onCartAdd = () => {
       // Never animate over a payment sheet.
       if (document.querySelector('.razorpay-container')) return;
       const tap = lastTap && Date.now() - lastTap.at < POINTER_FRESH_MS ? lastTap : null;
       if (!tap) return; // a programmatic add (merge, "buy again" link) gets no effect
+      if (giftOnSuccess) {
+        pendingGift = { x: tap.x, y: tap.y, at: Date.now() };
+        return;
+      }
       void loadEngine(tokens).then((engine) => {
         if (!engine || cancelled) return;
         engine.burst(tap.x, tap.y);
@@ -141,9 +152,22 @@ export default function FestivalEffects() {
       });
     };
 
+    const onCartAdded = () => {
+      const tap = pendingGift;
+      pendingGift = null;
+      if (!tap || Date.now() - tap.at > GIFT_SUCCESS_WINDOW_MS) return;
+      if (document.querySelector('.razorpay-container')) return;
+      void loadEngine(tokens).then((engine) => {
+        if (!engine || cancelled) return;
+        engine.burst(tap.x, tap.y);
+        void engine.flyToCart(tap.x, tap.y, { gift: true });
+      });
+    };
+
     if (fullEffects) {
       document.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true });
       window.addEventListener(CART_ADD_INTENT_EVENT, onCartAdd);
+      if (giftOnSuccess) window.addEventListener(CART_ADD_SUCCESS_EVENT, onCartAdded);
     }
     if (trailOn) document.addEventListener('pointermove', onPointerMove, { passive: true });
     return () => {
@@ -154,6 +178,7 @@ export default function FestivalEffects() {
       document.removeEventListener('pointerdown', onPointerDown, { capture: true });
       document.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener(CART_ADD_INTENT_EVENT, onCartAdd);
+      window.removeEventListener(CART_ADD_SUCCESS_EVENT, onCartAdded);
     };
   }, [tokens, fullEffects]);
 

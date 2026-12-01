@@ -608,6 +608,7 @@ function CartPageContent() {
                   savings={quote?.savings ?? null}
                   pinInput={{ value: deliveryPin, onChange: setDeliveryPin }}
                   format={(n) => formatPrice(n, { exact: true })}
+                  christmasScratch
                 />
                 <div className="border-t border-hairline pt-3 flex justify-between">
                   <span className="font-display text-ink tracking-[-0.01em]">Total</span>

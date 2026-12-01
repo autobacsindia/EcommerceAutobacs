@@ -203,6 +203,45 @@ describe('CartContext', () => {
     consoleSpy.mockRestore();
   });
 
+  it('announces success (Christmas gift flight) only after the server accepts the add', async () => {
+    const { CART_ADD_SUCCESS_EVENT } = jest.requireActual('@/lib/festival/events');
+    const order: string[] = [];
+    const listener = jest.fn(() => order.push('success'));
+    window.addEventListener(CART_ADD_SUCCESS_EVENT, listener);
+    (apiClient.post as jest.Mock).mockImplementation(async () => {
+      order.push('post');
+      return { success: true, cart: mockCartData };
+    });
+
+    render(<CartProvider><TestComponent /></CartProvider>);
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalled());
+    await act(async () => { screen.getByText('Add Item').click(); });
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['post', 'success']);
+    window.removeEventListener(CART_ADD_SUCCESS_EVENT, listener);
+  });
+
+  it.each([
+    ['the request fails', () => Promise.reject(new Error('out of stock'))],
+    ['the server refuses', () => Promise.resolve({ success: false, message: 'Out of stock' })],
+  ])('no success announcement when %s', async (_l, reply) => {
+    const { CART_ADD_SUCCESS_EVENT } = jest.requireActual('@/lib/festival/events');
+    const listener = jest.fn();
+    window.addEventListener(CART_ADD_SUCCESS_EVENT, listener);
+    const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    (apiClient.post as jest.Mock).mockImplementation(reply);
+
+    render(<CartProvider><TestComponent /></CartProvider>);
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalled());
+    await act(async () => { screen.getByText('Add Item').click(); });
+
+    await waitFor(() => expect(screen.getByTestId('error-message')).not.toBeEmptyDOMElement());
+    expect(listener).not.toHaveBeenCalled();
+    window.removeEventListener(CART_ADD_SUCCESS_EVENT, listener);
+    consoleSpy.mockRestore();
+  });
+
   it('should handle add to cart error', async () => {
     const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     (apiClient.post as jest.Mock).mockRejectedValue(new Error('Failed to add'));

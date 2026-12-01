@@ -71,6 +71,15 @@ function findVisible(selector: string): HTMLElement | null {
   }) ?? null;
 }
 
+/** A small wrapped present (red box, gold ribbon and bow), drawn — no download. */
+const GIFT_SVG =
+  '<svg viewBox="0 0 26 26" width="100%" height="100%" aria-hidden="true">' +
+  '<rect x="3" y="11" width="20" height="13" rx="2" fill="#d4142b"/>' +
+  '<rect x="1.5" y="7.5" width="23" height="5" rx="1.5" fill="#ef2b3f"/>' +
+  '<rect x="11.5" y="7.5" width="3" height="16.5" fill="#f4c752"/>' +
+  '<path d="M13 7.5c-2-4-7-5-7-1.8 0 2 3.5 1.8 7 1.8zM13 7.5c2-4 7-5 7-1.8 0 2-3.5 1.8-7 1.8z" fill="#f4c752" stroke="#c99a2e" stroke-width=".6"/>' +
+  '</svg>';
+
 /** A four-point sparkle, radius `r`, centred on (x, y). */
 function drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
   const k = r * 0.28;
@@ -325,39 +334,57 @@ export function createEngine(opts: EngineOptions) {
       run();
     },
 
-    /** The glowing lamp arcs from (x, y) to the cart; the badge pops on landing. */
-    flyToCart(x: number, y: number): Promise<void> {
+    /**
+     * The glowing lamp arcs from (x, y) to the cart; the badge pops on landing.
+     * `gift` (Christmas): a small wrapped present instead of the lamp, a little
+     * spin on the way, and the badge bounces rather than pops.
+     */
+    flyToCart(x: number, y: number, flight: { gift?: boolean } = {}): Promise<void> {
       const cart = findVisible('.sh-cart, [data-cart-icon]');
       if (!cart || typeof document.body.animate !== 'function') return Promise.resolve();
       const r = cart.getBoundingClientRect();
       const tx = r.left + r.width / 2;
-      const ty = r.top + r.height / 2;
+      // Phones scroll the header away: aim at the top edge it sits behind
+      // instead of flying off into the void.
+      const ty = Math.max(16, Math.min(window.innerHeight - 16, r.top + r.height / 2));
 
       const lamp = document.createElement('span');
-      lamp.textContent = opts.lamp;
+      if (flight.gift) {
+        lamp.innerHTML = GIFT_SVG;
+        lamp.dataset.festivalFx = 'gift';
+      } else {
+        lamp.textContent = opts.lamp;
+      }
+      // The gift is drawn bigger than the emoji lamp so it reads on the dark header.
+      const size = flight.gift ? 40 : 26;
+      const half = size / 2;
       Object.assign(lamp.style, {
-        left: '0', top: '0', fontSize: '26px', lineHeight: '1',
+        left: '0', top: '0', fontSize: '26px', lineHeight: '1', width: `${size}px`, height: `${size}px`,
         filter: `drop-shadow(0 0 8px ${opts.glow}) drop-shadow(0 0 16px ${opts.glow})`,
         willChange: 'transform, opacity',
       });
       const remove = addNode(lamp);
 
       const midX = (x + tx) / 2;
-      const midY = Math.min(y, ty) - 80;
-      const at = (px: number, py: number, s: number) => `translate(${px - 13}px, ${py - 13}px) scale(${s})`;
+      // The arc peaks above both ends, but never above the top of the screen.
+      const midY = Math.max(40, Math.min(y, ty) - 80);
+      const spin = flight.gift ? 1 : 0;
+      const at = (px: number, py: number, s: number, deg = 0) =>
+        `translate(${px - half}px, ${py - half}px) scale(${s}) rotate(${deg * spin}deg)`;
       const anim = lamp.animate(
         [
-          { transform: at(x, y, 0.6), opacity: 0 },
-          { transform: at(x, y, 1.1), opacity: 1, offset: 0.12 },
-          { transform: at(midX, midY, 1), opacity: 1, offset: 0.55 },
-          { transform: at(tx, ty, 0.45), opacity: 0.9 },
+          { transform: at(x, y, 0.6, -12), opacity: 0 },
+          { transform: at(x, y, 1.15, -8), opacity: 1, offset: 0.12 },
+          { transform: at(midX, midY, 1, 14), opacity: 1, offset: 0.55 },
+          { transform: at(tx, ty, 0.45, 0), opacity: 0.9 },
         ],
-        { duration: 720, easing: 'cubic-bezier(.45,.05,.55,.95)' },
+        { duration: flight.gift ? 820 : 720, easing: 'cubic-bezier(.45,.05,.55,.95)' },
       );
       return anim.finished.then(
         () => {
           remove();
-          this.popBadge();
+          if (flight.gift) this.bounceBadge();
+          else this.popBadge();
           this.sparkle(tx, ty);
         },
         () => remove(),
@@ -371,6 +398,22 @@ export function createEngine(opts: EngineOptions) {
       badge.animate(
         [{ transform: 'scale(1)' }, { transform: 'scale(1.5)' }, { transform: 'scale(1)' }],
         { duration: 420, easing: 'ease-out' },
+      );
+    },
+
+    /** Christmas: the count hops twice and settles (transform only — no layout). */
+    bounceBadge() {
+      const badge = findVisible('.sh-cart-count, [data-cart-count]');
+      if (!badge || typeof badge.animate !== 'function') return;
+      badge.animate(
+        [
+          { transform: 'translateY(0) scale(1)' },
+          { transform: 'translateY(-9px) scale(1.35)', offset: 0.3 },
+          { transform: 'translateY(0) scale(0.92)', offset: 0.55 },
+          { transform: 'translateY(-4px) scale(1.12)', offset: 0.75 },
+          { transform: 'translateY(0) scale(1)' },
+        ],
+        { duration: 620, easing: 'ease-out' },
       );
     },
 

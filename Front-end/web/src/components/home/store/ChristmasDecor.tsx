@@ -18,6 +18,8 @@
  *   twinkling roof-bar and tree lights, the lantern flickering.
  * - Decorative throughout: aria-hidden, pointer-events none.
  */
+import TruckArrivalLoader from '@/components/festival/christmas/TruckArrivalLoader';
+
 export const SCENE_W = 1774;
 export const SCENE_H = 630;
 
@@ -53,6 +55,8 @@ export function ChristmasScene() {
             decoding="async"
           />
         </picture>
+        {/* Once per visit: the truck sweeps in, brakes, flashes its lights (lazy, Christmas only). */}
+        <TruckArrivalLoader />
         <span className="xmh-fx">
           {TWINKLES.map(([x, y, s], i) => (
             <span key={i} className="xmh-twinkle" style={{ left: `${x}%`, top: `${y}%`, width: `${s}%`, animationDelay: `${(i * -0.37).toFixed(2)}s` }} />
