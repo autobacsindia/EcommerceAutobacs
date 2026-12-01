@@ -33,7 +33,7 @@ export default function Login() {
       <Logo size={44} />
       <View style={{ gap: 4 }}>
         <T kind="h1">Sign in</T>
-        <T kind="small">Use the same staff login you use for the Autobacs team panel.</T>
+        <T kind="small">Use the same staff login you use for the RV web staff panel.</T>
       </View>
       <Card style={{ gap: spacing.md }}>
         <Field
