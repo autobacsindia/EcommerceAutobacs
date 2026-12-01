@@ -262,3 +262,30 @@ describe('tags and start dates on a task', () => {
     expect(screen.queryByLabelText('Start date')).toBeNull();
   });
 });
+
+describe('Approve dates (owner, 2026-11-30: heads approve their team, the admin approves the heads)', () => {
+  const approvalCalls = () => listCalls().filter((u) => u.includes('view=approvals') && u.includes('state=open'));
+
+  it('the admin starts on the heads\' requests, and All shows every pending date', async () => {
+    serve({ list: [task({ title: 'Head asks' })] });
+    addressBar.reset('/admin/tasks', 'view=approvals');
+    workspace({ base: '/admin/tasks', canSeeTeam: true });
+    expect(await screen.findByText('Head asks')).toBeInTheDocument();
+    await waitFor(() => expect(approvalCalls().length).toBeGreaterThan(0));
+    expect(approvalCalls().every((u) => !u.includes('scope='))).toBe(true);
+    const group = screen.getByRole('group', { name: 'Whose requests' });
+    expect(within(group).getByRole('button', { name: 'Heads’ requests' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(group).getByRole('button', { name: 'All' }));
+    await waitFor(() => expect(approvalCalls().some((u) => u.includes('scope=all'))).toBe(true));
+    expect(within(screen.getByRole('group', { name: 'Whose requests' })).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('a head gets only their team\'s list: no All, and never asks for it', async () => {
+    serve({ list: [task({ title: 'Arun asks' })] });
+    addressBar.reset('/team/tasks', 'view=approvals&scope=all');
+    wrap(<TasksWorkspace base="/team/tasks" canSeeTeam myTeam="procurement" isHead />);
+    expect(await screen.findByText('Arun asks')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Whose requests' })).toBeNull();
+    expect(approvalCalls().every((u) => !u.includes('scope='))).toBe(true);
+  });
+});

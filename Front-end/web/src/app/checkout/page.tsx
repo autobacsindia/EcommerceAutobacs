@@ -353,8 +353,19 @@ function CheckoutPageContent() {
   // to an order without an explicit `true`.
   const [whatsappOptIn, setWhatsappOptIn] = useState(true);
 
+  /*
+    A BUSINESS (B2B) ACCOUNT (owner 2026-11-30): every order is a business order,
+    so the type is locked to Business and its saved GST details prefill the form.
+    The server enforces this anyway (a business account's order is always
+    enterprise, and gets no offers); this keeps the screen honest about it.
+  */
+  const isBusinessAccount = !isGuest && user?.accountType === BUYER_TYPES.ENTERPRISE;
+  useEffect(() => {
+    if (isBusinessAccount) setBuyerType(BUYER_TYPES.ENTERPRISE);
+  }, [isBusinessAccount]);
+
   const gstinCheck = useMemo(() => checkGstin(business.gstin), [business.gstin]);
-  const isEnterprise = buyerType === BUYER_TYPES.ENTERPRISE;
+  const isEnterprise = isBusinessAccount || buyerType === BUYER_TYPES.ENTERPRISE;
 
   // What the shopper picked (pay in full vs EMI). The ORDER always records the method
   // derived from it — 'razorpay' — so this choice can only change how the Razorpay window
@@ -667,6 +678,9 @@ function CheckoutPageContent() {
         redeemKarmaPoints: pricing.redeemKarmaPoints || 0,
         discount: pricing.quote?.discount ?? 0,
         totalAmount: pricing.quote?.totalAmount ?? validated.total,
+        // The account type the total on screen was priced for. If accounts switched
+        // this customer meanwhile, the server answers 409 and nothing is charged.
+        ...(!isGuest && pricing.quote?.accountType && { pricedAccountType: pricing.quote.accountType }),
       };
 
       const endpoint = isGuest ? '/orders/guest' : '/orders';
@@ -996,7 +1010,15 @@ function CheckoutPageContent() {
                     : reviewQuoteLoading ? 'Working it out…' : '—'}
                 </span>
               </div>
-              <PromoCodeBox />
+              {/* Business (B2B) accounts get no offers (owner 2026-11-30): no code box. */}
+              {isBusinessAccount ? (
+                <p className="mt-4 text-xs text-ink-muted font-display">
+                  Business (B2B) account: you pay the regular website price and get a GST invoice. Offers and coupons
+                  are for personal customers.
+                </p>
+              ) : (
+                <PromoCodeBox />
+              )}
             </div>
 
             <button
@@ -1071,7 +1093,8 @@ function CheckoutPageContent() {
                         type="radio"
                         name="buyerType"
                         value={option.value}
-                        checked={buyerType === option.value}
+                        checked={isEnterprise ? option.value === BUYER_TYPES.ENTERPRISE : buyerType === option.value}
+                        disabled={isBusinessAccount && option.value !== BUYER_TYPES.ENTERPRISE}
                         onChange={() => setBuyerType(option.value)}
                         className="h-4 w-4 accent-gold"
                       />
@@ -1082,6 +1105,12 @@ function CheckoutPageContent() {
                 ))}
               </div>
 
+              {isBusinessAccount && (
+                <p className="text-xs text-ink-muted font-display mt-3">
+                  Your account is a business (B2B) account, so this order is a business purchase at the regular
+                  website price. To change your account type, please contact us.
+                </p>
+              )}
               {/* Offered, not assumed — see the prefill note above. */}
               {hasSavedBusiness && !isEnterprise && (
                 <p className="text-xs text-ink-muted font-display mt-3">
@@ -1369,6 +1398,7 @@ function CheckoutPageContent() {
                   items={(cart?.items || []).map((it: any) => ({ product: it.product._id, quantity: it.quantity, variantId: it.variantId ?? null }))}
                   isAuthenticated={isAuthenticated}
                   deliveryPin={address.postalCode}
+                  buyerType={isEnterprise ? BUYER_TYPES.ENTERPRISE : BUYER_TYPES.INDIVIDUAL}
                   onChange={setPricing}
                 />
               </div>

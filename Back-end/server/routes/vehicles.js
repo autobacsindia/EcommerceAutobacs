@@ -13,6 +13,7 @@ import {
   validateVehicleQuery,
 } from "../middleware/validationMiddleware.js";
 import { invalidatePublicCache } from "../middleware/publicCacheMiddleware.js";
+import { resolveMake } from "../utils/vehicleMakes.js";
 import auditLogger from "../services/auditLogger.js";
 import { httpCache } from "../middleware/httpCache.js";
 import { PRIVATE_NO_STORE } from "../config/cacheProfiles.js";
@@ -233,6 +234,11 @@ router.post(
       });
     }
 
+    const resolved = resolveMake(make, await vehicleRepository.distinct('make', {}));
+    if (!resolved.ok) {
+      return res.status(400).json({ success: false, message: resolved.message });
+    }
+
     // Image: prefer an uploaded file (→ the active store); fall back to a pasted
     // URL string for backward compatibility. Undefined when neither is provided.
     let image;
@@ -247,7 +253,7 @@ router.post(
     }
 
     const vehicle = await vehicleRepository.create({
-      make,
+      make: resolved.make,
       model,
       slug,
       image,
@@ -284,7 +290,15 @@ router.put(
     }
 
     const { make, model, slug, isActive, imageAlt } = req.body;
-    if (make !== undefined)  vehicle.make = make;
+    if (make !== undefined && make !== vehicle.make) {
+      // Compared against the OTHER vehicles' makes, so an untouched make never blocks an edit.
+      const others = await vehicleRepository.distinct('make', { _id: { $ne: vehicle._id } });
+      const resolved = resolveMake(make, others);
+      if (!resolved.ok) {
+        return res.status(400).json({ success: false, message: resolved.message });
+      }
+      vehicle.make = resolved.make;
+    }
     if (model !== undefined) vehicle.model = model;
     if (slug !== undefined)  vehicle.slug = slug;
     if (isActive !== undefined) vehicle.isActive = isActive === true || isActive === 'true';

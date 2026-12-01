@@ -138,13 +138,14 @@ describe('RegisterPage', () => {
     fireEvent.change(screen.getByLabelText(/^Email$/i), { target: { value: 'test@example.com' } });
     fireEvent.change(screen.getByLabelText(/^Password$/i), { target: { value: 'password123' } });
     fireEvent.change(screen.getByLabelText(/Re-enter password/i), { target: { value: 'password123' } });
+    fireEvent.click(screen.getByLabelText(/^Personal/));
     
     const submitButton = screen.getByRole('button', { name: /Continue/i });
     await act(async () => {
       fireEvent.click(submitButton);
     });
 
-    expect(mockRegister).toHaveBeenCalledWith('Test User', 'test@example.com', 'password123');
+    expect(mockRegister).toHaveBeenCalledWith('Test User', 'test@example.com', 'password123', { accountType: 'personal' });
     expect(screen.getByText(/Account created!/)).toBeInTheDocument();
     expect(mockPush).not.toHaveBeenCalled();
 
@@ -171,5 +172,46 @@ describe('RegisterPage', () => {
     fireEvent.click(googleButton);
 
     expect(navigateTo).toHaveBeenCalledWith(expect.stringContaining('/auth/google'));
+  });
+
+  // ── Business or personal? (owner 2026-11-30) ─────────────────────────────
+  const fillBasics = () => {
+    fireEvent.change(screen.getByLabelText(/Your name/i), { target: { value: 'Test User' } });
+    fireEvent.change(screen.getByLabelText(/^Email$/i), { target: { value: 'test@example.com' } });
+    fireEvent.change(screen.getByLabelText(/^Password$/i), { target: { value: 'password123' } });
+    fireEvent.change(screen.getByLabelText(/Re-enter password/i), { target: { value: 'password123' } });
+  };
+
+  it('asks business or personal: no answer → not sent', async () => {
+    render(<RegisterPage />);
+    fillBasics();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Continue/i })); });
+    expect(screen.getByText('Choose Personal or Business')).toBeInTheDocument();
+    expect(mockRegister).not.toHaveBeenCalled();
+  });
+
+  it('business: company name + a GSTIN that fails its check digit are caught before sending', async () => {
+    render(<RegisterPage />);
+    fillBasics();
+    fireEvent.click(screen.getByLabelText(/^Business/));
+    fireEvent.change(screen.getByLabelText(/^GSTIN/), { target: { value: '27AAPFU0939F1ZW' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Continue/i })); });
+    expect(screen.getByText(/company name/i, { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getAllByText(/check-digit/).length).toBeGreaterThan(0);
+    expect(mockRegister).not.toHaveBeenCalled();
+  });
+
+  it('business: sends the company details, GSTIN upper-cased', async () => {
+    render(<RegisterPage />);
+    fillBasics();
+    fireEvent.click(screen.getByLabelText(/^Business/));
+    fireEvent.change(screen.getByLabelText(/Company name/), { target: { value: ' ABC Motors Pvt Ltd ' } });
+    fireEvent.change(screen.getByLabelText(/^GSTIN/), { target: { value: '27aapfu0939f1zv' } });
+    expect(screen.getByText(/Valid GSTIN · Maharashtra/)).toBeInTheDocument();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Continue/i })); });
+    expect(mockRegister).toHaveBeenCalledWith('Test User', 'test@example.com', 'password123', {
+      accountType: 'business',
+      business: { legalName: 'ABC Motors Pvt Ltd', gstin: '27AAPFU0939F1ZV' },
+    });
   });
 });

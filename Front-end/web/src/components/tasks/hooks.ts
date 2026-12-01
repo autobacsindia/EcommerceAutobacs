@@ -19,6 +19,7 @@ export function listParams(filters: TaskFilters, state: TaskBucket): Record<stri
   if (filters.view === 'project' && filters.project) p.project = filters.project;
   if (filters.view === 'project' && filters.projectList) p.projectList = filters.projectList;
   if (filters.view === 'team' && filters.team) p.team = filters.team;
+  if (filters.view === 'approvals' && filters.scope === 'all') p.scope = 'all';
   if (filters.view === 'team' && filters.list) p.list = filters.list;
   if (filters.tag) p.tag = filters.tag;
   if (state === 'open' && filters.sort && filters.sort !== 'due') p.sort = filters.sort;

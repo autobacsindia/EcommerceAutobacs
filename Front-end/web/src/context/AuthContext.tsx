@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
+import type { AccountType, BusinessDetails, SignupAccountType } from '@/lib/accountType';
 import apiClient from '@/lib/api';
 import { SESSION_EXPIRED_EVENT, emitAuthLogin, emitAuthLogout } from '@/lib/api-client';
 import {
@@ -39,6 +40,12 @@ interface User {
   avatarUrl: string;
   /** Company staff login name (null for everyone else). */
   username?: string | null;
+  /** Business (B2B) = 'enterprise', personal (B2C) = 'individual'. Server-decided. */
+  accountType: AccountType;
+  /** A new Google/Facebook sign-up that has not answered "business or personal?" yet. */
+  accountTypePending: boolean;
+  /** Company details on a business account (or saved from a business checkout). */
+  business: BusinessDetails | null;
 }
 
 interface AuthContextType {
@@ -52,7 +59,7 @@ interface AuthContextType {
   sessionExpired: boolean;
   /** Resolves with the signed-in user so the caller can route by role (staff → /team). */
   login: (email: string, password: string) => Promise<User>;
-  register: (name: string, email: string, password: string) => Promise<void>;
+  register: (name: string, email: string, password: string, accountType?: SignupAccountType) => Promise<void>;
   logout: () => void;
   checkAuth: () => Promise<void>;
   /** Re-read the signed-in user from the server, skipping the cache — after a profile edit. */
@@ -105,6 +112,9 @@ function normalizeUser(raw: any): User {
     isVerified:     raw.isVerified ?? false,
     avatarUrl,
     username:       raw.username ?? null,
+    accountType:    raw.accountType === 'enterprise' ? 'enterprise' : 'individual',
+    accountTypePending: raw.accountTypePending === true,
+    business:       raw.business ?? null,
   };
 }
 
@@ -328,12 +338,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const register = useCallback(async (name: string, email: string, password: string) => {
+  const register = useCallback(async (name: string, email: string, password: string, accountType?: SignupAccountType) => {
     try {
       setIsLoading(true);
       setError(null);
 
-      const response = await apiClient.post(API_ENDPOINTS.REGISTER, { name, email, password }) as any;
+      const response = await apiClient.post(API_ENDPOINTS.REGISTER, { name, email, password, ...(accountType ?? {}) }) as any;
 
       if (response.success && response.user) {
         const userData = normalizeUser(response.user);

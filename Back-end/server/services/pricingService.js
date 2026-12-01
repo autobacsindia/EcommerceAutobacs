@@ -36,6 +36,8 @@ import { CAMPAIGN_REASON } from '../config/campaign.js';
 import { resolveLinePercent, lineDiscountPaise, apportionCap } from '../utils/productTiers.js';
 import { applyFestivalOffer, resolveFestivalSetting } from '../utils/festivalOffer.js';
 import { isOfferLiveForPricing } from './festivalOfferService.js';
+import { loadAccountType, B2B_NO_OFFERS_MESSAGE, B2B_OFFER_ERROR_CODE } from './customerTypeService.js';
+import { BUYER_TYPES } from '../config/buyer.js';
 import deliveryFeeService, { OFFER_ERROR } from './deliveryFeeService.js';
 
 /** Shown when a delivery-dependent saving (free-delivery coupon) is tried before a PIN. */
@@ -550,9 +552,34 @@ class PricingService {
     items, couponCode, redeemKarmaPoints = 0, userId = null,
     deliveryPin = null, applyDeliveryFeeOffer = false,
     session = null, buyer = null, referralCode = null, now = new Date(),
+    orderBuyerType = null,
   }) {
+    /*
+      Business (B2B) buyers get no website offers — owner, 2026-11-30.
+      Decided HERE, the one function every quote and every order goes through, so
+      the cart, the checkout quote and the order recompute cannot disagree.
+
+      The ACCOUNT type is read from the database, never from the request: a
+      business account whose browser says "personal" is still business.
+      `orderBuyerType` (the per-order "buying for a business" choice, or the
+      resolved order buyer) can only make a buyer MORE restricted — it is OR'd in,
+      so no client value can switch offers back on.
+
+      What a business buyer still gets: the catalogue sale price (the price on the
+      product page — everyone sees the same price). What they lose: coupons and
+      campaigns, the referral suggestion, the festival (Diwali) extra discount,
+      karma redemption, and the ₹0-delivery offer.
+    */
+    const accountType = userId ? await loadAccountType(userId, session) : BUYER_TYPES.INDIVIDUAL;
+    const businessBuyer = accountType === BUYER_TYPES.ENTERPRISE || orderBuyerType === BUYER_TYPES.ENTERPRISE;
+    if (businessBuyer) {
+      redeemKarmaPoints = 0;
+      applyDeliveryFeeOffer = false;
+      referralCode = null;
+    }
+
     const { orderItems, subtotalPaise, catalogSavingsPaise, festivalSavingsPaise } =
-      await this.priceItems(items, session, { festivalOffer: true, now });
+      await this.priceItems(items, session, { festivalOffer: !businessBuyer, now });
 
     // ── Coupon (reported, not thrown) ──────────────────────────────────────────
     let goodsCouponPaise = 0;
@@ -563,7 +590,12 @@ class PricingService {
     let appliedCampaign = null;
     let allowKarma = true;
     let discountLines = null;
-    if (couponCode && String(couponCode).trim()) {
+    if (couponCode && String(couponCode).trim() && businessBuyer) {
+      // Reported like any refusal: shown inline on the quote, and a hard 400 at
+      // order creation through assertCouponApplied (not the soft affiliate code).
+      couponError = B2B_NO_OFFERS_MESSAGE;
+      couponErrorCode = B2B_OFFER_ERROR_CODE;
+    } else if (couponCode && String(couponCode).trim()) {
       try {
         const { coupon, goodsDiscountPaise, freeShipping, campaign, campaignTier, productTierPricing } =
           await this._evaluateCoupon(couponCode, orderItems, userId, session, new Date(), buyer);
@@ -675,7 +707,7 @@ class PricingService {
     let karmaDiscountPaise = 0;
     let maxRedeemablePoints = 0;
 
-    if (cfg.enabled && pointValuePaise > 0 && allowKarma) {
+    if (cfg.enabled && pointValuePaise > 0 && allowKarma && !businessBuyer) {
       const capByPercentPaise = Math.floor((amountAfterCouponPaise * cfg.redeemMaxPercent) / 100);
       const maxPointsByCap = Math.floor(capByPercentPaise / pointValuePaise);
       let balance = 0;
@@ -712,6 +744,11 @@ class PricingService {
       depend on delivery and stay usable without a PIN. Only while fees are charged:
       with fees switched off there is nothing for the coupon to waive either way.
     */
+    // A business buyer is not offered the ₹0-delivery offer at all, so no client
+    // shows an "Apply" button the server would only ignore.
+    if (businessBuyer && deliveryFees?.offer) {
+      deliveryFees.offer = { ...deliveryFees.offer, available: false, applied: false };
+    }
     if (couponFreeShipping && deliveryFees?.needsPin) {
       couponFreeShipping = false;
       appliedCoupon = null;
@@ -829,6 +866,11 @@ class PricingService {
         derives the figure and never applies it silently.
       */
       suggestedCoupon,
+      // The account type this quote was priced for, and whether offers applied —
+      // so the checkout shows "Business account: offers are for personal customers"
+      // from the SERVER's answer, never from what the browser believes.
+      accountType,
+      offersAllowed: !businessBuyer,
       karmaPointsUsed,
       karmaPointValue: cfg.pointValueInRupees,
       maxRedeemablePoints,
