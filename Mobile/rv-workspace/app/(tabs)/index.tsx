@@ -1,150 +1,107 @@
 /**
- * Tasks tab: my open tasks (Overdue / Today / Upcoming / No date) and the jobs
- * I am on. Same data and rules as the staff panel's Tasks module — the app
- * calls /staff/tasks with its own login. Lists are cursor pages ("Show more").
+ * Home: today at a glance, then everything this person can open.
+ *   Tiles      the server's own counts (GET /staff/tasks/summary; accounts also
+ *              the first-page counts of what waits for them). Never worked out here.
+ *   Your work  one row per section the RV web menu gives this person (lib/roles.ts).
+ * Pull down to refresh every number.
  */
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
-import { router } from 'expo-router';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { Ionicons } from '@expo/vector-icons';
-import { tasksApi, errorMessage, type Job, type TaskRow } from '../../src/api';
-import { istDate } from '../../src/lib/dates';
-import { dueLabel, groupTasks, jobVehicle } from '../../src/lib/tasks';
-import { JOBS_KEY, MY_TASKS_KEY } from '../../src/tasks/keys';
-import { colors, spacing } from '../../src/theme';
-import { Button, Card, Chip, ComingSoon, ErrorState, Li, Loading, Screen, Segmented, T, type Tone } from '../../src/ui';
+import { View } from 'react-native';
+import { router, type Href } from 'expo-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { workApi } from '../../src/api';
+import { useAccess, useMe } from '../../src/auth/session';
+import { greeting } from '../../src/lib/dates';
+import { roleLine } from '../../src/lib/roles';
+import { HOME_KEY, SUMMARY_KEY } from '../../src/work/keys';
+import { spacing } from '../../src/theme';
+import { Card, Screen, T } from '../../src/ui';
+import { NavRow, StatTile } from '../../src/ui/kit';
 
+const go = (href: Href) => () => router.push(href);
 
-type Tab = 'tasks' | 'jobs';
-
-const STATUS_TONE: Record<string, Tone> = { todo: 'grey', in_progress: 'info', waiting: 'warn', done: 'ok' };
-
-function TaskLine({ t, last }: { t: TaskRow; last: boolean }) {
-  const due = dueLabel(t);
-  return (
-    <Pressable onPress={() => router.push({ pathname: '/tasks/[id]', params: { id: t.id } })} accessibilityRole="button" accessibilityLabel={`${t.code} ${t.title}`}>
-      <Li last={last}>
-        <View style={{ flex: 1, gap: 4 }}>
-          <T kind="bodyBold" numberOfLines={2}>{t.title}</T>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-            <T kind="caption">{t.code}</T>
-            {due ? <T kind="caption" style={t.overdue ? { color: colors.bad } : undefined}>{due}</T> : null}
-            <Chip label={t.statusLabel} tone={STATUS_TONE[t.status] ?? 'grey'} />
-            {t.needsAccept ? <Chip label="New — accept" tone="warn" /> : null}
-            {t.priority === 'urgent' || t.priority === 'high' ? <Chip label={t.priorityLabel} tone="bad" /> : null}
-            {t.checklist.total ? <T kind="caption">{t.checklist.done}/{t.checklist.total} steps</T> : null}
-          </View>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-      </Li>
-    </Pressable>
-  );
-}
-
-function MyTasks() {
-  const q = useInfiniteQuery({
-    queryKey: MY_TASKS_KEY,
-    queryFn: ({ pageParam }) => tasksApi.myTasks(pageParam),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.nextCursor,
-  });
-  if (q.isPending) return <Loading />;
-  if (q.error) {
-    return (q.error as { notAvailable?: boolean }).notAvailable ? <ComingSoon what="Tasks" /> : (
-      <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
-    );
-  }
-  const rows = q.data.pages.flatMap((p) => p.tasks);
-  if (!rows.length) {
-    return <Card><T kind="small">No open tasks. New tasks from your team show up here.</T></Card>;
-  }
-  return (
-    <>
-      {groupTasks(rows, istDate()).map((g) => (
-        <View key={g.key} style={{ gap: spacing.sm }}>
-          <T kind="label" style={g.key === 'overdue' ? { color: colors.bad } : undefined}>{`${g.title} (${g.tasks.length})`}</T>
-          <Card style={{ paddingVertical: 4 }}>
-            {g.tasks.map((t, i) => <TaskLine key={t.id} t={t} last={i === g.tasks.length - 1} />)}
-          </Card>
-        </View>
-      ))}
-      {q.hasNextPage ? <Button label="Show more" onPress={() => void q.fetchNextPage()} loading={q.isFetchingNextPage} /> : null}
-    </>
-  );
-}
-
-function JobLine({ j, last }: { j: Job; last: boolean }) {
-  const vehicle = jobVehicle(j.details);
-  return (
-    <Pressable onPress={() => router.push({ pathname: '/jobs/[id]', params: { id: j.id } })} accessibilityRole="button" accessibilityLabel={j.name}>
-      <Li last={last}>
-        <View style={{ flex: 1, gap: 4 }}>
-          <T kind="bodyBold" numberOfLines={2}>{j.name}</T>
-          {vehicle ? <T kind="small">{vehicle}</T> : null}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-            <T kind="caption">{j.code}</T>
-            <Chip label={j.statusLabel} tone={j.status === 'late' ? 'bad' : j.status === 'at_risk' ? 'warn' : j.status === 'done' ? 'ok' : 'grey'} />
-            {j.progress.total ? <T kind="caption">{j.progress.done}/{j.progress.total} tasks done</T> : null}
-          </View>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-      </Li>
-    </Pressable>
-  );
-}
-
-function Jobs() {
-  const q = useInfiniteQuery({
-    queryKey: JOBS_KEY,
-    queryFn: ({ pageParam }) => tasksApi.jobs(pageParam),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.nextCursor,
-  });
-  if (q.isPending) return <Loading />;
-  if (q.error) {
-    return (q.error as { notAvailable?: boolean }).notAvailable ? <ComingSoon what="Jobs" /> : (
-      <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
-    );
-  }
-  const rows = q.data.pages.flatMap((p) => p.projects);
-  if (!rows.length) return <Card><T kind="small">No jobs yet. Fitting and service jobs you are on show up here.</T></Card>;
-  return (
-    <>
-      <Card style={{ paddingVertical: 4 }}>
-        {rows.map((j, i) => <JobLine key={j.id} j={j} last={i === rows.length - 1} />)}
-      </Card>
-      {q.hasNextPage ? <Button label="Show more" onPress={() => void q.fetchNextPage()} loading={q.isFetchingNextPage} /> : null}
-    </>
-  );
-}
-
-export default function TasksTab() {
-  const [view, setView] = useState<Tab>('tasks');
-  const [refreshing, setRefreshing] = useState(false);
+export default function Home() {
+  const me = useMe();
+  const access = useAccess();
   const qc = useQueryClient();
+  const [refreshing, setRefreshing] = useState(false);
+
+  const summary = useQuery({ queryKey: SUMMARY_KEY, queryFn: () => workApi.taskSummary() });
+  const payments = useQuery({ queryKey: [...HOME_KEY, 'payments'], queryFn: () => workApi.payments(null), enabled: access.approvals });
+  const transfers = useQuery({ queryKey: [...HOME_KEY, 'transfers'], queryFn: () => workApi.bankTransfers(null), enabled: access.approvals });
+
+  const s = summary.data;
+  // First page + server summary: the count when the server sent one, else what is on the page (a "+" when more pages exist).
+  const pagedCount = (d: { summary?: { count: number }; nextCursor: string | null } | undefined, rows: number) =>
+    d ? (d.summary ? d.summary.count : `${rows}${d.nextCursor ? '+' : ''}`) : null;
+
+  const first = me.name.split(/\s+/)[0] || me.name;
+  const rows: { icon: Parameters<typeof NavRow>[0]['icon']; label: string; hint: string; href: Href; count?: number | null; show: boolean }[] = [
+    { icon: 'notifications-outline', label: 'Notifications', hint: 'Task updates, mentions and due dates', href: '/inbox', count: s?.inbox, show: true },
+    { icon: 'checkbox-outline', label: 'My tasks and jobs', hint: 'Due today, overdue and upcoming', href: '/tasks', show: access.tasks },
+    { icon: 'shield-checkmark-outline', label: 'Waiting for approval', hint: 'Supplier payments, expenses and bank transfers', href: '/approvals', show: access.approvals },
+    { icon: 'document-text-outline', label: 'Quotations', hint: me.staff?.isHead ? 'Your team’s quotes and discount requests' : 'Your quotes, on hold and accepted', href: '/quotations', show: access.quotations },
+    { icon: 'receipt-outline', label: 'Orders', hint: 'Status, parcels and tracking', href: '/orders', show: access.orderLists.length > 0 },
+    { icon: 'call-outline', label: 'Leads', hint: 'Follow-ups and next dates', href: '/leads', show: access.websiteLeads || access.metaLeads },
+    { icon: 'stats-chart-outline', label: 'Team summary', hint: 'Open, late and done this week, by person', href: '/team', show: access.teamSummary },
+    { icon: 'bulb-outline', label: 'Problems log', hint: 'Report a problem, record what you tried', href: '/problems', show: true },
+  ];
+  const shown = rows.filter((r) => r.show);
+
   return (
     <Screen
       refreshing={refreshing}
       onRefresh={async () => {
         setRefreshing(true);
         try {
-          await qc.invalidateQueries({ queryKey: view === 'tasks' ? MY_TASKS_KEY : JOBS_KEY });
+          await Promise.all([qc.invalidateQueries({ queryKey: SUMMARY_KEY }), qc.invalidateQueries({ queryKey: HOME_KEY })]);
         } finally {
           setRefreshing(false);
         }
       }}
     >
-      <T kind="h1">Tasks</T>
-      <Segmented
-        value={view}
-        onChange={setView}
-        options={[
-          { value: 'tasks', label: 'My tasks' },
-          { value: 'jobs', label: 'Jobs' },
-        ]}
-      />
-      {view === 'tasks' ? <MyTasks /> : <Jobs />}
+      <View style={{ gap: 2 }}>
+        <T kind="small">{greeting()},</T>
+        <T kind="h1">{first}</T>
+        <T kind="caption">{roleLine(me)}</T>
+      </View>
+
+      {summary.error ? (
+        <Card><T kind="small">Could not load your numbers. Pull down to try again.</T></Card>
+      ) : null}
+      <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+        <StatTile label="Late tasks" value={s?.late} tone={s?.late ? 'bad' : 'ink'} icon="alert-circle-outline" loading={summary.isPending} onPress={go('/tasks')} />
+        <StatTile label="Due today" value={s?.today} tone={s?.today ? 'warn' : 'ink'} icon="today-outline" loading={summary.isPending} onPress={go('/tasks')} />
+        <StatTile label="Unread" value={s?.inbox} tone={s?.inbox ? 'info' : 'ink'} icon="notifications-outline" loading={summary.isPending} onPress={go('/inbox')} />
+      </View>
+      <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+        <StatTile label="In progress" value={s?.inProgress} icon="play-circle-outline" loading={summary.isPending} />
+        <StatTile label="Done this week" value={s?.doneWeek} tone="ok" icon="checkmark-done-outline" loading={summary.isPending} />
+        <StatTile label="Dates to decide" value={s?.approvals} tone={s?.approvals ? 'warn' : 'ink'} icon="calendar-outline" loading={summary.isPending} onPress={go('/tasks')} />
+      </View>
+
+      {access.approvals ? (
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <StatTile
+            label="Payments to approve" icon="wallet-outline" onPress={go('/approvals')} loading={payments.isPending}
+            value={pagedCount(payments.data, payments.data?.requests.length ?? 0)} tone="warn"
+          />
+          <StatTile
+            label="Bank transfers to check" icon="business-outline" onPress={go({ pathname: '/approvals', params: { tab: 'transfers' } })}
+            loading={transfers.isPending} value={pagedCount(transfers.data, transfers.data?.transfers.length ?? 0)} tone="warn"
+          />
+        </View>
+      ) : null}
+
+      <T kind="label">Your work</T>
+      <Card style={{ paddingVertical: 2 }}>
+        {shown.map((r, i) => (
+          <NavRow key={r.label} icon={r.icon} label={r.label} hint={r.hint} count={r.count} onPress={go(r.href)} last={i === shown.length - 1} />
+        ))}
+      </Card>
+      <T kind="caption" style={{ textAlign: 'center' }}>
+        Product editing, price tools and reports stay on RV web.
+      </T>
     </Screen>
   );
 }

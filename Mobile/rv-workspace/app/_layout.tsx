@@ -98,6 +98,20 @@ function Gate() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="tasks/[id]" options={{ title: 'Task' }} />
         <Stack.Screen name="jobs/[id]" options={{ title: 'Job' }} />
+        <Stack.Screen name="inbox" options={{ title: 'Notifications' }} />
+        <Stack.Screen name="problems/index" options={{ title: 'Problems log' }} />
+        <Stack.Screen name="problems/new" options={{ title: 'Report a problem' }} />
+        <Stack.Screen name="problems/[id]" options={{ title: 'Problem' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.quotations}>
+        <Stack.Screen name="quotations/index" options={{ title: 'Quotations' }} />
+        <Stack.Screen name="quotations/[id]" options={{ title: 'Quotation' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.approvals}>
+        <Stack.Screen name="approvals" options={{ title: 'Waiting for approval' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.teamSummary}>
+        <Stack.Screen name="team" options={{ title: 'Team summary' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.orderLists.length > 0}>
         <Stack.Screen name="orders/[id]" options={{ title: 'Order' }} />

@@ -1,0 +1,313 @@
+/**
+ * The rest of the RV web staff panel, through its own endpoints (nothing new on
+ * the server):
+ *   /staff/tasks/summary, /staff/tasks/overview   home numbers, team summary (heads)
+ *   /staff/tasks/inbox                            notifications
+ *   /staff/problems                               problems log
+ *   /staff/sales/quotations                       quotations (sellers; discount approval = GTM head / admin)
+ *   /payment-requests?status=submitted            supplier payments & expenses waiting for accounts
+ *   /staff/bank-transfers?status=pending          customer bank transfers waiting for accounts
+ *   /staff/work/orders/:id/parcels/...            tracking steps, expected date, delivered (operations / procurement)
+ *
+ * Every amount is the server's. Every decision goes to the same endpoint RV web
+ * uses, which re-checks who may and refuses a stale one (409); the screen then
+ * shows the server's message and re-reads. Nothing here is optimistic.
+ */
+import type { Http } from './http';
+import type { WorkOrder } from './types';
+
+const enc = encodeURIComponent;
+
+// ── home / team ──────────────────────────────────────────────────────────────
+
+/** The caller's own task numbers (the panel's page header). */
+export type TaskSummary = {
+  late: number; today: number; inbox: number; assignedComments: number; inProgress: number; doneWeek: number;
+  /** Task date changes waiting for the caller to decide. */
+  approvals: number;
+};
+
+export type TeamOverview = {
+  team: string;
+  counts: { open: number; late: number; today: number; nextWeek: number; noDate: number; unassigned: number; doneWeek: number };
+  capped: boolean;
+  byStatus: { status: string; label: string; count: number }[];
+  people: { id: string; name: string; open: number; late: number }[];
+  morePeople: number;
+  late: { id: string; code: string; title: string; dueOn?: string | null; assignees?: { name: string }[] }[];
+};
+
+// ── notifications ────────────────────────────────────────────────────────────
+
+export type InboxItem = {
+  id: string;
+  kind: string;
+  task: { id: string; code: string; title: string } | null;
+  project: { id: string; name: string } | null;
+  by: { id: string; name: string } | null;
+  text: string;
+  read: boolean;
+  at: string;
+  canOpen: boolean;
+};
+export type InboxPage = { items: InboxItem[]; nextCursor: string | null; unread: number };
+
+// ── problems ─────────────────────────────────────────────────────────────────
+
+export type ProblemStatus = 'open' | 'trying' | 'resolved';
+export type ProblemOutcome = 'worked' | 'partly' | 'failed';
+export type ProblemTab = 'mine' | 'solved' | 'all';
+export type ProblemRow = {
+  id: string; title: string; status: ProblemStatus; statusLabel: string; by: string; mine: boolean;
+  teamLabel: string; attemptCount: number; createdAt: string | null; updatedAt: string | null;
+  resolvedAt: string | null; canEdit: boolean; resolutionPreview?: string;
+};
+export type Problem = ProblemRow & {
+  description: string;
+  resolution: string;
+  attempts: { id: string; text: string; outcome: ProblemOutcome; outcomeLabel: string; by: string; at: string }[];
+  files: { url: string; name: string; mime: string; size: number }[];
+};
+export type ProblemPage = { problems: ProblemRow[]; nextCursor: string | null };
+
+export const PROBLEM_OUTCOMES: { value: ProblemOutcome; label: string }[] = [
+  { value: 'worked', label: 'Worked' },
+  { value: 'partly', label: 'Partly' },
+  { value: 'failed', label: 'Did not work' },
+];
+
+// ── quotations ───────────────────────────────────────────────────────────────
+
+export type QuotationStatus = 'open' | 'on_hold' | 'accepted' | 'cancelled' | 'expired';
+/** The list's tabs (`approval` = waiting for a discount decision). */
+export type QuotationTab = 'open' | 'on_hold' | 'approval' | 'accepted';
+export type Quotation = {
+  id: string;
+  number: string;
+  version: number;
+  status: QuotationStatus;
+  hold: { until: string; note: string; by: string; due: boolean } | null;
+  customer: { name?: string; phone?: string; email?: string; city?: string };
+  shippingAddress?: {
+    houseNumber?: string; addressLine1?: string; addressLine2?: string; landmark?: string; city?: string; state?: string; postalCode?: string;
+  } | null;
+  items: { name: string; variantLabel: string | null; quantity: number; price: number; listPrice: number | null; custom: boolean }[];
+  subtotal: number;
+  discount: { percent?: number; amount?: number; reason?: string } | null;
+  totalAmount: number;
+  approval: {
+    state: 'not_needed' | 'needed' | 'pending' | 'approved' | 'rejected';
+    percent: number | null;
+    threshold: number;
+    priceKey: string | null;
+    reason: string | null;
+    requestedByName: string | null;
+    requestedAt: string | null;
+    decidedByName: string | null;
+    decidedAt: string | null;
+    /** Only on a pending one, read from the detail endpoint. */
+    canDecide?: boolean;
+  };
+  notes: string;
+  validUntil: string;
+  salesPerson: string | null;
+  orderId: string | null;
+  createdAt: string;
+};
+export type QuotationPage = { quotations: Quotation[]; nextCursor: string | null; summary?: { count: number; total: number | null } };
+
+// ── accounts approvals ───────────────────────────────────────────────────────
+
+export type PaymentRequest = {
+  id: string;
+  number: string;
+  kind: 'supplier' | 'expense';
+  statusLabel: string;
+  teamLabel: string;
+  requestedBy: string;
+  /** Rupees; 0 while `rupeesPending` (a foreign bill not yet paid). */
+  amount: number;
+  currency?: string;
+  foreignAmount?: number | null;
+  rupeesPending?: boolean;
+  category: string;
+  categoryLabel?: string;
+  description: string;
+  payee: { name: string; method: string };
+  order: { id: string; number: string } | null;
+  itemNames: string[];
+  orderCancelled?: boolean;
+  margin?: { below: boolean; pct: number | null; minPct: number; reason?: string } | null;
+  rev?: number;
+  createdAt: string;
+  can: { approve: boolean; decline: boolean };
+};
+export type PaymentPage = { requests: PaymentRequest[]; nextCursor: string | null; summary?: { count: number; capped: boolean } };
+
+export type BankTransfer = {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  customer: { name: string; city: string };
+  salesPerson: string;
+  amount: number;
+  reference: string;
+  paidOn: string;
+  note: string;
+  status: string;
+  statusLabel: string;
+  recordedBy: string;
+  recordedAt: string;
+  files: { id: string; name: string }[];
+  can: { confirm: boolean; reject: boolean };
+};
+export type BankTransferPage = { transfers: BankTransfer[]; nextCursor: string | null; summary?: { count: number } };
+
+// ── parcels (operations / procurement) ───────────────────────────────────────
+
+export type ParcelStepStatus = 'picked_up' | 'in_transit' | 'out_for_delivery' | 'delivery_failed';
+export const PARCEL_STEPS: { value: ParcelStepStatus; label: string }[] = [
+  { value: 'picked_up', label: 'Picked up' },
+  { value: 'in_transit', label: 'In transit' },
+  { value: 'out_for_delivery', label: 'Out for delivery' },
+  { value: 'delivery_failed', label: 'Delivery failed' },
+];
+
+// ── paths (pure, tested) ─────────────────────────────────────────────────────
+
+function withQuery(base: string, params: Record<string, string | null | undefined>): string {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v) qs.set(k, v);
+  const s = qs.toString();
+  return s ? `${base}?${s}` : base;
+}
+const word = (q?: string) => q?.trim().slice(0, 60) || undefined;
+
+export const paths = {
+  inbox: (o: { unread?: boolean; cursor?: string | null }) =>
+    withQuery('/staff/tasks/inbox', { state: o.unread ? 'unread' : 'all', cursor: o.cursor }),
+  problems: (o: { tab: ProblemTab; cursor?: string | null; q?: string }) =>
+    withQuery('/staff/problems', { tab: o.tab, q: word(o.q), cursor: o.cursor }),
+  quotations: (o: { tab: QuotationTab; cursor?: string | null; q?: string }) =>
+    withQuery('/staff/sales/quotations', { status: o.tab, q: word(o.q), cursor: o.cursor }),
+  payments: (cursor?: string | null) => withQuery('/payment-requests', { status: 'submitted', cursor }),
+  bankTransfers: (cursor?: string | null) => withQuery('/staff/bank-transfers', { status: 'pending', cursor }),
+  overview: (team?: string) => withQuery('/staff/tasks/overview', { team }),
+  parcel: (orderId: string, shipmentId: string) => `/staff/work/orders/${enc(orderId)}/parcels/${enc(shipmentId)}`,
+};
+
+/** A reason the server will accept: 3+ characters after trimming (null = fine). */
+export function reasonProblem(note: string, what = 'Say why'): string | null {
+  return note.trim().length >= 3 ? null : `${what} (at least 3 characters).`;
+}
+
+/** One id per "save" tap, so a retried create is not stored twice (the server keys on it). */
+export function clientId(): string {
+  return `ws-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+// ── API ──────────────────────────────────────────────────────────────────────
+
+export interface WorkApi {
+  taskSummary(): Promise<TaskSummary>;
+  teamOverview(team?: string): Promise<TeamOverview>;
+
+  inbox(o: { unread?: boolean; cursor?: string | null }): Promise<InboxPage>;
+  inboxRead(id: string): Promise<void>;
+  inboxReadAll(upTo: string): Promise<void>;
+
+  problems(o: { tab: ProblemTab; cursor?: string | null; q?: string }): Promise<ProblemPage>;
+  problem(id: string): Promise<Problem>;
+  createProblem(input: { title: string; description: string; clientId: string }): Promise<Problem>;
+  addAttempt(id: string, input: { text: string; outcome: ProblemOutcome }): Promise<Problem>;
+  resolveProblem(id: string, resolution: string): Promise<Problem>;
+  reopenProblem(id: string): Promise<Problem>;
+
+  quotations(o: { tab: QuotationTab; cursor?: string | null; q?: string }): Promise<QuotationPage>;
+  quotation(id: string): Promise<Quotation>;
+  decideDiscount(id: string, input: { decision: 'approve' | 'reject'; note: string; priceKey: string | null }): Promise<Quotation>;
+  /** The quotation PDF the customer gets, downloaded to the phone; returns its local uri. */
+  quotationPdf(q: Pick<Quotation, 'id' | 'number'>): Promise<string>;
+
+  payments(cursor?: string | null): Promise<PaymentPage>;
+  decidePayment(r: Pick<PaymentRequest, 'id' | 'rev'>, input: { action: 'approve' | 'decline'; note: string; acceptBelowMargin?: boolean }): Promise<void>;
+  bankTransfers(cursor?: string | null): Promise<BankTransferPage>;
+  confirmTransfer(id: string): Promise<void>;
+  rejectTransfer(id: string, note: string): Promise<void>;
+
+  addParcelStep(orderId: string, shipmentId: string, input: { status: ParcelStepStatus; note: string; expectedSteps: number }): Promise<WorkOrder>;
+  setParcelEta(orderId: string, shipmentId: string, input: { date: string; previousDate: string | null }): Promise<WorkOrder>;
+  markDelivered(orderId: string, shipmentId: string): Promise<WorkOrder>;
+}
+
+export type WorkDeps = {
+  http: Http;
+  /** Ends in /api/v1. */
+  baseUrl: string;
+  downloadPdf: (url: string, headers: Record<string, string>, fileName: string) => Promise<string>;
+};
+
+export function createWorkApi({ http, baseUrl, downloadPdf }: WorkDeps): WorkApi {
+  const P = '/staff/problems';
+  const Q = '/staff/sales/quotations';
+  return {
+    taskSummary: () => http.get<TaskSummary>('/staff/tasks/summary'),
+    teamOverview: (team) => http.get<TeamOverview>(paths.overview(team)),
+
+    inbox: (o) => http.get<InboxPage>(paths.inbox(o)),
+    inboxRead: async (id) => {
+      await http.patch(`/staff/tasks/inbox/${enc(id)}`, { state: 'read' });
+    },
+    inboxReadAll: async (upTo) => {
+      await http.post('/staff/tasks/inbox/read-all', { upTo });
+    },
+
+    problems: (o) => http.get<ProblemPage>(paths.problems(o)),
+    problem: async (id) => (await http.get<{ problem: Problem }>(`${P}/${enc(id)}`)).problem,
+    createProblem: async ({ title, description, clientId: cid }) =>
+      (await http.post<{ problem: Problem }>(P, { title: title.trim(), description: description.trim(), clientId: cid })).problem,
+    addAttempt: async (id, { text, outcome }) =>
+      (await http.post<{ problem: Problem }>(`${P}/${enc(id)}/attempts`, { text: text.trim(), outcome })).problem,
+    resolveProblem: async (id, resolution) =>
+      (await http.post<{ problem: Problem }>(`${P}/${enc(id)}/resolve`, { resolution: resolution.trim() })).problem,
+    reopenProblem: async (id) => (await http.post<{ problem: Problem }>(`${P}/${enc(id)}/reopen`, {})).problem,
+
+    quotations: (o) => http.get<QuotationPage>(paths.quotations(o)),
+    quotation: async (id) => (await http.get<{ quotation: Quotation }>(`${Q}/${enc(id)}`)).quotation,
+    decideDiscount: async (id, { decision, note, priceKey }) =>
+      (await http.post<{ quotation: Quotation }>(`${Q}/${enc(id)}/approval/decide`, {
+        decision,
+        ...(note.trim() ? { note: note.trim() } : {}),
+        ...(priceKey ? { priceKey } : {}),
+      })).quotation,
+
+    quotationPdf: async (q) =>
+      downloadPdf(`${baseUrl}${Q}/${enc(q.id)}/pdf`, await http.authHeader(), `${q.number.replace(/[^\w-]+/g, '-')}.pdf`),
+
+    payments: (cursor) => http.get<PaymentPage>(paths.payments(cursor)),
+    decidePayment: async (r, { action, note, acceptBelowMargin }) => {
+      await http.post(`/payment-requests/${enc(r.id)}/${action}`, {
+        note: note.trim(),
+        // Approve the version on screen: the server refuses if it was edited since.
+        ...(action === 'approve' && r.rev != null ? { rev: r.rev } : {}),
+        ...(action === 'approve' && acceptBelowMargin ? { acceptBelowMargin: true } : {}),
+      });
+    },
+    bankTransfers: (cursor) => http.get<BankTransferPage>(paths.bankTransfers(cursor)),
+    confirmTransfer: async (id) => {
+      await http.post(`/staff/bank-transfers/${enc(id)}/confirm`, {});
+    },
+    rejectTransfer: async (id, note) => {
+      await http.post(`/staff/bank-transfers/${enc(id)}/reject`, { note: note.trim() });
+    },
+
+    addParcelStep: async (orderId, shipmentId, { status, note, expectedSteps }) =>
+      (await http.post<{ order: WorkOrder }>(`${paths.parcel(orderId, shipmentId)}/steps`, {
+        status, expectedSteps, ...(note.trim() ? { note: note.trim() } : {}),
+      })).order,
+    setParcelEta: async (orderId, shipmentId, { date, previousDate }) =>
+      (await http.put<{ order: WorkOrder }>(`${paths.parcel(orderId, shipmentId)}/eta`, { date, previousDate })).order,
+    markDelivered: async (orderId, shipmentId) =>
+      (await http.post<{ order: WorkOrder }>(`/staff/work/orders/${enc(orderId)}/delivered`, { shipmentId })).order,
+  };
+}

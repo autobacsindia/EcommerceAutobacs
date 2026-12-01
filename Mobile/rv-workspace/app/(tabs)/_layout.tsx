@@ -1,5 +1,6 @@
 /**
  * Bottom tabs, per role (lib/roles.ts — the same rules as RV web's menu):
+ *   Home    everyone (today's numbers + every section this person has)
  *   Tasks   everyone (my tasks + jobs)
  *   Orders  sellers, accounts, procurement, operations, GTM head, admin
  *   Leads   GTM (website + Meta), marketing head (Meta), admin
@@ -10,17 +11,43 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { router, Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useQuery } from '@tanstack/react-query';
+import { workApi } from '../../src/api';
 import { useAccess, useMe } from '../../src/auth/session';
+import { SUMMARY_KEY } from '../../src/work/keys';
 import { colors, font } from '../../src/theme';
 import { Logo, type IconName } from '../../src/ui';
 
-type TabName = 'index' | 'orders' | 'leads' | 'me';
+type TabName = 'index' | 'tasks' | 'orders' | 'leads' | 'me';
 const TABS: { name: TabName; title: string; icon: IconName }[] = [
-  { name: 'index', title: 'Tasks', icon: 'checkbox-outline' },
+  { name: 'index', title: 'Home', icon: 'home-outline' },
+  { name: 'tasks', title: 'Tasks', icon: 'checkbox-outline' },
   { name: 'orders', title: 'Orders', icon: 'receipt-outline' },
   { name: 'leads', title: 'Leads', icon: 'call-outline' },
   { name: 'me', title: 'Me', icon: 'person-circle-outline' },
 ];
+
+/** Notifications bell with the server's unread count (same query as Home's tiles). */
+function Bell() {
+  const summary = useQuery({ queryKey: SUMMARY_KEY, queryFn: () => workApi.taskSummary(), refetchInterval: 120_000 });
+  const n = summary.data?.inbox ?? 0;
+  return (
+    <Pressable
+      onPress={() => router.push('/inbox')}
+      accessibilityRole="button"
+      accessibilityLabel={n ? `Notifications, ${n} unread` : 'Notifications'}
+      hitSlop={8}
+      style={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Ionicons name="notifications-outline" size={22} color={colors.ink} />
+      {n ? (
+        <View style={{ position: 'absolute', top: 2, right: 0, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, backgroundColor: colors.bad, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ fontFamily: font.bold, fontSize: 9.5, color: colors.onPrimary }}>{n > 99 ? '99+' : n}</Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
 
 function Header() {
   const insets = useSafeAreaInsets();
@@ -40,6 +67,8 @@ function Header() {
       }}
     >
       <Logo />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <Bell />
       <Pressable
         onPress={() => router.navigate('/me')}
         accessibilityRole="button"
@@ -48,6 +77,7 @@ function Header() {
       >
         <Text style={{ fontFamily: font.bold, fontSize: 12, color: colors.green }}>{initials || '•'}</Text>
       </Pressable>
+      </View>
     </View>
   );
 }
@@ -55,7 +85,8 @@ function Header() {
 export default function TabsLayout() {
   const access = useAccess();
   const shown: Record<TabName, boolean> = {
-    index: access.tasks,
+    index: true,
+    tasks: access.tasks,
     orders: access.orderLists.length > 0,
     leads: access.websiteLeads || access.metaLeads,
     me: true,

@@ -9,6 +9,8 @@ import { createOrdersApi, type OrdersApi } from './orders';
 import { createStaffApi, type StaffApi } from './staff';
 import { createTasksApi, type TasksApi } from './tasks';
 import { createMockTasksApi } from './tasksMock';
+import { createWorkApi, type WorkApi } from './work';
+import { createMockWorkApi } from './workMock';
 import { downloadToCache } from '../files/download';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_WS_MOCK === '1';
@@ -21,6 +23,8 @@ const real = (): Real => require('./client') as typeof import('./client');
 export const staffApi: StaffApi = IS_MOCK ? createMockStaffApi() : createStaffApi(real().http);
 export const ordersApi: OrdersApi = IS_MOCK ? createMockOrdersApi() : createOrdersApi(real().http);
 export const leadsApi: LeadsApi = IS_MOCK ? createMockLeadsApi() : createLeadsApi(real().http);
+/** Home numbers, notifications, problems, quotations, approvals, parcel updates. */
+export const workApi: WorkApi = IS_MOCK ? createMockWorkApi() : createWorkApi({ http: real().http, baseUrl: real().API_URL, downloadPdf: downloadToCache });
 
 /** The panel's own tasks and jobs (/staff/tasks), with the app's login. */
 export const tasksApi: TasksApi = IS_MOCK
@@ -32,3 +36,9 @@ export type * from './types';
 export type * from './tasks';
 export type { OrderList } from './orders';
 export type { LeadView, FollowUpInput } from './leads';
+export type {
+  BankTransfer, BankTransferPage, InboxItem, InboxPage, ParcelStepStatus, PaymentPage, PaymentRequest, Problem, ProblemOutcome,
+  ProblemPage, ProblemRow, ProblemStatus, ProblemTab, Quotation, QuotationPage, QuotationStatus, QuotationTab, TaskSummary,
+  TeamOverview, WorkApi,
+} from './work';
+export { PARCEL_STEPS, PROBLEM_OUTCOMES, clientId, reasonProblem } from './work';

@@ -7,21 +7,32 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 
 ## What each person sees (same as their RV web menu — `src/lib/roles.ts`)
 
-| Tab | Who | Server endpoints (the panel's own) |
+| Screen | Who | Server endpoints (the panel's own) |
 |---|---|---|
+| Home (today's numbers + menu) | everyone | `/staff/tasks/summary` (+ accounts: first page of each approval queue) |
+| Notifications (bell) | everyone | `/staff/tasks/inbox` (read one / read all) |
 | Tasks (my tasks + jobs) | everyone | `/staff/tasks` |
+| Problems log | everyone | `/staff/problems` (report, add what I tried, solved, reopen) |
 | Orders: My/Team orders, On hold | GTM head + GTM leads (sellers) | `/staff/sales/orders`, `/staff/sales/orders/:id` |
 | Orders: Processing, Delivered | Accounts, Procurement, Operations, GTM head, admin | `/staff/orders/paid`, `/staff/work/orders/:id` |
-| Leads: Website | GTM, admin | `/staff/leads` (follow up, let go, record follow-up) |
-| Leads: Meta | GTM, marketing head, admin | `/staff/meta-leads` (+ next follow-up date) |
+| Parcel: tracking step / expected date / delivered | when the server's `canAddStep` / `canSetEta` / `canMarkDelivered` say so | `/staff/work/orders/:id/parcels/:shipmentId/{steps,eta}`, `…/delivered` |
+| Quotations (+ PDF, discount approve/reject) | sellers, admin; deciding only when the server's `canDecide` | `/staff/sales/quotations` |
+| Waiting for approval: payments, bank transfers | Accounts, admin | `/payment-requests?status=submitted`, `/staff/bank-transfers?status=pending` |
+| Team summary | team heads, admin (picks a team) | `/staff/tasks/overview` |
+| Leads: Website / Meta | GTM, admin / + marketing head | `/staff/leads`, `/staff/meta-leads` |
 | Me | everyone | `/auth/me` |
 
-The tabs only decide what is **shown**. Every request is checked by the server on
-its own; if they ever disagree the server wins and the screen shows its answer.
+The screens only decide what is **shown**. Every request is checked by the
+server on its own; if they ever disagree the server wins and the screen shows
+its answer. Stays on RV web: making/editing quotations, packing and dispatch
+with photos, payments and refunds, product editing, price tools, reports.
 
-**v1 scope:** orders are read-only (dispatch, tracking steps and payments stay on
-RV web until v3). Planned: v2 quotations, accounts approvals, manager summary;
-v3 dispatch/tracking, problems log, notifications.
+Phone push notifications are not switched on yet: the bell re-reads the unread
+count every 2 minutes while the app is open (`expo-notifications` is already a
+dependency, so turning push on later needs no new native build).
+
+Every list: skeleton while loading, pull to refresh, cursor pages ("Show more"),
+an empty state, and the server's error (or "No internet") with Try again.
 
 ## Money rules
 
@@ -61,7 +72,9 @@ update channel. Once, on the owner's account: `eas init` (adds
 | Concern | Where |
 |---|---|
 | HTTP core (no Expo imports, tested) | `src/api/http.ts`, `tests/client.test.ts` |
-| Endpoints | `src/api/{staff,orders,leads,tasks}.ts`; demo data `src/api/mock.ts`, `tasksMock.ts` |
+| Endpoints | `src/api/{staff,orders,leads,tasks,work}.ts`; demo data `src/api/mock.ts`, `tasksMock.ts`, `workMock.ts` |
+| Shared list/dashboard pieces | `src/ui/kit.tsx` (skeletons, PagedList, StatTile, NavRow, ReasonBox) |
 | Who sees what | `src/lib/roles.ts`, `tests/roles.test.ts` |
 | Lead follow-up rules | `src/lib/leads.ts`, `src/leads/*`, `tests/leads.test.ts` |
-| Screens | `app/(tabs)/*`, `app/{tasks,jobs,orders,leads,meta-leads}/[id].tsx` |
+| Screens | `app/(tabs)/*`, `app/{inbox,approvals,team}.tsx`, `app/{problems,quotations}/*`, `app/{tasks,jobs,orders,leads,meta-leads}/[id].tsx` |
+| Work calls (paths, bodies, stale-version guards) | `src/api/work.ts`, `tests/work.test.ts` |

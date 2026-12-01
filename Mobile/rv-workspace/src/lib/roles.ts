@@ -19,14 +19,25 @@ export type Access = {
   orderLists: OrderList[];
   websiteLeads: boolean;
   metaLeads: boolean;
+  /** Quotations: sellers (GTM head + leads) and the admin. */
+  quotations: boolean;
+  /** Accounts approvals (supplier payments & expenses, customer bank transfers): accounts and the admin. */
+  approvals: boolean;
+  /** Team summary (the team's task numbers): team heads and the admin. */
+  teamSummary: boolean;
 };
 
-export const NO_ACCESS: Access = { allowed: false, tasks: false, orderLists: [], websiteLeads: false, metaLeads: false };
+export const NO_ACCESS: Access = {
+  allowed: false, tasks: false, orderLists: [], websiteLeads: false, metaLeads: false, quotations: false, approvals: false, teamSummary: false,
+};
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
   if (!me) return NO_ACCESS;
   if (me.role === 'admin') {
-    return { allowed: true, tasks: true, orderLists: ['processing', 'delivered'], websiteLeads: true, metaLeads: true };
+    return {
+      allowed: true, tasks: true, orderLists: ['processing', 'delivered'], websiteLeads: true, metaLeads: true,
+      quotations: true, approvals: true, teamSummary: true,
+    };
   }
   const s = me.staff;
   if (me.role !== 'staff' || !s) return NO_ACCESS;
@@ -48,6 +59,9 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     orderLists,
     websiteLeads: sales,
     metaLeads: sales || (s.team === 'marketing' && s.isHead),
+    quotations: seller,
+    approvals: s.team === 'accounts',
+    teamSummary: s.isHead === true,
   };
 }
 

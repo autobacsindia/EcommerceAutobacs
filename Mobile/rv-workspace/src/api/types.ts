@@ -110,6 +110,12 @@ export type WorkOrder = {
     steps?: ParcelStep[];
     eta?: { date: string; setBy: string; setAt: string | null } | null;
     etaState?: 'none' | 'upcoming' | 'due_today' | 'overdue' | null;
+    /** How many tracking steps the server holds — sent back with a new step so a stale screen is refused. */
+    stepCount?: number;
+    /** What the server lets this person do to the parcel right now (operations / procurement). */
+    canAddStep?: boolean;
+    canSetEta?: boolean;
+    canMarkDelivered?: boolean;
   }[];
   history: { at: string; by: string; team: string; action: string; item: string; note: string }[];
 };

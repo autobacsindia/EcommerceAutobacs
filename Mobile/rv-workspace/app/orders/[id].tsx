@@ -3,9 +3,9 @@
  * each line is up to, parcels with courier + tracking, and the history.
  *   paid lists   → GET /staff/work/orders/:id
  *   seller lists → GET /staff/sales/orders/:id (+ the work order's parcels once paid)
- * Every amount is printed exactly as the server sent it. Changing an order
- * (dispatch, tracking steps, delivered) comes in a later version; until then
- * it is done on RV web.
+ * Every amount is printed exactly as the server sent it. Parcels in transit get
+ * the server-allowed actions (tracking step, expected date, delivered —
+ * src/orders/ParcelActions.tsx); packing and dispatch with photos stay on RV web.
  */
 import { Linking, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
@@ -15,8 +15,10 @@ import { formatDay, formatWhen } from '../../src/lib/dates';
 import { addressLine, rupees, statusLabel } from '../../src/lib/format';
 import { detailKind, paymentChip, stageTone } from '../../src/lib/orders';
 import { colors, spacing } from '../../src/theme';
-import { Button, Card, Chip, ErrorState, Li, Loading, Screen, T } from '../../src/ui';
+import { Button, Card, Chip, ErrorState, Li, Screen, T } from '../../src/ui';
 import { ContactButtons } from '../../src/ui/Contact';
+import { DetailSkeleton } from '../../src/ui/kit';
+import { ParcelActions } from '../../src/orders/ParcelActions';
 
 const LISTS: OrderList[] = ['mine', 'on_hold', 'processing', 'delivered'];
 
@@ -29,7 +31,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Parcels({ parcels }: { parcels: WorkOrder['parcels'] }) {
+function Parcels({ orderId, parcels }: { orderId: string; parcels: WorkOrder['parcels'] }) {
   if (!parcels.length) return null;
   return (
     <Section title={`Parcels (${parcels.length})`}>
@@ -52,6 +54,7 @@ function Parcels({ parcels }: { parcels: WorkOrder['parcels'] }) {
           {p.courierUrl ? (
             <Button label="Open tracking page" icon="open-outline" onPress={() => void Linking.openURL(p.courierUrl!)} />
           ) : null}
+          <ParcelActions orderId={orderId} parcel={p} />
         </View>
       ))}
     </Section>
@@ -72,7 +75,7 @@ function WorkView({ o }: { o: WorkOrder }) {
           </Li>
         ))}
       </Section>
-      <Parcels parcels={o.parcels} />
+      <Parcels orderId={o.id} parcels={o.parcels} />
       {o.history.length ? (
         <Section title="History">
           {o.history.slice(0, 15).map((h, i) => (
@@ -105,7 +108,7 @@ export default function OrderScreen() {
   });
 
   const main = kind === 'work' ? work : sales;
-  if (main.isPending) return <Loading />;
+  if (main.isPending) return <DetailSkeleton />;
   if (main.error) {
     return (
       <Screen>
@@ -170,7 +173,7 @@ export default function OrderScreen() {
       )}
 
       <T kind="small" style={{ textAlign: 'center' }}>
-        To change this order (dispatch, tracking, payments), use RV web for now.
+        Packing, dispatch photos and payments are done on RV web.
       </T>
     </Screen>
   );
