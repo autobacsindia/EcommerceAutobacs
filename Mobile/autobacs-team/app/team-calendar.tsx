@@ -11,7 +11,7 @@ import { api, errorMessage } from '../src/api';
 import { formatDay, istDate } from '../src/lib/dates';
 import { calendarDays, clashDays, stepAnchor, viewRange, type CalView } from '../src/lib/teamCalendar';
 import { colors, spacing } from '../src/theme';
-import { Card, Chip, ErrorState, Li, Loading, Row, Screen, Segmented, T } from '../src/ui';
+import { Card, Chip, ErrorState, Li, Row, Screen, Segmented, SkeletonList, T } from '../src/ui';
 
 export default function TeamCalendarScreen() {
   const today = istDate();
@@ -48,7 +48,7 @@ export default function TeamCalendarScreen() {
         </Pressable>
       </Row>
       {q.isPending ? (
-        <Loading />
+        <SkeletonList rows={5} />
       ) : q.error ? (
         <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
       ) : (

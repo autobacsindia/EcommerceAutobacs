@@ -8,11 +8,11 @@
  */
 import { useEffect } from 'react';
 import { Text, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
 import { SessionProvider, useSession } from '../src/auth/session';
@@ -21,12 +21,23 @@ import { PunchProvider } from '../src/punch/PunchProvider';
 import { registerForPush, setForegroundHandler, usePushTaps } from '../src/push/push';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
 import { colors, font, spacing } from '../src/theme';
-import { Button, Card, Logo, Screen, T } from '../src/ui';
+import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 setForegroundHandler();
 
 const queryClient = new QueryClient({
+  // Haptics for writes, in one place: a failed write buzzes (unless the screen
+  // marked it background with meta.haptic === false); a write marked
+  // meta.haptic === true ticks only once the SERVER has confirmed it.
+  mutationCache: new MutationCache({
+    onError: (_e, _v, _r, mutation) => {
+      if (mutation.options.meta?.haptic !== false) haptic.error();
+    },
+    onSuccess: (_d, _v, _r, mutation) => {
+      if (mutation.options.meta?.haptic === true) haptic.success();
+    },
+  }),
   defaultOptions: {
     queries: { staleTime: 30_000, gcTime: 10 * 60_000, retry: 1 },
     // Writes are never retried automatically; punches retry through the queue.
@@ -43,6 +54,7 @@ export default function RootLayout() {
         <SessionProvider>
           <StatusBar style="dark" />
           <Gate />
+          <OfflineBanner />
           <UpdateBanner />
           {IS_MOCK ? <DemoRibbon /> : null}
         </SessionProvider>
@@ -121,14 +133,36 @@ function Gate() {
   return signedIn ? <PunchProvider employeeId={employee!.id}>{stack}</PunchProvider> : stack;
 }
 
+/**
+ * The crash screen. expo-router shows this instead of a white screen when a
+ * screen throws while rendering; "Try again" re-mounts the route. It sits
+ * outside the providers, so it uses only plain components.
+ */
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: 64, paddingHorizontal: spacing.lg, gap: spacing.xl }}>
+      <Logo />
+      <Card style={{ gap: spacing.md, alignItems: 'center' }}>
+        <T kind="h2">Something went wrong</T>
+        <T style={{ textAlign: 'center' }}>
+          This screen hit a problem. Your attendance and requests are safe on our server. Please try again.
+        </T>
+        <Button label="Try again" variant="primary" icon="refresh" onPress={() => void retry()} style={{ alignSelf: 'stretch' }} />
+      </Card>
+    </View>
+  );
+}
+
 /** A new version was downloaded over the air: one tap to use it now. */
 function UpdateBanner() {
   const { ready, restart } = useOtaUpdate();
+  const insets = useSafeAreaInsets();
   if (!ready) return null;
   return (
     <View
       style={{
-        position: 'absolute', left: 12, right: 12, bottom: 96, backgroundColor: colors.ink, borderRadius: 14,
+        // Just above the tab bar (49pt) on every phone, notch or not.
+        position: 'absolute', left: 12, right: 12, bottom: insets.bottom + 60, backgroundColor: colors.ink, borderRadius: 14,
         padding: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
       }}
     >

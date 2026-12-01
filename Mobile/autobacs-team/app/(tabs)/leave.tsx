@@ -14,7 +14,7 @@ import { halfDaysToDays } from '../../src/lib/format';
 import { estimateHalfDays, validateLeave, type DayPart, type LeaveErrors } from '../../src/lib/leaveForm';
 import { leaveChip } from '../../src/lib/labels';
 import { colors, font, spacing } from '../../src/theme';
-import { Button, Card, Chip, ComingSoon, ErrorState, Field, Li, Loading, Row, Screen, Segmented, T } from '../../src/ui';
+import { Button, Card, Chip, ComingSoon, ErrorState, Field, Li, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
 import { DateField } from '../../src/ui/DateField';
 
 const year = () => Number(istDate().slice(0, 4));
@@ -34,7 +34,7 @@ export default function Leave() {
     >
       <T kind="h1">Leave</T>
       {balances.isPending ? (
-        <Loading />
+        <SkeletonList rows={3} />
       ) : notAvailable ? (
         <ComingSoon what="Leave" />
       ) : balances.error ? (
@@ -85,6 +85,7 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
 
   const apply = useMutation({
     mutationFn: (input: Parameters<typeof api.applyLeave>[0]) => api.applyLeave(input),
+    meta: { haptic: true },
     onSuccess: (r) => {
       setSent(r.request);
       requestId.current = newClientId();
@@ -168,6 +169,7 @@ function Past({ items }: { items: LeaveRequest[] }) {
   const qc = useQueryClient();
   const cancel = useMutation({
     mutationFn: (id: string) => api.cancelLeave(id),
+    meta: { haptic: true },
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['leave'] }),
     onError: (err) => Alert.alert('Could not cancel', errorMessage(err)),
   });

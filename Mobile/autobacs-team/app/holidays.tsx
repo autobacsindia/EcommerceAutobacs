@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage } from '../src/api';
 import { formatDay, istDate } from '../src/lib/dates';
 import { colors } from '../src/theme';
-import { Card, Chip, ErrorState, Li, Loading, Row, Screen, T } from '../src/ui';
+import { Card, Chip, ErrorState, Li, Row, Screen, SkeletonList, T } from '../src/ui';
 
 export default function Holidays() {
   const today = istDate();
@@ -27,7 +27,7 @@ export default function Holidays() {
         </Pressable>
       </Row>
       {q.isPending ? (
-        <Loading />
+        <SkeletonList rows={5} />
       ) : q.error ? (
         <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
       ) : items.length ? (

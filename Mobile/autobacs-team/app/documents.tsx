@@ -11,7 +11,7 @@ import { api, errorMessage, type EmployeeDocument } from '../src/api';
 import { useEmployee } from '../src/auth/session';
 import { formatDay, istDate } from '../src/lib/dates';
 import { colors, spacing } from '../src/theme';
-import { Card, ComingSoon, ErrorState, Li, Loading, Screen, T } from '../src/ui';
+import { Card, ComingSoon, ErrorState, Li, Screen, SkeletonList, T } from '../src/ui';
 
 const KIND: Record<string, string> = {
   offer_letter: 'Offer letter',
@@ -51,7 +51,7 @@ export default function Documents() {
   return (
     <Screen edges={['bottom']} refreshing={q.isRefetching} onRefresh={() => void q.refetch()}>
       {q.isPending ? (
-        <Loading />
+        <SkeletonList rows={4} />
       ) : q.error ? (
         (q.error as { notAvailable?: boolean }).notAvailable ? (
           <ComingSoon what="Your documents" />

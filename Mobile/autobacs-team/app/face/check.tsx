@@ -11,7 +11,7 @@
  *  Frames are deleted from the phone as soon as the server has answered.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,7 +27,7 @@ import { getDeviceId, newClientId, platform } from '../../src/lib/device';
 import { distanceM } from '../../src/lib/format';
 import { ACTION_PROMPT, PUNCH_DONE, refusalHelp } from '../../src/lib/labels';
 import { colors, font, spacing } from '../../src/theme';
-import { Button, T } from '../../src/ui';
+import { Button, haptic, T } from '../../src/ui';
 
 type Step =
   | { kind: 'preparing' }
@@ -36,7 +36,7 @@ type Step =
   | { kind: 'sending' }
   | { kind: 'done'; title: string; detail: string }
   | { kind: 'refused'; message: string; help: string | null; canReview: boolean }
-  | { kind: 'error'; message: string; retry: boolean };
+  | { kind: 'error'; message: string; retry: boolean; settings?: boolean };
 
 const LOOK_MS = 1600;
 /** Demo preview only: a sample spot ~40 m from the demo showroom. */
@@ -130,6 +130,7 @@ export default function FaceCheck() {
         setStep({
           kind: 'error',
           retry: true,
+          settings: loc.reason === 'denied',
           message:
             loc.reason === 'denied'
               ? 'Location permission is needed to clock in. Allow it in Settings.'
@@ -222,6 +223,12 @@ export default function FaceCheck() {
           setStep({ kind: 'refused', message: err.message, help: refusalHelp(err.code), canReview });
           return;
         }
+        // The punch may have reached the server even though the answer did
+        // not reach us. Try again re-sends the SAME clientPunchId, which the
+        // server answers with the punch it already has — never a second one.
+        if (err instanceof ApiError && err.transient) {
+          throw new ApiError(`${err.message} If it went through, trying again will not clock you twice.`, err.status, err.code);
+        }
         throw err;
       }
     } catch (err) {
@@ -230,6 +237,12 @@ export default function FaceCheck() {
       setStep({ kind: 'error', message: errorMessage(err), retry: true });
     }
   }, [purpose, punchType, employee.id, snap, describeGps, qc, reload, simulated]);
+
+  // Feel the answer as well as see it: a tick when the server recorded it, a buzz when not.
+  useEffect(() => {
+    if (step.kind === 'done') haptic.success();
+    else if (step.kind === 'refused' || step.kind === 'error') haptic.error();
+  }, [step.kind]);
 
   // Start once the camera is ready (or immediately in the demo preview).
   const started = useRef(false);
@@ -268,7 +281,13 @@ export default function FaceCheck() {
         <Ionicons name="camera-outline" size={40} color={colors.camText} />
         <Text style={styles.h}>Camera needed</Text>
         <Text style={styles.p}>The face check needs the front camera. Photos go only to Autobacs, never to anyone else.</Text>
-        <Button label={perm.canAskAgain ? 'Allow camera' : 'Open Settings to allow'} variant="primary" onPress={() => void requestPerm()} style={{ alignSelf: 'stretch' }} />
+        <Button
+          label={perm.canAskAgain ? 'Allow camera' : 'Open Settings to allow'}
+          variant="primary"
+          // Once refused for good the phone will not ask again — only Settings can change it.
+          onPress={() => void (perm.canAskAgain ? requestPerm() : Linking.openSettings())}
+          style={{ alignSelf: 'stretch' }}
+        />
         <Pressable onPress={close} style={styles.cancel}>
           <Text style={styles.cancelText}>Cancel</Text>
         </Pressable>
@@ -293,10 +312,13 @@ export default function FaceCheck() {
           {step.kind === 'refused' && step.canReview ? (
             <Button label="Ask HR to check my photo" variant="primary" onPress={() => void askReview()} />
           ) : null}
+          {step.kind === 'error' && step.settings ? (
+            <Button label="Open Settings" variant="primary" icon="settings-outline" onPress={() => void Linking.openSettings()} />
+          ) : null}
           {!ok && (step.kind === 'refused' || step.retry) ? (
             <Button
               label="Try again"
-              variant={step.kind === 'refused' && step.canReview ? 'outline' : 'primary'}
+              variant={(step.kind === 'refused' && step.canReview) || (step.kind === 'error' && step.settings) ? 'outline' : 'primary'}
               onPress={() => {
                 if (reviewFrame.current) void deleteFrames([reviewFrame.current]);
                 reviewFrame.current = null;

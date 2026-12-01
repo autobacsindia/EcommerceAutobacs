@@ -5,7 +5,8 @@
  *
  * Rules it enforces:
  * - Every failure is an ApiError with ONE person-readable sentence.
- *   status 0 = offline / timed out (code OFFLINE).
+ *   status 0 = could not reach the server (code OFFLINE) or it took too long
+ *   (code TIMEOUT). Both are transient; only OFFLINE turns on the offline banner.
  * - 401 → one silent refresh (POST /auth/refresh), then one replay. If that
  *   fails the session is over: `onSignedOut` fires (the app goes to Login) and
  *   the error carries code SIGNED_OUT. Auth failure is never treated as success.
@@ -46,6 +47,7 @@ export class ApiError extends Error {
 }
 
 export const OFFLINE_MESSAGE = 'No internet connection. Your phone will try again.';
+export const TIMEOUT_MESSAGE = 'The server took too long to answer. Please try again.';
 export const NOT_AVAILABLE_MESSAGE = 'This part of the app is not switched on yet.';
 export const SIGNED_OUT_MESSAGE = 'Please sign in again.';
 
@@ -69,6 +71,12 @@ export type HttpDeps = {
   onSignedOut?: () => void;
   timeoutMs?: number;
   uploadTimeoutMs?: number;
+  /**
+   * Told after every attempt whether the server could be reached: false when
+   * the request could not connect at all, true on any answer (even a 404).
+   * A timeout reports nothing — a slow server is not "offline".
+   */
+  onReachability?: (reachable: boolean) => void;
 };
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -118,16 +126,25 @@ export function createHttp(deps: HttpDeps) {
 
   async function raw(path: string, init: RequestInit, ms: number, withCookies: boolean): Promise<Response> {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), ms);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      ctrl.abort();
+    }, ms);
     try {
-      return await deps.fetch(`${deps.baseUrl}${path}`, {
+      const res = await deps.fetch(`${deps.baseUrl}${path}`, {
         ...init,
         headers: { ...CLIENT_HEADERS, ...(init.headers as Record<string, string>) },
         credentials: withCookies ? 'include' : 'omit',
         signal: ctrl.signal,
       });
+      deps.onReachability?.(true);
+      return res;
     } catch {
-      // Network down, DNS, TLS, or our own timeout: all mean "try again later".
+      // Both mean "try again later" (status 0, transient), but only a request
+      // that could not connect at all means the phone is offline.
+      if (timedOut) throw new ApiError(TIMEOUT_MESSAGE, 0, 'TIMEOUT');
+      deps.onReachability?.(false);
       throw new ApiError(OFFLINE_MESSAGE, 0, 'OFFLINE');
     } finally {
       clearTimeout(timer);
@@ -255,6 +272,15 @@ export function createHttp(deps: HttpDeps) {
         await request('/auth/logout', { method: 'POST', body: refreshToken ? { refreshToken } : {}, noAuthRetry: true });
       } finally {
         await setTokens(EMPTY);
+      }
+    },
+    /** A cheap "is the server reachable?" check for the offline banner. */
+    async ping(): Promise<boolean> {
+      try {
+        await raw('/csrf-token', { headers: { Accept: 'application/json' } }, Math.min(timeoutMs, 8_000), false);
+        return true;
+      } catch {
+        return false;
       }
     },
     isSignedIn: async () => {
