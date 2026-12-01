@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { errorMessage } from '../src/api';
 import { useSession } from '../src/auth/session';
 import { colors, spacing } from '../src/theme';
-import { Button, Card, Field, Logo, Screen, T } from '../src/ui';
+import { Button, Card, Field, haptic, Logo, Screen, T } from '../src/ui';
 
 export default function Login() {
   const { signIn } = useSession();
@@ -22,6 +22,7 @@ export default function Login() {
     try {
       await signIn(id, password);
     } catch (err) {
+      haptic.error();
       setError(errorMessage(err));
     } finally {
       setBusy(false);

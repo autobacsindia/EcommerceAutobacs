@@ -10,7 +10,7 @@ import { api, errorMessage } from '../src/api';
 import { formatDay, formatMonth, istMonth, shiftMonth } from '../src/lib/dates';
 import { markRows, marksVerdict, minutesText, ruleLines, totalMarks } from '../src/lib/marks';
 import { colors, spacing } from '../src/theme';
-import { Card, Chip, ErrorState, Li, Loading, Row, Screen, T } from '../src/ui';
+import { Card, Chip, ErrorState, Li, Row, Screen, SkeletonList, T } from '../src/ui';
 
 const OT_CHIP: Record<string, { label: string; tone: 'ok' | 'warn' | 'bad' | 'grey' }> = {
   approved: { label: 'Approved', tone: 'ok' },
@@ -42,7 +42,7 @@ export default function Marks() {
       </Row>
 
       {q.isPending ? (
-        <Loading />
+        <SkeletonList rows={4} />
       ) : q.error ? (
         <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
       ) : (

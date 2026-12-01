@@ -6,7 +6,7 @@ import { api, ApiError, errorMessage, type SalaryStructure } from '../../src/api
 import { formatMonth } from '../../src/lib/dates';
 import { formatPaise } from '../../src/lib/format';
 import { colors } from '../../src/theme';
-import { Card, ComingSoon, ErrorState, Li, Loading, Screen, T } from '../../src/ui';
+import { Card, ComingSoon, ErrorState, Li, Screen, SkeletonList, T } from '../../src/ui';
 
 const PAYSLIPS_KEY = ['payslips'] as const;
 const SALARY_KEY = ['my-salary'] as const;
@@ -60,7 +60,7 @@ export default function Payslips() {
       <MySalary />
       <T kind="h2">Payslips</T>
       {q.isPending ? (
-        <Loading />
+        <SkeletonList rows={4} />
       ) : q.error ? (
         (q.error as { notAvailable?: boolean }).notAvailable ? (
           <ComingSoon what="Your payslips" />

@@ -22,7 +22,7 @@
       "package": "in.autobacs.rvchats",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0f1111"
+        "backgroundColor": "#000000"
       },
       "permissions": [
         "android.permission.CAMERA",

@@ -29,6 +29,14 @@ function realTasksApi(): TasksApi {
 /** The panel's own tasks and jobs (/staff/tasks), with the app's login. */
 export const tasksApi: TasksApi = IS_MOCK ? createMockTasksApi() : realTasksApi();
 
+/** Can the server be reached right now? (The offline banner's re-check.) */
+export function pingApi(): Promise<boolean> {
+  if (IS_MOCK) return Promise.resolve(true);
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { http } = require('./client') as typeof import('./client');
+  return http.ping();
+}
+
 export { ApiError, errorMessage } from './http';
 export type * from './types';
 export type * from './tasks';

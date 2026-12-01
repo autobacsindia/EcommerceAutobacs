@@ -12,6 +12,7 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import { createHttp, type TokenPair, type TokenStore } from './http';
+import { reportNetworkFailure, reportNetworkSuccess } from '../net/connectivity';
 
 /**
  * The API base URL: `EXPO_PUBLIC_API_URL` (dev/staging) or `extra.apiUrl` in
@@ -68,4 +69,5 @@ export const http = createHttp({
   fetch: (...args) => fetch(...args),
   tokens: secureTokens,
   onSignedOut: () => signedOutHandler?.(),
+  onReachability: (ok) => (ok ? reportNetworkSuccess() : reportNetworkFailure()),
 });

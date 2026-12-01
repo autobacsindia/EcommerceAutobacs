@@ -19,7 +19,7 @@ import { halfDaysToDays } from '../../src/lib/format';
 import { clampOtMinutes, decisionError, OT_STEP, reviewReasonText, SECTION_LABEL, visibleSections, type Section } from '../../src/lib/approvals';
 import { minutesText } from '../../src/lib/marks';
 import { colors, spacing } from '../../src/theme';
-import { Button, Card, Chip, ComingSoon, ErrorState, Field, Loading, Row, Screen, Segmented, T } from '../../src/ui';
+import { Button, Card, Chip, ComingSoon, ErrorState, Field, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
 
 const KEY = (s: Section) => ['approvals', s] as const;
 
@@ -28,6 +28,17 @@ export default function Approvals() {
   const sections = visibleSections(caps);
   const [picked, setPicked] = useState<Section | null>(null);
   const section = picked && sections.includes(picked) ? picked : sections[0];
+  const qc = useQueryClient();
+  const [refreshing, setRefreshing] = useState(false);
+  // Pull down: fetch the open section again (others refresh when opened).
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await qc.refetchQueries({ queryKey: ['approvals'], type: 'active' });
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   if (!canApproveAnything(caps) || !section) {
     return (
@@ -40,7 +51,7 @@ export default function Approvals() {
     );
   }
   return (
-    <Screen>
+    <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
       <T kind="h1">Approvals</T>
       {caps.canSeeToday ? <Button label="Today at work" icon="people-outline" onPress={() => router.push('/today')} /> : null}
       {sections.length > 1 ? (
@@ -65,6 +76,7 @@ function useDecide<T>(section: Section, fn: (item: T, decision: Decision, note: 
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ item, decision, note, extra }: { item: T; decision: Decision; note: string; extra: number }) => fn(item, decision, note, extra),
+    meta: { haptic: true },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: KEY(section) });
     },
@@ -72,7 +84,7 @@ function useDecide<T>(section: Section, fn: (item: T, decision: Decision, note: 
 }
 
 function ListState({ q, what, children }: { q: { isPending: boolean; error: unknown; refetch: () => unknown }; what: string; children: () => React.ReactNode }) {
-  if (q.isPending) return <Loading />;
+  if (q.isPending) return <SkeletonList rows={4} />;
   if (q.error) {
     if (q.error instanceof ApiError && q.error.notAvailable) return <ComingSoon what={what} />;
     return <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;

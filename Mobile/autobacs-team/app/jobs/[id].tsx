@@ -45,6 +45,7 @@ function Photos({ jobId, live }: { jobId: string; live: boolean }) {
   });
   const send = useMutation({
     mutationFn: () => tasksApi.addJobUpdate(jobId, { text: photoNote(stage, note), clientId: clientId.current, photo }),
+    meta: { haptic: true },
     onSuccess: async () => {
       setPhoto(null);
       setNote('');
