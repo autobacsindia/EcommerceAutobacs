@@ -1,0 +1,158 @@
+/**
+ * App root: fonts, providers, and which screens exist right now.
+ *   signed out                       → Login only
+ *   signed in, staff (or admin)      → tabs + task / job / order / lead screens
+ *   signed in, not staff             → "this app is for the Autobacs team" + sign out
+ *   signed in, /auth/me failed       → a plain message (offline / server) with retry + sign out
+ * `Stack.Protected` removes screens the current state does not allow, so a deep
+ * link cannot open them. Which TABS a person sees is lib/roles.ts.
+ */
+import { useEffect } from 'react';
+import { Text, View } from 'react-native';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
+import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
+import { SessionProvider, useSession } from '../src/auth/session';
+import { ApiError, errorMessage, IS_MOCK } from '../src/api';
+import { useOtaUpdate } from '../src/updates/useOtaUpdate';
+import { colors, font, spacing } from '../src/theme';
+import { Button, Card, Logo, Screen, T } from '../src/ui';
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: { staleTime: 30_000, gcTime: 10 * 60_000, retry: 1 },
+    // Writes are never retried automatically: a person presses again, the server de-duplicates.
+    mutations: { retry: 0 },
+  },
+});
+
+export default function RootLayout() {
+  const [fontsLoaded] = useFonts({ DMSans_400Regular, DMSans_500Medium, DMSans_700Bold, Montserrat_700Bold, Montserrat_800ExtraBold });
+  if (!fontsLoaded) return null;
+  return (
+    <SafeAreaProvider>
+      <QueryClientProvider client={queryClient}>
+        <SessionProvider>
+          <StatusBar style="dark" />
+          <Gate />
+          <UpdateBanner />
+          {IS_MOCK ? <DemoRibbon /> : null}
+        </SessionProvider>
+      </QueryClientProvider>
+    </SafeAreaProvider>
+  );
+}
+
+const header = {
+  headerStyle: { backgroundColor: colors.card },
+  headerTintColor: colors.ink,
+  headerTitleStyle: { fontFamily: font.heading, fontSize: 17, color: colors.ink },
+  headerBackButtonDisplayMode: 'minimal' as const,
+  headerShadowVisible: false,
+  contentStyle: { backgroundColor: colors.bg },
+};
+
+function Gate() {
+  const { phase, me, access, meError, retry, signOut } = useSession();
+
+  useEffect(() => {
+    if (phase !== 'loading') SplashScreen.hideAsync().catch(() => {});
+  }, [phase]);
+
+  if (phase === 'loading') return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+
+  if (phase === 'signedIn' && (!me || !access.allowed)) {
+    const notStaff = !!me && !access.allowed;
+    return (
+      <Screen edges={['top', 'bottom']}>
+        <Logo />
+        <Card style={{ gap: spacing.md, marginTop: spacing.xl }}>
+          <T kind="h2">{notStaff ? 'This app is for the Autobacs team' : 'Could not load your details'}</T>
+          <T>
+            {notStaff
+              ? 'You signed in with an account that is not on a team. Use your staff login, or ask your team head to add you.'
+              : meError instanceof ApiError && meError.notAvailable
+                ? 'The server is being updated. Please try again in a minute.'
+                : errorMessage(meError)}
+          </T>
+          {notStaff ? null : <Button label="Try again" variant="primary" onPress={retry} />}
+          <Button label="Sign out" variant={notStaff ? 'primary' : 'ghost'} onPress={() => void signOut()} />
+        </Card>
+      </Screen>
+    );
+  }
+
+  const signedIn = phase === 'signedIn' && !!me && access.allowed;
+  return (
+    <Stack screenOptions={header}>
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="login" options={{ headerShown: false }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="tasks/[id]" options={{ title: 'Task' }} />
+        <Stack.Screen name="jobs/[id]" options={{ title: 'Job' }} />
+        <Stack.Screen name="inbox" options={{ title: 'Notifications' }} />
+        <Stack.Screen name="problems/index" options={{ title: 'Problems log' }} />
+        <Stack.Screen name="problems/new" options={{ title: 'Report a problem' }} />
+        <Stack.Screen name="problems/[id]" options={{ title: 'Problem' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.quotations}>
+        <Stack.Screen name="quotations/index" options={{ title: 'Quotations' }} />
+        <Stack.Screen name="quotations/[id]" options={{ title: 'Quotation' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.approvals}>
+        <Stack.Screen name="approvals" options={{ title: 'Waiting for approval' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.teamSummary}>
+        <Stack.Screen name="team" options={{ title: 'Team summary' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.orderLists.length > 0}>
+        <Stack.Screen name="orders/[id]" options={{ title: 'Order' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.websiteLeads}>
+        <Stack.Screen name="leads/[id]" options={{ title: 'Website lead' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.metaLeads}>
+        <Stack.Screen name="meta-leads/[id]" options={{ title: 'Meta lead' }} />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+
+/** A new version was downloaded over the air: one tap to use it now. */
+function UpdateBanner() {
+  const { ready, restart } = useOtaUpdate();
+  if (!ready) return null;
+  return (
+    <View
+      style={{
+        position: 'absolute', left: 12, right: 12, bottom: 96, backgroundColor: colors.ink, borderRadius: 14,
+        padding: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+      }}
+    >
+      <Text style={{ fontFamily: font.medium, fontSize: 14, color: colors.white, flex: 1 }}>A new version of the app is ready.</Text>
+      <Text onPress={restart} accessibilityRole="button" style={{ fontFamily: font.bold, fontSize: 14, color: colors.greenOnDark }}>
+        Restart now
+      </Text>
+    </View>
+  );
+}
+
+/** Makes it impossible to mistake demo data for the real thing. */
+function DemoRibbon() {
+  return (
+    <View
+      pointerEvents="none"
+      style={{ position: 'absolute', bottom: 92, right: 12, backgroundColor: colors.warnSoft, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 2 }}
+    >
+      <Text style={{ fontFamily: font.bold, fontSize: 10, color: colors.warn, letterSpacing: 1 }}>DEMO DATA</Text>
+    </View>
+  );
+}

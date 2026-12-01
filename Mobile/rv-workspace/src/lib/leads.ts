@@ -1,0 +1,82 @@
+/**
+ * Lead follow-up rules the form needs before it can send — the same as the RV
+ * web panel (Front-end/web/src/components/staff/leads/{followUpStatus,
+ * FollowUpRecorder,metaLeadTypes,nextFollowUp}.ts). The server re-checks every
+ * one of them; these only stop an obviously incomplete form. Tested in
+ * tests/leads.test.ts.
+ */
+import type { FollowUpStatus } from '../api/types';
+
+export const FOLLOW_UP_OPTIONS: readonly { value: FollowUpStatus; label: string; hint: string }[] = [
+  { value: 'responded', label: 'Responded', hint: 'Spoke to the customer' },
+  { value: 'whatsapp', label: 'WhatsApp', hint: 'Talked on WhatsApp' },
+  { value: 'converted', label: 'Converted', hint: 'Agreed to buy — closes as Won once the order is paid' },
+  { value: 'no_response', label: 'No response', hint: 'Did not pick up or reply' },
+  { value: 'not_interested', label: 'Not interested', hint: 'Closes the lead as Lost' },
+  { value: 'other', label: 'Others', hint: 'Type what happened' },
+];
+
+export const FOLLOW_UP_NOTE_MAX = 500;
+/** Meta leads: these end the follow-ups, so no "next follow-up by" is asked. */
+export const CLOSING_STATUSES: readonly FollowUpStatus[] = ['converted', 'not_interested'];
+export const LATE_REASON_MIN = 5;
+
+export type FollowUpForm = {
+  status: FollowUpStatus | '';
+  note: string;
+  /** ISO instant, '' when not picked. */
+  nextAt: string;
+  lateReason: string;
+};
+
+export type FollowUpRules = {
+  /** Meta leads carry a deadline; website leads do not. */
+  hasDeadline: boolean;
+  /** The current deadline passed with no reason given. */
+  lateReasonNeeded: boolean;
+};
+
+export const asksNextDate = (f: Pick<FollowUpForm, 'status'>, r: FollowUpRules) =>
+  r.hasDeadline && !!f.status && !CLOSING_STATUSES.includes(f.status);
+
+/** The first thing still missing, in plain words — or null when the form can be sent. */
+export function followUpProblem(f: FollowUpForm, r: FollowUpRules): string | null {
+  if (!f.status) return 'Pick how the follow-up went.';
+  if (f.status === 'other' && !f.note.trim()) return 'Type what happened.';
+  if (f.note.trim().length > FOLLOW_UP_NOTE_MAX) return `Keep the note under ${FOLLOW_UP_NOTE_MAX} characters.`;
+  if (asksNextDate(f, r) && !f.nextAt) return 'Pick when the next follow-up is due.';
+  if (r.hasDeadline && r.lateReasonNeeded && f.lateReason.trim().length < LATE_REASON_MIN) return 'Say why this follow-up is late.';
+  return null;
+}
+
+// ── "next follow-up by" choices, in India time whatever the phone's clock zone ──
+// The server moves a time outside office hours (10 am – 7 pm, Mon – Sat) to the
+// next opening, so these only need to be sensible, not exact.
+
+const IST_MS = 5.5 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const istMidnight = (now: Date) => now.getTime() - ((now.getTime() + IST_MS) % DAY_MS);
+const istHour = (now: Date) => ((now.getTime() + IST_MS) % DAY_MS) / 3_600_000;
+export const istAt = (now: Date, days: number, hour: number, minute = 0) =>
+  new Date(istMidnight(now) + days * DAY_MS + (hour * 60 + minute) * 60_000);
+
+export type NextChoice = { key: string; label: string; at: Date };
+
+export function nextChoices(now: Date = new Date()): NextChoice[] {
+  const out: NextChoice[] = [{ key: 'hour', label: 'In 1 hour', at: new Date(now.getTime() + 60 * 60_000) }];
+  if (istHour(now) < 17) out.push({ key: 'evening', label: 'This evening 6 pm', at: istAt(now, 0, 18) });
+  out.push({ key: 'tomorrow', label: 'Tomorrow 11 am', at: istAt(now, 1, 11) });
+  out.push({ key: 'three', label: 'In 3 days', at: istAt(now, 3, 11) });
+  return out;
+}
+
+/** "Due 3 Dec, 4:30 pm" / "Overdue by 2 h" — the Meta lead's deadline in one line. */
+export function deadlineLine(n: { at: string; overdue: boolean; overdueMinutes: number } | null | undefined, fmt: (iso: string) => string): string {
+  if (!n) return '';
+  if (n.overdue) {
+    const m = Math.max(0, Math.round(n.overdueMinutes));
+    const by = m >= 1440 ? `${Math.floor(m / 1440)} d` : m >= 60 ? `${Math.floor(m / 60)} h` : `${m} min`;
+    return `Overdue by ${by}`;
+  }
+  return `Next follow-up ${fmt(n.at)}`;
+}
