@@ -1,0 +1,188 @@
+/**
+ * Shapes of the staff API the app reads — the same endpoints as the RV web staff
+ * panel (/team). Typed from the panel's own types (Front-end/web/src/components/
+ * staff/{sales,work,leads}) and the backend services that build them. Money is
+ * whatever the server sent, in rupees; the app only formats it, never adds,
+ * multiplies or discounts anything itself.
+ */
+
+// ── who is signed in ─────────────────────────────────────────────────────────
+
+/** GET /auth/me `user.staff` (backend services/staffService.js describeStaff). */
+export type StaffProfile = {
+  team: StaffTeam;
+  teamLabel: string;
+  isHead: boolean;
+  gtmRole?: 'head' | 'lead' | 'executive' | 'support' | null;
+  roleLabel?: string | null;
+  canSell?: boolean;
+};
+
+export type StaffTeam = 'sales' | 'procurement' | 'accounts' | 'marketing' | 'operations' | 'developer' | 'hr';
+
+export type Me = {
+  id: string;
+  name: string;
+  email: string;
+  role: 'customer' | 'staff' | 'admin' | string;
+  avatar?: string;
+  staff: StaffProfile | null;
+};
+
+/** A photo taken in the app, ready to upload. */
+export type Frame = { uri: string; mimeType: 'image/jpeg' };
+
+// ── orders ───────────────────────────────────────────────────────────────────
+
+export type LineStage =
+  | 'stock_check' | 'to_ship' | 'own_stock' | 'payment_pending' | 'with_supplier' | 'customer_decision'
+  | 'accounts_approval' | 'shipped' | 'delivered' | 'cancelled';
+
+export type Address = {
+  fullName?: string; phone?: string; houseNumber?: string; addressLine1?: string; addressLine2?: string;
+  landmark?: string; city?: string; state?: string; postalCode?: string;
+};
+
+/** One row of /staff/sales/orders or /staff/orders/paid (salesOrderService listRows). */
+export type OrderRow = {
+  id: string;
+  orderNumber: string;
+  createdAt: string;
+  paidAt?: string | null;
+  pinned?: boolean;
+  status: string;
+  paymentStatus: string;
+  totalAmount: number;
+  items: { name: string; variantLabel: string | null; quantity: number; price: number }[];
+  customer: { name: string; email: string; phone: string; alternatePhone?: string };
+  shippingAddress: Address | null;
+  salesPerson: string;
+  source?: 'sales' | 'website';
+  workflowSummary?: string | null;
+  workflowStage?: LineStage | null;
+  linkState?: 'active' | 'expired' | null;
+  bankTransferPending?: boolean;
+  hold?: { until: string | null; note: string } | null;
+};
+
+export type ListSummary = { count: number; total: number | null; capped: boolean };
+export type OrderPage = { orders: OrderRow[]; nextCursor: string | null; scope?: 'mine' | 'team'; summary?: ListSummary };
+
+export type ParcelStep = { status: string; label: string; note: string; at: string; by: string };
+
+/** GET /staff/work/orders/:id (teamWorkflowService getOrder) — the parts the app shows. */
+export type WorkOrder = {
+  id: string;
+  orderNumber: string;
+  createdAt: string;
+  paidAt?: string | null;
+  status: string;
+  paymentStatus: string;
+  totalAmount: number;
+  source: 'sales' | 'website';
+  soldBy: string;
+  customer: { name: string; email: string; phone: string; alternatePhone?: string };
+  city: string;
+  summary: string | null;
+  summaryStage?: LineStage | null;
+  shippingAddress: Address | null;
+  lines: {
+    itemId: string;
+    name: string;
+    sku?: string | null;
+    variantLabel: string | null;
+    quantity: number;
+    price: number;
+    stage: LineStage | null;
+    stageLabel: string | null;
+    supplierName?: string;
+  }[];
+  parcels: {
+    id: string;
+    sequence: number;
+    status: 'packed' | 'shipped' | 'delivered' | 'lost';
+    courier: string;
+    courierUrl?: string | null;
+    trackingNumber: string;
+    shippedAt: string | null;
+    deliveredAt: string | null;
+    items: { name: string; quantity: number }[];
+    steps?: ParcelStep[];
+    eta?: { date: string; setBy: string; setAt: string | null } | null;
+    etaState?: 'none' | 'upcoming' | 'due_today' | 'overdue' | null;
+  }[];
+  history: { at: string; by: string; team: string; action: string; item: string; note: string }[];
+};
+
+/** GET /staff/sales/orders/:id — an order still being sold (unpaid, on hold). */
+export type SalesOrder = OrderRow & {
+  quotation?: { id: string; number: string } | null;
+  paymentLinkUrl?: string | null;
+};
+
+// ── leads ────────────────────────────────────────────────────────────────────
+
+export type FollowUpStatus = 'responded' | 'whatsapp' | 'converted' | 'no_response' | 'not_interested' | 'other';
+export type LeadStatus = 'new' | 'contacted' | 'qualified' | 'won' | 'lost' | string;
+
+/** One website lead (teamLeadService rowOf). `contact` only for people who may see it. */
+export type WebsiteLead = {
+  id: string;
+  name: string;
+  status: LeadStatus;
+  source: string | null;
+  detail: {
+    total: number | null; itemCount: number | null; productName: string | null;
+    makeModel: string | null; city: string | null; orderNumber: string | null;
+    items?: { name: string | null; variantLabel: string | null; quantity: number | null; removed: boolean }[] | null;
+  };
+  followUpStatus?: { status: FollowUpStatus; label: string; at: string | null } | null;
+  hasPurchased: boolean;
+  returning: boolean;
+  createdAt: string;
+  lastUpdateAt: string | null;
+  followingUp: { repId: string; name: string; at: string | null; mine: boolean } | null;
+  quietDays: number;
+  contact: { phone: string | null; email: string | null; name?: string } | null;
+};
+
+export type LeadHistoryLine = {
+  id?: string;
+  type: string;
+  label: string;
+  at: string;
+  who: string | null;
+  notes: string;
+  followUpStatus?: FollowUpStatus | null;
+  nextAt?: string | null;
+  late?: boolean;
+};
+
+export type WebsiteLeadDetail = WebsiteLead & { history: LeadHistoryLine[] };
+export type LeadYou = { canFollowUp: boolean; canReassign: boolean; repId: string | null };
+export type WebsiteLeadPage = { leads: WebsiteLead[]; nextCursor: string | null; you: LeadYou };
+
+/** One Meta (Facebook) lead (metaLeadService rowOf). */
+export type MetaLead = {
+  id: string;
+  tab: string;
+  leadDate: string | null;
+  dateRaw: string;
+  name: string;
+  phone: string;
+  email: string;
+  contactHidden: boolean;
+  product: string;
+  campaign: string;
+  status: string;
+  followingUp: { userId: string; name: string; at: string | null; mine: boolean } | null;
+  followUpStatus: { status: FollowUpStatus; label: string; at: string | null } | null;
+  quietDays: number;
+  nextFollowUp: { at: string; overdue: boolean; overdueMinutes: number; dueSoon: boolean; lateReasonNeeded: boolean } | null;
+};
+export type MetaLeadDetail = MetaLead & { history: LeadHistoryLine[] };
+export type MetaLeadYou = { userId: string; canEdit: boolean; canFollowUp: boolean; canManage: boolean; canReview: boolean };
+export type MetaLeadPage = { leads: MetaLead[]; nextCursor: string | null; you: MetaLeadYou };
+
+/** What the server answers to a lead write (200, or 409 carrying the lead as it is now). */
+export type LeadWrite<L> = { outcome: string; lead: L; warning?: string };

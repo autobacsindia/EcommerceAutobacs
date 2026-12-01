@@ -1,0 +1,203 @@
+/**
+ * Demo data for previews (EXPO_PUBLIC_WS_MOCK=1): made-up people, orders and
+ * leads, in memory. Nothing is sent anywhere; the app shows a DEMO DATA ribbon.
+ * EXPO_PUBLIC_WS_MOCK_TEAM picks whose view to preview (sales head by default).
+ */
+import { ApiError } from './http';
+import { FOLLOW_UP_OPTIONS } from '../lib/leads';
+import type { FollowUpInput, LeadsApi } from './leads';
+import type { OrderList, OrdersApi } from './orders';
+import type { StaffApi } from './staff';
+import type {
+  LeadWrite, Me, MetaLead, MetaLeadDetail, OrderRow, StaffProfile, WebsiteLeadDetail, WorkOrder,
+} from './types';
+
+const wait = (ms = 200) => new Promise((r) => setTimeout(r, ms));
+const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+const ahead = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
+
+const PROFILES: Record<string, StaffProfile> = {
+  sales: { team: 'sales', teamLabel: 'GTM', isHead: true, gtmRole: 'head', roleLabel: 'GTM head', canSell: true },
+  accounts: { team: 'accounts', teamLabel: 'Accounts', isHead: false, roleLabel: null, canSell: false },
+  operations: { team: 'operations', teamLabel: 'Operations', isHead: false, roleLabel: null, canSell: false },
+  procurement: { team: 'procurement', teamLabel: 'Procurement', isHead: true, roleLabel: null, canSell: false },
+};
+
+export function mockMe(): Me {
+  const team = process.env.EXPO_PUBLIC_WS_MOCK_TEAM || 'sales';
+  return { id: 'u-me', name: 'Demo Staff', email: 'demo@example.test', role: 'staff', staff: PROFILES[team] ?? PROFILES.sales };
+}
+
+export function createMockStaffApi(): StaffApi & { signedIn: () => boolean } {
+  let signed = false;
+  return {
+    signedIn: () => signed,
+    async login(identifier, password) {
+      await wait();
+      if (!identifier.trim() || password.length < 4) throw new ApiError('Wrong email or password.', 401);
+      signed = true;
+    },
+    async logout() {
+      signed = false;
+    },
+    async me() {
+      await wait();
+      return mockMe();
+    },
+  };
+}
+
+// ── orders ──
+const ORDERS: OrderRow[] = [
+  {
+    id: 'o1', orderNumber: 'AB-24117', createdAt: ago(5), paidAt: ago(4), status: 'processing', paymentStatus: 'paid', totalAmount: 18400,
+    items: [{ name: 'Pioneer SPH-10BT stereo', variantLabel: null, quantity: 1, price: 18400 }],
+    customer: { name: 'Arjun Menon', email: 'arjun@example.test', phone: '9800000001' },
+    shippingAddress: { city: 'Kochi', state: 'Kerala', postalCode: '682001', addressLine1: '12 Marine Drive' },
+    salesPerson: 'Demo Staff', source: 'sales', workflowSummary: 'With supplier', workflowStage: 'with_supplier',
+  },
+  {
+    id: 'o2', orderNumber: 'AB-24112', createdAt: ago(28), paidAt: ago(27), status: 'shipped', paymentStatus: 'paid', totalAmount: 6250,
+    items: [{ name: 'Seat cover set — Hilux', variantLabel: 'Black', quantity: 1, price: 6250 }],
+    customer: { name: 'Fatima Khan', email: 'fatima@example.test', phone: '9800000002' },
+    shippingAddress: { city: 'Bengaluru', state: 'Karnataka', postalCode: '560001' },
+    salesPerson: 'Website', source: 'website', workflowSummary: 'Shipped — 1 parcel', workflowStage: 'shipped',
+  },
+  {
+    id: 'o3', orderNumber: 'AB-24109', createdAt: ago(50), paidAt: null, status: 'awaiting_payment', paymentStatus: 'pending', totalAmount: 42900,
+    items: [{ name: 'Roof rack — Thar', variantLabel: null, quantity: 1, price: 42900 }],
+    customer: { name: 'Rahul Nair', email: 'rahul@example.test', phone: '9800000003' },
+    shippingAddress: { city: 'Thrissur', state: 'Kerala' },
+    salesPerson: 'Demo Staff', source: 'sales', linkState: 'active',
+  },
+];
+
+const WORK: WorkOrder = {
+  id: 'o1', orderNumber: 'AB-24117', createdAt: ago(5), paidAt: ago(4), status: 'processing', paymentStatus: 'paid', totalAmount: 18400,
+  source: 'sales', soldBy: 'Demo Staff', customer: ORDERS[0].customer, city: 'Kochi', summary: 'With supplier', summaryStage: 'with_supplier',
+  shippingAddress: { fullName: 'Arjun Menon', phone: '9800000001', houseNumber: '12', addressLine1: 'Marine Drive', city: 'Kochi', state: 'Kerala', postalCode: '682001' },
+  lines: [{ itemId: 'l1', name: 'Pioneer SPH-10BT stereo', sku: 'PIO-SPH10', variantLabel: null, quantity: 1, price: 18400, stage: 'with_supplier', stageLabel: 'Ordered from supplier', supplierName: 'Demo Supplier' }],
+  parcels: [],
+  history: [
+    { at: ago(4), by: 'Razorpay', team: '', action: 'Paid', item: '', note: '' },
+    { at: ago(3), by: 'Procurement', team: 'procurement', action: 'Ordered from supplier', item: 'Pioneer SPH-10BT stereo', note: '' },
+  ],
+};
+
+export function createMockOrdersApi(): OrdersApi {
+  const pick = (list: OrderList) =>
+    list === 'on_hold' ? [] : list === 'delivered' ? [] : list === 'processing' ? ORDERS.filter((o) => o.paymentStatus === 'paid') : ORDERS;
+  return {
+    async list(list, { q }) {
+      await wait();
+      const word = (q ?? '').trim().toLowerCase();
+      const orders = pick(list).filter((o) => !word || `${o.orderNumber} ${o.customer.name}`.toLowerCase().includes(word));
+      return { orders, nextCursor: null };
+    },
+    async workOrder(id) {
+      await wait();
+      if (id === 'o1') return WORK;
+      const o = ORDERS.find((x) => x.id === id);
+      if (!o) throw new ApiError('Order not found.', 404);
+      return {
+        ...WORK, ...o, soldBy: o.salesPerson, city: o.shippingAddress?.city ?? '', summary: o.workflowSummary ?? null, source: o.source ?? 'website',
+        lines: o.items.map((it, i) => ({ itemId: `l${i}`, ...it, stage: 'shipped', stageLabel: 'Shipped' })),
+        parcels: [{
+          id: 'p1', sequence: 1, status: 'shipped', courier: 'DTDC', trackingNumber: 'D12345678', shippedAt: ago(20), deliveredAt: null,
+          items: o.items.map((it) => ({ name: it.name, quantity: it.quantity })),
+          steps: [{ status: 'in_transit', label: 'In transit', note: '', at: ago(10), by: 'Operations' }],
+          eta: { date: ahead(48).slice(0, 10), setBy: 'Operations', setAt: ago(10) }, etaState: 'upcoming',
+        }],
+      };
+    },
+    async salesOrder(id) {
+      await wait();
+      const o = ORDERS.find((x) => x.id === id);
+      if (!o) throw new ApiError('Order not found.', 404);
+      return { ...o, quotation: { id: 'q1', number: 'Q-1043' } };
+    },
+  };
+}
+
+// ── leads ──
+const web: WebsiteLeadDetail[] = [
+  {
+    id: 'l1', name: 'Vivek S', status: 'new', source: 'abandoned_cart',
+    detail: { total: 12999, itemCount: 2, productName: null, makeModel: 'Toyota Hilux', city: 'Kozhikode', orderNumber: null,
+      items: [{ name: 'LED fog lamps', variantLabel: null, quantity: 1, removed: false }, { name: 'Mud flaps', variantLabel: 'Set of 4', quantity: 1, removed: false }] },
+    followUpStatus: null, hasPurchased: false, returning: true, createdAt: ago(3), lastUpdateAt: ago(3),
+    followingUp: null, quietDays: 0, contact: { phone: '9800000011', email: 'vivek@example.test' }, history: [],
+  },
+  {
+    id: 'l2', name: 'Meera P', status: 'contacted', source: 'consultation',
+    detail: { total: null, itemCount: null, productName: 'Android stereo', makeModel: 'Maruti Swift', city: 'Chennai', orderNumber: null },
+    followUpStatus: { status: 'responded', label: 'Responded', at: ago(20) }, hasPurchased: false, returning: false,
+    createdAt: ago(40), lastUpdateAt: ago(20), followingUp: { repId: 'u-me', name: 'Demo Staff', at: ago(30), mine: true },
+    quietDays: 0, contact: { phone: '9800000012', email: '' },
+    history: [{ id: 'h1', type: 'follow_up', label: 'Follow-up · Responded', at: ago(20), who: 'Demo Staff', notes: 'Wants a quote for the 9-inch one.', followUpStatus: 'responded' }],
+  },
+];
+const meta: MetaLeadDetail[] = [
+  {
+    id: 'm1', tab: 'Suspension', leadDate: ago(6), dateRaw: '', name: 'Joseph K', phone: '9800000021', email: '', contactHidden: false,
+    product: 'Old Man Emu kit', campaign: 'Hilux Dec', status: '', followUpStatus: { status: 'no_response', label: 'No response', at: ago(5) },
+    followingUp: { userId: 'u-me', name: 'Demo Staff', at: ago(6), mine: true }, quietDays: 0,
+    nextFollowUp: { at: ago(1), overdue: true, overdueMinutes: 60, dueSoon: false, lateReasonNeeded: true },
+    history: [{ type: 'follow_up', label: 'Follow-up · No response', at: ago(5), who: 'Demo Staff', notes: '', nextAt: ago(1) }],
+  },
+  {
+    id: 'm2', tab: 'Lights', leadDate: ago(2), dateRaw: '', name: 'Anita R', phone: '9800000022', email: 'anita@example.test', contactHidden: false,
+    product: 'Light bar', campaign: 'Night drive', status: '', followUpStatus: null, followingUp: null, quietDays: 0, nextFollowUp: null, history: [],
+  },
+];
+
+function write<L extends { id: string }>(list: L[], id: string, change: (l: L) => L): LeadWrite<L> {
+  const i = list.findIndex((l) => l.id === id);
+  if (i < 0) throw new ApiError('Lead not found.', 404);
+  list[i] = change(list[i]);
+  return { outcome: 'ok', lead: list[i] };
+}
+const mine = { repId: 'u-me', userId: 'u-me', name: 'Demo Staff', at: new Date().toISOString(), mine: true };
+const logged = (input: FollowUpInput) => ({
+  followUpStatus: { status: input.status, label: FOLLOW_UP_OPTIONS.find((o) => o.value === input.status)?.label ?? input.status, at: new Date().toISOString() },
+});
+
+export function createMockLeadsApi(): LeadsApi {
+  const filter = <L extends { followingUp: { mine: boolean } | null }>(rows: L[], view: string) =>
+    rows.filter((l) => (view === 'mine' ? l.followingUp?.mine : view === 'free' ? !l.followingUp : true));
+  return {
+    async websiteList({ view }) {
+      await wait();
+      return { leads: filter(web, view), nextCursor: null, you: { canFollowUp: true, canReassign: true, repId: 'u-me' } };
+    },
+    async website(id) {
+      await wait();
+      const l = web.find((x) => x.id === id);
+      if (!l) throw new ApiError('Lead not found.', 404);
+      return l;
+    },
+    websiteTake: async (id) => write(web, id, (l) => ({ ...l, followingUp: mine })),
+    websiteRelease: async (id) => write(web, id, (l) => ({ ...l, followingUp: null })),
+    websiteFollowUp: async (id, input) => write(web, id, (l) => ({ ...l, ...logged(input) })),
+
+    async metaList({ view }) {
+      await wait();
+      return { leads: filter(meta, view) as MetaLead[], nextCursor: null, you: { userId: 'u-me', canEdit: true, canFollowUp: true, canManage: true, canReview: true } };
+    },
+    async meta(id) {
+      await wait();
+      const l = meta.find((x) => x.id === id);
+      if (!l) throw new ApiError('Lead not found.', 404);
+      return { lead: l, you: { userId: 'u-me', canEdit: true, canFollowUp: true, canManage: true, canReview: true } };
+    },
+    metaTake: async (id) => write(meta, id, (l) => ({ ...l, followingUp: mine })),
+    metaRelease: async (id) => write(meta, id, (l) => ({ ...l, followingUp: null, nextFollowUp: null })),
+    metaFollowUp: async (id, input) =>
+      write(meta, id, (l) => ({
+        ...l, ...logged(input),
+        nextFollowUp: input.nextAt ? { at: input.nextAt, overdue: false, overdueMinutes: 0, dueSoon: false, lateReasonNeeded: false } : null,
+      })),
+    metaReschedule: async (id, { nextAt }) =>
+      write(meta, id, (l) => ({ ...l, nextFollowUp: { at: nextAt, overdue: false, overdueMinutes: 0, dueSoon: false, lateReasonNeeded: false } })),
+  };
+}

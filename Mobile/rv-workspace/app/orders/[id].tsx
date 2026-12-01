@@ -1,0 +1,177 @@
+/**
+ * One order, read-only in v1: customer (call / WhatsApp), address, items, where
+ * each line is up to, parcels with courier + tracking, and the history.
+ *   paid lists   → GET /staff/work/orders/:id
+ *   seller lists → GET /staff/sales/orders/:id (+ the work order's parcels once paid)
+ * Every amount is printed exactly as the server sent it. Changing an order
+ * (dispatch, tracking steps, delivered) comes in a later version; until then
+ * it is done on RV web.
+ */
+import { Linking, View } from 'react-native';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
+import { ApiError, errorMessage, ordersApi, type OrderList, type WorkOrder } from '../../src/api';
+import { formatDay, formatWhen } from '../../src/lib/dates';
+import { addressLine, rupees, statusLabel } from '../../src/lib/format';
+import { detailKind, paymentChip, stageTone } from '../../src/lib/orders';
+import { colors, spacing } from '../../src/theme';
+import { Button, Card, Chip, ErrorState, Li, Loading, Screen, T } from '../../src/ui';
+import { ContactButtons } from '../../src/ui/Contact';
+
+const LISTS: OrderList[] = ['mine', 'on_hold', 'processing', 'delivered'];
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <T kind="label">{title}</T>
+      <Card style={{ gap: spacing.sm }}>{children}</Card>
+    </View>
+  );
+}
+
+function Parcels({ parcels }: { parcels: WorkOrder['parcels'] }) {
+  if (!parcels.length) return null;
+  return (
+    <Section title={`Parcels (${parcels.length})`}>
+      {parcels.map((p, i) => (
+        <View key={p.id} style={{ gap: 4, paddingTop: i ? spacing.sm : 0, borderTopWidth: i ? 1 : 0, borderTopColor: colors.line }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <T kind="bodyBold">Parcel {p.sequence}</T>
+            <Chip label={statusLabel(p.status)} tone={p.status === 'delivered' ? 'ok' : p.status === 'lost' ? 'bad' : 'info'} />
+          </View>
+          {p.courier || p.trackingNumber ? <T>{[p.courier, p.trackingNumber].filter(Boolean).join(' · ')}</T> : null}
+          {p.items.length ? <T kind="small">{p.items.map((it) => `${it.name} × ${it.quantity}`).join(', ')}</T> : null}
+          {p.shippedAt ? <T kind="caption">Shipped {formatWhen(p.shippedAt)}</T> : null}
+          {p.deliveredAt ? <T kind="caption">Delivered {formatWhen(p.deliveredAt)}</T> : null}
+          {p.eta?.date && !p.deliveredAt ? (
+            <T kind="caption" style={p.etaState === 'overdue' ? { color: colors.bad } : undefined}>
+              Expected {formatDay(p.eta.date)}{p.etaState === 'overdue' ? ' — overdue' : p.etaState === 'due_today' ? ' — today' : ''}
+            </T>
+          ) : null}
+          {p.steps?.[0] ? <T kind="caption">Latest: {p.steps[0].label} · {formatWhen(p.steps[0].at)}</T> : null}
+          {p.courierUrl ? (
+            <Button label="Open tracking page" icon="open-outline" onPress={() => void Linking.openURL(p.courierUrl!)} />
+          ) : null}
+        </View>
+      ))}
+    </Section>
+  );
+}
+
+function WorkView({ o }: { o: WorkOrder }) {
+  return (
+    <>
+      <Section title="Items">
+        {o.lines.map((l, i) => (
+          <Li key={l.itemId} last={i === o.lines.length - 1}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T kind="bodyBold">{l.name}{l.variantLabel ? ` — ${l.variantLabel}` : ''}</T>
+              <T kind="caption">{[`× ${l.quantity}`, rupees(l.price), l.sku, l.supplierName].filter(Boolean).join(' · ')}</T>
+            </View>
+            {l.stageLabel ? <Chip label={l.stageLabel} tone={stageTone(l.stage)} /> : null}
+          </Li>
+        ))}
+      </Section>
+      <Parcels parcels={o.parcels} />
+      {o.history.length ? (
+        <Section title="History">
+          {o.history.slice(0, 15).map((h, i) => (
+            <View key={`${h.at}-${i}`} style={{ gap: 2 }}>
+              <T>{h.action}{h.item ? ` — ${h.item}` : ''}</T>
+              <T kind="caption">{[h.by, formatWhen(h.at)].filter(Boolean).join(' · ')}{h.note ? ` · ${h.note}` : ''}</T>
+            </View>
+          ))}
+        </Section>
+      ) : null}
+    </>
+  );
+}
+
+export default function OrderScreen() {
+  const params = useLocalSearchParams<{ id: string; list?: string }>();
+  const id = String(params.id ?? '');
+  const list: OrderList = LISTS.includes(params.list as OrderList) ? (params.list as OrderList) : 'processing';
+  const kind = detailKind(list);
+
+  const work = useQuery({ queryKey: ['order', id, 'work'], queryFn: () => ordersApi.workOrder(id), enabled: kind === 'work' });
+  const sales = useQuery({ queryKey: ['order', id, 'sales'], queryFn: () => ordersApi.salesOrder(id), enabled: kind === 'sales' });
+  // A seller's paid order: parcels come from the work order. Optional — a refusal just hides them.
+  const salesPaid = kind === 'sales' && sales.data?.paymentStatus === 'paid';
+  const extra = useQuery({
+    queryKey: ['order', id, 'work'],
+    queryFn: () => ordersApi.workOrder(id),
+    enabled: salesPaid,
+    retry: (n, err) => !(err instanceof ApiError && err.status < 500) && n < 1,
+  });
+
+  const main = kind === 'work' ? work : sales;
+  if (main.isPending) return <Loading />;
+  if (main.error) {
+    return (
+      <Screen>
+        <ErrorState message={errorMessage(main.error)} onRetry={() => void main.refetch()} />
+      </Screen>
+    );
+  }
+  const o = main.data;
+  const pay = paymentChip(o);
+  const address = addressLine(o.shippingAddress);
+  const workOrder = kind === 'work' ? work.data : extra.data;
+  const summary = kind === 'work' ? work.data?.summary : sales.data?.workflowSummary;
+  const summaryStage = kind === 'work' ? work.data?.summaryStage : sales.data?.workflowStage;
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: o.orderNumber }} />
+      <Card style={{ gap: spacing.sm }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing.sm }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <T kind="h2">{o.orderNumber}</T>
+            <T kind="caption">Placed {formatWhen(o.createdAt)}{o.paidAt ? ` · Paid ${formatWhen(o.paidAt)}` : ''}</T>
+          </View>
+          <View style={{ alignItems: 'flex-end', gap: 2 }}>
+            <T kind="h2">{rupees(o.totalAmount)}</T>
+            <T kind="caption">Order total</T>
+          </View>
+        </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          <Chip label={pay.label} tone={pay.tone} />
+          <Chip label={statusLabel(o.status)} tone="grey" />
+          {summary ? <Chip label={summary} tone={stageTone(summaryStage)} /> : null}
+        </View>
+        {kind === 'sales' && sales.data?.hold ? (
+          <T kind="small" style={{ color: colors.warn }}>
+            On hold — customer thinking{sales.data.hold.until ? ` until ${formatWhen(sales.data.hold.until)}` : ''}{sales.data.hold.note ? `: ${sales.data.hold.note}` : ''}
+          </T>
+        ) : null}
+        <T kind="caption">Sold by {kind === 'work' ? work.data?.soldBy : sales.data?.salesPerson}{o.source === 'website' ? ' · Website order' : ''}</T>
+      </Card>
+
+      <Section title="Customer">
+        <T kind="bodyBold">{o.customer.name}</T>
+        <T kind="small">{[o.customer.phone, o.customer.email].filter(Boolean).join(' · ')}</T>
+        {address ? <T kind="small">{address}</T> : null}
+        <ContactButtons phone={o.customer.phone} email={o.customer.email} />
+      </Section>
+
+      {workOrder ? (
+        <WorkView o={workOrder} />
+      ) : (
+        <Section title="Items">
+          {(sales.data?.items ?? []).map((it, i, all) => (
+            <Li key={`${it.name}-${i}`} last={i === all.length - 1}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <T kind="bodyBold">{it.name}{it.variantLabel ? ` — ${it.variantLabel}` : ''}</T>
+                <T kind="caption">× {it.quantity} · {rupees(it.price)}</T>
+              </View>
+            </Li>
+          ))}
+        </Section>
+      )}
+
+      <T kind="small" style={{ textAlign: 'center' }}>
+        To change this order (dispatch, tracking, payments), use RV web for now.
+      </T>
+    </Screen>
+  );
+}

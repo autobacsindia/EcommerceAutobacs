@@ -1,5 +1,5 @@
 /**
- * The Autobacs Team phone app (Mobile/autobacs-team) signs in with the normal
+ * The staff phone apps (Mobile/autobacs-team, Mobile/rv-workspace) sign in with the normal
  * staff login but cannot use httpOnly cookies well: React Native's cookie jar
  * is shared, not encrypted, and a PDF download does not carry it. So when a
  * request says `X-Client: autobacs-team`, login and refresh answer with the
@@ -15,10 +15,13 @@
 import jwt from 'jsonwebtoken';
 
 export const TEAM_APP_CLIENT = 'autobacs-team';
+/** RV Workspace (Mobile/rv-workspace): the same staff login, the same Bearer-in-body rule. */
+export const WORKSPACE_APP_CLIENT = 'rv-workspace';
+const APP_CLIENTS = new Set([TEAM_APP_CLIENT, WORKSPACE_APP_CLIENT]);
 
 export function isTeamAppClient(req) {
   const v = req?.headers?.['x-client'];
-  return typeof v === 'string' && v.trim().toLowerCase() === TEAM_APP_CLIENT;
+  return typeof v === 'string' && APP_CLIENTS.has(v.trim().toLowerCase());
 }
 
 const iso = (d) => {

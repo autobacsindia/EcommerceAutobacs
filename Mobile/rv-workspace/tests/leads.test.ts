@@ -1,0 +1,79 @@
+import { asksNextDate, deadlineLine, followUpProblem, istAt, nextChoices, type FollowUpForm } from '../src/lib/leads';
+import { followUpBody, leadListPath } from '../src/api/leads';
+
+const form = (f: Partial<FollowUpForm>): FollowUpForm => ({ status: '', note: '', nextAt: '', lateReason: '', ...f });
+const web = { hasDeadline: false, lateReasonNeeded: false };
+const meta = { hasDeadline: true, lateReasonNeeded: false };
+
+describe('follow-up form rules (same as RV web; the server re-checks)', () => {
+  test('a status is required; "Others" needs a note', () => {
+    expect(followUpProblem(form({}), web)).toBe('Pick how the follow-up went.');
+    expect(followUpProblem(form({ status: 'other', note: '  ' }), web)).toBe('Type what happened.');
+    expect(followUpProblem(form({ status: 'other', note: 'Asked for brochure' }), web)).toBeNull();
+    expect(followUpProblem(form({ status: 'responded' }), web)).toBeNull();
+  });
+
+  test('note over 500 characters is refused before sending', () => {
+    expect(followUpProblem(form({ status: 'responded', note: 'x'.repeat(501) }), web)).toMatch(/under 500/);
+  });
+
+  test('website leads never ask for a next date; Meta does unless the status closes the lead', () => {
+    expect(asksNextDate({ status: 'responded' }, web)).toBe(false);
+    expect(asksNextDate({ status: 'responded' }, meta)).toBe(true);
+    expect(asksNextDate({ status: 'converted' }, meta)).toBe(false);
+    expect(asksNextDate({ status: 'not_interested' }, meta)).toBe(false);
+    expect(asksNextDate({ status: '' }, meta)).toBe(false);
+    expect(followUpProblem(form({ status: 'no_response' }), meta)).toBe('Pick when the next follow-up is due.');
+    expect(followUpProblem(form({ status: 'no_response', nextAt: '2026-12-02T05:30:00.000Z' }), meta)).toBeNull();
+    expect(followUpProblem(form({ status: 'converted' }), meta)).toBeNull();
+  });
+
+  test('a late Meta follow-up needs a reason of 5+ characters', () => {
+    const late = { hasDeadline: true, lateReasonNeeded: true };
+    expect(followUpProblem(form({ status: 'converted', lateReason: 'busy' }), late)).toBe('Say why this follow-up is late.');
+    expect(followUpProblem(form({ status: 'converted', lateReason: 'Was on leave' }), late)).toBeNull();
+    // Website leads have no deadline, so never a late reason.
+    expect(followUpProblem(form({ status: 'responded' }), { hasDeadline: false, lateReasonNeeded: true })).toBeNull();
+  });
+});
+
+describe('next follow-up choices are India time, whatever the phone zone', () => {
+  test('morning IST offers this evening; after 5 pm IST it does not', () => {
+    const morning = new Date('2026-12-01T04:30:00Z'); // 10:00 IST
+    const keys = nextChoices(morning).map((c) => c.key);
+    expect(keys).toEqual(['hour', 'evening', 'tomorrow', 'three']);
+    const evening = nextChoices(morning).find((c) => c.key === 'evening')!;
+    expect(evening.at.toISOString()).toBe('2026-12-01T12:30:00.000Z'); // 18:00 IST
+    expect(nextChoices(new Date('2026-12-01T12:00:00Z')).map((c) => c.key)).toEqual(['hour', 'tomorrow', 'three']); // 17:30 IST
+  });
+
+  test('just before IST midnight, "tomorrow" is the next IST day', () => {
+    const late = new Date('2026-12-01T18:20:00Z'); // 23:50 IST, 1 Dec
+    expect(istAt(late, 1, 11).toISOString()).toBe('2026-12-02T05:30:00.000Z');
+  });
+});
+
+test('deadline line', () => {
+  const fmt = () => '2 Dec, 11:00 am';
+  expect(deadlineLine(null, fmt)).toBe('');
+  expect(deadlineLine({ at: 'x', overdue: false, overdueMinutes: 0 }, fmt)).toBe('Next follow-up 2 Dec, 11:00 am');
+  expect(deadlineLine({ at: 'x', overdue: true, overdueMinutes: 45 }, fmt)).toBe('Overdue by 45 min');
+  expect(deadlineLine({ at: 'x', overdue: true, overdueMinutes: 130 }, fmt)).toBe('Overdue by 2 h');
+  expect(deadlineLine({ at: 'x', overdue: true, overdueMinutes: 3000 }, fmt)).toBe('Overdue by 2 d');
+});
+
+describe('lead requests', () => {
+  test('list paths: website lists open leads; Meta can filter by due', () => {
+    expect(leadListPath('website', { view: 'mine' })).toBe('/staff/leads?view=mine&status=open');
+    expect(leadListPath('meta', { view: 'mine', due: 'overdue', cursor: 'abc' })).toBe('/staff/meta-leads?view=mine&due=overdue&cursor=abc');
+    expect(leadListPath('website', { view: 'all', q: '  hilux  ' })).toBe('/staff/leads?view=all&status=open&q=hilux');
+    expect(leadListPath('meta', { view: 'free', q: 'x'.repeat(80) })).toBe(`/staff/meta-leads?view=free&q=${'x'.repeat(60)}`);
+  });
+
+  test('follow-up body sends only what the server reads', () => {
+    expect(followUpBody({ status: 'responded', note: '  hi  ' })).toEqual({ status: 'responded', note: 'hi' });
+    expect(followUpBody({ status: 'no_response', note: '', nextAt: '2026-12-02T05:30:00.000Z', lateReason: '  ' }))
+      .toEqual({ status: 'no_response', note: '', nextAt: '2026-12-02T05:30:00.000Z' });
+    expect(followUpBody({ status: 'converted', note: '', lateReason: ' Was on leave ' })).toEqual({ status: 'converted', note: '', lateReason: 'Was on leave' });
+  });
+});
