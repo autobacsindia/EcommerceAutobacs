@@ -48,11 +48,11 @@ const people = { people: [
   { id: 'u2', name: 'Arun Kumar', team: 'procurement', teamLabel: 'Procurement', isHead: false, me: false },
   { id: 'u3', name: 'Bala', team: 'procurement', teamLabel: 'Procurement', isHead: false, me: false },
 ] };
-function serve({ list = [task()], one = task() } = {}) {
+function serve({ list = [task()], one = task(), done = [] as Task[] } = {}) {
   get.mockImplementation((url: string) => {
     if (url === '/staff/tasks/summary') return Promise.resolve({ late: 0, today: 0 });
     if (url === '/staff/tasks/assignees') return Promise.resolve(people);
-    if (url.startsWith('/staff/tasks?') && url.includes('state=done')) return Promise.resolve({ tasks: [], nextCursor: null });
+    if (url.startsWith('/staff/tasks?') && url.includes('state=done')) return Promise.resolve({ tasks: done, nextCursor: null });
     if (url.startsWith('/staff/tasks?')) return Promise.resolve({ tasks: list, nextCursor: null });
     if (url.includes('/comments')) return Promise.resolve({ comments: [], nextBefore: null });
     if (url.includes('/links')) return Promise.resolve({ waitingOn: [], blocking: [], related: [], hidden: 0, hiddenWaiting: 0, canAdd: false });
@@ -119,6 +119,18 @@ describe('the list', () => {
     await waitFor(() => expect(listCalls()).toContain('/staff/tasks?view=mine&state=open&tag=supplier'));
     fireEvent.click(screen.getByRole('button', { name: 'Stop filtering by supplier' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop filtering by supplier' })).toBeNull());
+  });
+
+  it('a label click also shows finished tasks with that label (the Complete group opens)', async () => {
+    const finished = task({ id: 't9', code: 'T-9', title: 'Old supplier job', status: 'done', tags: ['supplier'] });
+    serve({ list: [task({ tags: ['supplier'] })] });
+    workspace();
+    const region = await screen.findByRole('region', { name: 'To do' });
+    serve({ list: [], done: [finished] });
+    fireEvent.click(within(region).getAllByRole('button', { name: 'supplier' })[0]);
+    await waitFor(() => expect(listCalls().some((u) => u.includes('state=done') && u.includes('tag=supplier'))).toBe(true));
+    expect((await screen.findAllByText('Old supplier job')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('No tasks match')).toBeNull();
   });
 
   it('the grouping is remembered on this device; the order is in the address and asked of the server', async () => {
