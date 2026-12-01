@@ -25,7 +25,9 @@ import {
 } from '@expo-google-fonts/dm-sans';
 import { AppProvider } from '../src/store';
 import { colors, font } from '../src/theme';
-import { LaunchIntro, ToastProvider } from '../src/ui';
+import { ErrorState, LaunchIntro, OfflineBanner, ToastProvider } from '../src/ui';
+import { View } from 'react-native';
+import type { ErrorBoundaryProps } from 'expo-router';
 import { useNotificationTaps } from '../src/notifications/useNotificationTaps';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -97,6 +99,7 @@ export default function RootLayout() {
             <Stack.Screen name="reels/saved" options={{ title: 'Saved reels' }} />
           </Stack>
           <NotificationTaps />
+          <OfflineBanner />
           <LaunchIntro onReady={hideSplash} />
           </ToastProvider>
         </AppProvider>
@@ -109,4 +112,18 @@ export default function RootLayout() {
 function NotificationTaps() {
   useNotificationTaps();
   return null;
+}
+
+/**
+ * Last line of defence: if any screen throws while rendering, show a branded
+ * "Something went wrong · Try again" instead of a blank white screen (or, in a
+ * release build, the app closing). expo-router renders this in place of the
+ * route that crashed; `retry` re-mounts it.
+ */
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <ErrorState message="This screen hit a problem. Please try again." onRetry={retry} />
+    </View>
+  );
 }

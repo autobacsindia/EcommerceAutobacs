@@ -14,7 +14,7 @@
  * the product API does not return one (never invent a promise).
  */
 import { useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -103,6 +103,16 @@ export default function ProductScreen() {
   });
 
   const p = product.data;
+  /** Pull down to re-read price and stock from the server. */
+  const [pulling, setPulling] = useState(false);
+  const onPull = async () => {
+    setPulling(true);
+    try {
+      await product.refetch();
+    } finally {
+      setPulling(false);
+    }
+  };
   const heart = useSaved(p?.id);
   // "More like this" uses the brand, which is the closest signal the list API gives.
   const related = useQuery({
@@ -216,7 +226,12 @@ export default function ProductScreen() {
     <>
       <Stack.Screen options={{ headerShown: false }} />
       <View style={s.screen}>
-        <ScrollView ref={scrollRef} contentContainerStyle={{ paddingBottom: insets.bottom + 110 }} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 110 }}
+          showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} tintColor={colors.green} colors={[colors.green]} />}
+        >
           {/* Immersive gallery — tap any photo for full-screen pinch-zoom. */}
           <View style={[s.gallery, { height: galleryH + insets.top }]}>
             <ScrollView

@@ -12,7 +12,7 @@ import { api, errorMessage, type Update } from '../../src/api';
 import { shortDate } from '../../src/features/enquiry';
 import { openTarget, updatesKey } from '../../src/features/updates';
 import { colors, elevation, radius, spacing } from '../../src/theme';
-import { EmptyState, ErrorState, Loading, Logo, T, type IconName } from '../../src/ui';
+import { EmptyState, ErrorState, Logo, SkeletonList, T, type IconName } from '../../src/ui';
 
 const ICON: Record<Update['kind'], IconName> = {
   account: 'business-outline',
@@ -27,6 +27,7 @@ export default function Updates() {
   const q = useQuery({ queryKey: updatesKey, queryFn: () => api.updates() });
   const seen = useMutation({
     mutationFn: () => api.markUpdatesSeen(),
+    meta: { haptic: false },
     // Keep the dots visible on this visit; the badge clears.
     onSuccess: () => qc.setQueryData(updatesKey, (old: Awaited<ReturnType<typeof api.updates>> | undefined) => (old ? { ...old, unread: 0 } : old)),
   });
@@ -53,7 +54,7 @@ export default function Updates() {
         </T>
       </View>
       {q.isPending ? (
-        <Loading />
+        <SkeletonList rows={6} />
       ) : q.isError ? (
         <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
       ) : (

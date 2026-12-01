@@ -16,6 +16,7 @@ export function StockToggle({ listing, disabled }: { listing: Listing; disabled?
   const qc = useQueryClient();
   const m = useMutation({
     mutationKey: ['availability', listing.id],
+    meta: { haptic: true },
     mutationFn: (a: Availability) => api.setAvailability(listing.id, a),
     onSuccess: (l) => storeListing(qc, l),
   });

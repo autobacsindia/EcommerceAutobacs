@@ -48,6 +48,7 @@ export function StockCard({ listing }: { listing: Listing }) {
 
   const save = useMutation({
     mutationFn: (input: StockMoveInput) => api.moveStock(listing.id, input),
+    meta: { haptic: true },
     onSuccess: (r) => {
       storeListing(qc, r.listing);
       void qc.invalidateQueries({ queryKey: ['stock-moves'] });

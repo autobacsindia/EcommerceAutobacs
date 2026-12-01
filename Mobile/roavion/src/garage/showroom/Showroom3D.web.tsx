@@ -27,11 +27,11 @@ function Showroom3D({ car, modelAsset, focus, focusSeq, parts, looks, paint, whe
             readModelBytes(modelAsset)
               .then((bytes) => target?.postMessage({ type: 'model', bytes }, '*', [bytes]))
               .catch((err: unknown) => {
-                console.warn('[showroom] could not read the car model', err);
+                if (__DEV__) console.warn('[showroom] could not read the car model', err);
                 target?.postMessage(JSON.stringify({ type: 'model-failed' }), '*');
               });
         } else if (msg.type === 'model-failed') {
-          console.warn('[showroom] real car model not shown, drawn car instead', msg);
+          if (__DEV__) console.warn('[showroom] real car model not shown, drawn car instead', msg);
         } else if (msg.type === 'ready') {
           setReady(true);
           onReady();

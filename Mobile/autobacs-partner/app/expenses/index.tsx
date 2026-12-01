@@ -11,7 +11,7 @@ import { api, errorMessage, type Expense, type ExpenseCategory, type ExpenseRepo
 import { CATEGORY_LABEL, EXPENSE_CATEGORIES, METHOD_LABEL, barShares, dayLabel, monthLabel, shiftMonth, thisMonth } from '../../src/lib/expenses';
 import { formatPaise } from '../../src/lib/money';
 import { colors, radius, spacing } from '../../src/theme';
-import { Banner, Button, Card, Chips, EmptyState, ErrorState, Loading, T } from '../../src/ui';
+import { Banner, Button, Card, Chips, EmptyState, Bone, ErrorState, SkeletonList, T } from '../../src/ui';
 
 export const expenseKeys = {
   all: ['expenses'] as const,
@@ -49,7 +49,7 @@ export default function Expenses() {
           <Ionicons name="chevron-forward" size={22} color={colors.green} />
         </Pressable>
       </View>
-      {report.isPending ? <Loading /> : report.isError ? <ErrorState message={errorMessage(report.error)} onRetry={() => void report.refetch()} /> : (
+      {report.isPending ? <Bone h={96} r={16} /> : report.isError ? <ErrorState message={errorMessage(report.error)} onRetry={() => void report.refetch()} /> : (
         <ReportCard r={report.data} month={month} onMonth={pickMonth} onCategory={setCategory} />
       )}
       <Chips scroll value={category} onChange={setCategory}
@@ -72,7 +72,7 @@ export default function Expenses() {
         onEndReached={() => { if (list.hasNextPage && !list.isFetchingNextPage && !list.isError) void list.fetchNextPage(); }}
         ListFooterComponent={list.isFetchingNextPage ? <ActivityIndicator color={colors.green} style={{ marginVertical: spacing.lg }} />
           : list.isFetchNextPageError ? <Button label="Load more" variant="ghost" onPress={() => void list.fetchNextPage()} /> : undefined}
-        ListEmptyComponent={list.isPending ? <Loading /> : list.isError ? <ErrorState message={errorMessage(list.error)} onRetry={() => void list.refetch()} />
+        ListEmptyComponent={list.isPending ? <SkeletonList rows={4} style={{ paddingHorizontal: 0 }} /> : list.isError ? <ErrorState message={errorMessage(list.error)} onRetry={() => void list.refetch()} />
           : <EmptyState icon="receipt-outline" title="Nothing here" body={`No ${category === 'all' ? '' : `${CATEGORY_LABEL[category].toLowerCase()} `}expenses in ${monthLabel(month)}.`} />}
       />
       <View style={styles.addBar}>

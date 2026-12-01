@@ -7,21 +7,31 @@
     "icon": "./assets/icon.png",
     "scheme": "autobacspartner",
     "userInterfaceStyle": "light",
-    "assetBundlePatterns": ["**/*"],
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "in.autobacs.partner",
+      "buildNumber": "1",
       "infoPlist": {
-        "NSCameraUsageDescription": "Autobacs Partner uses the camera to photograph your products and documents.",
+        "NSCameraUsageDescription": "Autobacs Partner uses the camera to scan product barcodes and to photograph your products and documents.",
         "NSPhotoLibraryUsageDescription": "Autobacs Partner lets you pick product and document photos from your gallery."
+      },
+      "config": {
+        "usesNonExemptEncryption": false
       }
     },
     "android": {
       "package": "in.autobacs.partner",
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0f1111"
-      }
+      },
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -35,7 +45,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Autobacs Partner uses the camera to scan product barcodes.",
+          "cameraPermission": "Autobacs Partner uses the camera to scan product barcodes and to photograph your products and documents.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
@@ -56,7 +66,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Autobacs Partner lets you pick product and document photos from your gallery.",
-          "cameraPermission": "Autobacs Partner uses the camera to photograph your products and documents.",
+          "cameraPermission": "Autobacs Partner uses the camera to scan product barcodes and to photograph your products and documents.",
           "microphonePermission": false
         }
       ]

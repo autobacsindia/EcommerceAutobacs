@@ -17,6 +17,8 @@
  */
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
+import { reportNetworkFailure, reportNetworkSuccess } from '../net/connectivity';
+import { fetchWithTimeout, TimeoutError } from '../net/timeout';
 
 /**
  * Live API by default. `EXPO_PUBLIC_API_URL` overrides it, which is how a
@@ -26,6 +28,14 @@ const API_URL: string =
   process.env.EXPO_PUBLIC_API_URL ||
   (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl ||
   'https://api.autobacsindia.com/api/v1';
+
+/**
+ * How long a request may take before the customer is told. Reads are cheap to
+ * retry, so they give up sooner; writes (add to cart, place order) get longer
+ * because giving up on one that the server is still processing is worse.
+ */
+const READ_TIMEOUT_MS = 20_000;
+const WRITE_TIMEOUT_MS = 35_000;
 
 const SESSION_KEY = 'roavion.sessionId';
 const TOKEN_KEY = 'roavion.accessToken';
@@ -154,18 +164,29 @@ async function request<T>(path: string, options: Options = {}, retried = false):
 
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, {
-      method,
-      headers,
-      credentials: 'include',
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      signal,
-    });
+    res = await fetchWithTimeout(
+      `${API_URL}${path}`,
+      {
+        method,
+        headers,
+        credentials: 'include',
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        signal,
+      },
+      writes ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS,
+    );
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') throw err;
+    // A slow server is not "offline": only a request that could not connect
+    // at all raises the offline banner.
+    if (err instanceof TimeoutError) {
+      throw new ApiError('This is taking longer than usual. Please check your connection and try again.', 0, 'TIMEOUT');
+    }
+    reportNetworkFailure();
     // No connection, flight mode, captive wifi… one clear sentence, not a stack.
-    throw new ApiError('No internet connection. Please check your network and try again.', 0);
+    throw new ApiError('No internet connection. Please check your network and try again.', 0, 'OFFLINE');
   }
+  reportNetworkSuccess();
 
   const text = await res.text();
   let data: unknown = null;
@@ -192,6 +213,21 @@ async function request<T>(path: string, options: Options = {}, retried = false):
     );
   }
   return (data ?? {}) as T;
+}
+
+/**
+ * Cheapest possible "is the server reachable?" check, used by the offline
+ * banner. Any HTTP answer counts as reachable; only a failed connection does not.
+ */
+export async function pingApi(): Promise<boolean> {
+  try {
+    await fetchWithTimeout(`${API_URL}/csrf-token`, { headers: { Accept: 'application/json' }, credentials: 'include' }, 8_000);
+    reportNetworkSuccess();
+    return true;
+  } catch {
+    reportNetworkFailure();
+    return false;
+  }
 }
 
 export const api = {

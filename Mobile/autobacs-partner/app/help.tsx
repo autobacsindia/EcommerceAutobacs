@@ -2,6 +2,7 @@
 import { Linking, View } from 'react-native';
 import Constants from 'expo-constants';
 import { useSession } from '../src/auth/session';
+import { notify } from '../src/lib/dialog';
 import { SUPPORT, waDigits } from '../src/lib/support';
 import { spacing } from '../src/theme';
 import { Button, Divider, Screen, Section, T } from '../src/ui';
@@ -37,6 +38,18 @@ const FAQ: { q: string; a: string }[] = [
   },
 ];
 
+/**
+ * Opens mail / WhatsApp / the dialler. A phone with no mail app (or a tablet
+ * with no dialler) rejects the link: show the address instead of doing nothing.
+ */
+async function open(url: string, fallback: string) {
+  try {
+    await Linking.openURL(url);
+  } catch {
+    notify('Could not open', `${fallback} No app on this phone could open it.`);
+  }
+}
+
 export default function Help() {
   // Signed out too (help is reachable from anywhere): the account may be null.
   const { account } = useSession();
@@ -45,11 +58,11 @@ export default function Help() {
     <Screen>
       <Section title="Contact us" hint={`Questions about an enquiry, a payment or a product check: ${SUPPORT.email}`}>
         <View style={{ gap: spacing.sm }}>
-          <Button label="Email us" variant="outline" icon="mail-outline" onPress={() => void Linking.openURL(`mailto:${SUPPORT.email}?subject=${subject}`)} />
+          <Button label="Email us" variant="outline" icon="mail-outline" onPress={() => void open(`mailto:${SUPPORT.email}?subject=${subject}`, `Email us at ${SUPPORT.email}.`)} />
           {SUPPORT.whatsapp ? (
-            <Button label="WhatsApp us" variant="outline" icon="logo-whatsapp" onPress={() => void Linking.openURL(`https://wa.me/${waDigits(SUPPORT.whatsapp)}`)} />
+            <Button label="WhatsApp us" variant="outline" icon="logo-whatsapp" onPress={() => void open(`https://wa.me/${waDigits(SUPPORT.whatsapp)}`, `WhatsApp us on ${SUPPORT.whatsapp}.`)} />
           ) : null}
-          {SUPPORT.phone ? <Button label={`Call ${SUPPORT.phone}`} variant="outline" icon="call-outline" onPress={() => void Linking.openURL(`tel:${SUPPORT.phone.replace(/\s/g, '')}`)} /> : null}
+          {SUPPORT.phone ? <Button label={`Call ${SUPPORT.phone}`} variant="outline" icon="call-outline" onPress={() => void open(`tel:${SUPPORT.phone.replace(/\s/g, '')}`, `Call us on ${SUPPORT.phone}.`)} /> : null}
         </View>
       </Section>
 

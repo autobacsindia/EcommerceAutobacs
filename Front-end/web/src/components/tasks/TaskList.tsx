@@ -473,7 +473,8 @@ export default function TaskListView({ filters, onOpen, quickAddFor, empty, grou
   /** A project's own statuses: the status groups are these. */
   stages?: ProjectStage[];
 }) {
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({ done: true });
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({ done: !filters.tag });
+  // A label filter is often about finished work too, so its Complete group starts open.
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const open = useTaskPages(filters, 'open');
   // A date filter is about what is still to do: no Done group then.
@@ -501,7 +502,7 @@ export default function TaskListView({ filters, onOpen, quickAddFor, empty, grou
   const doneGroup: TaskGroup = { key: 'done', label: 'Complete', kind: 'status', value: 'done', tasks: doneRows };
   return (
     <div className="space-y-5 pb-20">
-      {rows.length === 0 && empty}
+      {rows.length === 0 && !(filters.tag && doneRows.length > 0) && empty}
       {groups.map((g) => (
         <Group
           key={g.key}
