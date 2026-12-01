@@ -1,5 +1,6 @@
 /**
- * Approvals for team heads and HR: leave, fix-day requests, overtime.
+ * Approvals for team heads and HR: leave, fix-day requests, overtime, and
+ * (HR only) clock-ins the face/location check held for a look.
  * The tab exists only when GET /hr/me/app says this login may approve
  * (app/(tabs)/_layout.tsx); each section only if allowed for that kind.
  *
@@ -8,14 +9,14 @@
  * first" (409) refreshes the list and says so.
  */
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Image, View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, errorMessage, type Decision } from '../../src/api';
 import { canApproveAnything, useCapabilities } from '../../src/auth/capabilities';
 import { formatDay, formatTime } from '../../src/lib/dates';
 import { halfDaysToDays } from '../../src/lib/format';
-import { clampOtMinutes, decisionError, OT_STEP, SECTION_LABEL, visibleSections, type Section } from '../../src/lib/approvals';
+import { clampOtMinutes, decisionError, OT_STEP, reviewReasonText, SECTION_LABEL, visibleSections, type Section } from '../../src/lib/approvals';
 import { minutesText } from '../../src/lib/marks';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, ErrorState, Field, Loading, Row, Screen, Segmented, T } from '../../src/ui';
@@ -45,7 +46,15 @@ export default function Approvals() {
       {sections.length > 1 ? (
         <Segmented value={section} onChange={setPicked} options={sections.map((s) => ({ value: s, label: SECTION_LABEL[s] }))} />
       ) : null}
-      {section === 'leave' ? <LeaveList /> : section === 'fixDay' ? <FixDayList /> : <OvertimeList />}
+      {section === 'leave' ? (
+        <LeaveList />
+      ) : section === 'fixDay' ? (
+        <FixDayList />
+      ) : section === 'facePunch' ? (
+        <FacePunchList />
+      ) : (
+        <OvertimeList />
+      )}
     </Screen>
   );
 }
@@ -249,6 +258,58 @@ function OvertimeList() {
           })
         ) : (
           <Empty text="No overtime waiting for you." />
+        )
+      }
+    </ListState>
+  );
+}
+
+// ── face check (HR) ──────────────────────────────────────────────────────────
+
+const PUNCH_LABEL: Record<string, string> = { in: 'Clock in', out: 'Clock out', break_start: 'Break start', break_end: 'Break end' };
+
+/** The photo taken at that clock-in (a 5-minute link). Kept only for held punches, and only for a while. */
+function PunchPhoto({ id }: { id: string }) {
+  const q = useQuery({ queryKey: ['punch-photo', id], queryFn: () => api.reviewPhoto(id), staleTime: 4 * 60_000, retry: false });
+  if (q.isPending) return <T kind="caption">Loading photo…</T>;
+  if (!q.data?.url) return <T kind="caption">No photo kept for this one.</T>;
+  return (
+    <Image
+      source={{ uri: q.data.url }}
+      accessibilityLabel="Photo taken at this clock-in"
+      style={{ width: 132, height: 176, borderRadius: 12, backgroundColor: colors.line }}
+      resizeMode="cover"
+    />
+  );
+}
+
+function FacePunchList() {
+  const q = useQuery({ queryKey: KEY('facePunch'), queryFn: () => api.reviewPunches() });
+  const m = useDecide<{ id: string }>('facePunch', (p, d, note) => api.decidePunch(p.id, d, note));
+  return (
+    <ListState q={q} what="Face-check queue">
+      {() =>
+        q.data?.items.length ? (
+          <>
+            <T kind="small">Approve if the photo is this person and the time is right. Reject and the clock-in does not count.</T>
+            {q.data.items.map((p) => (
+              <DecisionCard
+                key={p.id}
+                busy={m.isPending && m.variables?.item.id === p.id}
+                error={m.error && m.variables?.item.id === p.id ? conflictText(m.error) : null}
+                onDecide={(d, note) => m.mutate({ item: p, decision: d, note, extra: 0 })}
+              >
+                <EmployeeLabel id={p.employee} />
+                <T>
+                  {formatDay(p.date)} · {PUNCH_LABEL[p.type] ?? p.type} at {formatTime(p.at)}
+                </T>
+                <Chip label={reviewReasonText(p.reasons)} tone="warn" />
+                {p.reasons.includes('face') ? <PunchPhoto id={p.id} /> : null}
+              </DecisionCard>
+            ))}
+          </>
+        ) : (
+          <Empty text="No clock-ins waiting for a look." />
         )
       }
     </ListState>

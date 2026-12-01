@@ -19,6 +19,8 @@ import type {
   Challenge,
   ChallengePurpose,
   Correction,
+  ReviewPunch,
+  SalaryStructure,
   CorrectionInput,
   Employee,
   FaceStatus,
@@ -50,6 +52,8 @@ export interface HrApi {
   requestReview(clientPunchId: string, frame: Frame): Promise<PunchResult>;
   corrections(): Promise<Page<Correction>>;
   createCorrection(input: CorrectionInput): Promise<{ correction: Correction; replay: boolean }>;
+  /** Withdraw my own fix-day request while it is still pending (409 once HR decided). */
+  cancelCorrection(id: string): Promise<Correction>;
   leaveBalances(year: number): Promise<LeaveBalance[]>;
   myLeave(cursor?: string | null): Promise<Page<LeaveRequest>>;
   applyLeave(input: LeaveInput): Promise<{ request: LeaveRequest; replay: boolean }>;
@@ -58,6 +62,8 @@ export interface HrApi {
   payslip(id: string): Promise<Payslip>;
   /** Downloads the released payslip PDF to a local file; returns its uri. */
   payslipPdf(id: string): Promise<string>;
+  /** My salary rows, newest first (the first is the one in force). */
+  mySalary(): Promise<Page<SalaryStructure>>;
 
   // profile
   capabilities(): Promise<AppCapabilities>;
@@ -76,6 +82,11 @@ export interface HrApi {
   /** Name + code for one employee (HR sees all; used to label fix-day requests). */
   employeeName(employeeId: string): Promise<{ name: string; employeeCode: string }>;
   pendingOvertime(): Promise<Page<OvertimeItem>>;
+  /** HR: clock-ins held for a look (face not matched, late offline, location jump). */
+  reviewPunches(): Promise<Page<ReviewPunch>>;
+  /** HR: a short-lived link to the photo taken at that clock-in (404 = none kept). */
+  reviewPhoto(punchId: string): Promise<{ url: string }>;
+  decidePunch(punchId: string, decision: Decision, note: string): Promise<void>;
   decideOvertime(item: OvertimeItem, decision: Decision, approvedMinutes: number, note: string): Promise<void>;
 
   // team views — the server decides whose names come back
@@ -245,6 +256,8 @@ export function createHrApi({ http, isWeb, downloadPdf, baseUrl }: Deps): HrApi 
       return http.upload<PunchResult>(`/hr/me/punches/${encodeURIComponent(clientPunchId)}/review`, form);
     },
     corrections: () => http.get<Page<Correction>>('/hr/me/corrections'),
+    cancelCorrection: async (id) =>
+      (await http.post<{ correction: Correction }>(`/hr/me/corrections/${enc(id)}/cancel`)).correction,
     createCorrection: (input) => http.post<{ correction: Correction; replay: boolean }>('/hr/me/corrections', input),
     leaveBalances: async (year) => (await http.get<Page<LeaveBalance>>(`/hr/me/leave/balances?year=${year}`)).items,
     myLeave: (cursor) => http.get<Page<LeaveRequest>>(`/hr/me/leave${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
@@ -257,6 +270,10 @@ export function createHrApi({ http, isWeb, downloadPdf, baseUrl }: Deps): HrApi 
     payslip: async (id) => toPayslip((await http.get<{ payslip: RawPayslip }>(`/hr/me/payslips/${enc(id)}`)).payslip),
     async payslipPdf(id) {
       return downloadPdf(`${baseUrl}/hr/me/payslips/${enc(id)}/pdf`, await http.authHeader(), `payslip-${id}.pdf`);
+    },
+    mySalary: async () => {
+      const r = await http.get<Page<SalaryStructure>>('/hr/me/salary?limit=5');
+      return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
     },
 
     capabilities: () => http.get<AppCapabilities>('/hr/me/app'),
@@ -292,6 +309,16 @@ export function createHrApi({ http, isWeb, downloadPdf, baseUrl }: Deps): HrApi 
         note,
         overtimeMinutes: item.overtimeMinutes,
       });
+    },
+
+    reviewPunches: async () => {
+      const r = await http.get<Page<ReviewPunch>>('/hr/punches/review?limit=50');
+      return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
+    },
+    reviewPhoto: (punchId) => http.get<{ url: string }>(`/hr/punches/${enc(punchId)}/photo`),
+    decidePunch: async (punchId, decision, note) => {
+      // This route speaks 'accept' | 'reject'; the server answers 409 if already decided.
+      await http.post(`/hr/punches/${enc(punchId)}/decide`, { decision: decision === 'approved' ? 'accept' : 'reject', note });
     },
 
     teamCalendar: (from, to) => http.get<TeamCalendar>(`/hr/team/calendar?from=${enc(from)}&to=${enc(to)}`),

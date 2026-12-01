@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Renders the Autobacs Team logo ("logo A", owner-approved 2026-11-22: dark
- * rounded square, white "AB", green check badge, three slanted green stripes)
+ * Renders the RV Employee logo ("logo A", owner-approved 2026-11-22: dark
+ * rounded square, white "RV" (was "AB" until the RV Employee rename, 2026-12-01), green check badge, three slanted green stripes)
  * into every PNG the app needs, from ONE SVG, so icon, splash and in-app badge
  * never drift apart. Artwork matches hr-mockups.html / hr-system-plan.html.
  *
@@ -29,7 +29,7 @@ export function logoSvg({ rounded = true, scale = 1, bg = true, embedFont = true
   ${embedFont ? `<defs><style>@font-face{font-family:MontserratXB;src:url('${pathToFileURL(fontFile)}');}</style></defs>` : ''}
   ${plate}
   <g transform="translate(${t} ${t}) scale(${scale})">
-    <text x="15" y="60" font-family="MontserratXB, Montserrat, 'Arial Black', Arial, sans-serif" font-weight="800" font-size="34" fill="#ffffff">AB</text>
+    <text x="15" y="60" font-family="MontserratXB, Montserrat, 'Arial Black', Arial, sans-serif" font-weight="800" font-size="34" fill="#ffffff">RV</text>
     <g transform="skewX(-20)"><rect x="40" y="70" width="10" height="6" fill="${GREEN}"/><rect x="53" y="70" width="10" height="6" fill="${GREEN}"/><rect x="66" y="70" width="10" height="6" fill="${GREEN}"/></g>
     <circle cx="74" cy="24" r="12" fill="${GREEN}"/>
     <path d="M68 24l4 4 8-8" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>

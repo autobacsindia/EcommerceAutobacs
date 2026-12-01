@@ -1,4 +1,4 @@
-# Autobacs Team (employee app)
+# RV Employee (staff HR app — was "Autobacs Team")
 
 Expo SDK 58 app for Autobacs staff: clock in/out with a face check, attendance
 history, "ask HR to fix a day", leave, payslips (PDF), marks and overtime,
@@ -7,7 +7,20 @@ team heads and HR. Replaces Jibble. Contract:
 [`docs/ADR-hr-system.md`](../../docs/ADR-hr-system.md). Design: owner-approved
 mockup (2026-11-22), light, logo A, brand green `#0a5c33`, DM Sans + Montserrat.
 
-## Run
+## RV Employee (2026-12-01)
+
+One of three staff apps that share the RV web staff panel's login and backend:
+**RV Employee** (this app — HR only), **RV Chats** (chat), **RV Workspace**
+(orders, leads, quotations, tasks, job cards, accounts, approvals).
+
+- Name/icon/splash say "RV Employee"; the package/bundle id stays
+  `in.autobacs.team` and the Expo slug stays `autobacs-team` (owner OK'd
+  keeping them — the EAS project and push credentials are tied to them).
+- **Tasks tab + job cards are still here on purpose.** They move to RV Workspace;
+  remove them only after the owner confirms RV Workspace has them.
+- Test APK: `npx eas build -p android --profile preview` (cloud build — needs
+  the owner's OK; it talks to the live API in `expo.extra.apiUrl`).
+
 
 ```bash
 npm install

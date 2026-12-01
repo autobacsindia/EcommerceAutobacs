@@ -1,20 +1,77 @@
 /**
  * "Ask HR to fix a day" — POST /hr/me/corrections. One clientRequestId per
  * form, reused on a retry, so a double tap or a lost reply makes one request.
+ * Below the form: my requests, with Cancel while HR has not decided
+ * (POST /hr/me/corrections/:id/cancel — 409 once decided, then the list reloads).
  */
 import { useRef, useState } from 'react';
+import { View } from 'react-native';
 import { router } from 'expo-router';
-import { useQueryClient } from '@tanstack/react-query';
-import { api, errorMessage, type PunchType } from '../src/api';
-import { addDays, istDate, istInstant, isRealDate } from '../src/lib/dates';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, ApiError, errorMessage, type Correction, type PunchType } from '../src/api';
+import { addDays, formatDay, formatTime, istDate, istInstant, isRealDate } from '../src/lib/dates';
 import { newClientId } from '../src/lib/device';
 import { colors, spacing } from '../src/theme';
-import { Button, Card, Field, Screen, Segmented, T } from '../src/ui';
+import { Button, Card, Chip, Field, Li, Row, Screen, Segmented, T, type Tone } from '../src/ui';
 import { DateField } from '../src/ui/DateField';
 
 const TIME_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 /** The server accepts fixes for this many past days (attendance correctionService). */
 const FIX_MAX_AGE_DAYS = 62;
+const MY_FIXES_KEY = ['my-corrections'] as const;
+
+const STATUS: Record<string, { label: string; tone: Tone }> = {
+  pending: { label: 'Waiting for HR', tone: 'info' },
+  approved: { label: 'Fixed', tone: 'ok' },
+  rejected: { label: 'Not fixed', tone: 'bad' },
+  cancelled: { label: 'Cancelled', tone: 'grey' },
+};
+
+function MyRequests() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: MY_FIXES_KEY, queryFn: () => api.corrections() });
+  const cancel = useMutation({
+    mutationFn: (c: Correction) => api.cancelCorrection(c.id),
+    // Never optimistic: the row changes only after the server said so and the list is fetched again.
+    onSettled: () => void qc.invalidateQueries({ queryKey: MY_FIXES_KEY }),
+  });
+  const items = q.data?.items ?? [];
+  if (!items.length) return null;
+  const cancelError =
+    cancel.error instanceof ApiError && cancel.error.status === 409
+      ? 'HR already decided this one. The list is refreshed.'
+      : cancel.error
+        ? errorMessage(cancel.error)
+        : null;
+  return (
+    <>
+      <T kind="h2">Your requests</T>
+      <Card style={{ paddingVertical: 4 }}>
+        {items.map((c, i) => {
+          const st = STATUS[c.status] ?? { label: c.status, tone: 'grey' as Tone };
+          const busy = cancel.isPending && cancel.variables?.id === c.id;
+          return (
+            <Li key={c.id} last={i === items.length - 1}>
+              <View style={{ flex: 1, gap: 4, paddingRight: spacing.sm }}>
+                <T kind="bodyBold">
+                  {formatDay(c.date)} · {c.punchType === 'in' ? 'Clock in' : 'Clock out'} {formatTime(c.at)}
+                </T>
+                {c.reason ? <T kind="small" numberOfLines={2}>“{c.reason}”</T> : null}
+                <Row style={{ justifyContent: 'flex-start' }}>
+                  <Chip label={st.label} tone={st.tone} />
+                </Row>
+              </View>
+              {c.status === 'pending' ? (
+                <Button label="Cancel" variant="outline" loading={busy} disabled={cancel.isPending} onPress={() => cancel.mutate(c)} />
+              ) : null}
+            </Li>
+          );
+        })}
+      </Card>
+      {cancelError ? <T style={{ color: colors.bad }}>{cancelError}</T> : null}
+    </>
+  );
+}
 
 export default function FixDay() {
   const qc = useQueryClient();
@@ -44,6 +101,7 @@ export default function FixDay() {
       const hhmm = `${m[1].padStart(2, '0')}:${m[2]}`;
       await api.createCorrection({ clientRequestId: requestId.current, date, punchType, at: istInstant(date, hhmm), reason: reason.trim() });
       void qc.invalidateQueries({ queryKey: ['month'] });
+      void qc.invalidateQueries({ queryKey: MY_FIXES_KEY });
       setDone(true);
     } catch (err) {
       setServerError(errorMessage(err));
@@ -82,6 +140,7 @@ export default function FixDay() {
         {serverError ? <T style={{ color: colors.bad }}>{serverError}</T> : null}
         <Button label="Send to HR" variant="primary" loading={busy} onPress={() => void submit()} />
       </Card>
+      <MyRequests />
     </Screen>
   );
 }
