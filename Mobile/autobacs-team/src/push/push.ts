@@ -13,20 +13,41 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
-import * as Notifications from 'expo-notifications';
-// Imported from its own module: the package index re-exports it via `export *`,
-// which the lint import plugin cannot follow.
-import { AndroidImportance } from 'expo-notifications/build/NotificationChannelManager.types';
+import type { NotificationResponse } from 'expo-notifications';
 import { router } from 'expo-router';
 import { api } from '../api';
 import { getDeviceId } from '../lib/device';
+import { hasNativeModule, IS_EXPO_GO } from '../lib/nativeModule';
 import { pushTarget } from './routes';
+
+type NotificationsModule = typeof import('expo-notifications');
+let loaded: NotificationsModule | null | undefined;
+
+/**
+ * expo-notifications, or null where it cannot work. Loaded lazily because its
+ * index imports expo-application at module scope: in a binary without that
+ * native module (Expo Go) a static import crashes every screen at start-up.
+ * Expo Go also cannot receive this app's remote pushes, so it is skipped there.
+ */
+function notifications(): NotificationsModule | null {
+  if (loaded !== undefined) return loaded;
+  loaded = null;
+  if (Platform.OS === 'web' || IS_EXPO_GO || !hasNativeModule('ExpoApplication')) return loaded;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    loaded = require('expo-notifications') as NotificationsModule;
+  } catch {
+    loaded = null;
+  }
+  return loaded;
+}
 
 let handlerSet = false;
 
 /** Show notifications while the app is open too (banner + list, no badge count). */
 export function setForegroundHandler(): void {
-  if (handlerSet || Platform.OS === 'web') return;
+  const Notifications = notifications();
+  if (handlerSet || !Notifications) return;
   handlerSet = true;
   Notifications.setNotificationHandler({
     handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
@@ -40,13 +61,14 @@ function projectId(): string | undefined {
 export type PushResult = 'registered' | 'unsupported' | 'denied' | 'failed';
 
 export async function registerForPush(): Promise<PushResult> {
-  if (Platform.OS === 'web' || !Device.isDevice) return 'unsupported';
+  const Notifications = notifications();
+  if (!Notifications || !Device.isDevice) return 'unsupported';
   try {
     if (Platform.OS === 'android') {
       // The channel the server's messages use (channelId 'default').
       await Notifications.setNotificationChannelAsync('default', {
         name: 'Leave, overtime and pay',
-        importance: AndroidImportance.HIGH,
+        importance: Notifications.AndroidImportance.HIGH,
       });
     }
     let { status } = await Notifications.getPermissionsAsync();
@@ -75,8 +97,9 @@ export async function unregisterPush(): Promise<void> {
 /** Opens the right screen when a notification is tapped (also a cold start from one). */
 export function usePushTaps(enabled: boolean): void {
   useEffect(() => {
-    if (!enabled || Platform.OS === 'web') return;
-    const open = (r: Notifications.NotificationResponse | null) => {
+    const Notifications = notifications();
+    if (!enabled || !Notifications) return;
+    const open = (r: NotificationResponse | null) => {
       const to = r ? pushTarget(r.notification.request.content.data) : null;
       if (to) router.push(to);
     };

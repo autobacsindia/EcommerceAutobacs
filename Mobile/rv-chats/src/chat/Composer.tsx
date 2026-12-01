@@ -4,7 +4,7 @@
  * shows it at once and the server's copy replaces it (see useSend).
  */
 import { useMemo, useRef, useState } from 'react';
-import { ActionSheetIOS, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -13,6 +13,7 @@ import { fileIcon, fileProblem, MAX_FILES } from '../lib/files';
 import { insertMention, mentionIds, mentionMatches, mentionQuery } from '../lib/mentions';
 import { colors, font, radius, spacing } from '../theme';
 import { Avatar } from '../ui/chat';
+import { showMenu } from './MessageList';
 
 /** The server's limit (Back-end config/chatLimits.js MESSAGE_MAX_LENGTH). */
 const MAX_TEXT = 20000;
@@ -81,20 +82,15 @@ export function Composer({
     if (!r.canceled) addFiles(r.assets.map((a) => ({ uri: a.uri, name: a.name, mime: a.mimeType || 'application/octet-stream', size: a.size })));
   };
 
-  const attach = () => {
-    const options = ['Camera', 'Photos & videos', 'Document', 'Cancel'];
-    const run = (i: number) => void [fromCamera, fromGallery, fromFiles][i]?.().catch(() => {});
-    if (Platform.OS === 'ios') {
-      ActionSheetIOS.showActionSheetWithOptions({ options, cancelButtonIndex: 3 }, run);
-    } else {
-      Alert.alert('Share', undefined, [
-        { text: 'Camera', onPress: () => run(0) },
-        { text: 'Photos & videos', onPress: () => run(1) },
-        { text: 'Document', onPress: () => run(2) },
-        { text: 'Cancel', style: 'cancel' },
-      ]);
-    }
-  };
+  const fail = (what: string) => (e: unknown) =>
+    Alert.alert(`Could not open ${what}`, e instanceof Error ? e.message : 'Please try again.');
+  // Three choices: an Android Alert would drop one of them (it shows three buttons at most, Cancel included).
+  const attach = () =>
+    showMenu([
+      { label: 'Camera', run: () => void fromCamera().catch(fail('the camera')) },
+      { label: 'Photos & videos', run: () => void fromGallery().catch(fail('your photos')) },
+      { label: 'Document', run: () => void fromFiles().catch(fail('your files')) },
+    ]);
 
   const pick = (p: Person) => {
     setText((t) => insertMention(t, p));
@@ -118,8 +114,8 @@ export function Composer({
           {matches.map((p) => (
             <Pressable key={p.id} onPress={() => pick(p)} style={styles.pickRow} accessibilityRole="menuitem">
               <Avatar name={p.name} url={p.avatarUrl} size={28} />
-              <Text style={styles.pickName}>{p.name}</Text>
-              <Text style={styles.pickTeam}>{p.teamLabel ?? ''}</Text>
+              <Text style={styles.pickName} numberOfLines={1}>{p.name}</Text>
+              <Text style={styles.pickTeam} numberOfLines={1}>{p.teamLabel ?? ''}</Text>
             </Pressable>
           ))}
         </View>
@@ -139,18 +135,31 @@ export function Composer({
       ) : null}
       {text.length > MAX_TEXT ? <Text style={styles.limit}>Too long — {text.length - MAX_TEXT} characters over.</Text> : null}
       <View style={styles.bar}>
-        <Pressable onPress={attach} style={styles.icon} accessibilityRole="button" accessibilityLabel="Attach a photo or file" hitSlop={6}>
-          <Ionicons name="add-circle-outline" size={28} color={colors.green} />
-        </Pressable>
-        <TextInput
-          value={text}
-          onChangeText={change}
-          placeholder={placeholder}
-          placeholderTextColor={colors.muted}
-          multiline
-          style={styles.input}
-          accessibilityLabel="Message"
-        />
+        <View style={styles.box}>
+          <TextInput
+            value={text}
+            onChangeText={change}
+            placeholder={placeholder}
+            placeholderTextColor={colors.muted}
+            multiline
+            style={styles.input}
+            accessibilityLabel="Message"
+          />
+          <Pressable onPress={attach} style={styles.icon} accessibilityRole="button" accessibilityLabel="Attach a photo or file" hitSlop={4}>
+            <Ionicons name="attach" size={24} color={colors.muted} style={{ transform: [{ rotate: '-45deg' }] }} />
+          </Pressable>
+          {text.trim() ? null : (
+            <Pressable
+              onPress={() => void fromCamera().catch(fail('the camera'))}
+              style={styles.icon}
+              accessibilityRole="button"
+              accessibilityLabel="Take a photo"
+              hitSlop={4}
+            >
+              <Ionicons name="camera-outline" size={23} color={colors.muted} />
+            </Pressable>
+          )}
+        </View>
         <Pressable
           onPress={send}
           disabled={!canSend}
@@ -158,7 +167,7 @@ export function Composer({
           accessibilityRole="button"
           accessibilityLabel="Send"
         >
-          <Ionicons name="send" size={18} color={colors.white} />
+          <Ionicons name="send" size={19} color={colors.white} style={{ marginLeft: 3 }} />
         </Pressable>
       </View>
     </View>
@@ -173,22 +182,31 @@ function assetToFile(a: ImagePicker.ImagePickerAsset): LocalFile {
 }
 
 const styles = StyleSheet.create({
-  wrap: { backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.line, paddingBottom: 4 },
-  bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingHorizontal: spacing.sm, paddingTop: 6 },
-  icon: { padding: 4, paddingBottom: 7 },
-  input: {
-    flex: 1, minHeight: 40, maxHeight: 140, borderRadius: 20, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.page,
-    paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, fontFamily: font.regular, fontSize: 15.5, color: colors.ink,
+  // WhatsApp-style: the bar floats on the chat wallpaper; the typing box is a white pill with
+  // attach + camera inside it, and the round send button sits beside it.
+  wrap: { backgroundColor: colors.chatBg, paddingBottom: 6 },
+  bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingHorizontal: 6, paddingTop: 6 },
+  box: {
+    flex: 1, flexDirection: 'row', alignItems: 'flex-end', backgroundColor: colors.white, borderRadius: 24, paddingLeft: 14, paddingRight: 4,
+    minHeight: 48, elevation: 1, shadowColor: colors.ink, shadowOpacity: 0.08, shadowRadius: 1, shadowOffset: { width: 0, height: 1 },
   },
-  send: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
-  picker: { borderBottomWidth: 1, borderBottomColor: colors.line, paddingVertical: 4 },
+  icon: { width: 38, height: 48, alignItems: 'center', justifyContent: 'center' },
+  input: {
+    flex: 1, minHeight: 48, maxHeight: 140, paddingTop: 13, paddingBottom: 13, paddingHorizontal: 0,
+    fontFamily: font.regular, fontSize: 16, lineHeight: 22, color: colors.ink, textAlignVertical: 'center',
+  },
+  send: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
+  picker: {
+    marginHorizontal: 6, marginTop: 6, backgroundColor: colors.white, borderRadius: radius.md, paddingVertical: 4,
+    elevation: 2, shadowColor: colors.ink, shadowOpacity: 0.1, shadowRadius: 3, shadowOffset: { width: 0, height: 1 },
+  },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: spacing.md, paddingVertical: 7 },
-  pickName: { fontFamily: font.medium, fontSize: 15, color: colors.ink },
-  pickTeam: { fontFamily: font.regular, fontSize: 12.5, color: colors.muted },
+  pickName: { flexShrink: 1, fontFamily: font.medium, fontSize: 15, color: colors.ink },
+  pickTeam: { flexShrink: 2, fontFamily: font.regular, fontSize: 12.5, color: colors.muted },
   staged: { gap: 6, paddingHorizontal: spacing.sm, paddingTop: 8 },
   stagedItem: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: colors.line, borderRadius: radius.pill,
-    paddingHorizontal: 10, paddingVertical: 5, maxWidth: 220, backgroundColor: colors.page,
+    flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.pill,
+    paddingHorizontal: 10, paddingVertical: 6, maxWidth: 220, backgroundColor: colors.white,
   },
   stagedName: { fontFamily: font.regular, fontSize: 13, color: colors.ink2, flexShrink: 1 },
   limit: { fontFamily: font.medium, fontSize: 12.5, color: colors.bad, paddingHorizontal: spacing.md, paddingTop: 6 },
