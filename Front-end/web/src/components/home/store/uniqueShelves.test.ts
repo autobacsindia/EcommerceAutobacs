@@ -64,8 +64,10 @@ describe('buildShelves (the home page)', () => {
     reviews: [],
   };
 
+  // The gift grid may repeat a product to fill a short band (giftTiers.ts topUp), so
+  // it is checked separately below.
   const all = (s: ReturnType<typeof buildShelves>) => [
-    ...s.deals, ...s.premiumPicks, ...s.giftTiers.flatMap((t) => t.products), ...s.bestSellers,
+    ...s.deals, ...s.premiumPicks, ...s.bestSellers,
     ...s.categoryRows.flatMap((r) => r.products), ...s.newArrivals,
   ];
 
@@ -104,6 +106,20 @@ describe('buildShelves (the home page)', () => {
     const gifts = new Set(ids(live.giftTiers.flatMap((t) => t.products)));
     expect(ids([...live.bestSellers, ...live.newArrivals]).some((id) => gifts.has(id))).toBe(false);
     expect(ids(off.newArrivals).some((id) => gifts.has(id))).toBe(true);
+  });
+
+  it('gift bands are full (4) even when the unseen pools run short, without shrinking the shelves below', () => {
+    // Only two unseen products under ₹15,000 (n0, n1 at ₹9,000): the rest come from
+    // the category rows as top-ups, and those rows keep all their products.
+    const rows = data.categoryRows.map((r) => (r.category.slug === 'audio' ? { ...r, products: range('a', 8, 12000) } : r));
+    const short: StoreHomeData = { ...data, newArrivals: range('n', 2, 9000), bestSellers: [...range('s', 6, 3000), ...range('g', 4, 30000)], categoryRows: rows };
+    const s = buildShelves(short, true);
+    for (const t of s.giftTiers) expect(t.products).toHaveLength(4);
+    const mid = s.giftTiers.find((t) => t.band === 1)!;
+    expect(ids(mid.products).slice(0, 2)).toEqual(['n0', 'n1']);
+    expect(ids(mid.products).slice(2).every((id) => id.startsWith('a'))).toBe(true);
+    const base = buildShelves(short, false);
+    expect(s.categoryRows.map((r) => r.products.length)).toEqual(base.categoryRows.map((r) => r.products.length));
   });
 
   it('a tiny catalogue still fills the main shelves (repeats rather than holes)', () => {
