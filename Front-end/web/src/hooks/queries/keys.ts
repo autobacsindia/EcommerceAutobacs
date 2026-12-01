@@ -280,6 +280,15 @@ export const lessonKeys = {
   meta: () => [...lessonKeys.all, 'meta'] as const,
 };
 
+/** Staff problems: what people ran into, what they tried, how they solved it. */
+export const problemKeys = {
+  all: [...staffKeys.all, 'problems'] as const,
+  lists: () => [...problemKeys.all, 'list'] as const,
+  list: (filters: object) => [...problemKeys.lists(), filters] as const,
+  one: (id: string) => [...problemKeys.all, 'one', id] as const,
+  meta: () => [...problemKeys.all, 'meta'] as const,
+};
+
 export const handoverKeys = {
   all: [...staffKeys.all, 'handover'] as const,
   list: () => [...handoverKeys.all, 'list'] as const,
