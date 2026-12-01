@@ -20,10 +20,12 @@ import { ApiError, errorMessage, IS_MOCK } from '../src/api';
 import { PunchProvider } from '../src/punch/PunchProvider';
 import { registerForPush, setForegroundHandler, usePushTaps } from '../src/push/push';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
+import { reportMissingNativeModules } from '../src/lib/nativeModule';
 import { colors, font, spacing } from '../src/theme';
 import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+reportMissingNativeModules();
 setForegroundHandler();
 
 const queryClient = new QueryClient({

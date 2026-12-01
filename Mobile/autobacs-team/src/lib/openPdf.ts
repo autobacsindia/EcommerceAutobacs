@@ -7,14 +7,17 @@
  */
 import { Platform } from 'react-native';
 import * as Sharing from 'expo-sharing';
-import * as IntentLauncher from 'expo-intent-launcher';
 import { getContentUriAsync } from 'expo-file-system/legacy';
+import { hasNativeModule } from './nativeModule';
 
 const FLAG_GRANT_READ_URI_PERMISSION = 1;
 
 export async function openPdf(uri: string, title: string): Promise<void> {
-  if (Platform.OS === 'android') {
+  // Lazy: Expo Go may not ship expo-intent-launcher's native half.
+  if (Platform.OS === 'android' && hasNativeModule('ExpoIntentLauncher')) {
     try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const IntentLauncher = require('expo-intent-launcher') as typeof import('expo-intent-launcher');
       const data = await getContentUriAsync(uri);
       await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
         data,
