@@ -1,7 +1,8 @@
-/** Me: who is signed in, notification help, and sign out. */
+/** Me: who is signed in, starred messages, notification help, and sign out. */
 import { useMemo } from 'react';
 import { Alert, Linking, Platform, View } from 'react-native';
 import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import { useMe, useSession } from '../../src/auth/session';
 import { NO_PEOPLE, usePeople } from '../../src/chat/hooks';
 import { spacing } from '../../src/theme';
@@ -27,6 +28,7 @@ export default function MeScreen() {
         <T kind="h1">{person?.name ?? ''}</T>
         <T kind="small">{[person?.teamLabel, person?.isHead ? 'Head' : null].filter(Boolean).join(' · ')}</T>
       </Card>
+      <Button label="Starred messages" variant="outline" icon="star-outline" onPress={() => router.push('/starred')} />
       <Card style={{ gap: spacing.sm }}>
         <T kind="h2">Notifications</T>
         <T kind="small">

@@ -6,6 +6,7 @@ export const keys = {
   timeline: (channelId: string) => ['timeline', channelId] as const,
   thread: (rootId: string) => ['thread', rootId] as const,
   mentions: ['mentions'] as const,
+  starred: ['starred'] as const,
   pins: (channelId: string) => ['pins', channelId] as const,
   files: (channelId: string) => ['files', channelId] as const,
   members: (channelId: string) => ['members', channelId] as const,

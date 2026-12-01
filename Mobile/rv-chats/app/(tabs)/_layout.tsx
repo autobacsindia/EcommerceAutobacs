@@ -55,6 +55,8 @@ export default function TabsLayout() {
           ...(Platform.OS === 'web' ? { height: 62, paddingBottom: 8 } : null),
         },
         tabBarLabelStyle: { fontFamily: font.medium, fontSize: 11 },
+        // Scaled labels truncate on 320-pt phones; the icons carry the meaning.
+        tabBarAllowFontScaling: false,
         sceneStyle: { backgroundColor: colors.bg },
       }}
     >

@@ -54,3 +54,22 @@ test('files go as one multipart upload; login keeps the token pair', async () =>
   expect(calls[1]).toEqual({ method: 'POST', path: '/auth/login', body: { email: 'priya@autobacs.test', password: 'pw' } });
   expect(http.setTokens).toHaveBeenCalledWith({ accessToken: 'a', refreshToken: 'r', signedIn: true });
 });
+
+test('star / pin / mark unread / starred use the web chat routes, ids encoded', async () => {
+  const { http, calls } = fakeHttp();
+  const api = createChatApi(http);
+  await api.star('m/1', true);
+  await api.star('m1', false);
+  await api.pin('m1', true);
+  await api.markUnread('m1');
+  await api.starred();
+  await api.starred('s9');
+  expect(calls).toEqual([
+    { method: 'PUT', path: '/chat/messages/m%2F1/star', body: { on: true } },
+    { method: 'PUT', path: '/chat/messages/m1/star', body: { on: false } },
+    { method: 'PUT', path: '/chat/messages/m1/pin', body: { on: true } },
+    { method: 'POST', path: '/chat/messages/m1/unread', body: {} },
+    { method: 'GET', path: '/chat/starred?limit=25' },
+    { method: 'GET', path: '/chat/starred?before=s9&limit=25' },
+  ]);
+});
