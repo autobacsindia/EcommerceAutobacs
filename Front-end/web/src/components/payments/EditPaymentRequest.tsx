@@ -6,6 +6,8 @@ import { Loader2 } from 'lucide-react';
 import {
   categoryName, errorMessage, fileHref, getExpenseOptions, money, paymentKeys, postForm, REIMBURSEMENT, type PaymentRequest,
 } from './api';
+import CustomPaymentFields from './CustomPaymentFields';
+import { CUSTOM, customPayload, customProblem, draftFrom, emptyCustom, figures as customFigures, type CustomDraft } from './customPayment';
 import ReimbursementFields, { claimPayload, claimProblem, emptyClaim, type ClaimDraft } from './ReimbursementFields';
 import BankCodeField, { bankCodePayload, bankCodeProblem, kindOf, type BankCodeKind } from './BankCodeField';
 import CardFields, { cardPayload, last4Problem, type CardDetails, type PayMethod } from './CardFields';
@@ -50,6 +52,8 @@ export default function EditPaymentRequest({ r, onDone, onCancel }: {
   const [claim, setClaim] = useState<ClaimDraft>(() => (r.reimbursement
     ? { type: r.reimbursement.type, on: r.reimbursement.on, km: r.reimbursement.km != null ? String(r.reimbursement.km) : '', from: r.reimbursement.from, to: r.reimbursement.to }
     : emptyClaim()));
+  // A Custom payment: its rows are edited; the server works the amount out again (and refuses a different total).
+  const [customDraft, setCustomDraft] = useState<CustomDraft>(() => (r.custom ? draftFrom(r.custom) : emptyCustom()));
   const optionsQ = useQuery({
     queryKey: paymentKeys.options(r.team),
     queryFn: () => getExpenseOptions(r.team),
@@ -60,12 +64,14 @@ export default function EditPaymentRequest({ r, onDone, onCancel }: {
   const isOld = !teamCategories.some((c) => c.value === r.category);
   // An option off the team's list was raised when details were required on every expense.
   const reimbursing = isExpense && category === REIMBURSEMENT && Boolean(options?.reimbursement);
+  const customising = isExpense && category === CUSTOM && Boolean(options?.custom);
+  const customFigs = customFigures(customDraft, { maxRoundOffPaise: Math.round((options?.custom?.maxRoundOff ?? 0.99) * 100) });
   const noteRequired = isExpense && (reimbursing ? claim.type === 'other' : (teamCategories.find((c) => c.value === category)?.noteRequired ?? true));
   const currencies = options?.currencies ?? [];
   const currencyChoices = currencies.some((c) => c.code === (r.currency || 'INR'))
     ? currencies
     : [{ code: r.currency || 'INR', label: '' }, ...currencies];
-  const foreign = !reimbursing && currency !== 'INR';
+  const foreign = !reimbursing && !customising && currency !== 'INR';
   // A part of a supplier deal stays in the deal's currency.
   const currencyLocked = Boolean(r.dealId || r.credit);
   // An expense's pay details are all optional (accounts fills them in); a supplier's are not.
@@ -110,13 +116,18 @@ export default function EditPaymentRequest({ r, onDone, onCancel }: {
       const problem = claimProblem(claim, options!.reimbursement!, { amount: Number(amount), details: richTextToPlain(description), bills: billCount });
       if (problem) { setError(problem); return; }
     }
+    if (customising) {
+      const problem = customProblem(customDraft, customFigs) || (!picked && payee.name.trim().length < 2 ? 'Say who was paid — fill in “Pay to”.' : '');
+      if (problem) { setError(problem); return; }
+    }
     if (noteRequired && richTextToPlain(description).trim().length < 3) { setError('Add details — say what it was for.'); return; }
     if (reason.trim().length < 3) { setError('Say why you are changing it — accounts sees this.'); return; }
     if (qr && qrKept) { setError('Remove the old QR code before attaching a new one.'); return; }
     const body: Record<string, unknown> = { description: description.trim(), reason: reason.trim(), rev: r.rev ?? 0, formKey };
     // A foreign bill sends only what was billed: its rupees are recorded when it is paid.
     // A reimbursement is rupees; Fuel sends km only (never an amount).
-    if (reimbursing) Object.assign(body, { reimbursement: claimPayload(claim) }, claim.type === 'fuel' ? {} : { amount });
+    if (customising) Object.assign(body, { currency: 'INR', custom: customPayload(customDraft, customFigs) });
+    else if (reimbursing) Object.assign(body, { reimbursement: claimPayload(claim) }, claim.type === 'fuel' ? {} : { amount });
     else if (foreign) Object.assign(body, currencyLocked ? { foreignAmount } : { currency, foreignAmount });
     else Object.assign(body, currencyLocked ? { amount } : { currency, amount });
     if (isExpense) body.category = category;
@@ -159,7 +170,7 @@ export default function EditPaymentRequest({ r, onDone, onCancel }: {
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        {!foreign && !reimbursing && (
+        {!foreign && !reimbursing && !customising && (
           <div><label className={label} htmlFor="ed-amount">{creditUsed ? 'Bill amount (₹)' : 'Amount (₹)'}</label>
             <input id="ed-amount" className={input} required inputMode="decimal" pattern="\d+(\.\d{1,2})?" value={amount} onChange={(e) => setAmount(e.target.value)} />
             {creditUsed > 0 && <p className="mt-1 text-xs text-emerald-800">{money(creditUsed, 'INR')} supplier credit comes off — transfer {money(Math.max(0, Math.round((Number(amount) - creditUsed) * 100) / 100), 'INR')}</p>}</div>
@@ -171,7 +182,7 @@ export default function EditPaymentRequest({ r, onDone, onCancel }: {
               {teamCategories.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </select></div>
         )}
-        {!currencyLocked && !reimbursing && currencyChoices.length > 1 && (
+        {!currencyLocked && !reimbursing && !customising && currencyChoices.length > 1 && (
           <div><label className={label} htmlFor="ed-currency">Currency</label>
             <select id="ed-currency" className={input} value={currency} onChange={(e) => setCurrency(e.target.value)}>
               {currencyChoices.map((c) => <option key={c.code} value={c.code}>{c.label ? `${c.code} — ${c.label}` : c.code}</option>)}
@@ -182,6 +193,10 @@ export default function EditPaymentRequest({ r, onDone, onCancel }: {
       {reimbursing && options?.reimbursement && (
         <ReimbursementFields value={claim} onChange={setClaim} options={options.reimbursement} amount={amount} onAmount={setAmount}
           ratePerKm={r.reimbursement?.type === 'fuel' ? r.reimbursement.ratePerKm : null} />
+      )}
+
+      {customising && options?.custom && (
+        <CustomPaymentFields value={customDraft} onChange={setCustomDraft} options={options.custom} figures={customFigs} />
       )}
 
       {foreign && (

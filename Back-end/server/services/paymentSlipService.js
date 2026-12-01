@@ -16,6 +16,7 @@ import { rupeesInWords } from '../utils/amountInWords.js';
 import { STAFF_TEAM_LABELS } from '../config/staff.js';
 import { BASE_CURRENCY, categoryLabel, REIMBURSEMENT } from '../config/expenseCategories.js';
 import { claimLabel } from './reimbursement.js';
+import { CUSTOM, modeLabel } from './customPayment.js';
 import { STATUS_LABELS, maskAccount, paidFromForeign, rupeesPending } from './paymentRequestService.js';
 import { CARD_NETWORKS, CARD_TYPES, methodLabel } from '../utils/payee.js';
 import { richTextToPlain } from '../utils/richText.js';
@@ -181,7 +182,10 @@ export async function renderPaymentSlip(r) {
         ['For', r.kind === 'supplier' ? ((r.itemNames || []).join(', ') || 'Stock / not for one order')
           : r.category === REIMBURSEMENT && r.reimbursement?.type
             ? `${categoryLabel(r.category)} – ${claimLabel(r.reimbursement)}${r.reimbursement.on ? `, spent ${r.reimbursement.on}` : ''}${r.reimbursement.from || r.reimbursement.to ? `, ${[r.reimbursement.from, r.reimbursement.to].filter(Boolean).join(' → ')}` : ''}`
-            : categoryLabel(r.category)],
+            : r.category === CUSTOM && r.custom?.label
+              ? `${categoryLabel(r.category)} – ${r.custom.label}`
+              : categoryLabel(r.category)],
+        ...(r.category === CUSTOM && r.custom?.on ? [['Paid on', r.custom.on], ['Mode', modeLabel(r.custom)]] : []),
         ...(r.taskNumber ? [['Task', `T-${r.taskNumber}${r.taskTitle ? ` ${r.taskTitle}` : ''}`]] : []),
         ['Bill', billLine(r)],
         ['Order', r.orderNumber],
@@ -204,6 +208,39 @@ export async function renderPaymentSlip(r) {
         ['Phone', payee.phone],
       ]);
       y = Math.max(leftEnd, rightEnd) + 14;
+
+      // A custom payment's rows and the server's figures (services/customPayment.js).
+      if (r.category === CUSTOM && r.custom?.rows?.length) {
+        const c = r.custom;
+        const amt = (v) => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const cols = [['Description', L + 4, 200, 'left'], ['Qty', L + 206, 40, 'right'], ['Rate', L + 248, 70, 'right'],
+          ['Disc.', L + 320, 56, 'right'], ['GST', L + 378, 70, 'right'], ['Amount', L + 450, R - L - 454, 'right']];
+        doc.font(FONT_BOLD).fontSize(7.5).fillColor(C.brand).text('ITEMS', L, y, { characterSpacing: 1.2 });
+        y = doc.y + 4;
+        doc.font(FONT_BOLD).fontSize(8);
+        cols.forEach(([t, x, w, align]) => doc.fillColor(C.muted).text(t, x, y, { width: w, align, lineBreak: false }));
+        y += 14;
+        c.rows.forEach((row, i) => {
+          if (y > BOTTOM - 30) { doc.addPage(); y = 50; }
+          if (i % 2 === 0) doc.rect(L, y - 3, R - L, 16).fill(C.zebra);
+          const cells = [row.description, String(row.qty), amt(row.rate), row.discount ? amt(row.discount) : '—',
+            row.gstPct ? `${amt(row.gst)} (${row.gstPct}%)` : '—', amt(row.amount)];
+          doc.font(FONT).fontSize(8.4);
+          cols.forEach(([, x, w, align], k) => doc.fillColor(C.ink).text(cells[k], x, y, { width: w, align, lineBreak: false, ellipsis: true }));
+          y += 16;
+        });
+        const sums = [['Subtotal', c.subtotal], ['Discount', c.discount ? -c.discount : 0], ['GST', c.gst], ['Round-off', c.roundOff],
+          [c.extraLabel || 'Extra', c.extra], ['Total', c.total]].filter(([k, v]) => k === 'Subtotal' || k === 'Total' || v);
+        y += 2;
+        sums.forEach(([k, v]) => {
+          if (y > BOTTOM - 20) { doc.addPage(); y = 50; }
+          doc.font(k === 'Total' ? FONT_BOLD : FONT).fontSize(8.6).fillColor(C.ink)
+            .text(k, L + 320, y, { width: 126, align: 'right', lineBreak: false })
+            .text(amt(v), L + 450, y, { width: R - L - 454, align: 'right', lineBreak: false });
+          y += 13;
+        });
+        y += 10;
+      }
 
       // Payment (when paid)
       if (paid && r.payment) {

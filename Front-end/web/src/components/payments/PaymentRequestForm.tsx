@@ -8,6 +8,8 @@ import apiClient from '@/lib/api-client';
 import {
   creditPreview, errorMessage, getExpenseOptions, getRequest, money, paymentKeys, postForm, REIMBURSEMENT, type OrderMatch, type PaymentRequest,
 } from './api';
+import CustomPaymentFields from './CustomPaymentFields';
+import { CUSTOM, customPayload, customProblem, emptyCustom, figures as customFigures, type CustomDraft } from './customPayment';
 import ReimbursementFields, { claimPayload, claimProblem, emptyClaim, TaskPicker, type ClaimDraft, type PickedTask } from './ReimbursementFields';
 import OrderPicker from './OrderPicker';
 import FilePicker from './FilePicker';
@@ -65,12 +67,15 @@ export default function PaymentRequestForm({
   supplier,
   sameAs,
   orderLink,
+  preset,
   stock,
   initial,
   onSwitchToSupplier,
   onDone,
   onCancel,
 }: {
+  /** An expense opened on one option, e.g. 'custom' (accounts' "Custom payment" button). */
+  preset?: string;
   /** A supplier payment not for one order (Payments → New request → Pay a supplier). */
   stock?: boolean;
   /** Carried over from an expense form that was switched to a supplier payment. */
@@ -86,7 +91,7 @@ export default function PaymentRequestForm({
   onDone: (r: PaymentRequest) => void;
   onCancel?: () => void;
 }) {
-  const [category, setCategory] = useState('');
+  const [category, setCategory] = useState(preset ?? '');
   // A part of a supplier deal is in the deal's currency; it cannot be changed here.
   const [currency, setCurrency] = useState(supplier?.deal?.currency || 'INR');
   const [agreedTotal, setAgreedTotal] = useState('');
@@ -117,6 +122,8 @@ export default function PaymentRequestForm({
   // A Reimbursement: its kind, date and (Fuel) km. The task it was for (any expense may name one).
   const [claim, setClaim] = useState<ClaimDraft>(emptyClaim);
   const [task, setTask] = useState<PickedTask | null>(null);
+  // A Custom payment (accounts): its date, mode, category and rows. The figures are a preview.
+  const [customDraft, setCustomDraft] = useState<CustomDraft>(emptyCustom);
   // "Paid to" is filled once from this person's last reimbursement (they can change it).
   const prefilled = useRef(false);
   // One id per form: a double-clicked Submit, or a retry after a dropped reply, raises one expense.
@@ -138,6 +145,8 @@ export default function PaymentRequestForm({
   const options = optionsQ.data?.options;
   const chosen = options?.categories.find((c) => c.value === category) ?? options?.categories[0];
   const reimbursing = !paysSupplier && chosen?.value === REIMBURSEMENT && Boolean(options?.reimbursement);
+  const customising = !paysSupplier && chosen?.value === CUSTOM && Boolean(options?.custom);
+  const customFigs = customFigures(customDraft, { maxRoundOffPaise: Math.round((options?.custom?.maxRoundOff ?? 0.99) * 100) });
   // Not for one order: there are no item names, so "what was bought" is the record.
   const noteRequired = stock ? true : !supplier && (reimbursing ? claim.type === 'other' : (chosen?.noteRequired ?? true));
   // Goods from a supplier raised as an expense: offer the supplier payment instead.
@@ -148,7 +157,7 @@ export default function PaymentRequestForm({
   const deal = supplier?.deal;
   // The currency can be chosen everywhere except a deal part (fixed to the deal's).
   // A reimbursement is always rupees.
-  const chooseCurrency = !deal && !reimbursing && Boolean(options && options.currencies.length > 1);
+  const chooseCurrency = !deal && !reimbursing && !customising && Boolean(options && options.currencies.length > 1);
   const unit = foreign ? currency : '₹';
   const codeKind: BankCodeKind = codeChoice ?? (foreign ? 'swift' : 'ifsc');
   // What the picked supplier owes us in this bill's currency — on any supplier payment
@@ -173,7 +182,7 @@ export default function PaymentRequestForm({
   }
   function pickCategory(v: string) {
     setCategory(v);
-    if (v === REIMBURSEMENT) setCurrency('INR');
+    if (v === REIMBURSEMENT || v === CUSTOM) setCurrency('INR');
   }
   // When Reimbursement is (or becomes) the choice and the options have arrived.
   const lastPayee = options?.reimbursement?.lastPayee;
@@ -226,6 +235,10 @@ export default function PaymentRequestForm({
       const problem = claimProblem(claim, options!.reimbursement!, { amount: Number(amount), details: richTextToPlain(description), bills: bills.length });
       if (problem) { setError(problem); return; }
     }
+    if (customising) {
+      const problem = customProblem(customDraft, customFigs) || (payee.name.trim().length < 2 ? 'Say who was paid — fill in “Pay to”.' : '');
+      if (problem) { setError(problem); return; }
+    }
     if (noteRequired && richTextToPlain(description).trim().length < 3) { setError(stock ? 'Say what was bought (for example “20 floor mats, bill 4471”).' : 'Add details — say what it was for.'); return; }
     const form = new FormData();
     // A foreign bill sends only what was billed: the rupees are recorded when it is paid.
@@ -239,6 +252,9 @@ export default function PaymentRequestForm({
       // Fuel sends km only: the server works out the amount. The others send what was typed.
       form.append('reimbursement', JSON.stringify(claimPayload(claim)));
       if (claim.type !== 'fuel') form.append('amount', amount);
+    } else if (customising) {
+      // The rows only, and the total shown: the server works out the amount and refuses a different one.
+      form.append('custom', JSON.stringify(customPayload(customDraft, customFigs)));
     } else if (foreign) {
       form.append('foreignAmount', amount);
     } else {
@@ -298,7 +314,7 @@ export default function PaymentRequestForm({
   return (
     <form onSubmit={submit} className="space-y-4 rounded-xl border border-gray-200 bg-white p-5" aria-label={paysSupplier ? 'Supplier payment request' : 'Expense request'}>
       <div>
-        <h3 className="text-base font-semibold text-gray-900">{setup ? 'Made to order — pay in parts' : deal ? 'Request next supplier payment' : supplier ? 'Request supplier payment' : stock ? 'Pay a supplier' : orderLink ? `Expense for order ${orderLink.orderNumber}` : 'New expense request'}</h3>
+        <h3 className="text-base font-semibold text-gray-900">{setup ? 'Made to order — pay in parts' : deal ? 'Request next supplier payment' : supplier ? 'Request supplier payment' : stock ? 'Pay a supplier' : orderLink ? `Expense for order ${orderLink.orderNumber}` : preset === CUSTOM ? 'New custom payment' : 'New expense request'}</h3>
         <p className="text-xs text-gray-500">
           {setup
             ? 'Enter the supplier, the total agreed with them, the advance and when they will finish. The advance goes to accounts to approve; the date it is paid is recorded by itself.'
@@ -412,7 +428,7 @@ export default function PaymentRequestForm({
             <input id="pr-total" className={input} required inputMode="decimal" pattern="\d+(\.\d{1,2})?" value={agreedTotal} onChange={(e) => setAgreedTotal(e.target.value)} placeholder="e.g. 29000" />
           </div>
         )}
-        {!reimbursing && (
+        {!reimbursing && !customising && (
         <div>
           <label className={label} htmlFor="pr-amount">{setup ? `Advance now (${unit})` : foreign ? `Bill amount (${currency})` : 'Amount (₹)'}</label>
           <input id="pr-amount" className={input} required inputMode="decimal" pattern="\d+(\.\d{1,2})?" value={amount} onChange={(e) => setAmount(e.target.value)}
@@ -439,6 +455,10 @@ export default function PaymentRequestForm({
         <ReimbursementFields value={claim} onChange={setClaim} options={options.reimbursement} amount={amount} onAmount={setAmount} />
       )}
 
+      {customising && options?.custom && (
+        <CustomPaymentFields value={customDraft} onChange={setCustomDraft} options={options.custom} figures={customFigs} />
+      )}
+
       {foreign && (
         <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-700">
           Accounts approves it in {currency}. The rupee amount is what the bank actually debits — the admin records it when paying.
@@ -449,7 +469,7 @@ export default function PaymentRequestForm({
         {!picked && (
           <div>
             <label className={label} htmlFor="pr-payee">{paysSupplier ? 'Supplier' : 'Pay to'}</label>
-            <input id="pr-payee" className={input} required={!optional} minLength={2} maxLength={120} value={payee.name} onChange={set('name')} placeholder={paysSupplier ? 'Type the supplier name' : 'Shop / person (optional)'} autoComplete="off" />
+            <input id="pr-payee" className={input} required={!optional || customising} minLength={2} maxLength={120} value={payee.name} onChange={set('name')} placeholder={paysSupplier ? 'Type the supplier name' : customising ? 'Who was paid (shop / person / company)' : 'Shop / person (optional)'} autoComplete="off" />
             {paysSupplier && <SupplierSuggestions query={payee.name} onPick={setPicked} />}
           </div>
         )}

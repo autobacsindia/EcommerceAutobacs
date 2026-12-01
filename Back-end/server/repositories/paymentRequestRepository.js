@@ -19,7 +19,7 @@ export const sumByCurrency = (rows = []) => {
  * Payment requests (models/PaymentRequest.js). Data access only — who may do
  * what lives in services/paymentRequestService.js.
  */
-const LINKED_FIELDS = 'number kind status team category amount currency foreignAmount payee.name order orderNumber project projectCode projectName task taskNumber taskTitle reimbursement reference requestedByName payment.paidAt payment.transactionAt createdAt'
+const LINKED_FIELDS = 'number kind status team category amount currency foreignAmount payee.name order orderNumber project projectCode projectName task taskNumber taskTitle reimbursement custom.label reference requestedByName payment.paidAt payment.transactionAt createdAt'
   .split(' ');
 /** At most this many item names ride along as a supplier payment's "what for". */
 const PURPOSE_ITEMS_MAX = 10;
@@ -87,6 +87,13 @@ const paymentRequestRepository = {
     { $match: { task: taskId } },
     { $group: { _id: '$status', n: { $sum: 1 }, amount: { $sum: '$amount' } } },
   ]).option({ maxTimeMS: 5000 }),
+
+  /**
+   * The category names this person gave their recent custom payments, newest first
+   * (payment_request_requester_category: equality on both, sorted by createdAt; at most `cap` rows).
+   */
+  ownCustomLabels: (requestedBy, cap) => PaymentRequest.find({ requestedBy, category: 'custom' })
+    .sort({ createdAt: -1 }).limit(cap).select('custom.label').lean(),
 
   /** This person's latest request of `category` that named how to pay them. */
   lastOwnPayee: (requestedBy, category) => PaymentRequest.findOne({ requestedBy, category, 'payee.method': { $in: ['upi', 'bank'] } })
