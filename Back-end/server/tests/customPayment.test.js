@@ -236,12 +236,12 @@ describe('Custom payments over HTTP', () => {
   });
 
   test('a double-submit (same clientId) saves one — in turn and at the same moment', async () => {
-    const a = await raise(accounts, fields({ clientId: 'form-1' }));
-    const b = await raise(accounts, fields({ clientId: 'form-1' }));
+    const a = await raise(accounts, fields({ clientId: 'custom-form-0001' }));
+    const b = await raise(accounts, fields({ clientId: 'custom-form-0001' }));
     expect(a.status).toBe(201);
     expect([200, 201]).toContain(b.status);
     expect(b.body.request.id).toBe(a.body.request.id);
-    const [c, d] = await Promise.all([raise(accounts, fields({ clientId: 'form-2' })), raise(accounts, fields({ clientId: 'form-2' }))]);
+    const [c, d] = await Promise.all([raise(accounts, fields({ clientId: 'custom-form-0002' })), raise(accounts, fields({ clientId: 'custom-form-0002' }))]);
     expect(c.body.request.id).toBe(d.body.request.id);
     expect(await PaymentRequest.countDocuments()).toBe(2);
     // The losing copy's bill was removed: one stored file per saved request.

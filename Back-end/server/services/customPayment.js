@@ -80,7 +80,7 @@ function text(raw, what, max) {
  * A typed number with at most `dp` decimals, as an integer of 10^-dp units
  * ("12.5", dp 2 → 1250). Strings are parsed exactly, so 0.1 + 0.2 never drifts.
  */
-function units(raw, dp, what, { min = 0, max, allowNegative = false } = {}) {
+function units(raw, dp, what, { min, max, allowNegative = false } = {}) {
   const s = typeof raw === 'number' ? String(raw) : String(raw ?? '').trim().replace(/,/g, '');
   const m = new RegExp(`^(-)?(\\d+)(?:\\.(\\d{0,${dp}}))?$`).exec(s);
   if (!m || (m[1] && !allowNegative)) {
@@ -88,7 +88,7 @@ function units(raw, dp, what, { min = 0, max, allowNegative = false } = {}) {
   }
   const n = (Number(m[2]) * 10 ** dp + Number((m[3] || '').padEnd(dp, '0') || 0)) * (m[1] ? -1 : 1);
   if (!Number.isSafeInteger(n)) throw fail(`${what} looks too large — check it.`);
-  if (n < min) throw fail(`${what} must be more than ${min === 1 ? '0' : min / 10 ** dp}.`);
+  if (min != null && n < min) throw fail(`${what} must be more than ${min === 1 ? '0' : min / 10 ** dp}.`);
   if (max != null && Math.abs(n) > max) throw fail(`${what} looks too large — check it.`);
   return n;
 }
