@@ -25,7 +25,7 @@
  * price, a discount or a count of its own.
  */
 import { useMemo, useRef, useState } from 'react';
-import { Animated, FlatList, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, FlatList, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
@@ -157,6 +157,18 @@ export default function ProductListing({
     placeholderData: keepPreviousData,
   });
   const refreshing = listing.isPlaceholderData;
+  const loadMore = listing.fetchNextPage;
+  const moreFailed = listing.isFetchNextPageError;
+  /** Pull-to-refresh in progress (separate from the dimmed filter-change state). */
+  const [pulling, setPulling] = useState(false);
+  const onPull = async () => {
+    setPulling(true);
+    try {
+      await listing.refetch();
+    } finally {
+      setPulling(false);
+    }
+  };
 
   const products = useMemo(
     () => (listing.data?.pages ?? []).flatMap((p) => p.products),
@@ -294,6 +306,7 @@ export default function ProductListing({
         windowSize={7}
         removeClippedSubviews
         showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} tintColor={colors.green} colors={[colors.green]} />}
         ListHeaderComponent={header}
         ListEmptyComponent={
           filters.fitsMyCar && carLabel ? (
@@ -328,6 +341,16 @@ export default function ProductListing({
         ListFooterComponent={
           listing.isFetchingNextPage ? (
             <View style={s.footer}><StripeLoader /></View>
+          ) : moreFailed ? (
+            // A failed next page used to just stop the list with no word.
+            <Pressable
+              style={s.footer}
+              onPress={() => loadMore()}
+              accessibilityRole="button"
+              accessibilityLabel="Could not load more products. Tap to try again."
+            >
+              <Text style={s.end}>Couldn&apos;t load more · <Text style={s.retryMore}>Try again</Text></Text>
+            </Pressable>
           ) : products.length >= total && total > PAGE_SIZE ? (
             <Text style={s.end}>That&apos;s all {total} products</Text>
           ) : undefined
@@ -377,6 +400,7 @@ const s = StyleSheet.create({
   chipTextOn: { fontFamily: font.bold, color: colors.green },
 
   footer: { paddingVertical: spacing.xl },
+  retryMore: { color: colors.green, fontFamily: font.bold },
   dim: { opacity: 0.55 },
   updating: { alignItems: 'center', paddingTop: spacing.md },
   end: {

@@ -18,10 +18,11 @@ import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
-import { api } from '../src/api/client';
+import { api, ApiError } from '../src/api/client';
+import { checkoutFingerprint, classifyCreatePaymentError, reusableOrderId, type PendingOrder } from '../src/checkout/pendingOrder';
 import { Photo } from '../src/components/ui';
 import { colors, elevation, font, inr, radius, spacing, type } from '../src/theme';
-import { Card, EmptyState, Overline, PremiumButton } from '../src/ui';
+import { Card, EmptyState, Overline, PremiumButton, haptic } from '../src/ui';
 import { useApp } from '../src/store';
 import { ADDRESS_FIELD_TEXT, ADDRESS_LIMITS, firstAddressProblem } from '../src/deliveryAddress';
 import { PushPrompt } from '../src/notifications/PushPrompt';
@@ -104,6 +105,12 @@ export default function CheckoutScreen() {
   const [error, setError] = useState('');
   const [pay, setPay] = useState<{ html: string; orderId: string } | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  /**
+   * The unpaid order from an earlier attempt on this screen. Re-tapping "Place
+   * order and pay" after a cancelled or failed payment re-opens payment for it
+   * instead of creating a duplicate order (src/checkout/pendingOrder.ts).
+   */
+  const pendingRef = useRef<PendingOrder | null>(null);
   /** Purely visual: which address field has focus (green outline). */
   const [focused, setFocused] = useState<keyof Address | null>(null);
 
@@ -137,30 +144,48 @@ export default function CheckoutScreen() {
     }
 
     setBusy(true);
+    const fingerprint = checkoutFingerprint(cart.items, address as unknown as Record<string, string>);
     try {
-      const created = await api.post<{ order?: { _id: string; totalAmount: number } }>('/orders', {
-        items: cart.items.map((i) => ({ product: i.productId, quantity: i.quantity, ...(i.variantId ? { variantId: i.variantId } : {}) })),
-        shippingAddress: {
-          fullName: address.fullName.trim(),
-          phone: address.phone.trim(),
-          houseNumber: address.houseNumber.trim(),
-          addressLine1: address.addressLine1.trim(),
-          ...(address.landmark.trim() ? { landmark: address.landmark.trim() } : {}),
-          city: address.city.trim(),
-          state: address.state.trim(),
-          postalCode: address.postalCode.trim(),
-          country: 'India',
-        },
-        acceptTerms: true,
-      });
+      let orderId = reusableOrderId(pendingRef.current, fingerprint);
+      if (!orderId) {
+        const created = await api.post<{ order?: { _id: string; totalAmount: number } }>('/orders', {
+          items: cart.items.map((i) => ({ product: i.productId, quantity: i.quantity, ...(i.variantId ? { variantId: i.variantId } : {}) })),
+          shippingAddress: {
+            fullName: address.fullName.trim(),
+            phone: address.phone.trim(),
+            houseNumber: address.houseNumber.trim(),
+            addressLine1: address.addressLine1.trim(),
+            ...(address.landmark.trim() ? { landmark: address.landmark.trim() } : {}),
+            city: address.city.trim(),
+            state: address.state.trim(),
+            postalCode: address.postalCode.trim(),
+            country: 'India',
+          },
+          acceptTerms: true,
+        });
 
-      const orderId = created.order?._id;
-      if (!orderId) throw new Error('We could not create your order. Please try again.');
+        orderId = created.order?._id ?? null;
+        if (!orderId) throw new Error('We could not create your order. Please try again.');
+        pendingRef.current = { orderId, fingerprint };
+      }
 
-      const rp = await api.post<{ data?: { orderId: string; amount: number; keyId: string } }>('/razorpay/create-order', {
-        orderId,
-        currency: 'INR',
-      });
+      let rp: { data?: { orderId: string; amount: number; keyId: string } };
+      try {
+        rp = await api.post('/razorpay/create-order', { orderId, currency: 'INR' });
+      } catch (err) {
+        const outcome = classifyCreatePaymentError(err instanceof ApiError ? err : null);
+        if (outcome === 'already-paid') {
+          // Paid in an earlier attempt (the webhook got there first). Never pay twice.
+          pendingRef.current = null;
+          await refreshCart();
+          haptic.success();
+          setDone(orderId);
+          return;
+        }
+        // Expired: the next tap must create a fresh order (the server says so).
+        if (outcome === 'expired') pendingRef.current = null;
+        throw err;
+      }
       const d = rp.data;
       if (!d?.orderId || !d?.keyId) throw new Error('Payment could not be started. Please try again.');
 
@@ -176,6 +201,7 @@ export default function CheckoutScreen() {
         }),
       });
     } catch (err) {
+      haptic.error();
       setError((err as Error).message);
     } finally {
       setBusy(false);
@@ -192,14 +218,16 @@ export default function CheckoutScreen() {
     const orderId = pay?.orderId;
     setPay(null);
 
-    if (msg.type === 'cancelled') return setError('Payment was cancelled. Your order is saved and unpaid.');
-    if (msg.type === 'failed') return setError(msg.message || 'Payment failed. Nothing was charged.');
+    if (msg.type === 'cancelled') return setError('Payment was cancelled — nothing was charged. Tap “Place order and pay” to try again; we will reuse the same order.');
+    if (msg.type === 'failed') return setError(msg.message || 'Payment failed. Nothing was charged — you can try again.');
 
     if (msg.type === 'paid' && msg.response && orderId) {
       setBusy(true);
       try {
+        pendingRef.current = null;
         await api.post('/razorpay/verify-payment', { ...msg.response, orderId });
         await refreshCart();
+        haptic.success();
         setDone(orderId);
       } catch (err) {
         // The webhook is the real source of truth, so a failure here is a
@@ -389,7 +417,13 @@ export default function CheckoutScreen() {
       </KeyboardAvoidingView>
 
       {/* Razorpay runs full-screen; dismissing it cancels the payment. */}
-      <Modal visible={!!pay} animationType="slide" onRequestClose={() => setPay(null)}>
+      <Modal
+        visible={!!pay}
+        animationType="slide"
+        // Android back button: same as closing Razorpay's own sheet — say so,
+        // rather than dropping the shopper back on the form with no word.
+        onRequestClose={() => onPaymentMessage(JSON.stringify({ type: 'cancelled' }))}
+      >
         <View style={{ flex: 1, paddingTop: insets.top, backgroundColor: colors.bg }}>
           {pay && (
             <WebView
