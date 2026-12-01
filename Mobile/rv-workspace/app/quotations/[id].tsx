@@ -1,0 +1,160 @@
+/**
+ * One quotation, as the server shaped it: customer (call / WhatsApp), items and
+ * every amount exactly as sent, hold note, and the discount request.
+ *   Share PDF         GET /staff/sales/quotations/:id/pdf (the customer's copy)
+ *   Approve / Reject  POST …/approval/decide — only when the server says
+ *                     `canDecide` (GTM head for their team, admin). It carries the
+ *                     priceKey on screen, so a quotation edited since is refused.
+ * Editing, accepting and payment links stay on RV web.
+ */
+import { useState } from 'react';
+import { View } from 'react-native';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { errorMessage, workApi } from '../../src/api';
+import { formatWhen } from '../../src/lib/dates';
+import { addressLine, rupees, statusLabel } from '../../src/lib/format';
+import { openPdf } from '../../src/lib/openPdf';
+import { QUOTATIONS_KEY, quotationKey } from '../../src/work/keys';
+import { APPROVAL_TONE, QUOTATION_TONE } from '../../src/work/tones';
+import { colors, spacing } from '../../src/theme';
+import { Button, Card, Chip, ErrorState, Field, Li, Screen, T } from '../../src/ui';
+import { ContactButtons } from '../../src/ui/Contact';
+import { DetailSkeleton, Section } from '../../src/ui/kit';
+
+function Money({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+      <T kind={strong ? 'bodyBold' : 'small'}>{label}</T>
+      <T kind={strong ? 'h2' : 'body'}>{value}</T>
+    </View>
+  );
+}
+
+export default function QuotationScreen() {
+  const id = String(useLocalSearchParams<{ id: string }>().id ?? '');
+  const qc = useQueryClient();
+  const query = useQuery({ queryKey: quotationKey(id), queryFn: () => workApi.quotation(id) });
+  const [deciding, setDeciding] = useState<null | 'approve' | 'reject'>(null);
+  const [note, setNote] = useState('');
+
+  const decide = useMutation({
+    mutationFn: (decision: 'approve' | 'reject') =>
+      workApi.decideDiscount(id, { decision, note, priceKey: query.data?.approval.priceKey ?? null }),
+    onSuccess: (q) => {
+      qc.setQueryData(quotationKey(id), q);
+      void qc.invalidateQueries({ queryKey: QUOTATIONS_KEY });
+      setDeciding(null);
+      setNote('');
+    },
+    onError: () => void qc.invalidateQueries({ queryKey: quotationKey(id) }),
+  });
+  const pdf = useMutation({
+    mutationFn: async () => {
+      const q = query.data!;
+      await openPdf(await workApi.quotationPdf(q), `Quotation ${q.number}`);
+    },
+  });
+
+  if (query.isPending) return <DetailSkeleton />;
+  if (query.error) return <Screen><ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} /></Screen>;
+  const q = query.data;
+  const a = q.approval;
+  const address = addressLine(q.shippingAddress ?? null);
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: q.number }} />
+      <Card style={{ gap: spacing.sm }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <T kind="h2">{q.number}{q.version > 1 ? ` · v${q.version}` : ''}</T>
+            <T kind="caption">Made {formatWhen(q.createdAt)} · valid until {formatWhen(q.validUntil)}</T>
+          </View>
+          <View style={{ alignItems: 'flex-end' }}>
+            <T kind="h2">{rupees(q.totalAmount)}</T>
+            <T kind="caption">Quotation total</T>
+          </View>
+        </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          <Chip label={statusLabel(q.status)} tone={QUOTATION_TONE[q.status] ?? 'grey'} />
+          {a.state !== 'not_needed' ? <Chip label={`Discount ${statusLabel(a.state)}`} tone={APPROVAL_TONE[a.state] ?? 'grey'} /> : null}
+        </View>
+        {q.hold ? (
+          <T kind="small" style={{ color: q.hold.due ? colors.bad : colors.warn }}>
+            On hold until {formatWhen(q.hold.until)}{q.hold.note ? ` — ${q.hold.note}` : ''}
+          </T>
+        ) : null}
+        {q.salesPerson ? <T kind="caption">Sales person: {q.salesPerson}</T> : null}
+      </Card>
+
+      {a.state === 'pending' ? (
+        <Section title="Discount request">
+          <T>
+            {a.requestedByName ?? 'The seller'} asks for {a.percent != null ? `${a.percent}%` : 'a discount'} (above the {a.threshold}% limit)
+            {a.requestedAt ? ` · ${formatWhen(a.requestedAt)}` : ''}
+          </T>
+          {a.reason ? <T kind="small">Reason: {a.reason}</T> : null}
+          {a.canDecide ? (
+            deciding ? (
+              <View style={{ gap: spacing.sm }}>
+                <Field label={deciding === 'reject' ? 'Why not? (the seller sees this)' : 'Note (optional)'} value={note} onChangeText={setNote} multiline maxLength={300} />
+                <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                  <Button label="Back" onPress={() => { setDeciding(null); setNote(''); }} style={{ flex: 1 }} disabled={decide.isPending} />
+                  <Button
+                    label={deciding === 'approve' ? 'Approve discount' : 'Reject discount'}
+                    variant={deciding === 'approve' ? 'primary' : 'danger'}
+                    style={{ flex: 1 }}
+                    loading={decide.isPending}
+                    disabled={deciding === 'reject' && note.trim().length < 3}
+                    onPress={() => decide.mutate(deciding)}
+                  />
+                </View>
+              </View>
+            ) : (
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                <Button label="Reject" variant="danger" onPress={() => setDeciding('reject')} style={{ flex: 1 }} />
+                <Button label="Approve" variant="primary" onPress={() => setDeciding('approve')} style={{ flex: 1 }} />
+              </View>
+            )
+          ) : <T kind="caption">Waiting for the GTM head.</T>}
+          {decide.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(decide.error)}</T> : null}
+        </Section>
+      ) : a.decidedByName ? (
+        <T kind="caption">Discount {statusLabel(a.state).toLowerCase()} by {a.decidedByName}{a.decidedAt ? ` · ${formatWhen(a.decidedAt)}` : ''}</T>
+      ) : null}
+
+      <Section title="Customer">
+        <T kind="bodyBold">{q.customer.name || 'No name'}</T>
+        <T kind="small">{[q.customer.phone, q.customer.email].filter(Boolean).join(' · ')}</T>
+        {address ? <T kind="small">{address}</T> : null}
+        <ContactButtons phone={q.customer.phone} email={q.customer.email} />
+      </Section>
+
+      <Section title={`Items (${q.items.length})`}>
+        {q.items.map((it, i) => (
+          <Li key={`${it.name}-${i}`} last={i === q.items.length - 1}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T kind="bodyBold">{it.name}{it.variantLabel ? ` — ${it.variantLabel}` : ''}</T>
+              <T kind="caption">
+                × {it.quantity} · {rupees(it.price)}
+                {it.listPrice != null && it.listPrice > it.price ? ` (list ${rupees(it.listPrice)})` : ''}
+              </T>
+            </View>
+          </Li>
+        ))}
+        <View style={{ gap: 4, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: spacing.sm }}>
+          <Money label="Subtotal" value={rupees(q.subtotal)} />
+          {q.discount?.percent ? <Money label={`Discount (${q.discount.percent}%)`} value={q.discount.reason || ''} /> : null}
+          <Money label="Total" value={rupees(q.totalAmount)} strong />
+        </View>
+      </Section>
+
+      {q.notes ? <Section title="Notes"><T>{q.notes}</T></Section> : null}
+
+      <Button label="Share PDF" icon="share-outline" loading={pdf.isPending} onPress={() => pdf.mutate()} />
+      {pdf.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(pdf.error)}</T> : null}
+      <T kind="small" style={{ textAlign: 'center' }}>To edit, accept or send a payment link, use RV web.</T>
+    </Screen>
+  );
+}

@@ -1,0 +1,43 @@
+/**
+ * Orders, read through the staff panel's own endpoints:
+ *   /staff/sales/orders   a seller's own orders (the GTM head: the team's)
+ *   /staff/orders/paid    every paid order being worked (accounts, procurement,
+ *                         operations, GTM head, admin) — stage processing|delivered
+ *   /staff/work/orders/:id  one paid order with its lines, parcels and history
+ *   /staff/sales/orders/:id one order still being sold (unpaid / on hold)
+ * The server decides who sees what; a 403 here means the panel would refuse too.
+ * Lists are keyset-cursor pages, never offsets.
+ */
+import type { Http } from './http';
+import type { OrderPage, SalesOrder, WorkOrder } from './types';
+
+export type OrderList = 'mine' | 'on_hold' | 'processing' | 'delivered';
+
+export interface OrdersApi {
+  list(list: OrderList, opts: { cursor?: string | null; q?: string }): Promise<OrderPage>;
+  workOrder(id: string): Promise<WorkOrder>;
+  salesOrder(id: string): Promise<SalesOrder>;
+}
+
+const enc = encodeURIComponent;
+
+/** The path for one list page. Exported for tests. */
+export function orderListPath(list: OrderList, { cursor, q }: { cursor?: string | null; q?: string } = {}): string {
+  const qs = new URLSearchParams();
+  if (list === 'processing' || list === 'delivered') qs.set('stage', list);
+  if (list === 'on_hold') qs.set('view', 'on_hold');
+  const word = q?.trim();
+  if (word) qs.set('q', word.slice(0, 60));
+  if (cursor) qs.set('cursor', cursor);
+  const base = list === 'processing' || list === 'delivered' ? '/staff/orders/paid' : '/staff/sales/orders';
+  const s = qs.toString();
+  return s ? `${base}?${s}` : base;
+}
+
+export function createOrdersApi(http: Http): OrdersApi {
+  return {
+    list: (list, opts) => http.get<OrderPage>(orderListPath(list, opts)),
+    workOrder: async (id) => (await http.get<{ order: WorkOrder }>(`/staff/work/orders/${enc(id)}`)).order,
+    salesOrder: async (id) => (await http.get<{ order: SalesOrder }>(`/staff/sales/orders/${enc(id)}`)).order,
+  };
+}

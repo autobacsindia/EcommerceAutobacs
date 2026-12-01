@@ -1,0 +1,116 @@
+/**
+ * One Meta (Facebook) lead: the form answers we keep, call / WhatsApp, who is
+ * following up, the "next follow-up by" deadline, and the follow-up form. The
+ * server owns the deadline rules (office hours, late reasons); the app only
+ * offers sensible choices and shows what the server saved.
+ */
+import { useMemo, useState } from 'react';
+import { View } from 'react-native';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
+import { errorMessage, leadsApi, type FollowUpInput } from '../../src/api';
+import { formatWhen } from '../../src/lib/dates';
+import { deadlineLine, nextChoices } from '../../src/lib/leads';
+import { FollowUpForm } from '../../src/leads/FollowUpForm';
+import { LeadHistory } from '../../src/leads/History';
+import { useLeadWrite } from '../../src/leads/useLeadWrite';
+import { colors, spacing } from '../../src/theme';
+import { Button, Card, Chip, ErrorState, Loading, Screen, T } from '../../src/ui';
+import { ContactButtons } from '../../src/ui/Contact';
+
+const LIST = ['leads', 'meta'] as const;
+
+export default function MetaLeadScreen() {
+  const id = String(useLocalSearchParams<{ id: string }>().id ?? '');
+  const key = ['lead', 'meta', id] as const;
+  const q = useQuery({ queryKey: key, queryFn: () => leadsApi.meta(id) });
+  const [recording, setRecording] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const choices = useMemo(() => nextChoices(), []);
+  const take = useLeadWrite(key, LIST, () => leadsApi.metaTake(id));
+  const release = useLeadWrite(key, LIST, () => leadsApi.metaRelease(id));
+  const record = useLeadWrite(key, LIST, async (input: FollowUpInput) => {
+    const r = await leadsApi.metaFollowUp(id, input);
+    setRecording(false);
+    return r;
+  });
+  const reschedule = useLeadWrite(key, LIST, async (nextAt: string) => {
+    const r = await leadsApi.metaReschedule(id, { nextAt });
+    setMoving(false);
+    return r;
+  });
+
+  if (q.isPending) return <Loading />;
+  if (q.error) return <Screen><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></Screen>;
+  const { lead: l, you } = q.data;
+  const mine = !!l.followingUp?.mine;
+  const due = deadlineLine(l.nextFollowUp, formatWhen);
+  const msg = take.message ?? release.message ?? reschedule.message;
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: l.name || 'Meta lead' }} />
+      <Card style={{ gap: spacing.sm }}>
+        <T kind="h2">{l.name || 'No name'}</T>
+        <T>{[l.product, l.tab, l.campaign].filter(Boolean).join(' · ')}</T>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {l.followUpStatus ? <Chip label={l.followUpStatus.label} tone="grey" /> : <Chip label="Not followed up yet" tone="warn" />}
+          {l.status ? <Chip label={l.status} tone="grey" /> : null}
+        </View>
+        <T kind="caption">Lead from {l.leadDate ? formatWhen(l.leadDate) : l.dateRaw || '—'}</T>
+      </Card>
+
+      {l.contactHidden ? (
+        <Card><T kind="small">Phone and email show once you follow up on this lead.</T></Card>
+      ) : l.phone || l.email ? (
+        <Card style={{ gap: spacing.sm }}>
+          <T kind="small">{[l.phone, l.email].filter(Boolean).join(' · ')}</T>
+          <ContactButtons phone={l.phone} email={l.email} />
+        </Card>
+      ) : null}
+
+      <Card style={{ gap: spacing.sm }}>
+        <T kind="label">Following up</T>
+        <T>{l.followingUp ? (mine ? 'You are following up on this lead.' : `${l.followingUp.name} is following up.`) : 'Nobody yet.'}</T>
+        {due ? <T kind="bodyBold" style={l.nextFollowUp?.overdue ? { color: colors.bad } : undefined}>{due}</T> : null}
+        {!l.followingUp && you.canFollowUp ? (
+          <Button label="Follow up — make it mine" variant="primary" icon="hand-left-outline" loading={take.isPending} onPress={() => take.mutate(undefined)} />
+        ) : null}
+        {mine && !recording ? (
+          <View style={{ gap: spacing.sm }}>
+            <Button label="Record follow-up" variant="primary" onPress={() => { record.clearMessage(); setRecording(true); setMoving(false); }} />
+            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+              {l.nextFollowUp ? <Button label="Change next date" style={{ flex: 1 }} onPress={() => setMoving(!moving)} /> : null}
+              <Button label="Let go" style={{ flex: 1 }} loading={release.isPending} onPress={() => release.mutate(undefined)} />
+            </View>
+          </View>
+        ) : null}
+        {moving ? (
+          <View style={{ gap: spacing.sm }}>
+            <T kind="small">Move the next follow-up to:</T>
+            {choices.map((c) => (
+              <Button key={c.key} label={c.label} loading={reschedule.isPending && reschedule.variables === c.at.toISOString()} onPress={() => reschedule.mutate(c.at.toISOString())} />
+            ))}
+          </View>
+        ) : null}
+        {msg ? <T style={{ color: msg.bad ? colors.bad : colors.warn }}>{msg.text}</T> : null}
+      </Card>
+
+      {recording ? (
+        <FollowUpForm
+          hasDeadline
+          lateReasonNeeded={!!l.nextFollowUp?.lateReasonNeeded}
+          dueAt={l.nextFollowUp?.at ?? null}
+          saving={record.isPending}
+          error={record.message?.bad ? record.message.text : null}
+          onSave={(input) => record.mutate(input)}
+          onCancel={() => setRecording(false)}
+        />
+      ) : record.message && !record.message.bad ? (
+        <T style={{ color: colors.warn }}>{record.message.text}</T>
+      ) : null}
+
+      <LeadHistory lines={l.history ?? []} />
+    </Screen>
+  );
+}

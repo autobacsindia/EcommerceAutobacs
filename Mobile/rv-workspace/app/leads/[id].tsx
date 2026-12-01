@@ -1,0 +1,106 @@
+/**
+ * One website lead: what they did, call / WhatsApp, who is following up, and
+ * the follow-up form. "Follow up" makes the lead yours (first press wins — the
+ * server answers 409 with who has it). Contact details come only when the
+ * server allows this person to see them.
+ */
+import { useState } from 'react';
+import { View } from 'react-native';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
+import { errorMessage, leadsApi, type FollowUpInput } from '../../src/api';
+import { formatWhen } from '../../src/lib/dates';
+import { rupees } from '../../src/lib/format';
+import { FollowUpForm } from '../../src/leads/FollowUpForm';
+import { LeadHistory } from '../../src/leads/History';
+import { useLeadWrite } from '../../src/leads/useLeadWrite';
+import { colors, spacing } from '../../src/theme';
+import { Button, Card, Chip, ErrorState, Loading, Screen, T } from '../../src/ui';
+import { ContactButtons } from '../../src/ui/Contact';
+
+const LIST = ['leads', 'website'] as const;
+
+export default function WebsiteLeadScreen() {
+  const id = String(useLocalSearchParams<{ id: string }>().id ?? '');
+  const key = ['lead', 'website', id] as const;
+  const q = useQuery({ queryKey: key, queryFn: () => leadsApi.website(id) });
+  const [recording, setRecording] = useState(false);
+  const take = useLeadWrite(key, LIST, () => leadsApi.websiteTake(id));
+  const release = useLeadWrite(key, LIST, () => leadsApi.websiteRelease(id));
+  const record = useLeadWrite(key, LIST, async (input: FollowUpInput) => {
+    const r = await leadsApi.websiteFollowUp(id, input);
+    setRecording(false);
+    return r;
+  });
+
+  if (q.isPending) return <Loading />;
+  if (q.error) return <Screen><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></Screen>;
+  const l = q.data;
+  const d = l.detail;
+  const mine = !!l.followingUp?.mine;
+  const closed = l.status === 'won' || l.status === 'lost';
+  const msg = take.message ?? release.message;
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: l.name || 'Lead' }} />
+      <Card style={{ gap: spacing.sm }}>
+        <T kind="h2">{l.name || 'No name'}</T>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          <Chip label={l.status} tone={l.status === 'won' ? 'ok' : l.status === 'lost' ? 'bad' : 'info'} />
+          {l.followUpStatus ? <Chip label={l.followUpStatus.label} tone="grey" /> : null}
+          {l.returning ? <Chip label="Came back" tone="grey" /> : null}
+          {l.hasPurchased ? <Chip label="Has bought before" tone="ok" /> : null}
+        </View>
+        {[d.productName, d.makeModel, d.city].filter(Boolean).length ? (
+          <T>{[d.productName, d.makeModel, d.city].filter(Boolean).join(' · ')}</T>
+        ) : null}
+        {d.items?.length ? (
+          <T kind="small">
+            {d.items.map((it) => `${it.removed || !it.name ? 'Product removed' : it.name}${it.variantLabel ? ` — ${it.variantLabel}` : ''}${it.quantity ? ` × ${it.quantity}` : ''}`).join('\n')}
+          </T>
+        ) : null}
+        {d.total != null ? <T kind="bodyBold">Cart value {rupees(d.total)}</T> : null}
+        <T kind="caption">Came in {formatWhen(l.createdAt)}{d.orderNumber ? ` · ${d.orderNumber}` : ''}</T>
+      </Card>
+
+      {l.contact ? (
+        <Card style={{ gap: spacing.sm }}>
+          <T kind="small">{[l.contact.phone, l.contact.email].filter(Boolean).join(' · ') || 'No phone or email saved'}</T>
+          <ContactButtons phone={l.contact.phone} email={l.contact.email} />
+        </Card>
+      ) : null}
+
+      <Card style={{ gap: spacing.sm }}>
+        <T kind="label">Following up</T>
+        <T>{l.followingUp ? (mine ? 'You are following up on this lead.' : `${l.followingUp.name} is following up.`) : 'Nobody yet.'}</T>
+        {l.quietDays > 0 ? <T kind="small" style={{ color: colors.warn }}>Nothing recorded for {l.quietDays} days.</T> : null}
+        {!l.followingUp && !closed ? (
+          <Button label="Follow up — make it mine" variant="primary" icon="hand-left-outline" loading={take.isPending} onPress={() => take.mutate(undefined)} />
+        ) : null}
+        {mine && !closed && !recording ? (
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Button label="Record follow-up" variant="primary" style={{ flex: 2 }} onPress={() => { record.clearMessage(); setRecording(true); }} />
+            <Button label="Let go" style={{ flex: 1 }} loading={release.isPending} onPress={() => release.mutate(undefined)} />
+          </View>
+        ) : null}
+        {msg ? <T style={{ color: msg.bad ? colors.bad : colors.warn }}>{msg.text}</T> : null}
+      </Card>
+
+      {recording ? (
+        <FollowUpForm
+          hasDeadline={false}
+          lateReasonNeeded={false}
+          saving={record.isPending}
+          error={record.message?.bad ? record.message.text : null}
+          onSave={(input) => record.mutate(input)}
+          onCancel={() => setRecording(false)}
+        />
+      ) : record.message && !record.message.bad ? (
+        <T style={{ color: colors.warn }}>{record.message.text}</T>
+      ) : null}
+
+      <LeadHistory lines={l.history ?? []} />
+    </Screen>
+  );
+}

@@ -1,0 +1,75 @@
+/**
+ * Leads through the staff panel's own endpoints:
+ *   /staff/leads        website leads (GTM: everyone sees, head + leads follow up)
+ *   /staff/meta-leads   Facebook/Meta leads, with a "next follow-up by" deadline
+ * Who may do what lives in the backend (teamLeadService / metaLeadService). A
+ * 409 carries the lead as it is now (someone else took it, it closed, it
+ * changed); the screen shows that instead of guessing.
+ */
+import type { Http } from './http';
+import type {
+  FollowUpStatus, LeadWrite, MetaLead, MetaLeadDetail, MetaLeadPage, MetaLeadYou,
+  WebsiteLead, WebsiteLeadDetail, WebsiteLeadPage,
+} from './types';
+
+export type LeadView = 'all' | 'free' | 'mine';
+export type FollowUpInput = { status: FollowUpStatus; note: string; nextAt?: string; lateReason?: string };
+
+export interface LeadsApi {
+  websiteList(opts: { view: LeadView; cursor?: string | null; q?: string }): Promise<WebsiteLeadPage>;
+  website(id: string): Promise<WebsiteLeadDetail>;
+  websiteTake(id: string): Promise<LeadWrite<WebsiteLead>>;
+  websiteRelease(id: string): Promise<LeadWrite<WebsiteLead>>;
+  websiteFollowUp(id: string, input: FollowUpInput): Promise<LeadWrite<WebsiteLead>>;
+
+  metaList(opts: { view: LeadView; due?: 'overdue' | 'today'; cursor?: string | null; q?: string }): Promise<MetaLeadPage>;
+  meta(id: string): Promise<{ lead: MetaLeadDetail; you: MetaLeadYou }>;
+  metaTake(id: string): Promise<LeadWrite<MetaLead>>;
+  metaRelease(id: string): Promise<LeadWrite<MetaLead>>;
+  metaFollowUp(id: string, input: FollowUpInput): Promise<LeadWrite<MetaLead>>;
+  metaReschedule(id: string, input: { nextAt: string; reason?: string }): Promise<LeadWrite<MetaLead>>;
+}
+
+const enc = encodeURIComponent;
+
+export function leadListPath(
+  kind: 'website' | 'meta',
+  { view, due, cursor, q }: { view: LeadView; due?: 'overdue' | 'today'; cursor?: string | null; q?: string },
+): string {
+  const qs = new URLSearchParams({ view });
+  // Website leads: open ones (new / contacted / qualified), like the panel's default.
+  if (kind === 'website') qs.set('status', 'open');
+  if (kind === 'meta' && due) qs.set('due', due);
+  const word = q?.trim();
+  if (word) qs.set('q', word.slice(0, 60));
+  if (cursor) qs.set('cursor', cursor);
+  return `/staff/${kind === 'website' ? 'leads' : 'meta-leads'}?${qs}`;
+}
+
+/** Only the fields the server reads; empty optional ones are left out. */
+export function followUpBody(input: FollowUpInput): Record<string, string> {
+  const body: Record<string, string> = { status: input.status, note: input.note.trim() };
+  if (input.nextAt) body.nextAt = input.nextAt;
+  if (input.lateReason?.trim()) body.lateReason = input.lateReason.trim();
+  return body;
+}
+
+export function createLeadsApi(http: Http): LeadsApi {
+  const W = '/staff/leads';
+  const M = '/staff/meta-leads';
+  return {
+    websiteList: (o) => http.get<WebsiteLeadPage>(leadListPath('website', o)),
+    website: async (id) => (await http.get<{ lead: WebsiteLeadDetail }>(`${W}/${enc(id)}`)).lead,
+    websiteTake: (id) => http.post(`${W}/${enc(id)}/follow-up`, {}),
+    websiteRelease: (id) => http.post(`${W}/${enc(id)}/release`, {}),
+    websiteFollowUp: (id, input) => http.post(`${W}/${enc(id)}/follow-ups`, followUpBody(input)),
+
+    metaList: (o) => http.get<MetaLeadPage>(leadListPath('meta', o)),
+    meta: (id) => http.get<{ lead: MetaLeadDetail; you: MetaLeadYou }>(`${M}/${enc(id)}`),
+    metaTake: (id) => http.post(`${M}/${enc(id)}/follow-up`, {}),
+    metaRelease: (id) => http.post(`${M}/${enc(id)}/release`, {}),
+    metaFollowUp: (id, input) => http.post(`${M}/${enc(id)}/follow-ups`, followUpBody(input)),
+    metaReschedule: (id, { nextAt, reason }) =>
+      http.post(`${M}/${enc(id)}/next-follow-up`, { nextAt, ...(reason?.trim() ? { reason: reason.trim() } : {}) }),
+  };
+}

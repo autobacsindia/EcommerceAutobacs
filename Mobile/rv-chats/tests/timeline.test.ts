@@ -1,0 +1,99 @@
+import { sortChannels } from '../src/lib/channels';
+import { applyToThread, applyToTimeline, bumpChannel, sortTimeline, totalUnread, upsert } from '../src/lib/timeline';
+import { chan, msg, person } from './fixtures';
+
+describe('timeline', () => {
+  test('a new message is added once, in order — the same event twice changes nothing', () => {
+    const a = msg({ seq: 1 });
+    const b = msg({ seq: 2 });
+    const ev = { type: 'message' as const, channelId: 'c1', message: b };
+    const once = applyToTimeline([a], ev);
+    expect(once.map((m) => m.id)).toEqual([a.id, b.id]);
+    expect(applyToTimeline(once, ev).map((m) => m.id)).toEqual([a.id, b.id]);
+  });
+
+  test('my pending send is replaced by the server copy (matched by clientId), never doubled', () => {
+    const pending = msg({ id: 'local-x', clientId: 'cid-123456', seq: 0, activitySeq: null, pending: 'sending' });
+    const list = upsert([msg({ seq: 1 })], pending);
+    const server = msg({ id: 'real', clientId: 'cid-123456', seq: 2 });
+    const after = applyToTimeline(list, { type: 'message', channelId: 'c1', message: server });
+    expect(after.filter((m) => m.clientId === 'cid-123456')).toHaveLength(1);
+    expect(after[after.length - 1]).toMatchObject({ id: 'real' });
+    expect(after[after.length - 1].pending).toBeUndefined();
+  });
+
+  test('pending messages stay at the bottom until confirmed', () => {
+    const p = msg({ seq: 0, activitySeq: null, pending: 'sending', clientId: 'p-12345678' });
+    const sorted = sortTimeline([p, msg({ seq: 9 }), msg({ seq: 3 })]);
+    expect(sorted.map((m) => m.seq)).toEqual([3, 9, 0]);
+  });
+
+  test('a thread reply does not appear in the timeline; its root moves to the bottom', () => {
+    const root = msg({ seq: 1, activitySeq: 1 });
+    const other = msg({ seq: 2 });
+    const reply = msg({ seq: 3, threadRoot: root.id, activitySeq: null });
+    const movedRoot = { ...root, activitySeq: 3, replyCount: 1 };
+    const after = applyToTimeline([root, other], { type: 'message', channelId: 'c1', message: reply, thread: movedRoot });
+    expect(after.map((m) => m.id)).toEqual([other.id, root.id]);
+    expect(after[1].replyCount).toBe(1);
+  });
+
+  test('delete empties the message; reactions replace the list; unknown ids change nothing', () => {
+    const a = msg({ text: 'secret', attachments: [{ url: '/x', kind: 'file', name: 'x.pdf', mime: 'application/pdf', size: 1 }] });
+    const del = applyToTimeline([a], { type: 'message_deleted', channelId: 'c1', messageId: a.id });
+    expect(del[0]).toMatchObject({ deleted: true, text: '', attachments: [] });
+    const r = applyToTimeline([a], { type: 'message_reactions', channelId: 'c1', messageId: a.id, threadRoot: null, reactions: [{ emoji: '👍', count: 1, userIds: ['u1'] }] });
+    expect(r[0].reactions).toHaveLength(1);
+    const list = [a];
+    expect(applyToTimeline(list, { type: 'message_deleted', channelId: 'c1', messageId: 'nope' })).toBe(list);
+  });
+
+  test('edits keep my starred flag (a broadcast does not carry it)', () => {
+    const a = msg({ starred: true });
+    const edited = { ...a, text: 'changed', edited: true, starred: undefined };
+    const after = applyToTimeline([a], { type: 'message_edited', channelId: 'c1', message: edited });
+    expect(after[0]).toMatchObject({ text: 'changed', starred: true });
+  });
+
+  test('thread replies: only for this thread, in seq order, de-duplicated', () => {
+    const r1 = msg({ seq: 5, threadRoot: 'root' });
+    const r2 = msg({ seq: 4, threadRoot: 'root' });
+    let replies = applyToThread('root', [r1], { type: 'message', channelId: 'c1', message: r2 });
+    replies = applyToThread('root', replies, { type: 'message', channelId: 'c1', message: r2 });
+    expect(replies.map((m) => m.seq)).toEqual([4, 5]);
+    expect(applyToThread('root', replies, { type: 'message', channelId: 'c1', message: msg({ threadRoot: 'other' }) })).toBe(replies);
+  });
+});
+
+describe('chats list after a new message', () => {
+  const me = 'u1';
+  test('someone else in a chat I am not reading: one more unread, preview and time updated, moves up', () => {
+    const list = [chan({ id: 'a', lastMessageSeq: 1 }), chan({ id: 'c1', lastMessageSeq: 5 })];
+    const m = msg({ channelId: 'c1', seq: 6, text: 'new one', createdAt: '2026-12-01T09:00:00.000Z' });
+    const after = bumpChannel(list, m, me, null);
+    expect(after[1]).toMatchObject({ id: 'c1', unread: 1, lastMessageSeq: 6, lastPreview: { text: 'new one', mine: false } });
+    expect(sortChannels(after)[0].id).toBe('c1');
+  });
+
+  test('my own message, or the chat I am reading: no unread', () => {
+    const list = [chan({ lastMessageSeq: 5 })];
+    expect(bumpChannel(list, msg({ seq: 6, sender: person(me, 'Me') }), me, null)[0].unread).toBe(0);
+    expect(bumpChannel(list, msg({ seq: 6 }), me, 'c1')[0].unread).toBe(0);
+  });
+
+  test('a replayed (old) event is not counted again', () => {
+    const list = [chan({ lastMessageSeq: 6, unread: 1 })];
+    expect(bumpChannel(list, msg({ seq: 6 }), me, null)).toBe(list);
+  });
+
+  test('a mention counts toward an "@ only" chat', () => {
+    const list = [chan({ notify: 'mentions' })];
+    const after = bumpChannel(list, msg({ seq: 6, mentions: [me] }), me, null);
+    expect(after[0].unreadMentions).toBe(1);
+    expect(totalUnread(after)).toBe(1);
+  });
+
+  test('total unread ignores "Off" chats and counts only mentions in "@ only" chats', () => {
+    expect(totalUnread([chan({ unread: 3 }), chan({ id: 'b', unread: 4, notify: 'off' }), chan({ id: 'c', unread: 9, notify: 'mentions', unreadMentions: 2 })])).toBe(5);
+  });
+});

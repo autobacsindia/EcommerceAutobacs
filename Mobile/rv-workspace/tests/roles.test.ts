@@ -1,0 +1,81 @@
+import { accessFor, NO_ACCESS, orderListLabel, roleLine } from '../src/lib/roles';
+import type { Me, StaffProfile } from '../src/api/types';
+
+const staff = (p: Partial<StaffProfile> & { team: StaffProfile['team'] }): Pick<Me, 'role' | 'staff'> => ({
+  role: 'staff',
+  staff: { teamLabel: p.team, isHead: false, canSell: false, ...p },
+});
+
+describe('accessFor mirrors the RV web menu', () => {
+  test('nobody / customers / staff without a team get nothing', () => {
+    expect(accessFor(null)).toEqual(NO_ACCESS);
+    expect(accessFor({ role: 'customer', staff: null })).toEqual(NO_ACCESS);
+    expect(accessFor({ role: 'staff', staff: null })).toEqual(NO_ACCESS);
+    // A customer account carrying a stale staff object is still a customer.
+    expect(accessFor({ role: 'customer', staff: staff({ team: 'sales', canSell: true }).staff })).toEqual(NO_ACCESS);
+  });
+
+  test('GTM head: own/team orders + paid lists + both lead sheets', () => {
+    expect(accessFor(staff({ team: 'sales', isHead: true, canSell: true }))).toEqual({
+      allowed: true, tasks: true, orderLists: ['mine', 'on_hold', 'processing', 'delivered'], websiteLeads: true, metaLeads: true,
+      quotations: true, approvals: false, teamSummary: true,
+    });
+  });
+
+  test('GTM lead sells: own orders, no paid lists', () => {
+    const a = accessFor(staff({ team: 'sales', canSell: true }));
+    expect(a.orderLists).toEqual(['mine', 'on_hold']);
+    expect(a.websiteLeads && a.metaLeads).toBe(true);
+    expect(a).toMatchObject({ quotations: true, approvals: false, teamSummary: false });
+  });
+
+  test('GTM executive / support: leads only, no orders (the server refuses them)', () => {
+    const a = accessFor(staff({ team: 'sales', canSell: false, gtmRole: 'executive' }));
+    expect(a.orderLists).toEqual([]);
+    expect(a.websiteLeads).toBe(true);
+    expect(a.quotations).toBe(false);
+  });
+
+  test('accounts approve payments and bank transfers; nobody else but the admin does', () => {
+    expect(accessFor(staff({ team: 'accounts' })).approvals).toBe(true);
+    for (const team of ['procurement', 'operations', 'sales', 'marketing', 'hr'] as const) {
+      expect(accessFor(staff({ team, isHead: true, canSell: true })).approvals).toBe(false);
+    }
+  });
+
+  test('team summary: any team head, never a member', () => {
+    expect(accessFor(staff({ team: 'operations', isHead: true })).teamSummary).toBe(true);
+    expect(accessFor(staff({ team: 'operations' })).teamSummary).toBe(false);
+  });
+
+  test.each(['accounts', 'procurement', 'operations'] as const)('%s: paid lists, no leads', (team) => {
+    const a = accessFor(staff({ team }));
+    expect(a.orderLists).toEqual(['processing', 'delivered']);
+    expect(a.websiteLeads || a.metaLeads).toBe(false);
+  });
+
+  test('marketing head: Meta leads only; marketing member, developer, HR: tasks only', () => {
+    expect(accessFor(staff({ team: 'marketing', isHead: true }))).toMatchObject({ metaLeads: true, websiteLeads: false, orderLists: [] });
+    for (const team of ['marketing', 'developer', 'hr'] as const) {
+      expect(accessFor(staff({ team }))).toEqual({
+        allowed: true, tasks: true, orderLists: [], websiteLeads: false, metaLeads: false, quotations: false, approvals: false, teamSummary: false,
+      });
+    }
+  });
+
+  test('admin: paid lists + leads (admin does not sell, so no "My orders")', () => {
+    expect(accessFor({ role: 'admin', staff: null })).toEqual({
+      allowed: true, tasks: true, orderLists: ['processing', 'delivered'], websiteLeads: true, metaLeads: true,
+      quotations: true, approvals: true, teamSummary: true,
+    });
+  });
+});
+
+test('labels', () => {
+  expect(orderListLabel('mine', staff({ team: 'sales', isHead: true }))).toBe('Team orders');
+  expect(orderListLabel('mine', staff({ team: 'sales' }))).toBe('My orders');
+  expect(orderListLabel('processing', null)).toBe('Processing');
+  expect(roleLine({ role: 'admin', staff: null })).toBe('Admin');
+  expect(roleLine(staff({ team: 'sales', roleLabel: 'GTM lead' }))).toBe('GTM lead');
+  expect(roleLine({ role: 'staff', staff: { team: 'accounts', teamLabel: 'Accounts', isHead: true } })).toBe('Accounts · Head');
+});

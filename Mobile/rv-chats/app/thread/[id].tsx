@@ -1,0 +1,88 @@
+/**
+ * A thread: the message it started from, then every reply, with its own
+ * composer. Replies sent here are the same thread replies the web shows.
+ */
+import { useCallback, useMemo } from 'react';
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { api, errorMessage } from '../../src/api';
+import { useMe } from '../../src/auth/session';
+import { Composer } from '../../src/chat/Composer';
+import { NO_PEOPLE, usePeople, useReact, useSend, useThread } from '../../src/chat/hooks';
+import { MessageBubble } from '../../src/chat/MessageBubble';
+import { MessageList } from '../../src/chat/MessageList';
+import { typingLine, useTyping } from '../../src/live/typing';
+import { setOpenChannel } from '../../src/state/keys';
+import { colors, font, spacing } from '../../src/theme';
+import { ErrorState, Loading } from '../../src/ui';
+
+export default function ThreadScreen() {
+  const { id, channel } = useLocalSearchParams<{ id: string; channel: string }>();
+  const me = useMe();
+  const insets = useSafeAreaInsets();
+  const people = usePeople().data ?? NO_PEOPLE;
+  const meAsPerson = useMemo(() => people.find((p) => p.id === me.userId) ?? null, [people, me.userId]);
+  const q = useThread(id);
+  const channelId = q.data?.root.channelId ?? channel;
+  const { send, retry } = useSend(channelId, meAsPerson, id);
+  const react = useReact();
+  const typing = useTyping(channelId, id);
+  const names = useMemo(() => people.map((p) => p.name), [people]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setOpenChannel(channelId);
+      return () => setOpenChannel(null);
+    }, [channelId]),
+  );
+
+  if (q.isPending) return <Loading label="Loading thread…" />;
+  if (q.isError || !q.data) {
+    return (
+      <View style={{ padding: spacing.lg }}>
+        <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
+      </View>
+    );
+  }
+  const { root, replies } = q.data;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
+        <MessageList
+          messages={replies}
+          meId={me.userId}
+          names={names}
+          groupChat
+          onReact={react}
+          onRetry={retry}
+          header={
+            <View style={styles.root}>
+              <MessageBubble m={root} mine={root.sender?.id === me.userId} showName names={names} meId={me.userId} onLongPress={() => {}} onReact={react} />
+              <Text style={styles.count}>
+                {replies.length ? `${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}` : 'No replies yet'}
+              </Text>
+            </View>
+          }
+        />
+        {typing.length ? <Text style={styles.typing}>{typingLine(typing)}</Text> : null}
+        <View style={{ paddingBottom: insets.bottom }}>
+          <Composer
+            people={people}
+            meId={me.userId}
+            placeholder="Reply in thread"
+            onSend={send}
+            onTyping={() => void api.typing(channelId, id).catch(() => {})}
+          />
+        </View>
+      </KeyboardAvoidingView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { borderBottomWidth: 1, borderBottomColor: colors.line, paddingBottom: spacing.sm, marginBottom: spacing.sm, backgroundColor: colors.bg },
+  count: { fontFamily: font.bold, fontSize: 12.5, color: colors.muted, paddingHorizontal: spacing.lg, paddingTop: 6 },
+  typing: { fontFamily: font.medium, fontSize: 12.5, color: colors.green, paddingHorizontal: spacing.lg, paddingVertical: 4 },
+});

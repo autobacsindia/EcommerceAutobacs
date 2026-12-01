@@ -1,0 +1,132 @@
+/**
+ * App root: fonts, providers, and which screens exist right now.
+ *   signed out          → Login only
+ *   signed in           → tabs + chat / thread / new chat / chat info
+ *   signed in, /chat/me failed → a plain message (not chat staff / offline) with retry + sign out
+ * `Stack.Protected` removes screens the current state does not allow, so a deep
+ * link cannot open them.
+ */
+import { useEffect } from 'react';
+import { Text, View } from 'react-native';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
+import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
+import { SessionProvider, useSession } from '../src/auth/session';
+import { ApiError, errorMessage } from '../src/api';
+import { ActionMenuHost } from '../src/chat/MessageList';
+import { useChatLive } from '../src/live/useChatLive';
+import { LiveContext } from '../src/live/LiveContext';
+import { registerForPush, setForegroundHandler, usePushTaps } from '../src/push/push';
+import { useOtaUpdate } from '../src/updates/useOtaUpdate';
+import { colors, font, spacing } from '../src/theme';
+import { Button, Card, Logo, Screen, T } from '../src/ui';
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
+setForegroundHandler();
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: { staleTime: 30_000, gcTime: 10 * 60_000, retry: 1 },
+    mutations: { retry: 0 },
+  },
+});
+
+export default function RootLayout() {
+  const [fontsLoaded] = useFonts({ DMSans_400Regular, DMSans_500Medium, DMSans_700Bold, Montserrat_700Bold, Montserrat_800ExtraBold });
+  if (!fontsLoaded) return null;
+  return (
+    <SafeAreaProvider>
+      <QueryClientProvider client={queryClient}>
+        <SessionProvider>
+          <StatusBar style="dark" />
+          <Gate />
+          <ActionMenuHost />
+          <UpdateBanner />
+        </SessionProvider>
+      </QueryClientProvider>
+    </SafeAreaProvider>
+  );
+}
+
+const header = {
+  headerStyle: { backgroundColor: colors.card },
+  headerTintColor: colors.ink,
+  headerTitleStyle: { fontFamily: font.heading, fontSize: 17, color: colors.ink },
+  headerBackButtonDisplayMode: 'minimal' as const,
+  headerShadowVisible: false,
+  contentStyle: { backgroundColor: colors.bg },
+};
+
+function Gate() {
+  const { phase, me, meError, retry, signOut } = useSession();
+
+  useEffect(() => {
+    if (phase !== 'loading') SplashScreen.hideAsync().catch(() => {});
+  }, [phase]);
+
+  const signedIn = phase === 'signedIn' && !!me;
+  // Re-register on every signed-in launch — the token can change, and the
+  // server moves it if someone else used this phone.
+  useEffect(() => {
+    if (signedIn) void registerForPush();
+  }, [signedIn, me?.userId]);
+  usePushTaps(signedIn);
+  const live = useChatLive(signedIn ? me!.userId : null);
+
+  if (phase === 'loading') return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+
+  if (phase === 'signedIn' && !me) {
+    const notStaff = meError instanceof ApiError && meError.status === 403;
+    return (
+      <Screen edges={['top', 'bottom']}>
+        <Logo />
+        <Card style={{ gap: spacing.md, marginTop: spacing.xl }}>
+          <T kind="h2">{notStaff ? 'RV Chats is for staff' : 'Could not open your chats'}</T>
+          <T>{notStaff ? 'This login is not an active staff account. Ask your team head if that is wrong.' : errorMessage(meError)}</T>
+          {notStaff ? null : <Button label="Try again" variant="primary" onPress={retry} />}
+          <Button label="Sign out" variant="ghost" onPress={() => void signOut()} />
+        </Card>
+      </Screen>
+    );
+  }
+
+  return (
+    <LiveContext.Provider value={live}>
+      <Stack screenOptions={header}>
+        <Stack.Protected guard={!signedIn}>
+          <Stack.Screen name="login" options={{ headerShown: false }} />
+        </Stack.Protected>
+        <Stack.Protected guard={signedIn}>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="chat/[id]" options={{ title: '' }} />
+          <Stack.Screen name="thread/[id]" options={{ title: 'Thread' }} />
+          <Stack.Screen name="info/[id]" options={{ title: 'Chat info' }} />
+          <Stack.Screen name="new" options={{ title: 'New chat', presentation: 'modal' }} />
+        </Stack.Protected>
+      </Stack>
+    </LiveContext.Provider>
+  );
+}
+
+/** A new version was downloaded over the air: one tap to use it now. */
+function UpdateBanner() {
+  const { ready, restart } = useOtaUpdate();
+  if (!ready) return null;
+  return (
+    <View
+      style={{
+        position: 'absolute', left: 12, right: 12, bottom: 96, backgroundColor: colors.ink, borderRadius: 14,
+        padding: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+      }}
+    >
+      <Text style={{ fontFamily: font.medium, fontSize: 14, color: colors.white, flex: 1 }}>A new version of the app is ready.</Text>
+      <Text onPress={restart} accessibilityRole="button" style={{ fontFamily: font.bold, fontSize: 14, color: colors.greenOnDark }}>
+        Restart now
+      </Text>
+    </View>
+  );
+}

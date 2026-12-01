@@ -1,0 +1,91 @@
+/**
+ * Team Chat calls (/api/v1/chat — Back-end/server/routes/chat.js). Every
+ * endpoint here already serves the RV web panel; the app adds none of its own
+ * except the phone's notification token (PUT/DELETE /chat/push-token).
+ *
+ * Pure over an injected Http, so tests drive it with a fake (tests/chatApi.test.ts).
+ */
+import type { Http } from './http';
+import type {
+  Channel, CrossPage, LocalFile, Me, Message, MessagePage, NotifyLevel, Person, SendInput, ThreadPage,
+} from './types';
+
+const enc = encodeURIComponent;
+const qs = (params: Record<string, string | number | null | undefined>): string => {
+  const parts = Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => `${k}=${enc(String(v))}`);
+  return parts.length ? `?${parts.join('&')}` : '';
+};
+
+/** Multipart body for a message with files (the server's one send route takes both). */
+export function messageForm(input: SendInput): FormData {
+  const form = new FormData();
+  form.append('text', input.text);
+  form.append('clientId', input.clientId);
+  if (input.mentions?.length) form.append('mentions', JSON.stringify(input.mentions));
+  if (input.threadRoot) form.append('threadRoot', input.threadRoot);
+  for (const f of input.files ?? []) {
+    // React Native's FormData takes { uri, name, type } for a file on the phone.
+    form.append('files', { uri: f.uri, name: f.name, type: f.mime } as unknown as Blob);
+  }
+  return form;
+}
+
+export function createChatApi(http: Http) {
+  return {
+    login: async (identifier: string, password: string): Promise<void> => {
+      // Same staff login as the panel: email, or a company-account username, in `email`.
+      const data = await http.request<{ accessToken?: string; refreshToken?: string }>('/auth/login', {
+        method: 'POST',
+        body: { email: identifier.trim(), password },
+        noAuthRetry: true,
+      });
+      await http.setTokens({ accessToken: data.accessToken ?? null, refreshToken: data.refreshToken ?? null, signedIn: true });
+    },
+    logout: () => http.logout(),
+
+    me: () => http.get<Me>('/chat/me'),
+    people: async () => (await http.get<{ people: Person[] }>('/chat/people')).people,
+    channels: async () => (await http.get<{ channels: Channel[] }>('/chat/channels')).channels,
+
+    messages: (channelId: string, before?: number | null) =>
+      http.get<MessagePage>(`/chat/channels/${enc(channelId)}/messages${qs({ before, limit: 40 })}`),
+    thread: (rootId: string) => http.get<ThreadPage>(`/chat/messages/${enc(rootId)}/thread${qs({ limit: 100 })}`),
+
+    send: async (channelId: string, input: SendInput): Promise<{ message: Message; thread: Message | null }> => {
+      const path = `/chat/channels/${enc(channelId)}/messages`;
+      if (input.files?.length) return http.upload(path, messageForm(input));
+      return http.post(path, {
+        text: input.text,
+        clientId: input.clientId,
+        ...(input.mentions?.length ? { mentions: input.mentions } : {}),
+        ...(input.threadRoot ? { threadRoot: input.threadRoot } : {}),
+      });
+    },
+    markRead: (channelId: string, seq: number) => http.post(`/chat/channels/${enc(channelId)}/read`, { seq, part: 'all' }),
+    edit: (messageId: string, text: string) => http.patch<{ message: Message }>(`/chat/messages/${enc(messageId)}`, { text }),
+    remove: (messageId: string) => http.del(`/chat/messages/${enc(messageId)}`),
+    react: (messageId: string, emoji: string, on: boolean) => http.post(`/chat/messages/${enc(messageId)}/reactions`, { emoji, on }),
+    typing: (channelId: string, threadRoot?: string | null) =>
+      http.post(`/chat/channels/${enc(channelId)}/typing`, threadRoot ? { threadRoot } : {}),
+    setNotify: (channelId: string, notify: NotifyLevel) => http.put(`/chat/channels/${enc(channelId)}/notify`, { notify }),
+
+    openDm: async (userIds: string[]): Promise<Channel> =>
+      (await http.post<{ channel: Channel }>('/chat/dm', userIds.length === 1 ? { userId: userIds[0] } : { userIds })).channel,
+    members: async (channelId: string) => (await http.get<{ members: Person[] }>(`/chat/channels/${enc(channelId)}/members`)).members,
+    pins: async (channelId: string) => (await http.get<{ messages: Message[] }>(`/chat/channels/${enc(channelId)}/pins`)).messages,
+    files: (channelId: string) =>
+      http.get<{ files: (LocalFile & { id: string; url: string; kind: string; sharedAt: string; sharedBy: Person | null })[] }>(
+        `/chat/channels/${enc(channelId)}/files`,
+      ),
+
+    search: (q: string, before?: string | null) => http.get<CrossPage<string>>(`/chat/search${qs({ q, before, limit: 25 })}`),
+    mentions: (before?: string | null) => http.get<CrossPage<string>>(`/chat/mentions${qs({ before, limit: 25 })}`),
+
+    registerPush: (token: string, platform: 'ios' | 'android') => http.put('/chat/push-token', { token, platform }),
+    unregisterPush: (token: string) => http.del('/chat/push-token', { token }),
+  };
+}
+
+export type ChatApi = ReturnType<typeof createChatApi>;

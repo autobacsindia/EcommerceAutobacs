@@ -1,0 +1,80 @@
+# RV Workspace (staff work app)
+
+Expo SDK 58 app for the day-to-day work of the RV web staff panel (`/team`), on
+the phone. One of three staff apps: **RV Employee** (HR: attendance, leave, pay),
+**RV Chats** (chat), **RV Workspace** (everything else). RV web keeps everything;
+this app gets the phone-friendly parts. Light theme matched to the website.
+
+## What each person sees (same as their RV web menu — `src/lib/roles.ts`)
+
+| Screen | Who | Server endpoints (the panel's own) |
+|---|---|---|
+| Home (today's numbers + menu) | everyone | `/staff/tasks/summary` (+ accounts: first page of each approval queue) |
+| Notifications (bell) | everyone | `/staff/tasks/inbox` (read one / read all) |
+| Tasks (my tasks + jobs) | everyone | `/staff/tasks` |
+| Problems log | everyone | `/staff/problems` (report, add what I tried, solved, reopen) |
+| Orders: My/Team orders, On hold | GTM head + GTM leads (sellers) | `/staff/sales/orders`, `/staff/sales/orders/:id` |
+| Orders: Processing, Delivered | Accounts, Procurement, Operations, GTM head, admin | `/staff/orders/paid`, `/staff/work/orders/:id` |
+| Parcel: tracking step / expected date / delivered | when the server's `canAddStep` / `canSetEta` / `canMarkDelivered` say so | `/staff/work/orders/:id/parcels/:shipmentId/{steps,eta}`, `…/delivered` |
+| Quotations (+ PDF, discount approve/reject) | sellers, admin; deciding only when the server's `canDecide` | `/staff/sales/quotations` |
+| Waiting for approval: payments, bank transfers | Accounts, admin | `/payment-requests?status=submitted`, `/staff/bank-transfers?status=pending` |
+| Team summary | team heads, admin (picks a team) | `/staff/tasks/overview` |
+| Leads: Website / Meta | GTM, admin / + marketing head | `/staff/leads`, `/staff/meta-leads` |
+| Me | everyone | `/auth/me` |
+
+The screens only decide what is **shown**. Every request is checked by the
+server on its own; if they ever disagree the server wins and the screen shows
+its answer. Stays on RV web: making/editing quotations, packing and dispatch
+with photos, payments and refunds, product editing, price tools, reports.
+
+Phone push notifications are not switched on yet: the bell re-reads the unread
+count every 2 minutes while the app is open (`expo-notifications` is already a
+dependency, so turning push on later needs no new native build).
+
+Every list: skeleton while loading, pull to refresh, cursor pages ("Show more"),
+an empty state, and the server's error (or "No internet") with Try again.
+
+## Money rules
+
+The phone never computes a price, total, discount or due. It prints the server's
+numbers (`src/lib/format.ts rupees`) and every change goes through the same
+server endpoint as RV web. Lead and task writes are never optimistic: the screen
+changes after the server answered; a 409 (someone else got there first) shows
+the server's message and re-reads.
+
+## Run
+
+```bash
+npm install
+npm run web:mock        # demo data in a browser (DEMO DATA ribbon); EXPO_PUBLIC_WS_MOCK_TEAM=accounts|operations|procurement for other views
+EXPO_PUBLIC_API_URL=http://<your-mac-ip>:5001/api/v1 npm start   # against a dev backend (test database only)
+```
+
+Sign-in is the normal staff login with `X-Client: rv-workspace`: the server
+returns the Bearer pair in the body (backend `utils/teamAppClient.js`), kept in
+SecureStore. 401 → one refresh → Login. Someone who is not staff (a customer
+account) is told this app is for the team.
+
+## Builds (no paid/cloud build without the owner's OK)
+
+This app needs its **own** Expo project — it must not share Autobacs Team's
+update channel. Once, on the owner's account: `eas init` (adds
+`extra.eas.projectId`, `owner` and the `updates.url` to `app.json`).
+
+| Profile | Use |
+|---|---|
+| `preview` | Internal test APK (`eas build -p android --profile preview`) |
+| `production` | The APK staff install; https API only (enforced in `app.config.js`) |
+| `lan` | Test APK against an office-Wi-Fi backend over http (`WS_ALLOW_HTTP=1`), never for staff |
+
+## Code map
+
+| Concern | Where |
+|---|---|
+| HTTP core (no Expo imports, tested) | `src/api/http.ts`, `tests/client.test.ts` |
+| Endpoints | `src/api/{staff,orders,leads,tasks,work}.ts`; demo data `src/api/mock.ts`, `tasksMock.ts`, `workMock.ts` |
+| Shared list/dashboard pieces | `src/ui/kit.tsx` (skeletons, PagedList, StatTile, NavRow, ReasonBox) |
+| Who sees what | `src/lib/roles.ts`, `tests/roles.test.ts` |
+| Lead follow-up rules | `src/lib/leads.ts`, `src/leads/*`, `tests/leads.test.ts` |
+| Screens | `app/(tabs)/*`, `app/{inbox,approvals,team}.tsx`, `app/{problems,quotations}/*`, `app/{tasks,jobs,orders,leads,meta-leads}/[id].tsx` |
+| Work calls (paths, bodies, stale-version guards) | `src/api/work.ts`, `tests/work.test.ts` |

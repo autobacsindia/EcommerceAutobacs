@@ -756,7 +756,11 @@ class CronService {
     const appPush = await import('./appPush/appPushService.js');
     const app = await appPush.removeStaleDevices(now);
     console.log(`[CronService] App phone clean-up: removed ${app.removed}`);
-    return { ...result, appRemoved: app.removed };
+    // RV Chats staff phones not re-registered for chatPhonePush.STALE_DAYS.
+    const chatPhones = await import('./chatPhonePush.js');
+    const chat = await chatPhones.removeStaleDevices(now);
+    console.log(`[CronService] Chat phone clean-up: removed ${chat.removed}`);
+    return { ...result, appRemoved: app.removed, chatRemoved: chat.removed };
   }
 
   /** One scan per IST day (see scheduleEtaReminders). Never throws. */
