@@ -1,0 +1,36 @@
+/** My starred messages across chats, newest star first (GET /chat/starred). Stars are private to me. */
+import { useMemo } from 'react';
+import { FlatList, RefreshControl, View } from 'react-native';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { api, errorMessage } from '../src/api';
+import { usePeople } from '../src/chat/hooks';
+import { ResultRow } from '../src/chat/ResultRow';
+import { keys } from '../src/state/keys';
+import { colors, spacing } from '../src/theme';
+import { ErrorState, Loading, T } from '../src/ui';
+
+export default function Starred() {
+  const names = (usePeople().data ?? []).map((p) => p.name);
+  const q = useInfiniteQuery({
+    queryKey: keys.starred,
+    queryFn: ({ pageParam }) => api.starred(pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextBefore,
+  });
+  const rows = useMemo(() => q.data?.pages.flatMap((p) => p.messages) ?? [], [q.data]);
+
+  if (q.isPending) return <Loading />;
+  if (q.isError) return <View style={{ padding: spacing.lg }}><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></View>;
+  return (
+    <FlatList
+      data={rows}
+      keyExtractor={(m) => m.id}
+      renderItem={({ item }) => <ResultRow m={item} names={names} />}
+      ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: colors.line }} />}
+      onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
+      refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.green} />}
+      ListEmptyComponent={<View style={{ padding: spacing.xl, alignItems: 'center' }}><T kind="small">Long-press any message and tap Star to keep it here.</T></View>}
+      style={{ backgroundColor: colors.white }}
+    />
+  );
+}
