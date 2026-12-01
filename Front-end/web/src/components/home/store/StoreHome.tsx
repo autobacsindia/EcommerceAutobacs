@@ -203,8 +203,14 @@ export function buildShelves(data: StoreHomeData, festive = false, heroHrefs: st
   // next server render), but it only takes its products off the shelves below
   // while the server already sees the festival live.
   const pools = [data.newArrivals, data.featured, data.deals, data.bestSellers];
-  const giftTiers: GiftTier[] = buildGiftTiers(pools.map(unseen));
-  if (festive) for (const t of giftTiers) for (const p of t.products) seen.add(p.id);
+  // Top-up for a short band: everything the home page fetched, even if shown above.
+  const topUp = [...pools, data.dearest, ...data.categoryRows.map((r) => r.products)].flat();
+  const giftPools = pools.map(unseen);
+  const giftTiers: GiftTier[] = buildGiftTiers(giftPools, 4, topUp);
+  // Only the products drawn from the unseen pools leave the shelves below; a
+  // top-up is a repeat by design and must not shrink a category row.
+  const freshIds = new Set(giftPools.flat().map((p) => p.id));
+  if (festive) for (const t of giftTiers) for (const p of t.products) if (freshIds.has(p.id)) seen.add(p.id);
 
   const [bestSellers] = claimShelves([{ products: data.bestSellers, min: MIN_ROW, whenShort: 'repeat' }], seen);
   const categoryRows: StoreCategoryRow[] = [];

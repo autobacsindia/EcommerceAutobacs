@@ -105,10 +105,12 @@ describe('festive home page switch', () => {
   it('gift prices are shown from the catalogue, formatted in rupees', () => {
     renderHome(liveTheme(), true);
     const gifts = screen.getByTestId('festive-gifts');
-    // Products already on the deals shelf are not offered again as gifts.
+    // Products not shown elsewhere come first; a deal from the shelf above only
+    // tops up a band that would otherwise show a gap (2026-12-01).
     expect(gifts).toHaveTextContent('Under ₹15,000');
     expect(gifts).toHaveTextContent('₹14,850');
-    expect(gifts).not.toHaveTextContent('₹1,620');
+    expect(gifts.textContent!.indexOf('Product b1')).toBeLessThan(gifts.textContent!.indexOf('Product d1'));
+    for (const items of gifts.querySelectorAll('.fxg-items')) expect(items.children.length % 2).toBe(0);
   });
 });
 
@@ -158,5 +160,27 @@ describe('buildGiftTiers', () => {
     const nan = { ...prod('y', Number.NaN) };
     const tiers = buildGiftTiers([[bad, nan, prod('a', 1000), prod('b', 2000), prod('c', 6000), prod('d', 7000)]]);
     expect(tiers.flatMap((t) => t.products.map((p) => p.id))).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  // Live Christmas home page, 2026-12-01: "Under ₹15,000" showed 3 in a 2×2 grid.
+  it('a band left short by the unseen pools is topped up to 4: in stock, best discount first', () => {
+    const pools = [[prod('a', 6000), prod('b', 7000), prod('c', 8000), prod('w', 20000), prod('x', 21000), prod('y', 22000), prod('z', 23000)]];
+    const topUp = [
+      prod('a', 6000),                                   // already in the band: not twice
+      prod('small', 9000, 10000),                        // 10% off
+      { ...prod('gone', 9500, 30000), stock: 'out' as const }, // best discount but out of stock
+      prod('best', 9000, 18000),                         // 50% off
+    ];
+    const tiers = buildGiftTiers(pools, 4, topUp);
+    expect(tiers.map((t) => [t.band, t.products.map((p) => p.id)])).toEqual([
+      [1, ['a', 'b', 'c', 'best']],
+      [2, ['w', 'x', 'y', 'z']],
+    ]);
+  });
+
+  it('never leaves a hole: a band with only 3 shows 2 (the grid is 2 or 4 across)', () => {
+    const tiers = buildGiftTiers([[prod('a', 6000), prod('b', 7000), prod('c', 8000), prod('w', 20000), prod('x', 21000), prod('y', 22000), prod('z', 23000)]]);
+    expect(tiers.map((t) => t.products.length)).toEqual([2, 4]);
+    for (const t of tiers) expect(t.products.length % 2).toBe(0);
   });
 });
