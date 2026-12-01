@@ -5,8 +5,14 @@
  * (reply in thread, react, edit, delete) live here so the chat and the thread
  * screens behave the same.
  */
-import { useEffect, useMemo, useState } from 'react';
-import { ActionSheetIOS, Alert, FlatList, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActionSheetIOS, Alert, FlatList, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View,
+  type NativeScrollEvent, type NativeSyntheticEvent,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, errorMessage } from '../api';
 import type { Message } from '../api/types';
 import { isEditable } from '../lib/format';
@@ -16,6 +22,9 @@ import { Button } from '../ui';
 import { MessageBubble } from './MessageBubble';
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🙏', '✅', '👀'];
+
+/** How far up (in points) the reader must scroll before the "jump to latest" button shows. */
+const SHOW_JUMP_AFTER = 400;
 
 export function MessageList({
   messages,
@@ -40,6 +49,13 @@ export function MessageList({
 }) {
   const rows = useMemo(() => buildRows(messages, groupChat), [messages, groupChat]);
   const [editing, setEditing] = useState<Message | null>(null);
+  const list = useRef<FlatList<(typeof rows)[number]>>(null);
+  const [scrolledUp, setScrolledUp] = useState(false);
+  // Inverted list: offset 0 is the newest message. Only re-render when the button flips.
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const up = e.nativeEvent.contentOffset.y > SHOW_JUMP_AFTER;
+    if (up !== scrolledUp) setScrolledUp(up);
+  };
 
   const actions = (m: Message) => {
     const mine = m.sender?.id === meId;
@@ -48,11 +64,11 @@ export function MessageList({
     items.push({ label: 'React', run: () => reactSheet(m) });
     if (mine && isEditable(m) && m.text) items.push({ label: 'Edit', run: () => setEditing(m) });
     if (mine && isEditable(m)) items.push({ label: 'Delete', destructive: true, run: () => confirmDelete(m) });
-    sheet(items);
+    showMenu(items);
   };
 
   const reactSheet = (m: Message) =>
-    sheet(QUICK_REACTIONS.map((e) => {
+    showMenu(QUICK_REACTIONS.map((e) => {
       const on = m.reactions.some((r) => r.emoji === e && r.userIds.includes(meId));
       return { label: on ? `${e}  (remove)` : e, run: () => onReact(m, e, !on) };
     }));
@@ -66,6 +82,7 @@ export function MessageList({
   return (
     <>
       <FlatList
+        ref={list}
         inverted
         data={rows}
         keyExtractor={(r) => (r.kind === 'day' ? r.key : r.m.clientId ? `c-${r.m.clientId}` : r.m.id)}
@@ -94,13 +111,33 @@ export function MessageList({
         contentContainerStyle={{ paddingVertical: spacing.sm }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        onScroll={onScroll}
+        scrollEventThrottle={100}
       />
+      {scrolledUp ? (
+        <Pressable
+          onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
+          style={styles.jump}
+          accessibilityRole="button"
+          accessibilityLabel="Jump to the latest message"
+          hitSlop={6}
+        >
+          <Ionicons name="chevron-down" size={22} color={colors.ink2} />
+        </Pressable>
+      ) : null}
       <EditModal message={editing} onClose={() => setEditing(null)} />
     </>
   );
 }
 
-function sheet(items: { label: string; run: () => void; destructive?: boolean }[]) {
+export type MenuItem = { label: string; run: () => void; destructive?: boolean };
+
+/**
+ * A list of choices: the native action sheet on iPhone, a bottom sheet on
+ * Android. Use this rather than Alert for more than two choices — an Android
+ * alert shows three buttons at most and silently drops the rest.
+ */
+export function showMenu(items: MenuItem[]) {
   if (Platform.OS === 'ios') {
     const labels = [...items.map((i) => i.label), 'Cancel'];
     const destructiveButtonIndex = items.findIndex((i) => i.destructive);
@@ -111,14 +148,16 @@ function sheet(items: { label: string; run: () => void; destructive?: boolean }[
     return;
   }
   // Android alerts take three buttons at most: show the list as a small menu instead.
-  menuHandler?.(items);
+  if (menuHandler) menuHandler(items);
+  else Alert.alert('', undefined, items.slice(0, 3).map((i) => ({ text: i.label, onPress: i.run })));
 }
 
 /** The Android/web menu is a modal rendered by <ActionMenuHost/> (mounted once in the root layout). */
-let menuHandler: ((items: { label: string; run: () => void; destructive?: boolean }[]) => void) | null = null;
+let menuHandler: ((items: MenuItem[]) => void) | null = null;
 
 export function ActionMenuHost() {
-  const [items, setItems] = useState<{ label: string; run: () => void; destructive?: boolean }[] | null>(null);
+  const [items, setItems] = useState<MenuItem[] | null>(null);
+  const { bottom } = useSafeAreaInsets();
   useEffect(() => {
     menuHandler = setItems;
     return () => {
@@ -126,17 +165,18 @@ export function ActionMenuHost() {
     };
   }, []);
   return (
-    <Modal visible={!!items} transparent animationType="fade" onRequestClose={() => setItems(null)}>
+    <Modal visible={!!items} transparent animationType="fade" onRequestClose={() => setItems(null)} statusBarTranslucent navigationBarTranslucent>
       <Pressable style={styles.backdrop} onPress={() => setItems(null)} accessibilityLabel="Close menu">
-        <View style={styles.menu}>
-          {(items ?? []).map((i) => (
+        <View style={[styles.menu, { paddingBottom: bottom + spacing.md }]}>
+          <View style={styles.grabber} />
+          {(items ?? []).map((i, n) => (
             <Pressable
-              key={i.label}
+              key={`${n}-${i.label}`}
               onPress={() => {
                 setItems(null);
                 i.run();
               }}
-              style={styles.menuItem}
+              style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: colors.page }]}
               accessibilityRole="menuitem"
             >
               <Text style={[styles.menuText, i.destructive && { color: colors.bad }]}>{i.label}</Text>
@@ -152,6 +192,7 @@ function EditModal({ message, onClose }: { message: Message | null; onClose: () 
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [shownFor, setShownFor] = useState<string | null>(null);
+  const { bottom } = useSafeAreaInsets();
   if (message && shownFor !== message.id) {
     setShownFor(message.id);
     setText(message.text);
@@ -169,9 +210,9 @@ function EditModal({ message, onClose }: { message: Message | null; onClose: () 
     }
   };
   return (
-    <Modal visible={!!message} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.edit}>
+    <Modal visible={!!message} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+      <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
+        <View style={[styles.edit, { paddingBottom: bottom + spacing.lg }]}>
           <Text style={styles.editTitle}>Edit message</Text>
           <TextInput value={text} onChangeText={setText} multiline autoFocus style={styles.editInput} accessibilityLabel="Message text" />
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
@@ -179,7 +220,7 @@ function EditModal({ message, onClose }: { message: Message | null; onClose: () 
             <Button label="Save" variant="primary" loading={busy} disabled={!text.trim()} onPress={() => void save()} style={{ flex: 1 }} />
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -187,14 +228,20 @@ function EditModal({ message, onClose }: { message: Message | null; onClose: () 
 const styles = StyleSheet.create({
   dayWrap: { alignItems: 'center', marginVertical: 8 },
   day: {
-    fontFamily: font.medium, fontSize: 12, color: colors.ink2, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line,
-    borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, overflow: 'hidden',
+    fontFamily: font.medium, fontSize: 12, color: colors.ink2, backgroundColor: colors.white,
+    borderRadius: 8, paddingHorizontal: 10, paddingVertical: 3, overflow: 'hidden',
   },
   backdrop: { flex: 1, backgroundColor: 'rgba(15,17,17,0.35)', justifyContent: 'flex-end' },
-  menu: { backgroundColor: colors.white, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingVertical: spacing.sm, paddingBottom: spacing.xl },
+  menu: { backgroundColor: colors.white, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingTop: spacing.sm },
+  grabber: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.line, marginBottom: spacing.sm },
   menuItem: { paddingHorizontal: spacing.xl, paddingVertical: 14 },
   menuText: { fontFamily: font.medium, fontSize: 16, color: colors.ink },
-  edit: { backgroundColor: colors.white, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl },
+  edit: { backgroundColor: colors.white, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: spacing.lg, gap: spacing.md },
+  jump: {
+    position: 'absolute', right: spacing.md, bottom: spacing.md, width: 40, height: 40, borderRadius: 20, backgroundColor: colors.white,
+    alignItems: 'center', justifyContent: 'center', elevation: 3,
+    shadowColor: colors.ink, shadowOpacity: 0.15, shadowRadius: 4, shadowOffset: { width: 0, height: 1 },
+  },
   editTitle: { fontFamily: font.heading, fontSize: 16, color: colors.ink },
   editInput: {
     minHeight: 90, maxHeight: 220, borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, padding: 12,

@@ -3,12 +3,12 @@
  * composer. Replies sent here are the same thread replies the web shows.
  */
 import { useCallback, useMemo } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, errorMessage } from '../../src/api';
 import { useMe } from '../../src/auth/session';
 import { Composer } from '../../src/chat/Composer';
+import { KeyboardSpacer } from '../../src/chat/KeyboardSpacer';
 import { NO_PEOPLE, usePeople, useReact, useSend, useThread } from '../../src/chat/hooks';
 import { MessageBubble } from '../../src/chat/MessageBubble';
 import { MessageList } from '../../src/chat/MessageList';
@@ -20,7 +20,6 @@ import { ErrorState, Loading } from '../../src/ui';
 export default function ThreadScreen() {
   const { id, channel } = useLocalSearchParams<{ id: string; channel: string }>();
   const me = useMe();
-  const insets = useSafeAreaInsets();
   const people = usePeople().data ?? NO_PEOPLE;
   const meAsPerson = useMemo(() => people.find((p) => p.id === me.userId) ?? null, [people, me.userId]);
   const q = useThread(id);
@@ -40,7 +39,7 @@ export default function ThreadScreen() {
   if (q.isPending) return <Loading label="Loading thread…" />;
   if (q.isError || !q.data) {
     return (
-      <View style={{ padding: spacing.lg }}>
+      <View style={{ flex: 1, padding: spacing.lg, backgroundColor: colors.bg }}>
         <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
       </View>
     );
@@ -48,8 +47,8 @@ export default function ThreadScreen() {
   const { root, replies } = q.data;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
+    <View style={{ flex: 1, backgroundColor: colors.chatBg }}>
+      <View style={{ flex: 1 }}>
         <MessageList
           messages={replies}
           meId={me.userId}
@@ -66,23 +65,22 @@ export default function ThreadScreen() {
             </View>
           }
         />
-        {typing.length ? <Text style={styles.typing}>{typingLine(typing)}</Text> : null}
-        <View style={{ paddingBottom: insets.bottom }}>
-          <Composer
-            people={people}
-            meId={me.userId}
-            placeholder="Reply in thread"
-            onSend={send}
-            onTyping={() => void api.typing(channelId, id).catch(() => {})}
-          />
-        </View>
-      </KeyboardAvoidingView>
+      </View>
+      {typing.length ? <Text style={styles.typing}>{typingLine(typing)}</Text> : null}
+      <Composer
+        people={people}
+        meId={me.userId}
+        placeholder="Reply in thread"
+        onSend={send}
+        onTyping={() => void api.typing(channelId, id).catch(() => {})}
+      />
+      <KeyboardSpacer color={colors.chatBg} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { borderBottomWidth: 1, borderBottomColor: colors.line, paddingBottom: spacing.sm, marginBottom: spacing.sm, backgroundColor: colors.bg },
+  root: { borderBottomWidth: 1, borderBottomColor: colors.line, paddingTop: spacing.sm, paddingBottom: spacing.sm, marginBottom: spacing.sm, backgroundColor: colors.bg },
   count: { fontFamily: font.bold, fontSize: 12.5, color: colors.muted, paddingHorizontal: spacing.lg, paddingTop: 6 },
   typing: { fontFamily: font.medium, fontSize: 12.5, color: colors.green, paddingHorizontal: spacing.lg, paddingVertical: 4 },
 });
