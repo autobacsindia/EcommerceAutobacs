@@ -5,11 +5,21 @@
  */
 
 export const CART_ADD_INTENT_EVENT = 'festival:cart-add-intent';
+/** The server accepted the add (CartContext's success branch) — never fired on failure. */
+export const CART_ADD_SUCCESS_EVENT = 'festival:cart-add-success';
 
-export function emitCartAddIntent(): void {
+function emit(name: string): void {
   try {
-    if (typeof window !== 'undefined') window.dispatchEvent(new Event(CART_ADD_INTENT_EVENT));
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(name));
   } catch {
     /* decoration only — never let this throw into the cart */
   }
+}
+
+export function emitCartAddIntent(): void {
+  emit(CART_ADD_INTENT_EVENT);
+}
+
+export function emitCartAddSuccess(): void {
+  emit(CART_ADD_SUCCESS_EVENT);
 }

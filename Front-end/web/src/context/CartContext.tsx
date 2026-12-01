@@ -3,7 +3,7 @@
 import type { StockStatus } from '@/lib/stock';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import apiClient from '@/lib/api';
-import { emitCartAddIntent } from '@/lib/festival/events';
+import { emitCartAddIntent, emitCartAddSuccess } from '@/lib/festival/events';
 import { AUTH_LOGIN_EVENT } from '@/lib/api-client';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { useAuth } from './AuthContext';
@@ -272,6 +272,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (response.success && response.cart) {
         const cartData = mapServerCart(response.cart);
         setCart(cartData);
+        // Christmas: the gift flies to the cart only once the server has the line.
+        emitCartAddSuccess();
 
         // Analytics: add_to_cart (ADR-005)
         const added = cartData.items.find(i => isSameLine(i, productId, vId));

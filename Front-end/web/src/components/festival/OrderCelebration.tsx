@@ -1,11 +1,16 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import apiClient from '@/lib/api';
+import { loadOptionalChunk } from '@/lib/loadOptionalChunk';
 import { useFestival } from './FestivalThemeContext';
 import { festivalVars } from './festivalStyle';
-import { loadEngine } from './loadEngine';
+import { loadEngine, prefersReducedMotion } from './loadEngine';
 import { claimOrderCelebration } from '@/lib/festival/celebrateOnce';
+
+/** Christmas: Santa's thank-you sleigh — its own chunk, loaded only when it flies. */
+const ThankYouSleigh = dynamic(loadOptionalChunk(() => import('./christmas/ThankYouSleigh')), { ssr: false });
 
 const SHOW_MS = 3500;
 const FIREWORKS_MS = 3000;
@@ -53,6 +58,8 @@ export default function OrderCelebration({
   const festival = useFestival();
   const tokens = festival?.tokens ?? null;
   const [showing, setShowing] = useState(false);
+  const [sleigh, setSleigh] = useState(false);
+  const sleighDone = useCallback(() => setSleigh(false), []);
 
   useEffect(() => {
     if (!tokens || !orderId) return;
@@ -65,6 +72,11 @@ export default function OrderCelebration({
       if (cancelled || !claimOrderCelebration(orderId)) return;
       setShowing(true);
       hideTimer = setTimeout(() => setShowing(false), SHOW_MS);
+      // Christmas: Santa's sleigh (with its own gold stars) instead of fireworks.
+      if (tokens.style === 'christmas') {
+        if (!prefersReducedMotion()) setSleigh(true);
+        return;
+      }
       void loadEngine(tokens).then((engine) => { if (!cancelled) engine?.fireworks(FIREWORKS_MS); });
     };
 
@@ -92,8 +104,11 @@ export default function OrderCelebration({
     };
   }, [tokens, orderId, paymentStatus, orderStatus]);
 
-  if (!festival || !showing) return null;
+  if (!festival || (!showing && !sleigh)) return null;
   return (
+    <>
+    {sleigh && <ThankYouSleigh onDone={sleighDone} />}
+    {showing && (
     <div
       role="status"
       data-testid="order-celebration"
@@ -114,5 +129,7 @@ export default function OrderCelebration({
         {festival.tokens.copy.orderConfirmed}
       </p>
     </div>
+    )}
+    </>
   );
 }

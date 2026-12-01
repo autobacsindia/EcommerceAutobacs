@@ -74,13 +74,17 @@ export function useDeliveryFeeOffer(pin?: string): [boolean, (next: boolean) => 
   // Server render: 'auto' with the offer unknown → not requested (no hydration mismatch).
   const choice = useSyncExternalStore(subscribe, read, () => 'auto' as Choice);
   const { offerLive } = useDeliveryFeesPublic();
-  const set = useCallback((next: boolean) => write(next), []);
+  // A tap on "Apply" or "Remove" re-arms the popup, so every server-confirmed apply
+  // the customer asks for celebrates (owner, 2026-12-01). Auto-apply on a PIN change
+  // does not, so re-quotes still stay quiet.
+  const set = useCallback((next: boolean) => { resetOfferCelebrated(); write(next); }, []);
   return [shouldRequestOffer(choice, offerLive, pin), set];
 }
 
 /*
-  The "Congratulations, you saved ₹X" popup shows once per browser session — not again
-  on every PIN change or re-quote. The inline "You saved ₹X" lines stay regardless.
+  The "Congratulations, you saved ₹X" popup shows once per customer apply — not again
+  on every PIN change or re-quote. A tap on Apply/Remove (useDeliveryFeeOffer's setter)
+  re-arms it. The inline "You saved ₹X" lines stay regardless.
 */
 const CELEBRATED_KEY = 'ab:deliveryFeeOfferCelebrated';
 let celebratedMemory = false;
