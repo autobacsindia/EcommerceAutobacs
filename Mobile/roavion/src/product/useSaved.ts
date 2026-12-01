@@ -64,3 +64,32 @@ export function useSaved(productId: string | undefined) {
 
   return { saved, toggle };
 }
+
+/** Every saved product id, newest first, plus a way to drop one (Saved items screen). */
+export function useSavedIds() {
+  const [ids, setIds] = useState<string[] | null>(cache);
+
+  useEffect(() => {
+    let live = true;
+    load().then((v) => live && setIds(v));
+    listeners.add(setIds);
+    return () => {
+      live = false;
+      listeners.delete(setIds);
+    };
+  }, []);
+
+  const remove = useCallback(async (productId: string) => {
+    const current = await load();
+    await write(current.filter((x) => x !== productId));
+  }, []);
+
+  /** Products that no longer exist (deleted / unpublished) are pruned quietly. */
+  const prune = useCallback(async (gone: string[]) => {
+    if (!gone.length) return;
+    const current = await load();
+    await write(current.filter((x) => !gone.includes(x)));
+  }, []);
+
+  return { ids, remove, prune };
+}

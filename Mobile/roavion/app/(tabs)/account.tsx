@@ -141,6 +141,7 @@ export default function AccountScreen() {
             title="Orders"
             rows={[
               { icon: 'receipt-outline', label: 'My orders', onPress: () => router.push('/orders') },
+              { icon: 'location-outline', label: 'My addresses', onPress: () => router.push('/addresses') },
               { icon: 'repeat-outline', label: 'Returns', onPress: () => open(`${SITE}/returns`) },
             ]}
           />
@@ -154,6 +155,7 @@ export default function AccountScreen() {
               label: garage ? `My garage · ${garage.make}${garage.model ? ` ${garage.model}` : ''}` : 'Add your car',
               onPress: () => router.push('/garage'),
             },
+            { icon: 'heart-outline', label: 'Saved items', onPress: () => router.push('/saved') },
             { icon: 'film-outline', label: 'My reels', onPress: () => router.push(customer ? '/reels/mine' : '/login?next=/reels/mine') },
             { icon: 'bookmark-outline', label: 'Saved reels', onPress: () => router.push(customer ? '/reels/saved' : '/login?next=/reels/saved') },
           ]}
@@ -183,6 +185,7 @@ export default function AccountScreen() {
           <RowList
             title="Account"
             rows={[
+              { icon: 'person-circle-outline', label: 'Edit profile', onPress: () => router.push('/profile') },
               { icon: 'log-out-outline', label: 'Sign out', onPress: confirmSignOut },
               { icon: 'trash-outline', label: 'Delete my account', onPress: requestDeletion, danger: true },
             ]}

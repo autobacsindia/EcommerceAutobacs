@@ -15,7 +15,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { fetchCategories, fetchOffers } from '../../src/api/catalogue';
 import ProductCard from '../../src/components/ProductCard';
-import ProductListing, { GridSkeleton, useGridColumn } from '../../src/components/ProductListing';
+import ProductListing, { GridSkeleton, useGrid } from '../../src/components/ProductListing';
 import { colors, spacing, type } from '../../src/theme';
 import { EmptyState, ErrorState, Overline } from '../../src/ui';
 
@@ -34,7 +34,7 @@ export default function CategoryScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
   const deals = slug === 'offers';
-  const col = useGridColumn();
+  const { col, cols } = useGrid();
 
   const categories = useQuery({
     queryKey: ['categories'],
@@ -78,7 +78,8 @@ export default function CategoryScreen() {
             style={s.screen}
             data={products}
             keyExtractor={(p) => p.id}
-            numColumns={2}
+            key={`grid-${cols}`}
+            numColumns={cols}
             ListHeaderComponent={<DealsHead count={products.length} />}
             columnWrapperStyle={s.column}
             contentContainerStyle={s.content}

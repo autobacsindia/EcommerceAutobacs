@@ -54,10 +54,21 @@ const PAGE_SIZE = 20;
 
 const GAP = spacing.md;
 
+/** Columns for a product grid: 2 on phones, 3 on small tablets, 4 on large ones. */
+export function gridColumnsFor(width: number): number {
+  return width >= 900 ? 4 : width >= 600 ? 3 : 2;
+}
+
+/** Column count and the width of one column at the current window size. */
+export function useGrid() {
+  const { width } = useWindowDimensions();
+  const cols = gridColumnsFor(width);
+  return { cols, col: Math.floor((width - spacing.lg * 2 - GAP * (cols - 1)) / cols) };
+}
+
 /** Width of one grid column at the current window size. */
 export function useGridColumn() {
-  const { width } = useWindowDimensions();
-  return Math.floor((width - spacing.lg * 2 - GAP) / 2);
+  return useGrid().col;
 }
 
 /** First-load placeholder: two columns of card skeletons. */
@@ -106,7 +117,7 @@ export default function ProductListing({
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [sheet, setSheet] = useState<'none' | 'sort' | 'filter'>('none');
 
-  const col = useGridColumn();
+  const { col, cols } = useGrid();
   const grid = useRef<FlatList<Product>>(null);
   const { onScroll, showTop } = useHeaderScroll(0);
   const scrollToTop = useScrollToTop(grid);
@@ -298,7 +309,8 @@ export default function ProductListing({
         scrollEventThrottle={16}
         data={products}
         keyExtractor={(p: Product) => p.id}
-        numColumns={2}
+        key={`grid-${cols}`}
+        numColumns={cols}
         columnWrapperStyle={s.column}
         contentContainerStyle={s.content}
         initialNumToRender={6}
