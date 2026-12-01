@@ -6,14 +6,14 @@
  * straight on to that thread.
  */
 import { useCallback, useEffect, useMemo } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, errorMessage } from '../../src/api';
 import type { Message } from '../../src/api/types';
 import { useMe } from '../../src/auth/session';
 import { channelIcon } from '../../src/chat/ChannelRow';
 import { Composer } from '../../src/chat/Composer';
+import { KeyboardSpacer } from '../../src/chat/KeyboardSpacer';
 import { useChannel, useMarkRead, NO_MESSAGES, NO_PEOPLE, usePeople, useReact, useSend, useTimeline } from '../../src/chat/hooks';
 import { MessageList } from '../../src/chat/MessageList';
 import { typingLine, useTyping } from '../../src/live/typing';
@@ -26,7 +26,8 @@ import { Avatar } from '../../src/ui/chat';
 export default function ChatScreen() {
   const { id, thread } = useLocalSearchParams<{ id: string; thread?: string }>();
   const me = useMe();
-  const insets = useSafeAreaInsets();
+  // The header title shares its row with the back arrow; keep it clear of it on narrow phones.
+  const titleWidth = useWindowDimensions().width - 96;
   const channel = useChannel(id);
   const people = usePeople().data ?? NO_PEOPLE;
   const meAsPerson = useMemo(() => people.find((p) => p.id === me.userId) ?? null, [people, me.userId]);
@@ -60,13 +61,13 @@ export default function ChatScreen() {
   const sub = typing.length ? typingLine(typing) : channel ? channelSubtitle(channel) : '';
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.page }}>
+    <View style={{ flex: 1, backgroundColor: colors.chatBg }}>
       <Stack.Screen
         options={{
           headerTitle: () => (
             <Pressable
               onPress={() => router.push({ pathname: '/info/[id]', params: { id } })}
-              style={styles.titleRow}
+              style={[styles.titleRow, { maxWidth: titleWidth }]}
               accessibilityRole="button"
               accessibilityLabel={`${title}. Chat info`}
             >
@@ -79,7 +80,7 @@ export default function ChatScreen() {
           ),
         }}
       />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
+      <View style={{ flex: 1 }}>
         {timeline.isPending ? (
           <Loading label="Loading messages…" />
         ) : timeline.isError && !timeline.data ? (
@@ -105,22 +106,24 @@ export default function ChatScreen() {
             }
           />
         )}
-        <View style={{ paddingBottom: insets.bottom }}>
-          <Composer
-            people={people}
-            meId={me.userId}
-            onSend={send}
-            onTyping={() => void api.typing(id).catch(() => {})}
-          />
-        </View>
-      </KeyboardAvoidingView>
+      </View>
+      <Composer
+        people={people}
+        meId={me.userId}
+        onSend={send}
+        onTyping={() => void api.typing(id).catch(() => {})}
+      />
+      <KeyboardSpacer color={colors.chatBg} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, maxWidth: 260 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { fontFamily: font.heading, fontSize: 16, color: colors.ink },
   sub: { fontFamily: font.regular, fontSize: 12, color: colors.muted },
-  empty: { textAlign: 'center', fontFamily: font.regular, fontSize: 13, color: colors.muted, padding: spacing.lg },
+  empty: {
+    alignSelf: 'center', textAlign: 'center', fontFamily: font.regular, fontSize: 12.5, color: colors.ink2, margin: spacing.lg,
+    backgroundColor: colors.warnSoft, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6, overflow: 'hidden',
+  },
 });

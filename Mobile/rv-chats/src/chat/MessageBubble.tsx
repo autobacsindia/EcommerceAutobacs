@@ -47,7 +47,7 @@ function Bubble({ m, mine, showName, names, meId, onLongPress, onOpenThread, onR
         delayLongPress={300}
         disabled={m.deleted || !!m.pending}
         accessibilityHint="Long-press for reply, react, edit or delete"
-        style={[styles.bubble, mine ? styles.mine : styles.theirs, m.pending === 'failed' && { borderColor: colors.bad }]}
+        style={[styles.bubble, mine ? styles.mine : styles.theirs, m.pending === 'failed' && styles.failed]}
       >
         {showName && !mine ? <Text style={[styles.name, { color: avatarColor(senderName(m)) }]}>{senderName(m)}</Text> : null}
         {m.forwarded ? (
@@ -140,12 +140,17 @@ function Bubble({ m, mine, showName, names, meId, onLongPress, onOpenThread, onR
 export const MessageBubble = memo(Bubble);
 
 const styles = StyleSheet.create({
-  row: { paddingHorizontal: spacing.md, marginVertical: 2, maxWidth: '100%' },
+  row: { paddingHorizontal: 10, marginVertical: 1.5, maxWidth: '100%' },
   left: { alignItems: 'flex-start' },
   right: { alignItems: 'flex-end' },
-  bubble: { maxWidth: '82%', borderRadius: radius.lg, paddingHorizontal: 11, paddingTop: 7, paddingBottom: 5, borderWidth: 1 },
-  mine: { backgroundColor: '#dcf3e5', borderColor: '#c5e6d2', borderTopRightRadius: 4 },
-  theirs: { backgroundColor: colors.white, borderColor: colors.line, borderTopLeftRadius: 4 },
+  // WhatsApp-style: no outline, a hairline shadow, the corner nearest the sender squared off.
+  bubble: {
+    maxWidth: '82%', borderRadius: 10, paddingHorizontal: 9, paddingTop: 6, paddingBottom: 4,
+    elevation: 1, shadowColor: colors.ink, shadowOpacity: 0.08, shadowRadius: 1, shadowOffset: { width: 0, height: 1 },
+  },
+  mine: { backgroundColor: colors.bubbleMine, borderTopRightRadius: 2 },
+  theirs: { backgroundColor: colors.bubbleTheirs, borderTopLeftRadius: 2 },
+  failed: { borderWidth: 1, borderColor: colors.bad },
   name: { fontFamily: font.bold, fontSize: 13, marginBottom: 2 },
   text: { fontFamily: font.regular, fontSize: 15.5, lineHeight: 21, color: colors.ink },
   mention: { fontFamily: font.bold, color: colors.green },
@@ -159,15 +164,18 @@ const styles = StyleSheet.create({
   quoteBy: { fontFamily: font.bold, fontSize: 12, color: colors.green },
   file: {
     flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: radius.sm,
-    backgroundColor: 'rgba(15,17,17,0.04)', marginBottom: 4, minWidth: 220,
+    backgroundColor: 'rgba(15,17,17,0.05)', marginBottom: 4, width: 230, maxWidth: '100%',
   },
   fileName: { fontFamily: font.medium, fontSize: 14, color: colors.ink },
-  reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 3, maxWidth: '82%' },
-  reaction: { borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2 },
+  reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: -2, maxWidth: '82%', paddingHorizontal: 6 },
+  reaction: {
+    borderWidth: 1, borderColor: colors.white, backgroundColor: colors.white, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2,
+    elevation: 1, shadowColor: colors.ink, shadowOpacity: 0.1, shadowRadius: 1, shadowOffset: { width: 0, height: 1 },
+  },
   reactionOn: { borderColor: colors.green, backgroundColor: colors.greenSoft },
   threadLink: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3, paddingVertical: 2 },
   threadText: { fontFamily: font.bold, fontSize: 12.5, color: colors.green },
   systemWrap: { alignItems: 'center', paddingHorizontal: spacing.lg, marginVertical: 6 },
-  system: { backgroundColor: colors.infoSoft, borderRadius: radius.md, padding: 10, maxWidth: '92%', gap: 2 },
+  system: { backgroundColor: colors.infoSoft, borderRadius: radius.md, padding: 10, maxWidth: '92%', gap: 2, elevation: 1, shadowColor: colors.ink, shadowOpacity: 0.06, shadowRadius: 1, shadowOffset: { width: 0, height: 1 } },
   systemTitle: { fontFamily: font.bold, fontSize: 12, color: colors.info },
 });

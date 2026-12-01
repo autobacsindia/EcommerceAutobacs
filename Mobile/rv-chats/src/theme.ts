@@ -20,6 +20,10 @@ export const palette = {
   badSoft: '#fdecea',
   info: '#1f4f99',
   infoSoft: '#e8effb',
+  /** Chat screens: WhatsApp-style warm wallpaper behind the bubbles, and the bubble colours. */
+  chatBg: '#efeae2',
+  bubbleMine: '#d9fdd3',
+  bubbleTheirs: '#ffffff',
   /** Face-check camera screen only (the camera preview needs a dark surround). */
   cam: '#1b2220',
   camText: '#c9d2ce',

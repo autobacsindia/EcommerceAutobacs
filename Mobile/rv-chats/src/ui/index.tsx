@@ -6,11 +6,8 @@ import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
   Image,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -22,6 +19,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
+import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { colors, font, radius, spacing, type } from '../theme';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
@@ -82,21 +80,25 @@ export function Screen({
 }) {
   return (
     <SafeAreaView style={styles.screen} edges={edges}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {scroll ? (
-          <ScrollView
-            contentContainerStyle={[styles.content, contentStyle]}
-            keyboardShouldPersistTaps="handled"
-            refreshControl={
-              onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.green} /> : undefined
-            }
-          >
-            {children}
-          </ScrollView>
-        ) : (
+      {/* keyboard-controller works the same on both phones (RN's KeyboardAvoidingView did nothing on
+          edge-to-edge Android, so the keyboard covered the login fields). The scroll view scrolls the
+          focused field into view above the keyboard. */}
+      {scroll ? (
+        <KeyboardAwareScrollView
+          contentContainerStyle={[styles.content, contentStyle]}
+          keyboardShouldPersistTaps="handled"
+          bottomOffset={spacing.xl}
+          refreshControl={
+            onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.green} /> : undefined
+          }
+        >
+          {children}
+        </KeyboardAwareScrollView>
+      ) : (
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <View style={[{ flex: 1 }, contentStyle]}>{children}</View>
-        )}
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      )}
     </SafeAreaView>
   );
 }
