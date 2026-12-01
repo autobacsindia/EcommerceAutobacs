@@ -8,6 +8,7 @@ import { Gift, X } from 'lucide-react';
 import { useCampaign, campaignCeilingLabel } from '@/hooks/queries/useCampaign';
 import { useCurrency } from '@/context/CurrencyContext';
 import { useRewardRibbonClaimsSlot } from '@/hooks/useRewardRibbon';
+import { isHomePath } from '@/lib/routePath';
 
 /**
  * Site-wide reward ribbon for an eligible campaign customer.
@@ -48,11 +49,10 @@ export default function CampaignBanner({
   const pathname = usePathname();
   const { user } = useAuth();
 
-  // Trailing slash normalised, as everywhere else — next.config.ts sets
-  // `skipTrailingSlashRedirect`, so an exact match would miss '/'.
-  const path = pathname?.replace(/\/+$/, '') || '/';
+  // Trailing slash and Vercel's ISR '/index' normalised (lib/routePath.ts), so the
+  // server and the browser agree on "home".
   // Exactly one of the two mounts renders on the home page.
-  if (path === '/' && !inHomeSlot) return null;
+  if (isHomePath(pathname) && !inHomeSlot) return null;
 
   // `campaign` is redundant with claimsSlot at runtime (it only claims the slot
   // when the campaign is eligible) but keeps the type narrowed for the tier maths.
