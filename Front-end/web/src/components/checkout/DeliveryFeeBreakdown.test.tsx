@@ -6,7 +6,9 @@
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import DeliveryFeeBreakdown from './DeliveryFeeBreakdown';
-import { resetOfferCelebrated } from '@/hooks/useDeliveryFeeOffer';
+import { resetOfferCelebrated, resetDeliveryFeeOfferIntent, useDeliveryFeeOffer } from '@/hooks/useDeliveryFeeOffer';
+
+jest.mock('@/hooks/queries/useDeliveryFeesPublic', () => ({ useDeliveryFeesPublic: () => ({ offerLive: true }) }));
 import type { DeliveryFeesQuote } from '@/hooks/useCheckoutQuote';
 
 const fees = (over: Partial<DeliveryFeesQuote> = {}, offer: Partial<DeliveryFeesQuote['offer']> = {}): DeliveryFeesQuote => ({
@@ -31,7 +33,7 @@ const fees = (over: Partial<DeliveryFeesQuote> = {}, offer: Partial<DeliveryFees
 
 const props = { requested: false, onRequestChange: jest.fn(), reducedMotionOverride: true };
 
-beforeEach(() => { jest.clearAllMocks(); resetOfferCelebrated(); });
+beforeEach(() => { jest.clearAllMocks(); resetOfferCelebrated(); resetDeliveryFeeOfferIntent(); });
 
 it('fees switched off → the old "paid on delivery" row', () => {
   render(<DeliveryFeeBreakdown {...props} fees={null} />);
@@ -104,6 +106,45 @@ it('celebration shows once per session — not again when a new PIN re-applies t
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   // The inline "you saved" lines still show every time.
   expect(screen.getByTestId('savings-breakdown')).toHaveTextContent(/Total savings\s*₹1,140/);
+});
+
+// Owner, 2026-12-01: applied → popup; removed the offer and the PIN, entered the PIN
+// again, applied again → no popup. Every Apply the server confirms must celebrate.
+it('remove → apply again: the popup shows again (wired through the real Apply/Remove setter)', () => {
+  function Harness({ q }: { q: DeliveryFeesQuote }) {
+    const [requested, set] = useDeliveryFeeOffer(q.pin ?? undefined);
+    return <DeliveryFeeBreakdown {...props} requested={requested} onRequestChange={set} fees={q} />;
+  }
+  const offered = fees();
+  const pending = fees({}, { requested: true });
+  const applied = fees({}, { requested: true, applied: true, saving: 1140 });
+  const noPin = fees({ needsPin: true, pin: null, lines: [], total: 0, place: null, distanceKm: null });
+
+  // First time: the PIN is known, so the offer applies itself and the server confirms.
+  const { rerender } = render(<Harness q={pending} />);
+  rerender(<Harness q={applied} />);
+  expect(screen.getByRole('dialog')).toHaveTextContent('Congratulations!');
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+  // Remove the offer, clear the PIN, type it again.
+  fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  rerender(<Harness q={offered} />);
+  rerender(<Harness q={noPin} />);
+  rerender(<Harness q={offered} />);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+  // Apply again → once the server confirms, Santa/the popup shows again.
+  fireEvent.click(screen.getByRole('button', { name: /Apply Black Friday offer/ }));
+  rerender(<Harness q={pending} />);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument(); // not before the server says so
+  rerender(<Harness q={applied} />);
+  expect(screen.getByRole('dialog')).toHaveTextContent('Congratulations!');
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+  // A plain re-quote (PIN change) with no tap still stays quiet.
+  rerender(<Harness q={pending} />);
+  rerender(<Harness q={{ ...applied, total: 2200 }} />);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
 it('offer ended → plain notice, no button', () => {

@@ -135,8 +135,6 @@ export default function SantaGiftCelebration({
                 <CountUp value={total.amount} format={format} still={reduced} />
               </dd>
             </dl>
-            <span aria-hidden className="xg-pill-star xg-pill-star-l" />
-            <span aria-hidden className="xg-pill-star xg-pill-star-r" />
           </div>
         )}
 
@@ -226,10 +224,6 @@ const XG_CSS = `
   background-size: 70px 90px, 46px 64px; background-position: 12px 8px, 30px 40px; }
 .xg-pill { position: relative; background: linear-gradient(180deg, rgba(5, 48, 26, 0.9), rgba(2, 26, 13, 0.9));
   border: 2px solid #f4c752; box-shadow: 0 0 18px rgba(244, 199, 82, 0.55), inset 0 0 12px rgba(244, 199, 82, 0.18); }
-.xg-pill-star { position: absolute; width: 16px; height: 16px; pointer-events: none;
-  background: radial-gradient(circle, #fff 0 15%, transparent 18%), linear-gradient(90deg, transparent 44%, #fff2b0 50%, transparent 56%), linear-gradient(0deg, transparent 44%, #fff2b0 50%, transparent 56%); }
-.xg-pill-star-l { left: -6px; top: 60%; }
-.xg-pill-star-r { right: -4px; top: -6px; }
 .xg-continue { background: linear-gradient(180deg, #ef2b3f 0%, #c8102e 55%, #a50c22 100%);
   box-shadow: inset 0 0 0 2px rgba(244, 199, 82, 0.75), inset 0 2px 0 rgba(255, 255, 255, 0.25), 0 8px 18px rgba(0, 0, 0, 0.45); transition: filter .15s; }
 .xg-continue:hover { filter: brightness(1.08); }
@@ -239,9 +233,7 @@ const XG_CSS = `
 .xg-spark { animation: xgSpark 1.8s ease-in-out infinite; }
 .xg-inner-snow { animation: xgSnow 9s linear infinite; }
 .xg-pill { animation: xgPill 2.2s ease-in-out infinite alternate; }
-.xg-pill-star { animation: xgSpark 1.6s ease-in-out infinite; }
-.xg-pill-star-r { animation-delay: .8s; }
-.xg-still .xg-card, .xg-still .xg-glow, .xg-still .xg-spark, .xg-still .xg-inner-snow, .xg-still .xg-pill, .xg-still .xg-pill-star { animation: none; }
+.xg-still .xg-card, .xg-still .xg-glow, .xg-still .xg-spark, .xg-still .xg-inner-snow, .xg-still .xg-pill { animation: none; }
 .xg-still .xg-spark { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .xg-root * { animation: none !important; } .xg-spark { opacity: 0; } }
 @keyframes xgPop { from { opacity: 0; transform: translateY(14px) scale(0.94); } to { opacity: 1; transform: none; } }
