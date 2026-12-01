@@ -146,7 +146,7 @@ type Deps = {
   downloadPdf: (url: string, headers: Record<string, string>, fileName: string) => Promise<string>;
 };
 
-async function withPhoto(form: FormData, photo: Frame | null | undefined, isWeb: boolean): Promise<void> {
+export async function withPhoto(form: FormData, photo: Frame | null | undefined, isWeb: boolean): Promise<void> {
   if (!photo) return;
   const name = `photo-${Date.now()}.jpg`;
   if (isWeb) {

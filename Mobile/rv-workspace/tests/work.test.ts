@@ -17,7 +17,7 @@ function fakeHttp() {
     return {};
   };
   const http = {
-    get: reply('GET'), post: reply('POST'), put: reply('PUT'), patch: reply('PATCH'), del: reply('DELETE'),
+    get: reply('GET'), post: reply('POST'), put: reply('PUT'), patch: reply('PATCH'), del: reply('DELETE'), upload: reply('UPLOAD'),
     authHeader: async () => ({ Authorization: 'Bearer t' }),
   } as unknown as Http;
   const downloads: { url: string; name: string }[] = [];
@@ -140,4 +140,23 @@ test('paymentAmount prints the server figure; a foreign bill shows its own curre
   expect(paymentAmount({ amount: 38250 })).toBe('₹38,250');
   expect(paymentAmount({ amount: 0, rupeesPending: true, currency: 'USD', foreignAmount: 1200 })).toBe('USD 1,200');
   expect(paymentAmount({ amount: 500, rupeesPending: false, currency: 'USD', foreignAmount: 6 })).toBe('₹500');
+});
+
+describe('problem photos', () => {
+  test('one photo goes to /files as the multipart `files` field, id encoded', async () => {
+    const { api, calls } = fakeHttp();
+    // Node's FormData stringifies React Native's { uri } file part, so read what was appended.
+    const append = jest.spyOn(FormData.prototype, 'append');
+    const p = await api.addProblemPhoto('p/1', { uri: 'file:///shot.jpg', mimeType: 'image/jpeg' });
+    expect(p).toEqual({ id: 'p1' });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].method).toBe('UPLOAD');
+    expect(calls[0].path).toBe('/staff/problems/p%2F1/files');
+    expect(append).toHaveBeenCalledTimes(1);
+    const [field, part] = append.mock.calls[0] as unknown as [string, { uri: string; type: string; name: string }];
+    append.mockRestore();
+    expect(field).toBe('files');
+    expect(part).toMatchObject({ uri: 'file:///shot.jpg', type: 'image/jpeg' });
+    expect(part.name).toMatch(/^photo-\d+\.jpg$/);
+  });
 });

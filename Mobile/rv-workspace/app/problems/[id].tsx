@@ -2,13 +2,16 @@
  * One problem: what happened, every fix tried (with how it went), and — once
  * solved — how. The author (or the admin) adds a try, marks it solved with the
  * lesson, or reopens it; the server decides who may (`canEdit`) and its answer
- * replaces the screen. Files are viewed / added on RV web.
+ * replaces the screen. Photos can be viewed and added here; other files open on RV web.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { errorMessage, PROBLEM_OUTCOMES, workApi, type Problem, type ProblemOutcome } from '../../src/api';
+import { errorMessage, PROBLEM_OUTCOMES, workApi, type Frame, type Problem, type ProblemOutcome } from '../../src/api';
+import { AuthImage } from '../../src/tasks/AuthImage';
+import { PhotoTaker } from '../../src/tasks/PhotoTaker';
+import { isImage } from '../../src/lib/tasks';
 import { formatWhen } from '../../src/lib/dates';
 import { PROBLEMS_KEY, problemKey } from '../../src/work/keys';
 import { colors, spacing } from '../../src/theme';
@@ -25,6 +28,7 @@ export default function ProblemScreen() {
   const [mode, setMode] = useState<Mode>(null);
   const [text, setText] = useState('');
   const [outcome, setOutcome] = useState<ProblemOutcome>('partly');
+  const [camera, setCamera] = useState(false);
 
   const write = useMutation({
     mutationFn: (fn: () => Promise<Problem>) => fn(),
@@ -36,6 +40,15 @@ export default function ProblemScreen() {
     },
     // A refusal (someone else changed it) → show the server's words and re-read.
     onError: () => void qc.invalidateQueries({ queryKey: problemKey(id) }),
+  });
+
+  // One upload at a time; the button is disabled while it runs.
+  const upload = useMutation({
+    mutationFn: (photo: Frame) => workApi.addProblemPhoto(id, photo),
+    onSuccess: (p) => {
+      qc.setQueryData(problemKey(id), p);
+      void qc.invalidateQueries({ queryKey: PROBLEMS_KEY });
+    },
   });
 
   if (query.isPending) return <DetailSkeleton />;
@@ -77,7 +90,31 @@ export default function ProblemScreen() {
         )) : <T kind="small">Nothing tried yet.</T>}
       </Section>
 
-      {p.files.length ? <T kind="small">{p.files.length} file{p.files.length > 1 ? 's' : ''} attached — open on RV web.</T> : null}
+      {p.files.length || p.canEdit ? (
+        <Section title={`Photos and files (${p.files.length})`}>
+          {p.files.some(isImage) ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+              {p.files.filter(isImage).map((f) => <AuthImage key={f.url} url={f.url} style={{ width: 96, height: 96, borderRadius: 8 }} />)}
+            </View>
+          ) : null}
+          {p.files.some((f) => !isImage(f)) ? (
+            <T kind="small">{p.files.filter((f) => !isImage(f)).length} other file(s) — open on RV web.</T>
+          ) : null}
+          {!p.files.length ? <T kind="small">No photos yet.</T> : null}
+          {upload.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(upload.error)}</T> : null}
+          {p.canEdit ? (
+            <Button
+              label={upload.isPending ? 'Uploading…' : 'Add a photo'}
+              variant="outline"
+              icon="camera-outline"
+              onPress={() => setCamera(true)}
+              loading={upload.isPending}
+              disabled={upload.isPending}
+            />
+          ) : null}
+        </Section>
+      ) : null}
+      <PhotoTaker visible={camera} onClose={() => setCamera(false)} onPhoto={(f) => { setCamera(false); upload.mutate(f); }} />
 
       {write.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(write.error)}</T> : null}
 

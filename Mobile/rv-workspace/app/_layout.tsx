@@ -9,7 +9,7 @@
  */
 import { useEffect } from 'react';
 import { Text, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -20,7 +20,7 @@ import { SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage, IS_MOCK } from '../src/api';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
 import { colors, font, spacing } from '../src/theme';
-import { Button, Card, Logo, Screen, T } from '../src/ui';
+import { Button, Card, Logo, OfflineBanner, Screen, T } from '../src/ui';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -41,11 +41,30 @@ export default function RootLayout() {
         <SessionProvider>
           <StatusBar style="dark" />
           <Gate />
+          <OfflineBanner />
           <UpdateBanner />
           {IS_MOCK ? <DemoRibbon /> : null}
         </SessionProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
+  );
+}
+
+/**
+ * Branded crash screen (expo-router picks up this export) for when a screen
+ * throws while rendering; "Try again" re-mounts the route. It sits outside the
+ * providers, so it uses only plain components.
+ */
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: 64, paddingHorizontal: spacing.lg, gap: spacing.xl }}>
+      <Logo />
+      <Card style={{ gap: spacing.md, alignItems: 'center' }}>
+        <T kind="h2">Something went wrong</T>
+        <T style={{ textAlign: 'center' }}>This screen hit a problem. Your work is safe on our server. Please try again.</T>
+        <Button label="Try again" variant="primary" icon="refresh" onPress={() => void retry()} style={{ alignSelf: 'stretch' }} />
+      </Card>
+    </View>
   );
 }
 
