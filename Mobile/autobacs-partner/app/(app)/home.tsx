@@ -15,7 +15,7 @@ import { MoveRow } from '../../src/features/StockCard';
 import { dashboardKey } from '../../src/features/listingCache';
 import { formatPaise } from '../../src/lib/money';
 import { colors, elevation, radius, spacing } from '../../src/theme';
-import { Button, Card, ErrorState, Loading, Logo, T, type IconName } from '../../src/ui';
+import { Button, Card, ErrorState, Logo, SkeletonDashboard, T, type IconName } from '../../src/ui';
 
 export default function Home() {
   const { account } = useSession();
@@ -36,7 +36,7 @@ export default function Home() {
         <T kind="display" style={{ fontSize: 26, marginBottom: spacing.md }} numberOfLines={1}>
           {account?.companyName ?? 'Your business'}
         </T>
-        {q.isPending ? <Loading /> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : <Body d={q.data} />}
+        {q.isPending ? <SkeletonDashboard /> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : <Body d={q.data} />}
       </ScrollView>
     </SafeAreaView>
   );

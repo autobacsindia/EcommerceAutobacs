@@ -12,7 +12,7 @@
  */
 import { useEffect } from 'react';
 import { Text, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -22,7 +22,7 @@ import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-googl
 import { ME_KEY, SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage, IS_MOCK } from '../src/api';
 import { colors, font } from '../src/theme';
-import { Button, ErrorState, Logo, Screen } from '../src/ui';
+import { Button, EmptyState, ErrorState, haptic, Logo, OfflineBanner, Screen } from '../src/ui';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -34,7 +34,18 @@ const onApiError = (err: unknown) => {
 
 const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: onApiError }),
-  mutationCache: new MutationCache({ onError: onApiError }),
+  // Haptics for writes, in one place: a failed write buzzes (unless the screen
+  // marked it background with meta.haptic === false); a write the screen marked
+  // meta.haptic === true ticks once the SERVER confirms — never before.
+  mutationCache: new MutationCache({
+    onError: (err, _v, _r, mutation) => {
+      onApiError(err);
+      if (mutation.options.meta?.haptic !== false) haptic.error();
+    },
+    onSuccess: (_d, _v, _r, mutation) => {
+      if (mutation.options.meta?.haptic === true) haptic.success();
+    },
+  }),
   defaultOptions: {
     // Supplier data is the supplier's own and changes when procurement acts:
     // short freshness, refetch on focus so a status change shows up promptly.
@@ -77,6 +88,7 @@ function Gate() {
         <Logo size={36} style={{ marginTop: 8 }} />
         <ErrorState message={errorMessage(accountError)} onRetry={retryAccount} />
         <Button label="Sign out" variant="ghost" onPress={() => void signOut()} />
+        <OfflineBanner />
       </Screen>
     );
   }
@@ -132,8 +144,28 @@ function Gate() {
           <Stack.Screen name="expenses/edit" options={{ title: 'Expense', presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>
+      <OfflineBanner />
       {IS_MOCK ? <MockRibbon /> : null}
     </>
+  );
+}
+
+/**
+ * The crash screen. expo-router renders this instead of a white screen when any
+ * screen throws while rendering; "Try again" re-mounts the route. It lives
+ * outside the providers' children, so it uses only plain components.
+ */
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: 64, paddingHorizontal: 16 }}>
+      <Logo size={36} />
+      <EmptyState
+        icon="warning-outline"
+        title="Something went wrong"
+        body="This screen hit a problem. Your data is safe on our server. Please try again."
+        action={<Button label="Try again" icon="refresh" onPress={() => void retry()} />}
+      />
+    </View>
   );
 }
 

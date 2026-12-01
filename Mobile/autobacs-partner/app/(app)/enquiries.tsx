@@ -10,7 +10,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { api, errorMessage, type EnquiryFilter, type EnquirySummary } from '../../src/api';
 import { ENQUIRY_STATE, enquiriesKey, shortDate } from '../../src/features/enquiry';
 import { colors, elevation, radius, spacing } from '../../src/theme';
-import { Banner, Button, Chips, EmptyState, ErrorState, Loading, Logo, T } from '../../src/ui';
+import { Banner, Button, Chips, EmptyState, ErrorState, Logo, SkeletonList, T } from '../../src/ui';
 
 const FILTERS: { value: EnquiryFilter; label: string }[] = [
   { value: 'open', label: 'Open' },
@@ -46,7 +46,7 @@ export default function Enquiries() {
       </View>
 
       {q.isPending ? (
-        <Loading />
+        <SkeletonList />
       ) : q.isError && !items.length ? (
         <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
       ) : (

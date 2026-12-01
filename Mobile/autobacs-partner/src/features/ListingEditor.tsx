@@ -24,7 +24,7 @@ import { formatPaise, GST_RATES, paiseToInput, rupeesToPaise, supplierPayout } f
 import { inventoryFormOf, inventoryInput, type InventoryErrors, type InventoryForm } from '../lib/inventoryForm';
 import { InventorySections } from './InventorySections';
 import { colors, radius, spacing } from '../theme';
-import { Banner, Button, Card, Chips, Field, Screen, Section, T } from '../ui';
+import { Banner, Button, Card, Chips, Field, haptic, Screen, Section, T } from '../ui';
 import { AVAILABILITY } from './status';
 import { refreshLists, storeListing } from './listingCache';
 
@@ -144,8 +144,10 @@ export function ListingEditor({ initial, barcode }: { initial?: Listing; barcode
       if (submit) current = await api.submitListing(current.id);
       storeListing(qc, current);
       await refreshLists(qc);
+      haptic.success();
       router.dismissTo({ pathname: '/listing/[id]', params: { id: current.id } });
     } catch (err) {
+      haptic.error();
       setFailure(
         err instanceof ApiError && err.code === 'STALE'
           ? 'This product was changed somewhere else. Close this screen and open it again to get the latest copy.'

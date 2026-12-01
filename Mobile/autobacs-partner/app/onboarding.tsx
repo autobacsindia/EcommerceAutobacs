@@ -69,7 +69,7 @@ function DetailsForm({ account }: { account: SupplierAccount }) {
     },
   });
 
-  const submit = useMutation({ mutationFn: () => api.submitForReview(), onSuccess: setAccount });
+  const submit = useMutation({ mutationFn: () => api.submitForReview(), meta: { haptic: true }, onSuccess: setAccount });
 
   const validate = () => {
     const e = checkOnboarding(f, { hasSavedAccount });

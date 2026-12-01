@@ -10,7 +10,7 @@ import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'ex
 import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../src/api';
 import { colors, radius, spacing } from '../src/theme';
-import { Banner, Button, Card, ErrorState, Field, Loading, T } from '../src/ui';
+import { Banner, Button, Card, ErrorState, Field, haptic, Loading, T } from '../src/ui';
 
 const clean = (v: string) => v.replace(/[^0-9A-Za-z-]/g, '').slice(0, 60);
 
@@ -25,6 +25,7 @@ export default function Scan() {
     const v = clean(r.data);
     if (!v) return;
     lock.current = true;
+    haptic.light();
     setCode(v);
   };
   const again = () => { lock.current = false; setCode(''); setTyped(''); };

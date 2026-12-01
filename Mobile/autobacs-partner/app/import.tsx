@@ -25,6 +25,7 @@ export default function ImportScreen() {
   const preview = useMutation({ mutationFn: (csv: string) => api.importListings(csv, false) });
   const apply = useMutation({
     mutationFn: (csv: string) => api.importListings(csv, true),
+    meta: { haptic: true },
     onSuccess: () => void refreshLists(qc),
   });
 
