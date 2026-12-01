@@ -1,0 +1,46 @@
+/**
+ * Paying again after a cancelled/failed payment must reuse the same order,
+ * never create a second one — unless the cart or address changed. Run: npm test
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { checkoutFingerprint, reusableOrderId, classifyCreatePaymentError } from '../pendingOrder.ts';
+
+const ADDR = { fullName: 'Asha K', phone: '9876543210', city: 'Kochi', postalCode: '682001' };
+const ITEMS = [
+  { productId: 'p1', variantId: null, quantity: 1 },
+  { productId: 'p2', variantId: 'v9', quantity: 2 },
+];
+
+test('same cart and address → same fingerprint, regardless of line order or stray spaces/case', () => {
+  const a = checkoutFingerprint(ITEMS, ADDR);
+  const b = checkoutFingerprint([...ITEMS].reverse(), { ...ADDR, city: ' kochi ' });
+  assert.equal(a, b);
+});
+
+test('any change to quantity, variant, item or address → new fingerprint', () => {
+  const base = checkoutFingerprint(ITEMS, ADDR);
+  assert.notEqual(base, checkoutFingerprint([{ ...ITEMS[0], quantity: 2 }, ITEMS[1]], ADDR));
+  assert.notEqual(base, checkoutFingerprint([ITEMS[0], { ...ITEMS[1], variantId: 'v8' }], ADDR));
+  assert.notEqual(base, checkoutFingerprint([ITEMS[0]], ADDR));
+  assert.notEqual(base, checkoutFingerprint(ITEMS, { ...ADDR, postalCode: '682002' }));
+});
+
+test('retry with nothing changed reuses the pending order', () => {
+  const fp = checkoutFingerprint(ITEMS, ADDR);
+  assert.equal(reusableOrderId({ orderId: 'o1', fingerprint: fp }, fp), 'o1');
+});
+
+test('no pending order, or a changed cart → create a new order', () => {
+  const fp = checkoutFingerprint(ITEMS, ADDR);
+  assert.equal(reusableOrderId(null, fp), null);
+  assert.equal(reusableOrderId({ orderId: 'o1', fingerprint: 'other' }, fp), null);
+});
+
+test('server refusals: already paid vs expired vs anything else', () => {
+  assert.equal(classifyCreatePaymentError({ status: 409, code: 'ORDER_ALREADY_PAID' }), 'already-paid');
+  assert.equal(classifyCreatePaymentError({ status: 409 }), 'expired');
+  assert.equal(classifyCreatePaymentError({ status: 404 }), 'other');
+  assert.equal(classifyCreatePaymentError({ status: 0 }), 'other');
+  assert.equal(classifyCreatePaymentError(null), 'other');
+});

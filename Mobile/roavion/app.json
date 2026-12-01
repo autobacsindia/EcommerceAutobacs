@@ -11,15 +11,20 @@
       "**/*"
     ],
     "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.roavion.shop"
+      "supportsTablet": false,
+      "bundleIdentifier": "com.roavion.shop",
+      "buildNumber": "1",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundColor": "#080808"
       },
-      "package": "com.roavion.shop"
+      "package": "com.roavion.shop",
+      "versionCode": 1
     },
     "plugins": [
       "expo-router",
@@ -40,9 +45,9 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Autobacs needs your videos so you can post a reel.",
-          "cameraPermission": "Autobacs uses the camera so you can record a reel.",
-          "microphonePermission": "Autobacs records sound with your reel."
+          "photosPermission": "Autobacs opens your gallery only when you choose a video to post as a reel. Nothing else is read or uploaded.",
+          "cameraPermission": "Autobacs uses the camera only when you choose to record a reel.",
+          "microphonePermission": "Autobacs records sound only while you are recording a reel."
         }
       ],
       "expo-asset",
