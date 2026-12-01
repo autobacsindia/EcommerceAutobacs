@@ -198,8 +198,9 @@ export default function DeliveryFeeBreakdown({
 }
 
 /**
- * "Congratulations! You saved ₹X" — on the first transition into applied this browser
- * session (a re-quote, PIN change or later page says nothing). Dismissible, never blocks checkout, and all
+ * "Congratulations! You saved ₹X" — on the transition into applied after the customer
+ * taps Apply (or the first auto-apply of the session); a re-quote, PIN change or later
+ * page says nothing. Dismissible, never blocks checkout, and all
  * motion sits behind prefers-reduced-motion.
  */
 type SavingsRow = { label: string; amount: number; total: boolean; struck?: boolean };
@@ -218,8 +219,9 @@ function FeeOfferCelebration({
   const wasWorth = useRef(worth);
 
   useEffect(() => {
-    // Once per session: the offer now applies itself, so every PIN change would
-    // otherwise pop it again. The inline "You saved" lines still show every time.
+    // Once per customer apply: the offer applies itself, so every PIN change would
+    // otherwise pop it again. Tapping Apply/Remove re-arms it (useDeliveryFeeOffer).
+    // The inline "You saved" lines still show every time.
     if (worth && !wasWorth.current && !hasCelebratedOffer()) {
       markOfferCelebrated();
       setFrozenRows(rows);

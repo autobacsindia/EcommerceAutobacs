@@ -359,6 +359,15 @@ describe('Santa gift popup (owner design 376)', () => {
     expect(within(dlg).getByRole('button', { name: 'Continue' })).toBeInTheDocument();
   });
 
+  it('one close × only: no sparkle that turns into a second × beside the Discount row', () => {
+    render(<SantaGiftCelebration rows={rows} format={fmt} onClose={jest.fn()} reduced={false} />);
+    const dlg = screen.getByTestId('santa-gift');
+    expect(within(dlg).getAllByRole('button', { name: 'Close' })).toHaveLength(1);
+    // The pill's "+" sparkle rotated 45° and read as a stray ×.
+    expect(dlg.querySelector('.xg-pill-star')).toBeNull();
+    expect(dlg.querySelector('style')?.textContent).not.toContain('xg-pill-star');
+  });
+
   it('the count-up is display only: readers get the total at once, and the number lands on exactly the server figure', () => {
     jest.useFakeTimers();
     let now = 0;
