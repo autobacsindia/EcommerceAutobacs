@@ -38,12 +38,19 @@ export function Composer({
   const [files, setFiles] = useState<LocalFile[]>([]);
   const [chosen, setChosen] = useState<Person[]>([]);
   const lastTyping = useRef(0);
+  // Where the caret is. The picker reads (and a pick replaces) the "@…" that
+  // ends here — not at the end of the message.
+  const [sel, setSel] = useState({ start: 0, end: 0 });
+  // Set only for the one render after a pick, to put the caret after the name.
+  const [forceSel, setForceSel] = useState<{ start: number; end: number } | undefined>(undefined);
 
-  const query = mentionQuery(text);
+  const query = sel.start === sel.end ? mentionQuery(text, sel.start) : null;
   const matches = useMemo(() => (query === null ? [] : mentionMatches(people, query, meId)), [people, query, meId]);
 
   const change = (t: string) => {
     setText(t);
+    // Android reports the new selection after the text; keep a sane caret until it does.
+    setSel((s) => (s.start > t.length ? { start: t.length, end: t.length } : s));
     const now = Date.now();
     if (onTyping && t.trim() && now - lastTyping.current > TYPING_EVERY_MS) {
       lastTyping.current = now;
@@ -93,7 +100,11 @@ export function Composer({
     ]);
 
   const pick = (p: Person) => {
-    setText((t) => insertMention(t, p));
+    const next = insertMention(text, p, sel.start);
+    setText(next.text);
+    const caret = { start: next.caret, end: next.caret };
+    setSel(caret);
+    setForceSel(caret);
     setChosen((c) => (c.some((x) => x.id === p.id) ? c : [...c, p]));
   };
 
@@ -105,6 +116,7 @@ export function Composer({
     setText('');
     setFiles([]);
     setChosen([]);
+    setSel({ start: 0, end: 0 });
   };
 
   return (
@@ -112,7 +124,14 @@ export function Composer({
       {matches.length ? (
         <View style={styles.picker} accessibilityRole="menu">
           {matches.map((p) => (
-            <Pressable key={p.id} onPress={() => pick(p)} style={styles.pickRow} accessibilityRole="menuitem">
+            <Pressable
+              key={p.id}
+              onPress={() => pick(p)}
+              style={({ pressed }) => [styles.pickRow, pressed && { backgroundColor: colors.chatBg }]}
+              accessibilityRole="menuitem"
+              accessibilityLabel={`Mention ${p.name}`}
+              hitSlop={{ top: 2, bottom: 2 }}
+            >
               <Avatar name={p.name} url={p.avatarUrl} size={28} />
               <Text style={styles.pickName} numberOfLines={1}>{p.name}</Text>
               <Text style={styles.pickTeam} numberOfLines={1}>{p.teamLabel ?? ''}</Text>
@@ -139,6 +158,11 @@ export function Composer({
           <TextInput
             value={text}
             onChangeText={change}
+            onSelectionChange={(e) => {
+              setSel(e.nativeEvent.selection);
+              setForceSel(undefined);
+            }}
+            selection={forceSel}
             placeholder={placeholder}
             placeholderTextColor={colors.muted}
             multiline

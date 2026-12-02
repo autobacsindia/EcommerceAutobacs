@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { Bold, Code, Italic, List, Package, Paperclip, Plus, Quote, SendHorizontal, Smile, Strikethrough, Type, X } from 'lucide-react';
 import type { ChatChannel, ChatMessage, ChatPerson, RecentOrder, SendVars } from '@/hooks/queries/useTeamChat';
 import { useRecentOrders } from '@/hooks/queries/useTeamChat';
@@ -12,6 +12,7 @@ import { matchesAccept, namePastedFile } from '@/lib/clipboardFiles';
 import { isOverLimit } from '@/lib/textLimit';
 import { TextLimitNote } from '@/components/ui/TextLimitNote';
 import { CHAT_MESSAGE_MAX } from './chatLimits';
+import { mentionQueryAt, moveActive, replaceMentionAt } from './mentionText';
 
 /** The server's limits (config/attachments.js): 20 files a message, 10 MB each (40 MB a video), 40 MB together. */
 const MAX_FILES = MAX_ATTACHMENTS;
@@ -130,6 +131,13 @@ export default function Composer({
   const [mentioned, setMentioned] = useState<ChatPerson[]>([]);
   const [mentionTeams, setMentionTeams] = useState<string[]>([]);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+  // The highlighted row in the @mention picker (arrow keys move it, Enter/Tab pick it).
+  const [activeMention, setActiveMention] = useState(0);
+  // Where the caret last was in the box — a tap on the picker can blur the box on phones.
+  const caret = useRef(0);
+  // Esc on the picker: stay closed for this exact text and caret (a caret
+  // move or more typing opens it again).
+  const dismissed = useRef<string | null>(null);
   const [showOrders, setShowOrders] = useState(false);
   const [showFormat, setShowFormat] = useState(false);
   const [showEmoji, setShowEmoji] = useState(false);
@@ -138,6 +146,7 @@ export default function Composer({
   const [error, setError] = useState('');
 
   const box = useRef<HTMLTextAreaElement>(null);
+  const listId = useId().replace(/:/g, '');
   const fileInput = useRef<HTMLInputElement>(null);
   const { data: recentOrders = [], isLoading: ordersLoading } = useRecentOrders(showOrders);
 
@@ -187,15 +196,26 @@ export default function Composer({
   const onChangeText = (value: string) => {
     setText(value);
     if (value.trim()) onTyping?.();
-    const upToCaret = value.slice(0, box.current?.selectionStart ?? value.length);
-    const match = /(?:^|\s)@([\w ]{0,20})$/.exec(upToCaret);
-    setMentionQuery(match ? match[1] : null);
+    syncMention(value, box.current?.selectionStart ?? value.length);
+  };
+
+  /** Re-read the "@…" at the caret — after typing, and after the caret moves by click or arrow key. */
+  const syncMention = (value: string, at: number) => {
+    caret.current = at;
+    const q = dismissed.current === `${at}|${value}` ? null : mentionQueryAt(value, at);
+    if (q !== mentionQuery) setActiveMention(0);
+    setMentionQuery(q);
   };
 
   const mentionOptions = useMemo<MentionOption[]>(() => {
     if (mentionQuery == null) return [];
     const q = mentionQuery.trim().toLowerCase();
-    const peopleHits = people.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 6);
+    // Names that start with what was typed (any word of the name) come first.
+    const starts = (p: ChatPerson) => p.name.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)) || p.name.toLowerCase().startsWith(q);
+    const peopleHits = people
+      .filter((p) => p.name.toLowerCase().includes(q))
+      .sort((a, b) => Number(starts(b)) - Number(starts(a)))
+      .slice(0, 6);
     const teamHits = teams.filter((t) => mentionName(t).includes(q)).slice(0, 3);
     const allHit: MentionOption[] = canMentionAll && 'all'.startsWith(q) ? [{ all: true }] : [];
     return [...allHit, ...teamHits.map((t) => ({ team: t })), ...peopleHits.map((p) => ({ person: p }))];
@@ -215,14 +235,26 @@ export default function Composer({
   };
   const format = (marker: string) => edit((t, a, b) => wrapSelection(t, a, b, marker));
 
-  /** Swap the half-typed "@foo" for the chosen name and remember who was meant. */
+  /**
+   * Swap the half-typed "@foo" AT THE CARET for the chosen name, keep every
+   * word around it, put the caret straight after the name, and remember who
+   * was meant (their id goes with the message so they are notified).
+   */
   const pickMention = (option: MentionOption) => {
     const label = option.all ? 'all' : option.person?.name ?? (option.team ? mentionName(option.team) : '');
-    setText((prev) => prev.replace(/(^|\s)@([\w ]{0,20})$/, (_m, lead) => `${lead}@${label} `));
+    const el = box.current;
+    const at = el && document.activeElement === el ? el.selectionStart : caret.current;
+    const next = replaceMentionAt(text, at, label);
+    setMentionQuery(null);
+    if (!next) return;
+    setText(next.text);
+    caret.current = next.caret;
     if (option.person) setMentioned((prev) => (prev.some((p) => p.id === option.person!.id) ? prev : [...prev, option.person!]));
     if (option.team) setMentionTeams((prev) => (prev.includes(option.team!) ? prev : [...prev, option.team!]));
-    setMentionQuery(null);
-    box.current?.focus();
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(next.caret, next.caret);
+    });
   };
 
   const submit = (e?: React.FormEvent) => {
@@ -312,15 +344,21 @@ export default function Composer({
       <div className="relative">
         {/* @mention picker */}
         {mentionOptions.length > 0 && (
-          <ul className="absolute bottom-full z-20 mb-2 w-72 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg" role="listbox" aria-label="Mention someone">
-            {mentionOptions.map((option) => (
-              <li key={option.all ? 'all' : option.person?.id ?? `team-${option.team}`}>
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => pickMention(option)}
-                  className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-blue-50"
-                >
+          <ul id={`${listId}-mentions`} className="absolute bottom-full z-20 mb-2 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg" role="listbox" aria-label="Mention someone">
+            {mentionOptions.map((option, i) => (
+              <li
+                key={option.all ? 'all' : option.person?.id ?? `team-${option.team}`}
+                id={`${listId}-mention-${i}`}
+                role="option"
+                aria-selected={i === activeMention}
+                // mousedown/pointerdown would move focus off the box (and on
+                // phones close the keyboard) before the click lands — keep it.
+                onMouseDown={(e) => e.preventDefault()}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => pickMention(option)}
+                onMouseEnter={() => setActiveMention(i)}
+                className={`flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left ${i === activeMention ? 'bg-blue-50' : 'hover:bg-blue-50'}`}
+              >
                   {option.all ? (
                     <>
                       <span className="grid h-7 w-7 place-items-center rounded-lg bg-amber-100 text-xs font-bold text-amber-800">@</span>
@@ -340,7 +378,6 @@ export default function Composer({
                       <span className="text-xs text-gray-500">whole team</span>
                     </>
                   )}
-                </button>
               </li>
             ))}
           </ul>
@@ -486,7 +523,34 @@ export default function Composer({
                 addFiles(pasted);
               }
             }}
+            onSelect={(e) => {
+              const el = e.currentTarget;
+              if (el.selectionStart === el.selectionEnd) syncMention(el.value, el.selectionStart);
+            }}
+            aria-autocomplete="list"
+            aria-controls={mentionOptions.length ? `${listId}-mentions` : undefined}
+            aria-activedescendant={mentionOptions.length ? `${listId}-mention-${activeMention}` : undefined}
             onKeyDown={(e) => {
+              // The open @mention picker owns the arrow keys, Enter, Tab and Esc.
+              if (mentionOptions.length && !e.nativeEvent.isComposing) {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setActiveMention((i) => moveActive(i, e.key === 'ArrowDown' ? 1 : -1, mentionOptions.length));
+                  return;
+                }
+                if ((e.key === 'Enter' && !e.shiftKey) || (e.key === 'Tab' && !e.shiftKey)) {
+                  e.preventDefault();
+                  pickMention(mentionOptions[Math.min(activeMention, mentionOptions.length - 1)]);
+                  return;
+                }
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  dismissed.current = `${e.currentTarget.selectionStart}|${e.currentTarget.value}`;
+                  setMentionQuery(null);
+                  return;
+                }
+              }
               if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 'b' || e.key === 'i')) {
                 e.preventDefault();
                 format(e.key === 'b' ? '*' : '_');
@@ -499,12 +563,6 @@ export default function Composer({
                 return;
               }
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                // While the mention list is open, Enter should pick, not send.
-                if (mentionOptions.length) {
-                  e.preventDefault();
-                  pickMention(mentionOptions[0]);
-                  return;
-                }
                 e.preventDefault();
                 submit();
               }
