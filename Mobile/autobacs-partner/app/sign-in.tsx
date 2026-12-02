@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useMutation } from '@tanstack/react-query';
 import { api, errorMessage } from '../src/api';
 import { useSession } from '../src/auth/session';
+import { rememberSignInPassword } from '../src/auth/signInPassword';
 import { EMAIL_RE } from '../src/lib/validate';
 import { Banner, Button, Field, LinkButton, Screen } from '../src/ui';
 
@@ -14,7 +15,14 @@ export default function SignIn() {
 
   // An account that never confirmed its email signs in as email_unverified;
   // the navigator then shows the email-code screen.
-  const signIn = useMutation({ mutationFn: () => api.signIn(clean, password), meta: { haptic: true }, onSuccess: completeSignIn });
+  const signIn = useMutation({ mutationFn: () => api.signIn(clean, password),
+    meta: { haptic: true },
+    // Held in memory only, so "Choose your password" need not ask for it again.
+    onSuccess: (r) => {
+      rememberSignInPassword(clean, password);
+      return completeSignIn(r);
+    },
+  });
   const ready = EMAIL_RE.test(clean) && !!password && !signIn.isPending;
   // The keyboard's Go key must obey the same rules as the button: no double submit, no empty form.
   const submit = () => {
