@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronRight, CornerUpRight, Download, Phone, EyeOff, Forward, History, MessageSquareReply, MoreVertical, Package, Pencil, Pin, PinOff, Quote, RotateCcw, SmilePlus, Star, StarOff, Trash2 } from 'lucide-react';
+import { ChevronRight, CornerUpRight, Download, Phone, Eye, EyeOff, Forward, History, MessageSquareReply, MoreVertical, Package, Pencil, Pin, PinOff, Quote, RotateCcw, SmilePlus, Star, StarOff, Trash2 } from 'lucide-react';
 import type { ChatAttachment, ChatMessage, ChatPerson } from '@/hooks/queries/useTeamChat';
 import { meetLinkIn } from './meet';
 import { Avatar, TeamBadge, chatDownloadUrl, dayLabel, fileSize, timeOf, useOpenUpwardIfCut } from './chatUi';
@@ -539,6 +539,7 @@ export default function MessageItem({
   onStar,
   onForward,
   onPin,
+  onSeenBy,
 }: {
   message: ChatMessage;
   previous?: ChatMessage;
@@ -567,6 +568,8 @@ export default function MessageItem({
   onStar?: (m: ChatMessage, on: boolean) => void;
   /** Forward a copy of it to another conversation. */
   onForward?: (m: ChatMessage) => void;
+  /** Show who has read it (offered on my own messages in the conversation). */
+  onSeenBy?: (m: ChatMessage) => void;
   /** Pin it to the top of the conversation (`on`) or unpin it — for everyone. */
   onPin?: (m: ChatMessage, on: boolean) => void;
 }) {
@@ -613,6 +616,9 @@ export default function MessageItem({
   };
   const more: MoreAction[] = live
     ? [
+        ...(onSeenBy && m.sender?.id === meId && m.kind === 'user' && !m.threadRoot
+          ? [{ label: 'Seen by', icon: <Eye className="h-4 w-4" />, onSelect: () => onSeenBy(m) }]
+          : []),
         ...(onMarkUnread ? [{ label: 'Mark as unread', icon: <EyeOff className="h-4 w-4" />, onSelect: () => onMarkUnread(m) }] : []),
         ...(onForward ? [{ label: 'Forward', icon: <Forward className="h-4 w-4" />, onSelect: () => onForward(m) }] : []),
         ...(onPin

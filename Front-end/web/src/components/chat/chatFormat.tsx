@@ -4,9 +4,17 @@ import type { ReactNode } from 'react';
  * Message formatting, Google Chat style — written as plain characters, drawn
  * as React elements:
  *
- *   *bold*   _italic_   ~strike~   `code`   ```code block```
+ *   *bold*   _italic_   __underline__   ~strike~   `code`   ```code block```
  *   - item  /  * item     → bulleted list
  *   1. item               → numbered list
+ *   > words               → quote
+ *   [words](https://…)    → a link with its own words
+ *   {c:red}words{/c}      → coloured text   (TEXT_COLOURS only)
+ *   {h:yellow}words{/h}   → highlighted text (HIGHLIGHTS only)
+ *
+ * The same markers are drawn by RV Chats (Mobile/rv-chats/src/lib/richText.ts)
+ * and checked by the server (Back-end/server/utils/chatMarkup.js), which keeps
+ * only http(s)/mailto links and the colours below.
  *
  * plus links and @mentions as before. Nothing here ever turns message text
  * into HTML: every piece becomes a React child, so `<script>` typed by a
@@ -16,7 +24,26 @@ import type { ReactNode } from 'react';
  * take the whole chat down): "what comes before" is checked by hand.
  */
 
-type Inline = 'code' | 'link' | 'mention' | 'bold' | 'italic' | 'strike';
+type Inline = 'code' | 'named' | 'link' | 'mention' | 'colour' | 'highlight' | 'bold' | 'underline' | 'italic' | 'strike';
+
+/** The fixed palette — a colour name outside it is left as typed. Class names are literal so Tailwind keeps them. */
+export const TEXT_COLOURS = {
+  red: 'text-red-600',
+  orange: 'text-orange-600',
+  green: 'text-green-700',
+  blue: 'text-blue-700',
+  purple: 'text-purple-700',
+  gray: 'text-gray-500',
+} as const;
+export const HIGHLIGHTS = {
+  yellow: 'bg-yellow-200 text-gray-900',
+  green: 'bg-green-200 text-gray-900',
+  blue: 'bg-sky-200 text-gray-900',
+  pink: 'bg-pink-200 text-gray-900',
+} as const;
+export type TextColour = keyof typeof TEXT_COLOURS;
+export type Highlight = keyof typeof HIGHLIGHTS;
+const names = (o: object) => Object.keys(o).join('|');
 interface Rule {
   kind: Inline;
   re: RegExp;
@@ -26,9 +53,15 @@ interface Rule {
 
 const MARK_RULES: Rule[] = [
   { kind: 'code', re: /`([^`\n]+)`/g },
+  // [words](url) — only web and mail links; anything else stays as typed.
+  { kind: 'named', re: /\[([^\]\n]{1,200})\]\(((?:https?:\/\/|mailto:)[^\s()<>]+)\)/g },
   { kind: 'link', re: /https?:\/\/[^\s<>"']+/g },
   // mention: built per message (names differ)
+  { kind: 'colour', re: new RegExp(`\\{c:(${names(TEXT_COLOURS)})\\}([^\\n]*?)\\{\\/c\\}`, 'g') },
+  { kind: 'highlight', re: new RegExp(`\\{h:(${names(HIGHLIGHTS)})\\}([^\\n]*?)\\{\\/h\\}`, 'g') },
   { kind: 'bold', re: /\*(?=\S)([^*\n]*?\S)\*(?![\w*])/g, notAfter: /[\w*]/ },
+  // Before italic: "__x__" is underline, not an empty italic.
+  { kind: 'underline', re: /__(?=\S)([^_\n]*?\S)__(?![\w_])/g, notAfter: /[\w_]/ },
   { kind: 'italic', re: /_(?=\S)([^_\n]*?\S)_(?![\w_])/g, notAfter: /[\w_]/ },
   { kind: 'strike', re: /~(?=\S)([^~\n]*?\S)~(?![\w~])/g, notAfter: /[\w~]/ },
 ];
@@ -40,7 +73,7 @@ function rulesFor(mentionNames: string[]): Rule[] {
   if (!names.length) return MARK_RULES;
   // (?!\w): "@all" must not light up the start of "@allison".
   const mention: Rule = { kind: 'mention', re: new RegExp(`@(?:${names.join('|')})(?!\\w)`, 'g') };
-  return [MARK_RULES[0], MARK_RULES[1], mention, ...MARK_RULES.slice(2)];
+  return [...MARK_RULES.slice(0, 3), mention, ...MARK_RULES.slice(3)];
 }
 
 /** The earliest match of any rule at or after `from` (ties go to the earlier rule). */
@@ -79,6 +112,20 @@ function inline(text: string, ctx: Ctx, keyBase: string): ReactNode[] {
       case 'code':
         out.push(<code key={key} className="rounded bg-gray-100 px-1 py-0.5 font-mono text-[13px] text-rose-700">{m[1]}</code>);
         break;
+      case 'named':
+        out.push(
+          <a key={key} href={m[2]} target="_blank" rel="noopener noreferrer" className="text-link underline" title={m[2]}>{inline(m[1], ctx, key)}</a>,
+        );
+        break;
+      case 'colour':
+        out.push(<span key={key} className={TEXT_COLOURS[m[1] as TextColour]}>{inline(m[2], ctx, key)}</span>);
+        break;
+      case 'highlight':
+        out.push(<mark key={key} className={`rounded px-0.5 ${HIGHLIGHTS[m[1] as Highlight]}`}>{inline(m[2], ctx, key)}</mark>);
+        break;
+      case 'underline':
+        out.push(<u key={key}>{inline(m[1], ctx, key)}</u>);
+        break;
       case 'link': {
         // Sentence punctuation after a link is not part of it.
         const url = whole.replace(/[),.;:!?\]]+$/, '');
@@ -115,6 +162,8 @@ function inline(text: string, ctx: Ctx, keyBase: string): ReactNode[] {
 
 const BULLET = /^\s*[-*•]\s+(.*)$/;
 const NUMBERED = /^\s*\d{1,3}[.)]\s+(.*)$/;
+const QUOTE = /^>(?: (.*))?$/;
+const special = (row: string) => BULLET.test(row) || NUMBERED.test(row) || QUOTE.test(row);
 
 function lines(text: string, ctx: Ctx, keyBase: string): ReactNode[] {
   const rows = text.split('\n');
@@ -123,6 +172,16 @@ function lines(text: string, ctx: Ctx, keyBase: string): ReactNode[] {
   let k = 0;
   while (i < rows.length) {
     const key = `${keyBase}-${k++}`;
+    if (QUOTE.test(rows[i])) {
+      const said: string[] = [];
+      while (i < rows.length && QUOTE.test(rows[i])) said.push(QUOTE.exec(rows[i])![1] ?? ''), i += 1;
+      out.push(
+        <blockquote key={key} className="my-1 border-l-4 border-gray-300 pl-3 text-gray-700">
+          <span className="block whitespace-pre-wrap">{inline(said.join('\n'), ctx, key)}</span>
+        </blockquote>,
+      );
+      continue;
+    }
     const list = BULLET.test(rows[i]) ? BULLET : NUMBERED.test(rows[i]) ? NUMBERED : null;
     if (list) {
       const items: string[] = [];
@@ -136,7 +195,7 @@ function lines(text: string, ctx: Ctx, keyBase: string): ReactNode[] {
       continue;
     }
     const para: string[] = [];
-    while (i < rows.length && !BULLET.test(rows[i]) && !NUMBERED.test(rows[i])) para.push(rows[i]), i += 1;
+    while (i < rows.length && !special(rows[i])) para.push(rows[i]), i += 1;
     out.push(<span key={key} className="block whitespace-pre-wrap">{inline(para.join('\n'), ctx, key)}</span>);
   }
   return out;
@@ -169,10 +228,17 @@ export function formatMessage(text: string, { mentionNames = [], meName = '' }: 
  * list ("*urgent* ship today" → "urgent ship today"). Text only, never HTML.
  */
 export function plainLine(text: string): string {
-  let out = text.replace(/```/g, ' ');
+  let out = text.replace(/```/g, ' ').replace(/^> ?/gm, '');
   for (const r of MARK_RULES) {
     if (r.kind === 'link') continue;
-    out = out.replace(new RegExp(r.re.source, 'g'), (_m, inner: string) => inner);
+    // Colours keep their words (group 2); a named link keeps its words (group 1).
+    out = out.replace(new RegExp(r.re.source, 'g'), (_m, a: string, b: string) => (r.kind === 'colour' || r.kind === 'highlight' ? b : a));
   }
   return out.replace(/\s+/g, ' ').trim();
+}
+
+/** Does this text use any formatting (so a preview is worth showing)? */
+export function hasFormatting(text: string): boolean {
+  if (/```|^> |^\s*[-*•]\s|^\s*\d{1,3}[.)]\s/m.test(text)) return true;
+  return MARK_RULES.some((r) => r.kind !== 'link' && new RegExp(r.re.source).test(text));
 }

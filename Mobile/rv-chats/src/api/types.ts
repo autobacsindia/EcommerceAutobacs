@@ -73,6 +73,8 @@ export type Message = {
   channel?: string;
   channelName?: string;
   channelKind?: 'space' | 'dm';
+  /** A card for the first web link in the text (filled in by the server a moment after sending). */
+  preview?: { url: string; title: string; description: string; site: string } | null;
   /** Client-only: still being sent / failed to send (never from the server). */
   pending?: 'sending' | 'failed';
 };
@@ -91,8 +93,13 @@ export type SendInput = {
   clientId: string;
   mentions?: string[];
   threadRoot?: string | null;
+  /** The message this one replies to (shown above it as a quote). */
+  quoteId?: string | null;
   files?: LocalFile[];
 };
+
+/** GET /chat/messages/:id/seen — who has read up to a message (the author is never listed). */
+export type SeenBy = { messageId: string; seen: Person[]; notSeen: Person[] };
 
 /** What the live stream (GET /chat/stream) sends. Unknown types are ignored. */
 export type ChatEvent =

@@ -439,6 +439,9 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
         qc.invalidateQueries({ queryKey: chatKeys.files(e.channelId) });
       } else if (e.type === 'message_preview' && e.channelId && e.messageId) {
         applyPreview(qc, e.channelId, e.messageId, e.preview ?? null);
+      } else if (e.type === 'seen' && e.channelId) {
+        // Someone read a direct message: its "Seen" line updates.
+        if (e.userId !== meId) qc.invalidateQueries({ queryKey: chatKeys.seen(e.channelId) });
       } else if (e.type === 'status') {
         qc.invalidateQueries({ queryKey: chatKeys.people() });
       } else if (e.type === 'message_pinned' && e.channelId && e.messageId) {
@@ -588,6 +591,14 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
       { keys: ['@'], label: 'Mention a person or a team' },
       { keys: [mod, 'B'], label: 'Bold' },
       { keys: [mod, 'I'], label: 'Italic' },
+      { keys: [mod, 'U'], label: 'Underline' },
+      { keys: [mod, 'Shift', 'X'], label: 'Strikethrough' },
+      { keys: [mod, 'Shift', 'K'], label: 'Link' },
+      { keys: [mod, 'E'], label: 'Code' },
+      { keys: [mod, 'Shift', 'E'], label: 'Code block' },
+      { keys: [mod, 'Shift', '8'], label: 'Bulleted list' },
+      { keys: [mod, 'Shift', '7'], label: 'Numbered list' },
+      { keys: [mod, 'Shift', '9'], label: 'Quote' },
     ] },
   ];
 

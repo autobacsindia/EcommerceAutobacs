@@ -7,7 +7,7 @@
  */
 import type { Http } from './http';
 import type {
-  Channel, CrossPage, LocalFile, Me, Message, MessagePage, NotifyLevel, Person, SendInput, ThreadPage,
+  Channel, CrossPage, LocalFile, Me, Message, MessagePage, NotifyLevel, Person, SeenBy, SendInput, ThreadPage,
 } from './types';
 
 const enc = encodeURIComponent;
@@ -25,6 +25,7 @@ export function messageForm(input: SendInput): FormData {
   form.append('clientId', input.clientId);
   if (input.mentions?.length) form.append('mentions', JSON.stringify(input.mentions));
   if (input.threadRoot) form.append('threadRoot', input.threadRoot);
+  if (input.quoteId) form.append('quoteId', input.quoteId);
   for (const f of input.files ?? []) {
     // React Native's FormData takes { uri, name, type } for a file on the phone.
     form.append('files', { uri: f.uri, name: f.name, type: f.mime } as unknown as Blob);
@@ -61,8 +62,11 @@ export function createChatApi(http: Http) {
         clientId: input.clientId,
         ...(input.mentions?.length ? { mentions: input.mentions } : {}),
         ...(input.threadRoot ? { threadRoot: input.threadRoot } : {}),
+        ...(input.quoteId ? { quoteId: input.quoteId } : {}),
       });
     },
+    /** Who has read one of my messages, and who has not yet. */
+    seenBy: (messageId: string) => http.get<SeenBy>(`/chat/messages/${enc(messageId)}/seen`),
     markRead: (channelId: string, seq: number) => http.post(`/chat/channels/${enc(channelId)}/read`, { seq, part: 'all' }),
     edit: (messageId: string, text: string) => http.patch<{ message: Message }>(`/chat/messages/${enc(messageId)}`, { text }),
     remove: (messageId: string) => http.del(`/chat/messages/${enc(messageId)}`),

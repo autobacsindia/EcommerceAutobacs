@@ -809,6 +809,24 @@ export function useForwardMessage() {
 // ── pins ─────────────────────────────────────────────────────────────────────
 
 /** A conversation's pinned messages, newest pin first (at most 20). */
+export interface SeenBy { seen: ChatPerson[]; notSeen: ChatPerson[] }
+
+/**
+ * Who has read this message and who not yet ("Seen by"). Refreshed live in a
+ * direct message (the stream's "seen" event); elsewhere when it is reopened.
+ */
+export function useSeenBy(channelId: string | null, messageId: string | null) {
+  return useQuery({
+    queryKey: chatKeys.seen(channelId ?? 'none', messageId ?? 'none'),
+    queryFn: async () => {
+      const r = await apiClient.get<SeenBy>(`/chat/messages/${messageId}/seen`);
+      return { seen: r.seen ?? [], notSeen: r.notSeen ?? [] };
+    },
+    enabled: !!channelId && !!messageId,
+    staleTime: 30_000,
+  });
+}
+
 export function usePins(channelId: string | null) {
   return useQuery({
     queryKey: chatKeys.pins(channelId ?? 'none'),

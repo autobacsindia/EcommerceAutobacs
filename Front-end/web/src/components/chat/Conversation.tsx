@@ -30,6 +30,7 @@ import MembersPanel from './MembersPanel';
 import { Avatar, ChannelIcon, FileKindIcon, channelTitle, chatDownloadUrl, fileSize, newClientId, timeOf } from './chatUi';
 import Composer, { mentionableTeams, type ComposerHandle } from './Composer';
 import { draftKey } from './chatDrafts';
+import { SeenByDialog, SeenLine } from './SeenBy';
 import { DropOverlay, useFileDrop } from './useFileDrop';
 import MessageItem, { DaySeparator, messageDomId, startsNewDay } from './MessageItem';
 import NotifyMenu from './NotifyMenu';
@@ -180,6 +181,7 @@ export default function Conversation({
   */
   const [holdRead, setHoldRead] = useState(false);
   const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
+  const [seenFor, setSeenFor] = useState<ChatMessage | null>(null);
   const [forwardedTo, setForwardedTo] = useState<ChatChannel | null>(null);
   const markUnread = useCallback((m: ChatMessage) => {
     setHoldRead(true);
@@ -231,6 +233,11 @@ export default function Conversation({
     [messages],
   );
   const visible = tab === 'updates' ? updateMessages : chatMessages;
+  // My newest message, when it is the newest in the conversation: it carries "Seen" / "Seen by N".
+  const lastMine = useMemo(() => {
+    const last = chatMessages[chatMessages.length - 1];
+    return last && last.sender?.id === meId && last.kind === 'user' && !last.pending && !last.deleted && !last.threadRoot ? last : null;
+  }, [chatMessages, meId]);
   // Team spaces get automatic updates; direct messages never do.
   const hasUpdatesTab = channel.kind === 'space';
   /*
@@ -610,6 +617,7 @@ export default function Conversation({
                     onForward={setForwarding}
                     onPin={(msg, on) => pin.mutate({ id: msg.id, on })}
                     onMarkUnread={markUnread}
+                    onSeenBy={setSeenFor}
                     showDay={false}
                   />
                   </div>
@@ -621,6 +629,9 @@ export default function Conversation({
                 )}
               </div>
 
+              {tab === 'messages' && lastMine && (
+                <SeenLine channelId={channel.id} message={lastMine} oneToOne={channel.kind === 'dm' && !channel.group} onOpen={() => setSeenFor(lastMine)} />
+              )}
               {tab === 'messages' && !atBottom && (
                 <button
                   type="button"
@@ -670,6 +681,7 @@ export default function Conversation({
           </>
         )}
       </section>
+      {seenFor && <SeenByDialog channelId={channel.id} message={seenFor} onClose={() => setSeenFor(null)} />}
       {forwarding && (
         <ForwardDialog
           message={forwarding}
