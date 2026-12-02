@@ -105,7 +105,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const url = product.slug ? `${SITE_URL}/products/${product.slug}` : null;
   if (!url) {
     // Product predates slug generation — treat as unavailable for metadata
-    return { title: 'Product | Autobacs India' };
+    return { title: 'Product' };
   }
 
   // Computed defaults derived from the product. These apply whenever the admin

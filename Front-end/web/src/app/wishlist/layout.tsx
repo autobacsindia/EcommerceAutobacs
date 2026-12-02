@@ -1,4 +1,4 @@
-
+import type { Metadata } from 'next';
 /**
  * Forces this segment to render dynamically — a SECURITY pairing, not a
  * performance choice.
@@ -21,6 +21,9 @@
  * manifest. Do not remove this without removing the route from that list.
  */
 export const dynamic = 'force-dynamic';
+
+// Browser tab / bookmark name. Private page, so a fixed title, not PageSeo.
+export const metadata: Metadata = { title: 'Wishlist', robots: { index: false, follow: true } };
 
 export default function WishlistLayout({ children }: { children: React.ReactNode }) {
   return <>{children}</>;

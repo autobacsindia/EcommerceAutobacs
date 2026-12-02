@@ -4,6 +4,8 @@ import Script from 'next/script';
 
 // SEO: Prevent indexing but allow following links (preserves link equity)
 export const metadata: Metadata = {
+  // Browser tab / bookmark name. Private page, so a fixed title, not PageSeo.
+  title: 'Checkout',
   robots: {
     index: false,
     follow: true,
