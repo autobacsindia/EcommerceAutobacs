@@ -11,7 +11,7 @@
       "**/*"
     ],
     "ios": {
-      "supportsTablet": false,
+      "supportsTablet": true,
       "bundleIdentifier": "in.autobacs.rvchats",
       "infoPlist": {
         "NSCameraUsageDescription": "RV Chats uses the camera only when you choose to take a photo to send in a chat.",

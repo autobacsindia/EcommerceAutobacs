@@ -3,6 +3,7 @@ export const keys = {
   me: ['chat-me'] as const,
   people: ['people'] as const,
   channels: ['channels'] as const,
+  presence: ['presence'] as const,
   timeline: (channelId: string) => ['timeline', channelId] as const,
   thread: (rootId: string) => ['thread', rootId] as const,
   mentions: ['mentions'] as const,

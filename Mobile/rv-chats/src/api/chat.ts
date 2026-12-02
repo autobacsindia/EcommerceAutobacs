@@ -49,6 +49,8 @@ export function createChatApi(http: Http) {
     me: () => http.get<Me>('/chat/me'),
     people: async () => (await http.get<{ people: Person[] }>('/chat/people')).people,
     channels: async () => (await http.get<{ channels: Channel[] }>('/chat/channels')).channels,
+    /** Who has team chat open right now (web or phone) — the green dot. */
+    presence: async () => (await http.get<{ online: string[] }>('/chat/presence')).online,
 
     messages: (channelId: string, before?: number | null) =>
       http.get<MessagePage>(`/chat/channels/${enc(channelId)}/messages${qs({ before, limit: 40 })}`),

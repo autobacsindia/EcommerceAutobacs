@@ -1,29 +1,84 @@
 /**
  * Chats: every DM, group and team space this person can read — the same list
- * as the web panel's chat sidebar — newest activity first, with unread badges.
+ * as the web panel's chat sidebar — pinned chats first, then newest activity,
+ * with unread / @mention badges, online dots and live "typing…".
+ * Long-press a chat to pin it (this phone only), mute it (everywhere — the
+ * server's notify setting) or mark it read.
  */
-import { useMemo, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, TextInput, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { errorMessage } from '../../src/api';
+import * as Haptics from 'expo-haptics';
+import { useQueryClient } from '@tanstack/react-query';
+import { api, errorMessage } from '../../src/api';
 import type { Channel } from '../../src/api/types';
 import { ChannelRow } from '../../src/chat/ChannelRow';
 import { useChannels } from '../../src/chat/hooks';
+import { showMenu } from '../../src/chat/MessageList';
+import { useOnline } from '../../src/chat/presence';
 import { useMe } from '../../src/auth/session';
 import { draftKey, useDrafts } from '../../src/lib/drafts';
-import { filterChannels, sortChannels, type Filter } from '../../src/lib/channels';
+import { MAX_PINNED, togglePin, usePinned } from '../../src/lib/chatPrefs';
+import { dmPartnerId, filterChannels, filterCounts, sortChannels, type Filter } from '../../src/lib/channels';
+import { typingLine, typingNames, useTypingAnywhere } from '../../src/live/typing';
+import { keys } from '../../src/state/keys';
 import { colors, font, radius, spacing } from '../../src/theme';
-import { ErrorState, Loading, Segmented, T } from '../../src/ui';
-
+import { CHROME_FONT_SCALE, ErrorState, Loading } from '../../src/ui';
+import { useLayout } from '../../src/ui/layout';
 
 export default function Chats() {
   const q = useChannels();
   const me = useMe();
   const drafts = useDrafts();
+  const pinned = usePinned(me.userId);
+  const online = useOnline();
+  const layout = useLayout();
+  const qc = useQueryClient();
+  useTypingAnywhere();
   const [filter, setFilter] = useState<Filter>('all');
   const [term, setTerm] = useState('');
-  const shown = useMemo(() => sortChannels(filterChannels(q.data ?? [], filter, term)), [q.data, filter, term]);
+  const all = useMemo(() => q.data ?? [], [q.data]);
+  const counts = useMemo(() => filterCounts(all), [all]);
+  const shown = useMemo(() => sortChannels(filterChannels(all, filter, term), pinned), [all, filter, term, pinned]);
+
+  const open = useCallback((c: Channel) => router.push({ pathname: '/chat/[id]', params: { id: c.id } }), []);
+
+  const rowMenu = useCallback(
+    (c: Channel) => {
+      void Haptics.selectionAsync().catch(() => {});
+      const isPinned = pinned.includes(c.id);
+      const muted = c.notify === 'off';
+      const setNotify = (n: 'all' | 'off') =>
+        void api
+          .setNotify(c.id, n)
+          .then(() => qc.invalidateQueries({ queryKey: keys.channels }))
+          .catch((e) => Alert.alert(n === 'off' ? 'Not muted' : 'Not unmuted', errorMessage(e)));
+      showMenu([
+        {
+          label: isPinned ? 'Unpin chat' : 'Pin chat to top',
+          run: () => {
+            if (togglePin(me.userId, c.id) === 'full') {
+              Alert.alert('Pin limit reached', `You can pin up to ${MAX_PINNED} chats. Unpin one first.`);
+            }
+          },
+        },
+        { label: muted ? 'Unmute notifications' : 'Mute notifications', run: () => setNotify(muted ? 'all' : 'off') },
+        ...(c.unread > 0
+          ? [{
+              label: 'Mark as read',
+              run: () =>
+                void api
+                  .markRead(c.id, c.lastMessageSeq)
+                  .then(() => qc.invalidateQueries({ queryKey: keys.channels }))
+                  .catch((e) => Alert.alert('Not marked read', errorMessage(e))),
+            }]
+          : []),
+        { label: 'Chat info', run: () => router.push({ pathname: '/info/[id]', params: { id: c.id } }) },
+      ]);
+    },
+    [pinned, me.userId, qc],
+  );
 
   if (q.isPending) return <Loading label="Loading chats…" />;
   if (q.isError && !q.data) {
@@ -34,61 +89,121 @@ export default function Chats() {
     );
   }
 
-  const open = (c: Channel) => router.push({ pathname: '/chat/[id]', params: { id: c.id } });
+  const chips: { value: Filter; label: string; count?: number }[] = [
+    { value: 'all', label: 'All' },
+    { value: 'unread', label: 'Unread', count: counts.unread },
+    { value: 'groups', label: 'Groups & teams', count: counts.groups },
+  ];
 
   return (
-    <FlatList
-      data={shown}
-      keyExtractor={(c) => c.id}
-      renderItem={({ item }) => {
-        const d = drafts.get(draftKey(me.userId, item.id));
-        return <ChannelRow c={item} onPress={open} draft={d ? d.text.trim() || (d.files.length ? 'Photo or file' : '') : undefined} />;
-      }}
-      extraData={drafts}
-      ItemSeparatorComponent={() => <View style={styles.sep} />}
-      keyboardShouldPersistTaps="handled"
-      refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.green} />}
-      ListHeaderComponent={
-        <View style={styles.head}>
-          <View style={styles.search}>
-            <Ionicons name="search" size={16} color={colors.muted} />
-            <TextInput
-              value={term}
-              onChangeText={setTerm}
-              placeholder="Find a chat or person"
-              placeholderTextColor={colors.muted}
-              style={styles.searchInput}
-              autoCorrect={false}
-              accessibilityLabel="Find a chat"
+    <View style={styles.page}>
+      <FlatList
+        data={shown}
+        keyExtractor={(c) => c.id}
+        renderItem={({ item }) => {
+          const d = drafts.get(draftKey(me.userId, item.id));
+          const partner = dmPartnerId(item);
+          const who = typingNames(item.id, null);
+          return (
+            <ChannelRow
+              c={item}
+              onPress={open}
+              onLongPress={rowMenu}
+              draft={d ? d.text.trim() || (d.files.length ? 'Photo or file' : '') : undefined}
+              pinned={pinned.includes(item.id)}
+              online={!!partner && online.has(partner)}
+              typing={who.length ? typingLine(who) : undefined}
             />
+          );
+        }}
+        extraData={[drafts, pinned, online]}
+        ItemSeparatorComponent={Separator}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        initialNumToRender={14}
+        windowSize={9}
+        refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.green} />}
+        ListHeaderComponent={
+          <View style={styles.head}>
+            <View style={styles.search}>
+              <Ionicons name="search" size={17} color={colors.muted} />
+              <TextInput
+                value={term}
+                onChangeText={setTerm}
+                placeholder="Search chats and people"
+                placeholderTextColor={colors.muted}
+                style={styles.searchInput}
+                autoCorrect={false}
+                accessibilityLabel="Find a chat"
+                maxFontSizeMultiplier={CHROME_FONT_SCALE}
+              />
+              {term ? (
+                <Pressable onPress={() => setTerm('')} hitSlop={8} accessibilityLabel="Clear search">
+                  <Ionicons name="close-circle" size={18} color={colors.muted} />
+                </Pressable>
+              ) : null}
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+              {chips.map((c) => {
+                const on = c.value === filter;
+                return (
+                  <Pressable
+                    key={c.value}
+                    onPress={() => setFilter(c.value)}
+                    style={[styles.chip, on && styles.chipOn]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: on }}
+                  >
+                    <Text style={[styles.chipText, on && styles.chipTextOn]} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+                      {c.label}
+                      {c.count ? <Text style={on ? styles.chipTextOn : styles.chipCount}>{`  ${c.count}`}</Text> : null}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           </View>
-          <Segmented<Filter>
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: 'all', label: 'All' },
-              { value: 'unread', label: 'Unread' },
-              { value: 'groups', label: 'Groups & teams' },
-            ]}
-          />
-        </View>
-      }
-      ListEmptyComponent={
-        <View style={{ padding: spacing.xl, alignItems: 'center' }}>
-          <T kind="small">{filter === 'unread' ? 'All caught up — nothing unread.' : 'No chats match.'}</T>
-        </View>
-      }
-      style={{ backgroundColor: colors.white }}
-    />
+        }
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <View style={styles.emptyIcon}>
+              <Ionicons name={filter === 'unread' ? 'checkmark-done' : 'chatbubbles-outline'} size={30} color={colors.green} />
+            </View>
+            <Text style={styles.emptyTitle}>{filter === 'unread' ? 'All caught up' : term ? 'No chats match' : 'No chats yet'}</Text>
+            <Text style={styles.emptyText}>
+              {filter === 'unread' ? 'Nothing unread right now.' : 'Tap the pencil above to start a chat with anyone on the team.'}
+            </Text>
+          </View>
+        }
+        style={styles.list}
+        contentContainerStyle={layout.tablet ? { width: layout.columnWidth, alignSelf: 'center' } : undefined}
+      />
+    </View>
   );
 }
 
+function Separator() {
+  return <View style={styles.sep} />;
+}
+
 const styles = StyleSheet.create({
-  head: { padding: spacing.md, gap: spacing.sm, backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: colors.line },
+  page: { flex: 1, backgroundColor: colors.white },
+  list: { backgroundColor: colors.white },
+  head: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.sm, gap: spacing.sm, backgroundColor: colors.white },
   search: {
-    flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line,
+    flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.page,
     borderRadius: radius.pill, paddingHorizontal: 14,
   },
   searchInput: { flex: 1, paddingVertical: 10, fontFamily: font.regular, fontSize: 15, color: colors.ink },
-  sep: { height: 1, backgroundColor: colors.line, marginLeft: 76 },
+  chips: { gap: spacing.sm, paddingVertical: 2 },
+  chip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: colors.page },
+  chipOn: { backgroundColor: colors.greenSoft },
+  chipText: { fontFamily: font.medium, fontSize: 13.5, color: colors.ink2 },
+  chipTextOn: { color: colors.green, fontFamily: font.bold },
+  chipCount: { color: colors.muted },
+  sep: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: 84 },
+  empty: { alignItems: 'center', padding: spacing.xxl, gap: spacing.sm },
+  emptyIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
+  emptyTitle: { fontFamily: font.heading, fontSize: 16, color: colors.ink },
+  emptyText: { fontFamily: font.regular, fontSize: 14, color: colors.muted, textAlign: 'center' },
 });

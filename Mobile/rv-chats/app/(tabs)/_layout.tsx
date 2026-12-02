@@ -20,7 +20,7 @@ function Header() {
   const insets = useSafeAreaInsets();
   const live = useLiveState();
   return (
-    <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 18, paddingBottom: 8, backgroundColor: colors.bg }}>
+    <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 18, paddingBottom: 8, backgroundColor: colors.white }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Logo />
         <Pressable
