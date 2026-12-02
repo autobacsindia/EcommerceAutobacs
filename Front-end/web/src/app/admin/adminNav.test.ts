@@ -1,0 +1,93 @@
+/**
+ * The admin menu config: every page the old menu had is still reachable, no
+ * link is listed twice, every group says what it holds, and the current page
+ * lights exactly one link.
+ */
+import fs from 'fs';
+import path from 'path';
+import { ADMIN_NAV, activeAdminHref, allAdminNavItems, readOpenGroups, writeOpenGroups } from './adminNav';
+
+// The menu before the regroup (Dec 2026). Nothing may drop out.
+const OLD_MENU = [
+  '/admin', '/admin/overview', '/admin/lookup', '/admin/chat', '/admin/tasks', '/admin/problems', '/admin/lessons',
+  '/admin/training', '/admin/handover', '/admin/past-members', '/admin/analytics', '/admin/revenue', '/admin/margins',
+  '/admin/products', '/admin/brands', '/admin/categories', '/admin/vehicles', '/admin/coupons', '/admin/campaigns',
+  '/admin/loyalty', '/admin/stock-requests', '/admin/orders', '/admin/returns', '/admin/returns-workflow',
+  '/admin/refunds', '/admin/spin', '/admin/support', '/admin/leads', '/admin/meta-leads', '/admin/sales-reps',
+  '/admin/incentives', '/admin/google-reviews', '/admin/past-sales', '/admin/affiliates',
+  '/admin/affiliates/payout-queue', '/admin/affiliates/payouts', '/admin/users', '/admin/reviews',
+  '/admin/sales-ratings', '/admin/consultation', '/admin/reels', '/admin/blog', '/admin/promo-banners',
+  '/admin/festival-theme', '/admin/media', '/admin/careers', '/admin/seo', '/admin/staff', '/admin/slip-templates',
+  '/admin/team-activity', '/admin/delays', '/admin/pop-ups', '/admin/site-errors', '/admin/payments',
+  '/admin/approvals', '/admin/suppliers', '/admin/supplier-partners', '/admin/supplier-enquiries',
+  '/admin/price-calculator', '/admin/shipping-calculator', '/admin/delivery-fees', '/admin/bank-transfers',
+  '/admin/extra-charges', '/admin/pay-later', '/admin/customer-types', '/admin/discount-approvals', '/admin/workflows',
+];
+
+const hrefs = allAdminNavItems().map((i) => i.href);
+
+it('keeps every page the old menu had, and adds none that does not exist', () => {
+  expect([...hrefs].sort()).toEqual([...OLD_MENU].sort());
+});
+
+it('every menu link is a real page in app/admin', () => {
+  for (const href of hrefs) {
+    const dir = path.join(__dirname, '..', ...href.split('/').filter(Boolean));
+    expect(fs.existsSync(path.join(dir, 'page.tsx'))).toBe(true);
+  }
+});
+
+it('lists each link once, with a unique label', () => {
+  expect(new Set(hrefs).size).toBe(hrefs.length);
+  const labels = allAdminNavItems().map((i) => i.label);
+  expect(new Set(labels).size).toBe(labels.length);
+});
+
+it('only the first group is untitled (always open); every other group has an icon and a hint', () => {
+  const [home, ...rest] = ADMIN_NAV;
+  expect(home.title).toBeUndefined();
+  expect(home.items.map((i) => i.href)).toEqual(['/admin', '/admin/overview', '/admin/lookup', '/admin/chat', '/admin/tasks']);
+  for (const g of rest) {
+    expect(g.title).toBeTruthy();
+    expect(g.icon).toBeTruthy();
+    expect(g.hint).toBeTruthy();
+    expect(g.items.length).toBeGreaterThan(0);
+  }
+  expect(new Set(ADMIN_NAV.map((g) => g.id)).size).toBe(ADMIN_NAV.length);
+});
+
+it('every item has an icon', () => {
+  for (const item of allAdminNavItems()) expect(item.icon).toBeTruthy();
+});
+
+describe('activeAdminHref', () => {
+  it.each([
+    ['/admin', '/admin'],
+    ['/admin/dashboard', '/admin'],
+    ['/admin/orders', '/admin/orders'],
+    ['/admin/orders/abc123', '/admin/orders'],
+    ['/admin/affiliates/payouts', '/admin/affiliates/payouts'],
+    ['/admin/affiliates/123', '/admin/affiliates'],
+    ['/admin/returns-workflow', '/admin/returns-workflow'],
+    ['/admin/careers/applications', '/admin/careers'],
+    ['/admin/profile', null],
+    ['/admin/warehouses', null],
+    ['/team', null],
+  ])('%s → %s', (pathname, expected) => {
+    expect(activeAdminHref(pathname)).toBe(expected);
+  });
+});
+
+describe('open-group storage', () => {
+  afterEach(() => localStorage.clear());
+  it('round-trips and ignores junk', () => {
+    writeOpenGroups('k', { money: true, team: false });
+    expect(readOpenGroups('k')).toEqual({ money: true, team: false });
+    localStorage.setItem('k', '[1,2]');
+    expect(readOpenGroups('k')).toEqual({});
+    localStorage.setItem('k', '{"money":"yes","team":true}');
+    expect(readOpenGroups('k')).toEqual({ team: true });
+    localStorage.setItem('k', 'nope');
+    expect(readOpenGroups('k')).toEqual({});
+  });
+});
