@@ -1,22 +1,64 @@
-/** Me: who is signed in, starred messages, notification help, and sign out. */
-import { useMemo } from 'react';
-import { Alert, Linking, Platform, View } from 'react-native';
+/** Me: who is signed in, edit profile, switch / add accounts, starred messages, notification help, and sign out. */
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Linking, Platform, Pressable, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useMe, useSession } from '../../src/auth/session';
 import { NO_PEOPLE, usePeople } from '../../src/chat/hooks';
-import { spacing } from '../../src/theme';
+import { colors, font, spacing } from '../../src/theme';
+import { MAX_ACCOUNTS } from '../../src/auth/accounts';
+import { useCalls } from '../../src/calls/CallProvider';
+import { errorMessage } from '../../src/api';
 import { Button, Card, Screen, T } from '../../src/ui';
 import { Avatar } from '../../src/ui/chat';
 
 export default function MeScreen() {
   const me = useMe();
-  const { signOut } = useSession();
+  const { signOut, accounts, switchTo, addAccount, describeMe } = useSession();
+  const calls = useCalls();
+  const [switching, setSwitching] = useState<string | null>(null);
   const people = usePeople().data ?? NO_PEOPLE;
   const person = useMemo(() => people.find((p) => p.id === me.userId), [people, me.userId]);
+  // Keep the switcher's name and photo for this account up to date.
+  useEffect(() => {
+    if (person) describeMe({ name: person.name, avatarUrl: person.avatarUrl || null });
+  }, [person, describeMe]);
+  const others = accounts.filter((a) => a.userId !== me.userId);
+
+  const inCall = () => {
+    if (!calls?.busy) return false;
+    Alert.alert('You are in a call', 'Finish the call first, then switch accounts.');
+    return true;
+  };
+  const switchAccount = async (userId: string) => {
+    if (inCall()) return;
+    setSwitching(userId);
+    try {
+      const r = await switchTo(userId);
+      if (r === 'password') Alert.alert('Sign in again', 'That account was signed out (its session ended). Sign in with its password.');
+    } catch (e) {
+      Alert.alert('Could not switch', errorMessage(e));
+    } finally {
+      setSwitching(null);
+    }
+  };
+  const add = () => {
+    if (inCall()) return;
+    Alert.alert(
+      'Add another account?',
+      `You can keep up to ${MAX_ACCOUNTS} staff accounts on this phone and switch with one tap. Anyone who can unlock this phone can open them, so only add accounts on your own phone. Notifications come for the account you are using.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Add account', onPress: () => void addAccount().catch((e) => Alert.alert('Not added', errorMessage(e))) },
+      ],
+    );
+  };
 
   const confirm = () =>
-    Alert.alert('Sign out?', 'You will stop getting chat notifications on this phone.', [
+    Alert.alert('Sign out?', others.length
+      ? 'This account is removed from this phone. You will carry on as your other account.'
+      : 'You will stop getting chat notifications on this phone.', [
       { text: 'Stay', style: 'cancel' },
       { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
     ]);
@@ -30,6 +72,38 @@ export default function MeScreen() {
         {person?.status?.text ? <T kind="small" style={{ textAlign: 'center' }}>{`“${person.status.text}”`}</T> : null}
       </Card>
       <Button label="Edit profile — photo, name, status" variant="outline" icon="create-outline" onPress={() => router.push('/profile')} />
+      <Card style={{ gap: spacing.sm }}>
+        <T kind="h2">Accounts on this phone</T>
+        {others.map((a) => (
+          <Pressable
+            key={a.userId}
+            onPress={() => void switchAccount(a.userId)}
+            disabled={!!switching}
+            style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 6 }, pressed && { opacity: 0.6 }]}
+            accessibilityRole="button"
+            accessibilityLabel={`Switch to ${a.name || 'saved account'}`}
+          >
+            <Avatar name={a.name || '?'} url={a.avatarUrl} size={36} />
+            <Text style={{ flex: 1, fontFamily: font.medium, fontSize: 15, color: colors.ink }} numberOfLines={1}>{a.name || 'Saved account'}</Text>
+            <Text style={{ fontFamily: font.bold, fontSize: 13, color: colors.green }}>{switching === a.userId ? 'Switching…' : 'Switch'}</Text>
+          </Pressable>
+        ))}
+        {accounts.length < MAX_ACCOUNTS ? (
+          <Pressable
+            onPress={add}
+            style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 6 }, pressed && { opacity: 0.6 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Add another account"
+          >
+            <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="add" size={20} color={colors.green} />
+            </View>
+            <Text style={{ flex: 1, fontFamily: font.medium, fontSize: 15, color: colors.green }}>Add account</Text>
+          </Pressable>
+        ) : (
+          <T kind="small">{`Up to ${MAX_ACCOUNTS} accounts per phone. Sign out of one to add another.`}</T>
+        )}
+      </Card>
       <Button label="Starred messages" variant="outline" icon="star-outline" onPress={() => router.push('/starred')} />
       <Card style={{ gap: spacing.sm }}>
         <T kind="h2">Notifications</T>
