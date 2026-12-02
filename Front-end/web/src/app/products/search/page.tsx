@@ -42,7 +42,6 @@ function SearchSkeleton({ term }: { term: string }) {
       <StorePageHeader
         crumbs={[{ label: 'Search' }]}
         title={term ? <>Results for <span className="text-gold">“{term}”</span></> : 'Search results'}
-        aside={term ? 'Searching…' : undefined}
       />
       <div className="sp-wrap">
         <div className="flex gap-6 pt-6">

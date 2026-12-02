@@ -87,6 +87,14 @@ describe('ProductsClient', () => {
     expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/products\?/));
   });
 
+  it('shows the result count once — in the toolbar, not again in the page header', async () => {
+    // Regression: the hero said "9 results" and the toolbar right under it "9 results".
+    const { container } = renderWithProviders(<ProductsClient />);
+    expect(await screen.findByText('Test Product 1')).toBeInTheDocument();
+    expect(container.querySelector('header.sp-head')?.textContent).not.toMatch(/\d+ results?|Loading/i);
+    expect(container.textContent?.match(/\b2 results\b/g)).toHaveLength(1);
+  });
+
   it('paints the server-rendered page without a client fetch when params match', () => {
     const initialData: ProductsData = {
       products: products as unknown as ProductsData['products'],

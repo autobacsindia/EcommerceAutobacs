@@ -350,7 +350,6 @@ export default function VehicleModelListing({
           </span>
         }
         subtitle={`Every part here is listed as fitting your ${displayName}.`}
-        aside={!loading && !error ? `${safeTotal.toLocaleString('en-IN')} product${safeTotal !== 1 ? 's' : ''}` : undefined}
       />
 
       {/* Main Content */}

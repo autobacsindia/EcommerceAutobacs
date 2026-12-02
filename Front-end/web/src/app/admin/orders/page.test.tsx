@@ -87,6 +87,11 @@ jest.mock('@/components/orders/OrderFiltersPanel', () => {
 });
 
 // The salesmen behind the "Sold by" filter (and the per-row dropdown).
+// The phone card list renders the same orders again (jsdom has no screen width,
+// so md:hidden doesn't hide it). These tests are about the desktop table; the
+// cards are covered by components/orders/OrderCardList.test.tsx.
+jest.mock('@/components/orders/OrderCardList', () => ({ __esModule: true, default: () => null }));
+
 jest.mock('@/components/orders/SoldByCell', () => ({
   __esModule: true,
   ...jest.requireActual('@/components/orders/SoldByCell'),
