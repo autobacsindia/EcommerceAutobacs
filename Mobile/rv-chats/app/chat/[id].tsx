@@ -16,6 +16,7 @@ import { Composer } from '../../src/chat/Composer';
 import { KeyboardSpacer } from '../../src/chat/KeyboardSpacer';
 import { useChannel, useMarkRead, NO_MESSAGES, NO_PEOPLE, usePeople, useReact, useSend, useTimeline } from '../../src/chat/hooks';
 import { MessageList } from '../../src/chat/MessageList';
+import { draftKey } from '../../src/lib/drafts';
 import { typingLine, useTyping } from '../../src/live/typing';
 import { channelSubtitle } from '../../src/lib/channels';
 import { setOpenChannel } from '../../src/state/keys';
@@ -108,6 +109,8 @@ export default function ChatScreen() {
         )}
       </View>
       <Composer
+        key={id}
+        draftKey={draftKey(me.userId, id)}
         people={people}
         meId={me.userId}
         onSend={send}

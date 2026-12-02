@@ -8,6 +8,7 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { api, errorMessage } from '../../src/api';
 import { useMe } from '../../src/auth/session';
 import { Composer } from '../../src/chat/Composer';
+import { draftKey } from '../../src/lib/drafts';
 import { KeyboardSpacer } from '../../src/chat/KeyboardSpacer';
 import { NO_PEOPLE, usePeople, useReact, useSend, useThread } from '../../src/chat/hooks';
 import { MessageBubble } from '../../src/chat/MessageBubble';
@@ -68,6 +69,8 @@ export default function ThreadScreen() {
       </View>
       {typing.length ? <Text style={styles.typing}>{typingLine(typing)}</Text> : null}
       <Composer
+        key={`${id}:${channelId ?? ''}`}
+        draftKey={draftKey(me.userId, channelId, id)}
         people={people}
         meId={me.userId}
         placeholder="Reply in thread"

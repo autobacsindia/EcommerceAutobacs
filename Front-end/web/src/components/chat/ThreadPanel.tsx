@@ -9,6 +9,7 @@ import { useTypingLine } from '@/lib/chatTyping';
 import type { ChatChannel, ChatMessage, ChatPerson, SendVars, ThreadData } from '@/hooks/queries/useTeamChat';
 import { useResendStore } from './resend';
 import Composer, { mentionableTeams, type ComposerHandle } from './Composer';
+import { draftKey } from './chatDrafts';
 import { DropOverlay, useFileDrop } from './useFileDrop';
 import MessageItem from './MessageItem';
 import { channelTitle } from './QuickSwitcher';
@@ -186,6 +187,8 @@ export default function ThreadPanel({
 
       <TypingLine channelId={channel.id} threadRoot={rootId} />
       <Composer
+        key={rootId}
+        draftKey={draftKey(meId, channel.id, rootId)}
         handle={composer}
         channelName={channelTitle(channel)}
         people={people.filter((p) => p.id !== meId)}

@@ -24,6 +24,7 @@ import { useChatLive } from '../src/live/useChatLive';
 import { LiveContext } from '../src/live/LiveContext';
 import { registerForPush, setForegroundHandler, usePushTaps } from '../src/push/push';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
+import { useSaveDraftsInBackground } from '../src/lib/drafts';
 import { reportMissingNativeModules } from '../src/lib/nativeModule';
 import { colors, font, spacing } from '../src/theme';
 import { Button, Card, Logo, Screen, T } from '../src/ui';
@@ -40,6 +41,7 @@ const queryClient = new QueryClient({
 });
 
 export default function RootLayout() {
+  useSaveDraftsInBackground();
   // The icon font is loaded here, once, before any screen draws. Left to load on
   // first use, every icon on the first screen starts its own download of the same
   // file at the same moment, and in Expo Go those clash ("Unable to download asset").

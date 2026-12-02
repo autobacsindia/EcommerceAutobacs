@@ -3,7 +3,7 @@
  * MAX_FILES photos / files. Sending hands everything to `onSend`; the screen
  * shows it at once and the server's copy replaces it (see useSend).
  */
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -11,6 +11,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import type { LocalFile, Person } from '../api/types';
 import { fileIcon, fileProblem, MAX_FILES } from '../lib/files';
 import { insertMention, mentionIds, mentionMatches, mentionQuery } from '../lib/mentions';
+import { clearDraft, getDraft, setDraft, useDrafts, type DraftMention } from '../lib/drafts';
 import { colors, font, radius, spacing } from '../theme';
 import { Avatar } from '../ui/chat';
 import { showMenu } from './MessageList';
@@ -21,22 +22,42 @@ const TYPING_EVERY_MS = 3000;
 
 export type Outgoing = { text: string; mentions: string[]; files: LocalFile[] };
 
-export function Composer({
-  people,
-  meId,
-  placeholder = 'Message',
-  onSend,
-  onTyping,
-}: {
+/**
+ * The box appears once saved drafts have been read (a moment, on a cold start
+ * only), so it starts with this chat's unsent words instead of catching up.
+ */
+export function Composer(props: ComposerProps) {
+  const { ready } = useDrafts();
+  return ready ? <ComposerBox {...props} /> : <View style={[styles.wrap, { minHeight: 60 }]} />;
+}
+
+type ComposerProps = {
+  /** Where this box's unsent words are kept ("" = not kept) — see lib/drafts.ts. */
+  draftKey?: string;
   people: Person[];
   meId: string;
   placeholder?: string;
   onSend: (out: Outgoing) => void;
   onTyping?: () => void;
-}) {
-  const [text, setText] = useState('');
-  const [files, setFiles] = useState<LocalFile[]>([]);
-  const [chosen, setChosen] = useState<Person[]>([]);
+};
+
+function ComposerBox({
+  people,
+  meId,
+  placeholder = 'Message',
+  onSend,
+  onTyping,
+  draftKey = '',
+}: ComposerProps) {
+  const [text, setText] = useState(() => getDraft(draftKey)?.text ?? '');
+  const [files, setFiles] = useState<LocalFile[]>(() => getDraft(draftKey)?.files ?? []);
+  const [chosen, setChosen] = useState<DraftMention[]>(() => getDraft(draftKey)?.mentions ?? []);
+  // Keep the draft as it changes (memory at once, the file a moment later).
+  const sentRef = useRef(false);
+  useEffect(() => {
+    if (sentRef.current) return;
+    setDraft(draftKey, { text, files, mentions: chosen });
+  }, [draftKey, text, files, chosen]);
   const lastTyping = useRef(0);
   // Where the caret is. The picker reads (and a pick replaces) the "@…" that
   // ends here — not at the end of the message.
@@ -48,6 +69,7 @@ export function Composer({
   const matches = useMemo(() => (query === null ? [] : mentionMatches(people, query, meId)), [people, query, meId]);
 
   const change = (t: string) => {
+    sentRef.current = false;
     setText(t);
     // Android reports the new selection after the text; keep a sane caret until it does.
     setSel((s) => (s.start > t.length ? { start: t.length, end: t.length } : s));
@@ -59,6 +81,7 @@ export function Composer({
   };
 
   const addFiles = (picked: LocalFile[]) => {
+    sentRef.current = false;
     const bad = picked.map(fileProblem).filter(Boolean) as string[];
     const ok = picked.filter((f) => !fileProblem(f));
     const room = MAX_FILES - files.length;
@@ -105,7 +128,7 @@ export function Composer({
     const caret = { start: next.caret, end: next.caret };
     setSel(caret);
     setForceSel(caret);
-    setChosen((c) => (c.some((x) => x.id === p.id) ? c : [...c, p]));
+    setChosen((c) => (c.some((x) => x.id === p.id) ? c : [...c, { id: p.id, name: p.name }]));
   };
 
   const body = text.trim();
@@ -113,6 +136,9 @@ export function Composer({
   const send = () => {
     if (!canSend) return;
     onSend({ text: body, mentions: mentionIds(body, chosen), files });
+    // Sent: drop the draft, and stop the effect above writing the old words back.
+    sentRef.current = true;
+    clearDraft(draftKey);
     setText('');
     setFiles([]);
     setChosen([]);

@@ -7,6 +7,7 @@ import type { InfiniteData } from '@tanstack/react-query';
 import { ArrowLeft, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, MessagesSquare } from 'lucide-react';
 import ChatSidebar from './ChatSidebar';
 import { useChatWide } from './chatWide';
+import { useDraftPreviews } from './chatDrafts';
 import { useChatRail, useListWidth } from './chatLayout';
 import ListResizeHandle from './ListResizeHandle';
 import { firstToOpen, homeList, listWhen, totalPeopleUnread } from './chatList';
@@ -274,6 +275,7 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
   const [smallPane, setSmallPane] = useState<'nav' | 'home'>('nav');
 
   const meId = me?.userId ?? '';
+  const drafts = useDraftPreviews(meId);
   // Desktop: the open conversation fills the chat area; the lists slide away.
   // Remembered per person on this browser.
   const [wide, setWide] = useChatWide(meId);
@@ -511,6 +513,8 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
     const cap = (n: number) => (n > 99 ? '99+' : String(n));
     const waiting = fromPeople > 0;
     const line = homeLine(c) || status?.text || (c.lastMessageAt ? '' : 'No messages yet');
+    // Words I started here and have not sent (the open conversation shows them in its box).
+    const draft = active ? undefined : drafts.get(c.id);
     return (
       <li key={c.id}>
         <button
@@ -539,7 +543,13 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
               )}
             </span>
             <span className="mt-0.5 flex items-center gap-2">
-              <span className={`min-w-0 flex-1 truncate text-sm ${waiting ? 'font-bold text-gray-900' : 'text-gray-700'}`}>{line}</span>
+              {draft !== undefined ? (
+                <span className="min-w-0 flex-1 truncate text-sm text-gray-700">
+                  <span className="font-semibold text-red-700">Draft</span>{draft ? `: ${plainLine(draft)}` : ''}
+                </span>
+              ) : (
+                <span className={`min-w-0 flex-1 truncate text-sm ${waiting ? 'font-bold text-gray-900' : 'text-gray-700'}`}>{line}</span>
+              )}
               {waiting ? (
                 <span className="shrink-0 rounded-full bg-blue-700 px-1.5 text-[11px] font-bold leading-[18px] text-white"
                   aria-label={level === 'mentions' ? `${fromPeople} unread mentions` : `${fromPeople} unread`}>

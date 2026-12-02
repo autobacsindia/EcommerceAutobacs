@@ -10,6 +10,8 @@ import { errorMessage } from '../../src/api';
 import type { Channel } from '../../src/api/types';
 import { ChannelRow } from '../../src/chat/ChannelRow';
 import { useChannels } from '../../src/chat/hooks';
+import { useMe } from '../../src/auth/session';
+import { draftKey, useDrafts } from '../../src/lib/drafts';
 import { filterChannels, sortChannels, type Filter } from '../../src/lib/channels';
 import { colors, font, radius, spacing } from '../../src/theme';
 import { ErrorState, Loading, Segmented, T } from '../../src/ui';
@@ -17,6 +19,8 @@ import { ErrorState, Loading, Segmented, T } from '../../src/ui';
 
 export default function Chats() {
   const q = useChannels();
+  const me = useMe();
+  const drafts = useDrafts();
   const [filter, setFilter] = useState<Filter>('all');
   const [term, setTerm] = useState('');
   const shown = useMemo(() => sortChannels(filterChannels(q.data ?? [], filter, term)), [q.data, filter, term]);
@@ -36,7 +40,11 @@ export default function Chats() {
     <FlatList
       data={shown}
       keyExtractor={(c) => c.id}
-      renderItem={({ item }) => <ChannelRow c={item} onPress={open} />}
+      renderItem={({ item }) => {
+        const d = drafts.get(draftKey(me.userId, item.id));
+        return <ChannelRow c={item} onPress={open} draft={d ? d.text.trim() || (d.files.length ? 'Photo or file' : '') : undefined} />;
+      }}
+      extraData={drafts}
       ItemSeparatorComponent={() => <View style={styles.sep} />}
       keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.green} />}

@@ -29,6 +29,7 @@ import { useResendStore } from './resend';
 import MembersPanel from './MembersPanel';
 import { Avatar, ChannelIcon, FileKindIcon, channelTitle, chatDownloadUrl, fileSize, newClientId, timeOf } from './chatUi';
 import Composer, { mentionableTeams, type ComposerHandle } from './Composer';
+import { draftKey } from './chatDrafts';
 import { DropOverlay, useFileDrop } from './useFileDrop';
 import MessageItem, { DaySeparator, messageDomId, startsNewDay } from './MessageItem';
 import NotifyMenu from './NotifyMenu';
@@ -652,6 +653,8 @@ export default function Conversation({
             <>
             <TypingLine channelId={channel.id} threadRoot={null} />
             <Composer
+              key={channel.id}
+              draftKey={draftKey(meId, channel.id)}
               handle={composer}
               channelName={title}
               people={people.filter((p) => p.id !== meId)}

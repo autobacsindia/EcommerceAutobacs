@@ -13,6 +13,7 @@ import { isOverLimit } from '@/lib/textLimit';
 import { TextLimitNote } from '@/components/ui/TextLimitNote';
 import { CHAT_MESSAGE_MAX } from './chatLimits';
 import { mentionQueryAt, moveActive, replaceMentionAt } from './mentionText';
+import { clearDraft, readDraft, readDraftFiles, saveDraft, saveDraftFiles, type DraftMention, type DraftQuote } from './chatDrafts';
 
 /** The server's limits (config/attachments.js): 20 files a message, 10 MB each (40 MB a video), 40 MB together. */
 const MAX_FILES = MAX_ATTACHMENTS;
@@ -93,6 +94,14 @@ export function insertAt(text: string, start: number, end: number, piece: string
 }
 
 type Pending = { file: File; preview: string | null };
+const pendingOf = (file: File): Pending => ({ file, preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : null });
+/** How long typing pauses before the draft is written (it is also written when leaving). */
+const DRAFT_SAVE_MS = 300;
+
+/** The quoted message, small enough to keep in a draft. */
+export function quoteOf(m: ChatMessage): DraftQuote {
+  return { id: m.id, text: m.text, senderName: m.sender?.name ?? null, ...(m.kind === 'system' ? { system: true } : {}) };
+}
 /** One row in the @mention picker: either a person or a whole team. */
 type MentionOption = { person?: ChatPerson; team?: string; all?: true };
 
@@ -107,7 +116,10 @@ export default function Composer({
   canMentionAll = false,
   onTyping,
   handle,
+  draftKey = '',
 }: {
+  /** Where this box's unsent words are kept ("" = not kept) — see chatDrafts.ts. */
+  draftKey?: string;
   /** Lets the conversation's drop zone add files the same way the attach button does. */
   handle?: Ref<ComposerHandle>;
   channelName: string;
@@ -125,11 +137,16 @@ export default function Composer({
   /** Called as I type (the caller throttles and sends "typing…"). */
   onTyping?: () => void;
 }) {
-  const [text, setText] = useState('');
-  const [files, setFiles] = useState<Pending[]>([]);
-  const [orders, setOrders] = useState<RecentOrder[]>([]);
-  const [mentioned, setMentioned] = useState<ChatPerson[]>([]);
-  const [mentionTeams, setMentionTeams] = useState<string[]>([]);
+  // The draft saved for this conversation, if any — read once, when the box appears.
+  const [initial] = useState(() => readDraft(draftKey));
+  const [text, setText] = useState(initial?.text ?? '');
+  const [files, setFiles] = useState<Pending[]>(() => readDraftFiles(draftKey).map(pendingOf));
+  const [orders, setOrders] = useState<RecentOrder[]>(initial?.orders ?? []);
+  const [mentioned, setMentioned] = useState<DraftMention[]>(initial?.mentions ?? []);
+  const [mentionTeams, setMentionTeams] = useState<string[]>(initial?.mentionTeams ?? []);
+  // A quote that came back with a draft (the parent's own `quote` wins when set).
+  const [savedQuote, setSavedQuote] = useState<DraftQuote | null>(initial?.quote ?? null);
+  const shownQuote: DraftQuote | null = quote ? quoteOf(quote) : savedQuote;
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   // The highlighted row in the @mention picker (arrow keys move it, Enter/Tab pick it).
   const [activeMention, setActiveMention] = useState(0);
@@ -150,8 +167,42 @@ export default function Composer({
   const fileInput = useRef<HTMLInputElement>(null);
   const { data: recentOrders = [], isLoading: ordersLoading } = useRecentOrders(showOrders);
 
-  // Object URLs for image previews have to be released or the tab leaks memory.
-  useEffect(() => () => files.forEach((f) => f.preview && URL.revokeObjectURL(f.preview)), [files]);
+  // Object URLs for image previews have to be released or the tab leaks memory —
+  // when a file is removed (removeFile) or sent, and when the box goes away.
+  // Not on every change: that released the previews still on screen, so adding a
+  // second photo broke the first one's thumbnail.
+  const filesNow = useRef(files);
+  filesNow.current = files;
+  useEffect(() => () => filesNow.current.forEach((f) => f.preview && URL.revokeObjectURL(f.preview)), []);
+
+  // Keep the draft: files in memory at once, words (and who/what they point at)
+  // in storage after a short pause, and straight away when the box goes away.
+  useEffect(() => saveDraftFiles(draftKey, files.map((f) => f.file)), [draftKey, files]);
+  const latest = useRef({ text, mentioned, mentionTeams, orders, quote: shownQuote });
+  latest.current = { text, mentioned, mentionTeams, orders, quote: shownQuote };
+  const sent = useRef(false);
+  const writeDraft = () => {
+    if (sent.current || !draftKey) return;
+    const d = latest.current;
+    saveDraft(draftKey, { text: d.text, mentions: d.mentioned, mentionTeams: d.mentionTeams, orders: d.orders, quote: d.quote });
+  };
+  useEffect(() => {
+    if (!draftKey) return;
+    sent.current = false;
+    const t = setTimeout(writeDraft, DRAFT_SAVE_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- writeDraft reads `latest`
+  }, [draftKey, text, mentioned, mentionTeams, orders, shownQuote?.id]);
+  useEffect(() => {
+    // Leaving the conversation, the page, or closing the tab: write it now.
+    const flush = () => writeDraft();
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per box; writeDraft reads `latest`
+  }, [draftKey]);
 
   // Picking "Quote in reply" puts the cursor straight in the box.
   useEffect(() => {
@@ -174,13 +225,7 @@ export default function Composer({
     const { accepted, error: why } = pickFiles(list, files.map((f) => f.file));
     setError(why);
     if (accepted.length) box.current?.focus();
-    setFiles((prev) => [
-      ...prev,
-      ...accepted.map((file) => ({
-        file,
-        preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
-      })),
-    ]);
+    setFiles((prev) => [...prev, ...accepted.map(pendingOf)]);
   };
 
   useImperativeHandle(handle, () => ({ addFiles: (list: File[]) => addFiles(list) }));
@@ -249,7 +294,8 @@ export default function Composer({
     if (!next) return;
     setText(next.text);
     caret.current = next.caret;
-    if (option.person) setMentioned((prev) => (prev.some((p) => p.id === option.person!.id) ? prev : [...prev, option.person!]));
+    const who = option.person;
+    if (who) setMentioned((prev) => (prev.some((p) => p.id === who.id) ? prev : [...prev, { id: who.id, name: who.name }]));
     if (option.team) setMentionTeams((prev) => (prev.includes(option.team!) ? prev : [...prev, option.team!]));
     requestAnimationFrame(() => {
       el?.focus();
@@ -273,8 +319,12 @@ export default function Composer({
       ...(canMentionAll && /(^|\s)@all\b/i.test(body) ? { mentionAll: true } : {}),
       orderIds: orders.map((o) => o.id),
       files: files.map((f) => f.file),
-      ...(quote ? { quoteId: quote.id } : {}),
+      ...(shownQuote ? { quoteId: shownQuote.id } : {}),
     });
+    // Sent: the draft is done with (and nothing may write it back on the way out).
+    sent.current = true;
+    clearDraft(draftKey);
+    setSavedQuote(null);
     onClearQuote?.();
     files.forEach((f) => f.preview && URL.revokeObjectURL(f.preview));
     setText('');
@@ -326,16 +376,16 @@ export default function Composer({
       {error && <p role="alert" className="mb-2 text-xs text-red-600">{error}</p>}
       <TextLimitNote value={text.trim()} max={CHAT_MESSAGE_MAX} className="mb-2" />
 
-      {quote && (
+      {shownQuote && (
         <div className="mb-2 flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2">
           <Quote className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" aria-hidden="true" />
           <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold text-blue-800">
-              Quoting {quote.kind === 'system' ? 'Autobacs updates' : quote.sender?.name ?? 'Former member'}
+              Quoting {shownQuote.system ? 'Autobacs updates' : shownQuote.senderName ?? 'Former member'}
             </p>
-            <p className="truncate text-sm text-gray-700">{quote.text || 'Shared a file'}</p>
+            <p className="truncate text-sm text-gray-700">{shownQuote.text || 'Shared a file'}</p>
           </div>
-          <button type="button" onClick={onClearQuote} className="rounded-full p-1 text-gray-500 hover:bg-white" aria-label="Remove quote">
+          <button type="button" onClick={() => { setSavedQuote(null); onClearQuote?.(); }} className="rounded-full p-1 text-gray-500 hover:bg-white" aria-label="Remove quote">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -559,7 +609,7 @@ export default function Composer({
               if (e.key === 'Escape') {
                 setMentionQuery(null);
                 setShowOrders(false);
-                if (!mentionOptions.length && !showOrders) onClearQuote?.();
+                if (!mentionOptions.length && !showOrders) { setSavedQuote(null); onClearQuote?.(); }
                 return;
               }
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
