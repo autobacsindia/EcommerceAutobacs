@@ -77,14 +77,35 @@ describe('who gets in', () => {
     await request(app).post(`${BASE}/staff/leads/${lead._id}/follow-up`).set(as(procurement)).expect(403);
   });
 
-  it('GTM executives see the sheet but cannot follow up', async () => {
+  it('GTM executives can follow up on a free lead, like on Meta leads (owner ask 2026-12-02)', async () => {
     const lead = await makeLead();
-    const exec = await login('staff', { team: 'sales', subRole: 'executive' });
+    const exec = await login('staff', { team: 'sales', subRole: 'executive' }, 'Exec');
     const list = await request(app).get(`${BASE}/staff/leads`).set(as(exec)).expect(200);
     expect(list.body.leads).toHaveLength(1);
-    expect(list.body.you).toMatchObject({ canFollowUp: false, canReassign: false });
-    await request(app).post(`${BASE}/staff/leads/${lead._id}/follow-up`).set(as(exec)).expect(403);
-    expect((await Lead.findById(lead._id)).assignedRep).toBeNull();
+    expect(list.body.you).toMatchObject({ canFollowUp: true, canReassign: false });
+    const res = await request(app).post(`${BASE}/staff/leads/${lead._id}/follow-up`).set(as(exec)).expect(200);
+    expect(res.body.outcome).toBe('claimed');
+    expect(res.body.lead.followingUp).toMatchObject({ name: 'Exec', mine: true });
+    // It shows under "Mine", and they can record how the follow-up went.
+    const mine = await request(app).get(`${BASE}/staff/leads?view=mine`).set(as(exec)).expect(200);
+    expect(mine.body.leads.map((l) => String(l.id))).toEqual([String(lead._id)]);
+    await request(app).post(`${BASE}/staff/leads/${lead._id}/follow-ups`).set(as(exec)).send({ status: 'responded', note: 'called' }).expect(200);
+    // But not reassign it.
+    const other = await gtmLead('Other');
+    await request(app).post(`${BASE}/staff/leads/${lead._id}/reassign`).set(as(exec)).send({ userId: String(other.user._id) }).expect(403);
+  });
+
+  it('a GTM executive cannot take a lead someone else is already following up', async () => {
+    const lead = await makeLead();
+    const priya = await gtmLead('Priya');
+    const exec = await login('staff', { team: 'sales', subRole: 'executive' });
+    await request(app).post(`${BASE}/staff/leads/${lead._id}/follow-up`).set(as(priya)).expect(200);
+    const res = await request(app).post(`${BASE}/staff/leads/${lead._id}/follow-up`).set(as(exec)).expect(409);
+    expect(res.body.outcome).toBe('taken');
+    expect(res.body.lead.followingUp.name).toBe('Priya');
+    await request(app).post(`${BASE}/staff/leads/${lead._id}/release`).set(as(exec)).expect(403);
+    const saved = await Lead.findById(lead._id).populate('assignedRep');
+    expect(saved.assignedRep.name).toBe('Priya');
   });
 
   it('a deactivated GTM login is refused', async () => {
@@ -194,7 +215,7 @@ describe('release and reassign', () => {
     await request(app).post(`${BASE}/staff/leads/${lead._id}/follow-up`).set(as(arjun)).expect(200);
   });
 
-  it('only the GTM head or admin can reassign, and only to a GTM seller', async () => {
+  it('only the GTM head or admin can reassign, and only to someone in GTM', async () => {
     const lead = await makeLead();
     const priya = await gtmLead('Priya');
     const arjun = await gtmLead('Arjun');
@@ -203,14 +224,15 @@ describe('release and reassign', () => {
     await request(app).post(`${BASE}/staff/leads/${lead._id}/follow-up`).set(as(priya)).expect(200);
 
     await request(app).post(`${BASE}/staff/leads/${lead._id}/reassign`).set(as(priya)).send({ userId: String(arjun.user._id) }).expect(403);
-    await request(app).post(`${BASE}/staff/leads/${lead._id}/reassign`).set(as(head)).send({ userId: String(exec.user._id) }).expect(400);
+    const procurement = await login('staff', { team: 'procurement' });
+    await request(app).post(`${BASE}/staff/leads/${lead._id}/reassign`).set(as(head)).send({ userId: String(procurement.user._id) }).expect(400);
     const res = await request(app).post(`${BASE}/staff/leads/${lead._id}/reassign`).set(as(head)).send({ userId: String(arjun.user._id) }).expect(200);
     expect(res.body.lead.followingUp.name).toBe('Arjun');
     const saved = await Lead.findById(lead._id);
     expect(saved.activities.at(-1)).toMatchObject({ type: 'assignment', notes: 'Moved from Priya to Arjun' });
 
     const people = await request(app).get(`${BASE}/staff/leads/people`).set(as(head)).expect(200);
-    expect(people.body.sellers.map((s) => s.name).sort()).toEqual(['Arjun', 'Head', 'Priya']);
+    expect(people.body.sellers.map((s) => s.name).sort()).toEqual(['Arjun', 'Head', 'Priya', exec.user.name].sort());
     const notHead = await request(app).get(`${BASE}/staff/leads/people`).set(as(priya)).expect(200);
     expect(notHead.body.sellers).toBeUndefined();
   });
