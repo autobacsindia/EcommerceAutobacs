@@ -1,5 +1,7 @@
 'use client';
 
+import EntityLink from '@/components/ui/EntityLink';
+
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Banknote, History, Pencil, Plus, Replace, Split, Trash2 } from 'lucide-react';
@@ -351,14 +353,14 @@ function ChangeForm({ part, payments, busy, onCancel, onSubmit }: {
       <label className="block text-xs font-medium text-gray-700">Details {needsNote ? '' : <span className="font-normal text-gray-500">(optional)</span>}
         <textarea className={input} rows={2} maxLength={300} required={needsNote} value={reasonNote} onChange={(e) => setReasonNote(e.target.value)} placeholder="e.g. out of stock — refunded ₹2,065 on 18 Nov" />
       </label>
-      {waiting.map((r) => <p key={r.id} className="text-xs text-amber-900">{r.number} is waiting for approval — it will be cancelled.</p>)}
+      {waiting.map((r) => <p key={r.id} className="text-xs text-amber-900"><EntityLink type="payment" id={r.id} value={r.number} label="Payment number" copy={false} newTab /> is waiting for approval — it will be cancelled.</p>)}
       {approved.map((r) => (
         <p key={r.id} role="alert" className="text-xs font-medium text-red-700">
-          {r.number} is already approved by accounts and not paid. Ask accounts to {r.status === 'on_hold' ? 'decline it' : 'put it on hold and decline it'} first.
+          <EntityLink type="payment" id={r.id} value={r.number} label="Payment number" copy={false} newTab /> is already approved by accounts and not paid. Ask accounts to {r.status === 'on_hold' ? 'decline it' : 'put it on hold and decline it'} first.
         </p>
       ))}
       {paid.map((r) => (
-        <p key={r.id} className="text-xs text-gray-700">{r.number} is paid — it stays paid. After the change, press &ldquo;Supplier must refund&rdquo; on it to get the money back.</p>
+        <p key={r.id} className="text-xs text-gray-700"><EntityLink type="payment" id={r.id} value={r.number} label="Payment number" copy={false} newTab /> is paid — it stays paid. After the change, press &ldquo;Supplier must refund&rdquo; on it to get the money back.</p>
       ))}
       <div className="flex gap-2">
         <button type="submit" className={primary} disabled={busy || !ready}>Change supplier</button>

@@ -14,6 +14,7 @@ import { whatsappNumber } from '@/components/staff/sales/PaymentLinkCard';
 import { errorMessage, rupees } from '@/components/staff/sales/types';
 import { STAGE_TONE, PARCEL_STEP_OPTIONS, type LineAction, type ParcelStepStatus, type WorkOrder } from './types';
 import LineSupplierPayment, { OrderOtherPayments, useOrderSupplierPayments } from '@/components/payments/OrderSupplierPayments';
+import { LinkedSupplierCredit } from '@/components/payments/CreditLinks';
 import OrderSupplierBills from '@/components/payments/OrderSupplierBills';
 import { displayEmail } from '@/lib/internalEmail';
 import ProductLink from '@/components/staff/ProductLink';
@@ -118,9 +119,15 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
   // Made-to-order items whose supplier balance is unpaid cannot ship yet (the server
   // refuses the whole parcel): the ship form shows why instead of offering them.
   const heldBack = new Map<string, string>();
+  // …and the supplier payment that is still waiting for it, so the note opens it.
+  const heldPay = new Map<string, { id: string; number: string }>();
   for (const d of supplierPayments.data?.deals ?? []) {
     if (d.fullyPaid) continue;
-    for (const id of d.itemIds) heldBack.set(id, `Supplier balance ${money(d.balanceDue, d.currency)} not paid yet`);
+    const waitingPay = d.payments.find((p) => p.status === 'submitted' || p.status === 'approved' || p.status === 'on_hold');
+    for (const id of d.itemIds) {
+      heldBack.set(id, `Supplier balance ${money(d.balanceDue, d.currency)} not paid yet`);
+      if (waitingPay) heldPay.set(id, { id: waitingPay.id, number: waitingPay.number });
+    }
   }
   const [editParcel, setEditParcel] = useState<string | null>(null);
   const [parcelFix, setParcelFix] = useState<{ partner: DeliveryPartnerValue; tracking: string }>({ partner: EMPTY_PARTNER, tracking: '' });
@@ -333,6 +340,9 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
       {/* Supplier bills ("We owe suppliers") linked to this order — procurement / accounts / admin only (server-decided). */}
       <OrderSupplierBills bills={supplierPayments.data?.bills ?? []} listHref="/team/payments?tab=owe" />
 
+      {/* Supplier credit about this order — procurement / accounts only (server-decided). */}
+      <LinkedSupplierCredit orderId={o.id} />
+
       <OrderExtraCharges orderId={o.id} />
 
       {o.canDispatchOwn && (
@@ -342,7 +352,7 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
       {o.canShip && (
         // Keyed on the lines' stages so the form starts fresh whenever the order moves.
         <ShipForm key={`${o.lines.map((l) => `${l.itemId}:${l.stage}`).join('|')}#${[...heldBack.keys()].join('|')}`}
-          order={o} held={heldBack} onShipped={done} onError={setError} />
+          order={o} held={heldBack} heldPay={heldPay} onShipped={done} onError={setError} />
       )}
 
       {/* Parcels */}
@@ -564,7 +574,7 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
  * case; untick to send part now. Items not stock-checked yet may go too: the server
  * records them in stock. Out-of-stock and refunded items never show here.
  */
-function ShipForm({ order, held, onShipped, onError }: { order: WorkOrder; held: Map<string, string>; onShipped: (r: OrderResponse) => void; onError: (m: string) => void }) {
+function ShipForm({ order, held, heldPay, onShipped, onError }: { order: WorkOrder; held: Map<string, string>; heldPay?: Map<string, { id: string; number: string }>; onShipped: (r: OrderResponse) => void; onError: (m: string) => void }) {
   // A split item waiting for some supplier parts has no 'ship' action, but is listed (not tickable) with why.
   const offered = order.lines.filter((l) => (l.actions.includes('ship') || (l.partsWaiting && held.has(l.itemId))) && l.unshipped > 0);
   // Ready to go now; the rest wait for their supplier balance (shown, not tickable).
@@ -604,7 +614,7 @@ function ShipForm({ order, held, onShipped, onError }: { order: WorkOrder; held:
   const heldNote = waiting.length > 0 && (
     <ul className="space-y-0.5 text-xs text-amber-900" aria-label="Waiting for the supplier balance">
       {waiting.map((l) => (
-        <li key={l.itemId}>{l.name}{l.variantLabel ? ` — ${l.variantLabel}` : ''}: {held.get(l.itemId)} — ship once it is paid.</li>
+        <li key={l.itemId}>{l.name}{l.variantLabel ? ` — ${l.variantLabel}` : ''}: {held.get(l.itemId)}{heldPay?.get(l.itemId) && <> (<EntityLink type="payment" id={heldPay.get(l.itemId)!.id} value={heldPay.get(l.itemId)!.number} label="Payment number" copy={false} newTab />)</>} — ship once it is paid.</li>
       ))}
     </ul>
   );

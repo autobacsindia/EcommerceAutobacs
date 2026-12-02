@@ -1,5 +1,7 @@
 'use client';
 
+import EntityLink from '@/components/ui/EntityLink';
+
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
@@ -126,7 +128,7 @@ export default function OrderOverview({ orderId }: { orderId: string }) {
               <ul className="divide-y divide-gray-100">
                 {supplierPayments.map((r) => (
                   <li key={r.id} className="flex justify-between gap-3 py-2 text-sm">
-                    <div className="min-w-0"><p className="font-medium text-gray-900">{r.number} · {r.payee}</p><p className="text-xs text-gray-500">{r.statusLabel}{r.items.length ? ` · ${r.items.join(', ')}` : ''}</p>{r.note && <p className={`text-xs ${r.status === 'declined' ? 'text-red-800' : 'text-orange-800'}`}>{r.status === 'declined' ? 'Declined' : 'On hold'}: {r.note}</p>}</div>
+                    <div className="min-w-0"><p className="font-medium text-gray-900"><EntityLink type="payment" id={r.id} value={r.number} label="Payment number" /> · {r.payee}</p><p className="text-xs text-gray-500">{r.statusLabel}{r.items.length ? ` · ${r.items.join(', ')}` : ''}</p>{r.note && <p className={`text-xs ${r.status === 'declined' ? 'text-red-800' : 'text-orange-800'}`}>{r.status === 'declined' ? 'Declined' : 'On hold'}: {r.note}</p>}</div>
                     <span className="shrink-0 font-medium">{amountOf(r)}</span>
                   </li>
                 ))}

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import AuthContext from '@/context/AuthContext';
 import Link from 'next/link';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
@@ -21,6 +22,7 @@ type Page = { orders: PayLaterRow[]; nextCursor?: string | null; summary?: PayLa
 
 /** B2B / B2C approvals, and orders let ship before payment. Keyset-paged by the server; the sum is the server's. */
 export default function PayLaterList({ orderHref }: { orderHref?: (id: string) => string }) {
+  const transfersBase = useContext(AuthContext)?.user?.role === 'admin' ? '/admin' : '/team';
   const [view, setView] = useState('check');
   const typeView = view === 'check' || view === 'b2b_unpaid' || view === 'approved';
   const list = useInfiniteQuery({
@@ -75,7 +77,14 @@ export default function PayLaterList({ orderHref }: { orderHref?: (id: string) =
               <p className="text-base font-bold text-gray-900">{rupees(o.amount)}</p>
             </div>
             <div className="mt-2"><PayLaterBadge state={o.payLater} detail /></div>
-            {o.bankTransferPending && <p className="mt-1 text-xs text-blue-800">A bank transfer is waiting for accounts to check.</p>}
+            {o.bankTransferPending && (
+              <p className="mt-1 text-xs text-blue-800">
+                {/* Opens the bank transfers list on this order's transfer, where accounts checks it. */}
+                <Link href={`${transfersBase}/bank-transfers?${new URLSearchParams({ q: o.orderNumber })}`} className="underline decoration-blue-300 underline-offset-2 hover:decoration-blue-800">
+                  A bank transfer is waiting for accounts to check.
+                </Link>
+              </p>
+            )}
             {o.payLater?.reason && <p className="mt-1 text-xs text-gray-500">Why: {o.payLater.reason} ({o.payLater.approvedBy || 'admin'})</p>}
           </li>
         ))}
