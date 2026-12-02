@@ -33,6 +33,10 @@ const leaveRequestRepository = {
   findApprovedInRange: (employeeIds, from, to) => LeaveRequest.find({
     employee: { $in: employeeIds }, status: 'approved', from: { $lte: to }, to: { $gte: from },
   }).select('employee leaveType paid days number').limit(1000).lean(),
+  /** Live requests (with the day snapshot) of `employeeIds` touching [from, to] — team-clash check. Rides hr_leave_employee_to_from. */
+  findLiveInRange: (employeeIds, from, to, limit, session = null) => LeaveRequest.find({
+    employee: { $in: employeeIds }, status: { $in: LIVE_STATUSES }, from: { $lte: to }, to: { $gte: from },
+  }).select('employee number status from to days').limit(limit).session(session).lean(),
   /** One keyset page (caller builds the query + sort). */
   page: (query, { sort, limit, select }) => LeaveRequest.find(query).select(select).sort(sort).limit(limit).lean(),
   /**

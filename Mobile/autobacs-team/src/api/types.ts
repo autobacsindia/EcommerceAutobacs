@@ -311,7 +311,20 @@ export type LeaveRequest = {
   halfDays: number;
   reason: string;
   status: LeaveStatus;
+  /** Server-set: someone else in my team is off on one of these days → management (admin) approves. */
+  needsManagement?: boolean;
+  teamClash?: { team: string; teamName: string; at: string; with: { requestId: string; number: string; name: string; dates: string[] }[] } | null;
+  /** Pending rows: who is off on these days right now (empty on a flagged row = clash cleared). */
+  teamClashNow?: { requestId: string; number: string; name: string; status: string; dates: string[] }[];
   createdAt: string;
+};
+
+/** GET /hr/me/leave/team-clash — would these dates clash with my team? Name + dates only. */
+export type TeamClashPreview = {
+  team: string;
+  teamName: string;
+  needsManagement: boolean;
+  clashes: { name: string; dates: string[]; status: string }[];
 };
 
 export type LeaveInput = {

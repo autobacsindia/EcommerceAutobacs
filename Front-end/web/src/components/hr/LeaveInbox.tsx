@@ -6,7 +6,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { hrApi } from '@/lib/hr/api';
 import { hrKeys } from '@/lib/hr/keys';
 import { describeHrError } from '@/lib/hr/errors';
-import { halfDaysLabel, leaveWhen } from '@/lib/hr/format';
+import { dayLabel, halfDaysLabel, leaveWhen } from '@/lib/hr/format';
 import type { LeaveDecision, LeaveRequest } from '@/lib/hr/types';
 import StatusChip from './StatusChip';
 import { PersonCell } from './Initials';
@@ -18,6 +18,47 @@ import {
 const MIN_REASON = 3;
 
 type Decided = { decision: LeaveDecision; request: LeaveRequest };
+
+const offOn = (dates: string[]) => dates.slice(0, 3).map(dayLabel).join(', ') + (dates.length > 3 ? ` +${dates.length - 3}` : '');
+
+/**
+ * Team clash: someone else in the same team is off on one of these days, so
+ * only management (an admin) may approve. The server decides this; the panel
+ * only shows it. "Cleared" = the teammate's leave was since rejected/cancelled.
+ */
+export function TeamClashNote({ request }: { request: LeaveRequest }) {
+  const now = request.teamClashNow;
+  const live = now ?? request.teamClash?.with ?? [];
+  if (!request.needsManagement && !live.length) return null;
+  const team = request.teamClash?.teamName;
+  if (request.needsManagement && now && !now.length) {
+    return (
+      <div className="mt-1 space-y-0.5">
+        <StatusChip tone="muted">Team clash cleared</StatusChip>
+        <p className="text-xs text-gray-500">The teammate who was off is no longer on leave. HR can decide as usual.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="mt-1 space-y-0.5">
+      <StatusChip tone="bad">Team clash – needs management approval</StatusChip>
+      <ul className="text-xs text-gray-700">
+        {live.map((c) => (
+          <li key={c.requestId}>
+            Also off{team ? ` from ${team}` : ''}: <span className="font-semibold">{c.name}</span> ({offOn(c.dates)})
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** A 403 that carries the server's own reason (e.g. "Needs management approval …"). */
+const serverReason = (err: unknown): string | null => {
+  const m = (err as { message?: unknown } | null)?.message;
+  if (typeof m !== 'string') return null;
+  return /management/i.test(m) ? m : null;
+};
 
 /**
  * One request's decision cell. Nothing is optimistic: the buttons lock while the
@@ -43,8 +84,8 @@ export function DecisionCell({ request, decided, onDecided }: {
     },
     onError: (err) => {
       const view = describeHrError(err);
-      setError(view.message);
-      // Someone else decided first, or it was cancelled: reload the inbox.
+      setError(serverReason(err) ?? view.message);
+      // Someone else decided first, it was cancelled, or it was just sent to management: reload the inbox.
       if (view.kind === 'conflict' || view.kind === 'notFound') qc.invalidateQueries({ queryKey: hrKeys.leaveInbox() });
     },
   });
@@ -113,7 +154,10 @@ export default function LeaveInbox() {
             <tbody>
               {list.rows.map((r) => (
                 <tr key={r.id}>
-                  <td className={hrTd}><PersonCell name={r.employeeName || 'Employee'} sub={r.employeeCode} /></td>
+                  <td className={hrTd}>
+                    <PersonCell name={r.employeeName || 'Employee'} sub={r.employeeCode} />
+                    <TeamClashNote request={r} />
+                  </td>
                   <td className={hrTd}>
                     {r.leaveTypeName || r.leaveTypeCode || 'Leave'}
                     {!r.paid && <span className="ml-1"><StatusChip tone="warn">Unpaid</StatusChip></span>}
@@ -131,7 +175,7 @@ export default function LeaveInbox() {
           <HrLoadMore hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()} />
         </div>
       )}
-      <p className="mt-3 text-xs text-gray-500">Approving takes the days off their balance straight away. Rejecting needs a reason, which the employee sees in the app.</p>
+      <p className="mt-3 text-xs text-gray-500">Approving takes the days off their balance straight away. Rejecting needs a reason, which the employee sees in the app. A team clash (two people from one team off on the same day) can only be approved by an admin.</p>
     </div>
   );
 }

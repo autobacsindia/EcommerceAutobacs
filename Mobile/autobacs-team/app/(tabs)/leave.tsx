@@ -3,6 +3,10 @@
  * requests. The phone only checks obvious mistakes (lib/leaveForm); the server
  * counts working days and checks balance and notice. The request is shown as
  * "waiting" only after the server accepted it — never optimistically.
+ *
+ * Team clash: before sending, the server says whether someone else in my team
+ * is off on one of these days; if so the form warns that management (admin)
+ * must approve. The server decides again at submit and at every approval.
  */
 import { useRef, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
@@ -13,6 +17,7 @@ import { newClientId } from '../../src/lib/device';
 import { halfDaysToDays } from '../../src/lib/format';
 import { estimateHalfDays, validateLeave, type DayPart, type LeaveErrors } from '../../src/lib/leaveForm';
 import { leaveChip } from '../../src/lib/labels';
+import { clashLines, MANAGEMENT_NOTE } from '../../src/lib/teamClash';
 import { colors, font, spacing } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, ErrorState, Field, Li, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
 import { DateField } from '../../src/ui/DateField';
@@ -82,6 +87,18 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
   const leaveType = types.find((t) => t.id === typeId) ?? null;
   const balance = balances.find((b) => b.leaveType.id === typeId);
   const estimate = estimateHalfDays({ from, to, part });
+  // The dates as the server will read them (reason does not matter for the clash).
+  const draft = validateLeave({ leaveType, from, to, part, reason: 'preview' });
+  const previewInput = draft.ok
+    ? { leaveType: draft.input.leaveType, from: draft.input.from, to: draft.input.to, firstHalfOnly: draft.input.firstHalfOnly, secondHalfOnly: draft.input.secondHalfOnly }
+    : null;
+  const clash = useQuery({
+    queryKey: ['leave', 'team-clash', previewInput],
+    queryFn: () => api.leaveTeamClash(previewInput!),
+    enabled: !!previewInput,
+    staleTime: 30_000,
+  });
+  const clashText = clashLines(clash.data);
 
   const apply = useMutation({
     mutationFn: (input: Parameters<typeof api.applyLeave>[0]) => api.applyLeave(input),
@@ -105,7 +122,7 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
   };
 
   if (sent) {
-    const chip = leaveChip(sent.status);
+    const chip = leaveChip(sent.status, sent.needsManagement);
     return (
       <Card style={{ gap: 6 }}>
         <Row>
@@ -118,6 +135,11 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
         <T kind="small">
           Sent. Counts as {halfDaysToDays(sent.halfDays)} {sent.halfDays === 2 ? 'day' : 'days'}. You will see the answer here.
         </T>
+        {sent.needsManagement ? (
+          <T kind="small" style={{ color: colors.warn }}>
+            Someone from your team is off on these days, so management will decide.
+          </T>
+        ) : null}
         <Button label="Apply for more leave" variant="ghost" onPress={() => setSent(null)} />
       </Card>
     );
@@ -159,8 +181,27 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
           Up to {halfDaysToDays(estimate)} {estimate === 2 ? 'day' : 'days'}. You have {halfDaysToDays(balance.available)} left. Holidays and weekly offs are not counted.
         </T>
       ) : null}
+      {clashText.length ? (
+        <View
+          accessibilityRole="alert"
+          style={{ gap: 4, padding: spacing.md, borderRadius: 10, backgroundColor: colors.warnSoft, borderWidth: 1, borderColor: colors.warn }}
+        >
+          <T kind="bodyBold">Needs management approval</T>
+          {clashText.map((line) => (
+            <T key={line} kind="small">
+              {line}
+            </T>
+          ))}
+          <T kind="small">{MANAGEMENT_NOTE}</T>
+        </View>
+      ) : null}
       {apply.error ? <T style={{ color: colors.bad }}>{errorMessage(apply.error)}</T> : null}
-      <Button label="Send to HR" variant="primary" loading={apply.isPending} onPress={submit} />
+      <Button
+        label={clash.data?.needsManagement ? 'Send for management approval' : 'Send to HR'}
+        variant="primary"
+        loading={apply.isPending}
+        onPress={submit}
+      />
     </Card>
   );
 }
@@ -180,7 +221,7 @@ function Past({ items }: { items: LeaveRequest[] }) {
         Past requests
       </T>
       {items.map((r, i) => {
-        const chip = leaveChip(r.status);
+        const chip = leaveChip(r.status, r.needsManagement);
         const cancellable = r.status === 'pending_head' || r.status === 'pending_hr';
         return (
           <Li key={r.id} last={i === items.length - 1}>

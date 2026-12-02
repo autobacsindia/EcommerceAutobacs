@@ -27,6 +27,7 @@ import type {
   Frame,
   LeaveBalance,
   LeaveInput,
+  TeamClashPreview,
   LeaveRequest,
   LoginResult,
   MonthView,
@@ -59,6 +60,8 @@ export interface HrApi {
   leaveBalances(year: number): Promise<LeaveBalance[]>;
   myLeave(cursor?: string | null): Promise<Page<LeaveRequest>>;
   applyLeave(input: LeaveInput): Promise<{ request: LeaveRequest; replay: boolean }>;
+  /** Before submit: is anyone else in my team off on these days? The server re-decides at submit. */
+  leaveTeamClash(input: Omit<LeaveInput, 'clientRequestId' | 'reason'>): Promise<TeamClashPreview>;
   cancelLeave(id: string): Promise<void>;
   payslips(cursor?: string): Promise<Page<PayslipSummary>>;
   payslip(id: string): Promise<Payslip>;
@@ -265,6 +268,12 @@ export function createHrApi({ http, isWeb, downloadPdf, baseUrl }: Deps): HrApi 
     leaveBalances: async (year) => (await http.get<Page<LeaveBalance>>(`/hr/me/leave/balances?year=${year}`)).items,
     myLeave: (cursor) => http.get<Page<LeaveRequest>>(`/hr/me/leave${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
     applyLeave: (input) => http.post<{ request: LeaveRequest; replay: boolean }>('/hr/me/leave', input),
+    leaveTeamClash: (input) => {
+      const q = new URLSearchParams({ leaveType: input.leaveType, from: input.from, to: input.to });
+      if (input.firstHalfOnly) q.set('firstHalfOnly', 'true');
+      if (input.secondHalfOnly) q.set('secondHalfOnly', 'true');
+      return http.get<TeamClashPreview>(`/hr/me/leave/team-clash?${q.toString()}`);
+    },
     cancelLeave: async (id) => {
       await http.post(`/hr/me/leave/${encodeURIComponent(id)}/cancel`);
     },

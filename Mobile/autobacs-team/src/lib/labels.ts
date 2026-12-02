@@ -32,7 +32,8 @@ export function dayChip(d: { status: DayStatus; isLate: boolean; lateMinutes: nu
   }
 }
 
-export function leaveChip(s: LeaveStatus): { label: string; tone: Tone } {
+export function leaveChip(s: LeaveStatus, needsManagement = false): { label: string; tone: Tone } {
+  if (needsManagement && s === 'pending_hr') return { label: 'Waiting for management', tone: 'warn' };
   switch (s) {
     case 'approved':
       return { label: 'Approved', tone: 'ok' };

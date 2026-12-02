@@ -171,13 +171,24 @@ function LeaveList() {
                   {r.employeeName ?? 'Employee'}
                   {r.employeeCode ? ` · ${r.employeeCode}` : ''}
                 </T>
-                <Chip label={r.status === 'pending_head' ? 'Head step' : 'HR step'} tone="info" />
+                {r.needsManagement && r.teamClashNow?.length !== 0 ? (
+                  <Chip label="Needs management" tone="bad" />
+                ) : (
+                  <Chip label={r.status === 'pending_head' ? 'Head step' : 'HR step'} tone="info" />
+                )}
               </Row>
               <T>
                 {r.leaveTypeName ?? 'Leave'} · {formatDay(r.from)}
                 {r.to !== r.from ? ` – ${formatDay(r.to)}` : ''} · {halfDaysToDays(r.halfDays)} {r.halfDays === 2 ? 'day' : 'days'}
               </T>
               {r.reason ? <T kind="small">“{r.reason}”</T> : null}
+              {r.teamClashNow?.length ? (
+                <T kind="small" style={{ color: colors.bad }}>
+                  Team clash: {r.teamClashNow.map((c) => `${c.name} (${c.dates.map(formatDay).join(', ')})`).join('; ')} also off. Only an admin can approve.
+                </T>
+              ) : r.needsManagement ? (
+                <T kind="small">Team clash cleared — the teammate is no longer off.</T>
+              ) : null}
             </DecisionCard>
           ))
         ) : (

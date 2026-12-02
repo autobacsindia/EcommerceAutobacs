@@ -251,6 +251,15 @@ export function createMockApi(): HrApi {
       leave.push(r);
       return { request: r, replay: false };
     },
+    async leaveTeamClash(input) {
+      await wait(150);
+      // Demo: "Ravi" from Procurement is off on the 5th of any month.
+      const hit: string[] = [];
+      for (let d = input.from; d <= input.to; d = addDays(d, 1)) {
+        if (d.endsWith('-05')) hit.push(d);
+      }
+      return { team: 'procurement', teamName: 'Procurement', needsManagement: hit.length > 0, clashes: hit.length ? [{ name: 'Ravi', dates: hit, status: 'approved' }] : [] };
+    },
     async cancelLeave(id) {
       const r = leave.find((l) => l.id === id);
       if (r) r.status = 'cancelled';

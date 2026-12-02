@@ -11,6 +11,9 @@ const employeeRepository = {
   /** Which of these logins already have a profile (the login picker shows it). */
   findByUsers: (userIds) => EmployeeProfile.find({ user: { $in: userIds } }).select('user name employeeCode status').lean(),
   list: (query, { select, sort, limit }) => EmployeeProfile.find(query).select(select).sort(sort).limit(limit).lean(),
+  /** Members of `teams` in `statuses` (team-clash check). Rides hr_employee_team_status_name. */
+  findTeamMembers: (teams, statuses, limit, session = null) => EmployeeProfile
+    .find({ team: { $in: teams }, status: { $in: statuses } }).select('name team').limit(limit).session(session).lean(),
   create: (doc) => EmployeeProfile.create(doc),
   /** CAS update: matches only when `rev` is unchanged; returns the new doc or null. */
   updateIfRev: (id, rev, set, actorId) => EmployeeProfile.findOneAndUpdate(
