@@ -43,24 +43,38 @@ export const makeExists = cache(async (make: string): Promise<boolean> => {
   }
 });
 
+export type MakeModelLookup =
+  | { status: 'found'; vehicle: { slug?: string; make?: string; model?: string } }
+  | { status: 'missing' }
+  | { status: 'error' };
+
 /**
  * Case-insensitive make+model lookup. The backend endpoint already matches both
  * fields case-insensitively and answers 404 when the pair does not exist.
+ *
+ * Keeps "missing" apart from "could not tell" so callers can fail open. Shared by
+ * the [model] layout's existence gate and the page (which needs the vehicle's
+ * slug for its /model/<slug> canonical) — cache()d, so that is one call.
  */
-export const vehicleExists = cache(async (make: string, model: string): Promise<boolean> => {
-  if (!make.trim() || !model.trim()) return false;
+export const lookupMakeModel = cache(async (make: string, model: string): Promise<MakeModelLookup> => {
+  if (!make.trim() || !model.trim()) return { status: 'missing' };
   try {
     const res = await fetch(
       `${getServerApiBase()}/vehicles/make-model/${encodeURIComponent(make)}/${encodeURIComponent(model)}`,
       { headers: internalApiHeaders(), next: { revalidate: 3600 } },
     );
-    if (res.status === 404) return false;
-    if (!res.ok) return true; // fail OPEN — see note below
+    if (res.status === 404) return { status: 'missing' };
+    if (!res.ok) return { status: 'error' };
     const data = await res.json();
-    return Boolean(data?.success && data.vehicle);
+    return data?.success && data.vehicle ? { status: 'found', vehicle: data.vehicle } : { status: 'missing' };
   } catch {
-    return true; // fail OPEN — see note below
+    return { status: 'error' };
   }
+});
+
+export const vehicleExists = cache(async (make: string, model: string): Promise<boolean> => {
+  // fail OPEN on 'error' — see note below
+  return (await lookupMakeModel(make, model)).status !== 'missing';
 });
 
 /*

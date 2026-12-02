@@ -1,7 +1,7 @@
 import { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
 import VehicleModelListing from '@/components/vehicles/VehicleModelListing';
-import { buildVehicleMetadata, lookupVehicle } from '@/lib/vehicleMetadata';
+import { buildVehicleMetadata, lookupVehicle, vehicleListingSeed } from '@/lib/vehicleMetadata';
 import { resolveLegacyTarget } from '@/lib/legacyTargetServer';
 
 /**
@@ -33,6 +33,7 @@ async function resolveOrLeave(slug: string) {
     notFound();
   }
   if (result.status !== 'found') notFound();
+  return result.vehicle;
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -43,6 +44,19 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  await resolveOrLeave(slug);
-  return <VehicleModelListing slug={slug} pageNumber={1} />;
+  // Page 1's products in the server HTML — real /products/ links for crawlers.
+  // Started alongside the lookup, not after it: on a cold render the two upstream
+  // calls ran back to back (~0.33 s each). The seed never throws, so if the lookup
+  // 404s or redirects, the in-flight fetch is simply dropped.
+  const seed = vehicleListingSeed(slug, 1);
+  const vehicle = await resolveOrLeave(slug);
+  const initialData = await seed;
+  return (
+    <VehicleModelListing
+      slug={slug}
+      pageNumber={1}
+      initialData={initialData as Parameters<typeof VehicleModelListing>[0]['initialData']}
+      initialVehicle={{ make: vehicle.make, model: vehicle.model, slug }}
+    />
+  );
 }
