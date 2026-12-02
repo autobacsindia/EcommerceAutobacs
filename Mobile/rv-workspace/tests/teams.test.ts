@@ -1,5 +1,8 @@
-import { readFileSync } from 'fs';
-import { join } from 'path';
+// Node built-ins, typed here (the app's tsconfig has no Node types).
+declare const __dirname: string;
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { readFileSync } = require('fs') as { readFileSync(path: string, enc: 'utf8'): string };
+const join = (...parts: string[]) => parts.join('/');
 import { createTeamsApi, expenseFields, teamPaths } from '../src/api/teams';
 import { customPayload, emptyCustom, figures } from '../src/lib/customPayment';
 
@@ -46,12 +49,12 @@ describe('raise an expense: the same fields as RV web', () => {
 
   test('raiseExpense posts multipart to /payment-requests/expenses with each bill as "bill"', async () => {
     const appended: [string, unknown][] = [];
-    const Orig = global.FormData;
-    global.FormData = class { append(k: string, v: unknown) { appended.push([k, v]); } } as unknown as typeof FormData;
+    const Orig = globalThis.FormData;
+    globalThis.FormData = class { append(k: string, v: unknown) { appended.push([k, v]); } } as unknown as typeof FormData;
     const upload = jest.fn().mockResolvedValue({ request: { id: 'r1', number: 'PR-1' } });
     const api = createTeamsApi({ http: { upload } as never, isWeb: false });
     await expect(api.raiseExpense({ ...base, amount: '10', bills: [{ uri: 'file:///b.jpg', mimeType: 'image/jpeg' }] })).resolves.toEqual({ id: 'r1', number: 'PR-1' });
-    global.FormData = Orig;
+    globalThis.FormData = Orig;
     expect(upload.mock.calls[0][0]).toBe('/payment-requests/expenses');
     expect(appended.filter(([k]) => k === 'bill')).toHaveLength(1);
   });
