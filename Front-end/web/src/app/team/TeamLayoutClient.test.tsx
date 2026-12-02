@@ -189,14 +189,14 @@ it('the other teams\' menus are exactly as before the Refunds change, with the l
     expect(more.map((l) => l.label)).toEqual(expected);
     return visible.map((l) => l.label);
   };
-  expect(parts('sales', false, true)).toEqual(['Team chat', 'Tasks', 'My delays', 'Problems', 'Website leads', 'Meta leads', 'New quotation', 'Payment first', 'Quotations', 'My orders', 'Customer decisions', 'Returns', 'Bank transfers', 'Extra charges', 'Past sales', 'Payments', 'My Roav Points', 'Google reviews']);
-  expect(parts('sales', true, true)).toEqual(['Team chat', 'Tasks', 'My delays', 'Problems', 'Website leads', 'Meta leads', 'New quotation', 'Payment first', 'Quotations', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Returns', 'Bank transfers', 'Extra charges', 'B2B / B2C · Pay later', 'Past sales', 'Payments', 'My Roav Points', 'Google reviews']);
-  expect(parts('sales', false, false)).toEqual(['Team chat', 'Tasks', 'My delays', 'Problems', 'Website leads', 'Meta leads', 'Payments', 'My Roav Points', 'Google reviews']);
-  expect(parts('procurement')).toEqual(['Team chat', 'Tasks', 'My delays', 'Problems', 'Orders', 'Deliveries', 'Delivered', 'Returns', 'Payments', 'Suppliers', 'Supplier partners', 'Supplier enquiries', 'Price calculator', 'Shipping calculator', 'Delivery fees']);
-  expect(parts('operations')).toEqual(['Team chat', 'Tasks', 'My delays', 'Problems', 'Deliveries', 'Order processing', 'Delivered', 'Returns', 'Payments']);
+  expect(parts('sales', false, true)).toEqual(['Team chat', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Website leads', 'Meta leads', 'New quotation', 'Payment first', 'Quotations', 'My orders', 'Customer decisions', 'Returns', 'Bank transfers', 'Extra charges', 'Past sales', 'Payments', 'My Roav Points', 'Google reviews']);
+  expect(parts('sales', true, true)).toEqual(['Team chat', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Website leads', 'Meta leads', 'New quotation', 'Payment first', 'Quotations', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Returns', 'Bank transfers', 'Extra charges', 'B2B / B2C · Pay later', 'Past sales', 'Payments', 'My Roav Points', 'Google reviews']);
+  expect(parts('sales', false, false)).toEqual(['Team chat', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Website leads', 'Meta leads', 'Payments', 'My Roav Points', 'Google reviews']);
+  expect(parts('procurement')).toEqual(['Team chat', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Orders', 'Deliveries', 'Delivered', 'Returns', 'Payments', 'Suppliers', 'Supplier partners', 'Supplier enquiries', 'Price calculator', 'Shipping calculator', 'Delivery fees']);
+  expect(parts('operations')).toEqual(['Team chat', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Deliveries', 'Order processing', 'Delivered', 'Returns', 'Payments']);
   // Developer (DevOps) and marketing gained "Website errors" (customer-facing errors).
-  expect(parts('developer')).toEqual(['Team chat', 'Tasks', 'My delays', 'Problems', 'Website errors', 'Payments']);
-  expect(parts('marketing')).toEqual(['Team chat', 'Tasks', 'My delays', 'Problems', 'Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Blog & media', 'Page SEO', 'Coupons', 'Campaigns', 'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Website errors', 'Payments']);
+  expect(parts('developer')).toEqual(['Team chat', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Website errors', 'Payments']);
+  expect(parts('marketing')).toEqual(['Team chat', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Blog & media', 'Page SEO', 'Coupons', 'Campaigns', 'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Website errors', 'Payments']);
 });
 
 it('"Payment due" (ship before payment) shows for accounts and the GTM head only', () => {
