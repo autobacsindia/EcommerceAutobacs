@@ -439,6 +439,9 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
         qc.invalidateQueries({ queryKey: chatKeys.files(e.channelId) });
       } else if (e.type === 'message_preview' && e.channelId && e.messageId) {
         applyPreview(qc, e.channelId, e.messageId, e.preview ?? null);
+      } else if (e.type === 'seen' && e.channelId) {
+        // Someone read a direct message: its "Seen" line updates.
+        if (e.userId !== meId) qc.invalidateQueries({ queryKey: chatKeys.seen(e.channelId) });
       } else if (e.type === 'status') {
         qc.invalidateQueries({ queryKey: chatKeys.people() });
       } else if (e.type === 'message_pinned' && e.channelId && e.messageId) {

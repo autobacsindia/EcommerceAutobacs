@@ -17,6 +17,7 @@ import { newClientId } from '../lib/ids';
 import { upsert, upsertReply } from '../lib/timeline';
 import { keys, type Timeline } from '../state/keys';
 import type { Outgoing } from './Composer';
+import { quoteOf } from '../lib/quote';
 
 /** Stable empty lists, so `?? NONE` does not change identity every render. */
 export const NO_PEOPLE: Person[] = [];
@@ -96,13 +97,13 @@ export function useSend(channelId: string, me: Person | null, threadRoot: string
   const send = useCallback(
     (out: Outgoing) => {
       const clientId = newClientId();
-      const input: SendInput = { text: out.text, clientId, mentions: out.mentions, threadRoot, files: out.files };
+      const input: SendInput = { text: out.text, clientId, mentions: out.mentions, threadRoot, quoteId: out.quote?.id ?? null, files: out.files };
       inputs.current.set(clientId, input);
       const draft: Message = {
         id: `local-${clientId}`, channelId, seq: 0, kind: 'user', text: out.text, deleted: false, sender: me, clientId,
         // Local photos show as files until the server's copy (with real URLs) arrives.
         attachments: out.files.map((f) => ({ url: f.uri, kind: 'file', name: f.name, mime: f.mime, size: f.size ?? 0 })),
-        mentions: out.mentions, mentionTeams: [], mentionAll: false, quote: null, forwarded: null, reactions: [], pinned: null,
+        mentions: out.mentions, mentionTeams: [], mentionAll: false, quote: out.quote ? quoteOf(out.quote) : null, forwarded: null, reactions: [], pinned: null,
         createdAt: new Date().toISOString(), edited: false, editableUntil: null, threadRoot, activitySeq: null, replyCount: 0, lastReply: null,
       };
       void deliver(draft, input);
