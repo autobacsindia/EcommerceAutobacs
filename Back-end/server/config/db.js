@@ -1170,6 +1170,9 @@ export async function ensureCriticalIndexes() {
     await db.collection('incentiveledgerentries').createIndex({ key: 1 }, { unique: true, name: 'incentive_ledger_key', background: true });
     await db.collection('incentiveledgerentries').createIndex({ month: 1, earnerKey: 1, _id: 1 }, { name: 'incentive_ledger_month_earner', background: true });
     await db.collection('incentiveledgerentries').createIndex({ order: 1, type: 1 }, { name: 'incentive_ledger_order', background: true });
+    // All-entries list (services/incentives/entries.js): keyset on eventAt, optionally per person.
+    await db.collection('incentiveledgerentries').createIndex({ eventAt: -1, _id: -1 }, { name: 'incentive_ledger_event', background: true });
+    await db.collection('incentiveledgerentries').createIndex({ earnerKey: 1, eventAt: -1, _id: -1 }, { name: 'incentive_ledger_earner_event', background: true });
     await db.collection('incentiverulesets').createIndex({ version: 1 }, { unique: true, name: 'incentive_rules_version', background: true });
     await db.collection('incentiverulesets').createIndex({ effectiveFrom: -1, version: -1 }, { name: 'incentive_rules_effective', background: true });
     await db.collection('incentivemonths').createIndex({ month: 1 }, { unique: true, name: 'incentive_month_unique', background: true });

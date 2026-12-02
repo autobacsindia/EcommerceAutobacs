@@ -3,7 +3,11 @@
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api';
 import { incentiveKeys } from './keys';
-import type { Champion, LedgerRow, MonthView, RuleVersion, Rules, MyMonth, MyOrdersPage, MyRatings } from '@/lib/incentives';
+import { entryQuery } from '@/lib/incentives';
+import type {
+  Champion, LedgerRow, MonthView, RuleVersion, Rules, MyMonth, MyOrdersPage, MyRatings, MyTotals,
+  EntryFilters, EntriesPage, EntriesTotals,
+} from '@/lib/incentives';
 
 /** Last month's Incentive Champion, for the staff-panel banner. */
 export function useIncentiveChampion(enabled = true) {
@@ -15,7 +19,7 @@ export function useIncentiveChampion(enabled = true) {
   });
 }
 
-/** Admin: one month — snapshot when closed, live while open. */
+/** Admin and Accounts: one month — snapshot when closed, live while open. */
 export function useIncentiveMonth(month: string) {
   return useQuery({
     queryKey: incentiveKeys.month(month),
@@ -62,5 +66,31 @@ export function useMyIncentiveRatings(month: string) {
   return useQuery({
     queryKey: incentiveKeys.myRatings(month),
     queryFn: () => apiClient.get<MyRatings>(`/incentives/me/ratings?month=${month}`),
+  });
+}
+
+/** My month's totals over every order (not just the page on screen). */
+export function useMyIncentiveTotals(month: string) {
+  return useQuery({
+    queryKey: incentiveKeys.myTotals(month),
+    queryFn: () => apiClient.get<MyTotals>(`/incentives/me/totals?month=${month}`),
+  });
+}
+
+/** Admin and Accounts: every entry matching the filters, one cursor page. */
+export function useIncentiveEntries(filters: EntryFilters, cursor: string | null = null) {
+  const query = entryQuery(filters, cursor);
+  return useQuery({
+    queryKey: incentiveKeys.entries(query),
+    queryFn: () => apiClient.get<EntriesPage>(`/incentives/entries?${query}`),
+  });
+}
+
+/** Admin and Accounts: totals over the whole filter (the server sums every page). */
+export function useIncentiveEntriesTotals(filters: EntryFilters) {
+  const query = entryQuery(filters);
+  return useQuery({
+    queryKey: incentiveKeys.entriesTotals(query),
+    queryFn: () => apiClient.get<EntriesTotals>(`/incentives/entries/totals?${query}`),
   });
 }

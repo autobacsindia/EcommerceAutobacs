@@ -271,3 +271,16 @@ it('the HR team gets a link to the HR panel; other teams do not', () => {
   shell(false);
   expect(screen.queryByRole('link', { name: /HR panel/ })).toBeNull();
 });
+
+it('Roav Points: GTM sees only "My Roav Points"; Accounts sees everyone\'s (view only); other teams neither', () => {
+  pathname = '/team';
+  const hrefs = (team: string, isHead = false, canSell = false) => menuLabels(team, isHead, canSell).map((l) => l.href);
+  expect(menuLabels('accounts')).toContainEqual({ href: '/team/roav-points/all', label: 'Roav Points' });
+  expect(hrefs('accounts')).not.toContain('/team/roav-points');
+  expect(hrefs('sales', true, true)).toContain('/team/roav-points');
+  expect(hrefs('sales', true, true)).not.toContain('/team/roav-points/all');
+  for (const team of ['procurement', 'operations', 'marketing', 'developer']) {
+    expect(hrefs(team, true)).not.toEqual(expect.arrayContaining(['/team/roav-points/all']));
+    expect(hrefs(team, true)).not.toEqual(expect.arrayContaining(['/team/roav-points']));
+  }
+});
