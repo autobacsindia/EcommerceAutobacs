@@ -1,0 +1,300 @@
+/**
+ * Every department's "hot soup" — the waiting work that sits with a person or a
+ * team — as follow-up sources the engine walks exactly like orders
+ * (services/followUp/orderSource.js documents the adapter shape).
+ *
+ * Who holds each item, when its clock starts, and its time limit
+ * (config/hotSoup.js DEFAULT_SOUP_SLA_MIN) are decided HERE, one source per
+ * block. `candidate` is the person the item names; the engine keeps them as the
+ * holder while they are active staff on an accepted team, else the item falls to
+ * the step team's head, else the admins (services/followUp/people.js).
+ *
+ * Tasks and Meta leads have their own deadline alerts (taskAlertService,
+ * metaLeadDeadlineService): `alerts: 'external'` — they are recorded, summarised
+ * and shown on the board, and never alerted a second time.
+ */
+import hotSoupRepository from '../../repositories/hotSoupRepository.js';
+import { SOUP_STAGE_LABELS } from '../../config/hotSoup.js';
+import { addOfficeMinutes, officeMinutesBetween } from '../followUp/officeClock.js';
+import { ladderFor } from '../taskAlertService.js';
+
+const idOf = (v) => (v == null ? '' : String(v._id ?? v));
+const MIN = 60 * 1000;
+const DAY_MS = 24 * 60 * MIN;
+const ADMINS_TEAM = 'admins';
+
+const person = (user) => (user ? { user: idOf(user), name: '', team: '' } : null);
+const short = (id) => idOf(id).slice(-6).toUpperCase();
+
+/**
+ * One step. `dueAt` given → the item's own deadline; otherwise the stage's limit
+ * from the config. Null when the stage has no limit and the item no deadline.
+ */
+export function soupStep(cfg, {
+  subject, stage, id, enteredAt, dueAt = null, team, candidate = null, acceptTeams = '*', acceptAdmin = true,
+  title, refLabel, hrefAdmin, hrefTeam, who = '',
+}) {
+  const key = `${subject}.${stage}`;
+  const entered = new Date(enteredAt);
+  if (Number.isNaN(entered.getTime())) return null;
+  let due = dueAt ? new Date(dueAt) : null;
+  if (!due) {
+    const sla = cfg.soupSla[key];
+    if (sla == null) return null;
+    due = addOfficeMinutes(entered, sla, cfg.office);
+  }
+  const span = officeMinutesBetween(entered, due, cfg.office);
+  return {
+    key: `${subject}:${idOf(id)}:${stage}${who ? `:${who}` : ''}:${entered.getTime()}`,
+    subject,
+    stage: key,
+    stageLabel: SOUP_STAGE_LABELS[key] || key,
+    team: team || ADMINS_TEAM,
+    acceptTeams,
+    acceptAdmin,
+    ownerSource: 'holder',
+    itemKind: 'item',
+    itemId: id,
+    itemName: String(title || '').slice(0, 200),
+    refLabel: String(refLabel || '').slice(0, 120),
+    hrefAdmin,
+    hrefTeam,
+    enteredAt: entered,
+    dueAt: due,
+    remindAt: span > 0 ? addOfficeMinutes(entered, Math.round(span * cfg.remindFraction), cfg.office) : due,
+    candidate,
+  };
+}
+
+/** Builds a source from its reader and its step function. */
+function source({ subject, alerts = 'ladder', read, field, steps }) {
+  return Object.freeze({
+    subject,
+    alerts,
+    page: ({ after, limit, now, cfg }) => read(after, limit, new Date(now.getTime() - cfg.lookbackDays * DAY_MS)),
+    cursor: (doc) => ({ value: field === '_id' ? doc._id : doc[field], id: doc._id }),
+    steps: (doc, cfg, now) => steps(doc, cfg, now).filter(Boolean),
+    refOf: (doc) => doc._id,
+    rowRef: (row) => row.ref,
+    rowFields: (step, doc) => ({
+      subject, ref: doc._id, refLabel: step.refLabel, hrefAdmin: step.hrefAdmin, hrefTeam: step.hrefTeam,
+    }),
+  });
+}
+
+/** When the item entered its current status: the latest timeline entry for it. */
+function enteredStatus(doc) {
+  let at = null;
+  for (const e of doc.timeline || []) {
+    if (e?.status === doc.status && e.timestamp && (!at || new Date(e.timestamp) > at)) at = new Date(e.timestamp);
+  }
+  return at || doc.createdAt;
+}
+
+const latest = (dates) => dates.filter(Boolean).map((d) => new Date(d)).sort((a, b) => b - a)[0] || null;
+
+// ── Tasks & job cards: each person it is given to, until its own due date ────
+export const taskSource = source({
+  subject: 'task',
+  alerts: 'external',
+  read: (after, limit) => hotSoupRepository.tasks(after, limit),
+  field: 'dueOn',
+  steps: (t, cfg) => {
+    if (t.personal) return [];
+    const deadline = new Date(ladderFor(t, { ...cfg, soonMin: 0, staleMin: 0 }).deadline);
+    const people = (t.assignees?.length ? t.assignees.map((a) => a.user) : [t.assignee]).filter(Boolean);
+    const team = t.team || t.teams?.[0] || null;
+    return [...new Set(people.map(idOf))].map((u) => soupStep(cfg, {
+      subject: 'task', stage: 'due', id: t._id, who: u, enteredAt: t.createdAt, dueAt: deadline, team,
+      candidate: person(u), title: t.title, refLabel: `T-${t.number}`,
+      hrefAdmin: `/admin/tasks?task=${idOf(t._id)}`, hrefTeam: `/team/tasks?task=${idOf(t._id)}`,
+    }));
+  },
+});
+
+// ── Meta leads: the person following up, until the next follow-up time ──────
+export const metaLeadSource = source({
+  subject: 'meta_lead',
+  alerts: 'external',
+  read: (after, limit) => hotSoupRepository.metaLeads(after, limit),
+  field: 'nextFollowUpAt',
+  steps: (l, cfg) => {
+    const due = new Date(l.nextFollowUpAt);
+    let entered = latest([l.followUpStatusAt, l.followingUpAt]) || new Date(due.getTime() - 60 * MIN);
+    if (entered >= due) entered = new Date(due.getTime() - 60 * MIN);
+    return [soupStep(cfg, {
+      subject: 'meta_lead', stage: 'follow_up', id: l._id, enteredAt: entered, dueAt: due, team: 'sales',
+      candidate: person(l.followingUpBy), title: l.name || 'Meta lead', refLabel: l.name || 'Meta lead',
+      hrefAdmin: '/admin/meta-leads', hrefTeam: '/team/meta-leads',
+    })];
+  },
+});
+
+// ── Website leads: new → GTM head within 2 h; then the rep, every 3 office days
+export const leadSource = source({
+  subject: 'lead',
+  read: async (after, limit, since) => {
+    const docs = await hotSoupRepository.leads(after, limit, since);
+    const reps = new Map((await hotSoupRepository.repUsers([...new Set(docs.map((d) => idOf(d.assignedRep)).filter(Boolean))]))
+      .map((r) => [idOf(r._id), r.user]));
+    return docs.map((d) => ({ ...d, repUser: d.assignedRep ? reps.get(idOf(d.assignedRep)) || null : null }));
+  },
+  field: 'createdAt',
+  steps: (l, cfg) => {
+    const fresh = l.status === 'new' && !l.assignedRep && !l.lastContactedAt;
+    const common = {
+      subject: 'lead', id: l._id, team: 'sales', acceptTeams: ['sales'], title: l.name || 'Website lead',
+      refLabel: l.name || 'Website lead', hrefAdmin: `/admin/leads/${idOf(l._id)}`, hrefTeam: '/team/leads',
+    };
+    if (fresh) return [soupStep(cfg, { ...common, stage: 'new', enteredAt: l.createdAt })];
+    const entered = latest([l.lastContactedAt, l.assignedAt, l.createdAt]);
+    const own = l.nextFollowUpAt && new Date(l.nextFollowUpAt) > entered ? new Date(l.nextFollowUpAt) : null;
+    return [soupStep(cfg, { ...common, stage: 'follow_up', enteredAt: entered, dueAt: own, candidate: person(l.repUser) })];
+  },
+});
+
+// ── Quotations: a discount waiting on the GTM head; an open quote to chase ───
+export const quotationSource = source({
+  subject: 'quotation',
+  read: (after, limit, since) => hotSoupRepository.quotations(after, limit, since),
+  field: '_id',
+  steps: (q, cfg, now) => {
+    const common = {
+      subject: 'quotation', id: q._id, team: 'sales', acceptTeams: ['sales'],
+      title: q.customer?.name || 'Quotation', refLabel: q.number,
+      hrefTeam: `/team/sales/quotations/${idOf(q._id)}`,
+    };
+    if (q.discountApproval?.status === 'pending') {
+      return [soupStep(cfg, {
+        ...common, stage: 'discount_approval', enteredAt: q.discountApproval.requestedAt || q.createdAt,
+        hrefAdmin: '/admin/discount-approvals',
+      })];
+    }
+    const until = q.hold?.until ? new Date(q.hold.until) : null;
+    if (until && until > now) return []; // parked: "customer thinking" until then
+    return [soupStep(cfg, {
+      ...common, stage: 'customer', enteredAt: latest([q.createdAt, until]), candidate: person(q.salesUser),
+      hrefAdmin: `/team/sales/quotations/${idOf(q._id)}`,
+    })];
+  },
+});
+
+// ── Payments & expenses: Accounts checks, then the admin pays ────────────────
+export const paymentRequestSource = source({
+  subject: 'payment_request',
+  read: (after, limit) => hotSoupRepository.paymentRequests(after, limit),
+  field: 'createdAt',
+  steps: (p, cfg) => {
+    const common = {
+      subject: 'payment_request', id: p._id, title: `${p.kind === 'expense' ? 'Expense' : 'Supplier payment'} ₹${p.amount}`,
+      refLabel: p.number, hrefAdmin: '/admin/payments', hrefTeam: '/team/payments',
+    };
+    if (p.status === 'approved') {
+      return [soupStep(cfg, { ...common, stage: 'admin_pay', enteredAt: p.approvedAt || p.createdAt, team: ADMINS_TEAM })];
+    }
+    return [soupStep(cfg, { ...common, stage: 'accounts_check', enteredAt: latest([p.createdAt, p.editedAt]), team: 'accounts' })];
+  },
+});
+
+// ── Bank transfers: Accounts confirms the money arrived ──────────────────────
+export const bankTransferSource = source({
+  subject: 'bank_transfer',
+  read: (after, limit) => hotSoupRepository.bankTransfers(after, limit),
+  field: 'createdAt',
+  steps: (b, cfg) => [soupStep(cfg, {
+    subject: 'bank_transfer', stage: 'confirm', id: b._id, enteredAt: b.createdAt, team: 'accounts',
+    title: `₹${b.amount} · ${b.reference || ''}`.trim(), refLabel: `Transfer · ${b.orderNumber || short(b._id)}`,
+    hrefAdmin: '/admin/bank-transfers', hrefTeam: '/team/bank-transfers',
+  })],
+});
+
+// ── Extra charges: Accounts approves, then GTM gets the customer to pay ──────
+export const extraChargeSource = source({
+  subject: 'extra_charge',
+  read: (after, limit) => hotSoupRepository.extraCharges(after, limit),
+  field: 'createdAt',
+  steps: (x, cfg) => {
+    const common = {
+      subject: 'extra_charge', id: x._id, title: `Extra ${x.sequence} · ₹${x.amount}`,
+      refLabel: `${x.orderNumber || 'Order'} · Extra ${x.sequence}`, hrefAdmin: '/admin/extra-charges', hrefTeam: '/team/extra-charges',
+    };
+    if (x.status === 'approved') {
+      return [soupStep(cfg, {
+        ...common, stage: 'customer_pay', enteredAt: x.decidedAt || x.createdAt, team: 'sales', acceptTeams: ['sales'], candidate: person(x.salesUser),
+      })];
+    }
+    return [soupStep(cfg, { ...common, stage: 'accounts', enteredAt: x.createdAt, team: 'accounts' })];
+  },
+});
+
+// ── Returns: Operations reviews, books the pickup, inspects; Accounts refunds ─
+const RETURN_STAGE = Object.freeze({ pending: 'review', approved: 'pickup', courier_booked: 'in_transit', received: 'refund' });
+export const returnSource = source({
+  subject: 'return',
+  read: (after, limit) => hotSoupRepository.returns(after, limit),
+  field: 'createdAt',
+  steps: (r, cfg) => {
+    const stage = RETURN_STAGE[r.status];
+    if (!stage) return [];
+    const refund = stage === 'refund';
+    return [soupStep(cfg, {
+      subject: 'return', stage, id: r._id, enteredAt: enteredStatus(r),
+      team: refund && r.inspection?.at ? 'accounts' : 'operations',
+      title: SOUP_STAGE_LABELS[`return.${stage}`], refLabel: `Return ${short(r._id)}`,
+      hrefAdmin: refund ? '/admin/refunds' : '/admin/returns-workflow',
+      hrefTeam: refund ? '/team/refunds' : '/team/returns',
+    })];
+  },
+});
+
+// ── Leave: the team head, then HR; a team clash goes to management ───────────
+export const leaveSource = source({
+  subject: 'leave',
+  read: (after, limit) => hotSoupRepository.leaves(after, limit),
+  field: 'createdAt',
+  steps: (l, cfg) => {
+    const common = { subject: 'leave', id: l._id, title: 'Leave request', refLabel: l.number, hrefAdmin: '/hr/leave', hrefTeam: '/hr/leave' };
+    if (l.needsManagement) {
+      return [soupStep(cfg, { ...common, stage: 'management', enteredAt: l.createdAt, team: ADMINS_TEAM })];
+    }
+    if (l.status === 'pending_hr') {
+      return [soupStep(cfg, { ...common, stage: 'hr', enteredAt: latest([l.createdAt, ...(l.decisions || []).map((d) => d.at)]), team: 'hr' })];
+    }
+    return [soupStep(cfg, { ...common, stage: 'head', enteredAt: l.createdAt, team: 'hr', candidate: person(l.approver) })];
+  },
+});
+
+// ── Procurement enquiries: chase the suppliers, then choose one ──────────────
+export const enquirySource = source({
+  subject: 'enquiry',
+  read: (after, limit) => hotSoupRepository.enquiries(after, limit),
+  field: 'createdAt',
+  steps: (e, cfg) => {
+    const replied = e.status === 'replied';
+    return [soupStep(cfg, {
+      subject: 'enquiry', stage: replied ? 'choose' : 'suppliers', id: e._id,
+      enteredAt: replied ? latest([e.createdAt, ...(e.suppliers || []).map((s) => s.repliedAt)]) : e.createdAt,
+      team: 'procurement', acceptTeams: ['procurement'], candidate: person(e.createdBy),
+      title: e.ref, refLabel: e.ref,
+      hrefAdmin: `/admin/supplier-enquiries/${idOf(e._id)}`, hrefTeam: `/team/supplier-enquiries/${idOf(e._id)}`,
+    })];
+  },
+});
+
+// ── Problems log: the person who raised it keeps it moving ───────────────────
+export const problemSource = source({
+  subject: 'problem',
+  read: (after, limit) => hotSoupRepository.problems(after, limit),
+  field: '_id',
+  steps: (p, cfg) => [soupStep(cfg, {
+    subject: 'problem', stage: 'open', id: p._id, enteredAt: latest([p.createdAt, p.reopenedAt]), team: p.team,
+    candidate: person(p.by), title: p.title, refLabel: `Problem ${short(p._id)}`,
+    hrefAdmin: `/admin/problems/${idOf(p._id)}`, hrefTeam: `/team/problems/${idOf(p._id)}`,
+  })],
+});
+
+/** Every non-order source, in the order the board lists them. */
+export const SOUP_SOURCE_LIST = Object.freeze([
+  taskSource, metaLeadSource, leadSource, quotationSource, paymentRequestSource, bankTransferSource,
+  extraChargeSource, returnSource, leaveSource, enquirySource, problemSource,
+]);

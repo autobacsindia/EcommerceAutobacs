@@ -25,6 +25,8 @@ import { postEtaReminders } from './parcelEtaReminders.js';
 import { runSweep as runIncentiveSweep } from './incentives/ledgerService.js';
 import { closePreviousMonth as closeIncentiveMonth } from './incentives/monthService.js';
 import { runFollowUpSweep } from './followUp/sweep.js';
+import { runSoupSweep } from './hotSoup/sweep.js';
+import { loadHotSoupConfig } from '../config/hotSoup.js';
 import { runCustomerProgressSweep } from './orderProgressService.js';
 import { loadCustomerProgressConfig } from '../config/customerProgress.js';
 import { loadFollowUpConfig } from '../config/followUp.js';
@@ -93,6 +95,7 @@ class CronService {
     this.scheduleIncentives();
     this.scheduleCallSweep();
     this.scheduleFollowUpSweep();
+    this.scheduleHotSoup();
     this.scheduleTaskAlerts();
     this.scheduleCustomerProgress();
     import('./hr/attendance/cronJobs.js').then((m) => m.scheduleHrAttendanceJobs(this)).catch((err) => console.error('[CronService] HR attendance jobs NOT scheduled:', err.message));
@@ -505,6 +508,31 @@ class CronService {
     });
     if (process.env.NODE_ENV !== 'test') {
       console.log(`[CronService] Follow-up sweep scheduled: "${schedule}" (mode ${loadFollowUpConfig().mode})`);
+    }
+  }
+
+  /**
+   * Hot soup (services/hotSoup/*): every other department's waiting work on the
+   * order follow-up ladder.
+   *
+   *   sweep    every 5 minutes in office time, 2 minutes after the order sweep
+   *            (HOTSOUP_CRON overrides). Own lock: never shares the order
+   *            sweep's time budget. HOTSOUP_MODE off | shadow | live (unset →
+   *            FOLLOWUP_MODE).
+   */
+  scheduleHotSoup() {
+    const schedule = process.env.HOTSOUP_CRON || '2-59/5 * * * *';
+    if (!cron.validate(schedule)) {
+      console.error(`[CronService] Invalid HOTSOUP_CRON "${schedule}" — hot soup sweep NOT scheduled`);
+    } else {
+      const task = cron.schedule(schedule, () => {
+        const cfg = loadHotSoupConfig();
+        if (cfg.mode === 'off' || !isOfficeTime(new Date(), cfg.office)) return undefined;
+        return this.withDistributedLock('cron:lock:hotSoupSweep', 4 * 60 + 30, () =>
+          runSoupSweep().catch(err => console.error('[CronService] Hot soup sweep failed:', err.message))
+        );
+      }, { scheduled: true, timezone: 'Asia/Kolkata' });
+      this.scheduledTasks.push({ name: 'hotSoupSweep', task, schedule, description: 'Hot soup: every department\'s waiting work on the follow-up ladder (office time)' });
     }
   }
 
