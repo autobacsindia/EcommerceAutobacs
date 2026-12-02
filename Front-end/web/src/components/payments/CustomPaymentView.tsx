@@ -19,7 +19,23 @@ export default function CustomPaymentView({ c }: { c: CustomPayment }) {
         <span className="rounded bg-violet-100 px-1.5 py-0.5 text-xs font-semibold text-violet-800">Custom</span>{' '}
         {c.label} · {c.modeLabel} · {formatDateIST(c.on)}
       </p>
-      <div className="overflow-x-auto">
+      {/* Phones: one card per item. */}
+      <ol aria-label="Items" className="space-y-1.5 sm:hidden">
+        {c.rows.map((row, i) => (
+          <li key={i} className="rounded-lg bg-gray-50 px-2.5 py-2">
+            <div className="flex items-start justify-between gap-3">
+              <span className="min-w-0 break-words text-gray-900">{row.description}</span>
+              <span className="shrink-0 font-medium text-gray-900">₹{r2(row.amount)}</span>
+            </div>
+            <p className="text-xs text-gray-600">
+              {qtyText(row.qty)} × ₹{r2(row.rate)}
+              {row.discount ? ` · − ₹${r2(row.discount)} discount` : ''}
+              {row.gstPct ? ` · + ₹${r2(row.gst)} GST (${row.gstPct}%)` : ''}
+            </p>
+          </li>
+        ))}
+      </ol>
+      <div className="hidden overflow-x-auto sm:block">
         <table className="w-full min-w-[32rem] text-left">
           <thead className="text-xs text-gray-500">
             <tr><th className="py-1 font-semibold">Description</th><th className="py-1 text-right font-semibold">Qty</th><th className="py-1 text-right font-semibold">Rate</th>

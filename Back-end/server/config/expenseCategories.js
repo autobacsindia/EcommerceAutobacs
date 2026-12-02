@@ -40,11 +40,13 @@ export const REIMBURSEMENT = 'reimbursement';
 const reimbursement = c(REIMBURSEMENT, 'Reimbursement');
 
 /*
-  Custom payment (owner, 2026-11-30): accounts only. A free-form payment that fits
-  no other option — rows of description × qty × rate (+ GST, discount), worked out
-  by the server (services/customPayment.js). Its own category name, payment mode
-  and date live on the request's `custom`. Being on accounts' list only is what
-  keeps every other team from raising one: the server checks the list.
+  Custom payment (owner, 2026-11-30): a free-form payment that fits no other
+  option — rows of description × qty × rate (+ GST, discount), worked out by the
+  server (services/customPayment.js). Its own category name, payment mode and date
+  live on the request's `custom`. Accounts and operations (owner, 2026-12-02: an
+  office-supplies purchase — creamer, coffee, garbage bags — raised for approval
+  with its own items) have it. Being on a team's list is what lets that team raise
+  one: the server checks the list, so every other team is still refused.
 */
 export const CUSTOM = 'custom';
 const custom = c(CUSTOM, 'Custom payment');
@@ -76,6 +78,7 @@ export const TEAM_EXPENSE_CATEGORIES = Object.freeze({
   // pins this list so it cannot shrink silently again.
   operations: Object.freeze([
     reimbursement,
+    custom,
     c('fuel', 'Fuel'),
     c('food', 'Food'),
     c('travel', 'Travel'),

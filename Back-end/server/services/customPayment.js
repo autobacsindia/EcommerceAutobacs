@@ -1,10 +1,11 @@
 /**
  * Custom payments (owner, 2026-11-30) — accounts (Fathima) recording a payment that
  * fits none of the fixed expense kinds: "just input boxes to add and calculate the
- * amounts and everything is custom".
+ * amounts and everything is custom". Operations too (owner, 2026-12-02): a purchase
+ * such as the month's office supplies, raised with its own items for approval.
  *
- * An expense PaymentRequest with category 'custom' (accounts' list only, so the
- * server refuses it from any other team) and a `custom` sub-document. Everything
+ * An expense PaymentRequest with category 'custom' (on accounts' and operations'
+ * lists only, so the server refuses it from any other team) and a `custom` sub-document. Everything
  * after submit — accounts approves, the admin pays, edit-until-approved, lists,
  * totals, the slip — is the ordinary expense flow.
  *

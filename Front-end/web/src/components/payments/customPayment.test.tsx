@@ -202,7 +202,7 @@ describe('a saved custom payment', () => {
   it('the detail shows the server’s rows and totals, marked Custom', () => {
     render(<CustomPaymentView c={SAVED} />);
     expect(screen.getByText('Custom')).toBeInTheDocument();
-    expect(screen.getByText('Door lock')).toBeInTheDocument();
+    expect(screen.getAllByText('Door lock').length).toBeGreaterThan(0);
     expect(screen.getByText('₹180.00 (18%)')).toBeInTheDocument();
     expect(screen.getByText('₹1,480.00')).toBeInTheDocument();
   });
