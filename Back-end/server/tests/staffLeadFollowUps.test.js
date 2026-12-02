@@ -3,7 +3,8 @@
  *
  *  1. "Which product?" — a lead card names the products behind its signal (name,
  *     variant, qty), for old leads too (read from the order / cart), and says
- *     "removed" when the product is gone.
+ *     "removed" when the product is gone. Each line carries its product id (and
+ *     variant id) so the panel can link the name to the website page.
  *  2. Follow-up statuses — each follow-up records Responded / WhatsApp / Converted /
  *     No response / Not interested / Others (+ note; Others needs one), kept as
  *     history, newest shown as a badge and filterable. Who may record, what each
@@ -87,9 +88,12 @@ const takeLead = (who, lead) => request(app).post(`${BASE}/staff/leads/${lead._i
 
 describe('1. which product the lead is about', () => {
   it('an old "left at checkout" lead (no lines in its snapshot) reads them from the order, with variant and qty', async () => {
+    const pioneer = new mongoose.Types.ObjectId();
+    const black = new mongoose.Types.ObjectId();
+    const mats = new mongoose.Types.ObjectId();
     const o = await order([
-      { name: 'Pioneer SPH-10BT', variantLabel: 'Black', quantity: 1 },
-      { name: '3D floor mats', quantity: 2 },
+      { name: 'Pioneer SPH-10BT', product: pioneer, variantId: black, variantLabel: 'Black', quantity: 1 },
+      { name: '3D floor mats', product: mats, quantity: 2 },
     ]);
     await makeLead({
       primarySource: 'payment_pending',
@@ -98,8 +102,8 @@ describe('1. which product the lead is about', () => {
     const head = await gtmHead();
     const res = await list(head).expect(200);
     expect(res.body.leads[0].detail.items).toEqual([
-      { name: 'Pioneer SPH-10BT', variantLabel: 'Black', quantity: 1, removed: false },
-      { name: '3D floor mats', variantLabel: null, quantity: 2, removed: false },
+      { name: 'Pioneer SPH-10BT', variantLabel: 'Black', quantity: 1, removed: false, productId: String(pioneer), variantId: String(black) },
+      { name: '3D floor mats', variantLabel: null, quantity: 2, removed: false, productId: String(mats), variantId: null },
     ]);
     expect(res.body.leads[0].detail.total).toBe(15980);
   });
@@ -113,8 +117,9 @@ describe('1. which product the lead is about', () => {
     const head = await gtmHead();
     const [row] = (await list(head).expect(200)).body.leads;
     expect(row.detail.items).toEqual([
-      { name: 'Godrej dash cam', variantLabel: null, quantity: 1, removed: false },
-      { name: null, variantLabel: null, quantity: 3, removed: true },
+      { name: 'Godrej dash cam', variantLabel: null, quantity: 1, removed: false, productId: String(kept), variantId: null },
+      // Gone from the catalogue: no id, so the card shows plain text, never a dead link.
+      { name: null, variantLabel: null, quantity: 3, removed: true, productId: null, variantId: null },
     ]);
   });
 
@@ -128,29 +133,31 @@ describe('1. which product the lead is about', () => {
     const head = await gtmHead();
     const [row] = (await list(head).expect(200)).body.leads;
     expect(row.detail.items).toEqual([
-      { name: 'Seat covers', variantLabel: null, quantity: 1, removed: false },
-      { name: null, variantLabel: null, quantity: 1, removed: true },
+      { name: 'Seat covers', variantLabel: null, quantity: 1, removed: false, productId: null, variantId: null },
+      { name: null, variantLabel: null, quantity: 1, removed: true, productId: null, variantId: null },
     ]);
   });
 
   it('an abandoned cart names its products (one read for the whole page), and the detail view agrees', async () => {
     const mats = await product('7D car mats');
     const cartId = new mongoose.Types.ObjectId();
-    await Cart.collection.insertOne({ _id: cartId, items: [{ product: mats, variantLabel: 'Hilux', quantity: 2, price: 3000 }] });
+    const hilux = new mongoose.Types.ObjectId();
+    await Cart.collection.insertOne({ _id: cartId, items: [{ product: mats, variantId: hilux, variantLabel: 'Hilux', quantity: 2, price: 3000 }] });
     const lead = await makeLead({ primarySource: 'cart_abandoned', sources: [{ type: 'cart_abandoned', ref: cartId, refModel: 'Cart', snapshot: { itemCount: 1 } }] });
     const head = await gtmHead();
-    const expected = [{ name: '7D car mats', variantLabel: 'Hilux', quantity: 2, removed: false }];
+    const expected = [{ name: '7D car mats', variantLabel: 'Hilux', quantity: 2, removed: false, productId: String(mats), variantId: String(hilux) }];
     expect((await list(head).expect(200)).body.leads[0].detail.items).toEqual(expected);
     const one = await request(app).get(`${BASE}/staff/leads/${lead._id}`).set(as(head)).expect(200);
     expect(one.body.lead.detail.items).toEqual(expected);
   });
 
   it('a waiting-list lead shows its product; a consultation has no product lines', async () => {
-    await makeLead({ primarySource: 'backorder_waitlist', leadScore: 60, sources: [{ type: 'backorder_waitlist', snapshot: { productName: 'Android stereo', variantLabel: '9 inch' } }] });
+    const stereo = new mongoose.Types.ObjectId();
+    await makeLead({ primarySource: 'backorder_waitlist', leadScore: 60, sources: [{ type: 'backorder_waitlist', snapshot: { productId: stereo, productName: 'Android stereo', variantLabel: '9 inch' } }] });
     await makeLead({ primarySource: 'consultation', leadScore: 10, sources: [{ type: 'consultation', snapshot: { makeModel: 'Creta' } }] });
     const head = await gtmHead();
     const rows = (await list(head).expect(200)).body.leads;
-    expect(rows[0].detail.items).toEqual([{ name: 'Android stereo', variantLabel: '9 inch', quantity: null, removed: false }]);
+    expect(rows[0].detail.items).toEqual([{ name: 'Android stereo', variantLabel: '9 inch', quantity: null, removed: false, productId: String(stereo), variantId: null }]);
     expect(rows[1].detail.items).toBeNull();
   });
 });
