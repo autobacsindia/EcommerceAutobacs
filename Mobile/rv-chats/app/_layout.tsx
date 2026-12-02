@@ -24,11 +24,13 @@ import { useChatLive } from '../src/live/useChatLive';
 import { LiveContext } from '../src/live/LiveContext';
 import { registerForPush, setForegroundHandler, usePushTaps } from '../src/push/push';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
+import { reportMissingNativeModules } from '../src/lib/nativeModule';
 import { colors, font, spacing } from '../src/theme';
 import { Button, Card, Logo, Screen, T } from '../src/ui';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 setForegroundHandler();
+reportMissingNativeModules();
 
 const queryClient = new QueryClient({
   defaultOptions: {
