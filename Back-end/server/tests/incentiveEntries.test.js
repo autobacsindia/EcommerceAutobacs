@@ -36,8 +36,12 @@ const csrfFrom = (res) => {
   const x = (res.headers['set-cookie'] || []).find((c) => c.startsWith('XSRF-TOKEN='));
   return x ? x.split(';')[0].split('=')[1] : '';
 };
+// One server bound to 127.0.0.1 for the whole file. supertest's default (bind
+// `::` port 0 per request) can share a port with another IPv4-only local server
+// on this Mac and get its 404 — a flake, not a failure of the code under test.
+let server;
 async function signIn(email) {
-  const agent = request.agent(app);
+  const agent = request.agent(server);
   const res = await agent.post('/api/v1/auth/login').send({ email, password: PW });
   expect(res.status).toBe(200);
   const csrf = csrfFrom(res);
@@ -71,6 +75,7 @@ describe('Roav Points — GTM totals and the Accounts all-entries view', () => {
   let o1; let o2;
   beforeAll(async () => {
     await dbHandler.connect();
+    server = await new Promise((resolve) => { const srv = app.listen(0, '127.0.0.1', () => resolve(srv)); });
     await Promise.all([IncentiveLedgerEntry.init(), IncentiveMonth.init(), IncentiveOrderFlag.init(), IncentiveRuleSet.init()]);
   });
   beforeEach(async () => {
@@ -104,6 +109,7 @@ describe('Roav Points — GTM totals and the Accounts all-entries view', () => {
     await Promise.all([IncentiveLedgerEntry.collection.deleteMany({}), User.deleteMany({}), IncentiveMonth.deleteMany({})]);
   });
   afterAll(async () => {
+    await new Promise((resolve) => server.close(resolve));
     await dbHandler.closeDatabase();
     if (cronService?.shutdown) cronService.shutdown();
     if (adaptiveThrottlingService?.shutdown) adaptiveThrottlingService.shutdown();
