@@ -18,9 +18,16 @@ import {
 import { FOLLOW_UP_OPTIONS, followUpOption, type FollowUpStatus } from './followUpStatus';
 import FollowUpRecorder, { type FollowUpWrite } from './FollowUpRecorder';
 import RichText from '@/components/ui/RichText';
+import ProductLink from '@/components/staff/ProductLink';
 
-/** One product behind the lead. `removed` = the name is gone (product deleted, nothing saved). */
-export type LeadItem = { name: string | null; variantLabel: string | null; quantity: number | null; removed: boolean };
+/**
+ * One product behind the lead. `removed` = the name is gone (product deleted, nothing saved).
+ * `productId` / `variantId` link the name to the website (absent from an older server → plain text).
+ */
+export type LeadItem = {
+  name: string | null; variantLabel: string | null; quantity: number | null; removed: boolean;
+  productId?: string | null; variantId?: string | null;
+};
 
 /** One row of the GTM leads sheet, as /staff/leads sends it (services/teamLeadService.js rowOf). */
 export type TeamLead = {
@@ -200,7 +207,9 @@ function LeadCard({ lead, you, sellers }: { lead: TeamLead; you: You; sellers: P
           {items.length > 0 && (
             <ul aria-label="Products" className="mt-1 space-y-0.5 text-sm">
               {items.map((it, i) => (
-                <li key={i} className={it.removed ? 'italic text-gray-500' : 'font-medium text-gray-900'}>{itemLabel(it)}</li>
+                <li key={i} className={it.removed ? 'italic text-gray-500' : 'font-medium text-gray-900'}>
+                  {it.removed ? itemLabel(it) : <ProductLink product={it.productId} variantId={it.variantId}>{itemLabel(it)}</ProductLink>}
+                </li>
               ))}
             </ul>
           )}

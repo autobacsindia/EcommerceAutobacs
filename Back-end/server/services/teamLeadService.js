@@ -81,7 +81,7 @@ function detailOf(lead, items = null) {
     makeModel: typeof snap.makeModel === 'string' ? snap.makeModel : null,
     city: typeof snap.city === 'string' ? snap.city : null,
     orderNumber: typeof snap.orderNumber === 'string' ? snap.orderNumber : null,
-    // Which products — [{ name, variantLabel, quantity, removed }], or null when the
+    // Which products — [{ name, variantLabel, quantity, removed, productId, variantId }], or null when the
     // signal has none (a consultation, a sign-up). See lineItemsFor.
     items: items ?? itemsFromSnapshot(snap),
   };
@@ -98,19 +98,27 @@ function detailOf(lead, items = null) {
 
 const MAX_LINES = 10;
 const toQty = (q) => (Number.isFinite(Number(q)) && Number(q) > 0 ? Number(q) : null);
-const line = (name, variantLabel, quantity) => ({
-  name: typeof name === 'string' && name.trim() ? name.trim() : null,
-  variantLabel: typeof variantLabel === 'string' && variantLabel.trim() ? variantLabel.trim() : null,
-  quantity: toQty(quantity),
-  removed: !(typeof name === 'string' && name.trim()),
-});
+// An id as a plain string, or null — the panel links a name to the website through it.
+const idString = (v) => (v ? String(v._id ?? v) : null);
+// A removed line (no name left) carries no ids: there is nothing on the website to open.
+const line = (name, variantLabel, quantity, productId = null, variantId = null) => {
+  const removed = !(typeof name === 'string' && name.trim());
+  return {
+    name: removed ? null : name.trim(),
+    variantLabel: typeof variantLabel === 'string' && variantLabel.trim() ? variantLabel.trim() : null,
+    quantity: toQty(quantity),
+    removed,
+    productId: removed ? null : idString(productId),
+    variantId: removed ? null : idString(variantId),
+  };
+};
 
 /** Lines from the signal's own snapshot: the fallback when the order / cart is gone. */
 function itemsFromSnapshot(snap) {
   if (Array.isArray(snap.items) && snap.items.length) {
-    return snap.items.slice(0, MAX_LINES).map((it) => line(it?.name, it?.variantLabel, it?.quantity));
+    return snap.items.slice(0, MAX_LINES).map((it) => line(it?.name, it?.variantLabel, it?.quantity, it?.productId));
   }
-  if (typeof snap.productName === 'string' && snap.productName) return [line(snap.productName, snap.variantLabel, null)];
+  if (typeof snap.productName === 'string' && snap.productName) return [line(snap.productName, snap.variantLabel, null, snap.productId)];
   return null;
 }
 
@@ -142,7 +150,7 @@ async function lineItemsFor(leads) {
     const productIds = [...new Set([...raw.values()].flat().filter((l) => !l.name && l.product).map((l) => String(l.product)))];
     const names = await productRepository.findNamesByIds(productIds);
     for (const [leadId, lines] of raw) {
-      out.set(leadId, lines.map((l) => line(l.name || (l.product ? names.get(String(l.product)) : null), l.variantLabel, l.quantity)));
+      out.set(leadId, lines.map((l) => line(l.name || (l.product ? names.get(String(l.product)) : null), l.variantLabel, l.quantity, l.product, l.variantId)));
     }
   } catch (err) {
     console.error('[teamLeads] reading lead products failed:', err?.message);

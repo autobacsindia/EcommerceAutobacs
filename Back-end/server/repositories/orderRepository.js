@@ -886,7 +886,7 @@ class OrderRepository extends BaseRepository {
   async findLeadItemsByIds(ids) {
     if (!ids?.length) return new Map();
     const rows = await Order.find({ _id: { $in: ids } })
-      .select('items.name items.variantLabel items.quantity items.product')
+      .select('items.name items.variantLabel items.quantity items.product items.variantId')
       .lean();
     return new Map(rows.map((o) => [String(o._id), o.items || []]));
   }
