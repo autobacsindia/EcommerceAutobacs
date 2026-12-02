@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import { cache } from 'react';
 import { getVehicleImageUrl } from '@/services/vehicleService';
-import { getServerApiBase } from '@/lib/server-api';
+import { getServerApiBase, internalApiHeaders } from '@/lib/server-api';
 import { VEHICLE_PAGE_SIZE } from '@/lib/vehiclePaging';
+import { vehicleProductsParams, type VehicleListingSeed } from '@/lib/vehicleListing';
+import { toCardProduct } from '@/lib/categoryProducts';
 
 /**
  * Shared SEO metadata for the `/model/[slug]` routes (page 1 and paginated).
@@ -11,6 +13,7 @@ import { VEHICLE_PAGE_SIZE } from '@/lib/vehiclePaging';
 
 interface VehicleMeta {
   name?: string;
+  slug?: string;
   make?: string;
   model?: string;
   image?: string | { url?: string };
@@ -72,6 +75,63 @@ export const vehiclePageCount = cache(async function vehiclePageCount(slug: stri
     return Number.isFinite(total) && total >= 0 ? Math.ceil(total / VEHICLE_PAGE_SIZE) : null;
   } catch (error) {
     console.error('Vehicle page count fetch error:', error);
+    return null;
+  }
+});
+
+const SEED_TIMEOUT_MS = 4000;
+
+/**
+ * One listing page of a vehicle's products (default sort, no category filter),
+ * trimmed to card fields, for the server HTML of /model/[slug] and
+ * /model/[slug]/page/[n].
+ *
+ * Without it the listing — a client component — answered with "Loading
+ * products..." and not one /products/ link, so a crawler saw an empty page.
+ *
+ * - Bounded: VEHICLE_PAGE_SIZE (12) per page, whatever the URL says. The route's
+ *   indexed /page/N structure is page-numbered, so this follows the endpoint's
+ *   page param rather than a cursor (see the PR notes).
+ * - Active only: the endpoint filters `isActive: true`; the filter below is a
+ *   second guard so a draft can never reach the HTML even if that changes.
+ * - Cached like the category page's first page: 5 min, tagged `product:list`,
+ *   which EVERY product write purges (Back-end utils/nextTags.js) — a price edit
+ *   reaches this HTML within seconds. The client refetches on mount regardless.
+ * - Never throws. null leaves the client to load the grid itself, exactly as
+ *   before — an outage must not turn into an empty, cached listing.
+ */
+export const vehicleListingSeed = cache(async function vehicleListingSeed(
+  slug: string,
+  page: number,
+): Promise<VehicleListingSeed | null> {
+  try {
+    const params = vehicleProductsParams({ page });
+    const qs = new URLSearchParams(
+      Object.entries(params).map(([k, v]) => [k, String(v)] as [string, string]),
+    );
+    const res = await fetch(
+      `${getServerApiBase()}/products/by-vehicle/${encodeURIComponent(slug)}?${qs}`,
+      {
+        headers: internalApiHeaders(),
+        next: { revalidate: 300, tags: ['product:list'] },
+        signal: AbortSignal.timeout(SEED_TIMEOUT_MS),
+      },
+    );
+    if (!res.ok) return null;
+    const body = await res.json();
+    if (!Array.isArray(body?.products)) return null;
+    const products = (body.products as Array<Record<string, unknown>>)
+      .filter((p) => p && p.isActive !== false && (p._id || p.slug))
+      .slice(0, VEHICLE_PAGE_SIZE)
+      .map((p) => toCardProduct(p) as Record<string, unknown>);
+    const total = Number(body.total ?? body.pagination?.total);
+    return {
+      page: params.page,
+      products,
+      total: Number.isFinite(total) && total >= products.length ? total : products.length,
+    };
+  } catch (error) {
+    console.error('[model/[slug]] server product fetch failed:', error);
     return null;
   }
 });

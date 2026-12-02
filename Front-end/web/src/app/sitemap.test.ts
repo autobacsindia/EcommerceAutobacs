@@ -80,14 +80,27 @@ describe('sitemap contents', () => {
     expect(found).not.toContain(`${BASE}/thar-roxx-accessories`)
   })
 
-  // Owner decision 2026-11-24: vehicle-model pages stay live and indexable but
-  // are not submitted — neither /model/<slug> nor the /vehicles browse tree.
-  it('submits no /model/ or /vehicles URL, and never asks the API for vehicles', async () => {
+  // Re-added 2026-12-02 (marketing SEO advice; reverses the 2026-11-24 drop).
+  // Only /model/<slug> is submitted — the /vehicles browse tree canonicalises to it.
+  it('submits every vehicle as /model/<slug>, and nothing under /vehicles', async () => {
     const found = await urls()
-    expect(found.some((u) => u.startsWith(`${BASE}/model/`))).toBe(false)
+    expect(found).toContain(`${BASE}/model/mahindra-thar-roxx`)
     expect(found.some((u) => u.startsWith(`${BASE}/vehicles`))).toBe(false)
-    const paths = (global.fetch as jest.Mock).mock.calls.map((c) => String(c[0]))
-    expect(paths.some((p) => p.includes('/vehicles/sitemap'))).toBe(false)
+    expect(found.some((u) => /\/model\/[^/]+\/page\//.test(u))).toBe(false)
+  })
+
+  it('gives a vehicle entry its real updatedAt and skips rows with no slug', async () => {
+    mockApi({
+      vehicles: { body: { vehicles: [
+        { slug: 'toyota-hilux-travo', updatedAt: '2026-11-30T08:44:27.000Z' },
+        { slug: '' },
+        { updatedAt: '2026-11-30T08:44:27.000Z' },
+      ] } },
+    })
+    const entries = await sitemap()
+    const models = entries.filter((e) => e.url.includes('/model/'))
+    expect(models.map((e) => e.url)).toEqual([`${BASE}/model/toyota-hilux-travo`])
+    expect(models[0].lastModified).toEqual(new Date('2026-11-30T08:44:27.000Z'))
   })
 
   it('emits the home page without a trailing slash', async () => {
@@ -155,6 +168,30 @@ describe('sitemap contents', () => {
 })
 
 describe('upstream failure', () => {
+  it('a failing vehicles API does not take the other sources down', async () => {
+    jest.resetModules()
+    const fresh = (await import('./sitemap')).default
+    mockApi({ vehicles: { ok: false } })
+    const found = (await fresh()).map((e) => e.url)
+    expect(found.some((u) => u.includes('/model/'))).toBe(false)
+    expect(found).toContain(`${BASE}/products/led-bar`)
+    expect(found).toContain(`${BASE}/categories/lighting`)
+    expect(found).toContain(`${BASE}/brands/auxbeam`)
+    expect(found).toContain(`${BASE}/blog/thar-roxx-accessories`)
+  })
+
+  it('serves the last good vehicle list when the vehicles API fails', async () => {
+    await sitemap() // warms the per-source cache
+    mockApi({ vehicles: { ok: false } })
+    expect(await urls()).toContain(`${BASE}/model/mahindra-thar-roxx`)
+  })
+
+  it('treats a malformed vehicles body as a failure, not as "no vehicles"', async () => {
+    await sitemap()
+    mockApi({ vehicles: { body: { error: 'oops' } } })
+    expect(await urls()).toContain(`${BASE}/model/mahindra-thar-roxx`)
+  })
+
   it('keeps the other sources when one API is down', async () => {
     mockApi({ articles: { ok: false } })
     const found = await urls()

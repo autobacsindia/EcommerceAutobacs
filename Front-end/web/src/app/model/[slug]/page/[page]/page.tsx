@@ -1,7 +1,7 @@
 import { Metadata } from 'next';
 import { notFound, permanentRedirect, redirect } from 'next/navigation';
 import VehicleModelListing from '@/components/vehicles/VehicleModelListing';
-import { buildVehicleMetadata, lookupVehicle, vehiclePageCount } from '@/lib/vehicleMetadata';
+import { buildVehicleMetadata, lookupVehicle, vehicleListingSeed, vehiclePageCount } from '@/lib/vehicleMetadata';
 import { resolveLegacyTarget } from '@/lib/legacyTargetServer';
 
 // Same rule as /model/[slug]: a slug the API confirms does not exist (a
@@ -16,6 +16,7 @@ async function resolveOrLeave(slug: string) {
     notFound();
   }
   if (result.status !== 'found') notFound();
+  return result.vehicle;
 }
 
 function parsePage(raw: string): number {
@@ -56,7 +57,18 @@ export default async function Page({
   // Redirect BEFORE the existence check so the canonical URL is the one that
   // 404s — a redirect to a 404 is clearer to a crawler than a 404 on an alias.
   if (pageNumber <= 1) redirect(`/model/${slug}`);
-  await resolveOrLeave(slug);
-  await leaveIfPastEnd(slug, pageNumber);
-  return <VehicleModelListing slug={slug} pageNumber={pageNumber} />;
+  const vehicle = await resolveOrLeave(slug);
+  // Both cache()d / fetch-deduped: the range check and the seed run together.
+  const [, initialData] = await Promise.all([
+    leaveIfPastEnd(slug, pageNumber),
+    vehicleListingSeed(slug, pageNumber),
+  ]);
+  return (
+    <VehicleModelListing
+      slug={slug}
+      pageNumber={pageNumber}
+      initialData={initialData as Parameters<typeof VehicleModelListing>[0]['initialData']}
+      initialVehicle={{ make: vehicle.make, model: vehicle.model, slug }}
+    />
+  );
 }

@@ -19,9 +19,11 @@ jest.mock('next/navigation', () => ({
 
 const lookupVehicle = jest.fn();
 const vehiclePageCount = jest.fn();
+const vehicleListingSeed = jest.fn();
 jest.mock('@/lib/vehicleMetadata', () => ({
   lookupVehicle: (s: string) => lookupVehicle(s),
   vehiclePageCount: (s: string) => vehiclePageCount(s),
+  vehicleListingSeed: (s: string, p: number) => vehicleListingSeed(s, p),
   buildVehicleMetadata: async (slug: string, page: number) => ({ alternates: { canonical: `/model/${slug}/page/${page}` } }),
 }));
 jest.mock('@/lib/legacyTargetServer', () => ({ resolveLegacyTarget: jest.fn() }));
@@ -35,6 +37,16 @@ describe('/model/[slug]/page/[page] range check', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     lookupVehicle.mockResolvedValue({ status: 'found', vehicle: { name: 'Toyota Hilux' } });
+    vehicleListingSeed.mockResolvedValue(null);
+  });
+
+  it("hands that page's server-fetched products to the listing", async () => {
+    vehiclePageCount.mockResolvedValue(14);
+    const seed = { page: 9, products: [{ _id: 'p1', slug: 'a' }], total: 160 };
+    vehicleListingSeed.mockResolvedValue(seed);
+    const el = (await Page(props('9'))) as { props: Record<string, unknown> };
+    expect(vehicleListingSeed).toHaveBeenCalledWith('toyota-hilux', 9);
+    expect(el.props).toMatchObject({ slug: 'toyota-hilux', pageNumber: 9, initialData: seed });
   });
 
   it('renders a page inside the range', async () => {
