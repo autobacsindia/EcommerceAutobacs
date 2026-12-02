@@ -8,7 +8,8 @@
  *
  * Who may do what:
  *   see the sheet           everyone in GTM (head, leads, executives, support), admin
- *   follow up (claim)       GTM head, GTM leads (canSell), admin
+ *   follow up (claim)       everyone in GTM (head, leads, executives, support), admin
+ *                           — the same people as Meta leads
  *   stop following up       the person following up, GTM head, admin
  *   reassign                GTM head, admin
  *   record a follow-up      the person following up, GTM head, admin
@@ -31,7 +32,7 @@ import productRepository from '../repositories/productRepository.js';
 import leadSyncService from './leadSyncService.js';
 import salesRepRepository from '../repositories/salesRepRepository.js';
 import userRepository from '../repositories/userRepository.js';
-import { STAFF_TEAMS, canSell, gtmRoleOf } from '../config/staff.js';
+import { STAFF_TEAMS, gtmRoleOf } from '../config/staff.js';
 import {
   LEAD_STATUSES, OPEN_LEAD_STATUSES, NURTURE_SOURCE, LEAD_QUIET_DAYS,
   FOLLOW_UP_STATUSES, FOLLOW_UP_STATUS_KEYS, FOLLOW_UP_NOTE_MAX,
@@ -51,7 +52,8 @@ const isAdmin = (u) => u?.role === 'admin';
 const isGtmHead = (u) => gtmRoleOf(u) === 'head';
 
 export const canViewLeads = (u) => isAdmin(u) || gtmRoleOf(u) !== null;
-export const canFollowUp = (u) => isAdmin(u) || canSell(u);
+// Same as Meta leads (metaLeadService canFollowUpMetaLeads): anyone in GTM.
+export const canFollowUp = (u) => isAdmin(u) || gtmRoleOf(u) !== null;
 export const canReassign = (u) => isAdmin(u) || isGtmHead(u);
 
 function assertView(actor) {
@@ -271,7 +273,7 @@ export async function teamLeadPeople(actor) {
   const out = { people: reps.map((r) => ({ repId: idOf(r._id), name: r.name })) };
   if (canReassign(actor)) {
     const gtm = await userRepository.findActiveStaff(STAFF_TEAMS.SALES);
-    out.sellers = gtm.filter(canSell).map((u) => ({ userId: idOf(u._id), name: u.name }));
+    out.sellers = gtm.filter((u) => gtmRoleOf(u) !== null).map((u) => ({ userId: idOf(u._id), name: u.name }));
   }
   return out;
 }
@@ -338,7 +340,7 @@ export async function getTeamLead(actor, leadId) {
  */
 export async function followUp(actor, leadId) {
   assertView(actor);
-  if (!canFollowUp(actor)) throw fail('Only the GTM head and GTM leads can follow up on leads.', 403);
+  if (!canFollowUp(actor)) throw fail('Only the GTM team and admin can follow up on leads.', 403);
   const rep = await salesRepRepository.findOrCreateForUser(actor);
   const won = await leadRepository.claimForTeam(leadId, { repId: rep._id, actorId: actor._id, openStatuses: OPEN_LEAD_STATUSES });
   const lead = await loadRow(leadId, actor);
@@ -365,13 +367,13 @@ export async function releaseLead(actor, leadId) {
   return { outcome: moved ? 'released' : 'changed', lead };
 }
 
-/** POST /staff/leads/:id/reassign { userId } — GTM head or admin moves it to a GTM seller. */
+/** POST /staff/leads/:id/reassign { userId } — GTM head or admin moves it to anyone in GTM. */
 export async function reassignLead(actor, leadId, userId) {
   assertView(actor);
   if (!canReassign(actor)) throw fail('Only the GTM head or admin can reassign a lead.', 403);
   const gtm = await userRepository.findActiveStaff(STAFF_TEAMS.SALES);
-  const target = gtm.find((u) => idOf(u._id) === String(userId) && canSell(u));
-  if (!target) throw fail('Pick a GTM head or GTM lead.', 400);
+  const target = gtm.find((u) => idOf(u._id) === String(userId) && gtmRoleOf(u) !== null);
+  if (!target) throw fail('Pick someone in the GTM team.', 400);
 
   const current = await leadRepository.teamDetail(leadId, 1);
   if (!current) throw fail('Lead not found.', 404);
@@ -483,7 +485,7 @@ const REACHED = new Set(['responded', 'whatsapp', 'other', 'converted']);
  */
 export async function recordFollowUp(actor, leadId, body = {}) {
   assertView(actor);
-  if (!canFollowUp(actor)) throw fail('Only the GTM head and GTM leads can update follow-ups.', 403);
+  if (!canFollowUp(actor)) throw fail('Only the GTM team and admin can update follow-ups.', 403);
   const status = typeof body.status === 'string' ? body.status : '';
   if (!FOLLOW_UP_STATUS_KEYS.includes(status)) throw fail('Pick how the follow-up went.', 400);
   if (body.note != null && typeof body.note !== 'string') throw fail('The note must be text.', 400);

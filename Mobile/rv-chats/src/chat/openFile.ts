@@ -7,11 +7,11 @@
  */
 import { Platform, Linking } from 'react-native';
 import * as Sharing from 'expo-sharing';
-import * as IntentLauncher from 'expo-intent-launcher';
 import { File, Paths } from 'expo-file-system';
 import { getContentUriAsync } from 'expo-file-system/legacy';
 import { fileSource } from '../api';
 import type { Attachment } from '../api/types';
+import { hasNativeModule } from '../lib/nativeModule';
 
 const FLAG_GRANT_READ_URI_PERMISSION = 1;
 
@@ -25,8 +25,11 @@ export async function openChatFile(a: Pick<Attachment, 'url' | 'name' | 'mime'>)
   }
   const dest = new File(Paths.cache, `${Date.now()}-${safeName(a.name)}`);
   const out = await File.downloadFileAsync(src.uri, dest, { headers: src.headers });
-  if (Platform.OS === 'android') {
+  // Lazy: Expo Go may not ship expo-intent-launcher's native half.
+  if (Platform.OS === 'android' && hasNativeModule('ExpoIntentLauncher')) {
     try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const IntentLauncher = require('expo-intent-launcher') as typeof import('expo-intent-launcher');
       const data = await getContentUriAsync(out.uri);
       await IntentLauncher.startActivityAsync('android.intent.action.VIEW', { data, type: a.mime, flags: FLAG_GRANT_READ_URI_PERMISSION });
       return;

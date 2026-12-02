@@ -267,7 +267,7 @@ describe('Reimbursements: fuel by km, food / transport / others, task links', ()
 
     test('operations keeps typed Fuel / Food / Travel beside Reimbursement (owner, 2026-11-25); an old one still edits', async () => {
       const opts = (await ops.session.get('/payment-requests/expense-options')).body.options;
-      expect(opts.categories.map((c) => c.value)).toEqual(['reimbursement', 'fuel', 'food', 'travel', 'other']);
+      expect(opts.categories.map((c) => c.value)).toEqual(['reimbursement', 'custom', 'fuel', 'food', 'travel', 'other']);
       expect(opts.reimbursement).toMatchObject({ fuelRatePerKm: 15, maxKm: 1000, billRequiredAbove: 200 });
       const typed = await claim(ops, { category: 'fuel', amount: 500, description: 'Diesel bill' });
       expect(typed.status).toBe(201);

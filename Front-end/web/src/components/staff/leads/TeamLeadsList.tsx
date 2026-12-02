@@ -390,7 +390,7 @@ export default function TeamLeadsList() {
       </div>
 
       {!you.canFollowUp && q.isSuccess && (
-        <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-900">You can see every lead and who is following up. The GTM head and GTM leads take leads.</p>
+        <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-900">You can see every lead and who is following up. Everyone in the GTM team can take a free lead with Follow up.</p>
       )}
       {q.isPending && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>}
       {q.isError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{errorMessage(q.error, 'Could not load leads.')}</p>}

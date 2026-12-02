@@ -160,7 +160,7 @@ describe('Expense options per team, and foreign-currency bills', () => {
     const EXPECTED = {
       procurement: ['reimbursement', 'product_purchase', 'import_purchase', 'forwarder_cha', 'dispatch', 'other'],
       accounts: ['reimbursement', 'custom', 'gst', 'salary', 'epf', 'other'],
-      operations: ['reimbursement', 'fuel', 'food', 'travel', 'other'],
+      operations: ['reimbursement', 'custom', 'fuel', 'food', 'travel', 'other'],
       marketing: ['reimbursement', 'meta_ads', 'google_ads', 'claude', 'tools', 'other'],
       developer: ['reimbursement', 'hosting', 'domains', 'software', 'ai_tools', 'other'],
       hr: ['reimbursement', 'recruitment', 'training', 'staff_welfare', 'other'],
@@ -181,7 +181,7 @@ describe('Expense options per team, and foreign-currency bills', () => {
     it('gives each person their own team’s options; every team gets every currency', async () => {
       const opsRes = await ops.session.get('/payment-requests/expense-options');
       expect(opsRes.status).toBe(200);
-      expect(opsRes.body.options.categories.map((c) => c.value)).toEqual(['reimbursement', 'fuel', 'food', 'travel', 'other']);
+      expect(opsRes.body.options.categories.map((c) => c.value)).toEqual(['reimbursement', 'custom', 'fuel', 'food', 'travel', 'other']);
       // Every team pays in any currency on the list (owner, 2026-11-05), rupees first.
       expect(opsRes.body.options.currencies[0]).toEqual({ code: 'INR', label: 'Indian rupee (₹)' });
       expect(opsRes.body.options.currencies.map((c) => c.code)).toEqual(expect.arrayContaining(['THB', 'USD']));
