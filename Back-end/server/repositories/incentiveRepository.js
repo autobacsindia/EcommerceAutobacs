@@ -105,7 +105,7 @@ export const insertLedgerRowInSession = (row, session) => IncentiveLedgerEntry.c
 export const reviewRowsOf = (month, earnerKey, limit) => IncentiveLedgerEntry.find({ month, earnerKey, component: 'review' })
   .select('type review centi reason eventAt inputs.stars inputs.points inputs.customerName inputs.earnMonth orderNumber')
   .sort({ _id: -1 }).limit(limit).lean();
-/** Keyset page across everyone (all-entries list): newest event first. */
+/** Keyset page across everyone (all-entries list): newest event first. Index: incentive_ledger_event / incentive_ledger_earner_event. */
 export const ledgerKeysetPage = (query, select, limit) =>
   IncentiveLedgerEntry.find(query).select(select).sort({ eventAt: -1, _id: -1 }).limit(limit).lean();
 export const ledgerAggregate = (pipeline) => IncentiveLedgerEntry.aggregate(pipeline);

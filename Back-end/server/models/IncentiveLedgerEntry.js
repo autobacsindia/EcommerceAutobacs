@@ -64,6 +64,11 @@ const IncentiveLedgerEntrySchema = new mongoose.Schema(
 IncentiveLedgerEntrySchema.index({ key: 1 }, { unique: true, name: 'incentive_ledger_key' });
 IncentiveLedgerEntrySchema.index({ month: 1, earnerKey: 1, _id: 1 }, { name: 'incentive_ledger_month_earner' });
 IncentiveLedgerEntrySchema.index({ order: 1, type: 1 }, { name: 'incentive_ledger_order' });
+// The all-entries list (admin + Accounts): keyset on (eventAt, _id), with and
+// without a person filter. Measured on 61k rows: COLLSCAN + in-memory sort of
+// every row → 51 keys examined per page.
+IncentiveLedgerEntrySchema.index({ eventAt: -1, _id: -1 }, { name: 'incentive_ledger_event' });
+IncentiveLedgerEntrySchema.index({ earnerKey: 1, eventAt: -1, _id: -1 }, { name: 'incentive_ledger_earner_event' });
 
 // Ledger rows are append-only. Block the obvious mutation paths so a future
 // caller gets an error rather than silently rewriting a payroll record.
