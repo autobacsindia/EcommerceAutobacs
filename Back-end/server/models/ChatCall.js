@@ -71,5 +71,10 @@ ChatCallSchema.index(
   { name: 'chat_call_live_status', partialFilterExpression: { live: true } }
 );
 
+// Call history (GET /chat/calls): my calls, newest first, keyset-paged on _id.
+// One index per side — the $or query merges the two sorted index scans.
+ChatCallSchema.index({ caller: 1, _id: -1 }, { name: 'chat_call_history_caller' });
+ChatCallSchema.index({ callee: 1, _id: -1 }, { name: 'chat_call_history_callee' });
+
 const ChatCall = mongoose.models.ChatCall || mongoose.model('ChatCall', ChatCallSchema);
 export default ChatCall;

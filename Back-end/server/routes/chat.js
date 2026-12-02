@@ -30,6 +30,7 @@ import {
   validateStartCall,
   validateCallIdParam,
   validateCallDevice,
+  validateCallHistory,
   validateCallSignal,
 } from '../validators/chat.validator.js';
 import {
@@ -40,6 +41,7 @@ import {
   relaySignal,
   heartbeatCall,
   myLiveCall,
+  listMyCalls,
 } from '../services/chatCallService.js';
 import {
   listChannels,
@@ -411,6 +413,11 @@ router.delete('/messages/:id', validateMessageIdParam, validateRequest, asyncHan
 // GET /chat/calls/live — my ringing or ongoing call, to pick up after a reload
 router.get('/calls/live', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await myLiveCall(req.user)) });
+}));
+
+// GET /chat/calls?before=<callId>&limit= — my call history, newest first (the phone's Calls tab)
+router.get('/calls', validateCallHistory, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await listMyCalls(req.user, { before: req.query.before || null, limit: req.query.limit })) });
 }));
 
 // POST /chat/channels/:id/calls { media, deviceId } — ring the other person

@@ -7,6 +7,7 @@ import userRepository from '../repositories/userRepository.js';
 import { canAccess, isChatUser, postCallLine } from './chatService.js';
 import { publishChatEvent } from './chatEvents.js';
 import { sendToUsers } from './pushService.js';
+import { ANDROID_CALL_CHANNEL, sendToPhones } from './chatPhonePush.js';
 import { cloudflareTurnServers } from './callRelay.js';
 
 /**
@@ -267,6 +268,22 @@ export async function startCall(user, channelId, { media = 'video', deviceId } =
       ttl: Math.ceil(RING_MS / 1000),
     },
   );
+  // The same ring on the callee's phones (RV Chats app). Tapping it opens the
+  // incoming-call screen; the app re-checks GET /calls/live, so a stale tap
+  // after the ring ended shows nothing. Best effort — never throws.
+  void sendToPhones(
+    [{
+      userId: idOf(callee),
+      data: { type: 'call', callId: idOf(call), channelId: idOf(channel), media, callerId: idOf(user), callerName: user.name || '' },
+    }],
+    {
+      title: `${user.name || 'Someone'} is calling you`,
+      body: `${media === 'audio' ? 'Voice' : 'Video'} call — tap to answer`,
+      androidChannel: ANDROID_CALL_CHANNEL,
+      category: 'call',
+      ttl: Math.ceil(RING_MS / 1000),
+    },
+  );
   return { call: shapeCall(call), iceServers: await callIceServers(user), joined: false };
 }
 
@@ -398,4 +415,59 @@ export async function myLiveCall(user) {
   const peerId = sideOf(call, user) === 'caller' ? call.callee : call.caller;
   const peer = await userRepository.findChatPrincipal(peerId);
   return { call: shapeCall(call), peer: peer ? { id: idOf(peer), name: peer.name || '' } : null, iceServers: await callIceServers(user) };
+}
+
+// ── history ──────────────────────────────────────────────────────────────────
+
+export const HISTORY_PAGE_MAX = 50;
+
+/**
+ * How a call reads in MY history (WhatsApp's Calls tab): which way it went and
+ * whether it was answered. Pure — tests/chatCallHistory.test.js.
+ *   outgoing: completed | declined (they said no) | missed (no answer) | cancelled (I hung up first) | failed
+ *   incoming: completed | missed (rang out, or the caller gave up first) | declined (I said no) | failed
+ */
+export function historyOutcome(call, userId) {
+  const outgoing = idOf(call.caller) === idOf(userId);
+  if (call.live) return { direction: outgoing ? 'outgoing' : 'incoming', outcome: call.status === 'active' ? 'ongoing' : 'ringing' };
+  let outcome = call.endReason || 'completed';
+  if (!outgoing && outcome === 'cancelled') outcome = 'missed';
+  if (outcome === 'failed' && !call.answeredAt) outcome = outgoing ? 'cancelled' : 'missed';
+  return { direction: outgoing ? 'outgoing' : 'incoming', outcome };
+}
+
+/**
+ * My calls, newest first — the phone's Calls tab. Keyset-paged on the call id
+ * (`before` = the last id of the previous page); bounded page size.
+ * @returns {{ calls: object[], nextBefore: string|null }}
+ */
+export async function listMyCalls(user, { before = null, limit = 30 } = {}) {
+  if (before != null && !mongoose.isValidObjectId(before)) throw fail('Invalid cursor', 400);
+  const size = Math.min(Math.max(Number(limit) || 30, 1), HISTORY_PAGE_MAX);
+  // One extra row tells whether another page exists without a count query.
+  const rows = await chatCallRepository.findHistory(user._id, { before, limit: size + 1 });
+  const page = rows.slice(0, size);
+  const peerIds = [...new Set(page.map((c) => (idOf(c.caller) === idOf(user) ? idOf(c.callee) : idOf(c.caller))))];
+  const peers = new Map((await userRepository.findDisplayByIds(peerIds)).map((p) => [idOf(p), p]));
+  const calls = page.map((c) => {
+    const peerId = idOf(c.caller) === idOf(user) ? idOf(c.callee) : idOf(c.caller);
+    const p = peers.get(peerId);
+    const { direction, outcome } = historyOutcome(c, user._id);
+    const durationSec = c.answeredAt && c.endedAt
+      ? Math.max(0, Math.round((new Date(c.endedAt) - new Date(c.answeredAt)) / 1000))
+      : 0;
+    return {
+      id: idOf(c),
+      channelId: idOf(c.channel),
+      media: c.media,
+      direction,
+      outcome,
+      at: c.createdAt,
+      answeredAt: c.answeredAt ?? null,
+      endedAt: c.endedAt ?? null,
+      durationSec,
+      peer: { id: peerId, name: p?.name || 'Former member', avatarUrl: p?.avatar?.url || '' },
+    };
+  });
+  return { calls, nextBefore: rows.length > size ? idOf(page[page.length - 1]) : null };
 }

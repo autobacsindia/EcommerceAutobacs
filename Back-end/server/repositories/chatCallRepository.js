@@ -14,6 +14,18 @@ const chatCallRepository = {
   isOnCall: (userId) => ChatCall.exists({ live: true, $or: [{ caller: userId }, { callee: userId }] }),
   /** Update a call only if it still matches `filter` (its current state); null if it no longer does. */
   updateIf: (filter, update) => ChatCall.findOneAndUpdate(filter, update, { new: true, lean: true }),
+  /**
+   * My calls, newest first: one page of `limit` older than the `before` id.
+   * Keyset on _id (the history indexes), never skip — the collection only grows.
+   */
+  findHistory: (userId, { before = null, limit }) => ChatCall.find({
+    $or: [{ caller: userId }, { callee: userId }],
+    ...(before ? { _id: { $lt: before } } : {}),
+  })
+    .sort({ _id: -1 })
+    .limit(limit)
+    .select('channel caller callee media status live answeredAt endedAt endReason createdAt')
+    .lean(),
   /** Live calls the sweep should end: ring ran out, or a side went silent. Bounded. */
   findDue: (filter, now, stale, limit = 200) => ChatCall.find({
     live: true,
