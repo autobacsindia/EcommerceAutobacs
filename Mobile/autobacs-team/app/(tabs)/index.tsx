@@ -4,8 +4,8 @@
  * whether you are clocked in.
  */
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { Linking, Pressable, Text, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage, type AttendanceStatus, type PunchType } from '../../src/api';
@@ -13,8 +13,46 @@ import { useEmployee } from '../../src/auth/session';
 import { usePunchQueue } from '../../src/punch/PunchProvider';
 import { formatClock, formatDay, formatMinutes, formatTime, greeting, istMonth } from '../../src/lib/dates';
 import { PUNCH_LABEL } from '../../src/lib/labels';
+import { workspaceTaskUrl } from '../../src/push/routes';
 import { colors, font, spacing, type } from '../../src/theme';
 import { Bone, Button, Card, Chip, ComingSoon, ErrorState, haptic, Li, Row, Screen, SkeletonToday, T } from '../../src/ui';
+
+/**
+ * A "new task" / "mentioned you" push tapped here (src/push/routes.ts). Tasks
+ * live in RV Workspace now, so say so and offer to open it there.
+ */
+function MovedTaskNote() {
+  const { moved, task } = useLocalSearchParams<{ moved?: string; task?: string }>();
+  const [failed, setFailed] = useState(false);
+  if (moved !== 'tasks') return null;
+  const close = () => {
+    setFailed(false);
+    router.setParams({ moved: undefined, task: undefined });
+  };
+  const open = async () => {
+    try {
+      await Linking.openURL(workspaceTaskUrl(task));
+      close();
+    } catch {
+      setFailed(true);
+    }
+  };
+  return (
+    <Card style={{ gap: 8, borderWidth: 1, borderColor: colors.green }}>
+      <T kind="bodyBold">Open this task in RV Workspace</T>
+      <T kind="small">Tasks and job cards are now in the RV Workspace app. This app is for attendance, leave and pay.</T>
+      {failed ? <T kind="small" style={{ color: colors.bad }}>RV Workspace is not on this phone yet. Ask HR to install it.</T> : null}
+      <Row style={{ gap: spacing.md }}>
+        <View style={{ flex: 1 }}>
+          <Button label="Open RV Workspace" variant="primary" onPress={() => void open()} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button label="Dismiss" variant="ghost" onPress={close} />
+        </View>
+      </Row>
+    </Card>
+  );
+}
 
 function useNow(ms = 30_000) {
   const [now, setNow] = useState(() => Date.now());
@@ -41,6 +79,7 @@ export default function Today() {
 
   return (
     <Screen refreshing={status.isRefetching} onRefresh={refresh}>
+      <MovedTaskNote />
       <Card style={{ gap: 10 }}>
         <T kind="h1">
           {greeting(now)}, {first}
