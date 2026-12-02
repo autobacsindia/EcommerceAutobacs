@@ -57,12 +57,11 @@ export default async function Page({
   // Redirect BEFORE the existence check so the canonical URL is the one that
   // 404s — a redirect to a 404 is clearer to a crawler than a 404 on an alias.
   if (pageNumber <= 1) redirect(`/model/${slug}`);
+  // Lookup, range check and products all in flight at once (cold renders ran them
+  // back to back). The seed never throws; a 404/redirect from either check wins.
+  const seed = vehicleListingSeed(slug, pageNumber);
   const vehicle = await resolveOrLeave(slug);
-  // Both cache()d / fetch-deduped: the range check and the seed run together.
-  const [, initialData] = await Promise.all([
-    leaveIfPastEnd(slug, pageNumber),
-    vehicleListingSeed(slug, pageNumber),
-  ]);
+  const [, initialData] = await Promise.all([leaveIfPastEnd(slug, pageNumber), seed]);
   return (
     <VehicleModelListing
       slug={slug}

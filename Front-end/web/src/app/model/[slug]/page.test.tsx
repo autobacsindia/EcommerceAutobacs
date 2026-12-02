@@ -48,9 +48,22 @@ describe('/model/[slug]', () => {
     expect(el.props.initialData).toBeNull();
   });
 
-  it('404s an unknown vehicle without fetching products', async () => {
+  // The product fetch starts alongside the lookup (optimization pass), so it may
+  // already be in flight — what matters is that the lookup's 404 still wins.
+  it('404s an unknown vehicle even with products returned', async () => {
     lookupVehicle.mockResolvedValue({ status: 'error' });
+    vehicleListingSeed.mockResolvedValue({ page: 1, products: [{ _id: 'p1' }], total: 1 });
     await expect(Page(props)).rejects.toThrow('NEXT_NOT_FOUND');
-    expect(vehicleListingSeed).not.toHaveBeenCalled();
+  });
+
+  it('starts the product fetch without waiting for the lookup', async () => {
+    let release: (v: unknown) => void = () => {};
+    lookupVehicle.mockReturnValue(new Promise((r) => { release = r; }));
+    vehicleListingSeed.mockResolvedValue(null);
+    const pending = Page(props);
+    await Promise.resolve();
+    expect(vehicleListingSeed).toHaveBeenCalledWith('toyota-hilux-travo', 1);
+    release({ status: 'found', vehicle: {} });
+    await pending;
   });
 });

@@ -51,6 +51,12 @@ describe('vehicleListingSeed', () => {
     expect(seed!.products[0]).toMatchObject({ _id: 'p1', slug: 'part-1' });
   });
 
+  it('inlines only the image a card shows', async () => {
+    mockFetch({ body: { products: [row(1, { images: [{ url: '/a.png' }, { url: '/b.png' }, { url: '/c.png' }] })], total: 1 } });
+    const seed = await vehicleListingSeed('x', 1);
+    expect(seed!.products[0].images).toEqual([{ url: '/a.png' }]);
+  });
+
   it('never lets an inactive product into the HTML, and never more than a page', async () => {
     const rows = [row(0, { isActive: false }), ...Array.from({ length: 20 }, (_, i) => row(i + 1))];
     mockFetch({ body: { products: rows, total: 21 } });

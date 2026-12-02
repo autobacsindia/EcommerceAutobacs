@@ -44,9 +44,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const vehicle = await resolveOrLeave(slug);
   // Page 1's products in the server HTML — real /products/ links for crawlers.
-  const initialData = await vehicleListingSeed(slug, 1);
+  // Started alongside the lookup, not after it: on a cold render the two upstream
+  // calls ran back to back (~0.33 s each). The seed never throws, so if the lookup
+  // 404s or redirects, the in-flight fetch is simply dropped.
+  const seed = vehicleListingSeed(slug, 1);
+  const vehicle = await resolveOrLeave(slug);
+  const initialData = await seed;
   return (
     <VehicleModelListing
       slug={slug}

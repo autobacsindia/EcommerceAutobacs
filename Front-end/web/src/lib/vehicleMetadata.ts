@@ -123,7 +123,14 @@ export const vehicleListingSeed = cache(async function vehicleListingSeed(
     const products = (body.products as Array<Record<string, unknown>>)
       .filter((p) => p && p.isActive !== false && (p._id || p.slug))
       .slice(0, VEHICLE_PAGE_SIZE)
-      .map((p) => toCardProduct(p) as Record<string, unknown>);
+      .map((p) => {
+        const card = toCardProduct(p) as Record<string, unknown>;
+        // A card shows images[0] only. The full arrays were 13 KB of the 17 KB this
+        // inlines into every /model page's HTML (measured on toyota-hilux-travo);
+        // the client refetch brings the rest back for anything that wants them.
+        if (Array.isArray(card.images)) card.images = card.images.slice(0, 1);
+        return card;
+      });
     const total = Number(body.total ?? body.pagination?.total);
     return {
       page: params.page,
