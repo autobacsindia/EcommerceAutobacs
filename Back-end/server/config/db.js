@@ -824,6 +824,19 @@ export async function ensureCriticalIndexes() {
       { reference: 1 },
       { partialFilterExpression: { reference: { $gt: '' } }, name: 'supplier_ledger_reference', background: true }
     );
+    // An order's / a product's credit (order and product pages, 2026-12-02): keyset pages.
+    await db.collection('supplier_ledger').createIndex(
+      { order: 1, createdAt: -1, _id: -1 },
+      { partialFilterExpression: { order: { $type: 'objectId' } }, name: 'supplier_ledger_order', background: true }
+    );
+    await db.collection('supplier_ledger').createIndex(
+      { 'link.order': 1, createdAt: -1, _id: -1 },
+      { partialFilterExpression: { 'link.order': { $type: 'objectId' } }, name: 'supplier_ledger_link_order', background: true }
+    );
+    await db.collection('supplier_ledger').createIndex(
+      { 'link.products.product': 1, createdAt: -1, _id: -1 },
+      { partialFilterExpression: { 'link.products.product': { $type: 'objectId' } }, name: 'supplier_ledger_link_product', background: true }
+    );
     console.log('✓ SupplierLedger indexes confirmed');
 
     // Staff tasks (models/StaffTask.js, StaffTaskComment.js) — same names as the

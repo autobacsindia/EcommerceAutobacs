@@ -12,6 +12,9 @@ import { keysetPage, plainQuery } from '../utils/listQuery.js';
 import { toPaise, fromPaise } from '../utils/money.js';
 import { itemsCancelled } from './supplierAdvanceGuard.js';
 import { requestPartReplaced } from '../utils/supplierParts.js';
+import { orderNumber as orderNumberOf } from '../utils/invoiceFormat.js';
+import { MAX_LINKED_PRODUCTS } from '../models/SupplierLedgerEntry.js';
+import { findSalesProducts } from './salesOrderService.js';
 import { putPrivateAsset, deletePrivateAsset, readPrivateAsset } from './storage/privateUploads.js';
 import { checkAttachments } from './storage/attachmentCheck.js';
 import { storeAll } from './storage/storeAll.js';
@@ -97,6 +100,8 @@ export const STATUS_LABELS = Object.freeze({
 export const MAX_CREDIT_AMOUNT = 1000000000; // a typo guard in any currency, not a business limit
 const PAGE_SIZE = 50;
 const OWING_LIMIT = 200;
+// The order / product pages' credit list: a short page — most have a handful.
+const LINKED_PAGE_SIZE = 20;
 const REPORT_LIMIT = 5000;
 
 export const moneyOf = (paise, currency = BASE_CURRENCY) => {
@@ -244,9 +249,11 @@ export function shape(e, viewer, fixes = null) {
     order: e.order ? { id: idOf(e.order), number: e.orderNumber || '' } : null,
     paymentRequest: e.paymentRequest ? { id: idOf(e.paymentRequest), number: e.paymentRequestNumber || '' } : null,
     // The supplier payment an entry from the Suppliers tab is about (information only).
-    link: e.link?.paymentRequest ? {
-      paymentRequest: { id: idOf(e.link.paymentRequest), number: e.link.paymentRequestNumber || '' },
+    // …and the order and product(s) it is about (owner, 2026-12-02).
+    link: e.link?.paymentRequest || e.link?.order || e.link?.products?.length ? {
+      paymentRequest: e.link.paymentRequest ? { id: idOf(e.link.paymentRequest), number: e.link.paymentRequestNumber || '' } : null,
       order: e.link.order ? { id: idOf(e.link.order), number: e.link.orderNumber || '' } : null,
+      products: (e.link.products || []).map((p) => ({ id: idOf(p.product), name: p.name || '', sku: p.sku || '' })),
     } : null,
     date: e.date || '',
     reference: e.reference || '',
@@ -340,6 +347,40 @@ export async function owing(actor) {
     })),
     capped: rows.length >= OWING_LIMIT,
   };
+}
+
+/** One cursor page of `query`, newest first, shaped for `actor`. */
+async function linkedPage(actor, query, params) {
+  const f = plainQuery(params);
+  const page = await keysetPage({
+    query, sorts: LEDGER_SORTS, sortName: 'newest', cursor: f.after, pageSize: LINKED_PAGE_SIZE,
+    find: supplierLedgerRepository.page,
+  });
+  return { entries: page.items.map((e) => shape(e, actor)), nextAfter: page.nextCursor };
+}
+
+/**
+ * Every supplier credit about one order, newest first, a page at a time: claims and
+ * refunds on its payments, and entries that name it (owner, 2026-12-02).
+ *   order #DD97FE16 → "Credit given to us ₹5,000 · G S Enterprises · Floor mat set"
+ */
+export async function forOrder(actor, orderId, params = {}) {
+  if (!maySeeCredit(actor)) throw fail('Not authorized.', 403);
+  if (!isId(orderId)) throw fail('Order not found.', 404);
+  return linkedPage(actor, supplierLedgerRepository.orderQuery(orderId), params);
+}
+
+/** Every supplier credit that names one product, newest first, a page at a time. */
+export async function forProduct(actor, productId, params = {}) {
+  if (!maySeeCredit(actor)) throw fail('Not authorized.', 403);
+  if (!isId(productId)) throw fail('Product not found.', 404);
+  return linkedPage(actor, supplierLedgerRepository.productQuery(productId), params);
+}
+
+/** The product search on the credit form (the same catalogue search the sales quotation uses). */
+export async function productLookup(actor, q) {
+  if (!mayPropose(actor)) throw fail('Not authorized.', 403);
+  return (await findSalesProducts(String(q ?? '').slice(0, 100))).map((p) => ({ id: p.id, name: p.name, sku: p.sku, image: p.image }));
 }
 
 /**
@@ -573,6 +614,58 @@ async function linkedPayment(number, supplier) {
   };
 }
 
+/**
+ * Product ids from the form: an array, a JSON array (multipart sends strings) or
+ * "a,b". Each a real id, none twice, at most MAX_LINKED_PRODUCTS.
+ */
+export function cleanProductIds(v) {
+  if (v == null || v === '') return [];
+  let list = v;
+  if (typeof v === 'string') {
+    const t = v.trim();
+    if (t.startsWith('[')) {
+      try { list = JSON.parse(t); } catch { throw fail('The products picked could not be read — pick them again.', 400); }
+    } else list = t.split(',');
+  }
+  if (!Array.isArray(list)) throw fail('The products picked could not be read — pick them again.', 400);
+  const ids = [...new Set(list.map((x) => String(x ?? '').trim()).filter(Boolean))];
+  if (ids.length > MAX_LINKED_PRODUCTS) throw fail(`Pick at most ${MAX_LINKED_PRODUCTS} products.`, 400);
+  if (ids.some((id) => !isId(id))) throw fail('Pick the products from the list.', 400);
+  return ids;
+}
+
+/**
+ * The order and products a new entry is about (both optional), checked:
+ *   the order must exist; a payment named too must be for that same order;
+ *   every product must exist (a deleted one too — an old part may be about it).
+ * → the `link` fields to store (merged over the payment's).
+ */
+async function linkedOrderAndProducts(input, paymentLink) {
+  const out = {};
+  const orderId = text(input.orderId, 40);
+  if (orderId) {
+    if (!isId(orderId)) throw fail('Pick the order from the list.', 400);
+    const o = await supplierLedgerRepository.findOrderRef(orderId);
+    if (!o) throw fail('That order was not found.', 404);
+    if (paymentLink?.order && idOf(paymentLink.order) !== idOf(o._id)) {
+      throw fail(`${paymentLink.paymentRequestNumber} is for order ${paymentLink.orderNumber || 'another order'}, not ${orderNumberOf(o)} — pick one or the other.`, 409);
+    }
+    out.order = o._id;
+    out.orderNumber = orderNumberOf(o);
+  }
+  const ids = cleanProductIds(input.productIds);
+  if (ids.length) {
+    const found = new Map((await supplierLedgerRepository.findProductRefs(ids)).map((p) => [idOf(p._id), p]));
+    if (found.size !== ids.length) throw fail('A product you picked was not found — search for it again.', 404);
+    // In the order they were picked.
+    out.products = ids.map((id) => {
+      const p = found.get(id);
+      return { product: p._id, name: text(p.name, 300), sku: text(p.sku, 100) };
+    });
+  }
+  return out;
+}
+
 export async function addEntry(actor, supplierId, input = {}, files = [], req) {
   if (!mayPropose(actor)) throw fail('Only procurement (or the admin) adds supplier credit.', 403);
   const key = `entry:${cleanFormKey(input.formKey)}`;
@@ -591,7 +684,9 @@ export async function addEntry(actor, supplierId, input = {}, files = [], req) {
   const note = text(input.reason ?? input.note, 1000);
   if (!note) throw fail('Say why — the reason is shown to accounts.', 400);
   const reference = text(input.reference, 120);
-  const link = await linkedPayment(input.paymentNumber, s);
+  const paymentLink = await linkedPayment(input.paymentNumber, s);
+  const extra = await linkedOrderAndProducts(input, paymentLink);
+  const link = paymentLink || Object.keys(extra).length ? { ...(paymentLink || {}), ...extra } : null;
   if (LEDGER_SIGN[kind] < 0) {
     const owed = await owedPaise(s._id, currency);
     if (amountPaise > owed) {
@@ -617,7 +712,10 @@ export async function addEntry(actor, supplierId, input = {}, files = [], req) {
   if (!done.created) await Promise.allSettled(proof.map(dropProof));
   else {
     auditLogger.logAction(req, 'CREATE', 'SupplierLedgerEntry', done.entry._id, {
-      kind, amountPaise, currency, supplier: idOf(s._id), ...(link ? { paymentRequest: idOf(link.paymentRequest) } : {}),
+      kind, amountPaise, currency, supplier: idOf(s._id),
+      ...(link?.paymentRequest ? { paymentRequest: idOf(link.paymentRequest) } : {}),
+      ...(link?.order ? { order: idOf(link.order) } : {}),
+      ...(link?.products?.length ? { products: link.products.map((p) => idOf(p.product)) } : {}),
     });
   }
   return shape(done.entry, actor);
@@ -1200,6 +1298,6 @@ export async function restoreCredit(request, note = '') {
 }
 
 export default {
-  forSupplier, pending, owing, report, claimRefund, recordRepayment, addEntry, recordOrderRefund, getFile, writeOff, approve, decline, cancel, edit,
+  forSupplier, forOrder, forProduct, productLookup, pending, owing, report, claimRefund, recordRepayment, addEntry, recordOrderRefund, getFile, writeOff, approve, decline, cancel, edit,
   checkCreditUse, useCredit, giveBackCredit, restoreCredit, claimsFor, balancesForSuppliers, owedPaise, shape,
 };
