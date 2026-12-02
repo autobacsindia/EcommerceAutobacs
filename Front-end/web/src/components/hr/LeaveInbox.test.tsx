@@ -130,3 +130,42 @@ it.each([
   wrap(<LeaveInbox />);
   expect(await screen.findByText(text)).toBeTruthy();
 });
+
+describe('team clash (server-decided)', () => {
+  const clash = {
+    needsManagement: true,
+    teamClash: { team: 'procurement', teamName: 'Procurement', at: '2026-12-02T05:00:00Z', with: [{ requestId: 'L9', number: 'LV-0009', name: 'Ravi', dates: ['2026-12-05'] }] },
+  };
+
+  it('shows the badge and who else is off, from the live list', async () => {
+    leaveInbox.mockResolvedValue({ items: [req({ ...clash, teamClashNow: [{ requestId: 'L9', number: 'LV-0009', name: 'Ravi', status: 'approved', dates: ['2026-12-05'] }] })], nextCursor: null });
+    wrap(<LeaveInbox />);
+    const row = (await screen.findByText('Test Person')).closest('tr')!;
+    expect(within(row).getByText(/team clash – needs management approval/i)).toBeTruthy();
+    expect(within(row).getByText('Ravi')).toBeTruthy();
+    expect(within(row).getByText(/from Procurement/)).toBeTruthy();
+  });
+
+  it('says "cleared" when the teammate is no longer off', async () => {
+    leaveInbox.mockResolvedValue({ items: [req({ ...clash, teamClashNow: [] })], nextCursor: null });
+    wrap(<LeaveInbox />);
+    expect(await screen.findByText(/team clash cleared/i)).toBeTruthy();
+    expect(screen.queryByText(/needs management approval/i)).toBeNull();
+  });
+
+  it('no badge on a normal request', async () => {
+    leaveInbox.mockResolvedValue({ items: [req({ teamClashNow: [] })], nextCursor: null });
+    wrap(<LeaveInbox />);
+    const row = (await screen.findByText('Test Person')).closest('tr')!;
+    expect(within(row).queryByText(/team clash/i)).toBeNull();
+  });
+
+  it('HR approving a clash shows the server\'s management reason, not the generic 403 text', async () => {
+    leaveInbox.mockResolvedValue({ items: [req(clash)], nextCursor: null });
+    decideLeave.mockRejectedValue(new ApiError(403, 'Needs management approval: Ravi from the same team is also off on 2026-12-05. Only an admin can approve this.', '/x'));
+    wrap(<LeaveInbox />);
+    fireEvent.click(await screen.findByRole('button', { name: /approve/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/only an admin can approve/i);
+    expect(screen.queryByText('Approved')).toBeNull();
+  });
+});

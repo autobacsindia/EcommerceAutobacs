@@ -45,7 +45,7 @@ class CartRepository {
   async findItemsByIds(ids) {
     if (!ids?.length) return new Map();
     const rows = await Cart.find({ _id: { $in: ids } })
-      .select('items.product items.variantLabel items.quantity')
+      .select('items.product items.variantId items.variantLabel items.quantity')
       .lean();
     return new Map(rows.map((c) => [String(c._id), c.items || []]));
   }

@@ -139,6 +139,34 @@ describe('which product', () => {
     expect(screen.getByText(/₹15,980 · 2 items/)).toBeInTheDocument();
   });
 
+  it('a product name opens its website page in a new tab; no id or a removed product stays plain text', async () => {
+    const PID = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+    const VID = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+    const MATS = 'cccccccccccccccccccccccc';
+    serve([{ leads: [LEAD({ detail: {
+      total: 30000, itemCount: 3, productName: null, makeModel: null, city: null, orderNumber: null,
+      items: [
+        { name: 'Tithum Body Kit for Fortuner Legender', variantLabel: null, quantity: 1, removed: false, productId: PID, variantId: null },
+        { name: 'Pioneer SPH-10BT', variantLabel: 'Black', quantity: 1, removed: false, productId: MATS, variantId: VID },
+        { name: 'Seat covers', variantLabel: null, quantity: 1, removed: false },
+        { name: null, variantLabel: null, quantity: 2, removed: true, productId: PID },
+      ],
+    } })], nextCursor: null }]);
+    renderList();
+    const products = await screen.findByRole('list', { name: 'Products' });
+    const kit = within(products).getByRole('link', { name: /Tithum Body Kit for Fortuner Legender × 1/ });
+    expect(kit).toHaveAttribute('href', `/team/product/${PID}`);
+    expect(kit).toHaveAttribute('target', '_blank');
+    expect(kit).toHaveAttribute('rel', 'noopener noreferrer');
+    // The exact variant opens.
+    expect(within(products).getByRole('link', { name: /Pioneer SPH-10BT — Black/ }))
+      .toHaveAttribute('href', `/team/product/${MATS}?variant=${VID}`);
+    // No id (older server / snapshot) and a removed product: plain text, never a dead link.
+    expect(within(products).getAllByRole('link')).toHaveLength(2);
+    expect(within(products).getByText('Seat covers × 1').closest('a')).toBeNull();
+    expect(within(products).getByText('Product removed × 2').closest('a')).toBeNull();
+  });
+
   it('a card from an older server (no items) still shows its one-line summary', async () => {
     serve([{ leads: [LEAD()], nextCursor: null }]);
     renderList();

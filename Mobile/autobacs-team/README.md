@@ -16,8 +16,10 @@ One of three staff apps that share the RV web staff panel's login and backend:
 - Name/icon/splash say "RV Employee"; the package/bundle id stays
   `in.autobacs.team` and the Expo slug stays `autobacs-team` (owner OK'd
   keeping them — the EAS project and push credentials are tied to them).
-- **Tasks tab + job cards are still here on purpose.** They move to RV Workspace;
-  remove them only after the owner confirms RV Workspace has them.
+- **Tasks and job cards moved to RV Workspace (2026-12-02).** The server still
+  sends "new task" / "mentioned you" pushes to this app (RV Workspace has no
+  push yet); a tap opens Home with an "Open this task in RV Workspace" note
+  (`src/push/routes.ts`). Moving those pushes to RV Workspace is its job.
 - Test APK: `npx eas build -p android --profile preview` (cloud build — needs
   the owner's OK; it talks to the live API in `expo.extra.apiUrl`).
 

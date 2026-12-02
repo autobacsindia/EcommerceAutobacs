@@ -13,18 +13,29 @@ import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
 import { SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage, IS_MOCK } from '../src/api';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
 import { colors, font, spacing } from '../src/theme';
-import { Button, Card, Logo, OfflineBanner, Screen, T } from '../src/ui';
+import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const queryClient = new QueryClient({
+  // Haptics for writes, in one place: a failed write buzzes (unless the screen
+  // marked it background with meta.haptic === false); a write marked
+  // meta.haptic === true ticks only once the SERVER has confirmed it.
+  mutationCache: new MutationCache({
+    onError: (_e, _v, _r, mutation) => {
+      if (mutation.options.meta?.haptic !== false) haptic.error();
+    },
+    onSuccess: (_d, _v, _r, mutation) => {
+      if (mutation.options.meta?.haptic === true) haptic.success();
+    },
+  }),
   defaultOptions: {
     queries: { staleTime: 30_000, gcTime: 10 * 60_000, retry: 1 },
     // Writes are never retried automatically: a person presses again, the server de-duplicates.
@@ -121,6 +132,40 @@ function Gate() {
         <Stack.Screen name="problems/index" options={{ title: 'Problems log' }} />
         <Stack.Screen name="problems/new" options={{ title: 'Report a problem' }} />
         <Stack.Screen name="problems/[id]" options={{ title: 'Problem' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.delays}>
+        <Stack.Screen name="delays" options={{ title: 'My delays' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.payments}>
+        <Stack.Screen name="payments/index" options={{ title: 'Payments' }} />
+        <Stack.Screen name="payments/new" options={{ title: 'Raise an expense' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.roavPoints}>
+        <Stack.Screen name="roav-points" options={{ title: 'My Roav Points' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.workQueues.length > 0}>
+        <Stack.Screen name="work-queue" options={{ title: 'Order work' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.returnQueues.length > 0}>
+        <Stack.Screen name="returns" options={{ title: 'Returns' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.extraCharges}>
+        <Stack.Screen name="extra-charges" options={{ title: 'Extra charges' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.payLater}>
+        <Stack.Screen name="pay-later" options={{ title: 'Pay later' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.suppliers}>
+        <Stack.Screen name="suppliers" options={{ title: 'Suppliers' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.enquiries}>
+        <Stack.Screen name="enquiries" options={{ title: 'Supplier enquiries' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.siteErrors}>
+        <Stack.Screen name="site-errors" options={{ title: 'Website errors' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.googleReviews}>
+        <Stack.Screen name="google-reviews" options={{ title: 'Google reviews' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.quotations}>
         <Stack.Screen name="quotations/index" options={{ title: 'Quotations' }} />

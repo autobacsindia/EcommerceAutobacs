@@ -211,6 +211,12 @@ export type LeaveRequest = {
   reason: string;
   status: LeaveStatus;
   decisions: { step: string; decision: string; byName: string; at: string; note: string }[];
+  /** Server-set: someone else in the same team is off on one of these days → only an admin may approve. */
+  needsManagement?: boolean;
+  /** Who was off when the clash was flagged. */
+  teamClash?: { team: string; teamName: string; at: string; with: { requestId: string; number: string; name: string; dates: string[] }[] } | null;
+  /** Pending rows only: who is off on these days RIGHT NOW. Empty on a flagged row = the clash has cleared. */
+  teamClashNow?: { requestId: string; number: string; name: string; status: string; dates: string[] }[];
   rev: number;
   createdAt: string;
 };

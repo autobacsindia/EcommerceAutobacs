@@ -36,6 +36,10 @@ import {
   fail, isDup, isId, inTransaction, pageSize,
 } from './common.js';
 import { notifyLeaveDecided } from '../notify/index.js';
+import { sendToUsers } from '../../pushService.js';
+import {
+  findTeamClashes, teamClashesFor, clashSnapshot, shapeClashes,
+} from './teamClash.js';
 
 /** Longest single request (inclusive days). Longer leave = several requests. */
 export const MAX_SPAN_DAYS = 62;
@@ -44,14 +48,18 @@ export const BACKDATE_DAYS = 7;
 const CLIENT_ID_RE = /^[\w-]{8,64}$/;
 const NEWEST = Object.freeze({ field: 'createdAt', dir: -1, type: 'date' });
 const OLDEST = Object.freeze({ field: 'createdAt', dir: 1, type: 'date' });
-const LIST_SELECT = 'number employee leaveType from to firstHalfOnly secondHalfOnly halfDays year paid reason status approver decisions requestedBy cancelledAt rev createdAt';
+// `days` is read only to evaluate the live team clash of pending rows; it is never returned in a list.
+const LIST_SELECT = 'number employee leaveType from to firstHalfOnly secondHalfOnly halfDays year paid reason status approver decisions requestedBy cancelledAt needsManagement teamClash days rev createdAt';
 
 const sameId = (a, b) => a != null && b != null && String(a) === String(b);
 const notFound = () => fail('Leave request not found', 404);
 
-export function shapeRequest(r, { types = new Map(), employees = new Map() } = {}) {
+const teamLabel = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1).replace(/_/g, ' ') : '');
+
+export function shapeRequest(r, { types = new Map(), employees = new Map(), clashNow = null } = {}) {
   const t = types.get(String(r.leaveType));
   const e = employees.get(String(r.employee));
+  const live = clashNow ? clashNow.get(String(r._id)) : undefined;
   return {
     id: String(r._id),
     number: r.number,
@@ -76,9 +84,51 @@ export function shapeRequest(r, { types = new Map(), employees = new Map() } = {
     })),
     requestedBy: r.requestedBy ? String(r.requestedBy) : null,
     cancelledAt: r.cancelledAt || null,
+    // Team clash: management (admin) approval needed. `teamClash.with` is who was
+    // off when it was flagged; `teamClashNow` (pending rows only) is who is off NOW —
+    // an empty list on a flagged request means the clash has cleared.
+    needsManagement: !!r.needsManagement,
+    teamClash: r.teamClash ? {
+      team: r.teamClash.team || '',
+      teamName: teamLabel(r.teamClash.team),
+      at: r.teamClash.at,
+      with: (r.teamClash.with || []).map((w) => ({ requestId: String(w.request), number: w.number, name: w.name, dates: w.dates || [] })),
+    } : null,
+    ...(live !== undefined ? { teamClashNow: shapeClashes(live) } : {}),
     rev: r.rev || 0,
     createdAt: r.createdAt,
   };
+}
+
+/** Live clash per pending row of a page (one batched evaluation). Map<requestId, Clash[]>. */
+async function liveClashes(rows, employees) {
+  const items = rows.filter((r) => PENDING_STATUSES.includes(r.status)).map((r) => ({
+    key: String(r._id), requestId: r._id, employeeId: r.employee, team: employees.get(String(r.employee))?.team || '', dates: (r.days || []).map((d) => d.date),
+  }));
+  if (!items.length) return new Map();
+  return findTeamClashes(items);
+}
+
+/**
+ * Tell management (every admin) that a leave request waits for them because of a
+ * team clash. Web push, after commit, never throws; the `tag` makes a re-send
+ * replace the same pop-up instead of stacking.
+ */
+export async function notifyManagementClash({ request, employeeName, team, clashes }) {
+  try {
+    const admins = await userRepository.findAdmins();
+    if (!admins.length) return 0;
+    const who = clashes.slice(0, 2).map((c) => c.name).join(', ') + (clashes.length > 2 ? ` +${clashes.length - 2}` : '');
+    const when = request.from === request.to ? request.from : `${request.from} – ${request.to}`;
+    return await sendToUsers(admins.map((a) => ({ userId: String(a._id), url: '/hr/leave' })), {
+      title: 'Leave needs management approval',
+      body: `${employeeName || 'A team member'} (${teamLabel(team)}) asked for leave ${when}. ${who} ${clashes.length > 1 ? 'are' : 'is'} also off.`,
+      tag: `leave-clash:${request._id}`,
+    });
+  } catch (err) {
+    console.error(`[hr-leave] management clash notice failed for ${request?._id}: ${err?.message}`);
+    return 0;
+  }
 }
 
 /** Lookup maps for a page of requests: two bounded batch reads, never one per row. */
@@ -117,9 +167,9 @@ async function firstApprover(employee, settings) {
   return (preferred || [...heads].sort((a, b) => String(a._id).localeCompare(String(b._id)))[0])._id;
 }
 
-function validateInput(input) {
+function validateInput(input, { preview = false } = {}) {
   const clientRequestId = String(input.clientRequestId ?? '');
-  if (!CLIENT_ID_RE.test(clientRequestId)) throw fail('clientRequestId must be 8–64 letters, digits, - or _', 400);
+  if (!preview && !CLIENT_ID_RE.test(clientRequestId)) throw fail('clientRequestId must be 8–64 letters, digits, - or _', 400);
   if (!isId(input.leaveType)) throw fail('Pick a leave type', 400);
   const { from, to } = input;
   if (!isValidDate(from) || !isValidDate(to)) throw fail('from and to must be real days, YYYY-MM-DD', 400);
@@ -136,6 +186,37 @@ function validateInput(input) {
   if (reason.length > 1000) throw fail('Keep the reason under 1000 characters', 400);
   return {
     clientRequestId, leaveType: String(input.leaveType), from, to, firstHalfOnly, secondHalfOnly, reason,
+  };
+}
+
+/** The charged days of a request (weekly offs, site holidays, half days, sandwich). Server-only maths. */
+async function chargedDays(employee, v, type) {
+  const [weeklyOff, holidays] = await Promise.all([
+    weeklyOffFor(employee),
+    holidayDatesInRange(v.from, v.to, employee.workSites),
+  ]);
+  return countLeave({
+    from: v.from, to: v.to, firstHalfOnly: v.firstHalfOnly, secondHalfOnly: v.secondHalfOnly, weeklyOff, holidays, sandwich: !!type.sandwich,
+  });
+}
+
+/**
+ * Before submitting: would these dates clash with someone else in the team?
+ * Read-only, same maths as applyLeave; the answer at submit time is what counts.
+ * Returns { team, teamName, needsManagement, clashes: [{ name, dates, status }] }.
+ */
+export async function previewTeamClash(employee, input = {}) {
+  const v = validateInput(input, { preview: true });
+  const type = await leaveTypeRepository.findById(v.leaveType);
+  if (!type || !type.active) throw fail('That leave type is not available', 400);
+  const { days } = await chargedDays(employee, v, type);
+  const clashes = await teamClashesFor({ employee, dates: days.map((d) => d.date) });
+  return {
+    team: employee.team || '',
+    teamName: teamLabel(employee.team),
+    needsManagement: clashes.length > 0,
+    // Only name + dates + state of the teammate's leave: never their reason or type.
+    clashes: shapeClashes(clashes).map(({ name, dates, status }) => ({ name, dates, status })),
   };
 }
 
@@ -165,14 +246,7 @@ export async function applyLeave(actor, employee, input = {}, { onBehalf = false
     }
   }
 
-  const [weeklyOff, holidays, settings] = await Promise.all([
-    weeklyOffFor(employee),
-    holidayDatesInRange(v.from, v.to, employee.workSites),
-    getHrSettings(),
-  ]);
-  const { halfDays, days } = countLeave({
-    from: v.from, to: v.to, firstHalfOnly: v.firstHalfOnly, secondHalfOnly: v.secondHalfOnly, weeklyOff, holidays, sandwich: !!type.sandwich,
-  });
+  const [{ halfDays, days }, settings] = await Promise.all([chargedDays(employee, v, type), getHrSettings()]);
   if (halfDays === 0) throw fail('Those dates are all weekly offs or holidays — no leave needed', 422);
 
   const approver = onBehalf ? null : await firstApprover(employee, settings);
@@ -199,6 +273,9 @@ export async function applyLeave(actor, employee, input = {}, { onBehalf = false
           throw fail(`Not enough ${type.name}: ${(balance - pending) / 2} day(s) available, ${halfDays / 2} asked`, 422);
         }
       }
+      // Team clash, inside the same transaction (pending teammates count).
+      const clashes = await teamClashesFor({ employee, dates: days.map((d) => d.date) }, { session });
+      const flagged = clashes.length > 0;
       const row = await leaveRequestRepository.create({
         number,
         employee: employee._id,
@@ -213,17 +290,28 @@ export async function applyLeave(actor, employee, input = {}, { onBehalf = false
         paid: type.paid !== false,
         reason: v.reason,
         clientRequestId: v.clientRequestId,
-        status: approver ? 'pending_head' : 'pending_hr',
-        approver,
+        // A clash skips the team head: it waits for management at the HR step.
+        status: approver && !flagged ? 'pending_head' : 'pending_hr',
+        approver: flagged ? null : approver,
+        needsManagement: flagged,
+        teamClash: flagged ? clashSnapshot(employee.team, clashes) : null,
         requestedBy: actor._id,
       }, session);
       await recordHrAudit({
         action: onBehalf ? 'leave.applied_on_behalf' : 'leave.applied', entity: 'LeaveRequest', entityId: row._id, subject: employee._id, actor, req, session,
-        changes: [{ field: 'request', from: null, to: `${type.code} ${v.from}–${v.to} (${halfDays / 2} d)` }],
+        changes: [
+          { field: 'request', from: null, to: `${type.code} ${v.from}–${v.to} (${halfDays / 2} d)` },
+          ...(flagged ? [{ field: 'teamClash', from: null, to: clashes.map((c) => `${c.number} ${c.name}`).join(', ').slice(0, 300) }] : []),
+        ],
       });
-      return { row, replay: false };
+      return { row, replay: false, clashes };
     });
-    return { request: shapeRequest(created.row, { types: new Map([[String(type._id), type]]) }), replay: created.replay };
+    if (!created.replay && created.clashes?.length) {
+      await notifyManagementClash({ request: created.row, employeeName: employee.name, team: employee.team, clashes: created.clashes });
+    }
+    const clashNow = created.row.status === 'pending_hr' || created.row.status === 'pending_head'
+      ? new Map([[String(created.row._id), created.clashes || []]]) : null;
+    return { request: shapeRequest(created.row, { types: new Map([[String(type._id), type]]), clashNow: created.replay ? null : clashNow }), replay: created.replay };
   } catch (err) {
     if (!isDup(err)) throw err;
     // A concurrent double submit with the same clientRequestId: return the winner.
@@ -303,9 +391,38 @@ export async function decideLeave(actor, requestId, { decision, note = '', rev }
   const finalApprove = decision === 'approved' && step === 'hr';
   const nextStatus = decision === 'rejected' ? 'rejected' : (step === 'head' ? 'pending_hr' : 'approved');
 
+  const byAdmin = isAdminUser(actor);
   let updated;
+  let routed = null; // set when an approval found a team clash and sent the request to management
+  let approvedOverClash = [];
   try {
     updated = await inTransaction(async (session) => {
+      routed = null;
+      approvedOverClash = [];
+      if (decision === 'approved') {
+        // Team clash, re-read INSIDE the approval transaction: two teammates who
+        // applied at the same moment both see each other here (pending counts).
+        const clashes = await teamClashesFor({ employee, dates: (request.days || []).map((d) => d.date), requestId: request._id }, { session });
+        if (clashes.length && !byAdmin) {
+          if (request.needsManagement && request.status === 'pending_hr') {
+            throw fail(`Needs management approval: ${clashes[0].name} from the same team is also off on ${clashes[0].dates[0]}. Only an admin can approve this.`, 403);
+          }
+          // Not flagged yet (it raced a teammate, or the teammate applied later):
+          // route it to management instead of approving. No decision is recorded.
+          const row = await leaveRequestRepository.transition(
+            request._id, { rev, fromStatus: request.status },
+            { status: 'pending_hr', approver: null, needsManagement: true, teamClash: clashSnapshot(employee.team, clashes) }, null, session,
+          );
+          if (!row) return null;
+          await recordHrAudit({
+            action: 'leave.sent_to_management', entity: 'LeaveRequest', entityId: request._id, subject: employee._id, actor, req, session,
+            changes: [{ field: 'teamClash', from: null, to: clashes.map((c) => `${c.number} ${c.name}`).join(', ').slice(0, 300) }],
+          });
+          routed = { row, clashes };
+          return row;
+        }
+        approvedOverClash = clashes;
+      }
       if (finalApprove) {
         await leaveLedgerRepository.lockEmployee(employee._id, session);
         const type = await leaveTypeRepository.findById(request.leaveType, session);
@@ -331,7 +448,10 @@ export async function decideLeave(actor, requestId, { decision, note = '', rev }
       }
       await recordHrAudit({
         action: `leave.${step}_${decision}`, entity: 'LeaveRequest', entityId: request._id, subject: employee._id, actor, reason: cleanNote, req, session,
-        changes: [{ field: 'status', from: request.status, to: nextStatus }],
+        changes: [
+          { field: 'status', from: request.status, to: nextStatus },
+          ...(approvedOverClash.length ? [{ field: 'teamClash', from: null, to: `approved by management over ${approvedOverClash.map((c) => `${c.number} ${c.name}`).join(', ')}`.slice(0, 300) }] : []),
+        ],
       });
       return row;
     });
@@ -344,6 +464,13 @@ export async function decideLeave(actor, requestId, { decision, note = '', rev }
     const now = await leaveRequestRepository.findById(request._id);
     if (now && lastDecisionIs(now, actor, decision)) return { request: shapeRequest(now), replay: true };
     throw fail('Someone else decided this request first. Reload to see it.', 409);
+  }
+  if (routed) {
+    await notifyManagementClash({ request: routed.row, employeeName: employee.name, team: employee.team, clashes: routed.clashes });
+    const c = routed.clashes[0];
+    const err = fail(`Not approved: ${c.name} from the same team is also off on ${c.dates[0]}. Sent to management (admin) for approval.`, 409);
+    err.code = 'TEAM_CLASH';
+    throw err;
   }
   if (finalApprove) await notifyAttendance(employee._id, request.from, request.to);
   // Phone push on the FINAL outcome only (a head's approval just moves it to HR).
@@ -414,6 +541,7 @@ async function page(query, sort, sortName, { cursor, limit }) {
   const hasMore = rows.length > lim;
   const items = hasMore ? rows.slice(0, lim) : rows;
   const maps = await lookups(items);
+  maps.clashNow = await liveClashes(items, maps.employees);
   return { items: items.map((r) => shapeRequest(r, maps)), nextCursor: hasMore ? encodeCursor(sortName, sort, items[items.length - 1]) : null };
 }
 
@@ -440,6 +568,7 @@ export async function getLeaveRequest(actor, requestId) {
   const employee = await employeeRepository.findById(request.employee);
   if (!employee || !canAccessEmployee(actor, employee, 'leave')) throw notFound();
   const maps = await lookups([request]);
+  maps.clashNow = await liveClashes([request], maps.employees);
   return { ...shapeRequest(request, maps), days: (request.days || []).map((d) => ({ date: d.date, halves: d.halves })) };
 }
 
