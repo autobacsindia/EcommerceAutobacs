@@ -2,12 +2,13 @@
 
 import { Suspense, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import PaymentRequestForm, { type StockDraft } from '@/components/payments/PaymentRequestForm';
 import PaymentRequestList from '@/components/payments/PaymentRequestList';
-import { paymentKeys } from '@/components/payments/api';
+import { getExpenseOptions, paymentKeys } from '@/components/payments/api';
+import { CUSTOM } from '@/components/payments/customPayment';
 import SubscriptionList from '@/components/payments/subscriptions/SubscriptionList';
 import ReimbursementReport from '@/components/payments/ReimbursementReport';
 import SupplierCreditTab from '@/components/payments/SupplierCredit';
@@ -54,6 +55,15 @@ function TeamPayments() {
   */
   const raisesExpenses = !!team;
   const isAccounts = team === 'accounts';
+  // "Custom payment" (own title + item rows): shown when the server puts it on this
+  // team's list — accounts and operations today. Same query (and cache) as the form.
+  const optionsQ = useQuery({
+    queryKey: paymentKeys.options('mine'),
+    queryFn: () => getExpenseOptions(),
+    staleTime: 10 * 60 * 1000,
+    enabled: raisesExpenses,
+  });
+  const offersCustom = Boolean(optionsQ.data?.options.categories.some((c) => c.value === CUSTOM));
   // "Pay a supplier" (not for one order): everyone who raises expenses (owner,
   // 2026-11-25) — the server allows the same. Bills we owe stay procurement's.
   const paysSuppliers = raisesExpenses;
@@ -106,8 +116,8 @@ function TeamPayments() {
                 : 'inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700'}>
               <Plus className="h-4 w-4" /> New expense
             </button>
-            {/* Accounts only (the server refuses it from any other team): a free-form payment with rows and GST. */}
-            {isAccounts && (
+            {/* Teams whose list has it (the server refuses it from any other): a free-form payment with item rows. */}
+            {offersCustom && (
               <button type="button" onClick={() => { setAddingMode('custom'); setDraft(undefined); setNotice(''); }}
                 className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50">
                 <Plus className="h-4 w-4" /> Custom payment

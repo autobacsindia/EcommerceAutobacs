@@ -8,8 +8,10 @@
  *     nothing is saved.
  *   - Edge cases: no rows, blank rows, zero qty, 0% GST, decimals (qty and rate),
  *     discount above the row, round-off past ±₹0.99, an unnamed extra line, a total under ₹1.
- *   - Accounts (and the admin, for accounts) may raise one; every other team gets a
- *     400 (not on its list), a customer a 403, nobody signed in a 401.
+ *   - Accounts and operations (and the admin, for either) may raise one; every other
+ *     team gets a 400 (not on its list), a customer a 403, nobody signed in a 401.
+ *   - Operations (owner, 2026-12-02): an office-supplies purchase with its own item
+ *     rows goes to accounts to approve; operations cannot approve it themselves.
  *   - A double-submitted form (same clientId) is saved once — one after the other or
  *     at the same moment.
  *   - It is an ordinary expense afterwards: in the list (filterable as "custom"), edited
@@ -181,11 +183,12 @@ describe('Custom payments over HTTP', () => {
   });
   afterEach(async () => { stored.clear(); await dbHandler.clearDatabase(); });
 
-  let admin, accounts, ops;
+  let admin, accounts, ops, marketing;
   beforeEach(async () => {
     admin = await makeUser('Owner', 'admin');
     accounts = await makeUser('Fathima', 'staff', staff('accounts', { isHead: true }));
     ops = await makeUser('Omar', 'staff', staff('operations'));
+    marketing = await makeUser('Mira', 'staff', staff('marketing'));
   });
 
   test('accounts raises one: the server’s total, a tampered amount ignored', async () => {
@@ -219,20 +222,23 @@ describe('Custom payments over HTTP', () => {
     expect(await PaymentRequest.countDocuments()).toBe(0);
   });
 
-  test('who may raise it: accounts and the admin (for accounts); nobody else', async () => {
-    const other = await raise(ops, fields());
+  test('who may raise it: accounts, operations and the admin (for them); nobody else', async () => {
+    const other = await raise(marketing, fields());
     expect(other.status).toBe(400);
-    expect(other.body.message).toMatch(/Operations can claim/);
+    expect(other.body.message).toMatch(/Marketing can claim/);
     const customer = await makeUser('Cara', 'customer');
     expect((await raise(customer, fields())).status).toBe(403);
     const anon = await request(app).post(`${BASE}/payment-requests/expenses`).send(fields());
     expect([401, 403]).toContain(anon.status);
     expect(anon.status).not.toBe(200);
-    expect((await raise(admin, fields({ team: 'operations' }))).status).toBe(400);
+    expect((await raise(admin, fields({ team: 'marketing' }))).status).toBe(400);
     const byAdmin = await raise(admin, fields({ team: 'accounts' }));
     expect(byAdmin.status).toBe(201);
     expect(byAdmin.body.request.team).toBe('accounts');
-    expect(await PaymentRequest.countDocuments()).toBe(1);
+    const forOps = await raise(admin, fields({ team: 'operations' }));
+    expect(forOps.status).toBe(201);
+    expect(forOps.body.request.team).toBe('operations');
+    expect(await PaymentRequest.countDocuments()).toBe(2);
   });
 
   test('a double-submit (same clientId) saves one — in turn and at the same moment', async () => {
@@ -248,7 +254,7 @@ describe('Custom payments over HTTP', () => {
     expect(stored.size).toBe(2);
   });
 
-  test('the form gets modes and this person’s past category names; other teams get no custom form', async () => {
+  test('the form gets modes and this person’s past category names; teams without it get no custom form', async () => {
     await raise(accounts, fields({ custom: custom({ label: 'Office repair' }) }));
     await raise(accounts, fields({ custom: custom({ label: 'Pooja items' }) }));
     await raise(accounts, fields({ custom: custom({ label: 'Office repair' }) }));
@@ -257,8 +263,11 @@ describe('Custom payments over HTTP', () => {
     expect(opts.custom.modes.map((m) => m.value)).toEqual(['cash', 'upi', 'bank', 'cheque', 'card', 'other']);
     expect(opts.custom.labels).toEqual(['Office repair', 'Pooja items']);
     const opsOpts = (await ops.session.get('/payment-requests/expense-options')).body.options;
-    expect(opsOpts.custom).toBeUndefined();
-    expect(opsOpts.categories.map((c) => c.value)).not.toContain('custom');
+    expect(opsOpts.categories.map((c) => c.value)).toContain('custom');
+    expect(opsOpts.custom.labels).toEqual([]); // accounts' names are not offered to operations
+    const mktOpts = (await marketing.session.get('/payment-requests/expense-options')).body.options;
+    expect(mktOpts.custom).toBeUndefined();
+    expect(mktOpts.categories.map((c) => c.value)).not.toContain('custom');
   });
 
   test('it shows in the list beside other expenses, and the "custom" filter finds it', async () => {
@@ -305,9 +314,68 @@ describe('Custom payments over HTTP', () => {
   });
 
   test('another team’s expense cannot be turned into a custom payment', async () => {
-    const r = (await raise(ops, { category: 'fuel', amount: 500, description: 'Diesel' })).body.request;
-    const res = await ops.session.put(`/payment-requests/${r.id}`, { reason: 'Change it', category: 'custom', custom: custom() });
+    const r = (await raise(marketing, { category: 'meta_ads', amount: 500, description: 'Boost' })).body.request;
+    const res = await marketing.session.put(`/payment-requests/${r.id}`, { reason: 'Change it', category: 'custom', custom: custom() });
     expect(res.status).toBe(400);
-    expect((await PaymentRequest.findById(r.id).lean()).category).toBe('fuel');
+    expect((await PaymentRequest.findById(r.id).lean()).category).toBe('meta_ads');
+  });
+
+  describe('operations (owner, 2026-12-02: office supplies for approval)', () => {
+    // The owner's example email: creamer ₹625, coffee ₹144, 3 × garbage bags ₹229 = ₹1,456.
+    const SUPPLIES = [
+      { description: 'Nestlé Everyday Dairy Creamer – 1 kg', qty: '1', rate: '625' },
+      { description: 'Nescafé Classic Instant Coffee Powder – 72 × 1 g', qty: '1', rate: '144' },
+      { description: 'Crystal Compostable Garbage Bags (Extra Large) – 8 pcs', qty: '3', rate: '229' },
+    ];
+    const supplies = (over = {}) => fields({
+      payee: { name: 'Amazon', method: '' }, description: 'Monthly office supplies',
+      custom: custom({ label: 'Office supplies – November 2026', mode: 'card', rows: SUPPLIES }), ...over,
+    });
+
+    test('operations raises one: the server’s total from the rows; a tampered amount is ignored', async () => {
+      const res = await raise(ops, supplies({ amount: 1, total: 1 }));
+      expect(res.status).toBe(201);
+      const r = res.body.request;
+      expect(r.team).toBe('operations');
+      expect(r.amount).toBe(1456);
+      expect(r.status).toBe('submitted');
+      expect(r.categoryLabel).toBe('Custom payment – Office supplies – November 2026');
+      expect(r.custom.rows.map((x) => x.amount)).toEqual([625, 144, 687]);
+      expect((await PaymentRequest.findById(r.id).lean()).amount).toBe(1456);
+    });
+
+    test('a tampered clientTotal from operations is refused and nothing is saved', async () => {
+      const res = await raise(ops, supplies({ custom: custom({ label: 'Office supplies', rows: SUPPLIES, clientTotal: '100' }) }));
+      expect(res.status).toBe(400);
+      expect(res.body.message).toMatch(/does not match/);
+      expect(await PaymentRequest.countDocuments()).toBe(0);
+    });
+
+    test.each([
+      ['an empty item name', [{ description: '', qty: '1', rate: '100' }], /say what it is for/],
+      ['a quantity of 0', [{ description: 'Coffee', qty: '0', rate: '100' }], /quantity must be more than 0/],
+      ['a negative amount', [{ description: 'Coffee', qty: '1', rate: '-5' }], /not below 0/],
+      ['an absurd amount', [{ description: 'Coffee', qty: '1', rate: '999999999' }], /too large/],
+      ['no rows at all', [], /at least one row/],
+    ])('refuses %s', async (_, rows, msg) => {
+      const res = await raise(ops, supplies({ custom: custom({ label: 'Office supplies', rows }) }));
+      expect(res.status).toBe(400);
+      expect(res.body.message).toMatch(msg);
+      expect(await PaymentRequest.countDocuments()).toBe(0);
+    });
+
+    test('accounts sees the itemised rows and approves it; operations cannot approve its own', async () => {
+      const r = (await raise(ops, supplies())).body.request;
+      expect((await ops.session.post(`/payment-requests/${r.id}/approve`)).status).toBe(403);
+      const seen = await accounts.session.get(`/payment-requests/${r.id}`);
+      expect(seen.status).toBe(200);
+      const got = seen.body.request || seen.body;
+      expect(got.custom.rows.map((x) => x.description)).toEqual(SUPPLIES.map((x) => x.description));
+      expect(got.custom.total).toBe(1456);
+      const ok = await accounts.session.post(`/payment-requests/${r.id}/approve`);
+      expect(ok.status).toBe(200);
+      expect((await PaymentRequest.findById(r.id).lean()).status).toBe('approved');
+      expect((await ops.session.put(`/payment-requests/${r.id}`, { reason: 'Too late', custom: custom() })).status).toBe(403);
+    });
   });
 });

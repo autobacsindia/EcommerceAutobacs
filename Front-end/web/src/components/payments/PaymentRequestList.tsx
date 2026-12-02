@@ -188,6 +188,7 @@ export default function PaymentRequestList({
                   {r.credit && <p className="text-xs text-emerald-800">{money(r.credit.amount, r.currency)} from supplier credit</p>}
                   <p className="truncate text-xs text-gray-500">
                     {r.teamLabel} · {r.requestedBy} · {formatDateIST(r.createdAt)}{r.order ? ` · ${r.order.number}` : ''}{r.project ? ` · ${r.project.code}` : ''}
+                    {r.custom?.rows?.length ? ` · ${r.custom.rows.length} item${r.custom.rows.length === 1 ? '' : 's'}` : ''}
                     {r.payment?.reference ? ` · Ref ${r.payment.reference}` : ''}
                   </p>
                   <HoldLine hold={r.hold} className="mt-0.5" />
