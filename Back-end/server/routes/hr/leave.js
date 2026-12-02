@@ -16,7 +16,7 @@ import {
   getBalances, adjustBalance, yearlyGrant, monthlyGrant, yearEndClose, ledgerFor,
 } from '../../services/hr/leave/balances.js';
 import {
-  applyLeave, cancelLeave, decideLeave, leaveInbox, listEmployeeLeave, getLeaveRequest,
+  applyLeave, cancelLeave, decideLeave, leaveInbox, listEmployeeLeave, getLeaveRequest, previewTeamClash,
 } from '../../services/hr/leave/requests.js';
 import { istToday, yearOf } from '../../services/hr/leave/calendar.js';
 import {
@@ -67,6 +67,18 @@ router.get('/me/leave/balances', loadSelfEmployee, asyncHandler(async (req, res)
 }));
 router.get('/me/leave', loadSelfEmployee, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await listEmployeeLeave(req.employee._id, pageOpts(req))) });
+}));
+// Before submit: is anyone else in my team off on these days? (Read-only; the
+// server re-decides at submit and at every approval.)
+router.get('/me/leave/team-clash', loadSelfEmployee, asyncHandler(async (req, res) => {
+  const q = req.query;
+  const flag = (v) => (v === undefined ? undefined : v === 'true');
+  res.json({
+    success: true,
+    ...(await previewTeamClash(req.employee, {
+      leaveType: q.leaveType, from: q.from, to: q.to, firstHalfOnly: flag(q.firstHalfOnly), secondHalfOnly: flag(q.secondHalfOnly),
+    })),
+  });
 }));
 router.post('/me/leave', loadSelfEmployee, asyncHandler(async (req, res) => {
   const { request, replay } = await applyLeave(req.user, req.employee, req.body || {}, { req });

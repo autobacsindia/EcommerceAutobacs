@@ -51,6 +51,28 @@ const LeaveRequestSchema = new mongoose.Schema({
   decisions: { type: [DecisionSchema], default: [] }, // ≤ 2 entries
   requestedBy: { type: ObjectId, ref: 'User', required: true }, // HR may apply on someone's behalf
   cancelledAt: { type: Date, default: null },
+  // Team clash (services/hr/leave/teamClash.js): someone else in the same team
+  // is off on one of these days, so only management (an admin) may approve it.
+  // Set by the server at apply, or at an approval that found a clash; never by
+  // the client. The live clash is re-read on every decision and inbox read.
+  needsManagement: { type: Boolean, default: false },
+  teamClash: {
+    type: new mongoose.Schema({
+      team: { type: String, default: '', maxlength: 40 },
+      at: { type: Date, required: true },
+      with: {
+        type: [new mongoose.Schema({
+          request: { type: ObjectId, ref: 'LeaveRequest', required: true },
+          number: { type: String, default: '' },
+          employee: { type: ObjectId, ref: 'EmployeeProfile', required: true },
+          name: { type: String, default: '', maxlength: 120 },
+          dates: { type: [String], default: [] },
+        }, { _id: false })],
+        default: [],
+      },
+    }, { _id: false }),
+    default: null,
+  },
   rev: { type: Number, default: 0 },
 }, { timestamps: true });
 
