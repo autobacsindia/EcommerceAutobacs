@@ -24,13 +24,23 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Payments: my requests (+ cancel while waiting), raise an expense (+ Custom payment for accounts/operations) | everyone (the server scopes types and lists) | `/payment-requests`, `/payment-requests/expense-options`, `POST /payment-requests/expenses`, `POST /payment-requests/:id/cancel` |
 | My Roav Points (read only) | GTM | `/incentives/me`, `/incentives/me/orders` |
 | Google reviews: mine / check (verify, reject) | GTM / marketing head, admin | `/google-reviews/policy`, `/google-reviews[/mine]`, `POST /google-reviews/:id/verify\|reject` |
+| Order work queues: To do · Deliveries · Customer decisions · Refunds (cancelled orders) | procurement · operations (+procurement) · GTM sellers · accounts | `/staff/work?queue=…` |
+| Order line buttons: In stock / Our warehouse / Out of stock / Undo; Customer will wait / wants refund / Undo | only when the line's server `actions` list them | `POST /staff/work/orders/:id/lines/:itemId/{stock,decision,undo-stock,undo-decision}` |
+| Returns (read only) | operations, procurement, accounts, GTM sellers | `/staff/returns?queue=…` |
+| Extra charges (+ approve / send back when `can.decide`) | accounts, GTM sellers | `/staff/extra-charges`, `POST /:id/approve\|reject` |
+| B2B / B2C · Pay later (read only) | accounts, GTM head | `/staff/pay-later` |
+| Suppliers (read only, accounts masked) · Supplier enquiries (read only) | procurement + accounts · procurement | `/suppliers`, `/supplier-enquiries` |
+| Website errors (+ mark fixed / open again) | developer team | `/client-errors`, `PATCH /client-errors/:id/status` |
 | Team chat | everyone | opens the RV Chats app (`rvchats://`) |
 | Me | everyone | `/auth/me` |
 
 The screens only decide what is **shown**. Every request is checked by the
 server on its own; if they ever disagree the server wins and the screen shows
 its answer. Stays on RV web: making/editing quotations, packing and dispatch
-with photos, payments and refunds, product editing, price tools, reports.
+with photos, approving refunds (sends money), supplier payments and supplier
+parts, return pickups/inspections, editing suppliers and enquiries, fuel claims,
+product editing, price tools, reports. HR (leave, attendance, salary) is the
+RV Employee app.
 
 Phone push notifications are not switched on yet: the bell re-reads the unread
 count every 2 minutes while the app is open (`expo-notifications` is already a

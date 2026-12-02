@@ -8,6 +8,8 @@ import { createMockLeadsApi, createMockOrdersApi, createMockStaffApi } from './m
 import { createOrdersApi, type OrdersApi } from './orders';
 import { createStaffApi, type StaffApi } from './staff';
 import { createTasksApi, type TasksApi } from './tasks';
+import { createQueuesApi, type QueuesApi } from './queues';
+import { createMockQueuesApi } from './queuesMock';
 import { createTeamsApi, type TeamsApi } from './teams';
 import { createMockTeamsApi } from './teamsMock';
 import { createMockTasksApi } from './tasksMock';
@@ -36,10 +38,14 @@ export const tasksApi: TasksApi = IS_MOCK
 /** Every team's own pages: delays, payments, Roav Points, Google reviews (+ the work queues). */
 export const teamsApi: TeamsApi = IS_MOCK ? createMockTeamsApi() : createTeamsApi({ http: real().http, isWeb: Platform.OS === 'web' });
 
+/** The team queues: work queues + line buttons, returns, extra charges, pay later, suppliers, enquiries, website errors. */
+export const queuesApi: QueuesApi = IS_MOCK ? createMockQueuesApi() : createQueuesApi(real().http);
+
 export { ApiError, errorMessage } from './http';
 export type * from './types';
 export type * from './tasks';
 export type * from './teams';
+export type * from './queues';
 export type { OrderList } from './orders';
 export type { LeadView, FollowUpInput } from './leads';
 export type {

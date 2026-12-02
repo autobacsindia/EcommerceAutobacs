@@ -19,6 +19,7 @@ import { Button, Card, Chip, ErrorState, Li, Screen, T } from '../../src/ui';
 import { ContactButtons } from '../../src/ui/Contact';
 import { DetailSkeleton } from '../../src/ui/kit';
 import { ParcelActions } from '../../src/orders/ParcelActions';
+import { LineActions } from '../../src/orders/LineActions';
 
 const LISTS: OrderList[] = ['mine', 'on_hold', 'processing', 'delivered'];
 
@@ -66,13 +67,16 @@ function WorkView({ o }: { o: WorkOrder }) {
     <>
       <Section title="Items">
         {o.lines.map((l, i) => (
-          <Li key={l.itemId} last={i === o.lines.length - 1}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <T kind="bodyBold">{l.name}{l.variantLabel ? ` — ${l.variantLabel}` : ''}</T>
-              <T kind="caption">{[`× ${l.quantity}`, rupees(l.price), l.sku, l.supplierName].filter(Boolean).join(' · ')}</T>
-            </View>
-            {l.stageLabel ? <Chip label={l.stageLabel} tone={stageTone(l.stage)} /> : null}
-          </Li>
+          <View key={l.itemId}>
+            <Li last={i === o.lines.length - 1 && !l.actions?.length}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <T kind="bodyBold">{l.name}{l.variantLabel ? ` — ${l.variantLabel}` : ''}</T>
+                <T kind="caption">{[`× ${l.quantity}`, rupees(l.price), l.sku, l.supplierName].filter(Boolean).join(' · ')}</T>
+              </View>
+              {l.stageLabel ? <Chip label={l.stageLabel} tone={stageTone(l.stage)} /> : null}
+            </Li>
+            <LineActions orderId={o.id} itemId={l.itemId} name={l.name} actions={l.actions} />
+          </View>
         ))}
       </Section>
       <Parcels orderId={o.id} parcels={o.parcels} />
