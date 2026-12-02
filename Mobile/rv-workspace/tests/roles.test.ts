@@ -19,6 +19,8 @@ describe('accessFor mirrors the RV web menu', () => {
     expect(accessFor(staff({ team: 'sales', isHead: true, canSell: true }))).toEqual({
       allowed: true, tasks: true, orderLists: ['mine', 'on_hold', 'processing', 'delivered'], websiteLeads: true, metaLeads: true,
       quotations: true, approvals: false, teamSummary: true,
+      delays: true, payments: true, roavPoints: true, googleReviews: true,
+      workQueues: ['decisions'], returnQueues: ['mine'], extraCharges: true, payLater: true, suppliers: false, enquiries: false, siteErrors: false,
     });
   });
 
@@ -59,6 +61,8 @@ describe('accessFor mirrors the RV web menu', () => {
     for (const team of ['marketing', 'developer', 'hr'] as const) {
       expect(accessFor(staff({ team }))).toEqual({
         allowed: true, tasks: true, orderLists: [], websiteLeads: false, metaLeads: false, quotations: false, approvals: false, teamSummary: false,
+        delays: true, payments: true, roavPoints: false, googleReviews: false,
+        workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: team === 'developer',
       });
     }
   });
@@ -67,6 +71,9 @@ describe('accessFor mirrors the RV web menu', () => {
     expect(accessFor({ role: 'admin', staff: null })).toEqual({
       allowed: true, tasks: true, orderLists: ['processing', 'delivered'], websiteLeads: true, metaLeads: true,
       quotations: true, approvals: true, teamSummary: true,
+      delays: true, payments: true, roavPoints: false, googleReviews: true,
+      workQueues: ['procurement', 'deliveries', 'decisions', 'refunds'], returnQueues: ['all'],
+      extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true,
     });
   });
 });
@@ -78,4 +85,48 @@ test('labels', () => {
   expect(roleLine({ role: 'admin', staff: null })).toBe('Admin');
   expect(roleLine(staff({ team: 'sales', roleLabel: 'GTM lead' }))).toBe('GTM lead');
   expect(roleLine({ role: 'staff', staff: { team: 'accounts', teamLabel: 'Accounts', isHead: true } })).toBe('Accounts · Head');
+});
+
+describe('every-team pages (same as the RV web menu)', () => {
+  test('My delays and Payments: every team, and the admin', () => {
+    for (const team of ['sales', 'procurement', 'accounts', 'marketing', 'operations', 'developer', 'hr'] as const) {
+      expect(accessFor(staff({ team }))).toMatchObject({ delays: true, payments: true });
+    }
+    expect(accessFor({ role: 'admin', staff: null })).toMatchObject({ delays: true, payments: true });
+  });
+
+  test('Roav Points: GTM only (own points); the admin has none of their own', () => {
+    expect(accessFor(staff({ team: 'sales', gtmRole: 'executive' })).roavPoints).toBe(true);
+    expect(accessFor(staff({ team: 'marketing', isHead: true })).roavPoints).toBe(false);
+    expect(accessFor({ role: 'admin', staff: null }).roavPoints).toBe(false);
+  });
+
+  test('Google reviews: GTM, the marketing head and the admin — not marketing members', () => {
+    expect(accessFor(staff({ team: 'sales' })).googleReviews).toBe(true);
+    expect(accessFor(staff({ team: 'marketing', isHead: true })).googleReviews).toBe(true);
+    expect(accessFor(staff({ team: 'marketing' })).googleReviews).toBe(false);
+    expect(accessFor(staff({ team: 'operations', isHead: true })).googleReviews).toBe(false);
+  });
+});
+
+describe('team queues follow the RV web menu', () => {
+  test('procurement: To do + Deliveries, supplier returns, suppliers, enquiries', () => {
+    expect(accessFor(staff({ team: 'procurement' }))).toMatchObject({
+      workQueues: ['procurement', 'deliveries'], returnQueues: ['supplier_pickup', 'supplier'], suppliers: true, enquiries: true, extraCharges: false,
+    });
+  });
+  test('operations: Deliveries + the return steps, nothing about money', () => {
+    expect(accessFor(staff({ team: 'operations' }))).toMatchObject({
+      workQueues: ['deliveries'], returnQueues: ['review', 'pickup', 'inspect', 'mine'], suppliers: false, extraCharges: false, payLater: false,
+    });
+  });
+  test('accounts: refunds, returned-item refunds, extra charges, pay later, suppliers', () => {
+    expect(accessFor(staff({ team: 'accounts' }))).toMatchObject({
+      workQueues: ['refunds'], returnQueues: ['refund'], extraCharges: true, payLater: true, suppliers: true, enquiries: false,
+    });
+  });
+  test('GTM lead: customer decisions + own returns + extra charges; pay later is the head only', () => {
+    expect(accessFor(staff({ team: 'sales', canSell: true }))).toMatchObject({ workQueues: ['decisions'], returnQueues: ['mine'], extraCharges: true, payLater: false });
+    expect(accessFor(staff({ team: 'sales', gtmRole: 'executive' }))).toMatchObject({ workQueues: [], returnQueues: [], extraCharges: false });
+  });
 });

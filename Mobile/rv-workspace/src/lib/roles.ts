@@ -10,6 +10,7 @@
  */
 import type { Me } from '../api/types';
 import type { OrderList } from '../api/orders';
+import type { ReturnQueue, WorkQueue } from '../api/queues';
 
 export type Access = {
   /** Staff (or admin) — anyone else is told this app is for the team and signed out. */
@@ -25,10 +26,34 @@ export type Access = {
   approvals: boolean;
   /** Team summary (the team's task numbers): team heads and the admin. */
   teamSummary: boolean;
+  /** My delays: what this person owns that is late, due today or pending — every team. */
+  delays: boolean;
+  /** Payments: my requests + raise an expense — every team (the server scopes what each may raise and see). */
+  payments: boolean;
+  /** My Roav Points (own incentive points, read only): GTM. */
+  roavPoints: boolean;
+  /** Google reviews: GTM sends screenshots, the marketing head (and admin) checks them. */
+  googleReviews: boolean;
+  /** Order work queues (GET /staff/work?queue=): procurement To do, Deliveries, Customer decisions, Refunds. */
+  workQueues: WorkQueue[];
+  /** Returns tabs this person works (GET /staff/returns?queue=); empty = no Returns. */
+  returnQueues: ReturnQueue[];
+  /** Extra charges on paid orders: GTM sellers ask, accounts approve. */
+  extraCharges: boolean;
+  /** B2B / B2C · Pay later: accounts and the GTM head. */
+  payLater: boolean;
+  /** Suppliers directory: procurement and accounts. */
+  suppliers: boolean;
+  /** Supplier enquiries: procurement. */
+  enquiries: boolean;
+  /** Website errors: the developer team. */
+  siteErrors: boolean;
 };
 
 export const NO_ACCESS: Access = {
   allowed: false, tasks: false, orderLists: [], websiteLeads: false, metaLeads: false, quotations: false, approvals: false, teamSummary: false,
+  delays: false, payments: false, roavPoints: false, googleReviews: false,
+  workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -37,6 +62,9 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     return {
       allowed: true, tasks: true, orderLists: ['processing', 'delivered'], websiteLeads: true, metaLeads: true,
       quotations: true, approvals: true, teamSummary: true,
+      delays: true, payments: true, roavPoints: false, googleReviews: true,
+      workQueues: ['procurement', 'deliveries', 'decisions', 'refunds'], returnQueues: ['all'],
+      extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true,
     };
   }
   const s = me.staff;
@@ -46,6 +74,19 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
   const seller = sales && s.canSell === true;
   const salesHead = sales && s.isHead;
   const paidTeams = s.team === 'accounts' || s.team === 'procurement' || s.team === 'operations';
+  const team = s.team;
+
+  const workQueues: WorkQueue[] = [];
+  if (team === 'procurement') workQueues.push('procurement', 'deliveries');
+  if (team === 'operations') workQueues.push('deliveries');
+  if (seller) workQueues.push('decisions');
+  if (team === 'accounts') workQueues.push('refunds');
+
+  const returnQueues: ReturnQueue[] = [];
+  if (team === 'operations') returnQueues.push('review', 'pickup', 'inspect', 'mine');
+  if (team === 'procurement') returnQueues.push('supplier_pickup', 'supplier');
+  if (team === 'accounts') returnQueues.push('refund');
+  if (seller) returnQueues.push('mine');
 
   const orderLists: OrderList[] = [];
   // Sellers (GTM head + GTM leads): their own orders, and those on hold.
@@ -62,6 +103,17 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     quotations: seller,
     approvals: s.team === 'accounts',
     teamSummary: s.isHead === true,
+    delays: true,
+    payments: true,
+    roavPoints: sales,
+    googleReviews: sales || (s.team === 'marketing' && s.isHead),
+    workQueues,
+    returnQueues,
+    extraCharges: team === 'accounts' || seller,
+    payLater: team === 'accounts' || salesHead,
+    suppliers: team === 'procurement' || team === 'accounts',
+    enquiries: team === 'procurement',
+    siteErrors: team === 'developer',
   };
 }
 
@@ -85,3 +137,21 @@ export function roleLine(me: Pick<Me, 'role' | 'staff'>): string {
   if (!s) return '';
   return s.roleLabel || `${s.teamLabel} · ${s.isHead ? 'Head' : 'Member'}`;
 }
+
+export const WORK_QUEUE_LABELS: Record<WorkQueue, string> = {
+  procurement: 'To do',
+  deliveries: 'Deliveries',
+  decisions: 'Customer decisions',
+  refunds: 'Refunds · cancelled orders',
+};
+
+export const RETURN_QUEUE_LABELS: Record<ReturnQueue, string> = {
+  review: 'To review',
+  pickup: 'Pickup',
+  inspect: 'Inspect',
+  supplier_pickup: 'To supplier',
+  refund: 'Refund due',
+  supplier: 'Supplier claims',
+  mine: 'Mine',
+  all: 'All',
+};
