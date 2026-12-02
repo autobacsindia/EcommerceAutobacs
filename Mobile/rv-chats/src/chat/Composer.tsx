@@ -8,7 +8,8 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type T
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
-import type { LocalFile, Person } from '../api/types';
+import type { LocalFile, Message, Person } from '../api/types';
+import { quoteOf } from '../lib/quote';
 import { fileIcon, fileProblem, MAX_FILES } from '../lib/files';
 import { insertMention, mentionIds, mentionMatches, mentionQuery } from '../lib/mentions';
 import { toggleList, wrapSelection } from '../lib/richText';
@@ -21,7 +22,7 @@ import { showMenu } from './MessageList';
 const MAX_TEXT = 20000;
 const TYPING_EVERY_MS = 3000;
 
-export type Outgoing = { text: string; mentions: string[]; files: LocalFile[] };
+export type Outgoing = { text: string; mentions: string[]; files: LocalFile[]; quote?: Message | null };
 
 /**
  * The box appears once saved drafts have been read (a moment, on a cold start
@@ -40,6 +41,9 @@ type ComposerProps = {
   placeholder?: string;
   onSend: (out: Outgoing) => void;
   onTyping?: () => void;
+  /** Replying to this message (long-press → Reply); shown above the box until sent or cancelled. */
+  quote?: Message | null;
+  onClearQuote?: () => void;
 };
 
 function ComposerBox({
@@ -49,6 +53,8 @@ function ComposerBox({
   onSend,
   onTyping,
   draftKey = '',
+  quote = null,
+  onClearQuote,
 }: ComposerProps) {
   const [text, setText] = useState(() => getDraft(draftKey)?.text ?? '');
   const [files, setFiles] = useState<LocalFile[]>(() => getDraft(draftKey)?.files ?? []);
@@ -150,7 +156,8 @@ function ComposerBox({
   const canSend = (!!body || files.length > 0) && text.length <= MAX_TEXT;
   const send = () => {
     if (!canSend) return;
-    onSend({ text: body, mentions: mentionIds(body, chosen), files });
+    onSend({ text: body, mentions: mentionIds(body, chosen), files, quote });
+    onClearQuote?.();
     // Sent: drop the draft, and stop the effect above writing the old words back.
     sentRef.current = true;
     clearDraft(draftKey);
@@ -178,6 +185,17 @@ function ComposerBox({
               <Text style={styles.pickTeam} numberOfLines={1}>{p.teamLabel ?? ''}</Text>
             </Pressable>
           ))}
+        </View>
+      ) : null}
+      {quote ? (
+        <View style={styles.quoting}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.quotingBy} numberOfLines={1}>Replying to {quoteOf(quote).by}</Text>
+            <Text style={styles.stagedName} numberOfLines={2}>{quoteOf(quote).preview}</Text>
+          </View>
+          <Pressable onPress={onClearQuote} accessibilityRole="button" accessibilityLabel="Cancel reply" hitSlop={8}>
+            <Ionicons name="close-circle" size={20} color={colors.muted} />
+          </Pressable>
         </View>
       ) : null}
       {files.length ? (
@@ -315,5 +333,10 @@ const styles = StyleSheet.create({
   tool: { width: 40, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   toolGlyph: { fontFamily: font.medium, fontSize: 17, color: colors.ink },
   aa: { fontFamily: font.bold, fontSize: 15, color: colors.muted },
+  quoting: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 6, marginTop: 6, padding: 8, borderRadius: radius.md,
+    backgroundColor: colors.white, borderLeftWidth: 4, borderLeftColor: colors.green,
+  },
+  quotingBy: { fontFamily: font.bold, fontSize: 12.5, color: colors.green },
   limit: { fontFamily: font.medium, fontSize: 12.5, color: colors.bad, paddingHorizontal: spacing.md, paddingTop: 6 },
 });

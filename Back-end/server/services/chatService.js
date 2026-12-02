@@ -1147,7 +1147,47 @@ export async function markChannelRead(user, channelId, seq, part = 'all') {
   const which = READ_PARTS.includes(part) ? part : 'all';
   const upTo = Math.min(Math.max(Number(seq) || 0, 0), channel.lastMessageSeq);
   await markRead(user._id, channel._id, upTo, which);
+  // Direct messages and small groups show "Seen" live; tell the others there.
+  // Spaces do not: one read in #company would wake every open tab in the company.
+  if (channel.kind === 'dm' && which !== 'updates' && upTo > 0) {
+    void publishChatEvent({ type: 'seen', channelId: idOf(channel), route: audienceOf(channel), userId: idOf(user), seq: upTo })
+      .catch(() => {});
+  }
   return { lastReadSeq: upTo, part: which };
+}
+
+/** The most people "Seen by" lists (a whole-company space is a few dozen; this is a ceiling, not a page). */
+export const SEEN_BY_MAX = 500;
+
+/**
+ * "Seen by": who among the people who can read this conversation (other than
+ * the author) has read up to this message, and who has not yet. For chat
+ * messages in the conversation itself — thread replies are read in their
+ * thread, which keeps no per-person position, so they are not offered.
+ * Same visibility rule as reading the message: 404 unless I can read it.
+ */
+export async function seenBy(user, messageId) {
+  if (!mongoose.isValidObjectId(messageId)) throw fail('Message not found', 404);
+  const m = await chatRepository.findMessageById(messageId);
+  if (!m) throw fail('Message not found', 404);
+  const channel = await loadAccessible(user, m.channel);
+  if (m.deletedAt) throw fail('This message was deleted', 404);
+  if (m.kind !== 'user' || m.threadRoot) throw fail('"Seen by" is shown for messages in the conversation only', 400);
+  const authorId = idOf(m.sender);
+  const people = (await userRepository.findChatUsers())
+    .filter((u) => idOf(u) !== authorId && canAccess(u, channel))
+    .slice(0, SEEN_BY_MAX);
+  const positions = await chatRepository.findReadPositions(channel._id, people.map((u) => u._id));
+  const at = new Map(positions.map((p) => [idOf(p.user), p]));
+  const seen = [];
+  const notSeen = [];
+  for (const u of people) {
+    const p = at.get(idOf(u));
+    if (p && p.lastReadSeq >= m.seq) seen.push(personOf(u));
+    else notSeen.push(personOf(u));
+  }
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  return { messageId: idOf(m), seen: seen.sort(byName), notSeen: notSeen.sort(byName) };
 }
 
 // ── editing and deleting your own message ────────────────────────────────────

@@ -2,7 +2,7 @@ import express from 'express';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
 import { validateRequest } from '../middleware/validateRequest.js';
-import { authenticatedUserRateLimit, callStartRateLimit, callSignalRateLimit } from '../middleware/rateLimitMiddleware.js';
+import { authenticatedUserRateLimit, callStartRateLimit, callSignalRateLimit, chatSendRateLimit } from '../middleware/rateLimitMiddleware.js';
 import userRepository from '../repositories/userRepository.js';
 import {
   validateChannelIdParam,
@@ -55,6 +55,7 @@ import {
   listPeople,
   sendMessage,
   markChannelRead,
+  seenBy,
   deleteMessage,
   editMessage,
   reactToMessage,
@@ -304,6 +305,8 @@ const asArray = (value) => {
 // POST /chat/channels/:id/messages — JSON, or multipart when files are attached.
 // multer ignores non-multipart bodies, so one route serves both.
 router.post('/channels/:id/messages',
+  // Per-person limit first, before any upload is read.
+  chatSendRateLimit,
   attachmentSizeGuard, uploadChatFiles, handleChatUploadError,
   validateChannelIdParam, validateSendMessage, validateRequest,
   asyncHandler(async (req, res) => {
@@ -371,19 +374,24 @@ router.put('/channels/:id/notify', validateNotify, validateRequest, asyncHandler
   res.json({ success: true, ...(await setChannelNotify(req.user, req.params.id, req.body.notify)) });
 }));
 
+// GET /chat/messages/:id/seen — who has read this message, and who not yet ("Seen by")
+router.get('/messages/:id/seen', validateMessageIdParam, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await seenBy(req.user, req.params.id)) });
+}));
+
 // POST /chat/messages/:id/unread — mark this message (and what follows it in its tab) unread, for me
 router.post('/messages/:id/unread', validateMessageIdParam, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await markUnreadFrom(req.user, req.params.id)) });
 }));
 
 // POST /chat/messages/:id/forward { channelId, clientId? } — forward a copy into a conversation I am in
-router.post('/messages/:id/forward', validateForward, validateRequest, asyncHandler(async (req, res) => {
+router.post('/messages/:id/forward', chatSendRateLimit, validateForward, validateRequest, asyncHandler(async (req, res) => {
   const { message, duplicate } = await forwardMessage(req.user, req.params.id, req.body);
   res.status(duplicate ? 200 : 201).json({ success: true, message });
 }));
 
 // PATCH /chat/messages/:id { text } — edit your own message, within 15 minutes
-router.patch('/messages/:id', validateEditMessage, validateRequest, asyncHandler(async (req, res) => {
+router.patch('/messages/:id', chatSendRateLimit, validateEditMessage, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await editMessage(req.user, req.params.id, { text: req.body.text })) });
 }));
 
