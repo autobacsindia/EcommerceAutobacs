@@ -114,6 +114,15 @@ describe('Seen by', () => {
     expect(names((await seen(sam, m.id)).body.seen)).toEqual(['Ravi']);
   });
 
+  it('a group conversation lists exactly its members (not the rest of the staff)', async () => {
+    const group = (await sam.post('/chat/dm', { userIds: [String(users.ravi._id), String(users.anu._id)] })).body.channel.id;
+    const m = await send(sam, group, 'group hello', 'seen-msg-10');
+    await anu.post(`/chat/channels/${group}/read`, { seq: m.seq });
+    const res = await seen(sam, m.id);
+    expect(names(res.body.seen)).toEqual(['Anu']);
+    expect(names(res.body.notSeen)).toEqual(['Ravi']); // not Owner, who is not in the group
+  });
+
   it('a space read does not broadcast (it would wake every open tab)', async () => {
     const m = await send(sam, sales, 'x', 'seen-msg-5');
     const events = [];

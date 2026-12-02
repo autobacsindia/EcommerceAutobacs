@@ -1174,7 +1174,13 @@ export async function seenBy(user, messageId) {
   if (m.deletedAt) throw fail('This message was deleted', 404);
   if (m.kind !== 'user' || m.threadRoot) throw fail('"Seen by" is shown for messages in the conversation only', 400);
   const authorId = idOf(m.sender);
-  const people = (await userRepository.findChatUsers())
+  // Member-only conversations (direct messages, groups, private spaces) read just their
+  // members; open spaces read the staff list. canAccess still decides either way.
+  const memberOnly = channel.kind === 'dm' || channel.audience === 'members';
+  const candidates = memberOnly
+    ? await userRepository.findChatUsersByIds((channel.members || []).map(idOf))
+    : await userRepository.findChatUsers();
+  const people = candidates
     .filter((u) => idOf(u) !== authorId && canAccess(u, channel))
     .slice(0, SEEN_BY_MAX);
   const positions = await chatRepository.findReadPositions(channel._id, people.map((u) => u._id));
