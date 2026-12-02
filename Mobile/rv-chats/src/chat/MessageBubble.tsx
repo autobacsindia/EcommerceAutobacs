@@ -9,7 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { Message } from '../api/types';
 import { avatarColor, clock, senderName } from '../lib/format';
 import { fileIcon, prettySize } from '../lib/files';
-import { splitMentions } from '../lib/mentions';
+import { RichText } from './RichText';
 import { colors, font, radius, spacing } from '../theme';
 import { ChatImage } from '../ui/chat';
 import { openChatFile } from './openFile';
@@ -87,11 +87,7 @@ function Bubble({ m, mine, showName, names, meId, onLongPress, onOpenThread, onR
               </Pressable>
             ))}
             {m.text ? (
-              <Text style={styles.text}>
-                {splitMentions(m.text, names).map((part, i) => (
-                  <Text key={i} style={part.mention ? styles.mention : undefined}>{part.text}</Text>
-                ))}
-              </Text>
+              <RichText text={m.text} names={names} style={styles.text} />
             ) : null}
           </>
         )}

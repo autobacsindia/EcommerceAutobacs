@@ -13,6 +13,7 @@
  *     creating a second one (double-click, retry after a network blip).
  */
 import mongoose from 'mongoose';
+import { cleanMessageMarkup, plainMessageText } from '../utils/chatMarkup.js';
 import AppError from '../utils/AppError.js';
 import chatRepository from '../repositories/chatRepository.js';
 import userRepository from '../repositories/userRepository.js';
@@ -744,7 +745,7 @@ export async function sendMessage(user, channelId, {
   // Before any upload: a reply to a thread that is not there must not leave files behind.
   const root = await loadThreadRoot(channel, threadRoot);
   const quote = await loadQuote(channel, quoteId);
-  const body = cleanText(text);
+  const body = cleanMessageMarkup(cleanText(text));
   const hasFiles = Array.isArray(files) && files.length > 0;
   // A photo on its own is a perfectly good message; only an empty one is refused.
   if (!body && !hasFiles) throw fail('Message cannot be empty', 400);
@@ -839,7 +840,7 @@ function notifyMentions(channel, sender, message, people, teams, all = false) {
       ? ((channel.members || []).length > 2 ? 'a group conversation' : 'a direct message')
       : spaceLabel(channel);
     const link = `${(process.env.FRONTEND_URL || '').replace(/\/$/, '')}/team/chat?c=${idOf(channel)}`;
-    const preview = message.text.slice(0, 300) || '(shared a file)';
+    const preview = plainMessageText(message.text).slice(0, 300) || '(shared a file)';
     await Promise.all(users.map((u) => emailHandler.sendEmail({
       to: u.email,
       subject: `${sender.name} mentioned you in ${where}`,
@@ -1027,7 +1028,7 @@ async function pushForMessage(channel, {
       ? ((channel.members || []).length > 2 ? 'Group' : '')
       : channel.audience === 'teams' ? pairName(channel.teams || [])
         : (channel.team ? STAFF_TEAM_LABELS[channel.team] || channel.team : spaceLabel(channel));
-    const body = (text || (attachments.length ? '📎 Shared a file' : '')).replace(/\s+/g, ' ').slice(0, 200);
+    const body = (plainMessageText(text) || (attachments.length ? '📎 Shared a file' : '')).replace(/\s+/g, ' ').slice(0, 200);
     const title = kind === 'system' ? `Autobacs update${where ? ` · ${where}` : ''}` : `${sender?.name || 'Message'}${where ? ` · ${where}` : ''}`;
     // The phone app opens the same conversation (and thread) on tap.
     const phone = sendToPhones(
@@ -1245,7 +1246,7 @@ export async function editMessage(user, messageId, { text } = {}) {
   if (m.deletedAt) throw fail('This message was deleted', 409);
   assertWithinWindow(m);
 
-  const body = cleanText(text);
+  const body = cleanMessageMarkup(cleanText(text));
   if (body.length > MESSAGE_MAX_LENGTH) throw fail(tooLongMessage(), 400);
   if (!body && !(m.attachments || []).length) {
     throw fail('A message needs some text — delete it instead', 400);

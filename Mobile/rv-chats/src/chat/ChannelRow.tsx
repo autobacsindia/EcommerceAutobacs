@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Channel } from '../api/types';
 import { badgeCount, listTime, previewLine } from '../lib/format';
+import { plainText } from '../lib/richText';
 import { colors, font, spacing } from '../theme';
 import { Avatar, Badge } from '../ui/chat';
 
@@ -32,7 +33,7 @@ function Row({ c, onPress, draft }: { c: Channel; onPress: (c: Channel) => void;
           {draft !== undefined ? (
             <Text style={styles.preview} numberOfLines={1}>
               <Text style={styles.draft}>Draft</Text>
-              {draft ? `: ${draft.replace(/\s+/g, ' ')}` : ''}
+              {draft ? `: ${plainText(draft)}` : ''}
             </Text>
           ) : (
             <Text style={[styles.preview, count > 0 && { color: colors.ink2 }]} numberOfLines={1}>{previewLine(c)}</Text>

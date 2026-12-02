@@ -588,6 +588,14 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
       { keys: ['@'], label: 'Mention a person or a team' },
       { keys: [mod, 'B'], label: 'Bold' },
       { keys: [mod, 'I'], label: 'Italic' },
+      { keys: [mod, 'U'], label: 'Underline' },
+      { keys: [mod, 'Shift', 'X'], label: 'Strikethrough' },
+      { keys: [mod, 'Shift', 'K'], label: 'Link' },
+      { keys: [mod, 'E'], label: 'Code' },
+      { keys: [mod, 'Shift', 'E'], label: 'Code block' },
+      { keys: [mod, 'Shift', '8'], label: 'Bulleted list' },
+      { keys: [mod, 'Shift', '7'], label: 'Numbered list' },
+      { keys: [mod, 'Shift', '9'], label: 'Quote' },
     ] },
   ];
 
