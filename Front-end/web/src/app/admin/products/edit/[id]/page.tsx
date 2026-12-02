@@ -22,6 +22,7 @@ import SeoReviewControl from '@/components/admin/SeoReviewControl';
 import type { SeoReview } from '@/lib/seoReview';
 import FestivalOfferSettingPanel from '@/components/admin/FestivalOfferSettingPanel';
 import type { FestivalOfferSetting, FestivalVariantSetting } from '@/lib/festival/festivalOffer';
+import { LinkedSupplierCredit } from '@/components/payments/CreditLinks';
 import SeoPanel, { EMPTY_SEO, toSeoFormValue, type SeoFormValue } from '@/components/admin/SeoPanel';
 import VariantsEditor, { serializeVariants, emptyVariant, type EditorVariant } from '@/components/admin/VariantsEditor';
 import CategoryMultiSelect, { type CategoryOption } from '@/components/admin/CategoryMultiSelect';
@@ -1630,6 +1631,8 @@ export default function EditProductPage() {
         {/* SEO work status sits last: the score above is what the SEO team works
             through, and marking it Completed is the final step. */}
         {product && <SeoReviewControl key={product._id} productId={product._id} initial={product.seoReview} />}
+        {/* Supplier credit that names this product (credit notes, refunds…), newest first. */}
+        <LinkedSupplierCredit productId={productId} />
       </aside>
       </div>
     </div>
