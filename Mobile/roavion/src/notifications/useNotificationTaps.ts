@@ -4,29 +4,29 @@
  * launched the app from closed. Mounted once, in the root layout.
  */
 import { useEffect } from 'react';
-import { Platform } from 'react-native';
-import * as Notifications from 'expo-notifications';
+import type { NotificationResponse } from 'expo-notifications';
 import { useRouter, type Href } from 'expo-router';
 import { routeForNotification } from './pushRules';
+import { loadNotifications } from './native';
 
 // While the app is open, still show the banner (otherwise it would arrive silently).
-if (Platform.OS !== 'web') {
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowBanner: true,
-      shouldShowList: true,
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-    }),
-  });
-}
+// Not loaded on web or in Expo Go (see ./native).
+loadNotifications()?.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
 
 export function useNotificationTaps() {
   const router = useRouter();
   useEffect(() => {
-    if (Platform.OS === 'web') return undefined;
+    const Notifications = loadNotifications();
+    if (!Notifications) return undefined;
     let handled: string | null = null;
-    const open = (response: Notifications.NotificationResponse | null) => {
+    const open = (response: NotificationResponse | null) => {
       if (!response) return;
       const id = response.notification.request.identifier;
       if (handled === id) return; // the cold-start tap is reported by both paths
