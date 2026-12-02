@@ -21,6 +21,7 @@ import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-googl
 import { SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage } from '../src/api';
 import { ActionMenuHost } from '../src/chat/MessageList';
+import { CallProvider } from '../src/calls/CallProvider';
 import { useChatLive } from '../src/live/useChatLive';
 import { LiveContext } from '../src/live/LiveContext';
 import { registerForPush, setForegroundHandler, usePushTaps } from '../src/push/push';
@@ -114,6 +115,7 @@ function Gate() {
 
   return (
     <LiveContext.Provider value={live}>
+      <CallProvider meId={signedIn ? me!.userId : null}>
       <Stack screenOptions={header}>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="login" options={{ headerShown: false }} />
@@ -127,6 +129,7 @@ function Gate() {
           <Stack.Screen name="new" options={{ title: 'New chat', presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>
+      </CallProvider>
     </LiveContext.Provider>
   );
 }

@@ -4,7 +4,9 @@
  * about a second, and the other way round.
  *
  * - Only while the app is in the foreground. In the background the stream is
- *   closed and phone notifications take over (server: chatPhonePush.js).
+ *   closed and phone notifications take over (server: chatPhonePush.js) —
+ *   except during a call, whose setup messages only travel on this stream.
+ * - `call.*` events go to the call controller (live/callEvents.ts).
  * - After every (re)connect the chats list and every open chat are re-read,
  *   so nothing said while the phone was away or offline is missed.
  * - A 401 means the access token expired: one call through the normal client
@@ -19,6 +21,7 @@ import type { Channel, ChatEvent, Message } from '../api/types';
 import { applyToThread, applyToTimeline, bumpChannel } from '../lib/timeline';
 import { getOpenChannel, keys, type Timeline } from '../state/keys';
 import { backoffMs, openStream, type StreamHandle } from './sse';
+import { callKeepAlive, emitCallEvent, emitStreamConnect, isCallEvent, onKeepAliveChange } from './callEvents';
 import { clearTyping, noteTyping } from './typing';
 
 export type LiveState = 'connecting' | 'live' | 'offline';
@@ -82,7 +85,7 @@ export function useChatLive(meId: string | null): LiveState {
     let handle: StreamHandle | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let attempt = 0;
-    let active = AppState.currentState === 'active';
+    let active = AppState.currentState === 'active' || callKeepAlive();
     let stopped = false;
 
     const catchUp = () => {
@@ -119,6 +122,11 @@ export function useChatLive(meId: string | null): LiveState {
             attempt = 0;
             setState('live');
             catchUp();
+            emitStreamConnect();
+            return;
+          }
+          if (isCallEvent(raw)) {
+            emitCallEvent(raw);
             return;
           }
           if (ev?.type) applyEvent(qc, ev, me);
@@ -141,10 +149,12 @@ export function useChatLive(meId: string | null): LiveState {
       );
     }
 
-    const sub = AppState.addEventListener('change', (s) => {
-      const nowActive = s === 'active';
-      if (nowActive === active) return;
-      active = nowActive;
+    // Foreground, or a call is ringing / going on (its setup travels on this stream).
+    const wanted = () => AppState.currentState === 'active' || callKeepAlive();
+    const sync = () => {
+      const next = wanted();
+      if (next === active) return;
+      active = next;
       if (active) {
         attempt = 0;
         schedule(0);
@@ -153,12 +163,15 @@ export function useChatLive(meId: string | null): LiveState {
         handle?.close();
         handle = null;
       }
-    });
+    };
+    const sub = AppState.addEventListener('change', sync);
+    const offKeepAlive = onKeepAliveChange(sync);
     if (active) void connect();
 
     return () => {
       stopped = true;
       sub.remove();
+      offKeepAlive();
       if (timer) clearTimeout(timer);
       handle?.close();
     };

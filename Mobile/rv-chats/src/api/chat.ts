@@ -7,6 +7,7 @@
  */
 import type { Http } from './http';
 import type {
+  CallHistoryItem,
   Channel, CrossPage, LocalFile, Me, Message, MessagePage, NotifyLevel, Person, SeenBy, SendInput, ThreadPage,
 } from './types';
 
@@ -51,6 +52,9 @@ export function createChatApi(http: Http) {
     channels: async () => (await http.get<{ channels: Channel[] }>('/chat/channels')).channels,
     /** Who has team chat open right now (web or phone) — the green dot. */
     presence: async () => (await http.get<{ online: string[] }>('/chat/presence')).online,
+    /** My calls, newest first; pass the last page's `nextBefore` for older ones. */
+    callHistory: (before?: string | null) =>
+      http.get<{ calls: CallHistoryItem[]; nextBefore: string | null }>(`/chat/calls${before ? `?before=${enc(before)}` : ''}`),
 
     messages: (channelId: string, before?: number | null) =>
       http.get<MessagePage>(`/chat/channels/${enc(channelId)}/messages${qs({ before, limit: 40 })}`),
