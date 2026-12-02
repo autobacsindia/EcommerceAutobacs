@@ -39,6 +39,7 @@ export default function QuotationScreen() {
   const [note, setNote] = useState('');
 
   const decide = useMutation({
+    meta: { haptic: true },
     mutationFn: (decision: 'approve' | 'reject') =>
       workApi.decideDiscount(id, { decision, note, priceKey: query.data?.approval.priceKey ?? null }),
     onSuccess: (q) => {
@@ -50,6 +51,7 @@ export default function QuotationScreen() {
     onError: () => void qc.invalidateQueries({ queryKey: quotationKey(id) }),
   });
   const pdf = useMutation({
+    meta: { haptic: false },
     mutationFn: async () => {
       const q = query.data!;
       await openPdf(await workApi.quotationPdf(q), `Quotation ${q.number}`);

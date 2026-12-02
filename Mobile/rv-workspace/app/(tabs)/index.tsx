@@ -7,18 +7,27 @@
  */
 import { useState } from 'react';
 import { View } from 'react-native';
+import { openTeamChat } from '../../src/lib/chatLink';
 import { router, type Href } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { workApi } from '../../src/api';
 import { useAccess, useMe } from '../../src/auth/session';
 import { greeting } from '../../src/lib/dates';
-import { roleLine } from '../../src/lib/roles';
+import { roleLine, WORK_QUEUE_LABELS } from '../../src/lib/roles';
 import { HOME_KEY, SUMMARY_KEY } from '../../src/work/keys';
 import { spacing } from '../../src/theme';
 import { Card, Screen, T } from '../../src/ui';
 import { NavRow, StatTile } from '../../src/ui/kit';
 
 const go = (href: Href) => () => router.push(href);
+
+const QUEUE_ICON = { procurement: 'cube-outline', deliveries: 'car-outline', decisions: 'call-outline', refunds: 'wallet-outline' } as const;
+const QUEUE_HINT = {
+  procurement: 'Stock checks, suppliers and shipping',
+  deliveries: 'Parcels in transit, overdue first',
+  decisions: 'Out-of-stock items waiting for the customer',
+  refunds: 'Cancelled orders whose refund is due',
+} as const;
 
 export default function Home() {
   const me = useMe();
@@ -41,9 +50,23 @@ export default function Home() {
     { icon: 'checkbox-outline', label: 'My tasks and jobs', hint: 'Due today, overdue and upcoming', href: '/tasks', show: access.tasks },
     { icon: 'shield-checkmark-outline', label: 'Waiting for approval', hint: 'Supplier payments, expenses and bank transfers', href: '/approvals', show: access.approvals },
     { icon: 'document-text-outline', label: 'Quotations', hint: me.staff?.isHead ? 'Your team’s quotes and discount requests' : 'Your quotes, on hold and accepted', href: '/quotations', show: access.quotations },
+    ...access.workQueues.map((wq) => ({
+      icon: QUEUE_ICON[wq], label: WORK_QUEUE_LABELS[wq], hint: QUEUE_HINT[wq],
+      href: { pathname: '/work-queue', params: { queue: wq } } as Href, show: true,
+    })),
     { icon: 'receipt-outline', label: 'Orders', hint: 'Status, parcels and tracking', href: '/orders', show: access.orderLists.length > 0 },
+    { icon: 'return-down-back-outline', label: 'Returns', hint: 'Returned items your team handles', href: '/returns', show: access.returnQueues.length > 0 },
+    { icon: 'cash-outline', label: 'Extra charges', hint: 'Extra amounts on paid orders', href: '/extra-charges', show: access.extraCharges },
+    { icon: 'hourglass-outline', label: 'B2B / B2C · Pay later', hint: 'Shipped before payment — what is owed', href: '/pay-later', show: access.payLater },
+    { icon: 'business-outline', label: 'Suppliers', hint: 'Contacts and how we pay them', href: '/suppliers', show: access.suppliers },
+    { icon: 'chatbox-ellipses-outline', label: 'Supplier enquiries', hint: 'Price requests and replies', href: '/enquiries', show: access.enquiries },
+    { icon: 'bug-outline', label: 'Website errors', hint: 'Problems customers hit on the website', href: '/site-errors', show: access.siteErrors },
     { icon: 'call-outline', label: 'Leads', hint: 'Follow-ups and next dates', href: '/leads', show: access.websiteLeads || access.metaLeads },
     { icon: 'stats-chart-outline', label: 'Team summary', hint: 'Open, late and done this week, by person', href: '/team', show: access.teamSummary },
+    { icon: 'alarm-outline', label: 'My delays', hint: 'What you own that is late, due today or coming up', href: '/delays', show: access.delays },
+    { icon: 'wallet-outline', label: 'Payments', hint: 'Raise an expense, follow what you raised', href: '/payments', show: access.payments },
+    { icon: 'trophy-outline', label: 'My Roav Points', hint: 'This month’s points, slab and payout', href: '/roav-points', show: access.roavPoints },
+    { icon: 'star-outline', label: 'Google reviews', hint: me.staff?.team === 'sales' ? 'Review screenshots you sent and their points' : 'Check review screenshots from GTM', href: '/google-reviews', show: access.googleReviews },
     { icon: 'bulb-outline', label: 'Problems log', hint: 'Report a problem, record what you tried', href: '/problems', show: true },
   ];
   const shown = rows.filter((r) => r.show);
@@ -95,12 +118,13 @@ export default function Home() {
 
       <T kind="label">Your work</T>
       <Card style={{ paddingVertical: 2 }}>
-        {shown.map((r, i) => (
-          <NavRow key={r.label} icon={r.icon} label={r.label} hint={r.hint} count={r.count} onPress={go(r.href)} last={i === shown.length - 1} />
+        {shown.map((r) => (
+          <NavRow key={r.label} icon={r.icon} label={r.label} hint={r.hint} count={r.count} onPress={go(r.href)} />
         ))}
+        <NavRow icon="chatbubbles-outline" label="Team chat" hint="Opens the RV Chats app" onPress={() => void openTeamChat()} last />
       </Card>
       <T kind="caption" style={{ textAlign: 'center' }}>
-        Product editing, price tools and reports stay on RV web.
+        Product editing, price tools, reports and HR (leave, attendance, salary — RV Employee app) stay elsewhere.
       </T>
     </Screen>
   );

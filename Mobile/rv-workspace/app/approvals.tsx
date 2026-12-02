@@ -25,6 +25,7 @@ type Step = null | 'confirm' | 'reason';
 function useDecision<A>(fn: (arg: A) => Promise<void>) {
   const qc = useQueryClient();
   return useMutation({
+    meta: { haptic: true },
     mutationFn: fn,
     // Approved or refused (stale, someone else did it): re-read the queue either way.
     onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: APPROVALS_KEY }), qc.invalidateQueries({ queryKey: HOME_KEY })]),

@@ -17,7 +17,8 @@ import { rupees } from '../../src/lib/format';
 import { itemCount, paymentChip, stageTone } from '../../src/lib/orders';
 import { orderListLabel } from '../../src/lib/roles';
 import { colors, spacing } from '../../src/theme';
-import { Button, Card, Chip, ComingSoon, ErrorState, Field, Li, Loading, Screen, Segmented, T } from '../../src/ui';
+import { Button, Card, Chip, ComingSoon, ErrorState, Field, Li, Screen, Segmented, T } from '../../src/ui';
+import { ListSkeleton } from '../../src/ui/kit';
 
 const ordersKey = (list: OrderList, q: string) => ['orders', list, q] as const;
 
@@ -60,7 +61,7 @@ function OrderListView({ list, q }: { list: OrderList; q: string }) {
     // Payments land from the customer's phone — keep it fresh while open (like the panel).
     refetchInterval: 60_000,
   });
-  if (query.isPending) return <Loading />;
+  if (query.isPending) return <ListSkeleton />;
   if (query.error) {
     return (query.error as { notAvailable?: boolean }).notAvailable ? <ComingSoon what="Orders" /> : (
       <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />

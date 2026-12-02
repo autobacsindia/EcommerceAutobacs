@@ -28,6 +28,7 @@ export function ParcelActions({ orderId, parcel }: { orderId: string; parcel: Pa
   const [date, setDate] = useState(parcel.eta?.date ?? addDays(istDate(), 2));
 
   const save = useMutation({
+    meta: { haptic: true },
     mutationFn: async (m: Exclude<Mode, null>) => {
       if (m === 'step') {
         return workApi.addParcelStep(orderId, parcel.id, {
