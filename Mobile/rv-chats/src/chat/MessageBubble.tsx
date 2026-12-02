@@ -4,12 +4,12 @@
  * update") are a centred card. Long-press opens the actions (ChatActions).
  */
 import { memo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Message } from '../api/types';
 import { avatarColor, clock, senderName } from '../lib/format';
 import { fileIcon, prettySize } from '../lib/files';
-import { splitMentions } from '../lib/mentions';
+import { RichText } from './RichText';
 import { colors, font, radius, spacing } from '../theme';
 import { ChatImage } from '../ui/chat';
 import { openChatFile } from './openFile';
@@ -87,12 +87,9 @@ function Bubble({ m, mine, showName, names, meId, onLongPress, onOpenThread, onR
               </Pressable>
             ))}
             {m.text ? (
-              <Text style={styles.text}>
-                {splitMentions(m.text, names).map((part, i) => (
-                  <Text key={i} style={part.mention ? styles.mention : undefined}>{part.text}</Text>
-                ))}
-              </Text>
+              <RichText text={m.text} names={names} style={styles.text} />
             ) : null}
+            {m.preview ? <LinkCard preview={m.preview} /> : null}
           </>
         )}
         <View style={styles.footer}>
@@ -138,6 +135,23 @@ function Bubble({ m, mine, showName, names, meId, onLongPress, onOpenThread, onR
   );
 }
 
+/** The card under a message with a web link: site, title and a line of description. Tap opens it. */
+function LinkCard({ preview }: { preview: NonNullable<Message['preview']> }) {
+  if (!preview.title && !preview.description) return null;
+  return (
+    <Pressable
+      onPress={() => void Linking.openURL(preview.url).catch(() => {})}
+      style={styles.card}
+      accessibilityRole="link"
+      accessibilityLabel={`${preview.title || preview.site}. Open link`}
+    >
+      {preview.site ? <Text style={styles.small} numberOfLines={1}>{preview.site}</Text> : null}
+      {preview.title ? <Text style={styles.cardTitle} numberOfLines={2}>{preview.title}</Text> : null}
+      {preview.description ? <Text style={styles.small} numberOfLines={2}>{preview.description}</Text> : null}
+    </Pressable>
+  );
+}
+
 export const MessageBubble = memo(Bubble);
 
 const styles = StyleSheet.create({
@@ -167,6 +181,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: radius.sm,
     backgroundColor: 'rgba(15,17,17,0.05)', marginBottom: 4, width: 230, maxWidth: '100%',
   },
+  card: { borderLeftWidth: 3, borderLeftColor: colors.info, backgroundColor: 'rgba(15,17,17,0.05)', borderRadius: 6, padding: 6, marginTop: 4, gap: 1 },
+  cardTitle: { fontFamily: font.bold, fontSize: 13.5, color: colors.ink },
   fileName: { fontFamily: font.medium, fontSize: 14, color: colors.ink },
   reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: -2, maxWidth: '82%', paddingHorizontal: 6 },
   reaction: {

@@ -1,0 +1,90 @@
+import {
+  DRAFT_TTL_MS, clearDraft, draftKey, flushDrafts, getDraft, loadDrafts, resetDrafts, setDraft, type DraftBackend,
+} from '../src/lib/drafts';
+
+function memoryDisk(initial: string | null = null) {
+  let saved = initial;
+  const disk: DraftBackend & { saved: () => string | null } = {
+    read: jest.fn(async () => saved),
+    write: jest.fn(async (json: string) => { saved = json; }),
+    saved: () => saved,
+  };
+  return disk;
+}
+
+const KEY = draftKey('me', 'c1');
+const file = { uri: 'file:///cache/p.jpg', name: 'p.jpg', mime: 'image/jpeg', size: 10 };
+
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => jest.useRealTimers());
+
+test('keys per person, chat and thread', () => {
+  expect(draftKey('me', 'c1')).toBe('me:c1');
+  expect(draftKey('me', 'c1', 'r1')).toBe('me:c1:t:r1');
+  expect(draftKey('', 'c1')).toBe('');
+});
+
+test('a draft survives closing the app: saved to disk, read back on the next start', async () => {
+  const disk = memoryDisk();
+  resetDrafts(disk);
+  await loadDrafts();
+  setDraft(KEY, { text: 'call the courier', mentions: [{ id: 'u2', name: 'Priya Nair' }], files: [file] });
+  jest.advanceTimersByTime(500);
+  await Promise.resolve();
+  expect(disk.write).toHaveBeenCalledTimes(1);
+
+  resetDrafts(memoryDisk(disk.saved())); // app restarted
+  await loadDrafts();
+  expect(getDraft(KEY)).toMatchObject({ text: 'call the courier', mentions: [{ id: 'u2' }], files: [file] });
+});
+
+test('typing writes the file once after a pause, not on every letter', async () => {
+  const disk = memoryDisk();
+  resetDrafts(disk);
+  await loadDrafts();
+  for (const t of ['h', 'he', 'hel', 'hell', 'hello']) setDraft(KEY, { text: t, mentions: [], files: [] });
+  jest.advanceTimersByTime(500);
+  await Promise.resolve();
+  expect(disk.write).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(disk.saved()!)[KEY].text).toBe('hello');
+});
+
+test('sending (clear) removes it; an empty box keeps nothing', async () => {
+  resetDrafts(memoryDisk());
+  await loadDrafts();
+  setDraft(KEY, { text: 'x', mentions: [], files: [] });
+  clearDraft(KEY);
+  expect(getDraft(KEY)).toBeNull();
+  setDraft(KEY, { text: '   ', mentions: [], files: [] });
+  expect(getDraft(KEY)).toBeNull();
+});
+
+test('old drafts (30 days+) and broken entries are dropped on load', async () => {
+  const now = Date.now();
+  const stored = {
+    [KEY]: { text: 'old', mentions: [], files: [], savedAt: now - DRAFT_TTL_MS - 1 },
+    'me:c2': { text: 'fresh', mentions: [], files: [], savedAt: now },
+    'me:c3': { nope: true },
+  };
+  resetDrafts(memoryDisk(JSON.stringify(stored)));
+  await loadDrafts(now);
+  expect(getDraft(KEY)).toBeNull();
+  expect(getDraft('me:c2')?.text).toBe('fresh');
+  expect(getDraft('me:c3')).toBeNull();
+});
+
+test('a corrupt file or a broken disk never throws — drafts still work for this session', async () => {
+  resetDrafts({ read: async () => '{not json', write: async () => { throw new Error('disk full'); } });
+  await expect(loadDrafts()).resolves.toBeUndefined();
+  setDraft(KEY, { text: 'still here', mentions: [], files: [] });
+  await expect(flushDrafts()).resolves.toBeUndefined();
+  expect(getDraft(KEY)?.text).toBe('still here');
+});
+
+test('words typed before the file finished reading are not overwritten by it', async () => {
+  const disk = memoryDisk(JSON.stringify({ [KEY]: { text: 'from disk', mentions: [], files: [], savedAt: Date.now() } }));
+  resetDrafts(disk);
+  setDraft(KEY, { text: 'typed just now', mentions: [], files: [] });
+  await loadDrafts();
+  expect(getDraft(KEY)?.text).toBe('typed just now');
+});

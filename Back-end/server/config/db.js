@@ -824,6 +824,19 @@ export async function ensureCriticalIndexes() {
       { reference: 1 },
       { partialFilterExpression: { reference: { $gt: '' } }, name: 'supplier_ledger_reference', background: true }
     );
+    // An order's / a product's credit (order and product pages, 2026-12-02): keyset pages.
+    await db.collection('supplier_ledger').createIndex(
+      { order: 1, createdAt: -1, _id: -1 },
+      { partialFilterExpression: { order: { $type: 'objectId' } }, name: 'supplier_ledger_order', background: true }
+    );
+    await db.collection('supplier_ledger').createIndex(
+      { 'link.order': 1, createdAt: -1, _id: -1 },
+      { partialFilterExpression: { 'link.order': { $type: 'objectId' } }, name: 'supplier_ledger_link_order', background: true }
+    );
+    await db.collection('supplier_ledger').createIndex(
+      { 'link.products.product': 1, createdAt: -1, _id: -1 },
+      { partialFilterExpression: { 'link.products.product': { $type: 'objectId' } }, name: 'supplier_ledger_link_product', background: true }
+    );
     console.log('✓ SupplierLedger indexes confirmed');
 
     // Staff tasks (models/StaffTask.js, StaffTaskComment.js) — same names as the
@@ -1157,6 +1170,9 @@ export async function ensureCriticalIndexes() {
     await db.collection('incentiveledgerentries').createIndex({ key: 1 }, { unique: true, name: 'incentive_ledger_key', background: true });
     await db.collection('incentiveledgerentries').createIndex({ month: 1, earnerKey: 1, _id: 1 }, { name: 'incentive_ledger_month_earner', background: true });
     await db.collection('incentiveledgerentries').createIndex({ order: 1, type: 1 }, { name: 'incentive_ledger_order', background: true });
+    // All-entries list (services/incentives/entries.js): keyset on eventAt, optionally per person.
+    await db.collection('incentiveledgerentries').createIndex({ eventAt: -1, _id: -1 }, { name: 'incentive_ledger_event', background: true });
+    await db.collection('incentiveledgerentries').createIndex({ earnerKey: 1, eventAt: -1, _id: -1 }, { name: 'incentive_ledger_earner_event', background: true });
     await db.collection('incentiverulesets').createIndex({ version: 1 }, { unique: true, name: 'incentive_rules_version', background: true });
     await db.collection('incentiverulesets').createIndex({ effectiveFrom: -1, version: -1 }, { name: 'incentive_rules_effective', background: true });
     await db.collection('incentivemonths').createIndex({ month: 1 }, { unique: true, name: 'incentive_month_unique', background: true });

@@ -115,7 +115,7 @@ function GroupDetail({ id, canPay, onBack }: { id: string; canPay: boolean; onBa
                     <td className="p-3">{canPay && <input type="checkbox" aria-label={`Pay ${r.number}`} checked={ticked.includes(r.id)}
                       disabled={r.status === 'on_hold'} title={r.status === 'on_hold' ? 'On hold — release the hold to pay it' : undefined}
                       onChange={(e) => setTicked(e.target.checked ? [...ticked, r.id] : ticked.filter((x) => x !== r.id))} />}</td>
-                    <td className="p-3"><span className="font-medium text-gray-900">{r.number}</span><span className="block text-xs text-gray-500">{formatDateIST(r.createdAt)} · {r.requestedBy}</span>
+                    <td className="p-3"><EntityLink type="payment" id={r.id} value={r.number} label="Payment number" className="font-medium text-gray-900" /><span className="block text-xs text-gray-500">{formatDateIST(r.createdAt)} · {r.requestedBy}</span>
                       {r.bankNotice && <span className="mt-1 flex items-center gap-1 text-xs text-amber-700"><AlertTriangle className="h-3 w-3" /> Bank details changed recently</span>}</td>
                     <td className="p-3">
                       {r.order?.number && <EntityLink type="order" id={r.order.id} value={r.order.number} label="Order number" />}

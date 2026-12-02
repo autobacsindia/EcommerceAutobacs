@@ -86,6 +86,18 @@ const FileSchema = new mongoose.Schema(
   { _id: true }
 );
 
+/** A product a credit is about — its name / SKU kept as they were, so the history reads the same later. */
+const LinkedProductSchema = new mongoose.Schema(
+  {
+    product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
+    name: { type: String, default: '', maxlength: 300 },
+    sku: { type: String, default: '', maxlength: 100 },
+  },
+  { _id: false }
+);
+/** At most this many products on one credit entry. */
+export const MAX_LINKED_PRODUCTS = 10;
+
 const SupplierLedgerEntrySchema = new mongoose.Schema(
   {
     supplier: { type: mongoose.Schema.Types.ObjectId, ref: 'Supplier', required: true },
@@ -119,14 +131,17 @@ const SupplierLedgerEntrySchema = new mongoose.Schema(
     // its proof. `paymentRequest` then names the paid supplier payment it refunds.
     method: { type: String, enum: [...REFUND_METHODS, ''], default: '' },
     files: { type: [FileSchema], default: [] },
-    // An entry added on the Suppliers tab may name the supplier payment it is about —
-    // for people to follow only. It is NOT `paymentRequest` (that ties a row to a
-    // payment's refund claim and its checks).
+    // An entry added on the Suppliers tab may name the supplier payment, the order and
+    // the product(s) it is about — for people to follow only (owner, 2026-12-02: "which
+    // order is connected to which of the credits"). It is NOT `paymentRequest` (that ties
+    // a row to a payment's refund claim and its checks). `order` comes from the payment
+    // when one is named, else from the order picked on the form.
     link: {
       paymentRequest: { type: mongoose.Schema.Types.ObjectId, ref: 'PaymentRequest', default: null },
       paymentRequestNumber: { type: String, default: '' },
       order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
       orderNumber: { type: String, default: '' },
+      products: { type: [LinkedProductSchema], default: undefined },
     },
     // Which of reference / date / amount were read from the slip vs typed (shared/slipReadSchema.js).
     slipRead: { type: SlipReadSchema, default: null },
@@ -164,6 +179,24 @@ SupplierLedgerEntrySchema.index(
 SupplierLedgerEntrySchema.index(
   { paymentRequest: 1, kind: 1 },
   { name: 'supplier_ledger_request', partialFilterExpression: { paymentRequest: { $type: 'objectId' } } }
+);
+
+// An order's supplier credit (order page), newest first: rows tied to one of its
+// payments (`order`) and rows that name it (`link.order`) — one $or, one index each.
+// Partial: most rows are about no order. Added 2026-12-02 — prod needs
+// `npm run audit-index-drift` + a create (autoIndex is off).
+SupplierLedgerEntrySchema.index(
+  { order: 1, createdAt: -1, _id: -1 },
+  { name: 'supplier_ledger_order', partialFilterExpression: { order: { $type: 'objectId' } } }
+);
+SupplierLedgerEntrySchema.index(
+  { 'link.order': 1, createdAt: -1, _id: -1 },
+  { name: 'supplier_ledger_link_order', partialFilterExpression: { 'link.order': { $type: 'objectId' } } }
+);
+// A product's supplier credit (product page), newest first.
+SupplierLedgerEntrySchema.index(
+  { 'link.products.product': 1, createdAt: -1, _id: -1 },
+  { name: 'supplier_ledger_link_product', partialFilterExpression: { 'link.products.product': { $type: 'objectId' } } }
 );
 
 export default mongoose.models.SupplierLedgerEntry || mongoose.model('SupplierLedgerEntry', SupplierLedgerEntrySchema, 'supplier_ledger');

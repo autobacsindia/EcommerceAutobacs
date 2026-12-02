@@ -56,7 +56,7 @@ describe('@all in the message box', () => {
     const onSend = jest.fn();
     render(<Composer channelName="#team" people={[]} teams={[]} onSend={onSend} canMentionAll />);
     type('@al');
-    fireEvent.click(screen.getByRole('button', { name: /@all/ }));
+    fireEvent.click(screen.getByRole('option', { name: /@all/ }));
     type('@all meeting at 4');
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     expect(onSend).toHaveBeenCalledWith(expect.objectContaining({ mentionAll: true }));
@@ -66,7 +66,7 @@ describe('@all in the message box', () => {
     const onSend = jest.fn();
     render(<Composer channelName="#company" people={[]} teams={[]} onSend={onSend} />);
     type('@al');
-    expect(screen.queryByRole('button', { name: /@all/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /@all/ })).not.toBeInTheDocument();
     type('@all hello');
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     expect(onSend.mock.calls[0][0].mentionAll).toBeUndefined();

@@ -20,6 +20,7 @@ import { api, errorMessage } from '../api';
 import type { Message } from '../api/types';
 import { isEditable } from '../lib/format';
 import { buildRows } from '../lib/rows';
+import { canAskSeen, seenSummary } from '../lib/quote';
 import { colors, font, radius, spacing } from '../theme';
 import { Button } from '../ui';
 import { MessageBubble } from './MessageBubble';
@@ -38,6 +39,8 @@ export function MessageList({
   onOpenThread,
   onReact,
   onRetry,
+  onQuote,
+  oneToOne = false,
   header,
 }: {
   messages: Message[];
@@ -48,6 +51,10 @@ export function MessageList({
   onOpenThread?: (m: Message) => void;
   onReact: (m: Message, emoji: string, on: boolean) => void;
   onRetry?: (m: Message) => void;
+  /** Long-press → Reply: quote this message in the box below. */
+  onQuote?: (m: Message) => void;
+  /** A direct message with one other person ("Seen" rather than "Seen by 1 of 1"). */
+  oneToOne?: boolean;
   header?: React.ReactElement | null;
 }) {
   const rows = useMemo(() => buildRows(messages, groupChat), [messages, groupChat]);
@@ -63,7 +70,9 @@ export function MessageList({
   const actions = (m: Message) => {
     const mine = m.sender?.id === meId;
     const items: { label: string; run: () => void; destructive?: boolean }[] = [];
+    if (onQuote && !m.threadRoot && m.kind === 'user' && !m.deleted && !m.pending) items.push({ label: 'Reply', run: () => onQuote(m) });
     if (onOpenThread && !m.threadRoot && m.kind === 'user') items.push({ label: 'Reply in thread', run: () => onOpenThread(m) });
+    if (canAskSeen(m, meId)) items.push({ label: 'Seen by', run: () => showSeen(m) });
     items.push({ label: 'React', run: () => reactSheet(m) });
     if (m.kind === 'user' && !m.deleted && !m.pending) {
       items.push({ label: m.starred ? 'Unstar' : 'Star', run: () => star(m, !m.starred) });
@@ -104,6 +113,15 @@ export function MessageList({
         if (router.canGoBack()) router.back();
       })
       .catch((e) => Alert.alert('Not marked unread', errorMessage(e)));
+
+  // Asked on demand (no live list): one small read, answered from read positions.
+  const showSeen = (m: Message) =>
+    void api.seenBy(m.id)
+      .then((s) => {
+        const { title, body } = seenSummary(s, oneToOne);
+        Alert.alert(title, body);
+      })
+      .catch((e) => Alert.alert('Could not check who has seen it', errorMessage(e)));
 
   const reactSheet = (m: Message) =>
     showMenu(QUICK_REACTIONS.map((e) => {

@@ -56,6 +56,9 @@ export const chatKeys = {
   files: (channelId: string) => [...chatKeys.all, 'files', channelId] as const,
   /** `/chat/messages/:id/thread` — one thread: its root and replies. */
   thread: (rootId: string) => [...chatKeys.all, 'thread', rootId] as const,
+  /** `/chat/messages/:id/seen` — "Seen by". Under the channel, so a read there refreshes them all. */
+  seen: (channelId: string, messageId?: string) =>
+    (messageId ? [...chatKeys.all, 'seen', channelId, messageId] : [...chatKeys.all, 'seen', channelId]) as readonly string[],
   /**
    * `/chat/search` — message text across every channel I may see.
    * The channel is part of the key: narrowing to one channel is a different
@@ -426,6 +429,9 @@ export const incentiveKeys = {
   me: (month: string) => ['incentives', 'me', month] as const,
   myOrders: (month: string, cursor: string) => ['incentives', 'me', month, 'orders', cursor] as const,
   myRatings: (month: string) => ['incentives', 'me', month, 'ratings'] as const,
+  myTotals: (month: string) => ['incentives', 'me', month, 'totals'] as const,
+  entries: (query: string) => ['incentives', 'entries', query] as const,
+  entriesTotals: (query: string) => ['incentives', 'entries', 'totals', query] as const,
   myReviews: (month: string) => ['incentives', 'me', month, 'reviews'] as const,
   team: (month: string) => ['incentives', 'team', month] as const,
   month: (month: string) => ['incentives', 'month', month] as const,

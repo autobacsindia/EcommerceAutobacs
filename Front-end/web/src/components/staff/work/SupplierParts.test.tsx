@@ -58,7 +58,9 @@ describe('SupplierParts — an item never split', () => {
     post.mockResolvedValue({ success: true, order: {} });
     renderParts(baseLine, [pr({})], onDone);
     fireEvent.click(screen.getByRole('button', { name: /Change supplier/ }));
-    expect(screen.getByText(/PR-0088 is paid — it stays paid/)).toBeInTheDocument();
+    // The payment number opens that payment (a new tab: the form stays as filled).
+    expect(screen.getByText((_, el) => el?.tagName === 'P' && /PR-0088 is paid — it stays paid/.test(el.textContent || ''))).toBeInTheDocument();
+    expect(screen.getAllByText('PR-0088').length).toBeGreaterThan(0);
     const submit = screen.getByRole('button', { name: 'Change supplier' });
     expect(submit).toBeDisabled();
     fireEvent.change(screen.getByLabelText('New supplier'), { target: { value: 'Trek N Trade' } });

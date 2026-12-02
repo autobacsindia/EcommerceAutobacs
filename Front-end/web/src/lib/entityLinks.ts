@@ -24,7 +24,9 @@ export type EntityType =
   | 'supplier'
   | 'return'
   | 'lead'
-  | 'customer';
+  | 'customer'
+  | 'payment'
+  | 'product';
 
 /** Who is looking: the signed-in user's role and, for staff, their team. */
 export type Viewer =
@@ -133,7 +135,27 @@ export function entityHref(type: EntityType, ref: EntityRef, viewer: Viewer): st
     case 'customer':
       if (!admin) return null;
       return q || id ? withQuery('/admin/users', { search: q || id }) : null;
+    // A payment request: the Payments list, opened on that payment (`open`). Every team
+    // has a Payments page; the API decides whether this person may see that payment.
+    case 'payment':
+      if (!id) return null;
+      return admin
+        ? withQuery('/admin/payments', { view: 'all', status: 'all', open: id })
+        : withQuery('/team/payments', { status: 'all', open: id });
+    // Products are edited in the admin panel only.
+    case 'product':
+      return admin && id ? `/admin/products/edit/${enc(id)}` : null;
     default:
       return null;
   }
+}
+
+/**
+ * Supplier credit waiting for accounts: the Payments page's "Supplier credit" tab,
+ * where accounts approves it. Procurement, accounts and the admin only (who see credit).
+ */
+export function creditQueueHref(viewer: Viewer): string | null {
+  if (!viewer) return null;
+  if (viewer.role === 'admin') return '/admin/payments?view=credit';
+  return viewer.team === 'procurement' || viewer.team === 'accounts' ? '/team/payments?tab=credit' : null;
 }

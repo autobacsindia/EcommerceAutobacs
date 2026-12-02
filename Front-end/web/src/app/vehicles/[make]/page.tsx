@@ -1,109 +1,42 @@
-'use client';
+import type { Metadata } from 'next';
+import MakeModels from '@/components/vehicles/MakeModels';
+import { buildPageMetadata } from '@/lib/pageSeo';
+import { getVehiclesForMake } from '@/lib/vehiclesServer';
 
-import { useState, useEffect, use } from 'react';
-import Link from 'next/link';
-import { vehicleService, Vehicle } from '@/services/vehicleService';
-import StorePageHeader from '@/components/store/StorePageHeader';
-import VehicleImage from '@/components/vehicles/VehicleImage';
+/**
+ * /vehicles/[make] — server component, so the make's /model/<slug> links are in
+ * the server HTML. The parent layout has already 404ed an unknown make.
+ */
 
-/** One make's models, plus a shortcut to every part for the make. */
-export default function VehicleMakePage({ params }: { params: Promise<{ make: string }> }) {
-  const { make } = use(params);
-  const vehicleMake = decodeURIComponent(make);
+type Params = { params: Promise<{ make: string }> };
 
-  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+function titleCase(s: string): string {
+  return s.replace(/\b\w/g, (c) => c.toUpperCase());
+}
 
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        setLoading(true);
-        const all = await vehicleService.getAllVehicles();
-        if (active) {
-          setVehicles(
-            all
-              .filter((v) => v.make.toLowerCase() === vehicleMake.toLowerCase())
-              .sort((a, b) => a.model.localeCompare(b.model)),
-          );
-        }
-      } catch {
-        if (active) setError('Failed to load vehicles');
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [vehicleMake]);
+/** The stored spelling ("Land Rover") when we have it — one canonical per make. */
+async function resolveMake(rawMake: string) {
+  const urlMake = decodeURIComponent(rawMake);
+  const vehicles = await getVehiclesForMake(urlMake);
+  return { vehicles, makeName: vehicles?.[0]?.make || titleCase(urlMake) };
+}
 
-  // Stored casing (e.g. "Land Rover") when we have it, so the product filter matches.
-  const makeName = vehicles[0]?.make || vehicleMake;
-  // Every part for the make — previously this button opened the FIRST model's page.
-  const allPartsHref = `/products?${new URLSearchParams({ vehicleMake: makeName }).toString()}`;
+/**
+ * Config-driven SEO (admin PageSeo override → this fallback → site default). The
+ * canonical is the stored spelling, so /vehicles/toyota and /vehicles/Toyota name
+ * one URL — and no longer the homepage, which the root layout's canonical gave
+ * every client page under here.
+ */
+export async function generateMetadata({ params }: Params): Promise<Metadata> {
+  const { makeName } = await resolveMake((await params).make);
+  return buildPageMetadata(`/vehicles/${encodeURIComponent(makeName)}`, {
+    title: `${makeName} Accessories & Parts by Model`,
+    description: `Choose your ${makeName} model to see the accessories and parts that fit it — shop by vehicle at Autobacs India.`,
+  });
+}
 
-  return (
-    <div className="sp sh-theme">
-      <StorePageHeader
-        crumbs={[{ label: 'Shop by vehicle', href: '/vehicles' }, { label: makeName }]}
-        title={`${makeName} parts & accessories`}
-        subtitle={`Choose your ${makeName} model to see the parts that fit it.`}
-        aside={<Link href={allPartsHref} className="sh-btn sh-btn-primary">Shop all {makeName} parts</Link>}
-      />
-
-      <div className="sp-wrap">
-        {loading ? (
-          <div className="sp-section sp-tiles" aria-busy="true">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="sp-tile">
-                <div className="sp-tile-media animate-pulse" />
-                <div className="sp-tile-body"><div className="h-4 w-2/3 animate-pulse rounded bg-obsidian-deep" /></div>
-              </div>
-            ))}
-          </div>
-        ) : error ? (
-          <div className="sp-section sp-card sp-empty">
-            <p className="sp-empty-title">We couldn&apos;t load the models</p>
-            <p>Please check your connection and try again.</p>
-            <button type="button" onClick={() => window.location.reload()} className="sh-btn sh-btn-primary">Try again</button>
-          </div>
-        ) : vehicles.length > 0 ? (
-          <section className="sp-section" aria-labelledby="models-title">
-            <div className="sp-section-head">
-              <h2 id="models-title" className="sp-h2">{makeName} models</h2>
-              <span className="text-sm text-ink-muted">{vehicles.length} {vehicles.length === 1 ? 'model' : 'models'}</span>
-            </div>
-            <div className="sp-tiles">
-              {vehicles.map((vehicle) => (
-                <Link key={vehicle._id} href={`/model/${encodeURIComponent(vehicle.slug)}`} className="sp-tile">
-                  <div className="sp-tile-media">
-                    <VehicleImage
-                      src={vehicle.image?.url}
-                      alt={vehicle.image?.alt || `${vehicle.make} ${vehicle.model}`}
-                      make={vehicle.make}
-                    />
-                  </div>
-                  <div className="sp-tile-body">
-                    <div>
-                      <p className="sp-tile-name">{vehicle.model}</p>
-                      <p className="sp-tile-sub">View parts</p>
-                    </div>
-                    <span className="sp-tile-go" aria-hidden="true">›</span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </section>
-        ) : (
-          <div className="sp-section sp-card sp-empty">
-            <p className="sp-empty-title">No {makeName} models listed yet</p>
-            <p>You can still browse every part we carry for {makeName}.</p>
-            <Link href={allPartsHref} className="sh-btn sh-btn-primary">Shop all {makeName} parts</Link>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+export default async function VehicleMakePage({ params }: Params) {
+  const { make } = await params;
+  const { vehicles } = await resolveMake(make);
+  return <MakeModels make={decodeURIComponent(make)} initialVehicles={vehicles} />;
 }

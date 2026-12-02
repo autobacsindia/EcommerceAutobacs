@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import VehiclesPage from './page';
+import VehiclesPage from './VehiclesBrowser';
 
 jest.mock('@/services/vehicleService', () => ({
   vehicleService: {
@@ -47,5 +47,28 @@ describe('/vehicles', () => {
     fireEvent.change(await screen.findByLabelText('Find your vehicle'), { target: { value: 'zzz' } });
     expect(screen.getByText('No vehicle matches that')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ask a specialist' })).toHaveAttribute('href', '/consultation');
+  });
+});
+
+describe('/vehicles seeded from the server', () => {
+  const seeded = [
+    { _id: '1', make: 'Toyota', model: 'Hilux', slug: 'toyota-hilux' },
+    { _id: '2', make: 'Mahindra', model: 'Thar', slug: 'mahindra-thar' },
+  ];
+
+  it('renders every vehicle link on the first render, without fetching', () => {
+    const { vehicleService } = jest.requireMock('@/services/vehicleService');
+    vehicleService.getAllVehicles.mockClear();
+    render(<VehiclesPage initialVehicles={seeded} />);
+    // Synchronous — no findBy: this is what the server HTML contains.
+    expect(screen.getByRole('link', { name: /Hilux/ })).toHaveAttribute('href', '/model/toyota-hilux');
+    expect(screen.getByRole('link', { name: 'Mahindra' })).toHaveAttribute('href', '/vehicles/Mahindra');
+    expect(vehicleService.getAllVehicles).not.toHaveBeenCalled();
+  });
+
+  it('the chips still filter a seeded list', () => {
+    render(<VehiclesPage initialVehicles={seeded} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Toyota/ }));
+    expect(screen.queryByRole('link', { name: /Thar/ })).toBeNull();
   });
 });

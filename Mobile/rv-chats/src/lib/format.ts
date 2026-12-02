@@ -3,6 +3,7 @@
  * the phone's own time zone, India-style.
  */
 import type { Channel, Message } from '../api/types';
+import { plainText } from './richText';
 
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
@@ -52,7 +53,7 @@ export function previewLine(c: Pick<Channel, 'lastPreview' | 'kind' | 'group'>):
   const p = c.lastPreview;
   if (!p) return 'No messages yet';
   if (p.deleted) return 'Message deleted';
-  const text = (p.text || '📎 File').replace(/\s+/g, ' ').trim();
+  const text = plainText(p.text || '') || '📎 File';
   if (p.mine) return `You: ${text}`;
   // In a 1-to-1 the name is the chat's own title; elsewhere say who wrote it.
   const oneToOne = c.kind === 'dm' && !c.group;

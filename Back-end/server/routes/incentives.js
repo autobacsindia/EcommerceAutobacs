@@ -11,10 +11,11 @@ import {
   monthView, listMonths, lockMonth, approveMonth, reopenMonth, statementRows, exportCsv, currentChampion,
 } from '../services/incentives/monthService.js';
 import { processOrderById, runSweep } from '../services/incentives/ledgerService.js';
-import { teamFilter, assertCanSee, selfKey } from '../services/incentives/access.js';
+import { teamFilter, assertCanSee, selfKey, everyoneViewer } from '../services/incentives/access.js';
+import { parseEntryFilters, listEntries, entriesTotals } from '../services/incentives/entries.js';
 import { monthOf, isMonth } from '../services/incentives/months.js';
 import { nextSlab } from '../services/incentives/pointsMath.js';
-import { myOrders, myRatings, bonusOrderCount, excludedRatings } from '../services/incentives/myStatement.js';
+import { myOrders, myTotals, myRatings, bonusOrderCount, excludedRatings } from '../services/incentives/myStatement.js';
 import { myReviewRows } from '../services/googleReviewService.js';
 
 /**
@@ -77,6 +78,11 @@ router.get('/me/orders', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await myOrders(monthParam(req.query.month), selfKey(req.user), req.query)) });
 }));
 
+// GET /incentives/me/totals?month= — my month's totals over ALL my orders (not one page)
+router.get('/me/totals', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await myTotals(monthParam(req.query.month), selfKey(req.user))) });
+}));
+
 // GET /incentives/me/ratings?month= — my customers' stars/comments, only if the owner allows it
 router.get('/me/ratings', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await myRatings(monthParam(req.query.month), selfKey(req.user))) });
@@ -126,6 +132,28 @@ router.get('/people/:earnerKey/rows', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await statementRows(monthParam(req.query.month), key, req.query)) });
 }));
 
+// ── Admin and Accounts (read-only: everyone's figures, nothing to change) ─────
+
+// GET /incentives/entries?from=&to=&person=&status=&cursor= — every ledger entry, newest first
+router.get('/entries', everyoneViewer, asyncHandler(async (req, res) => {
+  const filters = parseEntryFilters(req.query);
+  res.json({ success: true, ...(await listEntries(filters, req.query)) });
+}));
+
+// GET /incentives/entries/totals?from=&to=&person=&status= — totals over the whole filter
+router.get('/entries/totals', everyoneViewer, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await entriesTotals(parseEntryFilters(req.query))) });
+}));
+
+// GET /incentives/months/:month — the month's statements (snapshot once closed)
+router.get('/months/:month', everyoneViewer, asyncHandler(async (req, res) => {
+  const view = await monthView(monthParam(req.params.month));
+  res.json({
+    success: true, ...view, statements: view.statements.map(strip), totalPayout: view.totalPayoutPaise / 100,
+    champion: view.champion ? { ...view.champion, payout: view.champion.payoutPaise / 100 } : null,
+  });
+}));
+
 // ── Admin only ────────────────────────────────────────────────────────────────
 
 router.get('/rules', admin, asyncHandler(async (req, res) => {
@@ -142,14 +170,6 @@ router.post('/rules', admin, asyncHandler(async (req, res) => {
 
 router.get('/months', admin, asyncHandler(async (req, res) => {
   res.json({ success: true, months: await listMonths() });
-}));
-
-router.get('/months/:month', admin, asyncHandler(async (req, res) => {
-  const view = await monthView(monthParam(req.params.month));
-  res.json({
-    success: true, ...view, statements: view.statements.map(strip), totalPayout: view.totalPayoutPaise / 100,
-    champion: view.champion ? { ...view.champion, payout: view.champion.payoutPaise / 100 } : null,
-  });
 }));
 
 router.post('/months/:month/lock', admin, asyncHandler(async (req, res) => {

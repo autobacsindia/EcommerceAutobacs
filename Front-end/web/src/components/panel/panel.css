@@ -320,6 +320,18 @@
 .pn-more[data-active='true'] { background: var(--pn-side-hover); color: #fff; font-weight: 600; }
 .pn-more[data-active='true'] svg { color: #fff; }
 .pn-more-list { border-left: 1px solid var(--pn-side-line); }
+/* Admin menu groups: a full-size row with an icon and a "what is inside" hint. */
+.pn-group { color: var(--pn-side-ink); transition: background-color 0.15s, color 0.15s; }
+.pn-group svg { color: var(--pn-side-icon); }
+.pn-group:hover { background: var(--pn-side-hover); color: #fff; }
+.pn-group[data-active='true'] { background: var(--pn-side-hover); color: #fff; }
+.pn-group-list { border-left: 1px solid var(--pn-side-line); }
+.pn-search { background: var(--pn-card); border: 1px solid var(--pn-side-line); color: var(--pn-side-muted); }
+.pn-search:focus-within { border-color: var(--pn-side-muted); }
+/* Beats `.admin-panel input` (white box, dark text) from globals.css: this box sits on the dark menu. */
+.panel-theme .pn-search input { color: #fff; background-color: transparent; border: 0; }
+.panel-theme .pn-search input::placeholder { color: var(--pn-side-muted); opacity: 1; }
+.panel-theme .pn-search input::-webkit-search-cancel-button { filter: invert(1); }
 @media (min-width: 768px) {
   [data-rail='rail'] .pn-more-list { border-left: 0; }
 }

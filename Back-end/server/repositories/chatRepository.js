@@ -392,6 +392,13 @@ const chatRepository = {
    * who can read a channel are a few dozen at most.
    * @returns {Promise<{ user: ObjectId, notify: string }[]>}
    */
+  /**
+   * How far each of `users` has read `channel` (Chat tab) — for "Seen by".
+   * Point lookups on the { user, channel } index, like findQuietened.
+   * @returns {Promise<{ user: ObjectId, lastReadSeq: number }[]>}
+   */
+  findReadPositions: (channel, users) =>
+    ChatReadState.find({ user: { $in: users }, channel }).select('user lastReadSeq').lean(),
   findQuietened: (channel, users) =>
     ChatReadState.find({ user: { $in: users }, channel, notify: { $in: ['mentions', 'off'] } })
       .select('user notify').lean(),
