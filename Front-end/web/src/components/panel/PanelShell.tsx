@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronRight, Ellipsis, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Pin, PinOff, X } from 'lucide-react';
+import { ChevronRight, Ellipsis, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Pin, PinOff, Search, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import PushPrompt from '@/components/notifications/PushPrompt';
 import PanelThemeSwitch from './PanelThemeSwitch';
@@ -18,11 +18,17 @@ export type PanelNavItem = {
   active: boolean;
   /** Unread count shown beside the label (chat). */
   count?: number;
+  /** Extra words the menu's search box matches (old names, synonyms). */
+  keywords?: string;
 };
 
 export type PanelNavSection = {
   /** No title = always open, no header (the first group). */
   title?: string;
+  /** Shown before the title; a titled section with an icon gets a full-size group row. */
+  icon?: LucideIcon;
+  /** One line under a folded group's title saying what is inside. */
+  hint?: string;
   items: PanelNavItem[];
   expanded?: boolean;
   onToggle?: () => void;
@@ -41,6 +47,17 @@ const writePinned = (on: boolean) => { try { localStorage.setItem(RAIL_PIN_KEY, 
 // Hover intent: a mouse crossing the rail on its way somewhere does not open it.
 const PEEK_OPEN_MS = 120;
 const PEEK_CLOSE_MS = 220;
+
+/** Every word typed must appear in the item's label, keywords or group name. */
+export function matchNav(sections: PanelNavSection[], query: string): { item: PanelNavItem; group?: string }[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  return sections.flatMap((section) => [...section.items, ...(section.more ?? [])].map((item) => ({ item, group: section.title })))
+    .filter(({ item, group }) => {
+      const text = `${item.label} ${item.keywords ?? ''} ${group ?? ''}`.toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+}
 
 /**
  * The frame shared by the admin and team panels: a deep emerald sidebar with
@@ -61,6 +78,7 @@ export default function PanelShell({
   onToggleCollapsed,
   hoverRail = false,
   tightPage = false,
+  searchable = false,
   children,
 }: {
   homeHref: string;
@@ -88,6 +106,8 @@ export default function PanelShell({
   hoverRail?: boolean;
   /** Less padding round the page, for screens that want every pixel (Tasks). */
   tightPage?: boolean;
+  /** A "Find a page" box at the top of the menu that filters every link. */
+  searchable?: boolean;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -105,6 +125,7 @@ export default function PanelShell({
   // "More" open/closed per section, as the person left it on this page. Cleared
   // on navigation so the next page opens it only if it lives inside "More".
   const [moreOpen, setMoreOpen] = useState<Record<string, boolean>>({});
+  const [query, setQuery] = useState('');
   const [pinned, setPinned] = useState(false);
   const [peek, setPeek] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -128,7 +149,7 @@ export default function PanelShell({
   const rail = isRail && !menuOpen && !overlay;
 
   // A tap on a link navigates; the drawer must not stay over the new page.
-  useEffect(() => { setMenuOpen(false); setPeek(false); setMoreOpen({}); }, [pathname]);
+  useEffect(() => { setMenuOpen(false); setPeek(false); setMoreOpen({}); setQuery(''); }, [pathname]);
   useEffect(() => {
     if (!menuOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
@@ -215,12 +236,65 @@ export default function PanelShell({
           </button>
         </div>
 
+        {searchable && (
+          <div className={`px-3 pt-3 ${rail ? 'md:hidden' : ''}`}>
+            <label className="pn-search flex items-center gap-2 rounded-xl px-3 py-2">
+              <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); } }}
+                placeholder="Find a page…"
+                aria-label="Find a page in the menu"
+                className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+              />
+            </label>
+          </div>
+        )}
+
         <nav aria-label="Panel menu" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-          {sections.map((section, i) => {
+          {searchable && query.trim() && !rail ? (() => {
+            const hits = matchNav(sections, query);
+            return hits.length ? (
+              <div className="space-y-0.5" aria-live="polite">
+                {hits.map(({ item, group }) => (
+                  <div key={item.href}>
+                    {navLink(item)}
+                    {group && <p className="pn-side-muted -mt-1 truncate pb-1 pl-[42px] text-[11px]">in {group}</p>}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="pn-side-muted px-3 py-2 text-sm" aria-live="polite">No page matches “{query.trim()}”.</p>
+            );
+          })() : sections.map((section, i) => {
             const open = !section.title || section.expanded !== false || rail;
             return (
               <div key={section.title || i} className={section.title ? 'pt-2' : ''}>
-                {section.title && !rail && (
+                {section.title && !rail && (section.icon ? (() => {
+                  const GroupIcon = section.icon;
+                  const hasActive = section.items.some((it) => it.active) || !!section.more?.some((it) => it.active);
+                  const unread = open ? 0 : moreCount([...section.items, ...(section.more ?? [])]);
+                  return (
+                    <button
+                      type="button"
+                      onClick={section.onToggle}
+                      aria-expanded={open}
+                      aria-label={section.title}
+                      data-active={hasActive && !open}
+                      className="pn-group flex w-full items-start gap-3 rounded-xl px-3 py-2 text-left"
+                    >
+                      <GroupIcon className="mt-0.5 h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold">{section.title}</span>
+                        {section.hint && !open && <span className="pn-side-muted block truncate text-[11px] font-normal">{section.hint}</span>}
+                      </span>
+                      {unread > 0 && <span className="pn-count mt-0.5 rounded-full px-1.5 text-[11px] font-bold leading-[18px]" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+                      {section.onToggle && <ChevronRight className={`mt-1 h-3.5 w-3.5 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />}
+                    </button>
+                  );
+                })() : (
                   <button
                     type="button"
                     onClick={section.onToggle}
@@ -230,9 +304,9 @@ export default function PanelShell({
                     <span>{section.title}</span>
                     {section.onToggle && <ChevronRight className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-90' : ''}`} />}
                   </button>
-                )}
+                ))}
                 {open && (
-                  <div className="mt-0.5 space-y-0.5">
+                  <div className={`mt-0.5 space-y-0.5${section.icon && section.title && !rail ? ' pn-group-list ml-4 pl-2' : ''}`}>
                     {section.items.map(navLink)}
                     {!!section.more?.length && (() => {
                       const key = section.title || String(i);
