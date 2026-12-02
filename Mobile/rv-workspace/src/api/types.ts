@@ -96,6 +96,8 @@ export type WorkOrder = {
     stage: LineStage | null;
     stageLabel: string | null;
     supplierName?: string;
+    /** What the server lets this person do to the line now (stock check, customer decision…). */
+    actions?: string[];
   }[];
   parcels: {
     id: string;

@@ -143,6 +143,27 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.roavPoints}>
         <Stack.Screen name="roav-points" options={{ title: 'My Roav Points' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.workQueues.length > 0}>
+        <Stack.Screen name="work-queue" options={{ title: 'Order work' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.returnQueues.length > 0}>
+        <Stack.Screen name="returns" options={{ title: 'Returns' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.extraCharges}>
+        <Stack.Screen name="extra-charges" options={{ title: 'Extra charges' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.payLater}>
+        <Stack.Screen name="pay-later" options={{ title: 'Pay later' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.suppliers}>
+        <Stack.Screen name="suppliers" options={{ title: 'Suppliers' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.enquiries}>
+        <Stack.Screen name="enquiries" options={{ title: 'Supplier enquiries' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.siteErrors}>
+        <Stack.Screen name="site-errors" options={{ title: 'Website errors' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.googleReviews}>
         <Stack.Screen name="google-reviews" options={{ title: 'Google reviews' }} />
       </Stack.Protected>
