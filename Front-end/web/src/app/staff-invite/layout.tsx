@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
  * manages pages we want found. Sibling layout because page.tsx is a client component.
  */
 export const metadata: Metadata = {
-  title: 'Activate your team access | Autobacs India',
+  title: 'Activate your team access',
   robots: { index: false, follow: false, nocache: true },
 };
 

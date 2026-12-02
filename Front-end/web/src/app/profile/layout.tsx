@@ -2,6 +2,8 @@ import { Metadata } from 'next';
 
 // SEO: Prevent indexing but allow following links (preserves link equity)
 export const metadata: Metadata = {
+  // Browser tab / bookmark name. Private page, so a fixed title, not PageSeo.
+  title: 'My account',
   robots: {
     index: false,
     follow: true,
