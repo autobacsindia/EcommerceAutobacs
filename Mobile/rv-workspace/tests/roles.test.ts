@@ -19,6 +19,7 @@ describe('accessFor mirrors the RV web menu', () => {
     expect(accessFor(staff({ team: 'sales', isHead: true, canSell: true }))).toEqual({
       allowed: true, tasks: true, orderLists: ['mine', 'on_hold', 'processing', 'delivered'], websiteLeads: true, metaLeads: true,
       quotations: true, approvals: false, teamSummary: true,
+      delays: true, payments: true, roavPoints: true, googleReviews: true,
     });
   });
 
@@ -59,6 +60,7 @@ describe('accessFor mirrors the RV web menu', () => {
     for (const team of ['marketing', 'developer', 'hr'] as const) {
       expect(accessFor(staff({ team }))).toEqual({
         allowed: true, tasks: true, orderLists: [], websiteLeads: false, metaLeads: false, quotations: false, approvals: false, teamSummary: false,
+        delays: true, payments: true, roavPoints: false, googleReviews: false,
       });
     }
   });
@@ -67,6 +69,7 @@ describe('accessFor mirrors the RV web menu', () => {
     expect(accessFor({ role: 'admin', staff: null })).toEqual({
       allowed: true, tasks: true, orderLists: ['processing', 'delivered'], websiteLeads: true, metaLeads: true,
       quotations: true, approvals: true, teamSummary: true,
+      delays: true, payments: true, roavPoints: false, googleReviews: true,
     });
   });
 });
@@ -78,4 +81,26 @@ test('labels', () => {
   expect(roleLine({ role: 'admin', staff: null })).toBe('Admin');
   expect(roleLine(staff({ team: 'sales', roleLabel: 'GTM lead' }))).toBe('GTM lead');
   expect(roleLine({ role: 'staff', staff: { team: 'accounts', teamLabel: 'Accounts', isHead: true } })).toBe('Accounts · Head');
+});
+
+describe('every-team pages (same as the RV web menu)', () => {
+  test('My delays and Payments: every team, and the admin', () => {
+    for (const team of ['sales', 'procurement', 'accounts', 'marketing', 'operations', 'developer', 'hr'] as const) {
+      expect(accessFor(staff({ team }))).toMatchObject({ delays: true, payments: true });
+    }
+    expect(accessFor({ role: 'admin', staff: null })).toMatchObject({ delays: true, payments: true });
+  });
+
+  test('Roav Points: GTM only (own points); the admin has none of their own', () => {
+    expect(accessFor(staff({ team: 'sales', gtmRole: 'executive' })).roavPoints).toBe(true);
+    expect(accessFor(staff({ team: 'marketing', isHead: true })).roavPoints).toBe(false);
+    expect(accessFor({ role: 'admin', staff: null }).roavPoints).toBe(false);
+  });
+
+  test('Google reviews: GTM, the marketing head and the admin — not marketing members', () => {
+    expect(accessFor(staff({ team: 'sales' })).googleReviews).toBe(true);
+    expect(accessFor(staff({ team: 'marketing', isHead: true })).googleReviews).toBe(true);
+    expect(accessFor(staff({ team: 'marketing' })).googleReviews).toBe(false);
+    expect(accessFor(staff({ team: 'operations', isHead: true })).googleReviews).toBe(false);
+  });
 });

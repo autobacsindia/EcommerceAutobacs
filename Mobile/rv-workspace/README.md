@@ -20,6 +20,11 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Waiting for approval: payments, bank transfers | Accounts, admin | `/payment-requests?status=submitted`, `/staff/bank-transfers?status=pending` |
 | Team summary | team heads, admin (picks a team) | `/staff/tasks/overview` |
 | Leads: Website / Meta | GTM, admin / + marketing head | `/staff/leads`, `/staff/meta-leads` |
+| My delays | everyone | `/staff/delays/me` |
+| Payments: my requests (+ cancel while waiting), raise an expense (+ Custom payment for accounts/operations) | everyone (the server scopes types and lists) | `/payment-requests`, `/payment-requests/expense-options`, `POST /payment-requests/expenses`, `POST /payment-requests/:id/cancel` |
+| My Roav Points (read only) | GTM | `/incentives/me`, `/incentives/me/orders` |
+| Google reviews: mine / check (verify, reject) | GTM / marketing head, admin | `/google-reviews/policy`, `/google-reviews[/mine]`, `POST /google-reviews/:id/verify\|reject` |
+| Team chat | everyone | opens the RV Chats app (`rvchats://`) |
 | Me | everyone | `/auth/me` |
 
 The screens only decide what is **shown**. Every request is checked by the

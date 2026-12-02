@@ -133,6 +133,19 @@ function Gate() {
         <Stack.Screen name="problems/new" options={{ title: 'Report a problem' }} />
         <Stack.Screen name="problems/[id]" options={{ title: 'Problem' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.delays}>
+        <Stack.Screen name="delays" options={{ title: 'My delays' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.payments}>
+        <Stack.Screen name="payments/index" options={{ title: 'Payments' }} />
+        <Stack.Screen name="payments/new" options={{ title: 'Raise an expense' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.roavPoints}>
+        <Stack.Screen name="roav-points" options={{ title: 'My Roav Points' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.googleReviews}>
+        <Stack.Screen name="google-reviews" options={{ title: 'Google reviews' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.quotations}>
         <Stack.Screen name="quotations/index" options={{ title: 'Quotations' }} />
         <Stack.Screen name="quotations/[id]" options={{ title: 'Quotation' }} />

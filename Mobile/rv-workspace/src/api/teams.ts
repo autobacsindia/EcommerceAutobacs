@@ -1,0 +1,209 @@
+/**
+ * Every team's own panel pages, on the phone — the same endpoints as RV web:
+ *   My delays        GET  /staff/delays/me                         (every team)
+ *   Payments         GET  /payment-requests, POST /:id/cancel      (every team; the server scopes the list)
+ *   Raise expense    GET  /payment-requests/expense-options, POST /payment-requests/expenses (multipart)
+ *   Roav Points      GET  /incentives/me, /incentives/me/orders    (GTM, read only)
+ *   Google reviews   GET  /google-reviews/policy, /google-reviews[/mine], POST /:id/verify|reject
+ *
+ * Money: every amount is the server's. A Custom payment sends its rows plus
+ * the total the screen showed; the server works the total out itself and
+ * refuses a different one (Back-end/server/services/customPayment.js).
+ */
+import type { Http } from './http';
+import type { Frame } from './types';
+
+const enc = encodeURIComponent;
+
+function withQuery(base: string, params: Record<string, string | null | undefined>): string {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v) qs.set(k, v);
+  const s = qs.toString();
+  return s ? `${base}?${s}` : base;
+}
+
+// ── My delays ────────────────────────────────────────────────────────────────
+
+export type DelayBucket = 'late' | 'today' | 'pending';
+export type DelayItem = {
+  key: string;
+  kind: 'order_step' | 'parcel' | 'task' | 'project';
+  bucket: DelayBucket;
+  title: string;
+  subtitle?: string | null;
+  stageLabel?: string | null;
+  dueAt?: string | null;
+  minutesLate?: number | null;
+  reason?: { label: string; note?: string } | null;
+  order?: { id: string; number: string } | null;
+  task?: { id: string; number?: number | string } | null;
+};
+export type DelaySummary = { late: number; today: number; pending: number; noReason?: number; noEta?: number };
+export type DelayPage = { summary: DelaySummary; items: DelayItem[]; nextCursor: string | null; asOf?: string };
+
+// ── Payments ─────────────────────────────────────────────────────────────────
+
+export type MyPaymentTab = 'open' | 'paid' | 'declined' | 'all';
+export type MyPayment = {
+  id: string;
+  number: string;
+  kind: 'supplier' | 'expense';
+  status: string;
+  statusLabel: string;
+  teamLabel?: string;
+  requestedBy: string;
+  amount: number;
+  rupeesPending?: boolean;
+  currency?: string;
+  foreignAmount?: number | null;
+  categoryLabel?: string;
+  description: string;
+  payee?: { name: string } | null;
+  order?: { number: string } | null;
+  createdAt: string;
+  rev?: number;
+  can?: { cancel?: boolean };
+};
+export type MyPaymentPage = { requests: MyPayment[]; nextCursor: string | null; summary?: { count: number; total?: number; capped?: boolean } };
+
+export type ExpenseCategory = { value: string; label: string; noteRequired?: boolean };
+export type CustomOptions = { modes: { value: string; label: string }[]; maxRows: number; maxRoundOff: number; gstRates: number[]; labels: string[] };
+export type ExpenseOptions = {
+  team?: string;
+  categories: ExpenseCategory[];
+  baseCurrency?: string;
+  /** Present when a fuel / travel claim is allowed — that form stays on RV web. */
+  reimbursement?: unknown;
+  custom?: CustomOptions | null;
+};
+
+export type PayeeInput = { name: string; method: '' | 'upi'; upiId?: string; phone?: string };
+export type ExpenseInput = {
+  category: string;
+  description: string;
+  payee: PayeeInput;
+  /** Rupees as typed (plain expense). */
+  amount?: string;
+  /** customPayload() of lib/customPayment (custom category). */
+  custom?: unknown;
+  bills: Frame[];
+  clientId: string;
+};
+
+// ── Roav Points ──────────────────────────────────────────────────────────────
+
+export type RoavPoints = {
+  month: string;
+  status: 'open' | 'locked' | 'approved';
+  points: number;
+  slab: string | null;
+  payout: number;
+  next: { name: string; minPoints: number; pointsToGo: number } | null;
+  slabs: { name: string; minPoints: number; ratePerPoint: number }[];
+};
+export type RoavOrder = {
+  orderNumber: string; date: string; customerName: string; valueExGst: number; points: number; status: string; isB2B?: boolean;
+};
+export type RoavOrderPage = { orders: RoavOrder[]; nextCursor: string | null };
+
+// ── Google reviews ───────────────────────────────────────────────────────────
+
+export type ReviewPolicy = { canSubmit: boolean; canReview: boolean; maxPoints: number; suggestedByStars?: Record<string, number> };
+export type ReviewStatus = 'pending' | 'verified' | 'rejected' | 'all';
+export type GoogleReview = {
+  id: string;
+  status: 'pending' | 'verified' | 'rejected';
+  submittedBy?: { name: string } | null;
+  customerName: string;
+  orderNumber?: string | null;
+  claimedStars?: number | null;
+  stars?: number | null;
+  points?: number | null;
+  reason?: string | null;
+  createdAt: string;
+  version: number;
+  screenshotUrl?: string | null;
+  mine?: boolean;
+};
+export type ReviewPage = { reviews: GoogleReview[]; nextCursor: string | null; pendingCount?: number };
+
+// ── paths (pure, tested) ─────────────────────────────────────────────────────
+
+export const teamPaths = {
+  delays: (cursor?: string | null) => withQuery('/staff/delays/me', { cursor }),
+  payments: (tab: MyPaymentTab, cursor?: string | null) => withQuery('/payment-requests', { status: tab === 'all' ? null : tab, cursor }),
+  roavPoints: (month?: string) => withQuery('/incentives/me', { month }),
+  roavOrders: (month?: string, cursor?: string | null) => withQuery('/incentives/me/orders', { month, cursor }),
+  reviews: (o: { mine: boolean; status: ReviewStatus; cursor?: string | null }) =>
+    withQuery(o.mine ? '/google-reviews/mine' : '/google-reviews', { status: o.status === 'all' ? null : o.status, cursor: o.cursor }),
+};
+
+/** The form fields POST /payment-requests/expenses takes (same as RV web's form). Pure, tested. */
+export function expenseFields(input: Omit<ExpenseInput, 'bills'>): [string, string][] {
+  const f: [string, string][] = [['currency', 'INR']];
+  if (input.custom) f.push(['custom', JSON.stringify(input.custom)]);
+  else f.push(['amount', (input.amount ?? '').trim()]);
+  f.push(['description', input.description.trim()]);
+  f.push(['clientId', input.clientId]);
+  const p = input.payee;
+  f.push(['payee', JSON.stringify(p.method === 'upi'
+    ? { name: p.name.trim(), method: 'upi', upiId: (p.upiId ?? '').trim(), phone: (p.phone ?? '').trim() }
+    : { name: p.name.trim(), method: '' })]);
+  f.push(['category', input.category]);
+  return f;
+}
+
+// ── API ──────────────────────────────────────────────────────────────────────
+
+export interface TeamsApi {
+  delays(cursor?: string | null): Promise<DelayPage>;
+
+  myPayments(tab: MyPaymentTab, cursor?: string | null): Promise<MyPaymentPage>;
+  cancelPayment(id: string): Promise<void>;
+  expenseOptions(): Promise<ExpenseOptions>;
+  raiseExpense(input: ExpenseInput): Promise<{ id: string; number: string }>;
+
+  roavPoints(month?: string): Promise<RoavPoints>;
+  roavOrders(month?: string, cursor?: string | null): Promise<RoavOrderPage>;
+
+  reviewPolicy(): Promise<ReviewPolicy>;
+  reviews(o: { mine: boolean; status: ReviewStatus; cursor?: string | null }): Promise<ReviewPage>;
+  verifyReview(r: Pick<GoogleReview, 'id' | 'version'>, input: { stars: number; points: number }): Promise<void>;
+  rejectReview(r: Pick<GoogleReview, 'id' | 'version'>, reason: string): Promise<void>;
+}
+
+export function createTeamsApi({ http, isWeb }: { http: Http; isWeb: boolean }): TeamsApi {
+  const PR = '/payment-requests';
+  return {
+    delays: (cursor) => http.get<DelayPage>(teamPaths.delays(cursor)),
+
+    myPayments: (tab, cursor) => http.get<MyPaymentPage>(teamPaths.payments(tab, cursor)),
+    cancelPayment: async (id) => {
+      await http.post(`${PR}/${enc(id)}/cancel`, {});
+    },
+    expenseOptions: async () => (await http.get<{ options: ExpenseOptions }>(`${PR}/expense-options`)).options,
+    async raiseExpense(input) {
+      const form = new FormData();
+      for (const [k, v] of expenseFields(input)) form.append(k, v);
+      for (const [i, b] of input.bills.entries()) {
+        const name = `bill-${Date.now()}-${i}.jpg`;
+        if (isWeb) form.append('bill', await (await fetch(b.uri)).blob(), name);
+        else form.append('bill', { uri: b.uri, name, type: b.mimeType || 'image/jpeg' } as unknown as Blob);
+      }
+      const r = await http.upload<{ request: { id: string; number: string } }>(`${PR}/expenses`, form);
+      return { id: r.request.id, number: r.request.number };
+    },
+
+    roavPoints: (month) => http.get<RoavPoints>(teamPaths.roavPoints(month)),
+    roavOrders: (month, cursor) => http.get<RoavOrderPage>(teamPaths.roavOrders(month, cursor)),
+
+    reviewPolicy: () => http.get<ReviewPolicy>('/google-reviews/policy'),
+    reviews: (o) => http.get<ReviewPage>(teamPaths.reviews(o)),
+    verifyReview: async (r, { stars, points }) => {
+      await http.post(`/google-reviews/${enc(r.id)}/verify`, { stars, points, expectedVersion: r.version });
+    },
+    rejectReview: async (r, reason) => {
+      await http.post(`/google-reviews/${enc(r.id)}/reject`, { reason: reason.trim(), expectedVersion: r.version });
+    },
+  };
+}

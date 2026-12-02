@@ -7,6 +7,7 @@
  */
 import { useState } from 'react';
 import { View } from 'react-native';
+import { openTeamChat } from '../../src/lib/chatLink';
 import { router, type Href } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { workApi } from '../../src/api';
@@ -44,6 +45,10 @@ export default function Home() {
     { icon: 'receipt-outline', label: 'Orders', hint: 'Status, parcels and tracking', href: '/orders', show: access.orderLists.length > 0 },
     { icon: 'call-outline', label: 'Leads', hint: 'Follow-ups and next dates', href: '/leads', show: access.websiteLeads || access.metaLeads },
     { icon: 'stats-chart-outline', label: 'Team summary', hint: 'Open, late and done this week, by person', href: '/team', show: access.teamSummary },
+    { icon: 'alarm-outline', label: 'My delays', hint: 'What you own that is late, due today or coming up', href: '/delays', show: access.delays },
+    { icon: 'wallet-outline', label: 'Payments', hint: 'Raise an expense, follow what you raised', href: '/payments', show: access.payments },
+    { icon: 'trophy-outline', label: 'My Roav Points', hint: 'This month’s points, slab and payout', href: '/roav-points', show: access.roavPoints },
+    { icon: 'star-outline', label: 'Google reviews', hint: me.staff?.team === 'sales' ? 'Review screenshots you sent and their points' : 'Check review screenshots from GTM', href: '/google-reviews', show: access.googleReviews },
     { icon: 'bulb-outline', label: 'Problems log', hint: 'Report a problem, record what you tried', href: '/problems', show: true },
   ];
   const shown = rows.filter((r) => r.show);
@@ -95,12 +100,13 @@ export default function Home() {
 
       <T kind="label">Your work</T>
       <Card style={{ paddingVertical: 2 }}>
-        {shown.map((r, i) => (
-          <NavRow key={r.label} icon={r.icon} label={r.label} hint={r.hint} count={r.count} onPress={go(r.href)} last={i === shown.length - 1} />
+        {shown.map((r) => (
+          <NavRow key={r.label} icon={r.icon} label={r.label} hint={r.hint} count={r.count} onPress={go(r.href)} />
         ))}
+        <NavRow icon="chatbubbles-outline" label="Team chat" hint="Opens the RV Chats app" onPress={() => void openTeamChat()} last />
       </Card>
       <T kind="caption" style={{ textAlign: 'center' }}>
-        Product editing, price tools and reports stay on RV web.
+        Product editing, price tools, reports and HR (leave, attendance, salary — RV Employee app) stay elsewhere.
       </T>
     </Screen>
   );

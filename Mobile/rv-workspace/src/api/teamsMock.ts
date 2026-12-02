@@ -1,0 +1,114 @@
+/**
+ * Demo data for the every-team pages (EXPO_PUBLIC_WS_MOCK=1): made-up delays,
+ * payments, points and reviews, in memory. Nothing is sent anywhere. Amounts
+ * are fixed demo figures, never worked out here.
+ */
+import type { GoogleReview, MyPayment, TeamsApi } from './teams';
+
+const wait = (ms = 200) => new Promise((r) => setTimeout(r, ms));
+const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+
+export function createMockTeamsApi(): TeamsApi {
+  let payments: MyPayment[] = [
+    {
+      id: 'pr1', number: 'PR-2026-0412', kind: 'expense', status: 'submitted', statusLabel: 'Waiting for accounts', requestedBy: 'Demo Staff',
+      amount: 1450, categoryLabel: 'Courier', description: 'DTDC pickup for AB-10421', payee: { name: 'DTDC Koramangala' }, createdAt: ago(3),
+      can: { cancel: true },
+    },
+    {
+      id: 'pr2', number: 'PR-2026-0398', kind: 'expense', status: 'paid', statusLabel: 'Paid', requestedBy: 'Demo Staff',
+      amount: 820, categoryLabel: 'Fuel', description: 'Delivery run to Whitefield', payee: { name: 'Demo Staff' }, createdAt: ago(50),
+    },
+  ];
+  let reviews: GoogleReview[] = [
+    { id: 'g1', status: 'pending', submittedBy: { name: 'Rahul (GTM)' }, customerName: 'Karthik Rao', orderNumber: 'AB-10418', claimedStars: 5, createdAt: ago(5), version: 1 },
+    { id: 'g2', status: 'verified', submittedBy: { name: 'Rahul (GTM)' }, customerName: 'Meera S', orderNumber: 'AB-10377', claimedStars: 5, stars: 5, points: 20, createdAt: ago(80), version: 2 },
+  ];
+
+  return {
+    async delays() {
+      await wait();
+      return {
+        summary: { late: 1, today: 1, pending: 1 },
+        nextCursor: null,
+        items: [
+          { key: 'd1', kind: 'parcel', bucket: 'late', title: 'AB-10402 · parcel to Pune', subtitle: 'Customer: Anil P', stageLabel: 'Out for delivery', dueAt: ago(26), minutesLate: 540, reason: null, order: { id: 'o2', number: 'AB-10402' } },
+          { key: 'd2', kind: 'task', bucket: 'today', title: 'T-118 · Call back Mr. Iyer', stageLabel: 'Task', dueAt: ago(-4), reason: null, task: { id: 't1', number: 118 } },
+          { key: 'd3', kind: 'order_step', bucket: 'pending', title: 'AB-10431 · stock check', stageLabel: 'Stock check', dueAt: ago(-20), reason: null, order: { id: 'o1', number: 'AB-10431' } },
+        ],
+      };
+    },
+
+    async myPayments(tab) {
+      await wait();
+      const rows = payments.filter((p) => tab === 'all'
+        || (tab === 'open' && p.status === 'submitted')
+        || (tab === 'paid' && p.status === 'paid')
+        || (tab === 'declined' && p.status === 'declined'));
+      return { requests: rows, nextCursor: null };
+    },
+    async cancelPayment(id) {
+      await wait();
+      payments = payments.map((p) => (p.id === id ? { ...p, status: 'cancelled', statusLabel: 'Cancelled', can: { cancel: false } } : p));
+    },
+    async expenseOptions() {
+      await wait();
+      return {
+        categories: [
+          { value: 'courier', label: 'Courier' },
+          { value: 'fuel', label: 'Fuel' },
+          { value: 'tools', label: 'Tools & supplies', noteRequired: true },
+          { value: 'custom', label: 'Custom payment' },
+        ],
+        baseCurrency: 'INR',
+        custom: { modes: [{ value: 'upi', label: 'UPI' }, { value: 'cash', label: 'Cash' }, { value: 'other', label: 'Other' }], maxRows: 30, maxRoundOff: 0.99, gstRates: [0, 5, 12, 18, 28], labels: ['Office repair'] },
+      };
+    },
+    async raiseExpense(input) {
+      await wait(400);
+      const number = `PR-2026-0${420 + payments.length}`;
+      payments = [{
+        id: `pr${payments.length + 1}`, number, kind: 'expense', status: 'submitted', statusLabel: 'Waiting for accounts', requestedBy: 'Demo Staff',
+        amount: input.amount ? Number(input.amount) : 0, categoryLabel: input.category, description: input.description, payee: { name: input.payee.name },
+        createdAt: new Date().toISOString(), can: { cancel: true },
+      }, ...payments];
+      return { id: payments[0].id, number };
+    },
+
+    async roavPoints() {
+      await wait();
+      return {
+        month: new Date().toISOString().slice(0, 7), status: 'open', points: 142, slab: 'Silver', payout: 2840,
+        next: { name: 'Gold', minPoints: 200, pointsToGo: 58 },
+        slabs: [{ name: 'Bronze', minPoints: 50, ratePerPoint: 15 }, { name: 'Silver', minPoints: 120, ratePerPoint: 20 }, { name: 'Gold', minPoints: 200, ratePerPoint: 25 }],
+      };
+    },
+    async roavOrders() {
+      await wait();
+      return {
+        nextCursor: null,
+        orders: [
+          { orderNumber: 'AB-10418', date: ago(30), customerName: 'Karthik Rao', valueExGst: 38135, points: 38, status: 'delivered' },
+          { orderNumber: 'AB-10377', date: ago(100), customerName: 'Meera S', valueExGst: 12500, points: 12, status: 'delivered', isB2B: true },
+        ],
+      };
+    },
+
+    async reviewPolicy() {
+      await wait();
+      return { canSubmit: true, canReview: true, maxPoints: 25, suggestedByStars: { 5: 20, 4: 10 } };
+    },
+    async reviews({ status }) {
+      await wait();
+      return { reviews: reviews.filter((r) => status === 'all' || r.status === status), nextCursor: null };
+    },
+    async verifyReview(r, { stars, points }) {
+      await wait();
+      reviews = reviews.map((x) => (x.id === r.id ? { ...x, status: 'verified', stars, points, version: x.version + 1 } : x));
+    },
+    async rejectReview(r, reason) {
+      await wait();
+      reviews = reviews.map((x) => (x.id === r.id ? { ...x, status: 'rejected', reason, version: x.version + 1 } : x));
+    },
+  };
+}

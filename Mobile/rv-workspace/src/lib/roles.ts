@@ -25,10 +25,19 @@ export type Access = {
   approvals: boolean;
   /** Team summary (the team's task numbers): team heads and the admin. */
   teamSummary: boolean;
+  /** My delays: what this person owns that is late, due today or pending — every team. */
+  delays: boolean;
+  /** Payments: my requests + raise an expense — every team (the server scopes what each may raise and see). */
+  payments: boolean;
+  /** My Roav Points (own incentive points, read only): GTM. */
+  roavPoints: boolean;
+  /** Google reviews: GTM sends screenshots, the marketing head (and admin) checks them. */
+  googleReviews: boolean;
 };
 
 export const NO_ACCESS: Access = {
   allowed: false, tasks: false, orderLists: [], websiteLeads: false, metaLeads: false, quotations: false, approvals: false, teamSummary: false,
+  delays: false, payments: false, roavPoints: false, googleReviews: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -37,6 +46,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     return {
       allowed: true, tasks: true, orderLists: ['processing', 'delivered'], websiteLeads: true, metaLeads: true,
       quotations: true, approvals: true, teamSummary: true,
+      delays: true, payments: true, roavPoints: false, googleReviews: true,
     };
   }
   const s = me.staff;
@@ -62,6 +72,10 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     quotations: seller,
     approvals: s.team === 'accounts',
     teamSummary: s.isHead === true,
+    delays: true,
+    payments: true,
+    roavPoints: sales,
+    googleReviews: sales || (s.team === 'marketing' && s.isHead),
   };
 }
 

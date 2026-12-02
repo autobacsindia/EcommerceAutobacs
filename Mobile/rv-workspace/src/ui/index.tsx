@@ -276,7 +276,8 @@ const styles = StyleSheet.create({
   wm: { fontFamily: font.extrabold, color: colors.ink, letterSpacing: 0.4 },
   wmSub: { fontFamily: font.bold, color: colors.green, marginTop: -1 },
   screen: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl },
+  // Tablets: one readable column, centred (phones are narrower than this anyway).
+  content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl, width: '100%', maxWidth: 760, alignSelf: 'center' },
   card: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, padding: 14 },
   li: {
     flexDirection: 'row',
