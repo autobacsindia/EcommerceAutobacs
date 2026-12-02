@@ -27,7 +27,9 @@ export default function MeScreen() {
         <Avatar name={person?.name ?? '?'} url={person?.avatarUrl} size={64} />
         <T kind="h1">{person?.name ?? ''}</T>
         <T kind="small">{[person?.teamLabel, person?.isHead ? 'Head' : null].filter(Boolean).join(' · ')}</T>
+        {person?.status?.text ? <T kind="small" style={{ textAlign: 'center' }}>{`“${person.status.text}”`}</T> : null}
       </Card>
+      <Button label="Edit profile — photo, name, status" variant="outline" icon="create-outline" onPress={() => router.push('/profile')} />
       <Button label="Starred messages" variant="outline" icon="star-outline" onPress={() => router.push('/starred')} />
       <Card style={{ gap: spacing.sm }}>
         <T kind="h2">Notifications</T>
