@@ -7,7 +7,7 @@ import { type ReactNode } from 'react';
 import { Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, elevation, font, inr, radius, spacing, type } from '../theme';
+import { CHROME_FONT_SCALE, colors, elevation, font, inr, radius, spacing, type } from '../theme';
 import { PressScale, type HapticKind } from './motion';
 import { StripeLoader, Stripes } from './loaders';
 
@@ -116,7 +116,7 @@ export function PremiumButton({
       ) : (
         <>
           {icon && <Ionicons name={icon} size={z.icon} color={p.fg} />}
-          <Text style={[s.btnLabel, { color: p.fg, fontSize: z.fs }]} numberOfLines={1}>
+          <Text style={[s.btnLabel, { color: p.fg, fontSize: z.fs }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
             {label}
           </Text>
           {iconRight && <Ionicons name={iconRight} size={z.icon} color={p.fg} />}
@@ -186,7 +186,7 @@ export function IconButton({
 export function CountBubble({ count, style }: { count: number; style?: StyleProp<ViewStyle> }) {
   return (
     <View style={[s.bubble, style]} accessibilityLabel={`${count} items`}>
-      <Text style={s.bubbleText}>{count > 99 ? '99+' : count}</Text>
+      <Text style={s.bubbleText} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{count > 99 ? '99+' : count}</Text>
     </View>
   );
 }
@@ -225,11 +225,11 @@ export function GlassChip({
         <View style={[StyleSheet.absoluteFill, { backgroundColor: tone === 'dark' ? colors.glassDark : colors.glassLight }]} />
       )}
       {icon && <Ionicons name={icon} size={15} color={fg} />}
-      <Text style={[s.chipText, { color: fg }]} numberOfLines={1}>
+      <Text style={[s.chipText, { color: fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
         {label}
       </Text>
       {!!action && (
-        <Text style={[s.chipAction, { color: tone === 'dark' ? colors.greenOnDark : colors.green }]} numberOfLines={1}>
+        <Text style={[s.chipAction, { color: tone === 'dark' ? colors.greenOnDark : colors.green }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
           · {action}
         </Text>
       )}
@@ -370,7 +370,7 @@ export function Badge({ text, tone = 'green', icon, style }: { text: string; ton
   return (
     <View style={[s.badge, { backgroundColor: p.bg }, style]}>
       {icon && <Ionicons name={icon} size={11} color={p.fg} />}
-      <Text style={[s.badgeText, { color: p.fg }]} numberOfLines={1}>
+      <Text style={[s.badgeText, { color: p.fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
         {text}
       </Text>
     </View>

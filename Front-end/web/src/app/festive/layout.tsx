@@ -18,7 +18,7 @@ import type { Metadata } from 'next';
  * A sibling layout carries the metadata because page.tsx is a client component.
  */
 export const metadata: Metadata = {
-  title: 'Your Festive Reward | Autobacs India',
+  title: 'Your Festive Reward',
   description: 'A festive thank-you offer for Autobacs India customers.',
   robots: { index: false, follow: false, nocache: true },
 };

@@ -17,7 +17,7 @@ import HrLayoutClient from '@/components/hr/HrLayoutClient';
 import HrNoAccess from '@/components/hr/HrNoAccess';
 
 export const metadata: Metadata = {
-  title: 'HR Panel | Autobacs India',
+  title: { default: 'HR Panel', template: '%s | Autobacs India' },
   robots: { index: false, follow: false, nocache: true },
 };
 

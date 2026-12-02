@@ -26,6 +26,7 @@ import { usePanel } from '@/lib/usePanel';
 import OrderTypeTag from '@/components/orders/OrderTypeTag';
 import PinButton from '@/components/staff/PinButton';
 import CopyId from '@/components/ui/CopyId';
+import OrderCardList from '@/components/orders/OrderCardList';
 
 interface Order {
   _id: string;
@@ -736,8 +737,16 @@ function AdminOrdersPageInner() {
         </div>
       </div>
 
-      {/* Orders Table */}
-      <div className="bg-white rounded-lg shadow overflow-hidden">
+      {/* Phones: one card per order (number, customer, total, status, date). */}
+      <OrderCardList
+        orders={orders}
+        panelBase={panelBase}
+        selected={selectedOrders}
+        onToggle={handleSelectOrder}
+      />
+
+      {/* Orders Table — tablet and up. */}
+      <div className="hidden md:block bg-white rounded-lg shadow overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead className="bg-gray-50 border-b">

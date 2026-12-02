@@ -331,19 +331,12 @@ function CategoryView({ slug, initialCategory, initialProducts, searchParams }: 
   }
 
   const total = getPaginationTotal(data.pagination);
-  const countLabel = loading
-    ? 'Loading…'
-    : data.products.length
-      ? `${(total || data.products.length).toLocaleString('en-IN')} ${(total || data.products.length) === 1 ? 'product' : 'products'}`
-      : 'No products';
-
   return (
     <div className="sp sh-theme">
       <StorePageHeader
         crumbs={[{ label: 'Categories', href: '/categories' }, { label: category?.name || 'Category' }]}
         title={category?.name || 'Products'}
         subtitle={category?.description || `Shop ${category?.name ? category.name.toLowerCase() : 'parts'} for your car — genuine products with fitment help.`}
-        aside={countLabel}
       />
 
       {/* Category strip — the same control as /products. Without it, arriving here

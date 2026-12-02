@@ -102,15 +102,11 @@ function ProductsPageInner({ initialData, initialParams }: ProductsClientProps) 
       ? 'What other drivers are buying most right now.'
       : 'Genuine parts and accessories, with fitment help from our specialists.';
   const total = data.pagination?.total;
-  const countLabel = loading
-    ? 'Loading…'
-    : data.products.length
-      ? `${(total ?? data.products.length).toLocaleString('en-IN')} ${(total ?? data.products.length) === 1 ? 'result' : 'results'}`
-      : 'No results';
 
   return (
     <div className="sp sh-theme">
-      <StorePageHeader crumbs={[{ label: title }]} title={title} subtitle={subtitle} aside={countLabel} />
+      {/* No `aside` count: the toolbar below shows it, and it updates as filters change. */}
+      <StorePageHeader crumbs={[{ label: title }]} title={title} subtitle={subtitle} />
 
       {/* Sticky category chips */}
       <div className="sticky top-[var(--store-header-h)] z-30 border-b border-hairline bg-white/95 backdrop-blur">

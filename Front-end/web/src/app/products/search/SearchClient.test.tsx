@@ -103,8 +103,26 @@ describe('SearchClient', () => {
     
     await waitFor(() => {
       expect(screen.getByText(/Results for/i)).toBeInTheDocument();
-      expect(screen.getByText('0 results')).toBeInTheDocument();
+      expect(screen.getByText('No products found')).toBeInTheDocument();
     });
+  });
+
+  it('shows the result count once — in the toolbar, not again in the page header', async () => {
+    // Regression: the header said "1 result" and the toolbar right under it
+    // "Showing 1 result" — the same number twice on one phone screen.
+    mockSearchParams.set('search', 'seat cover');
+    (apiClient.get as jest.Mock).mockImplementation((url) => {
+      if (url.includes('/products/suggestions')) return Promise.resolve({ success: true, corrections: [] });
+      return Promise.resolve({
+        products: [{ _id: 'p1', name: 'Seat cover', slug: 'seat-cover', price: 100, images: [] }],
+        pagination: { total: 1 },
+      });
+    });
+
+    const { container } = render(<SearchPage />);
+
+    await waitFor(() => expect(screen.getByText(/Showing/)).toBeInTheDocument());
+    expect(container.querySelector('header.sp-head')?.textContent).not.toMatch(/\d+ results?|Searching/i);
   });
 
   it('reads the term from the `q` param (RedesignNav) and sends it as `search`', async () => {

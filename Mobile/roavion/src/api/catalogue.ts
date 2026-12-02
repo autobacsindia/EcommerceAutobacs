@@ -584,3 +584,34 @@ export async function fetchComplementary(slug: string, signal?: AbortSignal): Pr
   const raw = (res.product ?? res) as RawProduct;
   return (raw.complementaryProducts ?? []).map(toProduct).filter(listable);
 }
+
+/** GET /products/batch takes at most this many ids per call. */
+const BATCH_MAX = 4;
+
+/**
+ * Live products for a list of ids (the Saved items screen). Calls /products/batch
+ * in groups of four, in order. Prices are the server's current ones — nothing
+ * saved on the phone is ever shown as a price. Ids that come back missing are
+ * returned in `gone` (deleted or unpublished) so the caller can prune them.
+ */
+export async function fetchProductsByIds(ids: string[], signal?: AbortSignal): Promise<{ products: Product[]; gone: string[] }> {
+  const valid = ids.filter((id) => /^[a-f0-9]{24}$/i.test(id));
+  const groups: string[][] = [];
+  for (let i = 0; i < valid.length; i += BATCH_MAX) groups.push(valid.slice(i, i + BATCH_MAX));
+  const results = await Promise.all(
+    groups.map((g) => api.get<{ products?: RawProduct[] }>(`/products/batch?ids=${g.join(',')}`, signal)),
+  );
+  const byId = new Map<string, Product>();
+  for (const r of results) for (const raw of r.products ?? []) {
+    const p = toProduct(raw);
+    if (p.id) byId.set(p.id, p);
+  }
+  const products: Product[] = [];
+  const gone: string[] = ids.filter((id) => !/^[a-f0-9]{24}$/i.test(id));
+  for (const id of valid) {
+    const p = byId.get(id);
+    if (p) products.push(p);
+    else gone.push(id);
+  }
+  return { products, gone };
+}

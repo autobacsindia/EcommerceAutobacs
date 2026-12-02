@@ -96,6 +96,7 @@ function Bubble({ m, mine, showName, names, meId, onLongPress, onOpenThread, onR
           </>
         )}
         <View style={styles.footer}>
+          {m.starred ? <Ionicons name="star" size={11} color={colors.muted} accessibilityLabel="Starred" /> : null}
           {m.pinned ? <Ionicons name="pin" size={11} color={colors.muted} /> : null}
           {m.edited && !m.deleted ? <Text style={styles.time}>edited</Text> : null}
           <Text style={styles.time}>{m.pending === 'sending' ? 'Sending…' : m.pending === 'failed' ? 'Not sent' : clock(m.createdAt)}</Text>

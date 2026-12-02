@@ -60,10 +60,11 @@ export default function BulkActionsBar({
   ];
 
   return (
-    <div className="fixed bottom-4 left-1/2 transform -translate-x-1/2 bg-white border border-gray-200 rounded-lg shadow-lg z-50 w-full max-w-4xl mx-auto">
+    <div data-testid="bulk-actions-bar" className="fixed bottom-4 left-1/2 transform -translate-x-1/2 bg-white border border-gray-200 rounded-lg shadow-lg z-50 w-[calc(100%-1rem)] max-w-4xl mx-auto">
       <div className="p-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
+        {/* Wraps on phones: in one row, Export and Update status ran off a 375px screen. */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="text-sm font-medium text-gray-700">
               {selectedCount} of {totalCount} selected
             </span>
@@ -82,7 +83,7 @@ export default function BulkActionsBar({
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {canManage && (
               <button
                 onClick={onBulkDelete}

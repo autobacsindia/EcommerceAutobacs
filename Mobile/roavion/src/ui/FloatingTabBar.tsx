@@ -24,7 +24,7 @@ import { Keyboard, Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ComponentProps } from 'react';
 import type { Tabs } from 'expo-router';
-import { colors, font } from '../theme';
+import { CHROME_FONT_SCALE, colors, font } from '../theme';
 import { PressScale, haptic } from './motion';
 import { CountBubble } from './primitives';
 
@@ -102,7 +102,7 @@ export function FloatingTabBar({
               {options.tabBarIcon?.({ focused: isFocused, color, size: 22 })}
               {badge > 0 && <CountBubble count={badge} style={s.badge} />}
             </View>
-            <Text style={[s.label, isFocused && s.labelOn]} numberOfLines={1}>
+            <Text style={[s.label, isFocused && s.labelOn]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
               {label}
             </Text>
           </PressScale>

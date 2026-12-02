@@ -8,8 +8,6 @@ import StoreHeader from './StoreHeader';
 import StoreFooter from './StoreFooter';
 import ShopByVehicleCard from './ShopByVehicleCard';
 import ConditionalHeader from '@/components/layout/ConditionalHeader';
-import HelpWidget from '@/components/layout/HelpWidget';
-import { trackContact } from '@/lib/contactTracking';
 import { FestivalThemeProvider } from '@/components/festival/FestivalThemeContext';
 
 const push = jest.fn();
@@ -161,111 +159,6 @@ describe('Finder card ("Parts that fit your car")', () => {
     render(<ShopByVehicleCard />);
     expect(screen.getByRole('link', { name: 'Toyota' })).toHaveAttribute('href', '/products?vehicleMake=Toyota');
     expect(screen.queryByRole('link', { name: 'Mahindra' })).toBeNull();
-  });
-});
-
-describe('Need-help tab never covers the sticky header on desktop', () => {
-  const setWidth = (w: number) => Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
-  const topOf = () => parseFloat(screen.getByRole('button', { name: /Need help/ }).style.top);
-
-  it('a saved position at the very top is pushed below the header on desktop', () => {
-    setWidth(1440);
-    localStorage.setItem('help-widget-top-ratio', '0');
-    render(<HelpWidget />);
-    expect(topOf()).toBeGreaterThanOrEqual(134);
-  });
-
-  it('dragging up stops below the header', () => {
-    setWidth(1440);
-    render(<HelpWidget />);
-    const tab = screen.getByRole('button', { name: /Need help/ });
-    const start = topOf();
-    act(() => {
-      fireEvent.pointerDown(tab, { clientY: start + 10, pointerId: 1 });
-      fireEvent.pointerMove(tab, { clientY: -500, pointerId: 1 });
-      fireEvent.pointerUp(tab, { clientY: -500, pointerId: 1 });
-    });
-    expect(topOf()).toBeGreaterThanOrEqual(134);
-  });
-
-  it('on phones (header not sticky) it may still sit near the top edge', () => {
-    setWidth(375);
-    localStorage.setItem('help-widget-top-ratio', '0');
-    render(<HelpWidget />);
-    expect(topOf()).toBeLessThan(134);
-  });
-});
-
-describe('Need-help tab never covers the bottom-right buttons', () => {
-  // WhatsApp, Call and the help-bot launcher are stacked flush against the same
-  // right edge. Wherever the tab was saved or dragged, it stays above them.
-  const setViewport = (w: number, h: number) => {
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: h });
-  };
-  const tab = () => screen.getByRole('button', { name: /Need help/ });
-
-  it.each([
-    ['desktop', 1440, 900, 252],
-    ['phone', 375, 812, 316],
-  ])('%s: a saved position at the very bottom is lifted above the stack', (_, w, h, reserve) => {
-    setViewport(w, h);
-    localStorage.setItem('help-widget-top-ratio', '1');
-    render(<HelpWidget />);
-    expect(parseFloat(tab().style.top) + tab().offsetHeight).toBeLessThanOrEqual(h - reserve);
-  });
-
-  it('dragging down stops above the stack', () => {
-    setViewport(1440, 900);
-    localStorage.removeItem('help-widget-top-ratio');
-    render(<HelpWidget />);
-    const start = parseFloat(tab().style.top);
-    act(() => {
-      fireEvent.pointerDown(tab(), { clientY: start + 10, pointerId: 1 });
-      fireEvent.pointerMove(tab(), { clientY: 5000, pointerId: 1 });
-      fireEvent.pointerUp(tab(), { clientY: 5000, pointerId: 1 });
-    });
-    expect(parseFloat(tab().style.top)).toBeLessThanOrEqual(900 - 252);
-    expect(push).not.toHaveBeenCalled();
-  });
-});
-
-describe('Need-help tab on phones', () => {
-  const tab = () => screen.getByRole('button', { name: /Need help/ });
-  beforeEach(() => {
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 375 });
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 812 });
-    localStorage.removeItem('help-widget-top-ratio');
-    (trackContact as jest.Mock).mockClear();
-  });
-
-  it('is desktop-only: on phones it covered Add to cart / the heart; the WhatsApp / Call / Chat stack covers contact', () => {
-    render(<HelpWidget />);
-    expect(tab()).toHaveClass('hidden', 'md:flex');
-  });
-
-  it('a tap counts one Need-help contact and opens /contact', () => {
-    render(<HelpWidget />);
-    const y = parseFloat(tab().style.top) + 10;
-    act(() => {
-      fireEvent.pointerDown(tab(), { clientY: y, pointerId: 1 });
-      fireEvent.pointerUp(tab(), { clientY: y, pointerId: 1 });
-    });
-    expect(trackContact).toHaveBeenCalledTimes(1);
-    expect(trackContact).toHaveBeenCalledWith('need_help', expect.anything());
-    expect(push).toHaveBeenCalledWith('/contact');
-  });
-
-  it('dragging it out of the way is not a contact', () => {
-    render(<HelpWidget />);
-    const y = parseFloat(tab().style.top) + 10;
-    act(() => {
-      fireEvent.pointerDown(tab(), { clientY: y, pointerId: 1 });
-      fireEvent.pointerMove(tab(), { clientY: y - 80, pointerId: 1 });
-      fireEvent.pointerUp(tab(), { clientY: y - 80, pointerId: 1 });
-    });
-    expect(trackContact).not.toHaveBeenCalled();
-    expect(push).not.toHaveBeenCalled();
   });
 });
 

@@ -1,5 +1,5 @@
 /** One product: status + what procurement said, photos, details, stock, actions. */
-import { Dimensions, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,10 +16,13 @@ import { confirm } from '../../../src/lib/dialog';
 import { colors, radius, spacing } from '../../../src/theme';
 import { Banner, Button, Card, Divider, ErrorState, Loading, T } from '../../../src/ui';
 
-const W = Math.min(Dimensions.get('window').width, 520);
 const EDITABLE: Listing['status'][] = ['draft', 'changes_requested', 'live', 'withdrawn', 'rejected'];
 
 export default function ListingDetail() {
+  // Full window width so horizontal paging lines up on any phone or tablet;
+  // the photo height is capped so the stock card stays reachable on tablets.
+  const { width: W } = useWindowDimensions();
+  const photoH = Math.round(Math.min(W * 0.75, 420));
   const { id } = useLocalSearchParams<{ id: string }>();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: listingKey(id), queryFn: () => api.getListing(id) });
@@ -57,18 +60,20 @@ export default function ListingDetail() {
       <Stack.Screen options={{ title: s.label, headerRight: canEdit ? () => <Button small variant="ghost" label="Edit" onPress={() => router.push({ pathname: '/listing/[id]/edit', params: { id } })} /> : undefined }} />
       <ScrollView
         contentContainerStyle={{ paddingBottom: spacing.xxl }}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.green} />}
       >
         {l.images.length ? (
           <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
             {l.images.map((img) => (
-              <View key={img.key} style={{ width: W, height: W * 0.75, backgroundColor: colors.white }}>
+              <View key={img.key} style={{ width: W, height: photoH, backgroundColor: colors.white }}>
                 {img.url ? <Image source={{ uri: img.url }} style={StyleSheet.absoluteFill} contentFit="contain" /> : null}
               </View>
             ))}
           </ScrollView>
         ) : (
-          <View style={[styles.noPhoto, { height: W * 0.5 }]}>
+          <View style={[styles.noPhoto, { height: Math.round(photoH * 0.66) }]}>
             <Ionicons name="image-outline" size={36} color={colors.chrome} />
             <T kind="small">No photos yet</T>
           </View>

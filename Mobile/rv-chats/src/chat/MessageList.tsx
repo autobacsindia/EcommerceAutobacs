@@ -2,17 +2,20 @@
  * A scrolling list of messages, newest at the bottom (an inverted FlatList, so
  * opening a chat lands on the latest message without a jump), with day
  * dividers and "load older" when scrolled to the top. Long-press actions
- * (reply in thread, react, edit, delete) live here so the chat and the thread
+ * (reply in thread, react, star, pin, share, mark unread, edit, delete) live here so the chat and the thread
  * screens behave the same.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActionSheetIOS, Alert, FlatList, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View,
+  ActionSheetIOS, Alert, FlatList, Modal, Platform, Pressable, Share, StyleSheet, Text, TextInput, View,
   type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useQueryClient } from '@tanstack/react-query';
+import { router } from 'expo-router';
+import { keys, type Timeline } from '../state/keys';
 import { api, errorMessage } from '../api';
 import type { Message } from '../api/types';
 import { isEditable } from '../lib/format';
@@ -62,10 +65,45 @@ export function MessageList({
     const items: { label: string; run: () => void; destructive?: boolean }[] = [];
     if (onOpenThread && !m.threadRoot && m.kind === 'user') items.push({ label: 'Reply in thread', run: () => onOpenThread(m) });
     items.push({ label: 'React', run: () => reactSheet(m) });
+    if (m.kind === 'user' && !m.deleted && !m.pending) {
+      items.push({ label: m.starred ? 'Unstar' : 'Star', run: () => star(m, !m.starred) });
+      items.push({ label: m.pinned ? 'Unpin' : 'Pin for everyone', run: () => pin(m, !m.pinned) });
+      if (m.text) items.push({ label: 'Share / copy text', run: () => void Share.share({ message: m.text }).catch(() => {}) });
+      if (!mine && !m.threadRoot) items.push({ label: 'Mark unread from here', run: () => markUnread(m) });
+    }
     if (mine && isEditable(m) && m.text) items.push({ label: 'Edit', run: () => setEditing(m) });
     if (mine && isEditable(m)) items.push({ label: 'Delete', destructive: true, run: () => confirmDelete(m) });
     showMenu(items);
   };
+
+  const qc = useQueryClient();
+  const star = (m: Message, on: boolean) => {
+    // Stars are private, so no live event comes back: update this phone's copy
+    // only after the server confirmed, then refresh the Starred list.
+    api.star(m.id, on)
+      .then(() => {
+        const flip = (x: Message) => (x.id === m.id ? { ...x, starred: on } : x);
+        qc.setQueryData<Timeline>(keys.timeline(m.channelId), (t) => (t ? { ...t, messages: t.messages.map(flip) } : t));
+        if (m.threadRoot) {
+          qc.setQueryData<{ root: Message; replies: Message[] }>(keys.thread(m.threadRoot), (t) => (t ? { ...t, replies: t.replies.map(flip) } : t));
+        }
+        void qc.invalidateQueries({ queryKey: keys.starred });
+      })
+      .catch((e) => Alert.alert(on ? 'Not starred' : 'Not unstarred', errorMessage(e)));
+  };
+  // Pins reach every phone (this one included) through the live stream.
+  const pin = (m: Message, on: boolean) =>
+    void api.pin(m.id, on)
+      .then(() => qc.invalidateQueries({ queryKey: keys.pins(m.channelId) }))
+      .catch((e) => Alert.alert(on ? 'Not pinned' : 'Not unpinned', errorMessage(e)));
+  const markUnread = (m: Message) =>
+    void api.markUnread(m.id)
+      .then(() => {
+        void qc.invalidateQueries({ queryKey: keys.channels });
+        // Leave the chat, as on WhatsApp: staying would mark it read again.
+        if (router.canGoBack()) router.back();
+      })
+      .catch((e) => Alert.alert('Not marked unread', errorMessage(e)));
 
   const reactSheet = (m: Message) =>
     showMenu(QUICK_REACTIONS.map((e) => {

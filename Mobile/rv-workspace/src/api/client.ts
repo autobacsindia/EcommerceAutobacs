@@ -9,6 +9,7 @@
  * a 401 → one refresh → Login screen.
  */
 import { Platform } from 'react-native';
+import { reportNetworkFailure, reportNetworkSuccess } from '../net/connectivity';
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import { createHttp, type TokenPair, type TokenStore } from './http';
@@ -68,4 +69,5 @@ export const http = createHttp({
   fetch: (...args) => fetch(...args),
   tokens: secureTokens,
   onSignedOut: () => signedOutHandler?.(),
+  onReachability: (ok) => (ok ? reportNetworkSuccess() : reportNetworkFailure()),
 });

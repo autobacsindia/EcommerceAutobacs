@@ -72,3 +72,12 @@ describe('reason picker', () => {
     await waitFor(() => expect(onBulkStatusUpdate).toHaveBeenCalledWith('cancelled', 'other', ''));
   });
 });
+
+it('fits a phone screen: the bar is inset and its rows wrap instead of running off the edge', () => {
+  render(<BulkActionsBar {...props} />);
+  const bar = screen.getByTestId('bulk-actions-bar');
+  expect(bar.className).toContain('w-[calc(100%-1rem)]');
+  const rows = Array.from(bar.querySelectorAll('div')).filter((d) => d.className.includes('flex-wrap'));
+  // The outer row, the count/select group and the buttons group all wrap.
+  expect(rows.length).toBeGreaterThanOrEqual(3);
+});

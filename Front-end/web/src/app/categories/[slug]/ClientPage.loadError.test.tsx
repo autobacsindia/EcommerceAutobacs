@@ -78,3 +78,12 @@ it('still says the category is empty when the API answers 404', async () => {
   expect(await screen.findByText('No products in this category yet')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
 });
+
+it('shows the product count once — in the toolbar, not again in the page header', async () => {
+  // Regression: the header said "2 products" and the toolbar "Showing all 2 products".
+  productsResponse = products('Subwoofer', 'Amplifier');
+  const { container } = renderPage();
+  expect(await screen.findByTestId('grid')).toHaveTextContent('Subwoofer,Amplifier');
+  expect(container.querySelector('header.sp-head')?.textContent).not.toMatch(/\d+ products?|Loading/i);
+  expect(container.textContent).toMatch(/Showing 2 of 2 products/);
+});

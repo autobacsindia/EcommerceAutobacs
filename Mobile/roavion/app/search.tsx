@@ -26,7 +26,7 @@ import {
 } from '../src/components/ListingControls';
 import ProductCard from '../src/components/ProductCard';
 import FitsMyCarBar from '../src/components/FitsMyCarBar';
-import { GridSkeleton, useGridColumn } from '../src/components/ProductListing';
+import { GridSkeleton, useGrid } from '../src/components/ProductListing';
 import { useApp } from '../src/store';
 import { carName } from '../src/garage/fitment';
 import { colors, elevation, font, radius, spacing, type } from '../src/theme';
@@ -105,7 +105,7 @@ export default function SearchScreen() {
   // Quick picks before the customer types — real departments, cached from Home/Shop.
   const categories = useQuery({ queryKey: ['categories'], queryFn: () => fetchCategories(), enabled: !filtered });
   const departments = (categories.data ?? []).filter((c) => !c.parentId).slice(0, 12);
-  const col = useGridColumn();
+  const { col, cols } = useGrid();
 
   const title = useMemo(() => {
     if (params.brand) return params.brand;
@@ -244,7 +244,8 @@ export default function SearchScreen() {
           <FlatList
             data={products}
             keyExtractor={(p) => p.id}
-            numColumns={2}
+            key={`grid-${cols}`}
+            numColumns={cols}
             columnWrapperStyle={s.column}
             contentContainerStyle={s.content}
             showsVerticalScrollIndicator={false}

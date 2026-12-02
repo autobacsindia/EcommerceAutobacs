@@ -66,15 +66,16 @@ describe('help panel', () => {
 
 /**
  * The "Need help?" edge tab was dropped from the root layout when the help bot
- * arrived, and nothing noticed. Both are wanted: the tab is the always-visible
- * route to /contact, the bot answers questions. Asserted on the layout source
+ * arrived, and nothing noticed. Both are wanted: "Need help?" is the always-
+ * visible route to /contact (now a button in ContactFab's stack), the bot
+ * answers questions. Asserted on the layout source
  * because the root layout is an async server component that cannot be rendered
  * in jsdom.
  */
 describe('root layout', () => {
   const layout = fs.readFileSync(path.join(__dirname, '../../app/layout.tsx'), 'utf8');
-  it('mounts the Need-help tab alongside the help bot', () => {
-    expect(layout).toMatch(/<HelpWidget\s*\/>/);
+  it('mounts the contact stack (incl. Need help) alongside the help bot', () => {
+    expect(layout).toMatch(/<ContactFab\s*\/>/);
     expect(layout).toMatch(/<HelpBot\s*\/>/);
   });
 });

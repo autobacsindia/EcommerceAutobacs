@@ -66,6 +66,14 @@ export function createChatApi(http: Http) {
     markRead: (channelId: string, seq: number) => http.post(`/chat/channels/${enc(channelId)}/read`, { seq, part: 'all' }),
     edit: (messageId: string, text: string) => http.patch<{ message: Message }>(`/chat/messages/${enc(messageId)}`, { text }),
     remove: (messageId: string) => http.del(`/chat/messages/${enc(messageId)}`),
+    /** Star / unstar for me only (my private bookmarks). */
+    star: (messageId: string, on: boolean) => http.put(`/chat/messages/${enc(messageId)}/star`, { on }),
+    /** Pin / unpin for everyone in the conversation (the server caps pins per chat). */
+    pin: (messageId: string, on: boolean) => http.put(`/chat/messages/${enc(messageId)}/pin`, { on }),
+    /** Mark the conversation unread from this message on (for me only). */
+    markUnread: (messageId: string) => http.post(`/chat/messages/${enc(messageId)}/unread`, {}),
+    /** My starred messages across every chat I can still open, newest star first. */
+    starred: (before?: string | null) => http.get<CrossPage<string>>(`/chat/starred${qs({ before, limit: 25 })}`),
     react: (messageId: string, emoji: string, on: boolean) => http.post(`/chat/messages/${enc(messageId)}/reactions`, { emoji, on }),
     typing: (channelId: string, threadRoot?: string | null) =>
       http.post(`/chat/channels/${enc(channelId)}/typing`, threadRoot ? { threadRoot } : {}),

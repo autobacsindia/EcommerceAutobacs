@@ -14,7 +14,8 @@
  * shows the server's message and re-reads. Nothing here is optimistic.
  */
 import type { Http } from './http';
-import type { WorkOrder } from './types';
+import type { Frame, WorkOrder } from './types';
+import { withPhoto } from './tasks';
 
 const enc = encodeURIComponent;
 
@@ -222,6 +223,8 @@ export interface WorkApi {
   addAttempt(id: string, input: { text: string; outcome: ProblemOutcome }): Promise<Problem>;
   resolveProblem(id: string, resolution: string): Promise<Problem>;
   reopenProblem(id: string): Promise<Problem>;
+  /** Attach one photo (multipart `files`, same limits as tasks); returns the updated problem. */
+  addProblemPhoto(id: string, photo: Frame): Promise<Problem>;
 
   quotations(o: { tab: QuotationTab; cursor?: string | null; q?: string }): Promise<QuotationPage>;
   quotation(id: string): Promise<Quotation>;
@@ -245,9 +248,11 @@ export type WorkDeps = {
   /** Ends in /api/v1. */
   baseUrl: string;
   downloadPdf: (url: string, headers: Record<string, string>, fileName: string) => Promise<string>;
+  /** Web builds send a Blob instead of a native { uri } file part. */
+  isWeb?: boolean;
 };
 
-export function createWorkApi({ http, baseUrl, downloadPdf }: WorkDeps): WorkApi {
+export function createWorkApi({ http, baseUrl, downloadPdf, isWeb = false }: WorkDeps): WorkApi {
   const P = '/staff/problems';
   const Q = '/staff/sales/quotations';
   return {
@@ -271,6 +276,11 @@ export function createWorkApi({ http, baseUrl, downloadPdf }: WorkDeps): WorkApi
     resolveProblem: async (id, resolution) =>
       (await http.post<{ problem: Problem }>(`${P}/${enc(id)}/resolve`, { resolution: resolution.trim() })).problem,
     reopenProblem: async (id) => (await http.post<{ problem: Problem }>(`${P}/${enc(id)}/reopen`, {})).problem,
+    async addProblemPhoto(id, photo) {
+      const form = new FormData();
+      await withPhoto(form, photo, isWeb);
+      return (await http.upload<{ problem: Problem }>(`${P}/${enc(id)}/files`, form)).problem;
+    },
 
     quotations: (o) => http.get<QuotationPage>(paths.quotations(o)),
     quotation: async (id) => (await http.get<{ quotation: Quotation }>(`${Q}/${enc(id)}`)).quotation,

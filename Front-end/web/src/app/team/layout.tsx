@@ -15,7 +15,7 @@ import TeamLayoutClient from './TeamLayoutClient';
 import { fetchMe } from './staffSession';
 
 export const metadata: Metadata = {
-  title: 'Team Panel | Autobacs India',
+  title: { default: 'Team Panel', template: '%s | Autobacs India' },
   robots: { index: false, follow: false, nocache: true },
 };
 

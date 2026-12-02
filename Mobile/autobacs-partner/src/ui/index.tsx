@@ -66,6 +66,13 @@ export function Logo({ size = 40, wordmark = true, style }: { size?: number; wor
   );
 }
 
+/**
+ * Largest font scale for text inside fixed-size chrome (buttons, pills, inputs).
+ * Body text still follows the phone's setting; only these are capped so the
+ * "Largest" Android font never clips a button or pushes a pill off-screen.
+ */
+export const CHROME_FONT_SCALE = 1.25;
+
 // ── layout ───────────────────────────────────────────────────────────────────
 
 /** Scrollable page with keyboard avoidance and safe-area padding. */
@@ -170,7 +177,7 @@ export function Button({
       ) : (
         <>
           {icon ? <Ionicons name={icon} size={small ? 16 : 18} color={fg} style={{ marginRight: 8 }} /> : null}
-          <Text style={[styles.btnText, small && { fontSize: 14 }, { color: fg }]}>{label}</Text>
+          <Text style={[styles.btnText, small && { fontSize: 14 }, { color: fg }, { flexShrink: 1 }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{label}</Text>
         </>
       )}
     </Pressable>
@@ -207,6 +214,7 @@ export function Field({
           placeholderTextColor={colors.chrome}
           style={[styles.input, input.multiline && { minHeight: 88, textAlignVertical: 'top', paddingTop: 12 }, style]}
           accessibilityLabel={label}
+          maxFontSizeMultiplier={CHROME_FONT_SCALE}
           {...input}
         />
       </View>
@@ -248,7 +256,7 @@ export function Chips<V extends string | number>({
         accessibilityState={{ selected: on, disabled }}
         style={[styles.chip, on && styles.chipOn, disabled && { opacity: 0.5 }]}
       >
-        <Text style={[styles.chipText, on && { color: colors.green, fontFamily: font.bold }]}>{o.label}</Text>
+        <Text style={[styles.chipText, on && { color: colors.green, fontFamily: font.bold }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{o.label}</Text>
       </Pressable>
     );
   });

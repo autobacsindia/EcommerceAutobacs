@@ -24,7 +24,7 @@ export const staffApi: StaffApi = IS_MOCK ? createMockStaffApi() : createStaffAp
 export const ordersApi: OrdersApi = IS_MOCK ? createMockOrdersApi() : createOrdersApi(real().http);
 export const leadsApi: LeadsApi = IS_MOCK ? createMockLeadsApi() : createLeadsApi(real().http);
 /** Home numbers, notifications, problems, quotations, approvals, parcel updates. */
-export const workApi: WorkApi = IS_MOCK ? createMockWorkApi() : createWorkApi({ http: real().http, baseUrl: real().API_URL, downloadPdf: downloadToCache });
+export const workApi: WorkApi = IS_MOCK ? createMockWorkApi() : createWorkApi({ http: real().http, baseUrl: real().API_URL, downloadPdf: downloadToCache, isWeb: Platform.OS === 'web' });
 
 /** The panel's own tasks and jobs (/staff/tasks), with the app's login. */
 export const tasksApi: TasksApi = IS_MOCK
@@ -42,3 +42,9 @@ export type {
   TeamOverview, WorkApi,
 } from './work';
 export { PARCEL_STEPS, PROBLEM_OUTCOMES, clientId, reasonProblem } from './work';
+
+/** Can the server be reached right now? (The offline banner's re-check.) */
+export function pingApi(): Promise<boolean> {
+  if (IS_MOCK) return Promise.resolve(true);
+  return real().http.ping();
+}

@@ -24,6 +24,13 @@ import { colors, font, radius, spacing, type } from '../theme';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 
+/**
+ * Largest font scale for text inside fixed-size chrome (buttons, chips,
+ * segmented tabs, inputs). Body text still follows the phone's setting; only
+ * these are capped so Android "Largest" text never clips a button label.
+ */
+export const CHROME_FONT_SCALE = 1.25;
+
 export function T({
   kind = 'body',
   style,
@@ -132,7 +139,7 @@ export function Chip({ label, tone = 'grey', icon }: { label: string; tone?: Ton
   return (
     <View style={[styles.chip, { backgroundColor: t.bg }, tone === 'grey' && styles.chipGrey]}>
       {icon ? <Ionicons name={icon} size={12} color={t.fg} style={{ marginRight: 4 }} /> : null}
-      <Text style={[styles.chipText, { color: t.fg }]}>{label}</Text>
+      <Text style={[styles.chipText, { color: t.fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{label}</Text>
     </View>
   );
 }
@@ -176,7 +183,7 @@ export function Button({
       ) : (
         <View style={styles.row}>
           {icon ? <Ionicons name={icon} size={18} color={fg} style={{ marginRight: 8 }} /> : null}
-          <Text style={[styles.btnText, { color: fg }]}>{label}</Text>
+          <Text style={[styles.btnText, { color: fg }, { flexShrink: 1 }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{label}</Text>
         </View>
       )}
     </Pressable>
@@ -206,7 +213,7 @@ export function Segmented<V extends string>({
             onPress={() => onChange(o.value)}
             style={[styles.segItem, on && styles.segOn, o.disabled && { opacity: 0.4 }]}
           >
-            <Text style={[styles.segText, on && { color: colors.green, fontFamily: font.bold }]} numberOfLines={1}>
+            <Text style={[styles.segText, on && { color: colors.green, fontFamily: font.bold }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
               {o.label}
             </Text>
           </Pressable>
@@ -222,6 +229,7 @@ export function Field({ label, error, ...input }: { label: string; error?: strin
       <Text style={type.small}>{label}</Text>
       <TextInput
         placeholderTextColor={colors.muted}
+        maxFontSizeMultiplier={CHROME_FONT_SCALE}
         {...input}
         style={[styles.input, error ? { borderColor: colors.bad } : null, input.multiline && { minHeight: 72, textAlignVertical: 'top' }]}
       />
