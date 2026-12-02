@@ -1,7 +1,8 @@
 'use client';
 
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { MessageCircle, Phone } from 'lucide-react';
+import { LifeBuoy, MessageCircle, Phone } from 'lucide-react';
 import { trackContact } from '@/lib/contactTracking';
 import { useFloatingClearance } from '@/lib/floatingClearance';
 import { isHelpBotSuppressed, OPEN_HELP_BOT_EVENT } from '@/components/help/helpBotVisibility';
@@ -25,6 +26,14 @@ function isSuppressed(pathname: string | null): boolean {
   );
 }
 
+/**
+ * Where the desktop "Need help?" button stays out too: the contact page itself
+ * (it would link to the page you are on) and sign-in / sign-up.
+ */
+export function isNeedHelpSuppressed(pathname: string | null): boolean {
+  return pathname === '/contact' || pathname === '/login' || pathname === '/register';
+}
+
 /** A product page: on phones its sticky Add-to-cart bar owns the bottom edge. */
 const isProductPage = (pathname: string | null) =>
   !!pathname && /^\/products\/(?!search(\/|$))[^/]+$/.test(pathname);
@@ -43,8 +52,12 @@ function WhatsAppIcon({ className }: { className?: string }) {
  * On a product page the WhatsApp message carries the page link, so the sales
  * team knows which product the customer is asking about.
  *
- * Desktop (md+): WhatsApp + Call (56px) from bottom-28, above HelpBot's own
- * launcher at bottom-6 — unchanged.
+ * Desktop (md+): Need help + WhatsApp + Call (56px) from bottom-28, above
+ * HelpBot's own launcher at bottom-6. "Need help?" used to be a draggable tab
+ * pinned to the right edge (HelpWidget); product rows and carousels run to that
+ * edge at every width, so it always sat on something — a card's Add to cart at
+ * 1024px, the carousel "›" arrows at 1280/1440px (measured live, 2026-12-02).
+ * In this column it only shares space with the buttons already here.
  *
  * Phones: three separate buttons, WhatsApp / Call / Chat, always one tap each
  * (owner, 2026-11-21: mandatory, never merged into one menu). Compact 44px
@@ -91,6 +104,18 @@ export default function ContactFab() {
       style={{ transform: `translateY(-${buyBarHeight}px)` }}
       className={`fixed right-3 md:right-4 z-40 flex flex-col items-end gap-2 md:gap-3 bottom-[calc(16px_+_env(safe-area-inset-bottom))] md:bottom-28 transition-[opacity,transform,translate,visibility] duration-200 motion-reduce:transition-none ${away}`}
     >
+      {!isNeedHelpSuppressed(pathname) && (
+        <Link
+          href="/contact"
+          aria-label="Need help? Contact us"
+          title="Need help? Contact us"
+          onClick={() => trackContact('need_help', pathname)}
+          // Desktop/tablet only: phones reach us through WhatsApp / Call / Chat.
+          className={`${round} max-md:hidden bg-[#121414] text-[#4fd283] ${ring}`}
+        >
+          <LifeBuoy className="h-6 w-6" aria-hidden="true" />
+        </Link>
+      )}
       <a
         href={whatsappLink(message)}
         target="_blank"

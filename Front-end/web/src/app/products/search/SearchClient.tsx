@@ -283,13 +283,6 @@ export default function SearchClient({ initial = null }: SearchClientProps) {
       <StorePageHeader
         crumbs={[{ label: 'Search' }]}
         title={searchTerm ? <>Results for <span className="text-gold">“{searchTerm}”</span></> : 'Search results'}
-        aside={
-          loading
-            ? searchTerm ? 'Searching…' : undefined
-            : searchTerm && !loadError
-              ? `${total.toLocaleString('en-IN')} result${total !== 1 ? 's' : ''}`
-              : undefined
-        }
       />
 
       <div className="sp-wrap">
