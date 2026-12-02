@@ -377,5 +377,21 @@ describe('Custom payments over HTTP', () => {
       expect((await PaymentRequest.findById(r.id).lean()).status).toBe('approved');
       expect((await ops.session.put(`/payment-requests/${r.id}`, { reason: 'Too late', custom: custom() })).status).toBe(403);
     });
+
+    test('the admin sees it in the admin list with its rows and can approve it too', async () => {
+      const r = (await raise(ops, supplies())).body.request;
+      const list = await admin.session.get('/payment-requests');
+      expect(list.status).toBe(200);
+      expect((list.body.requests || []).map((x) => x.id)).toContain(r.id);
+      const seen = await admin.session.get(`/payment-requests/${r.id}`);
+      const got = seen.body.request || seen.body;
+      expect(got.custom.rows).toHaveLength(3);
+      expect(got.custom.total).toBe(1456);
+      const ok = await admin.session.post(`/payment-requests/${r.id}/approve`);
+      expect(ok.status).toBe(200);
+      const saved = await PaymentRequest.findById(r.id).lean();
+      expect(saved.status).toBe('approved');
+      expect(String(saved.approvedBy)).toBe(admin.id);
+    });
   });
 });
