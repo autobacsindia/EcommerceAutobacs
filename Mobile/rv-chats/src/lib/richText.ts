@@ -1,0 +1,185 @@
+/**
+ * Message formatting, the same markers the website's Team Chat uses
+ * (Front-end/web/src/components/chat/chatFormat.tsx), parsed into a small
+ * tree the app draws with native <Text> styles. Pure — tests/richText.test.ts.
+ *
+ *   *bold*  _italic_  __underline__  ~strike~  `code`  ```code block```
+ *   - item / 1. item (lists)   > quote   [words](https://…)
+ *   {c:red}coloured{/c}   {h:yellow}highlighted{/h}   @mentions   bare links
+ *
+ * Text is never treated as HTML; a colour outside the palette, or a link that
+ * is not http(s)/mailto, is left exactly as typed.
+ */
+
+export const TEXT_COLOURS = { red: '#d93025', orange: '#c2410c', green: '#188038', blue: '#1a56db', purple: '#7e22ce', gray: '#5f6368' } as const;
+export const HIGHLIGHTS = { yellow: '#fef08a', green: '#bbf7d0', blue: '#bae6fd', pink: '#fbcfe8' } as const;
+export type TextColour = keyof typeof TEXT_COLOURS;
+export type Highlight = keyof typeof HIGHLIGHTS;
+
+export type Inline =
+  | { t: 'text'; v: string }
+  | { t: 'code'; v: string }
+  | { t: 'mention'; v: string }
+  | { t: 'link'; url: string; children: Inline[] }
+  | { t: 'bold' | 'italic' | 'underline' | 'strike'; children: Inline[] }
+  | { t: 'colour'; colour: TextColour; children: Inline[] }
+  | { t: 'highlight'; colour: Highlight; children: Inline[] };
+
+export type Block =
+  | { t: 'para'; children: Inline[] }
+  | { t: 'quote'; children: Inline[] }
+  | { t: 'list'; ordered: boolean; items: Inline[][] }
+  | { t: 'codeblock'; v: string };
+
+type Kind = 'code' | 'named' | 'link' | 'mention' | 'colour' | 'highlight' | 'bold' | 'underline' | 'italic' | 'strike';
+type Rule = { kind: Kind; re: RegExp; notAfter?: RegExp };
+
+const keys = (o: object) => Object.keys(o).join('|');
+const RULES: Rule[] = [
+  { kind: 'code', re: /`([^`\n]+)`/g },
+  { kind: 'named', re: /\[([^\]\n]{1,200})\]\(((?:https?:\/\/|mailto:)[^\s()<>]+)\)/g },
+  { kind: 'link', re: /https?:\/\/[^\s<>"']+/g },
+  { kind: 'colour', re: new RegExp(`\\{c:(${keys(TEXT_COLOURS)})\\}([^\\n]*?)\\{\\/c\\}`, 'g') },
+  { kind: 'highlight', re: new RegExp(`\\{h:(${keys(HIGHLIGHTS)})\\}([^\\n]*?)\\{\\/h\\}`, 'g') },
+  { kind: 'bold', re: /\*(?=\S)([^*\n]*?\S)\*(?![\w*])/g, notAfter: /[\w*]/ },
+  { kind: 'underline', re: /__(?=\S)([^_\n]*?\S)__(?![\w_])/g, notAfter: /[\w_]/ },
+  { kind: 'italic', re: /_(?=\S)([^_\n]*?\S)_(?![\w_])/g, notAfter: /[\w_]/ },
+  { kind: 'strike', re: /~(?=\S)([^~\n]*?\S)~(?![\w~])/g, notAfter: /[\w~]/ },
+];
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function rulesFor(names: string[]): Rule[] {
+  const sorted = [...new Set(names.filter(Boolean))].sort((a, b) => b.length - a.length).map(escapeRe);
+  const mention: Rule = { kind: 'mention', re: new RegExp(`@(?:${[...sorted, 'all'].join('|')})(?!\\w)`, 'g') };
+  return [...RULES.slice(0, 3), mention, ...RULES.slice(3)];
+}
+
+function nextMatch(text: string, from: number, rules: Rule[]) {
+  let best: { rule: Rule; m: RegExpExecArray } | null = null;
+  for (const rule of rules) {
+    rule.re.lastIndex = from;
+    let m: RegExpExecArray | null;
+    while ((m = rule.re.exec(text))) {
+      const prev = m.index > 0 ? text[m.index - 1] : '';
+      if (!rule.notAfter || !prev || !rule.notAfter.test(prev)) break;
+      rule.re.lastIndex = m.index + 1;
+    }
+    if (m && (!best || m.index < best.m.index)) best = { rule, m };
+  }
+  return best;
+}
+
+function inline(text: string, rules: Rule[]): Inline[] {
+  const out: Inline[] = [];
+  const push = (v: string) => {
+    if (!v) return;
+    const last = out[out.length - 1];
+    if (last?.t === 'text') last.v += v;
+    else out.push({ t: 'text', v });
+  };
+  let at = 0;
+  while (at < text.length) {
+    const hit = nextMatch(text, at, rules);
+    if (!hit) break;
+    const { rule, m } = hit;
+    push(text.slice(at, m.index));
+    const whole = m[0];
+    switch (rule.kind) {
+      case 'code': out.push({ t: 'code', v: m[1] }); break;
+      case 'named': out.push({ t: 'link', url: m[2], children: inline(m[1], rules) }); break;
+      case 'link': {
+        const url = whole.replace(/[),.;:!?\]]+$/, '');
+        out.push({ t: 'link', url, children: [{ t: 'text', v: url }] });
+        push(whole.slice(url.length));
+        break;
+      }
+      case 'mention': out.push({ t: 'mention', v: whole }); break;
+      case 'colour': out.push({ t: 'colour', colour: m[1] as TextColour, children: inline(m[2], rules) }); break;
+      case 'highlight': out.push({ t: 'highlight', colour: m[1] as Highlight, children: inline(m[2], rules) }); break;
+      default: out.push({ t: rule.kind, children: inline(m[1], rules) });
+    }
+    at = m.index + whole.length;
+  }
+  push(text.slice(at));
+  return out;
+}
+
+const BULLET = /^\s*[-*•]\s+(.*)$/;
+const NUMBERED = /^\s*\d{1,3}[.)]\s+(.*)$/;
+const QUOTE = /^>(?: (.*))?$/;
+const special = (row: string) => BULLET.test(row) || NUMBERED.test(row) || QUOTE.test(row);
+
+function lines(text: string, rules: Rule[], out: Block[]) {
+  const rows = text.split('\n');
+  let i = 0;
+  while (i < rows.length) {
+    if (QUOTE.test(rows[i])) {
+      const said: string[] = [];
+      for (; i < rows.length && QUOTE.test(rows[i]); i += 1) said.push(QUOTE.exec(rows[i])![1] ?? '');
+      out.push({ t: 'quote', children: inline(said.join('\n'), rules) });
+      continue;
+    }
+    const list = BULLET.test(rows[i]) ? BULLET : NUMBERED.test(rows[i]) ? NUMBERED : null;
+    if (list) {
+      const items: Inline[][] = [];
+      for (; i < rows.length && list.test(rows[i]); i += 1) items.push(inline(list.exec(rows[i])![1], rules));
+      out.push({ t: 'list', ordered: list === NUMBERED, items });
+      continue;
+    }
+    const para: string[] = [];
+    for (; i < rows.length && !special(rows[i]); i += 1) para.push(rows[i]);
+    out.push({ t: 'para', children: inline(para.join('\n'), rules) });
+  }
+}
+
+/** A whole message as blocks: code blocks first (nothing is formatted inside them), then lines. */
+export function parseMessage(text: string, mentionNames: string[] = []): Block[] {
+  const rules = rulesFor(mentionNames);
+  const out: Block[] = [];
+  const fence = /```\n?([\s\S]*?)```/g;
+  let at = 0;
+  let m: RegExpExecArray | null;
+  while ((m = fence.exec(text))) {
+    if (m.index > at) lines(text.slice(at, m.index).replace(/\n$/, ''), rules, out);
+    out.push({ t: 'codeblock', v: m[1].replace(/\n$/, '') });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) lines(text.slice(at).replace(/^\n/, ''), rules, out);
+  return out;
+}
+
+/** The words without markers — previews in the chats list and replies. */
+export function plainText(text: string): string {
+  let out = text.replace(/```/g, ' ').replace(/^> ?/gm, '');
+  for (const r of RULES) {
+    if (r.kind === 'link') continue;
+    out = out.replace(new RegExp(r.re.source, 'g'), (_m, a: string, b: string) => (r.kind === 'colour' || r.kind === 'highlight' ? b : a));
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+// ---- the editor's buttons (pure) ----
+
+/** Wrap the selection in a marker ("*" bold), or put an empty pair at the caret. */
+export function wrapSelection(text: string, start: number, end: number, open: string, close = open) {
+  const picked = text.slice(start, end);
+  return {
+    text: `${text.slice(0, start)}${open}${picked}${close}${text.slice(end)}`,
+    selection: { start: start + open.length, end: start + open.length + picked.length },
+  };
+}
+
+/** Start the selected lines (or the caret's line) with "- " / "1. ", or take it off when all have it. */
+export function toggleList(text: string, start: number, end: number, ordered: boolean) {
+  const from = text.lastIndexOf('\n', start - 1) + 1;
+  const nl = text.indexOf('\n', Math.max(start, end));
+  const to = nl === -1 ? text.length : nl;
+  const rows = text.slice(from, to).split('\n');
+  const has = ordered ? NUMBERED : BULLET;
+  const all = rows.every((r) => has.test(r));
+  const strip = (r: string) => r.replace(/^\s*(?:[-*•]|\d{1,3}[.)])\s+/, '');
+  const block = rows.map((r, i) => (all ? strip(r) : `${ordered ? `${i + 1}. ` : '- '}${strip(r)}`)).join('\n');
+  const caret = from + block.length;
+  return { text: `${text.slice(0, from)}${block}${text.slice(to)}`, selection: { start: caret, end: caret } };
+}

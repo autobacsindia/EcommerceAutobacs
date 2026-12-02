@@ -5,7 +5,7 @@
  * A notification for a thread reply opens here with ?thread=<root>, which goes
  * straight on to that thread.
  */
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { api, errorMessage } from '../../src/api';
@@ -16,6 +16,7 @@ import { Composer } from '../../src/chat/Composer';
 import { KeyboardSpacer } from '../../src/chat/KeyboardSpacer';
 import { useChannel, useMarkRead, NO_MESSAGES, NO_PEOPLE, usePeople, useReact, useSend, useTimeline } from '../../src/chat/hooks';
 import { MessageList } from '../../src/chat/MessageList';
+import { draftKey } from '../../src/lib/drafts';
 import { typingLine, useTyping } from '../../src/live/typing';
 import { channelSubtitle } from '../../src/lib/channels';
 import { setOpenChannel } from '../../src/state/keys';
@@ -35,6 +36,7 @@ export default function ChatScreen() {
   const { send, retry } = useSend(id, meAsPerson);
   const react = useReact();
   const typing = useTyping(id, null);
+  const [quote, setQuote] = useState<Message | null>(null);
 
   // While this chat is on screen its messages are read and its banners are quiet.
   useFocusEffect(
@@ -97,6 +99,8 @@ export default function ChatScreen() {
             onOpenThread={openThread}
             onReact={react}
             onRetry={retry}
+            onQuote={setQuote}
+            oneToOne={!!channel && channel.kind === 'dm' && !channel.group}
             header={
               messages.length === 0 ? (
                 <Text style={styles.empty}>No messages yet. Say hello 👋</Text>
@@ -108,10 +112,14 @@ export default function ChatScreen() {
         )}
       </View>
       <Composer
+        key={id}
+        draftKey={draftKey(me.userId, id)}
         people={people}
         meId={me.userId}
         onSend={send}
         onTyping={() => void api.typing(id).catch(() => {})}
+        quote={quote}
+        onClearQuote={() => setQuote(null)}
       />
       <KeyboardSpacer color={colors.chatBg} />
     </View>

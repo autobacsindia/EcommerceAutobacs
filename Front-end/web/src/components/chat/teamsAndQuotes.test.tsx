@@ -70,7 +70,7 @@ describe('composer', () => {
     const onSend = jest.fn();
     render(<Composer channelName="#company" people={[]} teams={['sales', 'accounts']} onSend={onSend} />);
     type('@gt');
-    fireEvent.click(screen.getByRole('button', { name: /@gtm/ }));
+    fireEvent.click(screen.getByRole('option', { name: /@gtm/ }));
     type('@gtm please call the customer');
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     expect(onSend).toHaveBeenCalledWith(expect.objectContaining({ mentionTeams: ['sales'] }));

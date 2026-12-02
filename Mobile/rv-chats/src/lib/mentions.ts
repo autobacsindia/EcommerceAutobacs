@@ -6,10 +6,14 @@
  */
 import type { Person } from '../api/types';
 
-/** The half-typed "@foo" at the end of the text, or null. */
-export function mentionQuery(text: string): string | null {
-  const m = /(?:^|\s)@([\w ]{0,20})$/.exec(text);
-  return m ? m[1] : null;
+/** "@" at the start or after a space, then up to 20 letters/digits/spaces, ending at the caret. */
+const TAIL = /(^|\s)@([\w ]{0,20})$/;
+const clamp = (text: string, caret: number) => Math.max(0, Math.min(caret, text.length));
+
+/** The half-typed "@foo" that ends at the caret (the end of the text by default), or null. */
+export function mentionQuery(text: string, caret: number = text.length): string | null {
+  const m = TAIL.exec(text.slice(0, clamp(text, caret)));
+  return m ? m[2] : null;
 }
 
 /** People matching what was typed after "@" (first name or any word), best first. */
@@ -21,9 +25,25 @@ export function mentionMatches(people: Person[], query: string, meId: string, li
     .slice(0, limit);
 }
 
-/** Swap the half-typed "@foo" for "@Full Name ". */
-export function insertMention(text: string, person: Pick<Person, 'name'>): string {
-  return text.replace(/(^|\s)@([\w ]{0,20})$/, (_m, lead: string) => `${lead}@${person.name} `);
+/**
+ * Swap the half-typed "@foo" AT THE CARET for "@Full Name " and say where the
+ * caret goes. Words after the caret are kept (the old version replaced at the
+ * end of the whole message, so a mid-sentence pick did nothing or ate the
+ * rest of the line). Returns the text unchanged when the caret is not in a mention.
+ */
+export function insertMention(
+  text: string,
+  person: Pick<Person, 'name'>,
+  caret: number = text.length,
+): { text: string; caret: number } {
+  const at = clamp(text, caret);
+  const m = TAIL.exec(text.slice(0, at));
+  if (!m) return { text, caret: at };
+  const start = m.index + m[1].length;
+  const after = text.slice(at);
+  const spaced = /^\s/.test(after);
+  const piece = `@${person.name}${spaced ? '' : ' '}`;
+  return { text: `${text.slice(0, start)}${piece}${after}`, caret: start + piece.length + (spaced ? 1 : 0) };
 }
 
 /** Ids of chosen people whose "@Name" survived later editing. */

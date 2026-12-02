@@ -56,6 +56,9 @@ export const chatKeys = {
   files: (channelId: string) => [...chatKeys.all, 'files', channelId] as const,
   /** `/chat/messages/:id/thread` — one thread: its root and replies. */
   thread: (rootId: string) => [...chatKeys.all, 'thread', rootId] as const,
+  /** `/chat/messages/:id/seen` — "Seen by". Under the channel, so a read there refreshes them all. */
+  seen: (channelId: string, messageId?: string) =>
+    (messageId ? [...chatKeys.all, 'seen', channelId, messageId] : [...chatKeys.all, 'seen', channelId]) as readonly string[],
   /**
    * `/chat/search` — message text across every channel I may see.
    * The channel is part of the key: narrowing to one channel is a different
