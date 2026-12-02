@@ -90,7 +90,7 @@ it('members who cannot take leads see the sheet without the button', async () =>
   renderList();
   expect(await screen.findByText('Free — nobody yet')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Follow up/ })).not.toBeInTheDocument();
-  expect(screen.getByText(/The GTM head and GTM leads take leads/)).toBeInTheDocument();
+  expect(screen.getByText(/Everyone in the GTM team can take a free lead/)).toBeInTheDocument();
 });
 
 it('flags a lead with no update for a week', async () => {
