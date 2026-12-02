@@ -19,6 +19,7 @@ export default function NewProblem() {
   const titleError = tried && title.trim().length < 3 ? 'Give it a short title (at least 3 characters).' : undefined;
 
   const save = useMutation({
+    meta: { haptic: true },
     mutationFn: () => workApi.createProblem({ title, description, clientId: id }),
     onSuccess: async (p) => {
       await qc.invalidateQueries({ queryKey: PROBLEMS_KEY });

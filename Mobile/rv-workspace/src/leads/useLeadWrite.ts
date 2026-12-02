@@ -14,6 +14,7 @@ export function useLeadWrite<A>(detailKey: readonly unknown[], listKey: readonly
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: detailKey }), qc.invalidateQueries({ queryKey: listKey })]);
   const m = useMutation({
+    meta: { haptic: true },
     mutationFn: fn,
     onMutate: () => setMessage(null),
     onSuccess: async (r) => {

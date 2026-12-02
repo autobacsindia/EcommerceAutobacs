@@ -13,18 +13,29 @@ import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
 import { SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage, IS_MOCK } from '../src/api';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
 import { colors, font, spacing } from '../src/theme';
-import { Button, Card, Logo, OfflineBanner, Screen, T } from '../src/ui';
+import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const queryClient = new QueryClient({
+  // Haptics for writes, in one place: a failed write buzzes (unless the screen
+  // marked it background with meta.haptic === false); a write marked
+  // meta.haptic === true ticks only once the SERVER has confirmed it.
+  mutationCache: new MutationCache({
+    onError: (_e, _v, _r, mutation) => {
+      if (mutation.options.meta?.haptic !== false) haptic.error();
+    },
+    onSuccess: (_d, _v, _r, mutation) => {
+      if (mutation.options.meta?.haptic === true) haptic.success();
+    },
+  }),
   defaultOptions: {
     queries: { staleTime: 30_000, gcTime: 10 * 60_000, retry: 1 },
     // Writes are never retried automatically: a person presses again, the server de-duplicates.

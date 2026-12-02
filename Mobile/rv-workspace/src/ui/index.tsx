@@ -330,4 +330,5 @@ const styles = StyleSheet.create({
 });
 
 export { haptic } from './haptics';
+export { Bone, SkeletonList } from './Skeleton';
 export { OfflineBanner } from './OfflineBanner';

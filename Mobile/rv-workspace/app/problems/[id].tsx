@@ -31,6 +31,7 @@ export default function ProblemScreen() {
   const [camera, setCamera] = useState(false);
 
   const write = useMutation({
+    meta: { haptic: true },
     mutationFn: (fn: () => Promise<Problem>) => fn(),
     onSuccess: (p) => {
       qc.setQueryData(problemKey(id), p);
@@ -44,6 +45,7 @@ export default function ProblemScreen() {
 
   // One upload at a time; the button is disabled while it runs.
   const upload = useMutation({
+    meta: { haptic: true },
     mutationFn: (photo: Frame) => workApi.addProblemPhoto(id, photo),
     onSuccess: (p) => {
       qc.setQueryData(problemKey(id), p);

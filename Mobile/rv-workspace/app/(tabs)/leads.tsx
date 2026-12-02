@@ -16,7 +16,7 @@ import { formatWhen } from '../../src/lib/dates';
 import { rupees } from '../../src/lib/format';
 import { deadlineLine } from '../../src/lib/leads';
 import { colors, spacing } from '../../src/theme';
-import { Button, Card, Chip, ComingSoon, ErrorState, Field, Li, Loading, Screen, Segmented, T } from '../../src/ui';
+import { Button, Card, Chip, ComingSoon, ErrorState, Field, Li, Screen, Segmented, SkeletonList, T } from '../../src/ui';
 
 type Kind = 'website' | 'meta';
 type MetaView = LeadView | 'overdue' | 'today';
@@ -75,7 +75,7 @@ function WebsiteList({ view, q }: { view: LeadView; q: string }) {
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
-  if (query.isPending) return <Loading />;
+  if (query.isPending) return <SkeletonList rows={5} />;
   if (query.error) {
     return (query.error as { notAvailable?: boolean }).notAvailable ? <ComingSoon what="Leads" /> : (
       <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />
@@ -100,7 +100,7 @@ function MetaList({ view, q }: { view: MetaView; q: string }) {
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
-  if (query.isPending) return <Loading />;
+  if (query.isPending) return <SkeletonList rows={5} />;
   if (query.error) {
     return (query.error as { notAvailable?: boolean }).notAvailable ? <ComingSoon what="Meta leads" /> : (
       <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />
