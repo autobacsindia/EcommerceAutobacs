@@ -119,6 +119,7 @@ export default function ChatScreen() {
             onQuote={setQuote}
             oneToOne={!!channel && channel.kind === 'dm' && !channel.group}
             unreadAfterSeq={unreadAfterSeq ?? null}
+            loadOlderUntil={timeline.loadOlderUntil}
             header={
               timeline.data?.nextBefore ? (
                 <Text style={styles.empty}>Scroll up for older messages</Text>

@@ -20,17 +20,21 @@ import { keys, type Timeline } from '../state/keys';
 import { api, errorMessage } from '../api';
 import type { Message } from '../api/types';
 import { isEditable } from '../lib/format';
-import { buildRows } from '../lib/rows';
+import { buildRows, rowIndexOf } from '../lib/rows';
 import { canAskSeen, seenSummary } from '../lib/quote';
 import { useLayout } from '../ui/layout';
 import { colors, font, radius, spacing } from '../theme';
 import { Button } from '../ui';
 import { MessageBubble } from './MessageBubble';
+import { SwipeToReply } from './SwipeToReply';
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🙏', '✅', '👀'];
 
 /** How far up (in points) the reader must scroll before the "jump to latest" button shows. */
 const SHOW_JUMP_AFTER = 400;
+
+/** Which messages can be replied to (swipe or menu): real, sent, top-level messages. */
+const replyable = (m: Message) => !m.threadRoot && m.kind === 'user' && !m.deleted && !m.pending;
 
 export function MessageList({
   messages,
@@ -45,6 +49,7 @@ export function MessageList({
   oneToOne = false,
   header,
   unreadAfterSeq,
+  loadOlderUntil,
 }: {
   messages: Message[];
   meId: string;
@@ -54,13 +59,15 @@ export function MessageList({
   onOpenThread?: (m: Message) => void;
   onReact: (m: Message, emoji: string, on: boolean) => void;
   onRetry?: (m: Message) => void;
-  /** Long-press → Reply: quote this message in the box below. */
+  /** Reply to a message (swipe right, or long-press → Reply): quote it in the box below. */
   onQuote?: (m: Message) => void;
   /** A direct message with one other person ("Seen" rather than "Seen by 1 of 1"). */
   oneToOne?: boolean;
   header?: React.ReactElement | null;
   /** Messages after this seq were unread when the chat opened — shows the "N unread messages" divider. */
   unreadAfterSeq?: number | null;
+  /** Load older pages until this seq is loaded (tap a quote whose original is far up). */
+  loadOlderUntil?: (seq: number) => Promise<void>;
 }) {
   const rows = useMemo(() => buildRows(messages, groupChat, { unreadAfterSeq, meId }), [messages, groupChat, unreadAfterSeq, meId]);
   const { bubbleMax, tablet, columnWidth } = useLayout();
@@ -81,10 +88,50 @@ export function MessageList({
     ? messages.filter((m) => !m.pending && m.seq > newestAtScroll && m.sender?.id !== meId).length
     : 0;
 
+  // Tap a quote → scroll to the original and tint it for a moment.
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [jumpTarget, setJumpTarget] = useState<string | null>(null);
+  const jumpNow = (id: string): boolean => {
+    if (rowIndexOf(rows, id) < 0) return false;
+    setHighlightId(id);
+    return true;
+  };
+  // The original was not loaded yet: once older pages bring it in, jump (decided while rendering).
+  if (jumpTarget && rowIndexOf(rows, jumpTarget) >= 0) {
+    setHighlightId(jumpTarget);
+    setJumpTarget(null);
+  }
+  // Scroll to the tinted message, then let the tint fade.
+  useEffect(() => {
+    if (!highlightId) return;
+    const index = rows.findIndex((r) => r.kind === 'msg' && r.m.id === highlightId);
+    if (index >= 0) list.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+    const t = setTimeout(() => setHighlightId(null), 1600);
+    return () => clearTimeout(t);
+    // Only when a new target is chosen — not on every new message.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [highlightId]);
+  const openQuote = (q: NonNullable<Message['quote']>) => {
+    if (jumpNow(q.id)) return;
+    if (!loadOlderUntil) return;
+    setJumpTarget(q.id);
+    void loadOlderUntil(q.seq)
+      .then(() => {
+        // Still not there after the bounded search: say so instead of jumping nowhere.
+        setTimeout(() => {
+          setJumpTarget((t) => {
+            if (t === q.id) Alert.alert('Original message', 'That message is too far back to show here. Search for it from the Search tab.');
+            return null;
+          });
+        }, 400);
+      })
+      .catch(() => setJumpTarget(null));
+  };
+
   const actions = (m: Message) => {
     const mine = m.sender?.id === meId;
     const items: { label: string; run: () => void; destructive?: boolean }[] = [];
-    if (onQuote && !m.threadRoot && m.kind === 'user' && !m.deleted && !m.pending) items.push({ label: 'Reply', run: () => onQuote(m) });
+    if (onQuote && replyable(m)) items.push({ label: 'Reply', run: () => onQuote(m) });
     if (onOpenThread && !m.threadRoot && m.kind === 'user') items.push({ label: 'Reply in thread', run: () => onOpenThread(m) });
     if (canAskSeen(m, meId)) items.push({ label: 'Seen by', run: () => showSeen(m) });
     items.push({ label: 'React', run: () => reactSheet(m) });
@@ -166,19 +213,23 @@ export function MessageList({
               <Text style={styles.unread}>{item.count === 1 ? '1 unread message' : `${item.count} unread messages`}</Text>
             </View>
           ) : (
-            <MessageBubble
-              m={item.m}
-              mine={item.m.sender?.id === meId}
-              showName={item.showName}
-              first={item.first}
-              maxWidth={bubbleMax}
-              names={names}
-              meId={meId}
-              onLongPress={actions}
-              onOpenThread={onOpenThread}
-              onReact={onReact}
-              onRetry={onRetry}
-            />
+            <SwipeToReply enabled={!!onQuote && replyable(item.m)} onReply={() => onQuote?.(item.m)}>
+              <MessageBubble
+                m={item.m}
+                mine={item.m.sender?.id === meId}
+                showName={item.showName}
+                first={item.first}
+                maxWidth={bubbleMax}
+                names={names}
+                meId={meId}
+                onLongPress={actions}
+                onOpenThread={onOpenThread}
+                onReact={onReact}
+                onRetry={onRetry}
+                onOpenQuote={openQuote}
+                highlight={highlightId === item.m.id}
+              />
+            </SwipeToReply>
           )
         }
         onEndReached={onEndReached}
@@ -191,6 +242,11 @@ export function MessageList({
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         onScroll={onScroll}
+        onScrollToIndexFailed={(info) => {
+          // Rows have varied heights: get near it, then try once more when it has been measured.
+          list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
+          setTimeout(() => list.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 }), 120);
+        }}
         scrollEventThrottle={100}
       />
       {scrolledUp ? (
