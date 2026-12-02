@@ -24,3 +24,16 @@ export const callSignalRateLimit = rateLimit({
   message: 'Too many call messages. Please slow down.',
   keyGenerator: (req) => `rate_limit:chat-call-signal:${req.user?.id || getClientIp(req)}`,
 });
+
+// Sending, forwarding and editing chat messages. Per person (this runs after
+// `protect`): a busy chatter sends a message every few seconds and pastes a
+// burst now and then; a script or a stuck client sends far more. The general
+// limiter in front of /chat keys on the IP — one office shares one IP — so it
+// cannot tell one person flooding from a whole team talking.
+export const chatSendRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  burst: 20,
+  message: 'You are sending messages too quickly. Please wait a moment.',
+  keyGenerator: (req) => `rate_limit:chat-send:${req.user?.id || getClientIp(req)}`,
+});

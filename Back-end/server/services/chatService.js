@@ -13,6 +13,7 @@
  *     creating a second one (double-click, retry after a network blip).
  */
 import mongoose from 'mongoose';
+import { cleanMessageMarkup, plainMessageText } from '../utils/chatMarkup.js';
 import AppError from '../utils/AppError.js';
 import chatRepository from '../repositories/chatRepository.js';
 import userRepository from '../repositories/userRepository.js';
@@ -744,7 +745,7 @@ export async function sendMessage(user, channelId, {
   // Before any upload: a reply to a thread that is not there must not leave files behind.
   const root = await loadThreadRoot(channel, threadRoot);
   const quote = await loadQuote(channel, quoteId);
-  const body = cleanText(text);
+  const body = cleanMessageMarkup(cleanText(text));
   const hasFiles = Array.isArray(files) && files.length > 0;
   // A photo on its own is a perfectly good message; only an empty one is refused.
   if (!body && !hasFiles) throw fail('Message cannot be empty', 400);
@@ -839,7 +840,7 @@ function notifyMentions(channel, sender, message, people, teams, all = false) {
       ? ((channel.members || []).length > 2 ? 'a group conversation' : 'a direct message')
       : spaceLabel(channel);
     const link = `${(process.env.FRONTEND_URL || '').replace(/\/$/, '')}/team/chat?c=${idOf(channel)}`;
-    const preview = message.text.slice(0, 300) || '(shared a file)';
+    const preview = plainMessageText(message.text).slice(0, 300) || '(shared a file)';
     await Promise.all(users.map((u) => emailHandler.sendEmail({
       to: u.email,
       subject: `${sender.name} mentioned you in ${where}`,
@@ -1027,7 +1028,7 @@ async function pushForMessage(channel, {
       ? ((channel.members || []).length > 2 ? 'Group' : '')
       : channel.audience === 'teams' ? pairName(channel.teams || [])
         : (channel.team ? STAFF_TEAM_LABELS[channel.team] || channel.team : spaceLabel(channel));
-    const body = (text || (attachments.length ? '📎 Shared a file' : '')).replace(/\s+/g, ' ').slice(0, 200);
+    const body = (plainMessageText(text) || (attachments.length ? '📎 Shared a file' : '')).replace(/\s+/g, ' ').slice(0, 200);
     const title = kind === 'system' ? `Autobacs update${where ? ` · ${where}` : ''}` : `${sender?.name || 'Message'}${where ? ` · ${where}` : ''}`;
     // The phone app opens the same conversation (and thread) on tap.
     const phone = sendToPhones(
@@ -1146,7 +1147,53 @@ export async function markChannelRead(user, channelId, seq, part = 'all') {
   const which = READ_PARTS.includes(part) ? part : 'all';
   const upTo = Math.min(Math.max(Number(seq) || 0, 0), channel.lastMessageSeq);
   await markRead(user._id, channel._id, upTo, which);
+  // Direct messages and small groups show "Seen" live; tell the others there.
+  // Spaces do not: one read in #company would wake every open tab in the company.
+  if (channel.kind === 'dm' && which !== 'updates' && upTo > 0) {
+    void publishChatEvent({ type: 'seen', channelId: idOf(channel), route: audienceOf(channel), userId: idOf(user), seq: upTo })
+      .catch(() => {});
+  }
   return { lastReadSeq: upTo, part: which };
+}
+
+/** The most people "Seen by" lists (a whole-company space is a few dozen; this is a ceiling, not a page). */
+export const SEEN_BY_MAX = 500;
+
+/**
+ * "Seen by": who among the people who can read this conversation (other than
+ * the author) has read up to this message, and who has not yet. For chat
+ * messages in the conversation itself — thread replies are read in their
+ * thread, which keeps no per-person position, so they are not offered.
+ * Same visibility rule as reading the message: 404 unless I can read it.
+ */
+export async function seenBy(user, messageId) {
+  if (!mongoose.isValidObjectId(messageId)) throw fail('Message not found', 404);
+  const m = await chatRepository.findMessageById(messageId);
+  if (!m) throw fail('Message not found', 404);
+  const channel = await loadAccessible(user, m.channel);
+  if (m.deletedAt) throw fail('This message was deleted', 404);
+  if (m.kind !== 'user' || m.threadRoot) throw fail('"Seen by" is shown for messages in the conversation only', 400);
+  const authorId = idOf(m.sender);
+  // Member-only conversations (direct messages, groups, private spaces) read just their
+  // members; open spaces read the staff list. canAccess still decides either way.
+  const memberOnly = channel.kind === 'dm' || channel.audience === 'members';
+  const candidates = memberOnly
+    ? await userRepository.findChatUsersByIds((channel.members || []).map(idOf))
+    : await userRepository.findChatUsers();
+  const people = candidates
+    .filter((u) => idOf(u) !== authorId && canAccess(u, channel))
+    .slice(0, SEEN_BY_MAX);
+  const positions = await chatRepository.findReadPositions(channel._id, people.map((u) => u._id));
+  const at = new Map(positions.map((p) => [idOf(p.user), p]));
+  const seen = [];
+  const notSeen = [];
+  for (const u of people) {
+    const p = at.get(idOf(u));
+    if (p && p.lastReadSeq >= m.seq) seen.push(personOf(u));
+    else notSeen.push(personOf(u));
+  }
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  return { messageId: idOf(m), seen: seen.sort(byName), notSeen: notSeen.sort(byName) };
 }
 
 // ── editing and deleting your own message ────────────────────────────────────
@@ -1245,7 +1292,7 @@ export async function editMessage(user, messageId, { text } = {}) {
   if (m.deletedAt) throw fail('This message was deleted', 409);
   assertWithinWindow(m);
 
-  const body = cleanText(text);
+  const body = cleanMessageMarkup(cleanText(text));
   if (body.length > MESSAGE_MAX_LENGTH) throw fail(tooLongMessage(), 400);
   if (!body && !(m.attachments || []).length) {
     throw fail('A message needs some text — delete it instead', 400);

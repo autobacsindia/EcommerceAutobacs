@@ -3,14 +3,17 @@
  * MAX_FILES photos / files. Sending hands everything to `onSend`; the screen
  * shows it at once and the server's copy replaces it (see useSend).
  */
-import { useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
-import type { LocalFile, Person } from '../api/types';
+import type { LocalFile, Message, Person } from '../api/types';
+import { quoteOf } from '../lib/quote';
 import { fileIcon, fileProblem, MAX_FILES } from '../lib/files';
 import { insertMention, mentionIds, mentionMatches, mentionQuery } from '../lib/mentions';
+import { toggleList, wrapSelection } from '../lib/richText';
+import { clearDraft, getDraft, setDraft, useDrafts, type DraftMention } from '../lib/drafts';
 import { colors, font, radius, spacing } from '../theme';
 import { Avatar } from '../ui/chat';
 import { showMenu } from './MessageList';
@@ -19,24 +22,49 @@ import { showMenu } from './MessageList';
 const MAX_TEXT = 20000;
 const TYPING_EVERY_MS = 3000;
 
-export type Outgoing = { text: string; mentions: string[]; files: LocalFile[] };
+export type Outgoing = { text: string; mentions: string[]; files: LocalFile[]; quote?: Message | null };
 
-export function Composer({
-  people,
-  meId,
-  placeholder = 'Message',
-  onSend,
-  onTyping,
-}: {
+/**
+ * The box appears once saved drafts have been read (a moment, on a cold start
+ * only), so it starts with this chat's unsent words instead of catching up.
+ */
+export function Composer(props: ComposerProps) {
+  const { ready } = useDrafts();
+  return ready ? <ComposerBox {...props} /> : <View style={[styles.wrap, { minHeight: 60 }]} />;
+}
+
+type ComposerProps = {
+  /** Where this box's unsent words are kept ("" = not kept) — see lib/drafts.ts. */
+  draftKey?: string;
   people: Person[];
   meId: string;
   placeholder?: string;
   onSend: (out: Outgoing) => void;
   onTyping?: () => void;
-}) {
-  const [text, setText] = useState('');
-  const [files, setFiles] = useState<LocalFile[]>([]);
-  const [chosen, setChosen] = useState<Person[]>([]);
+  /** Replying to this message (long-press → Reply); shown above the box until sent or cancelled. */
+  quote?: Message | null;
+  onClearQuote?: () => void;
+};
+
+function ComposerBox({
+  people,
+  meId,
+  placeholder = 'Message',
+  onSend,
+  onTyping,
+  draftKey = '',
+  quote = null,
+  onClearQuote,
+}: ComposerProps) {
+  const [text, setText] = useState(() => getDraft(draftKey)?.text ?? '');
+  const [files, setFiles] = useState<LocalFile[]>(() => getDraft(draftKey)?.files ?? []);
+  const [chosen, setChosen] = useState<DraftMention[]>(() => getDraft(draftKey)?.mentions ?? []);
+  // Keep the draft as it changes (memory at once, the file a moment later).
+  const sentRef = useRef(false);
+  useEffect(() => {
+    if (sentRef.current) return;
+    setDraft(draftKey, { text, files, mentions: chosen });
+  }, [draftKey, text, files, chosen]);
   const lastTyping = useRef(0);
   // Where the caret is. The picker reads (and a pick replaces) the "@…" that
   // ends here — not at the end of the message.
@@ -44,10 +72,25 @@ export function Composer({
   // Set only for the one render after a pick, to put the caret after the name.
   const [forceSel, setForceSel] = useState<{ start: number; end: number } | undefined>(undefined);
 
+  const [showFormat, setShowFormat] = useState(false);
+  /** Apply a toolbar edit to the selection and put the caret/selection where it belongs. */
+  const apply = (next: { text: string; selection: { start: number; end: number } }) => {
+    sentRef.current = false;
+    setText(next.text);
+    setSel(next.selection);
+    setForceSel(next.selection);
+  };
+  const runTool = (op: ToolOp) => {
+    const { start, end } = sel;
+    if (op === 'bullets' || op === 'numbers') apply(toggleList(text, start, end, op === 'numbers'));
+    else apply(wrapSelection(text, start, end, MARKERS[op]));
+  };
+
   const query = sel.start === sel.end ? mentionQuery(text, sel.start) : null;
   const matches = useMemo(() => (query === null ? [] : mentionMatches(people, query, meId)), [people, query, meId]);
 
   const change = (t: string) => {
+    sentRef.current = false;
     setText(t);
     // Android reports the new selection after the text; keep a sane caret until it does.
     setSel((s) => (s.start > t.length ? { start: t.length, end: t.length } : s));
@@ -59,6 +102,7 @@ export function Composer({
   };
 
   const addFiles = (picked: LocalFile[]) => {
+    sentRef.current = false;
     const bad = picked.map(fileProblem).filter(Boolean) as string[];
     const ok = picked.filter((f) => !fileProblem(f));
     const room = MAX_FILES - files.length;
@@ -105,14 +149,18 @@ export function Composer({
     const caret = { start: next.caret, end: next.caret };
     setSel(caret);
     setForceSel(caret);
-    setChosen((c) => (c.some((x) => x.id === p.id) ? c : [...c, p]));
+    setChosen((c) => (c.some((x) => x.id === p.id) ? c : [...c, { id: p.id, name: p.name }]));
   };
 
   const body = text.trim();
   const canSend = (!!body || files.length > 0) && text.length <= MAX_TEXT;
   const send = () => {
     if (!canSend) return;
-    onSend({ text: body, mentions: mentionIds(body, chosen), files });
+    onSend({ text: body, mentions: mentionIds(body, chosen), files, quote });
+    onClearQuote?.();
+    // Sent: drop the draft, and stop the effect above writing the old words back.
+    sentRef.current = true;
+    clearDraft(draftKey);
     setText('');
     setFiles([]);
     setChosen([]);
@@ -139,6 +187,17 @@ export function Composer({
           ))}
         </View>
       ) : null}
+      {quote ? (
+        <View style={styles.quoting}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.quotingBy} numberOfLines={1}>Replying to {quoteOf(quote).by}</Text>
+            <Text style={styles.stagedName} numberOfLines={2}>{quoteOf(quote).preview}</Text>
+          </View>
+          <Pressable onPress={onClearQuote} accessibilityRole="button" accessibilityLabel="Cancel reply" hitSlop={8}>
+            <Ionicons name="close-circle" size={20} color={colors.muted} />
+          </Pressable>
+        </View>
+      ) : null}
       {files.length ? (
         <ScrollView horizontal contentContainerStyle={styles.staged} keyboardShouldPersistTaps="handled">
           {files.map((f, i) => (
@@ -151,6 +210,22 @@ export function Composer({
             </View>
           ))}
         </ScrollView>
+      ) : null}
+      {showFormat ? (
+        <View style={styles.tools} accessibilityRole="toolbar" accessibilityLabel="Formatting">
+          {TOOLS.map((t) => (
+            <Pressable
+              key={t.label}
+              onPress={() => runTool(t.op)}
+              style={({ pressed }) => [styles.tool, pressed && { backgroundColor: colors.greenSoft }]}
+              accessibilityRole="button"
+              accessibilityLabel={t.label}
+              hitSlop={4}
+            >
+              {t.icon ? <Ionicons name={t.icon} size={20} color={colors.ink} /> : <Text style={[styles.toolGlyph, t.glyphStyle]}>{t.glyph}</Text>}
+            </Pressable>
+          ))}
+        </View>
       ) : null}
       {text.length > MAX_TEXT ? <Text style={styles.limit}>Too long — {text.length - MAX_TEXT} characters over.</Text> : null}
       <View style={styles.bar}>
@@ -169,6 +244,16 @@ export function Composer({
             style={styles.input}
             accessibilityLabel="Message"
           />
+          <Pressable
+            onPress={() => setShowFormat((v) => !v)}
+            style={styles.icon}
+            accessibilityRole="button"
+            accessibilityLabel={showFormat ? 'Hide formatting' : 'Formatting'}
+            accessibilityState={{ selected: showFormat }}
+            hitSlop={4}
+          >
+            <Text style={[styles.aa, showFormat && { color: colors.green }]}>Aa</Text>
+          </Pressable>
           <Pressable onPress={attach} style={styles.icon} accessibilityRole="button" accessibilityLabel="Attach a photo or file" hitSlop={4}>
             <Ionicons name="attach" size={24} color={colors.muted} style={{ transform: [{ rotate: '-45deg' }] }} />
           </Pressable>
@@ -197,6 +282,17 @@ export function Composer({
     </View>
   );
 }
+
+type ToolOp = 'bold' | 'italic' | 'underline' | 'strike' | 'bullets' | 'numbers';
+const MARKERS = { bold: '*', italic: '_', underline: '__', strike: '~' } as const;
+const TOOLS: { op: ToolOp; label: string; icon?: keyof typeof Ionicons.glyphMap; glyph?: string; glyphStyle?: TextStyle }[] = [
+  { op: 'bold', label: 'Bold', glyph: 'B', glyphStyle: { fontFamily: font.bold } },
+  { op: 'italic', label: 'Italic', glyph: 'I', glyphStyle: { fontStyle: 'italic' } },
+  { op: 'underline', label: 'Underline', glyph: 'U', glyphStyle: { textDecorationLine: 'underline' } },
+  { op: 'strike', label: 'Strikethrough', glyph: 'S', glyphStyle: { textDecorationLine: 'line-through' } },
+  { op: 'bullets', label: 'Bulleted list', icon: 'list' },
+  { op: 'numbers', label: 'Numbered list', glyph: '1.' },
+];
 
 function assetToFile(a: ImagePicker.ImagePickerAsset): LocalFile {
   const video = a.type === 'video';
@@ -233,5 +329,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10, paddingVertical: 6, maxWidth: 220, backgroundColor: colors.white,
   },
   stagedName: { fontFamily: font.regular, fontSize: 13, color: colors.ink2, flexShrink: 1 },
+  tools: { flexDirection: 'row', gap: 4, marginHorizontal: 6, marginTop: 6, padding: 4, backgroundColor: colors.white, borderRadius: radius.md },
+  tool: { width: 40, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  toolGlyph: { fontFamily: font.medium, fontSize: 17, color: colors.ink },
+  aa: { fontFamily: font.bold, fontSize: 15, color: colors.muted },
+  quoting: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 6, marginTop: 6, padding: 8, borderRadius: radius.md,
+    backgroundColor: colors.white, borderLeftWidth: 4, borderLeftColor: colors.green,
+  },
+  quotingBy: { fontFamily: font.bold, fontSize: 12.5, color: colors.green },
   limit: { fontFamily: font.medium, fontSize: 12.5, color: colors.bad, paddingHorizontal: spacing.md, paddingTop: 6 },
 });

@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import type { Message } from '../api/types';
 import { listTime, senderName } from '../lib/format';
 import { splitMentions } from '../lib/mentions';
+import { plainText } from '../lib/richText';
 import { colors, font, spacing } from '../theme';
 import { Avatar } from '../ui/chat';
 
@@ -25,7 +26,7 @@ export function ResultRow({ m, names }: { m: Message; names: string[] }) {
         <Text style={styles.text} numberOfLines={3}>
           {m.deleted
             ? 'Message deleted'
-            : splitMentions(m.text || '📎 File', names).map((p, i) => (
+            : splitMentions(plainText(m.text || '') || '📎 File', names).map((p, i) => (
                 <Text key={i} style={p.mention ? styles.mention : undefined}>{p.text}</Text>
               ))}
         </Text>
