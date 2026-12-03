@@ -14,6 +14,7 @@ import mongoose from 'mongoose';
 
 import Order from '../models/Order.js';
 import shipmentService from '../services/shipmentService.js';
+import orderRepository from '../repositories/orderRepository.js';
 import { SHIPMENT_STATUS, deliveredAtForItem } from '../utils/orderFulfilment.js';
 import { notificationKey } from '../services/orderStatusEmailService.js';
 
@@ -475,5 +476,111 @@ describe('review regressions', () => {
 
     const again = await shipmentService.deliverAllOutstanding(order._id.toString());
     expect(again.delivered).toBe(0);
+  });
+});
+
+/*
+  Ship vs cancel. Both sides validate on a read and then write, so either can land
+  between the other's read and write. The cancel side already fences on the parcel
+  count; these prove the ship side now fences on the cancellations and the status.
+*/
+describe('shipping races a cancellation', () => {
+  /** The first read returns the snapshot taken before `change` ran — the race window. */
+  const staleFirstRead = async (order, change) => {
+    const stale = await orderRepository.findById(order._id.toString());
+    await change();
+    const real = orderRepository.findById.bind(orderRepository);
+    let calls = 0;
+    jest.spyOn(orderRepository, 'findById').mockImplementation((id) => {
+      calls += 1;
+      return calls === 1 ? stale : real(id);
+    });
+  };
+
+  it('a line cancelled after the ship read is not also shipped', async () => {
+    const order = await seedOrder();
+    const [, polish] = itemIds(order);
+    await staleFirstRead(order, () => Order.updateOne({ _id: order._id }, {
+      $push: { cancellations: { sequence: 1, lines: [{ itemId: polish, quantity: 1 }], cancelledAt: new Date() } },
+    }));
+
+    const res = await shipmentService.createShipment(order._id.toString(), {
+      lines: [{ itemId: polish, quantity: 1 }], trackingNumber: 'A',
+    }, { userId: ADMIN });
+
+    expect(res.success).toBe(false);
+    const saved = await Order.findById(order._id).lean();
+    expect(saved.shipments || []).toHaveLength(0);
+  });
+
+  it('a whole-order cancel after the ship read gets no parcel', async () => {
+    const order = await seedOrder();
+    await staleFirstRead(order, () => Order.updateOne({ _id: order._id }, { $set: { status: 'cancelled' } }));
+
+    const res = await shipmentService.createShipment(order._id.toString(), { trackingNumber: 'A' }, { userId: ADMIN });
+
+    expect(res.success).toBe(false);
+    const saved = await Order.findById(order._id).lean();
+    expect(saved.status).toBe('cancelled');
+    expect(saved.shipments || []).toHaveLength(0);
+  });
+
+  it('a cancellation that does not touch the parcel still lets it ship (re-validated)', async () => {
+    const order = await seedOrder();
+    const [wax, polish] = itemIds(order);
+    await staleFirstRead(order, () => Order.updateOne({ _id: order._id }, {
+      $push: { cancellations: { sequence: 1, lines: [{ itemId: polish, quantity: 1 }], cancelledAt: new Date() } },
+    }));
+
+    const res = await shipmentService.createShipment(order._id.toString(), {
+      lines: [{ itemId: wax, quantity: 2 }], trackingNumber: 'A',
+    }, { userId: ADMIN });
+
+    expect(res.success).toBe(true);
+  });
+});
+
+describe('a packed parcel on a cancelled order never leaves', () => {
+  const packedThenCancelled = async () => {
+    const order = await seedOrder();
+    const created = await shipmentService.createShipment(order._id.toString(), {
+      trackingNumber: 'A', dispatch: false,
+    }, { userId: ADMIN });
+    await Order.updateOne({ _id: order._id }, { $set: { status: 'cancelled' } });
+    const emails = jest.spyOn(shipmentService, '_enqueueShipmentEmail').mockImplementation(() => {});
+    return { order, parcelId: created.shipment._id.toString(), emails };
+  };
+
+  it('dispatchShipment refuses and says why', async () => {
+    const { order, parcelId, emails } = await packedThenCancelled();
+    const res = await shipmentService.dispatchShipment(order._id.toString(), parcelId, {}, { userId: ADMIN });
+    expect(res.success).toBe(false);
+    expect(res.message).toMatch(/cancelled/i);
+    expect(emails).not.toHaveBeenCalled();
+    expect((await Order.findById(order._id).lean()).shipments[0].status).toBe(SHIPMENT_STATUS.PACKED);
+  });
+
+  it('bulk dispatch moves nothing and sends no "shipped" email', async () => {
+    const { order, emails } = await packedThenCancelled();
+    const { dispatched } = await shipmentService.dispatchAllPacked(order._id.toString());
+    expect(dispatched).toBe(0);
+    expect(emails).not.toHaveBeenCalled();
+  });
+
+  it('bulk deliver moves nothing and sends no "delivered" email', async () => {
+    const { order, emails } = await packedThenCancelled();
+    const { delivered } = await shipmentService.deliverAllOutstanding(order._id.toString());
+    expect(delivered).toBe(0);
+    expect(emails).not.toHaveBeenCalled();
+    expect((await Order.findById(order._id).lean()).shipments[0].status).toBe(SHIPMENT_STATUS.PACKED);
+  });
+
+  it('a parcel already with the courier can still be marked delivered', async () => {
+    const order = await seedOrder();
+    await shipmentService.createShipment(order._id.toString(), { trackingNumber: 'A' }, { userId: ADMIN });
+    await Order.updateOne({ _id: order._id }, { $set: { status: 'cancelled' } });
+    jest.spyOn(shipmentService, '_enqueueShipmentEmail').mockImplementation(() => {});
+    const { delivered } = await shipmentService.deliverAllOutstanding(order._id.toString());
+    expect(delivered).toBe(1);
   });
 });

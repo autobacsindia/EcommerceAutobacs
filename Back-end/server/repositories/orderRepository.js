@@ -1062,7 +1062,16 @@ class OrderRepository extends BaseRepository {
       .lean();
   }
 
-  async pushShipmentIfUnchanged(orderId, expectedShipmentCount, shipment, mirror = null) {
+  /**
+   * @param {object} [guard]
+   * @param {number} [guard.cancellationCount] the cancellations the caller validated
+   *   against. A line cancelled between that read and this push may have taken the very
+   *   units this parcel carries (refunded AND shipped). The cancel side already fences on
+   *   the shipments count; this fences the other direction.
+   * @param {string[]} [guard.statuses] order statuses the parcel may be pushed in, so a
+   *   whole-order cancel that lands in between is not followed by a parcel.
+   */
+  async pushShipmentIfUnchanged(orderId, expectedShipmentCount, shipment, mirror = null, guard = {}) {
     const update = { $push: { shipments: shipment } };
     if (mirror) {
       const set = {};
@@ -1079,11 +1088,12 @@ class OrderRepository extends BaseRepository {
       The identical bug was caught and fixed for `cancellations`; this call site was
       missed because its guard predates the helper.
     */
-    return Order.findOneAndUpdate(
-      { _id: orderId, ...arrayUnchanged('shipments', expectedShipmentCount) },
-      update,
-      { new: true },
-    );
+    const filter = { _id: orderId, ...arrayUnchanged('shipments', expectedShipmentCount) };
+    const and = [];
+    if (guard.cancellationCount != null) and.push(arrayUnchanged('cancellations', guard.cancellationCount));
+    if (Array.isArray(guard.statuses)) filter.status = { $in: guard.statuses };
+    if (and.length) filter.$and = and;
+    return Order.findOneAndUpdate(filter, update, { new: true });
   }
 
   /**
@@ -1167,11 +1177,12 @@ class OrderRepository extends BaseRepository {
     if (stamp) set[`shipments.$.${stamp}`] = new Date();
     for (const [k, v] of Object.entries(extra)) set[`shipments.$.${k}`] = v;
 
-    return Order.findOneAndUpdate(
-      { _id: orderId, shipments: { $elemMatch: { _id: shipmentId, status: fromStatus } } },
-      { $set: set },
-      { new: true },
-    );
+    const filter = { _id: orderId, shipments: { $elemMatch: { _id: shipmentId, status: fromStatus } } };
+    // A packed parcel on a CANCELLED order never leaves: dispatching it would email
+    // "shipped" for an order that is being refunded. (A parcel already with the
+    // courier may still arrive, so packed → shipped is the only move refused.)
+    if (fromStatus === 'packed' && toStatus === 'shipped') filter.status = { $ne: 'cancelled' };
+    return Order.findOneAndUpdate(filter, { $set: set }, { new: true });
   }
 
   /**
