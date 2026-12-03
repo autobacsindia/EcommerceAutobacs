@@ -722,7 +722,7 @@ ${companyName}
           ${order.karmaDiscount ? totalsRow('Karma points', `- ${inr(order.karmaDiscount)}`) : ''}
           ${order.salesDiscount?.amount ? totalsRow(discountLabel(order.salesDiscount.percent), `- ${inr(order.salesDiscount.amount)}`) : ''}
           ${feeView ? feeRowsHtml : totalsRow('Shipping', shippingValue)}
-          ${order.tax ? totalsRow('Tax (incl.)', inr(order.tax)) : ''}
+          ${order.tax ? totalsRow('GST included (18%)', inr(order.tax)) : ''}
           ${offer ? totalsRow('Order total', inr(order.totalAmount)) : ''}
           ${offer ? totalsRow(offerLabel, `- ${inr(offer.discount)}`) : ''}
           ${totalsRow(shippingExtra ? 'Total (excl. shipping)' : 'Total Paid', inr(paidAmount), true)}

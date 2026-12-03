@@ -113,12 +113,16 @@ export const NOT_A_TAX_INVOICE_LEGEND =
 /**
  * Label for the tax row.
  *
- * NOT "Tax (incl.)". pricingService back-calculates one blended figure from a
- * hardcoded /1.18 and its own comment calls it "for display only"; the catalogue
- * spans 18% and 28%, so every 28% line is understated. The label has to say that
- * the number is indicative rather than imply a computed tax amount.
+ * The figure is the GST inside the net goods amount at 18%
+ * (services/pricingService.js: goods − goods / 1.18), snapshotted on the order
+ * as `order.tax`. The catalogue is priced at 18% GST (the Sept 2025 GST change
+ * moved car parts and accessories from 28% to 18%), so the label states the
+ * rate instead of calling the number "indicative" (pilot order #C969B00F
+ * review, 2 Dec 2026). If a product at another GST rate is ever listed, the
+ * rate has to be stored per line first, and this label must change with it.
  */
-export const TAX_ROW_LABEL = 'Tax included (indicative):';
+export const GST_RATE_PERCENT = 18;
+export const TAX_ROW_LABEL = `GST included (${GST_RATE_PERCENT}%):`;
 
 /**
  * Who the receipt is addressed to, and where it was delivered.
@@ -482,10 +486,7 @@ export const generateInvoicePdf = async (order, user = null) => {
       if (order.karmaDiscount) sumRow('Karma points:', `- ${rs(order.karmaDiscount)}`);
       // A GTM quotation's percentage discount — percent and amount only.
       if (order.salesDiscount?.amount) sumRow(`${discountLabel(order.salesDiscount.percent)}:`, `- ${rs(order.salesDiscount.amount)}`);
-      // "Tax (incl.)" overstated what this number is. services/pricingService.js
-      // back-calculates ONE blended rate with a hardcoded /1.18 and its own
-      // comment says it is "for display only" — car accessories span 18% and 28%,
-      // so every 28% line is understated. The label now says so.
+      // GST inside the goods, from the order's snapshot (see TAX_ROW_LABEL).
       if (order.tax) sumRow(TAX_ROW_LABEL, rs(order.tax));
       const feeView = fees && !order.extraChargeReceipt ? deliveryFeeBreakdown(order) : null;
       if (feeView?.waived) {
@@ -582,8 +583,8 @@ export const generateInvoicePdf = async (order, user = null) => {
         ── The status legend ────────────────────────────────────────────────────
         This document is NOT a GST tax invoice and must not be mistaken for one.
         Three things are missing before it could be: pricingService derives a
-        single blended tax figure from a hardcoded 18% (the catalogue spans 18%
-        and 28%), there is no CGST/SGST vs IGST split even though place of supply
+        single tax figure from one 18% rate (no per-line rate is stored),
+        there is no CGST/SGST vs IGST split even though place of supply
         is derivable, and there are no HSN codes anywhere.
 
         That mattered less while no buyer GSTIN appeared on it. Now that one does,
@@ -680,7 +681,7 @@ export const uploadInvoicePdf = async (buffer, order) => {
 /**
  * The receipt for one paid EXTRA charge. A document of its own, with its own number
  * from the same series: the original order's receipt is never reissued or changed.
- * GST is inside the amount and shown with the same indicative label as any receipt.
+ * GST is inside the amount and shown with the same label as any receipt.
  */
 export const extraChargeReceiptView = (extra, order) => {
   const base = typeof order.toObject === 'function' ? order.toObject() : order;

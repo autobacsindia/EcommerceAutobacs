@@ -323,8 +323,8 @@ describe('the "not a tax invoice" legend', () => {
     expect(NOT_A_TAX_INVOICE_LEGEND).toMatch(/CGST Act, 2017/);
   });
 
-  it('labels the tax row as indicative rather than as a computed tax', () => {
-    expect(TAX_ROW_LABEL).toMatch(/indicative/i);
-    expect(TAX_ROW_LABEL).not.toMatch(/^Tax \(incl\.\)/);
+  it('labels the tax row as GST at its rate, never "indicative" (pilot order #C969B00F)', () => {
+    expect(TAX_ROW_LABEL).toBe('GST included (18%):');
+    expect(TAX_ROW_LABEL).not.toMatch(/indicative/i);
   });
 });

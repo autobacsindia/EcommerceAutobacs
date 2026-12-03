@@ -65,7 +65,7 @@ export function deliveryFeeBreakdown(order) {
     couponSaving: !waived && charged < total ? r2(total - charged) : 0,
     payable: {
       // What the customer paid for the goods: the order total minus the fees they
-      // were charged. GST is the (indicative) tax included in those goods.
+      // were charged. GST is the 18% tax included in those goods.
       products: r2(Math.max(0, orderTotal - charged)),
       gst: r2(order.tax),
       fees: charged,
