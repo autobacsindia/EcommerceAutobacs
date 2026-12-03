@@ -3,16 +3,16 @@ import { jest } from '@jest/globals';
 const mockOrderRepo = { findById: jest.fn(), save: jest.fn().mockResolvedValue(true) };
 const mockInvoiceSvc = {
   generateInvoicePdf: jest.fn(),
-  invoiceFileName: jest.fn((o) => `invoice-${o.invoiceNo}.pdf`),
-  // Lazy assignment used for paid orders without a number yet.
-  assignInvoiceNumber: jest.fn(async (o) => { o.invoiceNo = 59; return 59; }),
+  summaryFileName: jest.fn((o) => `order-summary-AB-${String(o._id).slice(-8).toUpperCase()}.pdf`),
+  // Must never be called any more: the website issues no invoices (owner decision, Dec 2026).
+  assignInvoiceNumber: jest.fn(),
 };
 
 jest.unstable_mockModule('../../../services/orderExtraChargeService.js', () => ({ forCustomer: async () => ({ extras: [], totals: { extrasPaid: 0, finalAmount: 0 } }), customerReceipt: async () => null }));
 jest.unstable_mockModule('../../../repositories/orderRepository.js', () => ({ default: mockOrderRepo }));
 jest.unstable_mockModule('../../../services/invoiceService.js', () => ({
   generateInvoicePdf: mockInvoiceSvc.generateInvoicePdf,
-  invoiceFileName: mockInvoiceSvc.invoiceFileName,
+  summaryFileName: mockInvoiceSvc.summaryFileName,
   assignInvoiceNumber: mockInvoiceSvc.assignInvoiceNumber,
   // shipmentService → payLaterService imports this formatter, so the graph needs it.
   orderNumber: (o) => `#${String(o._id).slice(-8).toUpperCase()}`,
@@ -62,8 +62,7 @@ describe('orderController.downloadInvoice', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockInvoiceSvc.generateInvoicePdf.mockResolvedValue(Buffer.from('%PDF-1.3 test'));
-    mockInvoiceSvc.invoiceFileName.mockImplementation((o) => `invoice-${o.invoiceNo}.pdf`);
-    mockInvoiceSvc.assignInvoiceNumber.mockImplementation(async (o) => { o.invoiceNo = 59; return 59; });
+    mockInvoiceSvc.summaryFileName.mockImplementation((o) => `order-summary-AB-${String(o._id).slice(-8).toUpperCase()}.pdf`);
   });
 
   test('404 when the order does not exist', async () => {
@@ -82,7 +81,7 @@ describe('orderController.downloadInvoice', () => {
     expect(mockInvoiceSvc.generateInvoicePdf).not.toHaveBeenCalled();
   });
 
-  test('409 when the order is still unpaid (no invoice yet)', async () => {
+  test('409 when the order is still unpaid (no order summary yet)', async () => {
     mockOrderRepo.findById.mockResolvedValue(paidOrder({ status: 'awaiting_payment', paymentStatus: 'pending' }));
     const res = makeRes();
     await downloadInvoice({ params: { id: 'x' }, user: { id: 'user-1', role: 'user' } }, res);
@@ -90,24 +89,24 @@ describe('orderController.downloadInvoice', () => {
     expect(mockInvoiceSvc.generateInvoicePdf).not.toHaveBeenCalled();
   });
 
-  test('streams the PDF to the order owner, lazily assigning an invoice number', async () => {
-    mockOrderRepo.findById.mockResolvedValue(paidOrder()); // no invoiceNo yet
+  test('streams the order summary to the owner; no invoice number is assigned or saved', async () => {
+    mockOrderRepo.findById.mockResolvedValue(paidOrder());
     const res = makeRes();
     await downloadInvoice({ params: { id: 'x' }, user: { id: 'user-1', role: 'user' } }, res);
     expect(res.headers['Content-Type']).toBe('application/pdf');
-    expect(mockInvoiceSvc.assignInvoiceNumber).toHaveBeenCalled();
-    expect(mockOrderRepo.save).toHaveBeenCalled();
-    expect(res.headers['Content-Disposition']).toContain('invoice-59.pdf');
+    expect(mockInvoiceSvc.assignInvoiceNumber).not.toHaveBeenCalled();
+    expect(mockOrderRepo.save).not.toHaveBeenCalled();
+    expect(res.headers['Content-Disposition']).toContain('order-summary-AB-34567890.pdf');
     expect(Buffer.isBuffer(res.sent)).toBe(true);
   });
 
-  test('reuses an already-assigned invoice number (no re-issue on re-download)', async () => {
+  test('an old order that has an invoice number still downloads as an order summary', async () => {
     mockOrderRepo.findById.mockResolvedValue(paidOrder({ invoiceNo: 42 }));
     const res = makeRes();
     await downloadInvoice({ params: { id: 'x' }, user: { id: 'user-1', role: 'user' } }, res);
-    expect(mockInvoiceSvc.assignInvoiceNumber).not.toHaveBeenCalled();
     expect(mockOrderRepo.save).not.toHaveBeenCalled();
-    expect(res.headers['Content-Disposition']).toContain('invoice-42.pdf');
+    expect(res.headers['Content-Disposition']).toContain('order-summary-');
+    expect(res.headers['Content-Disposition']).not.toContain('invoice');
   });
 
   test('streams the PDF to an admin for any order', async () => {

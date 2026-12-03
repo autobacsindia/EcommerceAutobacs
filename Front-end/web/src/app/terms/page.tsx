@@ -207,7 +207,7 @@ export default function TermsPage() {
               'Selecting the Enterprise / Commercial category is a representation that the goods are being purchased in the course or furtherance of business, and not as a consumer.',
               'Section 17B, including the arbitration provision, applies only to Enterprise Transactions. Every other purchase is governed by Section 17A, and nothing in Section 17B limits a consumer\u2019s statutory rights.',
               'Documentation for an Enterprise Transaction is issued to the legal name and GSTIN supplied at checkout. It is the Buyer\u2019s responsibility to ensure those details are accurate before placing the order.',
-              'The document issued on payment is a payment receipt and not a GST tax invoice under the CGST Act, 2017. Input tax credit is not claimable against it. A tax invoice will be issued separately where applicable.',
+              'The order summary sent on payment is not a GST tax invoice under the CGST Act, 2017, and input tax credit is not claimable against it. The GST tax invoice is issued by the seller, Roavion Automotive Private Limited, and emailed after dispatch.',
             ].map(item => (
               <li key={item} className="flex items-start gap-2"><span className="text-gold mt-1">—</span><span>{item}</span></li>
             ))}

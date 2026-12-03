@@ -488,13 +488,14 @@ class EmailHandler {
    * @param {string} params.to - Recipient email
    * @param {Object} params.order - Order document (rupee amounts already computed)
    * @param {Object} [params.user] - User document (name)
-   * @param {Array<Object>} [params.attachments] - attachments (invoice PDF)
+   * @param {Array<Object>} [params.attachments] - attachments (order summary PDF)
+   * @param {string} [params.paymentLabel] - how it was paid, e.g. "UPI" (resolvePaymentLine)
    * @returns {Promise<Object>} - Result with success status
    */
-  async sendOrderConfirmation({ to, order, user = null, attachments }) {
+  async sendOrderConfirmation({ to, order, user = null, attachments, paymentLabel = '' }) {
     const { orderConfirmationEmail } = await import('../utils/emailTemplates.js');
     const { companyInfo } = await import('../config/company.js');
-    const { subject, text, html } = orderConfirmationEmail({ order, user, company: companyInfo });
+    const { subject, text, html } = orderConfirmationEmail({ order, user, company: companyInfo, paymentLabel });
 
     return this.sendEmail({ to, subject, text, html, attachments });
   }

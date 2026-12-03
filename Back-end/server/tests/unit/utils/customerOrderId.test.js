@@ -45,12 +45,12 @@ describe('customerOrderRef', () => {
 });
 
 describe('every customer order email leads with the order ID', () => {
-  it('order confirmation (also the invoice email): subject + header, invoice no. still shown', () => {
+  it('order confirmation (the order summary email): subject + header, no invoice no.', () => {
     const { subject, text, html } = orderConfirmationEmail({ order });
     expect(subject).toBe(`Order confirmed — ${REF}`);
     expect(text.trim().startsWith(`Order ID: ${REF}`)).toBe(true);
     leadsWithId(html);
-    expect(html).toContain('Invoice No: <strong>59</strong>');
+    expect(html).not.toMatch(/Invoice No/);
   });
 
   it.each(['shipped', 'out_for_delivery', 'delivered', 'cancelled', 'refunded'])('status email: %s', (status) => {

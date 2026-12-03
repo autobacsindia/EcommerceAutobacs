@@ -636,9 +636,9 @@ export default function OrderDetailPage() {
               Need Help?
             </Link>
             {['paid', 'refunded'].includes((order as { paymentStatus?: string }).paymentStatus || '') && (
-              <a href={`/api/v1/orders/${order._id}/invoice`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-4 py-2 border border-hairline text-ink/70 hover:text-ink hover:border-gold rounded-full font-display font-bold text-[15px] transition-colors">
+              <a href={`/api/v1/orders/${order._id}/order-summary`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-4 py-2 border border-hairline text-ink/70 hover:text-ink hover:border-gold rounded-full font-display font-bold text-[15px] transition-colors">
                 <Download className="h-4 w-4" />
-                Download Invoice
+                Download order summary
               </a>
             )}
             {/* The real GST invoice, made by Accounts after dispatch. Only the customer's own (server checks). */}

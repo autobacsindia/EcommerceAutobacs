@@ -172,6 +172,15 @@ describe('OrderDetailPage', () => {
     });
   });
 
+  // Owner decision (Dec 2026): the website issues no invoices; customers download an order summary.
+  it('offers "Download order summary" (not an invoice) once paid', async () => {
+    (orderService.getOrderById as jest.Mock).mockResolvedValue({ ...mockOrder, paymentStatus: 'paid' });
+    renderPage();
+    const link = await screen.findByRole('link', { name: /download order summary/i });
+    expect(link).toHaveAttribute('href', '/api/v1/orders/64b7f0c2a1b2c3d412345678/order-summary');
+    expect(screen.queryByText(/download invoice/i)).toBeNull();
+  });
+
   // Regression: the summary printed the GST-inclusive subtotal and then the GST inside
   // it, so Subtotal + Tax came to more than the Total.
   it('shows the subtotal before GST, so the summary adds up to the total', async () => {

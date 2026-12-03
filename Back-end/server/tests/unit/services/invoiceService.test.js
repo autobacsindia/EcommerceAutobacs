@@ -19,7 +19,7 @@ jest.unstable_mockModule('../../../repositories/counterRepository.js', () => ({ 
 
 const {
   generateInvoicePdf, emailOrderInvoice, invoiceNumber, orderNumber, assignInvoiceNumber,
-  buildBillToLines, TAX_ROW_LABEL, NOT_A_TAX_INVOICE_LEGEND, NOT_A_TAX_INVOICE_TITLE,
+  buildBillToLines, SUMMARY_NOTICE_TITLE, RECEIPT_NOTICE_TITLE, GST_INVOICE_NOTE, documentTitle, summaryFileName,
 } = await import(
   '../../../services/invoiceService.js'
 );
@@ -36,7 +36,7 @@ afterAll(() => {
 });
 
 const baseOrder = () => ({
-  _id: 'abcdef1234567890',
+  _id: '64b7f0c2abcdef1234567890',
   status: 'confirmed',
   createdAt: new Date('2026-07-03T10:00:00Z'),
   items: [
@@ -131,7 +131,7 @@ describe('invoiceService.emailOrderInvoice', () => {
     mockOrderRepo.findById.mockResolvedValue(orderDoc);
   };
 
-  test('generates + emails the invoice, then marks the order as emailed', async () => {
+  test('generates + emails the ORDER SUMMARY, then marks the order as emailed', async () => {
     const orderDoc = { ...baseOrder(), user: { name: 'Test Buyer', email: 'user@example.com' } };
     stubFindById(orderDoc);
 
@@ -144,9 +144,11 @@ describe('invoiceService.emailOrderInvoice', () => {
     expect(Array.isArray(arg.attachments)).toBe(true);
     expect(arg.attachments[0].ContentType).toBe('application/pdf');
     expect(arg.attachments[0].Content).toEqual(expect.any(String)); // base64
-    // A sequential invoice number is issued and the attachment is named for it.
-    expect(orderDoc.invoiceNo).toBe(59);
-    expect(arg.attachments[0].Name).toBe('invoice-59.pdf');
+    // Owner decision (Dec 2026): the website issues no invoices — no invoice number is
+    // taken from the counter, and the attachment is the order summary.
+    expect(orderDoc.invoiceNo).toBeUndefined();
+    expect(mockCounter.next).not.toHaveBeenCalled();
+    expect(arg.attachments[0].Name).toMatch(/^order-summary-AB-[0-9A-F]{8}\.pdf$/);
     expect(orderDoc.invoiceEmailedAt).toBeInstanceOf(Date);
     expect(mockOrderRepo.save).toHaveBeenCalledWith(orderDoc);
   });
@@ -191,7 +193,7 @@ describe('invoiceService.emailOrderInvoice', () => {
     stubFindById(orderDoc);
     mockEmailHandler.sendOrderConfirmation.mockResolvedValue({ success: false, error: 'boom' });
 
-    await expect(emailOrderInvoice('abcdef1234567890')).rejects.toThrow(/Invoice email failed/);
+    await expect(emailOrderInvoice('abcdef1234567890')).rejects.toThrow(/Order summary email failed/);
     // BE-2: the atomic claim is RELEASED (set null) on failure so BullMQ can retry.
     expect(orderDoc.invoiceEmailedAt).toBeNull();
   });
@@ -312,19 +314,17 @@ describe('buildBillToLines', () => {
   });
 });
 
-describe('the "not a tax invoice" legend', () => {
-  it('says input tax credit is not claimable, and names the Act', () => {
-    // This wording is what stands between a buyer GSTIN on the document and a
-    // B2B customer treating it as an ITC-claimable tax invoice. See the long
-    // note in invoiceService.js — the document is not GST-compliant (blended
-    // hardcoded 18%, no CGST/SGST vs IGST split, no HSN codes).
-    expect(NOT_A_TAX_INVOICE_TITLE).toMatch(/not a gst tax invoice/i);
-    expect(NOT_A_TAX_INVOICE_LEGEND).toMatch(/input tax credit is not claimable/i);
-    expect(NOT_A_TAX_INVOICE_LEGEND).toMatch(/CGST Act, 2017/);
+describe('order summary / payment receipt wording (owner decision, Dec 2026)', () => {
+  it('says it is not a tax invoice and where the GST invoice comes from', () => {
+    expect(SUMMARY_NOTICE_TITLE).toBe('This is an order summary, not a tax invoice.');
+    expect(RECEIPT_NOTICE_TITLE).toBe('This is a payment receipt, not a tax invoice.');
+    expect(GST_INVOICE_NOTE).toBe('Prices include GST. Your GST invoice will be emailed after dispatch.');
   });
 
-  it('labels the tax row as indicative rather than as a computed tax', () => {
-    expect(TAX_ROW_LABEL).toMatch(/indicative/i);
-    expect(TAX_ROW_LABEL).not.toMatch(/^Tax \(incl\.\)/);
+  it('names the document by what it is', () => {
+    expect(documentTitle({})).toBe('ORDER SUMMARY');
+    expect(documentTitle({ extraChargeReceipt: true })).toBe('PAYMENT RECEIPT');
+    expect(summaryFileName({ _id: '64b7f0c2a1b2c3d4c969b00f' })).toBe('order-summary-AB-C969B00F.pdf');
+    expect(summaryFileName({ extraChargeReceipt: true, receiptRef: 'AB-C969B00F-X1' })).toBe('payment-receipt-AB-C969B00F-X1.pdf');
   });
 });

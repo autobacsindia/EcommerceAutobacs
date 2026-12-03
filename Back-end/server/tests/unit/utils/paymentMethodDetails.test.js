@@ -9,6 +9,8 @@ import {
   supportsPartialRefund,
   describeEmiPlan,
 } from '../../../utils/paymentMethodDetails.js';
+import mongoose from 'mongoose';
+import Payment from '../../../models/Payment.js';
 
 describe('resolvePaymentMethod', () => {
   it('splits debit from credit on card.type (the bug: Razorpay never sends "debitcard")', () => {
@@ -152,5 +154,29 @@ describe('describeEmiPlan', () => {
   it('returns undefined for non-EMI payments so callers can skip rendering', () => {
     expect(describeEmiPlan({ methodDetails: { rawMethod: 'upi' } })).toBeUndefined();
     expect(describeEmiPlan(null)).toBeUndefined();
+  });
+
+  // Regression, pilot order #C969B00F: the invoice said "EMI" for a full UPI payment.
+  // `methodDetails.emi` is a Mongoose nested path, so a LOADED document reads it as
+  // `{}` (truthy) even when the payment was never EMI.
+  it('a loaded (hydrated) UPI / card payment is not EMI', () => {
+    for (const method of ['upi', 'credit_card', 'net_banking']) {
+      const doc = Payment.hydrate({
+        _id: new mongoose.Types.ObjectId(),
+        paymentMethod: method,
+        methodDetails: { rawMethod: method === 'credit_card' ? 'card' : method },
+      });
+      expect(doc.methodDetails.emi).toBeTruthy(); // the trap: an empty nested object
+      expect(describeEmiPlan(doc)).toBeUndefined();
+    }
+  });
+
+  it('a loaded EMI payment still reads as EMI', () => {
+    const doc = Payment.hydrate({
+      _id: new mongoose.Types.ObjectId(),
+      paymentMethod: 'emi',
+      methodDetails: { rawMethod: 'emi', emi: { kind: 'credit_card', issuer: 'HDFC', months: 6 } },
+    });
+    expect(describeEmiPlan(doc)).toBe('Credit Card EMI · HDFC · 6 months');
   });
 });

@@ -116,7 +116,7 @@ describe('CustomerExtraCharges', () => {
 
   it('shows the server total and the receipt once paid', () => {
     render(<CustomerExtraCharges orderId="o1" extras={[{ ...row, statusLabel: 'Paid', payUrl: null, hasReceipt: true }]} totals={{ extrasPaid: 5000, finalAmount: 34000 }} />);
-    expect(screen.getByRole('link', { name: 'Download receipt' })).toHaveAttribute('href', '/api/v1/orders/o1/extra-charges/x1/receipt');
+    expect(screen.getByRole('link', { name: 'Download payment receipt' })).toHaveAttribute('href', '/api/v1/orders/o1/extra-charges/x1/receipt');
     expect(screen.getByText('Total with extras').parentElement).toHaveTextContent('34,000');
   });
 });
