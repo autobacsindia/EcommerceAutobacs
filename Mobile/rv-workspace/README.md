@@ -1,7 +1,7 @@
 # RV Workspace (staff work app)
 
 Expo SDK 58 app for the day-to-day work of the RV web staff panel (`/team`), on
-the phone. One of three staff apps: **RV Employee** (HR: attendance, leave, pay),
+the phone. One of three staff apps: **RV Team** (HR: attendance, leave, pay),
 **RV Chats** (chat), **RV Workspace** (everything else). RV web keeps everything;
 this app gets the phone-friendly parts. Light theme matched to the website.
 
@@ -40,7 +40,7 @@ its answer. Stays on RV web: making/editing quotations, packing and dispatch
 with photos, approving refunds (sends money), supplier payments and supplier
 parts, return pickups/inspections, editing suppliers and enquiries, fuel claims,
 product editing, price tools, reports. HR (leave, attendance, salary) is the
-RV Employee app.
+RV Team app.
 
 Phone push notifications are not switched on yet: the bell re-reads the unread
 count every 2 minutes while the app is open (`expo-notifications` is already a

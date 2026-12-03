@@ -33,10 +33,10 @@ const DELIVERED: Shortcut = {
 function shortcutsFor(team: string | undefined, isHead: boolean, canSell: boolean): Shortcut[] {
   switch (team) {
     case 'sales': {
-      // Everyone in GTM sees the leads sheet; the head and leads take leads from it.
+      // Everyone in GTM sees the leads sheet; sellers take leads from it.
       const leads: Shortcut = { href: '/team/leads', title: 'Website leads', text: 'People who almost bought or asked for help. Press Follow up to make one yours — everyone sees who has which lead.', icon: Contact };
       const metaLeads: Shortcut = { href: '/team/meta-leads', title: 'Meta leads', text: 'Enquiries from Facebook and Instagram ads, from the sales lead sheet. Updated every few minutes.', icon: Megaphone };
-      // GTM executives and customer support: the leads sheets only, for now.
+      // Customer support: the leads sheets only, for now (executives sell like leads — the server's canSell).
       if (!canSell) return [leads, metaLeads];
       const list: Shortcut[] = [
         leads,

@@ -55,15 +55,15 @@ export function T({
 
 const badge = require('../../assets/badge.png');
 
-/** Logo + "AUTOBACS / RV EMPLOYEE" lockup. Never plain text. */
+/** Logo + "AUTOBACS / RV TEAM" lockup. Never plain text. */
 export function Logo({ size = 30, wordmark = true }: { size?: number; wordmark?: boolean }) {
   return (
-    <View style={styles.row} accessible accessibilityRole="image" accessibilityLabel="RV Employee">
+    <View style={styles.row} accessible accessibilityRole="image" accessibilityLabel="RV Team">
       <Image source={badge} style={{ width: size, height: size }} resizeMode="contain" />
       {wordmark ? (
         <View style={{ marginLeft: 8 }}>
           <Text style={[styles.wm, { fontSize: size * 0.5, lineHeight: size * 0.56 }]}>AUTOBACS</Text>
-          <Text style={[styles.wmSub, { fontSize: size * 0.33, letterSpacing: size * 0.08 }]}>RV EMPLOYEE</Text>
+          <Text style={[styles.wmSub, { fontSize: size * 0.33, letterSpacing: size * 0.08 }]}>RV TEAM</Text>
         </View>
       ) : null}
     </View>

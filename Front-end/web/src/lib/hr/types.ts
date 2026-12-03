@@ -217,11 +217,38 @@ export type LeaveRequest = {
   teamClash?: { team: string; teamName: string; at: string; with: { requestId: string; number: string; name: string; dates: string[] }[] } | null;
   /** Pending rows only: who is off on these days RIGHT NOW. Empty on a flagged row = the clash has cleared. */
   teamClashNow?: { requestId: string; number: string; name: string; status: string; dates: string[] }[];
+  /** Server-set at apply: long sick leave needs a medical certificate before HR can approve. */
+  documentRequired?: boolean;
+  /** The attached certificate (a private employee document). */
+  certificate?: { documentId: string; fileName: string; mimeType: string; at: string } | null;
   rev: number;
   createdAt: string;
 };
 
 export type LeaveDecision = 'approved' | 'rejected';
+
+// ── Leave types (routes/hr/leave.js; quotas are HALF-days on the wire) ──
+export type LeaveAccrual = 'yearly_upfront' | 'monthly';
+export type LeaveType = {
+  id: string;
+  code: string;
+  name: string;
+  paid: boolean;
+  /** Half-days per year (16 = 8 days). */
+  annualQuotaHalfDays: number;
+  accrual: LeaveAccrual;
+  carryForwardMaxHalfDays: number;
+  encashable: boolean;
+  allowHalfDay: boolean;
+  minNoticeDays: number;
+  sandwich: boolean;
+  documentAfterDays: number;
+  allowNegative: boolean;
+  active: boolean;
+  rev: number;
+};
+/** What the form may send. `code` is fixed after create (the server ignores it on edit). */
+export type LeaveTypeInput = Partial<Omit<LeaveType, 'id' | 'rev'>>;
 
 export type LeaveBalance = {
   leaveType: { id: string; code: string; name: string; paid: boolean };

@@ -62,8 +62,21 @@ const gstInvoiceRepository = {
       {
         $addToSet: { 'gstInvoice.deliveredSends': sendNo },
         $set: { 'gstInvoice.lastSentAt': at, 'gstInvoice.lastSentTo': to, 'gstInvoice.lastSentVersion': version },
+        $unset: { 'gstInvoice.lastError': '' },
         $push: pushHistory([entry]),
       },
+    );
+    return res.matchedCount === 1;
+  },
+
+  /**
+   * Record why send `sendNo` failed, only while it is still the newest claim (a
+   * newer click owns the status). `entry` (the history line) only on a final failure.
+   */
+  async recordSendError(id, sendNo, lastError, entry = null) {
+    const res = await Order.updateOne(
+      { _id: id, 'gstInvoice.sendCount': sendNo, 'gstInvoice.deliveredSends': { $ne: sendNo } },
+      { $set: { 'gstInvoice.lastError': { sendNo, ...lastError } }, ...(entry ? { $push: pushHistory([entry]) } : {}) },
     );
     return res.matchedCount === 1;
   },

@@ -47,7 +47,7 @@
  *                                                          ProductQuestion / Review / ReturnRequest (idempotent)
  */
 
-import { Worker } from 'bullmq';
+import { Worker, UnrecoverableError } from 'bullmq';
 import { META_LEAD_SHEET_JOB, flushMetaLeadSheetWrites } from '../../services/metaLeadSheetWriter.js';
 import { hasChatUpdate, postBusinessUpdate, WORKFLOW_CHAT_JOB, RETURN_CHAT_JOB } from '../../services/chatBusinessUpdates.js';
 import { createConnection } from '../connection.js';
@@ -110,7 +110,17 @@ const handlers = {
   },
 
   // The GST invoice Accounts uploaded: send claim `sendNo` once (services/gstInvoiceService.js).
-  [GST_INVOICE_JOB]: async (job) => deliverGstInvoice(job.data.orderId, job.data.sendNo),
+  // A permanent failure (e.g. the email account is out of credits) stops the retries
+  // at once; the panel shows the reason and Accounts sends again.
+  [GST_INVOICE_JOB]: async (job) => {
+    const finalAttempt = job.attemptsMade + 1 >= (job.opts?.attempts || 1);
+    try {
+      return await deliverGstInvoice(job.data.orderId, job.data.sendNo, { finalAttempt });
+    } catch (err) {
+      if (err?.permanent) throw new UnrecoverableError(err.message);
+      throw err;
+    }
+  },
 
   // `refundId` + `amount` ride only on refund_initiated (one email per Razorpay refund).
   'send-order-status-email': async (job) => {
@@ -384,6 +394,9 @@ const handlers = {
     return { ticket: ticket?.reference || null };
   },
 };
+
+/** The job handlers, exported for tests (the worker itself needs Redis). */
+export { handlers as notificationHandlers };
 
 export function startNotificationWorker() {
   if (!process.env.REDIS_URL) {

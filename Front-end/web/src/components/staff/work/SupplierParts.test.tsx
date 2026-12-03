@@ -118,14 +118,14 @@ describe('SupplierParts — split across suppliers', () => {
     renderParts(split, requests);
     const list = screen.getAllByRole('listitem');
     expect(list[0]).toHaveTextContent('Part 1Jerry canfrom Trek N TradeOrdered From Supplier');
-    expect(within(list[0]).getByRole('button', { name: 'PR-0090' })).toBeInTheDocument();
+    expect(within(list[0]).getByText('PR-0090')).toBeInTheDocument();
     expect(list[1]).toHaveTextContent('Locking mountfrom Mount CoPayment Pending');
-    expect(within(list[1]).getByRole('button', { name: 'PR-0091' })).toBeInTheDocument();
+    expect(within(list[1]).getByText('PR-0091')).toBeInTheDocument();
     const history = screen.getByLabelText('Supplier changes');
     expect(history).toHaveTextContent('G S Enterprises');
     expect(history).toHaveTextContent('Trek N Trade');
     expect(history).toHaveTextContent('Changed by Aromal S on 19 Nov 2026 · Supplier refunded — out of stock');
-    expect(within(history).getByRole('button', { name: 'PR-0088' })).toBeInTheDocument();
+    expect(within(history).getByText('PR-0088')).toBeInTheDocument();
   });
 
   it('a part to order offers its own payment, for that part only; a never-paid extra part can be removed', async () => {

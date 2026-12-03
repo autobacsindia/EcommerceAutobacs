@@ -1,6 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import Link from 'next/link';
+import AuthContext from '@/context/AuthContext';
+import { extraChargeHref, viewerOf } from '@/lib/entityLinks';
+import { FOCUS_RING } from '@/lib/useFocusTarget';
 import EntityLink from '@/components/ui/EntityLink';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Copy, FileDown, Image as ImageIcon, Link2, Paperclip } from 'lucide-react';
@@ -13,7 +17,7 @@ import { postForm } from '@/components/payments/api';
 import { useSlipReader } from '@/components/payments/slipReader';
 import SlipReadStatus, { SlipFieldTag } from '@/components/payments/SlipReadStatus';
 import { MAX_ATTACHMENTS, PHOTO_OR_PDF } from '@/lib/attachments';
-import { extraKeys, extraUrl, proofHref, receiptHref, toneOf, type ExtraCharge } from './api';
+import { extraKeys, extraTabOf, extraUrl, proofHref, receiptHref, toneOf, type ExtraCharge } from './api';
 
 const btn = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50';
 const primary = `${btn} bg-blue-600 text-white hover:bg-blue-700`;
@@ -26,8 +30,12 @@ const PAID_VIA: Record<string, string> = { bank_transfer: 'bank transfer', razor
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
 /** One extra charge and whatever this person may do to it next. The server decides what `can` says. */
-export default function ExtraChargeCard({ extra, showOrder = false }: { extra: ExtraCharge; showOrder?: boolean }) {
+export default function ExtraChargeCard({ extra, showOrder = false, focused = false }: { extra: ExtraCharge; showOrder?: boolean; focused?: boolean }) {
   const queryClient = useQueryClient();
+  // On an order page: "Extra 1 · ₹500" opens it in the Extra charges list (when this
+  // person has that page). On that list itself it is already where it is handled.
+  const viewer = viewerOf(useContext(AuthContext)?.user);
+  const listHref = showOrder ? null : extraChargeHref(viewer, extra.id, extraTabOf(extra));
   const [panel, setPanel] = useState<Panel>(null);
   const [note, setNote] = useState('');
   const [amount, setAmount] = useState(String(extra.amount));
@@ -80,12 +88,17 @@ export default function ExtraChargeCard({ extra, showOrder = false }: { extra: E
   };
 
   return (
-    <li className="space-y-2 rounded-lg border border-gray-200 bg-white p-3">
+    <li data-focus-id={extra.id} aria-current={focused ? 'true' : undefined}
+      className={`space-y-2 rounded-lg border border-gray-200 bg-white p-3 ${focused ? FOCUS_RING : ''}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-gray-900">
             {showOrder && <><EntityLink type="order" id={extra.orderId} value={extra.orderNumber} label="Order number" /> · </>}
-            Extra {extra.sequence} · {rupees(extra.amount)}
+            {listHref ? (
+              <Link href={listHref} title="Open in Extra charges" className="text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900">
+                Extra {extra.sequence} · {rupees(extra.amount)}
+              </Link>
+            ) : <>Extra {extra.sequence} · {rupees(extra.amount)}</>}
           </p>
           {showOrder && (
             <p className="text-xs text-gray-500">{extra.customer.name}{extra.customer.city ? ` · ${extra.customer.city}` : ''}{extra.salesPerson ? ` · sold by ${extra.salesPerson}` : ''}</p>

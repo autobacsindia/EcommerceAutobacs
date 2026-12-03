@@ -40,6 +40,26 @@ import {
 export const GST_INVOICE_JOB = 'send-gst-invoice';
 const COUNT_CAP = 500;
 
+/**
+ * A claimed send with no outcome after this long is treated as failed, so the
+ * panel never says "Sending…" forever (worker down, job lost). The queue's own
+ * retries finish in ~8 minutes. Sending again is safe: only the newest claim
+ * ever emails (see deliver).
+ */
+export const SEND_STALE_MS = 15 * 60 * 1000;
+
+/**
+ * Provider errors a retry minutes later cannot fix: stop at once and show the
+ * reason. TM_5001 = the ZeptoMail account is out of credits (seen 2026-12-03).
+ */
+const PERMANENT_EMAIL_CODES = new Map([
+  ['TM_5001', 'Our email account (ZeptoMail) has run out of sending credits. Ask the admin to top up ZeptoMail, then send again.'],
+]);
+const STALE_REASON = 'The email was not sent in time (the send queue did not finish it). Send it again.';
+
+const REQUESTED = new Set(['send_requested', 'resend_requested']);
+const OUTCOMES = new Set(['send_failed', 'sent']);
+
 const fail = (message, status, extra = {}) => Object.assign(new AppError(message, status, { expose: true }), extra);
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const isId = (v) => typeof v === 'string' && mongoose.Types.ObjectId.isValid(v) && /^[a-f\d]{24}$/i.test(v);
@@ -116,8 +136,33 @@ const entry = (actor, action, extra = {}) => ({
   at: new Date(), by: actor?._id || null, byName: actor?.name || (actor ? '' : 'System'), action, ...extra,
 });
 
+/**
+ * Where the NEWEST claimed send stands: 'idle' (none waiting), 'sending', or
+ * 'failed' (nothing will retry it; Accounts must send again).
+ * Orders from before `lastError` existed fall back to the history: the newest
+ * request/outcome line being send_failed means it failed.
+ */
+export function sendStatus(gi = {}, now = new Date()) {
+  const sendNo = gi.sendCount || 0;
+  if (!sendNo || (gi.deliveredSends || []).includes(sendNo)) return { state: 'idle', reason: null };
+  const err = gi.lastError?.sendNo === sendNo ? gi.lastError : null;
+  if (err?.final) return { state: 'failed', reason: err.reason || 'The email did not go through.' };
+  const lines = gi.history || [];
+  let newest = null; let requestedAt = null;
+  for (let i = lines.length - 1; i >= 0 && (!newest || !requestedAt); i -= 1) {
+    if (!newest && (REQUESTED.has(lines[i].action) || OUTCOMES.has(lines[i].action))) newest = lines[i];
+    if (!requestedAt && REQUESTED.has(lines[i].action)) requestedAt = lines[i].at;
+  }
+  if (!err && newest?.action === 'send_failed') {
+    const known = [...PERMANENT_EMAIL_CODES.keys()].find((c) => String(newest.note || '').includes(c));
+    return { state: 'failed', reason: known ? PERMANENT_EMAIL_CODES.get(known) : newest.note || 'The email did not go through.' };
+  }
+  if (requestedAt && now - new Date(requestedAt) > SEND_STALE_MS) return { state: 'failed', reason: err?.reason || STALE_REASON };
+  return { state: 'sending', reason: err?.reason || null };
+}
+
 /** What the panel shows. Staff only. */
-export function shape(order) {
+export function shape(order, now = new Date()) {
   const gi = order?.gstInvoice || {};
   const uploaded = Boolean(gi.uploadedAt);
   const delivered = gi.deliveredSends || [];
@@ -125,7 +170,7 @@ export function shape(order) {
   const history = (gi.history || []).slice(-30).reverse().map((h) => ({
     at: h.at, byName: h.byName || '', action: h.action, number: h.number || '', date: h.date || '', version: h.version ?? null, note: h.note || '',
   }));
-  const lastFailed = history.find((h) => h.action === 'send_failed' || h.action === 'sent');
+  const send = sendStatus(gi, now);
   return {
     orderId: idOf(order),
     orderRef: orderRef(order),
@@ -143,9 +188,11 @@ export function shape(order) {
     uploadedAt: uploaded ? gi.uploadedAt : null,
     sendCount,
     sentCount: delivered.length,
-    // A claimed send the provider has not accepted yet: queued, or retrying.
-    sending: sendCount > delivered.length && lastFailed?.action !== 'send_failed',
-    lastSendFailed: sendCount > delivered.length && lastFailed?.action === 'send_failed',
+    // The newest claimed send: queued/retrying (`sending`), or given up (`lastSendFailed`).
+    sending: send.state === 'sending',
+    lastSendFailed: send.state === 'failed',
+    // Why: the final error when failed, the latest error while it is still retrying.
+    sendError: send.reason,
     lastSentAt: gi.lastSentAt || null,
     lastSentTo: gi.lastSentTo || '',
     // The customer has an older file than the one now uploaded.
@@ -350,12 +397,15 @@ export async function send(actor, orderId, body = {}, req = null) {
  * The notification worker's job: send claim `sendNo` once.
  * @returns {Promise<{status: 'sent'|'skipped'|'not-found'|'no-recipient'}>}
  */
-export async function deliver(orderId, sendNo) {
+export async function deliver(orderId, sendNo, { finalAttempt = true } = {}) {
   const order = await gstInvoiceRepository.findForStaff(orderId);
   const gi = order?.gstInvoice;
   if (!gi?.uploadedAt || !gi.file?.publicId) return { status: 'not-found' };
   if ((gi.deliveredSends || []).includes(sendNo)) return { status: 'skipped' };
   if (sendNo > (gi.sendCount || 0)) return { status: 'skipped' };
+  // Accounts sent again after this one failed: only the newest claim emails, so
+  // an older job still retrying can never become a second email.
+  if (sendNo < (gi.sendCount || 0)) return { status: 'superseded' };
   const to = customerEmail(order);
   if (!to) return { status: 'no-recipient' };
 
@@ -372,9 +422,17 @@ export async function deliver(orderId, sendNo) {
     attachments: [{ Name: gi.file.name || `GST-invoice-${orderRef(order)}.pdf`, Content: buffer.toString('base64'), ContentType: 'application/pdf' }],
   });
   if (!result?.success) {
-    await gstInvoiceRepository.addHistory(order._id, entry(null, 'send_failed', { number: gi.number, version: gi.version || 1, note: String(result?.error || 'email failed').slice(0, 300) }))
-      .catch(() => {});
-    throw new Error(`GST invoice email failed for ${orderId} (send ${sendNo}): ${result?.error || 'unknown error'}`);
+    const code = result?.providerErrorCode ? String(result.providerErrorCode) : '';
+    const raw = String(result?.error || 'email failed').slice(0, 300);
+    const permanent = PERMANENT_EMAIL_CODES.has(code) || result?.retryable !== true;
+    const final = finalAttempt || permanent;
+    const reason = PERMANENT_EMAIL_CODES.get(code) || `The email did not go through: ${raw}`;
+    // One history line per send, when it has really failed, not one per retry.
+    await gstInvoiceRepository.recordSendError(order._id, sendNo, { at: new Date(), code, reason, final },
+      final ? entry(null, 'send_failed', { number: gi.number, version: gi.version || 1, note: reason }) : null)
+      .catch((err) => console.error(`[GstInvoice] could not record failed send ${sendNo} for ${orderId}: ${err.message}`));
+    // `permanent`: the worker stops retrying (a retry minutes later cannot fix it).
+    throw Object.assign(new Error(`GST invoice email failed for ${orderId} (send ${sendNo}): ${raw}`), { permanent });
   }
   await gstInvoiceRepository.markDelivered(order._id, sendNo, { to, version: gi.version || 1, at: new Date() },
     entry(null, 'sent', { number: gi.number, version: gi.version || 1, note: to }));

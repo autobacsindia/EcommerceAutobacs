@@ -111,7 +111,7 @@ const afterCursor = (c) => {
   };
 };
 
-/** Who a website order can be credited to: the GTM head and GTM leads — the people who sell. */
+/** Who a website order can be credited to: the GTM sellers (config/staff.js canSell). */
 export async function listSellers(actor) {
   assertMay(actor);
   const team = await userRepository.findActiveStaff(STAFF_TEAMS.SALES);

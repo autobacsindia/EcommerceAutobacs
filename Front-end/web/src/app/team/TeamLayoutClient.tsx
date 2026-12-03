@@ -69,7 +69,7 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
   if (team === 'sales') nav.push({ href: '/team/leads', label: 'Website leads', icon: Contact });
   // Rows from the sales lead sheet: GTM and the Marketing head (the API decides who edits).
   if (team === 'sales' || (team === 'marketing' && isHead)) nav.push({ href: '/team/meta-leads', label: 'Meta leads', icon: Megaphone });
-  // GTM: the head and leads sell; executives and customer support have no other tools yet.
+  // GTM sellers (head, leads and — for now — executives; the server's canSell). Customer support has no other tools yet.
   if (team === 'sales' && canSell) {
     nav.push(
       { href: '/team/sales/new', label: 'New quotation', icon: PlusCircle },

@@ -2,7 +2,8 @@
  * Order follow-up engine — every number in one place (services/followUp/*).
  *
  * Owner-approved defaults, 2026-11-23 (shared design contract "followup-design.md"):
- *   office time    Mon–Sat 09:30–18:30 IST, minus STAFF_HOLIDAYS (or SUPPORT_HOLIDAYS)
+ *   office time    Mon–Sat 10:00–18:00 IST (owner, 2026-12-03; was 09:30–18:30),
+ *                  minus STAFF_HOLIDAYS (or SUPPORT_HOLIDAYS)
  *   SLA per stage  in OFFICE minutes (the clock stops at night, on Sundays and holidays)
  *   ladder         remind at 75% of the SLA (panel only) → due at the deadline
  *                  (pop-up + push) → owner's team head 4 office hours later →
@@ -19,8 +20,20 @@ import { staffHolidays } from './projectTemplates.js';
 export const FOLLOWUP_MODES = Object.freeze(['off', 'shadow', 'live']);
 export const DEFAULT_FOLLOWUP_MODE = 'shadow';
 
-/** One office day = 09:30–18:30 = 540 minutes. */
-const OFFICE_DAY_MIN = 540;
+/**
+ * Default office hours, IST: 10:00–18:00, Monday–Saturday (owner, 2026-12-03).
+ * The single source for every office clock — follow-up ladder, hot soup, task
+ * alerts, customer progress notes and My delays. FOLLOWUP_OFFICE_START/END/DAYS
+ * override it at runtime.
+ */
+export const DEFAULT_OFFICE = Object.freeze({
+  startMinute: 10 * 60,
+  endMinute: 18 * 60,
+  days: Object.freeze([1, 2, 3, 4, 5, 6]),
+});
+
+/** One default office day in minutes (10:00–18:00 = 480). SLAs say "1 office day" in these. */
+export const OFFICE_DAY_MIN = DEFAULT_OFFICE.endMinute - DEFAULT_OFFICE.startMinute;
 
 /** Default SLA per workflow stage, in office minutes. `shipped` is date based (below). */
 export const DEFAULT_SLA_MIN = Object.freeze({
@@ -71,7 +84,7 @@ export const FOLLOWUP_NEXT_MAX_DAYS = 30;
 
 const DEFAULTS = Object.freeze({
   mode: DEFAULT_FOLLOWUP_MODE,
-  office: Object.freeze({ startMinute: 9 * 60 + 30, endMinute: 18 * 60 + 30, days: Object.freeze([1, 2, 3, 4, 5, 6]) }),
+  office: DEFAULT_OFFICE,
   sla: DEFAULT_SLA_MIN,
   parcelGraceDays: DEFAULT_PARCEL_GRACE_DAYS,
   remindFraction: 0.75,
@@ -150,7 +163,7 @@ export function loadFollowUpConfig(env = process.env, log = console.warn) {
   let startMinute = pick('FOLLOWUP_OFFICE_START', readClock, DEFAULTS.office.startMinute);
   let endMinute = pick('FOLLOWUP_OFFICE_END', readClock, DEFAULTS.office.endMinute);
   if (endMinute - startMinute < 60) {
-    problems.push('FOLLOWUP_OFFICE_START/END leave under an hour of office time — using 09:30–18:30');
+    problems.push('FOLLOWUP_OFFICE_START/END leave under an hour of office time — using 10:00–18:00');
     startMinute = DEFAULTS.office.startMinute;
     endMinute = DEFAULTS.office.endMinute;
   }

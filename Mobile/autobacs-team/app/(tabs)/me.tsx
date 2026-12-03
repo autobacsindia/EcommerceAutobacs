@@ -154,7 +154,7 @@ export default function Me() {
       <T kind="small">Something wrong here? Ask HR to change it.</T>
       <Button label="Sign out" variant="danger" icon="log-out-outline" onPress={() => void confirmSignOut(e, signOut)} />
       <T kind="caption" style={{ textAlign: 'center' }}>
-        RV Employee {versionLabel(Constants.expoConfig?.version)}
+        RV Team {versionLabel(Constants.expoConfig?.version)}
       </T>
     </Screen>
   );

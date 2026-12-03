@@ -938,6 +938,15 @@ const OrderSchema = new mongoose.Schema({
     lastSentAt: Date,
     lastSentTo: String,
     lastSentVersion: Number,
+    // Why the newest claimed send has not gone out (cleared when it does).
+    // `final`: no automatic retry is left, so Accounts must send again.
+    lastError: {
+      sendNo: Number,
+      at: Date,
+      code: String,
+      reason: String,
+      final: Boolean,
+    },
     history: {
       type: [{
         _id: false,

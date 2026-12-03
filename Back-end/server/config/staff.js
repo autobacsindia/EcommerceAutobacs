@@ -57,7 +57,8 @@ export const isStaffTeam = (value) => STAFF_TEAM_VALUES.includes(value);
     lead       — sells: sales orders, payment links, quotations, customer
                  decisions. Every GTM member from before roles existed is a lead
                  (no subRole stored), so nothing they could do changes.
-    executive  — GTM executive: signs in; tools to come.
+    executive  — GTM executive: for now exactly the same tools as a lead
+                 (see GTM_SELLER_ROLES below).
     support    — customer support: signs in; tools to come.
 */
 export const GTM_SUB_ROLES = Object.freeze({ LEAD: 'lead', EXECUTIVE: 'executive', SUPPORT: 'support' });
@@ -73,8 +74,24 @@ export function gtmRoleOf(user) {
   return GTM_SUB_ROLE_VALUES.includes(user.staff.subRole) ? user.staff.subRole : GTM_SUB_ROLES.LEAD;
 }
 
-/** May this person sell (sales orders, links, quotations, customer decisions)? The GTM head and GTM leads. */
-export const canSell = (user) => ['head', GTM_SUB_ROLES.LEAD].includes(gtmRoleOf(user));
+/*
+  THE switch for what a GTM role may do. Every lead-level tool — quotations,
+  sales orders, payment links, customer decisions, bank transfers, extra
+  charges, past sales, returns "Mine" — checks canSell() below, on the server
+  and (through the `canSell` flag on /auth/me) in the web panel and the
+  RV Workspace app. Nothing else compares 'lead' with 'executive'.
+
+  Owner decision 2026-12-03: GTM executives get exactly what GTM leads get, for
+  now. To split them again later, remove GTM_SUB_ROLES.EXECUTIVE from this list
+  (and add a separate check for whatever executives should keep).
+
+  Head-only powers (the whole team's orders, approving discounts, reassigning
+  leads, pay later) are not here: they check `staff.isHead` and stay with the head.
+*/
+export const GTM_SELLER_ROLES = Object.freeze(['head', GTM_SUB_ROLES.LEAD, GTM_SUB_ROLES.EXECUTIVE]);
+
+/** May this person sell (sales orders, links, quotations, customer decisions)? The GTM head, leads and executives. */
+export const canSell = (user) => GTM_SELLER_ROLES.includes(gtmRoleOf(user));
 
 /** What to call this person's role: "GTM head", "GTM lead", "Procurement head", "Member"… */
 export function staffRoleLabel(user) {

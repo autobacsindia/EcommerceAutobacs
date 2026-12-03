@@ -118,7 +118,7 @@ export const CONSULTATION_TO_LEAD = {
 */
 export const META_LEAD_OFFICE = Object.freeze({
   startHour: 10,
-  endHour: 19,
+  endHour: 18, // office hours 10:00–18:00 (owner, 2026-12-03; was 19)
   // 0 = Sunday … 6 = Saturday
   days: Object.freeze([1, 2, 3, 4, 5, 6]),
 });

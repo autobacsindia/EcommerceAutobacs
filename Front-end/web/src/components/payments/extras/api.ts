@@ -51,6 +51,17 @@ export const RECEIVED_PURPOSE_OPTIONS: { value: ReceivedPurpose; label: string; 
   { value: 'other', label: 'Other charge', hint: 'No GST. Not in margin or Roav Points.' },
 ];
 
+/**
+ * Which tab of the Extra charges list holds this charge (mirrors the server's
+ * LIST_TABS in services/orderExtraChargeService.js). A refund still owed wins over
+ * "Paid": that is the tab where someone has work to do.
+ */
+export function extraTabOf(extra: Pick<ExtraCharge, 'status' | 'refund'>): 'awaiting_accounts' | 'approved' | 'paid' | 'refund_due' | 'closed' {
+  if (extra.refund && ['due', 'failed', 'processing'].includes(extra.refund.status)) return 'refund_due';
+  if (extra.status === 'rejected' || extra.status === 'cancelled' || extra.status === 'voided') return 'closed';
+  return extra.status;
+}
+
 /** The server's sum: the screens never add money themselves. */
 export interface ExtraTotals {
   original: number;

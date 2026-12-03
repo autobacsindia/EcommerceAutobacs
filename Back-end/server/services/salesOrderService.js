@@ -11,7 +11,7 @@
  * Who sees what (enforced here, not in the UI):
  *   - GTM lead      → creates orders; sees, re-links and cancels their OWN
  *   - GTM head      → the same, for every sales-panel order
- *   - GTM executive / customer support → none of this (config/staff.js canSell)
+ *   - customer support → none of this (config/staff.js canSell; executives = leads for now)
  *   - accounts / procurement (any member) → read-only list of PAID sales orders
  */
 
@@ -350,7 +350,7 @@ export async function priceSalesLines(inputItems) {
  *          is not in the catalogue, named and priced by the seller.
  */
 export async function createSalesOrder(actor, input, req) {
-  if (!canSell(actor)) throw fail('Only the GTM head and GTM leads can create orders here.', 403);
+  if (!canSell(actor)) throw fail('Only GTM sellers can create orders here.', 403);
 
   const lineItems = await priceSalesLines(input.items);
 

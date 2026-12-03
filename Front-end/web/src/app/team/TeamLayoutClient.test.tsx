@@ -46,16 +46,29 @@ it('staff on their own email get the change-password link', () => {
   expect(screen.getByRole('link', { name: /Change password/ })).toHaveAttribute('href', '/team/password');
 });
 
-it('a GTM lead gets the selling tools; an executive or customer support does not', () => {
+// The server sends canSell: true for the GTM head, leads and (for now) executives
+// (Back-end config/staff.js GTM_SELLER_ROLES); customer support gets false.
+const navHrefs = () => screen.getAllByRole('link').map((a) => a.getAttribute('href')).sort();
+
+it('a GTM lead and a GTM executive get exactly the same menu, Quotations included', () => {
   const { unmount } = shell(false, { canSell: true, roleLabel: 'GTM lead' });
   expect(screen.getByRole('link', { name: /New quotation/ })).toBeInTheDocument();
   expect(screen.getByText('GTM lead')).toBeInTheDocument();
+  const leadMenu = navHrefs();
   unmount();
-  shell(false, { canSell: false, roleLabel: 'GTM executive' });
+  shell(false, { canSell: true, roleLabel: 'GTM executive' });
+  expect(screen.getByText('GTM executive')).toBeInTheDocument();
+  for (const name of [/^Quotations/, /New quotation/, /Payment first/, /My orders/, /Customer decisions/]) {
+    expect(screen.getByRole('link', { name })).toBeInTheDocument();
+  }
+  expect(navHrefs()).toEqual(leadMenu);
+});
+
+it('customer support gets no selling tools', () => {
+  shell(false, { canSell: false, roleLabel: 'Customer support' });
   expect(screen.queryByRole('link', { name: /New quotation/ })).toBeNull();
   expect(screen.queryByRole('link', { name: /Customer decisions/ })).toBeNull();
   expect(screen.getByRole('link', { name: /Team chat/ })).toBeInTheDocument();
-  expect(screen.getByText('GTM executive')).toBeInTheDocument();
 });
 
 it('marketing gets its panel screens, highlighted on their detail pages too', () => {

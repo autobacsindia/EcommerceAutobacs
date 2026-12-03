@@ -9,6 +9,7 @@
 import { api, resetGuestSession, setAccessToken } from './client';
 import type { OrderMomentData } from '../orders/momentCopy';
 import { parseMoment } from '../orders/momentParse';
+import { customerOrderRef } from '../orders/orderRef';
 
 export interface Customer {
   id: string;
@@ -112,8 +113,11 @@ interface RawOrder {
     product?: { images?: { url?: string; isPrimary?: boolean }[] } }[];
 }
 
-/** Matches invoiceService.orderNumber on the server, so app and email agree. */
-const orderCode = (o: RawOrder) => (o.wpId ? `#${o.wpId}` : `#${o._id.slice(-8).toUpperCase()}`);
+/**
+ * The same "AB-1A2B3C4D" ID the emails, WhatsApp and the website show. Old
+ * WooCommerce orders keep their number ("#1234") only if the id is not usable.
+ */
+const orderCode = (o: RawOrder) => customerOrderRef(o._id) || (o.wpId ? `#${o.wpId}` : '');
 
 const toOrder = (o: RawOrder): Order => ({
   id: o._id,

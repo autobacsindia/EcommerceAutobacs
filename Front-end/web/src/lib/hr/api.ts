@@ -11,7 +11,7 @@ import apiClient from '@/lib/api-client';
 import { ApiError } from '@/lib/api-types';
 import type {
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
-  LeaveBalance, LeaveDecision, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
+  LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
   SalaryInput, SalaryStructure, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
 } from './types';
 
@@ -105,10 +105,30 @@ export const hrApi = {
       WRITE,
     ),
 
+  // ── Leave types (HR/admin see inactive ones too) ──
+  listLeaveTypes: () => apiClient.get<Page<LeaveType>>('/hr/leave-types'),
+  createLeaveType: (input: LeaveTypeInput) => apiClient.post<{ leaveType: LeaveType }>('/hr/leave-types', input, WRITE),
+  /** CAS on rev: a stale screen gets 409, never a silent overwrite. */
+  updateLeaveType: (id: string, rev: number, input: LeaveTypeInput, reason = '') =>
+    apiClient.patch<{ leaveType: LeaveType }>(`/hr/leave-types/${seg(id)}`, { ...input, rev, reason }, WRITE),
+  /** Creates CL / SL / EL / LOP where the code doesn't exist yet. Idempotent server-side. */
+  seedDefaultLeaveTypes: () =>
+    apiClient.post<{ created: LeaveType[]; types: LeaveType[] }>('/hr/leave-types/seed-defaults', {}, WRITE),
+  /**
+   * Hand out leave to every current employee: `{ year }` for the yearly types,
+   * `{ month: 'YYYY-MM' }` for the monthly ones. Idempotent server-side (one
+   * ledger row per employee/type/period), so pressing it twice adds nothing.
+   */
+  grantLeave: (period: { year: number } | { month: string }) =>
+    apiClient.post<{ year?: number; month?: string; types: string[]; inserted: number }>('/hr/leave/grants', period, WRITE),
+
   // ── Leave ──
   leaveInbox: (cursor?: string | null) =>
     apiClient.get<Page<LeaveRequest>>(`/hr/leave/inbox${qs({ cursor, limit: HR_PAGE_SIZE })}`),
   /** A rejection needs a reason (server rule: ≥ 3 characters). `rev` guards against a stale screen. */
+  /** A 5-minute private link to an employee document (e.g. a medical certificate). */
+  documentUrl: (id: string) =>
+    apiClient.get<{ url: string; fileName: string; mimeType: string; expiresInSeconds: number }>(`/hr/documents/${seg(id)}/url`),
   decideLeave: (id: string, decision: LeaveDecision, rev: number, note = '') =>
     apiClient.post<{ request: LeaveRequest; replay?: boolean }>(`/hr/leave/${seg(id)}/decide`, { decision, note, rev }, WRITE),
   employeeBalances: (id: string, year: number) =>

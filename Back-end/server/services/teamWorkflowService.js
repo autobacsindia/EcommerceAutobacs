@@ -136,7 +136,7 @@ function canView(u, order) {
 /** Which queue each team works from, and who may open it. */
 const QUEUES = {
   procurement: { team: 'procurement', allowed: can.procurement },
-  // GTM head and leads only — executives and support do not take customer decisions.
+  // GTM sellers (canSell) — customer support does not take customer decisions.
   decisions: { team: 'sales', allowed: (u) => isAdmin(u) || canSell(u) },
   refunds: { team: 'accounts', allowed: can.accounts },
   // Procurement reads it too: it is where they find overdue parcels to explain.

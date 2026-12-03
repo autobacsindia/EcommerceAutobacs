@@ -8,15 +8,15 @@
  * (services/hotSoup/sources/*), the 17:30 summary and the heat bands.
  *
  * Same style as the order SLAs: OFFICE minutes (the clock stops at night, on
- * Sundays and holidays — config/followUp.js `office`), one office day = 540.
+ * Sundays and holidays — config/followUp.js `office`), one office day = 480 (10:00–18:00).
  * Same ladder: remind at 75% → due → team head +4 office h → admins +1 office day.
  *
  * Every value can be overridden by an env var (Railway dashboard). A bad value
  * never stops the server: it falls back to the default and is logged once.
  */
-import { FOLLOWUP_MODES, loadFollowUpConfig } from './followUp.js';
+import { FOLLOWUP_MODES, OFFICE_DAY_MIN, loadFollowUpConfig } from './followUp.js';
 
-const DAY = 540; // office minutes in one office day (09:30–18:30)
+const DAY = OFFICE_DAY_MIN; // office minutes in one default office day (10:00–18:00 = 480)
 
 /**
  * Time limit per source and stage, in office minutes. `null` = the item carries

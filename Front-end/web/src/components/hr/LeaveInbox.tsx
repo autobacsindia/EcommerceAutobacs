@@ -53,11 +53,54 @@ export function TeamClashNote({ request }: { request: LeaveRequest }) {
   );
 }
 
-/** A 403 that carries the server's own reason (e.g. "Needs management approval …"). */
+/**
+ * Medical certificate for long sick leave. The server refuses HR's approval until
+ * one is attached; the panel shows whether it is there and opens it through a
+ * 5-minute private link (never a permanent URL).
+ */
+export function CertificateNote({ request }: { request: LeaveRequest }) {
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const cert = request.certificate;
+  if (!cert && !request.documentRequired) return null;
+  if (!cert) {
+    return (
+      <div className="mt-1 space-y-0.5">
+        <StatusChip tone="warn">Medical certificate needed</StatusChip>
+        <p className="text-xs text-gray-500">Not sent yet. It can be approved once the employee adds it in the app.</p>
+      </div>
+    );
+  }
+  const open = async () => {
+    // Open the tab inside the click (popup blockers), then point it at the link.
+    const tab = window.open('', '_blank');
+    setOpening(true);
+    setError(null);
+    try {
+      const { url } = await hrApi.documentUrl(cert.documentId);
+      if (tab) { tab.opener = null; tab.location.href = url; } else window.location.assign(url);
+    } catch (err) {
+      tab?.close();
+      setError(describeHrError(err).message);
+    } finally {
+      setOpening(false);
+    }
+  };
+  return (
+    <div className="mt-1 space-y-0.5">
+      <button type="button" onClick={open} disabled={opening} className="text-xs font-semibold text-blue-700 underline disabled:opacity-60">
+        {opening ? 'Opening…' : 'View medical certificate'}
+      </button>
+      {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
+    </div>
+  );
+}
+
+/** A refusal that carries the server's own reason ("Needs management approval …", "needs a medical certificate …"). */
 const serverReason = (err: unknown): string | null => {
   const m = (err as { message?: unknown } | null)?.message;
   if (typeof m !== 'string') return null;
-  return /management/i.test(m) ? m : null;
+  return /management|certificate/i.test(m) ? m : null;
 };
 
 /**
@@ -164,7 +207,10 @@ export default function LeaveInbox() {
                   </td>
                   <td className={hrTd}>{leaveWhen(r)}</td>
                   <td className={hrTd}>{halfDaysLabel(r.halfDays)}</td>
-                  <td className={`${hrTd} max-w-xs`}><span className="line-clamp-2">{r.reason || '—'}</span></td>
+                  <td className={`${hrTd} max-w-xs`}>
+                    <span className="line-clamp-2">{r.reason || '—'}</span>
+                    <CertificateNote request={r} />
+                  </td>
                   <td className={hrTd}>
                     <DecisionCell request={r} decided={decided[r.id]} onDecided={(d) => setDecided((p) => ({ ...p, [r.id]: d }))} />
                   </td>
@@ -175,7 +221,7 @@ export default function LeaveInbox() {
           <HrLoadMore hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()} />
         </div>
       )}
-      <p className="mt-3 text-xs text-gray-500">Approving takes the days off their balance straight away. Rejecting needs a reason, which the employee sees in the app. A team clash (two people from one team off on the same day) can only be approved by an admin.</p>
+      <p className="mt-3 text-xs text-gray-500">Approving takes the days off their balance straight away. Rejecting needs a reason, which the employee sees in the app. A team clash (two people from one team off on the same day) can only be approved by an admin. Sick leave longer than the set number of days needs a medical certificate before it can be approved.</p>
     </div>
   );
 }
