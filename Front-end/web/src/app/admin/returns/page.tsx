@@ -417,7 +417,7 @@ function OfflineReturnModal({ onClose, onCreated }: { onClose: () => void; onCre
                         <label className={`flex items-center gap-3 text-sm ${returnable ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
                           <input type="checkbox" disabled={!returnable} checked={!!sel} onChange={() => toggleLine(key, item.quantity)} />
                           <span className="flex-1">
-                            <span className="font-medium"><ProductLink product={item.product}>{item.product?.name || item.name}</ProductLink></span>
+                            <span className="font-medium"><ProductLink product={item.product}>{item.name || item.product?.name}</ProductLink></span>
                             {/*
                               WHICH MODEL. Two lines of the same variable product differ
                               ONLY by this, so without it the operator picking a line to

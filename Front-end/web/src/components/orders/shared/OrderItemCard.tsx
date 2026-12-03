@@ -36,8 +36,9 @@ export default function OrderItemCard({
   onQuantityChange,
 }: OrderItemCardProps) {
   const product = item.product;
-  const productName = product?.name || item.name || 'Unknown Product';
-  const productImage = product?.images?.[0]?.url || item.image;
+  // The order's snapshot first: a later product rename/photo must not rewrite a past order.
+  const productName = item.name || product?.name || 'Unknown Product';
+  const productImage = item.image || product?.images?.[0]?.url;
   const unitPrice = item.price;
   const maxQuantity = item.quantity;
 
