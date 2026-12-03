@@ -36,6 +36,7 @@ const sam = staff('sales', { name: 'Sam Lead' });
 const tina = staff('sales', { name: 'Tina Lead' });
 const ops = staff('operations');
 const exec = staff('sales', { subRole: 'executive' });
+const support = staff('sales', { subRole: 'support' });
 
 let seq = 0;
 const T0 = Date.parse('2026-10-01T06:00:00Z'); // 11:30 India time
@@ -107,8 +108,12 @@ describe('who sees what (unchanged by filters)', () => {
     }
   });
 
-  it('other teams, GTM executives and customers are refused', async () => {
-    for (const who of [ops, exec, { _id: oid(), role: 'customer' }]) {
+  it('a GTM executive is a seller like a lead: sees only their own', async () => {
+    expect((await bt.listBankTransfers(exec, {})).transfers).toHaveLength(0);
+  });
+
+  it('other teams, customer support and customers are refused', async () => {
+    for (const who of [ops, support, { _id: oid(), role: 'customer' }]) {
       await expect(bt.listBankTransfers(who, {})).rejects.toMatchObject({ statusCode: 403 });
     }
   });

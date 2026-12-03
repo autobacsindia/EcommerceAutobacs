@@ -15,7 +15,7 @@
  *              created from these exact lines with no link yet (paymentMode
  *              'later'); payment is then requested on it (salesPaymentService)
  *
- * Who: the GTM head and leads (canSell). A seller sees and acts on their own
+ * Who: GTM sellers — head, leads, executives (canSell). A seller sees and acts on their own
  * quotations; the GTM head on every one. An admin may read any.
  */
 import mongoose from 'mongoose';
@@ -291,7 +291,7 @@ export function acceptedEditState(order) {
 
 /** New quotation. Lines are priced exactly as a sales order's would be. */
 export async function createQuotation(actor, input, req) {
-  if (!canSell(actor)) throw fail('Only the GTM head and GTM leads can create quotations.', 403);
+  if (!canSell(actor)) throw fail('Only GTM sellers can create quotations.', 403);
   const { lines, subtotal, totalAmount: total, discount, buyer } = await priceQuotation(actor, input);
   const customer = cleanCustomer(input.customer);
   const rep = await salesRepRepository.findOrCreateForUser(actor);

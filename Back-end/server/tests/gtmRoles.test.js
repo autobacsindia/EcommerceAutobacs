@@ -89,7 +89,7 @@ describe('GTM roles', () => {
       [{ isHead: true }, 'head', true, 'GTM head'],
       [{}, 'lead', true, 'GTM lead'], // every member from before roles existed
       [{ subRole: 'lead' }, 'lead', true, 'GTM lead'],
-      [{ subRole: 'executive' }, 'executive', false, 'GTM executive'],
+      [{ subRole: 'executive' }, 'executive', true, 'GTM executive'], // = lead for now (GTM_SELLER_ROLES)
       [{ subRole: 'support' }, 'support', false, 'Customer support'],
     ])('%p → %s', (staff, role, sells, label) => {
       const u = staffUser(staff);
@@ -130,11 +130,10 @@ describe('GTM roles', () => {
     });
   });
 
-  describe('only the GTM head and leads sell', () => {
-    it('an executive and customer support can sign in but cannot reach any selling tool', async () => {
-      await create(head, { username: 'exec.one', subRole: 'executive' });
+  describe('the GTM head, leads and executives sell; support does not', () => {
+    it('customer support can sign in but cannot reach any selling tool', async () => {
       await create(head, { username: 'support.one', subRole: 'support' });
-      for (const username of ['exec.one', 'support.one']) {
+      for (const username of ['support.one']) {
         const s = await signIn(username, PW);
         expect(s.login.status).toBe(200);
         expect(s.login.body.user.staff).toMatchObject({ canSell: false });
@@ -153,16 +152,26 @@ describe('GTM roles', () => {
       }
     });
 
-    it('a lead keeps every selling tool', async () => {
-      await create(head, { username: 'lead.one', subRole: 'lead' });
-      const lead = await signIn('lead.one', PW);
-      expect((await lead.get('/staff/sales/orders')).status).toBe(200);
-      expect((await lead.get('/staff/sales/quotations')).status).toBe(200);
-      expect((await lead.get('/staff/work?queue=decisions')).status).toBe(200);
+    it.each([['lead.one', 'lead'], ['exec.one', 'executive']])('%s (%s) has every selling tool', async (username, subRole) => {
+      await create(head, { username, subRole });
+      const s = await signIn(username, PW);
+      expect(s.login.body.user.staff).toMatchObject({ gtmRole: subRole, canSell: true });
+      expect((await s.get('/staff/sales/orders')).status).toBe(200);
+      expect((await s.get('/staff/sales/quotations')).status).toBe(200);
+      expect((await s.get('/staff/sales/products?q=seat')).status).toBe(200);
+      expect((await s.get('/staff/work?queue=decisions')).status).toBe(200);
       // Quotation-first: the old one-step "order + link" is retired.
-      const old = await lead.post('/staff/sales/orders', {});
+      const old = await s.post('/staff/sales/orders', {});
       expect(old.status).toBe(410);
       expect(old.body.message).toMatch(/Create a quotation first/);
+    });
+
+    it('an executive still does not get the head\'s powers', async () => {
+      await create(head, { username: 'exec.two', subRole: 'executive' });
+      const s = await signIn('exec.two', PW);
+      expect(s.login.body.user.staff).toMatchObject({ isHead: false, canSell: true });
+      // Inviting/creating logins is for heads and the admin.
+      expect((await create(s, { username: 'exec.made' })).status).toBe(403);
     });
   });
 

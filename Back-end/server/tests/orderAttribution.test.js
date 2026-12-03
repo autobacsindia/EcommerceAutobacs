@@ -6,7 +6,7 @@
  * What must hold:
  *   - only admin and marketing can list or credit; everyone else gets 403
  *   - only PAID WEBSITE orders: never an unpaid one, a staff-made one, or a WooCommerce import
- *   - only a GTM head or GTM lead can be credited (not an executive, not another team, not inactive)
+ *   - only a GTM seller (head, lead, executive) can be credited (not support, not another team, not inactive)
  *   - it changes the seller and nothing else: totals, status and payment are untouched
  *   - compare-and-set on the seller the person saw: a stale screen or a race → 409, one winner
  *   - every change is kept on the order, newest first; un-crediting is allowed
@@ -125,12 +125,12 @@ describe('Crediting a website order to a salesman', () => {
       expect([401, 403]).toContain((await marketing.session.get('/staff/attribution/orders')).status);
     });
 
-    it('offers only active GTM heads and leads as sellers', async () => {
+    it('offers only active GTM sellers (head, leads, executives)', async () => {
       await makeUser('Exec', 'staff', staff('sales', { subRole: 'executive' }));
       await makeUser('Support', 'staff', staff('sales', { subRole: 'support' }));
       await makeUser('Gone', 'staff', staff('sales', { active: false }));
       const res = await marketing.session.get('/staff/attribution/sellers');
-      expect(res.body.sellers.map((s) => s.name).sort()).toEqual(['Hari', 'Sam', 'Tara']);
+      expect(res.body.sellers.map((s) => s.name).sort()).toEqual(['Exec', 'Hari', 'Sam', 'Tara']);
       expect(res.body.sellers.find((s) => s.name === 'Hari').isHead).toBe(true);
     });
   });
@@ -258,11 +258,11 @@ describe('Crediting a website order to a salesman', () => {
       expect(String(saved.salesUser)).toBe(String(saved.salesAttribution[0].to));
     });
 
-    it('only a GTM head or lead can be credited', async () => {
+    it('only a GTM seller (head, lead, executive) can be credited', async () => {
       const order = await websiteOrder();
-      const exec = await makeUser('Exec', 'staff', staff('sales', { subRole: 'executive' }));
+      const support = await makeUser('Support', 'staff', staff('sales', { subRole: 'support' }));
       const gone = await makeUser('Gone', 'staff', staff('sales', { active: false }));
-      for (const u of [exec, gone, marketing, admin]) {
+      for (const u of [support, gone, marketing, admin]) {
         expect((await credit(admin.session, order._id, u.id)).status).toBe(400);
       }
       expect((await credit(admin.session, order._id, head.id)).status).toBe(200);
