@@ -130,3 +130,38 @@ export function heldBy(items, user) {
   const me = idOf(user._id);
   return items.filter((i) => i.owner.id === me || (i.owner.source === 'admins' && user.role === 'admin'));
 }
+
+/*
+ * Page-view snapshot (optimization pass, measured): opening "My hot soup" or the
+ * board walked every source — ~92 reads and ~1.3 s per view at 7,000 open items,
+ * paid again on every refresh by every person. Within SNAPSHOT_MS the views share
+ * one read; reasons / pauses are still read fresh per view (attachRows), so a
+ * reason saved a second ago shows at once. What can lag by up to a minute is only
+ * which items are open and their heat — the same granularity as the sweep.
+ *
+ * Single-flight: concurrent views during a cold read wait on the same promise.
+ * Per process (each replica holds its own; no shared state to invalidate). The
+ * 17:30 summary never uses it — it always reads fresh.
+ */
+const SNAPSHOT_MS = 60 * 1000;
+let snapshot = null; // { key, at: ms, promise }
+
+/** For tests (and anything that must see a write immediately). */
+export function resetSoupSnapshot() { snapshot = null; }
+
+/**
+ * collectOpenItems through the snapshot. `key` must change whenever anything
+ * that shapes the items does (config, sources). A snapshot taken at a `now`
+ * more than SNAPSHOT_MS away from this one is not reused.
+ */
+export function collectOpenItemsCached(args, key) {
+  const now = (args.now || new Date()).getTime();
+  if (snapshot && snapshot.key === key && Math.abs(now - snapshot.at) < SNAPSHOT_MS) return snapshot.promise;
+  const entry = { key, at: now, promise: null };
+  entry.promise = collectOpenItems(args).catch((err) => {
+    if (snapshot === entry) snapshot = null; // never cache a failure
+    throw err;
+  });
+  snapshot = entry;
+  return entry.promise;
+}

@@ -140,6 +140,12 @@ const FollowUpDelaySchema = new mongoose.Schema(
 FollowUpDelaySchema.index({ key: 1 }, { unique: true, name: 'followup_key' });
 // The sweep's keyset walk over open rows (a few dozen at a time).
 FollowUpDelaySchema.index({ open: 1, _id: 1 }, { partialFilterExpression: { open: true }, name: 'followup_open' });
+// Each sweep resolves only its own subject's open rows (orders vs every hot-soup
+// source). Without this the order sweep's walk over followup_open read through
+// every other department's open rows to find its own — measured 6,000 examined
+// for 200 returned (tests/hotSoupPerf.test.js). Old order rows have no subject,
+// so 'order' matches { $in: ['order', null] }: two index ranges, merge-sorted.
+FollowUpDelaySchema.index({ subject: 1, open: 1, _id: 1 }, { partialFilterExpression: { open: true }, name: 'followup_subject_open' });
 // My delays / team / date lists (newest first), late rows only.
 FollowUpDelaySchema.index({ 'ownerAtLate.user': 1, lateAt: -1, _id: -1 }, { partialFilterExpression: { lateAt: { $type: 'date' } }, name: 'followup_owner_late' });
 FollowUpDelaySchema.index({ team: 1, lateAt: -1, _id: -1 }, { partialFilterExpression: { lateAt: { $type: 'date' } }, name: 'followup_team_late' });

@@ -34,6 +34,7 @@ const { default: User } = await import('../models/User.js');
 const { default: StaffProblem } = await import('../models/StaffProblem.js');
 const { default: FollowUpDelay } = await import('../models/FollowUpDelay.js');
 const { runSoupSweep } = await import('../services/hotSoup/sweep.js');
+const { resetSoupSnapshot } = await import('../services/hotSoup/items.js');
 
 const BASE = '/api/v1';
 const PW = 'SecurePass123!';
@@ -80,6 +81,7 @@ describe('Hot soup routes', () => {
 
   let admin; let ops; let opsHead; let sales; let salesHead;
   beforeEach(async () => {
+    resetSoupSnapshot(); // each test's data is new; the 1-minute page-view snapshot is not
     admin = await makeUser('Vyshnav', 'admin', undefined);
     ops = await makeUser('Ravi', 'staff', { team: 'operations', isHead: false, active: true });
     opsHead = await makeUser('Nevin', 'staff', { team: 'operations', isHead: true, active: true });
@@ -162,5 +164,20 @@ describe('Hot soup routes', () => {
     const headTrend = await opsHead.session.get('/staff/hot-soup/trend?days=7');
     expect(headTrend.body.team).toBe('operations');
     expect(headTrend.body.rows.reduce((s, r) => s + r.late, 0)).toBe(1);
+  });
+
+  it('views within a minute share one read; a saved reason still shows at once', async () => {
+    const first = await sales.session.get('/staff/hot-soup/me');
+    expect(first.body.items).toHaveLength(2);
+    await problem(sales, 6); // raised after the snapshot was taken
+    expect((await sales.session.get('/staff/hot-soup/me')).body.items).toHaveLength(2);
+    // Reasons are read fresh on every view, snapshot or not.
+    await runSoupSweep({ env: { ...ENV, FOLLOWUP_OFFICE_DAYS: '0-6', FOLLOWUP_OFFICE_START: '00:00', FOLLOWUP_OFFICE_END: '24:00' } });
+    const late = (await sales.session.get('/staff/hot-soup/me')).body.items.find((i) => i.late);
+    expect((await sales.session.post(`/staff/hot-soup/${late.delayId}/reason`, { code: 'needs_more_time' })).status).toBe(200);
+    const again = (await sales.session.get('/staff/hot-soup/me')).body.items.find((i) => i.delayId === late.delayId);
+    expect(again.lastReason).toMatchObject({ code: 'needs_more_time' });
+    resetSoupSnapshot();
+    expect((await sales.session.get('/staff/hot-soup/me')).body.items).toHaveLength(3);
   });
 });
