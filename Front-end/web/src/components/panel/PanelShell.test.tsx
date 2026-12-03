@@ -37,7 +37,10 @@ beforeEach(() => { pathname = '/admin/orders'; });
 it('renders the page inside the frame, with the logo linking home', () => {
   shell();
   expect(screen.getByText('page content')).toBeInTheDocument();
-  expect(screen.getByRole('img', { name: 'Autobacs India' }).closest('a')).toHaveAttribute('href', '/admin');
+  const badge = screen.getByRole('img', { name: 'Autobacs' });
+  expect(badge).toHaveAttribute('src', '/images/autobacs-badge.png');
+  expect(badge.closest('a')).toHaveAttribute('href', '/admin');
+  expect(badge.closest('a')).toHaveTextContent('RV');
   expect(screen.getByText('Admin panel')).toBeInTheDocument();
 });
 
