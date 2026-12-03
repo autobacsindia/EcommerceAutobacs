@@ -109,6 +109,9 @@ export const hrApi = {
   leaveInbox: (cursor?: string | null) =>
     apiClient.get<Page<LeaveRequest>>(`/hr/leave/inbox${qs({ cursor, limit: HR_PAGE_SIZE })}`),
   /** A rejection needs a reason (server rule: ≥ 3 characters). `rev` guards against a stale screen. */
+  /** A 5-minute private link to an employee document (e.g. a medical certificate). */
+  documentUrl: (id: string) =>
+    apiClient.get<{ url: string; fileName: string; mimeType: string; expiresInSeconds: number }>(`/hr/documents/${seg(id)}/url`),
   decideLeave: (id: string, decision: LeaveDecision, rev: number, note = '') =>
     apiClient.post<{ request: LeaveRequest; replay?: boolean }>(`/hr/leave/${seg(id)}/decide`, { decision, note, rev }, WRITE),
   employeeBalances: (id: string, year: number) =>

@@ -7,6 +7,10 @@
  * Team clash: before sending, the server says whether someone else in my team
  * is off on one of these days; if so the form warns that management (admin)
  * must approve. The server decides again at submit and at every approval.
+ *
+ * Medical certificate: long sick leave needs one before HR can approve. It can
+ * be picked with the form (uploaded right after the request is accepted) or
+ * added later to a waiting request. The server decides whether it is needed.
  */
 import { useRef, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
@@ -18,6 +22,10 @@ import { halfDaysToDays } from '../../src/lib/format';
 import { estimateHalfDays, validateLeave, type DayPart, type LeaveErrors } from '../../src/lib/leaveForm';
 import { leaveChip } from '../../src/lib/labels';
 import { clashLines, MANAGEMENT_NOTE } from '../../src/lib/teamClash';
+import {
+  certificateAfterDays, certificateRule, certificateState, checkPickedFile, needsCertificate, type PickedFile,
+} from '../../src/lib/certificate';
+import { askCertificateSource, pickCertificate } from '../../src/ui/pickCertificate';
 import { colors, font, spacing } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, ErrorState, Field, Li, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
 import { DateField } from '../../src/ui/DateField';
@@ -70,6 +78,39 @@ function Balances({ items }: { items: LeaveBalance[] }) {
   );
 }
 
+/** Ask camera vs file, pick, check the file; `onFile` gets only a usable file. */
+function chooseCertificate(onFile: (f: PickedFile) => void) {
+  askCertificateSource((source) => {
+    void (async () => {
+      try {
+        const f = await pickCertificate(source);
+        if (!f) return;
+        const problem = checkPickedFile(f);
+        if (problem) {
+          Alert.alert('Can’t use this file', problem);
+          return;
+        }
+        onFile(f);
+      } catch (err) {
+        Alert.alert('Could not add the file', errorMessage(err));
+      }
+    })();
+  });
+}
+
+/** Upload a certificate to one waiting request; the list refreshes from the server. */
+function useAttachCertificate(onDone?: (r: LeaveRequest) => void) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, file }: { id: string; file: PickedFile }) => api.attachLeaveCertificate(id, file),
+    meta: { haptic: true },
+    onSuccess: (r) => {
+      onDone?.(r);
+      void qc.invalidateQueries({ queryKey: ['leave'] });
+    },
+  });
+}
+
 function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
   const qc = useQueryClient();
   const types = balances.map((b) => b.leaveType).filter((t) => t.active);
@@ -81,6 +122,8 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
   const [reason, setReason] = useState('');
   const [errors, setErrors] = useState<LeaveErrors>({});
   const [sent, setSent] = useState<LeaveRequest | null>(null);
+  const [cert, setCert] = useState<PickedFile | null>(null);
+  const attach = useAttachCertificate((r) => setSent(r));
   // One id per filled-in form: a double tap or retry is one request.
   const requestId = useRef(newClientId());
 
@@ -99,6 +142,8 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
     staleTime: 30_000,
   });
   const clashText = clashLines(clash.data);
+  const certDays = certificateAfterDays(leaveType);
+  const certNeeded = needsCertificate(leaveType, estimate);
 
   const apply = useMutation({
     mutationFn: (input: Parameters<typeof api.applyLeave>[0]) => api.applyLeave(input),
@@ -107,6 +152,10 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
       setSent(r.request);
       requestId.current = newClientId();
       setReason('');
+      // The leave is in; now send the certificate picked with the form (if any).
+      // A failed upload never undoes the request: it can be added again later.
+      if (cert) attach.mutate({ id: r.request.id, file: cert });
+      setCert(null);
       void qc.invalidateQueries({ queryKey: ['leave'] });
     },
   });
@@ -140,7 +189,24 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
             Someone from your team is off on these days, so management will decide.
           </T>
         ) : null}
-        <Button label="Apply for more leave" variant="ghost" onPress={() => setSent(null)} />
+        {attach.isPending ? (
+          <T kind="small">Sending your medical certificate…</T>
+        ) : certificateState(sent) === 'added' ? (
+          <T kind="small" style={{ color: colors.green }}>Medical certificate added.</T>
+        ) : certificateState(sent) === 'needed' ? (
+          <View style={{ gap: 6 }}>
+            <T kind="small" style={{ color: colors.warn }}>
+              {attach.error ? `The certificate did not upload: ${errorMessage(attach.error)} ` : ''}
+              HR can approve this only after you add a medical certificate.
+            </T>
+            <Button
+              label="Add medical certificate"
+              variant="ghost"
+              onPress={() => chooseCertificate((file) => attach.mutate({ id: sent.id, file }))}
+            />
+          </View>
+        ) : null}
+        <Button label="Apply for more leave" variant="ghost" onPress={() => { setSent(null); attach.reset(); }} />
       </Card>
     );
   }
@@ -195,6 +261,24 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
           <T kind="small">{MANAGEMENT_NOTE}</T>
         </View>
       ) : null}
+      {certNeeded || cert ? (
+        <View style={{ gap: 6, padding: spacing.md, borderRadius: 10, borderWidth: 1, borderColor: colors.line }}>
+          <T kind="bodyBold">Medical certificate</T>
+          {certNeeded ? <T kind="small">{certificateRule(certDays)}</T> : null}
+          {cert ? (
+            <Row>
+              <T kind="small" style={{ flex: 1 }} numberOfLines={1}>
+                {cert.name}
+              </T>
+              <Text onPress={() => setCert(null)} accessibilityRole="button" style={{ fontFamily: font.bold, fontSize: 13, color: colors.bad }}>
+                Remove
+              </Text>
+            </Row>
+          ) : (
+            <Button label="Add certificate (photo or PDF)" variant="ghost" onPress={() => chooseCertificate(setCert)} />
+          )}
+        </View>
+      ) : null}
       {apply.error ? <T style={{ color: colors.bad }}>{errorMessage(apply.error)}</T> : null}
       <Button
         label={clash.data?.needsManagement ? 'Send for management approval' : 'Send to HR'}
@@ -214,6 +298,7 @@ function Past({ items }: { items: LeaveRequest[] }) {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['leave'] }),
     onError: (err) => Alert.alert('Could not cancel', errorMessage(err)),
   });
+  const attach = useAttachCertificate();
   if (!items.length) return null;
   return (
     <Card style={{ paddingVertical: 6 }}>
@@ -243,6 +328,21 @@ function Past({ items }: { items: LeaveRequest[] }) {
                 >
                   Cancel request
                 </Text>
+              ) : null}
+              {certificateState(r) === 'needed' ? (
+                <Text
+                  onPress={() =>
+                    chooseCertificate((file) =>
+                      attach.mutate({ id: r.id, file }, { onError: (err) => Alert.alert('Certificate not sent', errorMessage(err)) }),
+                    )
+                  }
+                  style={{ fontFamily: font.bold, fontSize: 13, color: colors.warn, marginTop: 2 }}
+                  accessibilityRole="button"
+                >
+                  {attach.isPending && attach.variables?.id === r.id ? 'Sending certificate…' : 'Add medical certificate (needed)'}
+                </Text>
+              ) : certificateState(r) === 'added' ? (
+                <T kind="caption">Medical certificate added</T>
               ) : null}
             </View>
             <Chip label={chip.label} tone={chip.tone} />

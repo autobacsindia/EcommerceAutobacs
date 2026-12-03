@@ -16,7 +16,7 @@ export const TAX_REGIMES = Object.freeze(['new', 'old']);
 
 export const EMPLOYEE_DOCUMENT_KINDS = Object.freeze([
   'offer_letter', 'appointment_letter', 'pan', 'aadhaar', 'bank_proof', 'photo',
-  'resume', 'education', 'experience', 'relieving_letter', 'other',
+  'resume', 'education', 'experience', 'relieving_letter', 'medical_certificate', 'other',
 ]);
 
 /** Default onboarding checklist; HrSettings may override the list. */

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "RV Employee",
+    "name": "RV Team",
     "slug": "autobacs-team",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -14,8 +14,8 @@
       "supportsTablet": false,
       "bundleIdentifier": "in.autobacs.team",
       "infoPlist": {
-        "NSCameraUsageDescription": "RV Employee uses the front camera to check it is you when you clock in or out. Photos go only to Autobacs.",
-        "NSLocationWhenInUseUsageDescription": "RV Employee checks you are at your work site when you clock in or out. It does not track you."
+        "NSCameraUsageDescription": "RV Team uses the front camera to check it is you when you clock in or out. Photos go only to Autobacs.",
+        "NSLocationWhenInUseUsageDescription": "RV Team checks you are at your work site when you clock in or out. It does not track you."
       },
       "config": {
         "usesNonExemptEncryption": false
@@ -35,7 +35,9 @@
       ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
-        "android.permission.ACCESS_BACKGROUND_LOCATION"
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
       ]
     },
     "web": {
@@ -61,7 +63,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "RV Employee uses the front camera to check it is you when you clock in or out. Photos go only to Autobacs.",
+          "cameraPermission": "RV Team uses the front camera to check it is you when you clock in or out. Photos go only to Autobacs.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
@@ -69,7 +71,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "RV Employee checks you are at your work site when you clock in or out. It does not track you.",
+          "locationWhenInUsePermission": "RV Team checks you are at your work site when you clock in or out. It does not track you.",
           "isAndroidBackgroundLocationEnabled": false,
           "isIosBackgroundLocationEnabled": false
         }
@@ -79,6 +81,14 @@
         {
           "color": "#0a5c33",
           "defaultChannel": "default"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "RV Team lets you choose a photo of your medical certificate. It goes only to Autobacs HR.",
+          "cameraPermission": "RV Team uses the camera to check it is you when you clock in or out, and to photograph a medical certificate. Photos go only to Autobacs.",
+          "microphonePermission": false
         }
       ],
       "expo-updates",
