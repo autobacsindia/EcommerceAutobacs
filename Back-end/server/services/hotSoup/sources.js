@@ -6,8 +6,9 @@
  * Who holds each item, when its clock starts, and its time limit
  * (config/hotSoup.js DEFAULT_SOUP_SLA_MIN) are decided HERE, one source per
  * block. `candidate` is the person the item names; the engine keeps them as the
- * holder while they are active staff on an accepted team, else the item falls to
- * the step team's head, else the admins (services/followUp/people.js).
+ * holder while they are active staff on an accepted team, else an admin's
+ * assignment, the step team's head, its active members, else Unassigned
+ * (services/followUp/people.js). An admin is never the holder.
  *
  * Tasks and Meta leads have their own deadline alerts (taskAlertService,
  * metaLeadDeadlineService): `alerts: 'external'` — they are recorded, summarised
@@ -32,7 +33,7 @@ const short = (id) => idOf(id).slice(-6).toUpperCase();
  * from the config. Null when the stage has no limit and the item no deadline.
  */
 export function soupStep(cfg, {
-  subject, stage, id, enteredAt, dueAt = null, team, candidate = null, acceptTeams = '*', acceptAdmin = true,
+  subject, stage, id, enteredAt, dueAt = null, team, candidate = null, acceptTeams = '*',
   title, refLabel, hrefAdmin, hrefTeam, who = '',
 }) {
   const key = `${subject}.${stage}`;
@@ -52,7 +53,6 @@ export function soupStep(cfg, {
     stageLabel: SOUP_STAGE_LABELS[key] || key,
     team: team || ADMINS_TEAM,
     acceptTeams,
-    acceptAdmin,
     ownerSource: 'holder',
     itemKind: 'item',
     itemId: id,

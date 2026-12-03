@@ -1,10 +1,15 @@
 /**
  * Reads behind the hot-soup pages:
  *
- *   mySoup     what the caller holds right now (everyone), with each late item's
- *              follow-up row so a reason can be saved from the list
- *   board      the heat board — admin: every team; a team head: their own team
- *              only (any team asked for is ignored); anyone else: 403
+ *   mySoup     what the caller holds right now (staff), with each late item's
+ *              follow-up row so a reason can be saved from the list. An admin
+ *              holds nothing: always empty for them.
+ *   board      the heat board — admin: the oversight view of every team (who
+ *              holds what, Unassigned first, the staff list to assign to);
+ *              a team head: their own team only (any team asked for is
+ *              ignored); anyone else: 403
+ *   assign     an admin hands an item nobody valid holds to a staff member
+ *              (audited on the row; the route also writes the audit log)
  *   trend      how many items went late per day over the last 7 / 30 days, from
  *              the append-only delay records (same access as the board)
  *
@@ -15,14 +20,18 @@ import AppError from '../../utils/AppError.js';
 import { loadHotSoupConfig, HEAT_LEVELS, SOUP_SOURCES } from '../../config/hotSoup.js';
 import { FOLLOWUP_REASONS } from '../../config/followUp.js';
 import followUpDelayRepository from '../../repositories/followUpDelayRepository.js';
-import { loadPeople } from '../followUp/people.js';
-import { collectOpenItems, collectOpenItemsCached, attachRows, heldBy } from './items.js';
+import { loadPeople, isActiveStaff, FALLBACK_SOURCES } from '../followUp/people.js';
+import { collectOpenItems, collectOpenItemsCached, attachRows, heldBy, resetSoupSnapshot } from './items.js';
 
 const fail = (message, status = 400) => new AppError(message, status, { expose: true });
 const isAdmin = (u) => u?.role === 'admin';
 const isHead = (u) => u?.role === 'staff' && u.staff?.active === true && u.staff?.isHead === true && !!u.staff?.team;
 export const PAGE_MAX = 100;
-const HOLDERS_MAX = 15;
+const HOLDERS_MAX = 200;
+const idOf = (v) => (v == null ? '' : String(v._id ?? v));
+/** The group an item's holder is shown under: a person, a whole team, or Unassigned. */
+export const holderId = (i) => (i.owner.id || (i.owner.source === 'team' ? `team:${i.owner.team}` : 'unassigned'));
+const isUnassigned = (i) => !i.owner.id && i.owner.source !== 'team';
 
 const zero = () => ({ cool: 0, warm: 0, hot: 0, burning: 0 });
 
@@ -49,7 +58,7 @@ async function readItems({ now, env, deps }) {
   const cfg = loadHotSoupConfig(env);
   const people = await (deps.loadPeople || loadPeople)();
   // Injected sources/people (tests) bypass the snapshot; production views share it.
-  const args = { now, cfg, people, sources: deps.sources };
+  const args = { now, cfg, people, sources: deps.sources, deps };
   const read = deps.sources || deps.loadPeople
     ? await collectOpenItems(args)
     : await collectOpenItemsCached(args, JSON.stringify(cfg));
@@ -59,6 +68,11 @@ async function readItems({ now, env, deps }) {
 const reasonList = () => Object.entries(FOLLOWUP_REASONS).map(([code, r]) => ({ code, label: r.label, control: r.control, noteRequired: !!r.noteRequired }));
 
 export async function mySoup(viewer, { now = new Date(), env = process.env, deps = {} } = {}) {
+  if (isAdmin(viewer)) {
+    // Admins watch; they never hold soup (owner rule, 2026-12-03).
+    const cfg = loadHotSoupConfig(env);
+    return { items: [], counts: zero(), truncated: [], summaryAt: cfg.summaryAt, reasons: reasonList() };
+  }
   const { cfg, items, truncated } = await readItems({ now, env, deps });
   const mine = await attachRows(heldBy(items, viewer));
   const counts = zero();
@@ -67,14 +81,16 @@ export async function mySoup(viewer, { now = new Date(), env = process.env, deps
 }
 
 export async function board(viewer, query = {}, { now = new Date(), env = process.env, deps = {} } = {}) {
-  const team = boardScope(viewer, query.team);
+  const team = boardScope(viewer, query.team === 'admins' ? 'unassigned' : query.team);
   if (query.subject && !SOUP_SOURCES[query.subject]) throw fail('Unknown source.');
   if (query.heat && !HEAT_LEVELS.includes(query.heat)) throw fail('Unknown heat level.');
   const limit = Math.min(Math.max(1, Number(query.limit) || 50), PAGE_MAX);
   const cursor = decode(query.cursor);
 
-  const { items, truncated, failed } = await readItems({ now, env, deps });
-  const scoped = items.filter((i) => inTeam(i, team) && (!query.person || i.owner.id === String(query.person)));
+  const { items, truncated, failed, people } = await readItems({ now, env, deps });
+  const scoped = items.filter((i) => (team === 'unassigned' ? isUnassigned(i) : inTeam(i, team))
+    && (!query.person || i.owner.id === String(query.person))
+    && (query.holder !== 'unassigned' || isUnassigned(i)));
 
   // Counts per team and per source (before the source / heat filter, so the
   // filter chips always show what is there), per heat overall.
@@ -82,7 +98,7 @@ export async function board(viewer, query = {}, { now = new Date(), env = proces
   const byTeam = {};
   const bySource = {};
   for (const i of scoped) {
-    const t = i.owner.source === 'admins' ? 'admins' : (i.owner.team || i.team || 'admins');
+    const t = isUnassigned(i) ? 'unassigned' : (i.owner.team || i.team || 'unassigned');
     byTeam[t] = byTeam[t] || zero();
     byTeam[t][i.heat] += 1;
     bySource[i.subject] = bySource[i.subject] || zero();
@@ -92,25 +108,29 @@ export async function board(viewer, query = {}, { now = new Date(), env = proces
 
   const filtered = scoped.filter((i) => (!query.subject || i.subject === query.subject) && (!query.heat || i.heat === query.heat));
 
-  // Hottest holders: most burning, then hot, then the single hottest item.
+  // Who holds what: one group per person (or whole team, or Unassigned), most
+  // burning first. Bounded by the number of staff (+ teams + 1).
   const holders = new Map();
   for (const i of filtered) {
-    const id = i.owner.source === 'admins' ? 'admins' : i.owner.id || 'admins';
-    if (!holders.has(id)) holders.set(id, { id, name: i.owner.name || 'Admins', team: i.owner.team || '', counts: zero(), total: 0, maxPct: 0, longestMin: 0 });
+    const id = holderId(i);
+    if (!holders.has(id)) holders.set(id, { id, name: i.owner.name || 'Unassigned', team: i.owner.team || '', counts: zero(), total: 0, maxPct: 0, longestMin: 0, longestLateMin: 0, unexplained: 0 });
     const h = holders.get(id);
     h.counts[i.heat] += 1;
     h.total += 1;
     h.maxPct = Math.max(h.maxPct, i.pct);
     h.longestMin = Math.max(h.longestMin, i.heldMin);
+    h.longestLateMin = Math.max(h.longestLateMin, i.lateMin || 0);
   }
   const hottestHolders = [...holders.values()]
     .sort((a, b) => b.counts.burning - a.counts.burning || b.counts.hot - a.counts.hot || b.maxPct - a.maxPct)
     .slice(0, HOLDERS_MAX);
 
   const rest = cursor ? filtered.filter(afterCursor(cursor)) : filtered;
-  const page = rest.slice(0, limit);
+  // Reasons for this page only (≤ PAGE_MAX keys on the unique index).
+  const page = await (deps.attachRows || attachRows)(rest.slice(0, limit));
   return {
     scope: { team: team || null, admin: isAdmin(viewer) },
+    unassigned: scoped.filter(isUnassigned).length,
     totals,
     byTeam,
     bySource,
@@ -119,7 +139,45 @@ export async function board(viewer, query = {}, { now = new Date(), env = proces
     nextCursor: rest.length > limit ? encode(page[page.length - 1]) : null,
     truncated,
     failed,
+    // Admin only: who an item can be assigned to (active staff — never an admin).
+    ...(isAdmin(viewer) ? { assignable: people.staff.map((u) => ({ id: idOf(u._id), name: u.name || '', team: u.staff?.team || '' })) } : {}),
   };
+}
+
+/**
+ * Admin: give an item nobody valid holds (Unassigned, a whole team, a head by
+ * fallback, or an earlier assignment) to an active staff member. The step's
+ * follow-up row is created if the sweep has not reached it yet; the assignment
+ * and its history line are one write. Returns { item, row, from }.
+ */
+export async function assignSoup(viewer, { key, userId }, { now = new Date(), env = process.env, deps = {} } = {}) {
+  if (!isAdmin(viewer)) throw fail('Only an admin can assign hot soup.', 403);
+  const repo = deps.repo || followUpDelayRepository;
+  const { items, people } = await readItems({ now, env, deps });
+  const target = people.byId.get(String(userId));
+  if (!isActiveStaff(target)) throw fail('Pick an active staff member. Admins never hold soup.');
+  const item = items.find((i) => i.key === key);
+  if (!item) throw fail('That item is no longer waiting.', 404);
+  if (!FALLBACK_SOURCES.includes(item.owner.source) || !item.seed) {
+    throw fail(`${item.owner.name} already holds this. Only unassigned or team-held items can be assigned.`, 409);
+  }
+  if (item.owner.id === idOf(target._id)) throw fail(`${target.name} already holds this.`, 409);
+
+  const row = await repo.ensure(key, item.seed);
+  if (!row?.open) throw fail('That item is no longer waiting.', 404);
+  const person = { user: target._id, name: target.name || '', team: target.staff?.team || '' };
+  const by = { by: viewer._id, byName: viewer.name || '', at: now };
+  const frozen = row.ownerAtLate;
+  const updated = await repo.assign(row._id, {
+    assigned: { ...person, ...by },
+    owner: { ...person, source: 'assigned' },
+    historyEntry: { ...person, fromName: item.owner.name || 'Unassigned', ...by },
+    // Late already: re-point the frozen owner only when it was nobody's or a fallback.
+    reassignLate: !!row.lateAt && (!frozen?.user || FALLBACK_SOURCES.includes(frozen.source) || people.byId.get(idOf(frozen.user))?.role === 'admin'),
+  });
+  if (!updated) throw fail('That item is no longer waiting.', 404);
+  resetSoupSnapshot(); // this replica shows it at once; others within a minute
+  return { item: { ...item, owner: { id: idOf(target._id), name: person.name, team: person.team, source: 'assigned' } }, row: updated, from: item.owner };
 }
 
 /** Items that went late per IST day over the last `days`, per source. */

@@ -12,7 +12,8 @@
  *   - the order sweep and the hot-soup sweep never resolve each other's rows
  *   - a source walk is bounded; a truncated walk resolves nothing it did not read
  *   - the 17:30 summary: once per person per day, skipped on days off and
- *     holidays, nothing written or sent in shadow
+ *     holidays, nothing written or sent in shadow, never to an admin
+ *   - nobody to hold it → the team's members → Unassigned; never an admin
  */
 import { jest } from '@jest/globals';
 import mongoose from 'mongoose';
@@ -197,12 +198,28 @@ describe('the hot-soup sweep', () => {
     expect((await rows())[0].levelsReached).toHaveLength(4);
   });
 
-  it('nobody named → the team head holds it; Accounts with no head → admins', async () => {
+  it('nobody can hold it (Accounts: no head, no members) → Unassigned; admins hear only the escalation, naming no "you"', async () => {
     await transfer('2026-11-23 10:00');
     await sweep('2026-11-23 14:05');
+    await sweep('2026-11-25 14:05');
     const [row] = await rows();
-    expect(row.ownerAtLate).toMatchObject({ source: 'admins' }); // no accounts head
-    expect(pushes[0].to).toEqual([String(admin._id)]);
+    expect(row.ownerAtLate).toMatchObject({ user: null, source: 'unassigned' });
+    expect(await StaffTaskInbox.countDocuments({ kind: 'followup_due' })).toBe(0); // nobody was told it is theirs
+    expect(pushes.length).toBeGreaterThan(0);
+    expect(pushes.every((p) => p.to.length === 1 && p.to[0] === String(admin._id) && /^Late follow-up/.test(p.title))).toBe(true);
+    const adminLines = await StaffTaskInbox.find({ user: admin._id }).lean();
+    expect(adminLines.every((l) => l.kind === 'followup_escalated' && /^An unassigned step is/.test(l.text))).toBe(true);
+  });
+
+  it('Accounts with members but no head → the members hold it together', async () => {
+    const a1 = await person('accounts');
+    const a2 = await person('accounts');
+    await transfer('2026-11-23 10:00');
+    await sweep('2026-11-25 10:05');
+    const [row] = await rows();
+    expect(row.ownerAtLate).toMatchObject({ user: null, team: 'accounts', source: 'team' });
+    const due = pushes.find((p) => /^Follow-up due/.test(p.title));
+    expect([...due.to].sort()).toEqual([String(a1._id), String(a2._id)].sort());
   });
 
   it('shadow records everything and sends nothing', async () => {
@@ -277,20 +294,22 @@ describe('the end-of-day summary', () => {
   it('one pop-up + push per holder per day, however often it runs', async () => {
     await problem(member, '2026-11-17 09:30'); // long late → burning
     await problem(member, '2026-11-23 09:30'); // fresh → cool
-    await transfer('2026-11-23 10:00'); // Accounts, no head → admins
+    await transfer('2026-11-23 10:00'); // Accounts, nobody → Unassigned: no summary to anyone
     const first = await summary('2026-11-23 17:30');
-    expect(first).toMatchObject({ skipped: null, people: 2, written: 2, pushed: 2 });
+    expect(first).toMatchObject({ skipped: null, people: 1, written: 1, pushed: 1 });
     const line = await StaffTaskInbox.findOne({ user: member._id, kind: 'soup_summary' }).lean();
     expect(line).toMatchObject({ key: 'soup:2026-11-23', state: 'alert', href: '/team/hot-soup', title: 'Your hot soup: 2 items' });
     expect(line.text).toMatch(/^1 burning · 1 cool — give a reason for the 1 late one/);
-    expect(pushes.find((p) => p.to[0] === String(admin._id)).urls[0]).toBe('/admin/hot-soup?view=mine');
+    // An admin never gets "your hot soup".
+    expect(pushes.some((p) => p.to.includes(String(admin._id)))).toBe(false);
+    expect(await StaffTaskInbox.countDocuments({ user: admin._id })).toBe(0);
 
     const again = await Promise.all([summary('2026-11-23 17:31'), summary('2026-11-23 17:31')]);
     expect(again.map((r) => r.written)).toEqual([0, 0]);
-    expect(pushes).toHaveLength(2);
-    expect(await StaffTaskInbox.countDocuments({ kind: 'soup_summary' })).toBe(2);
+    expect(pushes).toHaveLength(1);
+    expect(await StaffTaskInbox.countDocuments({ kind: 'soup_summary' })).toBe(1);
     // The next office day is a new summary.
-    expect((await summary('2026-11-24 17:30')).written).toBe(2);
+    expect((await summary('2026-11-24 17:30')).written).toBe(1);
   });
 
   it('skipped on Sunday and on a holiday', async () => {
