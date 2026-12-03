@@ -52,3 +52,15 @@ export function typingLine(names: string[]): string {
   if (names.length === 2) return `${names[0]} and ${names[1]} are typing…`;
   return 'Several people are typing…';
 }
+
+/** Re-render whenever anyone's typing changes anywhere (the chats list's "typing…" previews). */
+export function useTypingAnywhere(): void {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const l = () => tick((n) => n + 1);
+    listeners.add(l);
+    return () => {
+      listeners.delete(l);
+    };
+  }, []);
+}

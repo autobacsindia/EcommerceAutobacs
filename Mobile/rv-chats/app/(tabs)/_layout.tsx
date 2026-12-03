@@ -11,6 +11,7 @@ import { Logo, type IconName } from '../../src/ui';
 
 const TABS: { name: string; title: string; icon: IconName }[] = [
   { name: 'index', title: 'Chats', icon: 'chatbubbles-outline' },
+  { name: 'calls', title: 'Calls', icon: 'call-outline' },
   { name: 'mentions', title: 'Mentions', icon: 'at-outline' },
   { name: 'search', title: 'Search', icon: 'search-outline' },
   { name: 'me', title: 'Me', icon: 'person-circle-outline' },
@@ -20,7 +21,7 @@ function Header() {
   const insets = useSafeAreaInsets();
   const live = useLiveState();
   return (
-    <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 18, paddingBottom: 8, backgroundColor: colors.bg }}>
+    <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 18, paddingBottom: 8, backgroundColor: colors.white }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Logo />
         <Pressable

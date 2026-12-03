@@ -7,9 +7,10 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { api, errorMessage } from '../../src/api';
-import type { Message } from '../../src/api/types';
+import type { Channel, Message } from '../../src/api/types';
 import { useMe } from '../../src/auth/session';
 import { channelIcon } from '../../src/chat/ChannelRow';
 import { Composer } from '../../src/chat/Composer';
@@ -18,17 +19,20 @@ import { useChannel, useMarkRead, NO_MESSAGES, NO_PEOPLE, usePeople, useReact, u
 import { MessageList } from '../../src/chat/MessageList';
 import { draftKey } from '../../src/lib/drafts';
 import { typingLine, useTyping } from '../../src/live/typing';
-import { channelSubtitle } from '../../src/lib/channels';
+import { channelSubtitle, dmPartnerId } from '../../src/lib/channels';
+import { useOnline } from '../../src/chat/presence';
 import { setOpenChannel } from '../../src/state/keys';
 import { colors, font, spacing } from '../../src/theme';
 import { ErrorState, Loading } from '../../src/ui';
 import { Avatar } from '../../src/ui/chat';
+import { useCalls } from '../../src/calls/CallProvider';
 
 export default function ChatScreen() {
   const { id, thread } = useLocalSearchParams<{ id: string; thread?: string }>();
   const me = useMe();
   // The header title shares its row with the back arrow; keep it clear of it on narrow phones.
-  const titleWidth = useWindowDimensions().width - 96;
+  const windowWidth = useWindowDimensions().width;
+  const calls = useCalls();
   const channel = useChannel(id);
   const people = usePeople().data ?? NO_PEOPLE;
   const meAsPerson = useMemo(() => people.find((p) => p.id === me.userId) ?? null, [people, me.userId]);
@@ -37,6 +41,11 @@ export default function ChatScreen() {
   const react = useReact();
   const typing = useTyping(id, null);
   const [quote, setQuote] = useState<Message | null>(null);
+  const online = useOnline();
+  // Where "N unread messages" goes: what was read when this chat opened (captured once —
+  // opening marks it read, and the divider must not then vanish under the reader).
+  const [unreadAfterSeq, setUnreadAfterSeq] = useState<number | null | undefined>(undefined);
+  if (unreadAfterSeq === undefined && channel) setUnreadAfterSeq(channel.unread > 0 ? channel.lastReadSeq : null);
 
   // While this chat is on screen its messages are read and its banners are quiet.
   useFocusEffect(
@@ -60,7 +69,17 @@ export default function ChatScreen() {
   const openThread = useCallback((m: Message) => router.push({ pathname: '/thread/[id]', params: { id: m.id, channel: id } }), [id]);
 
   const title = channel?.name ?? '';
-  const sub = typing.length ? typingLine(typing) : channel ? channelSubtitle(channel) : '';
+  const partner = channel ? dmPartnerId(channel) : null;
+  // Calls are one-to-one only (same as the website): a phone and a camera in a 1-to-1 chat's header.
+  const canCall = !!partner && !!calls;
+  const titleWidth = windowWidth - (canCall ? 190 : 96);
+  const sub = typing.length
+    ? typingLine(typing)
+    : partner && online.has(partner)
+      ? 'online'
+      : channel
+        ? channelSubtitle(channel)
+        : '';
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.chatBg }}>
@@ -76,10 +95,34 @@ export default function ChatScreen() {
               {channel ? <Avatar name={channel.name} url={channel.partner?.avatarUrl} icon={channelIcon(channel)} size={34} /> : null}
               <View style={{ flexShrink: 1 }}>
                 <Text style={styles.title} numberOfLines={1}>{title}</Text>
-                {sub ? <Text style={[styles.sub, typing.length ? { color: colors.green } : null]} numberOfLines={1}>{sub}</Text> : null}
+                {sub ? (
+                  <Text style={[styles.sub, typing.length || sub === 'online' ? { color: colors.green } : null]} numberOfLines={1}>
+                    {sub}
+                  </Text>
+                ) : null}
               </View>
             </Pressable>
           ),
+          headerRight: canCall
+            ? () => (
+                <View style={styles.callBtns}>
+                  {(['video', 'audio'] as const).map((m) => (
+                    <Pressable
+                      key={m}
+                      onPress={() => void calls?.start(id, m)}
+                      disabled={calls?.busy}
+                      hitSlop={6}
+                      style={({ pressed }) => [styles.callBtn, pressed && { backgroundColor: colors.greenSoft }, calls?.busy && { opacity: 0.4 }]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${m === 'video' ? 'Video' : 'Voice'} call ${title}`}
+                      accessibilityHint={calls?.busy ? 'You are already in a call' : undefined}
+                    >
+                      <Ionicons name={m === 'video' ? 'videocam-outline' : 'call-outline'} size={m === 'video' ? 24 : 21} color={colors.ink} />
+                    </Pressable>
+                  ))}
+                </View>
+              )
+            : undefined,
         }}
       />
       <View style={{ flex: 1 }}>
@@ -101,11 +144,14 @@ export default function ChatScreen() {
             onRetry={retry}
             onQuote={setQuote}
             oneToOne={!!channel && channel.kind === 'dm' && !channel.group}
+            unreadAfterSeq={unreadAfterSeq ?? null}
+            loadOlderUntil={timeline.loadOlderUntil}
             header={
-              messages.length === 0 ? (
-                <Text style={styles.empty}>No messages yet. Say hello 👋</Text>
-              ) : timeline.data?.nextBefore ? (
+              timeline.data?.nextBefore ? (
                 <Text style={styles.empty}>Scroll up for older messages</Text>
+              ) : channel ? (
+                // The very top of the conversation: who this is with, instead of a blank wall.
+                <ChatIntro channel={channel} online={!!partner && online.has(partner)} empty={messages.length === 0} />
               ) : null
             }
           />
@@ -126,7 +172,35 @@ export default function ChatScreen() {
   );
 }
 
+function ChatIntro({ channel, online, empty }: { channel: Channel; online: boolean; empty: boolean }) {
+  const oneToOne = channel.kind === 'dm' && !channel.group;
+  const who = oneToOne
+    ? [channel.partner?.teamLabel, channel.partner?.isHead ? 'Head' : null].filter(Boolean).join(' · ')
+    : channelSubtitle(channel);
+  return (
+    <View style={styles.intro}>
+      <Avatar name={channel.name} url={channel.partner?.avatarUrl} icon={channelIcon(channel)} size={72} />
+      <Text style={styles.introName}>{channel.name}</Text>
+      {who ? <Text style={styles.introSub}>{who}{online ? ' · online' : ''}</Text> : null}
+      {oneToOne && channel.partner?.status?.text ? <Text style={styles.introStatus}>“{channel.partner.status.text}”</Text> : null}
+      <Text style={styles.introNote}>
+        {empty ? 'No messages yet. Say hello 👋' : 'This is the start of the conversation.'} Messages here are the same on the RV web panel.
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  callBtns: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  callBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  intro: {
+    alignSelf: 'center', alignItems: 'center', gap: 4, marginHorizontal: spacing.xl, marginTop: spacing.xl, marginBottom: spacing.md,
+    paddingVertical: spacing.lg, paddingHorizontal: spacing.xl, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.75)', maxWidth: 340,
+  },
+  introName: { fontFamily: font.heading, fontSize: 17, color: colors.ink, marginTop: 6, textAlign: 'center' },
+  introSub: { fontFamily: font.medium, fontSize: 13, color: colors.muted, textAlign: 'center' },
+  introStatus: { fontFamily: font.regular, fontSize: 13, color: colors.ink2, fontStyle: 'italic', textAlign: 'center' },
+  introNote: { fontFamily: font.regular, fontSize: 12.5, color: colors.muted, textAlign: 'center', marginTop: 6, lineHeight: 18 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { fontFamily: font.heading, fontSize: 16, color: colors.ink },
   sub: { fontFamily: font.regular, fontSize: 12, color: colors.muted },

@@ -44,7 +44,7 @@ test('rows: newest first, a day divider above each day, names only when the send
   const b = msg({ seq: 2, createdAt: new Date(2026, 11, 1, 10).toISOString() });
   const c = msg({ seq: 3, createdAt: new Date(2026, 11, 1, 11).toISOString() });
   const rows = buildRows([a, b, c], true);
-  expect(rows.map((r) => (r.kind === 'day' ? 'day' : r.m.seq))).toEqual([3, 2, 'day', 1, 'day']);
+  expect(rows.map((r) => (r.kind === 'msg' ? r.m.seq : r.kind))).toEqual([3, 2, 'day', 1, 'day']);
   expect(rows[0]).toMatchObject({ showName: false }); // same sender as the one above it
   expect(rows[1]).toMatchObject({ showName: true });
   expect(buildRows([a], false)[0]).toMatchObject({ showName: false });

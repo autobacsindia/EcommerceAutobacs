@@ -57,8 +57,29 @@ export function useTimeline(channelId: string) {
       loadingOlder.current = false;
     }
   }, [qc, channelId]);
-  return { ...q, loadOlder };
+  /**
+   * Load older pages until the message with this seq is in the cache (tap a
+   * quote whose original is far up). Bounded: at most MAX_JUMP_PAGES pages,
+   * so a very old quote cannot pull the whole history onto a cheap phone.
+   */
+  const loadOlderUntil = useCallback(
+    async (seq: number) => {
+      for (let i = 0; i < MAX_JUMP_PAGES; i += 1) {
+        const t = qc.getQueryData<Timeline>(keys.timeline(channelId));
+        if (!t?.nextBefore) return;
+        const oldest = t.messages.reduce((n, m) => (m.pending ? n : Math.min(n, m.seq)), Number.MAX_SAFE_INTEGER);
+        if (oldest <= seq) return;
+        if (loadingOlder.current) return;
+        await loadOlder();
+      }
+    },
+    [qc, channelId, loadOlder],
+  );
+  return { ...q, loadOlder, loadOlderUntil };
 }
+
+/** Tap-a-quote jumps load at most this many older pages (40 messages each). */
+export const MAX_JUMP_PAGES = 10;
 
 export const useThread = (rootId: string) => useQuery({ queryKey: keys.thread(rootId), queryFn: () => api.thread(rootId) });
 

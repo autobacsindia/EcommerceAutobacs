@@ -15,20 +15,26 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import Animated, { FadeIn, FadeOut, ZoomIn } from 'react-native-reanimated';
 import { keys, type Timeline } from '../state/keys';
 import { api, errorMessage } from '../api';
 import type { Message } from '../api/types';
 import { isEditable } from '../lib/format';
-import { buildRows } from '../lib/rows';
+import { buildRows, rowIndexOf } from '../lib/rows';
 import { canAskSeen, seenSummary } from '../lib/quote';
+import { useLayout } from '../ui/layout';
 import { colors, font, radius, spacing } from '../theme';
 import { Button } from '../ui';
 import { MessageBubble } from './MessageBubble';
+import { SwipeToReply } from './SwipeToReply';
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🙏', '✅', '👀'];
 
 /** How far up (in points) the reader must scroll before the "jump to latest" button shows. */
 const SHOW_JUMP_AFTER = 400;
+
+/** Which messages can be replied to (swipe or menu): real, sent, top-level messages. */
+const replyable = (m: Message) => !m.threadRoot && m.kind === 'user' && !m.deleted && !m.pending;
 
 export function MessageList({
   messages,
@@ -42,6 +48,8 @@ export function MessageList({
   onQuote,
   oneToOne = false,
   header,
+  unreadAfterSeq,
+  loadOlderUntil,
 }: {
   messages: Message[];
   meId: string;
@@ -51,26 +59,79 @@ export function MessageList({
   onOpenThread?: (m: Message) => void;
   onReact: (m: Message, emoji: string, on: boolean) => void;
   onRetry?: (m: Message) => void;
-  /** Long-press → Reply: quote this message in the box below. */
+  /** Reply to a message (swipe right, or long-press → Reply): quote it in the box below. */
   onQuote?: (m: Message) => void;
   /** A direct message with one other person ("Seen" rather than "Seen by 1 of 1"). */
   oneToOne?: boolean;
   header?: React.ReactElement | null;
+  /** Messages after this seq were unread when the chat opened — shows the "N unread messages" divider. */
+  unreadAfterSeq?: number | null;
+  /** Load older pages until this seq is loaded (tap a quote whose original is far up). */
+  loadOlderUntil?: (seq: number) => Promise<void>;
 }) {
-  const rows = useMemo(() => buildRows(messages, groupChat), [messages, groupChat]);
+  const rows = useMemo(() => buildRows(messages, groupChat, { unreadAfterSeq, meId }), [messages, groupChat, unreadAfterSeq, meId]);
+  const { bubbleMax, tablet, columnWidth } = useLayout();
   const [editing, setEditing] = useState<Message | null>(null);
   const list = useRef<FlatList<(typeof rows)[number]>>(null);
   const [scrolledUp, setScrolledUp] = useState(false);
   // Inverted list: offset 0 is the newest message. Only re-render when the button flips.
+  // While scrolled up, count what arrived since (the jump button's little badge).
+  const [newestAtScroll, setNewestAtScroll] = useState(0);
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const up = e.nativeEvent.contentOffset.y > SHOW_JUMP_AFTER;
-    if (up !== scrolledUp) setScrolledUp(up);
+    if (up !== scrolledUp) {
+      if (up) setNewestAtScroll(messages.reduce((n, m) => Math.max(n, m.pending ? 0 : m.seq), 0));
+      setScrolledUp(up);
+    }
+  };
+  const arrivedSince = scrolledUp
+    ? messages.filter((m) => !m.pending && m.seq > newestAtScroll && m.sender?.id !== meId).length
+    : 0;
+
+  // Tap a quote → scroll to the original and tint it for a moment.
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [jumpTarget, setJumpTarget] = useState<string | null>(null);
+  const jumpNow = (id: string): boolean => {
+    if (rowIndexOf(rows, id) < 0) return false;
+    setHighlightId(id);
+    return true;
+  };
+  // The original was not loaded yet: once older pages bring it in, jump (decided while rendering).
+  if (jumpTarget && rowIndexOf(rows, jumpTarget) >= 0) {
+    setHighlightId(jumpTarget);
+    setJumpTarget(null);
+  }
+  // Scroll to the tinted message, then let the tint fade.
+  useEffect(() => {
+    if (!highlightId) return;
+    const index = rows.findIndex((r) => r.kind === 'msg' && r.m.id === highlightId);
+    if (index >= 0) list.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+    const t = setTimeout(() => setHighlightId(null), 1600);
+    return () => clearTimeout(t);
+    // Only when a new target is chosen — not on every new message.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [highlightId]);
+  const openQuote = (q: NonNullable<Message['quote']>) => {
+    if (jumpNow(q.id)) return;
+    if (!loadOlderUntil) return;
+    setJumpTarget(q.id);
+    void loadOlderUntil(q.seq)
+      .then(() => {
+        // Still not there after the bounded search: say so instead of jumping nowhere.
+        setTimeout(() => {
+          setJumpTarget((t) => {
+            if (t === q.id) Alert.alert('Original message', 'That message is too far back to show here. Search for it from the Search tab.');
+            return null;
+          });
+        }, 400);
+      })
+      .catch(() => setJumpTarget(null));
   };
 
   const actions = (m: Message) => {
     const mine = m.sender?.id === meId;
     const items: { label: string; run: () => void; destructive?: boolean }[] = [];
-    if (onQuote && !m.threadRoot && m.kind === 'user' && !m.deleted && !m.pending) items.push({ label: 'Reply', run: () => onQuote(m) });
+    if (onQuote && replyable(m)) items.push({ label: 'Reply', run: () => onQuote(m) });
     if (onOpenThread && !m.threadRoot && m.kind === 'user') items.push({ label: 'Reply in thread', run: () => onOpenThread(m) });
     if (canAskSeen(m, meId)) items.push({ label: 'Seen by', run: () => showSeen(m) });
     items.push({ label: 'React', run: () => reactSheet(m) });
@@ -141,45 +202,70 @@ export function MessageList({
         ref={list}
         inverted
         data={rows}
-        keyExtractor={(r) => (r.kind === 'day' ? r.key : r.m.clientId ? `c-${r.m.clientId}` : r.m.id)}
+        keyExtractor={(r) => (r.kind !== 'msg' ? r.key : r.m.clientId ? `c-${r.m.clientId}` : r.m.id)}
         renderItem={({ item }) =>
           item.kind === 'day' ? (
             <View style={styles.dayWrap}>
               <Text style={styles.day}>{item.label}</Text>
             </View>
+          ) : item.kind === 'unread' ? (
+            <View style={styles.unreadWrap} accessibilityRole="header">
+              <Text style={styles.unread}>{item.count === 1 ? '1 unread message' : `${item.count} unread messages`}</Text>
+            </View>
           ) : (
-            <MessageBubble
-              m={item.m}
-              mine={item.m.sender?.id === meId}
-              showName={item.showName}
-              names={names}
-              meId={meId}
-              onLongPress={actions}
-              onOpenThread={onOpenThread}
-              onReact={onReact}
-              onRetry={onRetry}
-            />
+            <SwipeToReply enabled={!!onQuote && replyable(item.m)} onReply={() => onQuote?.(item.m)}>
+              <MessageBubble
+                m={item.m}
+                mine={item.m.sender?.id === meId}
+                showName={item.showName}
+                first={item.first}
+                maxWidth={bubbleMax}
+                names={names}
+                meId={meId}
+                onLongPress={actions}
+                onOpenThread={onOpenThread}
+                onReact={onReact}
+                onRetry={onRetry}
+                onOpenQuote={openQuote}
+                highlight={highlightId === item.m.id}
+              />
+            </SwipeToReply>
           )
         }
         onEndReached={onEndReached}
         onEndReachedThreshold={0.4}
         ListFooterComponent={header ?? undefined}
-        contentContainerStyle={{ paddingVertical: spacing.sm }}
+        contentContainerStyle={[{ paddingVertical: spacing.sm }, tablet ? { width: columnWidth, alignSelf: 'center' } : null]}
+        initialNumToRender={18}
+        maxToRenderPerBatch={12}
+        windowSize={11}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         onScroll={onScroll}
+        onScrollToIndexFailed={(info) => {
+          // Rows have varied heights: get near it, then try once more when it has been measured.
+          list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
+          setTimeout(() => list.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 }), 120);
+        }}
         scrollEventThrottle={100}
       />
       {scrolledUp ? (
-        <Pressable
-          onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
-          style={styles.jump}
-          accessibilityRole="button"
-          accessibilityLabel="Jump to the latest message"
-          hitSlop={6}
-        >
-          <Ionicons name="chevron-down" size={22} color={colors.ink2} />
-        </Pressable>
+        <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={styles.jump}>
+          <Pressable
+            onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
+            style={styles.jumpBtn}
+            accessibilityRole="button"
+            accessibilityLabel={arrivedSince ? `${arrivedSince} new. Jump to the latest message` : 'Jump to the latest message'}
+            hitSlop={6}
+          >
+            <Ionicons name="chevron-down" size={22} color={colors.ink2} />
+          </Pressable>
+          {arrivedSince ? (
+            <Animated.View entering={ZoomIn.duration(160)} style={styles.jumpBadge} pointerEvents="none">
+              <Text style={styles.jumpBadgeText}>{arrivedSince > 99 ? '99+' : arrivedSince}</Text>
+            </Animated.View>
+          ) : null}
+        </Animated.View>
       ) : null}
       <EditModal message={editing} onClose={() => setEditing(null)} />
     </>
@@ -284,8 +370,8 @@ function EditModal({ message, onClose }: { message: Message | null; onClose: () 
 const styles = StyleSheet.create({
   dayWrap: { alignItems: 'center', marginVertical: 8 },
   day: {
-    fontFamily: font.medium, fontSize: 12, color: colors.ink2, backgroundColor: colors.white,
-    borderRadius: 8, paddingHorizontal: 10, paddingVertical: 3, overflow: 'hidden',
+    fontFamily: font.medium, fontSize: 12, color: colors.ink2, backgroundColor: 'rgba(255,255,255,0.92)',
+    borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4, overflow: 'hidden',
   },
   backdrop: { flex: 1, backgroundColor: 'rgba(15,17,17,0.35)', justifyContent: 'flex-end' },
   menu: { backgroundColor: colors.white, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingTop: spacing.sm },
@@ -293,10 +379,21 @@ const styles = StyleSheet.create({
   menuItem: { paddingHorizontal: spacing.xl, paddingVertical: 14 },
   menuText: { fontFamily: font.medium, fontSize: 16, color: colors.ink },
   edit: { backgroundColor: colors.white, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: spacing.lg, gap: spacing.md },
-  jump: {
-    position: 'absolute', right: spacing.md, bottom: spacing.md, width: 40, height: 40, borderRadius: 20, backgroundColor: colors.white,
+  jump: { position: 'absolute', right: spacing.md, bottom: spacing.md },
+  jumpBtn: {
+    width: 42, height: 42, borderRadius: 21, backgroundColor: colors.white,
     alignItems: 'center', justifyContent: 'center', elevation: 3,
     shadowColor: colors.ink, shadowOpacity: 0.15, shadowRadius: 4, shadowOffset: { width: 0, height: 1 },
+  },
+  jumpBadge: {
+    position: 'absolute', top: -6, right: -4, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5,
+    backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center',
+  },
+  jumpBadgeText: { color: colors.white, fontFamily: font.bold, fontSize: 11 },
+  unreadWrap: { alignItems: 'center', marginVertical: 8, backgroundColor: 'rgba(255,255,255,0.55)', paddingVertical: 4 },
+  unread: {
+    fontFamily: font.bold, fontSize: 12.5, color: colors.green, backgroundColor: colors.white,
+    borderRadius: 999, paddingHorizontal: 12, paddingVertical: 3, overflow: 'hidden',
   },
   editTitle: { fontFamily: font.heading, fontSize: 16, color: colors.ink },
   editInput: {
