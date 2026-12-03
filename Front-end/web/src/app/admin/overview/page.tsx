@@ -186,15 +186,15 @@ function CompanyOverview() {
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {/* Not the admin's queue any more: accounts decides these. Shown
                   without the warning tone, because nothing here is theirs to do. */}
-              <Tile label="Waiting for accounts to approve" value={data.money.awaitingApproval.n} sub={`${rupees(data.money.awaitingApproval.amount)}${foreignNote(data.money.awaitingApproval.pending)}`} href="/admin/payments" live={past} />
-              <Tile label="Approved — for you to pay" value={data.money.toPay.n} sub={`${rupees(data.money.toPay.amount)}${foreignNote(data.money.toPay.pending)}${data.money.toPay.onHold ? ` · ${data.money.toPay.onHold} on hold${data.money.toPay.onHoldAmount ? ` (${rupees(data.money.toPay.onHoldAmount)}, not counted)` : ''}` : ''}`} href="/admin/payments" live={past} />
+              <Tile label="Waiting for accounts to approve" value={data.money.awaitingApproval.n} sub={`${rupees(data.money.awaitingApproval.amount)}${foreignNote(data.money.awaitingApproval.pending)}`} href="/admin/payments?view=all&status=to_approve" live={past} />
+              <Tile label="Approved — for you to pay" value={data.money.toPay.n} sub={`${rupees(data.money.toPay.amount)}${foreignNote(data.money.toPay.pending)}${data.money.toPay.onHold ? ` · ${data.money.toPay.onHold} on hold${data.money.toPay.onHoldAmount ? ` (${rupees(data.money.toPay.onHoldAmount)}, not counted)` : ''}` : ''}`} href="/admin/payments?view=all&status=to_pay" live={past} />
               <Tile label="Item refunds to pay" value={data.money.itemRefundsToPay} sub="Approved by accounts, waiting for you" href="/admin/refunds" tone={data.money.itemRefundsToPay ? 'warn' : 'default'} live={past} />
               {/* A past day: the 1st of its month up to the end of that day ("Paid 1–5 Nov"). */}
               <Tile label={past ? `Paid ${dayLabel(data.day.monthFrom).split(' ')[0]}–${dayLabel(shown)}` : 'Paid this month'} value={rupees(data.money.paidThisMonth.amount)}
                 sub={[
                   data.money.paidThisMonth.byTeam.map((t) => `${t.label} ${rupees(t.amount)}`).join(' · ') || 'Nothing yet',
                   data.money.paidThisMonth.foreign?.length ? `+ ${foreignTotals(data.money.paidThisMonth.foreign)} from foreign accounts (not in ₹)` : '',
-                ].filter(Boolean).join(' · ')} href="/admin/payments" />
+                ].filter(Boolean).join(' · ')} href="/admin/payments?view=all&status=paid&sort=paid_recent" />
             </div>
           </section>
 

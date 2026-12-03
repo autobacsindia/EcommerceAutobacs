@@ -91,11 +91,19 @@ const followUpDelayRepository = {
   findById: (id) => FollowUpDelay.findById(id).lean(),
   findByKey: (key) => FollowUpDelay.findOne({ key }).lean(),
 
-  /** Open rows after `afterId`, oldest first — keyset on `followup_open`. */
-  openPage: (afterId, limit) => FollowUpDelay.find({ open: true, ...(afterId ? { _id: { $gt: afterId } } : {}) })
+  /**
+   * Open rows after `afterId`, oldest first — keyset on `followup_open`. With
+   * `subject`, only that source's rows (rows written before subjects existed are
+   * all orders, so 'order' also matches a missing subject).
+   */
+  openPage: (afterId, limit, subject = null) => FollowUpDelay.find({
+    open: true,
+    ...(afterId ? { _id: { $gt: afterId } } : {}),
+    ...(subject ? { subject: subject === 'order' ? { $in: ['order', null] } : subject } : {}),
+  })
     .sort({ open: 1, _id: 1 })
     .limit(limit)
-    .select('key order itemId stage levelsReached open')
+    .select('key subject order ref itemId stage levelsReached open')
     .lean(),
 
   /**
@@ -120,6 +128,26 @@ const followUpDelayRepository = {
     // Equality on owner/team + this sort is one range on its index.
     return FollowUpDelay.find(q).sort({ lateAt: -1, _id: -1 }).limit(Math.min(Math.max(1, limit), LIST_MAX)).lean();
   },
+
+  /**
+   * Items that went late per IST day and source since `since` (≤ 30 days) — one
+   * range on `followup_late` (or `followup_team_late` with a team). Bounded by the
+   * window: a few hundred rows a month.
+   */
+  lateTrend: ({ since, team = null }) => FollowUpDelay.aggregate([
+    { $match: { lateAt: { $type: 'date', $gte: since }, ...(team ? { team } : {}) } },
+    {
+      $group: {
+        _id: { day: { $dateToString: { format: '%Y-%m-%d', date: '$lateAt', timezone: 'Asia/Kolkata' } }, subject: { $ifNull: ['$subject', 'order'] } },
+        late: { $sum: 1 },
+        stillOpen: { $sum: { $cond: ['$open', 1, 0] } },
+        excused: { $sum: { $cond: [{ $ifNull: ['$excused', false] }, 1, 0] } },
+      },
+    },
+    { $sort: { '_id.day': 1, '_id.subject': 1 } },
+    { $limit: 31 * 20 },
+    { $project: { _id: 0, day: '$_id.day', subject: '$_id.subject', late: 1, stillOpen: 1, excused: 1 } },
+  ]),
 
   forOrder: (orderId) => FollowUpDelay.find({ order: orderId }).sort({ enteredAt: 1 }).limit(200).lean(),
 };

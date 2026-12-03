@@ -44,6 +44,18 @@ export type CreditBalance = {
   pendingText: string;
 };
 
+/** A product a credit is about — its name / SKU as they were when the credit was added. */
+export type CreditProduct = { id: string; name: string; sku: string };
+export type CreditLink = {
+  paymentRequest: { id: string; number: string } | null;
+  order: { id: string; number: string } | null;
+  products?: CreditProduct[];
+};
+/** The product search on "Add credit entry". */
+export type CreditProductMatch = { id: string; name: string; sku: string; image: string };
+/** The server's limit on products per entry. */
+export const MAX_CREDIT_PRODUCTS = 10;
+
 export type CreditEntry = {
   id: string;
   /** Which of reference / date / amount were read from the slip vs typed (server-decided). */
@@ -59,8 +71,8 @@ export type CreditEntry = {
   amountText: string;
   order: { id: string; number: string } | null;
   paymentRequest: { id: string; number: string } | null;
-  /** An entry added on the Suppliers tab: the supplier payment it is about (information only). */
-  link?: { paymentRequest: { id: string; number: string }; order: { id: string; number: string } | null } | null;
+  /** An entry added on the Suppliers tab: the supplier payment, order and products it is about (information only). */
+  link?: CreditLink | null;
   date: string;
   reference: string;
   note: string;
@@ -122,6 +134,9 @@ export const creditKeys = {
   supplier: (id: string) => [...creditKeys.all, 'supplier', id] as const,
   pending: () => [...creditKeys.all, 'pending'] as const,
   owing: () => [...creditKeys.all, 'owing'] as const,
+  order: (id: string) => [...creditKeys.all, 'order', id] as const,
+  product: (id: string) => [...creditKeys.all, 'product', id] as const,
+  productSearch: (q: string) => [...creditKeys.all, 'product-search', q] as const,
 };
 
 const enc = encodeURIComponent;
@@ -129,6 +144,15 @@ export const getSupplierCredit = (id: string, after = '') =>
   apiClient.get<SupplierCreditPage>(`/suppliers/${enc(id)}/credit${after ? `?after=${enc(after)}` : ''}`);
 export const getPendingCredit = (after = '') =>
   apiClient.get<{ entries: CreditEntry[]; nextAfter: string | null }>(`/suppliers/credit/pending${after ? `?after=${enc(after)}` : ''}`);
+export type LinkedCreditPage = { entries: CreditEntry[]; nextAfter: string | null };
+/** Every supplier credit about one order (its payments' claims and refunds, and entries naming it). */
+export const getOrderCredit = (orderId: string, after = '') =>
+  apiClient.get<LinkedCreditPage>(`/suppliers/credit/by-order/${enc(orderId)}${after ? `?after=${enc(after)}` : ''}`);
+/** Every supplier credit naming one product. */
+export const getProductCredit = (productId: string, after = '') =>
+  apiClient.get<LinkedCreditPage>(`/suppliers/credit/by-product/${enc(productId)}${after ? `?after=${enc(after)}` : ''}`);
+export const searchCreditProducts = (q: string) =>
+  apiClient.get<{ products: CreditProductMatch[] }>(`/suppliers/credit/products?q=${enc(q)}`);
 export const getOwing = () => apiClient.get<{ suppliers: OwingRow[]; capped: boolean }>('/suppliers/credit/owing');
 
 export const claimRefund = (body: { paymentRequestId: string; amount?: number; note?: string }) =>
@@ -151,9 +175,15 @@ export const recordOrderRefund = (fields: {
 export const addCreditEntry = (supplierId: string, fields: {
   type: CreditEntryType; currency: string; amount: number; date: string; reason: string;
   reference: string; paymentNumber: string; formKey: string;
+  /** The order and products it is about (optional) — ids, picked from a search. */
+  orderId?: string; productIds?: string[];
 }, proof: File[] = []) => {
   const form = new FormData();
-  for (const [k, v] of Object.entries(fields)) form.append(k, String(v));
+  for (const [k, v] of Object.entries(fields)) {
+    if (k === 'productIds') { if ((v as string[]).length) form.append(k, JSON.stringify(v)); continue; }
+    if (k === 'orderId' && !v) continue;
+    if (v !== undefined) form.append(k, String(v));
+  }
   for (const f of proof) form.append('proof', f);
   return postForm<{ entry: CreditEntry }>(`/suppliers/${enc(supplierId)}/credit/entries`, form);
 };

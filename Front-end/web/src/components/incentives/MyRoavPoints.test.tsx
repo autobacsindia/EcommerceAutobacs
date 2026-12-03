@@ -6,8 +6,10 @@ type Q = { data?: unknown; isLoading?: boolean; error?: unknown };
 let me: Q = {};
 let orders: Q = {};
 let ratings: Q = {};
+let totals: Q = {};
 jest.mock('@/hooks/queries/useIncentives', () => ({
   useMyIncentives: () => me,
+  useMyIncentiveTotals: () => totals,
   useMyIncentiveOrders: () => orders,
   useMyIncentiveRatings: () => ratings,
 }));
@@ -46,6 +48,45 @@ describe('My Roav Points', () => {
     me = { data: myMonth };
     orders = { data: { orders: [order, reversed], nextCursor: null, pending: [{ order: 'p1', orderNumber: '#9001', date: '2026-11-10T06:00:00Z', customerName: 'Kiran', status: 'pending' }], ratingDetails: false } };
     ratings = { data: { visible: false, ratings: [] } };
+    totals = { data: {
+      points: 15000, bonusPoints: 600, reviewPoints: 0, reversedPoints: -980, orders: 3, reversedOrders: 1,
+      orderValue: 184000, pendingOrders: 1, pendingCapped: false,
+    } };
+  });
+
+  test('the month total: every order (server-summed), the amount and the incentive', () => {
+    render(<MyRoavPoints />);
+    const bar = screen.getByLabelText('Month totals');
+    expect(bar).toHaveTextContent(/^Total [A-Z][a-z]+ \d{4}:/);
+    expect(bar).toHaveTextContent('15,000 pts');
+    expect(bar).toHaveTextContent('3 orders · ₹1,84,000.00 ex-GST');
+    // The statement's points are after the return multiplier, so both are shown.
+    expect(bar).toHaveTextContent('after multipliers 14,250 pts');
+    expect(bar).toHaveTextContent('Estimated incentive ₹3,990.00');
+    expect(bar).toHaveTextContent('1 order waiting for the payment check');
+    expect(bar).toHaveTextContent('1 reversed (-980 pts)');
+  });
+
+  test('the total is not the sum of the page on screen', () => {
+    // Page shows 2 orders (2,160 pts); the server total covers all of them.
+    render(<MyRoavPoints />);
+    expect(screen.getByLabelText('Month totals')).not.toHaveTextContent('2,160 pts');
+  });
+
+  test('approved month: final incentive, no multiplier line when none applied', () => {
+    me = { data: { ...myMonth, status: 'approved', points: 15000 } };
+    totals = { data: { points: 15000, bonusPoints: 0, reviewPoints: 0, reversedPoints: 0, orders: 3, reversedOrders: 0, orderValue: 1000, pendingOrders: 0, pendingCapped: false } };
+    render(<MyRoavPoints />);
+    const bar = screen.getByLabelText('Month totals');
+    expect(bar).toHaveTextContent('Incentive ₹3,990.00 · approved');
+    expect(bar).not.toHaveTextContent('after multipliers');
+    expect(bar).not.toHaveTextContent('waiting');
+  });
+
+  test('totals error is shown, not hidden', () => {
+    totals = { error: { rawData: { message: 'Totals failed' } } };
+    render(<MyRoavPoints />);
+    expect(screen.getByText('Totals failed')).toBeInTheDocument();
   });
 
   test('loading', () => {

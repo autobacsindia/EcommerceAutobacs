@@ -61,7 +61,7 @@ describe('ProjectMoney', () => {
     expect(paid).toHaveTextContent('Fuel · Fuel Station');
     expect(paid).toHaveTextContent('Paid');
     expect(paid).toHaveTextContent('₹1,500');
-    expect(within(paid).getByRole('link', { name: 'Open PR-0001' })).toHaveAttribute('href', '/team/payments?status=all&q=PR-0001');
+    expect(within(paid).getByRole('link', { name: 'Open PR-0001' })).toHaveAttribute('href', '/team/payments?status=all&q=PR-0001&open=r1');
     // Another team's payment: shown, but not a link this person could not open.
     expect(waiting).toHaveTextContent('Waiting');
     expect(within(waiting).queryByRole('link')).toBeNull();
@@ -89,7 +89,8 @@ describe('ProjectMoney', () => {
     expect(mayShowMoney({ _id: 'u-owner', role: 'staff', staff: { team: 'sales', active: false } }, project)).toBe(false);
     expect(mayShowMoney({ _id: 'y', role: 'staff', staff: { team: 'sales', active: true } }, project)).toBe(false);
     expect(mayShowMoney(null, project)).toBe(false);
-    expect(paymentHref({ number: 'PR-0009' }, true)).toBe('/admin/payments?view=all&status=all&q=PR-0009');
+    expect(paymentHref({ id: 'r9', number: 'PR-0009' }, true)).toBe('/admin/payments?view=all&status=all&q=PR-0009&open=r9');
+    expect(paymentHref({ id: 'r9', number: 'PR-0009' }, false)).toBe('/team/payments?status=all&q=PR-0009&open=r9');
   });
 
   it('pages with the server’s cursor, and the totals stay those of the first page', async () => {
@@ -104,7 +105,7 @@ describe('ProjectMoney', () => {
     expect(get).toHaveBeenLastCalledWith('/staff/tasks/projects/p1/payments?cursor=CUR%201');
     expect(screen.getByTestId('money-spent')).toHaveTextContent('Spent ₹14,200');
     expect(screen.queryByRole('button', { name: /Show more/ })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Open PR-0001' })).toHaveAttribute('href', '/admin/payments?view=all&status=all&q=PR-0001');
+    expect(screen.getByRole('link', { name: 'Open PR-0001' })).toHaveAttribute('href', '/admin/payments?view=all&status=all&q=PR-0001&open=r1');
   });
 
   it('an empty project says how to link a payment', async () => {

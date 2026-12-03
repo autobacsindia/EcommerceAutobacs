@@ -149,6 +149,65 @@ async function pendingOrders(month, userId) {
   }));
 }
 
+/**
+ * My month's TOTALS over every order (all pages), from the same ledger rows the
+ * order list and the admin statement sum. `points` equals the statement's
+ * `ledgerPoints` (before the return/rating multipliers); a Google review bonus
+ * counts in `points` and `reviewPoints` but not as an order.
+ *
+ * Order value counts each order once (every earn row carries the same order-level
+ * snapshot) and only orders still counted (net points > 0).
+ */
+export async function myTotals(month, earnerKey) {
+  const [[t], pending] = await Promise.all([
+    repo.ledgerAggregate([
+      { $match: { month, earnerKey } }, // index incentive_ledger_month_earner
+      {
+        $group: {
+          _id: '$order',
+          centi: { $sum: '$centi' },
+          bonusCenti: { $sum: { $cond: [{ $eq: ['$component', 'order'] }, '$centi', 0] } },
+          reversedCenti: { $sum: { $cond: [isEarn, 0, '$centi'] } },
+          earned: { $sum: { $cond: [isEarn, 1, 0] } },
+          value: { $max: { $cond: [isEarn, '$inputs.valueExGst', null] } },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          centi: { $sum: '$centi' },
+          bonusCenti: { $sum: '$bonusCenti' },
+          reversedCenti: { $sum: '$reversedCenti' },
+          reviewCenti: { $sum: { $cond: [{ $eq: ['$_id', null] }, '$centi', 0] } },
+          counted: { $sum: { $cond: [{ $and: [{ $ne: ['$_id', null] }, { $gt: ['$centi', 0] }] }, 1, 0] } },
+          reversedOrders: { $sum: { $cond: [{ $and: [{ $ne: ['$_id', null] }, { $gt: ['$earned', 0] }, { $lte: ['$centi', 0] }] }, 1, 0] } },
+          valuePaise: {
+            $sum: { $cond: [{ $and: [{ $ne: ['$_id', null] }, { $gt: ['$centi', 0] }] }, { $round: [{ $multiply: [{ $ifNull: ['$value', 0] }, 100] }, 0] }, 0] },
+          },
+        },
+      },
+    ]),
+    pendingOrdersFor(month, earnerKey),
+  ]);
+  const x = t || { centi: 0, bonusCenti: 0, reversedCenti: 0, reviewCenti: 0, counted: 0, reversedOrders: 0, valuePaise: 0 };
+  return {
+    points: x.centi / 100,
+    bonusPoints: x.bonusCenti / 100,
+    reviewPoints: x.reviewCenti / 100,
+    reversedPoints: x.reversedCenti / 100,
+    orders: x.counted,
+    reversedOrders: x.reversedOrders,
+    orderValue: x.valuePaise / 100,
+    pendingOrders: pending.length,
+    pendingCapped: pending.length >= PENDING_LIMIT,
+  };
+}
+
+const pendingOrdersFor = (month, earnerKey) => {
+  const userId = userIdOf(earnerKey);
+  return userId ? pendingOrders(month, userId) : [];
+};
+
 /** Orders that earned the per-order bonus this month (net of reversals). */
 export async function bonusOrderCount(month, earnerKey) {
   const [r] = await repo.ledgerAggregate([

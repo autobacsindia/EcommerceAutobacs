@@ -127,6 +127,9 @@ export default function SupplierDealCard({ order, deal, requests }: { order: Wor
     }
   }
 
+  // The payment still waiting for accounts / the admin — what "Waiting" and "once this one is paid" mean.
+  const waitingPay = deal.payments.find((p) => p.status === 'submitted' || p.status === 'approved' || p.status === 'on_hold');
+
   return (
     <section className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 text-sm" aria-label={`Supplier deal for ${deal.itemNames.join(', ')}`}>
       <div className="flex flex-wrap items-center gap-2">
@@ -156,7 +159,11 @@ export default function SupplierDealCard({ order, deal, requests }: { order: Wor
         ].map(([k, v]) => (
           <div key={k} className="rounded-lg bg-white px-3 py-2">
             <dt className="text-xs text-gray-500">{k}</dt>
-            <dd className="font-semibold text-gray-900">{v}</dd>
+            <dd className="font-semibold text-gray-900">
+              {k === 'Waiting' && waitingPay
+                ? <button type="button" onClick={() => setOpenId(waitingPay.id)} title={`Open ${waitingPay.number}`} className="text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900">{v}</button>
+                : v}
+            </dd>
           </div>
         ))}
       </dl>
@@ -211,7 +218,11 @@ export default function SupplierDealCard({ order, deal, requests }: { order: Wor
         </button>
       )}
       {mode === 'view' && !deal.can.raise && deal.waiting > 0 && !deal.fullyPaid && (
-        <p className="text-xs text-gray-500">The next payment can be raised once this one is paid.</p>
+        <p className="text-xs text-gray-500">
+          The next payment can be raised once {waitingPay
+            ? <button type="button" onClick={() => setOpenId(waitingPay.id)} className="font-medium text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900">{waitingPay.number}</button>
+            : 'this one'} is paid.
+        </p>
       )}
       {openId && <PaymentRequestDetail id={openId} onClose={() => { setOpenId(null); refresh(); }} />}
       {mode === 'edit' && <EditDealForm deal={deal} onCancel={() => setMode('view')} onDone={() => { setMode('view'); refresh(); }} />}

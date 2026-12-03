@@ -33,9 +33,10 @@ import { usePanel } from '@/lib/usePanel';
 import { displayEmail } from '@/lib/internalEmail';
 import AdminOrderJourney from '@/components/orders/AdminOrderJourney';
 import OrderTypeTag from '@/components/orders/OrderTypeTag';
-import OrderOverview from '@/components/admin/OrderOverview';
+import OrderOverview, { OverviewExtraRows } from '@/components/admin/OrderOverview';
 import OrderExtraCharges from '@/components/payments/extras/OrderExtraCharges';
 import { AdminOrderPayments } from '@/components/payments/OrderSupplierBills';
+import { LinkedSupplierCredit } from '@/components/payments/CreditLinks';
 import OrderPayLater from '@/components/payments/payLater/OrderPayLater';
 import EditOrderAddress from '@/components/admin/EditOrderAddress';
 import OrderDeliveryFees, { type OrderDeliveryFeesSnapshot } from '@/components/orders/OrderDeliveryFees';
@@ -548,6 +549,11 @@ function AdminOrderDetailPageInner() {
           {/* Supplier payments, expenses and supplier bills linked to this order (each opens in full). */}
           <div className="mb-6 rounded-lg bg-white p-4 shadow empty:hidden">
             <AdminOrderPayments orderId={orderId} />
+          </div>
+
+          {/* Supplier credit about this order (claims, refunds, credit notes naming it) — procurement / accounts / admin. */}
+          <div className="mb-6 empty:hidden">
+            <LinkedSupplierCredit orderId={orderId} />
           </div>
 
           {/* "Ship before payment" on an unpaid sales order (admin only, server-decided). */}
@@ -1243,10 +1249,11 @@ function AdminOrderDetailPageInner() {
               ) : null}
               
               <div className="border-t pt-3 mt-3 flex justify-between font-semibold">
-                <span>Total</span>
+                <span>Order total</span>
                 <span>₹{order.totalAmount.toFixed(2)}</span>
               </div>
               <GatewayOfferRows offer={order.gatewayOffer} tone="admin" />
+              {canManage && <OverviewExtraRows orderId={orderId} />}
             </div>
           </div>
         </div>

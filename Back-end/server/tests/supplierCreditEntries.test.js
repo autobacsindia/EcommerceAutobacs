@@ -313,7 +313,7 @@ describe('Supplier credit added on the Suppliers tab', () => {
     const number = pay.body.request.number;
     const r = await add(procurement, gs, { paymentNumber: number.toLowerCase() });
     expect(r.status).toBe(201);
-    expect(r.body.entry.link).toEqual({ paymentRequest: { id: pay.body.request.id, number }, order: { id: String(order._id), number: expect.any(String) } });
+    expect(r.body.entry.link).toEqual({ paymentRequest: { id: pay.body.request.id, number }, order: { id: String(order._id), number: expect.any(String) }, products: [] });
     // Information only: not tied to the payment's refund-claim checks.
     expect(r.body.entry.paymentRequest).toBeNull();
     expect((await approve(accounts, r.body.entry.id)).status).toBe(200);

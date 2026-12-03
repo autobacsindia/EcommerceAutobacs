@@ -34,7 +34,7 @@ export function salesOrdersPage({ from, to = null, after = null, limit }) {
 export const orderById = (id) => Order.findById(id).select(ORDER_FIELDS).lean();
 
 export const paymentsFor = (ids) => Payment.find({ order: { $in: ids } })
-  .select('order amount status paymentGateway gatewayPaymentId createdAt').lean();
+  .select('order amount status paymentGateway gatewayPaymentId createdAt paymentDetails.extraChargeLink').lean();
 export const confirmedTransfersFor = (ids) => BankTransfer.find({ order: { $in: ids }, status: 'confirmed' })
   .select('order amount status extraCharge reviewedAt updatedAt paidOn').lean();
 export const refundedReturnsFor = (ids) => ReturnRequest.find({ order: { $in: ids }, status: 'refunded' })
@@ -105,6 +105,9 @@ export const insertLedgerRowInSession = (row, session) => IncentiveLedgerEntry.c
 export const reviewRowsOf = (month, earnerKey, limit) => IncentiveLedgerEntry.find({ month, earnerKey, component: 'review' })
   .select('type review centi reason eventAt inputs.stars inputs.points inputs.customerName inputs.earnMonth orderNumber')
   .sort({ _id: -1 }).limit(limit).lean();
+/** Keyset page across everyone (all-entries list): newest event first. Index: incentive_ledger_event / incentive_ledger_earner_event. */
+export const ledgerKeysetPage = (query, select, limit) =>
+  IncentiveLedgerEntry.find(query).select(select).sort({ eventAt: -1, _id: -1 }).limit(limit).lean();
 export const ledgerAggregate = (pipeline) => IncentiveLedgerEntry.aggregate(pipeline);
 export const ledgerPage = (query, select, limit) =>
   IncentiveLedgerEntry.find(query).select(select).sort({ _id: -1 }).limit(limit).lean();
@@ -123,6 +126,9 @@ export const monthDocWhere = (filter, select = null) => {
 };
 export const updateMonth = (filter, update, opts = {}) =>
   IncentiveMonth.findOneAndUpdate(filter, update, { new: true, ...opts }).lean();
+/** Open / locked / approved for a few months (the all-entries page). */
+export const monthStatuses = (months) => IncentiveMonth.find({ month: { $in: months } })
+  .select('month status').limit(months.length).lean();
 export const listMonthDocs = (limit) => IncentiveMonth.find({})
   .select('month status rulesVersion lockedAt approvedAt totalPayoutPaise champion').sort({ month: -1 }).limit(limit).lean();
 

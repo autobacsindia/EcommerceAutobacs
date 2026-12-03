@@ -59,8 +59,12 @@ export default function PaymentRequestList({
   const { values: v, set, clear } = useListParams({
     status: initial, sort: 'newest', dateOf: 'raised',
     q: '', team: '', kind: '', category: '', by: '', method: '', from: '', to: '', min: '', max: '',
+    // The payment open on top of the list — in the address, so a link elsewhere in the
+    // panel (an order, a bill, a message) opens that exact payment (lib/entityLinks.ts).
+    open: '',
   });
-  const [open, setOpen] = useState<string | null>(null);
+  const open = v.open || null;
+  const setOpen = (id: string | null) => set({ open: id || '' });
   // Phones: the filters fold away behind a button so the list is not pushed off screen.
   const [showFilters, setShowFilters] = useState(false);
   const seesAll = !!teams;

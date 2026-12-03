@@ -129,6 +129,71 @@ export interface MyPendingOrder { order: string; orderNumber: string; date: stri
 
 export interface MyOrdersPage { orders: MyOrder[]; nextCursor: string | null; pending: MyPendingOrder[]; ratingDetails: boolean }
 
+/**
+ * GET /incentives/me/totals — my month's totals over ALL my orders (every page),
+ * summed by the server. `points` is before the return/rating multipliers.
+ */
+export interface MyTotals {
+  points: number;
+  bonusPoints: number;
+  reviewPoints: number;
+  reversedPoints: number;
+  /** Orders still counted (net points above zero). */
+  orders: number;
+  reversedOrders: number;
+  /** Value ex-GST of the counted orders, each order once. */
+  orderValue: number;
+  /** Paid orders waiting for the payment check (no points yet). */
+  pendingOrders: number;
+  pendingCapped: boolean;
+}
+
+/** Admin + Accounts: the all-entries list filters (dates are IST days, `to` inclusive). */
+export interface EntryFilters { from: string; to: string; person: string; status: '' | 'earned' | 'reversed' }
+
+/** GET /incentives/entries — one ledger entry, anyone's. */
+export interface IncentiveEntry {
+  _id: string;
+  type: 'earn' | 'reverse';
+  status: 'earned' | 'reversed';
+  month: string;
+  monthStatus: 'open' | 'locked' | 'approved';
+  person: { earnerKey: string; name: string };
+  order: string | null;
+  orderNumber: string;
+  component: string;
+  points: number;
+  reason: string | null;
+  eventAt: string;
+  inputs?: LedgerRow['inputs'] & { earnMonth?: string; customerName?: string; stars?: number };
+}
+
+export interface EntriesPage { entries: IncentiveEntry[]; nextCursor: string | null }
+
+/** GET /incentives/entries/totals — over the whole filter, not one page. */
+export interface EntriesTotals {
+  from: string;
+  to: string;
+  totals: { entries: number; points: number; earnedPoints: number; reversedPoints: number; orders: number; orderValue: number };
+  byPerson: { earnerKey: string; name: string; points: number; earnedPoints: number; reversedPoints: number; entries: number; orders: number }[];
+  /** Everyone with entries in the date range (the person picker). */
+  people: { earnerKey: string; name: string }[];
+}
+
+/** Query string for the all-entries endpoints (empty filters left out). */
+export function entryQuery(f: EntryFilters, cursor: string | null = null): string {
+  const q = new URLSearchParams({ from: f.from, to: f.to });
+  if (f.person) q.set('person', f.person);
+  if (f.status) q.set('status', f.status);
+  if (cursor) q.set('cursor', cursor);
+  return q.toString();
+}
+
+/** Today in IST as 'YYYY-MM-DD'. */
+export function todayIST(now = new Date()): string {
+  return new Date(now.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
 export interface MyRatings {
   visible: boolean;
   ratings: { orderNumber: string; customerName: string; stars: number; comment: string; at: string; counted: boolean }[];

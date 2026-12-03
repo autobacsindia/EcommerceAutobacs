@@ -30,6 +30,15 @@ export const inboxKey = (delayKey, level, cycle) => `fu:${crypto.createHash('sha
 export const orderHref = (orderId, role) => (role === 'admin'
   ? `/admin/orders?order=${encodeURIComponent(idOf(orderId))}` : '/team/orders');
 
+/**
+ * Where any follow-up row opens: an order in its panel, or the link its source
+ * stored on the row (hrefAdmin / hrefTeam) — the panel the person uses.
+ */
+export function rowHref(row, role) {
+  if (!row.subject || row.subject === 'order') return orderHref(row.order, role);
+  return (role === 'admin' ? row.hrefAdmin : row.hrefTeam) || row.hrefAdmin || row.hrefTeam || (role === 'admin' ? '/admin' : '/team');
+}
+
 export const inboxChannel = Object.freeze({
   name: 'inbox',
   async send(alert) {
@@ -38,7 +47,8 @@ export const inboxChannel = Object.freeze({
       user: u._id,
       key,
       kind: alert.kind,
-      order: alert.delay.order,
+      ...(alert.delay.order ? { order: alert.delay.order } : {}),
+      ...(alert.delay.subject && alert.delay.subject !== 'order' ? { href: rowHref(alert.delay, u.role) } : {}),
       state: 'alert', // never in the task Inbox list or its badge (models/StaffTaskInbox.js)
       title: alert.title.slice(0, 200),
       text: alert.text.slice(0, 200),
@@ -51,7 +61,7 @@ export const pushChannel = Object.freeze({
   async send(alert) {
     if (alert.level === 'remind') return 0;
     return sendToUsers(
-      alert.recipients.map((u) => ({ userId: idOf(u._id), url: orderHref(alert.delay.order, u.role) })),
+      alert.recipients.map((u) => ({ userId: idOf(u._id), url: rowHref(alert.delay, u.role) })),
       alert.push,
     );
   },

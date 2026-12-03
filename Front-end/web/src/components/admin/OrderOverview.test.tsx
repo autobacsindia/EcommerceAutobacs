@@ -6,7 +6,7 @@ import OrderOverview, { type Overview } from './OrderOverview';
 const get = jest.fn();
 jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: (...a: unknown[]) => get(...a) } }));
 
-const MONEY = { orderTotal: 29000, gatewayOffer: 0, extrasPaid: 5000, extrasWaiting: 0, extrasRefundDue: 0, totalWithExtras: 34000, received: 34000, refunded: 0, refundInProgress: 0, toCollect: 0, supplierPaid: 22000, supplierWaiting: 0, supplierNotPriced: 0, expenses: 0, leftAfterSupplier: 12000 };
+const MONEY = { orderTotal: 29000, gatewayOffer: 0, extrasPaid: 5000, extrasWaiting: 0, extrasRefundDue: 0, totalWithExtras: 34000, extrasAdded: 5000, extrasAwaitingAccounts: 0, totalToCollect: 34000, received: 34000, refunded: 0, refundInProgress: 0, toCollect: 0, supplierPaid: 22000, supplierWaiting: 0, supplierNotPriced: 0, expenses: 0, leftAfterSupplier: 12000 };
 const OVERVIEW = (over: Partial<Overview> = {}): Overview => ({
   customer: { name: 'Test Buyer', accountDeleted: false }, money: MONEY, payments: [], supplierPayments: [], returns: [],
   linked: { source: 'offline', invoiceNo: null, seller: '', quotation: null, lead: null, couponCode: '', couponDiscount: 0, karmaDiscount: 0, affiliate: '', onHold: false },
@@ -18,7 +18,11 @@ beforeEach(() => get.mockReset());
 it('shows the server sums and asks for this order', async () => {
   get.mockResolvedValue({ overview: OVERVIEW() });
   show();
-  expect((await screen.findByText('Total with extras')).parentElement).toHaveTextContent('₹34,000');
+  expect((await screen.findByText('= Total to collect')).parentElement).toHaveTextContent('₹34,000');
+  expect(screen.getByText('Original order').parentElement).toHaveTextContent('₹29,000');
+  expect(screen.getByText('+ Extra charges').parentElement).toHaveTextContent('₹5,000');
+  expect(screen.getByText('Paid so far').parentElement).toHaveTextContent('₹34,000');
+  expect(screen.getByText('Balance due').parentElement).toHaveTextContent('₹0');
   expect(screen.getByText('Left after supplier').parentElement).toHaveTextContent('₹12,000');
   expect(get).toHaveBeenCalledWith('/orders/o1/overview');
 });

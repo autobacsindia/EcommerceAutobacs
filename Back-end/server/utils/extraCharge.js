@@ -83,6 +83,76 @@ export function extraTotals(order, extras = []) {
   };
 }
 
+/**
+ * The money to collect on one order, the SAME everywhere it is shown (order page
+ * header, lists, the Admin overview). All arithmetic in paise.
+ *
+ *   original order (snapshot, never rewritten)
+ *   − card offer Razorpay gave at checkout (the customer owed less)
+ *   + extras Accounts approved (paid or still to pay)
+ *   = total to collect
+ *   paid so far = the order's own payment + paid extras
+ *   balance due = what is still owed (0 once the order is closed)
+ *
+ * Extras still waiting for Accounts are not owed yet: reported apart, never added.
+ * A refunded extra stays in both totals (it WAS collected); the refund is its own figure.
+ */
+export function orderCollection(order, extras = []) {
+  const totals = extraTotals(order, extras);
+  const original = toPaise(order?.totalAmount || 0);
+  const offer = toPaise(order?.gatewayOffer?.discount || 0);
+  const extrasPaid = toPaise(totals.extrasPaid);
+  const extrasUnpaid = toPaise(totals.extrasWaiting);
+  const awaitingAccounts = extras.filter((e) => e.status === 'awaiting_accounts').reduce((s, e) => s + toPaise(e.amount), 0);
+  const fullyPaid = ['paid', 'refunded'].includes(order?.paymentStatus) || Boolean(order?.paidAt);
+  const partsPaid = (order?.paymentParts || []).filter((p) => p.status === 'paid').reduce((s, p) => s + toPaise(p.amount), 0);
+  const orderDue = Math.max(0, original - offer);
+  const orderPaid = fullyPaid ? orderDue : Math.min(orderDue, partsPaid);
+  const totalToCollect = orderDue + extrasPaid + extrasUnpaid;
+  const paidSoFar = orderPaid + extrasPaid;
+  return {
+    orderTotal: original / 100,
+    gatewayOffer: offer / 100,
+    extrasAdded: (extrasPaid + extrasUnpaid) / 100,
+    extrasPaid: extrasPaid / 100,
+    extrasUnpaid: extrasUnpaid / 100,
+    extrasAwaitingAccounts: awaitingAccounts / 100,
+    totalToCollect: totalToCollect / 100,
+    orderPaid: orderPaid / 100,
+    paidSoFar: paidSoFar / 100,
+    // A closed order owes nothing: its unpaid extras are cancelled by closeExtrasForOrder.
+    balanceDue: isOrderClosed(order) ? 0 : Math.max(0, totalToCollect - paidSoFar) / 100,
+  };
+}
+
+/**
+ * The short form a list row carries. `null` when the order has no live extras, so
+ * a row for an ordinary order is exactly what it was before.
+ */
+export function rowExtras(order, extras = []) {
+  if (!extras.some((e) => ['approved', 'paid', 'awaiting_accounts'].includes(e.status))) return null;
+  const c = orderCollection(order, extras);
+  return {
+    added: c.extrasAdded,
+    paid: c.extrasPaid,
+    unpaid: c.extrasUnpaid,
+    awaitingAccounts: c.extrasAwaitingAccounts,
+    totalToCollect: c.totalToCollect,
+    balanceDue: c.balanceDue,
+  };
+}
+
+/** Group extra rows by order id (a list page reads them in one query). */
+export function groupByOrder(extras = []) {
+  const m = new Map();
+  for (const e of extras) {
+    const k = idOf(e.order);
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(e);
+  }
+  return m;
+}
+
 /** What a customer may see: no staff names or notes, and nothing before Accounts approved. */
 export function customerView(extra, now = Date.now()) {
   const link = extra.status === 'approved' ? liveLink(extra, now) : null;

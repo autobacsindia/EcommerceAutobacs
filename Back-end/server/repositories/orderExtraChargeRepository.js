@@ -8,6 +8,14 @@ const orderExtraChargeRepository = {
   create: async (doc) => (await OrderExtraCharge.create(doc)).toObject(),
   findById: (id, session = null) => OrderExtraCharge.findById(id).session(session).lean(),
   findByOrder: (orderId) => OrderExtraCharge.find({ order: orderId }).sort({ sequence: 1 }).limit(MAX_ROWS_PER_ORDER).lean(),
+  /**
+   * The extras of a LIST PAGE of orders in one read (index extra_charge_order_sequence).
+   * Only the fields the money sum needs; bounded by the page size.
+   */
+  findMoneyForOrders: (orderIds) => (orderIds.length
+    ? OrderExtraCharge.find({ order: { $in: orderIds }, status: { $in: ['awaiting_accounts', 'approved', 'paid'] } })
+      .select('order amount status refund.status').limit(orderIds.length * MAX_ROWS_PER_ORDER).lean()
+    : Promise.resolve([])),
   findByOrderAndKey: (orderId, clientKey) => OrderExtraCharge.findOne({ order: orderId, clientKey }).lean(),
   lastSequence: async (orderId) => (await OrderExtraCharge.findOne({ order: orderId }).sort({ sequence: -1 }).select('sequence').lean())?.sequence || 0,
   countLive: (orderId) => OrderExtraCharge.countDocuments({ order: orderId, status: { $in: ['awaiting_accounts', 'approved', 'paid'] } }),

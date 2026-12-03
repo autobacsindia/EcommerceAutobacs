@@ -61,10 +61,14 @@ export const mayShowMoney = (user: Viewer, p: Pick<Project, 'owner'>) => !!user 
   || (user.role === 'staff' && user.staff?.active !== false && user._id === p.owner.id)
 );
 
-/** Opens the payment on the Payments page, under "All" — a paid one is not in the default "To pay" list. */
-export const paymentHref = (row: Pick<MoneyRow, 'number'>, isAdmin: boolean) => (isAdmin
-  ? `/admin/payments?view=all&status=all&q=${encodeURIComponent(row.number)}`
-  : `/team/payments?status=all&q=${encodeURIComponent(row.number)}`);
+/**
+ * Opens that payment on the Payments page (`open`), over the list searched for it under
+ * "All" — a paid one is not in the default "To pay" list.
+ */
+export const paymentHref = (row: Pick<MoneyRow, 'id' | 'number'>, isAdmin: boolean) => {
+  const q = new URLSearchParams({ ...(isAdmin ? { view: 'all' } : {}), status: 'all', q: row.number, open: row.id });
+  return `${isAdmin ? '/admin/payments' : '/team/payments'}?${q}`;
+};
 
 export function useProjectMoney(projectId: string, enabled: boolean) {
   return useInfiniteQuery({
