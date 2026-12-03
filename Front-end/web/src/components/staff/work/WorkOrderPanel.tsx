@@ -29,6 +29,7 @@ import ParcelEta from './ParcelEta';
 import ParcelOverdueReason from './ParcelOverdueReason';
 import { LinePrice, OrderMoneySummary } from './OrderMoney';
 import SaleHistory from './SaleHistory';
+import GstInvoiceCard from '@/components/orders/GstInvoiceCard';
 import SupplierParts from './SupplierParts';
 import OrderExtraCharges from '@/components/payments/extras/OrderExtraCharges';
 import OrderJourney from '@/components/orders/OrderJourney';
@@ -288,6 +289,9 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
       </div>
 
       <SaleHistory orderId={o.id} history={o.saleHistory} />
+
+      {/* The real GST invoice (Zoho), uploaded and sent by Accounts after dispatch. Accounts / admin only. */}
+      {(asAccounts || user?.role === 'admin') && <GstInvoiceCard orderId={orderId} />}
 
       {o.owesGoodie && (
         <p className="flex items-center gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">

@@ -540,3 +540,5 @@ export const handleMulterError = (err, req, res, next) => {
 
   next(err);
 };
+/** The GST invoice Accounts uploads for a dispatched order: ONE file (field `invoice`); the service accepts only a PDF. */
+export const uploadGstInvoice = staffUpload().single('invoice');

@@ -17,6 +17,7 @@ import hotSoupRepository from '../../repositories/hotSoupRepository.js';
 import { SOUP_STAGE_LABELS } from '../../config/hotSoup.js';
 import { addOfficeMinutes, officeMinutesBetween } from '../followUp/officeClock.js';
 import { ladderFor } from '../taskAlertService.js';
+import { dispatchedAt, orderRef } from '../gstInvoiceService.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const MIN = 60 * 1000;
@@ -293,8 +294,20 @@ export const problemSource = source({
   })],
 });
 
+// ── GST invoice: Accounts uploads the Zoho invoice once the order has left ───
+export const gstInvoiceSource = source({
+  subject: 'gst_invoice',
+  read: (after, limit, since) => hotSoupRepository.gstInvoices(after, limit, since),
+  field: 'createdAt',
+  steps: (o, cfg) => [soupStep(cfg, {
+    subject: 'gst_invoice', stage: 'upload', id: o._id, enteredAt: dispatchedAt(o) || o.createdAt, team: 'accounts',
+    acceptTeams: ['accounts'], title: 'Upload the GST invoice', refLabel: orderRef(o),
+    hrefAdmin: `/admin/orders/${idOf(o._id)}`, hrefTeam: `/team/orders/${idOf(o._id)}`,
+  })],
+});
+
 /** Every non-order source, in the order the board lists them. */
 export const SOUP_SOURCE_LIST = Object.freeze([
   taskSource, metaLeadSource, leadSource, quotationSource, paymentRequestSource, bankTransferSource,
-  extraChargeSource, returnSource, leaveSource, enquirySource, problemSource,
+  extraChargeSource, returnSource, leaveSource, enquirySource, problemSource, gstInvoiceSource,
 ]);

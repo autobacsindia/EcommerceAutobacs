@@ -14,7 +14,7 @@ import {
   AlarmClock, BellRing, BookOpenCheck, Briefcase, Bug, Building2, Calculator, Car, ChartLine, Clapperboard,
   ClipboardCheck, Coins, CreditCard, Factory, FerrisWheel, Flame, FolderTree, Gift, Globe, GraduationCap, HandCoins,
   Handshake, History, Home, Hourglass, IdCard, Images, Inbox, Landmark, LayoutDashboard, Lightbulb, ListTodo,
-  Megaphone, MessageSquareQuote, MessagesSquare, Package, Percent, Printer, ScanSearch, Settings, ShieldCheck,
+  Megaphone, MessageSquareQuote, MessagesSquare, Package, Percent, Printer, ReceiptText, ScanSearch, Settings, ShieldCheck,
   ShoppingBag, Sparkles, SquarePen, Star, Tag, Target, ThumbsUp, TicketPercent, Timer, Trophy, Truck, Undo2,
   UserMinus, UserRoundCog, Users, Wallet, Zap,
 } from 'lucide-react';
@@ -112,6 +112,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/payments', label: 'Payments', icon: CreditCard, keywords: 'razorpay' },
       { href: '/admin/bank-transfers', label: 'Bank transfers', icon: Landmark, keywords: 'neft upi' },
       { href: '/admin/extra-charges', label: 'Extra charges', icon: Coins },
+      { href: '/admin/gst-invoices', label: 'GST invoices', icon: ReceiptText, keywords: 'zoho tax invoice' },
       { href: '/admin/pay-later', label: 'Pay later · B2B / B2C', icon: Hourglass, keywords: 'credit dues' },
     ],
   },

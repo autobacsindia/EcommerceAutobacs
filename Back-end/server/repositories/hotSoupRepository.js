@@ -20,6 +20,8 @@ import ReturnRequest from '../models/ReturnRequest.js';
 import LeaveRequest from '../models/hr/LeaveRequest.js';
 import SupplierEnquiry from '../models/SupplierEnquiry.js';
 import StaffProblem from '../models/StaffProblem.js';
+import Order from '../models/Order.js';
+import { gstInvoiceWaitingQuery } from '../config/gstInvoice.js';
 import { OPEN_LEAD_STATUSES } from '../config/leadConstants.js';
 
 /** `{ [field]: value, _id }` → the filter for "strictly after it" on (field, _id) ascending. */
@@ -69,6 +71,13 @@ const hotSoupRepository = {
   /** Extra charges waiting on Accounts or on the customer — `extra_charge_status_recent`. */
   extraCharges: (cursor, limit) => page(OrderExtraCharge, { status: { $in: ['awaiting_accounts', 'approved'] } }, 'createdAt', cursor, limit,
     'orderNumber sequence amount status salesUser requestedBy createdAt decidedAt'),
+
+  /**
+   * Dispatched orders Accounts has not uploaded the GST invoice for, placed since
+   * `since` — `{ status, createdAt }`.
+   */
+  gstInvoices: (cursor, limit, since) => page(Order, gstInvoiceWaitingQuery(since), 'createdAt', cursor, limit,
+    'status createdAt shipments.shippedAt fulfillmentMetrics.shippedAt statusHistory.status statusHistory.timestamp'),
 
   /** Returns still moving — `{ status, createdAt }`. */
   returns: (cursor, limit) => page(ReturnRequest, { status: { $in: ['pending', 'approved', 'courier_booked', 'received'] } }, 'createdAt', cursor, limit,

@@ -236,6 +236,10 @@ export const staffKeys = {
   /** Team workflow — invalidate `orders()` after any action, since one action moves an order between lists. */
   workQueue: (queue: string, filters: object = {}) => [...staffKeys.orders(), 'work', queue, filters] as const,
   workOrder: (id: string) => [...staffKeys.orders(), 'work-order', id] as const,
+  /** The uploaded GST invoice on one order (accounts / admin). */
+  gstInvoice: (id: string) => [...staffKeys.all, 'gst-invoice', id] as const,
+  /** "Dispatched, invoice not uploaded" (show = missing | unsent). */
+  gstInvoicesPending: (show: string) => [...staffKeys.all, 'gst-invoices-pending', show] as const,
   /** Returns in the team panel — invalidate `returns()` after any return action. */
   returns: () => [...staffKeys.all, 'returns'] as const,
   returnList: (queue: string, params: Record<string, string> = {}) => [...staffKeys.returns(), 'list', queue, params] as const,
