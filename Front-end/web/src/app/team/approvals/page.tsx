@@ -1,6 +1,7 @@
 'use client';
 
 import ApprovalsInbox from '@/components/payments/ApprovalsInbox';
+import WithAddressParams from '@/components/ui/WithAddressParams';
 
 /**
  * Accounts: everything waiting for a decision, across orders — supplier payments
@@ -14,7 +15,7 @@ export default function TeamApprovalsPage() {
       <p className="mb-6 text-sm text-gray-500">
         Procurement deals with suppliers and records every change; you approve or reject it. Rejecting needs a reason — procurement sees it.
       </p>
-      <ApprovalsInbox />
+      <WithAddressParams render={(p) => <ApprovalsInbox key={p.get('focus') ?? ''} focus={p.get('focus')} />} />
     </div>
   );
 }

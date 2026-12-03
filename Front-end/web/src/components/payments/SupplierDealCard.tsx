@@ -9,6 +9,7 @@ import { formatDateIST } from '@/lib/datetime';
 import { dayText, errorMessage, money, paymentKeys, rupees, slipHref, STATUS_TONE, type OrderPayment, type SupplierDeal } from './api';
 import PaymentRequestForm from './PaymentRequestForm';
 import PaymentRequestDetail from './PaymentRequestDetail';
+import { PaymentNumber, PaymentStatusPill } from './PaymentLinks';
 
 type Line = WorkOrder['lines'][number];
 
@@ -186,9 +187,9 @@ export default function SupplierDealCard({ order, deal, requests }: { order: Wor
                 {money(p.amount, deal.currency)}
                 {deal.currency !== 'INR' && p.rupees != null && <span className="text-xs text-gray-500"> ({rupees(p.rupees)} debited)</span>}
               </span>
-              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_TONE[p.status]}`}>{p.statusLabel}</span>
+              <PaymentStatusPill r={p} />
               <span className="text-xs text-gray-500">
-                <button type="button" onClick={() => setOpenId(p.id)} className="font-medium text-blue-700 hover:underline">{p.number}</button> · raised {formatDateIST(p.createdAt)}
+                <PaymentNumber r={p} /> · raised {formatDateIST(p.createdAt)}
                 {p.approvedAt ? ` · approved ${formatDateIST(p.approvedAt)}` : ''}
                 {p.paidAt ? ` · paid ${formatDateIST(p.paidAt)}` : ''}
                 {p.balanceAfter != null ? ` · balance after ${money(p.balanceAfter, deal.currency)}` : ''}

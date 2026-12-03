@@ -1,6 +1,9 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
+import Link from 'next/link';
+import AuthContext from '@/context/AuthContext';
+import { gstInvoiceQueueHref, viewerOf } from '@/lib/entityLinks';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileText, Loader2, Mail, RefreshCw, Upload } from 'lucide-react';
 import apiClient from '@/lib/api-client';
@@ -66,6 +69,7 @@ const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:
 
 export default function GstInvoiceCard({ orderId }: { orderId: string }) {
   const queryClient = useQueryClient();
+  const viewer = viewerOf(useContext(AuthContext)?.user);
   const key = staffKeys.gstInvoice(orderId);
   const q = useQuery({
     queryKey: key,
@@ -124,6 +128,9 @@ export default function GstInvoiceCard({ orderId }: { orderId: string }) {
     },
   });
 
+  // The GST invoices list (accounts / admin), on the list this order sits in.
+  const queueHref = q.data ? gstInvoiceQueueHref(viewer, orderId, q.data.invoice.uploaded && q.data.invoice.sentCount === 0 ? 'unsent' : 'missing') : null;
+
   if (q.isPending) return <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading GST invoice…</p>;
   if (q.isError) return <p role="alert" className="text-sm text-red-700">{messageOf(q.error, 'Could not load the GST invoice.')}</p>;
   const inv = q.data.invoice;
@@ -157,6 +164,11 @@ export default function GstInvoiceCard({ orderId }: { orderId: string }) {
     <section aria-labelledby={`gst-${orderId}`} className="space-y-3 rounded-lg border border-gray-200 bg-white p-3 text-sm">
       <h3 id={`gst-${orderId}`} className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-gray-500">
         <FileText className="h-4 w-4" aria-hidden /> GST invoice (Zoho)
+        {queueHref && (
+          <Link href={queueHref} className="ml-auto normal-case tracking-normal text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900">
+            All GST invoices
+          </Link>
+        )}
       </h3>
 
       {!inv.dispatched && !inv.uploaded && (
