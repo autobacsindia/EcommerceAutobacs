@@ -10,6 +10,7 @@ import { staffKeys } from '@/hooks/queries/keys';
 import { entityHref, viewerOf } from '@/lib/entityLinks';
 import { formatDateIST } from '@/lib/datetime';
 import { rupees } from '@/components/staff/sales/types';
+import { FOCUS_RING, cleanFocusId, useScrollToFocus } from '@/lib/useFocusTarget';
 
 /**
  * "Dispatched, invoice not uploaded" — so no order leaves without its GST invoice.
@@ -27,10 +28,12 @@ const SHOWS = [
 ] as const;
 const STATUS: Record<string, string> = { shipped: 'Shipped', delivered: 'Delivered', returned: 'Returned' };
 
-export default function GstInvoicesPending() {
+/** `initialShow` / `focus` come from the address (the GST invoice box on an order page). */
+export default function GstInvoicesPending({ initialShow, focus }: { initialShow?: string | null; focus?: string | null } = {}) {
   const { user } = useAuth();
   const viewer = viewerOf(user);
-  const [show, setShow] = useState<'missing' | 'unsent'>('missing');
+  const [show, setShow] = useState<'missing' | 'unsent'>(initialShow === 'unsent' ? 'unsent' : 'missing');
+  const focusId = cleanFocusId(focus);
   const q = useInfiniteQuery({
     queryKey: staffKeys.gstInvoicesPending(show),
     queryFn: ({ pageParam }) => apiClient.get<Page>(`/gst-invoices/pending?show=${show}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`),
@@ -39,6 +42,7 @@ export default function GstInvoicesPending() {
   });
   const rows = q.data?.pages.flatMap((p) => p.orders) ?? [];
   const summary = q.data?.pages[0]?.summary;
+  useScrollToFocus(focusId, rows.some((r) => r.orderId === focusId));
 
   return (
     <div className="space-y-4">
@@ -65,7 +69,8 @@ export default function GstInvoicesPending() {
             {rows.map((r) => {
               const href = entityHref('order', { id: r.orderId }, viewer);
               return (
-                <li key={r.orderId} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+                <li key={r.orderId} data-focus-id={r.orderId} aria-current={r.orderId === focusId ? 'true' : undefined}
+                  className={`flex flex-wrap items-center justify-between gap-2 p-3 text-sm ${r.orderId === focusId ? `rounded-lg ${FOCUS_RING}` : ''}`}>
                   <div>
                     {href ? <Link href={href} className="font-mono font-medium text-blue-700 underline">{r.orderRef}</Link> : <span className="font-mono font-medium">{r.orderRef}</span>}
                     <span className="text-gray-700"> · {r.customer || '—'}</span>

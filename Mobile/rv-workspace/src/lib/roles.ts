@@ -20,7 +20,7 @@ export type Access = {
   orderLists: OrderList[];
   websiteLeads: boolean;
   metaLeads: boolean;
-  /** Quotations: sellers (GTM head + leads) and the admin. */
+  /** Quotations: sellers (GTM head, leads, executives — the server's canSell) and the admin. */
   quotations: boolean;
   /** Accounts approvals (supplier payments & expenses, customer bank transfers): accounts and the admin. */
   approvals: boolean;
@@ -89,7 +89,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
   if (seller) returnQueues.push('mine');
 
   const orderLists: OrderList[] = [];
-  // Sellers (GTM head + GTM leads): their own orders, and those on hold.
+  // Sellers (the server's canSell): their own orders, and those on hold.
   if (seller) orderLists.push('mine', 'on_hold');
   // Paid orders being worked: accounts, procurement, operations, the GTM head.
   if (paidTeams || salesHead) orderLists.push('processing', 'delivered');

@@ -11,6 +11,7 @@ import { EntryRow } from './SupplierCredit';
 import { creditKeys, getPendingCredit } from './credit';
 import { EditedTag } from './EditHistory';
 import MarginBox from './MarginBox';
+import { FOCUS_RING, cleanFocusId, useScrollToFocus } from '@/lib/useFocusTarget';
 import { actOn, billAmount, categoryName, errorMessage, listRequests, money, paymentKeys, type PaymentRequest } from './api';
 
 /**
@@ -77,7 +78,7 @@ const Failed = () => <p role="alert" className="text-sm text-red-700">Could not 
 const Loading = () => <Loader2 className="h-5 w-5 animate-spin text-gray-400" aria-label="Loading" />;
 
 /** One supplier payment / expense waiting for accounts. */
-function PaymentRow({ r, onOpen }: { r: PaymentRequest; onOpen: () => void }) {
+function PaymentRow({ r, onOpen, focused = false }: { r: PaymentRequest; onOpen: () => void; focused?: boolean }) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -103,7 +104,8 @@ function PaymentRow({ r, onOpen }: { r: PaymentRequest; onOpen: () => void }) {
   }
   const amount = r.rupeesPending ? billAmount(r) : money(r.amount);
   return (
-    <li className="rounded-lg border border-gray-200 bg-white p-3" aria-label={`${r.number} ${amount}`}>
+    <li data-focus-id={r.id} aria-current={focused ? 'true' : undefined}
+      className={`rounded-lg border border-gray-200 bg-white p-3 ${focused ? FOCUS_RING : ''}`} aria-label={`${r.number} ${amount}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 text-sm">
           <p className="font-semibold text-gray-900">
@@ -185,8 +187,15 @@ function ChangeRow({ c }: { c: SupplierChangeRow }) {
   );
 }
 
-export default function ApprovalsInbox() {
-  const [open, setOpen] = useState<string | null>(null);
+/**
+ * `focus`: a payment id from the address (`?focus=`, a link on an order page) —
+ * that payment opens straight away, and its row is scrolled to and ringed when it
+ * is on the loaded page. Opening works even when it is further down the list, or
+ * already decided: the detail loads it by id and the server decides who may see it.
+ */
+export default function ApprovalsInbox({ focus }: { focus?: string | null }) {
+  const focusId = cleanFocusId(focus);
+  const [open, setOpen] = useState<string | null>(focusId || null);
   const payments = useInfiniteQuery({
     queryKey: paymentKeys.list(WAITING),
     queryFn: ({ pageParam }) => listRequests(WAITING, pageParam || undefined),
@@ -210,12 +219,13 @@ export default function ApprovalsInbox() {
   const creditRows = credit.data?.pages.flatMap((p) => p.entries) ?? [];
   const changeRows = changes.data?.pages.flatMap((p) => p.changes) ?? [];
   const paymentCount = payments.data?.pages[0]?.summary?.count ?? (payments.data ? paymentRows.length : null);
+  useScrollToFocus(focusId, paymentRows.some((r) => r.id === focusId));
 
   return (
     <div className="space-y-8">
       <Section title="Payments & expenses" hint="Supplier payments and team expenses. Approve, and the admin pays. Decline needs a reason." count={paymentCount}>
         {payments.isLoading ? <Loading /> : payments.isError ? <Failed /> : paymentRows.length ? (
-          <ul className="space-y-2">{paymentRows.map((r) => <PaymentRow key={r.id} r={r} onOpen={() => setOpen(r.id)} />)}</ul>
+          <ul className="space-y-2">{paymentRows.map((r) => <PaymentRow key={r.id} r={r} focused={r.id === focusId} onOpen={() => setOpen(r.id)} />)}</ul>
         ) : <Empty text="Nothing waiting." />}
         <More q={payments} />
       </Section>

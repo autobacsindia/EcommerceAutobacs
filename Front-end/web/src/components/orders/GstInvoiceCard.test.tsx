@@ -108,4 +108,25 @@ describe('GstInvoiceCard', () => {
     expect(await screen.findByText(/Sending to ravi@example.com/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Send to customer/ })).toBeDisabled();
   });
+
+  it('a failed send shows the reason and can be sent again (prod 2026-12-03: ZeptoMail out of credits)', async () => {
+    const reason = 'Our email account (ZeptoMail) has run out of sending credits. Ask the admin to top up ZeptoMail, then send again.';
+    get.mockResolvedValue({ invoice: { ...uploaded, sendCount: 1, sending: false, lastSendFailed: true, sendError: reason } });
+    wrap(<GstInvoiceCard orderId="o1" />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(reason);
+    expect(screen.queryByText(/Sending to/)).not.toBeInTheDocument();
+    const again = screen.getByRole('button', { name: /Try sending again/ });
+    expect(again).toBeEnabled();
+    fireEvent.click(again);
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/gst-invoices/orders/o1/send', expect.objectContaining({ expectedSends: 1 })));
+  });
+
+  it('after a queued send finishes, no stale "Sending…" note is left behind', async () => {
+    get.mockResolvedValue({ invoice: uploaded });
+    post.mockResolvedValue({ queued: true, invoice: { ...uploaded, sendCount: 1, sending: true } });
+    wrap(<GstInvoiceCard orderId="o1" />);
+    fireEvent.click(await screen.findByRole('button', { name: /Send to customer/ }));
+    expect(await screen.findByText(/Sending to ravi@example.com/)).toBeInTheDocument();
+    expect(screen.queryByText('Sending to the customer…')).not.toBeInTheDocument();
+  });
 });
