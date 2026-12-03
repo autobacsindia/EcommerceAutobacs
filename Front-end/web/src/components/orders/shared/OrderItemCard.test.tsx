@@ -19,4 +19,9 @@ describe('OrderItemCard', () => {
     expect(screen.getByText('Renamed Wax 2027')).toBeInTheDocument();
     expect(screen.getByRole('img').getAttribute('src')).toContain('new.jpg');
   });
+
+  it('shows the variant bought, so two lines of one product look different', () => {
+    render(<OrderItemCard item={{ ...base, name: 'Mat', variantLabel: 'Beige', product: live }} />);
+    expect(screen.getByText('Beige')).toBeInTheDocument();
+  });
 });

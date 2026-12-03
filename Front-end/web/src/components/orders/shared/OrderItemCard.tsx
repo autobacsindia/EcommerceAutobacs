@@ -16,6 +16,8 @@ interface OrderItem {
   price: number;
   name?: string;
   image?: string;
+  /** The model bought (snapshot), e.g. "Beige" — tells two lines of one product apart. */
+  variantLabel?: string | null;
 }
 
 interface OrderItemCardProps {
@@ -89,6 +91,9 @@ export default function OrderItemCard({
       {/* Product Info */}
       <div className="flex-1 min-w-0">
         <h4 className="font-semibold text-ink truncate">{productName}</h4>
+        {item.variantLabel && (
+          <p className="text-xs uppercase tracking-[0.12em] text-gold font-semibold">{item.variantLabel}</p>
+        )}
         <p className="text-sm text-ink-muted mt-1">
           Price: {formatRupees(unitPrice, { exact: true })} each
         </p>
