@@ -84,7 +84,10 @@ function LeaveBalances({ employeeId }: { employeeId: string }) {
     <section className={`${hrCard} p-4`} aria-labelledby="hr-balances">
       <h2 id="hr-balances" className="mb-2 font-bold text-gray-900">Leave left in {year}</h2>
       {q.isPending ? <HrLoading /> : q.isError ? <HrErrorState error={q.error} /> : !q.data.items.length ? (
-        <p className="text-sm text-gray-500">No leave types set up yet.</p>
+        <p className="text-sm text-gray-500">
+          No leave types set up yet.{' '}
+          <Link href="/hr/leave-types" className="font-semibold text-emerald-700 underline">Set up leave types</Link>
+        </p>
       ) : (
         <ul className="grid grid-cols-3 gap-2">
           {q.data.items.map((b) => (

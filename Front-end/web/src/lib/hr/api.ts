@@ -11,7 +11,7 @@ import apiClient from '@/lib/api-client';
 import { ApiError } from '@/lib/api-types';
 import type {
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
-  LeaveBalance, LeaveDecision, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
+  LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
   SalaryInput, SalaryStructure, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
 } from './types';
 
@@ -104,6 +104,23 @@ export const hrApi = {
       { decision, overtimeMinutes, ...(decision === 'approve' && opts.minutes !== undefined ? { minutes: opts.minutes } : {}), note: opts.note ?? '' },
       WRITE,
     ),
+
+  // ── Leave types (HR/admin see inactive ones too) ──
+  listLeaveTypes: () => apiClient.get<Page<LeaveType>>('/hr/leave-types'),
+  createLeaveType: (input: LeaveTypeInput) => apiClient.post<{ leaveType: LeaveType }>('/hr/leave-types', input, WRITE),
+  /** CAS on rev: a stale screen gets 409, never a silent overwrite. */
+  updateLeaveType: (id: string, rev: number, input: LeaveTypeInput, reason = '') =>
+    apiClient.patch<{ leaveType: LeaveType }>(`/hr/leave-types/${seg(id)}`, { ...input, rev, reason }, WRITE),
+  /** Creates CL / SL / EL / LOP where the code doesn't exist yet. Idempotent server-side. */
+  seedDefaultLeaveTypes: () =>
+    apiClient.post<{ created: LeaveType[]; types: LeaveType[] }>('/hr/leave-types/seed-defaults', {}, WRITE),
+  /**
+   * Hand out leave to every current employee: `{ year }` for the yearly types,
+   * `{ month: 'YYYY-MM' }` for the monthly ones. Idempotent server-side (one
+   * ledger row per employee/type/period), so pressing it twice adds nothing.
+   */
+  grantLeave: (period: { year: number } | { month: string }) =>
+    apiClient.post<{ year?: number; month?: string; types: string[]; inserted: number }>('/hr/leave/grants', period, WRITE),
 
   // ── Leave ──
   leaveInbox: (cursor?: string | null) =>
