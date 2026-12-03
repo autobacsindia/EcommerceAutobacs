@@ -205,10 +205,16 @@
 .pn-side-line { border-color: var(--pn-side-line); }
 /* The logo area sits on the darkest part of the gradient. */
 .pn-brand { color: #fff; border-bottom: 1px solid var(--pn-side-line); }
-/* The logo file is a white wordmark with a GREEN stripe and a green "Powered
-   by" line — both vanish on a green sidebar. Drawn all-white here, the way a
-   brand mark is shown on its own brand colour. */
-.pn-logo { filter: brightness(0) invert(1); }
+/* Round Autobacs badge + the panel name (src/lib/panelBrand.ts). The badge
+   keeps its own colours; a faint ring lifts its black rim off the green. */
+.pn-badge { border-radius: 9999px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18); }
+.pn-brand-name {
+  color: #fff;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.04em;
+}
 .pn-brand-sub {
   color: var(--pn-side-muted);
   font-size: 11px;
