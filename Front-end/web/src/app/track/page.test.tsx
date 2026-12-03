@@ -82,3 +82,40 @@ describe('/track — order moment card', () => {
     expect(screen.queryByTestId('order-moment')).toBeNull();
   });
 });
+
+// Pilot order #C969B00F: the page showed "Invalid Date" and a bare "No tracking events yet".
+describe('/track — dates and the empty state', () => {
+  it('no estimated date yet → plain words, never "Invalid Date"', async () => {
+    trackByNumber.mockResolvedValue(response({ estimatedDelivery: null, destination: {} }));
+    render(<TrackOrderPage />);
+    await screen.findByRole('heading', { name: 'Order Details' });
+    expect(document.body.textContent).not.toMatch(/Invalid Date|undefined/);
+    expect(screen.getAllByText('Being confirmed with the courier').length).toBeGreaterThan(0);
+    expect(screen.getByText('Waiting for the first courier scan')).toBeInTheDocument();
+  });
+
+  it('an unparseable date from an old backend is not printed', async () => {
+    trackByNumber.mockResolvedValue(response({ estimatedDelivery: 'garbage', currentStatus: 'processing' }));
+    render(<TrackOrderPage />);
+    await screen.findByRole('heading', { name: 'Order Details' });
+    expect(document.body.textContent).not.toMatch(/Invalid Date/);
+    expect(screen.getAllByText('Confirmed once it ships').length).toBeGreaterThan(0);
+    expect(screen.getByText('Your order is being prepared')).toBeInTheDocument();
+  });
+
+  it('a real date shows in Indian format', async () => {
+    trackByNumber.mockResolvedValue(response({ estimatedDelivery: '2026-11-30T00:00:00.000Z' }));
+    render(<TrackOrderPage />);
+    await screen.findByRole('heading', { name: 'Order Details' });
+    expect(screen.getAllByText('30 Nov 2026').length).toBeGreaterThan(0);
+  });
+
+  it('events with a bad timestamp render without "Invalid Date"', async () => {
+    trackByNumber.mockResolvedValue(response({
+      events: [{ timestamp: 'nope', status: 'in_transit', location: 'Kochi Hub', description: 'In transit' }],
+    }));
+    render(<TrackOrderPage />);
+    await screen.findByText('In transit');
+    expect(document.body.textContent).not.toMatch(/Invalid Date/);
+  });
+});
