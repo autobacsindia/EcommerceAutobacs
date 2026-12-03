@@ -1292,7 +1292,9 @@ export const HOME_PREVIEW_LENGTH = 140;
 function homePreviewOf(m) {
   const files = m.attachments || [];
   const text = (m.text || '').replace(/\s+/g, ' ').trim()
-    || (files.length === 1 ? `📎 ${files[0].name}` : files.length ? `📎 ${files.length} files` : '');
+    || (files.length === 1
+      ? (String(files[0].mime || '').startsWith('audio/') ? '🎤 Voice message' : `📎 ${files[0].name}`)
+      : files.length ? `📎 ${files.length} files` : '');
   return {
     message: m._id,
     sender: m.kind === 'system' ? null : m.sender?._id ?? m.sender ?? null,
