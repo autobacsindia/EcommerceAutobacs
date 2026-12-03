@@ -1,6 +1,8 @@
 import orderRepository from '../repositories/orderRepository.js';
 import { canViewAllOrders } from '../middleware/authMiddleware.js';
 import { CUSTOMER_LIST_FIELDS, ADMIN_LIST_FIELDS } from '../repositories/orderProjections.js';
+import orderExtraChargeRepository from '../repositories/orderExtraChargeRepository.js';
+import { groupByOrder, rowExtras } from '../utils/extraCharge.js';
 import { shipmentsForViewer } from '../utils/shipmentView.js';
 import paymentRepository from '../repositories/paymentRepository.js';
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
@@ -2596,6 +2598,9 @@ export const getAllOrdersAdmin = async (req, res) => {
       : [],
   ]);
   const pinned = inPinOrder(pinnedRows, pins).map((o) => ({ ...(o.toObject ? o.toObject() : o), pinned: true }));
+  // Extra charges on top of each original total: one read for the whole page.
+  const listed = [...pinned, ...orders];
+  const extrasByOrder = groupByOrder(await orderExtraChargeRepository.findMoneyForOrders(listed.map((o) => o._id)));
 
   const pages = Math.ceil(total / limit);
 
@@ -2615,7 +2620,7 @@ export const getAllOrdersAdmin = async (req, res) => {
       hasNext: page < pages,
       hasPrev: page > 1,
     },
-    orders: [...pinned, ...orders]
+    orders: listed.map((o) => ({ ...o, extras: rowExtras(o, extrasByOrder.get(String(o._id)) || []) })),
   });
 };
 

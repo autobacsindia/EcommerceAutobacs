@@ -208,6 +208,26 @@ describe('product links', () => {
   });
 });
 
+describe('extra charges on the work order (same figures as every screen)', () => {
+  it('detail and queue row show original + extra = total to collect; prices stay accounts-only', async () => {
+    const { default: OrderExtraCharge } = await import('../models/OrderExtraCharge.js');
+    const order = await paidOrder();
+    const id = String(order._id);
+    await OrderExtraCharge.create({
+      order: order._id, sequence: 1, clientKey: 'k1', amount: 2500, reason: 'Fitting kit', customerConfirmed: true,
+      status: 'paid', requestedBy: new mongoose.Types.ObjectId(),
+    });
+    const p = await staff('procurement');
+    const view = await wf.getOrder(p, id);
+    expect(view.collection).toMatchObject({ orderTotal: 7000, extrasAdded: 2500, totalToCollect: 9500, paidSoFar: 9500, balanceDue: 0 });
+    expect(view.extras).toMatchObject({ added: 2500, paid: 2500 });
+    expect(view.money).toBeNull(); // line prices are still for accounts only
+    const row = (await wf.listQueue(p, 'procurement')).orders.find((r) => r.id === id);
+    expect(row.extras.totalToCollect).toBe(9500);
+    expect(row.totalAmount).toBe(7000);
+  });
+});
+
 describe('item prices for accounts (bulk orders)', () => {
   it('accounts and the admin see every line priced; other teams get no money block', async () => {
     const order = await paidOrder();
