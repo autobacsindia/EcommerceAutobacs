@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { AlarmClock, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageSquareQuote, ThumbsUp, IndianRupee, ClipboardCheck, UserCog, Bug, Building2, Lightbulb } from 'lucide-react';
+import { AlarmClock, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageSquareQuote, ThumbsUp, IndianRupee, ClipboardCheck, UserCog, Bug, Building2, Lightbulb, Flame } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useChatUnreadTotal } from '@/hooks/queries/useTeamChat';
@@ -47,6 +47,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
     { href: '/team/tasks', label: 'Tasks', icon: ListTodo },
     // Every team: what each person owns that is late, due today or pending.
     { href: '/team/delays', label: 'My delays', icon: AlarmClock },
+    // Every team: what I hold, how hot it is — where the 5:30 pm summary opens.
+    { href: '/team/hot-soup', label: 'Hot soup', icon: Flame },
     // Every team: problems people hit, what they tried, and how they solved them.
     { href: '/team/problems', label: 'Problems', icon: Lightbulb },
     // Every team: training that heads and admins post.

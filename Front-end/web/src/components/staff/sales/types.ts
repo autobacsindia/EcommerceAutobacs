@@ -1,5 +1,6 @@
 /** Shapes returned by the /staff sales endpoints (Back-end services/salesOrderService.js). */
 import type { LineStage } from '@/components/staff/work/types';
+import type { OrderCollection, RowExtras } from '@/components/payments/extras/OrderCollection';
 import type { PayLaterState } from '@/components/payments/payLater/api';
 
 /** B2B / B2C on a GTM quotation or order (Back-end utils/salesType.js shapeSalesType). */
@@ -174,6 +175,10 @@ export type SalesOrder = {
   /** 'parts': quotation-first order, paid through payment requests; 'link': older single link. */
   paymentFlow?: 'link' | 'parts';
   payment?: PaymentSummary;
+  /** Extra charges on top of the original total (null when none). Lists and detail. */
+  extras?: RowExtras | null;
+  /** The order page header: original + extras = total to collect, paid, balance (detail only). */
+  collection?: OrderCollection;
   /** A bank transfer is recorded and waiting for accounts to find it in the bank. */
   bankTransferPending?: boolean;
   /** Paid by bank transfer: what accounts confirmed. */

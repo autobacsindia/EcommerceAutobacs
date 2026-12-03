@@ -33,7 +33,7 @@ import { usePanel } from '@/lib/usePanel';
 import { displayEmail } from '@/lib/internalEmail';
 import AdminOrderJourney from '@/components/orders/AdminOrderJourney';
 import OrderTypeTag from '@/components/orders/OrderTypeTag';
-import OrderOverview from '@/components/admin/OrderOverview';
+import OrderOverview, { OverviewExtraRows } from '@/components/admin/OrderOverview';
 import OrderExtraCharges from '@/components/payments/extras/OrderExtraCharges';
 import { AdminOrderPayments } from '@/components/payments/OrderSupplierBills';
 import { LinkedSupplierCredit } from '@/components/payments/CreditLinks';
@@ -1249,10 +1249,11 @@ function AdminOrderDetailPageInner() {
               ) : null}
               
               <div className="border-t pt-3 mt-3 flex justify-between font-semibold">
-                <span>Total</span>
+                <span>Order total</span>
                 <span>₹{order.totalAmount.toFixed(2)}</span>
               </div>
               <GatewayOfferRows offer={order.gatewayOffer} tone="admin" />
+              {canManage && <OverviewExtraRows orderId={orderId} />}
             </div>
           </div>
         </div>

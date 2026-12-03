@@ -18,7 +18,7 @@ const OLD_MENU = [
   '/admin/affiliates/payout-queue', '/admin/affiliates/payouts', '/admin/users', '/admin/reviews',
   '/admin/sales-ratings', '/admin/consultation', '/admin/reels', '/admin/blog', '/admin/promo-banners',
   '/admin/festival-theme', '/admin/media', '/admin/careers', '/admin/seo', '/admin/staff', '/admin/slip-templates',
-  '/admin/team-activity', '/admin/delays', '/admin/pop-ups', '/admin/site-errors', '/admin/payments',
+  '/admin/team-activity', '/admin/delays', '/admin/hot-soup', '/admin/pop-ups', '/admin/site-errors', '/admin/payments',
   '/admin/approvals', '/admin/suppliers', '/admin/supplier-partners', '/admin/supplier-enquiries',
   '/admin/price-calculator', '/admin/shipping-calculator', '/admin/delivery-fees', '/admin/bank-transfers',
   '/admin/extra-charges', '/admin/pay-later', '/admin/customer-types', '/admin/discount-approvals', '/admin/workflows',

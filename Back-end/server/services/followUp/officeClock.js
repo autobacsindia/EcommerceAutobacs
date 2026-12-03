@@ -13,7 +13,7 @@ const GUARD_DAYS = 400;
 
 const ms = (d) => (d instanceof Date ? d.getTime() : Number(d));
 /** The UTC instant of the IST midnight that starts the day holding `t`. */
-const istMidnight = (t) => t - ((t + IST_MS) % DAY_MS);
+export const istMidnight = (t) => t - ((t + IST_MS) % DAY_MS);
 /** 'YYYY-MM-DD' (IST) of the day starting at `midnight`. */
 export const istDayKey = (midnight) => new Date(midnight + IST_MS).toISOString().slice(0, 10);
 const weekday = (midnight) => new Date(midnight + IST_MS).getUTCDay();

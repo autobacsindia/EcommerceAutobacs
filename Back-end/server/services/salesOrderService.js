@@ -39,6 +39,8 @@ import { and, findEachBranch, isObjectId, keysetPage, plainQuery } from '../util
 import { phoneOnlyEmailFor, publicEmail } from '../utils/customerContact.js';
 import { paymentSummary, retireAllParts } from './salesPaymentService.js';
 import { pinnedIds, withoutPinned, inPinOrder } from './orderPinService.js';
+import orderExtraChargeRepository from '../repositories/orderExtraChargeRepository.js';
+import { groupByOrder, orderCollection, rowExtras } from '../utils/extraCharge.js';
 import { shapePayDetails } from '../utils/salesPayDetails.js';
 import { isPayLaterDue } from '../config/payLater.js';
 import { shapePayLater } from '../utils/payLater.js';
@@ -138,7 +140,7 @@ async function findHinted(query, options, hint) {
 
 const LIST_SELECT = 'orderNumber createdAt paidAt listDate status paymentStatus totalAmount items shippingAddress user salesUser guestEmail '
   + 'paymentLinkId paymentLinkUrl paymentLinkExpiresAt paymentParts payment workflow shipments cancellations '
-  + 'bankTransferPendingAt offlinePayment salesHold subtotal salesDiscount payLater buyer buyerTypeCheck';
+  + 'bankTransferPendingAt offlinePayment salesHold subtotal salesDiscount payLater buyer buyerTypeCheck gatewayOffer';
 
 /**
  * keysetPage's read `q` with the pinned orders left out, keeping `query` as
@@ -161,8 +163,12 @@ const linkState = (o, now = Date.now()) => {
   return exp && exp > now ? 'active' : 'expired';
 };
 
-/** The fields a panel row shows. Customer contact is only for people who need it. */
-function shape(o) {
+/**
+ * The fields a panel row shows. Customer contact is only for people who need it.
+ * `extras`: this order's extra-charge rows when the caller loaded them (a list page
+ * in one read); without them the row carries no extras figures.
+ */
+function shape(o, extras = null) {
   const payment = o.payment && typeof o.payment === 'object' ? o.payment : null;
   return {
     id: String(o._id),
@@ -213,6 +219,8 @@ function shape(o) {
     // Quotation-first orders: the payment parts and how much is in / still to ask.
     paymentFlow: o.paymentLinkId || o.paymentLinkUrl ? 'link' : 'parts',
     payment: paymentSummary(o),
+    // Extra charges (PR #477) on top of the original total: null when none.
+    extras: extras ? rowExtras(o, extras) : null,
     // Recorded and waiting for accounts (services/bankTransferService.js).
     bankTransferPending: !!o.bankTransferPendingAt,
     // Paid by bank transfer: what accounts confirmed.
@@ -387,10 +395,12 @@ export async function createSalesOrder(actor, input, req) {
 const UNPAID = { status: 'awaiting_payment', paymentStatus: 'pending' };
 
 /** A list page's rows: pinned orders (page 1 only) on top, marked, then the page. */
-const listRows = (items, pinned) => [
-  ...pinned.map((o) => ({ ...shape(o), pinned: true })),
-  ...items.map(shape),
-];
+async function listRows(items, pinned) {
+  const all = [...pinned, ...items];
+  const byOrder = groupByOrder(await orderExtraChargeRepository.findMoneyForOrders(all.map((o) => o._id)));
+  const rowOf = (o) => shape(o, byOrder.get(String(o._id)) || []);
+  return [...pinned.map((o) => ({ ...rowOf(o), pinned: true })), ...items.map(rowOf)];
+}
 
 /**
  * Sales: own orders (member) or every sales-panel order (head).
@@ -428,7 +438,7 @@ export async function listSalesOrders(actor, params = {}) {
     orderQueryFor(f),
   );
   const { items, pinned = [], ...rest } = await page(query, { cursor, sortName: f.sort, actor, hints: [LIST_DATE_INDEX.sales] });
-  return { ...rest, orders: listRows(items, pinned), scope: isSalesHead(actor) ? 'team' : 'mine' };
+  return { ...rest, orders: await listRows(items, pinned), scope: isSalesHead(actor) ? 'team' : 'mine' };
 }
 
 /** Account ids for a search word (bounded; the word is regex-escaped there). */
@@ -503,7 +513,7 @@ export async function listPaidSalesOrders(actor, params = {}) {
     // Hints follow `branches`: sales-panel orders, then workflow orders.
     { cursor, sortName: f.sort, includePayment: true, actor, hints: [LIST_DATE_INDEX.salesPaid, LIST_DATE_INDEX.workflowPaid] },
   );
-  return { ...rest, orders: listRows(items, pinned) };
+  return { ...rest, orders: await listRows(items, pinned) };
 }
 
 /**
@@ -521,9 +531,14 @@ export async function getSalesOrder(actor, orderId) {
     throw fail('Order not found.', 404);
   }
   // The quotation it came from (index quotation_order), for "Edit quotation".
-  const from = await salesQuotationRepository.findByOrder(order._id);
+  const [from, extras] = await Promise.all([
+    salesQuotationRepository.findByOrder(order._id),
+    orderExtraChargeRepository.findMoneyForOrders([order._id]), // only the 4 fields the money sum reads
+  ]);
   return {
-    ...shape(order),
+    ...shape(order, extras),
+    // The header: original + extras = total to collect, paid so far, balance due.
+    collection: orderCollection(order, extras),
     quotation: from ? { id: String(from._id), number: from.version > 1 ? `${from.number}-v${from.version}` : from.number } : null,
   };
 }
