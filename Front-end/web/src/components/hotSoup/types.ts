@@ -80,11 +80,14 @@ export const HEAT_STYLE: Record<Heat, { chip: string; card: string; bar: string;
   burning: { chip: 'bg-red-100 text-red-800', card: 'border-red-300 bg-red-50', bar: 'bg-red-600', label: 'Burning' },
 };
 
-/** Office minutes → "3h 10m" / "2 days 4h" (one office day = 9 h). */
+/** One office day in minutes: 10:00–18:00 (owner, 2026-12-03). */
+const OFFICE_DAY_MIN = 8 * 60;
+
+/** Office minutes → "3h 10m" / "2 days 4h" (one office day = 8 h). */
 export function heldFor(min: number): string {
   const m = Math.max(0, Math.round(min));
-  const days = Math.floor(m / 540);
-  const h = Math.floor((m % 540) / 60);
+  const days = Math.floor(m / OFFICE_DAY_MIN);
+  const h = Math.floor((m % OFFICE_DAY_MIN) / 60);
   const mm = m % 60;
   if (days) return `${days} day${days === 1 ? '' : 's'}${h ? ` ${h}h` : ''}`;
   if (h) return `${h}h${mm ? ` ${mm}m` : ''}`;

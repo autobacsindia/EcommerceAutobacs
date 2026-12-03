@@ -89,11 +89,11 @@ describe('the ladder for one deadline', () => {
   it('due today → only Xh left → late (+ giver) → head → admin, each once', async () => {
     const t = await given(WED, '17:00');
 
-    await sweep(at(WED, '09:35'));
+    await sweep(at(WED, '10:05'));
     expect(levels()).toEqual(['today']);
-    expect(sent[0]).toMatchObject({ ids: [String(bala._id)], kind: 'due_soon', text: 'Due today at 17:00 — 7h 25m left' });
+    expect(sent[0]).toMatchObject({ ids: [String(bala._id)], kind: 'due_soon', text: 'Due today at 17:00 — 6h 55m left' });
 
-    await sweep(at(WED, '09:40'));
+    await sweep(at(WED, '10:10'));
     expect(levels()).toEqual(['today']);
 
     await sweep(at(WED, '14:05'));
@@ -108,14 +108,14 @@ describe('the ladder for one deadline', () => {
     // Night: nothing, whatever is due.
     expect(await sweep(at(WED, '21:00'))).toMatchObject({ skipped: 'outside_office' });
 
-    // 17:00 + 4 office hours = 90 min on Wednesday + 150 on Thursday → 12:00.
-    await sweep(at(THU, '11:55'));
+    // 17:00 + 4 office hours = 60 min on Wednesday (closes 18:00) + 180 on Thursday → 13:00.
+    await sweep(at(THU, '12:55'));
     expect(to(head)).toEqual([]);
-    await sweep(at(THU, '12:05'));
-    expect(to(head)).toEqual([expect.objectContaining({ kind: 'due_escalated', title: expect.stringMatching(/^⚠ Bala's T-\d+ is 19h 5m late$/) })]);
+    await sweep(at(THU, '13:05'));
+    expect(to(head)).toEqual([expect.objectContaining({ kind: 'due_escalated', title: expect.stringMatching(/^⚠ Bala's T-\d+ is 20h 5m late$/) })]);
     expect(to(admin)).toEqual([]);
 
-    // + 1 office day (540 min) → Thursday 17:00.
+    // + 1 office day (480 min) = 60 on Wednesday + 420 on Thursday → Thursday 17:00.
     await sweep(at(THU, '17:05'));
     expect(to(admin)).toEqual([expect.objectContaining({ kind: 'due_escalated' })]);
     expect(to(bala).map((s) => s.key.split(':').pop())).toEqual(['today', 'soon', 'late']);
@@ -132,21 +132,23 @@ describe('the ladder for one deadline', () => {
   });
 
   it('a task due before opening hears "only Xh left" at opening, not "due today"', async () => {
-    await given(WED, '10:00');
-    await sweep(at(WED, '09:30'));
+    await given(WED, '10:30');
+    // The office opens at 10:00 (owner, 2026-12-03): 09:30 is outside office time.
+    expect(await sweep(at(WED, '09:30'))).toMatchObject({ skipped: 'outside_office' });
+    await sweep(at(WED, '10:00'));
     expect(levels()).toEqual(['soon']);
-    expect(sent[0].text).toBe('Only 30m left — due 10:00');
+    expect(sent[0].text).toBe('Only 30m left — due 10:30');
   });
 
   it('untimed: "left" counts to closing time; late from the next office morning', async () => {
     await given(WED);
-    await sweep(at(WED, '09:30'));
-    expect(sent[0].text).toBe('Due today — 9h left');
-    await sweep(at(WED, '15:35'));
+    await sweep(at(WED, '10:00'));
+    expect(sent[0].text).toBe('Due today — 8h left');
+    await sweep(at(WED, '15:05'));
     expect(sent[1].text).toBe('Only 2h 55m left — due today');
-    await sweep(at(WED, '18:25'));
+    await sweep(at(WED, '17:55'));
     expect(levels()).toEqual(['today', 'soon']);
-    await sweep(at(THU, '09:30'));
+    await sweep(at(THU, '10:00'));
     expect(levels()).toEqual(['today', 'soon', 'late', 'late']);
   });
 });
@@ -157,7 +159,7 @@ describe('what stops or restarts it', () => {
     await sweep(at(WED, '17:05'));
     expect(levels()).toEqual(['late', 'late']);
     await StaffTask.updateOne({ _id: t.id }, { $set: { dueOn: THU, dueTime: '16:00' } });
-    await sweep(at(THU, '09:35'));
+    await sweep(at(THU, '10:05'));
     expect(levels()).toEqual(['late', 'late', 'today']);
     expect((await StaffTask.findById(t.id).lean()).alerts).toMatchObject({ due: `${THU} 16:00`, late: null });
   });
@@ -195,10 +197,10 @@ describe('what stops or restarts it', () => {
 
   it('shadow claims and sends nothing (and does not resend when turned live); off does nothing', async () => {
     await given(WED, '17:00');
-    expect(await sweep(at(WED, '09:35'), { TASK_ALERTS_MODE: 'off' })).toMatchObject({ skipped: 'off' });
-    const shadow = await sweep(at(WED, '09:35'), { TASK_ALERTS_MODE: 'shadow' });
+    expect(await sweep(at(WED, '10:05'), { TASK_ALERTS_MODE: 'off' })).toMatchObject({ skipped: 'off' });
+    const shadow = await sweep(at(WED, '10:05'), { TASK_ALERTS_MODE: 'shadow' });
     expect(shadow.silent).toBe(1);
-    await sweep(at(WED, '09:40'));
+    await sweep(at(WED, '10:10'));
     expect(sent).toEqual([]);
   });
 
@@ -207,11 +209,11 @@ describe('what stops or restarts it', () => {
     expect(await sweep(at('2026-12-06', '11:00'))).toMatchObject({ skipped: 'outside_office' });
     const env = { ...ENV, STAFF_HOLIDAYS: '2026-12-07' };
     expect(await sweep(at('2026-12-07', '11:00'), env)).toMatchObject({ skipped: 'outside_office' });
-    await sweep(at('2026-12-08', '09:30'), env);
+    await sweep(at('2026-12-08', '10:00'), env);
     // Due Saturday 17:00: late more than a day ago by Tuesday → silent; the head's
-    // moment (Saturday 17:00 + 4 office h = Tuesday 12:00 with Monday off) is still ahead.
+    // moment (Saturday 17:00 + 4 office h = 1 h Saturday + 3 h Tuesday = 13:00, Monday off) is still ahead.
     expect(sent).toEqual([]);
-    await sweep(at('2026-12-08', '12:05'), env);
+    await sweep(at('2026-12-08', '13:05'), env);
     expect(to(head)).toHaveLength(1);
   });
 });
@@ -237,7 +239,7 @@ describe('pure parts', () => {
   });
   it('the ladder uses the office clock for head and admin', () => {
     const l = ladderFor({ dueOn: WED, dueTime: '17:00' }, loadTaskAlertConfig({}));
-    expect(new Date(l.at.head).toISOString()).toBe(at(THU, '12:00').toISOString());
+    expect(new Date(l.at.head).toISOString()).toBe(at(THU, '13:00').toISOString());
     expect(new Date(l.at.admin).toISOString()).toBe(at(THU, '17:00').toISOString());
   });
 });

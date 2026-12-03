@@ -12,7 +12,7 @@ import { monthDates, shiftWindow, MINUTE_MS } from './time.js';
  * @typedef {object} AttendanceMonthSummary
  * @property {string} month              'YYYY-MM' asked for
  * @property {number} daysInMonth        calendar days in the month (28–31)
- * @property {number} shiftMinutes       the employee's shift length (start→end, e.g. 540 for 10:00–19:00).
+ * @property {number} shiftMinutes       the employee's shift length (start→end, e.g. 480 for 10:00–18:00).
  *                                       Hourly rate = monthly gross ÷ daysInMonth ÷ (shiftMinutes / 60).
  * @property {number} employedDays       days counted: inside joinDate..exitDate AND up to today (IST).
  *                                       After the month ends, = daysInMonth for someone employed all month.

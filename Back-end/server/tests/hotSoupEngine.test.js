@@ -153,8 +153,9 @@ describe('every source answers the adapter contract', () => {
     expect([heatOf(0), heatOf(49), heatOf(50), heatOf(99), heatOf(100), heatOf(199), heatOf(200)])
       .toEqual(['cool', 'cool', 'warm', 'warm', 'hot', 'hot', 'burning']);
     expect(percentUsed(ist('2026-11-23 10:00'), ist('2026-11-23 14:00'), ist('2026-11-23 12:00'), CFG.office)).toBe(50);
-    // Night and Sunday do not heat it: Saturday 17:30 → Monday 10:30 is 2 office hours.
-    expect(percentUsed(ist('2026-11-21 17:30'), ist('2026-11-21 18:30'), ist('2026-11-23 10:30'), CFG.office)).toBe(200);
+    // Night and Sunday do not heat it: a 30-min limit (Saturday 17:30 → 18:00 closing);
+    // by Monday 10:30 it has used 30 + 30 = 60 office minutes.
+    expect(percentUsed(ist('2026-11-21 17:30'), ist('2026-11-21 18:00'), ist('2026-11-23 10:30'), CFG.office)).toBe(200);
     expect(heatWords({ cool: 1, warm: 2, hot: 0, burning: 1 })).toBe('1 burning · 2 warm · 1 cool');
   });
 });
@@ -172,12 +173,13 @@ describe('the hot-soup sweep', () => {
   const sweep = (when, env = LIVE, subject = null) => runSoupSweep({ now: ist(when), env, ...(subject ? { sources: only(subject) } : {}) });
 
   it('remind → due → head → admin, each once, to the right people', async () => {
-    await problem(member, '2026-11-23 09:30'); // 2 office days: due Wed 09:30
-    await sweep('2026-11-24 15:00'); // past 75%
+    // Logged before opening: counts from 10:00. 2 office days (960 min): due Wed 10:00.
+    await problem(member, '2026-11-23 09:30');
+    await sweep('2026-11-24 15:00'); // past 75% (Tue 14:00)
     expect(levelsOf((await rows())[0])).toEqual(['remind']);
-    await sweep('2026-11-25 09:35');
-    await sweep('2026-11-25 13:35'); // + 4 office hours
-    await sweep('2026-11-26 09:40'); // + 1 office day
+    await sweep('2026-11-25 10:05');
+    await sweep('2026-11-25 14:05'); // + 4 office hours
+    await sweep('2026-11-26 10:05'); // + 1 office day (480) = Wed closing → Thu opening
     const [row] = await rows();
     expect(row).toMatchObject({ subject: 'problem', refLabel: expect.stringMatching(/^Problem /), hrefTeam: expect.stringMatching(/^\/team\/problems\//) });
     expect(row.ownerAtLate).toMatchObject({ user: member._id, source: 'holder' });
@@ -190,7 +192,7 @@ describe('the hot-soup sweep', () => {
     expect(line.href).toMatch(/^\/team\/problems\//);
     expect(line.order).toBeUndefined();
     // Again, and twice at once: nothing more.
-    await Promise.all([sweep('2026-11-26 10:00'), sweep('2026-11-26 10:00')]);
+    await Promise.all([sweep('2026-11-26 10:10'), sweep('2026-11-26 10:10')]);
     expect(pushes).toHaveLength(3);
     expect((await rows())[0].levelsReached).toHaveLength(4);
   });
@@ -205,7 +207,7 @@ describe('the hot-soup sweep', () => {
 
   it('shadow records everything and sends nothing', async () => {
     await problem(member, '2026-11-23 09:30');
-    await sweep('2026-11-26 09:40', SHADOW);
+    await sweep('2026-11-26 10:05', SHADOW);
     const [row] = await rows();
     expect(row.levelsReached.every((l) => l.mode === 'shadow' && l.sent === 0)).toBe(true);
     expect(pushes).toHaveLength(0);

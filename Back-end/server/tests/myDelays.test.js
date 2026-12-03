@@ -102,20 +102,21 @@ async function age(orderId, days) {
 const later = (days) => new Date(Date.now() + days * DAY);
 const itemsFor = async (scope, now) => (await svc.collectDelays(scope, { now, env: NO_HOLIDAYS })).items;
 
-describe('office clock (Mon–Sat 09:30–18:30 IST)', () => {
+describe('office clock (Mon–Sat 10:00–18:00 IST)', () => {
   const office = svc.officeCalendar({ STAFF_HOLIDAYS: '2026-11-25' });
   it('counts only office minutes', () => {
-    expect(svc.officeMinutesBetween(ist('2026-11-23T09:30:00'), ist('2026-11-23T18:30:00'), office)).toBe(540);
-    expect(svc.officeMinutesBetween(ist('2026-11-23T18:00:00'), ist('2026-11-24T10:00:00'), office)).toBe(60); // night skipped
-    expect(svc.officeMinutesBetween(ist('2026-11-21T18:00:00'), ist('2026-11-23T10:00:00'), office)).toBe(60); // Sunday skipped
-    expect(svc.officeMinutesBetween(ist('2026-11-24T18:00:00'), ist('2026-11-26T10:00:00'), office)).toBe(60); // holiday skipped
+    // 09:30–18:30 holds one 8-hour office day: 09:30–10:00 and 18:00–18:30 are outside.
+    expect(svc.officeMinutesBetween(ist('2026-11-23T09:30:00'), ist('2026-11-23T18:30:00'), office)).toBe(480);
+    expect(svc.officeMinutesBetween(ist('2026-11-23T17:00:00'), ist('2026-11-24T11:00:00'), office)).toBe(120); // night skipped
+    expect(svc.officeMinutesBetween(ist('2026-11-21T17:00:00'), ist('2026-11-23T11:00:00'), office)).toBe(120); // Sunday skipped
+    expect(svc.officeMinutesBetween(ist('2026-11-24T17:00:00'), ist('2026-11-26T11:00:00'), office)).toBe(120); // holiday skipped
     expect(svc.officeMinutesBetween(ist('2026-11-24T10:00:00'), ist('2026-11-24T09:00:00'), office)).toBe(0);
   });
   it('adds office minutes past nights, Sundays and holidays', () => {
-    expect(svc.addOfficeMinutes(ist('2026-11-23T17:30:00'), 120, office)).toEqual(ist('2026-11-24T10:30:00'));
-    expect(svc.addOfficeMinutes(ist('2026-11-21T20:00:00'), 30, office)).toEqual(ist('2026-11-23T10:00:00'));
-    expect(svc.addOfficeMinutes(ist('2026-11-24T18:00:00'), 60, office)).toEqual(ist('2026-11-26T10:00:00'));
-    expect(svc.addOfficeMinutes(ist('2026-11-23T07:00:00'), 0, office)).toEqual(ist('2026-11-23T09:30:00'));
+    expect(svc.addOfficeMinutes(ist('2026-11-23T17:30:00'), 120, office)).toEqual(ist('2026-11-24T11:30:00'));
+    expect(svc.addOfficeMinutes(ist('2026-11-21T20:00:00'), 30, office)).toEqual(ist('2026-11-23T10:30:00'));
+    expect(svc.addOfficeMinutes(ist('2026-11-24T17:00:00'), 120, office)).toEqual(ist('2026-11-26T11:00:00'));
+    expect(svc.addOfficeMinutes(ist('2026-11-23T07:00:00'), 0, office)).toEqual(ist('2026-11-23T10:00:00'));
   });
 });
 

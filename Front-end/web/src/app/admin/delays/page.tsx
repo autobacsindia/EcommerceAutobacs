@@ -13,7 +13,7 @@ export default function AdminDelaysPage() {
         <h1 className="text-2xl font-bold text-gray-900">Delays by person</h1>
         <p className="text-sm text-gray-500">
           Who is holding late work right now. A step belongs to whoever moved it into its stage; if that person has left or it
-          was the system, the team head. Office hours only (Mon–Sat, 9:30–6:30).
+          was the system, the team head. Office hours only (Mon–Sat, 10–6).
         </p>
       </div>
       <DelayRanking mode="admin" />
