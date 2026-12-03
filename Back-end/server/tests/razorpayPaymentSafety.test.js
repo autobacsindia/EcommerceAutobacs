@@ -177,6 +177,57 @@ describe('second capture on an already-paid order', () => {
   });
 });
 
+/*
+  Regression (2026-12-03): the customer (or admin) cancelled an unpaid order while a
+  UPI collect / popup was still open, then the capture landed. It used to make the
+  order "paid", send "order confirmed" + the ready-to-ship alerts, and flag no refund.
+*/
+describe('a capture on a CANCELLED, unpaid order', () => {
+  it('is recorded as money to refund; the order stays cancelled; no "confirmed" side effects', async () => {
+    const { order } = await seedOrder();
+    await Order.updateOne({ _id: order._id }, { $set: { status: 'cancelled' } });
+    process.env.REDIS_URL = 'redis://test-only';
+
+    const result = await razorpayService.processPaymentSuccess(String(order._id), captured(order, 'pay_late').payment.entity, null);
+    expect(result).toMatchObject({ duplicateCapture: true, alreadyProcessed: false });
+
+    const fresh = await Order.findById(order._id).lean();
+    expect(fresh.status).toBe('cancelled');
+    expect(fresh.paymentStatus).not.toBe('paid');
+    expect(fresh.payment).toBeUndefined();
+    expect(fresh.duplicateCaptures).toEqual([
+      expect.objectContaining({ gatewayPaymentId: 'pay_late', amount: 1000, reason: 'order_cancelled' }),
+    ]);
+    expect((await Payment.findOne({ gatewayPaymentId: 'pay_late' }).lean()).status).toBe('completed');
+
+    const names = queued.map((j) => j.name);
+    expect(names.filter((n) => n === 'send-admin-duplicate-payment-alert')).toHaveLength(1);
+    expect(names).not.toContain('send-order-invoice');
+    expect(names).not.toContain('send-admin-order-placed-alert');
+
+    // Delivered again (webhook retry / reconciliation): nothing new.
+    queued.length = 0;
+    const again = await razorpayService.processPaymentSuccess(String(order._id), captured(order, 'pay_late').payment.entity, null);
+    expect(again).toMatchObject({ duplicateCapture: true, alreadyProcessed: true });
+    expect(queued).toHaveLength(0);
+    expect((await Order.findById(order._id).lean()).duplicateCaptures).toHaveLength(1);
+  });
+
+  it('a payment link is refused for a cancelled order', async () => {
+    const { order } = await seedOrder();
+    const cancelled = { ...order.toObject(), status: 'cancelled' };
+    await expect(razorpayService.createPaymentLink(cancelled, { phone: '9999999999' })).rejects.toThrow(/cancelled/);
+  });
+
+  it('a second capture on a PAID order is still tagged paid_twice', async () => {
+    const { order } = await seedOrder();
+    await razorpayService.handlePaymentCaptured(captured(order, 'pay_a'));
+    await razorpayService.handlePaymentCaptured(captured(order, 'pay_b'));
+    const fresh = await Order.findById(order._id).lean();
+    expect(fresh.duplicateCaptures[0].reason).toBe('paid_twice');
+  });
+});
+
 describe('payment.failed keeps the reason on the order', () => {
   const failed = (order, id, over = {}) => ({
     id, method: 'card', amount: 100000, currency: 'INR', notes: { orderId: order._id.toString() },

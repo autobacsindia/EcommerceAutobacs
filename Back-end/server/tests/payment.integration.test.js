@@ -151,6 +151,16 @@ describe('Payment — create-order', () => {
     expect(fresh.razorpayOrderId ?? null).toBeNull();
   });
 
+  it('refuses (409) to open a Razorpay order for a CANCELLED order', async () => {
+    testOrder = await createTestOrder({ status: 'cancelled', paymentStatus: 'pending' });
+    const res = await authed('post', `${BASE}/create-order`).send({
+      orderId: testOrder._id.toString(), currency: 'INR', receipt: testOrder.orderNumber,
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.body.code).toBe('ORDER_CANCELLED');
+    expect((await Order.findById(testOrder._id).lean()).razorpayOrderId ?? null).toBeNull();
+  });
+
   it('rejects create-order for a non-existent order', async () => {
     const res = await authed('post', `${BASE}/create-order`).send({
       orderId: new mongoose.Types.ObjectId().toString(),
