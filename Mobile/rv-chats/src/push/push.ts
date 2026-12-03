@@ -22,7 +22,7 @@ import { router } from 'expo-router';
 import { api } from '../api';
 import { hasNativeModule, IS_EXPO_GO } from '../lib/nativeModule';
 import { getOpenChannel } from '../state/keys';
-import { pushTarget } from './routes';
+import { isCallPush, pushTarget } from './routes';
 
 type NotificationsModule = typeof import('expo-notifications');
 let loaded: NotificationsModule | null | undefined;
@@ -60,8 +60,11 @@ export function setForegroundHandler(): void {
   handlerSet = true;
   Notifications.setNotificationHandler({
     handleNotification: async (n) => {
-      const to = pushTarget(n.request.content.data);
-      const reading = !!to && to.params.id === getOpenChannel();
+      const data = n.request.content.data;
+      // A call while the app is open: the call screen is already ringing.
+      if (isCallPush(data)) return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
+      const to = pushTarget(data);
+      const reading = !!to && to.pathname === '/chat/[id]' && to.params.id === getOpenChannel();
       return { shouldShowBanner: !reading, shouldShowList: !reading, shouldPlaySound: !reading, shouldSetBadge: false };
     },
   });
@@ -80,6 +83,16 @@ export async function registerForPush(): Promise<PushResult> {
     if (Platform.OS === 'android') {
       // The channel the server's messages use (channelId 'chat').
       await Notifications.setNotificationChannelAsync('chat', { name: 'Chat messages', importance: Notifications.AndroidImportance.HIGH });
+      // "Someone is calling you" (the server's androidChannel 'calls'): top priority,
+      // so it drops down over other apps and shows on the lock screen.
+      await Notifications.setNotificationChannelAsync('calls', {
+        name: 'Calls',
+        description: 'When a colleague calls you on RV Chats',
+        importance: Notifications.AndroidImportance.MAX,
+        sound: 'default',
+        vibrationPattern: [0, 800, 1200, 800],
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      });
     }
     let { status } = await Notifications.getPermissionsAsync();
     if (status !== 'granted') status = (await Notifications.requestPermissionsAsync()).status;

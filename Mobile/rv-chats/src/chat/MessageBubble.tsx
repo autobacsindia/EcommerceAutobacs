@@ -28,9 +28,13 @@ type Props = {
   onOpenThread?: (m: Message) => void;
   onReact: (m: Message, emoji: string, on: boolean) => void;
   onRetry?: (m: Message) => void;
+  /** Tap the quoted message to jump to the original. */
+  onOpenQuote?: (q: NonNullable<Message['quote']>) => void;
+  /** Briefly tinted after a jump, so the eye finds it. */
+  highlight?: boolean;
 };
 
-function Bubble({ m, mine, showName, first = true, maxWidth, names, meId, onLongPress, onOpenThread, onReact, onRetry }: Props) {
+function Bubble({ m, mine, showName, first = true, maxWidth, names, meId, onLongPress, onOpenThread, onReact, onRetry, onOpenQuote, highlight }: Props) {
   if (m.kind === 'system') {
     return (
       <View style={styles.systemWrap}>
@@ -45,7 +49,7 @@ function Bubble({ m, mine, showName, first = true, maxWidth, names, meId, onLong
   const images = m.attachments.filter((a) => a.kind === 'image');
   const others = m.attachments.filter((a) => a.kind !== 'image');
   return (
-    <View style={[styles.row, mine ? styles.right : styles.left, first && styles.runStart]}>
+    <View style={[styles.row, mine ? styles.right : styles.left, first && styles.runStart, highlight && styles.highlight]}>
       <Pressable
         onLongPress={() => onLongPress(m)}
         delayLongPress={300}
@@ -66,10 +70,16 @@ function Bubble({ m, mine, showName, first = true, maxWidth, names, meId, onLong
           </Text>
         ) : null}
         {m.quote ? (
-          <View style={styles.quote}>
+          <Pressable
+            onPress={onOpenQuote && !m.quote.deleted ? () => onOpenQuote(m.quote!) : undefined}
+            style={styles.quote}
+            accessibilityRole={onOpenQuote ? 'button' : undefined}
+            accessibilityLabel={`Reply to ${m.quote.by}: ${m.quote.deleted ? 'message deleted' : m.quote.preview}`}
+            accessibilityHint={onOpenQuote ? 'Shows the original message' : undefined}
+          >
             <Text style={styles.quoteBy}>{m.quote.by}</Text>
             <Text style={styles.small} numberOfLines={2}>{m.quote.deleted ? 'Message deleted' : m.quote.preview}</Text>
-          </View>
+          </Pressable>
         ) : null}
         {m.deleted ? (
           <Text style={[styles.text, styles.deleted]}>
@@ -194,6 +204,7 @@ function ImageGrid({ images }: { images: Message['attachments'] }) {
 const styles = StyleSheet.create({
   row: { paddingHorizontal: 10, marginVertical: 1.5, maxWidth: '100%' },
   runStart: { marginTop: 6 },
+  highlight: { backgroundColor: 'rgba(10,92,51,0.14)' },
   left: { alignItems: 'flex-start' },
   right: { alignItems: 'flex-end' },
   // WhatsApp-style: no outline, a hairline shadow, the corner nearest the sender squared off.
