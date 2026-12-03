@@ -351,6 +351,124 @@ describe('GST invoice upload, send and download', () => {
       expect(await gst.deliver(String(order._id), 1)).toEqual({ status: 'skipped' });
     });
 
+    // Prod 2026-12-03 (order …01cdb974): ZeptoMail said "Credit exhausted (TM_5001)". The
+    // job retried 5 times, each retry added a history line, Accounts sent again while
+    // send 1 was still retrying (two jobs that could BOTH email once credits returned),
+    // and the panel showed "Sending…" next to "did not go through" with no reason.
+    describe('when the email provider fails (prod 2026-12-03)', () => {
+      const OUT_OF_CREDITS = {
+        success: false, error: 'Resource Limit Exhausted.: Credit exhausted (code TM_5001)', providerErrorCode: 'TM_5001', retryable: true,
+      };
+      const failedLines = async () => (await Order.findById(order._id).lean()).gstInvoice.history.filter((h) => h.action === 'send_failed');
+      const state = async () => (await accounts.session.get(`/gst-invoices/orders/${order._id}`)).body.invoice;
+
+      beforeEach(async () => {
+        process.env.QUEUE_REDIS_URL = 'redis://test';
+        await upload(accounts.session, order._id);
+        await accounts.session.post(`/gst-invoices/orders/${order._id}/send`, { expectedSends: 0 });
+      });
+
+      it('out of credits: stops retrying at once, one history line, the panel shows why', async () => {
+        sendSpy.mockResolvedValueOnce(OUT_OF_CREDITS);
+        const err = await gst.deliver(String(order._id), 1, { finalAttempt: false }).catch((e) => e);
+        expect(err.permanent).toBe(true);
+        expect(await state()).toMatchObject({
+          sending: false, lastSendFailed: true, sentCount: 0, sendError: expect.stringMatching(/run out of sending credits/),
+        });
+        expect(await failedLines()).toHaveLength(1);
+      });
+
+      it('a passing error retries quietly: still "sending" with the reason, one line only when it finally fails', async () => {
+        sendSpy.mockResolvedValue({ success: false, error: 'Service Unavailable', statusCode: 503, retryable: true });
+        const err = await gst.deliver(String(order._id), 1, { finalAttempt: false }).catch((e) => e);
+        expect(err.permanent).toBe(false);
+        expect(await state()).toMatchObject({ sending: true, lastSendFailed: false, sendError: expect.stringMatching(/Service Unavailable/) });
+        expect(await failedLines()).toHaveLength(0);
+        // While it retries, a second send is refused (it would be a second email).
+        const busy = await accounts.session.post(`/gst-invoices/orders/${order._id}/send`, { expectedSends: 1 });
+        expect(busy.body.code).toBe('sending');
+
+        await expect(gst.deliver(String(order._id), 1, { finalAttempt: true })).rejects.toThrow(/Service Unavailable/);
+        expect(await state()).toMatchObject({ sending: false, lastSendFailed: true });
+        expect(await failedLines()).toHaveLength(1);
+      });
+
+      it('"Try sending again" really sends, and the older job can never email as well', async () => {
+        sendSpy.mockResolvedValueOnce(OUT_OF_CREDITS);
+        await gst.deliver(String(order._id), 1).catch(() => {});
+        // No earlier email reached the customer, so no resend confirmation is needed.
+        const again = await accounts.session.post(`/gst-invoices/orders/${order._id}/send`, { expectedSends: 1 });
+        expect(again.status).toBe(200);
+        expect(queued.map((j) => j.opts.jobId)).toEqual([`gst-invoice|${order._id}|1`, `gst-invoice|${order._id}|2`]);
+        expect(again.body.invoice).toMatchObject({ sending: true, lastSendFailed: false, sendError: null });
+
+        sendSpy.mockClear();
+        expect(await gst.deliver(String(order._id), 1)).toEqual({ status: 'superseded' }); // a late retry of send 1
+        expect(await gst.deliver(String(order._id), 2)).toEqual({ status: 'sent' });
+        expect(await gst.deliver(String(order._id), 2)).toEqual({ status: 'skipped' });
+        expect(sendSpy).toHaveBeenCalledTimes(1);
+        const saved = (await Order.findById(order._id).lean()).gstInvoice;
+        expect(saved.deliveredSends).toEqual([2]);
+        expect(saved.lastError).toBeUndefined();
+        expect(await state()).toMatchObject({ sending: false, lastSendFailed: false, sentCount: 1, sendError: null });
+      });
+
+      it('a late failure of the older send does not overwrite the newer send\'s status', async () => {
+        // Accounts clicks again while send 1 is already talking to the provider.
+        sendSpy.mockImplementationOnce(async () => {
+          await Order.collection.updateOne({ _id: order._id }, {
+            $set: { 'gstInvoice.sendCount': 2 }, $push: { 'gstInvoice.history': { action: 'send_requested', at: new Date() } },
+          });
+          return OUT_OF_CREDITS;
+        });
+        await expect(gst.deliver(String(order._id), 1)).rejects.toThrow();
+        expect(await state()).toMatchObject({ sendCount: 2, sending: true, lastSendFailed: false, sendError: null });
+        expect(await failedLines()).toHaveLength(0);
+      });
+
+      it('a send with no outcome after 15 minutes is shown as failed and can be sent again (never "Sending…" forever)', async () => {
+        const old = new Date(Date.now() - gst.SEND_STALE_MS - 60_000);
+        await Order.collection.updateOne({ _id: order._id }, { $set: { 'gstInvoice.history.$[h].at': old } }, { arrayFilters: [{ 'h.action': 'send_requested' }] });
+        expect(await state()).toMatchObject({ sending: false, lastSendFailed: true, sendError: expect.stringMatching(/not sent in time/) });
+        const again = await accounts.session.post(`/gst-invoices/orders/${order._id}/send`, { expectedSends: 1 });
+        expect(again.status).toBe(200);
+        expect(again.body.invoice.sendCount).toBe(2);
+      });
+
+      it('the worker turns a permanent failure into "do not retry", and passes the last attempt through', async () => {
+        const { UnrecoverableError } = await import('bullmq');
+        const { notificationHandlers } = await import('../queue/workers/notificationWorker.js');
+        const run = notificationHandlers[gst.GST_INVOICE_JOB];
+        const job = (attemptsMade) => ({ data: { orderId: String(order._id), sendNo: 1 }, attemptsMade, opts: { attempts: 5 } });
+
+        sendSpy.mockResolvedValueOnce({ success: false, error: 'Service Unavailable', retryable: true });
+        const transient = await run(job(0)).catch((e) => e);
+        expect(transient).not.toBeInstanceOf(UnrecoverableError);
+        expect(await state()).toMatchObject({ sending: true });
+
+        sendSpy.mockResolvedValueOnce({ success: false, error: 'Service Unavailable', retryable: true });
+        await run(job(4)).catch(() => {}); // the 5th and last attempt
+        expect(await state()).toMatchObject({ lastSendFailed: true });
+
+        await Order.updateOne({ _id: order._id }, { $unset: { 'gstInvoice.lastError': '' } });
+        sendSpy.mockResolvedValueOnce(OUT_OF_CREDITS);
+        expect(await run(job(0)).catch((e) => e)).toBeInstanceOf(UnrecoverableError);
+      });
+
+      it('orders that failed before this fix (history only) read as failed, with a readable reason', () => {
+        const gi = {
+          sendCount: 2, deliveredSends: [],
+          history: [
+            { action: 'send_requested', at: new Date() },
+            { action: 'send_failed', at: new Date(), note: OUT_OF_CREDITS.error },
+            { action: 'send_requested', at: new Date() },
+            { action: 'send_failed', at: new Date(), note: OUT_OF_CREDITS.error },
+          ],
+        };
+        expect(gst.sendStatus(gi)).toEqual({ state: 'failed', reason: expect.stringMatching(/run out of sending credits/) });
+      });
+    });
+
     it('refuses an order with no customer email', async () => {
       await upload(accounts.session, order._id);
       await Order.collection.updateOne({ _id: order._id }, { $unset: { user: '' } });
