@@ -6,6 +6,7 @@
 import Order from '../models/Order.js';
 import Payment from '../models/Payment.js';
 import BankTransfer from '../models/BankTransfer.js';
+import OrderExtraCharge from '../models/OrderExtraCharge.js';
 import ReturnRequest from '../models/ReturnRequest.js';
 import SalesRep from '../models/SalesRep.js';
 import User from '../models/User.js';
@@ -37,6 +38,9 @@ export const paymentsFor = (ids) => Payment.find({ order: { $in: ids } })
   .select('order amount status paymentGateway gatewayPaymentId createdAt paymentDetails.extraChargeLink').lean();
 export const confirmedTransfersFor = (ids) => BankTransfer.find({ order: { $in: ids }, status: 'confirmed' })
   .select('order amount status extraCharge reviewedAt updatedAt paidOn').lean();
+/** "Money already received" entries on these orders (index extra_charge_order_sequence). Bounded per order. */
+export const receivedExtrasFor = (ids) => OrderExtraCharge.find({ order: { $in: ids }, paidVia: 'received_outside' })
+  .select('order amount status paidAt refund.status refund.completedAt voidedAt received.purpose').limit(ids.length * 50).lean();
 export const refundedReturnsFor = (ids) => ReturnRequest.find({ order: { $in: ids }, status: 'refunded' })
   .select('order status createdAt updatedAt items refund.completedAt').lean();
 

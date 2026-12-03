@@ -209,7 +209,7 @@ it('the other teams\' menus are exactly as before the Refunds change, with the l
   expect(parts('operations')).toEqual(['Team chat', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Deliveries', 'Order processing', 'Delivered', 'Returns', 'Payments']);
   // Developer (DevOps) and marketing gained "Website errors" (customer-facing errors).
   expect(parts('developer')).toEqual(['Team chat', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Website errors', 'Payments']);
-  expect(parts('marketing')).toEqual(['Team chat', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Blog & media', 'Page SEO', 'Coupons', 'Campaigns', 'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Website errors', 'Payments']);
+  expect(parts('marketing')).toEqual(['Team chat', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Extra payments received', 'Blog & media', 'Page SEO', 'Coupons', 'Campaigns', 'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Website errors', 'Payments']);
 });
 
 it('"Payment due" (ship before payment) shows for accounts and the GTM head only', () => {
@@ -295,5 +295,13 @@ it('Roav Points: GTM sees only "My Roav Points"; Accounts sees everyone\'s (view
   for (const team of ['procurement', 'operations', 'marketing', 'developer']) {
     expect(hrefs(team, true)).not.toEqual(expect.arrayContaining(['/team/roav-points/all']));
     expect(hrefs(team, true)).not.toEqual(expect.arrayContaining(['/team/roav-points']));
+  }
+});
+
+it('"Extra payments received" (money paid outside the website) is on the accounts menu, not on sales or operations', () => {
+  pathname = '/team';
+  expect(menuLabels('accounts')).toContainEqual({ href: '/team/extra-received', label: 'Extra payments received' });
+  for (const team of ['sales', 'operations', 'procurement']) {
+    expect(menuLabels(team).map((l) => l.href)).not.toContain('/team/extra-received');
   }
 });
