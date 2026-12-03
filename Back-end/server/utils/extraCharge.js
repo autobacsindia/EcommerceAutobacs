@@ -3,7 +3,7 @@
  * Money is added in integer paise; rupees only at the edges.
  */
 import { STAFF_TEAMS, canSell } from '../config/staff.js';
-import { CLOSED_ORDER_STATUSES } from '../config/extraCharges.js';
+import { CLOSED_ORDER_STATUSES, RECEIVED_PURPOSES } from '../config/extraCharges.js';
 
 export const toPaise = (rupees) => Math.round(Number(rupees) * 100);
 export const idOf = (v) => (v && v._id ? String(v._id) : v ? String(v) : null);
@@ -15,8 +15,45 @@ export const isSalesHead = (u) => onTeam(u, STAFF_TEAMS.SALES) && u.staff.isHead
 /** Accounts decides; the admin too. */
 export const mayDecide = (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS);
 export const seesAllExtras = (u) => mayDecide(u) || isSalesHead(u);
+export const isMarketingHead = (u) => onTeam(u, STAFF_TEAMS.MARKETING) && u.staff.isHead === true;
+/** Records money the customer already paid outside the website: the admin and the Marketing head (owner, 2026-12-03). */
+export const mayRecordReceived = (u) => isAdmin(u) || isMarketingHead(u);
+/** Sees every "money already received" entry and the summary: admin, Accounts, the Marketing team. */
+export const seesReceived = (u) => mayDecide(u) || onTeam(u, STAFF_TEAMS.MARKETING);
 /** May read the extras on one order (GTM's own orders are checked by the caller). */
-export const seesOrderExtras = (u) => seesAllExtras(u) || onTeam(u, STAFF_TEAMS.PROCUREMENT) || onTeam(u, STAFF_TEAMS.OPERATIONS);
+export const seesOrderExtras = (u) => seesAllExtras(u) || onTeam(u, STAFF_TEAMS.PROCUREMENT) || onTeam(u, STAFF_TEAMS.OPERATIONS)
+  || onTeam(u, STAFF_TEAMS.MARKETING);
+export const isReceivedOutside = (extra) => extra?.paidVia === 'received_outside';
+/** The purpose rules of a received entry (an entry saved before purposes existed is product money). */
+export const purposeOf = (extra) => RECEIVED_PURPOSES[extra?.received?.purpose] || RECEIVED_PURPOSES.product;
+
+/** GST inside a GST-inclusive amount, in paise: 500 at 18% → { taxable: 42373, gst: 7627 }. */
+export function gstSplitPaise(amountPaise, rate) {
+  const total = Math.round(Number(amountPaise) || 0);
+  if (!(rate > 0)) return { taxable: total, gst: 0 };
+  const taxable = Math.round(total / (1 + rate));
+  return { taxable, gst: total - taxable };
+}
+
+/** Still counts (paid, not voided, not refunded — a failed refund is still held). */
+export const isKeptEntry = (e) => e?.status === 'paid' && (!e.refund || e.refund.status === 'failed');
+
+/**
+ * The order's GST with its kept extras (owner's example: ₹1,999 + ₹500 product money =
+ * ₹2,499, GST ₹381.20 = ₹304.93 on the order + ₹76.27 on the extra). The order's own
+ * figure is its snapshot (`order.tax`); only product money adds GST.
+ */
+export function gstWithExtras(order, extras = []) {
+  const extraGst = extras.filter((e) => isReceivedOutside(e) && isKeptEntry(e))
+    .reduce((s, e) => s + Math.round((Number(e.received?.gst) || 0) * 100), 0);
+  const original = Math.round((Number(order?.tax) || 0) * 100);
+  return { original: original / 100, extras: extraGst / 100, total: (original + extraGst) / 100 };
+}
+
+/** Product money received on the order (GST included), in paise — what the margin adds to the sale. */
+export const productReceivedPaise = (extras = []) => extras
+  .filter((e) => isReceivedOutside(e) && isKeptEntry(e) && purposeOf(e).margin)
+  .reduce((s, e) => s + toPaise(e.amount), 0);
 /** The seller on this order, the GTM head, or the admin. */
 export const sellsThisOrder = (u, salesUser) => isAdmin(u) || isSalesHead(u)
   || (canSell(u) && !!salesUser && idOf(salesUser) === idOf(u?._id));
@@ -41,7 +78,8 @@ export function statusLabel(extra, now = Date.now()) {
     case 'awaiting_accounts': return 'Waiting for Accounts';
     case 'rejected': return 'Rejected by Accounts';
     case 'cancelled': return 'Cancelled';
-    case 'paid': return 'Paid';
+    case 'voided': return 'Voided — entry was wrong';
+    case 'paid': return isReceivedOutside(extra) ? 'Received outside the website' : 'Paid';
     case 'approved':
       if (extra.bankTransferPendingAt) return 'Bank transfer waiting for Accounts';
       if (liveLink(extra, now)) return 'Payment link sent — waiting for customer';
@@ -162,7 +200,8 @@ export function customerView(extra, now = Date.now()) {
     amount: extra.amount,
     reason: extra.reason,
     status: extra.status,
-    statusLabel: extra.status === 'approved' ? 'Waiting for your payment' : statusLabel(extra, now),
+    statusLabel: extra.status === 'approved' ? 'Waiting for your payment'
+      : extra.status === 'paid' && !extra.refund ? 'Paid' : statusLabel(extra, now),
     payUrl: link?.url || null,
     payBy: link?.expiresAt || null,
     paidAt: extra.paidAt || null,

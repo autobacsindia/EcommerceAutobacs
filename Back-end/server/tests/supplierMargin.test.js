@@ -48,6 +48,7 @@ const { default: User } = await import('../models/User.js');
 const { default: Order } = await import('../models/Order.js');
 const { default: PaymentRequest } = await import('../models/PaymentRequest.js');
 const { default: OrderLineMargin } = await import('../models/OrderLineMargin.js');
+const { default: OrderExtraCharge } = await import('../models/OrderExtraCharge.js');
 const { default: orderStatusService } = await import('../services/orderStatusService.js');
 const margin = await import('../utils/supplierMargin.js');
 
@@ -159,6 +160,21 @@ describe('margin maths (utils/supplierMargin.js)', () => {
 
 // ── Over HTTP ─────────────────────────────────────────────────────────────────
 
+describe('product money received outside the website counts in the sale (owner, 2026-12-03)', () => {
+  const order = { items: [{ _id: 'a', price: 60000, quantity: 1 }, { _id: 'b', price: 40000, quantity: 1 }], subtotal: 100000, discount: 0 };
+  it('is shared across the lines by their value, to the paisa', () => {
+    const sales = margin.lineSales(order, 1000000);
+    expect(sales.get('a')).toBe(6000000 + 600000);
+    expect(sales.get('b')).toBe(4000000 + 400000);
+    const odd = margin.lineSales(order, 1);
+    expect(odd.get('a') + odd.get('b')).toBe(10000001);
+  });
+  it('no extra, or a negative one, changes nothing', () => {
+    expect(margin.lineSales(order, 0).get('a')).toBe(6000000);
+    expect(margin.lineSales(order, -500).get('a')).toBe(6000000);
+  });
+});
+
 describe('Minimum margin on supplier payments', () => {
   beforeAll(async () => { await dbHandler.connect(); });
   afterAll(async () => {
@@ -235,6 +251,23 @@ describe('Minimum margin on supplier payments', () => {
       number: pr.number, status: 'paid', requestedByName: 'Aromal', marginPct: 25, minPct: 30, shortBy: 5000,
       reason: 'Only supplier with stock; customer needs it this week', acceptedByName: 'Anu', sale: 100000, cost: 75000,
     });
+  });
+
+  const received = (amount, purpose, over = {}) => OrderExtraCharge.create({
+    order: order._id, sequence: Math.floor(Math.random() * 1e6), clientKey: new mongoose.Types.ObjectId().toString(), amount, reason: 'Paid by UPI',
+    customerConfirmed: true, status: 'paid', paidVia: 'received_outside', paidAt: new Date(), requestedBy: admin.user._id,
+    received: { on: new Date(), purpose, orderTotal: 100000, proof: [] }, ...over,
+  });
+
+  it('product money the customer paid outside the website lifts the sale; delivery money and voided entries do not', async () => {
+    // ₹1,00,000 + ₹10,000 product money = ₹1,10,000 sale: ₹77,000 is exactly 30%.
+    await received(10000, 'delivery');
+    await received(5000, 'product', { status: 'voided' });
+    expect((await raise({ amount: 77000 })).status).toBe(422);
+    await received(10000, 'product');
+    const ok = await raise({ amount: 77000 });
+    expect(ok.status).toBe(201);
+    expect(ok.body.request.margin).toMatchObject({ sale: 110000, cost: 77000, pct: 30, below: false });
   });
 
   it('an item bought from two suppliers is checked on both payments together', async () => {

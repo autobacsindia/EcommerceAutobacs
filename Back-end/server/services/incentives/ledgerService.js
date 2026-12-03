@@ -25,12 +25,20 @@
  *     toggled) → the old rows fully, then the new rows are earned.
  * The +200 per-order points go only when every line is gone.
  *
+ * ── Extra money already received (OrderExtraCharge paidVia 'received_outside') ─
+ * The seller earns on it at the ORDER's rate (owner, 2026-12-03): the same rule set,
+ * discount keep and sourcing keep, and the next portion of the value brackets — as
+ * if the order had been that much bigger. No per-order bonus, no priority bonus.
+ * One row per entry per earner (key carries the entry id). It is taken back in full
+ * when the entry is voided or flagged for refund, and with the order on a whole-order
+ * cancel/refund, exactly like the order's own rows.
+ *
  * A reversal lands in the earn row's month while that month is open, else in
  * the current open month (a locked month is never written to).
  */
 import mongoose from 'mongoose';
 import * as repo from '../../repositories/incentiveRepository.js';
-import { computeOrderPoints, allocate, roundHalfAway } from './pointsMath.js';
+import { computeOrderPoints, allocate, roundHalfAway, bracketPoints, toCenti } from './pointsMath.js';
 import { verifyPaid } from './paymentProof.js';
 import { rulesCache } from './ruleService.js';
 import { monthOf, addMonths } from './months.js';
@@ -141,6 +149,59 @@ export async function desiredEarnRows(order, ctx) {
 }
 
 /**
+ * The entry still earns: product money (delivery / packing / other charges never earn),
+ * paid, and never flagged for refund (a refund that later fails stays taken back).
+ */
+const extraEarns = (x) => x.status === 'paid' && !x.refund && (x.received?.purpose || 'product') === 'product';
+
+/**
+ * Earn rows for the order's "money already received" entries, built on the order's
+ * own core rows (same earners, rules, keep). Pure apart from the month lookup.
+ */
+export async function extraEarnRows(order, orderRows, extras, ctx) {
+  const core = orderRows.filter((r) => r.component === 'core');
+  if (!core.length || !extras?.length) return [];
+  const base = core[0];
+  const earners = [];
+  for (const r of core) if (!earners.some((e) => e.earnerKey === r.earnerKey)) earners.push(r);
+  const { rules, version } = await ctx.getRules(base.inputs.paidMonth);
+  const keep = (base.inputs.discountKeep ?? 1) * (base.inputs.sourcingKeep ?? 1);
+  const orderValue = Number(base.inputs.valueExGst) || 0;
+  const out = [];
+  for (const x of extras) {
+    if (!extraEarns(x)) continue;
+    const value = (Number(x.amount) || 0) / (1 + rules.gstRate);
+    const before = bracketPoints(orderValue, rules);
+    const after = bracketPoints(orderValue + value, rules);
+    const centi = toCenti((after.points - before.points) * keep);
+    const flatCenti = toCenti((after.flatPoints - before.flatPoints) * keep);
+    if (centi <= 0 && flatCenti <= 0) continue;
+    const shares = earners.map((e) => e.share);
+    const split = earners.length === 1 ? [centi] : allocate(centi, shares);
+    const flatSplit = earners.length === 1 ? [flatCenti] : allocate(flatCenti, shares);
+    const paidAt = x.paidAt ? new Date(x.paidAt) : ctx.now;
+    const month = await ctx.months.landing(monthOf(paidAt), ctx.now);
+    earners.forEach((e, i) => {
+      out.push({
+        key: `earn:${order._id}:r${base.rev}:extra:${x._id}:${e.earnerKey}`,
+        type: 'earn', month,
+        earnerKey: e.earnerKey, earnerUser: e.earnerUser, earnerRep: e.earnerRep, earnerName: e.earnerName, share: e.share,
+        order: order._id, orderNumber: base.orderNumber, rev: base.rev, lineId: null, component: 'extra',
+        centi: split[i], flatCenti: flatSplit[i], rulesVersion: version,
+        // No `valueExGst` key: the statement reads that as the ORDER's snapshot.
+        inputs: {
+          extraId: String(x._id), extraAmount: x.amount, extraValueExGst: Math.round(value * 100) / 100,
+          orderValueExGst: orderValue, discountKeep: base.inputs.discountKeep, sourcingKeep: base.inputs.sourcingKeep,
+          orderPaidMonth: base.inputs.paidMonth, landedLate: month !== monthOf(paidAt),
+        },
+        eventAt: paidAt,
+      });
+    });
+  }
+  return out;
+}
+
+/**
  * Insert rows; a duplicate key means "already written" and is not an error.
  * Returns how many were inserted and the inserted rows when EVERY row went in
  * (`docs`), else null — then the caller must re-read, because a concurrent
@@ -209,7 +270,9 @@ export async function processOrder(order, ctx) {
   // The sweep preloads every order's rows in one query per batch (ctx.ledger);
   // a single-order call (admin flag toggle) reads its own.
   const existing = ctx.ledger || await repo.ledgerForOrder(order._id);
-  const { proof, rows } = await desiredEarnRows(order, ctx);
+  const { proof, rows: orderRows } = await desiredEarnRows(order, ctx);
+  const rows = proof.verified ? [...orderRows, ...await extraEarnRows(order, orderRows, ctx.extras || [], ctx)] : orderRows;
+  const extraById = new Map((ctx.extras || []).map((x) => [String(x._id), x]));
   const desiredKeys = new Set(rows.map((r) => r.key));
   const existingKeys = new Set(existing.filter((e) => e.type === 'earn').map((e) => e.key));
   // A row only becomes "desired" if this order is still verified-paid. When it is
@@ -236,7 +299,11 @@ export async function processOrder(order, ctx) {
   const out = [];
   for (const e of earns) {
     let fraction = 0; let reason = null; let at = ctx.now;
-    if (proof.verified && rows.length && !desiredKeys.has(e.key)) {
+    const extra = e.component === 'extra' ? extraById.get(String(e.inputs?.extraId)) : null;
+    if (e.component === 'extra' && extra && !extraEarns(extra)) {
+      fraction = 1; reason = extra.status === 'voided' ? 'extra_void' : extra.refund ? 'extra_refund' : 'recompute';
+      at = extra.voidedAt || extra.refund?.completedAt || ctx.now;
+    } else if (proof.verified && rows.length && !desiredKeys.has(e.key)) {
       fraction = 1; reason = 'recompute';
     } else if (gone.whole) {
       fraction = 1; reason = order.status === 'cancelled' ? 'cancel' : 'refund';
@@ -270,9 +337,9 @@ export async function processOrder(order, ctx) {
 /** Load the per-order context rows for a batch of orders in four queries. */
 export async function loadBatchContext(orders) {
   const ids = orders.map((o) => o._id);
-  const [payments, transfers, flags, returns, ledger] = await Promise.all([
+  const [payments, transfers, flags, returns, ledger, extras] = await Promise.all([
     repo.paymentsFor(ids), repo.confirmedTransfersFor(ids), repo.flagsFor(ids), repo.refundedReturnsFor(ids),
-    repo.ledgerForOrders(ids),
+    repo.ledgerForOrders(ids), repo.receivedExtrasFor(ids),
   ]);
   const group = (rows) => {
     const m = new Map();
@@ -284,7 +351,7 @@ export async function loadBatchContext(orders) {
     return m;
   };
   return {
-    payments: group(payments), transfers: group(transfers), returns: group(returns), ledger: group(ledger),
+    payments: group(payments), transfers: group(transfers), returns: group(returns), ledger: group(ledger), extras: group(extras),
     flags: new Map(flags.map((f) => [String(f.order), f])),
   };
 }
@@ -310,6 +377,7 @@ export async function runSweep({ now = new Date(), lookbackDays = 120, batchSize
         const r = await processOrder(order, {
           ...shared, payments: b.payments.get(k) || [], transfers: b.transfers.get(k) || [],
           returns: b.returns.get(k) || [], flag: b.flags.get(k) || null, ledger: b.ledger.get(k) || [],
+          extras: b.extras.get(k) || [],
         });
         totals.earned += r.earned; totals.reversed += r.reversed;
       } catch (err) {
@@ -335,5 +403,6 @@ export async function processOrderById(orderId, now = new Date()) {
     getRules: rulesCache(), months: monthStatusCache(), now, cache: {},
     payments: b.payments.get(k) || [], transfers: b.transfers.get(k) || [],
     returns: b.returns.get(k) || [], flag: b.flags.get(k) || null, ledger: b.ledger.get(k) || [],
+    extras: b.extras.get(k) || [],
   });
 }
