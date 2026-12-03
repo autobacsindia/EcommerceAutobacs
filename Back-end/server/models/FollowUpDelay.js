@@ -23,9 +23,19 @@ import mongoose from 'mongoose';
  * the sweep claims a level with a compare-and-set before sending, so each level
  * goes out once per cycle. A reason with a next date starts a new cycle.
  */
-export const FOLLOWUP_SUBJECTS = Object.freeze(['order']);
-export const FOLLOWUP_ITEM_KINDS = Object.freeze(['line', 'parcel']);
-export const OWNER_SOURCES = Object.freeze(['mover', 'parcel', 'team_head', 'admins']);
+/**
+ * `subject` = which source the row came from: orders (piece A) or one of the
+ * "hot soup" sources (services/hotSoup/sources/*). A non-order row carries `ref`
+ * (the item's own id), `refLabel` ("Q-1042", "Leave · Asha") and the panel links
+ * its source chose, instead of `order` / `orderNumber`.
+ */
+export const FOLLOWUP_SUBJECTS = Object.freeze([
+  'order', 'task', 'meta_lead', 'lead', 'quotation', 'payment_request', 'bank_transfer',
+  'extra_charge', 'return', 'leave', 'enquiry', 'problem',
+]);
+export const FOLLOWUP_ITEM_KINDS = Object.freeze(['line', 'parcel', 'item']);
+export const OWNER_SOURCES = Object.freeze(['mover', 'parcel', 'holder', 'team_head', 'admins']);
+const isOrder = function isOrder() { return !this.subject || this.subject === 'order'; };
 export const RESOLVED_HOW = Object.freeze(['moved_on']);
 
 const person = {
@@ -40,8 +50,14 @@ const FollowUpDelaySchema = new mongoose.Schema(
   {
     key: { type: String, required: true, maxlength: 160 },
     subject: { type: String, enum: FOLLOWUP_SUBJECTS, required: true, default: 'order' },
-    order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', required: true },
+    order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', required: isOrder, default: undefined },
     orderNumber: { type: String, default: '' },
+    /** Non-order rows: the item's id in its own collection, and how people name it. */
+    ref: { type: mongoose.Schema.Types.ObjectId, default: undefined },
+    refLabel: { type: String, default: undefined, maxlength: 120 },
+    /** Non-order rows: where the item opens (admin panel / team panel). */
+    hrefAdmin: { type: String, default: undefined, maxlength: 300 },
+    hrefTeam: { type: String, default: undefined, maxlength: 300 },
     stage: { type: String, required: true },
     /** The team whose queue the step is in (operations for parcels in transit). */
     team: { type: String, required: true },

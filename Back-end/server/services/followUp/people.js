@@ -40,9 +40,12 @@ const ADMINS = Object.freeze({ user: null, name: 'Admins', team: '', source: 'ad
 /** The owner of `step` now, as stored on the row. */
 export function resolveOwner(step, people) {
   const u = step.candidate?.user ? people.byId.get(idOf(step.candidate.user)) : null;
-  if (isActiveStaff(u) && step.acceptTeams.includes(u.staff.team)) {
-    return snapshot(u, step.itemKind === 'parcel' ? 'parcel' : 'mover');
+  const source = step.ownerSource || (step.itemKind === 'parcel' ? 'parcel' : 'mover');
+  if (isActiveStaff(u) && (step.acceptTeams === '*' || step.acceptTeams.includes(u.staff.team))) {
+    return snapshot(u, source);
   }
+  // A hot-soup item an admin holds themself (a task given to the admin).
+  if (step.acceptAdmin && u?.role === 'admin') return snapshot(u, source);
   const head = people.headsOf(step.team)[0];
   return head ? snapshot(head, 'team_head') : { ...ADMINS };
 }

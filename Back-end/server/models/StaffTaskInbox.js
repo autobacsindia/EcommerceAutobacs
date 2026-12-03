@@ -49,6 +49,8 @@ const StaffTaskInboxSchema = new mongoose.Schema(
     project: { type: mongoose.Schema.Types.ObjectId, ref: 'StaffProject', default: undefined },
     /** An order follow-up line ("#1234 · New Order is due"): the order. */
     order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: undefined },
+    /** Where a follow-up line from a non-order source opens (services/followUp/channels.js rowHref). */
+    href: { type: String, default: undefined, maxlength: 300 },
     title: { type: String, default: '' },
     by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     byName: { type: String, default: '' },
