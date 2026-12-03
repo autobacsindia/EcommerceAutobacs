@@ -2,7 +2,7 @@
  * Email Templates for Authentication
  * HTML and text templates for password reset and email verification
  */
-import { formatInvoiceNumber } from './invoiceFormat.js';
+import { formatInvoiceNumber, customerOrderRef } from './invoiceFormat.js';
 import { trackOrderUrl, storefrontOrigin } from './storefrontUrl.js';
 import { describeEmiPlan } from './paymentMethodDetails.js';
 import { buildOrderLines, variantDisplayName } from './orderLines.js';
@@ -577,6 +577,8 @@ export const orderConfirmationEmail = ({ order, user = null, company = {} }) => 
     `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   // Same sequential number the attached PDF shows (falls back to AB-<id> if unassigned).
   const invNo = formatInvoiceNumber(order);
+  // The order ID leads every customer email (subject + header); the invoice no. is secondary.
+  const ref = customerOrderRef(order);
   const name = order.shippingAddress?.fullName || user?.name || 'there';
   const companyName = company.name || 'Autobacs India';
   const supportEmail = company.email || 'support@autobacsindia.com';
@@ -611,7 +613,7 @@ export const orderConfirmationEmail = ({ order, user = null, company = {} }) => 
     : '';
   const shippingNote = 'Shipping is not included in this total. You pay it to the courier on delivery, by cash or GPay / UPI.';
 
-  const subject = `Order confirmed — ${invNo}`;
+  const subject = `Order confirmed — ${ref}`;
 
   /*
     Lines shown to the customer = paid items + any won Spin-to-Win goodie, so the email
@@ -634,6 +636,8 @@ export const orderConfirmationEmail = ({ order, user = null, company = {} }) => 
     .join('\n');
 
   const text = `
+Order ID: ${ref}
+
 Hi ${name},
 
 Thank you for your order with ${companyName}. Your payment has been received and your order is confirmed.
@@ -696,6 +700,7 @@ ${companyName}
   <div style="max-width:600px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 4px rgba(0,0,0,0.1);">
     <div style="background:#111;padding:24px 30px;">
       <h1 style="color:#fff;margin:0;font-size:22px;">Order Confirmed ✅</h1>
+      <p style="color:#d1d5db;margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
     </div>
     <div style="padding:30px;">
       <p>Hi ${name},</p>
@@ -1399,11 +1404,11 @@ ${companyName}
   <div style="max-width:600px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 4px rgba(0,0,0,0.1);">
     <div style="background:#111;padding:24px 30px;">
       <h1 style="color:#fff;margin:0;font-size:22px;">${heading}</h1>
+      <p style="color:#d1d5db;margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
     </div>
     <div style="padding:30px;">
       <p>Hi ${name},</p>
       <p>${blurb}</p>
-      <p style="color:#555;">Order: <strong>${ref}</strong></p>
       ${stepNote ? `<p style="margin:12px 0;padding:12px 16px;background:#f7f7f7;border-radius:8px;font-size:14px;color:#555;">Courier note: ${esc(stepNote)}</p>` : ''}
       ${payUrl ? `<p style="margin:20px 0;"><a href="${esc(payUrl)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:12px 24px;border-radius:6px;font-size:15px;font-weight:600;">${payLabel}</a></p>` : ''}
       ${emiBlock}
@@ -1492,11 +1497,11 @@ ${companyName}
   <div style="max-width:600px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 4px rgba(0,0,0,0.1);">
     <div style="background:#111;padding:24px 30px;">
       <h1 style="color:#fff;margin:0;font-size:22px;">${heading} 🚚</h1>
+      <p style="color:#d1d5db;margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
     </div>
     <div style="padding:30px;">
       <p>Hi ${esc(name)},</p>
       <p>${esc(blurb)}</p>
-      <p style="color:#555;">Order: <strong>${ref}</strong></p>
       <div style="margin-top:20px;padding:16px 20px;background:#f7f7f7;border-radius:8px;border:1px solid #eee;">
         <p style="margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#888;">New delivery details</p>
         ${trackingNumber ? `<p style="margin:4px 0;font-size:14px;">Tracking number: <strong>${esc(trackingNumber)}</strong></p>` : ''}
@@ -1592,6 +1597,7 @@ ${companyName}
   <div style="max-width:600px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 4px rgba(0,0,0,0.1);">
     <div style="background:#111;padding:24px 30px;">
       <h1 style="color:#fff;margin:0;font-size:22px;">How did we do? 🌟</h1>
+      <p style="color:#d1d5db;margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
     </div>
     <div style="padding:30px;">
       <p>Hi ${name},</p>

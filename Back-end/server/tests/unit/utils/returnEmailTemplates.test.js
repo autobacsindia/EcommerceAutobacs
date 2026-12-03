@@ -9,7 +9,8 @@
 import { returnEmail } from '../../../utils/returnEmailTemplates.js';
 
 const company = { name: 'Roavion', email: 'support@autobacsindia.com' };
-const order = { orderNumber: 'AB-1001' };
+// A populated order ref, as returnCustomerEmailService loads it (only `_id`).
+const order = { _id: '64b7f0c2a1b2c3d4ab001001' };
 
 const makeReturn = (overrides = {}) => ({
   _id: 'ret-1',
@@ -23,7 +24,7 @@ describe('returnEmail — courier_booked', () => {
   it('names the courier and the AWB in both the HTML and the text part', () => {
     const { subject, text, html } = returnEmail({ event: 'courier_booked', rr, order, company });
 
-    expect(subject).toBe('Return pickup arranged — Order #AB-1001');
+    expect(subject).toBe('Return pickup arranged — Order AB-AB001001');
     for (const body of [text, html]) {
       expect(body).toContain('Delhivery');
       expect(body).toContain('AWB123456789');
@@ -144,5 +145,22 @@ describe('returnEmail — refunded', () => {
   it('sends fine with no payment at all — the caveat is best-effort, never a throw', () => {
     const rr = makeReturn({ refund: { finalAmount: 600 } });
     expect(() => returnEmail({ event: 'refunded', rr, order, company })).not.toThrow();
+  });
+});
+
+// Pilot order #C969B00F review: the customer couldn't find the order ID. Order has no
+// `orderNumber` field, so these emails used to print a raw Mongo id.
+describe('returnEmail — order ID', () => {
+  it('shows the AB- order ID in the subject and under the heading', () => {
+    const { subject, html, text } = returnEmail({ event: 'approved', rr: makeReturn(), order, company });
+    expect(subject).toBe('Return approved — Order AB-AB001001');
+    expect(html).toMatch(/Order ID: <strong[^>]*>AB-AB001001<\/strong>/);
+    expect(text).toContain('AB-AB001001');
+    expect(html).not.toContain('64b7f0c2a1b2c3d4ab001001');
+  });
+
+  it('falls back to the return\'s order id when the order was not populated', () => {
+    const { subject } = returnEmail({ event: 'approved', rr: makeReturn({ order: '64b7f0c2a1b2c3d4ab001001' }), order: null, company });
+    expect(subject).toBe('Return approved — Order AB-AB001001');
   });
 });

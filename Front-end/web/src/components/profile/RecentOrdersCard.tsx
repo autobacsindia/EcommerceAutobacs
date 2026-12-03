@@ -7,6 +7,7 @@ import orderService from '@/lib/services/orderService';
 import { profileKeys } from '@/hooks/queries/keys';
 import { getOrderStatusBadgeClass, getOrderStatusLabel } from '@/lib/orderStatus';
 import { formatDateIST } from '@/lib/datetime';
+import { customerOrderRef } from '@/lib/orderRef';
 
 /**
  * Recent orders summary for the profile dashboard. Reads via TanStack Query so
@@ -62,7 +63,7 @@ export default function RecentOrdersCard() {
               >
                 <div className="min-w-0">
                   <p className="text-sm font-display text-ink truncate">
-                    #{order.orderNumber || order._id.slice(-8).toUpperCase()}
+                    {customerOrderRef(order._id)}
                   </p>
                   <p className="text-xs text-ink-muted font-display mt-0.5">
                     {formatDateIST(order.createdAt)}

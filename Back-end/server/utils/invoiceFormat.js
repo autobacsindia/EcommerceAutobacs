@@ -26,6 +26,18 @@ export const formatInvoiceNumber = (order) => {
 export const invoiceFileName = (order) =>
   `invoice-${order.invoiceNo != null ? order.invoiceNo : order._id.toString().slice(-8).toUpperCase()}.pdf`;
 
+/**
+ * The customer-facing order ID, "AB-1A2B3C4D" — the one every customer email,
+ * WhatsApp message and the order / track pages show, so a customer can quote one
+ * ID everywhere (pilot order #C969B00F: "the customer couldn't find the order ID").
+ * Accepts an order document, a populated ref, or a bare id. '' when there is none.
+ */
+export const customerOrderRef = (orderOrId) => {
+  const id = orderOrId && typeof orderOrId === 'object' && '_id' in orderOrId ? orderOrId._id : orderOrId;
+  const s = id == null ? '' : String(id);
+  return /^[a-f0-9]{24}$/i.test(s) ? `AB-${s.slice(-8).toUpperCase()}` : '';
+};
+
 /** Order reference shown on the invoice: WooCommerce number for migrated orders, else the _id suffix. */
 export const orderNumber = (order) =>
   order.wpId ? `#${order.wpId}` : `#${order._id.toString().slice(-8).toUpperCase()}`;

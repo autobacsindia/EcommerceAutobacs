@@ -27,7 +27,7 @@ const warn = (msg) => console.warn(`[ReturnEmail] ${msg}`);
 const loadReturn = (returnId) =>
   returnRequestRepository.findById(returnId)
     .populate('user', 'name email')
-    .populate('order', 'orderNumber')
+    .populate('order', '_id')
     .populate('items.product', 'name');
 
 const recipientEmail = (rr) =>
