@@ -147,6 +147,16 @@ router.post("/create-order", optionalAuth, createOrderLimiter, validateRazorpayO
       });
     }
 
+    // Cancelled (by the customer or the admin) while unpaid: there is nothing to pay for.
+    // A capture that still lands is recorded as money to give back (processPaymentSuccess).
+    if (order.status === 'cancelled') {
+      return res.status(409).json({
+        success: false,
+        code: 'ORDER_CANCELLED',
+        message: 'This order was cancelled, so it cannot be paid. Please place the order again.'
+      });
+    }
+
     // Already paid (another tab, a retry after a slow webhook, a payment link): never
     // open a second Razorpay order for it — that is how a customer gets charged twice.
     if (order.paymentStatus === 'paid') {

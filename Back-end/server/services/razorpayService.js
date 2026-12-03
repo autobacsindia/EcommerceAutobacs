@@ -170,6 +170,10 @@ class RazorpayService {
     if (!email && !phone) {
       throw new Error('A phone or email is required to send a payment link');
     }
+    // A cancelled order has nothing to pay for (an EXTRA charge has its own checks).
+    if (!extra && order.status === 'cancelled') {
+      throw new Error('This order is cancelled — a payment link cannot be sent for it');
+    }
     try {
       const Razorpay = await import('razorpay');
       const instance = new Razorpay.default({ key_id: this.key_id, key_secret: this.key_secret });
@@ -420,7 +424,14 @@ class RazorpayService {
         // payment link, paying again after a slow webhook). Overwriting order.payment
         // would hide the first payment; ignoring it would hide the customer's money.
         // Record it, keep the first payment, and alert accounts to refund by hand.
-        if (order.paymentStatus === 'paid') {
+        // ── CANCELLED and unpaid → money to give back, not a sale ───────────────
+        // The customer (or the admin) cancelled while a UPI collect / popup / link
+        // was still open, and the capture landed afterwards. Treating it as the
+        // order's payment would send "order confirmed", alert the teams to ship and
+        // flag no refund. Record it like an extra capture instead: kept on record,
+        // accounts alerted to refund it, the order stays cancelled.
+        const paidAfterCancel = order.status === 'cancelled' && order.paymentStatus !== 'paid';
+        if (order.paymentStatus === 'paid' || paidAfterCancel) {
           const amount = (Number(paymentData.amount) || 0) / 100; // paise → rupees
           const method = resolvePaymentMethod(paymentData);
           const extraRecord = await paymentRepository.createPayment(
@@ -442,7 +453,10 @@ class RazorpayService {
           );
           order.duplicateCaptures = [
             ...(order.duplicateCaptures || []),
-            { gatewayPaymentId: paymentData.id, payment: extraRecord._id, amount, method, capturedAt: new Date() }
+            {
+              gatewayPaymentId: paymentData.id, payment: extraRecord._id, amount, method, capturedAt: new Date(),
+              reason: paidAfterCancel ? 'order_cancelled' : 'paid_twice',
+            }
           ];
           await orderRepository.save(order, session);
           paymentId = extraRecord._id;

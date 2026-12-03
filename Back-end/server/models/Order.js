@@ -813,6 +813,9 @@ const OrderSchema = new mongoose.Schema({
       amount: Number,          // rupees captured
       method: String,
       capturedAt: { type: Date, default: Date.now },
+      // paid_twice: a second capture on a paid order. order_cancelled: paid after the
+      // order was cancelled. Absent on rows from before 2026-12 = paid_twice.
+      reason: { type: String, enum: ['paid_twice', 'order_cancelled'] },
     }, { _id: false })],
     default: undefined,
   },
