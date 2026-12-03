@@ -16,7 +16,7 @@ import { loadHotSoupConfig, HEAT_LEVELS, SOUP_SOURCES } from '../../config/hotSo
 import { FOLLOWUP_REASONS } from '../../config/followUp.js';
 import followUpDelayRepository from '../../repositories/followUpDelayRepository.js';
 import { loadPeople } from '../followUp/people.js';
-import { collectOpenItems, attachRows, heldBy } from './items.js';
+import { collectOpenItems, collectOpenItemsCached, attachRows, heldBy } from './items.js';
 
 const fail = (message, status = 400) => new AppError(message, status, { expose: true });
 const isAdmin = (u) => u?.role === 'admin';
@@ -48,7 +48,11 @@ const afterCursor = (c) => (i) => i.pct < c.pct || (i.pct === c.pct && i.key > c
 async function readItems({ now, env, deps }) {
   const cfg = loadHotSoupConfig(env);
   const people = await (deps.loadPeople || loadPeople)();
-  const read = await collectOpenItems({ now, cfg, people, sources: deps.sources });
+  // Injected sources/people (tests) bypass the snapshot; production views share it.
+  const args = { now, cfg, people, sources: deps.sources };
+  const read = deps.sources || deps.loadPeople
+    ? await collectOpenItems(args)
+    : await collectOpenItemsCached(args, JSON.stringify(cfg));
   return { cfg, people, ...read };
 }
 
