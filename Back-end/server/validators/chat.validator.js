@@ -149,6 +149,11 @@ export const validateCallIdParam = [
 
 export const validateCallDevice = [...validateCallIdParam, deviceId()];
 
+export const validateCallHistory = [
+  query('before').optional().custom(isObjectId).withMessage('Invalid cursor'),
+  query('limit').optional().isInt({ min: 1, max: 50 }).withMessage('limit must be 1–50').toInt(),
+];
+
 export const validateCallSignal = [
   ...validateCallIdParam,
   deviceId(),

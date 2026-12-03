@@ -21,6 +21,8 @@ export const MAX_DEVICES_PER_USER = 5;
 const DEVICE_READ_MAX = 2000;
 /** The Android channel the app creates (Mobile/rv-chats/src/push/push.ts). */
 export const ANDROID_CHANNEL = 'chat';
+/** Incoming calls: a separate max-importance channel with the ringtone (the app creates it). */
+export const ANDROID_CALL_CHANNEL = 'calls';
 
 export async function registerDevice(user, input = {}) {
   const token = String(input.token || '').trim();
@@ -60,8 +62,14 @@ export async function sendToPhones(recipients, message, { send = sendExpoPush } 
     if (!devices.length) return 0;
     const title = String(message.title || 'RV Chats').slice(0, 120);
     const body = String(message.body || '').slice(0, 240);
+    // A ring uses its own loud Android channel and expires with the ring (a phone
+    // that comes online later must not show "is calling you").
+    const extra = {
+      ...(message.ttl ? { ttl: Math.max(1, Math.floor(message.ttl)) } : {}),
+      ...(message.category ? { categoryId: message.category } : {}),
+    };
     const results = await send(devices.map((d) => ({
-      to: d.token, title, body, channelId: ANDROID_CHANNEL, data: dataOf.get(idOf(d.user)) || {},
+      to: d.token, title, body, channelId: message.androidChannel || ANDROID_CHANNEL, data: dataOf.get(idOf(d.user)) || {}, ...extra,
     })));
     const gone = devices.filter((_, i) => results[i]?.gone).map((d) => d.token);
     if (gone.length) await chatPushRepository.removeByTokens(gone).catch(() => {});

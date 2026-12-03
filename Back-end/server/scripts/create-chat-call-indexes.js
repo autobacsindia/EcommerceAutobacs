@@ -9,6 +9,10 @@
  *                           the duplicate-key error to settle that race.
  *   chat_call_live_caller / chat_call_live_callee   "is this person busy?"
  *   chat_call_live_status   the minute-by-minute sweep of rung-out / silent calls
+ *   chat_call_history_caller / chat_call_history_callee   GET /chat/calls (the phone's
+ *                           Calls tab): my calls newest first, keyset on _id. The
+ *                           collection is small (hundreds of rows), so these build in
+ *                           milliseconds while live.
  *
  * The specs are read from models/ChatCall.js itself, so this script cannot
  * drift from the schema.
