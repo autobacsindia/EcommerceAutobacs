@@ -919,6 +919,35 @@ class RazorpayService {
       key_secret: this.key_secret
     });
 
+    /*
+      ONE refund per cancellation / return / extra charge, even across a lost reply.
+      If Razorpay created the refund but its answer never reached us (timeout, dropped
+      connection), the caller marks the record "failed" and the admin presses Retry.
+      Razorpay only refuses refunds over the CAPTURED amount, so a second PARTIAL
+      refund would go through and the customer would be paid twice. So before
+      creating one, look for a refund this record already made (we tag each with its
+      record id in `notes`) and adopt it. If Razorpay cannot be asked, refuse rather
+      than refund blind — the record stays retryable.
+    */
+    const recordNote = cancellationId ? ['cancellationId', String(cancellationId)]
+      : returnId ? ['returnId', String(returnId)]
+        : extraChargeId ? ['extraChargeId', String(extraChargeId)]
+          : null;
+    if (recordNote) {
+      let existing;
+      try {
+        existing = await this._findRefundByNote(instance, paymentId, recordNote[0], recordNote[1]);
+      } catch (error) {
+        const desc = error?.error?.description || error?.message || String(error);
+        console.error(`[Razorpay] could not list refunds for ${paymentId} before refunding:`, desc);
+        throw new Error(`Could not check Razorpay for an earlier refund — nothing was refunded. Try again in a minute. (${desc})`);
+      }
+      if (existing) {
+        console.warn(`[Razorpay] adopting existing refund ${existing.id} for ${recordNote[0]}=${recordNote[1]} (an earlier reply was lost)`);
+        return { success: true, refundId: existing.id, status: existing.status, amount: existing.amount, adopted: true };
+      }
+    }
+
     try {
       const refund = await instance.payments.refund(paymentId, {
         amount: amountPaise,
@@ -975,6 +1004,23 @@ class RazorpayService {
       console.error(`[Razorpay] refund failed for payment ${paymentId}:`, desc);
       throw new Error(`Failed to create Razorpay refund: ${desc}`);
     }
+  }
+
+  /**
+   * The refund on `paymentId` that carries notes[key] === value (not a failed one),
+   * or null. Pages through every refund on the payment (100 at a time; a payment
+   * has a handful at most).
+   */
+  async _findRefundByNote(instance, paymentId, key, value) {
+    const PAGE = 100;
+    for (let skip = 0; skip < 1000; skip += PAGE) {
+      const res = await instance.payments.fetchMultipleRefund(paymentId, { count: PAGE, skip });
+      const items = res?.items || [];
+      const hit = items.find((r) => r?.notes?.[key] != null && String(r.notes[key]) === value && r.status !== 'failed');
+      if (hit) return hit;
+      if (items.length < PAGE) return null;
+    }
+    return null;
   }
 
   /**

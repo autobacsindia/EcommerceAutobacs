@@ -14,6 +14,11 @@ process.env.RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || 'test_secre
 
 const refundCalls = [];
 let nextRefund = { id: 'rfnd_1', status: 'pending', amount: 425000 };
+// What Razorpay holds: every refund it created, by payment (for fetchMultipleRefund).
+const gatewayRefunds = [];
+// The refund is created at Razorpay but its reply never reaches us (timeout).
+let loseReply = false;
+let listFails = false;
 // A plain class, not jest.fn: jest.config resetMocks would wipe an implementation.
 jest.unstable_mockModule('razorpay', () => ({
   default: class MockRazorpay {
@@ -22,7 +27,15 @@ jest.unstable_mockModule('razorpay', () => ({
         refund: async (id, opts) => {
           refundCalls.push({ id, opts });
           if (nextRefund instanceof Error) throw nextRefund;
-          return nextRefund;
+          const made = { ...nextRefund, payment_id: id, notes: opts.notes };
+          gatewayRefunds.push(made);
+          if (loseReply) throw new Error('ETIMEDOUT');
+          return made;
+        },
+        fetchMultipleRefund: async (id, { count = 10, skip = 0 } = {}) => {
+          if (listFails) throw new Error('ECONNRESET');
+          const items = gatewayRefunds.filter((r) => r.payment_id === id).slice(skip, skip + count);
+          return { count: items.length, items };
         },
       };
     }
@@ -64,6 +77,9 @@ const { default: razorpayService } = await import('../../../services/razorpaySer
 
 beforeEach(() => {
   refundCalls.length = 0;
+  gatewayRefunds.length = 0;
+  loseReply = false;
+  listFails = false;
   paymentFailed.length = 0;
   refundStarted.length = 0;
   saved.length = 0;
@@ -103,6 +119,56 @@ describe('refundPayment → refund started email', () => {
     nextRefund = new Error('BAD_REQUEST_ERROR: amount exceeds');
     await expect(razorpayService.refundPayment('pay_1', 1000, { orderId: 'o1' })).rejects.toThrow(/Failed to create Razorpay refund/);
     expect(refundStarted).toHaveLength(0);
+  });
+});
+
+/*
+  Regression (2026-12-03): Razorpay created a partial refund, the reply was lost, the
+  record went to "failed", and Retry sent a SECOND partial refund — Razorpay only
+  refuses refunds over the captured amount. A retry must adopt the first one.
+*/
+describe('refundPayment → one refund per record, even when the reply is lost', () => {
+  it.each([['cancellationId', 'c1'], ['returnId', 'r1'], ['extraChargeId', 'x1']])('%s: retry adopts the refund instead of making another', async (key, value) => {
+    nextRefund = { id: 'rfnd_lost', status: 'pending', amount: 50000 };
+    loseReply = true;
+    await expect(razorpayService.refundPayment('pay_1', 50000, { orderId: 'o1', [key]: value })).rejects.toThrow(/ETIMEDOUT/);
+    expect(gatewayRefunds).toHaveLength(1); // the money did go
+
+    loseReply = false;
+    nextRefund = { id: 'rfnd_second', status: 'pending', amount: 50000 };
+    const retry = await razorpayService.refundPayment('pay_1', 50000, { orderId: 'o1', [key]: value });
+    expect(retry).toMatchObject({ refundId: 'rfnd_lost', adopted: true });
+    expect(refundCalls).toHaveLength(1);
+    expect(gatewayRefunds).toHaveLength(1);
+  });
+
+  it('a different cancellation on the same payment still refunds', async () => {
+    await razorpayService.refundPayment('pay_1', 50000, { orderId: 'o1', cancellationId: 'c1' });
+    nextRefund = { id: 'rfnd_c2', status: 'pending', amount: 30000 };
+    const second = await razorpayService.refundPayment('pay_1', 30000, { orderId: 'o1', cancellationId: 'c2' });
+    expect(second.refundId).toBe('rfnd_c2');
+    expect(refundCalls).toHaveLength(2);
+  });
+
+  it('a FAILED refund at Razorpay is not adopted', async () => {
+    gatewayRefunds.push({ id: 'rfnd_dead', status: 'failed', payment_id: 'pay_1', notes: { cancellationId: 'c1' } });
+    const res = await razorpayService.refundPayment('pay_1', 50000, { orderId: 'o1', cancellationId: 'c1' });
+    expect(res.refundId).toBe('rfnd_1');
+    expect(refundCalls).toHaveLength(1);
+  });
+
+  it('when Razorpay cannot be asked, nothing is refunded (the record stays retryable)', async () => {
+    listFails = true;
+    await expect(razorpayService.refundPayment('pay_1', 50000, { orderId: 'o1', cancellationId: 'c1' })).rejects.toThrow(/nothing was refunded/);
+    expect(refundCalls).toHaveLength(0);
+  });
+
+  it('finds a match beyond the first page of refunds', async () => {
+    for (let i = 0; i < 120; i += 1) gatewayRefunds.push({ id: `r${i}`, status: 'processed', payment_id: 'pay_1', notes: { cancellationId: `old${i}` } });
+    gatewayRefunds.push({ id: 'rfnd_late', status: 'processed', payment_id: 'pay_1', notes: { cancellationId: 'c9' } });
+    const res = await razorpayService.refundPayment('pay_1', 1000, { orderId: 'o1', cancellationId: 'c9' });
+    expect(res).toMatchObject({ refundId: 'rfnd_late', adopted: true });
+    expect(refundCalls).toHaveLength(0);
   });
 });
 
