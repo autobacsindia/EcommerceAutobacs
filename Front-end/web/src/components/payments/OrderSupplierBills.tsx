@@ -11,6 +11,7 @@ import PaymentRequestDetail from './PaymentRequestDetail';
 import type { SupplierBill } from './supplierBillsApi';
 import { useOrderSupplierPayments } from './OrderSupplierPayments';
 import HoldLine from './HoldLine';
+import { PaymentNumber, PaymentStatusPill } from './PaymentLinks';
 
 const BILL_TONE: Record<SupplierBill['state'], string> = {
   unpaid: 'bg-gray-100 text-gray-800',
@@ -75,18 +76,17 @@ export default function OrderSupplierBills({ bills, listHref }: { bills: Supplie
  */
 export function AdminOrderPayments({ orderId }: { orderId: string }) {
   const q = useOrderSupplierPayments(orderId);
-  const [open, setOpen] = useState<string | null>(null);
   const requests = q.data?.requests ?? [];
   const bills = q.data?.bills ?? [];
   if (q.isPending || q.isError || (!requests.length && !bills.length)) return null;
   const row = (r: OrderPayment) => (
     <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-gray-50 px-3 py-2 text-sm">
       <Banknote className="h-4 w-4 text-emerald-700" />
-      <button type="button" onClick={() => setOpen(r.id)} className="font-medium text-blue-700 hover:underline">{r.number}</button>
+      <PaymentNumber r={r} />
       <span className="text-gray-700">
         {r.kind === 'expense' ? r.categoryLabel : `Supplier${r.itemNames.length ? ` — ${r.itemNames.join(', ')}` : ''}`} · {paymentMoney(r)} to {r.payee}
       </span>
-      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_TONE[r.status]}`}>{r.statusLabel}</span>
+      <PaymentStatusPill r={r} />
       <a href={slipHref(r.id)} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 text-xs text-gray-600 hover:underline">
         <FileText className="h-3.5 w-3.5" /> {r.status === 'paid' ? 'Receipt' : 'Slip'}
       </a>
@@ -99,7 +99,6 @@ export function AdminOrderPayments({ orderId }: { orderId: string }) {
       <h2 className="text-lg font-semibold text-gray-900">Payments for this order</h2>
       {requests.length > 0 && <ul className="space-y-1" aria-label="Payment requests for this order">{requests.map(row)}</ul>}
       <OrderSupplierBills bills={bills} listHref="/admin/payments?view=owe" />
-      {open && <PaymentRequestDetail id={open} onClose={() => { setOpen(null); q.refetch(); }} />}
     </section>
   );
 }

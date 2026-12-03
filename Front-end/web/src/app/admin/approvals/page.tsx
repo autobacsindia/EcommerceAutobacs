@@ -1,6 +1,7 @@
 'use client';
 
 import ApprovalsInbox from '@/components/payments/ApprovalsInbox';
+import WithAddressParams from '@/components/ui/WithAddressParams';
 
 /** Admin: the same list accounts works from — the admin may decide anything, own entries included. */
 export default function AdminApprovalsPage() {
@@ -12,7 +13,7 @@ export default function AdminApprovalsPage() {
           What accounts decides, across orders: payments and expenses, supplier refunds and credit, supplier changes. Each order keeps who proposed, who decided, when and why.
         </p>
       </div>
-      <ApprovalsInbox />
+      <WithAddressParams render={(p) => <ApprovalsInbox key={p.get('focus') ?? ''} focus={p.get('focus')} />} />
     </div>
   );
 }

@@ -4,6 +4,7 @@
  * them; the form sends the deal (never item ids) and the order link.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import AuthContext from '@/context/AuthContext';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import LineSupplierPayment, { OrderOtherPayments } from './OrderSupplierPayments';
 import PaymentRequestDetail from './PaymentRequestDetail';
@@ -196,14 +197,14 @@ describe('other payments for an order', () => {
     it('waiting / on hold / declined stay on top; approved, paid, cancelled are folded, closed by default', () => {
       wrap(<OrderOtherPayments order={order} requests={rows} />);
       const top = screen.getByRole('list', { name: 'Expenses still in progress' });
-      expect(within(top).getAllByRole('button').map((b) => b.textContent)).toEqual(['PR-0201', 'PR-0202', 'PR-0203']);
+      expect(within(top).getAllByText(/^PR-\d+$/).map((b) => b.textContent)).toEqual(['PR-0201', 'PR-0202', 'PR-0203']);
       expect(screen.getByText('Declined: No bill')).toBeInTheDocument();
       const toggle = screen.getByRole('button', { name: 'Approved & closed (3)' });
       expect(toggle).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByText('PR-0089')).toBeNull();
       fireEvent.click(toggle);
       const folded = screen.getByRole('list', { name: 'Approved and closed expenses' });
-      expect(within(folded).getAllByRole('button').map((b) => b.textContent)).toEqual(['PR-0089', 'PR-0204', 'PR-0127']);
+      expect(within(folded).getAllByText(/^PR-\d+$/).map((b) => b.textContent)).toEqual(['PR-0089', 'PR-0204', 'PR-0127']);
       expect(within(folded).getByText('Receipt')).toBeInTheDocument();
     });
 
@@ -366,10 +367,12 @@ describe('accounts sees what a supplier payment is part of', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/order \(or the item\) was cancelled, so this supplier payment cannot be paid/);
   });
 
-  it('the deal card opens a part to edit or cancel it', async () => {
-    get.mockResolvedValue({ request: request() });
-    wrap(<LineSupplierPayment order={order} line={line('i1', 'Roof rack')} requests={[]} deals={[deal()]} />);
-    fireEvent.click(screen.getByRole('button', { name: 'PR-0101' }));
-    await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining('/payment-requests/r1')));
+  it('the deal card\'s payment number opens that part on Payments (where it is edited or cancelled)', () => {
+    wrap(
+      <AuthContext.Provider value={{ user: { role: 'staff', staff: { team: 'accounts', isHead: false } } } as never}>
+        <LineSupplierPayment order={order} line={line('i1', 'Roof rack')} requests={[]} deals={[deal()]} />
+      </AuthContext.Provider>,
+    );
+    expect(screen.getByRole('link', { name: 'PR-0101' })).toHaveAttribute('href', '/team/payments?status=all&open=r1');
   });
 });

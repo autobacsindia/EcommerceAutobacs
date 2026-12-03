@@ -58,7 +58,7 @@ describe('supplier bills on an order', () => {
     wrap(<AdminOrderPayments orderId="o1" />);
     const section = await screen.findByLabelText('Payments for this order');
     expect(get).toHaveBeenCalledWith('/payment-requests/order/o1');
-    expect(within(section).getByRole('button', { name: 'PR-0150' })).toBeInTheDocument();
+    expect(within(section).getByText('PR-0150')).toBeInTheDocument();
     expect(section).toHaveTextContent('Supplier — Lift kit · ₹25,000 to ARB Supplies');
     expect(section).toHaveTextContent('₹15,000 of it from supplier credit');
     expect(within(section).getByRole('button', { name: 'Supplier bill SB-0001' })).toBeInTheDocument();
