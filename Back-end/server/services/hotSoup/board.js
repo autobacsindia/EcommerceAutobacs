@@ -139,6 +139,7 @@ export async function board(viewer, query = {}, { now = new Date(), env = proces
     nextCursor: rest.length > limit ? encode(page[page.length - 1]) : null,
     truncated,
     failed,
+    reasons: reasonList(),
     // Admin only: who an item can be assigned to (active staff — never an admin).
     ...(isAdmin(viewer) ? { assignable: people.staff.map((u) => ({ id: idOf(u._id), name: u.name || '', team: u.staff?.team || '' })) } : {}),
   };

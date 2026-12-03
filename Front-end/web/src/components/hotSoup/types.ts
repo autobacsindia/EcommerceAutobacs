@@ -23,6 +23,8 @@ export type SoupItem = {
   pct: number;
   heat: Heat;
   late: boolean;
+  /** Office minutes past its deadline (0 while not late). */
+  lateMin?: number;
   hrefAdmin: string;
   hrefTeam: string;
   delayId?: string | null;
@@ -34,7 +36,10 @@ export type Reason = { code: string; label: string; control: 'inside' | 'outside
 
 export type MySoup = { items: SoupItem[]; counts: HeatCounts; truncated: string[]; summaryAt: number; reasons: Reason[] };
 
-export type Holder = { id: string; name: string; team: string; counts: HeatCounts; total: number; maxPct: number; longestMin: number };
+/** A holder group: a person, a whole team (`team:<team>`), or `unassigned`. */
+export type Holder = { id: string; name: string; team: string; counts: HeatCounts; total: number; maxPct: number; longestMin: number; longestLateMin?: number };
+
+export type StaffOption = { id: string; name: string; team: string };
 
 export type Board = {
   scope: { team: string | null; admin: boolean };
@@ -46,6 +51,11 @@ export type Board = {
   nextCursor: string | null;
   truncated: string[];
   failed: string[];
+  /** Items nobody holds (admin: everything; a head: their team). */
+  unassigned?: number;
+  reasons?: Reason[];
+  /** Admin only: active staff an item can be assigned to (never an admin). */
+  assignable?: StaffOption[];
 };
 
 export type TrendRow = { day: string; subject: string; late: number; stillOpen: number; excused: number };
@@ -69,8 +79,15 @@ export const SOURCES: Record<string, string> = {
 
 export const TEAMS: Record<string, string> = {
   sales: 'GTM', procurement: 'Procurement', accounts: 'Accounts', marketing: 'Marketing',
-  operations: 'Operations', developer: 'Developer', hr: 'HR', admins: 'Admins',
+  operations: 'Operations', developer: 'Developer', hr: 'HR', unassigned: 'Unassigned',
 };
+
+/** How an item's holder is named: a person, "<Team> team", or Unassigned. Never "Admins". */
+export function holderLabel(owner: SoupItem['owner']): string {
+  if (owner.source === 'team') return owner.name || `${TEAMS[owner.team] || owner.team} team`;
+  if (!owner.id || owner.source === 'admins' || owner.source === 'unassigned') return 'Unassigned';
+  return owner.name || 'Unassigned';
+}
 
 /** Card / chip colours per heat. */
 export const HEAT_STYLE: Record<Heat, { chip: string; card: string; bar: string; label: string }> = {
