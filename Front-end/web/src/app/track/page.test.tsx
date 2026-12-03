@@ -82,3 +82,19 @@ describe('/track — order moment card', () => {
     expect(screen.queryByTestId('order-moment')).toBeNull();
   });
 });
+
+// Pilot order #C969B00F review: the customer couldn't find the order ID.
+describe('/track — order ID', () => {
+  it('shows the AB- order ID when the server sends it', async () => {
+    trackByNumber.mockResolvedValue(response({ orderNumber: 'AB-C969B00F' }));
+    render(<TrackOrderPage />);
+    expect(await screen.findByTestId('track-order-id')).toHaveTextContent('Order ID AB-C969B00F');
+  });
+
+  it('an older backend without it → no empty label', async () => {
+    trackByNumber.mockResolvedValue(response());
+    render(<TrackOrderPage />);
+    await screen.findByRole('heading', { name: 'Order Details' });
+    expect(screen.queryByTestId('track-order-id')).toBeNull();
+  });
+});

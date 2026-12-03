@@ -4,6 +4,7 @@
  */
 
 import Order from '../models/Order.js';
+import { customerOrderRef } from '../utils/invoiceFormat.js';
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
 import { IN_FLIGHT_RETURN_STATUSES } from '../config/returnPolicy.js';
 import { customerOrderProgress } from '../utils/customerOrderProgress.js';
@@ -568,7 +569,9 @@ class OrderTrackingService {
           postalCode: order.shippingAddress?.postalCode
         },
         events,
-        moment
+        moment,
+        // The customer-facing order ID (same AB- ID as every email); not sensitive.
+        orderNumber: customerOrderRef(order)
       };
     } catch (error) {
       return {
