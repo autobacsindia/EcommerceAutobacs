@@ -47,6 +47,7 @@ import { forCustomer as forCustomerExtras, customerReceipt as extraChargeReceipt
 import { pinnedIds, withoutPinned, inPinOrder } from '../services/orderPinService.js';
 import { isAddressEditable, updateShippingAddress } from '../services/orderAddressService.js';
 import { customerSummary } from '../services/gstInvoiceService.js';
+import { customerNote as importNote } from '../services/importShipmentService.js';
 
 /**
  * Project a populated Payment document down to what a client may see.
@@ -358,7 +359,7 @@ export const getOrderById = async (req, res) => {
     Signing only the order-level one would work today (the admin page renders
     just that) and break silently the moment the parcel list grows a slip link.
   */
-  const [signedSlip, signedShipments, movingReturns] = await Promise.all([
+  const [signedSlip, signedShipments, movingReturns, fromAbroad] = await Promise.all([
     withSignedSlip(order.shippingSlip),
     Array.isArray(order.shipments)
       ? Promise.all(shipmentsForViewer(order.shipments, { orderId: order._id, isAdmin }).map(async (sh) => ({
@@ -375,8 +376,18 @@ export const getOrderById = async (req, res) => {
         console.error(`[Order] order moment: could not load returns for ${order._id}: ${err?.message}`);
         return [];
       }),
+    // An imported item still on its way to India / in customs: one friendly line on the
+    // progress card ('abroad' | 'customs' | null). Never the supplier, cost or stages.
+    // Only before anything has shipped; decoration only — a failure shows nothing.
+    ['processing', 'awaiting_payment'].includes(order.status)
+      ? importNote(order._id).catch((err) => {
+        console.error(`[Order] import note for ${order._id}: ${err?.message}`);
+        return null;
+      })
+      : null,
   ]);
   const progress = customerOrderProgress(order);
+  if (progress && fromAbroad) progress.fromAbroad = fromAbroad;
 
   // Staff-only parts of the order — the team workflow (staff names, suppliers,
   // internal notes), who sold it and who credited it, and who confirmed a bank

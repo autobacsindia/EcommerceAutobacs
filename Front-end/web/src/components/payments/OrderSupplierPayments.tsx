@@ -12,6 +12,7 @@ import PaymentRequestDetail from './PaymentRequestDetail';
 import OrderTypeTag from '@/components/orders/OrderTypeTag';
 import { SupplierRefundLine } from './SupplierCredit';
 import HoldLine from './HoldLine';
+import { ImportSection } from './ImportShipment';
 
 type Line = WorkOrder['lines'][number];
 const live = (r: OrderPayment) => r.status !== 'declined' && r.status !== 'cancelled';
@@ -132,6 +133,10 @@ export function SupplierPaymentRow({ r, onOpen, muted = false }: { r: OrderPayme
         <HoldLine hold={r.hold} className="w-full" />
         {r.status === 'declined' && r.decisionNote && <span className="w-full text-xs text-red-800">Declined: {r.decisionNote}</span>}
       </div>
+      {/* Overseas purchase: its import stage and timeline, beside the PR row (internal only). */}
+      {!muted && (r.importShipment || (r.status !== 'cancelled' && r.status !== 'declined')) && (
+        <ImportSection requestId={r.id} summary={r.importShipment} importable={r.kind !== 'expense'} defaultOpen={false} />
+      )}
       {r.supplierRefund && (
         <SupplierRefundLine requestId={r.id} refund={r.supplierRefund} currency={r.currency || 'INR'}
           bill={Math.round(((r.currency && r.currency !== 'INR' ? r.foreignAmount ?? 0 : r.amount) + (r.credit?.amount || 0)) * 100) / 100} />

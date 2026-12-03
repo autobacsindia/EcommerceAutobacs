@@ -55,6 +55,8 @@ export const PRIVATE_PREFIXES = [
   'autobacs/lessons',
   // Photos on procurement's supplier price enquiries (services/supplierEnquiryService.js).
   'supplier-enquiries',
+  // Customs papers, AWB / BL scans on import shipments (services/importShipmentService.js).
+  'import-shipments',
   // Autobacs Partner: supplier GST certificates, cancelled cheques and listing
   // photos before approval (services/supplierPortal/uploads.js).
   'supplier-portal',

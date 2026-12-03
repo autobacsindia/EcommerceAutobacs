@@ -98,6 +98,7 @@ import adminOverviewRoutes from './adminOverview.js';
 import adminSlipTemplateRoutes from './adminSlipTemplates.js';
 import adminLookupRoutes from './adminLookup.js';
 import paymentRequestRoutes from './paymentRequests.js';
+import importShipmentRoutes from './importShipments.js';
 import slipReaderRoutes from './slipReader.js';
 import subscriptionDueRoutes from './subscriptionDues.js';
 import supplierBillRoutes from './supplierBills.js';
@@ -257,6 +258,8 @@ apiRouter.use('/admin/lookup', adminLookupRoutes);
 // Reels moderation + team upload: admins and active marketing staff (guarded in-route).
 apiRouter.use('/admin/reels', adminRouteRateLimit, adminReelRoutes);
 apiRouter.use('/payment-requests', paymentRequestRoutes);
+// Import tracker for overseas purchases (services/importShipmentService.js).
+apiRouter.use('/import-shipments', importShipmentRoutes);
 apiRouter.use('/subscription-dues', subscriptionDueRoutes);
 apiRouter.use('/supplier-bills', supplierBillRoutes);
 // The real GST invoice Accounts uploads for a dispatched order (services/gstInvoiceService.js).
