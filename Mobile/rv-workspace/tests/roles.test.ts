@@ -20,7 +20,7 @@ describe('accessFor mirrors the RV web menu', () => {
       allowed: true, tasks: true, orderLists: ['mine', 'on_hold', 'processing', 'delivered'], websiteLeads: true, metaLeads: true,
       quotations: true, approvals: false, teamSummary: true,
       delays: true, payments: true, roavPoints: true, googleReviews: true,
-      workQueues: ['decisions'], returnQueues: ['mine'], extraCharges: true, payLater: true, suppliers: false, enquiries: false, siteErrors: false,
+      workQueues: ['decisions'], returnQueues: ['mine'], extraCharges: true, payLater: true, suppliers: false, enquiries: false, siteErrors: false, hotSoup: true,
     });
   });
 
@@ -62,7 +62,7 @@ describe('accessFor mirrors the RV web menu', () => {
       expect(accessFor(staff({ team }))).toEqual({
         allowed: true, tasks: true, orderLists: [], websiteLeads: false, metaLeads: false, quotations: false, approvals: false, teamSummary: false,
         delays: true, payments: true, roavPoints: false, googleReviews: false,
-        workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: team === 'developer',
+        workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: team === 'developer', hotSoup: true,
       });
     }
   });
@@ -73,7 +73,7 @@ describe('accessFor mirrors the RV web menu', () => {
       quotations: true, approvals: true, teamSummary: true,
       delays: true, payments: true, roavPoints: false, googleReviews: true,
       workQueues: ['procurement', 'deliveries', 'decisions', 'refunds'], returnQueues: ['all'],
-      extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true,
+      extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true, hotSoup: false,
     });
   });
 });

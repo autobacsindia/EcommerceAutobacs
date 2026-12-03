@@ -21,6 +21,7 @@ import staffTaskInboxRepository from '../../repositories/staffTaskInboxRepositor
 import { istDayKey, istMidnight, isWorkday } from '../followUp/officeClock.js';
 import { loadPeople } from '../followUp/people.js';
 import { sendToUsers } from '../pushService.js';
+import { notifyWorkspace } from '../workspacePush/index.js';
 import { collectOpenItems, holdersOf } from './items.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
@@ -92,6 +93,8 @@ export async function runSoupSummary({ now = new Date(), env = process.env, deps
         });
         if (!wrote) { out.already += 1; continue; }
         out.written += 1;
+        // RV Workspace phones: same key, so a second run sends nothing. Never throws.
+        void (deps.notifyWorkspace || notifyWorkspace)([{ user: group.user._id, key: summaryKey(day), kind: 'soup_summary', title: msg.title, text: msg.text }]);
         out.pushed += await (deps.send || sendToUsers)(
           [{ userId, url: summaryHref(group.user.role) }],
           { title: msg.title, body: msg.text || 'Open your summary.', tag: `soup-${day}` },

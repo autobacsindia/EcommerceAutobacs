@@ -84,6 +84,7 @@ import pastSaleRoutes from './pastSales.js';
 import staffReturnRoutes from './staffReturns.js';
 import staffLeadRoutes from './staffLeads.js';
 import staffMetaLeadRoutes from './staffMetaLeads.js';
+import staffWorkspaceRoutes from './staffWorkspace.js';
 import {
   uploadProofPhotos, uploadOverdueReasonFile, handleAttachmentError, attachmentSizeGuard, concurrentUploadGuard, uploadPaymentProof, uploadPayDetailsQr, uploadCreditProof,
 } from '../middleware/uploadMiddleware.js';
@@ -189,6 +190,9 @@ router.use(authenticatedUserRateLimit, protect, staffOrAdmin);
 
 // Tasks given to people in the panel (routes/staffTasks.js) — behind the gate above.
 router.use('/tasks', staffTaskRoutes);
+
+// RV Workspace app: phone tokens, notification centre, mute settings (routes/staffWorkspace.js).
+router.use('/workspace', staffWorkspaceRoutes);
 
 // The Lesson Library: training that heads and admins post.
 router.use('/lessons', staffLessonRoutes);
