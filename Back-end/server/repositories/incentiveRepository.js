@@ -34,7 +34,7 @@ export function salesOrdersPage({ from, to = null, after = null, limit }) {
 export const orderById = (id) => Order.findById(id).select(ORDER_FIELDS).lean();
 
 export const paymentsFor = (ids) => Payment.find({ order: { $in: ids } })
-  .select('order amount status paymentGateway gatewayPaymentId createdAt').lean();
+  .select('order amount status paymentGateway gatewayPaymentId createdAt paymentDetails.extraChargeLink').lean();
 export const confirmedTransfersFor = (ids) => BankTransfer.find({ order: { $in: ids }, status: 'confirmed' })
   .select('order amount status extraCharge reviewedAt updatedAt paidOn').lean();
 export const refundedReturnsFor = (ids) => ReturnRequest.find({ order: { $in: ids }, status: 'refunded' })

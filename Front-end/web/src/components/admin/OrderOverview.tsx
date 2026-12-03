@@ -11,6 +11,7 @@ import { rupees } from '@/components/staff/sales/types';
 interface TimelineEvent { at: string; kind: string; what: string; who: string; note: string }
 interface Money {
   orderTotal: number; gatewayOffer: number; extrasPaid: number; extrasWaiting: number; extrasRefundDue: number; totalWithExtras: number;
+  extrasAdded: number; extrasAwaitingAccounts: number; totalToCollect: number;
   received: number; refunded: number; refundInProgress: number; toCollect: number;
   supplierPaid: number; supplierWaiting: number; supplierNotPriced: number; expenses: number; leftAfterSupplier: number;
 }
@@ -56,14 +57,34 @@ const Row = ({ label, children }: { label: string; children: React.ReactNode }) 
 );
 const amountOf = (r: SupplierRow) => (r.amount > 0 || r.currency === 'INR' ? rupees(r.amount) : `${r.currency} ${r.foreignAmount ?? ''}`);
 
+const useOverview = (orderId: string) => useQuery({
+  queryKey: ['admin', 'order-overview', orderId],
+  queryFn: () => apiClient.get<{ overview: Overview }>(`/orders/${encodeURIComponent(orderId)}/overview`),
+  retry: false,
+});
+
+/**
+ * Under the order's own "Total" in the summary card: the extra charges and the total
+ * to collect. Reads the same cached answer as the money box (no second request);
+ * nothing shows for an order without extras.
+ */
+export function OverviewExtraRows({ orderId }: { orderId: string }) {
+  const m = useOverview(orderId).data?.overview?.money;
+  if (!m || (m.extrasAdded <= 0 && m.extrasAwaitingAccounts <= 0)) return null;
+  return (
+    <div className="mt-2 space-y-1 border-t border-dashed pt-2 text-sm">
+      <div className="flex justify-between text-indigo-700"><span>+ Extra charges</span><span>{rupees(m.extrasAdded)}</span></div>
+      {m.extrasAwaitingAccounts > 0 && <p className="text-xs text-amber-700">{rupees(m.extrasAwaitingAccounts)} more waiting for Accounts (not added yet)</p>}
+      <div className="flex justify-between font-semibold"><span>Total to collect</span><span>{rupees(m.totalToCollect)}</span></div>
+      <div className="flex justify-between text-gray-600"><span>Balance due</span><span>{rupees(m.toCollect)}</span></div>
+    </div>
+  );
+}
+
 /** Admin: the whole order, top of the page. Read-only; the server does every sum. */
 export default function OrderOverview({ orderId }: { orderId: string }) {
   const [everything, setEverything] = useState(false);
-  const q = useQuery({
-    queryKey: ['admin', 'order-overview', orderId],
-    queryFn: () => apiClient.get<{ overview: Overview }>(`/orders/${encodeURIComponent(orderId)}/overview`),
-    retry: false,
-  });
+  const q = useOverview(orderId);
   if (q.isLoading) return <p className="mb-6 text-sm text-gray-500">Loading the order summary…</p>;
   if (!q.data?.overview) return <p role="alert" className="mb-6 rounded-lg bg-red-50 p-3 text-sm text-red-700">Could not load the order summary. The details below are still correct.</p>;
 
@@ -76,14 +97,18 @@ export default function OrderOverview({ orderId }: { orderId: string }) {
     <div className="mb-6 space-y-4">
       <Card title="Money in this order">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Box label="Order total" value={m.orderTotal} hint="Fixed when the order was placed" />
-          <Box label="Extras paid" value={m.extrasPaid} hint={m.extrasWaiting > 0 ? `${rupees(m.extrasWaiting)} more waiting` : undefined} />
-          <Box label="Total with extras" value={m.totalWithExtras} strong />
-          <Box label="Received from customer" value={m.received} hint={m.gatewayOffer > 0 ? `After ${rupees(m.gatewayOffer)} card offer` : undefined} />
+          <Box label="Original order" value={m.orderTotal} hint={m.gatewayOffer > 0 ? `Fixed at checkout · − ${rupees(m.gatewayOffer)} card offer` : 'Fixed when the order was placed'} />
+          <Box
+            label="+ Extra charges"
+            value={m.extrasAdded}
+            hint={[m.extrasWaiting > 0 ? `${rupees(m.extrasWaiting)} not paid yet` : '', m.extrasAwaitingAccounts > 0 ? `${rupees(m.extrasAwaitingAccounts)} waiting for Accounts` : ''].filter(Boolean).join(' · ') || undefined}
+          />
+          <Box label="= Total to collect" value={m.totalToCollect} strong />
+          <Box label="Paid so far" value={m.received} />
+          <Box label="Balance due" value={m.toCollect} />
           <Box label="Refunded" value={m.refunded} hint={m.refundInProgress > 0 ? `${rupees(m.refundInProgress)} on its way` : m.extrasRefundDue > 0 ? `${rupees(m.extrasRefundDue)} extra to refund` : undefined} />
-          <Box label="Still to collect" value={m.toCollect} />
           <Box label="Paid to suppliers" value={m.supplierPaid} hint={m.supplierWaiting > 0 ? `${rupees(m.supplierWaiting)} more asked for` : m.supplierNotPriced > 0 ? `${m.supplierNotPriced} paid abroad, not counted` : undefined} />
-          <Box label="Left after supplier" value={m.leftAfterSupplier} hint="Received − refunded − supplier" strong />
+          <Box label="Left after supplier" value={m.leftAfterSupplier} hint="Paid − refunded − supplier" strong />
         </div>
         {customer.accountDeleted && <p className="mt-3 text-xs text-amber-800">This customer no longer has an account. The name comes from the shipping address.</p>}
       </Card>

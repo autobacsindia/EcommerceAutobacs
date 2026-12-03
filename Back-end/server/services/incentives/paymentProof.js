@@ -10,6 +10,8 @@
  *     verify / reconciliation paths — paymentGateway 'razorpay', a gateway
  *     payment id, status completed (or later refunded: it WAS paid; the refund is
  *     handled as a reversal).
+ *     A payment for an EXTRA CHARGE (paymentDetails.extraChargeLink) is not
+ *     counted: it pays the extra, not the order, exactly as below.
  *   - Bank transfer: a BankTransfer that accounts CONFIRMED for this order (not
  *     one for an extra charge).
  *
@@ -37,6 +39,7 @@ export function verifyPaid(order, payments = [], transfers = []) {
     if (p.paymentGateway !== 'razorpay') continue;
     if (typeof p.gatewayPaymentId !== 'string' || !p.gatewayPaymentId) continue;
     if (!PAID_PAYMENT_STATUSES.has(p.status)) continue;
+    if (p.paymentDetails?.extraChargeLink) continue; // pays an extra charge, not the order
     covered += Number(p.amount) || 0;
     later(p.createdAt);
     if (!via.includes('razorpay')) via.push('razorpay');

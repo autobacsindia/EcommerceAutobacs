@@ -269,7 +269,15 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Sold by</p>
           <p className="text-gray-900">{o.soldBy}</p>
-          <p className="text-gray-700">{rupees(o.totalAmount)} paid</p>
+          {o.collection && o.collection.extrasAdded > 0 ? (
+            // Original + extra charges: the server's figures, never added here.
+            <p className="text-gray-700">
+              {rupees(o.collection.orderTotal)} order + {rupees(o.collection.extrasAdded)} extra = <strong>{rupees(o.collection.totalToCollect)}</strong>
+              {' · '}{o.collection.balanceDue > 0 ? <span className="text-red-700">{rupees(o.collection.balanceDue)} still due</span> : 'all paid'}
+            </p>
+          ) : (
+            <p className="text-gray-700">{rupees(o.totalAmount)} paid</p>
+          )}
           {o.payment?.razorpayPaymentId && (
             <p className="flex items-center gap-1 font-mono text-xs text-gray-500">
               <span className="break-all">{o.payment.razorpayPaymentId}</span>

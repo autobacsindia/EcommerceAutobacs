@@ -59,7 +59,9 @@ export const CUSTOMER_LIST_FIELDS =
  * Covers the table, the status control, the refund badge and BOTH CSV exports.
  */
 export const ADMIN_LIST_FIELDS =
-  'orderNumber createdAt paidAt listDate status paymentStatus cancelledBy totalAmount gatewayOffer.discount gatewayOffer.amountPaid refundDetails user items shipments cancellations returnRequest.status buyer.type buyer.gstin source salesUser';
+  'orderNumber createdAt paidAt listDate status paymentStatus cancelledBy totalAmount gatewayOffer.discount gatewayOffer.amountPaid refundDetails user items shipments cancellations returnRequest.status buyer.type buyer.gstin source salesUser '
+  // The order's own payment-part progress, for the "balance due" beside extra charges.
+  + 'paymentParts.status paymentParts.amount';
 
 /**
  * CRM lead detail — narrower still: it renders a purchase timeline, not a basket, so it

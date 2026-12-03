@@ -44,6 +44,8 @@ import AppError from '../utils/AppError.js';
 import auditLogger from './auditLogger.js';
 import orderRepository from '../repositories/orderRepository.js';
 import productRepository from '../repositories/productRepository.js';
+import orderExtraChargeRepository from '../repositories/orderExtraChargeRepository.js';
+import { groupByOrder, orderCollection, rowExtras } from '../utils/extraCharge.js';
 import shipmentService from './shipmentService.js';
 import cancellationService from './cancellationService.js';
 import { putPrivateAsset, deletePrivateAsset, readPrivateAsset } from './storage/privateUploads.js';
@@ -523,13 +525,14 @@ export async function listQueue(actor, queue, { cursor, ...filters } = {}) {
   const pins = await pinnedIds(actor);
   const pinSet = new Set(pins.map(String));
   const pinned = [];
+  const sources = new Map(); // row id → its order, for the extras read at the end
   if (!decoded && pins.length) {
     for (const o of await orderRepository.findOpenWorkflowByIds(pins)) {
       const view = workflowView(o);
       if (!view?.open || !view.needs.includes(q.team)) continue;
       if (q.team === 'sales' && !can.decide(actor, o)) continue;
       const r = row(o, view);
-      if (rowMatches(r, f)) pinned.push({ ...r, pinned: true });
+      if (rowMatches(r, f)) { pinned.push({ ...r, pinned: true }); sources.set(r.id, o); }
     }
   }
   let scanned = 0;
@@ -552,6 +555,7 @@ export async function listQueue(actor, queue, { cursor, ...filters } = {}) {
       const r = row(o, view);
       if (!rowMatches(r, f)) continue;
       orders.push(r);
+      sources.set(r.id, o);
       if (orders.length >= PAGE_SIZE) break;
     }
     if (!last) break;                                   // nothing more at all
@@ -562,14 +566,19 @@ export async function listQueue(actor, queue, { cursor, ...filters } = {}) {
     after = { listDate: last.listDate ?? null, id: last._id };
   }
 
-  return { orders: [...inPinOrder(pinned, pins), ...orders], nextCursor };
+  // Extra charges on top of each total: one read for the whole page.
+  const byOrder = groupByOrder(await orderExtraChargeRepository.findMoneyForOrders([...sources.values()].map((o) => o._id)));
+  const withExtras = (r) => ({ ...r, extras: rowExtras(sources.get(r.id), byOrder.get(r.id) || []) });
+  return { orders: [...inPinOrder(pinned, pins), ...orders].map(withExtras), nextCursor };
 }
 
 /** One order in full, if this person may see it. */
 export async function getOrder(actor, orderId) {
   const o = await orderRepository.findForWorkflow(orderId, { withSaleHistory: can.accounts(actor) });
   if (!o || !canView(actor, o)) throw fail('Order not found.', 404);
-  return withSkus(detail(actor, o));
+  const extras = await orderExtraChargeRepository.findByOrder(o._id);
+  // Original + extras = total to collect, paid so far, balance due (same formula as every screen).
+  return withSkus({ ...detail(actor, o), extras: rowExtras(o, extras), collection: orderCollection(o, extras) });
 }
 
 /**
