@@ -98,4 +98,3 @@ describe('/track — order moment card', () => {
     expect(screen.queryByTestId('order-moment')).toBeNull();
   });
 });
-
