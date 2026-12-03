@@ -125,6 +125,7 @@ function Gate() {
           <Stack.Screen name="chat/[id]" options={{ title: '' }} />
           <Stack.Screen name="thread/[id]" options={{ title: 'Thread' }} />
           <Stack.Screen name="starred" options={{ title: 'Starred messages' }} />
+          <Stack.Screen name="profile" options={{ title: 'Edit profile' }} />
           <Stack.Screen name="info/[id]" options={{ title: 'Chat info' }} />
           <Stack.Screen name="new" options={{ title: 'New chat', presentation: 'modal' }} />
         </Stack.Protected>
