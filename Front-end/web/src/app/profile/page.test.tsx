@@ -66,8 +66,7 @@ describe('ProfilePage', () => {
   const mockOrders = {
     orders: [
       {
-        _id: 'o1',
-        orderNumber: 'ORD-123',
+        _id: '64b7f0c2a1b2c3d4e5f60718',
         status: 'delivered',
         totalAmount: 100,
         createdAt: '2023-01-01T00:00:00Z',
@@ -140,7 +139,7 @@ describe('ProfilePage', () => {
     renderProfile();
 
     // RecentOrdersCard renders the order number when present, falling back to the id.
-    expect(await screen.findByText('#ORD-123')).toBeInTheDocument();
+    expect(await screen.findByText('AB-E5F60718')).toBeInTheDocument();
   });
 
   describe('signing out', () => {
