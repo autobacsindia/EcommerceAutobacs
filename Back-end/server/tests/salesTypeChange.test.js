@@ -61,7 +61,7 @@ const makeProduct = () => {
   return Product.create({ name: `Dash cam ${n}`, slug: `dash-stc${n}`, sku: `SKUSTC-${n}`, description: 'x'.repeat(30), price: 5000, stock: 'in', isActive: true });
 };
 const CUSTOMER = { name: 'Rohit Shah', email: 'rohit.stc@example.com', phone: '9820917286' };
-const ADDRESS = { houseNumber: 'Flat 4B', addressLine1: 'Suman Heights', city: 'Navi Mumbai', state: 'Maharashtra', postalCode: '400706' };
+const ADDRESS = { houseNumber: 'Flat 4B', landmark: 'Opp. Lulu Mall', addressLine1: 'Suman Heights', city: 'Navi Mumbai', state: 'Maharashtra', postalCode: '400706' };
 const COMPANY = { legalName: 'ABC Motors Pvt Ltd', gstin: GSTIN, billingAddress: { addressLine1: 'Suman Heights', city: 'Navi Mumbai', postalCode: '400706' } };
 const B2B_BUYER = { type: 'enterprise', ...COMPANY };
 const input = (items, extra = {}) => ({ customer: CUSTOMER, shippingAddress: ADDRESS, items, ...extra });

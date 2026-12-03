@@ -25,10 +25,12 @@ describe('delivery-address rule (website copy) — shared case table', () => {
 });
 
 describe('savedAddressStreet — old saved addresses at checkout', () => {
-  it('an old two-line address: line 1 is the house, line 2 the street — and it passes the rule', () => {
+  it('an old two-line address: line 1 is the house, line 2 the street — only the landmark is missing', () => {
     const old = { addressLine1: 'C64, 9th Floor', addressLine2: 'Jomer Symphony, Ponnurunni North' };
     expect(savedAddressStreet(old)).toEqual({ houseNumber: 'C64, 9th Floor', addressLine1: 'Jomer Symphony, Ponnurunni North', landmark: '' });
-    expect(isAddressComplete(savedAddressStreet(old))).toBe(true);
+    // Landmark became compulsory after pilot order #C969B00F, so the customer is asked once.
+    expect(isAddressComplete(savedAddressStreet(old))).toBe(false);
+    expect(isAddressComplete({ ...savedAddressStreet(old), landmark: 'Opp. Lulu Mall' })).toBe(true);
   });
   it('an old one-line address still has no house no. (customer is asked)', () => {
     const old = { addressLine1: 'MG Road, Edappally' };
