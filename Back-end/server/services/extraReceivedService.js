@@ -1,0 +1,344 @@
+/**
+ * Money already received outside the website (owner, 2026-12-03).
+ *
+ * The customer has paid an extra amount by UPI / bank, straight to us. The Admin or
+ * the Marketing head records it on the order with a screenshot and a reason. There
+ * is no approval step: the entry is born 'paid' (an OrderExtraCharge with paidVia
+ * 'received_outside'), so every total that already adds paid extras — order header,
+ * lists, revenue reports, the customer's order page — includes it with no new formula.
+ *
+ * ORDERS ARE IMMUTABLE FINANCIAL RECORDS: nothing here touches the Order. A wrong
+ * entry is VOIDED by the admin with a reason, never deleted or edited.
+ *
+ * Roav Points: the seller earns on it at the order's own rate (incentives/
+ * ledgerService.js extraEarnRows), and loses them on void or refund. The sweep does
+ * that; this file only nudges it to run now.
+ */
+import crypto from 'crypto';
+import mongoose from 'mongoose';
+import AppError from '../utils/AppError.js';
+import auditLogger from './auditLogger.js';
+import orderRepository from '../repositories/orderRepository.js';
+import orderExtraChargeRepository from '../repositories/orderExtraChargeRepository.js';
+import bankTransferRepository from '../repositories/bankTransferRepository.js';
+import userRepository from '../repositories/userRepository.js';
+import { putPrivateAsset, deletePrivateAsset, readPrivateAsset } from './storage/privateUploads.js';
+import { checkAttachments } from './storage/attachmentCheck.js';
+import { storeAll } from './storage/storeAll.js';
+import { orderNumber } from './invoiceService.js';
+import { tellExtraChat } from './extraChargeEffects.js';
+import { cleanAmount, cleanReason, shape } from './orderExtraChargeService.js';
+import { cleanPaidOn, cleanReference } from './bankTransferService.js';
+import { paidAtFor } from '../utils/orderListDate.js';
+import { keysetPage, plainQuery } from '../utils/listQuery.js';
+import { EXTRA_ELIGIBLE_ORDER_STATUSES, MAX_LIVE_EXTRAS, MAX_NOTE_CHARS } from '../config/extraCharges.js';
+import {
+  groupByOrder, idOf, isAdmin, isReceivedOutside, mayRecordReceived, orderCollection, seesOrderExtras, seesReceived, sellsThisOrder, toPaise,
+} from '../utils/extraCharge.js';
+
+export const RECEIVED_FOLDER = 'extra-received'; // a PRIVATE prefix (storage/assetScope.js)
+const PAGE_SIZE = 25;
+const MIN_VOID_REASON = 5;
+
+const fail = (message, status) => new AppError(message, status, { expose: true });
+const inr = (rupees) => `₹${Number(rupees).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+const entry = (actor, action, note = '') => ({ at: new Date(), by: actor._id, byName: actor.name || '', action, note });
+
+const resourceTypeOf = (f) => (f.contentType === 'application/pdf' ? 'raw' : 'image');
+const removeFiles = (stored) => Promise.all(stored.map((f) =>
+  deletePrivateAsset({ publicId: f.publicId, provider: f.provider, resourceType: resourceTypeOf(f) }).catch(() => {})));
+
+async function storeFiles(checked) {
+  return storeAll(checked, async ({ file, contentType, ext, name }) => {
+    const ref = await putPrivateAsset({
+      buffer: file.buffer,
+      folder: RECEIVED_FOLDER,
+      basename: `received-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`,
+      contentType,
+      cloudinaryPrivate: true,
+    });
+    return { publicId: ref.publicId, provider: ref.provider, contentType, bytes: ref.bytes, name };
+  }, (f) => removeFiles([f]));
+}
+
+/** Points follow on their own (the sweep); this only makes them show up now. Never fails the request. */
+async function nudgePoints(orderId) {
+  try {
+    const { processOrderById } = await import('./incentives/ledgerService.js');
+    await processOrderById(orderId);
+  } catch (err) {
+    console.error(`[ExtraReceived] points update for order ${orderId} deferred to the sweep:`, err.message);
+  }
+}
+
+/** The form's optional UTR: blank is fine; anything typed must be a real reference. */
+function cleanOptionalReference(raw) {
+  if (raw == null || String(raw).trim() === '') return { reference: '', referenceKey: undefined };
+  return cleanReference(raw);
+}
+
+/** Same day rules as a bank transfer, with a message for this form. */
+function cleanReceivedOn(raw) {
+  if (raw == null || String(raw).trim() === '') throw fail('Enter the date the customer paid.', 400);
+  return cleanPaidOn(raw);
+}
+
+// ── Record (Admin / Marketing head) ─────────────────────────────────────────
+
+/**
+ * @param {{ amount, reason, receivedOn, reference?, clientKey }} input — nothing else is read
+ * @param {Array} files multer files (field `proof`), 1–3
+ */
+export async function recordReceived(actor, orderId, input = {}, files = [], req) {
+  if (!mayRecordReceived(actor)) throw fail('Only the admin and the Marketing head can record money already received.', 403);
+  if (!mongoose.isValidObjectId(orderId)) throw fail('Order not found.', 404);
+  const clientKey = String(input.clientKey ?? '').trim();
+  if (!/^[\w-]{8,64}$/.test(clientKey)) throw fail('Please reload the page and try again.', 400);
+
+  const order = await orderRepository.findById(orderId, [{ path: 'user', select: 'name' }, { path: 'salesUser', select: 'name' }]);
+  if (!order) throw fail('Order not found.', 404);
+  // The same form sent twice: the first one's entry, nothing new stored.
+  const existing = await orderExtraChargeRepository.findByOrderAndKey(order._id, clientKey);
+  if (existing) return { extra: shape(existing, actor), created: false };
+
+  if (order.paymentStatus !== 'paid' || !EXTRA_ELIGIBLE_ORDER_STATUSES.includes(order.status)) {
+    throw fail('Money can only be added to a paid order that is not cancelled or returned.', 409);
+  }
+  const amount = cleanAmount(input.amount);
+  const reason = cleanReason(input.reason);
+  const receivedOn = cleanReceivedOn(input.receivedOn);
+  const { reference, referenceKey } = cleanOptionalReference(input.reference);
+  const checked = checkAttachments(files, { noun: 'screenshot' });
+  if (!checked.length) throw fail('Attach the screenshot of the customer\'s payment.', 400);
+
+  if (referenceKey) {
+    const [onTransfer, onEntry] = await Promise.all([
+      bankTransferRepository.findActiveByReference(referenceKey),
+      orderExtraChargeRepository.model.findOne({ 'received.referenceKey': referenceKey }).select('orderNumber').lean(),
+    ]);
+    const dup = onTransfer || onEntry;
+    if (dup) throw fail(`This UTR is already recorded on order ${dup.orderNumber}.`, 409);
+  }
+  if (await orderExtraChargeRepository.countLive(order._id) >= MAX_LIVE_EXTRAS) {
+    throw fail(`An order can have at most ${MAX_LIVE_EXTRAS} extra charges.`, 409);
+  }
+
+  const stored = await storeFiles(checked);
+  const now = new Date();
+  const paidAt = paidAtFor({ offlinePayment: { paidOn: receivedOn } }, now);
+  let doc = null;
+  try {
+    // Two entries saved at once can pick the same number: the unique index lets one
+    // win, and the other takes the next number.
+    for (let attempt = 0; attempt < 5 && !doc; attempt += 1) {
+      const sequence = (await orderExtraChargeRepository.lastSequence(order._id)) + 1;
+      const session = await mongoose.startSession();
+      try {
+        await session.withTransaction(async () => {
+          const [created] = await orderExtraChargeRepository.model.create([{
+            order: order._id,
+            orderNumber: orderNumber(order),
+            user: idOf(order.user),
+            salesUser: idOf(order.salesUser),
+            salesUserName: order.salesUser?.name || '',
+            customer: {
+              name: order.shippingAddress?.fullName || order.user?.name || '',
+              city: [order.shippingAddress?.city, order.shippingAddress?.state].filter(Boolean).join(', '),
+            },
+            sequence,
+            clientKey,
+            amount,
+            reason,
+            customerConfirmed: true,
+            status: 'paid',
+            requestedBy: actor._id,
+            requestedByName: actor.name || '',
+            paidVia: 'received_outside',
+            paidAt,
+            received: { on: receivedOn, reference, referenceKey, proof: stored, orderTotal: order.totalAmount },
+            history: [entry(actor, 'received', `${inr(amount)}${reference ? ` (UTR ${reference})` : ''}: ${reason}`)],
+          }], { session });
+          // The customer's lifetime spend, in the same transaction as the entry.
+          if (order.user) await userRepository.incrementSpend(idOf(order.user), { amountPaise: toPaise(amount) }, session);
+          doc = created.toObject();
+        });
+      } catch (err) {
+        doc = null;
+        if (err?.code !== 11000) throw err;
+        const pattern = err.keyPattern || {};
+        if (pattern.clientKey) {
+          const same = await orderExtraChargeRepository.findByOrderAndKey(order._id, clientKey);
+          if (same) {
+            await removeFiles(stored);
+            return { extra: shape(same, actor), created: false };
+          }
+        }
+        if (pattern['received.referenceKey']) throw fail('This UTR was just recorded on another entry.', 409);
+        // otherwise: a sequence clash — try the next number
+      } finally {
+        await session.endSession();
+      }
+    }
+  } catch (err) {
+    await removeFiles(stored);
+    throw err;
+  }
+  if (!doc) {
+    await removeFiles(stored);
+    throw fail('Someone else just added an extra to this order — reload and try again.', 409);
+  }
+
+  auditLogger.logAction(req, 'CREATE', 'OrderExtraCharge', doc._id, {
+    orderId: idOf(order._id), amount, kind: 'received_outside', reference: reference || undefined,
+  });
+  await tellExtraChat(doc, 'received',
+    `💰 ${doc.orderNumber} — ${actor.name} recorded ${inr(amount)} the customer already paid outside the website`
+    + `${reference ? ` (UTR ${reference})` : ''}: ${reason}. Screenshot on the order.`);
+  await nudgePoints(order._id);
+  return { extra: shape(doc, actor), created: true };
+}
+
+// ── Void (Admin) ────────────────────────────────────────────────────────────
+
+/**
+ * A wrong entry is taken out of every total, with a reason. Never deleted. Allowed
+ * until a refund has started; an entry already flagged "refund due" (order closed)
+ * can be voided instead of refunded, and leaves the refund list.
+ */
+export async function voidReceived(actor, id, input = {}, req) {
+  if (!isAdmin(actor)) throw fail('Only the admin can void an entry.', 403);
+  if (!mongoose.isValidObjectId(id)) throw fail('Extra charge not found.', 404);
+  const extra = await orderExtraChargeRepository.findById(id);
+  if (!extra || !isReceivedOutside(extra)) throw fail('Extra charge not found.', 404);
+  if (extra.status === 'voided') return shape(extra, actor); // a second click
+  const reason = String(input.reason ?? '').trim();
+  if (reason.length < MIN_VOID_REASON) throw fail('Write why this entry is wrong.', 400);
+  if (reason.length > MAX_NOTE_CHARS) throw fail(`Keep the reason under ${MAX_NOTE_CHARS} characters.`, 400);
+  if (extra.status !== 'paid' || (extra.refund && extra.refund.status !== 'due')) {
+    throw fail('This entry is being refunded or has been refunded, so it can no longer be voided.', 409);
+  }
+
+  let saved = null;
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      saved = await orderExtraChargeRepository.model.findOneAndUpdate(
+        {
+          _id: extra._id, status: 'paid', paidVia: 'received_outside',
+          $or: [{ refund: { $exists: false } }, { 'refund.status': 'due' }],
+        },
+        {
+          $set: { status: 'voided', voidedBy: actor._id, voidedByName: actor.name || '', voidedAt: new Date(), voidReason: reason },
+          // The UTR may be recorded again on the right entry; a refund is no longer owed.
+          $unset: { 'received.referenceKey': '', refund: '' },
+          $push: { history: entry(actor, 'voided', reason) },
+        },
+        { new: true, session },
+      ).lean();
+      if (saved && saved.user) await userRepository.decrementSpend(idOf(saved.user), { amountPaise: toPaise(saved.amount) }, session);
+    });
+  } finally {
+    await session.endSession();
+  }
+  if (!saved) {
+    const now = await orderExtraChargeRepository.findById(id);
+    if (now?.status === 'voided') return shape(now, actor);
+    throw fail('This entry changed just now — reload it.', 409);
+  }
+  auditLogger.logAction(req, 'UPDATE', 'OrderExtraCharge', extra._id, { change: 'voided', amount: saved.amount, reason });
+  await tellExtraChat(saved, 'voided', `🚫 ${saved.orderNumber} — ${actor.name} voided the ${inr(saved.amount)} entry: ${reason}.`);
+  await nudgePoints(saved.order);
+  return shape(saved, actor);
+}
+
+// ── Screenshot ──────────────────────────────────────────────────────────────
+
+/** One proof file, streamed through us (never a public link). */
+export async function receivedProof(actor, id, fileId) {
+  if (!mongoose.isValidObjectId(id)) throw fail('Extra charge not found.', 404);
+  const extra = await orderExtraChargeRepository.findById(id);
+  if (!extra || !extra.received) throw fail('Extra charge not found.', 404);
+  if (!seesReceived(actor) && !seesOrderExtras(actor) && !sellsThisOrder(actor, extra.salesUser)) throw fail('Not authorized.', 403);
+  const f = (extra.received.proof || []).find((x) => idOf(x._id) === String(fileId));
+  if (!f) throw fail('File not found.', 404);
+  const buffer = await readPrivateAsset(f, async (url) => {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(`File fetch failed: ${res.status}`);
+    return Buffer.from(await res.arrayBuffer());
+  });
+  return { buffer, contentType: f.contentType, name: f.name || `${extra.orderNumber}-payment` };
+}
+
+// ── Summary ─────────────────────────────────────────────────────────────────
+
+const SORTS = Object.freeze({ newest: { field: 'createdAt', dir: -1, type: 'date' } });
+
+/** 'YYYY-MM-DD' (IST day) → [start, end) in UTC, or null. */
+export function dayRange(from, to) {
+  const day = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? new Date(`${s}T00:00:00+05:30`) : null);
+  const start = day(from);
+  const endDay = day(to);
+  if ((from && !start) || (to && !endDay)) throw fail('Pick valid dates.', 400);
+  const end = endDay ? new Date(endDay.getTime() + 24 * 60 * 60 * 1000) : null;
+  if (start && end && start >= end) throw fail('The start date must be on or before the end date.', 400);
+  return { start, end };
+}
+
+/** Still counted: not voided, not refunded (a failed refund is still held). */
+const KEPT = { status: 'paid', $or: [{ refund: { $exists: false } }, { 'refund.status': 'failed' }] };
+
+/**
+ * Every "money already received" entry, newest first (keyset, index
+ * extra_charge_received_recent), with each order's current total, and totals for
+ * the whole filter (kept entries only) on the first page.
+ */
+export async function listReceived(actor, params = {}) {
+  if (!seesReceived(actor)) throw fail('Not authorized.', 403);
+  const f = plainQuery(params);
+  const { start, end } = dayRange(f.from, f.to);
+  const query = {
+    paidVia: 'received_outside',
+    ...(start || end ? { createdAt: { ...(start ? { $gte: start } : {}), ...(end ? { $lt: end } : {}) } } : {}),
+  };
+  const { items, nextCursor } = await keysetPage({
+    query, sorts: SORTS, sortName: 'newest', cursor: f.cursor, pageSize: PAGE_SIZE, find: orderExtraChargeRepository.page,
+  });
+
+  // Each row's order total now: one read for the page's orders, one for their extras.
+  const orderIds = [...new Set(items.map((e) => idOf(e.order)))];
+  const [orders, extras] = await Promise.all([
+    orderIds.length
+      ? orderRepository.model.find({ _id: { $in: orderIds } }).select('totalAmount gatewayOffer paymentStatus paidAt paymentParts status').lean()
+      : [],
+    orderExtraChargeRepository.findMoneyForOrders(orderIds),
+  ]);
+  const orderById = new Map(orders.map((o) => [idOf(o._id), o]));
+  const extrasByOrder = groupByOrder(extras);
+  const rows = items.map((e) => {
+    const order = orderById.get(idOf(e.order));
+    const original = e.received?.orderTotal ?? order?.totalAmount ?? 0;
+    const money = order ? orderCollection(order, extrasByOrder.get(idOf(e.order)) || []) : null;
+    return {
+      ...shape(e, actor),
+      originalTotal: original,
+      newTotal: money ? money.orderTotal + money.extrasPaid : original + (e.status === 'paid' ? e.amount : 0),
+      counted: e.status === 'paid' && (!e.refund || e.refund.status === 'failed'),
+    };
+  });
+
+  let totals = null;
+  if (!f.cursor) {
+    const [t] = await orderExtraChargeRepository.model.aggregate([
+      { $match: { ...query, ...KEPT } },
+      { $group: { _id: '$order', extra: { $sum: { $toDecimal: '$amount' } }, entries: { $sum: 1 }, original: { $first: '$received.orderTotal' } } },
+      { $group: { _id: null, extra: { $sum: '$extra' }, entries: { $sum: '$entries' }, orders: { $sum: 1 }, original: { $sum: { $toDecimal: '$original' } } } },
+    ]).option({ maxTimeMS: 5000 });
+    const num = (d) => Math.round(Number(d ? d.toString() : 0) * 100) / 100;
+    const extra = num(t?.extra);
+    const original = num(t?.original);
+    totals = { entries: t?.entries || 0, orders: t?.orders || 0, originalTotal: original, extraReceived: extra, newTotal: Math.round((original + extra) * 100) / 100 };
+  }
+  return { entries: rows, nextCursor, totals };
+}
+
+export default { recordReceived, voidReceived, receivedProof, listReceived };

@@ -669,6 +669,9 @@ export async function ensureCriticalIndexes() {
     await extraCharges.createIndex({ 'links.id': 1 }, { name: 'extra_charge_link_id', partialFilterExpression: { 'links.id': { $type: 'string' } }, background: true });
     await extraCharges.createIndex({ 'links.status': 1, _id: 1 }, { name: 'extra_charge_link_pending', partialFilterExpression: { 'links.status': 'pending' }, background: true });
     await extraCharges.createIndex({ 'refund.status': 1, createdAt: -1, _id: -1 }, { name: 'extra_charge_refund_status', partialFilterExpression: { 'refund.status': { $type: 'string' } }, background: true });
+    await extraCharges.createIndex({ paidVia: 1, createdAt: -1, _id: -1 }, { name: 'extra_charge_received_recent', partialFilterExpression: { paidVia: 'received_outside' }, background: true });
+    // One UTR, one "money already received" entry (cleared when an entry is voided).
+    await extraCharges.createIndex({ 'received.referenceKey': 1 }, { unique: true, name: 'extra_charge_received_reference', partialFilterExpression: { 'received.referenceKey': { $type: 'string' } }, background: true });
 
     // MONEY-CRITICAL: one real bank-transfer UTR pays one order (models/BankTransfer.js).
     // bankTransferService also checks before inserting; this unique index is what

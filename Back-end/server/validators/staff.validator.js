@@ -186,6 +186,17 @@ export const validateExtraChargeId = [
   param('id').custom(isObjectId).withMessage('Invalid extra charge id'),
 ];
 
+export const validateExtraChargeFile = [
+  param('id').custom(isObjectId).withMessage('Invalid extra charge id'),
+  param('fileId').custom(isObjectId).withMessage('Invalid file id'),
+];
+
+export const validateExtraReceivedList = [
+  query('cursor').optional().isString().isLength({ max: 500 }),
+  query('from').optional().isString().isLength({ max: 10 }),
+  query('to').optional().isString().isLength({ max: 10 }),
+];
+
 export const validateExtraChargeList = [
   query('tab').optional().isIn(['awaiting_accounts', 'approved', 'paid', 'refund_due', 'closed']),
   query('cursor').optional().isString().isLength({ max: 500 }),

@@ -15,8 +15,15 @@ export const isSalesHead = (u) => onTeam(u, STAFF_TEAMS.SALES) && u.staff.isHead
 /** Accounts decides; the admin too. */
 export const mayDecide = (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS);
 export const seesAllExtras = (u) => mayDecide(u) || isSalesHead(u);
+export const isMarketingHead = (u) => onTeam(u, STAFF_TEAMS.MARKETING) && u.staff.isHead === true;
+/** Records money the customer already paid outside the website: the admin and the Marketing head (owner, 2026-12-03). */
+export const mayRecordReceived = (u) => isAdmin(u) || isMarketingHead(u);
+/** Sees every "money already received" entry and the summary: admin, Accounts, the Marketing team. */
+export const seesReceived = (u) => mayDecide(u) || onTeam(u, STAFF_TEAMS.MARKETING);
 /** May read the extras on one order (GTM's own orders are checked by the caller). */
-export const seesOrderExtras = (u) => seesAllExtras(u) || onTeam(u, STAFF_TEAMS.PROCUREMENT) || onTeam(u, STAFF_TEAMS.OPERATIONS);
+export const seesOrderExtras = (u) => seesAllExtras(u) || onTeam(u, STAFF_TEAMS.PROCUREMENT) || onTeam(u, STAFF_TEAMS.OPERATIONS)
+  || onTeam(u, STAFF_TEAMS.MARKETING);
+export const isReceivedOutside = (extra) => extra?.paidVia === 'received_outside';
 /** The seller on this order, the GTM head, or the admin. */
 export const sellsThisOrder = (u, salesUser) => isAdmin(u) || isSalesHead(u)
   || (canSell(u) && !!salesUser && idOf(salesUser) === idOf(u?._id));
@@ -41,7 +48,8 @@ export function statusLabel(extra, now = Date.now()) {
     case 'awaiting_accounts': return 'Waiting for Accounts';
     case 'rejected': return 'Rejected by Accounts';
     case 'cancelled': return 'Cancelled';
-    case 'paid': return 'Paid';
+    case 'voided': return 'Voided — entry was wrong';
+    case 'paid': return isReceivedOutside(extra) ? 'Received outside the website' : 'Paid';
     case 'approved':
       if (extra.bankTransferPendingAt) return 'Bank transfer waiting for Accounts';
       if (liveLink(extra, now)) return 'Payment link sent — waiting for customer';
@@ -162,7 +170,8 @@ export function customerView(extra, now = Date.now()) {
     amount: extra.amount,
     reason: extra.reason,
     status: extra.status,
-    statusLabel: extra.status === 'approved' ? 'Waiting for your payment' : statusLabel(extra, now),
+    statusLabel: extra.status === 'approved' ? 'Waiting for your payment'
+      : extra.status === 'paid' && !extra.refund ? 'Paid' : statusLabel(extra, now),
     payUrl: link?.url || null,
     payBy: link?.expiresAt || null,
     paidAt: extra.paidAt || null,

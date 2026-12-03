@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import EntityLink from '@/components/ui/EntityLink';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Copy, FileDown, Link2, Paperclip } from 'lucide-react';
+import { Copy, FileDown, Image as ImageIcon, Link2, Paperclip } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
@@ -13,7 +13,7 @@ import { postForm } from '@/components/payments/api';
 import { useSlipReader } from '@/components/payments/slipReader';
 import SlipReadStatus, { SlipFieldTag } from '@/components/payments/SlipReadStatus';
 import { MAX_ATTACHMENTS, PHOTO_OR_PDF } from '@/lib/attachments';
-import { extraKeys, extraUrl, receiptHref, toneOf, type ExtraCharge } from './api';
+import { extraKeys, extraUrl, proofHref, receiptHref, toneOf, type ExtraCharge } from './api';
 
 const btn = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50';
 const primary = `${btn} bg-blue-600 text-white hover:bg-blue-700`;
@@ -21,7 +21,8 @@ const secondary = `${btn} border border-gray-300 bg-white text-gray-800 hover:bg
 const danger = `${btn} border border-red-300 bg-white text-red-700 hover:bg-red-50`;
 const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 
-type Panel = null | 'edit' | 'bank' | 'offline';
+type Panel = null | 'edit' | 'bank' | 'offline' | 'void';
+const PAID_VIA: Record<string, string> = { bank_transfer: 'bank transfer', razorpay: 'Razorpay', received_outside: 'the customer directly (outside the website)' };
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
 /** One extra charge and whatever this person may do to it next. The server decides what `can` says. */
@@ -95,15 +96,30 @@ export default function ExtraChargeCard({ extra, showOrder = false }: { extra: E
       </div>
 
       <ul className="space-y-0.5 text-xs text-gray-500">
-        <li>Asked by {extra.requestedBy} · {formatDateTimeIST(extra.requestedAt)} · customer confirmed</li>
+        {extra.received ? (
+          <li>Added by {extra.requestedBy} · {formatDateTimeIST(extra.requestedAt)} · customer paid on {new Date(extra.received.on).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}{extra.received.reference ? ` · UTR ${extra.received.reference}` : ''}</li>
+        ) : (
+          <li>Asked by {extra.requestedBy} · {formatDateTimeIST(extra.requestedAt)} · customer confirmed</li>
+        )}
+        {extra.voided && <li className="text-gray-700">Voided by {extra.voided.by}{extra.voided.at ? ` · ${formatDateTimeIST(extra.voided.at)}` : ''} — {extra.voided.reason}</li>}
         {extra.decidedAt && (
           <li>{extra.status === 'rejected' ? 'Rejected' : 'Approved'} by {extra.decidedBy} · {formatDateTimeIST(extra.decidedAt)}{extra.decisionNote ? ` — ${extra.decisionNote}` : ''}</li>
         )}
-        {extra.paidAt && <li>Paid {formatDateTimeIST(extra.paidAt)} by {extra.paidVia === 'bank_transfer' ? 'bank transfer' : 'Razorpay'}</li>}
+        {extra.paidAt && !extra.received && <li>Paid {formatDateTimeIST(extra.paidAt)} by {PAID_VIA[extra.paidVia || ''] || 'Razorpay'}</li>}
         {extra.refund?.dueReason && <li>Refund: {extra.refund.dueReason}</li>}
         {extra.refund?.failureReason && <li className="text-red-700">{extra.refund.failureReason}</li>}
         {extra.refund?.status === 'completed' && <li>Refunded {extra.refund.completedAt ? formatDateTimeIST(extra.refund.completedAt) : ''}{extra.refund.reference ? ` · ${extra.refund.reference}` : ''}</li>}
       </ul>
+
+      {!!extra.received?.proof.length && (
+        <div className="flex flex-wrap gap-2">
+          {extra.received.proof.map((f, i) => (
+            <a key={f.id} href={proofHref(extra.id, f.id)} target="_blank" rel="noopener noreferrer" className={secondary}>
+              <ImageIcon className="h-3.5 w-3.5" /> {extra.received!.proof.length > 1 ? `Screenshot ${i + 1}` : 'View screenshot'}
+            </a>
+          ))}
+        </div>
+      )}
 
       {extra.payUrl && (
         <p className="flex flex-wrap items-center gap-2 rounded-lg bg-blue-50 p-2 text-xs text-blue-900">
@@ -133,6 +149,7 @@ export default function ExtraChargeCard({ extra, showOrder = false }: { extra: E
         {can.refund && extra.paidVia === 'razorpay' && <button type="button" disabled={busy} className={danger} onClick={refundRazorpay}>Refund by Razorpay</button>}
         {can.refund && <button type="button" disabled={busy} className={secondary} onClick={() => setPanel('offline')}>Record refund paid outside</button>}
         {extra.status === 'paid' && <a className={secondary} href={receiptHref(extra.id)}><FileDown className="h-3.5 w-3.5" /> Receipt</a>}
+        {can.void && <button type="button" disabled={busy} className={danger} onClick={() => setPanel('void')}>Void (entry was wrong)</button>}
       </div>
 
       {panel === 'edit' && (
@@ -160,6 +177,12 @@ export default function ExtraChargeCard({ extra, showOrder = false }: { extra: E
           </select>
           <input className={input} required minLength={3} placeholder="UTR, cheque or receipt number" value={utr} onChange={(e) => setUtr(e.target.value)} aria-label="Refund reference" />
           <button type="submit" disabled={busy} className={danger}>Record refund of {rupees(extra.amount)}</button>
+        </form>
+      )}
+      {panel === 'void' && (
+        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); post('void', { reason: note.trim() }); }} aria-label="Void this entry">
+          <textarea className={input} rows={2} required minLength={5} maxLength={500} placeholder="Why is this entry wrong?" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Why this entry is wrong" />
+          <button type="submit" disabled={busy || note.trim().length < 5} className={danger}>Void {rupees(extra.amount)} — it no longer counts</button>
         </form>
       )}
       {error && <p role="alert" className="rounded-lg bg-red-50 p-2 text-xs text-red-700">{error}</p>}
