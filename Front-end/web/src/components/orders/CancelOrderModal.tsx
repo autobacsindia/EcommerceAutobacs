@@ -127,8 +127,8 @@ export default function CancelOrderModal({
             </h3>
             <p className="text-ink-muted text-center mb-6">
               {success.partial
-                ? `We've cancelled the ${success.cancelledLines} item(s) on order #${orderNumber} that hadn't shipped yet. The rest of your order is still on its way.`
-                : `Your order #${orderNumber} has been cancelled.`}
+                ? `We've cancelled the ${success.cancelledLines} item(s) on order ${orderNumber} that hadn't shipped yet. The rest of your order is still on its way.`
+                : `Your order ${orderNumber} has been cancelled.`}
             </p>
 
             {/* Refund Information */}
@@ -181,7 +181,7 @@ export default function CancelOrderModal({
         <div className="flex items-center justify-between p-6 border-b sticky top-0 bg-obsidian">
           <div>
             <h3 className="text-2xl font-bold">{isPartial ? 'Cancel Remaining Items' : 'Cancel Order'}</h3>
-            <p className="text-sm text-ink-muted mt-1">Order #{orderNumber}</p>
+            <p className="text-sm text-ink-muted mt-1">Order {orderNumber}</p>
           </div>
           <button
             onClick={onClose}

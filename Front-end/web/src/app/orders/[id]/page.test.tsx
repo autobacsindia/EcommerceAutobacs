@@ -99,7 +99,7 @@ describe('OrderDetailPage', () => {
   };
 
   const mockOrder = {
-    _id: '12345678',
+    _id: '64b7f0c2a1b2c3d412345678',
     orderNumber: 'ORD-001',
     status: 'delivered',
     totalAmount: 150,
@@ -165,11 +165,20 @@ describe('OrderDetailPage', () => {
     renderPage();
     
     await waitFor(() => {
-      expect(screen.getByText('#12345678')).toBeInTheDocument();
+      expect(screen.getByText('AB-12345678')).toBeInTheDocument();
       // Use text match for status since it might be capitalized or in a badge
       expect(screen.getByText((content) => content.toLowerCase().includes('delivered'))).toBeInTheDocument();
       expect(screen.getByText('Product 1')).toBeInTheDocument();
     });
+  });
+
+  // Owner decision (Dec 2026): the website issues no invoices; customers download an order summary.
+  it('offers "Download order summary" (not an invoice) once paid', async () => {
+    (orderService.getOrderById as jest.Mock).mockResolvedValue({ ...mockOrder, paymentStatus: 'paid' });
+    renderPage();
+    const link = await screen.findByRole('link', { name: /download order summary/i });
+    expect(link).toHaveAttribute('href', '/api/v1/orders/64b7f0c2a1b2c3d412345678/order-summary');
+    expect(screen.queryByText(/download invoice/i)).toBeNull();
   });
 
   // Regression: the summary printed the GST-inclusive subtotal and then the GST inside
@@ -188,7 +197,7 @@ describe('OrderDetailPage', () => {
   it('handles buy again', async () => {
     renderPage();
     
-    await waitFor(() => screen.getByText('#12345678'));
+    await waitFor(() => screen.getByText('AB-12345678'));
     
     const buyAgainButton = screen.getByText('Buy Again');
     fireEvent.click(buyAgainButton);
@@ -224,7 +233,7 @@ describe('OrderDetailPage', () => {
     });
 
     renderPage();
-    await waitFor(() => screen.getByText('#12345678'));
+    await waitFor(() => screen.getByText('AB-12345678'));
 
     // The model is on screen — the whole point of the change.
     expect(screen.getByText('Black')).toBeInTheDocument();
@@ -246,7 +255,7 @@ describe('OrderDetailPage', () => {
     });
 
     renderPage();
-    await waitFor(() => screen.getByText('#12345678'));
+    await waitFor(() => screen.getByText('AB-12345678'));
 
     // Two lines of ONE product: without the label they are the same string, which is
     // exactly the state that made a real order unreadable.
@@ -256,7 +265,7 @@ describe('OrderDetailPage', () => {
 
   it('renders no variant node for a simple product', async () => {
     renderPage();
-    await waitFor(() => screen.getByText('#12345678'));
+    await waitFor(() => screen.getByText('AB-12345678'));
     // ~1,560 of 1,598 production orders are this case; they must look untouched.
     expect(screen.queryByText('Black')).not.toBeInTheDocument();
   });
@@ -270,7 +279,7 @@ describe('OrderDetailPage', () => {
     
     renderPage();
     
-    await waitFor(() => screen.getByText('#12345678'));
+    await waitFor(() => screen.getByText('AB-12345678'));
     
     const deleteButton = screen.getByText('Delete Order');
     fireEvent.click(deleteButton);

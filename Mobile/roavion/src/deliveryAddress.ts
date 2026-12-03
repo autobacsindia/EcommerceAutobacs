@@ -7,7 +7,7 @@
  *
  *   houseNumber  — House name / flat / building no. (required)  e.g. "Rose Villa" or "Flat 4B, Jomer Symphony"
  *   addressLine1 — Street / Area (required, real detail)   e.g. "MG Road, Edappally"
- *   landmark     — optional                                 e.g. "Opp. Lulu Mall"
+ *   landmark     — required                                 e.g. "Opp. Lulu Mall"
  */
 
 export const ADDRESS_LIMITS = { houseNumber: 100, street: 200, landmark: 100 } as const;
@@ -20,7 +20,9 @@ export const ADDRESS_MESSAGES = {
   streetShort: 'Add a little more detail: street AND area, e.g. "MG Road, Edappally" (one word isn\'t enough for the courier).',
   streetJunk: 'That street / area doesn\'t look right. Enter the real street and area, e.g. "MG Road, Edappally".',
   streetLong: `Street / area is too long (max ${ADDRESS_LIMITS.street} characters).`,
-  landmarkJunk: 'That landmark doesn\'t look right. Enter a place nearby, e.g. "Opp. Lulu Mall", or leave it empty.',
+  landmarkRequired: 'Enter a landmark near you, e.g. "Opp. Lulu Mall" or "Near St. Mary\'s Church".',
+  landmarkJunk: 'That landmark doesn\'t look right. Enter a place nearby, e.g. "Opp. Lulu Mall".',
+  mapCode: 'The courier can\'t use a map code, link or GPS numbers (like "WMG8+2R8"). Type the address in words: house name / number, street and area.',
   landmarkLong: `Landmark is too long (max ${ADDRESS_LIMITS.landmark} characters).`,
 } as const;
 
@@ -28,7 +30,7 @@ export const ADDRESS_MESSAGES = {
 export const ADDRESS_FIELD_TEXT = {
   houseNumber: { label: 'House name / flat / building no.', placeholder: 'e.g. Rose Villa or Flat 4B, Jomer Symphony' },
   addressLine1: { label: 'Street / Area', placeholder: 'e.g. MG Road, Edappally' },
-  landmark: { label: 'Landmark (optional)', placeholder: 'e.g. Opp. Lulu Mall' },
+  landmark: { label: 'Landmark', placeholder: 'e.g. Opp. Lulu Mall' },
 } as const;
 
 const PLACEHOLDERS = new Set([
@@ -54,9 +56,24 @@ export function looksLikeJunk(value: unknown): boolean {
   return false;
 }
 
+/**
+ * Pure: is this a map pointer instead of an address a person can read?
+ * Pilot order #C969B00F was typed as the Google plus code "WMG8+2R8"; DTDC's
+ * delivery staff could not use it and the parcel was never delivered. Blocks a
+ * plus code (full or short), any link, and a bare "lat, long" pair.
+ */
+const PLUS_CODE = /(^|[^a-z0-9])[23456789cfghjmpqrvwx]{4,8}\+[23456789cfghjmpqrvwx]{2,3}(?![a-z0-9])/i;
+const MAP_LINK = /(https?:\/\/|www\.|goo\.gl|maps\.app|maps\.google|google\.[a-z.]+\/maps)/i;
+const LAT_LONG = /-?\d{1,2}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}/;
+export function looksLikeMapCode(value: unknown): boolean {
+  const s = clean(value);
+  return PLUS_CODE.test(s) || MAP_LINK.test(s) || LAT_LONG.test(s);
+}
+
 export function checkHouseNumber(value: unknown): string | null {
   const s = clean(value);
   if (!s) return ADDRESS_MESSAGES.houseRequired;
+  if (looksLikeMapCode(s)) return ADDRESS_MESSAGES.mapCode;
   if (s.length > ADDRESS_LIMITS.houseNumber) return ADDRESS_MESSAGES.houseLong;
   if (looksLikeJunk(s)) return ADDRESS_MESSAGES.houseJunk;
   return null;
@@ -65,6 +82,7 @@ export function checkHouseNumber(value: unknown): string | null {
 export function checkStreet(value: unknown): string | null {
   const s = clean(value);
   if (!s) return ADDRESS_MESSAGES.streetRequired;
+  if (looksLikeMapCode(s)) return ADDRESS_MESSAGES.mapCode;
   if (s.length > ADDRESS_LIMITS.street) return ADDRESS_MESSAGES.streetLong;
   if (looksLikeJunk(s)) return ADDRESS_MESSAGES.streetJunk;
   const w = words(s);
@@ -76,7 +94,8 @@ export function checkStreet(value: unknown): string | null {
 
 export function checkLandmark(value: unknown): string | null {
   const s = clean(value);
-  if (!s) return null;
+  if (!s) return ADDRESS_MESSAGES.landmarkRequired;
+  if (looksLikeMapCode(s)) return ADDRESS_MESSAGES.mapCode;
   if (s.length > ADDRESS_LIMITS.landmark) return ADDRESS_MESSAGES.landmarkLong;
   if (looksLikeJunk(s) || s.length < 3 || !/[a-z]/i.test(s)) return ADDRESS_MESSAGES.landmarkJunk;
   return null;

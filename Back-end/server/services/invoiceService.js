@@ -1,4 +1,20 @@
 /**
+ * ORDER SUMMARY + PAYMENT RECEIPT PDFs (formerly the "invoice").
+ *
+ * Owner decision, Dec 2026: the website does NOT issue invoices. The legal seller is
+ * Roavion Automotive Pvt. Ltd.; Accounts raise the GST invoice manually (Zoho) after
+ * dispatch. What the website sends and lets customers download is:
+ *   • an ORDER SUMMARY for an order (confirmation email + "Download order summary"),
+ *   • a PAYMENT RECEIPT for a paid extra charge.
+ * Neither carries an invoice number, a GSTIN or a tax row. Both say plainly that they
+ * are not a tax invoice and that the GST invoice follows after dispatch.
+ *
+ * The old invoice-number path (assignInvoiceNumber, the "invoice" counter, the
+ * invoiceNo/invoiceUrl fields on Order) is no longer called for new documents and is
+ * kept only so old orders still read. It is safe to delete once Accounts' invoice
+ * upload replaces it. The file keeps its name so git history stays readable.
+ */
+/**
  * Invoice Service
  *
  * Generates a PDF invoice/receipt from an already-paid Order and emails it to the
@@ -26,7 +42,7 @@ import { companyInfo } from '../config/company.js';
 import { statesMatch } from '../config/gstStates.js';
 import counterRepository from '../repositories/counterRepository.js';
 import { variantDisplayName } from '../utils/orderLines.js';
-import { formatInvoiceNumber, invoiceFileName, orderNumber as invoiceOrderNumber } from '../utils/invoiceFormat.js';
+import { formatInvoiceNumber, invoiceFileName, orderNumber as invoiceOrderNumber, customerOrderRef } from '../utils/invoiceFormat.js';
 import { formatLongDateIST } from '../utils/datetime.js';
 import paymentRepository from '../repositories/paymentRepository.js';
 import { describeEmiPlan } from '../utils/paymentMethodDetails.js';
@@ -60,7 +76,7 @@ const PAYMENT_METHOD_LABELS = {
  */
 const resolvePaymentLine = async (order) => {
   const GENERIC = 'Credit Card/Debit Card/NetBanking/UPI';
-  if (!order?.payment) return { label: GENERIC };
+  if (!order?.payment) return { label: GENERIC, generic: true };
 
   let payment = order.payment;
   if (typeof payment !== 'object' || !payment.paymentMethod) {
@@ -68,10 +84,10 @@ const resolvePaymentLine = async (order) => {
     try {
       payment = await paymentRepository.findById(payment._id || payment);
     } catch {
-      return { label: GENERIC };
+      return { label: GENERIC, generic: true };
     }
   }
-  if (!payment?.paymentMethod) return { label: GENERIC };
+  if (!payment?.paymentMethod) return { label: GENERIC, generic: true };
 
   const emiLabel = describeEmiPlan(payment);
   if (emiLabel) {
@@ -79,13 +95,14 @@ const resolvePaymentLine = async (order) => {
       label: emiLabel,
       emiNote:
         'Interest and any cancellation charges on this EMI plan are levied by your bank ' +
-        'and do not form part of this invoice.',
+        'and are not part of this amount.',
     };
   }
 
   const label = PAYMENT_METHOD_LABELS[payment.paymentMethod]
     || payment.methodDetails?.rawMethod
     || GENERIC;
+  if (label === GENERIC) return { label, generic: true };
 
   // Card network/last4 when we have them — turns "Credit Card" into something the
   // customer can match against their statement.
@@ -97,28 +114,25 @@ const resolvePaymentLine = async (order) => {
 };
 
 /**
- * The "not a tax invoice" legend, printed on EVERY receipt.
+ * The notice printed on EVERY order summary and payment receipt.
  *
- * Exported so the wording is asserted by tests and reused verbatim anywhere else
- * that has to state the same thing (see /terms §21) — three near-identical
- * paraphrases of a legal disclaimer is how one of them ends up saying something
- * subtly different from the others.
+ * It replaces the old "Not a GST tax invoice" legend: the document no longer looks
+ * like an invoice at all (no invoice number, no GSTIN, no tax row), and the notice
+ * tells the customer where the real one comes from. Exported so tests assert the
+ * exact wording and the email reuses it verbatim.
  */
-export const NOT_A_TAX_INVOICE_TITLE = 'Not a GST tax invoice.';
-export const NOT_A_TAX_INVOICE_LEGEND =
-  'This document is a payment receipt and is not a tax invoice under the CGST Act, 2017. '
-  + 'Input tax credit is not claimable against it. A tax invoice will be issued separately '
-  + 'where applicable.';
+export const SUMMARY_NOTICE_TITLE = 'This is an order summary, not a tax invoice.';
+export const RECEIPT_NOTICE_TITLE = 'This is a payment receipt, not a tax invoice.';
+export const GST_INVOICE_NOTE = 'Prices include GST. Your GST invoice will be emailed after dispatch.';
 
-/**
- * Label for the tax row.
- *
- * NOT "Tax (incl.)". pricingService back-calculates one blended figure from a
- * hardcoded /1.18 and its own comment calls it "for display only"; the catalogue
- * spans 18% and 28%, so every 28% line is understated. The label has to say that
- * the number is indicative rather than imply a computed tax amount.
- */
-export const TAX_ROW_LABEL = 'Tax included (indicative):';
+/** "Order summary" or "Payment receipt" — the document's own name, in every place it is shown. */
+export const documentTitle = (order) => (order?.extraChargeReceipt ? 'PAYMENT RECEIPT' : 'ORDER SUMMARY');
+
+/** Attachment / download filename: "order-summary-AB-1A2B3C4D.pdf" (or "payment-receipt-…"). */
+export const summaryFileName = (order) => {
+  const ref = order?.receiptRef || customerOrderRef(order) || 'order';
+  return `${order?.extraChargeReceipt ? 'payment-receipt' : 'order-summary'}-${ref}.pdf`;
+};
 
 /**
  * Who the receipt is addressed to, and where it was delivered.
@@ -279,9 +293,12 @@ const fmtDate = (d) => formatLongDateIST(d);
 const LOGO_PATH = join(__dirname, '..', 'assets', 'brand', 'autobacs-logo-v2-white.png');
 let cachedLogo;
 
-/** "Roavion Automotive Private Limited · GSTIN: 32…" — the seller's legal line. */
+/** "Roavion Automotive Private Limited · GSTIN: 32…" — the seller's legal line (old invoice; unused). */
 export const sellerLegalLine = (info) =>
   [info.legalName, info.gstin ? `GSTIN: ${info.gstin}` : null].filter(Boolean).join(' · ');
+
+/** "Sold by Roavion Automotive Private Limited" — who the customer bought from. No GSTIN: this is not an invoice. */
+export const soldByLine = (info) => (info?.legalName ? `Sold by ${info.legalName}` : '');
 
 export const loadLogo = async () => {
   if (cachedLogo !== undefined) return cachedLogo;
@@ -374,14 +391,13 @@ export const generateInvoicePdf = async (order, user = null) => {
         companyInfo.phone,
         companyInfo.email,
       ].filter(Boolean).forEach((line) => doc.text(line, sellerX, doc.y, { width: sellerW }));
-      // GST: the registered legal name sits with the GSTIN — the one place on
-      // the invoice the entity name appears; the heading above is the brand.
-      doc.font(FONT).fontSize(8).fillColor('#666')
-        .text(sellerLegalLine(companyInfo), sellerX, doc.y + 2, { width: sellerW });
+      // The legal seller (the heading above is the brand). No GSTIN: not an invoice.
+      const soldBy = soldByLine(companyInfo);
+      if (soldBy) doc.font(FONT).fontSize(8).fillColor('#666').text(soldBy, sellerX, doc.y + 2, { width: sellerW });
 
-      // ── Invoice title ────────────────────────────────────────────────────────
+      // ── Document title ───────────────────────────────────────────────────────
       let y = Math.max(doc.y, logoBottom) + 24;
-      doc.font(FONT_BOLD).fontSize(28).fillColor('#111').text('INVOICE', LEFT, y);
+      doc.font(FONT_BOLD).fontSize(24).fillColor('#111').text(documentTitle(order), LEFT, y);
       y = doc.y + 16;
 
       // ── Bill-to (left) + invoice meta (right) ────────────────────────────────
@@ -415,9 +431,10 @@ export const generateInvoicePdf = async (order, user = null) => {
           .text(value, metaValueX, rowTop, { width: metaValueW });
         my = Math.max(my, doc.y) + 4;
       };
-      metaRow('Invoice Number:', invoiceNumber(order));
-      metaRow('Invoice Date:', fmtDate(new Date()));
-      metaRow('Order Number:', orderNumber(order));
+      // No invoice number or invoice date: the website does not issue invoices.
+      metaRow('Order ID:', customerOrderRef(order) || orderNumber(order));
+      if (order.extraChargeReceipt && order.receiptRef) metaRow('Receipt No:', order.receiptRef);
+      if (order.extraChargeReceipt && order.paidAt) metaRow('Paid On:', fmtDate(order.paidAt));
       metaRow('Order Date:', fmtDate(created));
       metaRow('Payment Method:', paymentLine.label);
       // EMI only: the interest sits outside this invoice entirely (it is billed by the
@@ -482,11 +499,8 @@ export const generateInvoicePdf = async (order, user = null) => {
       if (order.karmaDiscount) sumRow('Karma points:', `- ${rs(order.karmaDiscount)}`);
       // A GTM quotation's percentage discount — percent and amount only.
       if (order.salesDiscount?.amount) sumRow(`${discountLabel(order.salesDiscount.percent)}:`, `- ${rs(order.salesDiscount.amount)}`);
-      // "Tax (incl.)" overstated what this number is. services/pricingService.js
-      // back-calculates ONE blended rate with a hardcoded /1.18 and its own
-      // comment says it is "for display only" — car accessories span 18% and 28%,
-      // so every 28% line is understated. The label now says so.
-      if (order.tax) sumRow(TAX_ROW_LABEL, rs(order.tax));
+      // No tax row: a GST amount on this page would read as a tax invoice. The
+      // notice at the foot says prices include GST and the invoice follows.
       const feeView = fees && !order.extraChargeReceipt ? deliveryFeeBreakdown(order) : null;
       if (feeView?.waived) {
         // Black Friday: no fee was charged, so none is a line of this invoice's total.
@@ -522,7 +536,7 @@ export const generateInvoicePdf = async (order, user = null) => {
         y += 4;
         const p = feeView.payable;
         doc.font(FONT).fontSize(8.5).fillColor('#333').text(
-          `Payable: products ${rs(p.products)} (GST ${rs(p.gst)} included)`
+          `Payable: products ${rs(p.products)}`
             + ` + delivery fees ${rs(p.fees)} = ${rs(p.total)}`,
           LEFT, y, { width: RIGHT - LEFT, align: 'right' }
         );
@@ -546,7 +560,7 @@ export const generateInvoicePdf = async (order, user = null) => {
           .text(`${saleEventName(order.deliveryFees?.offer?.code)} offer — delivery fees waived`, LEFT + pad, by, { width: inner, lineBreak: false });
         by += 16;
         doc.font(FONT).fontSize(7.5).fillColor('#78350f')
-          .text('These fees were not charged and are not part of the invoice total (shown for information).',
+          .text('These fees were not charged and are not part of the total (shown for information).',
             LEFT + pad, by, { width: inner, lineBreak: false });
         by += 12;
         for (const line of feeView.lines) {
@@ -579,21 +593,10 @@ export const generateInvoicePdf = async (order, user = null) => {
       }
 
       /*
-        ── The status legend ────────────────────────────────────────────────────
-        This document is NOT a GST tax invoice and must not be mistaken for one.
-        Three things are missing before it could be: pricingService derives a
-        single blended tax figure from a hardcoded 18% (the catalogue spans 18%
-        and 28%), there is no CGST/SGST vs IGST split even though place of supply
-        is derivable, and there are no HSN codes anywhere.
-
-        That mattered less while no buyer GSTIN appeared on it. Now that one does,
-        a B2B buyer would reasonably read this as a document they can claim input
-        tax credit against — and they cannot. The legend is what closes that gap
-        until the compliance work lands.
-
-        It prints on EVERY invoice, not just enterprise ones. Showing it only on
-        B2B documents would imply the consumer ones ARE tax invoices, which is the
-        same false statement pointed the other way.
+        ── The notice ───────────────────────────────────────────────────────────
+        Printed on EVERY order summary and payment receipt: "not a tax invoice"
+        plus where the real one comes from (Accounts, after dispatch). A B2B buyer
+        must never read this page as something they can claim input tax credit on.
       */
       /*
         ⚠️ POSITIONED IN THE FLOW, NEVER AT A FIXED y.
@@ -623,12 +626,12 @@ export const generateInvoicePdf = async (order, user = null) => {
         .fillAndStroke('#faf8f2', '#e0d6bd');
       doc.restore();
       doc.font(FONT_BOLD).fontSize(8).fillColor('#6b5b2e')
-        .text(NOT_A_TAX_INVOICE_TITLE, LEFT + 10, legendTop + 8, { width: RIGHT - LEFT - 20 });
+        .text(order.extraChargeReceipt ? RECEIPT_NOTICE_TITLE : SUMMARY_NOTICE_TITLE, LEFT + 10, legendTop + 8, { width: RIGHT - LEFT - 20 });
       doc.font(FONT).fontSize(7.5).fillColor('#6b5b2e')
-        .text(NOT_A_TAX_INVOICE_LEGEND, LEFT + 10, doc.y + 1, { width: RIGHT - LEFT - 20 });
+        .text(GST_INVOICE_NOTE, LEFT + 10, doc.y + 1, { width: RIGHT - LEFT - 20 });
 
       doc.font(FONT).fontSize(8).fillColor('#999').text(
-        'This is a computer-generated receipt and does not require a signature.',
+        `This is a computer-generated ${order.extraChargeReceipt ? 'payment receipt' : 'order summary'} and does not require a signature.`,
         LEFT,
         790,
         { align: 'center', width: RIGHT - LEFT }
@@ -666,7 +669,7 @@ export const uploadInvoicePdf = async (buffer, order) => {
       folder: process.env.INVOICE_CLOUDINARY_FOLDER || 'invoices',
       // Deterministic: one object per invoice number, so a re-render of the same
       // invoice replaces it rather than accumulating near-duplicates.
-      basename: `${invoiceNumber(order)}.pdf`,
+      basename: summaryFileName(order),
       contentType: 'application/pdf',
       overwrite: true,
     });
@@ -678,19 +681,25 @@ export const uploadInvoicePdf = async (buffer, order) => {
 };
 
 /**
- * The receipt for one paid EXTRA charge. A document of its own, with its own number
- * from the same series: the original order's receipt is never reissued or changed.
- * GST is inside the amount and shown with the same indicative label as any receipt.
+ * The PAYMENT RECEIPT for one paid EXTRA charge. A document of its own: the original
+ * order summary is never reissued or changed. Numbered from the order itself
+ * ("AB-1A2B3C4D-X1"), not from the old invoice series — the website issues no invoices.
  */
+export const extraReceiptRef = (extra, order) => {
+  const ref = customerOrderRef(order) || customerOrderRef(extra?.order);
+  return ref && extra?.sequence != null ? `${ref}-X${extra.sequence}` : ref;
+};
+
 export const extraChargeReceiptView = (extra, order) => {
   const base = typeof order.toObject === 'function' ? order.toObject() : order;
   return {
     ...base,
     extraChargeReceipt: true,
-    invoiceNo: extra.receiptNo,
+    receiptRef: extraReceiptRef(extra, base),
+    paidAt: extra.paidAt || undefined,
     items: [{ name: `Extra charge ${extra.sequence}: ${extra.reason}`, quantity: 1, price: extra.amount }],
     subtotal: extra.amount,
-    tax: Math.round((extra.amount - extra.amount / 1.18) * 100) / 100,
+    tax: 0, // no tax row on a receipt — see GST_INVOICE_NOTE
     discount: 0,
     couponDiscount: 0,
     couponCode: null,
@@ -704,7 +713,11 @@ export const extraChargeReceiptView = (extra, order) => {
   };
 };
 
-/** Issue the receipt number once (the first caller's stands). */
+/**
+ * OLD INVOICE PATH — no longer called. Issued a number from the "invoice" counter.
+ * Kept until Accounts' invoice upload lands; safe to delete with assignInvoiceNumber.
+ */
+// eslint-disable-next-line no-unused-vars
 const assignExtraReceiptNo = async (extra) => {
   if (extra.receiptNo != null) return extra;
   const no = await counterRepository.next('invoice');
@@ -717,13 +730,13 @@ const assignExtraReceiptNo = async (extra) => {
 
 /** Renders a paid extra's receipt, for the email and for download. */
 export const buildExtraChargeReceipt = async (extraIn) => {
-  const extra = await assignExtraReceiptNo(extraIn);
+  const extra = extraIn;
   const order = await orderRepository.findById(extra.order, [{ path: 'user', select: 'name email' }]);
   if (!order) throw new Error(`Order ${extra.order} missing for extra charge ${extra._id}`);
   const view = extraChargeReceiptView(extra, order);
   const user = order.user && typeof order.user === 'object' ? order.user : null;
   const pdf = await generateInvoicePdf(view, user);
-  return { pdf, filename: invoiceFileName(view), extra, order, user };
+  return { pdf, filename: summaryFileName(view), extra, order, user };
 };
 
 /** Called by the notifications worker on `send-extra-charge-receipt`. Sends once. */
@@ -754,13 +767,15 @@ export const emailExtraChargeReceipt = async (extraId) => {
 };
 
 /**
- * Orchestrator: load the order, generate + (optionally) store the invoice, and
- * email it to the customer exactly once. Idempotent via order.invoiceEmailedAt.
- * Called by the notifications worker on `send-order-invoice`.
+ * Orchestrator: load the order, render its ORDER SUMMARY and email it with the
+ * confirmation, exactly once. Idempotent via order.invoiceEmailedAt (field name kept
+ * from the invoice days; it now means "confirmation + summary sent").
+ * Called by the notifications worker on `send-order-invoice` (job name kept so
+ * queued jobs from before the deploy still run).
  * @param {string} orderId
  * @returns {Promise<{status: 'sent'|'skipped'|'no-recipient'|'not-found'}>}
  */
-export const emailOrderInvoice = async (orderId) => {
+export const emailOrderSummary = async (orderId) => {
   const order = await orderRepository.findById(orderId, [{ path: 'user', select: 'name email' }]);
   if (!order) return { status: 'not-found' };
   if (order.invoiceEmailedAt) return { status: 'skipped' };
@@ -781,11 +796,8 @@ export const emailOrderInvoice = async (orderId) => {
   order.invoiceEmailedAt = new Date();
 
   try {
-    // Issue the sequential invoice number before rendering so it appears on the
-    // PDF and email. Idempotent — a retry (which re-claims after a released slot)
-    // reuses the number already persisted on the order, so no number is wasted.
-    await assignInvoiceNumber(order);
-
+    // No invoice number is issued: the website does not issue invoices (Accounts
+    // raise the GST invoice after dispatch).
     const pdf = await generateInvoicePdf(order, user);
 
     const stored = await uploadInvoicePdf(pdf, order);
@@ -795,13 +807,18 @@ export const emailOrderInvoice = async (orderId) => {
       order.invoiceProvider = stored.provider;
     }
 
+    // The real payment method (UPI / card / EMI plan…) for the email, same as the PDF.
+    // Left out when unknown (legacy/offline rows) rather than printing a guess.
+    const line = await resolvePaymentLine(order);
+    const paymentLabel = line.generic ? '' : line.label;
     const result = await emailHandler.sendOrderConfirmation({
       to,
       order,
       user,
+      paymentLabel,
       attachments: [
         {
-          Name: invoiceFileName(order),
+          Name: summaryFileName(order),
           Content: pdf.toString('base64'),
           ContentType: 'application/pdf',
         },
@@ -809,7 +826,7 @@ export const emailOrderInvoice = async (orderId) => {
     });
 
     if (!result?.success) {
-      throw new Error(`Invoice email failed for order ${orderId}: ${result?.error || 'unknown error'}`);
+      throw new Error(`Order summary email failed for order ${orderId}: ${result?.error || 'unknown error'}`);
     }
 
     await orderRepository.save(order); // persists invoiceUrl; claim keeps invoiceEmailedAt set
@@ -823,10 +840,18 @@ export const emailOrderInvoice = async (orderId) => {
   }
 };
 
+/** @deprecated old name — the website sends an order summary, not an invoice. */
+export const emailOrderInvoice = emailOrderSummary;
+/** The renderer, by what it now produces. */
+export const generateOrderSummaryPdf = (order, user) => generateInvoicePdf(order, user);
+
 export default {
   generateInvoicePdf,
+  generateOrderSummaryPdf,
   uploadInvoicePdf,
+  emailOrderSummary,
   emailOrderInvoice,
+  summaryFileName,
   invoiceNumber,
   invoiceFileName,
   orderNumber,

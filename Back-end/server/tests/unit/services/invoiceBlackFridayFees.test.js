@@ -115,8 +115,8 @@ describe('invoice PDF', () => {
     }
     expect(texts.filter((t) => /\(Black Friday offer\)$/.test(t)).length).toBeGreaterThanOrEqual(LINES.length);
     expect(texts).toContain('Total savings:');
-    expect(texts.some((t) => /These fees were not charged and are not part of the invoice total/.test(t))).toBe(true);
-    expect(texts.some((t) => /^Payable: products .*5,05,000\.00 \(GST .*77,033\.90 included\) \+ delivery fees .*0\.00 = .*5,05,000\.00$/.test(t))).toBe(true);
+    expect(texts.some((t) => /These fees were not charged and are not part of the total/.test(t))).toBe(true);
+    expect(texts.some((t) => /^Payable: products .*5,05,000\.00 \+ delivery fees .*0\.00 = .*5,05,000\.00$/.test(t))).toBe(true);
     // The old "- ₹X" deduction row is gone.
     expect(texts).not.toContain('Black Friday offer (delivery fees waived):');
   });
@@ -148,7 +148,7 @@ describe('confirmation email', () => {
     expect(text).toMatch(/Packing: ₹1,500\.00 → ₹0\.00 \(Black Friday offer\)/);
     expect(text).toMatch(/Payment fee: ₹999\.00 → ₹0\.00 \(Black Friday offer\)/);
     expect(text).toMatch(/Total savings: ₹6,915\.00/);
-    expect(text).toMatch(/You paid: products ₹5,05,000\.00 \(GST ₹77,033\.90 included\) \+ delivery fees ₹0\.00/);
+    expect(text).toMatch(/You paid: products ₹5,05,000\.00 \+ delivery fees ₹0\.00/);
     expect(html).toContain('<s style="color:#999;">₹4,416.00</s>');
     expect(html).toContain('Total savings');
     expect(text).not.toMatch(/paid on delivery/);

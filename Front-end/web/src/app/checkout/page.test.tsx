@@ -202,6 +202,7 @@ describe('CheckoutPage', () => {
     fill('Full name', 'Rahul Menon');
     fill('House name / flat / building no.', 'Flat 4B');
     fill('Street / Area', '12 MG Road');
+    fill('Landmark', 'Opp. Lulu Mall');
     fill('City', 'Kochi');
     fill('State', 'Kerala');
     fill('PIN code', '12');
@@ -247,6 +248,7 @@ describe('CheckoutPage', () => {
             fullName: 'Saved User',
             houseNumber: 'Flat 9',
             addressLine1: 'Saved Street, Kaloor',
+            landmark: 'Opp. Lulu Mall',
             city: 'Saved City',
             state: 'Saved State',
             postalCode: '123456',
@@ -286,7 +288,7 @@ describe('CheckoutPage', () => {
     render(<CheckoutPage />);
     fireEvent.click(screen.getByText(/continue to shipping/i));
     await waitFor(() => expect(screen.getByText('Old Customer')).toBeInTheDocument());
-    expect(screen.getByText(/Needs house name \/ flat no\./)).toBeInTheDocument();
+    expect(screen.getByText(/Needs a few more details/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Old Customer'));
     fireEvent.click(screen.getByText(/deliver to this address/i));
@@ -295,6 +297,7 @@ describe('CheckoutPage', () => {
 
     fireEvent.change(screen.getByLabelText('House name / flat / building no.'), { target: { value: 'Flat 4B, Jomer Symphony' } });
     fireEvent.change(screen.getByLabelText('Street / Area'), { target: { value: 'MG Road, Edappally' } });
+    fireEvent.change(screen.getByLabelText('Landmark'), { target: { value: 'Opp. Lulu Mall' } });
     fireEvent.click(screen.getByText(/continue to payment/i));
 
     await waitFor(() => expect(screen.getByTestId('payment-method-selector')).toBeInTheDocument());
@@ -303,17 +306,22 @@ describe('CheckoutPage', () => {
     expect(sent[0]).toMatchObject({ houseNumber: 'Flat 4B, Jomer Symphony', addressLine1: 'MG Road, Edappally', isDefault: true });
   });
 
-  it('an old two-line saved address (no house no. field) goes straight to payment and keeps both lines', async () => {
+  it('an old two-line saved address (no house no. field) keeps both lines and is asked only for a landmark', async () => {
     const old = { fullName: 'Two Line Customer', addressLine1: 'C64, 9th Floor', addressLine2: 'Jomer Symphony, Ponnurunni North', city: 'Kochi', state: 'Kerala', postalCode: '682019', country: 'India', phone: '9876543210', isDefault: true };
     (apiClient.get as jest.Mock).mockResolvedValue({ success: true, user: { addresses: [old] } });
     render(<CheckoutPage />);
     fireEvent.click(screen.getByText(/continue to shipping/i));
     await waitFor(() => expect(screen.getByText('Two Line Customer')).toBeInTheDocument());
-    expect(screen.queryByText(/Needs house name \/ flat no\./)).not.toBeInTheDocument();
+    // Landmark is compulsory since pilot order #C969B00F, so the old address is flagged.
+    expect(screen.getByText(/Needs a few more details/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByText(/deliver to this address/i));
-    await waitFor(() => expect(screen.getByTestId('payment-method-selector')).toBeInTheDocument());
-    expect(screen.queryByText(/This saved address is missing some details/)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/This saved address is missing some details/)).toBeInTheDocument());
+    // Both old lines are carried into the form; only the landmark is empty.
+    expect(screen.getByLabelText('House name / flat / building no.')).toHaveValue('C64, 9th Floor');
+    expect(screen.getByLabelText('Street / Area')).toHaveValue('Jomer Symphony, Ponnurunni North');
+    expect(screen.getByLabelText('Landmark')).toHaveValue('');
+    expect(screen.queryByTestId('payment-method-selector')).not.toBeInTheDocument();
   });
 
   it('shows each product photo on the Review Your Cart step', async () => {
@@ -335,6 +343,7 @@ describe('CheckoutPage', () => {
     fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: 'John Doe' } });
     fireEvent.change(screen.getByLabelText('House name / flat / building no.'), { target: { value: 'Flat 4B' } });
     fireEvent.change(screen.getByLabelText('Street / Area'), { target: { value: '123 Main Street' } });
+    fireEvent.change(screen.getByLabelText('Landmark'), { target: { value: 'Opp. Lulu Mall' } });
     fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Mumbai' } });
     fireEvent.change(screen.getByLabelText('State'), { target: { value: 'Maharashtra' } });
     fireEvent.change(screen.getByLabelText('PIN code'), { target: { value: '400001' } });
@@ -386,6 +395,7 @@ describe('CheckoutPage', () => {
     fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: 'John Doe' } });
     fireEvent.change(screen.getByLabelText('House name / flat / building no.'), { target: { value: 'Flat 4B' } });
     fireEvent.change(screen.getByLabelText('Street / Area'), { target: { value: '123 Main Street' } });
+    fireEvent.change(screen.getByLabelText('Landmark'), { target: { value: 'Opp. Lulu Mall' } });
     fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Mumbai' } });
     fireEvent.change(screen.getByLabelText('State'), { target: { value: 'Maharashtra' } });
     fireEvent.change(screen.getByLabelText('PIN code'), { target: { value: '400001' } });
@@ -421,6 +431,7 @@ describe('CheckoutPage', () => {
     fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: 'John Doe' } });
     fireEvent.change(screen.getByLabelText('House name / flat / building no.'), { target: { value: 'Flat 4B' } });
     fireEvent.change(screen.getByLabelText('Street / Area'), { target: { value: '123 Main Street' } });
+    fireEvent.change(screen.getByLabelText('Landmark'), { target: { value: 'Opp. Lulu Mall' } });
     fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Mumbai' } });
     fireEvent.change(screen.getByLabelText('State'), { target: { value: 'Maharashtra' } });
     fireEvent.change(screen.getByLabelText('PIN code'), { target: { value: '400001' } });
@@ -451,6 +462,7 @@ describe('CheckoutPage', () => {
     fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: 'John Doe' } });
     fireEvent.change(screen.getByLabelText('House name / flat / building no.'), { target: { value: 'Flat 4B' } });
     fireEvent.change(screen.getByLabelText('Street / Area'), { target: { value: '123 Main Street' } });
+    fireEvent.change(screen.getByLabelText('Landmark'), { target: { value: 'Opp. Lulu Mall' } });
     fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Mumbai' } });
     fireEvent.change(screen.getByLabelText('State'), { target: { value: 'Maharashtra' } });
     fireEvent.change(screen.getByLabelText('PIN code'), { target: { value: '400001' } });
@@ -490,6 +502,7 @@ describe('CheckoutPage', () => {
     fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: 'John Doe' } });
     fireEvent.change(screen.getByLabelText('House name / flat / building no.'), { target: { value: 'Flat 4B' } });
     fireEvent.change(screen.getByLabelText('Street / Area'), { target: { value: '123 Main Street' } });
+    fireEvent.change(screen.getByLabelText('Landmark'), { target: { value: 'Opp. Lulu Mall' } });
     fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Mumbai' } });
     fireEvent.change(screen.getByLabelText('State'), { target: { value: 'Maharashtra' } });
     fireEvent.change(screen.getByLabelText('PIN code'), { target: { value: '400001' } });
@@ -558,6 +571,7 @@ describe('CheckoutPage — purchase attribution', () => {
     fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: 'John Doe' } });
     fireEvent.change(screen.getByLabelText('House name / flat / building no.'), { target: { value: 'Flat 4B' } });
     fireEvent.change(screen.getByLabelText('Street / Area'), { target: { value: '123 Main Street' } });
+    fireEvent.change(screen.getByLabelText('Landmark'), { target: { value: 'Opp. Lulu Mall' } });
     fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Mumbai' } });
     fireEvent.change(screen.getByLabelText('State'), { target: { value: 'Maharashtra' } });
     fireEvent.change(screen.getByLabelText('PIN code'), { target: { value: '400001' } });

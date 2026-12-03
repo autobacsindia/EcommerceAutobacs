@@ -141,9 +141,15 @@ export interface OrderDetail extends Order {
   moment: OrderMomentData | null;
   /** At least one parcel is with the courier (server `progress.parcels.shipped`). */
   shipped: boolean;
+  /** The GST invoice Accounts uploaded after dispatch (number + YYYY-MM-DD), else null. */
+  gstInvoice: { number: string; date: string } | null;
 }
 
-type RawOrderDetail = RawOrder & { moment?: unknown; progress?: { parcels?: { shipped?: number } } };
+type RawOrderDetail = RawOrder & {
+  moment?: unknown;
+  progress?: { parcels?: { shipped?: number } };
+  gstInvoice?: { number?: string; date?: string } | null;
+};
 
 export async function fetchOrder(id: string, signal?: AbortSignal): Promise<OrderDetail> {
   const res = await api.get<{ order?: RawOrderDetail } & RawOrderDetail>(`/orders/${encodeURIComponent(id)}`, signal);
@@ -152,5 +158,16 @@ export async function fetchOrder(id: string, signal?: AbortSignal): Promise<Orde
     ...toOrder(raw),
     moment: parseMoment(raw.moment),
     shipped: (raw.progress?.parcels?.shipped ?? 0) > 0,
+    gstInvoice: raw.gstInvoice?.number ? { number: raw.gstInvoice.number, date: raw.gstInvoice.date ?? '' } : null,
   };
+}
+
+/**
+ * A 5-minute private link to this customer's own GST invoice PDF. The server
+ * checks the order is theirs; the system browser opens it (it has no app login).
+ */
+export async function fetchGstInvoiceLink(orderId: string): Promise<string> {
+  const res = await api.get<{ url?: string }>(`/gst-invoices/mine/${encodeURIComponent(orderId)}/link`);
+  if (!res.url) throw new Error('Could not prepare the download. Please try again.');
+  return res.url;
 }

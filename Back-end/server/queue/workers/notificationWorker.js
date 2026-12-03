@@ -53,8 +53,9 @@ import { hasChatUpdate, postBusinessUpdate, WORKFLOW_CHAT_JOB, RETURN_CHAT_JOB }
 import { createConnection } from '../connection.js';
 import { HR_PUSH_JOB, deliverNotification as deliverHrPush } from '../../services/hr/notify/index.js';
 import emailHandler from '../../services/emailHandler.js';
-import { emailOrderInvoice, emailExtraChargeReceipt } from '../../services/invoiceService.js';
+import { emailOrderSummary, emailExtraChargeReceipt } from '../../services/invoiceService.js';
 import { emailOrderStatusUpdate } from '../../services/orderStatusEmailService.js';
+import { deliver as deliverGstInvoice, GST_INVOICE_JOB } from '../../services/gstInvoiceService.js';
 import { sendOrderWhatsApp, WHATSAPP_JOB } from '../../services/whatsapp/orderWhatsAppService.js';
 import { emailOrderProgress, PROGRESS_EMAIL_JOB } from '../../services/orderProgressService.js';
 import { emailDeliveryUpdate } from '../../services/deliveryUpdateEmailService.js';
@@ -101,12 +102,15 @@ import * as Sentry from '@sentry/node';
 const handlers = {
   'send-order-invoice': async (job) => {
     const { orderId } = job.data;
-    await emailOrderInvoice(orderId);
+    await emailOrderSummary(orderId);
   },
 
   'send-extra-charge-receipt': async (job) => {
     await emailExtraChargeReceipt(job.data.extraId);
   },
+
+  // The GST invoice Accounts uploaded: send claim `sendNo` once (services/gstInvoiceService.js).
+  [GST_INVOICE_JOB]: async (job) => deliverGstInvoice(job.data.orderId, job.data.sendNo),
 
   // `refundId` + `amount` ride only on refund_initiated (one email per Razorpay refund).
   'send-order-status-email': async (job) => {

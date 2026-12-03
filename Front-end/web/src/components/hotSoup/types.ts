@@ -64,6 +64,7 @@ export const SOURCES: Record<string, string> = {
   leave: 'Leave',
   enquiry: 'Procurement enquiries',
   problem: 'Problems log',
+  gst_invoice: 'GST invoices',
 };
 
 export const TEAMS: Record<string, string> = {

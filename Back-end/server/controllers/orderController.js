@@ -33,7 +33,7 @@ import { customerOrderProgress } from '../utils/customerOrderProgress.js';
 import { orderMoment } from '../utils/orderMoment.js';
 import { IN_FLIGHT_RETURN_STATUSES } from '../config/returnPolicy.js';
 import { STORE_TZ_OFFSET } from '../utils/storeTime.js';
-import { generateInvoicePdf, invoiceFileName, assignInvoiceNumber } from '../services/invoiceService.js';
+import { generateInvoicePdf, summaryFileName } from '../services/invoiceService.js';
 import { getNotificationsQueue } from '../queue/queues.js';
 import { describeEmiPlan, supportsPartialRefund } from '../utils/paymentMethodDetails.js';
 import crypto from 'crypto';
@@ -46,6 +46,7 @@ import { isSplitPaid, SPLIT_REFUND_MESSAGE } from '../utils/splitPayment.js';
 import { forCustomer as forCustomerExtras, customerReceipt as extraChargeReceiptFor } from '../services/orderExtraChargeService.js';
 import { pinnedIds, withoutPinned, inPinOrder } from '../services/orderPinService.js';
 import { isAddressEditable, updateShippingAddress } from '../services/orderAddressService.js';
+import { customerSummary } from '../services/gstInvoiceService.js';
 
 /**
  * Project a populated Payment document down to what a client may see.
@@ -388,7 +389,10 @@ export const getOrderById = async (req, res) => {
     // Admin address corrections carry internal reasons and staff names.
     addressChanges: _addressChanges,
     // Gateway failure diagnostics and extra captures awaiting refund: staff-only.
-    paymentAttempts: _paymentAttempts, duplicateCaptures: _duplicateCaptures, ...customerSafe
+    paymentAttempts: _paymentAttempts, duplicateCaptures: _duplicateCaptures,
+    // The uploaded GST invoice: staff history and storage refs. The customer gets the
+    // number and date below and downloads the file through /gst-invoices/mine.
+    gstInvoice: _gstInvoice, ...customerSafe
   } = order;
   // A quotation's % discount: the customer sees the percent and amount; the reason
   // and who gave it stay with staff.
@@ -398,6 +402,8 @@ export const getOrderById = async (req, res) => {
 
   const normalizedOrder = {
     ...(staffView ? order : customerSafe),
+    // { number, date } once Accounts has uploaded the GST invoice, else null.
+    gstInvoice: customerSummary(order),
     shippingSlip: signedSlip,
     shipments: signedShipments,
     returnRequest: hasRealReturnRequest ? order.returnRequest : undefined,
@@ -466,8 +472,8 @@ export const downloadExtraChargeReceipt = async (req, res) => {
   res.send(pdf);
 };
 
-// @desc    Download the invoice PDF for an order (streamed, auth-gated)
-// @route   GET /orders/:id/invoice
+// @desc    Download the ORDER SUMMARY PDF for an order (streamed, auth-gated)
+// @route   GET /orders/:id/order-summary (and the old /orders/:id/invoice)
 // @access  Private (order owner or admin) — regenerated on demand from the order,
 //          so no customer PII is ever exposed via a public URL.
 export const downloadInvoice = async (req, res) => {
@@ -485,27 +491,21 @@ export const downloadInvoice = async (req, res) => {
     return res.status(403).json({ success: false, message: 'Not authorized to access this order' });
   }
 
-  // Invoices only exist once money has changed hands — gate on the PAYMENT axis,
+  // A summary of what was paid only exists once money has changed hands — gate on the PAYMENT axis,
   // not fulfillment (an order can be paid but not yet shipped).
   if (order.paymentStatus !== 'paid' && order.paymentStatus !== 'refunded') {
     return res.status(409).json({
       success: false,
-      message: 'Invoice is available only after payment is confirmed'
+      message: 'The order summary is available once payment is confirmed'
     });
   }
 
   const user = order.user && typeof order.user === 'object' ? order.user : null;
 
-  // Lazily issue an invoice number for paid orders that never went through the
-  // payment-success email flow (legacy/backfilled orders). The normal path
-  // assigns it there; this is the fallback so a downloaded PDF always has one.
-  if (order.invoiceNo == null) {
-    await assignInvoiceNumber(order);
-    await orderRepository.save(order);
-  }
-
+  // The ORDER SUMMARY (the website issues no invoices; Accounts send the GST invoice
+  // after dispatch). No invoice number is assigned here any more.
   const pdf = await generateInvoicePdf(order, user);
-  const filename = invoiceFileName(order);
+  const filename = summaryFileName(order);
 
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);

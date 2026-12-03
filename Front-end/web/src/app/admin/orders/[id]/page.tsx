@@ -21,6 +21,7 @@ import EmiPaymentNotice from '@/components/orders/EmiPaymentNotice';
 import { buildOrderLines, variantDisplayName } from '@/lib/orderLines';
 import OrderShipments from '@/components/admin/OrderShipments';
 import OrderSellerCredit from '@/components/admin/OrderSellerCredit';
+import GstInvoiceCard from '@/components/orders/GstInvoiceCard';
 import OrderCancellations from '@/components/admin/OrderCancellations';
 import RefundAllPanel from '@/components/admin/RefundAllPanel';
 import { cancelledQuantityForItem } from '@/lib/orderFulfilment';
@@ -518,13 +519,13 @@ function AdminOrderDetailPageInner() {
         )}
         {['paid', 'refunded'].includes(order.paymentStatus || '') && (
           <a
-            href={`/api/v1/orders/${orderId}/invoice`}
+            href={`/api/v1/orders/${orderId}/order-summary`}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium hover:bg-gray-50"
           >
             <Download className="h-4 w-4" />
-            Download Invoice
+            Download order summary
           </a>
         )}
       </div>
@@ -1001,6 +1002,9 @@ function AdminOrderDetailPageInner() {
           
           {/* Website sale closed by a salesman: admin and marketing credit it (server re-checks). */}
           {order.paymentStatus === 'paid' && <OrderSellerCredit orderId={orderId} />}
+
+          {/* The real GST invoice (Zoho) Accounts uploads after dispatch. Admin only (marketing views read-only). */}
+          {canManage && <GstInvoiceCard orderId={orderId} />}
 
           {/* Order Status */}
           <div className="bg-white rounded-lg shadow">

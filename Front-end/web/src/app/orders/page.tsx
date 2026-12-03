@@ -18,6 +18,7 @@ import type { ShipmentSummary } from '@/lib/orderFulfilment';
 import { PaymentStatusTag } from '@/components/orders/PaymentSummary';
 import { formatRupees } from '@/lib/formatRupees';
 import ChristmasPageBand from '@/components/festival/ChristmasPageBand';
+import { customerOrderRef } from '@/lib/orderRef';
 
 interface Order {
   _id: string;
@@ -279,7 +280,7 @@ export default function OrdersPage() {
                       <span className="text-xl">{getStatusIcon(order.status)}</span>
                       <div>
                         <h3 className="font-display text-ink tracking-[-0.01em]">
-                          Order #{order._id.slice(-8).toUpperCase()}
+                          Order {customerOrderRef(order._id)}
                         </h3>
                         <p className="text-ink-muted font-display text-sm">
                           {formatLongDateTimeIST(order.createdAt)}

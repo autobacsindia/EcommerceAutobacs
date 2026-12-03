@@ -53,10 +53,13 @@ import { formatRupees } from '@/lib/formatRupees';
 import CustomerExtraCharges, { type CustomerExtra, type CustomerExtraTotals } from '@/components/orders/CustomerExtraCharges';
 import { r2ImgProps, retryWithoutSrcSet } from '@/lib/r2SrcSet';
 import { streetLines } from '@/lib/deliveryAddress';
+import { customerOrderRef } from '@/lib/orderRef';
 
 interface OrderDetail {
   _id: string;
   orderNumber: string;
+  /** The GST invoice Accounts uploaded after dispatch, else null. */
+  gstInvoice?: { number: string; date: string } | null;
   createdAt: string;
   status: string;
   totalAmount: number;
@@ -525,9 +528,9 @@ export default function OrderDetailPage() {
         <div className={cardClass}>
           <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-4">
             <div>
-              <p className="font-display text-[12px] uppercase tracking-[0.12em] text-gold mb-1 font-semibold">Order</p>
-              <h1 className="text-3xl font-display font-bold text-ink tracking-[-0.01em] mb-2">
-                #{order._id.slice(-8).toUpperCase()}
+              <p className="font-display text-[12px] uppercase tracking-[0.12em] text-gold mb-1 font-semibold">Order ID</p>
+              <h1 className="text-3xl font-display font-bold text-ink tracking-[-0.01em] mb-2" data-testid="order-id">
+                {customerOrderRef(order._id)}
               </h1>
               <p className="text-ink-muted font-display text-sm">
                 Placed on {formatLongDateTimeIST(order.createdAt)}
@@ -633,9 +636,16 @@ export default function OrderDetailPage() {
               Need Help?
             </Link>
             {['paid', 'refunded'].includes((order as { paymentStatus?: string }).paymentStatus || '') && (
-              <a href={`/api/v1/orders/${order._id}/invoice`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-4 py-2 border border-hairline text-ink/70 hover:text-ink hover:border-gold rounded-full font-display font-bold text-[15px] transition-colors">
+              <a href={`/api/v1/orders/${order._id}/order-summary`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-4 py-2 border border-hairline text-ink/70 hover:text-ink hover:border-gold rounded-full font-display font-bold text-[15px] transition-colors">
                 <Download className="h-4 w-4" />
-                Download Invoice
+                Download order summary
+              </a>
+            )}
+            {/* The real GST invoice, made by Accounts after dispatch. Only the customer's own (server checks). */}
+            {order.gstInvoice?.number && (
+              <a href={`/api/v1/gst-invoices/mine/${order._id}/file`} rel="noopener noreferrer" title={`GST invoice ${order.gstInvoice.number}`} className="flex items-center gap-2 px-4 py-2 border border-gold text-ink hover:bg-gold/10 rounded-full font-display font-bold text-[15px] transition-colors">
+                <Download className="h-4 w-4" />
+                Download GST invoice
               </a>
             )}
           </div>
@@ -1171,7 +1181,7 @@ export default function OrderDetailPage() {
         {showCancelDialog && order && (
           <CancelOrderModal
             orderId={order._id}
-            orderNumber={order._id.slice(-8).toUpperCase()}
+            orderNumber={customerOrderRef(order._id)}
             totalAmount={order.totalAmount}
             /* `order.payment` exists as soon as checkout opened Razorpay, paid or not;
                only a captured payment is refunded. */
@@ -1187,7 +1197,7 @@ export default function OrderDetailPage() {
         {showReturnDialog && order && (
           <ReturnRequestModal
             orderId={order._id}
-            orderNumber={order._id.slice(-8).toUpperCase()}
+            orderNumber={customerOrderRef(order._id)}
             /*
               Only lines that are actually returnable. On a split order each line's
               window runs from the parcel it arrived in, so offering the whole order

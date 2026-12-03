@@ -45,6 +45,7 @@ export const DEFAULT_SOUP_SLA_MIN = Object.freeze({
   'enquiry.suppliers': 2 * DAY,
   'enquiry.choose': DAY,
   'problem.open': 2 * DAY,
+  'gst_invoice.upload': DAY,
 });
 
 /** What each stage is called on the summary, the board and in alerts. */
@@ -70,6 +71,7 @@ export const SOUP_STAGE_LABELS = Object.freeze({
   'enquiry.suppliers': 'Enquiry — chase suppliers',
   'enquiry.choose': 'Enquiry — choose a supplier',
   'problem.open': 'Problem — still open',
+  'gst_invoice.upload': 'GST invoice — upload after dispatch',
 });
 
 /** Sources and what people call them (filters on the board). */
@@ -86,6 +88,7 @@ export const SOUP_SOURCES = Object.freeze({
   leave: 'Leave',
   enquiry: 'Procurement enquiries',
   problem: 'Problems log',
+  gst_invoice: 'GST invoices',
 });
 
 /**

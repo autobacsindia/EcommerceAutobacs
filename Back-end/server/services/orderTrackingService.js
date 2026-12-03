@@ -4,6 +4,7 @@
  */
 
 import Order from '../models/Order.js';
+import { customerOrderRef } from '../utils/invoiceFormat.js';
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
 import { IN_FLIGHT_RETURN_STATUSES } from '../config/returnPolicy.js';
 import { customerOrderProgress } from '../utils/customerOrderProgress.js';
@@ -207,6 +208,25 @@ const STATUS_DESCRIPTIONS = {
   failed_delivery: 'Delivery attempt failed',
   returned: 'Package returned to sender',
   exception: 'Exception occurred'
+};
+
+/**
+ * The best estimated-delivery date to show the public tracking page, or null.
+ * Order-level first, then the latest-dated parcel. Invalid dates are dropped.
+ * @param {object} order - lean order (estimatedDelivery, shipments[].estimatedDelivery)
+ * @returns {Date|null}
+ */
+export const publicEstimatedDelivery = (order) => {
+  const valid = (v) => {
+    if (!v) return null;
+    const d = v instanceof Date ? v : new Date(v);
+    return Number.isNaN(d.getTime()) ? null : d;
+  };
+  const own = valid(order?.estimatedDelivery);
+  if (own) return own;
+  const parcels = (order?.shipments || []).map((s) => valid(s?.estimatedDelivery)).filter(Boolean);
+  if (!parcels.length) return null;
+  return parcels.reduce((a, b) => (b > a ? b : a));
 };
 
 class OrderTrackingService {
@@ -560,7 +580,10 @@ class OrderTrackingService {
         trackingNumber: order.trackingNumber,
         carrier: order.carrier,
         currentStatus: order.status,
-        estimatedDelivery: order.estimatedDelivery,
+        // The order-level date is only set on some paths; a parcel's own date is the
+        // next best. null (never undefined / an unparseable value) when neither is
+        // known, so the page can say "confirmed once it ships" instead of "Invalid Date".
+        estimatedDelivery: publicEstimatedDelivery(order),
         deliveredAt: order.deliveredAt,
         destination: {
           city: order.shippingAddress?.city,
@@ -568,7 +591,9 @@ class OrderTrackingService {
           postalCode: order.shippingAddress?.postalCode
         },
         events,
-        moment
+        moment,
+        // The customer-facing order ID (same AB- ID as every email); not sensitive.
+        orderNumber: customerOrderRef(order)
       };
     } catch (error) {
       return {

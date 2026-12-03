@@ -2,13 +2,14 @@
  * Email Templates for Authentication
  * HTML and text templates for password reset and email verification
  */
-import { formatInvoiceNumber } from './invoiceFormat.js';
+import { formatInvoiceNumber, customerOrderRef } from './invoiceFormat.js';
 import { trackOrderUrl, storefrontOrigin } from './storefrontUrl.js';
 import { describeEmiPlan } from './paymentMethodDetails.js';
 import { buildOrderLines, variantDisplayName } from './orderLines.js';
 import { discountLabel } from './quoteDiscount.js';
 import { deliveryFeeBreakdown } from './deliveryFeeBreakdown.js';
 import { saleEventName } from '../config/festivalThemes.js';
+import { streetLines } from './deliveryAddress.js';
 
 /**
  * The plain-text name of one display line, WITH its variant.
@@ -536,9 +537,10 @@ Autobacs Security Team
 };
 
 /**
- * Order Confirmation / Receipt Email Template
- * The full invoice travels as a PDF attachment; this email is the human-readable
- * summary. All amounts on the order are already in rupees (pricingService).
+ * Order Confirmation Email Template
+ * The ORDER SUMMARY travels as a PDF attachment (the website issues no invoices;
+ * Accounts email the GST invoice after dispatch); this email is the human-readable
+ * version. All amounts on the order are already in rupees (pricingService).
  * @param {Object} params
  * @param {Object} params.order - Order document
  * @param {Object} [params.user] - User document (name)
@@ -550,7 +552,7 @@ export const extraChargeReceiptEmail = ({ extra, order, user = null, company = {
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const name = order.shippingAddress?.fullName || user?.name || 'there';
   const companyName = company.name || 'Autobacs India';
-  const ref = extra.orderNumber || order.orderNumber || formatInvoiceNumber(order);
+  const ref = customerOrderRef(order) || extra.orderNumber || formatInvoiceNumber(order);
   const subject = `Payment received — extra charge on order ${ref}`;
   const text = `Hi ${name},
 
@@ -558,7 +560,7 @@ We have received your payment of ${inr(extra.amount)} for the extra charge on or
 
 Reason: ${extra.reason}
 
-Your receipt is attached as a PDF.
+Your payment receipt is attached as a PDF. Prices include GST. Your GST invoice will be emailed after dispatch.
 
 Thank you,
 ${companyName}`;
@@ -566,17 +568,26 @@ ${companyName}`;
     <p>Hi ${esc(name)},</p>
     <p>We have received your payment of <strong>${inr(extra.amount)}</strong> for the extra charge on order <strong>${esc(ref)}</strong>.</p>
     <p><strong>Reason:</strong> ${esc(extra.reason)}</p>
-    <p>Your receipt is attached as a PDF.</p>
+    <p>Your payment receipt is attached as a PDF. Prices include GST. Your GST invoice will be emailed after dispatch.</p>
     <p>Thank you,<br>${esc(companyName)}</p>
   </div>`;
   return { subject, text, html };
 };
 
-export const orderConfirmationEmail = ({ order, user = null, company = {} }) => {
+export const orderConfirmationEmail = ({ order, user = null, company = {}, paymentLabel = '' }) => {
   const inr = (n) =>
     `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   // Same sequential number the attached PDF shows (falls back to AB-<id> if unassigned).
-  const invNo = formatInvoiceNumber(order);
+  // The order ID leads every customer email (subject + header). No invoice number:
+  // the website issues no invoices.
+  const ref = customerOrderRef(order);
+  const gstNote = 'Prices include GST. Your GST invoice will be emailed after dispatch.';
+  const addr = order.shippingAddress || {};
+  const deliverTo = [
+    addr.fullName,
+    ...streetLines(addr),
+    [addr.city, addr.state, addr.postalCode].filter(Boolean).join(', '),
+  ].filter(Boolean);
   const name = order.shippingAddress?.fullName || user?.name || 'there';
   const companyName = company.name || 'Autobacs India';
   const supportEmail = company.email || 'support@autobacsindia.com';
@@ -607,11 +618,11 @@ export const orderConfirmationEmail = ({ order, user = null, company = {} }) => 
     ].join('\n')
     : `Shipping: ${shippingValue}`;
   const payableText = feeView
-    ? `You paid: products ${inr(feeView.payable.products)} (GST ${inr(feeView.payable.gst)} included) + delivery fees ${inr(feeView.payable.fees)}`
+    ? `You paid: products ${inr(feeView.payable.products)} + delivery fees ${inr(feeView.payable.fees)}`
     : '';
   const shippingNote = 'Shipping is not included in this total. You pay it to the courier on delivery, by cash or GPay / UPI.';
 
-  const subject = `Order confirmed — ${invNo}`;
+  const subject = `Order confirmed — ${ref}`;
 
   /*
     Lines shown to the customer = paid items + any won Spin-to-Win goodie, so the email
@@ -634,11 +645,13 @@ export const orderConfirmationEmail = ({ order, user = null, company = {} }) => 
     .join('\n');
 
   const text = `
+Order ID: ${ref}
+
 Hi ${name},
 
 Thank you for your order with ${companyName}. Your payment has been received and your order is confirmed.
 
-Invoice No: ${invNo}
+${paymentLabel ? `Paid by: ${paymentLabel}\n` : ''}Delivering to: ${deliverTo.join(', ')}
 
 Items:
 ${itemsText}
@@ -647,7 +660,8 @@ Subtotal: ${inr(order.subtotal)}
 ${order.couponDiscount ? `Coupon discount: -${inr(order.couponDiscount)}\n` : ''}${order.karmaDiscount ? `Karma points: -${inr(order.karmaDiscount)}\n` : ''}${order.salesDiscount?.amount ? `${discountLabel(order.salesDiscount.percent)}: -${inr(order.salesDiscount.amount)}\n` : ''}${feeText}
 ${offer ? `Order total: ${inr(order.totalAmount)}\n${offerLabel}: -${inr(offer.discount)}\n` : ''}${shippingExtra ? 'Total (excl. shipping)' : 'Total Paid'}: ${inr(paidAmount)}${payableText ? `\n${payableText}` : ''}${shippingExtra ? `\n\n${shippingNote}` : ''}
 
-Your tax invoice is attached to this email as a PDF.
+Your order summary is attached to this email as a PDF.
+${gstNote}
 
 We'll email you a tracking link as soon as your order ships.
 
@@ -696,11 +710,13 @@ ${companyName}
   <div style="max-width:600px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 4px rgba(0,0,0,0.1);">
     <div style="background:#111;padding:24px 30px;">
       <h1 style="color:#fff;margin:0;font-size:22px;">Order Confirmed ✅</h1>
+      <p style="color:#d1d5db;margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
     </div>
     <div style="padding:30px;">
       <p>Hi ${name},</p>
       <p>Thank you for your order with <strong>${companyName}</strong>. Your payment has been received and your order is confirmed.</p>
-      <p style="color:#555;">Invoice No: <strong>${invNo}</strong></p>
+      ${paymentLabel ? `<p style="color:#555;margin:4px 0;">Paid by: <strong>${escapeHtml(paymentLabel)}</strong></p>` : ''}
+      <p style="color:#555;margin:4px 0;">Delivering to: ${deliverTo.map(escapeHtml).join(', ')}</p>
 
       <table style="width:100%;border-collapse:collapse;margin-top:16px;font-size:14px;">
         <thead>
@@ -717,7 +733,6 @@ ${companyName}
           ${order.karmaDiscount ? totalsRow('Karma points', `- ${inr(order.karmaDiscount)}`) : ''}
           ${order.salesDiscount?.amount ? totalsRow(discountLabel(order.salesDiscount.percent), `- ${inr(order.salesDiscount.amount)}`) : ''}
           ${feeView ? feeRowsHtml : totalsRow('Shipping', shippingValue)}
-          ${order.tax ? totalsRow('Tax (incl.)', inr(order.tax)) : ''}
           ${offer ? totalsRow('Order total', inr(order.totalAmount)) : ''}
           ${offer ? totalsRow(offerLabel, `- ${inr(offer.discount)}`) : ''}
           ${totalsRow(shippingExtra ? 'Total (excl. shipping)' : 'Total Paid', inr(paidAmount), true)}
@@ -727,7 +742,8 @@ ${companyName}
       ${shippingExtra ? `<p style="margin-top:12px;font-size:13px;color:#666;">${shippingNote}</p>` : ''}
 
       <p style="margin-top:24px;background:#f0f9ff;border:1px solid #bae6fd;padding:12px;border-radius:6px;font-size:14px;">
-        📎 Your tax invoice is attached to this email as a PDF.
+        📎 Your order summary is attached to this email as a PDF.<br>
+        <span style="color:#555;">${gstNote}</span>
       </p>
       <p style="font-size:14px;margin-top:16px;">We'll email you a tracking link as soon as your order ships.</p>
       <p style="font-size:13px;color:#999;margin-top:24px;">Questions? Contact us at ${supportEmail}.</p>
@@ -1399,11 +1415,11 @@ ${companyName}
   <div style="max-width:600px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 4px rgba(0,0,0,0.1);">
     <div style="background:#111;padding:24px 30px;">
       <h1 style="color:#fff;margin:0;font-size:22px;">${heading}</h1>
+      <p style="color:#d1d5db;margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
     </div>
     <div style="padding:30px;">
       <p>Hi ${name},</p>
       <p>${blurb}</p>
-      <p style="color:#555;">Order: <strong>${ref}</strong></p>
       ${stepNote ? `<p style="margin:12px 0;padding:12px 16px;background:#f7f7f7;border-radius:8px;font-size:14px;color:#555;">Courier note: ${esc(stepNote)}</p>` : ''}
       ${payUrl ? `<p style="margin:20px 0;"><a href="${esc(payUrl)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:12px 24px;border-radius:6px;font-size:15px;font-weight:600;">${payLabel}</a></p>` : ''}
       ${emiBlock}
@@ -1492,11 +1508,11 @@ ${companyName}
   <div style="max-width:600px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 4px rgba(0,0,0,0.1);">
     <div style="background:#111;padding:24px 30px;">
       <h1 style="color:#fff;margin:0;font-size:22px;">${heading} 🚚</h1>
+      <p style="color:#d1d5db;margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
     </div>
     <div style="padding:30px;">
       <p>Hi ${esc(name)},</p>
       <p>${esc(blurb)}</p>
-      <p style="color:#555;">Order: <strong>${ref}</strong></p>
       <div style="margin-top:20px;padding:16px 20px;background:#f7f7f7;border-radius:8px;border:1px solid #eee;">
         <p style="margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#888;">New delivery details</p>
         ${trackingNumber ? `<p style="margin:4px 0;font-size:14px;">Tracking number: <strong>${esc(trackingNumber)}</strong></p>` : ''}
@@ -1592,6 +1608,7 @@ ${companyName}
   <div style="max-width:600px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 4px rgba(0,0,0,0.1);">
     <div style="background:#111;padding:24px 30px;">
       <h1 style="color:#fff;margin:0;font-size:22px;">How did we do? 🌟</h1>
+      <p style="color:#d1d5db;margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
     </div>
     <div style="padding:30px;">
       <p>Hi ${name},</p>

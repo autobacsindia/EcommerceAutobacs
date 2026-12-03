@@ -28,7 +28,7 @@ export default function CustomerExtraCharges({ orderId, extras, totals }: { orde
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
             <span>{e.statusLabel}</span>
             {e.payUrl && <a href={e.payUrl} target="_blank" rel="noopener noreferrer" className="rounded-full bg-gold px-4 py-1.5 font-bold text-black">Pay now</a>}
-            {e.hasReceipt && <a href={`/api/v1/orders/${orderId}/extra-charges/${e.id}/receipt`} className="underline">Download receipt</a>}
+            {e.hasReceipt && <a href={`/api/v1/orders/${orderId}/extra-charges/${e.id}/receipt`} className="underline">Download payment receipt</a>}
           </div>
         </div>
       ))}

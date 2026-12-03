@@ -21,7 +21,7 @@ const OLD_MENU = [
   '/admin/team-activity', '/admin/delays', '/admin/hot-soup', '/admin/pop-ups', '/admin/site-errors', '/admin/payments',
   '/admin/approvals', '/admin/suppliers', '/admin/supplier-partners', '/admin/supplier-enquiries',
   '/admin/price-calculator', '/admin/shipping-calculator', '/admin/delivery-fees', '/admin/bank-transfers',
-  '/admin/extra-charges', '/admin/pay-later', '/admin/customer-types', '/admin/discount-approvals', '/admin/workflows',
+  '/admin/extra-charges', '/admin/gst-invoices', '/admin/pay-later', '/admin/customer-types', '/admin/discount-approvals', '/admin/workflows',
 ];
 
 const hrefs = allAdminNavItems().map((i) => i.href);

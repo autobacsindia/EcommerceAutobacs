@@ -48,11 +48,14 @@ export interface TrackingDestination {
 
 export interface TrackingData {
   success: boolean;
+  /** The customer-facing order ID, "AB-1A2B3C4D" (absent on older backends). */
+  orderNumber?: string;
   trackingNumber: string;
   carrier: Carrier;
   currentStatus: OrderStatus;
-  estimatedDelivery: string;
-  destination: TrackingDestination;
+  /** null until a date is known (the server never sends an unparseable value). */
+  estimatedDelivery: string | null;
+  destination: Partial<TrackingDestination>;
   events: TrackingEvent[];
   /**
    * The order-moment picture, chosen by the server from confirmed order state.
@@ -78,6 +81,7 @@ export interface TrackingAPIResponse {
   destination?: TrackingDestination;
   events?: TrackingEvent[];
   moment?: OrderMomentData | null;
+  orderNumber?: string;
   message?: string;
 }
 

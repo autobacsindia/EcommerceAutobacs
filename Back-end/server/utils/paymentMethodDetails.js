@@ -162,7 +162,12 @@ export function supportsPartialRefund(paymentDoc) {
  */
 export function describeEmiPlan(paymentDoc) {
   const emi = paymentDoc?.methodDetails?.emi;
-  if (!emi) return undefined;
+  // `emi` is a Mongoose NESTED path: on a loaded (non-lean) document it reads as
+  // an empty object `{}` even when the payment was never EMI — and `{}` is truthy.
+  // That printed "EMI" on the invoice for every card / UPI payment (pilot order
+  // #C969B00F was a full UPI payment). buildMethodDetails() always sets `kind`
+  // on a real EMI payment, so `kind` is the test, not the object's presence.
+  if (!emi?.kind) return undefined;
 
   const KIND_LABEL = {
     credit_card: 'Credit Card EMI',

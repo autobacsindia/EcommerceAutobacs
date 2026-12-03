@@ -10,6 +10,7 @@ import { TrackingTimeline } from '@/components/tracking/TrackingTimeline';
 import { getStatusBadgeColor } from '@/utils/trackingHelpers';
 import OrderMoment from '@/components/orders/OrderMoment';
 import { momentSignature } from '@/components/orders/orderMomentCopy';
+import { estimatedDeliveryText } from '@/components/tracking/TrackingTimeline';
 
 /** Event statuses that mean the parcel is with the courier (words the "late" picture). */
 const WITH_COURIER = new Set(['picked_up', 'in_transit', 'out_for_delivery', 'delivered', 'failed_delivery']);
@@ -66,7 +67,8 @@ function TrackOrderPageInner() {
           estimatedDelivery: response.estimatedDelivery!,
           destination: response.destination!,
           events: response.events || [],
-          moment: response.moment ?? null
+          moment: response.moment ?? null,
+          orderNumber: response.orderNumber || undefined
         });
         
         // Update URL with tracking number
@@ -223,6 +225,11 @@ function TrackOrderPageInner() {
             {/* Order Details Card */}
             <div className="bg-obsidian rounded-lg shadow-md p-6">
               <h2 className="text-xl font-bold text-ink mb-4">Order Details</h2>
+              {trackingData.orderNumber && (
+                <p className="mb-4 text-sm text-ink-muted" data-testid="track-order-id">
+                  Order ID <span className="ml-1 text-lg font-semibold text-ink">{trackingData.orderNumber}</span>
+                </p>
+              )}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <p className="text-sm text-ink-muted">Tracking Number</p>
@@ -241,11 +248,7 @@ function TrackOrderPageInner() {
                 <div>
                   <p className="text-sm text-ink-muted">Estimated Delivery</p>
                   <p className="text-lg font-semibold text-ink">
-                    {new Date(trackingData.estimatedDelivery).toLocaleDateString('en-US', {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric'
-                    })}
+                    {estimatedDeliveryText(trackingData.estimatedDelivery, trackingData.currentStatus)}
                   </p>
                 </div>
               </div>
@@ -253,7 +256,7 @@ function TrackOrderPageInner() {
               <div className="mt-4 pt-4 border-t border-hairline">
                 <p className="text-sm text-ink-muted">Destination</p>
                 <p className="text-base text-ink">
-                  {trackingData.destination.city}, {trackingData.destination.state} {trackingData.destination.postalCode}
+                  {[trackingData.destination?.city, trackingData.destination?.state, trackingData.destination?.postalCode].filter(Boolean).join(', ') || '—'}
                 </p>
               </div>
 

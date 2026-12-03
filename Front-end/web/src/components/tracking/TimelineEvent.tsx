@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { TrackingEvent } from '@/types/tracking';
 import { getEventIcon, getEventColor } from '@/utils/trackingHelpers';
+import { formatDateIST, formatTimeIST } from '@/lib/datetime';
 
 interface TimelineEventProps {
   event: TrackingEvent;
@@ -73,18 +74,10 @@ export function TimelineEvent({ event, isFirst, isLast }: TimelineEventProps) {
 
           <div className="ml-4 flex-shrink-0 text-right">
             <p className="text-sm font-medium text-ink">
-              {new Date(event.timestamp).toLocaleTimeString('en-US', {
-                hour: 'numeric',
-                minute: '2-digit',
-                hour12: true
-              })}
+              {formatTimeIST(event.timestamp, '')}
             </p>
             <p className="text-xs text-ink-muted">
-              {new Date(event.timestamp).toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric'
-              })}
+              {formatDateIST(event.timestamp, '')}
             </p>
           </div>
         </div>
