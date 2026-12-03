@@ -9,11 +9,12 @@ import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import PinButton from '@/components/staff/PinButton';
 import CopyId from '@/components/ui/CopyId';
-import { errorMessage, rupees } from '@/components/staff/sales/types';
+import { errorMessage } from '@/components/staff/sales/types';
 import WorkOrderPanel from './WorkOrderPanel';
 import { STAGE_TONE, type WorkQueue, type WorkRow } from './types';
 import { EtaRowBadge } from './ParcelEta';
 import OrderTypeTag from '@/components/orders/OrderTypeTag';
+import { RowAmount } from '@/components/payments/extras/OrderCollection';
 
 type Page = { success: boolean; orders: WorkRow[]; nextCursor: string | null };
 
@@ -49,7 +50,7 @@ function Row({ order }: { order: WorkRow }) {
           </span>
         )}
         <EtaRowBadge eta={order.eta} />
-        <span className="ml-auto text-right text-sm font-bold text-gray-900 sm:ml-0 sm:w-28">{rupees(order.totalAmount)}</span>
+        <RowAmount totalAmount={order.totalAmount} extras={order.extras} className="ml-auto sm:ml-0 sm:w-28" />
         <ChevronDown className={`h-4 w-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {/* Beside the pin, not inside the row's button (a button cannot hold a button). */}

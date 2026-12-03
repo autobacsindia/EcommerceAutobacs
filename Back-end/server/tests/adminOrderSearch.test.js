@@ -161,3 +161,21 @@ describe('Orders Management search: who may use it', () => {
     expect(totals(await search(marketing, 'roof').expect(200))).toEqual([15000]);
   });
 });
+
+describe('Orders Management list: extra charges beside the original total', () => {
+  it('a row carries original + paid extra; an order without extras has none', async () => {
+    const { default: OrderExtraCharge } = await import('../models/OrderExtraCharge.js');
+    const admin = await signIn('admin');
+    const withExtra = await seed({ total: 40000, item: 'Bumper' });
+    await seed({ total: 900, item: 'Mat' });
+    await OrderExtraCharge.create({
+      order: withExtra._id, sequence: 1, clientKey: 'k1', amount: 2500, reason: 'Fitting', customerConfirmed: true,
+      status: 'paid', requestedBy: new mongoose.Types.ObjectId(),
+    });
+    const res = await request(app).get(`${BASE}/orders/admin/all`).set('Authorization', `Bearer ${admin}`);
+    expect(res.status).toBe(200);
+    const byTotal = new Map(res.body.orders.map((o) => [o.totalAmount, o]));
+    expect(byTotal.get(40000).extras).toMatchObject({ added: 2500, paid: 2500, totalToCollect: 42500, balanceDue: 0 });
+    expect(byTotal.get(900).extras).toBeNull();
+  });
+});
