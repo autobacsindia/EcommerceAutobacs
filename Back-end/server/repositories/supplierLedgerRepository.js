@@ -3,6 +3,8 @@ import SupplierLedgerEntry, { LEDGER_SIGN, OWES_MORE_KINDS, REFUND_METHODS } fro
 
 export { LEDGER_SIGN, REFUND_METHODS };
 import Supplier from '../models/Supplier.js';
+import Order from '../models/Order.js';
+import Product from '../models/Product.js';
 
 /**
  * Supplier credit rows (models/SupplierLedgerEntry.js). Data access only — the
@@ -114,6 +116,28 @@ const supplierLedgerRepository = {
   lockSupplier: (supplierId, session) => Supplier.findOneAndUpdate(
     { _id: supplierId }, { $inc: { ledgerSeq: 1 } }, { new: true, session, projection: { name: 1, ledgerSeq: 1 } },
   ).lean(),
+
+  /**
+   * An order's supplier credit — rows tied to one of its payments (`order`) or naming it
+   * (`link.order`). The `$type` lets each branch ride its partial index
+   * (supplier_ledger_order / supplier_ledger_link_order).
+   */
+  orderQuery: (orderId) => ({
+    $or: [
+      { order: { $eq: toId(orderId), $type: 'objectId' } },
+      { 'link.order': { $eq: toId(orderId), $type: 'objectId' } },
+    ],
+  }),
+  /** A product's supplier credit (supplier_ledger_link_product). */
+  productQuery: (productId) => ({ 'link.products.product': { $eq: toId(productId), $type: 'objectId' } }),
+
+  /** The order a credit names: only what its number needs. Null when there is none. */
+  findOrderRef: (orderId) => Order.findById(orderId).select('_id wpId').lean(),
+  /** The products a credit names — deleted ones too (an old credit may be about one). */
+  findProductRefs: (productIds) => Product.find({ _id: { $in: productIds.map(toId) } })
+    .setOptions({ includeDeleted: true }).select('_id name sku').limit(productIds.length).lean(),
+  /** One product's name (the product page's heading for its credit). */
+  findProductName: (productId) => Product.findById(productId).setOptions({ includeDeleted: true }).select('_id name').lean(),
 
   inTransaction: async (fn) => {
     const session = await mongoose.startSession();

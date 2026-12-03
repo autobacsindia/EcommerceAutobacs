@@ -146,3 +146,42 @@ describe('vehicle model listing pagination', () => {
     expect(screen.queryByRole('navigation', { name: 'Pagination' })).toBeNull();
   });
 });
+
+describe('server-seeded listing (initialData)', () => {
+  const seed = { page: 1, products: products.slice(0, 3), total: 3 };
+
+  it('shows the seeded grid at once and reconciles with the live response', async () => {
+    getVehicleProducts.mockResolvedValue({ products: products.slice(0, 4), total: 4 });
+    render(<VehicleModelListing slug="toyota-fortuner" pageNumber={1} initialData={seed as never} />);
+    expect(screen.getAllByTestId('card')).toHaveLength(3); // no skeleton first
+    expect(screen.queryByText('Loading products...')).toBeNull();
+    await waitFor(() => expect(screen.getAllByTestId('card')).toHaveLength(4));
+    // Same bounded, default-sorted query the server used.
+    expect(getVehicleProducts).toHaveBeenCalledWith(
+      'toyota-fortuner',
+      { page: 1, limit: 12, sortBy: 'createdAt', order: 'desc' },
+      expect.anything(),
+    );
+  });
+
+  it('keeps the server grid when the reconcile request fails', async () => {
+    getVehicleProducts.mockRejectedValue(new Error('network'));
+    render(<VehicleModelListing slug="toyota-fortuner" pageNumber={1} initialData={seed as never} />);
+    await waitFor(() => expect(getVehicleProducts).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getAllByTestId('card')).toHaveLength(3));
+    expect(screen.queryByText('No products listed for Toyota Fortuner yet')).toBeNull();
+  });
+
+  it('ignores the seed for a sorted view and loads that view itself', async () => {
+    mockSearch = new URLSearchParams('sort=price_asc');
+    getVehicleProducts.mockResolvedValue({ products: products.slice(0, 2), total: 2 });
+    render(<VehicleModelListing slug="toyota-fortuner" pageNumber={1} initialData={seed as never} />);
+    expect(screen.queryAllByTestId('card')).toHaveLength(0);
+    await waitFor(() => expect(screen.getAllByTestId('card')).toHaveLength(2));
+    expect(getVehicleProducts).toHaveBeenCalledWith(
+      'toyota-fortuner',
+      { page: 1, limit: 12, sortBy: 'price', order: 'asc' },
+      expect.anything(),
+    );
+  });
+});
