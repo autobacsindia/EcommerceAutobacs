@@ -81,6 +81,9 @@ export default function OrderExtraCharges({ orderId }: { orderId: string }) {
       {extras.length > 0 && (
         <p className="text-sm text-gray-800">Original {rupees(totals.original)} + extras paid {rupees(totals.extrasPaid)} = <strong>{rupees(totals.finalAmount)}</strong>{totals.extrasRefunded > 0 ? ` · ${rupees(totals.extrasRefunded)} refunded` : ''}</p>
       )}
+      {extras.length > 0 && totals.gst && totals.gst.extras > 0 && (
+        <p className="text-xs text-gray-600">GST included: {rupees(totals.gst.total)} ({rupees(totals.gst.original)} on the order + {rupees(totals.gst.extras)} on extra product money)</p>
+      )}
       {recording && <RecordReceivedForm orderId={orderId} onClose={() => setRecording(false)} />}
       {adding && <AddExtraForm orderId={orderId} onClose={() => setAdding(false)} />}
       <ul className="space-y-2">{extras.map((e) => <ExtraChargeCard key={e.id} extra={e} />)}</ul>

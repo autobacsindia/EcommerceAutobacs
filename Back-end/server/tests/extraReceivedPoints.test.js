@@ -140,6 +140,18 @@ describe('Roav Points on money already received', () => {
     expect(sum(await extraRows(order))).toBe(0);
   });
 
+  test('delivery / packing / other charges earn no points; only product money does', async () => {
+    const order = await makeOrder();
+    await addReceived(order, 500, { received: { purpose: 'delivery' } });
+    await addReceived(order, 300, { sequence: 2, received: { purpose: 'packing' } });
+    await addReceived(order, 200, { sequence: 3, received: { purpose: 'other' } });
+    await run(order);
+    expect(await extraRows(order)).toHaveLength(0);
+    await addReceived(order, 11800, { sequence: 4, received: { purpose: 'product' } });
+    await run(order);
+    expect(await extraRows(order)).toHaveLength(1);
+  });
+
   test('a website order with no seller earns nothing', async () => {
     const order = await makeOrder({ salesUser: null });
     await addReceived(order, 11800);

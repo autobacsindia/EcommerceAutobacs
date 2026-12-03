@@ -148,8 +148,11 @@ export async function desiredEarnRows(order, ctx) {
   return { proof, rows };
 }
 
-/** The entry still earns: paid, and never flagged for refund (a refund that later fails stays taken back). */
-const extraEarns = (x) => x.status === 'paid' && !x.refund;
+/**
+ * The entry still earns: product money (delivery / packing / other charges never earn),
+ * paid, and never flagged for refund (a refund that later fails stays taken back).
+ */
+const extraEarns = (x) => x.status === 'paid' && !x.refund && (x.received?.purpose || 'product') === 'product';
 
 /**
  * Earn rows for the order's "money already received" entries, built on the order's
@@ -298,7 +301,7 @@ export async function processOrder(order, ctx) {
     let fraction = 0; let reason = null; let at = ctx.now;
     const extra = e.component === 'extra' ? extraById.get(String(e.inputs?.extraId)) : null;
     if (e.component === 'extra' && extra && !extraEarns(extra)) {
-      fraction = 1; reason = extra.status === 'voided' ? 'extra_void' : 'extra_refund';
+      fraction = 1; reason = extra.status === 'voided' ? 'extra_void' : extra.refund ? 'extra_refund' : 'recompute';
       at = extra.voidedAt || extra.refund?.completedAt || ctx.now;
     } else if (proof.verified && rows.length && !desiredKeys.has(e.key)) {
       fraction = 1; reason = 'recompute';

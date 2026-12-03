@@ -697,11 +697,11 @@ router.get('/extra-charges/:id/receipt', validateExtraChargeId, validateRequest,
 
 // ── Money already received outside the website (admin / Marketing head) ─────
 
-// @route  POST /staff/orders/:id/extra-received — multipart: amount, reason, receivedOn, reference?, clientKey, proof (1–3)
+// @route  POST /staff/orders/:id/extra-received — multipart: amount, purpose, reason, receivedOn, reference?, clientKey, proof (1–3)
 router.post('/orders/:id/extra-received', concurrentUploadGuard, attachmentSizeGuard, uploadPaymentProof, handleAttachmentError,
   validateOrderIdParam, validateRequest, asyncHandler(async (req, res) => {
-    const { amount, reason, receivedOn, reference, clientKey } = req.body; // nothing else is read
-    const { extra, created } = await extraReceived.recordReceived(req.user, req.params.id, { amount, reason, receivedOn, reference, clientKey }, req.files || [], req);
+    const { amount, purpose, reason, receivedOn, reference, clientKey } = req.body; // nothing else is read
+    const { extra, created } = await extraReceived.recordReceived(req.user, req.params.id, { amount, purpose, reason, receivedOn, reference, clientKey }, req.files || [], req);
     res.status(created ? 201 : 200).json({ success: true, extra });
   }));
 

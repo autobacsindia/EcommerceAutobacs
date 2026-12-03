@@ -40,7 +40,7 @@ export const confirmedTransfersFor = (ids) => BankTransfer.find({ order: { $in: 
   .select('order amount status extraCharge reviewedAt updatedAt paidOn').lean();
 /** "Money already received" entries on these orders (index extra_charge_order_sequence). Bounded per order. */
 export const receivedExtrasFor = (ids) => OrderExtraCharge.find({ order: { $in: ids }, paidVia: 'received_outside' })
-  .select('order amount status paidAt refund.status refund.completedAt voidedAt').limit(ids.length * 50).lean();
+  .select('order amount status paidAt refund.status refund.completedAt voidedAt received.purpose').limit(ids.length * 50).lean();
 export const refundedReturnsFor = (ids) => ReturnRequest.find({ order: { $in: ids }, status: 'refunded' })
   .select('order status createdAt updatedAt items refund.completedAt').lean();
 

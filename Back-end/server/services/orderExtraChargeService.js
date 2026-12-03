@@ -25,7 +25,7 @@ import {
 } from '../config/extraCharges.js';
 import {
   VISIBLE_TO_CUSTOMER, customerView, extraTotals, idOf, isAdmin, isOrderClosed, isReceivedOutside, liveLink, mayDecide, mayRecordReceived,
-  seesAllExtras, seesOrderExtras, sellsThisOrder, statusLabel, toPaise,
+  seesAllExtras, seesOrderExtras, sellsThisOrder, statusLabel, toPaise, gstWithExtras, purposeOf,
 } from '../utils/extraCharge.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
@@ -83,6 +83,11 @@ export function shape(extra, actor, now = Date.now()) {
     bankTransferPending: !!extra.bankTransferPendingAt,
     received: extra.received ? {
       on: extra.received.on,
+      purpose: extra.received.purpose || 'product',
+      purposeLabel: purposeOf(extra).label,
+      gstRate: extra.received.gstRate || 0,
+      taxable: extra.received.taxable ?? extra.amount,
+      gst: extra.received.gst || 0,
       reference: extra.received.reference || '',
       orderTotal: extra.received.orderTotal,
       // File ids only: the bytes are streamed through GET .../proof/:fileId after a permission check.
@@ -329,7 +334,12 @@ export async function listForOrder(actor, orderId) {
   const open = order.paymentStatus === 'paid' && EXTRA_ELIGIBLE_ORDER_STATUSES.includes(order.status);
   const canAdd = sellsThisOrder(actor, order.salesUser) && open;
   const canRecordReceived = mayRecordReceived(actor) && open;
-  return { extras: extras.map((e) => shape(e, actor)), totals: extraTotals(order, extras), canAdd, canRecordReceived };
+  return {
+    extras: extras.map((e) => shape(e, actor)),
+    totals: { ...extraTotals(order, extras), gst: gstWithExtras(order, extras) },
+    canAdd,
+    canRecordReceived,
+  };
 }
 
 const LIST_SORTS = Object.freeze({ newest: { field: 'createdAt', dir: -1, type: 'date' } });

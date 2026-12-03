@@ -50,11 +50,12 @@ export default function ExtraReceivedSummary() {
       </div>
 
       {totals && (
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Totals">
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5" aria-label="Totals">
           {[
             ['Orders', String(totals.orders)],
             ['Original total', rupees(totals.originalTotal)],
             ['Extra received', rupees(totals.extraReceived)],
+            ['GST in extras', rupees(totals.extraGst)],
             ['New total', rupees(totals.newTotal)],
           ].map(([label, value]) => (
             <div key={label} className="rounded-lg border border-gray-200 bg-white p-3">
@@ -75,7 +76,7 @@ export default function ExtraReceivedSummary() {
             <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
               <tr>
                 <th className="px-3 py-2">Order</th><th className="px-3 py-2">Customer</th>
-                <th className="px-3 py-2 text-right">Original</th><th className="px-3 py-2 text-right">Extra received</th><th className="px-3 py-2 text-right">New total</th>
+                <th className="px-3 py-2 text-right">Original</th><th className="px-3 py-2 text-right">Extra received</th><th className="px-3 py-2">Type / GST</th><th className="px-3 py-2 text-right">New total</th>
                 <th className="px-3 py-2">Reason</th><th className="px-3 py-2">Added by</th><th className="px-3 py-2">Date</th>
               </tr>
             </thead>
@@ -86,6 +87,7 @@ export default function ExtraReceivedSummary() {
                   <td className="px-3 py-2">{r.customer.name}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">{rupees(r.originalTotal)}</td>
                   <td className={`px-3 py-2 text-right whitespace-nowrap font-semibold ${r.counted ? '' : 'line-through'}`}>{rupees(r.amount)}</td>
+                  <td className="px-3 py-2 whitespace-nowrap text-xs">{r.received?.purposeLabel || 'Product price'}<br />{r.received?.gst ? `GST ${rupees(r.received.gst)}` : 'No GST'}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">{rupees(r.newTotal)}</td>
                   <td className="px-3 py-2">
                     <span className="whitespace-pre-line">{r.reason}</span>

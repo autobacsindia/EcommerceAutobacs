@@ -8,7 +8,7 @@ import { errorMessage } from '@/components/staff/sales/types';
 import FilePicker from '@/components/payments/FilePicker';
 import { postForm } from '@/components/payments/api';
 import { MAX_ATTACHMENTS, PHOTO_OR_PDF } from '@/lib/attachments';
-import { extraKeys, newClientKey } from './api';
+import { RECEIVED_PURPOSE_OPTIONS, extraKeys, newClientKey, type ReceivedPurpose } from './api';
 
 const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 /** Today in India, as the date input wants it. */
@@ -23,6 +23,7 @@ const todayIst = () => new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString()
 export default function RecordReceivedForm({ orderId, onClose }: { orderId: string; onClose: () => void }) {
   const queryClient = useQueryClient();
   const [amount, setAmount] = useState('');
+  const [purpose, setPurpose] = useState<ReceivedPurpose | ''>('');
   const [reason, setReason] = useState('');
   const [receivedOn, setReceivedOn] = useState(todayIst);
   const [reference, setReference] = useState('');
@@ -35,6 +36,7 @@ export default function RecordReceivedForm({ orderId, onClose }: { orderId: stri
     mutationFn: () => {
       const form = new FormData();
       form.append('amount', amount);
+      form.append('purpose', purpose);
       form.append('reason', reason.trim());
       form.append('receivedOn', receivedOn);
       if (reference.trim()) form.append('reference', reference.trim());
@@ -53,6 +55,7 @@ export default function RecordReceivedForm({ orderId, onClose }: { orderId: stri
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    if (!purpose) { setError('Choose what this payment was for.'); return; }
     if (!files.length) { setError('Attach the screenshot of the customer\'s payment.'); return; }
     if (reason.trim().length < 5) { setError('Write the reason for this payment.'); return; }
     save.mutate();
@@ -61,9 +64,20 @@ export default function RecordReceivedForm({ orderId, onClose }: { orderId: stri
   return (
     <form className="space-y-3 rounded-lg border border-green-200 bg-green-50/50 p-3" onSubmit={submit} aria-label="Record money already received">
       <p className="text-xs text-gray-700">For money the customer has <strong>already paid</strong> outside the website. It counts at once — no approval. Only the admin can undo it.</p>
+      <fieldset>
+        <legend className="mb-1 block text-xs font-medium text-gray-700">What was this payment for?</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {RECEIVED_PURPOSE_OPTIONS.map((o) => (
+            <label key={o.value} className={`flex cursor-pointer items-start gap-2 rounded-lg border bg-white p-2 text-sm ${purpose === o.value ? 'border-green-600 ring-2 ring-green-100' : 'border-gray-300'}`}>
+              <input type="radio" name="received-purpose" className="mt-1" value={o.value} checked={purpose === o.value} onChange={() => setPurpose(o.value)} />
+              <span><span className="font-medium text-gray-900">{o.label}</span><span className="block text-xs text-gray-500">{o.hint}</span></span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <label htmlFor="received-amount" className="mb-1 block text-xs font-medium text-gray-700">Amount received, including GST (₹)</label>
+          <label htmlFor="received-amount" className="mb-1 block text-xs font-medium text-gray-700">Amount received (₹){purpose === 'product' ? ', including GST' : ''}</label>
           <input id="received-amount" className={input} type="number" min={1} step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} />
         </div>
         <div>

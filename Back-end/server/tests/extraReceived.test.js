@@ -93,7 +93,8 @@ describe('Money already received outside the website', () => {
       status: 'processing', paymentStatus: 'paid', paidAt: new Date(),
     });
   });
-  const fields = (over = {}) => ({ amount: 500, reason: 'Paid for the hardwire kit by UPI', receivedOn: today(), clientKey: key(), ...over });
+  const fields = (over = {}) => ({ amount: 500, purpose: 'product', reason: 'Paid for the hardwire kit by UPI', receivedOn: today(), clientKey: key(), ...over });
+  const daysAgo = (d) => new Date(Date.now() + 5.5 * 3600 * 1000 - d * 86400000).toISOString().slice(0, 10);
   const record = (who, over, files) => who.session.upload(`/staff/orders/${order._id}/extra-received`, fields(over), files);
 
   it('the Marketing head records it: paid at once, total = original + received, history + screenshot kept', async () => {
@@ -113,6 +114,30 @@ describe('Money already received outside the website', () => {
     expect(fresh.totalAmount).toBe(1999);
     // Lifetime spend counts the money.
     expect((await User.findById(customer.user._id).lean()).totalSpentPaise).toBe(50000);
+  });
+
+  it('product money carries 18% GST inside it; the order GST = its own + the extra (₹1,999 + ₹500 → ₹381.20)', async () => {
+    await Order.updateOne({ _id: order._id }, { $set: { tax: 304.93 } });
+    const r = await record(mktHead, { amount: 500, purpose: 'product' });
+    expect(r.body.extra.received).toMatchObject({ purpose: 'product', purposeLabel: 'Product price', gstRate: 0.18, taxable: 423.73, gst: 76.27 });
+    const view = await admin.session.get(`/staff/orders/${order._id}/extra-charges`);
+    expect(view.body.totals).toMatchObject({ finalAmount: 2499, gst: { original: 304.93, extras: 76.27, total: 381.2 } });
+  });
+
+  it('delivery / packing / other charges carry no GST, but still add to the total', async () => {
+    for (const purpose of ['delivery', 'packing', 'other']) {
+      const r = await record(mktHead, { amount: 100, purpose });
+      expect(r.status).toBe(201);
+      expect(r.body.extra.received).toMatchObject({ purpose, gstRate: 0, taxable: 100, gst: 0 });
+    }
+    const view = await admin.session.get(`/staff/orders/${order._id}/extra-charges`);
+    expect(view.body.totals).toMatchObject({ extrasPaid: 300, finalAmount: 2299, gst: expect.objectContaining({ extras: 0 }) });
+  });
+
+  it('older orders: a delivered order and a payment date up to a year back are accepted', async () => {
+    await Order.updateOne({ _id: order._id }, { $set: { status: 'delivered', createdAt: new Date(Date.now() - 300 * 86400000) } });
+    const r = await record(mktHead, { receivedOn: daysAgo(300) });
+    expect(r.status).toBe(201);
   });
 
   it('the admin can record it; the client cannot set status, paidAt or the order', async () => {
@@ -137,6 +162,9 @@ describe('Money already received outside the website', () => {
     expect((await record(mktHead, { amount: 60000000 })).status).toBe(400);
     expect((await record(mktHead, { receivedOn: '' })).status).toBe(400);
     expect((await record(mktHead, { receivedOn: '2999-01-01' })).status).toBe(400);
+    expect((await record(mktHead, { receivedOn: daysAgo(400) })).status).toBe(400);
+    expect((await record(mktHead, { purpose: '' })).status).toBe(400);
+    expect((await record(mktHead, { purpose: 'discount' })).status).toBe(400);
     expect((await mktHead.session.upload(`/staff/orders/${order._id}/extra-received`, fields(), [['x.txt', Buffer.from('hello')]])).status).toBe(400);
     expect(await OrderExtraCharge.countDocuments()).toBe(0);
   });
@@ -238,7 +266,7 @@ describe('Money already received outside the website', () => {
       const row = r.body.entries.find((e) => e.id === a.body.extra.id);
       expect(row).toMatchObject({ originalTotal: 1999, amount: 500, newTotal: 2749.5, counted: true, orderNumber: expect.any(String), reason: expect.any(String) });
       expect(r.body.entries.find((e) => e.id === c.body.extra.id)).toMatchObject({ counted: false, status: 'voided' });
-      expect(r.body.totals).toEqual({ entries: 2, orders: 1, originalTotal: 1999, extraReceived: 750.5, newTotal: 2749.5 });
+      expect(r.body.totals).toEqual({ entries: 2, orders: 1, originalTotal: 1999, extraReceived: 750.5, extraGst: 114.48, newTotal: 2749.5 });
     });
 
     it('cursor pages: no duplicates, no gaps, totals on the first page only', async () => {
@@ -256,7 +284,7 @@ describe('Money already received outside the website', () => {
       await OrderExtraCharge.collection.insertMany(docs);
       const p1 = await admin.session.get('/staff/extra-received');
       expect(p1.body.entries).toHaveLength(25);
-      expect(p1.body.totals).toMatchObject({ entries: 27, extraReceived: 270 });
+      expect(p1.body.totals).toMatchObject({ entries: 27, extraReceived: 270, extraGst: 0 });
       expect(p1.body.nextCursor).toBeTruthy();
       const p2 = await admin.session.get(`/staff/extra-received?cursor=${encodeURIComponent(p1.body.nextCursor)}`);
       expect(p2.body.entries).toHaveLength(2);

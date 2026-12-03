@@ -24,7 +24,11 @@ export interface ExtraCharge {
   payBy: string | null;
   bankTransferPending: boolean;
   /** Money the customer already paid outside the website (no approval step). */
-  received?: { on: string; reference: string; orderTotal: number; proof: { id: string; name: string; contentType: string }[] } | null;
+  received?: {
+    on: string; reference: string; orderTotal: number;
+    purpose: ReceivedPurpose; purposeLabel: string; gstRate: number; taxable: number; gst: number;
+    proof: { id: string; name: string; contentType: string }[];
+  } | null;
   voided?: { by: string; at: string | null; reason: string } | null;
   refund: {
     status: 'due' | 'processing' | 'completed' | 'failed';
@@ -38,6 +42,15 @@ export interface ExtraCharge {
   can: { edit: boolean; cancel: boolean; decide: boolean; sendLink: boolean; recordBank: boolean; refund: boolean; void?: boolean };
 }
 
+/** What money received outside the website was for. Only product money carries GST and counts in margin + Roav Points. */
+export type ReceivedPurpose = 'product' | 'delivery' | 'packing' | 'other';
+export const RECEIVED_PURPOSE_OPTIONS: { value: ReceivedPurpose; label: string; hint: string }[] = [
+  { value: 'product', label: 'Product price', hint: 'GST 18% is inside the amount. Counts in margin and Roav Points.' },
+  { value: 'delivery', label: 'Delivery charge', hint: 'No GST. Not in margin or Roav Points.' },
+  { value: 'packing', label: 'Packing charge', hint: 'No GST. Not in margin or Roav Points.' },
+  { value: 'other', label: 'Other charge', hint: 'No GST. Not in margin or Roav Points.' },
+];
+
 /** The server's sum: the screens never add money themselves. */
 export interface ExtraTotals {
   original: number;
@@ -46,13 +59,15 @@ export interface ExtraTotals {
   extrasRefundDue: number;
   extrasWaiting: number;
   finalAmount: number;
+  /** The order's GST: its own snapshot + GST inside product money received outside the website. */
+  gst?: { original: number; extras: number; total: number };
 }
 
 export interface OrderExtras { extras: ExtraCharge[]; totals: ExtraTotals; canAdd: boolean; canRecordReceived?: boolean }
 
 /** One row of the "Extra payments received" summary (services/extraReceivedService.js). */
 export interface ReceivedRow extends ExtraCharge { originalTotal: number; newTotal: number; counted: boolean }
-export interface ReceivedTotals { entries: number; orders: number; originalTotal: number; extraReceived: number; newTotal: number }
+export interface ReceivedTotals { entries: number; orders: number; originalTotal: number; extraReceived: number; extraGst: number; newTotal: number }
 export interface ReceivedPage { entries: ReceivedRow[]; nextCursor: string | null; totals: ReceivedTotals | null }
 
 export const extraKeys = {

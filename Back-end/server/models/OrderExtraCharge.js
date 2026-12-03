@@ -110,6 +110,13 @@ const OrderExtraChargeSchema = new mongoose.Schema({
   received: {
     type: new mongoose.Schema({
       on: { type: Date, required: true }, // the day the customer paid
+      // What it was for (config/extraCharges.js RECEIVED_PURPOSES). Product money carries
+      // GST inside the amount and counts in margin + Roav Points; charges do not.
+      purpose: { type: String, enum: ['product', 'delivery', 'packing', 'other'], default: 'product' },
+      // Snapshot of the GST split at entry, in rupees (computed in paise): amount = taxable + gst.
+      gstRate: { type: Number, default: 0 },
+      taxable: { type: Number, default: 0 },
+      gst: { type: Number, default: 0 },
       reference: { type: String, default: '' }, // UTR, optional
       referenceKey: { type: String, default: undefined }, // unique while the entry stands; cleared on void
       proof: { type: [ProofFileSchema], default: [] },

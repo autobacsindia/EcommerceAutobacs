@@ -28,12 +28,14 @@ import { storeAll } from './storage/storeAll.js';
 import { orderNumber } from './invoiceService.js';
 import { tellExtraChat } from './extraChargeEffects.js';
 import { cleanAmount, cleanReason, shape } from './orderExtraChargeService.js';
-import { cleanPaidOn, cleanReference } from './bankTransferService.js';
+import { cleanReference } from './bankTransferService.js';
 import { paidAtFor } from '../utils/orderListDate.js';
 import { keysetPage, plainQuery } from '../utils/listQuery.js';
-import { EXTRA_ELIGIBLE_ORDER_STATUSES, MAX_LIVE_EXTRAS, MAX_NOTE_CHARS } from '../config/extraCharges.js';
 import {
-  groupByOrder, idOf, isAdmin, isReceivedOutside, mayRecordReceived, orderCollection, seesOrderExtras, seesReceived, sellsThisOrder, toPaise,
+  EXTRA_ELIGIBLE_ORDER_STATUSES, MAX_LIVE_EXTRAS, MAX_NOTE_CHARS, RECEIVED_MAX_AGE_DAYS, RECEIVED_PURPOSES, RECEIVED_PURPOSE_VALUES,
+} from '../config/extraCharges.js';
+import {
+  groupByOrder, gstSplitPaise, idOf, isAdmin, isReceivedOutside, mayRecordReceived, orderCollection, seesOrderExtras, seesReceived, sellsThisOrder, toPaise,
 } from '../utils/extraCharge.js';
 
 export const RECEIVED_FOLDER = 'extra-received'; // a PRIVATE prefix (storage/assetScope.js)
@@ -77,16 +79,39 @@ function cleanOptionalReference(raw) {
   return cleanReference(raw);
 }
 
-/** Same day rules as a bank transfer, with a message for this form. */
-function cleanReceivedOn(raw) {
-  if (raw == null || String(raw).trim() === '') throw fail('Enter the date the customer paid.', 400);
-  return cleanPaidOn(raw);
+/**
+ * 'YYYY-MM-DD' → the day the customer paid. Not in the future (a day of slack for
+ * IST), and up to a year back so older orders can be put right (owner, 2026-12-03).
+ */
+export function cleanReceivedOn(raw, now = Date.now()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(raw ?? '').trim());
+  const d = m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : null;
+  if (!d || Number.isNaN(d.getTime()) || d.getUTCDate() !== Number(m[3])) throw fail('Enter the date the customer paid.', 400);
+  if (d.getTime() > now + 24 * 60 * 60 * 1000) throw fail('The payment date cannot be in the future.', 400);
+  if (d.getTime() < now - RECEIVED_MAX_AGE_DAYS * 24 * 60 * 60 * 1000) throw fail('The payment date cannot be more than a year ago.', 400);
+  return d;
+}
+
+export function cleanPurpose(raw) {
+  const purpose = String(raw ?? '').trim();
+  if (!RECEIVED_PURPOSE_VALUES.includes(purpose)) throw fail('Choose what this payment was for.', 400);
+  return purpose;
+}
+
+/** Margins report rows for the order: product money changes the sale. Never fails the request. */
+async function refreshMargins(orderId) {
+  try {
+    const { refreshOrder } = await import('./supplierMarginService.js');
+    await refreshOrder(orderId);
+  } catch (err) {
+    console.error(`[ExtraReceived] margin refresh for order ${orderId} failed:`, err.message);
+  }
 }
 
 // ── Record (Admin / Marketing head) ─────────────────────────────────────────
 
 /**
- * @param {{ amount, reason, receivedOn, reference?, clientKey }} input — nothing else is read
+ * @param {{ amount, purpose, reason, receivedOn, reference?, clientKey }} input — nothing else is read
  * @param {Array} files multer files (field `proof`), 1–3
  */
 export async function recordReceived(actor, orderId, input = {}, files = [], req) {
@@ -105,8 +130,12 @@ export async function recordReceived(actor, orderId, input = {}, files = [], req
     throw fail('Money can only be added to a paid order that is not cancelled or returned.', 409);
   }
   const amount = cleanAmount(input.amount);
+  const purpose = cleanPurpose(input.purpose);
   const reason = cleanReason(input.reason);
   const receivedOn = cleanReceivedOn(input.receivedOn);
+  // GST inside the amount, worked out here once and kept on the entry.
+  const { gstRate } = RECEIVED_PURPOSES[purpose];
+  const split = gstSplitPaise(toPaise(amount), gstRate);
   const { reference, referenceKey } = cleanOptionalReference(input.reference);
   const checked = checkAttachments(files, { noun: 'screenshot' });
   if (!checked.length) throw fail('Attach the screenshot of the customer\'s payment.', 400);
@@ -155,8 +184,11 @@ export async function recordReceived(actor, orderId, input = {}, files = [], req
             requestedByName: actor.name || '',
             paidVia: 'received_outside',
             paidAt,
-            received: { on: receivedOn, reference, referenceKey, proof: stored, orderTotal: order.totalAmount },
-            history: [entry(actor, 'received', `${inr(amount)}${reference ? ` (UTR ${reference})` : ''}: ${reason}`)],
+            received: {
+              on: receivedOn, purpose, gstRate, taxable: split.taxable / 100, gst: split.gst / 100,
+              reference, referenceKey, proof: stored, orderTotal: order.totalAmount,
+            },
+            history: [entry(actor, 'received', `${inr(amount)} ${RECEIVED_PURPOSES[purpose].label.toLowerCase()}${reference ? ` (UTR ${reference})` : ''}: ${reason}`)],
           }], { session });
           // The customer's lifetime spend, in the same transaction as the entry.
           if (order.user) await userRepository.incrementSpend(idOf(order.user), { amountPaise: toPaise(amount) }, session);
@@ -189,12 +221,13 @@ export async function recordReceived(actor, orderId, input = {}, files = [], req
   }
 
   auditLogger.logAction(req, 'CREATE', 'OrderExtraCharge', doc._id, {
-    orderId: idOf(order._id), amount, kind: 'received_outside', reference: reference || undefined,
+    orderId: idOf(order._id), amount, purpose, gst: split.gst / 100, kind: 'received_outside', reference: reference || undefined,
   });
   await tellExtraChat(doc, 'received',
-    `💰 ${doc.orderNumber} — ${actor.name} recorded ${inr(amount)} the customer already paid outside the website`
+    `💰 ${doc.orderNumber} — ${actor.name} recorded ${inr(amount)} (${RECEIVED_PURPOSES[purpose].label.toLowerCase()}) the customer already paid outside the website`
     + `${reference ? ` (UTR ${reference})` : ''}: ${reason}. Screenshot on the order.`);
   await nudgePoints(order._id);
+  await refreshMargins(order._id);
   return { extra: shape(doc, actor), created: true };
 }
 
@@ -248,6 +281,7 @@ export async function voidReceived(actor, id, input = {}, req) {
   auditLogger.logAction(req, 'UPDATE', 'OrderExtraCharge', extra._id, { change: 'voided', amount: saved.amount, reason });
   await tellExtraChat(saved, 'voided', `🚫 ${saved.orderNumber} — ${actor.name} voided the ${inr(saved.amount)} entry: ${reason}.`);
   await nudgePoints(saved.order);
+  await refreshMargins(saved.order);
   return shape(saved, actor);
 }
 
@@ -330,13 +364,26 @@ export async function listReceived(actor, params = {}) {
   if (!f.cursor) {
     const [t] = await orderExtraChargeRepository.model.aggregate([
       { $match: { ...query, ...KEPT } },
-      { $group: { _id: '$order', extra: { $sum: { $toDecimal: '$amount' } }, entries: { $sum: 1 }, original: { $first: '$received.orderTotal' } } },
-      { $group: { _id: null, extra: { $sum: '$extra' }, entries: { $sum: '$entries' }, orders: { $sum: 1 }, original: { $sum: { $toDecimal: '$original' } } } },
+      {
+        $group: {
+          _id: '$order', extra: { $sum: { $toDecimal: '$amount' } }, gst: { $sum: { $toDecimal: { $ifNull: ['$received.gst', 0] } } },
+          entries: { $sum: 1 }, original: { $first: '$received.orderTotal' },
+        },
+      },
+      {
+        $group: {
+          _id: null, extra: { $sum: '$extra' }, gst: { $sum: '$gst' }, entries: { $sum: '$entries' }, orders: { $sum: 1 },
+          original: { $sum: { $toDecimal: '$original' } },
+        },
+      },
     ]).option({ maxTimeMS: 5000 });
     const num = (d) => Math.round(Number(d ? d.toString() : 0) * 100) / 100;
     const extra = num(t?.extra);
     const original = num(t?.original);
-    totals = { entries: t?.entries || 0, orders: t?.orders || 0, originalTotal: original, extraReceived: extra, newTotal: Math.round((original + extra) * 100) / 100 };
+    totals = {
+      entries: t?.entries || 0, orders: t?.orders || 0, originalTotal: original, extraReceived: extra,
+      extraGst: num(t?.gst), newTotal: Math.round((original + extra) * 100) / 100,
+    };
   }
   return { entries: rows, nextCursor, totals };
 }

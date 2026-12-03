@@ -21,6 +21,8 @@ import orderLineMarginRepository from '../repositories/orderLineMarginRepository
 import paymentRequestRepository from '../repositories/paymentRequestRepository.js';
 import supplierDealRepository from '../repositories/supplierDealRepository.js';
 import orderRepository from '../repositories/orderRepository.js';
+import orderExtraChargeRepository from '../repositories/orderExtraChargeRepository.js';
+import { productReceivedPaise } from '../utils/extraCharge.js';
 import { DEFAULT_BUY_MIN_BP } from '../config/supplierPortal.js';
 import { liveQuantityByItem } from '../utils/orderCancellation.js';
 import { variantDisplayName } from '../utils/orderLines.js';
@@ -36,6 +38,9 @@ const isAdmin = (u) => u?.role === 'admin';
 const rupees = (paise) => `₹${fromPaise(paise).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 export const MARGIN_BELOW = 'MARGIN_BELOW';
+
+/** Product money the customer paid on top, outside the website (GST included), in paise. One indexed read. */
+const extraSaleOf = async (orderId) => productReceivedPaise(await orderExtraChargeRepository.receivedForOrder(orderId));
 const PAGE_MAX = 100;
 
 // ── The minimum ────────────────────────────────────────────────────────────────
@@ -98,7 +103,7 @@ export async function checkRequest({ order, request, exceptId = null, reason = '
     .filter((r) => !exceptId || idOf(r._id) !== idOf(exceptId));
   const mine = { ...request, kind: 'supplier', status: 'submitted' };
   const requests = [...others, mine];
-  const lines = lineCosts(order, requests, await dealsFor(requests, deal));
+  const lines = lineCosts(order, requests, await dealsFor(requests, deal), await extraSaleOf(order._id));
   const itemIds = (deal?.itemIds?.length ? deal.itemIds : request.itemIds || []).map(idOf);
   const min = await minBp();
   const g = groupMargin(lines, itemIds, min);
@@ -141,7 +146,7 @@ export async function refreshOrder(orderId) {
     const order = await orderRepository.findForWorkflow(idOf(orderId));
     if (!order) return 0;
     const requests = await paymentRequestRepository.findCostsForOrder(order._id);
-    const lines = lineCosts(order, requests, await dealsFor(requests));
+    const lines = lineCosts(order, requests, await dealsFor(requests), await extraSaleOf(order._id));
     const live = liveQuantityByItem(order);
     const min = await minBp();
     const ops = [];

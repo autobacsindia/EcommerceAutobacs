@@ -10,6 +10,10 @@
  *   • The customer's price is AFTER their coupon / karma share (what we actually
  *     received) — refundMathService's per-line net, the same figure a refund uses.
  *   • Delivery fees and courier costs are left out: margin is on the product only.
+ *   • Product money the customer paid on top, outside the website (an extra
+ *     "received" entry of purpose 'product', GST included), is part of what they paid
+ *     for the items: it is shared across the order's lines by their value
+ *     (owner, 2026-12-03). Delivery / packing / other charges are not.
  *   • A margin of exactly the minimum passes; only below it needs a reason + accounts.
  *
  * All money is integer paise; margin is in basis points (1% = 100 bp), floored, so a
@@ -49,13 +53,18 @@ export const pctText = (bp) => (bp == null ? '—' : `${Number((bp / 100).toFixe
  * line's share of the coupon / karma discount. Delivery fees are not in it.
  * @returns {Map<string, number>} itemId → paise
  */
-export function lineSales(order) {
+export function lineSales(order, extraSalePaise = 0) {
   const out = new Map();
   for (const item of order?.items || []) {
     const { netRupees } = refundableForLines(order, [{
       itemId: item._id, product: item.product, variantId: item.variantId, quantity: item.quantity, unitPrice: item.price,
     }]);
     out.set(idOf(item._id), toPaise(netRupees));
+  }
+  const extra = Math.max(0, Math.round(Number(extraSalePaise) || 0));
+  if (extra > 0 && out.size) {
+    const shares = allocate(extra, [...out.keys()], out);
+    for (const [k, v] of shares) out.set(k, out.get(k) + v);
   }
   return out;
 }
@@ -108,11 +117,12 @@ export function costRequests(order, requests) {
  * @param {object} order        an Order (items, discount, karmaDiscount, workflow for parts)
  * @param {Array}  requests     the order's supplier requests (any status; filtered here)
  * @param {Map}    dealsById    dealId → { agreedPaise, currency, itemIds }
+ * @param {number} extraSalePaise product money received outside the website (utils/extraCharge.js productReceivedPaise)
  * @returns {Map<string, {salePaise, costPaise, unknown, refs:string[], suppliers:string[]}>}
  *          only lines that carry at least one cost
  */
-export function lineCosts(order, requests, dealsById = new Map()) {
-  const sales = lineSales(order);
+export function lineCosts(order, requests, dealsById = new Map(), extraSalePaise = 0) {
+  const sales = lineSales(order, extraSalePaise);
   const lines = new Map();
   const touch = (itemId) => {
     if (!lines.has(itemId)) lines.set(itemId, { salePaise: sales.get(itemId) || 0, costPaise: 0, unknown: false, refs: [], suppliers: [] });

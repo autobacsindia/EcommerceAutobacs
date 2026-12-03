@@ -96,6 +96,14 @@ export default function ExtraChargeCard({ extra, showOrder = false }: { extra: E
       </div>
 
       <ul className="space-y-0.5 text-xs text-gray-500">
+        {extra.received && (
+          <li className="text-gray-700">
+            {extra.received.purposeLabel}
+            {extra.received.gst > 0
+              ? ` · ${rupees(extra.received.taxable)} + GST ${Math.round(extra.received.gstRate * 100)}% ${rupees(extra.received.gst)}`
+              : ' · no GST'}
+          </li>
+        )}
         {extra.received ? (
           <li>Added by {extra.requestedBy} · {formatDateTimeIST(extra.requestedAt)} · customer paid on {new Date(extra.received.on).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}{extra.received.reference ? ` · UTR ${extra.received.reference}` : ''}</li>
         ) : (
