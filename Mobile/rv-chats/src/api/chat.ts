@@ -7,6 +7,7 @@
  */
 import type { Http } from './http';
 import type {
+  CallHistoryItem,
   Channel, CrossPage, LocalFile, Me, Message, MessagePage, NotifyLevel, Person, SeenBy, SendInput, ThreadPage,
 } from './types';
 
@@ -51,6 +52,21 @@ export function createChatApi(http: Http) {
     channels: async () => (await http.get<{ channels: Channel[] }>('/chat/channels')).channels,
     /** Who has team chat open right now (web or phone) — the green dot. */
     presence: async () => (await http.get<{ online: string[] }>('/chat/presence')).online,
+    // ── my profile (the same endpoints as the website's "My profile"; the server
+    //    only lets a person change their own name, photo and status — never role or team) ──
+    setName: (name: string) => http.put<{ user: { name: string } }>('/profile', { name }),
+    /** A photo from the phone ({ uri, name, mime }); replaces the old one only after the new one is stored. */
+    uploadAvatar: (f: { uri: string; name: string; mime: string }) => {
+      const form = new FormData();
+      form.append('avatar', { uri: f.uri, name: f.name, type: f.mime } as unknown as Blob);
+      return http.upload<{ avatar: { url: string } }>('/profile/avatar', form);
+    },
+    removeAvatar: () => http.del('/profile/avatar'),
+    setStatus: (text: string, until: string | null) => http.put('/chat/status', { text, until }),
+    clearStatus: () => http.del('/chat/status'),
+    /** My calls, newest first; pass the last page's `nextBefore` for older ones. */
+    callHistory: (before?: string | null) =>
+      http.get<{ calls: CallHistoryItem[]; nextBefore: string | null }>(`/chat/calls${before ? `?before=${enc(before)}` : ''}`),
 
     messages: (channelId: string, before?: number | null) =>
       http.get<MessagePage>(`/chat/channels/${enc(channelId)}/messages${qs({ before, limit: 40 })}`),

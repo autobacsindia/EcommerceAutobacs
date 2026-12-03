@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { api, errorMessage } from '../../src/api';
 import type { Channel, Message } from '../../src/api/types';
@@ -24,12 +25,14 @@ import { setOpenChannel } from '../../src/state/keys';
 import { colors, font, spacing } from '../../src/theme';
 import { ErrorState, Loading } from '../../src/ui';
 import { Avatar } from '../../src/ui/chat';
+import { useCalls } from '../../src/calls/CallProvider';
 
 export default function ChatScreen() {
   const { id, thread } = useLocalSearchParams<{ id: string; thread?: string }>();
   const me = useMe();
   // The header title shares its row with the back arrow; keep it clear of it on narrow phones.
-  const titleWidth = useWindowDimensions().width - 96;
+  const windowWidth = useWindowDimensions().width;
+  const calls = useCalls();
   const channel = useChannel(id);
   const people = usePeople().data ?? NO_PEOPLE;
   const meAsPerson = useMemo(() => people.find((p) => p.id === me.userId) ?? null, [people, me.userId]);
@@ -67,6 +70,9 @@ export default function ChatScreen() {
 
   const title = channel?.name ?? '';
   const partner = channel ? dmPartnerId(channel) : null;
+  // Calls are one-to-one only (same as the website): a phone and a camera in a 1-to-1 chat's header.
+  const canCall = !!partner && !!calls;
+  const titleWidth = windowWidth - (canCall ? 190 : 96);
   const sub = typing.length
     ? typingLine(typing)
     : partner && online.has(partner)
@@ -97,6 +103,26 @@ export default function ChatScreen() {
               </View>
             </Pressable>
           ),
+          headerRight: canCall
+            ? () => (
+                <View style={styles.callBtns}>
+                  {(['video', 'audio'] as const).map((m) => (
+                    <Pressable
+                      key={m}
+                      onPress={() => void calls?.start(id, m)}
+                      disabled={calls?.busy}
+                      hitSlop={6}
+                      style={({ pressed }) => [styles.callBtn, pressed && { backgroundColor: colors.greenSoft }, calls?.busy && { opacity: 0.4 }]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${m === 'video' ? 'Video' : 'Voice'} call ${title}`}
+                      accessibilityHint={calls?.busy ? 'You are already in a call' : undefined}
+                    >
+                      <Ionicons name={m === 'video' ? 'videocam-outline' : 'call-outline'} size={m === 'video' ? 24 : 21} color={colors.ink} />
+                    </Pressable>
+                  ))}
+                </View>
+              )
+            : undefined,
         }}
       />
       <View style={{ flex: 1 }}>
@@ -165,6 +191,8 @@ function ChatIntro({ channel, online, empty }: { channel: Channel; online: boole
 }
 
 const styles = StyleSheet.create({
+  callBtns: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  callBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   intro: {
     alignSelf: 'center', alignItems: 'center', gap: 4, marginHorizontal: spacing.xl, marginTop: spacing.xl, marginBottom: spacing.md,
     paddingVertical: spacing.lg, paddingHorizontal: spacing.xl, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.75)', maxWidth: 340,
