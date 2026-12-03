@@ -1453,11 +1453,13 @@ class RazorpayService {
           // Payment failure now lives purely on the PAYMENT axis — it does NOT
           // change fulfillment status (the order stays `awaiting_payment`, so the
           // customer can retry). Only flip an order that hasn't already paid.
-          if (order.status === 'awaiting_payment' && order.paymentStatus !== 'paid') {
-            order.paymentStatus = 'failed';
-            await orderRepository.save(order);
+          // Conditional write, not read → save: a capture landing in between must win.
+          const updated = order.status === 'awaiting_payment' && order.paymentStatus !== 'paid'
+            ? await orderRepository.markPaymentUnsuccessfulIfUnpaid(orderId, 'failed')
+            : null;
+          if (updated) {
             // Surface it to the Sales CRM as a payment-failed lead (best-effort).
-            await leadSyncService.safeSync(() => leadSyncService.upsertFromOrder(order));
+            await leadSyncService.safeSync(() => leadSyncService.upsertFromOrder(updated));
             // Tell a storefront customer, after a delay, with a way to pay. Sales-panel
             // orders are excluded: their payment link is the salesperson's conversation.
             // One email per order however many attempts fail (jobId + notifiedStatuses),

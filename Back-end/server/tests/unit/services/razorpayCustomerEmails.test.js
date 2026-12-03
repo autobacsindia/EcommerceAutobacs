@@ -64,6 +64,12 @@ jest.unstable_mockModule('../../../repositories/orderRepository.js', () => ({
   default: {
     findById: async () => orderDoc,
     save: async (o) => { saved.push(o); return o; },
+    markPaymentUnsuccessfulIfUnpaid: async (id, paymentStatus) => {
+      if (orderDoc.status !== 'awaiting_payment' || orderDoc.paymentStatus === 'paid') return null;
+      orderDoc.paymentStatus = paymentStatus;
+      saved.push(orderDoc);
+      return orderDoc;
+    },
   },
 }));
 jest.unstable_mockModule('../../../repositories/paymentRepository.js', () => ({
