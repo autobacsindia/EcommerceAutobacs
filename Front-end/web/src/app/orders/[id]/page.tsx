@@ -986,8 +986,10 @@ export default function OrderDetailPage() {
           <div className="space-y-4">
             {order.items.map((item, index) => {
               const product = item.product;
-              const productName = product?.name || item.name || 'Unknown Product';
-              const productImage = product?.images?.[0]?.url || item.image;
+              // What was bought, as snapshotted on the order — a later rename or photo change
+              // on the product must not rewrite a past order. Live data only fills gaps.
+              const productName = item.name || product?.name || 'Unknown Product';
+              const productImage = item.image || product?.images?.[0]?.url;
               return (
                 <div key={item._id || index} className="flex gap-4 border-b border-hairline pb-4 last:border-b-0">
                   <div className="w-20 h-20 bg-obsidian-raised border border-hairline rounded-lg overflow-hidden shrink-0">

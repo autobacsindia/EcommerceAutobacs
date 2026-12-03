@@ -643,9 +643,12 @@ export const emailAdminDuplicatePaymentAlert = async ({ orderId, gatewayPaymentI
   const adminLink = adminOrderLink(order);
   const amount = Number(extra.amount) || 0;
 
-  const subject = `⚠ PAID TWICE — refund ${inr(amount)} — ${ref}`;
-  const intro =
-    'The customer was charged again for an order that was already paid. The first payment is kept on the order. Please refund this extra payment from the Razorpay dashboard — it is NOT refunded automatically.';
+  const afterCancel = extra.reason === 'order_cancelled';
+  const headline = afterCancel ? 'PAID AFTER CANCELLATION' : 'PAID TWICE';
+  const subject = `⚠ ${headline} — refund ${inr(amount)} — ${ref}`;
+  const intro = afterCancel
+    ? 'The customer paid for an order that had already been cancelled. The order stays cancelled and nothing will be shipped. Please refund this payment from the Razorpay dashboard — it is NOT refunded automatically.'
+    : 'The customer was charged again for an order that was already paid. The first payment is kept on the order. Please refund this extra payment from the Razorpay dashboard — it is NOT refunded automatically.';
 
   const text = [
     intro,
@@ -672,7 +675,7 @@ export const emailAdminDuplicatePaymentAlert = async ({ orderId, gatewayPaymentI
     ['Customer', `${escapeHtml(customer.name)}${customer.email ? ` &lt;${escapeHtml(customer.email)}&gt;` : ''}`],
     ['Phone', escapeHtml(customer.phone)],
   ];
-  const banner = alertBanner(`PAID TWICE — REFUND ${escapeHtml(inr(amount))}`, escapeHtml(gatewayPaymentId));
+  const banner = alertBanner(`${headline} — REFUND ${escapeHtml(inr(amount))}`, escapeHtml(gatewayPaymentId));
   const html = renderEmail(subject, intro, rows, 'Open order', adminLink, banner);
 
   const result = await sendToAdmins({ subject, text, html }, `duplicate-capture ${orderId}`);

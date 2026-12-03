@@ -174,6 +174,9 @@ class ShipmentService {
         order.shipments?.length || 0,
         shipment,
         mirror,
+        // Also unchanged: the cancellations (a line cancelled meanwhile may be these
+        // very units) and a shippable status (a whole-order cancel meanwhile).
+        { cancellationCount: order.cancellations?.length || 0, statuses: [...SHIPPABLE_STATUSES] },
       );
       if (!updated) continue; // lost the race — re-read and re-validate
 
@@ -297,6 +300,10 @@ class ShipmentService {
       orderId, shipmentId, SHIPMENT_STATUS.PACKED, SHIPMENT_STATUS.SHIPPED, extra,
     );
     if (!updated) {
+      const current = await orderRepository.findById(orderId);
+      if (current?.status === 'cancelled') {
+        return { success: false, message: 'This order is cancelled — its parcels cannot be dispatched.' };
+      }
       return { success: false, message: 'Parcel not found, or it has already been dispatched.' };
     }
 

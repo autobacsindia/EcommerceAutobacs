@@ -49,8 +49,10 @@ class ReturnRequestRepository {
       .select('status refund.status refund.finalAmount timeline createdAt').lean();
   }
 
-  async hasInFlightForOrder(orderId, statuses) {
-    return !!(await ReturnRequest.exists({ order: orderId, status: { $in: statuses } }));
+  async hasInFlightForOrder(orderId, statuses, excludeId = null) {
+    const filter = { order: orderId, status: { $in: statuses } };
+    if (excludeId) filter._id = { $ne: excludeId };
+    return !!(await ReturnRequest.exists(filter));
   }
 
   /**

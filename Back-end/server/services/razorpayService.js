@@ -170,6 +170,10 @@ class RazorpayService {
     if (!email && !phone) {
       throw new Error('A phone or email is required to send a payment link');
     }
+    // A cancelled order has nothing to pay for (an EXTRA charge has its own checks).
+    if (!extra && order.status === 'cancelled') {
+      throw new Error('This order is cancelled — a payment link cannot be sent for it');
+    }
     try {
       const Razorpay = await import('razorpay');
       const instance = new Razorpay.default({ key_id: this.key_id, key_secret: this.key_secret });
@@ -420,7 +424,14 @@ class RazorpayService {
         // payment link, paying again after a slow webhook). Overwriting order.payment
         // would hide the first payment; ignoring it would hide the customer's money.
         // Record it, keep the first payment, and alert accounts to refund by hand.
-        if (order.paymentStatus === 'paid') {
+        // ── CANCELLED and unpaid → money to give back, not a sale ───────────────
+        // The customer (or the admin) cancelled while a UPI collect / popup / link
+        // was still open, and the capture landed afterwards. Treating it as the
+        // order's payment would send "order confirmed", alert the teams to ship and
+        // flag no refund. Record it like an extra capture instead: kept on record,
+        // accounts alerted to refund it, the order stays cancelled.
+        const paidAfterCancel = order.status === 'cancelled' && order.paymentStatus !== 'paid';
+        if (order.paymentStatus === 'paid' || paidAfterCancel) {
           const amount = (Number(paymentData.amount) || 0) / 100; // paise → rupees
           const method = resolvePaymentMethod(paymentData);
           const extraRecord = await paymentRepository.createPayment(
@@ -442,7 +453,10 @@ class RazorpayService {
           );
           order.duplicateCaptures = [
             ...(order.duplicateCaptures || []),
-            { gatewayPaymentId: paymentData.id, payment: extraRecord._id, amount, method, capturedAt: new Date() }
+            {
+              gatewayPaymentId: paymentData.id, payment: extraRecord._id, amount, method, capturedAt: new Date(),
+              reason: paidAfterCancel ? 'order_cancelled' : 'paid_twice',
+            }
           ];
           await orderRepository.save(order, session);
           paymentId = extraRecord._id;
@@ -919,6 +933,35 @@ class RazorpayService {
       key_secret: this.key_secret
     });
 
+    /*
+      ONE refund per cancellation / return / extra charge, even across a lost reply.
+      If Razorpay created the refund but its answer never reached us (timeout, dropped
+      connection), the caller marks the record "failed" and the admin presses Retry.
+      Razorpay only refuses refunds over the CAPTURED amount, so a second PARTIAL
+      refund would go through and the customer would be paid twice. So before
+      creating one, look for a refund this record already made (we tag each with its
+      record id in `notes`) and adopt it. If Razorpay cannot be asked, refuse rather
+      than refund blind — the record stays retryable.
+    */
+    const recordNote = cancellationId ? ['cancellationId', String(cancellationId)]
+      : returnId ? ['returnId', String(returnId)]
+        : extraChargeId ? ['extraChargeId', String(extraChargeId)]
+          : null;
+    if (recordNote) {
+      let existing;
+      try {
+        existing = await this._findRefundByNote(instance, paymentId, recordNote[0], recordNote[1]);
+      } catch (error) {
+        const desc = error?.error?.description || error?.message || String(error);
+        console.error(`[Razorpay] could not list refunds for ${paymentId} before refunding:`, desc);
+        throw new Error(`Could not check Razorpay for an earlier refund — nothing was refunded. Try again in a minute. (${desc})`);
+      }
+      if (existing) {
+        console.warn(`[Razorpay] adopting existing refund ${existing.id} for ${recordNote[0]}=${recordNote[1]} (an earlier reply was lost)`);
+        return { success: true, refundId: existing.id, status: existing.status, amount: existing.amount, adopted: true };
+      }
+    }
+
     try {
       const refund = await instance.payments.refund(paymentId, {
         amount: amountPaise,
@@ -975,6 +1018,23 @@ class RazorpayService {
       console.error(`[Razorpay] refund failed for payment ${paymentId}:`, desc);
       throw new Error(`Failed to create Razorpay refund: ${desc}`);
     }
+  }
+
+  /**
+   * The refund on `paymentId` that carries notes[key] === value (not a failed one),
+   * or null. Pages through every refund on the payment (100 at a time; a payment
+   * has a handful at most).
+   */
+  async _findRefundByNote(instance, paymentId, key, value) {
+    const PAGE = 100;
+    for (let skip = 0; skip < 1000; skip += PAGE) {
+      const res = await instance.payments.fetchMultipleRefund(paymentId, { count: PAGE, skip });
+      const items = res?.items || [];
+      const hit = items.find((r) => r?.notes?.[key] != null && String(r.notes[key]) === value && r.status !== 'failed');
+      if (hit) return hit;
+      if (items.length < PAGE) return null;
+    }
+    return null;
   }
 
   /**
@@ -1393,11 +1453,13 @@ class RazorpayService {
           // Payment failure now lives purely on the PAYMENT axis — it does NOT
           // change fulfillment status (the order stays `awaiting_payment`, so the
           // customer can retry). Only flip an order that hasn't already paid.
-          if (order.status === 'awaiting_payment' && order.paymentStatus !== 'paid') {
-            order.paymentStatus = 'failed';
-            await orderRepository.save(order);
+          // Conditional write, not read → save: a capture landing in between must win.
+          const updated = order.status === 'awaiting_payment' && order.paymentStatus !== 'paid'
+            ? await orderRepository.markPaymentUnsuccessfulIfUnpaid(orderId, 'failed')
+            : null;
+          if (updated) {
             // Surface it to the Sales CRM as a payment-failed lead (best-effort).
-            await leadSyncService.safeSync(() => leadSyncService.upsertFromOrder(order));
+            await leadSyncService.safeSync(() => leadSyncService.upsertFromOrder(updated));
             // Tell a storefront customer, after a delay, with a way to pay. Sales-panel
             // orders are excluded: their payment link is the salesperson's conversation.
             // One email per order however many attempts fail (jobId + notifiedStatuses),

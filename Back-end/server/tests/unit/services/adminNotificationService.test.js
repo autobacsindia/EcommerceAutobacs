@@ -519,6 +519,18 @@ describe('emailAdminDuplicatePaymentAlert', () => {
     expect(msg.text).toMatch(/NOT refunded automatically/);
   });
 
+  test('a payment after cancellation says so (the order stays cancelled)', async () => {
+    mockOrderFindById.mockResolvedValue(makeOrder({
+      status: 'cancelled',
+      duplicateCaptures: [{ gatewayPaymentId: 'pay_extra', amount: 999, method: 'upi', reason: 'order_cancelled' }],
+    }));
+    mockSendEmail.mockResolvedValue({ success: true });
+    await emailAdminDuplicatePaymentAlert({ orderId: 'o1', gatewayPaymentId: 'pay_extra' });
+    const msg = mockSendEmail.mock.calls[0][0];
+    expect(msg.subject).toMatch(/PAID AFTER CANCELLATION/);
+    expect(msg.text).toMatch(/already been cancelled/);
+  });
+
   test('does nothing for a payment the order has not recorded as extra (stale job)', async () => {
     mockOrderFindById.mockResolvedValue(charged());
     const result = await emailAdminDuplicatePaymentAlert({ orderId: 'o1', gatewayPaymentId: 'pay_other' });

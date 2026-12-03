@@ -1269,8 +1269,8 @@ export const markPaymentFailed = async (req, res) => {
     });
   }
 
-  order.paymentStatus = 'failed';
-  order.statusHistory.push({
+  // One conditional write: a webhook capture landing after the check above wins.
+  const updated = await orderRepository.markPaymentUnsuccessfulIfUnpaid(order._id, 'failed', {
     status: order.status,
     timestamp: new Date(),
     updatedBy: req.user.id,
@@ -1278,12 +1278,14 @@ export const markPaymentFailed = async (req, res) => {
     notes: `Payment failed reported by client. ${errorDescription ? 'Error: ' + errorDescription : ''}`,
     metadata: { paymentId, errorDescription }
   });
-  await orderRepository.save(order);
+  if (!updated) {
+    return res.status(409).json({ success: false, code: 'ORDER_ALREADY_PAID', message: 'This order has just been paid.' });
+  }
 
   // Surface as a payment-failed lead (best-effort).
-  await leadSyncService.safeSync(() => leadSyncService.upsertFromOrder(order));
+  await leadSyncService.safeSync(() => leadSyncService.upsertFromOrder(updated));
 
-  res.json({ success: true, message: 'Payment marked as failed', order });
+  res.json({ success: true, message: 'Payment marked as failed', order: updated });
 };
 
 // @desc    Mark that the customer cancelled the payment (dismissed the popup)
@@ -1310,20 +1312,22 @@ export const cancelPayment = async (req, res) => {
     });
   }
 
-  order.paymentStatus = 'cancelled';
-  order.statusHistory.push({
+  // One conditional write: a webhook capture landing after the check above wins.
+  const updated = await orderRepository.markPaymentUnsuccessfulIfUnpaid(order._id, 'cancelled', {
     status: order.status,
     timestamp: new Date(),
     updatedBy: req.user.id,
     reason: 'payment_cancelled',
     notes: 'Payment cancelled by the customer (popup dismissed)'
   });
-  await orderRepository.save(order);
+  if (!updated) {
+    return res.status(409).json({ success: false, code: 'ORDER_ALREADY_PAID', message: 'This order has just been paid.' });
+  }
 
   // Surface as a "payment cancelled" lead (best-effort).
-  await leadSyncService.safeSync(() => leadSyncService.upsertFromOrder(order));
+  await leadSyncService.safeSync(() => leadSyncService.upsertFromOrder(updated));
 
-  res.json({ success: true, message: 'Payment cancelled', order });
+  res.json({ success: true, message: 'Payment cancelled', order: updated });
 };
 
 // @desc    Delete an order (Only cancelled or failed orders)

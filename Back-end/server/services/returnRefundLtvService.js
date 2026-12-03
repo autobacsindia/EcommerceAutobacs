@@ -25,6 +25,41 @@
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
 import userRepository from '../repositories/userRepository.js';
 import affiliateCommissionService from './affiliateCommissionService.js';
+import orderRepository from '../repositories/orderRepository.js';
+import { getOrderQueue } from '../queue/queues.js';
+import { IN_FLIGHT_RETURN_STATUSES } from '../config/returnPolicy.js';
+
+/** The same clean-up an admin-set `returned` runs (orderStatusService LOYALTY_JOB_BY_STATUS). */
+export const FULL_RETURN_JOB = 'post-order-refunded';
+
+/**
+ * When this refund settles the LAST return of an order that came back whole, run the
+ * order-level clean-up: give back redeemed points, release the coupon, take back the
+ * points earned on the order, and close the affiliate commission.
+ *
+ * ── WHY HERE, NOT AT APPROVAL ─────────────────────────────────────────────────────
+ * The order flips to `returned` when the last return is APPROVED
+ * (orderRepository.markReturnedOnReturnApproval), and that flip is undone if the goods
+ * fail inspection. Taking points back at approval would take them from a customer who
+ * ends up keeping the goods. A settled refund is the point of no return.
+ *
+ * ── IDEMPOTENT ────────────────────────────────────────────────────────────────────
+ * Fixed jobId per order, and every step of the job is itself once-only (ledger
+ * checks, coupon release by order, clamped clawback), so a second return settling, a
+ * webhook retry, or an admin also picking "Returned" cannot double anything.
+ */
+async function enqueueFullReturnCleanupIfDone(orderId, returnId) {
+  const order = await orderRepository.findById(orderId);
+  if (order?.status !== 'returned') return false;
+  // Another return still waiting for its refund: that one's settlement runs this.
+  if (await returnRequestRepository.hasInFlightForOrder(orderId, IN_FLIGHT_RETURN_STATUSES, returnId)) return false;
+  if (!process.env.REDIS_URL) {
+    console.warn(`[ReturnLTV] order ${orderId} fully returned but no queue — loyalty clean-up NOT run; repair by hand`);
+    return false;
+  }
+  await getOrderQueue().add(FULL_RETURN_JOB, { orderId: String(orderId) }, { jobId: `${FULL_RETURN_JOB}|${orderId}` });
+  return true;
+}
 
 /**
  * Reverse the net LTV for a completed return refund, exactly once.
@@ -94,6 +129,17 @@ export const reverseReturnLtvOnce = async (returnId) => {
           + `${rr.order}. The refund is committed; the affiliate ledger overstates what is `
           + 'owed by that line\'s share and needs manual repair.';
         console.error(message, err.message);
+      }
+    }
+
+    // Behind the same claim (see the note at the top), and before the user/amount
+    // exit below, which has nothing to do with the order-level clean-up.
+    if (rr.order) {
+      try {
+        await enqueueFullReturnCleanupIfDone(rr.order, rr._id);
+      } catch (err) {
+        console.error(`[ReturnLTV] full-return clean-up NOT queued for order ${rr.order} `
+          + `(return ${returnId}): ${err.message}. Points/coupon need manual repair.`);
       }
     }
 

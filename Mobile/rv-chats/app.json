@@ -86,6 +86,14 @@
           "microphonePermission": "RV Chats uses the microphone for voice and video calls with your colleagues."
         }
       ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "# react-native-webrtc: R8 strips the JNI-registered org.webrtc classes (Dav1dDecoder$Natives etc.) and fails the release build.\n-keep class org.webrtc.** { *; }\n-dontwarn org.webrtc.**\n# react-native-incall-manager\n-keep class com.zxcpoiu.incallmanager.** { *; }"
+          }
+        }
+      ],
       "expo-updates"
     ],
     "experiments": {
