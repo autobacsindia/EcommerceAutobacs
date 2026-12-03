@@ -409,6 +409,7 @@ describe('User Journey Integration Flow', () => {
     
     fireEvent.change(screen.getByLabelText(/House name \/ flat/), { target: { value: 'Flat 4B' } });
     fireEvent.change(screen.getByLabelText(/Street \/ Area/), { target: { value: '123 Main St' } });
+    fireEvent.change(screen.getByLabelText(/^Landmark/), { target: { value: 'Opp. Lulu Mall' } });
     fireEvent.change(screen.getByLabelText(/City/i), { target: { value: 'Mumbai' } });
     fireEvent.change(screen.getByLabelText(/State/i), { target: { value: 'MH' } });
     fireEvent.change(screen.getByLabelText(/PIN\ code/i), { target: { value: '400001' } });

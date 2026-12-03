@@ -46,6 +46,7 @@ import { isSplitPaid, SPLIT_REFUND_MESSAGE } from '../utils/splitPayment.js';
 import { forCustomer as forCustomerExtras, customerReceipt as extraChargeReceiptFor } from '../services/orderExtraChargeService.js';
 import { pinnedIds, withoutPinned, inPinOrder } from '../services/orderPinService.js';
 import { isAddressEditable, updateShippingAddress } from '../services/orderAddressService.js';
+import { customerSummary } from '../services/gstInvoiceService.js';
 
 /**
  * Project a populated Payment document down to what a client may see.
@@ -388,7 +389,10 @@ export const getOrderById = async (req, res) => {
     // Admin address corrections carry internal reasons and staff names.
     addressChanges: _addressChanges,
     // Gateway failure diagnostics and extra captures awaiting refund: staff-only.
-    paymentAttempts: _paymentAttempts, duplicateCaptures: _duplicateCaptures, ...customerSafe
+    paymentAttempts: _paymentAttempts, duplicateCaptures: _duplicateCaptures,
+    // The uploaded GST invoice: staff history and storage refs. The customer gets the
+    // number and date below and downloads the file through /gst-invoices/mine.
+    gstInvoice: _gstInvoice, ...customerSafe
   } = order;
   // A quotation's % discount: the customer sees the percent and amount; the reason
   // and who gave it stay with staff.
@@ -398,6 +402,8 @@ export const getOrderById = async (req, res) => {
 
   const normalizedOrder = {
     ...(staffView ? order : customerSafe),
+    // { number, date } once Accounts has uploaded the GST invoice, else null.
+    gstInvoice: customerSummary(order),
     shippingSlip: signedSlip,
     shipments: signedShipments,
     returnRequest: hasRealReturnRequest ? order.returnRequest : undefined,

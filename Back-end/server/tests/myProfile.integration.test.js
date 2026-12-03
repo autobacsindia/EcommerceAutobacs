@@ -97,7 +97,7 @@ describe('PUT /profile — editing my own profile', () => {
 
   it('checkout still saves addresses through PUT /profile (name + email + addresses)', async () => {
     const { user, token, email } = await signIn('customer');
-    const addresses = [{ fullName: 'Asha', phone: '9876543210', addressLine1: '1 Road', city: 'Kochi', state: 'Kerala', postalCode: '682001' }];
+    const addresses = [{ fullName: 'Asha', phone: '9876543210', houseNumber: 'Flat 2', addressLine1: '1 Road', landmark: 'Near the temple', city: 'Kochi', state: 'Kerala', postalCode: '682001' }];
     await put(token, { name: 'customer person', email, addresses }).expect(200);
     const saved = await User.findById(user._id).lean();
     expect(saved.addresses).toHaveLength(1);
@@ -266,7 +266,7 @@ describe('Past orders are snapshots', () => {
 
     await put(token, {
       name: 'New Name', phone: '9876543210',
-      addresses: [{ fullName: 'New Name', phone: '9876543210', addressLine1: '9 New Street', city: 'Chennai', state: 'Tamil Nadu', postalCode: '600073' }],
+      addresses: [{ fullName: 'New Name', phone: '9876543210', houseNumber: 'No. 9', addressLine1: '9 New Street', landmark: 'Opp. bus stand', city: 'Chennai', state: 'Tamil Nadu', postalCode: '600073' }],
     }).expect(200);
 
     const after = await Order.findById(order._id).lean();

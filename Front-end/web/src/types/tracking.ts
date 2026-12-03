@@ -53,8 +53,9 @@ export interface TrackingData {
   trackingNumber: string;
   carrier: Carrier;
   currentStatus: OrderStatus;
-  estimatedDelivery: string;
-  destination: TrackingDestination;
+  /** null until a date is known (the server never sends an unparseable value). */
+  estimatedDelivery: string | null;
+  destination: Partial<TrackingDestination>;
   events: TrackingEvent[];
   /**
    * The order-moment picture, chosen by the server from confirmed order state.

@@ -86,6 +86,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
   if (team === 'procurement') nav.push({ href: '/team/procurement', label: 'Orders', icon: PackageSearch }, { href: '/team/deliveries', label: 'Deliveries', icon: Truck }, delivered);
   // Accounts decides what procurement and every team raise: one list across orders.
   if (team === 'accounts') nav.push({ href: '/team/approvals', label: 'Waiting for approval', icon: ClipboardCheck }, { href: '/team/refunds', label: 'Refunds', icon: Wallet }, paid, delivered);
+  // Dispatched orders still waiting for the GST invoice Accounts makes in Zoho.
+  if (team === 'accounts') nav.push({ href: '/team/gst-invoices', label: 'GST invoices', icon: ReceiptText });
   if (team === 'operations') nav.push({ href: '/team/deliveries', label: 'Deliveries', icon: Truck }, paid, delivered);
   if (team === 'marketing') nav.push(...MARKETING_AREAS.map(({ href, label, icon }) => ({ href, label, icon })));
   // Developer (DevOps): every problem customers hit on the website, to fix and mark resolved.

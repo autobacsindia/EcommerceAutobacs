@@ -10,6 +10,7 @@ import { TrackingTimeline } from '@/components/tracking/TrackingTimeline';
 import { getStatusBadgeColor } from '@/utils/trackingHelpers';
 import OrderMoment from '@/components/orders/OrderMoment';
 import { momentSignature } from '@/components/orders/orderMomentCopy';
+import { estimatedDeliveryText } from '@/components/tracking/TrackingTimeline';
 
 /** Event statuses that mean the parcel is with the courier (words the "late" picture). */
 const WITH_COURIER = new Set(['picked_up', 'in_transit', 'out_for_delivery', 'delivered', 'failed_delivery']);
@@ -247,11 +248,7 @@ function TrackOrderPageInner() {
                 <div>
                   <p className="text-sm text-ink-muted">Estimated Delivery</p>
                   <p className="text-lg font-semibold text-ink">
-                    {new Date(trackingData.estimatedDelivery).toLocaleDateString('en-US', {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric'
-                    })}
+                    {estimatedDeliveryText(trackingData.estimatedDelivery, trackingData.currentStatus)}
                   </p>
                 </div>
               </div>
@@ -259,7 +256,7 @@ function TrackOrderPageInner() {
               <div className="mt-4 pt-4 border-t border-hairline">
                 <p className="text-sm text-ink-muted">Destination</p>
                 <p className="text-base text-ink">
-                  {trackingData.destination.city}, {trackingData.destination.state} {trackingData.destination.postalCode}
+                  {[trackingData.destination?.city, trackingData.destination?.state, trackingData.destination?.postalCode].filter(Boolean).join(', ') || '—'}
                 </p>
               </div>
 

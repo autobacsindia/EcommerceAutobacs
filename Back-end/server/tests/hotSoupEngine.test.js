@@ -92,6 +92,7 @@ describe('every source answers the adapter contract', () => {
     leave: [{ _id: oid(), number: 'LV-0007', status: 'pending_head', approver: u1, createdAt: at }],
     enquiry: [{ _id: oid(), ref: 'ENQ-5', status: 'sent', createdBy: u1, createdAt: at }],
     problem: [{ _id: oid(), title: 'Printer', by: u1, team: 'operations', createdAt: at }],
+    gst_invoice: [{ _id: oid(), status: 'shipped', createdAt: at, statusHistory: [{ status: 'shipped', timestamp: at }] }],
   };
 
   it.each(sources.SOUP_SOURCE_LIST.map((s) => [s.subject, s]))('%s', (subject, source) => {

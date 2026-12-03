@@ -162,6 +162,7 @@ describe('Checkout Page Integration', () => {
     fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'John Doe' } });
     fireEvent.change(screen.getByLabelText(/House name \/ flat/), { target: { value: 'Flat 4B' } });
     fireEvent.change(screen.getByLabelText(/Street \/ Area/), { target: { value: '123 Main St' } });
+    fireEvent.change(screen.getByLabelText(/^Landmark/), { target: { value: 'Opp. Lulu Mall' } });
     fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Mumbai' } });
     fireEvent.change(screen.getByLabelText('State'), { target: { value: 'Maharashtra' } });
     fireEvent.change(screen.getByLabelText('PIN code'), { target: { value: '400001' } });

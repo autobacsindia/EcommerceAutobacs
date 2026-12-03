@@ -210,6 +210,25 @@ const STATUS_DESCRIPTIONS = {
   exception: 'Exception occurred'
 };
 
+/**
+ * The best estimated-delivery date to show the public tracking page, or null.
+ * Order-level first, then the latest-dated parcel. Invalid dates are dropped.
+ * @param {object} order - lean order (estimatedDelivery, shipments[].estimatedDelivery)
+ * @returns {Date|null}
+ */
+export const publicEstimatedDelivery = (order) => {
+  const valid = (v) => {
+    if (!v) return null;
+    const d = v instanceof Date ? v : new Date(v);
+    return Number.isNaN(d.getTime()) ? null : d;
+  };
+  const own = valid(order?.estimatedDelivery);
+  if (own) return own;
+  const parcels = (order?.shipments || []).map((s) => valid(s?.estimatedDelivery)).filter(Boolean);
+  if (!parcels.length) return null;
+  return parcels.reduce((a, b) => (b > a ? b : a));
+};
+
 class OrderTrackingService {
   /**
    * Generate tracking number based on carrier
@@ -561,7 +580,10 @@ class OrderTrackingService {
         trackingNumber: order.trackingNumber,
         carrier: order.carrier,
         currentStatus: order.status,
-        estimatedDelivery: order.estimatedDelivery,
+        // The order-level date is only set on some paths; a parcel's own date is the
+        // next best. null (never undefined / an unparseable value) when neither is
+        // known, so the page can say "confirmed once it ships" instead of "Invalid Date".
+        estimatedDelivery: publicEstimatedDelivery(order),
         deliveredAt: order.deliveredAt,
         destination: {
           city: order.shippingAddress?.city,

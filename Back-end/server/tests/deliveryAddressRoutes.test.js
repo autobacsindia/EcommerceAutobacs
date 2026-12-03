@@ -54,6 +54,9 @@ describe('website checkout refuses a bad address before anything is priced or sa
     ['one-word street', { addressLine1: 'Kochi' }, 'one word'],
     ['junk street', { addressLine1: '----' }, "doesn't look right"],
     ['junk landmark', { landmark: 'aaaa' }, 'landmark'],
+    ['missing landmark', { landmark: undefined }, 'landmark'],
+    ['pilot order #C969B00F: plus code as house no.', { houseNumber: 'WMG8+2R8' }, 'map code'],
+    ['maps link as street', { addressLine1: 'https://maps.app.goo.gl/AbC123' }, 'map code'],
   ])('POST /orders — %s → 400', async (_n, over, msg) => {
     const { token } = await login();
     const res = await request(app).post(`${BASE}/orders`).set('Authorization', `Bearer ${token}`)
@@ -74,10 +77,10 @@ describe('website checkout refuses a bad address before anything is priced or sa
     expect(text(res)).toContain('house name or flat / building number');
   });
 
-  it('a good address gets past the address check (landmark optional)', async () => {
+  it('a good address gets past the address check', async () => {
     const { token } = await login();
     const res = await request(app).post(`${BASE}/orders`).set('Authorization', `Bearer ${token}`)
-      .send({ items, shippingAddress: { ...GOOD, landmark: undefined }, paymentMethod: 'razorpay' });
+      .send({ items, shippingAddress: GOOD, paymentMethod: 'razorpay' });
     // The made-up product then fails later — but not on the address.
     expect(text(res)).not.toContain('house name or flat');
     expect(text(res)).not.toContain('street and area');
