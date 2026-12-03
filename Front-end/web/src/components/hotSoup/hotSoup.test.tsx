@@ -20,7 +20,7 @@ jest.mock('next/link', () => ({ __esModule: true, default: ({ href, children, ..
 const item = (over: Partial<SoupItem>): SoupItem => ({
   key: 'k', subject: 'lead', sourceLabel: 'Website leads', stage: 'lead.follow_up', stageLabel: 'Website lead follow-up', title: 'Joby',
   ref: 'Joby', team: 'sales', owner: { id: 'u1', name: 'Akash', team: 'sales', source: 'holder' },
-  enteredAt: '2026-11-30T04:00:00Z', dueAt: '2026-12-01T04:00:00Z', heldMin: 1080, pct: 220, heat: 'burning', late: true,
+  enteredAt: '2026-11-30T04:00:00Z', dueAt: '2026-12-01T04:00:00Z', heldMin: 960, pct: 220, heat: 'burning', late: true,
   hrefAdmin: '/admin/leads/l1', hrefTeam: '/team/leads', delayId: 'd'.repeat(24), lastReason: null, ...over,
 });
 const reasons = [
@@ -35,7 +35,8 @@ beforeEach(() => { get.mockReset(); post.mockReset(); });
 it('helpers: office time and the summary clock', () => {
   expect(heldFor(45)).toBe('45m');
   expect(heldFor(200)).toBe('3h 20m');
-  expect(heldFor(1080)).toBe('2 days');
+  expect(heldFor(480)).toBe('1 day'); // one office day = 10:00–18:00
+  expect(heldFor(960)).toBe('2 days');
   expect(clockLabel(17 * 60 + 30)).toBe('5:30 pm');
 });
 
@@ -82,7 +83,7 @@ describe('Heat board', () => {
     totals: { burning: 1, hot: 0, warm: 1, cool: 0 },
     byTeam: { sales: { burning: 1, hot: 0, warm: 0, cool: 0 }, accounts: { burning: 0, hot: 0, warm: 1, cool: 0 } },
     bySource: { lead: { burning: 1, hot: 0, warm: 0, cool: 0 }, bank_transfer: { burning: 0, hot: 0, warm: 1, cool: 0 } },
-    hottestHolders: [{ id: 'u1', name: 'Akash', team: 'sales', counts: { burning: 1, hot: 0, warm: 0, cool: 0 }, total: 1, maxPct: 220, longestMin: 1080 }],
+    hottestHolders: [{ id: 'u1', name: 'Akash', team: 'sales', counts: { burning: 1, hot: 0, warm: 0, cool: 0 }, total: 1, maxPct: 220, longestMin: 960 }],
     items: [
       item({ key: 'a' }),
       item({ key: 'c', subject: 'bank_transfer', sourceLabel: 'Bank transfers', heat: 'warm', pct: 60, late: false, team: 'accounts', ref: 'Transfer · #9', owner: { id: 'u2', name: 'Meera', team: 'accounts', source: 'team_head' }, hrefAdmin: '/admin/bank-transfers' }),

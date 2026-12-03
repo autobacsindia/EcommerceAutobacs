@@ -561,7 +561,8 @@ describe('overtime, month view, payroll exports, auto-close', () => {
   test('HR manual punches → overtime computed; HR approves at most what was worked', async () => {
     const date = pastWorkday(2);
     expect((await manual(hr.agent, aliceP._id, 'in', istInstant(date, '09:00'))).status).toBe(201);
-    const out = await manual(hr.agent, aliceP._id, 'out', istInstant(date, '21:00'));
+    // 09:00–20:00 = 11 h; the fallback shift (10:00–18:00) is a full day at 8 h → 180 overtime.
+    const out = await manual(hr.agent, aliceP._id, 'out', istInstant(date, '20:00'));
     expect(out.body.day).toMatchObject({ overtimeMinutes: 180, status: 'present' });
     const tooMuch = await hr.agent.post(`${API}/employees/${aliceP._id}/attendance/${date}/overtime`).send({ approvedMinutes: 999 });
     expect(tooMuch.status).toBe(400);
@@ -595,7 +596,7 @@ describe('overtime, month view, payroll exports, auto-close', () => {
     const r1 = await autoCloseOpenDays(istInstant(addDays(date, 1), '01:00'));
     expect(r1.closed).toBe(1);
     const out = await AttendancePunch.findOne({ employee: aliceP._id, source: 'auto_close' }).lean();
-    expect(out.at.toISOString()).toBe(istInstant(date, '19:00').toISOString());
+    expect(out.at.toISOString()).toBe(istInstant(date, '18:00').toISOString()); // fallback shift end
     const day = await AttendanceDay.findOne({ employee: aliceP._id, date }).lean();
     expect(day).toMatchObject({ autoClosed: true, overtimeMinutes: 0, needsReview: false });
     const r2 = await autoCloseOpenDays(istInstant(addDays(date, 1), '01:15'));

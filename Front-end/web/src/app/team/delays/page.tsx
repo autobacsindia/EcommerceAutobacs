@@ -20,7 +20,7 @@ export default function MyDelaysPage() {
       <div>
         <h1 className="text-2xl font-bold text-gray-900">My delays</h1>
         <p className="text-sm text-gray-500">
-          What is late, due today or waiting on you — counted in office hours (Mon–Sat, 9:30–6:30). Give a reason or move it
+          What is late, due today or waiting on you — counted in office hours (Mon–Sat, 10–6). Give a reason or move it
           along from here.
         </p>
       </div>

@@ -86,8 +86,8 @@ describe('short days and absences', () => {
 });
 
 describe('overtime', () => {
-  test('after 9 h worked; auto-closed days never earn it', () => {
-    expect(day([p('in', '09:00'), p('out', '20:00')]).overtimeMinutes).toBe(120);
+  test('after 8 h worked; auto-closed days never earn it', () => {
+    expect(day([p('in', '09:00'), p('out', '20:00')]).overtimeMinutes).toBe(180);
     expect(day([p('in', '07:00'), p('out', '20:00', { source: 'auto_close' })]).overtimeMinutes).toBe(0);
   });
   test('overtimeStateAfter: new overtime waits for a decision with 0 approved (unapproved = 0 paid)', () => {

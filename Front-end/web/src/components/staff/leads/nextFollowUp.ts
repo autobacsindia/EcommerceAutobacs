@@ -1,6 +1,6 @@
 /**
  * "Next follow-up by" choices, in India time whatever the device's clock zone.
- * The server moves any time outside office hours (10 am – 7 pm, Mon – Sat) to the
+ * The server moves any time outside office hours (10 am – 6 pm, Mon – Sat) to the
  * next opening, so these only need to be sensible, not exact.
  */
 const IST_MS = 5.5 * 60 * 60 * 1000;
@@ -17,7 +17,8 @@ export type NextChoice = { key: string; label: string; at: Date };
 
 export function nextChoices(now: Date = new Date()): NextChoice[] {
   const out: NextChoice[] = [{ key: 'hour', label: 'In 1 hour', at: new Date(now.getTime() + 60 * 60_000) }];
-  if (istHour(now) < 17) out.push({ key: 'evening', label: 'This evening (6 pm)', at: istAt(now, 0, 18) });
+  // 5 pm, not 6: the office closes at 6 pm, so a 6 pm deadline would move to tomorrow 10 am.
+  if (istHour(now) < 16) out.push({ key: 'evening', label: 'This evening (5 pm)', at: istAt(now, 0, 17) });
   out.push({ key: 'tomorrow', label: 'Tomorrow 11 am', at: istAt(now, 1, 11) });
   out.push({ key: 'three', label: 'In 3 days', at: istAt(now, 3, 11) });
   return out;

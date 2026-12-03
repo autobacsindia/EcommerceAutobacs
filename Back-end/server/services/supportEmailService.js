@@ -329,7 +329,7 @@ export const sendAcknowledgement = async (ticket, { now = new Date() } = {}) => 
 /**
  * After-hours auto-reply on an EXISTING ticket: one polite note per ticket per
  * closed stretch (the once-only key is the day we next open, so every mail from
- * 6:30 pm to 9:30 am — or across Sunday — shares one key). Callers decide whether
+ * 6 pm to 10 am — or across Sunday — shares one key). Callers decide whether
  * the inbound mail deserves one (see followUpInbound); this only sends it.
  */
 export const sendAfterHoursReply = async (ticket, { now = new Date() } = {}) => {

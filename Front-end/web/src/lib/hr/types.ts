@@ -227,6 +227,29 @@ export type LeaveRequest = {
 
 export type LeaveDecision = 'approved' | 'rejected';
 
+// ── Leave types (routes/hr/leave.js; quotas are HALF-days on the wire) ──
+export type LeaveAccrual = 'yearly_upfront' | 'monthly';
+export type LeaveType = {
+  id: string;
+  code: string;
+  name: string;
+  paid: boolean;
+  /** Half-days per year (16 = 8 days). */
+  annualQuotaHalfDays: number;
+  accrual: LeaveAccrual;
+  carryForwardMaxHalfDays: number;
+  encashable: boolean;
+  allowHalfDay: boolean;
+  minNoticeDays: number;
+  sandwich: boolean;
+  documentAfterDays: number;
+  allowNegative: boolean;
+  active: boolean;
+  rev: number;
+};
+/** What the form may send. `code` is fixed after create (the server ignores it on edit). */
+export type LeaveTypeInput = Partial<Omit<LeaveType, 'id' | 'rev'>>;
+
 export type LeaveBalance = {
   leaveType: { id: string; code: string; name: string; paid: boolean };
   year: number;

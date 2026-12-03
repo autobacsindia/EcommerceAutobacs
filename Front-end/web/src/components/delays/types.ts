@@ -68,9 +68,9 @@ export const TEAM_LABELS: Record<string, string> = {
 };
 export const teamLabel = (t: string | null | undefined) => (t ? TEAM_LABELS[t] || t : '—');
 
-const OFFICE_DAY_MIN = 9 * 60; // 09:30–18:30
+const OFFICE_DAY_MIN = 8 * 60; // 10:00–18:00 (owner, 2026-12-03)
 
-/** "45m", "3h 20m", "2d 1h" — office time (an office day is 9 hours). */
+/** "45m", "3h 20m", "2d 1h" — office time (an office day is 8 hours). */
 export function officeDuration(minutes: number): string {
   const m = Math.max(0, Math.round(minutes));
   if (m < 60) return `${m}m`;

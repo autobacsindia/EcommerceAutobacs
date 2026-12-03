@@ -30,7 +30,7 @@ const base: Omit<DelayItem, 'key' | 'kind' | 'bucket' | 'title'> = {
   dueAt: '2026-11-20T06:00:00Z', minutesLate: 0, reason: null, control: 'inside', nextFollowUp: null,
   flags: { noEta: false }, owner, order: null, shipmentId: null, etaDay: null, task: null, project: null,
 };
-const step: DelayItem = { ...base, key: 'order:o1:to_ship:i1', kind: 'order_step', bucket: 'late', title: '#1001 · Seat cover', minutesLate: 600, order: { id: 'o1', number: '#1001' } };
+const step: DelayItem = { ...base, key: 'order:o1:to_ship:i1', kind: 'order_step', bucket: 'late', title: '#1001 · Seat cover', minutesLate: 540, order: { id: 'o1', number: '#1001' } };
 const parcel: DelayItem = {
   ...base, key: 'parcel:o2:s1', kind: 'parcel', bucket: 'late', title: '#1002 · Parcel (DTDC R1)', stage: 'shipped', stageLabel: 'Dispatched',
   minutesLate: 90, order: { id: 'o2', number: '#1002' }, shipmentId: 's1', etaDay: '2026-11-18', team: 'operations',
@@ -52,11 +52,12 @@ const wrap = (ui: React.ReactElement) => render(
 beforeEach(() => { get.mockReset(); put.mockReset(); patch.mockReset(); });
 
 describe('helpers', () => {
-  it('office durations read in office days of 9 hours', () => {
+  it('office durations read in office days of 8 hours (10:00–18:00)', () => {
     expect(officeDuration(45)).toBe('45m');
     expect(officeDuration(200)).toBe('3h 20m');
-    expect(officeDuration(540)).toBe('1d');
-    expect(officeDuration(600)).toBe('1d 1h');
+    expect(officeDuration(479)).toBe('7h 59m');
+    expect(officeDuration(480)).toBe('1d');
+    expect(officeDuration(540)).toBe('1d 1h');
   });
   it('only set filters become params', () => {
     expect(filterParams({ control: '', from: '2026-11-01', team: undefined })).toEqual({ from: '2026-11-01' });
@@ -140,7 +141,7 @@ describe('DelayRanking', () => {
     scope: { team: null },
     totals: { late: 5, today: 1, pending: 2, noReason: 4, noEta: 1, outside: 1, minutesLate: 2000 },
     people: [
-      { key: 'u1', id: 'u1', name: 'Aromal', team: 'procurement', teamLabel: 'Procurement', late: 4, today: 0, pending: 1, noReason: 3, noEta: 0, outside: 1, minutesLate: 1500, },
+      { key: 'u1', id: 'u1', name: 'Aromal', team: 'procurement', teamLabel: 'Procurement', late: 4, today: 0, pending: 1, noReason: 3, noEta: 0, outside: 1, minutesLate: 1380, },
       { key: 'none:accounts', id: null, name: 'Admins (no team head)', team: 'accounts', teamLabel: 'Accounts', late: 1, today: 1, pending: 1, noReason: 1, noEta: 1, outside: 0, minutesLate: 500 },
     ],
     nextCursor: null, truncated: false, asOf: '2026-11-23T06:00:00Z',

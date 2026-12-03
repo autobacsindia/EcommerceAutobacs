@@ -8,18 +8,24 @@ import {
   shiftWindow, minutesBetween, weekday, MINUTE_MS,
 } from './time.js';
 
-/** Used when an employee has no shift and the company has no default shift yet (ADR §6 defaults). */
+/**
+ * Used when an employee has no shift and the company has no default shift yet.
+ * Office hours 10:00–18:00 (owner, 2026-12-03; was 10:00–19:00) = 480 minutes
+ * on the clock. Breaks up to breakAllowanceMinutes count as worked time, so a
+ * 10:00–18:00 day with a lunch hour is a full 480-minute day, and overtime
+ * starts after 18:00.
+ */
 export const FALLBACK_SHIFT = Object.freeze({
   _id: null,
   start: '10:00',
-  end: '19:00',
+  end: '18:00',
   graceMinutes: 10,
   earlyGraceMinutes: 10,
   latesPerHalfDayLop: 3,
   halfDayMinMinutes: 270,
   absentBelowMinutes: 120,
-  fullDayMinutes: 540,
-  overtimeAfterMinutes: 540,
+  fullDayMinutes: 480,
+  overtimeAfterMinutes: 480,
   breakAllowanceMinutes: 60,
   weeklyOff: Object.freeze([0]),
 });

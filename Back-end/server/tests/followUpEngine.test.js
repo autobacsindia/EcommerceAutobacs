@@ -109,28 +109,29 @@ beforeEach(async () => {
 describe('office clock', () => {
   const { isOfficeTime, addOfficeMinutes, officeMinutesBetween, snapToOffice } = engine;
 
-  it('09:30–18:30 IST, Monday to Saturday', () => {
-    expect(isOfficeTime(ist('2026-11-23 09:29'), OFFICE)).toBe(false);
-    expect(isOfficeTime(ist('2026-11-23 09:30'), OFFICE)).toBe(true);
-    expect(isOfficeTime(ist('2026-11-23 18:29'), OFFICE)).toBe(true);
-    expect(isOfficeTime(ist('2026-11-23 18:30'), OFFICE)).toBe(false);
+  it('10:00–18:00 IST, Monday to Saturday', () => {
+    expect(isOfficeTime(ist('2026-11-23 09:59'), OFFICE)).toBe(false);
+    expect(isOfficeTime(ist('2026-11-23 10:00'), OFFICE)).toBe(true);
+    expect(isOfficeTime(ist('2026-11-23 17:59'), OFFICE)).toBe(true);
+    expect(isOfficeTime(ist('2026-11-23 18:00'), OFFICE)).toBe(false);
     expect(isOfficeTime(ist('2026-11-22 11:00'), OFFICE)).toBe(false); // Sunday
     expect(isOfficeTime(ist('2026-11-28 11:00'), OFFICE)).toBe(true); // Saturday
   });
 
   it('a deadline skips the night and Sunday', () => {
-    // Saturday 17:30 + 2 office hours = 1 h on Saturday + 1 h on Monday.
-    expect(addOfficeMinutes(ist('2026-11-21 17:30'), 120, OFFICE)).toEqual(ist('2026-11-23 10:30'));
-    // Monday 22:00 + 30 min → Tuesday 10:00.
-    expect(addOfficeMinutes(ist('2026-11-23 22:00'), 30, OFFICE)).toEqual(ist('2026-11-24 10:00'));
-    expect(snapToOffice(ist('2026-11-22 08:00'), OFFICE)).toEqual(ist('2026-11-23 09:30'));
-    expect(officeMinutesBetween(ist('2026-11-23 09:30'), ist('2026-11-24 09:30'), OFFICE)).toBe(540);
+    // Saturday 17:30 + 2 office hours = 30 min on Saturday + 90 min on Monday.
+    expect(addOfficeMinutes(ist('2026-11-21 17:30'), 120, OFFICE)).toEqual(ist('2026-11-23 11:30'));
+    // Monday 22:00 + 30 min → Tuesday 10:30.
+    expect(addOfficeMinutes(ist('2026-11-23 22:00'), 30, OFFICE)).toEqual(ist('2026-11-24 10:30'));
+    expect(snapToOffice(ist('2026-11-22 08:00'), OFFICE)).toEqual(ist('2026-11-23 10:00'));
+    // One office day is 8 hours.
+    expect(officeMinutesBetween(ist('2026-11-23 10:00'), ist('2026-11-24 10:00'), OFFICE)).toBe(480);
   });
 
   it('a holiday does not count', () => {
     const office = loadFollowUpConfig({ ...LIVE, STAFF_HOLIDAYS: '2026-11-24' }).office;
     expect(isOfficeTime(ist('2026-11-24 11:00'), office)).toBe(false);
-    expect(addOfficeMinutes(ist('2026-11-23 18:00'), 60, office)).toEqual(ist('2026-11-25 10:00'));
+    expect(addOfficeMinutes(ist('2026-11-23 17:30'), 60, office)).toEqual(ist('2026-11-25 10:30'));
   });
 
   it('the sweep does nothing at night, on Sunday or on a holiday', async () => {
@@ -146,11 +147,13 @@ describe('office clock', () => {
 // ── Config ─────────────────────────────────────────────────────────────────
 
 describe('config', () => {
-  it('defaults: shadow, 09:30–18:30 Mon–Sat, the agreed SLAs', () => {
+  it('defaults: shadow, 10:00–18:00 Mon–Sat, the agreed SLAs', () => {
     const cfg = loadFollowUpConfig({});
     expect(cfg.mode).toBe('shadow');
-    expect(cfg.office).toMatchObject({ startMinute: 570, endMinute: 1110, days: [1, 2, 3, 4, 5, 6] });
-    expect(cfg.sla).toMatchObject({ stock_check: 120, own_stock: 540, to_ship: 240, with_supplier: 1620, shipped: 1620 });
+    expect(cfg.office).toMatchObject({ startMinute: 600, endMinute: 1080, days: [1, 2, 3, 4, 5, 6] });
+    // "1 office day" SLAs are one 8-hour day (480), "3 office days" are 1440.
+    expect(cfg.sla).toMatchObject({ stock_check: 120, own_stock: 480, to_ship: 240, with_supplier: 1440, shipped: 1440 });
+    expect(cfg.adminAfterMin).toBe(480);
     expect(cfg.problems).toEqual([]);
   });
 
@@ -159,7 +162,7 @@ describe('config', () => {
     const env = { FOLLOWUP_MODE: 'loud', FOLLOWUP_OFFICE_START: '25:00', FOLLOWUP_SLA_TO_SHIP_MIN: '-3', FOLLOWUP_OFFICE_DAYS: '6-1' };
     const cfg = loadFollowUpConfig(env, log);
     expect(cfg.mode).toBe('shadow');
-    expect(cfg.office.startMinute).toBe(570);
+    expect(cfg.office.startMinute).toBe(600);
     expect(cfg.office.days).toEqual([1, 2, 3, 4, 5, 6]);
     expect(cfg.sla.to_ship).toBe(240);
     expect(log).toHaveBeenCalledTimes(4);
@@ -203,10 +206,12 @@ describe('ladder', () => {
     expect(pushes.map((p) => p.to)).toEqual([[String(buyer._id)]]);
     expect(pushes[0].urls).toEqual(['/team/orders']);
 
-    await sweep('2026-11-23 18:05'); // due + 4 office hours = 18:00 → the head
+    await sweep('2026-11-23 18:05'); // closed (office ends 18:00): nobody is told at night
+    expect(await lines(head)).toHaveLength(0);
+    await sweep('2026-11-24 10:05'); // due + 4 office hours = Monday's closing → the head at Tuesday's opening
     expect((await lines(head)).map((l) => l.kind)).toEqual(['followup_escalated']);
 
-    await sweep('2026-11-24 14:05'); // due + 1 office day = Tuesday 14:00 → admins
+    await sweep('2026-11-24 14:05'); // due + 1 office day (480) = Tuesday 14:00 → admins
     expect((await lines(admin)).map((l) => l.kind)).toEqual(['followup_escalated']);
     expect(pushes.at(-1).urls).toEqual([expect.stringMatching(/^\/admin\/orders\?order=/)]);
 
@@ -220,7 +225,7 @@ describe('ladder', () => {
     await inStock();
     await sweep('2026-11-23 14:05');
     await sweep('2026-11-23 14:05');
-    await Promise.all([sweep('2026-11-23 18:05'), sweep('2026-11-23 18:05'), sweep('2026-11-23 18:06')]);
+    await Promise.all([sweep('2026-11-24 10:05'), sweep('2026-11-24 10:05'), sweep('2026-11-24 10:06')]);
     await Promise.all([sweep('2026-11-24 14:05'), sweep('2026-11-24 14:05')]);
     const all = await rows();
     expect(all).toHaveLength(1);
@@ -245,11 +250,11 @@ describe('ladder', () => {
       entered: '2026-11-21 16:00',
       history: (items) => [ev(buyer, 'stock_in_stock', items[0]._id, '2026-11-21 17:00')],
     });
-    // Saturday 17:00–18:30 = 90 min, then 150 on Monday → 12:00.
-    await sweep('2026-11-23 11:55');
+    // Saturday 17:00–18:00 = 60 min, then 180 on Monday → 13:00.
+    await sweep('2026-11-23 12:55');
     expect((await rows())[0].lateAt).toBeNull();
-    await sweep('2026-11-23 12:01');
-    expect((await rows())[0].lateAt).toEqual(ist('2026-11-23 12:00'));
+    await sweep('2026-11-23 13:01');
+    expect((await rows())[0].lateAt).toEqual(ist('2026-11-23 13:00'));
   });
 });
 
@@ -277,7 +282,7 @@ describe('owner', () => {
     });
     await sweep('2026-11-23 14:05');
     await User.updateOne({ _id: buyer._id }, { $set: { 'staff.active': false } });
-    await sweep('2026-11-23 18:05');
+    await sweep('2026-11-24 10:05');
     const [row] = await rows();
     expect(row.ownerAtLate).toMatchObject({ name: buyer.name, source: 'mover' });
     const page = await listDelays({ ownerId: String(buyer._id) });
@@ -295,20 +300,22 @@ describe('owner', () => {
     expect(row.ownerAtLate).toMatchObject({ name: head.name, source: 'team_head' });
     expect(pushes.map((p) => p.to)).toEqual([[String(head._id)]]);
     // The head level never goes to the owner themself: no other head → admins.
-    await sweep('2026-11-23 18:05');
+    await sweep('2026-11-24 10:05');
     expect(pushes.at(-1).to).toEqual([String(admin._id)]);
   });
 
   it('nobody moved it (a new order) and the team has no head → admins', async () => {
     await User.updateOne({ _id: head._id }, { $set: { 'staff.isHead': false } });
-    await openOrder({ entered: '2026-11-23 09:40' }); // stock check, 120 min → 11:40
-    await sweep('2026-11-23 11:45');
+    await openOrder({ entered: '2026-11-23 09:40' }); // before opening → counts from 10:00; stock check, 120 min → 12:00
+    await sweep('2026-11-23 11:55');
+    expect((await rows())[0]).toMatchObject({ dueAt: ist('2026-11-23 12:00'), lateAt: null });
+    await sweep('2026-11-23 12:05');
     const [row] = await rows();
     expect(row).toMatchObject({ stage: 'stock_check', ownerAtLate: { user: null, name: 'Admins', source: 'admins' } });
     expect(pushes.map((p) => p.to)).toEqual([[String(admin._id)]]);
     // Admins already heard in this cycle: the head and admin levels are claimed, nobody re-told.
-    await sweep('2026-11-24 12:00');
-    expect(levelsOf((await rows())[0])).toEqual(['due', 'head', 'admin']);
+    await sweep('2026-11-24 12:05');
+    expect(levelsOf((await rows())[0])).toEqual(['remind', 'due', 'head', 'admin']); // remind is panel-only
     expect(pushes).toHaveLength(1);
   });
 
@@ -331,9 +338,9 @@ describe('owner', () => {
         eta: { day: '2026-11-23', setBy: ops._id, setByName: ops.name, setByTeam: 'operations', setAt: ist('2026-11-20 12:00') },
       }],
     });
-    await sweep('2026-11-25 09:35'); // ETA Mon + 1 day → due Wednesday 09:30
+    await sweep('2026-11-25 10:05'); // ETA Mon + 1 day → due Wednesday at opening, 10:00
     const parcel = (await rows()).find((r) => r.itemKind === 'parcel');
-    expect(parcel.dueAt).toEqual(ist('2026-11-25 09:30'));
+    expect(parcel.dueAt).toEqual(ist('2026-11-25 10:00'));
     expect(parcel.ownerAtLate).toMatchObject({ name: ops.name, source: 'parcel' });
   });
 });
@@ -349,7 +356,7 @@ describe('reasons pause the ladder', () => {
     await sweep('2026-11-23 14:05');
     let [row] = await rows();
     await giveReason(buyer, String(row._id), { code: 'stock_wait', note: 'Supplier restocks Tuesday', nextAt: ist('2026-11-24 11:00') }, { now: ist('2026-11-23 15:00'), env: LIVE });
-    await sweep('2026-11-23 18:05');
+    await sweep('2026-11-24 10:05'); // the head's moment has passed, but the reason holds it
     [row] = await rows();
     expect(levelsOf(row)).toEqual(['due']);
     expect(row.reasons[0]).toMatchObject({ code: 'stock_wait', control: 'inside', givenLate: true });
@@ -392,7 +399,7 @@ describe('shadow mode', () => {
   it('records everything, sends nothing; going live does not replay it', async () => {
     await openOrder({ lines: [{ stock: 'in_stock' }], history: (items) => [ev(buyer, 'stock_in_stock', items[0]._id, '2026-11-23 10:00')] });
     await sweep('2026-11-23 13:05', SHADOW);
-    await sweep('2026-11-23 18:05', SHADOW);
+    await sweep('2026-11-24 10:05', SHADOW);
     const [row] = await rows();
     expect(levelsOf(row)).toEqual(['remind', 'due', 'head']);
     expect(row.levelsReached.every((l) => l.mode === 'shadow' && l.sent === 0)).toBe(true);
@@ -400,7 +407,7 @@ describe('shadow mode', () => {
     expect(await lines()).toHaveLength(0);
     expect(pushes).toHaveLength(0);
 
-    await sweep('2026-11-23 18:10', LIVE);
+    await sweep('2026-11-24 10:10', LIVE);
     expect(pushes).toHaveLength(0);
     await sweep('2026-11-24 14:05', LIVE); // a new level after the flip does go out
     expect(pushes.map((p) => p.to)).toEqual([[String(admin._id)]]);
