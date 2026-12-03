@@ -434,6 +434,8 @@ export interface OrderPaymentSummary {
 export interface Order {
   _id: string;
   orderNumber?: string;
+  /** The GST invoice Accounts uploaded after dispatch (number + YYYY-MM-DD date), else null. */
+  gstInvoice?: { number: string; date: string } | null;
   user: string;
   items: OrderItem[];
   shippingAddress: {

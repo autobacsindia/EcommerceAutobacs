@@ -903,6 +903,53 @@ const OrderSchema = new mongoose.Schema({
   // before the migration route to the legacy provider without a backfill.
   invoiceProvider: { type: String, enum: ['cloudinary', 'r2'], default: undefined },
   invoiceEmailedAt: Date,
+  /*
+    The REAL GST invoice (owner, 2026-12-03). The legal seller is Roavion
+    Automotive Pvt. Ltd.; Accounts makes the tax invoice by hand in Zoho after
+    dispatch and uploads the PDF here (services/gstInvoiceService.js). The
+    website's own PDF above is only an order summary.
+
+    The file is in the PRIVATE store (never a public URL). `sendCount` is how many
+    sends were ASKED for (claimed with a conditional $inc, so a double click is one
+    send); `deliveredSends` is which of those the email provider accepted (the
+    worker's idempotency guard, so a BullMQ retry never sends twice). `version`
+    goes up each time the file is replaced. `history` is the audit trail shown in
+    the panel; it never leaves the server for a customer.
+  */
+  gstInvoice: {
+    number: String,
+    date: String, // YYYY-MM-DD, the date printed on the Zoho invoice
+    file: {
+      publicId: String,
+      provider: { type: String, enum: ['cloudinary', 'r2'] },
+      url: String, // Cloudinary only ('' on R2)
+      bytes: Number,
+      name: String,
+    },
+    version: Number,
+    uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    uploadedByName: String,
+    uploadedAt: Date,
+    sendCount: Number,
+    deliveredSends: { type: [Number], default: undefined },
+    lastSentAt: Date,
+    lastSentTo: String,
+    lastSentVersion: Number,
+    history: {
+      type: [{
+        _id: false,
+        at: Date,
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        byName: String,
+        action: { type: String, enum: ['uploaded', 'replaced', 'details_changed', 'send_requested', 'resend_requested', 'sent', 'send_failed'] },
+        number: String,
+        date: String,
+        version: Number,
+        note: String,
+      }],
+      default: undefined,
+    },
+  },
   // Fulfillment-status emails already sent to the customer. Idempotency guard so a
   // BullMQ retry of send-order-status-email never double-notifies (see services/orderStatusEmailService.js).
   notifiedStatuses: {

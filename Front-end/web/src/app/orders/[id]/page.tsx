@@ -57,6 +57,8 @@ import { streetLines } from '@/lib/deliveryAddress';
 interface OrderDetail {
   _id: string;
   orderNumber: string;
+  /** The GST invoice Accounts uploaded after dispatch, else null. */
+  gstInvoice?: { number: string; date: string } | null;
   createdAt: string;
   status: string;
   totalAmount: number;
@@ -636,6 +638,13 @@ export default function OrderDetailPage() {
               <a href={`/api/v1/orders/${order._id}/invoice`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-4 py-2 border border-hairline text-ink/70 hover:text-ink hover:border-gold rounded-full font-display font-bold text-[15px] transition-colors">
                 <Download className="h-4 w-4" />
                 Download Invoice
+              </a>
+            )}
+            {/* The real GST invoice, made by Accounts after dispatch. Only the customer's own (server checks). */}
+            {order.gstInvoice?.number && (
+              <a href={`/api/v1/gst-invoices/mine/${order._id}/file`} rel="noopener noreferrer" title={`GST invoice ${order.gstInvoice.number}`} className="flex items-center gap-2 px-4 py-2 border border-gold text-ink hover:bg-gold/10 rounded-full font-display font-bold text-[15px] transition-colors">
+                <Download className="h-4 w-4" />
+                Download GST invoice
               </a>
             )}
           </div>

@@ -31,7 +31,7 @@ import mongoose from 'mongoose';
  */
 export const FOLLOWUP_SUBJECTS = Object.freeze([
   'order', 'task', 'meta_lead', 'lead', 'quotation', 'payment_request', 'bank_transfer',
-  'extra_charge', 'return', 'leave', 'enquiry', 'problem',
+  'extra_charge', 'return', 'leave', 'enquiry', 'problem', 'gst_invoice',
 ]);
 export const FOLLOWUP_ITEM_KINDS = Object.freeze(['line', 'parcel', 'item']);
 export const OWNER_SOURCES = Object.freeze(['mover', 'parcel', 'holder', 'team_head', 'admins']);

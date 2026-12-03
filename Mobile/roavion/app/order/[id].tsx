@@ -6,22 +6,26 @@
  * the status, the payment state and the amounts (the order's own stored snapshot,
  * never recomputed). The app never moves an order forward on its own.
  */
+import { useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { fetchOrder } from '../../src/api/account';
+import { fetchGstInvoiceLink, fetchOrder } from '../../src/api/account';
 import { Photo } from '../../src/components/ui';
 import { OrderMoment } from '../../src/orders/OrderMoment';
 import { orderStatus, paymentLabel } from '../../src/orders/orderStatus';
 import { useApp } from '../../src/store';
 import { colors, font, inr, radius, spacing, type } from '../../src/theme';
-import { EmptyState, ErrorState, ListSkeleton } from '../../src/ui';
+import { EmptyState, ErrorState, ListSkeleton, PremiumButton, useToast } from '../../src/ui';
 
 export default function OrderScreen() {
   const router = useRouter();
   const { id: rawId } = useLocalSearchParams<{ id: string }>();
   const id = typeof rawId === 'string' ? rawId : '';
   const { customer } = useApp();
+  const toast = useToast();
+  const [opening, setOpening] = useState(false);
   const order = useQuery({
     queryKey: ['order', id],
     queryFn: ({ signal }) => fetchOrder(id, signal),
@@ -61,6 +65,17 @@ export default function OrderScreen() {
   }
 
   const o = order.data;
+  const openInvoice = async () => {
+    if (opening) return;
+    setOpening(true);
+    try {
+      await WebBrowser.openBrowserAsync(await fetchGstInvoiceLink(o.id));
+    } catch (err) {
+      toast.show({ message: (err as Error)?.message || 'Could not open the invoice. Please try again.', tone: 'error' });
+    } finally {
+      setOpening(false);
+    }
+  };
   const { status, tone } = orderStatus(o.status);
   const when = o.placedAt
     ? new Date(o.placedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -109,6 +124,14 @@ export default function OrderScreen() {
           </View>
         </View>
       </View>
+
+      {/* The real GST invoice, made by Accounts after dispatch. */}
+      {o.gstInvoice ? (
+        <View style={s.card}>
+          <Text style={s.itemName}>GST invoice {o.gstInvoice.number}</Text>
+          <PremiumButton label="Download GST invoice" icon="download-outline" variant="outline" loading={opening} onPress={openInvoice} full />
+        </View>
+      ) : null}
     </ScrollView>
   );
 }
