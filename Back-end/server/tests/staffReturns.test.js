@@ -281,13 +281,17 @@ describe('raising a return (staff, for the customer)', () => {
 });
 
 describe('the permission matrix', () => {
-  it('raise: GTM head/lead, operations, admin — never an executive, procurement or accounts', async () => {
+  it('raise: GTM head/lead/executive, operations, admin — never customer support, procurement or accounts', async () => {
     const o = await deliveredOrder();
     const input = { orderId: String(o.order._id), description: 'x', images: PHOTOS, video: VIDEO, items: [{ itemId: o.mat, quantity: 1, reason: 'wrong_item' }] };
-    await forbidden(svc.raiseReturn(await person('sales', { subRole: 'executive' }), input, req()));
+    await forbidden(svc.raiseReturn(await person('sales', { subRole: 'support' }), input, req()));
     await forbidden(svc.raiseReturn(await person('procurement'), input, req()));
     await forbidden(svc.raiseReturn(await person('accounts'), input, req()));
     await expect(svc.raiseReturn(await person('sales'), input, req())).resolves.toBeTruthy();
+    // A GTM executive raises one like a lead (config/staff.js GTM_SELLER_ROLES).
+    const o2 = await deliveredOrder();
+    const input2 = { ...input, orderId: String(o2.order._id), items: [{ itemId: o2.mat, quantity: 1, reason: 'wrong_item' }] };
+    await expect(svc.raiseReturn(await person('sales', { subRole: 'executive' }), input2, req())).resolves.toBeTruthy();
   });
 
   it('review: operations and admin — never sales, procurement or accounts', async () => {

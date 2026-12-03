@@ -31,8 +31,14 @@ describe('accessFor mirrors the RV web menu', () => {
     expect(a).toMatchObject({ quotations: true, approvals: false, teamSummary: false });
   });
 
-  test('GTM executive / support: leads only, no orders (the server refuses them)', () => {
-    const a = accessFor(staff({ team: 'sales', canSell: false, gtmRole: 'executive' }));
+  test('GTM executive: the same as a lead (the server sends canSell: true)', () => {
+    expect(accessFor(staff({ team: 'sales', canSell: true, gtmRole: 'executive' })))
+      .toEqual(accessFor(staff({ team: 'sales', canSell: true, gtmRole: 'lead' })));
+    expect(accessFor(staff({ team: 'sales', canSell: true, gtmRole: 'executive' })).quotations).toBe(true);
+  });
+
+  test('customer support: leads only, no orders (the server refuses them)', () => {
+    const a = accessFor(staff({ team: 'sales', canSell: false, gtmRole: 'support' }));
     expect(a.orderLists).toEqual([]);
     expect(a.websiteLeads).toBe(true);
     expect(a.quotations).toBe(false);
@@ -127,6 +133,6 @@ describe('team queues follow the RV web menu', () => {
   });
   test('GTM lead: customer decisions + own returns + extra charges; pay later is the head only', () => {
     expect(accessFor(staff({ team: 'sales', canSell: true }))).toMatchObject({ workQueues: ['decisions'], returnQueues: ['mine'], extraCharges: true, payLater: false });
-    expect(accessFor(staff({ team: 'sales', gtmRole: 'executive' }))).toMatchObject({ workQueues: [], returnQueues: [], extraCharges: false });
+    expect(accessFor(staff({ team: 'sales', gtmRole: 'support' }))).toMatchObject({ workQueues: [], returnQueues: [], extraCharges: false });
   });
 });
