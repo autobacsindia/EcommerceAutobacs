@@ -124,7 +124,7 @@ export default function Home() {
         <NavRow icon="chatbubbles-outline" label="Team chat" hint="Opens the RV Chats app" onPress={() => void openTeamChat()} last />
       </Card>
       <T kind="caption" style={{ textAlign: 'center' }}>
-        Product editing, price tools, reports and HR (leave, attendance, salary — RV Employee app) stay elsewhere.
+        Product editing, price tools, reports and HR (leave, attendance, salary — RV Team app) stay elsewhere.
       </T>
     </Screen>
   );
