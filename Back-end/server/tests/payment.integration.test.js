@@ -257,6 +257,41 @@ describe('Payment — verify-payment defers to the webhook (does NOT write)', ()
   });
 });
 
+describe('Payment — late client failure/cancel reports never unpay an order', () => {
+  beforeEach(async () => {
+    await registerUser();
+    testOrder = await createTestOrder({ paymentStatus: 'pending' });
+  });
+
+  // The page read the order as unpaid, then the webhook marked it paid, then the
+  // client's "failed"/"dismissed" report arrived. It must not overwrite 'paid'.
+  for (const [route, label] of [['payment-failed', 'failed'], ['payment-cancelled', 'cancelled']]) {
+    it(`${route}: a capture landing after the read wins (409, still paid)`, async () => {
+      const { default: orderRepository } = await import('../repositories/orderRepository.js');
+      const stale = await orderRepository.findById(testOrder._id.toString());
+      await Order.updateOne({ _id: testOrder._id }, { $set: { status: 'processing', paymentStatus: 'paid' } });
+      const spy = jest.spyOn(orderRepository, 'findById').mockResolvedValueOnce(stale);
+
+      const res = await authed('put', `/api/v1/orders/${testOrder._id}/${route}`).send({ reason: 'x' });
+      spy.mockRestore();
+
+      expect(res.statusCode).toBe(409);
+      const fresh = await Order.findById(testOrder._id).lean();
+      expect(fresh.paymentStatus).toBe('paid');
+      expect(fresh.status).toBe('processing');
+    });
+
+    it(`${route}: an unpaid order is marked ${label}, with a history entry`, async () => {
+      const res = await authed('put', `/api/v1/orders/${testOrder._id}/${route}`).send({ reason: 'x' });
+      expect(res.statusCode).toBe(200);
+      const fresh = await Order.findById(testOrder._id).lean();
+      expect(fresh.paymentStatus).toBe(label);
+      expect(fresh.status).toBe('awaiting_payment');
+      expect(fresh.statusHistory.at(-1).reason).toMatch(/payment_(failed|cancelled)|x/);
+    });
+  }
+});
+
 describe('Payment — webhook signature gate', () => {
   it('rejects a webhook with no signature header', async () => {
     const res = await request(app)

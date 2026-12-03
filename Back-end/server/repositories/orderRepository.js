@@ -675,6 +675,29 @@ class OrderRepository extends BaseRepository {
    * single atomic update: a replayed or concurrent `payment.failed` adds nothing.
    * Matches on _id, so no new index. Returns true when an entry was added.
    */
+  /**
+   * Mark an UNPAID order's payment as failed / cancelled — in one conditional write.
+   *
+   * The old read → set → save let a capture that landed in between be overwritten:
+   * save() writes the changed path, so `paymentStatus: 'paid'` became 'failed' on an
+   * order the webhook had just moved to processing. The filter re-checks "still
+   * awaiting payment and not paid" at write time, so a late failure is a no-op.
+   *
+   * @param {string} orderId
+   * @param {'failed'|'cancelled'} paymentStatus
+   * @param {object} [historyEntry] pushed onto statusHistory in the same write
+   * @returns {Promise<object|null>} the updated order, or null when it was paid/moved on
+   */
+  async markPaymentUnsuccessfulIfUnpaid(orderId, paymentStatus, historyEntry = null) {
+    const update = { $set: { paymentStatus } };
+    if (historyEntry) update.$push = { statusHistory: historyEntry };
+    return Order.findOneAndUpdate(
+      { _id: orderId, status: 'awaiting_payment', paymentStatus: { $ne: 'paid' } },
+      update,
+      { new: true },
+    );
+  }
+
   async recordPaymentAttempt(orderId, attempt, cap) {
     const res = await Order.updateOne(
       { _id: orderId, 'paymentAttempts.razorpayPaymentId': { $ne: attempt.razorpayPaymentId } },

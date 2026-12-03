@@ -230,6 +230,26 @@ describe('payment.failed keeps the reason on the order', () => {
     expect(fresh.paymentAttempts.map((a) => a.razorpayPaymentId)).toEqual(['pay_late_fail']);
   });
 
+  // The race: the failure handler read the order while it was unpaid, then the
+  // capture landed, then the handler wrote. The old read → save turned 'paid' into
+  // 'failed' and emailed "your payment didn't go through".
+  it('a capture landing between the failure read and its write keeps the order paid', async () => {
+    const { order } = await seedOrder();
+    const { default: orderRepository } = await import('../repositories/orderRepository.js');
+    const stale = await orderRepository.findById(String(order._id));
+    await razorpayService.handlePaymentCaptured(captured(order, 'pay_ok'));
+    const spy = jest.spyOn(orderRepository, 'findById').mockResolvedValueOnce(stale);
+    process.env.REDIS_URL = 'redis://test-only';
+
+    await razorpayService.handlePaymentFailure(failed(order, 'pay_racing_fail'));
+    spy.mockRestore();
+
+    const fresh = await Order.findById(order._id).lean();
+    expect(fresh.paymentStatus).toBe('paid');
+    expect(fresh.status).toBe('processing');
+    expect(queued.some((j) => String(j.opts?.jobId || '').startsWith('payment-failed'))).toBe(false);
+  });
+
   it('a failure with no/invalid order id is ignored without throwing', async () => {
     await expect(razorpayService.handlePaymentFailure({ id: 'pay_x', notes: { orderId: 'not-an-id' } })).resolves.toBeUndefined();
   });
