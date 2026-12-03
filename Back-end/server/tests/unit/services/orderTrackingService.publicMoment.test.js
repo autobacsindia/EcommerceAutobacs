@@ -49,7 +49,7 @@ const baseOrder = (over = {}) => ({
   ...over,
 });
 
-const PUBLIC_KEYS = ['success', 'trackingNumber', 'carrier', 'currentStatus', 'estimatedDelivery', 'deliveredAt', 'destination', 'events', 'moment'];
+const PUBLIC_KEYS = ['success', 'trackingNumber', 'carrier', 'currentStatus', 'estimatedDelivery', 'deliveredAt', 'destination', 'events', 'moment', 'orderNumber'];
 
 beforeEach(() => {
   // jest.config resetMocks wipes implementations before each test: set them again.
@@ -83,6 +83,12 @@ describe('trackByNumber — order moment on the public tracking page', () => {
     const res = await orderTrackingService.trackByNumber('AWB1234567890');
     expect(Object.keys(res).sort()).toEqual([...PUBLIC_KEYS].sort());
     expect(Object.keys(res.destination).sort()).toEqual(['city', 'postalCode', 'state']);
+  });
+
+  test('carries the customer-facing order ID (pilot order #C969B00F review)', async () => {
+    orderQuery.lean.mockResolvedValue(baseOrder());
+    const res = await orderTrackingService.trackByNumber('AWB1234567890');
+    expect(res.orderNumber).toBe('AB-00000001');
   });
 
   test('the database read never asks for the refund amount or order totals', async () => {

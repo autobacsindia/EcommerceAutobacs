@@ -15,6 +15,7 @@ import { formatLongDateIST } from '@/lib/datetime';
 import { GENERAL_DELIVERY_COPY } from '@/lib/deliveryWindow';
 import OrderMoment from '@/components/orders/OrderMoment';
 import type { OrderMomentData } from '@/components/orders/orderMomentCopy';
+import { customerOrderRef } from '@/lib/orderRef';
 
 // Transactional, per-user page — never index it.
 export const metadata: Metadata = {
@@ -140,7 +141,7 @@ export default async function OrderSuccessPage({
           <div className="mb-10">
             <OrderMoment orderId={order._id} moment={order.moment} replayable />
             <p className="mt-4 text-center text-ink/70 font-display">
-              Order <span className="text-gold font-bold">#{(order.orderNumber || order._id.slice(-8)).toString().toUpperCase()}</span>
+              Order <span className="text-gold font-bold">{customerOrderRef(order._id)}</span>
             </p>
           </div>
         ) : (
@@ -153,7 +154,7 @@ export default async function OrderSuccessPage({
             Thank you for your order
           </h1>
           <p className="text-ink/70 font-display">
-            Order <span className="text-gold font-bold">#{(order.orderNumber || order._id.slice(-8)).toString().toUpperCase()}</span> is being processed.
+            Order <span className="text-gold font-bold">{customerOrderRef(order._id)}</span> is being processed.
           </p>
         </div>
         )}

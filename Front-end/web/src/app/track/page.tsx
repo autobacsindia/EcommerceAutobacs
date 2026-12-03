@@ -67,7 +67,8 @@ function TrackOrderPageInner() {
           estimatedDelivery: response.estimatedDelivery!,
           destination: response.destination!,
           events: response.events || [],
-          moment: response.moment ?? null
+          moment: response.moment ?? null,
+          orderNumber: response.orderNumber || undefined
         });
         
         // Update URL with tracking number
@@ -224,6 +225,11 @@ function TrackOrderPageInner() {
             {/* Order Details Card */}
             <div className="bg-obsidian rounded-lg shadow-md p-6">
               <h2 className="text-xl font-bold text-ink mb-4">Order Details</h2>
+              {trackingData.orderNumber && (
+                <p className="mb-4 text-sm text-ink-muted" data-testid="track-order-id">
+                  Order ID <span className="ml-1 text-lg font-semibold text-ink">{trackingData.orderNumber}</span>
+                </p>
+              )}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <p className="text-sm text-ink-muted">Tracking Number</p>

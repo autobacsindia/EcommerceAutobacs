@@ -376,7 +376,7 @@ export default function ReturnRequestModal({ orderId, orderNumber, items, exclud
           </div>
           <h3 className="text-2xl font-bold text-center mb-2">Request submitted</h3>
           <p className="text-ink-muted text-center mb-6">
-            Your return request for order #{orderNumber} has been received. We usually check it within <strong>one working day</strong> and will email you the decision.
+            Your return request for order {orderNumber} has been received. We usually check it within <strong>one working day</strong> and will email you the decision.
           </p>
           <div className="bg-gold/10 border border-gold/40 rounded-lg p-4 mb-6 text-sm text-gold space-y-2">
             <p>1. We check your unboxing video and photos.</p>
@@ -396,7 +396,7 @@ export default function ReturnRequestModal({ orderId, orderNumber, items, exclud
         <div className="flex items-center justify-between p-6">
           <div>
             <h3 className="text-2xl font-bold">Request a return</h3>
-            <p className="text-sm text-ink-muted mt-1">Order #{orderNumber}</p>
+            <p className="text-sm text-ink-muted mt-1">Order {orderNumber}</p>
           </div>
           <button onClick={onClose} className="text-ink-muted hover:text-ink transition" disabled={isSubmitting}><X className="h-6 w-6" /></button>
         </div>

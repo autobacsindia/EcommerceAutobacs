@@ -152,11 +152,11 @@ ${companyName}
   <div style="max-width:600px;margin:20px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 4px rgba(0,0,0,0.1);">
     <div style="background:#111;padding:24px 30px;">
       <h1 style="color:#fff;margin:0;font-size:22px;">${esc(copy.heading)}</h1>
+      <p style="color:#d1d5db;margin:6px 0 0;font-size:14px;">Order ID: <strong style="color:#fff;letter-spacing:.04em;">${ref}</strong></p>
     </div>
     <div style="padding:30px;">
       <p>Hi ${esc(name)},</p>
       <p>${esc(blurb)}</p>
-      <p style="color:#555;">Order: <strong>${ref}</strong></p>
       ${strip}
       ${trackingBlock}
       ${orderUrl ? `<p style="margin:24px 0 0;"><a href="${esc(orderUrl)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:12px 24px;border-radius:6px;font-size:15px;font-weight:600;">See your order</a></p>` : ''}

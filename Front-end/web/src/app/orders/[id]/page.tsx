@@ -53,6 +53,7 @@ import { formatRupees } from '@/lib/formatRupees';
 import CustomerExtraCharges, { type CustomerExtra, type CustomerExtraTotals } from '@/components/orders/CustomerExtraCharges';
 import { r2ImgProps, retryWithoutSrcSet } from '@/lib/r2SrcSet';
 import { streetLines } from '@/lib/deliveryAddress';
+import { customerOrderRef } from '@/lib/orderRef';
 
 interface OrderDetail {
   _id: string;
@@ -527,9 +528,9 @@ export default function OrderDetailPage() {
         <div className={cardClass}>
           <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-4">
             <div>
-              <p className="font-display text-[12px] uppercase tracking-[0.12em] text-gold mb-1 font-semibold">Order</p>
-              <h1 className="text-3xl font-display font-bold text-ink tracking-[-0.01em] mb-2">
-                #{order._id.slice(-8).toUpperCase()}
+              <p className="font-display text-[12px] uppercase tracking-[0.12em] text-gold mb-1 font-semibold">Order ID</p>
+              <h1 className="text-3xl font-display font-bold text-ink tracking-[-0.01em] mb-2" data-testid="order-id">
+                {customerOrderRef(order._id)}
               </h1>
               <p className="text-ink-muted font-display text-sm">
                 Placed on {formatLongDateTimeIST(order.createdAt)}
@@ -1180,7 +1181,7 @@ export default function OrderDetailPage() {
         {showCancelDialog && order && (
           <CancelOrderModal
             orderId={order._id}
-            orderNumber={order._id.slice(-8).toUpperCase()}
+            orderNumber={customerOrderRef(order._id)}
             totalAmount={order.totalAmount}
             /* `order.payment` exists as soon as checkout opened Razorpay, paid or not;
                only a captured payment is refunded. */
@@ -1196,7 +1197,7 @@ export default function OrderDetailPage() {
         {showReturnDialog && order && (
           <ReturnRequestModal
             orderId={order._id}
-            orderNumber={order._id.slice(-8).toUpperCase()}
+            orderNumber={customerOrderRef(order._id)}
             /*
               Only lines that are actually returnable. On a split order each line's
               window runs from the parcel it arrived in, so offering the whole order
