@@ -11,6 +11,8 @@ export interface OrderCardData {
   orderNumber?: string;
   user?: { name?: string } | null;
   totalAmount: number;
+  /** Extra charges on top of the original total (server figures; null when none). */
+  extras?: { added: number; totalToCollect: number } | null;
   status: string;
   paymentStatus?: string;
   paidAt?: string | null;
@@ -83,7 +85,12 @@ export default function OrderCardList({ orders, panelBase, selected, onToggle }:
                     {order.pinned && <Pin className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-label="Pinned" />}
                     <span className="truncate">#{number}</span>
                   </Link>
-                  <span className="shrink-0 font-semibold text-gray-900">{rupees(order.totalAmount)}</span>
+                  <span className="shrink-0 text-right font-semibold text-gray-900">
+                    {rupees(order.extras && order.extras.added > 0 ? order.extras.totalToCollect : order.totalAmount)}
+                    {order.extras && order.extras.added > 0 && (
+                      <span className="block text-[11px] font-medium text-indigo-700">incl. {rupees(order.extras.added)} extra</span>
+                    )}
+                  </span>
                 </div>
                 <p className="mt-0.5 truncate text-sm text-gray-600">{order.user?.name || 'N/A'}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-2">

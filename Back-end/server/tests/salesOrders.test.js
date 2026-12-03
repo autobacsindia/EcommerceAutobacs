@@ -519,3 +519,55 @@ describe('abandoned-checkout sweep', () => {
     expect(after.paymentStatus).toBe('pending');
   });
 });
+
+/*
+  The owner's case: a ₹40,000 order, then a ₹2,500 extra the customer paid. The
+  order's own snapshot stays ₹40,000; the order page header and the lists show
+  original + extra = ₹42,500, paid ₹42,500, nothing due.
+*/
+const { default: OrderExtraCharge } = await import('../models/OrderExtraCharge.js');
+describe('extra charges in the order money', () => {
+  const addExtra = (order, rep, amount, status, sequence = 1) => OrderExtraCharge.create({
+    order: order.id, sequence, clientKey: `k${sequence}`, amount, reason: 'Extra fitting kit', customerConfirmed: true,
+    status, requestedBy: rep._id, salesUser: rep._id,
+  });
+
+  async function paidOrderOf40k() {
+    const rep = await makeStaff('sales');
+    const product = await makeProduct({ price: 40000 });
+    const { order } = await svc.createSalesOrder(rep, orderInput(product), req);
+    await Order.updateOne({ _id: order.id }, { $set: { paymentStatus: 'paid', status: 'processing', paidAt: new Date() } });
+    const saved = await Order.findById(order.id).lean();
+    return { rep, order, total: saved.totalAmount };
+  }
+
+  it('a paid ₹2,500 extra: header shows the total to collect and ₹0 due; the order snapshot is untouched', async () => {
+    const { rep, order, total } = await paidOrderOf40k();
+    await addExtra(order, rep, 2500, 'paid');
+    const one = await svc.getSalesOrder(rep, order.id);
+    expect(one.totalAmount).toBe(total);
+    expect(one.collection).toMatchObject({ orderTotal: total, extrasAdded: 2500, totalToCollect: total + 2500, paidSoFar: total + 2500, balanceDue: 0 });
+    expect((await Order.findById(order.id).lean()).totalAmount).toBe(total);
+
+    const [row] = (await svc.listSalesOrders(rep)).orders;
+    expect(row.extras).toMatchObject({ added: 2500, paid: 2500, totalToCollect: total + 2500, balanceDue: 0 });
+    const accounts = await makeStaff('accounts');
+    const [paidRow] = (await svc.listPaidSalesOrders(accounts)).orders;
+    expect(paidRow.extras.totalToCollect).toBe(total + 2500);
+  });
+
+  it('an approved extra not paid yet is a balance due', async () => {
+    const { rep, order, total } = await paidOrderOf40k();
+    await addExtra(order, rep, 2500, 'approved');
+    const one = await svc.getSalesOrder(rep, order.id);
+    expect(one.collection).toMatchObject({ totalToCollect: total + 2500, paidSoFar: total, balanceDue: 2500 });
+  });
+
+  it('an order with no extras reads exactly as before', async () => {
+    const { rep, order, total } = await paidOrderOf40k();
+    const one = await svc.getSalesOrder(rep, order.id);
+    expect(one.extras).toBeNull();
+    expect(one.collection).toMatchObject({ orderTotal: total, totalToCollect: total, paidSoFar: total, balanceDue: 0 });
+    expect((await svc.listSalesOrders(rep)).orders[0].extras).toBeNull();
+  });
+});

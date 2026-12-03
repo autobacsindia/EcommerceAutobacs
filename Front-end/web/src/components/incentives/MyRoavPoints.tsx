@@ -2,7 +2,7 @@
 
 import { Fragment, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Lock, Star } from 'lucide-react';
-import { useMyIncentives, useMyIncentiveOrders, useMyIncentiveRatings } from '@/hooks/queries/useIncentives';
+import { useMyIncentives, useMyIncentiveOrders, useMyIncentiveRatings, useMyIncentiveTotals } from '@/hooks/queries/useIncentives';
 import { useMyReviewBonus } from '@/hooks/queries/useGoogleReviews';
 import {
   currentMonthIST, shiftMonth, monthLabel, points, rupees, describeMyLine, ratingStatus,
@@ -225,6 +225,7 @@ function OrdersTable({ month }: { month: string }) {
   return (
     <section className="space-y-2" aria-labelledby="my-orders">
       <h2 id="my-orders" className="text-lg font-semibold text-gray-900">Orders</h2>
+      <MonthTotals month={month} />
       {error ? (
         <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-6 text-center text-sm text-red-600">{errorText(error, 'Could not load your orders.')}</p>
       ) : isLoading || !data ? (
@@ -274,6 +275,36 @@ function OrdersTable({ month }: { month: string }) {
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * The month's totals over ALL my orders — summed by the server, not from the
+ * 25 orders on this page. Same figures as the cards above, in one line.
+ */
+function MonthTotals({ month }: { month: string }) {
+  const { data: t, error } = useMyIncentiveTotals(month);
+  const { data: me } = useMyIncentives(month); // already loaded by the page (same query)
+  if (error) return <p role="alert" className="text-sm text-red-600">{errorText(error, 'Could not load your totals.')}</p>;
+  if (!t || !me) return <div aria-label="Loading totals" className="h-14 animate-pulse rounded-xl bg-gray-100" />;
+  const multiplied = me.points !== t.points;
+  return (
+    <div aria-label="Month totals" className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950">
+      <span className="font-semibold">Total {monthLabel(month)}:</span>
+      <span><b>{pts2(t.points)}</b> pts</span>
+      <span><b>{t.orders}</b> order{t.orders === 1 ? '' : 's'} · <b>{rupees(t.orderValue)}</b> ex-GST</span>
+      {multiplied && <span>{`after multipliers ${points(me.points)} pts`}</span>}
+      <span>{me.status === 'open' ? 'Estimated incentive' : 'Incentive'} <b>{rupees(me.payout)}</b>{me.status === 'approved' ? ' · approved' : me.status === 'locked' ? ' · waiting for approval' : ''}</span>
+      {(t.pendingOrders > 0 || t.reversedOrders > 0 || t.reviewPoints !== 0) && (
+        <span className="basis-full text-xs text-blue-900/80">
+          {[
+            t.pendingOrders > 0 ? `${t.pendingOrders}${t.pendingCapped ? '+' : ''} order${t.pendingOrders === 1 ? '' : 's'} waiting for the payment check (no points yet)` : null,
+            t.reversedOrders > 0 ? `${t.reversedOrders} reversed (${pts2(t.reversedPoints)} pts)` : null,
+            t.reviewPoints !== 0 ? `includes ${pts2(t.reviewPoints)} pts Google review bonus` : null,
+          ].filter(Boolean).join(' · ')}
+        </span>
+      )}
+    </div>
   );
 }
 

@@ -1,0 +1,90 @@
+/**
+ * Reads for the hot-soup sources (services/hotSoup/sources.js): one keyset page
+ * of OPEN items per source, `.lean()` and projected to the fields a step needs.
+ * Every page is bounded by `limit`; the caller bounds the walk.
+ *
+ * Each walk is ascending on (field, _id) and runs on an index the collection
+ * already has — named next to each reader. No new index is needed for the
+ * feature pass (measured in the optimization pass).
+ */
+import mongoose from 'mongoose';
+import StaffTask from '../models/StaffTask.js';
+import MetaLead from '../models/MetaLead.js';
+import Lead from '../models/Lead.js';
+import SalesRep from '../models/SalesRep.js';
+import SalesQuotation from '../models/SalesQuotation.js';
+import PaymentRequest from '../models/PaymentRequest.js';
+import BankTransfer from '../models/BankTransfer.js';
+import OrderExtraCharge from '../models/OrderExtraCharge.js';
+import ReturnRequest from '../models/ReturnRequest.js';
+import LeaveRequest from '../models/hr/LeaveRequest.js';
+import SupplierEnquiry from '../models/SupplierEnquiry.js';
+import StaffProblem from '../models/StaffProblem.js';
+import { OPEN_LEAD_STATUSES } from '../config/leadConstants.js';
+
+/** `{ [field]: value, _id }` → the filter for "strictly after it" on (field, _id) ascending. */
+function after(field, cursor) {
+  if (!cursor) return {};
+  if (field === '_id') return { _id: { $gt: cursor.id } };
+  return { $or: [{ [field]: { $gt: cursor.value } }, { [field]: cursor.value, _id: { $gt: cursor.id } }] };
+}
+
+function page(Model, filter, field, cursor, limit, select) {
+  const sort = field === '_id' ? { _id: 1 } : { [field]: 1, _id: 1 };
+  return Model.find({ ...filter, ...after(field, cursor) }).sort(sort).limit(limit).select(select).lean();
+}
+
+const sinceId = (since) => mongoose.Types.ObjectId.createFromTime(Math.floor(since.getTime() / 1000));
+
+const hotSoupRepository = {
+  /** Open, dated, shared tasks — `staff_task_due_sweep` (bucket open, dueOn string). */
+  tasks: (cursor, limit) => page(StaffTask, { bucket: 'open', dueOn: { $type: 'string' } }, 'dueOn', cursor, limit,
+    'number title dueOn dueTime assignee assignees team teams personal createdAt'),
+
+  /** Meta leads someone is following up, with a deadline — `meta_lead_next_follow_up`. */
+  metaLeads: (cursor, limit) => page(MetaLead, { nextFollowUpAt: { $type: 'date' }, followingUpBy: { $ne: null } }, 'nextFollowUpAt', cursor, limit,
+    'name followingUpBy followingUpAt followUpStatusAt nextFollowUpAt'),
+
+  /** Open website leads created since `since` — `{ status, createdAt }`. */
+  leads: (cursor, limit, since) => page(Lead, { status: { $in: OPEN_LEAD_STATUSES }, createdAt: { $gte: since } }, 'createdAt', cursor, limit,
+    'name status assignedRep assignedAt lastContactedAt nextFollowUpAt createdAt'),
+
+  /** The login behind each sales rep (a rep without one has `user: null`). */
+  repUsers: async (repIds) => (repIds.length
+    ? SalesRep.find({ _id: { $in: repIds } }).select('user name').lean()
+    : []),
+
+  /** Open quotations created since `since` — `quotation_status_recent` { status, _id }. */
+  quotations: (cursor, limit, since) => page(SalesQuotation, { status: 'open', _id: { $gte: sinceId(since) } }, '_id', cursor, limit,
+    'number customer.name salesUser discountApproval.status discountApproval.requestedAt hold createdAt'),
+
+  /** Payments / expenses waiting on Accounts or the admin — `payment_request_status`. */
+  paymentRequests: (cursor, limit) => page(PaymentRequest, { status: { $in: ['submitted', 'on_hold', 'approved'] } }, 'createdAt', cursor, limit,
+    'number kind status team requestedBy amount createdAt approvedAt editedAt'),
+
+  /** Transfers Accounts has not confirmed — `bank_transfer_status_recent`. */
+  bankTransfers: (cursor, limit) => page(BankTransfer, { status: 'pending' }, 'createdAt', cursor, limit,
+    'orderNumber amount reference recordedBy createdAt'),
+
+  /** Extra charges waiting on Accounts or on the customer — `extra_charge_status_recent`. */
+  extraCharges: (cursor, limit) => page(OrderExtraCharge, { status: { $in: ['awaiting_accounts', 'approved'] } }, 'createdAt', cursor, limit,
+    'orderNumber sequence amount status salesUser requestedBy createdAt decidedAt'),
+
+  /** Returns still moving — `{ status, createdAt }`. */
+  returns: (cursor, limit) => page(ReturnRequest, { status: { $in: ['pending', 'approved', 'courier_booked', 'received'] } }, 'createdAt', cursor, limit,
+    'status order createdAt timeline.status timeline.timestamp inspection.at refund.status'),
+
+  /** Leave waiting on a head, HR or management — `hr_leave_status_created`. */
+  leaves: (cursor, limit) => page(LeaveRequest, { status: { $in: ['pending_head', 'pending_hr'] } }, 'createdAt', cursor, limit,
+    'number status approver needsManagement decisions.at createdAt'),
+
+  /** Enquiries not closed — `supplier_enquiry_status_newest`. */
+  enquiries: (cursor, limit) => page(SupplierEnquiry, { status: { $in: ['sent', 'replied'] } }, 'createdAt', cursor, limit,
+    'ref status createdBy createdByName createdAt suppliers.repliedAt'),
+
+  /** Problems not solved — `staff_problem_status` { status, _id }. */
+  problems: (cursor, limit) => page(StaffProblem, { status: { $in: ['open', 'trying'] } }, '_id', cursor, limit,
+    'title by team status createdAt reopenedAt'),
+};
+
+export default hotSoupRepository;

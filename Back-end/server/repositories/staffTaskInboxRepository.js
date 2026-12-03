@@ -70,7 +70,7 @@ const staffTaskInboxRepository = {
     user,
     state: ALERT_STATE,
     _id: { $gt: mongoose.Types.ObjectId.createFromTime(Math.floor(since.getTime() / 1000)) },
-  }).sort({ _id: -1 }).limit(limit).select('kind order title byName text createdAt').lean(),
+  }).sort({ _id: -1 }).limit(limit).select('kind order href title byName text createdAt').lean(),
 
   /**
    * Take follow-up pop-up lines off the panel once their step has moved on
@@ -82,6 +82,20 @@ const staffTaskInboxRepository = {
       { user: { $in: users }, key: { $in: keys }, state: ALERT_STATE },
       { $set: { state: 'cleared' } },
     )).modifiedCount;
+  },
+
+  /**
+   * One line, written at most once: false when { user, key } is already there
+   * (an earlier run, a replica). The caller sends its push only on true.
+   */
+  insertOnce: async (row) => {
+    try {
+      await StaffTaskInbox.create(row);
+      return true;
+    } catch (err) {
+      if (err?.code === 11000) return false;
+      throw err;
+    }
   },
 
   /** Unread rows, counted up to `cap` — the badge says "99+" past that. */

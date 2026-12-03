@@ -27,6 +27,7 @@ import OrderTypeTag from '@/components/orders/OrderTypeTag';
 import PinButton from '@/components/staff/PinButton';
 import CopyId from '@/components/ui/CopyId';
 import OrderCardList from '@/components/orders/OrderCardList';
+import type { RowExtras } from '@/components/payments/extras/OrderCollection';
 
 interface Order {
   _id: string;
@@ -46,6 +47,8 @@ interface Order {
   gatewayOffer?: { discount: number; amountPaid: number } | null;
   cancelledBy?: 'admin' | 'customer' | 'system';
   totalAmount: number;
+  /** Extra charges on top of the original total (server figures; null when none). */
+  extras?: RowExtras | null;
   refundDetails?: {
     status?: string;
     amount?: number;
@@ -845,6 +848,12 @@ function AdminOrdersPageInner() {
                       {order.gatewayOffer?.discount ? (
                         <span className="block text-xs font-normal text-green-700" title="Razorpay offer at checkout">
                           paid ₹{order.gatewayOffer.amountPaid.toLocaleString('en-IN')} (offer −₹{order.gatewayOffer.discount.toLocaleString('en-IN')})
+                        </span>
+                      ) : null}
+                      {order.extras && order.extras.added > 0 ? (
+                        <span className="block text-xs font-normal text-indigo-700" title="Original order + extra charges">
+                          + ₹{order.extras.added.toLocaleString('en-IN')} extra = ₹{order.extras.totalToCollect.toLocaleString('en-IN')}
+                          {order.extras.balanceDue > 0 ? ` · ₹${order.extras.balanceDue.toLocaleString('en-IN')} due` : ''}
                         </span>
                       ) : null}
                     </div>

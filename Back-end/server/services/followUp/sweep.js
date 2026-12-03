@@ -27,14 +27,13 @@
  * owns that export and its schedule decision.
  */
 import * as Sentry from '@sentry/node';
-import orderRepository from '../../repositories/orderRepository.js';
 import followUpDelayRepository from '../../repositories/followUpDelayRepository.js';
 import { loadFollowUpConfig } from '../../config/followUp.js';
+import { SOUP_STAGE_LABELS } from '../../config/hotSoup.js';
 import { STAGE, STAGE_LABELS } from '../../utils/teamWorkflow.js';
 import { formatDateTimeIST } from '../../utils/datetime.js';
-import { orderNumber } from '../invoiceService.js';
 import { addOfficeMinutes, isOfficeTime } from './officeClock.js';
-import { followUpSteps } from './steps.js';
+import { orderSource } from './orderSource.js';
 import { loadPeople, resolveOwner, recipientsFor } from './people.js';
 import { dispatchAlert, clearAlertsFor } from './channels.js';
 
@@ -44,7 +43,9 @@ const HOUR = 3600 * 1000;
 const LATE_LEVELS = Object.freeze(['due', 'head', 'admin']);
 const RESOLVE_PAGE = 200;
 
-const stageLabel = (stage) => (stage === STAGE.SHIPPED ? 'In transit' : STAGE_LABELS[stage] || stage);
+const stageLabel = (stage) => (stage === STAGE.SHIPPED ? 'In transit' : STAGE_LABELS[stage] || SOUP_STAGE_LABELS[stage] || stage);
+/** "#1234" for an order, "Q-1042" / "LV-0007" for any other source. */
+const labelOf = (row) => (!row.subject || row.subject === 'order' ? row.orderNumber : row.refLabel) || '';
 const age = (ms) => {
   const h = Math.max(0, Math.floor(ms / HOUR));
   return h < 48 ? `${h}h` : `${Math.floor(h / 24)}d`;
@@ -55,7 +56,8 @@ const sameOwner = (a, b) => idOf(a?.user) === idOf(b?.user) && a?.source === b?.
 export function buildAlert(level, row, cycle, recipients, now) {
   const owner = row.ownerAtLate || row.owner;
   const what = [row.itemName, stageLabel(row.stage)].filter(Boolean).join(' · ');
-  const title = `${row.orderNumber || 'Order'} · ${stageLabel(row.stage)}`;
+  const isOrder = !row.subject || row.subject === 'order';
+  const title = `${labelOf(row) || (isOrder ? 'Order' : 'Item')} · ${stageLabel(row.stage)}`;
   const restarted = time(cycle) > time(row.dueAt);
   let text;
   if (level === 'remind') text = `Due ${formatDateTimeIST(row.dueAt)}. Move it on, or give a reason. ${row.itemName || ''}`;
@@ -73,7 +75,7 @@ export function buildAlert(level, row, cycle, recipients, now) {
     title,
     text: text.trim(),
     push: {
-      title: `${level === 'remind' || level === 'due' ? 'Follow-up due' : 'Late follow-up'}: ${row.orderNumber || 'order'}`,
+      title: `${level === 'remind' || level === 'due' ? 'Follow-up due' : 'Late follow-up'}: ${labelOf(row) || (isOrder ? 'order' : 'item')}`,
       body: `${what}. ${level === 'head' || level === 'admin' ? `Owner: ${owner?.name || '—'}.` : 'Open the panel to move it on.'}`.trim(),
       tag: `followup-${idOf(row._id)}-${level}`,
     },
@@ -105,16 +107,17 @@ async function fireLevel({ row, level, cycle, people, mode, now, alerted, out, d
 }
 
 /** Everything one waiting step needs this pass. `existing` is its row, if any (prefetched). */
-async function handleStep(step, order, ctx, existing) {
+async function handleStep(step, doc, ctx, existing, source) {
   const { now, cfg, people, out } = ctx;
   const owner = resolveOwner(step, people);
+  // A source with its own deadline alerts (tasks, Meta leads) is recorded here,
+  // never alerted twice: its own service keeps sending.
+  const alerts = source.alerts !== 'external';
   let row = existing;
   if (!row) {
     const lateAlready = now.getTime() >= step.dueAt.getTime();
     row = await followUpDelayRepository.ensure(step.key, {
-      subject: 'order',
-      order: order._id,
-      orderNumber: orderNumber(order),
+      ...source.rowFields(step, doc),
       stage: step.stage,
       team: step.team,
       itemKind: step.itemKind,
@@ -137,7 +140,7 @@ async function handleStep(step, order, ctx, existing) {
       row = await followUpDelayRepository.refreshBeforeLate(row._id, { dueAt: step.dueAt, remindAt: step.remindAt, owner }) || row;
     }
     const paused = row.pausedUntil && time(row.pausedUntil) > now.getTime();
-    if (!paused && now.getTime() >= step.remindAt.getTime()) {
+    if (alerts && !paused && now.getTime() >= step.remindAt.getTime()) {
       // Reminded once per step: the cycle is the step's own start.
       await fireLevel({ ...ctx, row, level: 'remind', cycle: step.enteredAt, alerted: new Set(), deps: ctx.deps });
     }
@@ -159,6 +162,7 @@ async function handleStep(step, order, ctx, existing) {
     row = await followUpDelayRepository.pauseUntilAtLeast(row._id, step.dueAt) || row;
   }
   if (row.pausedUntil && time(row.pausedUntil) > now.getTime()) { out.paused += 1; return; }
+  if (!alerts) return;
 
   const cycle = new Date(Math.max(time(row.dueAt), time(row.pausedUntil)));
   const at = {
@@ -176,16 +180,20 @@ async function handleStep(step, order, ctx, existing) {
   }
 }
 
-/** Resolve open rows whose step is no longer waiting. */
-async function resolveFinished(ctx, live, scannedOrders, truncated) {
+/**
+ * Resolve open rows of THIS source whose step is no longer waiting. Scoped to the
+ * source's subject: a row of another source is not in this pass's `live` set,
+ * and must never be resolved by it.
+ */
+async function resolveFinished(ctx, source, live, scannedRefs, truncated) {
   const { now, out } = ctx;
   let after = null;
   for (let guard = 0; guard < 1000; guard += 1) {
-    const page = await followUpDelayRepository.openPage(after, RESOLVE_PAGE);
+    const page = await followUpDelayRepository.openPage(after, RESOLVE_PAGE, source.subject);
     if (!page.length) break;
     for (const row of page) {
       if (live.has(row.key)) continue;
-      if (truncated && !scannedOrders.has(idOf(row.order))) continue;
+      if (truncated && !scannedRefs.has(idOf(source.rowRef(row)))) continue;
       const done = await followUpDelayRepository.resolve(row._id, now, 'moved_on');
       if (!done) continue;
       out.resolved += 1;
@@ -197,15 +205,73 @@ async function resolveFinished(ctx, live, scannedOrders, truncated) {
 }
 
 /**
- * One pass. `env` and `deps` are for tests (deps.dispatch replaces the channels).
+ * Walk one source's open items (keyset, bounded by `max`), record and alert each
+ * waiting step, then resolve this source's finished rows. Adds into `out`.
+ */
+export async function sweepSource(source, ctx, { max, started = Date.now() } = {}) {
+  const { now, cfg, out } = ctx;
+  const live = new Set();
+  const scannedRefs = new Set();
+  let after = null;
+  let scanned = 0;
+  let lastFull = false;
+  let overBudget = false;
+  while (scanned < max) {
+    const limit = Math.min(cfg.pageSize, max - scanned);
+    const page = await source.page({ after, limit, now, cfg });
+    if (!page.length) { lastFull = false; break; }
+    // One read for every row this page's due steps already have.
+    const due = [];
+    for (const doc of page) {
+      scannedRefs.add(idOf(source.refOf(doc)));
+      for (const step of source.steps(doc, cfg, now)) {
+        live.add(step.key);
+        out.steps += 1;
+        if (now.getTime() >= step.remindAt.getTime()) due.push({ step, doc });
+      }
+    }
+    const existing = new Map((await followUpDelayRepository.findByKeys(due.map((d) => d.step.key))).map((r) => [r.key, r]));
+    for (const { step, doc } of due) {
+      try {
+        await handleStep(step, doc, ctx, existing.get(step.key), source);
+      } catch (err) {
+        out.failed += 1;
+        console.error(`[FollowUp] step ${step.key} failed:`, err.message);
+        Sentry.captureException(err);
+      }
+    }
+    scanned += page.length;
+    out.scanned += page.length;
+    lastFull = page.length === limit;
+    after = source.cursor(page[page.length - 1]);
+    if (!lastFull) break;
+    // Stay well inside the cron lock: the rest waits for the next pass.
+    if (Date.now() - started > cfg.passBudgetMs) { overBudget = true; break; }
+  }
+  const truncated = overBudget || (scanned >= max && lastFull);
+  if (truncated) {
+    out.truncated = true;
+    console.warn(`[FollowUp] ${source.subject}: stopped after ${scanned} (${overBudget ? 'time budget' : 'scan cap'}) — the rest wait for the next pass`);
+  }
+  await resolveFinished(ctx, source, live, scannedRefs, truncated);
+  return { scanned, truncated };
+}
+
+/** The counters every pass returns. */
+export const emptyCounts = (mode) => ({
+  mode, skipped: null, scanned: 0, steps: 0, late: 0, paused: 0,
+  levels: { remind: 0, due: 0, head: 0, admin: 0 }, sent: 0, resolved: 0, failed: 0, truncated: false,
+});
+
+/**
+ * One pass over ORDERS (unchanged since piece A; the other sources run in
+ * services/hotSoup/sweep.js with their own lock). `env` and `deps` are for tests
+ * (deps.dispatch replaces the channels).
  * @returns {Promise<object>} counts of what it did
  */
 export async function runFollowUpSweep({ now = new Date(), env = process.env, deps = {} } = {}) {
   const cfg = loadFollowUpConfig(env);
-  const out = {
-    mode: cfg.mode, skipped: null, scanned: 0, steps: 0, late: 0, paused: 0,
-    levels: { remind: 0, due: 0, head: 0, admin: 0 }, sent: 0, resolved: 0, failed: 0, truncated: false,
-  };
+  const out = emptyCounts(cfg.mode);
   if (cfg.mode === 'off') { out.skipped = 'off'; return out; }
   // Alerts wait for office time: nobody is woken at night for an order.
   if (!isOfficeTime(now, cfg.office)) { out.skipped = 'outside_office'; return out; }
@@ -215,47 +281,7 @@ export async function runFollowUpSweep({ now = new Date(), env = process.env, de
       now, cfg, mode: cfg.mode, out, people: await (deps.loadPeople || loadPeople)(),
       deps: { dispatch: deps.dispatch || dispatchAlert },
     };
-    const live = new Set();
-    const scannedOrders = new Set();
-    let after = null;
-    let lastFull = false;
-    let overBudget = false;
-    const started = Date.now();
-    while (out.scanned < cfg.maxOrders) {
-      const limit = Math.min(cfg.pageSize, cfg.maxOrders - out.scanned);
-      const page = await orderRepository.findOpenWorkflowPage({ after, limit });
-      if (!page.length) { lastFull = false; break; }
-      // One read for every row this page's due steps already have.
-      const due = [];
-      for (const order of page) {
-        scannedOrders.add(idOf(order._id));
-        for (const step of followUpSteps(order, cfg)) {
-          live.add(step.key);
-          out.steps += 1;
-          if (now.getTime() >= step.remindAt.getTime()) due.push({ step, order });
-        }
-      }
-      const existing = new Map((await followUpDelayRepository.findByKeys(due.map((d) => d.step.key))).map((r) => [r.key, r]));
-      for (const { step, order } of due) {
-        try {
-          await handleStep(step, order, ctx, existing.get(step.key));
-        } catch (err) {
-          out.failed += 1;
-          console.error(`[FollowUp] step ${step.key} failed:`, err.message);
-          Sentry.captureException(err);
-        }
-      }
-      out.scanned += page.length;
-      lastFull = page.length === limit;
-      const last = page[page.length - 1];
-      after = { enteredAt: last.workflow.enteredAt, id: last._id };
-      if (!lastFull) break;
-      // Stay well inside the cron lock: the rest waits for the next pass.
-      if (Date.now() - started > cfg.passBudgetMs) { overBudget = true; break; }
-    }
-    out.truncated = overBudget || (out.scanned >= cfg.maxOrders && lastFull);
-    if (out.truncated) console.warn(`[FollowUp] stopped after ${out.scanned} open orders (${overBudget ? 'time budget' : 'FOLLOWUP_MAX_ORDERS'}) — the rest wait for the next pass`);
-    await resolveFinished(ctx, live, scannedOrders, out.truncated);
+    await sweepSource(orderSource, ctx, { max: cfg.maxOrders });
   } catch (err) {
     out.failed += 1;
     console.error('[FollowUp] sweep failed:', err.message);

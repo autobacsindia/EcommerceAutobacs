@@ -1,15 +1,20 @@
 'use client';
 
 import EntityLink from '@/components/ui/EntityLink';
-import { useState } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import AuthContext from '@/context/AuthContext';
+import { creditQueueHref, viewerOf } from '@/lib/entityLinks';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Loader2 } from 'lucide-react';
-import { errorMessage, money, paymentKeys, type SupplierRefund } from './api';
+import { errorMessage, money, paymentKeys, type OrderMatch, type SupplierRefund } from './api';
+import OrderPicker from './OrderPicker';
+import { CreditProductPicker } from './CreditProductPicker';
 import {
   creditKeys, creditReportHref, decideCredit, editCredit, getOwing, getPendingCredit, getSupplierCredit, istToday, newFormKey,
   claimRefund, recordOrderRefund, creditFileHref, writeOff, REFUND_METHODS, addCreditEntry,
   CREDIT_ENTRY_TYPES, DATED_KINDS,
-  type CreditBalance, type CreditEditInput, type CreditEntry, type CreditEntryType, type RefundMethod,
+  type CreditBalance, type CreditEditInput, type CreditEntry, type CreditEntryType, type CreditProduct, type RefundMethod,
 } from './credit';
 import type { SupplierRefundClaim } from './api';
 import { useSlipReader } from './slipReader';
@@ -25,6 +30,21 @@ const STATUS_STYLE: Record<CreditEntry['status'], string> = {
   declined: 'bg-red-100 text-red-800',
   cancelled: 'bg-gray-200 text-gray-700',
 };
+
+/**
+ * A "… waiting for accounts" note that opens where accounts approves it (the Supplier
+ * credit tab). Plain text for anyone who has no such page.
+ */
+export function WaitingForAccounts({ children, className = '' }: { children: ReactNode; className?: string }) {
+  const href = creditQueueHref(viewerOf(useContext(AuthContext)?.user));
+  if (!href) return <span className={className}>{children}</span>;
+  return (
+    <Link href={href} title="Open what is waiting for accounts"
+      className={`underline decoration-current/40 underline-offset-2 hover:decoration-current ${className}`}>
+      {children}
+    </Link>
+  );
+}
 
 /** "Owes us ₹15,000" — one chip per currency with anything owed or waiting. */
 export function OwesBadge({ balances }: { balances?: CreditBalance[] }) {
@@ -113,7 +133,7 @@ export function ClaimProgress({ requestId, claim }: { requestId: string; claim: 
     <div role="status" className="space-y-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
       <p>
         Supplier must refund {money(claim.amount, claim.currency)} ·{' '}
-        {claim.status === 'approved' ? 'approved — counted as supplier credit' : 'waiting for accounts'}
+        {claim.status === 'approved' ? 'approved — counted as supplier credit' : <WaitingForAccounts>waiting for accounts</WaitingForAccounts>}
       </p>
       {refunds.length > 0 && (
         <ul className="space-y-1" aria-label="Refunds from the supplier">
@@ -123,7 +143,7 @@ export function ClaimProgress({ requestId, claim }: { requestId: string; claim: 
       {refunds.length > 0 && (
         <p className="font-semibold">
           {left > 0 ? `${money(left, claim.currency)} still to come back` : 'Fully refunded'}
-          {(claim.refundPending ?? 0) > 0 && <span className="font-normal"> · {money(claim.refundPending ?? 0, claim.currency)} waiting for accounts</span>}
+          {(claim.refundPending ?? 0) > 0 && <span className="font-normal"> · <WaitingForAccounts>{money(claim.refundPending ?? 0, claim.currency)} waiting for accounts</WaitingForAccounts></span>}
         </p>
       )}
       {claim.canRecordRefund && !open && (
@@ -399,15 +419,17 @@ export function EntryRow({ e, showSupplier = false }: { e: CreditEntry; showSupp
             <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[e.status]}`}>{e.statusLabel}</span>
           </p>
           <p className="flex flex-wrap items-center gap-x-1 text-xs text-gray-600">
+            {/* What it is about first — each one opens its own page (lib/entityLinks.ts) — then when / how. */}
             {[
-              e.paymentRequest && `payment ${e.paymentRequest.number}`,
-              e.link && `about payment ${e.link.paymentRequest.number}`,
-              e.link?.order?.number && `order ${e.link.order.number}`,
+              e.paymentRequest?.number && <>payment <EntityLink type="payment" id={e.paymentRequest.id} value={e.paymentRequest.number} label="Payment number" /></>,
+              e.link?.paymentRequest?.number && <>about payment <EntityLink type="payment" id={e.link.paymentRequest.id} value={e.link.paymentRequest.number} label="Payment number" /></>,
+              e.order?.number && <>order <EntityLink type="order" id={e.order.id} value={e.order.number} label="Order number" /></>,
+              e.link?.order?.number && e.link.order.id !== e.order?.id && <>order <EntityLink type="order" id={e.link.order.id} value={e.link.order.number} label="Order number" /></>,
+              ...(e.link?.products || []).map((p) => <><EntityLink type="product" id={p.id} value={p.name} label="Product" copy={false} />{p.sku && <span className="text-gray-500"> ({p.sku})</span>}</>),
               e.date && `${e.kind === 'repaid' ? 'repaid' : 'dated'} ${day(e.date)}`,
               e.methodLabel && `by ${e.methodLabel}`,
               e.reference && `ref ${e.reference}`,
-            ].filter(Boolean).join(' · ')}
-            {e.order?.number && <> · order <EntityLink type="order" id={e.order.id} value={e.order.number} label="Order number" /></>}
+            ].filter(Boolean).map((part, i) => <span key={i}>{i > 0 && ' · '}{part}</span>)}
             {(e.files || []).map((f) => (
               <a key={f.id} href={creditFileHref(e.id, f.id)} target="_blank" rel="noopener noreferrer" className="ml-1 text-blue-700 underline">Proof</a>
             ))}
@@ -415,7 +437,7 @@ export function EntryRow({ e, showSupplier = false }: { e: CreditEntry; showSupp
           {e.correctionOf && <p className="text-xs text-gray-600">Corrects a “{e.correctionOf.kindLabel}” entry</p>}
           {e.note && <p className="text-sm text-gray-700">{e.note}</p>}
           {e.correctedAmountText && <p className="text-xs font-medium text-blue-800">Corrected to {e.correctedAmountText}</p>}
-          {e.correctionPending && <p className="text-xs text-amber-700">A correction is waiting for accounts</p>}
+          {e.correctionPending && <p className="text-xs text-amber-700"><WaitingForAccounts>A correction is waiting for accounts</WaitingForAccounts></p>}
           <p className="text-xs text-gray-500">
             {e.createdByName || 'System'} · {day(e.createdAt)}
             {e.decidedByName && e.status !== 'pending' && ` · ${e.statusLabel.toLowerCase()} by ${e.decidedByName}`}
@@ -527,6 +549,9 @@ function AddEntryForm({ supplierId, balances, onDone, onCancel }: {
   const [reason, setReason] = useState('');
   const [reference, setReference] = useState('');
   const [paymentNumber, setPaymentNumber] = useState('');
+  // The order and products it is about (optional): picked from a search, sent as ids.
+  const [order, setOrder] = useState<OrderMatch | null>(null);
+  const [products, setProducts] = useState<CreditProduct[]>([]);
   const [proof, setProof] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -538,7 +563,7 @@ function AddEntryForm({ supplierId, balances, onDone, onCancel }: {
     setBusy(true);
     setError('');
     try {
-      const res = await addCreditEntry(supplierId, { type, currency, amount: Number(amount), date, reason, reference, paymentNumber, formKey }, proof);
+      const res = await addCreditEntry(supplierId, { type, currency, amount: Number(amount), date, reason, reference, paymentNumber, formKey, orderId: order?.id || '', productIds: products.map((p) => p.id) }, proof);
       // ['suppliers'] covers this history, accounts' queue and the directory's "Owes us" chip.
       await qc.invalidateQueries({ queryKey: ['suppliers'] });
       onDone(`${res.entry.kindLabel} ${res.entry.amountText} sent to accounts to approve. It counts once approved.`);
@@ -588,6 +613,17 @@ function AddEntryForm({ supplierId, balances, onDone, onCancel }: {
           <input id="cr-add-pay" className={input} maxLength={40} placeholder="e.g. PR-0088" value={paymentNumber} onChange={(e) => setPaymentNumber(e.target.value)} />
         </div>
       </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label className={label} htmlFor="cr-add-order">Order (optional)</label>
+          <OrderPicker id="cr-add-order" picked={order} onPick={setOrder} />
+        </div>
+        <div>
+          <label className={label} htmlFor="cr-add-products">Products (optional)</label>
+          <CreditProductPicker id="cr-add-products" picked={products} onChange={setProducts} />
+        </div>
+      </div>
+      <p className="-mt-1 text-xs text-gray-500">Link the order and products so this credit shows on their pages later.</p>
       <div>
         <label className={label} htmlFor="cr-add-proof">Proof (optional)</label>
         <input id="cr-add-proof" type="file" multiple accept="image/*,application/pdf" className="max-w-full text-sm" onChange={(e) => setProof(Array.from(e.target.files || []))} />
@@ -629,7 +665,7 @@ export function SupplierCreditPanel({ supplierId }: { supplierId: string }) {
             {balances.map((b) => (
               <li key={b.currency}>
                 Owes us <strong>{b.owedText}</strong>
-                {b.pending !== 0 && <span className="text-amber-700"> · {b.pending > 0 ? `+${b.pendingText}` : `−${b.pendingText}`} waiting for accounts</span>}
+                {b.pending !== 0 && <span className="text-amber-700"> · <WaitingForAccounts>{b.pending > 0 ? `+${b.pendingText}` : `−${b.pendingText}`} waiting for accounts</WaitingForAccounts></span>}
               </li>
             ))}
           </ul>

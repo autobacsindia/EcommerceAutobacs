@@ -81,10 +81,19 @@
         "asyncRoutes": {
           "web": true
         }
+      },
+      "eas": {
+        "projectId": "4aa4fafd-243d-47b6-8778-20962df6665a"
       }
     },
     "runtimeVersion": {
       "policy": "appVersion"
+    },
+    "owner": "vyznav",
+    "updates": {
+      "url": "https://u.expo.dev/4aa4fafd-243d-47b6-8778-20962df6665a",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     }
   }
 }

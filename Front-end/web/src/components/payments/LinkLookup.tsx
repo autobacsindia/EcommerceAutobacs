@@ -242,7 +242,7 @@ function PaymentList({ q, first, totals }: { q: string; first: Page<PaymentRow>;
       {rows.length ? (
         <ul className="divide-y">{rows.map((p) => (
           <li key={p.id} className="flex flex-wrap items-center gap-2 py-1.5 text-sm">
-            <Link href={`/admin/payments?view=all&q=${encodeURIComponent(p.number)}`} className="font-medium text-blue-700 hover:underline">{p.number}</Link>
+            <EntityLink type="payment" id={p.id} value={p.number} label="Payment number" className="font-medium" />
             <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_TONE[p.status]}`}>{words(p.status)}</span>
             <span className="text-gray-900">{paymentMoney(p)}</span>
             <span className="min-w-0 flex-1 truncate text-gray-600">
