@@ -107,7 +107,7 @@ describe('order confirmation through ZeptoMail — exactly one email', () => {
     expect(delivered()).toBe(1);
     const { body } = zeptoCalls[0];
     expect(body.to[0].email_address.address).toBe('buyer@example.com');
-    expect(body.attachments[0]).toMatchObject({ name: 'invoice-59.pdf', mime_type: 'application/pdf' });
+    expect(body.attachments[0]).toMatchObject({ name: expect.stringMatching(/^order-summary-.*\.pdf$/), mime_type: 'application/pdf' });
   });
 
   test('two workers racing on the same order → one email', async () => {
@@ -124,7 +124,7 @@ describe('order confirmation through ZeptoMail — exactly one email', () => {
     // Every in-process attempt of the first job hits a 503.
     script = Array.from({ length: emailHandler.retryAttempts }, () => busy);
 
-    await expect(emailOrderInvoice('abcdef1234567890')).rejects.toThrow(/Invoice email failed/);
+    await expect(emailOrderInvoice('abcdef1234567890')).rejects.toThrow(/Order summary email failed/);
     expect(delivered()).toBe(0);
     expect(store.order.invoiceEmailedAt).toBeNull(); // claim released for the retry
 
@@ -139,7 +139,7 @@ describe('order confirmation through ZeptoMail — exactly one email', () => {
     const rejected = () => ({ status: 401, ok: false, json: async () => ({ error: { code: 'TM_4001', message: 'Access Denied' } }) });
     script = [rejected];
 
-    await expect(emailOrderInvoice('abcdef1234567890')).rejects.toThrow(/Invoice email failed/);
+    await expect(emailOrderInvoice('abcdef1234567890')).rejects.toThrow(/Order summary email failed/);
     expect(zeptoCalls).toHaveLength(1); // a 401 is not retried in-process
     expect(delivered()).toBe(0);
     expect(store.order.invoiceEmailedAt).toBeNull();

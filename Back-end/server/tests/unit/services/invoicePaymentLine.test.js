@@ -79,21 +79,40 @@ describe('invoice payment method', () => {
   });
 });
 
-describe('invoice tax row', () => {
-  it('states GST at 18% from the order snapshot, with no "indicative"', async () => {
+// Owner decision (Dec 2026): the website issues no invoices. The PDF is an ORDER SUMMARY.
+describe('the PDF is an order summary, not an invoice', () => {
+  it('title, order ID, payment method, address and the GST-invoice notice; no invoice no., GSTIN or tax row', async () => {
     const drawn = await drawnFor(order(payment('upi', { rawMethod: 'upi' })));
-    const i = drawn.indexOf('GST included (18%):');
-    expect(i).toBeGreaterThan(-1);
-    expect(drawn[i + 1]).toMatch(/222\.41/);
-    expect(drawn.join(' ')).not.toMatch(/indicative/i);
+    const all = drawn.join(' | ');
+    expect(drawn).toContain('ORDER SUMMARY');
+    expect(drawn[drawn.indexOf('Order ID:') + 1]).toBe('AB-E5F60718');
+    expect(paymentLine(drawn)).toBe('UPI');
+    expect(all).toMatch(/100 Feet Road, Indiranagar/);
+    expect(all).toContain('This is an order summary, not a tax invoice.');
+    expect(all).toContain('Prices include GST. Your GST invoice will be emailed after dispatch.');
+    expect(all).not.toMatch(/INVOICE\b|Invoice Number|Invoice Date|GSTIN|Tax included|GST included \(|indicative/);
+    expect(all).not.toMatch(/222\.41/); // the tax amount is not printed
   });
 });
 
-describe('confirmation email tax row', () => {
-  it('uses the same GST wording as the invoice', async () => {
+describe('confirmation email', () => {
+  it('order summary wording, real payment method, address; no invoice no. or tax row', async () => {
     const { orderConfirmationEmail } = await import('../../../utils/emailTemplates.js');
-    const { html } = orderConfirmationEmail({ order: order(null) });
-    expect(html).toContain('GST included (18%)');
-    expect(html).not.toMatch(/indicative|Tax \(incl\.\)/i);
+    const o = { ...order(null), invoiceNo: 59 }; // even an old order with a number does not show it
+    const { subject, html, text } = orderConfirmationEmail({ order: o, paymentLabel: 'UPI' });
+    for (const body of [html, text]) {
+      expect(body).toContain('order summary is attached');
+      expect(body).toContain('Prices include GST. Your GST invoice will be emailed after dispatch.');
+      expect(body).toContain('UPI');
+      expect(body).toContain('100 Feet Road, Indiranagar');
+      expect(body).not.toMatch(/Invoice No|tax invoice is attached|GST included \(|Tax \(incl/i);
+    }
+    expect(subject).not.toMatch(/59|invoice/i);
+  });
+
+  it('leaves the payment line out when the method is unknown', async () => {
+    const { orderConfirmationEmail } = await import('../../../utils/emailTemplates.js');
+    const { text } = orderConfirmationEmail({ order: order(null) });
+    expect(text).not.toContain('Paid by:');
   });
 });

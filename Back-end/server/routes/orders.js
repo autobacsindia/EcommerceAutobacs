@@ -96,9 +96,12 @@ router.get("/refunds", protect, admin, validateRefundsQuery, asyncHandler(getRef
 // @access  Private
 router.get("/:id", protect, validateIdParam, asyncHandler(getOrderById));
 
-// @route   GET /orders/:id/invoice
-// @desc    Download the invoice PDF (owner or admin)
+// @route   GET /orders/:id/order-summary
+// @desc    Download the ORDER SUMMARY PDF (owner or admin). The website issues no
+//          invoices; Accounts send the GST invoice after dispatch.
 // @access  Private
+router.get("/:id/order-summary", protect, validateIdParam, asyncHandler(downloadInvoice));
+// Old path, kept for app builds already on phones. Serves the same order summary.
 router.get("/:id/invoice", protect, validateIdParam, asyncHandler(downloadInvoice));
 
 // Admin: the whole order in one read-only answer (money, timeline, linked records).

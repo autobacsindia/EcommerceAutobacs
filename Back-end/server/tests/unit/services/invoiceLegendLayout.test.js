@@ -23,7 +23,7 @@ jest.unstable_mockModule('../../../repositories/orderRepository.js', () => ({ de
 jest.unstable_mockModule('../../../services/emailHandler.js', () => ({ default: { sendOrderConfirmation: jest.fn() } }));
 jest.unstable_mockModule('../../../repositories/counterRepository.js', () => ({ default: { next: jest.fn().mockResolvedValue(59) } }));
 
-const { generateInvoicePdf, NOT_A_TAX_INVOICE_TITLE } = await import('../../../services/invoiceService.js');
+const { generateInvoicePdf, SUMMARY_NOTICE_TITLE: NOT_A_TAX_INVOICE_TITLE } = await import('../../../services/invoiceService.js');
 
 const originalFetch = global.fetch;
 beforeAll(() => { global.fetch = jest.fn().mockRejectedValue(new Error('network disabled in tests')); });

@@ -53,7 +53,7 @@ import { hasChatUpdate, postBusinessUpdate, WORKFLOW_CHAT_JOB, RETURN_CHAT_JOB }
 import { createConnection } from '../connection.js';
 import { HR_PUSH_JOB, deliverNotification as deliverHrPush } from '../../services/hr/notify/index.js';
 import emailHandler from '../../services/emailHandler.js';
-import { emailOrderInvoice, emailExtraChargeReceipt } from '../../services/invoiceService.js';
+import { emailOrderSummary, emailExtraChargeReceipt } from '../../services/invoiceService.js';
 import { emailOrderStatusUpdate } from '../../services/orderStatusEmailService.js';
 import { sendOrderWhatsApp, WHATSAPP_JOB } from '../../services/whatsapp/orderWhatsAppService.js';
 import { emailOrderProgress, PROGRESS_EMAIL_JOB } from '../../services/orderProgressService.js';
@@ -101,7 +101,7 @@ import * as Sentry from '@sentry/node';
 const handlers = {
   'send-order-invoice': async (job) => {
     const { orderId } = job.data;
-    await emailOrderInvoice(orderId);
+    await emailOrderSummary(orderId);
   },
 
   'send-extra-charge-receipt': async (job) => {

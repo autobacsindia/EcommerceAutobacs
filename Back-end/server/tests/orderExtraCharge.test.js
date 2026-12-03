@@ -495,15 +495,19 @@ describe('what the customer sees', () => {
 });
 
 describe('the receipt', () => {
-  it('has its own number and its own amount; the same number on every download', async () => {
+  it('is a payment receipt: referenced from the order ID, no invoice counter, no tax row', async () => {
     const e = await paidExtra();
     const a = await invoice.buildExtraChargeReceipt(e);
     const b = await invoice.buildExtraChargeReceipt(await OrderExtraCharge.findById(e._id).lean());
-    expect(a.extra.receiptNo).toBeTruthy();
-    expect(b.extra.receiptNo).toBe(a.extra.receiptNo);
-    expect((await Order.findById(order._id).lean()).invoiceNo).not.toBe(a.extra.receiptNo);
+    // The website issues no invoices: no receipt number is drawn from the invoice series.
+    expect(a.extra.receiptNo ?? null).toBeNull();
+    // An old order keeps the invoice number it already had; the receipt neither reuses nor changes it.
+    expect((await Order.findById(order._id).lean()).invoiceNo).toBe(order.invoiceNo);
+    const ref = `AB-${String(order._id).slice(-8).toUpperCase()}-X${e.sequence}`;
+    expect(a.filename).toBe(`payment-receipt-${ref}.pdf`);
+    expect(b.filename).toBe(a.filename);
     const view = invoice.extraChargeReceiptView(a.extra, order);
-    expect(view).toMatchObject({ totalAmount: 5000, subtotal: 5000, tax: 762.71, shippingCost: 0 });
+    expect(view).toMatchObject({ receiptRef: ref, totalAmount: 5000, subtotal: 5000, tax: 0, shippingCost: 0 });
     expect(view.items).toHaveLength(1);
   });
   it('is emailed once', async () => {

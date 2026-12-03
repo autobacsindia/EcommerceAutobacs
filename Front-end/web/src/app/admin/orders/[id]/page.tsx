@@ -518,13 +518,13 @@ function AdminOrderDetailPageInner() {
         )}
         {['paid', 'refunded'].includes(order.paymentStatus || '') && (
           <a
-            href={`/api/v1/orders/${orderId}/invoice`}
+            href={`/api/v1/orders/${orderId}/order-summary`}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium hover:bg-gray-50"
           >
             <Download className="h-4 w-4" />
-            Download Invoice
+            Download order summary
           </a>
         )}
       </div>
