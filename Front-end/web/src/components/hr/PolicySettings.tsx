@@ -54,7 +54,7 @@ const SHIFT_FIELDS = [
 type ShiftKey = (typeof SHIFT_FIELDS)[number]['key'];
 
 const SHIFT_DEFAULTS: Record<ShiftKey, number> = {
-  graceMinutes: 10, earlyGraceMinutes: 10, absentBelowMinutes: 120, halfDayMinMinutes: 270, overtimeAfterMinutes: 540,
+  graceMinutes: 10, earlyGraceMinutes: 10, absentBelowMinutes: 120, halfDayMinMinutes: 270, overtimeAfterMinutes: 480,
 };
 
 /**

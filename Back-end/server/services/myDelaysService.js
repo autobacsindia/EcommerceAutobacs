@@ -15,7 +15,7 @@
  *   When that person is a System entry, inactive or gone, the step falls to the
  *   head of the team whose queue the stage sits in; with no head, to the admins.
  *
- * How late is counted in OFFICE minutes (Mon–Sat 09:30–18:30 IST, holidays off),
+ * How late is counted in OFFICE minutes (Mon–Sat 10:00–18:00 IST, holidays off),
  * against the per-stage SLA below. Bounded: the open workflow is walked with the
  * keyset index `team_workflow_open` (MAX_ORDERS), tasks and projects through
  * their (bucket|archivedAt, rank) indexes, each with a hard cap and `.lean()`
@@ -29,28 +29,27 @@ import { SHIPMENT_STATUS } from '../utils/orderFulfilment.js';
 import { istDay, addDays, currentOverdueReason, OVERDUE_REASONS } from '../utils/parcelEta.js';
 import { orderNumber } from './invoiceService.js';
 import { staffHolidays } from '../config/projectTemplates.js';
+import { DEFAULT_OFFICE, OFFICE_DAY_MIN } from '../config/followUp.js';
 import { STAFF_TEAM_LABELS } from '../config/staff.js';
 import AppError from '../utils/AppError.js';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// TODO(piece G): switch to config/followUp.js (piece A owns it) once it is merged.
-// A deliberate, small COPY of the contract's defaults so piece H imports nothing
-// from piece A. Keep the numbers identical to followup-design.md.
-// ─────────────────────────────────────────────────────────────────────────────
+// Office hours come from config/followUp.js (one source for every office clock),
+// reshaped to this page's startMin/endMin. The SLA numbers stay a small copy of
+// followup-design.md, counted in that same office day.
 export const DELAY_DEFAULTS = Object.freeze({
-  office: Object.freeze({ startMin: 9 * 60 + 30, endMin: 18 * 60 + 30, days: Object.freeze([1, 2, 3, 4, 5, 6]) }),
+  office: Object.freeze({ startMin: DEFAULT_OFFICE.startMinute, endMin: DEFAULT_OFFICE.endMinute, days: DEFAULT_OFFICE.days }),
   /** SLA per stage in OFFICE minutes. SHIPPED is date based (see parcelDueAt). */
   slaMinutes: Object.freeze({
     [STAGE.STOCK_CHECK]: 120,
-    [STAGE.OWN_STOCK]: 540,
+    [STAGE.OWN_STOCK]: OFFICE_DAY_MIN,
     [STAGE.TO_SHIP]: 240,
     [STAGE.PAYMENT_PENDING]: 240,
-    [STAGE.WITH_SUPPLIER]: 3 * 540, // no supplier-promised date is stored yet → 3 office days
+    [STAGE.WITH_SUPPLIER]: 3 * OFFICE_DAY_MIN, // no supplier-promised date is stored yet → 3 office days
     [STAGE.CUSTOMER_DECISION]: 240,
-    [STAGE.ACCOUNTS_APPROVAL]: 540,
+    [STAGE.ACCOUNTS_APPROVAL]: OFFICE_DAY_MIN,
   }),
   /** A parcel with no expected date is late 3 office days after it left. */
-  parcelNoEtaMinutes: 3 * 540,
+  parcelNoEtaMinutes: 3 * OFFICE_DAY_MIN,
   /** Reasons that are outside the owner's control. Everything else — and no reason — is inside. */
   outsideReasons: Object.freeze(['courier_delay', 'customer_unreachable', 'address_issue', 'force_majeure']),
 });

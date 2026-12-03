@@ -2,8 +2,8 @@ import mongoose from 'mongoose';
 import { HHMM_RE } from '../../config/hr.js';
 
 /**
- * A shift and its attendance rules. Example: 10:00–19:00, 10 min grace,
- * 3 lates = ½ day LOP, under 270 min = half day, over 540 min = overtime
+ * A shift and its attendance rules. Example: 10:00–18:00, 10 min grace,
+ * 3 lates = ½ day LOP, under 270 min = half day, over 480 min = overtime
  * (paid only when HR approves it). Times are IST wall-clock 'HH:mm'.
  * Overnight shifts (end < start) are allowed; the workday is the start date.
  */
@@ -19,9 +19,9 @@ const HrShiftSchema = new mongoose.Schema({
   halfDayMinMinutes: { type: Number, default: 270, min: 0, max: 1440 },
   // Worked less than this (on a closed day) counts as absent, not as a half day.
   absentBelowMinutes: { type: Number, default: 120, min: 0, max: 1440 },
-  fullDayMinutes: { type: Number, default: 540, min: 1, max: 1440 },
+  fullDayMinutes: { type: Number, default: 480, min: 1, max: 1440 },
   // Worked minutes beyond this count as overtime (before HR approval).
-  overtimeAfterMinutes: { type: Number, default: 540, min: 1, max: 1440 },
+  overtimeAfterMinutes: { type: Number, default: 480, min: 1, max: 1440 },
   breakAllowanceMinutes: { type: Number, default: 60, min: 0, max: 600 },
   // 0 = Sunday … 6 = Saturday.
   weeklyOff: { type: [{ type: Number, min: 0, max: 6 }], default: [0] },

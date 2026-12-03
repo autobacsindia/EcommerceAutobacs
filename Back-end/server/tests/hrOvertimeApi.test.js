@@ -107,8 +107,8 @@ beforeEach(async () => {
 
 describe('overtime approval queue', () => {
   test('pending list: HR all, head own team only, other head none, colleague 404', async () => {
-    const a = await workDay(aliceP, '2026-10-05', '09:00', '21:00'); // 12 h → 180 OT
-    await workDay(procP, '2026-10-05', '09:00', '20:00'); // 120 OT, procurement
+    const a = await workDay(aliceP, '2026-10-05', '09:00', '20:00'); // 11 h − 8 h → 180 OT
+    await workDay(procP, '2026-10-05', '09:00', '19:00'); // 120 OT, procurement
     expect(a).toMatchObject({ overtimeMinutes: 180, overtimeStatus: 'pending', overtimeApprovedMinutes: 0 });
 
     const all = await hr.agent.get(`${API}/overtime/pending`);
@@ -126,7 +126,7 @@ describe('overtime approval queue', () => {
   });
 
   test('keyset pages: oldest first, no repeats, no skips', async () => {
-    for (const d of ['2026-10-07', '2026-10-05', '2026-10-06']) await workDay(aliceP, d, '09:00', '20:00');
+    for (const d of ['2026-10-07', '2026-10-05', '2026-10-06']) await workDay(aliceP, d, '09:00', '19:00');
     const p1 = await hr.agent.get(`${API}/overtime/pending?limit=2`);
     expect(p1.body.items.map((i) => i.day.date)).toEqual(['2026-10-05', '2026-10-06']);
     expect(p1.body.nextCursor).toBeTruthy();
@@ -137,8 +137,8 @@ describe('overtime approval queue', () => {
   });
 
   test('head of another team, a colleague, yourself, a bad id → 404; nothing changes', async () => {
-    const a = await workDay(aliceP, '2026-10-05', '09:00', '21:00');
-    const h = await workDay(headP, '2026-10-05', '09:00', '21:00');
+    const a = await workDay(aliceP, '2026-10-05', '09:00', '20:00');
+    const h = await workDay(headP, '2026-10-05', '09:00', '20:00');
     expect((await decide(otherHead, a._id, { decision: 'approve' })).status).toBe(404);
     expect((await decide(bob, a._id, { decision: 'approve' })).status).toBe(404);
     expect((await decide(alice, a._id, { decision: 'approve' })).status).toBe(404);
@@ -150,7 +150,7 @@ describe('overtime approval queue', () => {
   });
 
   test('own team head approves; deciding twice → same result, one audit row', async () => {
-    const a = await workDay(aliceP, '2026-10-05', '09:00', '21:00');
+    const a = await workDay(aliceP, '2026-10-05', '09:00', '20:00');
     const r1 = await decide(head, a._id, { decision: 'approve', minutes: 120, note: 'stock count' });
     expect(r1.status).toBe(200);
     expect(r1.body).toMatchObject({ replay: false, day: { overtimeStatus: 'approved', overtimeApprovedMinutes: 120, overtimeMinutes: 180 } });
@@ -163,7 +163,7 @@ describe('overtime approval queue', () => {
   });
 
   test('two identical decisions at once → one change, both 200', async () => {
-    const a = await workDay(aliceP, '2026-10-05', '09:00', '21:00');
+    const a = await workDay(aliceP, '2026-10-05', '09:00', '20:00');
     const [x, y] = await Promise.all([decide(hr, a._id, { decision: 'approve' }), decide(head, a._id, { decision: 'approve' })]);
     expect([x.status, y.status]).toEqual([200, 200]);
     expect(x.body.day.overtimeApprovedMinutes).toBe(180);
@@ -172,17 +172,17 @@ describe('overtime approval queue', () => {
   });
 
   test('validation: minutes above the computed overtime / zero → 400; bad decision → 400; no overtime → 409', async () => {
-    const a = await workDay(aliceP, '2026-10-05', '09:00', '21:00');
+    const a = await workDay(aliceP, '2026-10-05', '09:00', '20:00');
     expect((await decide(hr, a._id, { decision: 'approve', minutes: 181 })).status).toBe(400);
     expect((await decide(hr, a._id, { decision: 'approve', minutes: 0 })).status).toBe(400);
     expect((await decide(hr, a._id, { decision: 'maybe' })).status).toBe(400);
     expect((await decide(hr, a._id, { decision: 'approve', overtimeMinutes: 60 })).status).toBe(409); // hours changed since seen
-    const normal = await workDay(bobP, '2026-10-05', '10:00', '19:00');
+    const normal = await workDay(bobP, '2026-10-05', '10:00', '18:00');
     expect((await decide(hr, normal._id, { decision: 'approve' })).status).toBe(409);
   });
 
   test('HR can reject after a head approved; a payroll-locked day → 409', async () => {
-    const a = await workDay(aliceP, '2026-10-05', '09:00', '21:00');
+    const a = await workDay(aliceP, '2026-10-05', '09:00', '20:00');
     await decide(head, a._id, { decision: 'approve' });
     const rej = await decide(hr, a._id, { decision: 'reject', note: 'not asked for' });
     expect(rej.body.day).toMatchObject({ overtimeStatus: 'rejected', overtimeApprovedMinutes: 0 });
@@ -197,22 +197,22 @@ describe('overtime approval queue', () => {
 
 describe('monthAttendanceSummary (payroll input)', () => {
   test('marks: 09:11-style lateness and early leaving → 3/6/7 marks = ½/1/1 LOP days', async () => {
-    // FALLBACK shift 10:00–19:00, 10 min grace each side.
-    await workDay(aliceP, '2026-10-05', '10:10', '19:00'); // on time (10:10)
-    await workDay(aliceP, '2026-10-06', '10:11', '19:00'); // late
-    await workDay(aliceP, '2026-10-07', '10:00', '18:49'); // early
-    await workDay(aliceP, '2026-10-08', '10:11', '19:00'); // late
+    // FALLBACK shift 10:00–18:00, 10 min grace each side.
+    await workDay(aliceP, '2026-10-05', '10:10', '18:00'); // on time (10:10)
+    await workDay(aliceP, '2026-10-06', '10:11', '18:00'); // late
+    await workDay(aliceP, '2026-10-07', '10:00', '17:49'); // early
+    await workDay(aliceP, '2026-10-08', '10:11', '18:00'); // late
     let s = await monthAttendanceSummary(aliceP._id, MONTH, { now: AFTER_MONTH });
     expect(s).toMatchObject({
-      lateCount: 2, earlyCount: 1, marks: 3, marksPerHalfDayLop: 3, marksLopDays: 0.5, daysInMonth: 31, shiftMinutes: 540,
+      lateCount: 2, earlyCount: 1, marks: 3, marksPerHalfDayLop: 3, marksLopDays: 0.5, daysInMonth: 31, shiftMinutes: 480,
     });
 
-    await workDay(aliceP, '2026-10-09', '10:20', '18:40'); // late + early = 2 marks (500 min worked: still a full day)
-    await workDay(aliceP, '2026-10-10', '10:15', '19:00'); // late → 6
+    await workDay(aliceP, '2026-10-09', '10:20', '17:40'); // late + early = 2 marks (440 min worked: still a full day)
+    await workDay(aliceP, '2026-10-10', '10:15', '18:00'); // late → 6
     s = await monthAttendanceSummary(aliceP._id, MONTH, { now: AFTER_MONTH });
     expect(s).toMatchObject({ marks: 6, marksLopDays: 1 });
 
-    await workDay(aliceP, '2026-10-12', '10:30', '19:00'); // late → 7
+    await workDay(aliceP, '2026-10-12', '10:30', '18:00'); // late → 7
     await workDay(aliceP, '2026-10-13', '13:00', '17:00'); // half day: late and early but NOT a mark
     s = await monthAttendanceSummary(aliceP._id, MONTH, { now: AFTER_MONTH });
     expect(s).toMatchObject({ marks: 7, marksLopDays: 1, lateCount: 5, earlyCount: 2 });
@@ -226,13 +226,13 @@ describe('monthAttendanceSummary (payroll input)', () => {
 
   test('HR settings change the marks rule', async () => {
     await HrSettings.create({ key: 'default', marksPerHalfDayLop: 2 });
-    await workDay(aliceP, '2026-10-06', '10:11', '19:00');
-    await workDay(aliceP, '2026-10-07', '10:11', '19:00');
+    await workDay(aliceP, '2026-10-06', '10:11', '18:00');
+    await workDay(aliceP, '2026-10-07', '10:11', '18:00');
     expect(await monthAttendanceSummary(aliceP._id, MONTH, { now: AFTER_MONTH })).toMatchObject({ marks: 2, marksLopDays: 0.5 });
   });
 
   test('overtime: unapproved = 0, approved minutes counted; the summary writes nothing', async () => {
-    const a = await workDay(aliceP, '2026-10-05', '09:00', '21:00');
+    const a = await workDay(aliceP, '2026-10-05', '09:00', '20:00');
     const rowsBefore = await AttendanceDay.countDocuments({});
     expect((await monthAttendanceSummary(aliceP._id, MONTH, { now: AFTER_MONTH })).otApprovedMinutes).toBe(0);
     expect((await monthAttendanceSummary(aliceP._id, MONTH, { now: AFTER_MONTH })).otPendingDays).toBe(1);

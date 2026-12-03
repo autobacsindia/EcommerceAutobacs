@@ -50,22 +50,24 @@ afterAll(async () => {
   if (adaptiveThrottlingService?.shutdown) adaptiveThrottlingService.shutdown();
 });
 
-describe('office hours (10 am – 7 pm, Monday – Saturday, India time)', () => {
+describe('office hours (10 am – 6 pm, Monday – Saturday, India time)', () => {
   test.each([
     ['inside hours stays', '2026-11-17T16:00:00', '2026-11-17T16:00:00'],
     ['9 pm → 10 am next day', '2026-11-17T21:00:00', '2026-11-18T10:00:00'],
     ['8 am → 10 am same day', '2026-11-17T08:00:00', '2026-11-17T10:00:00'],
     ['Saturday 8 pm → Monday 10 am', '2026-11-21T20:00:00', '2026-11-23T10:00:00'],
     ['Sunday noon → Monday 10 am', '2026-11-22T12:00:00', '2026-11-23T10:00:00'],
-    ['7 pm exactly is closed', '2026-11-17T19:00:00', '2026-11-18T10:00:00'],
+    ['6 pm exactly is closed', '2026-11-17T18:00:00', '2026-11-18T10:00:00'],
+    ['6:30 pm (open until 2026-12-03) is closed', '2026-11-17T18:30:00', '2026-11-18T10:00:00'],
+    ['5:59 pm is open', '2026-11-17T17:59:00', '2026-11-17T17:59:00'],
   ])('%s', (_n, at, want) => {
     expect(snapToOffice(ist(at)).toISOString()).toBe(ist(want).toISOString());
   });
 
   test('office minutes skip nights and Sundays', () => {
     expect(addOfficeMinutes(ist('2026-11-17T12:00:00'), 60).toISOString()).toBe(ist('2026-11-17T13:00:00').toISOString());
-    expect(addOfficeMinutes(ist('2026-11-17T18:30:00'), 60).toISOString()).toBe(ist('2026-11-18T10:30:00').toISOString());
-    expect(addOfficeMinutes(ist('2026-11-21T18:45:00'), 30).toISOString()).toBe(ist('2026-11-23T10:15:00').toISOString());
+    expect(addOfficeMinutes(ist('2026-11-17T17:30:00'), 60).toISOString()).toBe(ist('2026-11-18T10:30:00').toISOString());
+    expect(addOfficeMinutes(ist('2026-11-21T17:45:00'), 30).toISOString()).toBe(ist('2026-11-23T10:15:00').toISOString());
     expect(addOfficeMinutes(ist('2026-11-17T22:00:00'), 60).toISOString()).toBe(ist('2026-11-18T11:00:00').toISOString());
     expect(isOfficeTime(ist('2026-11-22T12:00:00'))).toBe(false);
   });
