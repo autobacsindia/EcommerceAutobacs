@@ -1,7 +1,7 @@
 /**
  * Me: who is signed in and what this app shows them (from GET /auth/me — the
  * server's own view), app version, and sign out. HR things (attendance, leave,
- * payslips) live in the RV Employee app; chat in RV Chats.
+ * payslips) live in the RV Team app; chat in RV Chats.
  */
 import { View } from 'react-native';
 import Constants from 'expo-constants';
@@ -49,7 +49,7 @@ export default function Me() {
         {shows.map((s) => <T key={s}>• {s}</T>)}
         <T kind="small">
           The same as your RV web menu. Everything else (product editing, price tools, reports) stays on RV web.
-          Attendance, leave and pay are in the RV Employee app.
+          Attendance, leave and pay are in the RV Team app.
         </T>
       </Card>
 

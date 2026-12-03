@@ -4,6 +4,7 @@
  * only, for previews while the backend branches are unmerged).
  */
 import type { Http } from './http';
+import type { PickedFile } from '../lib/certificate';
 import type {
   AppCapabilities,
   Decision,
@@ -63,6 +64,8 @@ export interface HrApi {
   /** Before submit: is anyone else in my team off on these days? The server re-decides at submit. */
   leaveTeamClash(input: Omit<LeaveInput, 'clientRequestId' | 'reason'>): Promise<TeamClashPreview>;
   cancelLeave(id: string): Promise<void>;
+  /** Attach a medical certificate (photo or PDF) to one of my waiting requests. */
+  attachLeaveCertificate(id: string, file: PickedFile): Promise<LeaveRequest>;
   payslips(cursor?: string): Promise<Page<PayslipSummary>>;
   payslip(id: string): Promise<Payslip>;
   /** Downloads the released payslip PDF to a local file; returns its uri. */
@@ -276,6 +279,16 @@ export function createHrApi({ http, isWeb, downloadPdf, baseUrl }: Deps): HrApi 
     },
     cancelLeave: async (id) => {
       await http.post(`/hr/me/leave/${encodeURIComponent(id)}/cancel`);
+    },
+    async attachLeaveCertificate(id, file) {
+      const form = new FormData();
+      if (isWeb) {
+        form.append('file', await (await fetch(file.uri)).blob(), file.name);
+      } else {
+        // React Native's FormData takes this shape for a file on disk.
+        form.append('file', { uri: file.uri, name: file.name, type: file.mimeType } as unknown as Blob);
+      }
+      return (await http.upload<{ request: LeaveRequest }>(`/hr/me/leave/${encodeURIComponent(id)}/certificate`, form)).request;
     },
     payslips: async (cursor) =>
       toPayslipPage(await http.get<Page<RawPayslip>>(`/hr/me/payslips?limit=24${cursor ? `&cursor=${enc(cursor)}` : ''}`)),

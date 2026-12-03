@@ -1,5 +1,5 @@
 /**
- * RV Employee design tokens — light, website-matched (the owner rejected dark
+ * RV Team design tokens — light, website-matched (the owner rejected dark
  * mobile designs). Matches the approved mockup (hr-mockups.html, 2026-11-22) and
  * the other Autobacs apps. Screens import from here; no screen hard-codes a hex.
  */

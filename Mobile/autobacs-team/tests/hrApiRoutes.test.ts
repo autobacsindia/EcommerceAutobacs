@@ -1,5 +1,5 @@
 /**
- * The RV Employee additions talk to existing /hr routes with the exact words
+ * The RV Team additions talk to existing /hr routes with the exact words
  * those routes expect (the corrections/punch routes do NOT speak 'approved').
  */
 import { createHrApi } from '../src/api/hr';

@@ -6,6 +6,7 @@
 import type { HrApi } from './hr';
 import { ApiError } from './http';
 import { addDays, istDate } from '../lib/dates';
+import { needsCertificate } from '../lib/certificate';
 import type {
   AttendanceDay,
   AttendanceStatus,
@@ -25,7 +26,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 const types = [
   { id: 'cl', code: 'CL', name: 'Casual leave', paid: true, allowHalfDay: true, minNoticeDays: 1, allowNegative: false, active: true },
-  { id: 'sl', code: 'SL', name: 'Sick leave', paid: true, allowHalfDay: true, minNoticeDays: 0, allowNegative: false, active: true },
+  { id: 'sl', code: 'SL', name: 'Sick leave', paid: true, allowHalfDay: true, minNoticeDays: 0, allowNegative: false, active: true, documentAfterDays: 2 },
   { id: 'el', code: 'EL', name: 'Earned leave', paid: true, allowHalfDay: false, minNoticeDays: 7, allowNegative: false, active: true },
 ];
 
@@ -242,11 +243,13 @@ export function createMockApi(): HrApi {
       if (existing) return { request: existing, replay: true };
       const t = types.find((x) => x.id === input.leaveType)!;
       const days = Math.round((Date.parse(input.to) - Date.parse(input.from)) / 864e5) + 1;
+      const halfDays = days * 2 - (input.firstHalfOnly ? 1 : 0) - (input.secondHalfOnly ? 1 : 0);
       const r: LeaveRequest = {
         id: input.clientRequestId, leaveType: t.id, leaveTypeCode: t.code, leaveTypeName: t.name, from: input.from, to: input.to,
         firstHalfOnly: !!input.firstHalfOnly, secondHalfOnly: !!input.secondHalfOnly,
-        halfDays: days * 2 - (input.firstHalfOnly ? 1 : 0) - (input.secondHalfOnly ? 1 : 0),
+        halfDays,
         reason: input.reason, status: 'pending_hr', createdAt: new Date().toISOString(),
+        documentRequired: needsCertificate(t, halfDays), certificate: null,
       };
       leave.push(r);
       return { request: r, replay: false };
@@ -263,6 +266,14 @@ export function createMockApi(): HrApi {
     async cancelLeave(id) {
       const r = leave.find((l) => l.id === id);
       if (r) r.status = 'cancelled';
+    },
+    async attachLeaveCertificate(id, file) {
+      await wait(600);
+      const r = leave.find((l) => l.id === id);
+      if (!r) throw new ApiError('Leave request not found', 404);
+      if (!r.status.startsWith('pending')) throw new ApiError('A certificate can only be added while the request is waiting', 409);
+      r.certificate = { documentId: `doc-${id}`, fileName: file.name, mimeType: file.mimeType, at: new Date().toISOString() };
+      return r;
     },
     async payslips() {
       await wait();

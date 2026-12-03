@@ -43,6 +43,16 @@ const leaveRequestRepository = {
    * CAS transition: matches only the expected rev AND status, so a double click,
    * a second approver or a cancel racing a decision changes the row at most once.
    */
+  /**
+   * Attach (or replace) the certificate while the request is still pending. No
+   * rev bump: it changes no decision input an approver had open — the approval
+   * gate re-reads `certificate` itself.
+   */
+  setCertificate: (id, certificate) => LeaveRequest.findOneAndUpdate(
+    { _id: id, status: { $in: PENDING_STATUSES } },
+    { $set: { certificate } },
+    { new: true, runValidators: true },
+  ).lean(),
   transition: (id, { rev, fromStatus }, set, push = null, session = null) => LeaveRequest.findOneAndUpdate(
     { _id: id, rev, status: fromStatus },
     { $set: set, $inc: { rev: 1 }, ...(push ? { $push: push } : {}) },

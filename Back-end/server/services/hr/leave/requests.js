@@ -15,6 +15,7 @@
  *     transaction, so a double approve writes one ledger row. Cancelling an
  *     approved request writes `restore:<request>` the same way.
  */
+import { uploadDocument } from '../documents/index.js';
 import leaveRequestRepository, { LIVE_STATUSES, PENDING_STATUSES } from '../../../repositories/hr/leaveRequestRepository.js';
 import leaveTypeRepository from '../../../repositories/hr/leaveTypeRepository.js';
 import leaveLedgerRepository from '../../../repositories/hr/leaveLedgerRepository.js';
@@ -49,7 +50,7 @@ const CLIENT_ID_RE = /^[\w-]{8,64}$/;
 const NEWEST = Object.freeze({ field: 'createdAt', dir: -1, type: 'date' });
 const OLDEST = Object.freeze({ field: 'createdAt', dir: 1, type: 'date' });
 // `days` is read only to evaluate the live team clash of pending rows; it is never returned in a list.
-const LIST_SELECT = 'number employee leaveType from to firstHalfOnly secondHalfOnly halfDays year paid reason status approver decisions requestedBy cancelledAt needsManagement teamClash days rev createdAt';
+const LIST_SELECT = 'number employee leaveType from to firstHalfOnly secondHalfOnly halfDays year paid reason status approver decisions requestedBy cancelledAt needsManagement teamClash documentRequired certificate days rev createdAt';
 
 const sameId = (a, b) => a != null && b != null && String(a) === String(b);
 const notFound = () => fail('Leave request not found', 404);
@@ -95,6 +96,14 @@ export function shapeRequest(r, { types = new Map(), employees = new Map(), clas
       with: (r.teamClash.with || []).map((w) => ({ requestId: String(w.request), number: w.number, name: w.name, dates: w.dates || [] })),
     } : null,
     ...(live !== undefined ? { teamClashNow: shapeClashes(live) } : {}),
+    // Medical certificate: needed (snapshot at apply) and what is attached.
+    documentRequired: !!r.documentRequired,
+    certificate: r.certificate ? {
+      documentId: String(r.certificate.document),
+      fileName: r.certificate.fileName || '',
+      mimeType: r.certificate.mimeType || '',
+      at: r.certificate.at,
+    } : null,
     rev: r.rev || 0,
     createdAt: r.createdAt,
   };
@@ -295,6 +304,7 @@ export async function applyLeave(actor, employee, input = {}, { onBehalf = false
         approver: flagged ? null : approver,
         needsManagement: flagged,
         teamClash: flagged ? clashSnapshot(employee.team, clashes) : null,
+        documentRequired: needsCertificate(type, halfDays),
         requestedBy: actor._id,
       }, session);
       await recordHrAudit({
@@ -389,6 +399,11 @@ export async function decideLeave(actor, requestId, { decision, note = '', rev }
     step, decision, by: actor._id, byName: String(actor.name || actor.email || '').slice(0, 120), at: new Date(), note: cleanNote,
   };
   const finalApprove = decision === 'approved' && step === 'hr';
+  // Nothing removes a certificate, so a stale read here can only refuse wrongly
+  // (the approver retries), never approve without one.
+  if (finalApprove && request.documentRequired && !request.certificate) {
+    throw fail(`This leave needs a medical certificate before it can be approved. Ask ${employee.name || 'the employee'} to add it in the RV Team app (Leave → the request), or reject it.`, 422);
+  }
   const nextStatus = decision === 'rejected' ? 'rejected' : (step === 'head' ? 'pending_hr' : 'approved');
 
   const byAdmin = isAdminUser(actor);
@@ -558,6 +573,49 @@ export async function leaveInbox(actor, opts = {}) {
     return page({ approver: actor._id, status: 'pending_head' }, OLDEST, 'oldest', opts);
   }
   throw fail('Only team heads and HR have a leave inbox', 403);
+}
+
+/**
+ * Medical certificate rule: a type with `documentAfterDays` N > 0 needs a
+ * document when the charged leave is longer than N days (half days count).
+ */
+export const needsCertificate = (type, halfDays) => {
+  const n = Number(type?.documentAfterDays) || 0;
+  return n > 0 && halfDays > n * 2;
+};
+
+/**
+ * Attach a medical certificate (PDF or photo) to a PENDING request. The file
+ * goes through the employee-documents path (private bucket, type sniffing, size
+ * cap, audit) as kind `medical_certificate`; a second upload replaces the link
+ * (the older file stays in the employee's documents).
+ *   self: the request must be the caller's own (`selfEmployee`), else 404.
+ *   HR/admin: any request (route checks the role).
+ */
+export async function attachCertificate(actor, requestId, file, { selfEmployee = null, req = null } = {}) {
+  if (!isId(requestId)) throw notFound();
+  const request = await leaveRequestRepository.findById(requestId);
+  if (!request) throw notFound();
+  if (selfEmployee && !sameId(request.employee, selfEmployee._id)) throw notFound();
+  const employee = selfEmployee || await employeeRepository.findById(request.employee);
+  if (!employee) throw notFound();
+  if (!selfEmployee && !isHrOrAdmin(actor)) throw notFound();
+  if (!PENDING_STATUSES.includes(request.status)) {
+    throw fail(`This request is already ${request.status.replace('_', ' ')} — a certificate can only be added while it is waiting`, 409);
+  }
+
+  const doc = await uploadDocument(actor, employee, file, { kind: 'medical_certificate', note: request.number }, req);
+  const certificate = {
+    document: doc.id, fileName: doc.fileName, mimeType: doc.mimeType, by: actor._id, at: new Date(),
+  };
+  const row = await leaveRequestRepository.setCertificate(request._id, certificate);
+  if (!row) throw fail('This request was decided or cancelled while the file was uploading. The file is kept in your documents.', 409);
+  await recordHrAudit({
+    action: 'leave.certificate_added', entity: 'LeaveRequest', entityId: request._id, subject: employee._id, actor, req,
+    changes: [{ field: 'certificate', from: request.certificate?.fileName || null, to: doc.fileName }],
+  });
+  const maps = await lookups([row]);
+  return shapeRequest(row, maps);
 }
 
 /** One request, if the caller may see that employee's leave (else 404). */
