@@ -358,6 +358,7 @@ describe('Team chat calls (one-to-one)', () => {
     it('builds every declared index once, then reports them already there', async () => {
       await ChatCall.collection.dropIndexes().catch(() => {});
       expect(INDEXES.map(([, o]) => o.name).sort()).toEqual([
+        'chat_call_history_callee', 'chat_call_history_caller',
         'chat_call_live_callee', 'chat_call_live_caller', 'chat_call_live_channel', 'chat_call_live_status',
       ]);
       const quiet = () => {};

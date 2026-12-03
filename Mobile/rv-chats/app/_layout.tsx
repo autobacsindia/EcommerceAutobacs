@@ -11,6 +11,7 @@ import { Text, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,6 +21,7 @@ import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-googl
 import { SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage } from '../src/api';
 import { ActionMenuHost } from '../src/chat/MessageList';
+import { CallProvider } from '../src/calls/CallProvider';
 import { useChatLive } from '../src/live/useChatLive';
 import { LiveContext } from '../src/live/LiveContext';
 import { registerForPush, setForegroundHandler, usePushTaps } from '../src/push/push';
@@ -52,18 +54,20 @@ export default function RootLayout() {
   // A font that fails to load must not leave the app blank: carry on with system fonts.
   if (!fontsLoaded && !fontError) return null;
   return (
-    <SafeAreaProvider>
-      <KeyboardProvider>
-        <QueryClientProvider client={queryClient}>
-          <SessionProvider>
-            <StatusBar style="dark" />
-            <Gate />
-            <ActionMenuHost />
-            <UpdateBanner />
-          </SessionProvider>
-        </QueryClientProvider>
-      </KeyboardProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <KeyboardProvider>
+          <QueryClientProvider client={queryClient}>
+            <SessionProvider>
+              <StatusBar style="dark" />
+              <Gate />
+              <ActionMenuHost />
+              <UpdateBanner />
+            </SessionProvider>
+          </QueryClientProvider>
+        </KeyboardProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
@@ -111,6 +115,7 @@ function Gate() {
 
   return (
     <LiveContext.Provider value={live}>
+      <CallProvider meId={signedIn ? me!.userId : null}>
       <Stack screenOptions={header}>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="login" options={{ headerShown: false }} />
@@ -120,10 +125,12 @@ function Gate() {
           <Stack.Screen name="chat/[id]" options={{ title: '' }} />
           <Stack.Screen name="thread/[id]" options={{ title: 'Thread' }} />
           <Stack.Screen name="starred" options={{ title: 'Starred messages' }} />
+          <Stack.Screen name="profile" options={{ title: 'Edit profile' }} />
           <Stack.Screen name="info/[id]" options={{ title: 'Chat info' }} />
           <Stack.Screen name="new" options={{ title: 'New chat', presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>
+      </CallProvider>
     </LiveContext.Provider>
   );
 }

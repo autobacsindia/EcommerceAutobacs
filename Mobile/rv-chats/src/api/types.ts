@@ -113,3 +113,17 @@ export type ChatEvent =
   | { type: 'typing'; channelId: string; threadRoot: string | null; userId: string; name: string }
   | { type: 'channel'; channelId: string }
   | { type: 'status' };
+
+/** One line of the Calls tab (GET /chat/calls). */
+export type CallHistoryItem = {
+  id: string;
+  channelId: string;
+  media: 'audio' | 'video';
+  direction: 'outgoing' | 'incoming';
+  outcome: 'completed' | 'missed' | 'declined' | 'cancelled' | 'failed' | 'ringing' | 'ongoing';
+  at: string;
+  answeredAt: string | null;
+  endedAt: string | null;
+  durationSec: number;
+  peer: { id: string; name: string; avatarUrl?: string | null } | null;
+};

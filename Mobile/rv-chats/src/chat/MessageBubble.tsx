@@ -18,15 +18,23 @@ type Props = {
   m: Message;
   mine: boolean;
   showName: boolean;
+  /** First of a run by this person — the squared-off "tail" corner and a little more space above. */
+  first?: boolean;
+  /** Widest a bubble may be, in points (layout.ts: a share of the column, capped on tablets). */
+  maxWidth?: number;
   names: string[];
   meId: string;
   onLongPress: (m: Message) => void;
   onOpenThread?: (m: Message) => void;
   onReact: (m: Message, emoji: string, on: boolean) => void;
   onRetry?: (m: Message) => void;
+  /** Tap the quoted message to jump to the original. */
+  onOpenQuote?: (q: NonNullable<Message['quote']>) => void;
+  /** Briefly tinted after a jump, so the eye finds it. */
+  highlight?: boolean;
 };
 
-function Bubble({ m, mine, showName, names, meId, onLongPress, onOpenThread, onReact, onRetry }: Props) {
+function Bubble({ m, mine, showName, first = true, maxWidth, names, meId, onLongPress, onOpenThread, onReact, onRetry, onOpenQuote, highlight }: Props) {
   if (m.kind === 'system') {
     return (
       <View style={styles.systemWrap}>
@@ -41,13 +49,19 @@ function Bubble({ m, mine, showName, names, meId, onLongPress, onOpenThread, onR
   const images = m.attachments.filter((a) => a.kind === 'image');
   const others = m.attachments.filter((a) => a.kind !== 'image');
   return (
-    <View style={[styles.row, mine ? styles.right : styles.left]}>
+    <View style={[styles.row, mine ? styles.right : styles.left, first && styles.runStart, highlight && styles.highlight]}>
       <Pressable
         onLongPress={() => onLongPress(m)}
         delayLongPress={300}
         disabled={m.deleted || !!m.pending}
         accessibilityHint="Long-press for reply, react, edit or delete"
-        style={[styles.bubble, mine ? styles.mine : styles.theirs, m.pending === 'failed' && styles.failed]}
+        style={[
+          styles.bubble,
+          maxWidth ? { maxWidth } : null,
+          mine ? styles.mine : styles.theirs,
+          first && (mine ? styles.mineTail : styles.theirsTail),
+          m.pending === 'failed' && styles.failed,
+        ]}
       >
         {showName && !mine ? <Text style={[styles.name, { color: avatarColor(senderName(m)) }]}>{senderName(m)}</Text> : null}
         {m.forwarded ? (
@@ -56,10 +70,16 @@ function Bubble({ m, mine, showName, names, meId, onLongPress, onOpenThread, onR
           </Text>
         ) : null}
         {m.quote ? (
-          <View style={styles.quote}>
+          <Pressable
+            onPress={onOpenQuote && !m.quote.deleted ? () => onOpenQuote(m.quote!) : undefined}
+            style={styles.quote}
+            accessibilityRole={onOpenQuote ? 'button' : undefined}
+            accessibilityLabel={`Reply to ${m.quote.by}: ${m.quote.deleted ? 'message deleted' : m.quote.preview}`}
+            accessibilityHint={onOpenQuote ? 'Shows the original message' : undefined}
+          >
             <Text style={styles.quoteBy}>{m.quote.by}</Text>
             <Text style={styles.small} numberOfLines={2}>{m.quote.deleted ? 'Message deleted' : m.quote.preview}</Text>
-          </View>
+          </Pressable>
         ) : null}
         {m.deleted ? (
           <Text style={[styles.text, styles.deleted]}>
@@ -67,9 +87,11 @@ function Bubble({ m, mine, showName, names, meId, onLongPress, onOpenThread, onR
           </Text>
         ) : (
           <>
-            {images.map((a) => (
-              <ChatImage key={a.url} url={a.url} style={{ marginBottom: 4 }} onPress={() => void openChatFile(a).catch(() => {})} />
-            ))}
+            {images.length === 1 ? (
+              <ChatImage url={images[0].url} style={{ marginBottom: 4 }} onPress={() => void openChatFile(images[0]).catch(() => {})} />
+            ) : images.length > 1 ? (
+              <ImageGrid images={images} />
+            ) : null}
             {others.map((a) => (
               <Pressable
                 key={a.url}
@@ -154,17 +176,52 @@ function LinkCard({ preview }: { preview: NonNullable<Message['preview']> }) {
 
 export const MessageBubble = memo(Bubble);
 
+/** Several photos in one message: a 2×2 grid, the fourth tile saying "+N" when there are more (WhatsApp's album). */
+const GRID_TILE = 108;
+function ImageGrid({ images }: { images: Message['attachments'] }) {
+  const shown = images.slice(0, 4);
+  const extra = images.length - shown.length;
+  return (
+    <View style={styles.grid} accessibilityLabel={`${images.length} photos`}>
+      {shown.map((a, i) => (
+        <View key={a.url}>
+          <ChatImage
+            url={a.url}
+            style={{ width: GRID_TILE, height: GRID_TILE, borderRadius: 8 }}
+            onPress={() => void openChatFile(a).catch(() => {})}
+          />
+          {i === shown.length - 1 && extra > 0 ? (
+            <View style={styles.more} pointerEvents="none">
+              <Text style={styles.moreText}>+{extra}</Text>
+            </View>
+          ) : null}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   row: { paddingHorizontal: 10, marginVertical: 1.5, maxWidth: '100%' },
+  runStart: { marginTop: 6 },
+  highlight: { backgroundColor: 'rgba(10,92,51,0.14)' },
   left: { alignItems: 'flex-start' },
   right: { alignItems: 'flex-end' },
   // WhatsApp-style: no outline, a hairline shadow, the corner nearest the sender squared off.
   bubble: {
-    maxWidth: '82%', borderRadius: 10, paddingHorizontal: 9, paddingTop: 6, paddingBottom: 4,
+    maxWidth: '82%', borderRadius: 14, paddingHorizontal: 10, paddingTop: 6, paddingBottom: 4,
     elevation: 1, shadowColor: colors.ink, shadowOpacity: 0.08, shadowRadius: 1, shadowOffset: { width: 0, height: 1 },
   },
-  mine: { backgroundColor: colors.bubbleMine, borderTopRightRadius: 2 },
-  theirs: { backgroundColor: colors.bubbleTheirs, borderTopLeftRadius: 2 },
+  mine: { backgroundColor: colors.bubbleMine },
+  theirs: { backgroundColor: colors.bubbleTheirs },
+  mineTail: { borderTopRightRadius: 3 },
+  theirsTail: { borderTopLeftRadius: 3 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 3, width: GRID_TILE * 2 + 3, marginBottom: 4 },
+  more: {
+    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 8, backgroundColor: 'rgba(15,17,17,0.45)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  moreText: { color: colors.white, fontFamily: font.bold, fontSize: 22 },
   failed: { borderWidth: 1, borderColor: colors.bad },
   name: { fontFamily: font.bold, fontSize: 13, marginBottom: 2 },
   text: { fontFamily: font.regular, fontSize: 15.5, lineHeight: 21, color: colors.ink },

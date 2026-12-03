@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { errorMessage } from '../src/api';
 import { useSession } from '../src/auth/session';
+import { hasParked, type SavedAccount } from '../src/auth/accounts';
+import { Avatar } from '../src/ui/chat';
 import { colors, spacing } from '../src/theme';
 import { Button, Card, Field, Logo, Screen, T } from '../src/ui';
 
@@ -62,6 +64,43 @@ export default function Login() {
       <T kind="small" style={{ textAlign: 'center' }}>
         Forgot your password? Ask HR or your team head to reset it.
       </T>
+      <SavedAccounts />
     </Screen>
+  );
+}
+
+/** Accounts still signed in on this phone (adding another account, or one whose session ended): one tap to go back. */
+function SavedAccounts() {
+  const { accounts, continueAs } = useSession();
+  const [ready, setReady] = useState<SavedAccount[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => {
+    let off = false;
+    void Promise.all(accounts.map(async (a) => ((await hasParked(a.userId)) ? a : null))).then((list) => {
+      if (!off) setReady(list.filter((a): a is SavedAccount => !!a));
+    });
+    return () => {
+      off = true;
+    };
+  }, [accounts]);
+  if (!ready.length) return null;
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <T kind="h2">Or carry on as</T>
+      {ready.map((a) => (
+        <View key={a.userId} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+          <Avatar name={a.name || '?'} url={a.avatarUrl} size={36} />
+          <Button
+            label={a.name || 'Saved account'}
+            style={{ flex: 1 }}
+            loading={busy === a.userId}
+            onPress={() => {
+              setBusy(a.userId);
+              void continueAs(a.userId).finally(() => setBusy(null));
+            }}
+          />
+        </View>
+      ))}
+    </Card>
   );
 }

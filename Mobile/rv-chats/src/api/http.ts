@@ -248,6 +248,8 @@ export function createHttp(deps: HttpDeps) {
     request,
     setTokens,
     clearTokens: () => setTokens(EMPTY),
+    /** The session as it stands now (after any refresh) — saved aside when switching accounts. */
+    currentTokens: () => tokens(),
     /** Ends the session on the server (revokes the refresh token), then forgets it here. */
     async logout(): Promise<void> {
       const { refreshToken } = await tokens();
