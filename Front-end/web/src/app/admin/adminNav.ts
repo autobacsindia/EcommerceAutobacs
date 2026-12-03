@@ -12,7 +12,7 @@
  */
 import {
   AlarmClock, BellRing, BookOpenCheck, Briefcase, Bug, Building2, Calculator, Car, ChartLine, Clapperboard,
-  ClipboardCheck, Coins, CreditCard, Factory, FerrisWheel, FolderTree, Gift, Globe, GraduationCap, HandCoins,
+  ClipboardCheck, Coins, CreditCard, Factory, FerrisWheel, Flame, FolderTree, Gift, Globe, GraduationCap, HandCoins,
   Handshake, History, Home, Hourglass, IdCard, Images, Inbox, Landmark, LayoutDashboard, Lightbulb, ListTodo,
   Megaphone, MessageSquareQuote, MessagesSquare, Package, Percent, Printer, ScanSearch, Settings, ShieldCheck,
   ShoppingBag, Sparkles, SquarePen, Star, Tag, Target, ThumbsUp, TicketPercent, Timer, Trophy, Truck, Undo2,
@@ -150,6 +150,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/staff', label: 'Staff & teams', icon: IdCard, keywords: 'employees people hr' },
       { href: '/admin/team-activity', label: 'Team activity', icon: Timer },
       { href: '/admin/delays', label: 'Delays by person', icon: AlarmClock, keywords: 'late' },
+      // Every department's waiting work, coloured by how long it has been held.
+      { href: '/admin/hot-soup', label: 'Hot soup', icon: Flame, keywords: 'late waiting heat board summary' },
       { href: '/admin/problems', label: 'Problems', icon: Lightbulb, keywords: 'issues' },
       { href: '/admin/lessons', label: 'Lessons', icon: GraduationCap },
       { href: '/admin/training', label: 'Training', icon: BookOpenCheck },

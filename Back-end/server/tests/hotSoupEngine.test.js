@@ -11,6 +11,8 @@
  *     recorded and never alerted
  *   - the order sweep and the hot-soup sweep never resolve each other's rows
  *   - a source walk is bounded; a truncated walk resolves nothing it did not read
+ *   - the 17:30 summary: once per person per day, skipped on days off and
+ *     holidays, nothing written or sent in shadow
  */
 import { jest } from '@jest/globals';
 import mongoose from 'mongoose';
@@ -42,7 +44,10 @@ const { buildIndexes } = await import('../scripts/create-followup-indexes.js');
 const { loadHotSoupConfig, SOUP_STAGE_LABELS, heatOf } = await import('../config/hotSoup.js');
 const sources = await import('../services/hotSoup/sources.js');
 const { runSoupSweep } = await import('../services/hotSoup/sweep.js');
+const { runSoupSummary, heatWords } = await import('../services/hotSoup/summary.js');
+const { collectOpenItems, percentUsed } = await import('../services/hotSoup/items.js');
 const { runFollowUpSweep } = await import('../services/followUp/sweep.js');
+const { loadPeople } = await import('../services/followUp/people.js');
 
 const ist = (s) => new Date(`${s.replace(' ', 'T')}:00+05:30`); // 2026-11-23 is a Monday
 const LIVE = Object.freeze({ HOTSOUP_MODE: 'live', FOLLOWUP_MODE: 'live', STAFF_HOLIDAYS: '' });
@@ -146,6 +151,10 @@ describe('every source answers the adapter contract', () => {
   it('heat bands by share of the limit used', () => {
     expect([heatOf(0), heatOf(49), heatOf(50), heatOf(99), heatOf(100), heatOf(199), heatOf(200)])
       .toEqual(['cool', 'cool', 'warm', 'warm', 'hot', 'hot', 'burning']);
+    expect(percentUsed(ist('2026-11-23 10:00'), ist('2026-11-23 14:00'), ist('2026-11-23 12:00'), CFG.office)).toBe(50);
+    // Night and Sunday do not heat it: Saturday 17:30 → Monday 10:30 is 2 office hours.
+    expect(percentUsed(ist('2026-11-21 17:30'), ist('2026-11-21 18:30'), ist('2026-11-23 10:30'), CFG.office)).toBe(200);
+    expect(heatWords({ cool: 1, warm: 2, hot: 0, burning: 1 })).toBe('1 burning · 2 warm · 1 cool');
   });
 });
 
@@ -248,5 +257,64 @@ describe('the hot-soup sweep', () => {
     expect(await FollowUpDelay.countDocuments({ open: true })).toBe(150);
     await sweep('2026-11-25 10:10', env, 'problem');
     expect(await FollowUpDelay.countDocuments({ open: true })).toBe(150);
+  });
+});
+
+// ── The 17:30 summary ──────────────────────────────────────────────────────
+
+describe('the end-of-day summary', () => {
+  let member; let admin;
+  beforeEach(async () => {
+    member = await person('operations');
+    await person('operations', { isHead: true });
+    admin = await person('admin', { role: 'admin' });
+  });
+  const summary = (when, env = LIVE) => runSoupSummary({ now: ist(when), env });
+
+  it('one pop-up + push per holder per day, however often it runs', async () => {
+    await problem(member, '2026-11-17 09:30'); // long late → burning
+    await problem(member, '2026-11-23 09:30'); // fresh → cool
+    await transfer('2026-11-23 10:00'); // Accounts, no head → admins
+    const first = await summary('2026-11-23 17:30');
+    expect(first).toMatchObject({ skipped: null, people: 2, written: 2, pushed: 2 });
+    const line = await StaffTaskInbox.findOne({ user: member._id, kind: 'soup_summary' }).lean();
+    expect(line).toMatchObject({ key: 'soup:2026-11-23', state: 'alert', href: '/team/hot-soup', title: 'Your hot soup: 2 items' });
+    expect(line.text).toMatch(/^1 burning · 1 cool — give a reason for the 1 late one/);
+    expect(pushes.find((p) => p.to[0] === String(admin._id)).urls[0]).toBe('/admin/hot-soup?view=mine');
+
+    const again = await Promise.all([summary('2026-11-23 17:31'), summary('2026-11-23 17:31')]);
+    expect(again.map((r) => r.written)).toEqual([0, 0]);
+    expect(pushes).toHaveLength(2);
+    expect(await StaffTaskInbox.countDocuments({ kind: 'soup_summary' })).toBe(2);
+    // The next office day is a new summary.
+    expect((await summary('2026-11-24 17:30')).written).toBe(2);
+  });
+
+  it('skipped on Sunday and on a holiday', async () => {
+    await problem(member, '2026-11-17 09:30');
+    expect((await summary('2026-11-22 17:30')).skipped).toBe('day_off');
+    expect((await summary('2026-11-24 17:30', { ...LIVE, STAFF_HOLIDAYS: '2026-11-24' })).skipped).toBe('day_off');
+    expect(pushes).toHaveLength(0);
+  });
+
+  it('shadow writes and sends nothing, and says who would have got what', async () => {
+    await problem(member, '2026-11-17 09:30');
+    const out = await summary('2026-11-23 17:30', SHADOW);
+    expect(out).toMatchObject({ written: 0, pushed: 0, people: 1 });
+    expect(out.preview[0]).toMatchObject({ user: String(member._id), title: 'Your hot soup: 1 item' });
+    expect(await StaffTaskInbox.countDocuments({})).toBe(0);
+    expect(pushes).toHaveLength(0);
+    expect((await summary('2026-11-23 17:30', { ...LIVE, HOTSOUP_MODE: 'off' })).skipped).toBe('off');
+  });
+
+  it('reads every source, orders included, hottest first', async () => {
+    await problem(member, '2026-11-17 09:30');
+    await problem(member, '2026-11-23 09:30');
+    const people = await loadPeople();
+    const { items, truncated, failed } = await collectOpenItems({ now: ist('2026-11-23 17:30'), cfg: CFG, people });
+    expect(failed).toEqual([]);
+    expect(truncated).toEqual([]);
+    expect(items.map((i) => i.heat)).toEqual(['burning', 'cool']);
+    expect(items[0]).toMatchObject({ subject: 'problem', owner: { id: String(member._id) }, late: true, hrefAdmin: expect.stringMatching(/^\/admin\/problems\//) });
   });
 });

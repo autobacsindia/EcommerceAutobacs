@@ -26,6 +26,7 @@ import { runSweep as runIncentiveSweep } from './incentives/ledgerService.js';
 import { closePreviousMonth as closeIncentiveMonth } from './incentives/monthService.js';
 import { runFollowUpSweep } from './followUp/sweep.js';
 import { runSoupSweep } from './hotSoup/sweep.js';
+import { runSoupSummary } from './hotSoup/summary.js';
 import { loadHotSoupConfig } from '../config/hotSoup.js';
 import { runCustomerProgressSweep } from './orderProgressService.js';
 import { loadCustomerProgressConfig } from '../config/customerProgress.js';
@@ -513,12 +514,16 @@ class CronService {
 
   /**
    * Hot soup (services/hotSoup/*): every other department's waiting work on the
-   * order follow-up ladder.
+   * order follow-up ladder, and the end-of-day summary.
    *
    *   sweep    every 5 minutes in office time, 2 minutes after the order sweep
    *            (HOTSOUP_CRON overrides). Own lock: never shares the order
    *            sweep's time budget. HOTSOUP_MODE off | shadow | live (unset →
    *            FOLLOWUP_MODE).
+   *   summary  checked every minute; runs once per office day at HOTSOUP_SUMMARY_AT
+   *            (default 17:30 IST). Holidays and days off are skipped inside
+   *            runSoupSummary; one line per person per day (unique Inbox key),
+   *            so a replica or a retry sends nothing twice.
    */
   scheduleHotSoup() {
     const schedule = process.env.HOTSOUP_CRON || '2-59/5 * * * *';
@@ -534,6 +539,16 @@ class CronService {
       }, { scheduled: true, timezone: 'Asia/Kolkata' });
       this.scheduledTasks.push({ name: 'hotSoupSweep', task, schedule, description: 'Hot soup: every department\'s waiting work on the follow-up ladder (office time)' });
     }
+    const summary = cron.schedule('* * * * *', () => {
+      const cfg = loadHotSoupConfig();
+      if (cfg.mode === 'off' || !cfg.summaryEnabled) return undefined;
+      const ist = new Date(Date.now() + 330 * 60000);
+      if (ist.getUTCHours() * 60 + ist.getUTCMinutes() !== cfg.summaryAt) return undefined;
+      return this.withDistributedLock('cron:lock:hotSoupSummary', 10 * 60, () =>
+        runSoupSummary().catch(err => console.error('[CronService] Hot soup summary failed:', err.message))
+      );
+    }, { scheduled: true, timezone: 'Asia/Kolkata' });
+    this.scheduledTasks.push({ name: 'hotSoupSummary', task: summary, schedule: '* * * * *', description: 'Hot soup: one end-of-day summary per person who holds anything (17:30 IST, office days)' });
   }
 
   /**
