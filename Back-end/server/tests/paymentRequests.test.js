@@ -683,7 +683,7 @@ describe('Payment requests', () => {
       const keys = body.items.map((i) => i.key);
       expect(keys).toContain('payments_to_approve');
       expect(keys).not.toContain('payments_to_pay');
-      expect(body.items.find((i) => i.key === 'payments_to_approve')).toMatchObject({ count: 1, href: '/team/payments' });
+      expect(body.items.find((i) => i.key === 'payments_to_approve')).toMatchObject({ count: 1, href: '/team/payments?status=to_approve' });
       expect(String(waiting)).toBeTruthy();
     });
 
@@ -696,7 +696,7 @@ describe('Payment requests', () => {
       const keys = body.items.map((i) => i.key);
       expect(keys).toContain('payments_to_pay');
       expect(keys).not.toContain('payments_to_approve');
-      expect(body.items.find((i) => i.key === 'payments_to_pay')).toMatchObject({ count: 1, href: '/admin/payments' });
+      expect(body.items.find((i) => i.key === 'payments_to_pay')).toMatchObject({ count: 1, href: '/admin/payments?view=all&status=to_pay' });
     });
 
     it('a team that only raises requests is told about nothing', async () => {

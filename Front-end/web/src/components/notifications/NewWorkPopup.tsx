@@ -25,7 +25,7 @@
  */
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlarmClock, FolderKanban, TriangleAlert, UserPlus, X } from 'lucide-react';
+import { AlarmClock, Flame, FolderKanban, TriangleAlert, UserPlus, X } from 'lucide-react';
 import { useWaitingWork, type WorkAlert } from '@/hooks/queries/useNotifications';
 import { alert as playAlert } from '@/lib/notificationChime';
 
@@ -57,12 +57,16 @@ function headline(a: WorkAlert) {
     case 'project_added': return `${a.by || 'Someone'} added you to a project`;
     case 'followup_due': return 'Order follow-up due';
     case 'followup_escalated': return 'Late order follow-up';
+    case 'soup_summary': return 'Before you leave: your hot soup';
     default: return `New task from ${a.by || 'your team'}`;
   }
 }
 
 /** Icon, colours and button per kind. */
 function look(kind: WorkAlert['kind']) {
+  if (kind === 'soup_summary') {
+    return { Icon: Flame, card: 'border-orange-300', badge: 'bg-orange-100 text-orange-700', button: 'bg-orange-600 hover:bg-orange-700', action: 'Open my summary' };
+  }
   if (kind === 'followup_escalated') {
     return { Icon: TriangleAlert, card: 'border-red-200', badge: 'bg-red-100 text-red-700', button: 'bg-red-600 hover:bg-red-700', action: 'Open order' };
   }

@@ -29,6 +29,18 @@ router.get('/credit/pending', asyncHandler(async (req, res) => {
 router.get('/credit/owing', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await credit.owing(req.user)) });
 }));
+// GET /suppliers/credit/by-order/:orderId?after=     an order's supplier credit (order page)
+router.get('/credit/by-order/:orderId', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await credit.forOrder(req.user, req.params.orderId, req.query)) });
+}));
+// GET /suppliers/credit/by-product/:productId?after= a product's supplier credit (product page)
+router.get('/credit/by-product/:productId', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await credit.forProduct(req.user, req.params.productId, req.query)) });
+}));
+// GET /suppliers/credit/products?q=   the product search on "Add credit entry"
+router.get('/credit/products', asyncHandler(async (req, res) => {
+  res.json({ success: true, products: await credit.productLookup(req.user, req.query.q) });
+}));
 // GET /suppliers/credit/report.csv?from=YYYY-MM-DD&to=YYYY-MM-DD
 router.get('/credit/report.csv', asyncHandler(async (req, res) => {
   const csv = await credit.report(req.user, req.query, req);
@@ -95,7 +107,7 @@ router.post('/:id/credit/repayments', asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, entry: await credit.recordRepayment(req.user, req.params.id, req.body || {}, req) });
 }));
 // POST /suppliers/:id/credit/entries — multipart: type (credit_given|repaid|adjustment_up|adjustment_down),
-//   currency?, amount, date, reason, reference?, paymentNumber?, formKey, proof (files)
+//   currency?, amount, date, reason, reference?, paymentNumber?, orderId?, productIds? (JSON array), formKey, proof (files)
 //   Supplier credit added straight from the Suppliers tab. Waits for accounts.
 router.post('/:id/credit/entries', concurrentUploadGuard, attachmentSizeGuard, uploadPaymentProof, handleAttachmentError, asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, entry: await credit.addEntry(req.user, req.params.id, req.body || {}, req.files || [], req) });

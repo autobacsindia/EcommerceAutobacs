@@ -11,6 +11,7 @@ import { formatDateTimeIST } from '@/lib/datetime';
 import BankTransferForm from './BankTransferForm';
 import CustomerBankCard from './CustomerBankCard';
 import OrderExtraCharges from '@/components/payments/extras/OrderExtraCharges';
+import { OrderCollectionBox } from '@/components/payments/extras/OrderCollection';
 import HoldControl from './HoldControl';
 import QuoteDiscountSummary from './QuoteDiscountSummary';
 import PaymentLinkCard from './PaymentLinkCard';
@@ -153,7 +154,8 @@ export default function SalesOrderPayment({ id, startWithDetails = false }: { id
   const parts = pay?.parts ?? [];
   const paid = o.paymentStatus === 'paid' || o.paymentStatus === 'refunded';
   const open = o.status === 'awaiting_payment' && !paid;
-  const received = pay?.amountPaid ?? (paid ? o.totalAmount : 0);
+  // A fully paid order paid by one link or bank transfer has no paid parts.
+  const received = paid ? o.totalAmount : (pay?.amountPaid ?? 0);
   const pct = o.totalAmount > 0 ? Math.min(100, Math.round((received / o.totalAmount) * 100)) : 0;
   const anyPaid = parts.some((p) => p.status === 'paid');
   // Recorded as paid by bank transfer: accounts is checking — no new link, no cancel.
@@ -176,14 +178,21 @@ export default function SalesOrderPayment({ id, startWithDetails = false }: { id
       </div>
 
       <section className="rounded-xl border border-gray-200 bg-white p-5">
-        <div className="grid grid-cols-3 gap-4 text-sm">
-          <div><p className="text-xs text-gray-500">Order total</p><p className="text-lg font-bold text-gray-900">{rupees(o.totalAmount)}</p></div>
-          <div><p className="text-xs text-gray-500">Received</p><p className="text-lg font-bold text-green-700">{rupees(received)}</p></div>
-          <div><p className="text-xs text-gray-500">Still to pay</p><p className="text-lg font-bold text-gray-900">{rupees(Math.max(0, o.totalAmount - received))}</p></div>
-        </div>
-        <div className="mt-3 h-2 overflow-hidden rounded-full bg-gray-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Paid so far">
-          <div className="h-full bg-green-600 transition-all" style={{ width: `${pct}%` }} />
-        </div>
+        {o.collection ? (
+          // Server figures: original + extra charges = total to collect, paid so far, balance.
+          <OrderCollectionBox c={o.collection} />
+        ) : (
+          <>
+            <div className="grid grid-cols-3 gap-4 text-sm">
+              <div><p className="text-xs text-gray-500">Order total</p><p className="text-lg font-bold text-gray-900">{rupees(o.totalAmount)}</p></div>
+              <div><p className="text-xs text-gray-500">Received</p><p className="text-lg font-bold text-green-700">{rupees(received)}</p></div>
+              <div><p className="text-xs text-gray-500">Still to pay</p><p className="text-lg font-bold text-gray-900">{rupees(Math.max(0, o.totalAmount - received))}</p></div>
+            </div>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-gray-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Paid so far">
+              <div className="h-full bg-green-600 transition-all" style={{ width: `${pct}%` }} />
+            </div>
+          </>
+        )}
         {paid && <p className="mt-3 text-sm font-medium text-green-800">Fully paid — the order is with Procurement.</p>}
         {paid && o.offlinePayment?.method === 'bank_transfer' && (
           <p className="mt-1 text-sm text-gray-600">

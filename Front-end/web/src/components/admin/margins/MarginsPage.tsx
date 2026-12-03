@@ -199,7 +199,7 @@ function ExceptionsTab() {
             <li key={r.id} className="rounded-xl border border-red-200 bg-white p-3 text-sm">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="font-semibold text-gray-900">
-                  {r.number}
+                  <EntityLink type="payment" id={r.id} value={r.number} label="Payment number" newTab />
                   {' · '}{r.orderId ? <EntityLink type="order" id={r.orderId} value={r.orderNumber} label="Order number" newTab /> : r.orderNumber}
                   {' · '}{r.items.join(', ')}
                 </p>

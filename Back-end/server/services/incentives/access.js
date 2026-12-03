@@ -1,6 +1,9 @@
 /**
  * Who may see whose Roav Points.
  *   admin        — everyone, plus rules / month close / export.
+ *   Accounts     — everyone, READ-ONLY (statements, rows, the all-entries list).
+ *                  Rules, lock/approve/re-open, the payroll CSV and order flags
+ *                  stay admin-only (routes gate those with `admin`).
  *   GTM head     — every active GTM (sales team) member, and themself.
  *   anyone else  — their own figures only.
  * Name-only CRM reps (earnerKey 'r:…') have no login, so only an admin sees them.
@@ -11,6 +14,17 @@ import { gtmRoleOf, STAFF_TEAMS } from '../../config/staff.js';
 
 export const isAdmin = (user) => user?.role === 'admin';
 export const isGtmHead = (user) => gtmRoleOf(user) === 'head';
+/** An ACTIVE member of the Accounts team (a deactivated login sees nothing). */
+export const isAccounts = (user) => user?.role === 'staff' && user.staff?.active === true
+  && user.staff?.team === STAFF_TEAMS.ACCOUNTS;
+/** Admin or Accounts: may read every person's figures (never change them). */
+export const seesEveryone = (user) => isAdmin(user) || isAccounts(user);
+
+/** Route guard for the read-only all-people views. 403 for everyone else. */
+export function everyoneViewer(req, res, next) {
+  if (seesEveryone(req.user)) return next();
+  return next(new AppError('Only admin or the Accounts team can see everyone\'s Roav Points', 403, { expose: true }));
+}
 export const selfKey = (user) => `u:${user._id}`;
 
 /** Earner keys a head may see. */
@@ -23,13 +37,13 @@ export async function teamKeys(user) {
 
 /** null = no filter (admin); otherwise a Mongo filter on earnerKey. */
 export async function teamFilter(user) {
-  if (isAdmin(user)) return null;
+  if (seesEveryone(user)) return null;
   if (isGtmHead(user)) return { $in: await teamKeys(user) };
-  throw new AppError('Only the GTM head or an admin can see team figures', 403, { expose: true });
+  throw new AppError('Only the GTM head, Accounts or an admin can see team figures', 403, { expose: true });
 }
 
 export async function assertCanSee(user, earnerKey) {
-  if (isAdmin(user) || earnerKey === selfKey(user)) return;
+  if (seesEveryone(user) || earnerKey === selfKey(user)) return;
   if (isGtmHead(user) && (await teamKeys(user)).includes(earnerKey)) return;
   throw new AppError('Not authorized', 403);
 }

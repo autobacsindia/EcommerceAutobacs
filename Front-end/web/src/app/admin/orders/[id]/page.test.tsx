@@ -34,10 +34,11 @@ jest.mock('lucide-react', () => ({
 
 // The journey tracker fetches the team-workflow view itself and has its own
 // tests (components/orders/OrderJourney.test.tsx); here only its placement matters.
-jest.mock('@/components/admin/OrderOverview', () => ({ __esModule: true, default: () => <div data-testid="order-overview" /> }));
+jest.mock('@/components/admin/OrderOverview', () => ({ __esModule: true, default: () => <div data-testid="order-overview" />, OverviewExtraRows: () => null }));
 jest.mock('@/components/orderRating/PanelOrderRating', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/payments/extras/OrderExtraCharges', () => ({ __esModule: true, default: () => <div data-testid="order-extras" /> }));
 jest.mock('@/components/payments/payLater/OrderPayLater', () => ({ __esModule: true, default: () => null }));
+jest.mock('@/components/payments/CreditLinks', () => ({ __esModule: true, LinkedSupplierCredit: () => null }));
 jest.mock('@/components/payments/OrderSupplierBills', () => ({ __esModule: true, default: () => null, AdminOrderPayments: () => <div data-testid="order-payments" /> }));
 jest.mock('@/components/orders/AdminOrderJourney', () => ({
   __esModule: true,

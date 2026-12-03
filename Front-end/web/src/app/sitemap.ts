@@ -42,7 +42,7 @@ type Entries    = MetadataRoute.Sitemap;
  * empty list. Sources are isolated from each other for the same reason: a dead
  * blog API must not take the 933 product URLs down with it.
  */
-type Source = 'products' | 'categories' | 'articles' | 'brands';
+type Source = 'products' | 'categories' | 'articles' | 'brands' | 'vehicles';
 const cache = new Map<Source, { data: Entries; at: number }>();
 const CACHE_TTL = 86400000; // 24h
 
@@ -241,9 +241,36 @@ async function brandEntries(): Promise<Entries> {
     }));
 }
 
-// No /model/ or /vehicles/ URLs are submitted (owner decision, 2026-11-24):
-// the vehicle-model pages stay up and indexable, Google just finds them by
-// crawling instead of from this list. sitemap.test.ts pins it.
+/**
+ * Vehicle fitment pages — the long-tail catalogue surface ("Hilux accessories").
+ *
+ * Re-added 2026-12-02 on the marketing head's SEO advice (it was dropped on
+ * 2026-11-24, #616). Only /model/[slug] is submitted, deliberately:
+ *
+ *  - /vehicles/<make>/<model> serves the same intent and canonicalises to
+ *    /model/<slug>, so submitting both would put two of our own URLs in front of
+ *    one query. /model/[slug] is the one we index.
+ *  - /model/[slug]/page/N self-canonicalises and stays indexable, but deep pages
+ *    are for crawlers to follow (real <a href> pagination), not for us to list.
+ *
+ * A failed or malformed response THROWS rather than returning [], so collect()
+ * serves the last good list instead of telling Google ~90 pages vanished.
+ */
+async function vehicleEntries(): Promise<Entries> {
+  const data = await getJson<{ vehicles?: Array<{ slug?: string; updatedAt?: string }> }>(
+    '/vehicles/sitemap',
+    {},
+  );
+  if (!Array.isArray(data.vehicles)) throw new Error('vehicles sitemap returned no list');
+  return data.vehicles
+    .filter((v): v is { slug: string; updatedAt?: string } => typeof v?.slug === 'string' && v.slug.length > 0)
+    .map((v) => ({
+      url: `${BASE_URL}/model/${encodeURIComponent(v.slug)}`,
+      lastModified: safeDate(v.updatedAt),
+      changeFrequency: 'weekly' as ChangeFreq,
+      priority: 0.7,
+    }));
+}
 
 async function articleEntries(): Promise<Entries> {
   const data = await getJson<{
@@ -267,10 +294,11 @@ async function articleEntries(): Promise<Entries> {
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const startedAt = Date.now();
 
-  const [products, categories, brands, articles] = await Promise.all([
+  const [products, categories, brands, vehicles, articles] = await Promise.all([
     collect('products', productEntries),
     collect('categories', categoryEntries),
     collect('brands', brandEntries),
+    collect('vehicles', vehicleEntries),
     collect('articles', articleEntries),
   ]);
 
@@ -281,6 +309,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...products,
     ...categories,
     ...brands,
+    ...vehicles,
     ...articles,
   ]);
 
@@ -289,6 +318,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     products: products.length,
     categories: categories.length,
     brands: brands.length,
+    vehicles: vehicles.length,
     articles: articles.length,
     durationMs: Date.now() - startedAt,
   });
