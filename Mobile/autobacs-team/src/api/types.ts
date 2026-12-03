@@ -279,6 +279,8 @@ export type LeaveType = {
   minNoticeDays: number;
   allowNegative: boolean;
   active: boolean;
+  /** More than this many days needs a medical certificate (0 = never). */
+  documentAfterDays?: number;
 };
 
 /** All figures in half-days. `available` = balance − pending. */
@@ -316,6 +318,9 @@ export type LeaveRequest = {
   teamClash?: { team: string; teamName: string; at: string; with: { requestId: string; number: string; name: string; dates: string[] }[] } | null;
   /** Pending rows: who is off on these days right now (empty on a flagged row = clash cleared). */
   teamClashNow?: { requestId: string; number: string; name: string; status: string; dates: string[] }[];
+  /** Server-set: this leave needs a medical certificate before HR can approve it. */
+  documentRequired?: boolean;
+  certificate?: { documentId: string; fileName: string; mimeType: string; at: string } | null;
   createdAt: string;
 };
 

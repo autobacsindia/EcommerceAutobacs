@@ -217,6 +217,10 @@ export type LeaveRequest = {
   teamClash?: { team: string; teamName: string; at: string; with: { requestId: string; number: string; name: string; dates: string[] }[] } | null;
   /** Pending rows only: who is off on these days RIGHT NOW. Empty on a flagged row = the clash has cleared. */
   teamClashNow?: { requestId: string; number: string; name: string; status: string; dates: string[] }[];
+  /** Server-set at apply: long sick leave needs a medical certificate before HR can approve. */
+  documentRequired?: boolean;
+  /** The attached certificate (a private employee document). */
+  certificate?: { documentId: string; fileName: string; mimeType: string; at: string } | null;
   rev: number;
   createdAt: string;
 };

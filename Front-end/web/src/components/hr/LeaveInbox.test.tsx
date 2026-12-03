@@ -11,11 +11,13 @@ import LeaveInbox from './LeaveInbox';
 
 const leaveInbox = jest.fn();
 const decideLeave = jest.fn();
+const documentUrl = jest.fn();
 jest.mock('@/lib/hr/api', () => ({
   HR_PAGE_SIZE: 25,
   hrApi: {
     leaveInbox: (...a: unknown[]) => leaveInbox(...a),
     decideLeave: (...a: unknown[]) => decideLeave(...a),
+    documentUrl: (...a: unknown[]) => documentUrl(...a),
   },
 }));
 
@@ -40,6 +42,7 @@ const deferred = <T,>() => {
 beforeEach(() => {
   leaveInbox.mockReset();
   decideLeave.mockReset();
+  documentUrl.mockReset();
 });
 
 it('shows the waiting request with days from the server', async () => {
@@ -166,6 +169,51 @@ describe('team clash (server-decided)', () => {
     wrap(<LeaveInbox />);
     fireEvent.click(await screen.findByRole('button', { name: /approve/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/only an admin can approve/i);
+    expect(screen.queryByText('Approved')).toBeNull();
+  });
+});
+
+describe('medical certificate', () => {
+  const sick = { leaveTypeName: 'Sick leave', halfDays: 6, documentRequired: true };
+
+  it('says the certificate is needed when it is not attached yet', async () => {
+    leaveInbox.mockResolvedValue({ items: [req({ ...sick, certificate: null })], nextCursor: null });
+    wrap(<LeaveInbox />);
+    const row = (await screen.findByText('Test Person')).closest('tr')!;
+    expect(within(row).getByText('Medical certificate needed')).toBeTruthy();
+  });
+
+  it('opens an attached certificate through a short-lived private link', async () => {
+    const tab = { opener: {}, location: { href: '' }, close: jest.fn() };
+    const open = jest.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    documentUrl.mockResolvedValue({ url: 'https://private.example.test/c.pdf?X-Amz-Expires=300', fileName: 'c.pdf', mimeType: 'application/pdf', expiresInSeconds: 300 });
+    leaveInbox.mockResolvedValue({
+      items: [req({ ...sick, certificate: { documentId: 'D1', fileName: 'c.pdf', mimeType: 'application/pdf', at: '2026-12-03T05:00:00Z' } })],
+      nextCursor: null,
+    });
+    wrap(<LeaveInbox />);
+    const row = (await screen.findByText('Test Person')).closest('tr')!;
+    expect(within(row).queryByText('Medical certificate needed')).toBeNull();
+    fireEvent.click(within(row).getByRole('button', { name: /view medical certificate/i }));
+    await waitFor(() => expect(tab.location.href).toBe('https://private.example.test/c.pdf?X-Amz-Expires=300'));
+    expect(documentUrl).toHaveBeenCalledWith('D1');
+    expect(tab.opener).toBeNull();
+    open.mockRestore();
+  });
+
+  it('no certificate line on ordinary leave', async () => {
+    leaveInbox.mockResolvedValue({ items: [req()], nextCursor: null });
+    wrap(<LeaveInbox />);
+    const row = (await screen.findByText('Test Person')).closest('tr')!;
+    expect(within(row).queryByText(/medical certificate/i)).toBeNull();
+  });
+
+  it('HR approving without it shows the server\'s certificate reason', async () => {
+    leaveInbox.mockResolvedValue({ items: [req({ ...sick, certificate: null })], nextCursor: null });
+    decideLeave.mockRejectedValue(new ApiError(422, 'This leave needs a medical certificate before it can be approved. Ask Test Person to add it in the RV Team app (Leave → the request), or reject it.', '/x'));
+    wrap(<LeaveInbox />);
+    fireEvent.click(await screen.findByRole('button', { name: /approve/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/needs a medical certificate/i);
     expect(screen.queryByText('Approved')).toBeNull();
   });
 });

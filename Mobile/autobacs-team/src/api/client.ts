@@ -23,11 +23,11 @@ function resolveApiUrl(): string {
   const fromEnv = process.env.EXPO_PUBLIC_API_URL;
   const fromConfig = (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl;
   const url = (fromEnv || fromConfig || '').replace(/\/+$/, '');
-  if (!url) throw new Error('RV Employee: set EXPO_PUBLIC_API_URL or expo.extra.apiUrl');
+  if (!url) throw new Error('RV Team: set EXPO_PUBLIC_API_URL or expo.extra.apiUrl');
   // Release builds talk to https only; plain http only in dev or the "lan" test APK.
   const allowHttp = (Constants.expoConfig?.extra as { allowHttp?: boolean } | undefined)?.allowHttp === true;
   if (!url.startsWith('https://') && !__DEV__ && !allowHttp) {
-    throw new Error(`RV Employee: the API URL must be https (got ${url})`);
+    throw new Error(`RV Team: the API URL must be https (got ${url})`);
   }
   return url;
 }

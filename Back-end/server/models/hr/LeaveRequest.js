@@ -44,6 +44,22 @@ const LeaveRequestSchema = new mongoose.Schema({
   paid: { type: Boolean, required: true }, // snapshot of LeaveType.paid
   reason: { type: String, default: '', maxlength: 1000 },
   documentKey: { type: String, default: '', maxlength: 400 }, // private bucket
+  // Medical certificate rule (LeaveType.documentAfterDays), SNAPSHOT at apply:
+  // true when the type needs a document beyond N days and this request is longer.
+  // HR's final approval is refused until `certificate` is attached.
+  documentRequired: { type: Boolean, default: false },
+  // The attached certificate: an EmployeeDocument (kind medical_certificate) in the
+  // private bucket. Name/type are copied so lists render without a join.
+  certificate: {
+    type: new mongoose.Schema({
+      document: { type: ObjectId, ref: 'EmployeeDocument', required: true },
+      fileName: { type: String, default: '', maxlength: 200 },
+      mimeType: { type: String, default: '', maxlength: 100 },
+      by: { type: ObjectId, ref: 'User', required: true },
+      at: { type: Date, required: true },
+    }, { _id: false }),
+    default: null,
+  },
   clientRequestId: { type: String, required: true, maxlength: 64 },
   status: { type: String, enum: LEAVE_STATUSES, required: true },
   // Who must act next (team head, or null when it sits with HR).

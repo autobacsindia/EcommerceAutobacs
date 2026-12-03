@@ -16,7 +16,7 @@ import {
   getBalances, adjustBalance, yearlyGrant, monthlyGrant, yearEndClose, ledgerFor,
 } from '../../services/hr/leave/balances.js';
 import {
-  applyLeave, cancelLeave, decideLeave, leaveInbox, listEmployeeLeave, getLeaveRequest, previewTeamClash,
+  applyLeave, cancelLeave, decideLeave, leaveInbox, listEmployeeLeave, getLeaveRequest, previewTeamClash, attachCertificate,
 } from '../../services/hr/leave/requests.js';
 import { istToday, yearOf } from '../../services/hr/leave/calendar.js';
 import {
@@ -84,6 +84,10 @@ router.post('/me/leave', loadSelfEmployee, asyncHandler(async (req, res) => {
   const { request, replay } = await applyLeave(req.user, req.employee, req.body || {}, { req });
   res.status(replay ? 200 : 201).json({ success: true, request, replay });
 }));
+// Medical certificate (PDF or photo, field `file`) for one of my waiting requests.
+router.post('/me/leave/:id/certificate', loadSelfEmployee, uploadHrDocument, asyncHandler(async (req, res) => {
+  res.json({ success: true, request: await attachCertificate(req.user, req.params.id, req.file, { selfEmployee: req.employee, req }) });
+}));
 router.post('/me/leave/:id/cancel', loadSelfEmployee, asyncHandler(async (req, res) => {
   const result = await cancelLeave(req.user, req.params.id, { reason: req.body?.reason, req });
   res.json({ success: true, ...result });
@@ -125,6 +129,9 @@ router.get('/leave/:id', asyncHandler(async (req, res) => {
 router.post('/leave/:id/decide', asyncHandler(async (req, res) => {
   const { decision, note, rev } = req.body || {};
   res.json({ success: true, ...(await decideLeave(req.user, req.params.id, { decision, note, rev }, { req })) });
+}));
+router.post('/leave/:id/certificate', hrOrAdmin, uploadHrDocument, asyncHandler(async (req, res) => {
+  res.json({ success: true, request: await attachCertificate(req.user, req.params.id, req.file, { req }) });
 }));
 router.post('/leave/:id/cancel', hrOrAdmin, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await cancelLeave(req.user, req.params.id, { asHr: true, reason: req.body?.reason, req })) });

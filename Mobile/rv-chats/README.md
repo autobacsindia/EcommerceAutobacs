@@ -5,7 +5,7 @@ panel** (staff/admin → Chat): same chats, same messages, same unread counts. A
 message typed on the phone shows on the website within a second, and the other way
 round. Staff sign in with their normal RV panel login.
 
-One of three staff apps: RV Employee (HR), **RV Chats** (this), RV Workspace.
+One of three staff apps: RV Team (HR), **RV Chats** (this), RV Workspace.
 
 ## What it does
 
