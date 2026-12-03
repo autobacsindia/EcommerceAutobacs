@@ -9,7 +9,7 @@ jest.mock('@/lib/api-client', () => ({
 }));
 
 const ADDRESS: OrderShippingAddress = {
-  fullName: 'Ravi', phone: '9876543210', houseNumber: 'Flat 4B', addressLine1: 'Marine Drive, Ernakulam', city: 'Kochi', state: 'Kerala', postalCode: '682001', country: 'India',
+  fullName: 'Ravi', phone: '9876543210', houseNumber: 'Flat 4B', addressLine1: 'Marine Drive, Ernakulam', landmark: 'Opp. Lulu Mall', city: 'Kochi', state: 'Kerala', postalCode: '682001', country: 'India',
 };
 
 beforeEach(() => patch.mockReset());
@@ -27,7 +27,7 @@ describe('EditOrderAddress', () => {
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
     expect(patch).toHaveBeenCalledWith('/orders/o1/shipping-address', {
-      address: { fullName: 'Ravi', phone: '9876543210', alternatePhone: '', houseNumber: 'Flat 4B', addressLine1: '12B Marine Drive', landmark: '', addressLine2: '', city: 'Kochi' },
+      address: { fullName: 'Ravi', phone: '9876543210', alternatePhone: '', houseNumber: 'Flat 4B', addressLine1: '12B Marine Drive', landmark: 'Opp. Lulu Mall', addressLine2: '', city: 'Kochi' },
       reason: 'Right flat number',
     });
   });

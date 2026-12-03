@@ -135,7 +135,7 @@ export default function CheckoutScreen() {
   const placeOrder = async () => {
     setError('');
     // Same rule as the server (which re-checks): house / flat no., a real
-    // street and area, optional landmark.
+    // street and area, and a landmark.
     const streetProblem = firstAddressProblem(address);
     if (streetProblem) return setError(streetProblem);
     if (missing.length) return setError('Please fill in every delivery field.');

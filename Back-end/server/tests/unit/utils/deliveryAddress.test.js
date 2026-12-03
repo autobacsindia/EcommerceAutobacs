@@ -77,9 +77,16 @@ describe('addressFieldRules (express-validator)', () => {
   });
 
   it('trims and passes a good address', async () => {
-    const res = await request(app).post('/x').send({ a: { houseNumber: '  Flat 4B ', addressLine1: 'MG  Road,  Edappally' } });
+    const res = await request(app).post('/x').send({ a: { houseNumber: '  Flat 4B ', addressLine1: 'MG  Road,  Edappally', landmark: ' Opp.  Lulu Mall ' } });
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ houseNumber: 'Flat 4B', addressLine1: 'MG Road, Edappally', landmark: '' });
+    expect(res.body).toMatchObject({ houseNumber: 'Flat 4B', addressLine1: 'MG Road, Edappally', landmark: 'Opp. Lulu Mall' });
+  });
+
+  it('refuses a missing landmark and a map code, by path (pilot order #C969B00F)', async () => {
+    const res = await request(app).post('/x').send({ a: { houseNumber: 'WMG8+2R8', addressLine1: 'MG Road, Edappally' } });
+    expect(res.status).toBe(400);
+    expect(res.body.errors.map((e) => e.path).sort()).toEqual(['a.houseNumber', 'a.landmark']);
+    expect(JSON.stringify(res.body)).toContain('map code');
   });
 
   it('reports each bad field by path', async () => {
@@ -98,9 +105,8 @@ describe('website checkout (validateOrder — POST /orders and /orders/guest)', 
   const place = (addr) => request(app).post('/orders')
     .send({ items: [{ product: '507f1f77bcf86cd799439011', quantity: 1 }], shippingAddress: addr });
 
-  it('accepts a full address, landmark optional', async () => {
+  it('accepts a full address', async () => {
     expect((await place(full())).status).toBe(200);
-    expect((await place(full({ landmark: undefined }))).status).toBe(200);
   });
 
   it.each([
@@ -108,6 +114,9 @@ describe('website checkout (validateOrder — POST /orders and /orders/guest)', 
     ['one-word street', { addressLine1: 'Kochi' }, 'one word'],
     ['junk street', { addressLine1: 'aaaa' }, "doesn't look right"],
     ['junk landmark', { landmark: '-' }, 'landmark'],
+    ['missing landmark', { landmark: undefined }, 'landmark'],
+    ['plus code as house no. (pilot order)', { houseNumber: 'WMG8+2R8' }, 'map code'],
+    ['google maps link as street', { addressLine1: 'https://maps.app.goo.gl/AbC123' }, 'map code'],
   ])('rejects %s', async (_n, over, text) => {
     const res = await place(full(over));
     expect(res.status).toBe(400);
@@ -160,9 +169,12 @@ describe('saved addresses (normaliseAddressBook)', () => {
     expect(a).toMatchObject({ houseNumber: 'Flat 4B, Jomer Symphony', landmark: 'Opp. Lulu Mall' });
   });
 
-  it('drops an empty landmark', () => {
-    const [a] = normaliseAddressBook([full({ landmark: '' })]);
-    expect(a).not.toHaveProperty('landmark');
+  it('rejects a NEW address without a landmark', () => {
+    expect(() => normaliseAddressBook([full({ landmark: '' })])).toThrow(/landmark/i);
+  });
+
+  it('rejects a NEW address typed as a map code', () => {
+    expect(() => normaliseAddressBook([full({ houseNumber: 'WMG8+2R8' })])).toThrow(/map code/i);
   });
 
   it('rejects a NEW address without a house number', () => {

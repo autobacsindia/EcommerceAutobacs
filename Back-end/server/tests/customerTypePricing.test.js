@@ -29,7 +29,7 @@ jest.setTimeout(120000);
 
 const GSTIN = '27AAPFU0939F1ZV';
 const ADDRESS = {
-  fullName: 'Test Buyer', phone: '9999999999', houseNumber: '4B', addressLine1: '1 Test St',
+  fullName: 'Test Buyer', phone: '9999999999', houseNumber: '4B', landmark: 'Opp. Lulu Mall', addressLine1: '1 Test St',
   city: 'Mumbai', state: 'MH', postalCode: '400001', country: 'India',
 };
 
