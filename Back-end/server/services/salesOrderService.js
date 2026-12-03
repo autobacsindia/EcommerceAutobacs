@@ -533,7 +533,7 @@ export async function getSalesOrder(actor, orderId) {
   // The quotation it came from (index quotation_order), for "Edit quotation".
   const [from, extras] = await Promise.all([
     salesQuotationRepository.findByOrder(order._id),
-    orderExtraChargeRepository.findByOrder(order._id),
+    orderExtraChargeRepository.findMoneyForOrders([order._id]), // only the 4 fields the money sum reads
   ]);
   return {
     ...shape(order, extras),

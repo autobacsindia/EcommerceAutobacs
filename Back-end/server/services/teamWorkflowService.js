@@ -576,7 +576,7 @@ export async function listQueue(actor, queue, { cursor, ...filters } = {}) {
 export async function getOrder(actor, orderId) {
   const o = await orderRepository.findForWorkflow(orderId, { withSaleHistory: can.accounts(actor) });
   if (!o || !canView(actor, o)) throw fail('Order not found.', 404);
-  const extras = await orderExtraChargeRepository.findByOrder(o._id);
+  const extras = await orderExtraChargeRepository.findMoneyForOrders([o._id]); // money fields only
   // Original + extras = total to collect, paid so far, balance due (same formula as every screen).
   return withSkus({ ...detail(actor, o), extras: rowExtras(o, extras), collection: orderCollection(o, extras) });
 }
