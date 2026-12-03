@@ -2,7 +2,7 @@
   "expo": {
     "name": "RV Chats",
     "slug": "rv-chats",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "rvchats",
@@ -16,7 +16,7 @@
       "infoPlist": {
         "NSCameraUsageDescription": "RV Chats uses the camera for video calls with your colleagues, and when you choose to take a photo to send in a chat.",
         "NSPhotoLibraryUsageDescription": "RV Chats opens your photos only when you choose one to send in a chat.",
-        "NSMicrophoneUsageDescription": "RV Chats uses the microphone for voice and video calls with your colleagues.",
+        "NSMicrophoneUsageDescription": "RV Chats uses the microphone for voice and video calls with your colleagues, and to record voice messages you choose to send.",
         "UIBackgroundModes": [
           "audio"
         ]
@@ -94,7 +94,14 @@
           }
         }
       ],
-      "expo-updates"
+      "expo-updates",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "RV Chats uses the microphone for voice and video calls with your colleagues, and to record voice messages you choose to send.",
+          "recordAudioAndroid": true
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

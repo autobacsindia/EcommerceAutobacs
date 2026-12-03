@@ -1,4 +1,4 @@
-import { downloadUrl, fileProblem, fileUrl, prettySize } from '../src/lib/files';
+import { acceptedType, downloadUrl, fileProblem, fileUrl, isVoice, prettySize, voiceClock } from '../src/lib/files';
 
 test('attachment paths resolve against the API host; full URLs are kept', () => {
   expect(fileUrl('https://api.autobacsindia.com/api/v1', '/api/v1/chat/channels/x/files/a.pdf')).toBe('https://api.autobacsindia.com/api/v1/chat/channels/x/files/a.pdf');
@@ -15,4 +15,22 @@ test('only what the server accepts, within its size limits', () => {
   expect(fileProblem({ name: 'clip.mp4', mime: 'video/mp4', size: 30 * 1024 * 1024 })).toBeNull();
   expect(fileProblem({ name: 'long.mp4', mime: 'video/mp4', size: 41 * 1024 * 1024 })).toMatch(/40 MB/);
   expect(prettySize(1536)).toBe('2 KB');
+});
+
+describe('voice messages', () => {
+  test('recorded audio is accepted and recognised; other audio is not', () => {
+    expect(acceptedType('audio/mp4')).toBe(true);
+    expect(acceptedType('audio/aac')).toBe(true);
+    expect(acceptedType('audio/wav')).toBe(false);
+    expect(isVoice({ mime: 'audio/mp4' })).toBe(true);
+    expect(isVoice({ mime: 'video/mp4' })).toBe(false);
+    expect(isVoice({})).toBe(false);
+  });
+
+  test('voiceClock shows m:ss', () => {
+    expect(voiceClock(0)).toBe('0:00');
+    expect(voiceClock(7_400)).toBe('0:07');
+    expect(voiceClock(92_000)).toBe('1:32');
+    expect(voiceClock(-5)).toBe('0:00');
+  });
 });

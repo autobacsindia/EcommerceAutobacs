@@ -110,13 +110,34 @@ export function bumpChannel(channels: Channel[], m: Message, meId: string, openC
     ...c,
     lastMessageSeq: m.seq,
     lastMessageAt: m.createdAt,
-    lastPreview: { by: m.sender?.name ?? '', mine, text: m.text || (m.attachments.length ? '📎 File' : ''), deleted: false },
+    lastPreview: { by: m.sender?.name ?? '', mine, text: m.text || (m.attachments.length ? (/^audio\//.test(m.attachments[0].mime) ? '🎤 Voice message' : '📎 File') : ''), deleted: false },
     ...(mine || reading
       ? { lastReadSeq: m.seq, unread: 0, unreadMentions: 0 }
       : { unread: c.unread + 1, unreadMentions: c.unreadMentions + (mentionsMe ? 1 : 0) }),
   };
   // Order is the screen's job (lib/channels sortChannels).
   return channels.map((x, j) => (j === i ? next : x));
+}
+
+/**
+ * A live "seen" event: in a one-to-one chat the other person's position only
+ * moves forward; in a group, "seen" means seen by ALL, which one event cannot
+ * tell — the caller refetches the list instead (returns null).
+ */
+export function applySeen(channels: Channel[], ev: { channelId: string; userId: string; seq: number }, meId: string): Channel[] | null {
+  if (ev.userId === meId) return channels;
+  const c = channels.find((x) => x.id === ev.channelId);
+  if (!c || c.kind !== 'dm') return channels;
+  if (c.group) return null;
+  if ((c.othersReadSeq ?? 0) >= ev.seq) return channels;
+  return channels.map((x) => (x.id === c.id ? { ...x, othersReadSeq: ev.seq } : x));
+}
+
+/** My message's tick: still sending, sent (✓), or read by everyone else (✓✓). Spaces show ✓ only. */
+export type Tick = 'pending' | 'sent' | 'seen';
+export function tickFor(m: { pending?: string; seq: number }, othersReadSeq: number | null | undefined): Tick {
+  if (m.pending) return 'pending';
+  return othersReadSeq != null && othersReadSeq >= m.seq ? 'seen' : 'sent';
 }
 
 export const totalUnread = (channels: Channel[]): number =>

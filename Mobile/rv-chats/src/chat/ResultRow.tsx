@@ -11,7 +11,10 @@ import { Avatar } from '../ui/chat';
 export function ResultRow({ m, names }: { m: Message; names: string[] }) {
   const channelId = m.channel ?? m.channelId;
   const open = () =>
-    router.push({ pathname: '/chat/[id]', params: { id: channelId, ...(m.threadRoot ? { thread: m.threadRoot } : {}) } });
+    // Lands on the message itself (tinted), or in its thread for a reply.
+    router.push({ pathname: '/chat/[id]', params: { id: channelId, ...(m.threadRoot ? { thread: m.threadRoot } : { msg: m.id, at: String(m.seq) }) } });
+  // A direct message is named after the sender already ("Priya in Priya" says nothing).
+  const where = m.channelName && m.channelName !== senderName(m) ? m.channelName : '';
   return (
     <Pressable onPress={open} style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.greenSoft }]} accessibilityRole="button">
       <Avatar name={senderName(m)} url={m.sender?.avatarUrl} size={38} />
@@ -19,7 +22,7 @@ export function ResultRow({ m, names }: { m: Message; names: string[] }) {
         <View style={styles.top}>
           <Text style={styles.name} numberOfLines={1}>
             {senderName(m)}
-            <Text style={styles.where}>{m.channelName ? `  in ${m.channelName}` : ''}</Text>
+            <Text style={styles.where}>{where ? `  in ${where}` : ''}</Text>
           </Text>
           <Text style={styles.time}>{listTime(m.createdAt)}</Text>
         </View>

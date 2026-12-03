@@ -1,6 +1,6 @@
 /** Me: who is signed in, edit profile, switch / add accounts, starred messages, notification help, and sign out. */
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Linking, Platform, Pressable, Text, View } from 'react-native';
+import { Alert, AppState, Linking, Platform, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
@@ -12,6 +12,7 @@ import { useCalls } from '../../src/calls/CallProvider';
 import { errorMessage } from '../../src/api';
 import { Button, Card, Screen, T } from '../../src/ui';
 import { Avatar } from '../../src/ui/chat';
+import { pushPermission, registerForPush, type PushPermission } from '../../src/push/push';
 
 export default function MeScreen() {
   const me = useMe();
@@ -54,6 +55,19 @@ export default function MeScreen() {
       ],
     );
   };
+
+  // Re-checked when the app comes back from the phone's settings.
+  const [permission, setPermission] = useState<PushPermission>('unsupported');
+  useEffect(() => {
+    const check = () =>
+      void pushPermission().then((p) => {
+        setPermission(p);
+        if (p === 'granted') void registerForPush();
+      });
+    check();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && check());
+    return () => sub.remove();
+  }, []);
 
   const confirm = () =>
     Alert.alert('Sign out?', others.length
@@ -107,9 +121,16 @@ export default function MeScreen() {
       <Button label="Starred messages" variant="outline" icon="star-outline" onPress={() => router.push('/starred')} />
       <Card style={{ gap: spacing.sm }}>
         <T kind="h2">Notifications</T>
+        {permission === 'denied' ? (
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: colors.badSoft, borderRadius: 10, padding: 10 }}>
+            <Ionicons name="notifications-off-outline" size={18} color={colors.bad} />
+            <T kind="small" style={{ flex: 1, color: colors.bad }}>Notifications are turned off for RV Chats on this phone. Turn them on so you don't miss messages.</T>
+          </View>
+        ) : null}
         <T kind="small">
-          You get a notification for new messages. To quieten one chat, open it, tap its name, and choose “@ only” or “Off” —
-          the same setting works on the website.
+          You get a notification for new messages, with the person's name and the message. When someone @mentions you or
+          replies to you, it says so — even in chats set to “@ only”. To quieten one chat, open it, tap its name, and choose
+          “@ only” or “Off” — the same setting works on the website.
         </T>
         {Platform.OS !== 'web' ? <Button label="Phone notification settings" icon="settings-outline" onPress={() => void Linking.openSettings()} /> : null}
       </Card>

@@ -22,13 +22,16 @@ import { typingLine, useTyping } from '../../src/live/typing';
 import { channelSubtitle, dmPartnerId } from '../../src/lib/channels';
 import { useOnline } from '../../src/chat/presence';
 import { setOpenChannel } from '../../src/state/keys';
+import { clearChatNotifications } from '../../src/push/push';
 import { colors, font, spacing } from '../../src/theme';
-import { ErrorState, Loading } from '../../src/ui';
+import { ErrorState } from '../../src/ui';
+import { MessagesSkeleton } from '../../src/ui/Skeleton';
 import { Avatar } from '../../src/ui/chat';
 import { useCalls } from '../../src/calls/CallProvider';
 
 export default function ChatScreen() {
-  const { id, thread } = useLocalSearchParams<{ id: string; thread?: string }>();
+  // msg: show this message (a notification, a search result); at: its seq, to load back to it.
+  const { id, thread, msg, at } = useLocalSearchParams<{ id: string; thread?: string; msg?: string; at?: string }>();
   const me = useMe();
   // The header title shares its row with the back arrow; keep it clear of it on narrow phones.
   const windowWidth = useWindowDimensions().width;
@@ -51,6 +54,8 @@ export default function ChatScreen() {
   useFocusEffect(
     useCallback(() => {
       setOpenChannel(id);
+      // Reading it: its notifications leave the shade (WhatsApp does the same).
+      void clearChatNotifications(id);
       return () => setOpenChannel(null);
     }, [id]),
   );
@@ -127,7 +132,7 @@ export default function ChatScreen() {
       />
       <View style={{ flex: 1 }}>
         {timeline.isPending ? (
-          <Loading label="Loading messages…" />
+          <MessagesSkeleton />
         ) : timeline.isError && !timeline.data ? (
           <View style={{ padding: spacing.lg, flex: 1 }}>
             <ErrorState message={errorMessage(timeline.error)} onRetry={() => void timeline.refetch()} />
@@ -146,6 +151,9 @@ export default function ChatScreen() {
             oneToOne={!!channel && channel.kind === 'dm' && !channel.group}
             unreadAfterSeq={unreadAfterSeq ?? null}
             loadOlderUntil={timeline.loadOlderUntil}
+            othersReadSeq={channel?.kind === 'dm' ? channel.othersReadSeq ?? null : null}
+            focusMessageId={msg ?? null}
+            focusSeq={at && /^\d+$/.test(at) ? Number(at) : null}
             header={
               timeline.data?.nextBefore ? (
                 <Text style={styles.empty}>Scroll up for older messages</Text>

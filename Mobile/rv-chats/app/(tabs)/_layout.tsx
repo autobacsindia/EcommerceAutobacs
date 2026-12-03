@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { router, Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -5,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useChannels } from '../../src/chat/hooks';
 import { useLiveState } from '../../src/live/LiveContext';
 import { totalUnread } from '../../src/lib/timeline';
+import { setAppBadge } from '../../src/push/push';
 import { unreadLabel } from '../../src/lib/format';
 import { colors, font } from '../../src/theme';
 import { Logo, type IconName } from '../../src/ui';
@@ -43,7 +45,12 @@ function Header() {
 }
 
 export default function TabsLayout() {
-  const unread = totalUnread(useChannels().data ?? []);
+  const channels = useChannels().data;
+  const unread = totalUnread(channels ?? []);
+  // The app icon shows the same number as the Chats tab (only once the list has loaded).
+  useEffect(() => {
+    if (channels) setAppBadge(unread);
+  }, [channels, unread]);
   return (
     <Tabs
       screenOptions={{

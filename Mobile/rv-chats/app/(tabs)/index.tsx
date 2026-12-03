@@ -24,7 +24,8 @@ import { dmPartnerId, filterChannels, filterCounts, sortChannels, type Filter } 
 import { typingLine, typingNames, useTypingAnywhere } from '../../src/live/typing';
 import { keys } from '../../src/state/keys';
 import { colors, font, radius, spacing } from '../../src/theme';
-import { CHROME_FONT_SCALE, ErrorState, Loading } from '../../src/ui';
+import { CHROME_FONT_SCALE, ErrorState } from '../../src/ui';
+import { ChatListSkeleton } from '../../src/ui/Skeleton';
 import { useLayout } from '../../src/ui/layout';
 
 export default function Chats() {
@@ -80,7 +81,7 @@ export default function Chats() {
     [pinned, me.userId, qc],
   );
 
-  if (q.isPending) return <Loading label="Loading chats…" />;
+  if (q.isPending) return <ChatListSkeleton />;
   if (q.isError && !q.data) {
     return (
       <View style={{ padding: spacing.lg }}>

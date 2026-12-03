@@ -17,6 +17,7 @@ import { clearDraft, getDraft, setDraft, useDrafts, type DraftMention } from '..
 import { colors, font, radius, spacing } from '../theme';
 import { Avatar } from '../ui/chat';
 import { showMenu } from './MessageList';
+import { voice } from './voiceGate';
 
 /** The server's limit (Back-end config/chatLimits.js MESSAGE_MAX_LENGTH). */
 const MAX_TEXT = 20000;
@@ -154,6 +155,10 @@ function ComposerBox({
 
   const body = text.trim();
   const canSend = (!!body || files.length > 0) && text.length <= MAX_TEXT;
+  // Nothing typed and no files: the round button is a microphone (WhatsApp). Tap to record.
+  const Voice = voice();
+  const [recording, setRecording] = useState(false);
+  const micMode = !!Voice && !canSend && !text.length;
   const send = () => {
     if (!canSend) return;
     onSend({ text: body, mentions: mentionIds(body, chosen), files, quote });
@@ -228,6 +233,16 @@ function ComposerBox({
         </View>
       ) : null}
       {text.length > MAX_TEXT ? <Text style={styles.limit}>Too long — {text.length - MAX_TEXT} characters over.</Text> : null}
+      {recording && Voice ? (
+        <Voice.VoiceRecorder
+          onCancel={() => setRecording(false)}
+          onSend={(f) => {
+            setRecording(false);
+            onSend({ text: '', mentions: [], files: [f], quote });
+            onClearQuote?.();
+          }}
+        />
+      ) : (
       <View style={styles.bar}>
         <View style={styles.box}>
           <TextInput
@@ -269,16 +284,28 @@ function ComposerBox({
             </Pressable>
           )}
         </View>
-        <Pressable
-          onPress={send}
-          disabled={!canSend}
-          style={[styles.send, !canSend && { opacity: 0.4 }]}
-          accessibilityRole="button"
-          accessibilityLabel="Send"
-        >
-          <Ionicons name="send" size={19} color={colors.white} style={{ marginLeft: 3 }} />
-        </Pressable>
+        {micMode ? (
+          <Pressable
+            onPress={() => setRecording(true)}
+            style={styles.send}
+            accessibilityRole="button"
+            accessibilityLabel="Record a voice message"
+          >
+            <Ionicons name="mic" size={22} color={colors.white} />
+          </Pressable>
+        ) : (
+          <Pressable
+            onPress={send}
+            disabled={!canSend}
+            style={[styles.send, !canSend && { opacity: 0.4 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Send"
+          >
+            <Ionicons name="send" size={19} color={colors.white} style={{ marginLeft: 3 }} />
+          </Pressable>
+        )}
       </View>
+      )}
     </View>
   );
 }
