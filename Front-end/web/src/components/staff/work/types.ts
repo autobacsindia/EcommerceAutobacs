@@ -1,3 +1,5 @@
+import type { OrderCollection, RowExtras } from '@/components/payments/extras/OrderCollection';
+
 /** Shapes returned by /staff/work (Back-end services/teamWorkflowService.js). */
 
 export type WorkQueue = 'procurement' | 'decisions' | 'refunds' | 'deliveries';
@@ -69,6 +71,8 @@ export type WorkRow = {
   status: string;
   paymentStatus: string;
   totalAmount: number;
+  /** Extra charges on top of the original total (null when none). */
+  extras?: RowExtras | null;
   source: 'sales' | 'website';
   soldBy: string;
   customer: { name: string; email: string; phone: string; alternatePhone?: string };
@@ -196,6 +200,8 @@ export type WorkOrder = Omit<WorkRow, 'lines'> & {
    * older server.
    */
   money?: OrderMoney | null;
+  /** Original + extra charges = total to collect, paid so far, balance due (server figures). */
+  collection?: OrderCollection;
   /**
    * Accounts or admin, read-only: how the order started and each later change of
    * who is credited with the sale, oldest first. null when the seller never

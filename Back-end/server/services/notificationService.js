@@ -82,7 +82,8 @@ export async function summaryFor(user) {
       key: 'payments_to_approve',
       label: 'Payments to approve',
       count: n('submitted'),
-      href: '/team/payments',
+      // Straight to the list it counts (not the page's default tab).
+      href: '/team/payments?status=to_approve',
     });
   }
 
@@ -92,7 +93,8 @@ export async function summaryFor(user) {
       label: 'Approved payments to pay',
       // Held payments cannot be paid until released, so they are not "to pay".
       count: n('approved'),
-      href: '/admin/payments',
+      // Every approved payment (expenses too), not just the supplier pay queue.
+      href: '/admin/payments?view=all&status=to_pay',
     });
   }
 

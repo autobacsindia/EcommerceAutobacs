@@ -58,6 +58,10 @@ export const FOLLOWUP_REASONS = Object.freeze({
   not_packed: Object.freeze({ label: 'Not packed yet', control: 'inside' }),
   approval_wait: Object.freeze({ label: 'Waiting for approval', control: 'inside' }),
   payment_wait: Object.freeze({ label: 'Waiting for payment', control: 'inside' }),
+  // Added with "hot soup" (every department's waiting work), 2026-12-02.
+  waiting_customer: Object.freeze({ label: "Waiting for the customer's reply", control: 'outside' }),
+  waiting_other_team: Object.freeze({ label: 'Waiting on another team', control: 'inside' }),
+  needs_more_time: Object.freeze({ label: 'Working on it — needs more time', control: 'inside' }),
   other: Object.freeze({ label: 'Other', control: 'inside', noteRequired: true }),
 });
 export const FOLLOWUP_REASON_CODES = Object.freeze(Object.keys(FOLLOWUP_REASONS));

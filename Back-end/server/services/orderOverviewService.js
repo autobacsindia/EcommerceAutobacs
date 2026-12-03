@@ -21,7 +21,7 @@ import { STATUS_LABELS as REQUEST_STATUS } from './paymentRequestService.js';
 import { HISTORY_LABELS } from './teamWorkflowService.js';
 import AppError from '../utils/AppError.js';
 import { buildOrderTimeline, orderStatusLabel, timelineUserIds } from '../utils/orderTimeline.js';
-import { extraTotals, statusLabel, toPaise } from '../utils/extraCharge.js';
+import { extraTotals, orderCollection, statusLabel, toPaise } from '../utils/extraCharge.js';
 
 const ROWS = 50; // far above any real order; a bound, not a business rule
 const fromPaise = (p) => Math.round(p) / 100;
@@ -30,14 +30,13 @@ const INR = (r) => !r.currency || r.currency === 'INR';
 
 /** Pure: the money box. All arithmetic in paise. */
 export function moneySummary({ order, extras = [], returns = [], requests = [], payments = [] }) {
+  // The collection figures come from the one shared formula (utils/extraCharge.js),
+  // so this box, the order page header and every list agree to the paisa.
+  const col = orderCollection(order, extras);
   const totals = extraTotals(order, extras);
   const orderTotal = toPaise(order.totalAmount);
-  const offer = toPaise(order.gatewayOffer?.discount || 0);
-  const fullyPaid = ['paid', 'refunded'].includes(order.paymentStatus) || Boolean(order.paidAt);
-  const partsPaid = sum((order.paymentParts || []).filter((p) => p.status === 'paid'), (p) => toPaise(p.amount));
-  const orderReceived = fullyPaid ? Math.max(0, orderTotal - offer) : partsPaid;
-  const closed = ['cancelled', 'returned'].includes(order.status);
-  const toCollect = (fullyPaid || closed ? 0 : Math.max(0, orderTotal - partsPaid)) + toPaise(totals.extrasWaiting);
+  const offer = toPaise(col.gatewayOffer);
+  const toCollect = toPaise(col.balanceDue);
 
   // Same sources as refundMathService, but only money that has actually gone back.
   const rd = order.refundDetails;
@@ -57,7 +56,7 @@ export function moneySummary({ order, extras = [], returns = [], requests = [], 
   const supplierPaid = sum(supplierPaidRows, billOf);
   const supplierWaiting = sum(supplier.filter((r) => ['submitted', 'approved', 'on_hold'].includes(r.status)), billOf);
   const expenses = sum(requests.filter((r) => r.kind === 'expense' && r.status === 'paid'), (r) => toPaise(r.amount));
-  const received = orderReceived + toPaise(totals.extrasPaid);
+  const received = toPaise(col.paidSoFar);
 
   return {
     orderTotal: fromPaise(orderTotal),
@@ -66,6 +65,9 @@ export function moneySummary({ order, extras = [], returns = [], requests = [], 
     extrasWaiting: totals.extrasWaiting,
     extrasRefundDue: totals.extrasRefundDue,
     totalWithExtras: totals.finalAmount,
+    extrasAdded: col.extrasAdded,
+    extrasAwaitingAccounts: col.extrasAwaitingAccounts,
+    totalToCollect: col.totalToCollect,
     received: fromPaise(received),
     refunded: fromPaise(refunded),
     refundInProgress: fromPaise(refundInProgress),
@@ -88,8 +90,9 @@ function paymentRows(order, extras, transfers, payments) {
     };
   });
   for (const t of transfers) {
+    const extra = t.extraCharge ? extras.find((e) => String(e._id) === String(t.extraCharge)) : null;
     rows.push({
-      id: String(t._id), label: t.extraCharge ? 'Extra (bank)' : 'Order (bank)', amount: t.amount, method: 'Bank transfer',
+      id: String(t._id), label: t.extraCharge ? `Extra ${extra?.sequence ?? ''} (bank)`.replace('  ', ' ') : 'Order (bank)', amount: t.amount, method: 'Bank transfer',
       reference: t.reference, status: t.status, at: t.paidOn, refunded: 0,
     });
   }

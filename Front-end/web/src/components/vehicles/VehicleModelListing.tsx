@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Filter, X } from 'lucide-react';
 import { useErrorHandler } from '@/hooks/useErrorHandler';
 import apiClient from '@/lib/api';
 import { VEHICLE_PAGE_SIZE } from '@/lib/vehiclePaging';
+import { vehicleProductsParams, isDefaultVehicleView, type VehicleListingSeed } from '@/lib/vehicleListing';
 import { vehicleService, VEHICLE_IMAGE_MAP, CROSS_RELATED_SLUG_MAP, getVehicleImageUrl } from '@/services/vehicleService';
 import type { Product } from '@/lib/types';
 import StoreProductCard from '@/components/products/redesign/StoreProductCard';
@@ -25,6 +26,13 @@ import { useCampaignBadgeVisible } from '@/hooks/queries/useCampaign';
  * Sort and category live in the URL (`?sort=`, `?category=`) so they survive
  * pagination and are shareable; pagination is route-based to preserve the
  * existing indexed URL structure.
+ *
+ * Server pre-render: the route passes `initialData` (that page's products,
+ * default sort, no category — lib/vehicleMetadata.ts vehicleListingSeed) and the
+ * vehicle it already looked up. The default view renders from it straight away,
+ * so the HTML carries real product cards and /products/<slug> links instead of
+ * "Loading products...". The client still refetches on mount — silently — to
+ * reconcile with live prices, and owns every sorted/filtered view.
  */
 
 interface Category {
@@ -45,15 +53,6 @@ interface RelatedVehicle {
 
 const ITEMS_PER_PAGE = VEHICLE_PAGE_SIZE;
 const RELATED_LIMIT = 5;
-
-/** Sort dropdown value → backend `sortBy`/`order`. */
-const SORT_MAP: Record<string, { sortBy: string; order: 'asc' | 'desc' }> = {
-  date: { sortBy: 'createdAt', order: 'desc' },
-  price_asc: { sortBy: 'price', order: 'asc' },
-  price_desc: { sortBy: 'price', order: 'desc' },
-  name_asc: { sortBy: 'name', order: 'asc' },
-  rating: { sortBy: 'averageRating', order: 'desc' },
-};
 
 /** Keyword → VEHICLE_IMAGE_MAP key for the related-vehicle thumbnails. */
 const RELATED_IMAGE_KEYWORDS: Array<[keyword: string, mapKey: string]> = [
@@ -94,15 +93,36 @@ function resolveRelatedVehicleImage(v: RelatedVehicle): string | null {
   return v.image?.url || VEHICLE_IMAGE_MAP[slugKey] || VEHICLE_IMAGE_MAP[nameKey] || null;
 }
 
-export default function VehicleModelListing({
-  slug,
-  pageNumber,
-}: {
+interface InitialVehicle {
+  make?: string;
+  model?: string;
+  slug?: string;
+}
+
+interface VehicleModelListingProps {
   slug: string;
   pageNumber: number;
-}) {
+  /** Server-fetched products for this page's default view; null/absent → client loads. */
+  initialData?: VehicleListingSeed<Product> | null;
+  /** The vehicle the route already looked up — seeds the make breadcrumb. */
+  initialVehicle?: InitialVehicle | null;
+}
+
+interface ReadonlyParams {
+  get(name: string): string | null;
+}
+
+/** No params at all — the default view the server pre-renders. */
+const NO_PARAMS: ReadonlyParams = new URLSearchParams();
+
+function VehicleModelView({
+  slug,
+  pageNumber,
+  initialData,
+  initialVehicle,
+  searchParams,
+}: VehicleModelListingProps & { searchParams: ReadonlyParams }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const { handleError } = useErrorHandler();
 
   // URL-driven filter/sort state (survives pagination, shareable).
@@ -110,12 +130,18 @@ export default function VehicleModelListing({
   const selectedCategory = searchParams.get('category') || '';
   const currentPage = Math.max(1, pageNumber || 1);
 
-  const [products, setProducts] = useState<Product[]>([]);
+  // Seed only the exact view the server rendered: this page, default sort, no category.
+  const seeded = !!initialData && initialData.page === currentPage && isDefaultVehicleView(searchParams);
+  // The first refetch reconciles a grid that is already correct — no skeleton flash,
+  // and a failure keeps the server copy rather than blanking it.
+  const silentLoad = useRef(seeded);
+
+  const [products, setProducts] = useState<Product[]>(seeded ? initialData!.products : []);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [totalProducts, setTotalProducts] = useState(0);
-  const [vehicle, setVehicle] = useState<{ make?: string; model?: string; slug?: string } | null>(null);
+  const [totalProducts, setTotalProducts] = useState(seeded ? initialData!.total : 0);
+  const [vehicle, setVehicle] = useState<InitialVehicle | null>(initialVehicle ?? null);
   const [relatedVehicles, setRelatedVehicles] = useState<RelatedVehicle[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!seeded);
   const [error, setError] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -140,12 +166,14 @@ export default function VehicleModelListing({
     let active = true;
     const timeout = 45000;
 
+    const silent = silentLoad.current;
+    silentLoad.current = false;
+
     const fetchData = async () => {
-      setLoading(true);
+      if (!silent) setLoading(true);
       setError(null);
 
       try {
-        const sort = SORT_MAP[currentSort] ?? SORT_MAP.date;
         const [categoriesRes, productsRes, vehicleRes] = await Promise.all([
           apiClient
             .get<{ categories?: Category[] }>('/categories', { timeout })
@@ -153,18 +181,12 @@ export default function VehicleModelListing({
           vehicleService
             .getVehicleProducts(
               slug,
-              {
-                page: currentPage,
-                limit: ITEMS_PER_PAGE,
-                ...(selectedCategory && { category: selectedCategory }),
-                sortBy: sort.sortBy,
-                order: sort.order,
-              },
+              vehicleProductsParams({ page: currentPage, sort: currentSort, category: selectedCategory }),
               { timeout }
             )
             .catch((err: unknown) => {
               console.warn('Could not fetch vehicle products:', err);
-              return { products: [], total: 0 };
+              return null;
             }),
           apiClient
             .get<{ success?: boolean; vehicle?: Record<string, unknown> }>(`/vehicles/slug/${slug}`, { timeout })
@@ -178,9 +200,12 @@ export default function VehicleModelListing({
 
         setCategories((categoriesRes as { categories?: Category[] }).categories || []);
 
-        const pr = productsRes as { products?: Product[]; total?: number; pagination?: { total?: number } };
-        setProducts(pr.products || []);
-        setTotalProducts(pr.pagination?.total ?? pr.total ?? 0);
+        const pr = productsRes as { products?: Product[]; total?: number; pagination?: { total?: number } } | null;
+        // A failed reconcile keeps the server-rendered grid; otherwise as before.
+        if (pr || !silent) {
+          setProducts(pr?.products || []);
+          setTotalProducts(pr?.pagination?.total ?? pr?.total ?? 0);
+        }
 
         const vr = vehicleRes as { success?: boolean; vehicle?: { make?: string; model?: string; slug?: string } };
         if (vr.success && vr.vehicle) {
@@ -564,4 +589,22 @@ export default function VehicleModelListing({
       )}
     </div>
   );
+}
+
+export default function VehicleModelListing(props: VehicleModelListingProps) {
+  return (
+    /*
+      useSearchParams() needs a Suspense boundary. The fallback is the default
+      view itself, not a blank: seeded with the server's products it is real
+      cards and links; unseeded it is the skeleton grid. For the default view the
+      real tree renders identical markup, so nothing moves on hydration.
+    */
+    <Suspense fallback={<VehicleModelView {...props} searchParams={NO_PARAMS} />}>
+      <VehicleModelWithParams {...props} />
+    </Suspense>
+  );
+}
+
+function VehicleModelWithParams(props: VehicleModelListingProps) {
+  return <VehicleModelView {...props} searchParams={useSearchParams()} />;
 }

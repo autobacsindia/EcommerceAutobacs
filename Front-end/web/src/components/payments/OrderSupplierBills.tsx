@@ -1,5 +1,7 @@
 'use client';
 
+import EntityLink from '@/components/ui/EntityLink';
+
 import { useState } from 'react';
 import Link from 'next/link';
 import { Banknote, FileText, Receipt } from 'lucide-react';
@@ -53,7 +55,9 @@ export default function OrderSupplierBills({ bills, listHref }: { bills: Supplie
             </div>
             {b.payments.length > 0 && open !== b.id && (
               <p className="mt-1 text-xs text-gray-600">
-                Payments: {b.payments.map((p) => `${p.number} (${p.statusLabel.toLowerCase()})`).join(', ')}
+                Payments: {b.payments.map((p, i) => (
+                  <span key={p.id}>{i > 0 && ', '}<EntityLink type="payment" id={p.id} value={p.number} label="Payment number" copy={false} /> ({p.statusLabel.toLowerCase()})</span>
+                ))}
               </p>
             )}
             {open === b.id && <BillDetails id={b.id} />}

@@ -109,6 +109,35 @@ describe('earning', () => {
     expect((await run(confirmed)).earned).toBe(2);
   });
 
+  // An extra charge (OrderExtraCharge) is paid by its own Razorpay link; its Payment
+  // row carries the order id but pays the EXTRA, never the order itself.
+  const extraPayment = (order, amount, createdAt = NOV_NOW) => db().collection('payments').insertOne({
+    order, amount, paymentGateway: 'razorpay', gatewayPaymentId: `pay_extra_${oid()}`, status: 'completed', createdAt,
+    paymentDetails: { extraChargeLink: 'plink_extra' },
+  });
+
+  test("an extra charge's payment does not stand in for the order's own payment", async () => {
+    // Order "paid" with no order money at all; only a ₹40,000 extra-charge payment exists.
+    const id = await makeOrder({ total: 40000, tax: 6102, pay: 'none' });
+    await extraPayment(id, 40000);
+    expect(await run(id)).toEqual({ earned: 0, reversed: 0 });
+  });
+
+  test('₹40,000 order + ₹2,500 paid extra: points once, from the order, in the order\'s month; a retry adds nothing', async () => {
+    const id = await makeOrder({ total: 40000, tax: 6102 });
+    await extraPayment(id, 2500);
+    const first = await run(id);
+    expect(first.earned).toBe(2);
+    const once = await rowsFor(id);
+    await run(id); await run(id);
+    const after = await rowsFor(id);
+    expect(after).toHaveLength(once.length);
+    expect(sum(after)).toBe(sum(once));
+    // Points are worked out from the order's snapshot only, and dated by its payment.
+    expect(once.every((r) => r.month === '2026-10')).toBe(true);
+    expect(once.find((r) => r.component === 'core').inputs.paidVia).toEqual(['razorpay']);
+  });
+
   test('no seller → no points (website order)', async () => {
     const id = await makeOrder({ salesUser: null });
     expect((await run(id)).earned).toBe(0);

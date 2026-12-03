@@ -76,7 +76,7 @@ export default function SupplierBillsTab({ canAdd }: { canAdd: boolean }) {
       {notice && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
 
       <OwedSummary data={owed.data} loading={owed.isLoading} error={owed.isError} picked={supplier?.id ?? ''}
-        onPick={(s) => setSupplier((cur) => (cur?.id === s.id ? null : s))} />
+        onPick={(s) => setSupplier((cur) => (cur?.id === s.id ? null : s))} onOverdue={() => setFilter('overdue')} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div role="tablist" aria-label="Which bills" className="flex flex-wrap gap-2">
@@ -128,7 +128,9 @@ export default function SupplierBillsTab({ canAdd }: { canAdd: boolean }) {
   );
 }
 
-function OwedSummary({ data, loading, error, picked, onPick }: {
+function OwedSummary({ data, loading, error, picked, onPick, onOverdue }: {
+  /** The "₹… overdue" chip: show the overdue bills. */
+  onOverdue?: () => void;
   data?: Awaited<ReturnType<typeof getOwedBySupplier>>; loading: boolean; error: boolean; picked: string;
   onPick: (s: { id: string; name: string }) => void;
 }) {
@@ -139,9 +141,10 @@ function OwedSummary({ data, loading, error, picked, onPick }: {
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <h2 className="text-base font-semibold text-gray-900">We owe {money(data.total.owed)}</h2>
         {data.total.overdue > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">
+          <button type="button" onClick={onOverdue} disabled={!onOverdue} title="Show the overdue bills"
+            className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800 underline decoration-red-300 underline-offset-2 hover:bg-red-200 disabled:no-underline">
             <AlertTriangle className="h-3.5 w-3.5" /> {money(data.total.overdue)} overdue
-          </span>
+          </button>
         )}
       </div>
       {data.suppliers.length > 0 && (
@@ -186,7 +189,12 @@ function BillRow({ bill: b, onChanged, onNotice }: { bill: SupplierBill; onChang
             ? <p className="mt-1 font-semibold text-amber-800">Amount not known yet</p>
             : <p className="mt-1 text-gray-900"><span className="font-semibold">{money(b.owed)}</span> owed of {money(b.amount)}</p>}
           {b.paid > 0 && <p className="text-gray-600">{money(b.paid)} paid</p>}
-          {b.waiting > 0 && <p className="text-gray-600">{money(b.waiting)} waiting for approval / payment</p>}
+          {b.waiting > 0 && (
+            // Opens this bill's payments — where the waiting one is (each opens in full).
+            <button type="button" onClick={() => setOpen('details')} className="text-gray-600 underline decoration-gray-300 underline-offset-2 hover:text-gray-900">
+              {money(b.waiting)} waiting for approval / payment
+            </button>
+          )}
         </div>
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
