@@ -27,6 +27,13 @@ import { ToastHost } from '../src/ui/toast';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
+/**
+ * A screen opened straight from a link — a notification tapped while the app
+ * was closed, or rvworkspace://tasks/<id> — gets the tabs underneath it, so
+ * Back lands on Home instead of leaving the person stuck with no way out.
+ */
+export const unstable_settings = { initialRouteName: '(tabs)' };
+
 const queryClient = new QueryClient({
   // Haptics for writes, in one place: a failed write buzzes (unless the screen
   // marked it background with meta.haptic === false); a write marked
@@ -234,7 +241,7 @@ function DemoRibbon() {
   return (
     <View
       pointerEvents="none"
-      style={{ position: 'absolute', bottom: 92, right: 12, backgroundColor: colors.warnSoft, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 2 }}
+      style={{ position: 'absolute', bottom: 92, left: 12, backgroundColor: colors.warnSoft, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 2 }}
     >
       <Text style={{ fontFamily: font.bold, fontSize: 10, color: colors.warn, letterSpacing: 1 }}>DEMO DATA</Text>
     </View>
