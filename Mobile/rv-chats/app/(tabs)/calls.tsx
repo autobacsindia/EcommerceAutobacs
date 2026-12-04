@@ -6,15 +6,16 @@
  */
 import { useCallback, useMemo } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useInfiniteQuery } from '@tanstack/react-query';
-import { api, errorMessage } from '../../src/api';
+import { errorMessage } from '../../src/api';
 import type { CallHistoryItem } from '../../src/api/types';
 import { useCalls } from '../../src/calls/CallProvider';
+import { useMe } from '../../src/auth/session';
+import { useCallHistory } from '../../src/chat/hooks';
+import { markCallsSeen } from '../../src/lib/chatPrefs';
 import { callLine, mergeCallPages } from '../../src/lib/callHistory';
 import { listTime } from '../../src/lib/format';
-import { keys } from '../../src/state/keys';
 import { colors, font, spacing } from '../../src/theme';
 import { ErrorState, Loading } from '../../src/ui';
 import { Avatar } from '../../src/ui/chat';
@@ -23,13 +24,17 @@ import { useLayout } from '../../src/ui/layout';
 export default function Calls() {
   const calls = useCalls();
   const layout = useLayout();
-  const q = useInfiniteQuery({
-    queryKey: keys.calls,
-    queryFn: ({ pageParam }) => api.callHistory(pageParam),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.nextBefore,
-  });
+  const me = useMe();
+  const q = useCallHistory();
   const rows = useMemo(() => mergeCallPages(q.data?.pages ?? []), [q.data]);
+  // On screen = every missed call shown is seen: the tab's badge clears. The newest
+  // call's own time (the server clock), so a phone with a wrong clock cannot hide new ones.
+  const newest = rows[0]?.at;
+  useFocusEffect(
+    useCallback(() => {
+      if (newest) markCallsSeen(me.userId, newest);
+    }, [newest, me.userId]),
+  );
 
   const callBack = useCallback((c: CallHistoryItem) => void calls?.start(c.channelId, c.media), [calls]);
   const busy = !!calls?.busy;

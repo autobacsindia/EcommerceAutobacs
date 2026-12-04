@@ -3,7 +3,10 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { router, Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useChannels } from '../../src/chat/hooks';
+import { useMe } from '../../src/auth/session';
+import { useCallHistory, useChannels } from '../../src/chat/hooks';
+import { newMissedCalls, unreadMentionTotal } from '../../src/lib/activity';
+import { useCallsSeen } from '../../src/lib/chatPrefs';
 import { useLiveState } from '../../src/live/LiveContext';
 import { totalUnread } from '../../src/lib/timeline';
 import { setAppBadge } from '../../src/push/push';
@@ -47,6 +50,13 @@ function Header() {
 export default function TabsLayout() {
   const channels = useChannels().data;
   const unread = totalUnread(channels ?? []);
+  const me = useMe();
+  // In-app notification counts: unread @mentions, and calls I missed since I last looked.
+  const mentions = unreadMentionTotal(channels ?? []);
+  const callsSeen = useCallsSeen(me.userId);
+  const callPages = useCallHistory().data?.pages;
+  const missed = newMissedCalls(callPages?.[0]?.calls ?? [], callsSeen);
+  const badges: Record<string, number> = { index: unread, mentions, calls: missed };
   // The app icon shows the same number as the Chats tab (only once the list has loaded).
   useEffect(() => {
     if (channels) setAppBadge(unread);
@@ -75,8 +85,12 @@ export default function TabsLayout() {
           options={{
             title: t.title,
             tabBarIcon: ({ color, size }) => <Ionicons name={t.icon} size={size - 2} color={color as string} />,
-            ...(t.name === 'index' && unread > 0
-              ? { tabBarBadge: unreadLabel(unread), tabBarBadgeStyle: { backgroundColor: colors.green, fontFamily: font.bold, fontSize: 11 } }
+            ...(badges[t.name] > 0
+              ? {
+                  tabBarBadge: unreadLabel(badges[t.name]),
+                  // A missed call is red, like WhatsApp; chats and mentions are Roavion green.
+                  tabBarBadgeStyle: { backgroundColor: t.name === 'calls' ? colors.bad : colors.green, fontFamily: font.bold, fontSize: 11 },
+                }
               : null),
           }}
         />

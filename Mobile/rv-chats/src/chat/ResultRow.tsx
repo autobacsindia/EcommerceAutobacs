@@ -8,7 +8,8 @@ import { plainText } from '../lib/richText';
 import { colors, font, spacing } from '../theme';
 import { Avatar } from '../ui/chat';
 
-export function ResultRow({ m, names }: { m: Message; names: string[] }) {
+/** `unread`: an @mention I have not read yet — a green dot and a soft tint, like an unread notification. */
+export function ResultRow({ m, names, unread = false }: { m: Message; names: string[]; unread?: boolean }) {
   const channelId = m.channel ?? m.channelId;
   const open = () =>
     // Lands on the message itself (tinted), or in its thread for a reply.
@@ -16,7 +17,12 @@ export function ResultRow({ m, names }: { m: Message; names: string[] }) {
   // A direct message is named after the sender already ("Priya in Priya" says nothing).
   const where = m.channelName && m.channelName !== senderName(m) ? m.channelName : '';
   return (
-    <Pressable onPress={open} style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.greenSoft }]} accessibilityRole="button">
+    <Pressable
+      onPress={open}
+      style={({ pressed }) => [styles.row, unread && styles.unread, pressed && { backgroundColor: colors.greenSoft }]}
+      accessibilityRole="button"
+      accessibilityHint={unread ? 'Unread' : undefined}
+    >
       <Avatar name={senderName(m)} url={m.sender?.avatarUrl} size={38} />
       <View style={{ flex: 1, gap: 2 }}>
         <View style={styles.top}>
@@ -24,7 +30,10 @@ export function ResultRow({ m, names }: { m: Message; names: string[] }) {
             {senderName(m)}
             <Text style={styles.where}>{where ? `  in ${where}` : ''}</Text>
           </Text>
-          <Text style={styles.time}>{listTime(m.createdAt)}</Text>
+          <View style={styles.right}>
+            {unread ? <View style={styles.dot} /> : null}
+            <Text style={[styles.time, unread && styles.timeUnread]}>{listTime(m.createdAt)}</Text>
+          </View>
         </View>
         <Text style={styles.text} numberOfLines={3}>
           {m.deleted
@@ -44,6 +53,10 @@ const styles = StyleSheet.create({
   name: { flex: 1, fontFamily: font.bold, fontSize: 14.5, color: colors.ink },
   where: { fontFamily: font.regular, color: colors.muted },
   time: { fontFamily: font.regular, fontSize: 12, color: colors.muted },
+  timeUnread: { fontFamily: font.bold, color: colors.green },
+  right: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.green },
+  unread: { backgroundColor: colors.page },
   text: { fontFamily: font.regular, fontSize: 14.5, lineHeight: 20, color: colors.ink2 },
   mention: { fontFamily: font.bold, color: colors.green },
 });
