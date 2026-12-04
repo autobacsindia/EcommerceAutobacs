@@ -10,7 +10,7 @@ import { api, errorMessage } from '../src/api';
 import { formatDay, formatMonth, istMonth, shiftMonth } from '../src/lib/dates';
 import { markRows, marksVerdict, minutesText, ruleLines, totalMarks } from '../src/lib/marks';
 import { colors, spacing } from '../src/theme';
-import { Card, Chip, ErrorState, Li, Row, Screen, SkeletonList, T } from '../src/ui';
+import { Card, Chip, EmptyState, ErrorState, Li, Row, Screen, SkeletonList, T } from '../src/ui';
 
 const OT_CHIP: Record<string, { label: string; tone: 'ok' | 'warn' | 'bad' | 'grey' }> = {
   approved: { label: 'Approved', tone: 'ok' },
@@ -92,7 +92,7 @@ function Days({ rows }: { rows: ReturnType<typeof markRows> }) {
   if (!rows.length) {
     return (
       <Card>
-        <T kind="small">No late, early or overtime days this month.</T>
+        <EmptyState icon="checkmark-circle-outline" title="A clean month" message="No late, early or overtime days this month." />
       </Card>
     );
   }

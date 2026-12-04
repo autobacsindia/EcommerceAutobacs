@@ -11,7 +11,7 @@ import { api, errorMessage } from '../src/api';
 import { formatDay, istDate } from '../src/lib/dates';
 import { calendarDays, clashDays, stepAnchor, viewRange, type CalView } from '../src/lib/teamCalendar';
 import { colors, spacing } from '../src/theme';
-import { Card, Chip, ErrorState, Li, Row, Screen, Segmented, SkeletonList, T } from '../src/ui';
+import { Card, Chip, EmptyState, ErrorState, Li, Row, Screen, Segmented, SkeletonList, T } from '../src/ui';
 
 export default function TeamCalendarScreen() {
   const today = istDate();
@@ -83,7 +83,7 @@ export default function TeamCalendarScreen() {
             </Card>
           ) : (
             <Card>
-              <T kind="small">Nobody on leave and no holidays this month.</T>
+              <EmptyState icon="people-outline" title="Everyone is in" message="Nobody on leave and no holidays this month." />
             </Card>
           )}
           <T kind="small">Only approved leave is shown.{q.data?.truncated ? ' The list is too long; some people are left out.' : ''}</T>

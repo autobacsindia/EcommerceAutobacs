@@ -10,7 +10,7 @@ import { api, errorMessage, type TodayGroup } from '../src/api';
 import { formatClock, formatDay, formatTime } from '../src/lib/dates';
 import { TODAY_GROUPS, groupLabel } from '../src/lib/teamCalendar';
 import { colors, radius, spacing } from '../src/theme';
-import { Button, Card, Chip, ErrorState, Li, Loading, Screen, T } from '../src/ui';
+import { Button, Card, Chip, EmptyState, ErrorState, haptic, Li, Screen, SkeletonList, T } from '../src/ui';
 
 export default function TodayScreen() {
   const [group, setGroup] = useState<TodayGroup>('not_in');
@@ -19,7 +19,7 @@ export default function TodayScreen() {
   return (
     <Screen edges={['bottom']} onRefresh={() => s.refetch()}>
       {s.isPending ? (
-        <Loading />
+        <SkeletonList rows={3} />
       ) : s.error ? (
         <ErrorState message={errorMessage(s.error)} onRetry={() => void s.refetch()} />
       ) : (
@@ -33,7 +33,10 @@ export default function TodayScreen() {
               return (
                 <Pressable
                   key={g.key}
-                  onPress={() => setGroup(g.key)}
+                  onPress={() => {
+                    haptic.light();
+                    setGroup(g.key);
+                  }}
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
                   style={{
@@ -67,7 +70,7 @@ function People({ group }: { group: TodayGroup }) {
     getNextPageParam: (last) => last.nextCursor,
   });
   const rows = q.data?.pages.flatMap((p) => p.items) ?? [];
-  if (q.isPending) return <Loading />;
+  if (q.isPending) return <SkeletonList rows={4} />;
   if (q.error) return <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
   return (
     <>
@@ -91,7 +94,7 @@ function People({ group }: { group: TodayGroup }) {
         </Card>
       ) : (
         <Card>
-          <T kind="small">Nobody here.</T>
+          <EmptyState icon="people-outline" title="Nobody here" message="No one in this group right now." />
         </Card>
       )}
       {q.hasNextPage ? (

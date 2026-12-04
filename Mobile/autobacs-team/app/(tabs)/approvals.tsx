@@ -19,7 +19,7 @@ import { halfDaysToDays } from '../../src/lib/format';
 import { clampOtMinutes, decisionError, OT_STEP, reviewReasonText, SECTION_LABEL, visibleSections, type Section } from '../../src/lib/approvals';
 import { minutesText } from '../../src/lib/marks';
 import { colors, spacing } from '../../src/theme';
-import { Button, Card, Chip, ComingSoon, ErrorState, Field, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
+import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, Field, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
 
 const KEY = (s: Section) => ['approvals', s] as const;
 
@@ -87,7 +87,7 @@ function ListState({ q, what, children }: { q: { isPending: boolean; error: unkn
 function Empty({ text }: { text: string }) {
   return (
     <Card>
-      <T kind="small">{text}</T>
+      <EmptyState icon="checkmark-done-outline" title="All clear" message={text} />
     </Card>
   );
 }

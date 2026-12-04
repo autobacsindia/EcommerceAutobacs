@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage } from '../src/api';
 import { formatDay, istDate } from '../src/lib/dates';
 import { colors } from '../src/theme';
-import { Card, Chip, ErrorState, Li, Row, Screen, SkeletonList, T } from '../src/ui';
+import { Card, Chip, EmptyState, ErrorState, Li, Row, Screen, SkeletonList, T } from '../src/ui';
 
 export default function Holidays() {
   const today = istDate();
@@ -55,7 +55,7 @@ export default function Holidays() {
         </>
       ) : (
         <Card>
-          <T kind="small">No holidays added for {year} yet.</T>
+          <EmptyState icon="sunny-outline" title={`No holidays for ${year} yet`} message="HR adds the company holidays here." />
         </Card>
       )}
     </Screen>

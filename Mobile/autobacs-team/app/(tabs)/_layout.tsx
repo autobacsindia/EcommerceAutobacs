@@ -94,6 +94,7 @@ export default function TabsLayout() {
   const approver = canApproveAnything(useCapabilities());
   return (
     <Tabs
+      screenListeners={{ tabPress: () => haptic.light() }}
       screenOptions={{
         header: () => <Header />,
         tabBarActiveTintColor: colors.green,

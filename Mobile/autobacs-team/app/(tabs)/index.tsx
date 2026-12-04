@@ -15,7 +15,7 @@ import { formatClock, formatDay, formatMinutes, formatTime, greeting, istMonth }
 import { PUNCH_LABEL } from '../../src/lib/labels';
 import { workspaceTaskUrl } from '../../src/push/routes';
 import { colors, font, spacing, type } from '../../src/theme';
-import { Bone, Button, Card, Chip, ComingSoon, ErrorState, haptic, Li, Row, Screen, SkeletonToday, T } from '../../src/ui';
+import { Bone, Button, Card, Chip, ComingSoon, ErrorState, FadeIn, haptic, Li, PressScale, Row, Screen, SkeletonToday, T } from '../../src/ui';
 
 /**
  * A "new task" / "mentioned you" push tapped here (src/push/routes.ts). Tasks
@@ -90,7 +90,9 @@ export default function Today() {
             <ErrorState message={errorMessage(status.error)} onRetry={() => void status.refetch()} />
           )
         ) : (
-          <PunchPanel s={status.data} now={now} />
+          <FadeIn>
+            <PunchPanel s={status.data} now={now} />
+          </FadeIn>
         )}
       </Card>
 
@@ -229,11 +231,12 @@ function PunchPanel({ s, now }: { s: AttendanceStatus; now: number }) {
 
 function BigButton({ label, icon, onPress, dark }: { label: string; icon: ComponentProps<typeof Ionicons>['name']; onPress: () => void; dark?: boolean }) {
   return (
-    <Pressable
+    <PressScale
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => ({
+      to={0.96}
+      style={{
         backgroundColor: dark ? colors.ink : colors.green,
         borderRadius: 18,
         paddingVertical: 18,
@@ -241,12 +244,17 @@ function BigButton({ label, icon, onPress, dark }: { label: string; icon: Compon
         alignItems: 'center',
         justifyContent: 'center',
         gap: 10,
-        opacity: pressed ? 0.85 : 1,
         marginTop: spacing.xs,
-      })}
+        // A soft lift under the main action (iOS shadow / Android elevation).
+        shadowColor: dark ? colors.ink : colors.green,
+        shadowOpacity: 0.22,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 4 },
+        elevation: 3,
+      }}
     >
       <Ionicons name={icon} size={22} color={colors.white} />
       <Text style={{ fontFamily: font.extrabold, fontSize: 17, color: colors.white }}>{label}</Text>
-    </Pressable>
+    </PressScale>
   );
 }

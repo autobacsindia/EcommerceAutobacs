@@ -4,7 +4,7 @@
  * calendar, app version,
  * and sign out. Bank/PAN show only the last 4 digits the server sends.
  */
-import { Alert, Linking, Pressable, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../../src/api';
 import { router, type Href } from 'expo-router';
@@ -85,7 +85,8 @@ const PUSH_TEXT: Record<PushResult, string> = {
 
 /** Phone alerts: what this install got, and the in-app list as the fallback. */
 function AlertsCard() {
-  const push = usePushStatus();
+  // Web and the demo build never register; say so instead of showing nothing.
+  const push = usePushStatus() ?? (Platform.OS === 'web' ? 'unsupported' : null);
   return (
     <Card style={{ gap: spacing.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>

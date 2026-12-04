@@ -24,6 +24,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { colors, font, radius, spacing, type } from '../theme';
 import { usePullRefresh } from './usePullRefresh';
+import { PressScale } from './motion';
 
 const noop = () => {};
 
@@ -170,17 +171,16 @@ export function Button({
   const primary = variant === 'primary';
   const fg = primary ? colors.onPrimary : variant === 'danger' ? colors.bad : colors.ink;
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       onPress={onPress}
       disabled={disabled || loading}
-      style={({ pressed }) => [
+      style={[
         styles.btn,
         primary && styles.btnPrimary,
         variant === 'ghost' && styles.btnGhost,
         (disabled || loading) && { opacity: 0.5 },
-        pressed && { opacity: 0.8 },
         style,
       ]}
     >
@@ -192,7 +192,7 @@ export function Button({
           <Text style={[styles.btnText, { color: fg }, { flexShrink: 1 }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{label}</Text>
         </View>
       )}
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -369,3 +369,4 @@ export { haptic } from './haptics';
 export { OfflineBanner } from './OfflineBanner';
 export { Bone, SkeletonList, SkeletonToday } from './Skeleton';
 export { usePullRefresh };
+export { FadeIn, PressScale } from './motion';

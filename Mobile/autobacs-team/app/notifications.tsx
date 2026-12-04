@@ -6,8 +6,8 @@
  * Tapping a row marks it read and opens the screen it is about (same allow-list
  * as a push tap, src/push/routes.ts). "Mark all read" clears the badge.
  */
-import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Animated, Platform, Pressable, RefreshControl, SectionList, Text, View } from 'react-native';
+import { useMemo } from 'react';
+import { ActivityIndicator, Platform, Pressable, RefreshControl, SectionList, Text, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { errorMessage, type AppNotification } from '../src/api';
@@ -15,7 +15,7 @@ import { notificationLook, sectionsByDay, timeAgo } from '../src/notifications/i
 import { useMarkRead, useNotificationList } from '../src/notifications/useInbox';
 import { pushTarget } from '../src/push/routes';
 import { colors, font, radius, spacing } from '../src/theme';
-import { Button, ComingSoon, EmptyState, ErrorState, haptic, SkeletonList, T, toneColors, usePullRefresh } from '../src/ui';
+import { Button, ComingSoon, EmptyState, ErrorState, FadeIn, haptic, SkeletonList, T, toneColors, usePullRefresh } from '../src/ui';
 
 export default function Notifications() {
   const q = useNotificationList();
@@ -122,17 +122,12 @@ export default function Notifications() {
   );
 }
 
-/** One notification. Fades/slides in on first mount (staggered for the first screenful). */
+/** One notification. Fades up on first mount, staggered for the first screenful. */
 function Row({ n, index, onPress }: { n: AppNotification; index: number; onPress: () => void }) {
   const look = notificationLook(n.type, n.title);
   const tone = toneColors(look.tone);
-  const [enter] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    Animated.timing(enter, { toValue: 1, duration: 260, delay: Math.min(index, 8) * 35, useNativeDriver: true }).start();
-  }, [enter, index]);
-
   return (
-    <Animated.View style={{ opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }}>
+    <FadeIn delay={Math.min(index, 8) * 35}>
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
@@ -165,6 +160,6 @@ function Row({ n, index, onPress }: { n: AppNotification; index: number; onPress
           <T kind="small" numberOfLines={2}>{n.body}</T>
         </View>
       </Pressable>
-    </Animated.View>
+    </FadeIn>
   );
 }
