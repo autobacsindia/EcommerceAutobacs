@@ -26,8 +26,7 @@
  * sent and nothing is pushed, so installing the app does not fire 30 days of
  * old news. Items older than FRESH_MS are recorded but never pushed.
  */
-import SupplierPushDevice from '../../models/SupplierPushDevice.js';
-import SupplierPushState from '../../models/SupplierPushState.js';
+import repo from '../../repositories/supplierPushRepository.js';
 import { sendExpoPush, EXPO_TOKEN_RE } from '../hr/notify/expoPush.js';
 import { feed as defaultFeed } from './notifications.js';
 import { fail } from './errors.js';
@@ -54,15 +53,9 @@ export async function registerDevice(supplierRef, body = {}) {
   if (typeof token !== 'string' || !EXPO_TOKEN_RE.test(token)) throw fail(400, 'INVALID_FIELD', 'Invalid push token.', { field: 'token' });
   if (!PLATFORMS.has(platform)) throw fail(400, 'INVALID_FIELD', 'platform must be ios or android.', { field: 'platform' });
   // Upsert by token: a phone that signs in as another supplier moves to them.
-  await SupplierPushDevice.updateOne(
-    { token },
-    { $set: { account: supplierRef._id, platform }, $currentDate: { updatedAt: true } },
-    { upsert: true },
-  );
+  await repo.saveDevice(supplierRef._id, token, platform);
   // Bound the fan-out: keep only the newest phones.
-  const extra = await SupplierPushDevice.find({ account: supplierRef._id }, { _id: 1 })
-    .sort({ updatedAt: -1 }).skip(MAX_DEVICES_PER_ACCOUNT).limit(50).lean();
-  if (extra.length) await SupplierPushDevice.deleteMany({ _id: { $in: extra.map((d) => d._id) } });
+  await repo.trimDevices(supplierRef._id, MAX_DEVICES_PER_ACCOUNT);
   return { registered: true };
 }
 
@@ -70,7 +63,7 @@ export async function registerDevice(supplierRef, body = {}) {
 export async function unregisterDevice(supplierRef, body = {}) {
   onlyKeys(body, ['token']);
   if (typeof body.token !== 'string' || !body.token) throw fail(400, 'INVALID_FIELD', 'Missing push token.', { field: 'token' });
-  await SupplierPushDevice.deleteOne({ account: supplierRef._id, token: body.token });
+  await repo.removeDevice(supplierRef._id, body.token);
   return { registered: false };
 }
 
@@ -94,20 +87,16 @@ async function sweepAccount(accountId, devices, { now, send, feed }) {
   } catch (err) {
     if (err?.code === 'NOT_FOUND') {
       // The account is gone: its phones have nobody to notify.
-      await SupplierPushDevice.deleteMany({ account: accountId });
+      await repo.removeDevicesOf(accountId);
       return { gone: true };
     }
     throw err;
   }
-  const state = await SupplierPushState.findOne({ account: accountId }).lean();
+  const state = await repo.findState(accountId);
   const ids = f.notifications.map((n) => n.id);
   if (!state) {
     // First look: remember what is already there, push nothing.
-    await SupplierPushState.updateOne(
-      { account: accountId },
-      { $setOnInsert: { sentIds: ids.slice(0, MAX_SENT_IDS), rev: 0 } },
-      { upsert: true },
-    ).catch((err) => { if (err?.code !== 11000) throw err; });
+    await repo.seedState(accountId, ids.slice(0, MAX_SENT_IDS));
     return { seeded: true };
   }
   const sent = new Set(state.sentIds);
@@ -115,11 +104,7 @@ async function sweepAccount(accountId, devices, { now, send, feed }) {
   if (!fresh.length) return { sent: 0 };
 
   // Claim first (compare-and-set): another sweep that read the same state loses here.
-  const claimed = await SupplierPushState.updateOne(
-    { _id: state._id, rev: state.rev },
-    { $push: { sentIds: { $each: fresh.map((n) => n.id), $slice: -MAX_SENT_IDS } }, $inc: { rev: 1 } },
-  );
-  if (!claimed.modifiedCount) return { raced: true };
+  if (!await repo.claimSent(state, fresh.map((n) => n.id), MAX_SENT_IDS)) return { raced: true };
 
   const toSend = fresh.filter((n) => now.getTime() - new Date(n.at).getTime() <= FRESH_MS);
   if (!toSend.length) return { sent: 0 };
@@ -127,7 +112,7 @@ async function sweepAccount(accountId, devices, { now, send, feed }) {
   const out = devices.flatMap((d) => messages.map((m) => ({ ...m, to: d.token })));
   const results = await send(out);
   const gone = out.filter((_, i) => results[i]?.gone).map((m) => m.to);
-  if (gone.length) await SupplierPushDevice.deleteMany({ token: { $in: [...new Set(gone)] } });
+  if (gone.length) await repo.removeTokens([...new Set(gone)]);
   return { sent: results.filter((r) => r?.ok).length, gone: gone.length };
 }
 
@@ -137,9 +122,8 @@ async function sweepAccount(accountId, devices, { now, send, feed }) {
  * the cron log line.
  */
 export async function sweep({ now = new Date(), send = sendExpoPush, feed = defaultFeed, log = console } = {}) {
-  const stale = await SupplierPushDevice.deleteMany({ updatedAt: { $lt: new Date(now.getTime() - STALE_DAYS * DAY) } });
-  const devices = await SupplierPushDevice.find({}, { account: 1, token: 1 })
-    .sort({ account: 1 }).limit(MAX_ACCOUNTS_PER_SWEEP * MAX_DEVICES_PER_ACCOUNT).lean();
+  const stale = await repo.removeStale(new Date(now.getTime() - STALE_DAYS * DAY));
+  const devices = await repo.listDevices(MAX_ACCOUNTS_PER_SWEEP * MAX_DEVICES_PER_ACCOUNT);
   const byAccount = new Map();
   for (const d of devices) {
     const k = String(d.account);
