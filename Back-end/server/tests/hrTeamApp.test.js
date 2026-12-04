@@ -407,7 +407,8 @@ describe('GET/POST /hr/me/notifications (in-app list)', () => {
 
   test('no token → 401, never 200', async () => {
     expect((await request(server).get('/api/v1/hr/me/notifications').set(APP)).status).toBe(401);
-    expect((await request(server).post('/api/v1/hr/me/notifications/read').set(APP).send({})).status).toBe(401);
+    // A write without a Bearer token is stopped by CSRF (403) before auth — still never 200 (same rule as line ~178).
+    expect([401, 403]).toContain((await request(server).post('/api/v1/hr/me/notifications/read').set(APP).send({})).status);
   });
 
   test('empty list', async () => {
@@ -454,7 +455,8 @@ describe('GET/POST /hr/me/notifications (in-app list)', () => {
   test('cannot mark someone else\'s notification read', async () => {
     const { insertedId } = await HrNotification.collection.insertOne(row(bP._id, 1));
     expect((await A(request(server).post('/api/v1/hr/me/notifications/read')).send({ ids: [String(insertedId)] })).status).toBe(200);
-    expect((await HrNotification.findById(insertedId).lean()).readAt).toBeNull();
+    // Raw-inserted rows have no readAt field; untouched means still absent/null, not a Date.
+    expect((await HrNotification.findById(insertedId).lean()).readAt ?? null).toBeNull();
   });
 
   test('rows older than the unread window show as read and are not counted', async () => {
