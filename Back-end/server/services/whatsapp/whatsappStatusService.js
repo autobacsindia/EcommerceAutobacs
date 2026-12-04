@@ -31,6 +31,12 @@ export const EVENT_LABELS = Object.freeze({
   order_still_on_it: 'Still on it',
   order_extra_payment_received: 'Extra payment received',
   gst_invoice_sent: 'GST invoice sent',
+  return_requested: 'Return request received',
+  return_approved: 'Return approved',
+  return_pickup_booked: 'Return pickup booked',
+  return_rejected: 'Return not approved',
+  return_cancelled: 'Return cancelled (pickup failed)',
+  return_refunded: 'Return refunded',
 });
 
 const mask = (phone) => (phone && phone.startsWith('+') ? `…${phone.slice(-4)}` : '');
