@@ -10,33 +10,30 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { errorMessage, notifyApi, type NotifyGroup } from '../src/api';
 import { NOTIFY_SETTINGS_KEY } from '../src/push/keys';
-import { pushPermission, registerForPush } from '../src/push/usePush';
+import { pushPermission, registerForPush, usePushStatus } from '../src/push/usePush';
+import { describePush } from '../src/push/status';
 import { colors, spacing } from '../src/theme';
 import { Button, Card, ErrorState, Li, Screen, T } from '../src/ui';
 import { ListSkeleton } from '../src/ui/kit';
 import { SectionTitle } from '../src/ui/premium';
 
-type Perm = Awaited<ReturnType<typeof pushPermission>>;
-
 function PhoneCard() {
+  const status = usePushStatus();
   const [perm, setPerm] = useState<Perm | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { pushPermission().then(setPerm, () => setPerm('unsupported')); }, []);
+  useEffect(() => { pushPermission().then(setPerm, () => setPerm('unsupported')); }, [status]);
   if (!perm) return null;
-  const on = perm === 'granted';
+  // The phone's permission wins when it says no; otherwise the set-up state says why it may not ring.
+  const shown = perm === 'unsupported' ? 'unsupported' : perm !== 'granted' ? 'off' : status === 'unknown' || status === 'off' ? 'ready' : status;
+  const look = describePush(shown);
+  const hint = shown === 'off' && perm === 'denied' ? 'Turn them on for RV Workspace in your phone’s settings.' : look.hint;
+  const on = look.on;
   return (
     <Card style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'center', backgroundColor: on ? colors.greenSoft : colors.warnSoft, borderColor: on ? colors.greenSoft : colors.warnSoft }}>
       <Ionicons name={on ? 'notifications' : 'notifications-off-outline'} size={26} color={on ? colors.green : colors.warn} />
       <View style={{ flex: 1, gap: 2 }}>
-        <T kind="bodyBold" style={{ color: on ? colors.green : colors.warn }}>
-          {on ? 'Notifications are on' : perm === 'unsupported' ? 'Notifications need the app on a phone' : 'Notifications are off on this phone'}
-        </T>
-        <T kind="small">
-          {on ? 'New work, mentions and reminders reach this phone.'
-            : perm === 'unsupported' ? 'This preview cannot receive them. Everything still shows in Notifications.'
-              : perm === 'denied' ? 'Turn them on for RV Workspace in your phone’s settings.'
-                : 'Allow them so you hear about new work straight away.'}
-        </T>
+        <T kind="bodyBold" style={{ color: on ? colors.green : colors.warn }}>{look.title}</T>
+        {hint ? <T kind="small">{hint}</T> : null}
         {perm === 'denied' ? <Button label="Open phone settings" icon="settings-outline" onPress={() => void Linking.openSettings()} style={{ marginTop: 6 }} /> : null}
         {perm === 'undetermined' ? (
           <Button
@@ -51,6 +48,8 @@ function PhoneCard() {
     </Card>
   );
 }
+
+type Perm = Awaited<ReturnType<typeof pushPermission>>;
 
 export default function NotificationSettings() {
   const qc = useQueryClient();

@@ -16,8 +16,8 @@
  * Sign-out removes the token from the server (unregisterPush below).
  * Web previews have no push: everything here is a no-op there.
  */
-import { useEffect, useRef } from 'react';
-import { Platform } from 'react-native';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { AppState, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
@@ -28,7 +28,11 @@ import { useAccess } from '../auth/session';
 import { ensureChannels } from './channels';
 import { NOTICES_KEY, UNREAD_KEY } from './keys';
 import { routeFor } from './routes';
+import { classifyTokenError, pushStatus, type PushStatus } from './status';
+import { createTapHandler } from './tap';
 import { savedToken } from './token';
+
+export type { PushStatus };
 
 const native = Platform.OS === 'ios' || Platform.OS === 'android';
 
@@ -45,17 +49,38 @@ function projectId(): string | undefined {
   return extra?.eas?.projectId ?? Constants.easConfig?.projectId;
 }
 
-/** Ask (once) and register. Returns the token, or null when push is off/unavailable. */
+/**
+ * Ask (once) and register. Returns the token, or null when push is off or
+ * unavailable. Never throws: every outcome lands in pushStatus, so a build
+ * without Firebase (or offline at launch) degrades to "the notification
+ * centre still works" instead of an error.
+ */
 export async function registerForPush({ ask }: { ask: boolean }): Promise<string | null> {
-  if (!native || IS_MOCK || !Device.isDevice) return null;
-  await ensureChannels();
-  let { status } = await Notifications.getPermissionsAsync();
-  if (status !== 'granted' && ask) status = (await Notifications.requestPermissionsAsync()).status;
-  if (status !== 'granted') return null;
+  if (!native || IS_MOCK || !Device.isDevice) { pushStatus.set('unsupported'); return null; }
+  try {
+    await ensureChannels();
+    let { status } = await Notifications.getPermissionsAsync();
+    if (status !== 'granted' && ask) status = (await Notifications.requestPermissionsAsync()).status;
+    if (status !== 'granted') { pushStatus.set('off'); return null; }
+  } catch {
+    pushStatus.set('unsupported');
+    return null;
+  }
   const id = projectId();
-  if (!id) return null; // no EAS project in this build: push cannot work, nothing to register
-  const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: id });
-  await sendToken(token);
+  if (!id) { pushStatus.set('no-service'); return null; } // no EAS project in this build
+  let token: string;
+  try {
+    token = (await Notifications.getExpoPushTokenAsync({ projectId: id })).data;
+  } catch (err) {
+    pushStatus.set(classifyTokenError(err));
+    return null;
+  }
+  try {
+    await sendToken(token);
+    pushStatus.set('ready');
+  } catch {
+    pushStatus.set('offline'); // retried when the app next comes to the front
+  }
   return token;
 }
 
@@ -73,14 +98,24 @@ export async function unregisterPush(): Promise<void> {
   const token = await savedToken.get();
   if (token) await notifyApi.unregisterToken(token).catch(() => {});
   await savedToken.set(null);
+  pushStatus.set('unknown');
   await Notifications.setBadgeCountAsync(0).catch(() => false);
+}
+
+/** This phone's push state (status.ts), re-rendering when it changes. */
+export function usePushStatus() {
+  return useSyncExternalStore(pushStatus.subscribe, pushStatus.get, pushStatus.get);
 }
 
 /** The phone's own permission state, for the settings screen. */
 export async function pushPermission(): Promise<'granted' | 'denied' | 'undetermined' | 'unsupported'> {
   if (!native || IS_MOCK) return 'unsupported';
-  const { status } = await Notifications.getPermissionsAsync();
-  return status as 'granted' | 'denied' | 'undetermined';
+  try {
+    const { status } = await Notifications.getPermissionsAsync();
+    return status as 'granted' | 'denied' | 'undetermined';
+  } catch {
+    return 'unsupported';
+  }
 }
 
 export function usePush(): void {
@@ -88,30 +123,39 @@ export function usePush(): void {
   const access = useAccess();
   const accessRef = useRef(access);
   useEffect(() => { accessRef.current = access; }, [access]);
-  const handled = useRef(new Set<string>());
 
   useEffect(() => {
-    if (!native || IS_MOCK) return undefined;
+    if (!native || IS_MOCK) { pushStatus.set('unsupported'); return undefined; }
     let alive = true;
-    registerForPush({ ask: true }).catch(() => undefined);
+    void registerForPush({ ask: true });
 
     const refresh = () => {
       void qc.invalidateQueries({ queryKey: NOTICES_KEY });
     };
+    const onTap = createTapHandler({
+      markRead: (id) => notifyApi.setRead(id, true),
+      routeOf: (path) => routeFor(path, accessRef.current),
+      navigate: (to) => router.push(to as never),
+      refresh,
+    });
     const open = (res: Notifications.NotificationResponse) => {
-      const key = res.notification.request.identifier;
-      if (handled.current.has(key)) return;
-      handled.current.add(key);
-      const data = (res.notification.request.content.data ?? {}) as { id?: string; path?: string };
-      if (typeof data.id === 'string') notifyApi.setRead(data.id, true).then(refresh, () => undefined);
-      router.push(routeFor(data.path, accessRef.current) as never);
+      onTap({ identifier: res.notification.request.identifier, data: res.notification.request.content.data as never });
+      // Handled: forget it, so the next launch does not reopen this old notification.
+      Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
     };
 
     const received = Notifications.addNotificationReceivedListener(refresh);
     const tapped = Notifications.addNotificationResponseReceivedListener(open);
     const rotated = Notifications.addPushTokenListener(() => {
       // Expo's token is derived from the device token: ask Expo again and re-register.
-      registerForPush({ ask: false }).catch(() => undefined);
+      void registerForPush({ ask: false });
+    });
+    // Back to the front: a registration that failed offline gets another go,
+    // and the badge / lists catch up with anything that arrived meanwhile.
+    const foreground = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      refresh();
+      if (pushStatus.get() === 'offline' || pushStatus.get() === 'off') void registerForPush({ ask: false });
     });
     // Opened by tapping a notification while the app was not running.
     Notifications.getLastNotificationResponseAsync().then((res) => {
@@ -123,6 +167,7 @@ export function usePush(): void {
       received.remove();
       tapped.remove();
       rotated.remove();
+      foreground.remove();
     };
   }, [qc]);
 }

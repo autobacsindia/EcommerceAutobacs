@@ -24,3 +24,50 @@ describe('routeFor (tap → screen)', () => {
     }
   });
 });
+
+import { createTapHandler } from '../src/push/tap';
+
+describe('createTapHandler (tap → one screen)', () => {
+  const setup = () => {
+    const calls = { read: [] as string[], nav: [] as string[], refreshed: 0 };
+    const onTap = createTapHandler({
+      markRead: async (id) => { calls.read.push(id); },
+      routeOf: (p) => routeFor(p, staff('operations')),
+      navigate: (to) => { calls.nav.push(to); },
+      refresh: () => { calls.refreshed += 1; },
+    });
+    return { calls, onTap };
+  };
+
+  test('opens the exact task and marks its line read', async () => {
+    const { calls, onTap } = setup();
+    expect(onTap({ identifier: 'a', data: { id: 'n1', path: `/tasks/${ID}` } })).toBe(true);
+    await Promise.resolve();
+    expect(calls.nav).toEqual([`/tasks/${ID}`]);
+    expect(calls.read).toEqual(['n1']);
+  });
+
+  test('regression: the same tap reported twice (listener + cold start) opens ONE screen', () => {
+    const { calls, onTap } = setup();
+    onTap({ identifier: 'a', data: { id: 'n1', path: `/tasks/${ID}` } });
+    expect(onTap({ identifier: 'a', data: { id: 'n1', path: `/tasks/${ID}` } })).toBe(false);
+    expect(calls.nav).toHaveLength(1);
+    expect(calls.read).toHaveLength(1);
+  });
+
+  test('no data / junk path still lands on the notification centre, no read call', () => {
+    const { calls, onTap } = setup();
+    onTap({ identifier: 'b', data: null });
+    onTap({ identifier: 'c', data: { id: 42, path: 'https://evil.test' } });
+    expect(calls.nav).toEqual([FALLBACK, FALLBACK]);
+    expect(calls.read).toEqual([]);
+  });
+
+  test('a failed mark-read never blocks opening', async () => {
+    const nav: string[] = [];
+    const onTap = createTapHandler({ markRead: () => Promise.reject(new Error('offline')), routeOf: () => '/inbox', navigate: (t) => nav.push(t) });
+    onTap({ identifier: 'x', data: { id: 'n1' } });
+    await Promise.resolve();
+    expect(nav).toEqual(['/inbox']);
+  });
+});

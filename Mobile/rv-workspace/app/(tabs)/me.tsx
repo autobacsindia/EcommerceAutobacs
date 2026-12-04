@@ -5,12 +5,18 @@
  */
 import { View } from 'react-native';
 import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import { useAccess, useMe, useSession } from '../../src/auth/session';
 import { confirmSignOut } from '../../src/auth/confirmSignOut';
 import { orderListLabel, roleLine } from '../../src/lib/roles';
 import { versionLabel } from '../../src/updates/useOtaUpdate';
+import { useUnread } from '../../src/push/useUnread';
+import { describePush } from '../../src/push/status';
+import { usePushStatus } from '../../src/push/usePush';
 import { spacing } from '../../src/theme';
 import { Button, Card, Li, Screen, T } from '../../src/ui';
+import { NavRow } from '../../src/ui/kit';
+import { Avatar } from '../../src/ui/premium';
 
 function Info({ label, value, last }: { label: string; value: string; last?: boolean }) {
   return (
@@ -25,6 +31,8 @@ export default function Me() {
   const me = useMe();
   const access = useAccess();
   const { signOut } = useSession();
+  const unread = useUnread();
+  const push = describePush(usePushStatus());
   const shows = [
     'Tasks and jobs',
     access.orderLists.length ? `Orders (${access.orderLists.map((l) => orderListLabel(l, me)).join(', ')})` : '',
@@ -34,10 +42,24 @@ export default function Me() {
 
   return (
     <Screen>
-      <View style={{ gap: 2 }}>
-        <T kind="h1">{me.name}</T>
-        <T kind="small">{roleLine(me)}</T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+        <Avatar name={me.name} size={56} ring />
+        <View style={{ flex: 1, gap: 2 }}>
+          <T kind="h1" numberOfLines={1}>{me.name}</T>
+          <T kind="small">{roleLine(me)}</T>
+        </View>
       </View>
+
+      <Card style={{ paddingVertical: 4 }}>
+        <NavRow icon="notifications-outline" label="Notifications" hint="Everything sent to you, newest first" count={unread} onPress={() => router.push('/inbox')} />
+        <NavRow
+          icon={push.on ? 'phone-portrait-outline' : 'notifications-off-outline'}
+          label="Notification settings"
+          hint={push.title === 'Checking notifications…' ? 'Which alerts ring this phone' : push.title}
+          onPress={() => router.push('/notification-settings')}
+        />
+        <NavRow icon="alert-circle-outline" label="Problems log" hint="Report or follow up a problem" onPress={() => router.push('/problems')} last />
+      </Card>
 
       <Card style={{ paddingVertical: 4 }}>
         <Info label="Email" value={me.email} />

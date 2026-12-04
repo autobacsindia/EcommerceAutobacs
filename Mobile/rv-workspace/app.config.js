@@ -26,10 +26,14 @@ module.exports = ({ config }) => {
   }
 
   // Android push (FCM) needs Firebase's google-services.json for package
-  // in.autobacs.workspace. Drop the file next to app.json and the next build
-  // uses it; without it the app builds fine but Android phones get no pushes.
-  const fcmFile = path.join(__dirname, 'google-services.json');
-  const android = fs.existsSync(fcmFile) ? { ...config.android, googleServicesFile: './google-services.json' } : config.android;
+  // in.autobacs.workspace. Two ways in, neither committed (.gitignore):
+  //   - EAS: a "file" environment variable GOOGLE_SERVICES_JSON (EAS gives the
+  //     build a path to it) — the normal way for real builds;
+  //   - local: drop the file next to app.json.
+  // Without it the app still builds and runs; Android phones just get no
+  // pushes, and Settings → Notifications says so (src/push/status.ts).
+  const fcmFile = process.env.GOOGLE_SERVICES_JSON || path.join(__dirname, 'google-services.json');
+  const android = fs.existsSync(fcmFile) ? { ...config.android, googleServicesFile: fcmFile } : config.android;
   const out = { ...config, android, extra: { ...config.extra, allowHttp } };
   if (!allowHttp) return out;
   return {
