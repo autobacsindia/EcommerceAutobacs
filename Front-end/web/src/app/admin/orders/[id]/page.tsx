@@ -24,6 +24,7 @@ import OrderSellerCredit from '@/components/admin/OrderSellerCredit';
 import GstInvoiceCard from '@/components/orders/GstInvoiceCard';
 import OrderCancellations from '@/components/admin/OrderCancellations';
 import RefundAllPanel from '@/components/admin/RefundAllPanel';
+import CheckRazorpayButton from '@/components/admin/CheckRazorpayButton';
 import { cancelledQuantityForItem } from '@/lib/orderFulfilment';
 import { outstandingParcels } from '@/lib/orderFulfilment';
 import type { ShipmentSummary } from '@/lib/orderFulfilment';
@@ -1170,9 +1171,10 @@ function AdminOrderDetailPageInner() {
                       >
                         Mark refunded offline
                       </button>
+                      <CheckRazorpayButton orderId={orderId} auto disabled={refunding} onChanged={fetchOrder} />
                       <p className="text-xs text-gray-500">
-                        Use &ldquo;offline&rdquo; if you already refunded in the Razorpay dashboard or paid by
-                        cash/NEFT — that never reaches this system on its own.
+                        Already refunded in the Razorpay dashboard? &ldquo;Check Razorpay&rdquo; finds and records
+                        it. Use &ldquo;offline&rdquo; only for cash/NEFT — that never reaches this system on its own.
                       </p>
                     </div>
                   ) : order.refundDetails?.status === 'processing' ? (

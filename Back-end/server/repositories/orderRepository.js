@@ -1355,6 +1355,88 @@ class OrderRepository extends BaseRepository {
   }
 
   /**
+   * Record a refund FOUND on Razorpay (Check Razorpay) against one owed cancellation.
+   *
+   * One compare-and-set, keyed on the Razorpay refund id: matches only while the record
+   * still owes (`pending`/`failed`) AND no cancellation on the order already carries
+   * this refund id. So a second Check Razorpay, or two admins pressing it together,
+   * records it once. Bumps `refundSeq` like every other refund write, so a Refund press
+   * that read the order before this landed is fenced out.
+   *
+   * @returns {Promise<object|null>} the updated order, or null when nothing matched
+   */
+  async adoptCancellationGatewayRefund(orderId, cancellationId, {
+    refundId, amountPaise, status, createdAt, userId,
+  }) {
+    const now = new Date();
+    const set = {
+      'cancellations.$.refund.status': status,
+      'cancellations.$.refund.amountPaise': amountPaise,
+      'cancellations.$.refund.razorpayRefundId': refundId,
+      'cancellations.$.refund.initiatedAt': createdAt || now,
+      'cancellations.$.refund.reconciledAt': now,
+      ...(userId ? { 'cancellations.$.refund.reconciledBy': userId } : {}),
+      ...(status === 'completed' ? { 'cancellations.$.refund.completedAt': now } : {}),
+    };
+    return Order.findOneAndUpdate(
+      {
+        _id: orderId,
+        'cancellations.refund.razorpayRefundId': { $ne: refundId },
+        cancellations: {
+          $elemMatch: { _id: cancellationId, 'refund.status': { $in: ['pending', 'failed'] } },
+        },
+      },
+      {
+        $set: set,
+        $unset: { 'cancellations.$.refund.failureReason': '' },
+        $inc: { refundSeq: 1 },
+      },
+      { new: true },
+    );
+  }
+
+  /**
+   * Whole-order twin of adoptCancellationGatewayRefund, for an order cancelled in one go.
+   * Flips the payment axis to `refunded` in the same write when the refund is processed,
+   * as recordRefundResult does, so the two are never seen disagreeing.
+   *
+   * @returns {Promise<object|null>} the updated order, or null when nothing matched
+   */
+  async adoptOrderGatewayRefund(orderId, {
+    refundId, amountRupees, status, createdAt, userId,
+  }) {
+    const now = new Date();
+    const set = {
+      'refundDetails.status': status,
+      'refundDetails.transactionId': refundId,
+      'refundDetails.amount': amountRupees,
+      'refundDetails.refundMethod': 'original_payment',
+      'refundDetails.requestedAt': createdAt || now,
+      'refundDetails.reconciledAt': now,
+      ...(userId ? { 'refundDetails.reconciledBy': userId } : {}),
+      ...(status === 'completed' ? { 'refundDetails.processedAt': now, paymentStatus: 'refunded' } : {}),
+    };
+    return Order.findOneAndUpdate(
+      {
+        _id: orderId,
+        status: 'cancelled',
+        paymentStatus: 'paid',
+        'refundDetails.transactionId': { $ne: refundId },
+        $or: [
+          { 'refundDetails.status': { $in: ['pending', 'failed'] } },
+          { 'refundDetails.status': { $exists: false } },
+        ],
+      },
+      {
+        $set: set,
+        $unset: { 'refundDetails.failureReason': '' },
+        $inc: { refundSeq: 1 },
+      },
+      { new: true },
+    );
+  }
+
+  /**
    * Once-only claim for a completed cancellation refund's non-idempotent side effects:
    * the atomic `$inc` on Payment.refundAmount and the customer's LTV decrement.
    *

@@ -39,6 +39,8 @@ import { advanceBlockReason, withdrawWaitingSupplierPayments } from './supplierA
 import { closeExtrasBestEffort } from './extraChargeEffects.js';
 import razorpayService from './razorpayService.js';
 import { refundableForLines, remainingRefundable } from './refundMathService.js';
+import { reconcileOrderRefunds } from './refundReconcileService.js';
+import { knownGatewayRefundIds } from '../utils/refundReconcile.js';
 import {
   remainingCancellable,
   validateProposedCancellation,
@@ -317,6 +319,9 @@ class CancellationService {
         orderId: order._id.toString(),
         cancellationId: String(record._id),
         reason: 'order_line_cancelled',
+        // Refuse if Razorpay holds a refund on this payment we have no record of —
+        // typically one issued by hand in the dashboard. Never pay twice.
+        knownRefundIds: knownGatewayRefundIds(order, siblingReturns),
       });
 
       // Instant refunds come back already `processed`; normal ones settle later via the
@@ -368,7 +373,11 @@ class CancellationService {
         });
       }
 
-      return { success: false, message: `Refund failed: ${err.message}`, statusCode: 502 };
+      return {
+        success: false,
+        message: err.code === 'unrecorded_gateway_refund' ? err.message : `Refund failed: ${err.message}`,
+        statusCode: err.code === 'unrecorded_gateway_refund' ? 409 : 502,
+      };
     }
   }
 
@@ -397,6 +406,25 @@ class CancellationService {
         message: 'No captured payment to refund on this order.',
         statusCode: 400,
       };
+    }
+
+    /*
+      Check Razorpay first. A refund issued by hand in the dashboard is invisible to our
+      records; recording it here means this press sends only what is truly still owed,
+      instead of failing (or worse) on money already gone back. Best-effort: if
+      Razorpay cannot be read, the per-refund guard in razorpayService.refundPayment
+      still refuses to send on top of an unrecorded refund.
+    */
+    try {
+      const check = await reconcileOrderRefunds(String(orderId), { userId: opts.userId });
+      if (check.success && (check.recorded.length || check.settled.length)) {
+        order = await orderRepository.findById(orderId);
+      }
+      if (check.success && check.unmatched.length) {
+        return { success: false, statusCode: 409, message: check.message, repaired: false, results: [], refundedRupees: 0 };
+      }
+    } catch (err) {
+      console.error(`[Cancellation] Razorpay check before refund failed for order ${orderId}:`, err.message);
     }
 
     let repaired = false;
