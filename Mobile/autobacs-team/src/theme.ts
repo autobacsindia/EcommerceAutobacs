@@ -8,6 +8,8 @@ export const palette = {
   greenDeep: '#084a29',
   greenOnDark: '#3fbf7f',
   greenSoft: '#e7f3ec',
+  /** Unread row wash — a whisper of green. */
+  greenTint: '#f7fbf9',
   ink: '#0f1111',
   ink2: '#333838',
   muted: '#5a6360',

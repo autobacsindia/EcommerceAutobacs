@@ -5,6 +5,9 @@
  *   GET    /me/app         what this login may do in the app (Approvals tab)
  *   PUT    /me/push-token  { deviceId, token, platform } — this install's Expo token
  *   DELETE /me/push-token  { deviceId } — on sign-out
+ *   GET    /me/notifications?cursor=&limit=   my notification list (newest first)
+ *   GET    /me/notifications/unread-count     { unread } for the bell + icon badge
+ *   POST   /me/notifications/read  { ids? }   mark read (no ids = all)
  *
  * `canApprove` mirrors the server's real checks; it only decides whether the
  * app SHOWS the tab. Every decide route still checks on its own (404/403).
@@ -13,6 +16,7 @@ import express from 'express';
 import { asyncHandler } from '../../middleware/errorMiddleware.js';
 import { loadSelfEmployee, isHrOrAdmin, isActiveStaffUser } from '../../middleware/hrAuth.js';
 import { registerPushToken, unregisterPushToken } from '../../services/hr/notify/index.js';
+import { listNotifications, markNotificationsRead, unreadCount } from '../../services/hr/notify/inbox.js';
 
 const router = express.Router();
 
@@ -51,6 +55,24 @@ router.put('/me/push-token', loadSelfEmployee, asyncHandler(async (req, res, nex
 router.delete('/me/push-token', loadSelfEmployee, asyncHandler(async (req, res, next) => {
   try {
     res.json({ success: true, ...await unregisterPushToken(req.employee, req.body?.deviceId) });
+  } catch (err) { send(res, err, next); }
+}));
+
+router.get('/me/notifications', loadSelfEmployee, asyncHandler(async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ success: true, ...await listNotifications(req.employee, { cursor: req.query.cursor, limit: req.query.limit }) });
+  } catch (err) { send(res, err, next); }
+}));
+
+router.get('/me/notifications/unread-count', loadSelfEmployee, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ success: true, unread: await unreadCount(req.employee) });
+}));
+
+router.post('/me/notifications/read', loadSelfEmployee, asyncHandler(async (req, res, next) => {
+  try {
+    res.json({ success: true, ...await markNotificationsRead(req.employee, req.body?.ids ?? null) });
   } catch (err) { send(res, err, next); }
 }));
 

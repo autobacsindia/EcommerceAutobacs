@@ -28,6 +28,23 @@ const teamPushRepository = {
   findNotification: (id) => HrNotification.findById(id).lean(),
   findNotificationByKey: (key) => HrNotification.findOne({ key }).lean(),
   markSentTo: (id, tokens) => HrNotification.updateOne({ _id: id }, { $addToSet: { sentTo: { $each: tokens } } }),
+  /**
+   * One employee's notifications, newest first, keyset-paged on (createdAt, _id).
+   * Uses hr_notify_employee_created {employee, createdAt:-1, _id:-1}.
+   */
+  listForEmployee: (employeeId, { before = null, limit = 20 } = {}) => HrNotification.find({
+    employee: employeeId,
+    ...(before ? { $or: [{ createdAt: { $lt: before.at } }, { createdAt: before.at, _id: { $lt: before.id } }] } : {}),
+  }).select('type title body path createdAt readAt').sort({ createdAt: -1, _id: -1 }).limit(limit).lean(),
+  /** Unread since `since`, capped (the badge shows 99+). Same index, employee + createdAt range. */
+  countUnread: (employeeId, since, cap = 100) => HrNotification.countDocuments(
+    { employee: employeeId, createdAt: { $gte: since }, readAt: null },
+  ).limit(cap),
+  /** Mark read; `ids` null = all of this employee's. Never touches someone else's rows. */
+  markRead: (employeeId, ids, at = new Date()) => HrNotification.updateMany(
+    { employee: employeeId, readAt: null, ...(ids ? { _id: { $in: ids } } : {}) },
+    { $set: { readAt: at } },
+  ),
   finishNotification: (id, set) => HrNotification.updateOne({ _id: id, status: 'queued' }, { $set: set }),
 
   /**

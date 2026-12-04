@@ -387,3 +387,97 @@ describe('leave decision → one push', () => {
     expect(rows[0]).toMatchObject({ key: `leave:${r.id}:rejected`, title: 'Leave not approved' });
   });
 });
+
+// ── In-app notification list (bell) ───────────────────────────────────────────
+describe('GET/POST /hr/me/notifications (in-app list)', () => {
+  let a; let aP; let bP; let A;
+  const DAY = 24 * 60 * 60 * 1000;
+  const row = (employee, i, x = {}) => ({
+    key: `t:${employee}:${i}:${Math.random()}`, employee, type: 'payslip_ready', title: `T${i}`, body: `B${i}`, path: '/payslips',
+    status: 'sent', sentTo: [], createdAt: new Date(Date.now() - i * 60_000), updatedAt: new Date(), ...x,
+  });
+  beforeEach(async () => {
+    a = await makeUser('Inbox Asha', 'staff', team('sales'));
+    const b = await makeUser('Inbox Bala', 'staff', team('sales'));
+    aP = await EmployeeProfile.create({ name: 'Inbox Asha', user: a.id, employeeCode: 'IN-1', status: 'active', createdBy: CREATOR });
+    bP = await EmployeeProfile.create({ name: 'Inbox Bala', user: b.id, employeeCode: 'IN-2', status: 'active', createdBy: CREATOR });
+    const s = await appLogin(a.email);
+    A = (r) => r.set(bearer(s.accessToken));
+  });
+
+  test('no token → 401, never 200', async () => {
+    expect((await request(server).get('/api/v1/hr/me/notifications').set(APP)).status).toBe(401);
+    // A write without a Bearer token is stopped by CSRF (403) before auth — still never 200 (same rule as line ~178).
+    expect([401, 403]).toContain((await request(server).post('/api/v1/hr/me/notifications/read').set(APP).send({})).status);
+  });
+
+  test('empty list', async () => {
+    const res = await A(request(server).get('/api/v1/hr/me/notifications'));
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ items: [], nextCursor: null, unread: 0 });
+  });
+
+  test('cursor pages newest first with no gaps or repeats; only my rows', async () => {
+    // Same createdAt for two rows: the _id tie-break must still page cleanly.
+    const same = new Date(Date.now() - 5 * 60_000);
+    await HrNotification.collection.insertMany([
+      row(aP._id, 1), row(aP._id, 2), row(aP._id, 3, { createdAt: same }), row(aP._id, 4, { createdAt: same }), row(aP._id, 6),
+      row(bP._id, 0),
+    ]);
+    const seen = [];
+    let cursor = null;
+    for (let i = 0; i < 5; i += 1) {
+      const res = await A(request(server).get(`/api/v1/hr/me/notifications?limit=2${cursor ? `&cursor=${cursor}` : ''}`));
+      expect(res.status).toBe(200);
+      seen.push(...res.body.items.map((x) => x.title));
+      cursor = res.body.nextCursor;
+      if (!cursor) break;
+    }
+    expect(seen).toHaveLength(5);
+    expect(new Set(seen).size).toBe(5);
+    expect(seen[0]).toBe('T1');
+    expect(seen).not.toContain('T0');
+  });
+
+  test('unread count, mark one, mark all, repeat is a no-op', async () => {
+    const { insertedIds } = await HrNotification.collection.insertMany([row(aP._id, 1), row(aP._id, 2), row(aP._id, 3)]);
+    const ids = Object.values(insertedIds).map(String);
+    expect((await A(request(server).get('/api/v1/hr/me/notifications/unread-count'))).body.unread).toBe(3);
+    const one = await A(request(server).post('/api/v1/hr/me/notifications/read')).send({ ids: [ids[0]] });
+    expect(one.status).toBe(200);
+    expect(one.body.unread).toBe(2);
+    const list = await A(request(server).get('/api/v1/hr/me/notifications'));
+    expect(list.body.items.find((x) => x.id === ids[0]).read).toBe(true);
+    expect((await A(request(server).post('/api/v1/hr/me/notifications/read')).send({})).body.unread).toBe(0);
+    expect((await A(request(server).post('/api/v1/hr/me/notifications/read')).send({})).body.unread).toBe(0);
+  });
+
+  test('cannot mark someone else\'s notification read', async () => {
+    const { insertedId } = await HrNotification.collection.insertOne(row(bP._id, 1));
+    expect((await A(request(server).post('/api/v1/hr/me/notifications/read')).send({ ids: [String(insertedId)] })).status).toBe(200);
+    // Raw-inserted rows have no readAt field; untouched means still absent/null, not a Date.
+    expect((await HrNotification.findById(insertedId).lean()).readAt ?? null).toBeNull();
+  });
+
+  test('rows older than the unread window show as read and are not counted', async () => {
+    await HrNotification.collection.insertMany([row(aP._id, 1), row(aP._id, 2, { createdAt: new Date(Date.now() - 45 * DAY) })]);
+    const res = await A(request(server).get('/api/v1/hr/me/notifications'));
+    expect(res.body.unread).toBe(1);
+    expect(res.body.items.map((x) => x.read)).toEqual([false, true]);
+  });
+
+  test('bad cursor / bad ids → 400', async () => {
+    expect((await A(request(server).get('/api/v1/hr/me/notifications?cursor=garbage'))).status).toBe(400);
+    expect((await A(request(server).post('/api/v1/hr/me/notifications/read')).send({ ids: ['nope'] })).status).toBe(400);
+    expect((await A(request(server).post('/api/v1/hr/me/notifications/read')).send({ ids: 'x' })).status).toBe(400);
+  });
+
+  test('a push carries the unread count as the iOS badge', async () => {
+    await notify.registerPushToken(aP, a.user, { deviceId: 'device-badge', token: token('badge'), platform: 'ios' });
+    await HrNotification.collection.insertOne(row(aP._id, 9));
+    const { id } = await notify.notifyPayslipReady({ employeeId: aP._id, month: '2027-04', payslipId: 'ps-b' });
+    const expo = fakeExpo(okAll);
+    await notify.deliverNotification(id, { fetchImpl: expo.fetchImpl });
+    expect(expo.calls[0][0].badge).toBe(2);
+  });
+});

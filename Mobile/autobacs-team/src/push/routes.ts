@@ -30,3 +30,9 @@ export function pushTarget(data: unknown): PushPath | null {
 export function workspaceTaskUrl(taskId?: string | null): string {
   return taskId && TASK_ID.test(taskId) ? `rvworkspace://tasks/${taskId}` : 'rvworkspace://tasks';
 }
+
+/** The server's notification id from a push payload (to mark it read), or null. */
+export function pushNotificationId(data: unknown): string | null {
+  const id = (data as { id?: unknown } | null | undefined)?.id;
+  return typeof id === 'string' && TASK_ID.test(id) ? id : null;
+}

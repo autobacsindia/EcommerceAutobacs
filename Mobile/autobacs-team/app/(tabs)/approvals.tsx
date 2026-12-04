@@ -19,7 +19,7 @@ import { halfDaysToDays } from '../../src/lib/format';
 import { clampOtMinutes, decisionError, OT_STEP, reviewReasonText, SECTION_LABEL, visibleSections, type Section } from '../../src/lib/approvals';
 import { minutesText } from '../../src/lib/marks';
 import { colors, spacing } from '../../src/theme';
-import { Button, Card, Chip, ComingSoon, ErrorState, Field, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
+import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, Field, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
 
 const KEY = (s: Section) => ['approvals', s] as const;
 
@@ -29,16 +29,8 @@ export default function Approvals() {
   const [picked, setPicked] = useState<Section | null>(null);
   const section = picked && sections.includes(picked) ? picked : sections[0];
   const qc = useQueryClient();
-  const [refreshing, setRefreshing] = useState(false);
   // Pull down: fetch the open section again (others refresh when opened).
-  const refresh = async () => {
-    setRefreshing(true);
-    try {
-      await qc.refetchQueries({ queryKey: ['approvals'], type: 'active' });
-    } finally {
-      setRefreshing(false);
-    }
-  };
+  const refresh = () => qc.refetchQueries({ queryKey: ['approvals'], type: 'active' });
 
   if (!canApproveAnything(caps) || !section) {
     return (
@@ -51,7 +43,7 @@ export default function Approvals() {
     );
   }
   return (
-    <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
+    <Screen onRefresh={refresh}>
       <T kind="h1">Approvals</T>
       {caps.canSeeToday ? <Button label="Today at work" icon="people-outline" onPress={() => router.push('/today')} /> : null}
       {sections.length > 1 ? (
@@ -95,7 +87,7 @@ function ListState({ q, what, children }: { q: { isPending: boolean; error: unkn
 function Empty({ text }: { text: string }) {
   return (
     <Card>
-      <T kind="small">{text}</T>
+      <EmptyState icon="checkmark-done-outline" title="All clear" message={text} />
     </Card>
   );
 }

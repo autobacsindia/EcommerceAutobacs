@@ -38,13 +38,7 @@ export default function Leave() {
   const notAvailable = (balances.error as { notAvailable?: boolean } | null)?.notAvailable;
 
   return (
-    <Screen
-      refreshing={balances.isRefetching || mine.isRefetching}
-      onRefresh={() => {
-        void balances.refetch();
-        void mine.refetch();
-      }}
-    >
+    <Screen onRefresh={() => Promise.all([balances.refetch(), mine.refetch()])}>
       <T kind="h1">Leave</T>
       {balances.isPending ? (
         <SkeletonList rows={3} />
@@ -58,7 +52,12 @@ export default function Leave() {
           <ApplyForm balances={balances.data} />
         </>
       )}
-      {mine.data ? <Past items={mine.data.items} /> : null}
+      {mine.data ? (
+        <Past items={mine.data.items} />
+      ) : mine.error && !notAvailable ? (
+        // Used to vanish silently: the person thought they had no past requests.
+        <ErrorState message={`Could not load your requests. ${errorMessage(mine.error)}`} onRetry={() => void mine.refetch()} />
+      ) : null}
     </Screen>
   );
 }

@@ -23,6 +23,10 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { colors, font, radius, spacing, type } from '../theme';
+import { usePullRefresh } from './usePullRefresh';
+import { PressScale } from './motion';
+
+const noop = () => {};
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -77,16 +81,16 @@ export function Screen({
   scroll = true,
   edges = [],
   contentStyle,
-  refreshing,
   onRefresh,
 }: {
   children: ReactNode;
   scroll?: boolean;
   edges?: Edge[];
   contentStyle?: StyleProp<ViewStyle>;
-  refreshing?: boolean;
-  onRefresh?: () => void;
+  /** Pull-to-refresh. Return the refetch promise: the spinner shows until it settles (and only for a pull). */
+  onRefresh?: () => unknown;
 }) {
+  const pull = usePullRefresh(onRefresh ?? noop);
   return (
     <SafeAreaView style={styles.screen} edges={edges}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -95,7 +99,7 @@ export function Screen({
             contentContainerStyle={[styles.content, contentStyle]}
             keyboardShouldPersistTaps="handled"
             refreshControl={
-              onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.green} /> : undefined
+              onRefresh ? <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={colors.green} /> : undefined
             }
           >
             {children}
@@ -132,6 +136,11 @@ const TONES: Record<Tone, { bg: string; fg: string }> = {
   grey: { bg: colors.bg, fg: colors.muted },
 };
 
+/** Background + foreground for a tone (icon bubbles, chips). */
+export function toneColors(tone: Tone): { bg: string; fg: string } {
+  return TONES[tone];
+}
+
 export function Chip({ label, tone = 'grey', icon }: { label: string; tone?: Tone; icon?: IconName }) {
   const t = TONES[tone];
   return (
@@ -162,17 +171,16 @@ export function Button({
   const primary = variant === 'primary';
   const fg = primary ? colors.onPrimary : variant === 'danger' ? colors.bad : colors.ink;
   return (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       onPress={onPress}
       disabled={disabled || loading}
-      style={({ pressed }) => [
+      style={[
         styles.btn,
         primary && styles.btnPrimary,
         variant === 'ghost' && styles.btnGhost,
         (disabled || loading) && { opacity: 0.5 },
-        pressed && { opacity: 0.8 },
         style,
       ]}
     >
@@ -184,7 +192,7 @@ export function Button({
           <Text style={[styles.btnText, { color: fg }, { flexShrink: 1 }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>{label}</Text>
         </View>
       )}
-    </Pressable>
+    </PressScale>
   );
 }
 
@@ -257,6 +265,33 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
   );
 }
 
+/**
+ * A calm, friendly "nothing here" — icon in a soft circle, a title, one line of
+ * help and an optional action. Use instead of a bare "No items" line.
+ */
+export function EmptyState({
+  icon,
+  title,
+  message,
+  action,
+}: {
+  icon: IconName;
+  title: string;
+  message?: string;
+  action?: { label: string; onPress: () => void; icon?: IconName };
+}) {
+  return (
+    <View style={{ alignItems: 'center', paddingVertical: spacing.xl, paddingHorizontal: spacing.lg, gap: spacing.sm }}>
+      <View style={styles.emptyIcon}>
+        <Ionicons name={icon} size={28} color={colors.green} />
+      </View>
+      <T kind="h2" style={{ textAlign: 'center', marginTop: spacing.xs }}>{title}</T>
+      {message ? <T kind="small" style={{ textAlign: 'center', maxWidth: 300 }}>{message}</T> : null}
+      {action ? <Button label={action.label} icon={action.icon} onPress={action.onPress} style={{ marginTop: spacing.sm, alignSelf: 'center' }} /> : null}
+    </View>
+  );
+}
+
 /** The endpoint is not deployed yet. Calm, not an error. */
 export function ComingSoon({ what }: { what: string }) {
   return (
@@ -326,9 +361,12 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.ink,
   },
+  emptyIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
 });
 
 export { haptic } from './haptics';
 export { OfflineBanner } from './OfflineBanner';
 export { Bone, SkeletonList, SkeletonToday } from './Skeleton';
+export { usePullRefresh };
+export { FadeIn, PressScale } from './motion';

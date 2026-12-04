@@ -82,6 +82,19 @@ export type TodayPerson = {
 
 export type PushRegistration = { deviceId: string; token: string; platform: 'ios' | 'android' };
 
+/** One row of GET /hr/me/notifications — every phone notification, sent or not. */
+export type AppNotification = {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  /** Where a tap goes; checked against src/push/routes.ts before use. */
+  path: string;
+  createdAt: string;
+  read: boolean;
+};
+export type NotificationPage = { items: AppNotification[]; nextCursor: string | null; unread: number };
+
 /** POST /auth/login → the staff login (email or company username). */
 export type LoginUser = {
   id: string;
