@@ -21,7 +21,9 @@ export const EXTRA_ELIGIBLE_ORDER_STATUSES = Object.freeze(['processing', 'shipp
  * order's total and revenue.
  */
 export const RECEIVED_PURPOSES = Object.freeze({
-  product: { label: 'Product price', gstRate: 0.18, margin: true, points: true },
+  // The product's price went up and the customer paid the difference: the product
+  // line is shown at the new price (owner, 2026-12-04).
+  product: { label: 'Price change', gstRate: 0.18, margin: true, points: true },
   delivery: { label: 'Delivery charge', gstRate: 0, margin: false, points: false },
   packing: { label: 'Packing charge', gstRate: 0, margin: false, points: false },
   other: { label: 'Other charge', gstRate: 0, margin: false, points: false },

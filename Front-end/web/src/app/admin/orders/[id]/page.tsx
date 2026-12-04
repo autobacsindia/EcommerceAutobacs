@@ -37,6 +37,7 @@ import AdminOrderJourney from '@/components/orders/AdminOrderJourney';
 import OrderTypeTag from '@/components/orders/OrderTypeTag';
 import OrderOverview, { OverviewExtraRows } from '@/components/admin/OrderOverview';
 import OrderExtraCharges from '@/components/payments/extras/OrderExtraCharges';
+import type { PriceUpdate } from '@/components/payments/extras/api';
 import { AdminOrderPayments } from '@/components/payments/OrderSupplierBills';
 import { LinkedSupplierCredit } from '@/components/payments/CreditLinks';
 import OrderPayLater from '@/components/payments/payLater/OrderPayLater';
@@ -157,6 +158,11 @@ interface Order {
   subtotal: number;
   /** Server-derived from the order's snapshot: subtotal minus the GST inside it. */
   subtotalBeforeTax?: number;
+  /**
+   * Product price changes the customer paid outside the website (server-derived; the
+   * order snapshot itself never changes). Lines and totals show the new price.
+   */
+  priceUpdate?: PriceUpdate | null;
   shippingCost: number;
   deliveryFees?: OrderDeliveryFeesSnapshot | null;
   tax: number;
@@ -485,6 +491,13 @@ function AdminOrderDetailPageInner() {
     );
   }
 
+  // Price changes paid outside the website (server-derived): lines and totals at the
+  // new price. Without one, these are the order's own snapshot figures.
+  const priceByLine = new Map((order.priceUpdate?.lines ?? []).map((l) => [l.lineId, l]));
+  const subtotalNow = order.priceUpdate?.subtotalBeforeTax ?? order.subtotalBeforeTax;
+  const taxNow = order.priceUpdate?.tax ?? order.tax;
+  const totalNow = order.priceUpdate?.totalAmount ?? order.totalAmount;
+
   return (
     <div className="p-8">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-8">
@@ -564,13 +577,20 @@ function AdminOrderDetailPageInner() {
           </div>
         </>
       ) : (
-        // View-only reader (marketing panel). The money summary, team journey and
-        // extra charges come from admin / team-workflow endpoints that refuse this
-        // reader by design (supplier costs, margins, internal steps) — so they are
-        // not requested at all, rather than shown as a red error or an empty card.
-        <p className="mb-6 rounded-lg bg-gray-50 p-3 text-sm text-gray-600">
-          The money summary, team journey and extra charges are shown to admins only. The order details below are complete.
-        </p>
+        <>
+          {/* View-only reader (marketing panel). The money summary and team journey
+              come from admin endpoints that refuse this reader by design (supplier
+              costs, margins, internal steps), so they are not requested at all. The
+              extra charges are: the server lets the Marketing head record, edit and
+              void money received, and shows everyone else the entries read-only
+              (or nothing, when the order has none). */}
+          <div className="mb-6 rounded-lg bg-white p-4 shadow empty:hidden">
+            <OrderExtraCharges orderId={orderId} />
+          </div>
+          <p className="mb-6 rounded-lg bg-gray-50 p-3 text-sm text-gray-600">
+            The money summary and team journey are shown to admins only. The order details below are complete.
+          </p>
+        </>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -719,10 +739,22 @@ function AdminOrderDetailPageInner() {
                           )}
                         </>
                       ) : (
-                        <>
-                          <p className="font-medium">₹{line.lineTotal.toFixed(2)}</p>
-                          <p className="text-gray-500 text-sm">₹{line.unitPrice.toFixed(2)} each</p>
-                        </>
+                        (() => {
+                          // A price change paid outside the website: the line shows the new price.
+                          const changed = line.itemId ? priceByLine.get(String(line.itemId)) : undefined;
+                          return changed ? (
+                            <>
+                              <p className="font-medium">₹{changed.total.toFixed(2)}</p>
+                              <p className="text-gray-500 text-sm">₹{changed.unitPrice.toFixed(2)} each</p>
+                              <p className="text-xs text-gray-500">Price changed from ₹{changed.original.toFixed(2)} (+₹{changed.added.toFixed(2)} paid outside the website)</p>
+                            </>
+                          ) : (
+                            <>
+                              <p className="font-medium">₹{line.lineTotal.toFixed(2)}</p>
+                              <p className="text-gray-500 text-sm">₹{line.unitPrice.toFixed(2)} each</p>
+                            </>
+                          );
+                        })()
                       )}
                     </div>
                   </div>
@@ -1225,12 +1257,12 @@ function AdminOrderDetailPageInner() {
               <div className="flex justify-between">
                 {/* Before GST, so the rows add up to the Total. */}
                 <span>Subtotal (before GST)</span>
-                <span>{order.subtotalBeforeTax != null ? `₹${order.subtotalBeforeTax.toFixed(2)}` : '—'}</span>
+                <span>{subtotalNow != null ? `₹${subtotalNow.toFixed(2)}` : '—'}</span>
               </div>
               
               <div className="flex justify-between">
                 <span>Tax</span>
-                <span>₹{order.tax.toFixed(2)}</span>
+                <span>₹{taxNow.toFixed(2)}</span>
               </div>
 
               {/* Delivery fees as snapshotted on the order (never today's rates). */}
@@ -1256,8 +1288,13 @@ function AdminOrderDetailPageInner() {
               
               <div className="border-t pt-3 mt-3 flex justify-between font-semibold">
                 <span>Order total</span>
-                <span>₹{order.totalAmount.toFixed(2)}</span>
+                <span>₹{totalNow.toFixed(2)}</span>
               </div>
+              {order.priceUpdate && (
+                <p className="text-xs text-gray-500">
+                  ₹{order.totalAmount.toFixed(2)} at checkout + ₹{order.priceUpdate.added.toFixed(2)} price change paid outside the website (GST ₹{order.priceUpdate.gst.toFixed(2)} inside)
+                </p>
+              )}
               <GatewayOfferRows offer={order.gatewayOffer} tone="admin" />
               {canManage && <OverviewExtraRows orderId={orderId} />}
             </div>

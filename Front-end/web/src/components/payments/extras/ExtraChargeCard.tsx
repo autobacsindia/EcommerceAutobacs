@@ -17,7 +17,8 @@ import { postForm } from '@/components/payments/api';
 import { useSlipReader } from '@/components/payments/slipReader';
 import SlipReadStatus, { SlipFieldTag } from '@/components/payments/SlipReadStatus';
 import { MAX_ATTACHMENTS, PHOTO_OR_PDF } from '@/lib/attachments';
-import { extraKeys, extraTabOf, extraUrl, proofHref, receiptHref, toneOf, type ExtraCharge } from './api';
+import { extraKeys, extraTabOf, extraUrl, proofHref, receiptHref, toneOf, type ExtraCharge, type OrderLine } from './api';
+import RecordReceivedForm from './RecordReceivedForm';
 
 const btn = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50';
 const primary = `${btn} bg-blue-600 text-white hover:bg-blue-700`;
@@ -25,12 +26,16 @@ const secondary = `${btn} border border-gray-300 bg-white text-gray-800 hover:bg
 const danger = `${btn} border border-red-300 bg-white text-red-700 hover:bg-red-50`;
 const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 
-type Panel = null | 'edit' | 'bank' | 'offline' | 'void';
+type Panel = null | 'edit' | 'editReceived' | 'bank' | 'offline' | 'void';
 const PAID_VIA: Record<string, string> = { bank_transfer: 'bank transfer', razorpay: 'Razorpay', received_outside: 'the customer directly (outside the website)' };
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
 /** One extra charge and whatever this person may do to it next. The server decides what `can` says. */
-export default function ExtraChargeCard({ extra, showOrder = false, focused = false }: { extra: ExtraCharge; showOrder?: boolean; focused?: boolean }) {
+export default function ExtraChargeCard({ extra, showOrder = false, focused = false, items }: {
+  extra: ExtraCharge; showOrder?: boolean; focused?: boolean;
+  /** The order's product lines, for changing which product a price change is for. */
+  items?: OrderLine[];
+}) {
   const queryClient = useQueryClient();
   // On an order page: "Extra 1 · ₹500" opens it in the Extra charges list (when this
   // person has that page). On that list itself it is already where it is handled.
@@ -112,6 +117,7 @@ export default function ExtraChargeCard({ extra, showOrder = false, focused = fa
         {extra.received && (
           <li className="text-gray-700">
             {extra.received.purposeLabel}
+            {extra.received.item?.name ? ` · ${extra.received.item.name}` : ''}
             {extra.received.gst > 0
               ? ` · ${rupees(extra.received.taxable)} + GST ${Math.round(extra.received.gstRate * 100)}% ${rupees(extra.received.gst)}`
               : ' · no GST'}
@@ -122,6 +128,7 @@ export default function ExtraChargeCard({ extra, showOrder = false, focused = fa
         ) : (
           <li>Asked by {extra.requestedBy} · {formatDateTimeIST(extra.requestedAt)} · customer confirmed</li>
         )}
+        {extra.edited && <li className="text-gray-700">Edited by {extra.edited.by || 'staff'} · {formatDateTimeIST(extra.edited.at)}</li>}
         {extra.voided && <li className="text-gray-700">Voided by {extra.voided.by}{extra.voided.at ? ` · ${formatDateTimeIST(extra.voided.at)}` : ''} — {extra.voided.reason}</li>}
         {extra.decidedAt && (
           <li>{extra.status === 'rejected' ? 'Rejected' : 'Approved'} by {extra.decidedBy} · {formatDateTimeIST(extra.decidedAt)}{extra.decisionNote ? ` — ${extra.decisionNote}` : ''}</li>
@@ -170,6 +177,7 @@ export default function ExtraChargeCard({ extra, showOrder = false, focused = fa
         {can.refund && extra.paidVia === 'razorpay' && <button type="button" disabled={busy} className={danger} onClick={refundRazorpay}>Refund by Razorpay</button>}
         {can.refund && <button type="button" disabled={busy} className={secondary} onClick={() => setPanel('offline')}>Record refund paid outside</button>}
         {extra.status === 'paid' && <a className={secondary} href={receiptHref(extra.id)}><FileDown className="h-3.5 w-3.5" /> Receipt</a>}
+        {can.editReceived && <button type="button" disabled={busy} className={secondary} onClick={() => setPanel(panel === 'editReceived' ? null : 'editReceived')}>Edit</button>}
         {can.void && <button type="button" disabled={busy} className={danger} onClick={() => setPanel('void')}>Void (entry was wrong)</button>}
       </div>
 
@@ -179,6 +187,9 @@ export default function ExtraChargeCard({ extra, showOrder = false, focused = fa
           <textarea className={input} rows={2} required minLength={5} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason" />
           <button type="submit" disabled={busy} className={primary}>Save</button>
         </form>
+      )}
+      {panel === 'editReceived' && (
+        <RecordReceivedForm orderId={extra.orderId} items={items} editing={extra} onClose={() => setPanel(null)} />
       )}
       {panel === 'bank' && (
         <form className="space-y-2" onSubmit={recordBank} aria-label="Record bank transfer for this extra">
