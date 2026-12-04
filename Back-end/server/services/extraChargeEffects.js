@@ -19,6 +19,7 @@ const SWEEP_BATCH = 500;
 // chat and queue modules (Redis) should not become load-time dependencies of those.
 const chat = () => import('./chatService.js');
 const queues = () => import('../queue/queues.js');
+const whatsapp = () => import('./whatsapp/orderWhatsAppService.js');
 
 export async function tellExtraChat(extra, action, text, { mentionSeller = false } = {}) {
   try {
@@ -42,6 +43,10 @@ export async function afterExtraPaid(extraId) {
     const extra = await orderExtraChargeRepository.findById(extraId);
     if (!extra) return;
     (await queues()).enqueueNotification('send-extra-charge-receipt', { extraId: idOf(extra._id) });
+    // The receipt's WhatsApp twin: its own job, so neither channel can hold up the other.
+    (await whatsapp()).enqueueOrderWhatsApp(idOf(extra.order), 'extra_paid', {
+      occurrence: idOf(extra._id), amount: extra.amount, detail: extra.reason,
+    });
     await tellExtraChat(extra, 'paid',
       `💰 ${extra.orderNumber} — extra charge of ${inr(extra.amount)} received: ${extra.reason}.`
       + (extra.refund?.status === 'due' ? ' The order is closed or the extra was cancelled, so this money must go back: Admin → Refunds.' : ''),

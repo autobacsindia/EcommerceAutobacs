@@ -55,7 +55,7 @@ export default function OrderExtraCharges({ orderId }: { orderId: string }) {
     queryFn: async () => (await apiClient.get(`/staff/orders/${encodeURIComponent(orderId)}/extra-charges`)) as unknown as OrderExtras,
   });
   if (isError || !data?.extras) return null;
-  const { extras, totals, canAdd, canRecordReceived = false } = data;
+  const { extras, totals, canAdd, canRecordReceived = false, items = [], priceChanges = [] } = data;
   if (!extras.length && !canAdd && !canRecordReceived) return null;
 
   return (
@@ -84,9 +84,17 @@ export default function OrderExtraCharges({ orderId }: { orderId: string }) {
       {extras.length > 0 && totals.gst && totals.gst.extras > 0 && (
         <p className="text-xs text-gray-600">GST included: {rupees(totals.gst.total)} ({rupees(totals.gst.original)} on the order + {rupees(totals.gst.extras)} on extra product money)</p>
       )}
-      {recording && <RecordReceivedForm orderId={orderId} onClose={() => setRecording(false)} />}
+      {priceChanges.length > 0 && (
+        <ul className="space-y-0.5 text-xs text-gray-700" aria-label="Price changes">
+          {priceChanges.map((c) => {
+            const name = items.find((it) => it.lineId === c.lineId)?.name;
+            return <li key={c.lineId}>{name || 'Product'}: {rupees(c.original)} → <strong>{rupees(c.total)}</strong> (price change {rupees(c.added)})</li>;
+          })}
+        </ul>
+      )}
+      {recording && <RecordReceivedForm orderId={orderId} items={items} onClose={() => setRecording(false)} />}
       {adding && <AddExtraForm orderId={orderId} onClose={() => setAdding(false)} />}
-      <ul className="space-y-2">{extras.map((e) => <ExtraChargeCard key={e.id} extra={e} />)}</ul>
+      <ul className="space-y-2">{extras.map((e) => <ExtraChargeCard key={e.id} extra={e} items={items} />)}</ul>
     </section>
   );
 }

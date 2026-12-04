@@ -24,6 +24,10 @@ const HrNotificationSchema = new mongoose.Schema({
   sentTo: { type: [String], default: [] },
   sentAt: { type: Date, default: null },
   error: { type: String, default: '', maxlength: 300 },
+  // When the employee saw it in the app's notification list (null = unread).
+  // Rows from before read-tracking have no field; the inbox only counts rows
+  // from the last UNREAD_WINDOW_DAYS as unread (services/hr/notify/inbox.js).
+  readAt: { type: Date, default: null },
 }, { timestamps: true });
 
 HrNotificationSchema.index({ key: 1 }, { name: 'hr_notify_key', unique: true });

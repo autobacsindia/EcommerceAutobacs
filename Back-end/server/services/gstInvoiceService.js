@@ -436,6 +436,14 @@ export async function deliver(orderId, sendNo, { finalAttempt = true } = {}) {
   }
   await gstInvoiceRepository.markDelivered(order._id, sendNo, { to, version: gi.version || 1, at: new Date() },
     entry(null, 'sent', { number: gi.number, version: gi.version || 1, note: to }));
+  // "Your GST invoice has been emailed" on WhatsApp — only once the email really went,
+  // since the message says so. Its own job and key (one per send), never thrown.
+  try {
+    const { enqueueOrderWhatsApp } = await import('./whatsapp/orderWhatsAppService.js');
+    enqueueOrderWhatsApp(order._id, 'invoice_ready', { occurrence: sendNo, detail: gi.number });
+  } catch (err) {
+    console.error(`[GstInvoice] could not queue the WhatsApp note for ${orderId}: ${err.message}`);
+  }
   return { status: 'sent' };
 }
 

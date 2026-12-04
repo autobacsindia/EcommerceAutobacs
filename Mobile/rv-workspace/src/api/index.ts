@@ -14,6 +14,8 @@ import { createTeamsApi, type TeamsApi } from './teams';
 import { createMockTeamsApi } from './teamsMock';
 import { createMockTasksApi } from './tasksMock';
 import { createWorkApi, type WorkApi } from './work';
+import { createMockNotifyApi, createNotifyApi, type NotifyApi } from './notify';
+import { createMockSoupApi, createSoupApi, type SoupApi } from './soup';
 import { createMockWorkApi } from './workMock';
 import { downloadToCache } from '../files/download';
 
@@ -38,6 +40,12 @@ export const tasksApi: TasksApi = IS_MOCK
 /** Every team's own pages: delays, payments, Roav Points, Google reviews (+ the work queues). */
 export const teamsApi: TeamsApi = IS_MOCK ? createMockTeamsApi() : createTeamsApi({ http: real().http, isWeb: Platform.OS === 'web' });
 
+/** Notification centre, unread badge, mute settings and this phone's push token (/staff/workspace). */
+export const notifyApi: NotifyApi = IS_MOCK ? createMockNotifyApi() : createNotifyApi(real().http);
+
+/** My hot soup (staff only; the admin never holds soup). */
+export const soupApi: SoupApi = IS_MOCK ? createMockSoupApi() : createSoupApi(real().http);
+
 /** The team queues: work queues + line buttons, returns, extra charges, pay later, suppliers, enquiries, website errors. */
 export const queuesApi: QueuesApi = IS_MOCK ? createMockQueuesApi() : createQueuesApi(real().http);
 
@@ -46,6 +54,8 @@ export type * from './types';
 export type * from './tasks';
 export type * from './teams';
 export type * from './queues';
+export type * from './notify';
+export type * from './soup';
 export type { OrderList } from './orders';
 export type { LeadView, FollowUpInput } from './leads';
 export type {

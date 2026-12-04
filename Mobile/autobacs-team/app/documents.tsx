@@ -11,7 +11,7 @@ import { api, errorMessage, type EmployeeDocument } from '../src/api';
 import { useEmployee } from '../src/auth/session';
 import { formatDay, istDate } from '../src/lib/dates';
 import { colors, spacing } from '../src/theme';
-import { Card, ComingSoon, ErrorState, Li, Screen, SkeletonList, T } from '../src/ui';
+import { Card, ComingSoon, EmptyState, ErrorState, Li, Screen, SkeletonList, T } from '../src/ui';
 
 const KIND: Record<string, string> = {
   offer_letter: 'Offer letter',
@@ -49,7 +49,7 @@ export default function Documents() {
   };
 
   return (
-    <Screen edges={['bottom']} refreshing={q.isRefetching} onRefresh={() => void q.refetch()}>
+    <Screen edges={['bottom']} onRefresh={() => q.refetch()}>
       {q.isPending ? (
         <SkeletonList rows={4} />
       ) : q.error ? (
@@ -81,7 +81,7 @@ export default function Documents() {
         </Card>
       ) : (
         <Card>
-          <T kind="small">No documents yet. HR adds your offer letter and ID papers here.</T>
+          <EmptyState icon="folder-open-outline" title="No documents yet" message="HR adds your offer letter and ID papers here." />
         </Card>
       )}
       {openError ? <T style={{ color: colors.bad }}>{openError}</T> : null}

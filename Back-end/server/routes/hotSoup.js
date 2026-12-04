@@ -1,13 +1,14 @@
 import express from 'express';
 import { body, query, param } from 'express-validator';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
-import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
+import { protect, staffOrAdmin, admin } from '../middleware/authMiddleware.js';
 import { authenticatedUserRateLimit } from '../middleware/rateLimitMiddleware.js';
 import { validateRequest } from '../middleware/validateRequest.js';
 import { STAFF_TEAM_VALUES } from '../config/staff.js';
 import { HEAT_LEVELS, SOUP_SOURCES } from '../config/hotSoup.js';
 import { FOLLOWUP_REASON_CODES, FOLLOWUP_NOTE_MAX } from '../config/followUp.js';
-import { mySoup, board, trend, PAGE_MAX } from '../services/hotSoup/board.js';
+import { mySoup, board, trend, assignSoup, PAGE_MAX } from '../services/hotSoup/board.js';
+import auditLogger from '../services/auditLogger.js';
 import { giveReason, delayView } from '../services/followUp/records.js';
 
 /**
@@ -26,9 +27,11 @@ router.get('/me', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await mySoup(req.user)) });
 }));
 
-// @route GET /staff/hot-soup/board?team=&subject=&heat=&person=&cursor=&limit=
+// @route GET /staff/hot-soup/board?team=&subject=&heat=&person=&holder=unassigned&cursor=&limit=
+// team 'unassigned' (or the old 'admins') = only items nobody holds.
 router.get('/board', [
-  query('team').optional().isIn([...STAFF_TEAM_VALUES, 'admins']),
+  query('team').optional().isIn([...STAFF_TEAM_VALUES, 'unassigned', 'admins']),
+  query('holder').optional().isIn(['unassigned']),
   query('subject').optional().isIn(Object.keys(SOUP_SOURCES)),
   query('heat').optional().isIn(HEAT_LEVELS),
   query('person').optional().isMongoId(),
@@ -44,6 +47,19 @@ router.get('/trend', [
   query('team').optional().isIn([...STAFF_TEAM_VALUES, 'admins']),
 ], validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await trend(req.user, req.query)) });
+}));
+
+// @route POST /staff/hot-soup/assign { key, user } — admin only: give an unassigned
+// (or team-held) item to a staff member. Audited: on the row and in the audit log.
+router.post('/assign', admin, [
+  body('key').isString().isLength({ min: 1, max: 160 }),
+  body('user').isMongoId(),
+], validateRequest, asyncHandler(async (req, res) => {
+  const { item, row, from } = await assignSoup(req.user, { key: req.body.key, userId: req.body.user });
+  await auditLogger.logAction(req, 'UPDATE', 'HotSoupAssignment', row._id, {
+    key: req.body.key, from: { id: from.id, name: from.name, source: from.source }, to: { id: item.owner.id, name: item.owner.name, team: item.owner.team },
+  });
+  res.json({ success: true, item });
 }));
 
 // @route POST /staff/hot-soup/:id/reason { code, note?, nextAt? } — why it is late, and the next step

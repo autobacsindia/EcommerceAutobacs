@@ -8,7 +8,7 @@ import apiClient from '@/lib/api-client';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import { soupKeys } from './keys';
-import { HEAT_STYLE, heldFor, TEAMS, type Reason, type SoupItem } from './types';
+import { HEAT_STYLE, heldFor, holderLabel, TEAMS, type Reason, type SoupItem } from './types';
 
 const btn = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50';
 const field = 'rounded-lg border border-gray-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
@@ -94,7 +94,7 @@ export default function SoupCard({ item, admin, showOwner = false, reasons }: {
       </div>
       <p className="mt-1.5 text-xs text-gray-600">
         Held {heldFor(item.heldMin)} · {item.pct}% of its time · {item.late ? 'was due' : 'due'} {formatDateTimeIST(item.dueAt)}
-        {showOwner && <> · <span className="font-medium text-gray-800">{item.owner.name || 'Admins'}</span>{item.owner.team ? ` (${TEAMS[item.owner.team] || item.owner.team})` : ''}</>}
+        {showOwner && <> · <span className="font-medium text-gray-800">{holderLabel(item.owner)}</span>{item.owner.team && item.owner.source !== 'team' ? ` (${TEAMS[item.owner.team] || item.owner.team})` : ''}</>}
       </p>
       {item.lastReason && (
         <p className="mt-1 text-xs text-gray-700">

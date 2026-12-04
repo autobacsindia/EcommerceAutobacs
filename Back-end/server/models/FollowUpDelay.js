@@ -34,7 +34,9 @@ export const FOLLOWUP_SUBJECTS = Object.freeze([
   'extra_charge', 'return', 'leave', 'enquiry', 'problem', 'gst_invoice',
 ]);
 export const FOLLOWUP_ITEM_KINDS = Object.freeze(['line', 'parcel', 'item']);
-export const OWNER_SOURCES = Object.freeze(['mover', 'parcel', 'holder', 'team_head', 'admins']);
+// 'admins' is legacy (before 2026-12-03 a step nobody could hold sat with the
+// admins); it is still read, never written. Admins never own a step now.
+export const OWNER_SOURCES = Object.freeze(['mover', 'parcel', 'holder', 'assigned', 'team_head', 'team', 'unassigned', 'admins']);
 const isOrder = function isOrder() { return !this.subject || this.subject === 'order'; };
 export const RESOLVED_HOW = Object.freeze(['moved_on']);
 
@@ -117,6 +119,37 @@ const FollowUpDelaySchema = new mongoose.Schema(
           default: undefined,
           _id: false,
         },
+        _id: false,
+      }],
+      default: [],
+    },
+    /**
+     * An admin's "Assign to…" for a step nobody valid is named on (hot-soup
+     * overview). The holder from then on, while they stay active staff. Every
+     * assignment is also appended to `assignments` (who, to whom, when).
+     */
+    assigned: {
+      type: {
+        user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        name: { type: String, default: '' },
+        team: { type: String, default: '' },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        byName: { type: String, default: '' },
+        at: { type: Date, required: true },
+      },
+      default: undefined,
+      _id: false,
+    },
+    assignments: {
+      type: [{
+        user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        name: { type: String, default: '' },
+        team: { type: String, default: '' },
+        /** Who held it before (name only: "Unassigned", "Operations team", a head). */
+        fromName: { type: String, default: '' },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        byName: { type: String, default: '' },
+        at: { type: Date, required: true },
         _id: false,
       }],
       default: [],

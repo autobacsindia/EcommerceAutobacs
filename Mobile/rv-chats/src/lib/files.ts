@@ -29,7 +29,22 @@ export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 40 * 1024 * 1024;
 
 /** What the server accepts (services/chatAttachmentService.js). */
-const ACCEPTED = /^(image\/(jpeg|jpg|png|webp|gif)|video\/(mp4|quicktime|x-m4v|webm)|application\/pdf|text\/(csv|plain)|application\/vnd\.openxmlformats-officedocument\.(spreadsheetml\.sheet|wordprocessingml\.document))$/i;
+const ACCEPTED = /^(image\/(jpeg|jpg|png|webp|gif)|video\/(mp4|quicktime|x-m4v|webm)|audio\/(mp4|m4a|x-m4a|aac)|application\/pdf|text\/(csv|plain)|application\/vnd\.openxmlformats-officedocument\.(spreadsheetml\.sheet|wordprocessingml\.document))$/i;
+
+/** A voice message (recorded in the app): played in the bubble, not opened as a file. */
+export function isVoice(a: { mime?: string }): boolean {
+  return /^audio\//i.test(a.mime ?? '');
+}
+
+/** 0:07, 1:32 — a voice message's length. */
+export function voiceClock(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Longest voice message (the recording stops itself here), and shortest worth sending. */
+export const VOICE_MAX_MS = 5 * 60_000;
+export const VOICE_MIN_MS = 800;
 
 export function acceptedType(mime: string): boolean {
   return ACCEPTED.test(mime);

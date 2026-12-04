@@ -40,8 +40,8 @@ describe('pinned chats', () => {
   });
 
   test('a corrupt or hand-edited file is cleaned, never trusted', async () => {
-    expect(cleanPrefs({ pinned: { u1: ['a', 'a', 7, '', 'b'], u2: 'x' } })).toEqual({ pinned: { u1: ['a', 'b'] } });
-    expect(cleanPrefs(null)).toEqual({ pinned: {} });
+    expect(cleanPrefs({ pinned: { u1: ['a', 'a', 7, '', 'b'], u2: 'x' } })).toEqual({ pinned: { u1: ['a', 'b'] }, callsSeen: {} });
+    expect(cleanPrefs(null)).toEqual({ pinned: {}, callsSeen: {} });
     disk = '{not json';
     resetPrefs(backend);
     await loadPrefs();

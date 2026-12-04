@@ -19,6 +19,7 @@
 import crypto from 'crypto';
 import staffTaskInboxRepository from '../../repositories/staffTaskInboxRepository.js';
 import { sendToUsers } from '../pushService.js';
+import { makeWorkspaceChannel } from './workspaceChannel.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 
@@ -67,7 +68,10 @@ export const pushChannel = Object.freeze({
   },
 });
 
-const registry = new Map([[inboxChannel.name, inboxChannel], [pushChannel.name, pushChannel]]);
+/** RV Workspace phones (services/followUp/workspaceChannel.js). */
+export const workspaceChannel = makeWorkspaceChannel(inboxKey);
+
+const registry = new Map([[inboxChannel.name, inboxChannel], [pushChannel.name, pushChannel], [workspaceChannel.name, workspaceChannel]]);
 
 /** Add (or replace, by name) a channel. */
 export function registerFollowUpChannel(channel) {

@@ -48,6 +48,12 @@ const gatewayOk = () => jest.spyOn(razorpayService, 'refundPayment')
   .mockImplementation(async () => ({ refundId: `rfnd_${++seq}`, status: 'processed' }));
 const sentPaise = (spy) => spy.mock.calls.reduce((s, c) => s + c[1], 0);
 
+// The Razorpay check refundAllDue runs first: nothing on the gateway yet, no network.
+beforeEach(() => {
+  jest.spyOn(razorpayService, 'fetchPaymentRefundState')
+    .mockResolvedValue({ amountPaise: 0, amountRefundedPaise: 0, status: 'captured', refunds: [] });
+});
+
 afterEach(async () => {
   await Order.deleteMany({});
   await Payment.deleteMany({});

@@ -1,5 +1,5 @@
 import { sortChannels } from '../src/lib/channels';
-import { applyToThread, applyToTimeline, bumpChannel, sortTimeline, totalUnread, upsert } from '../src/lib/timeline';
+import { applySeen, applyToThread, applyToTimeline, bumpChannel, sortTimeline, tickFor, totalUnread, upsert } from '../src/lib/timeline';
 import { chan, msg, person } from './fixtures';
 
 describe('timeline', () => {
@@ -95,5 +95,28 @@ describe('chats list after a new message', () => {
 
   test('total unread ignores "Off" chats and counts only mentions in "@ only" chats', () => {
     expect(totalUnread([chan({ unread: 3 }), chan({ id: 'b', unread: 4, notify: 'off' }), chan({ id: 'c', unread: 9, notify: 'mentions', unreadMentions: 2 })])).toBe(5);
+  });
+});
+
+describe('read ticks', () => {
+  test('tickFor: sending → clock, sent → ✓, read by the others → ✓✓; spaces never ✓✓', () => {
+    expect(tickFor({ seq: 0, pending: 'sending' }, 10)).toBe('pending');
+    expect(tickFor({ seq: 5 }, 4)).toBe('sent');
+    expect(tickFor({ seq: 5 }, 5)).toBe('seen');
+    expect(tickFor({ seq: 5 }, null)).toBe('sent');
+    expect(tickFor({ seq: 5 }, undefined)).toBe('sent');
+  });
+
+  test('applySeen: a one-to-one read moves forward only; my own read and spaces change nothing; a group asks for a refetch', () => {
+    const dm = chan({ id: 'd1', kind: 'dm', othersReadSeq: 3 });
+    const space = chan({ id: 's1', kind: 'space', othersReadSeq: null });
+    const group = chan({ id: 'g1', kind: 'dm', group: true, othersReadSeq: 0 });
+    const list = [dm, space, group];
+    const moved = applySeen(list, { channelId: 'd1', userId: 'u-other', seq: 7 }, 'me')!;
+    expect(moved.find((c) => c.id === 'd1')!.othersReadSeq).toBe(7);
+    expect(applySeen(moved, { channelId: 'd1', userId: 'u-other', seq: 5 }, 'me')).toBe(moved); // never backwards
+    expect(applySeen(list, { channelId: 'd1', userId: 'me', seq: 9 }, 'me')).toBe(list);
+    expect(applySeen(list, { channelId: 's1', userId: 'u-other', seq: 9 }, 'me')).toBe(list);
+    expect(applySeen(list, { channelId: 'g1', userId: 'u-other', seq: 9 }, 'me')).toBeNull();
   });
 });

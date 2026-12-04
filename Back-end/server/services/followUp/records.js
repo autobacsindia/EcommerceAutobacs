@@ -20,7 +20,7 @@ import {
   FOLLOWUP_REASONS, FOLLOWUP_NOTE_MAX, FOLLOWUP_NEXT_MAX_DAYS, loadFollowUpConfig,
 } from '../../config/followUp.js';
 import { snapToOffice } from './officeClock.js';
-import { canActOn, canExcuse } from './people.js';
+import { canActOn, canExcuse, holderName } from './people.js';
 
 const fail = (message, status = 400) => new AppError(message, status, { expose: true });
 const MIN_MS = 60 * 1000;
@@ -123,7 +123,7 @@ export const delayView = (r) => ({
   enteredAt: r.enteredAt,
   dueAt: r.dueAt,
   lateAt: r.lateAt,
-  owner: r.ownerAtLate ? { id: idOf(r.ownerAtLate.user) || null, name: r.ownerAtLate.name, team: r.ownerAtLate.team, source: r.ownerAtLate.source } : null,
+  owner: r.ownerAtLate ? { id: idOf(r.ownerAtLate.user) || null, name: holderName(r.ownerAtLate), team: r.ownerAtLate.team, source: r.ownerAtLate.source } : null,
   open: r.open,
   resolvedAt: r.resolvedAt,
   pausedUntil: r.pausedUntil,

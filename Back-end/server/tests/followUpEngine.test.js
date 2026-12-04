@@ -8,7 +8,8 @@
  *     sweeps at once (replicas), restarts
  *   - office time: no alert at night / Sunday / holiday; deadlines skip them
  *   - owner = the person who moved the line in (not a later annotator), frozen at
- *     the moment it went late; left → team head; no head → admins
+ *     the moment it went late; left → team head; no head → the team's active
+ *     members; nobody → Unassigned. Never an admin: admins only hear escalations
  *   - a reason with a next date pauses the ladder; it restarts at `due` after it
  *   - shadow records everything and sends nothing; flipping to live does not
  *     replay what shadow already claimed
@@ -304,19 +305,54 @@ describe('owner', () => {
     expect(pushes.at(-1).to).toEqual([String(admin._id)]);
   });
 
-  it('nobody moved it (a new order) and the team has no head → admins', async () => {
+  it('nobody moved it and the team has no head → its active members hold it together; admins only hear the escalation', async () => {
     await User.updateOne({ _id: head._id }, { $set: { 'staff.isHead': false } });
     await openOrder({ entered: '2026-11-23 09:40' }); // before opening → counts from 10:00; stock check, 120 min → 12:00
     await sweep('2026-11-23 11:55');
     expect((await rows())[0]).toMatchObject({ dueAt: ist('2026-11-23 12:00'), lateAt: null });
     await sweep('2026-11-23 12:05');
     const [row] = await rows();
-    expect(row).toMatchObject({ stage: 'stock_check', ownerAtLate: { user: null, name: 'Admins', source: 'admins' } });
-    expect(pushes.map((p) => p.to)).toEqual([[String(admin._id)]]);
-    // Admins already heard in this cycle: the head and admin levels are claimed, nobody re-told.
-    await sweep('2026-11-24 12:05');
-    expect(levelsOf((await rows())[0])).toEqual(['remind', 'due', 'head', 'admin']); // remind is panel-only
+    expect(row).toMatchObject({ stage: 'stock_check', ownerAtLate: { user: null, team: 'procurement', source: 'team' } });
     expect(pushes).toHaveLength(1);
+    expect([...pushes[0].to].sort()).toEqual([buyer, packer, head].map((u) => String(u._id)).sort());
+    expect(pushes[0].to).not.toContain(String(admin._id));
+    // Escalation: no head → the admins, naming the holder, never "you".
+    await sweep('2026-11-24 12:05');
+    expect(levelsOf((await rows())[0])).toEqual(['remind', 'due', 'head', 'admin']);
+    const adminLines = await lines(admin);
+    expect(adminLines.map((l) => l.kind)).toEqual(['followup_escalated']);
+    expect(adminLines[0].text).toMatch(/^Procurement team's step is \d+[hd] late/);
+    expect(pushes.at(-1)).toMatchObject({ to: [String(admin._id)], body: expect.stringContaining('Holder: Procurement team.') });
+  });
+
+  it('nobody moved it and nobody active is left on the team → Unassigned: nobody is told it is theirs, never an admin', async () => {
+    await User.updateMany({ _id: { $in: [buyer._id, packer._id, head._id] } }, { $set: { 'staff.active': false } });
+    await openOrder({ entered: '2026-11-23 09:40' });
+    await sweep('2026-11-23 12:05');
+    const [row] = await rows();
+    expect(row.ownerAtLate).toMatchObject({ user: null, name: 'Unassigned', source: 'unassigned' });
+    expect(pushes).toHaveLength(0); // the due level reached nobody
+    await sweep('2026-11-24 12:05');
+    const adminLines = await lines(admin);
+    expect(adminLines.map((l) => l.kind)).toEqual(['followup_escalated']);
+    expect(adminLines[0].text).toMatch(/^An unassigned step is/);
+  });
+
+  it('an old row stored with the owner "Admins" is read as no owner: the chain runs, admins are never reminded', async () => {
+    await openOrder({ entered: '2026-11-23 09:40' });
+    await sweep('2026-11-23 11:55'); // the row exists, not late yet
+    // Rewrite it to the pre-2026-12-03 shape: late, owner frozen as "Admins".
+    await FollowUpDelay.collection.updateOne({}, { $set: {
+      lateAt: ist('2026-11-23 12:00'),
+      owner: { user: null, name: 'Admins', team: '', source: 'admins' },
+      ownerAtLate: { user: null, name: 'Admins', team: '', source: 'admins' },
+    } });
+    await sweep('2026-11-23 12:05');
+    expect(pushes.map((p) => p.to)).toEqual([[String(head._id)]]); // due → the head, by the chain
+    await sweep('2026-11-24 12:05');
+    const adminLines = await lines(admin);
+    expect(adminLines.every((l) => l.kind === 'followup_escalated')).toBe(true);
+    expect(adminLines.map((l) => l.text).join(' ')).not.toMatch(/Admins/);
   });
 
   it('an admin moving a line does not make the admin its owner', async () => {

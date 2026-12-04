@@ -47,6 +47,7 @@ real employees' faces or data.
 | Session | `src/auth/session.tsx`, `src/api/http.ts` | Staff login with `X-Client: autobacs-team` → the server returns the Bearer pair in the body (no cookies). Pair in SecureStore; requests go `credentials: 'omit'`. Sign-out revokes the refresh token on the server |
 | Approvals | `app/(tabs)/approvals.tsx`, `src/auth/capabilities.ts` | Tab shown only when `GET /hr/me/app` allows it (heads: leave + overtime; HR/admin: all three). Never optimistic: a card goes only after the server accepted and the list reloaded; 409 = "someone else decided" |
 | Push | `src/push/*`, server `services/hr/notify` | Expo token per install (`PUT /hr/me/push-token`), removed on sign-out. Taps open only allow-listed screens. Fails soft |
+| Notifications (bell) | `app/notifications.tsx`, `src/notifications/*`, server `services/hr/notify/inbox.js` | Every alert is a server row, so the list works even with phone alerts off or no FCM. Unread count drives the header bell and app-icon badge. Tapping a row or a push marks it read and opens the screen |
 | Updates | `src/updates/useOtaUpdate.ts`, `app.json` `updates` + `runtimeVersion: appVersion` | JS fixes ship over the air (EAS Update), no reinstall. See below |
 | Dates | `src/ui/DateField.tsx` | Native date/time picker everywhere; never typed |
 | Punch | `app/face/check.tsx` | Phone reports location, accuracy, mock flag and 2 frames; the **server** decides fence, liveness and match. Frames go only to our backend |
@@ -83,3 +84,17 @@ npm run typecheck && npm run lint && npm test && npx expo-doctor
 ```
 
 Brand assets come from one SVG: `npm run brand` (needs Google Chrome).
+
+## Real phone alerts (Firebase / APNs) — owner setup, not in the repo
+
+Alerts already reach the in-app Notifications list without any of this.
+To also get them on the lock screen of an installed build:
+
+1. **Android:** create a Firebase project for `in.autobacs.team`, download
+   `google-services.json`, then upload it as an EAS file variable (never commit it):
+   `eas env:create --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --environment production`
+   and add the FCM V1 service-account key in EAS credentials (`eas credentials`).
+2. **iOS:** let EAS create the APNs key (`eas credentials`, iOS, Push Notifications).
+3. Build a new binary (`eas build`); an over-the-air update cannot add push.
+
+Without step 1 the app still builds and runs; the Me screen says phone alerts are not set up.

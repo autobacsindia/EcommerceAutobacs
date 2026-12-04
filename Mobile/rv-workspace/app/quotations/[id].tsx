@@ -21,6 +21,7 @@ import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Li, Screen, T } from '../../src/ui';
 import { ContactButtons } from '../../src/ui/Contact';
 import { DetailSkeleton, Section } from '../../src/ui/kit';
+import { usePullRefresh } from '../../src/ui/usePullRefresh';
 
 function Money({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
@@ -35,6 +36,7 @@ export default function QuotationScreen() {
   const id = String(useLocalSearchParams<{ id: string }>().id ?? '');
   const qc = useQueryClient();
   const query = useQuery({ queryKey: quotationKey(id), queryFn: () => workApi.quotation(id) });
+  const pull = usePullRefresh(() => query.refetch());
   const [deciding, setDeciding] = useState<null | 'approve' | 'reject'>(null);
   const [note, setNote] = useState('');
 
@@ -65,7 +67,7 @@ export default function QuotationScreen() {
   const address = addressLine(q.shippingAddress ?? null);
 
   return (
-    <Screen>
+    <Screen {...pull}>
       <Stack.Screen options={{ title: q.number }} />
       <Card style={{ gap: spacing.sm }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm }}>

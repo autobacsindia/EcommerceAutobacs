@@ -194,6 +194,26 @@ describe('OrderDetailPage', () => {
     expect(screen.getByText('Tax').nextElementSibling).toHaveTextContent('₹23,994.92');
   });
 
+  // Owner, 2026-12-04: a product's price changed and the customer paid the rest — the
+  // line and totals show the new price, GST included; not "paid X + extra Y".
+  it('shows a paid price change on the product line and in the totals', async () => {
+    (orderService.getOrderById as jest.Mock).mockResolvedValue({
+      ...mockOrder, subtotal: 1999, subtotalBeforeTax: 1694.07, tax: 304.93, shippingCost: 0, totalAmount: 1999,
+      items: [{ ...mockOrder.items[0], _id: 'item1', price: 1999, quantity: 1 }],
+      priceUpdate: {
+        lines: [{ lineId: 'item1', original: 1999, added: 500, total: 2499, unitPrice: 2499, changes: [] }],
+        added: 500, taxable: 423.73, gst: 76.27, subtotalBeforeTax: 2117.8, tax: 381.2, totalAmount: 2499,
+      },
+    });
+    renderPage();
+
+    expect((await screen.findByText('Subtotal (before GST)')).nextElementSibling).toHaveTextContent('₹2,117.80');
+    expect(screen.getByText('Tax').nextElementSibling).toHaveTextContent('₹381.20');
+    expect(screen.getByText(/₹2,499(\.00)? each/)).toBeInTheDocument();
+    expect(screen.getByText(/Updated price \(was ₹1,999/)).toBeInTheDocument();
+    expect(screen.getByText(/Includes the price change of ₹500/)).toBeInTheDocument();
+  });
+
   it('handles buy again', async () => {
     renderPage();
     

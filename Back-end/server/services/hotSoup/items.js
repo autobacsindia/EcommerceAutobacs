@@ -8,8 +8,9 @@
  * deadline is hot; twice its time limit, burning.
  *
  * Who holds it: the owner the engine would record (services/followUp/people.js
- * resolveOwner). When that is a team's head or "Admins" (nobody named, or the
- * named person left), the soup sits with those people.
+ * resolveOwner): the named person → an admin's assignment → the team's head →
+ * the team's active members → Unassigned (held by nobody). Never an admin: admins
+ * only watch, on the overview.
  *
  * Bounded: each source walks at most its cap (orders FOLLOWUP_MAX_ORDERS, others
  * HOTSOUP_MAX_PER_SOURCE), keyset-paged. A source that hit its cap says so in
@@ -20,7 +21,8 @@ import { heatOf, SOUP_SOURCES, SOUP_STAGE_LABELS } from '../../config/hotSoup.js
 import { STAGE, STAGE_LABELS } from '../../utils/teamWorkflow.js';
 import followUpDelayRepository from '../../repositories/followUpDelayRepository.js';
 import { officeMinutesBetween } from '../followUp/officeClock.js';
-import { resolveOwner } from '../followUp/people.js';
+import { resolveOwner, holdersOf, holderName, FALLBACK_SOURCES } from '../followUp/people.js';
+import { rowSeed } from '../followUp/rowSeed.js';
 import { orderSource } from '../followUp/orderSource.js';
 import { orderHref } from '../followUp/channels.js';
 import { SOUP_SOURCE_LIST } from './sources.js';
@@ -41,11 +43,19 @@ export function percentUsed(enteredAt, dueAt, now, office) {
   return 100 + Math.round((officeMinutesBetween(dueAt, now, office) / OFFICE_DAY) * 100);
 }
 
-/** The people an owner snapshot stands for. */
-export function holdersOf(owner, people) {
-  if (owner.source === 'admins' || !owner.user) return people.admins;
-  const u = people.byId.get(idOf(owner.user));
-  return u ? [u] : people.admins;
+/** The people an owner snapshot stands for (people.js): active staff only, never an admin. */
+export { holdersOf };
+
+/**
+ * An item nobody named holds can be assigned by an admin, which may create its
+ * follow-up row: keep what the row is made of, off the wire (not enumerable, so
+ * never serialised or spread into a response).
+ */
+function withSeed(item, step, doc, source, owner) {
+  if (!FALLBACK_SOURCES.includes(owner.source)) return item;
+  Object.defineProperty(item, 'seed', { value: rowSeed(step, doc, source, owner), enumerable: false });
+  Object.defineProperty(item, 'step', { value: step, enumerable: false });
+  return item;
 }
 
 function view(step, doc, source, owner, now, cfg) {
@@ -61,13 +71,14 @@ function view(step, doc, source, owner, now, cfg) {
     title: step.itemName || '',
     ref: (isOrder ? fields.orderNumber : fields.refLabel) || '',
     team: step.team,
-    owner: { id: idOf(owner.user) || null, name: owner.name || (owner.source === 'admins' ? 'Admins' : ''), team: owner.team || '', source: owner.source },
+    owner: { id: idOf(owner.user) || null, name: holderName(owner), team: owner.team || '', source: owner.source },
     enteredAt: step.enteredAt,
     dueAt: step.dueAt,
     heldMin: officeMinutesBetween(step.enteredAt, now, cfg.office),
     pct,
     heat: heatOf(pct, cfg.heat),
     late: now.getTime() >= new Date(step.dueAt).getTime(),
+    lateMin: now.getTime() >= new Date(step.dueAt).getTime() ? officeMinutesBetween(step.dueAt, now, cfg.office) : 0,
     hrefAdmin: isOrder ? orderHref(doc._id, 'admin') : fields.hrefAdmin,
     hrefTeam: isOrder ? orderHref(doc._id, 'staff') : fields.hrefTeam,
   };
@@ -77,7 +88,33 @@ function view(step, doc, source, owner, now, cfg) {
  * Every open item, hottest first. `sources` / `subjects` narrow the walk.
  * @returns {Promise<{ items: object[], truncated: string[], failed: string[] }>}
  */
-export async function collectOpenItems({ now = new Date(), cfg, people, sources = ALL_SOURCES, subjects = null } = {}) {
+const ASSIGN_LOOKUP_CHUNK = 500;
+
+/**
+ * An admin's "Assign to…" lives on the item's follow-up row. Only items nobody
+ * valid is named on can carry one, so only their keys are looked up — a few
+ * batched reads on the unique key index, not one per item.
+ */
+async function applyAssignments(items, people, deps = {}) {
+  const open = items.filter((i) => i.step);
+  if (!open.length) return;
+  const find = deps.assignedByKeys || followUpDelayRepository.assignedByKeys;
+  const byKey = new Map();
+  for (let i = 0; i < open.length; i += ASSIGN_LOOKUP_CHUNK) {
+    const rows = await find(open.slice(i, i + ASSIGN_LOOKUP_CHUNK).map((x) => x.key));
+    rows.forEach((r) => byKey.set(r.key, r.assigned));
+  }
+  if (!byKey.size) return;
+  for (const item of open) {
+    const assigned = byKey.get(item.key);
+    if (!assigned) continue;
+    const owner = resolveOwner(item.step, people, assigned);
+    if (owner.source !== 'assigned') continue; // the assignee has left: the chain stands
+    item.owner = { id: idOf(owner.user), name: holderName(owner), team: owner.team || '', source: owner.source };
+  }
+}
+
+export async function collectOpenItems({ now = new Date(), cfg, people, sources = ALL_SOURCES, subjects = null, deps = {} } = {}) {
   const items = [];
   const truncated = [];
   const failed = [];
@@ -92,7 +129,8 @@ export async function collectOpenItems({ now = new Date(), cfg, people, sources 
         const page = await source.page({ after, limit, now, cfg });
         for (const doc of page) {
           for (const step of source.steps(doc, cfg, now)) {
-            items.push(view(step, doc, source, resolveOwner(step, people), now, cfg));
+            const owner = resolveOwner(step, people);
+            items.push(withSeed(view(step, doc, source, owner, now, cfg), step, doc, source, owner));
           }
         }
         scanned += page.length;
@@ -106,6 +144,7 @@ export async function collectOpenItems({ now = new Date(), cfg, people, sources 
       Sentry.captureException(err);
     }
   }
+  await applyAssignments(items, people, deps);
   items.sort((a, b) => b.pct - a.pct || (a.key < b.key ? -1 : 1));
   return { items, truncated, failed };
 }
@@ -125,10 +164,15 @@ export async function attachRows(items) {
   });
 }
 
-/** The items `user` holds: named on them (or fallen to them as head), or — for an admin — left with "Admins". */
+/**
+ * The items `user` holds: named on them, assigned to them, fallen to them as
+ * head, or left with their whole team. An admin holds nothing — ever.
+ */
 export function heldBy(items, user) {
+  if (user?.role !== 'staff') return [];
   const me = idOf(user._id);
-  return items.filter((i) => i.owner.id === me || (i.owner.source === 'admins' && user.role === 'admin'));
+  const team = user.staff?.team || '';
+  return items.filter((i) => i.owner.id === me || (i.owner.source === 'team' && !!team && i.owner.team === team));
 }
 
 /*

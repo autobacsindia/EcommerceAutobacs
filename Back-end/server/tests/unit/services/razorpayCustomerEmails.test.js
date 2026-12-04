@@ -123,7 +123,7 @@ describe('refundPayment → refund started email', () => {
 
   it('a refund Razorpay rejected enqueues nothing', async () => {
     nextRefund = new Error('BAD_REQUEST_ERROR: amount exceeds');
-    await expect(razorpayService.refundPayment('pay_1', 1000, { orderId: 'o1' })).rejects.toThrow(/Failed to create Razorpay refund/);
+    await expect(razorpayService.refundPayment('pay_1', 1000, { orderId: 'o1' })).rejects.toThrow(/Razorpay refused the refund \(Razorpay said: BAD_REQUEST_ERROR: amount exceeds\)/);
     expect(refundStarted).toHaveLength(0);
   });
 });

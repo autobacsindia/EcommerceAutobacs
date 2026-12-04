@@ -25,6 +25,7 @@ import stockNotificationRequestRepository from '../../repositories/stockNotifica
 // Namespace import: a test that stubs the queue module with only some exports must still load this.
 import * as queues from '../../queue/queues.js';
 import AppError from '../../utils/AppError.js';
+import { saveToInbox } from './appInboxService.js';
 import { sendExpoPush, getExpoReceipts, EXPO_TOKEN_RE } from '../hr/notify/expoPush.js';
 
 export const RECEIPTS_JOB = 'check-app-push-receipts';
@@ -194,11 +195,14 @@ export async function sendBackInStockPush(requestId, deps = {}) {
     const v = (product.variants || []).find((x) => String(x._id) === String(request.variantId));
     if (v?.label) label = ` (${v.label})`;
   }
-  return sendOnce(`restock:${request._id}`, user._id, {
+  const key = `restock:${request._id}`;
+  const message = {
     title: 'Back in stock 🎉',
     body: `${product.name}${label} is available again. Tap to grab it before it goes.`,
     data: { type: 'product', slug: product.slug, url: `/product/${product.slug}` },
-  }, deps);
+  };
+  await saveToInbox(key, user._id, message); // in-app list, even with no phone; idempotent
+  return sendOnce(key, user._id, message, deps);
 }
 
 export default {

@@ -8,6 +8,7 @@ import { ApiError } from './http';
 import { addDays, istDate } from '../lib/dates';
 import { needsCertificate } from '../lib/certificate';
 import type {
+  AppNotification,
   AttendanceDay,
   AttendanceStatus,
   Correction,
@@ -22,6 +23,18 @@ import type {
 } from './types';
 
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+
+const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+const bell: AppNotification[] = [
+  { id: 'n1', type: 'leave_decided', title: 'Leave approved', body: 'Your Casual leave for 12 Dec is approved.', path: '/leave', createdAt: ago(12), read: false },
+  { id: 'n2', type: 'payslip_ready', title: 'Payslip ready', body: 'Your payslip for November 2026 is ready.', path: '/payslips', createdAt: ago(190), read: false },
+  { id: 'n3', type: 'overtime_decided', title: 'Overtime approved', body: '1 h 30 min of overtime on 2 Dec is approved. It is paid at 2x in this month\'s salary.', path: '/marks', createdAt: ago(60 * 26), read: true },
+  { id: 'n4', type: 'missed_punch', title: 'You did not clock out', body: 'You did not clock out on 1 Dec. Ask HR to fix the day if the time is wrong.', path: '/history', createdAt: ago(60 * 50), read: true },
+  { id: 'n5', type: 'clock_in_reminder', title: 'Time to clock in', body: 'Your shift starts at 10:00. Clock in with a quick look at the camera.', path: '/', createdAt: ago(60 * 74), read: true },
+  { id: 'n6', type: 'task_assigned', title: 'New task for you', body: 'Call back Mr. Sample about his seat covers.', path: '/tasks', createdAt: ago(60 * 24 * 4), read: true },
+  { id: 'n7', type: 'leave_decided', title: 'Leave not approved', body: 'Your Earned leave for 20 Nov – 22 Nov was not approved. Open the app to see why.', path: '/leave', createdAt: ago(60 * 24 * 12), read: true },
+];
+const unread = () => bell.filter((n) => !n.read).length;
 const today = () => new Date().toISOString().slice(0, 10);
 
 const types = [
@@ -139,6 +152,7 @@ export function createMockApi(): HrApi {
         anywhereAllowed: false,
         shift: { id: 's1', name: 'Showroom', start: '10:00', end: '19:00', weeklyOff: [0] },
         sites: [{ id: 'w1', name: 'Main showroom', lat: 9.9816, lng: 76.2999, radiusM: 150 }],
+        gpsMaxAccuracyM: 100,
         today: {
           state: state() as AttendanceStatus['today']['state'],
           allowedTypes: allowed[state()],
@@ -329,6 +343,18 @@ export function createMockApi(): HrApi {
     ],
     registerPush: async () => {},
     unregisterPush: async () => {},
+    notifications: async (cursor) => {
+      await wait();
+      // Two short pages so the demo shows "load more" too.
+      const page = cursor === 'p2' ? bell.slice(6) : bell.slice(0, 6);
+      return { items: page.map((n) => ({ ...n })), nextCursor: cursor === 'p2' || bell.length <= 6 ? null : 'p2', unread: unread() };
+    },
+    unreadCount: async () => unread(),
+    markNotificationsRead: async (ids) => {
+      await wait(120);
+      for (const n of bell) if (!ids || ids.includes(n.id)) n.read = true;
+      return unread();
+    },
 
     leaveInbox: async () => {
       await wait();

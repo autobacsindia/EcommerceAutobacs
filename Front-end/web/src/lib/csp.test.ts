@@ -151,6 +151,10 @@ describe('tags delivered through GTM', () => {
 
   const csp = () => buildStrictCsp('n0nc3');
 
+  test('img-src allows the OpenStreetMap tiles the HR work-site map draws', async () => {
+    expect(allows(directive(await csp(), 'img-src'), 'https://tile.openstreetmap.org/15/23328/15470.png')).toBe(true);
+  });
+
   test('img-src allows the Clarity pixel that was blocked in production', async () => {
     expect(allows(directive(await csp(), 'img-src'), 'https://c.clarity.ms/c.gif')).toBe(true);
   });

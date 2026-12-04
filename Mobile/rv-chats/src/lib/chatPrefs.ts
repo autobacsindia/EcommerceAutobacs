@@ -1,5 +1,6 @@
 /**
- * This phone's own chat-list choices: which chats are pinned to the top.
+ * This phone's own chat-list choices: which chats are pinned to the top, and
+ * when the Calls tab was last looked at (missed calls after that get a badge).
  *
  * Pinning is personal and per phone (like WhatsApp on a second device) — the
  * server has no "pinned chat" field and the website's sidebar keeps its own
@@ -19,11 +20,11 @@ import { Platform } from 'react-native';
 export const MAX_PINNED = 5;
 
 export type PrefsBackend = { read: () => Promise<string | null>; write: (json: string) => Promise<void> };
-type Prefs = { pinned: Record<string, string[]> };
+type Prefs = { pinned: Record<string, string[]>; callsSeen: Record<string, string> };
 
 const KEY = 'rv-chats.prefs';
 let backend: PrefsBackend | null = null;
-let state: Prefs = { pinned: {} };
+let state: Prefs = { pinned: {}, callsSeen: {} };
 let loaded = false;
 let loading: Promise<void> | null = null;
 let version = 0;
@@ -59,7 +60,13 @@ function defaultBackend(): PrefsBackend {
 
 /** Only well-formed entries survive a read (a hand-edited or half-written file is not trusted). */
 export function cleanPrefs(raw: unknown): Prefs {
-  const out: Prefs = { pinned: {} };
+  const out: Prefs = { pinned: {}, callsSeen: {} };
+  const seen = (raw as { callsSeen?: unknown } | null)?.callsSeen;
+  if (seen && typeof seen === 'object') {
+    for (const [user, at] of Object.entries(seen as Record<string, unknown>)) {
+      if (typeof at === 'string' && !Number.isNaN(Date.parse(at))) out.callsSeen[user] = at;
+    }
+  }
   const pinned = (raw as { pinned?: unknown } | null)?.pinned;
   if (!pinned || typeof pinned !== 'object') return out;
   for (const [user, ids] of Object.entries(pinned as Record<string, unknown>)) {
@@ -78,7 +85,7 @@ export function loadPrefs(): Promise<void> {
       const raw = await backend.read();
       state = cleanPrefs(raw ? JSON.parse(raw) : null);
     } catch {
-      state = { pinned: {} };
+      state = { pinned: {}, callsSeen: {} };
     }
     loaded = true;
     emit();
@@ -89,7 +96,9 @@ export function loadPrefs(): Promise<void> {
 function save() {
   try {
     backend ??= defaultBackend();
-    void backend.write(JSON.stringify(state)).catch(() => {});
+    // callsSeen only when there is one (keeps the file as it was for pin-only users).
+    const out = Object.keys(state.callsSeen).length ? state : { pinned: state.pinned };
+    void backend.write(JSON.stringify(out)).catch(() => {});
   } catch {
     // Kept in memory for this session.
   }
@@ -105,23 +114,38 @@ export type PinResult = 'pinned' | 'unpinned' | 'full';
 export function togglePin(userId: string, channelId: string): PinResult {
   const now = pinnedFor(userId);
   if (now.includes(channelId)) {
-    state = { pinned: { ...state.pinned, [userId]: now.filter((x) => x !== channelId) } };
+    state = { ...state, pinned: { ...state.pinned, [userId]: now.filter((x) => x !== channelId) } };
     emit();
     save();
     return 'unpinned';
   }
   if (now.length >= MAX_PINNED) return 'full';
-  state = { pinned: { ...state.pinned, [userId]: [channelId, ...now] } };
+  state = { ...state, pinned: { ...state.pinned, [userId]: [channelId, ...now] } };
   emit();
   save();
   return 'pinned';
 }
 
-/** Forget one account's pins (that account signed out of this phone). */
+/** When this person last opened the Calls tab (ISO), or null if never on this phone. */
+export function callsSeenAt(userId: string): string | null {
+  return state.callsSeen[userId] ?? null;
+}
+
+/** The Calls tab is on screen: every missed call up to `at` has been seen. Never moves backwards. */
+export function markCallsSeen(userId: string, at: string): void {
+  const prev = state.callsSeen[userId];
+  if (!userId || Number.isNaN(Date.parse(at)) || (prev && Date.parse(prev) >= Date.parse(at))) return;
+  state = { ...state, callsSeen: { ...state.callsSeen, [userId]: at } };
+  emit();
+  save();
+}
+
+/** Forget one account's pins and call badge (that account signed out of this phone). */
 export function forgetPrefs(userId: string): void {
-  if (!state.pinned[userId]) return;
+  if (!state.pinned[userId] && !state.callsSeen[userId]) return;
   const { [userId]: _gone, ...rest } = state.pinned;
-  state = { pinned: rest };
+  const { [userId]: _seen, ...restSeen } = state.callsSeen;
+  state = { pinned: rest, callsSeen: restSeen };
   emit();
   save();
 }
@@ -142,10 +166,19 @@ export function usePinned(userId: string): string[] {
   return pinnedFor(userId);
 }
 
+/** callsSeenAt, re-rendering when it changes. */
+export function useCallsSeen(userId: string): string | null {
+  useEffect(() => {
+    void loadPrefs();
+  }, []);
+  useSyncExternalStore(subscribe, () => version, () => version);
+  return callsSeenAt(userId);
+}
+
 /** Tests only. */
 export function resetPrefs(b: PrefsBackend | null = null): void {
   backend = b;
-  state = { pinned: {} };
+  state = { pinned: {}, callsSeen: {} };
   loaded = false;
   loading = null;
   emit();

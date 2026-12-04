@@ -117,6 +117,28 @@ describe('Roav Points on money already received', () => {
     expect(own.every((r) => r.type === 'earn')).toBe(true);
   });
 
+  test('edited amount → the old award is reversed (extra_edit) and the new amount earns once', async () => {
+    const order = await makeOrder();
+    const x = await addReceived(order, 11800);
+    await run(order);
+    const [first] = await extraRows(order);
+    expect(first.centi).toBe(expectedCenti(100000, 11800));
+    await setExtra(x, { $set: { amount: 23600, rev: 1, editedAt: NOV_NOW } });
+    await run(order); await run(order);
+    const rows = await extraRows(order);
+    expect(rows).toHaveLength(3);
+    const reversal = rows.find((r) => r.type === 'reverse');
+    const fresh = rows.find((r) => r.type === 'earn' && r.key !== first.key);
+    expect(reversal).toMatchObject({ reverses: first.key, reason: 'extra_edit', centi: -first.centi });
+    expect(fresh).toMatchObject({ centi: expectedCenti(100000, 23600) });
+    expect(fresh.key).toMatch(/\.v1:/);
+    expect(sum(rows)).toBe(expectedCenti(100000, 23600));
+    // Changed to a delivery charge: the award goes, no new one.
+    await setExtra(x, { $set: { 'received.purpose': 'delivery', rev: 2 } });
+    await run(order);
+    expect(sum(await extraRows(order))).toBe(0);
+  });
+
   test('flagged for refund → taken back, and stays taken back if the refund later fails', async () => {
     const order = await makeOrder();
     const x = await addReceived(order, 11800);

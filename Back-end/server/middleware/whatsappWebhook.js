@@ -15,12 +15,14 @@
  * What a POST does: each `statuses[]` entry (sent / delivered / read / failed) moves
  * the matching NotificationLog row forward — never backwards (see
  * notificationLogRepository.advanceDeliveryStatus). Customer replies (`messages[]`)
- * are counted and dropped: there is no WhatsApp inbox, and the templates never ask
- * anyone to reply. Message content is never logged.
+ * are not stored — there is no WhatsApp inbox — except that a bare STOP / START text
+ * opts the number out / back in (services/whatsapp/optOutService.js). Message content
+ * is never logged.
  */
 
 import crypto from 'crypto';
 import notificationLogRepository from '../repositories/notificationLogRepository.js';
+import { handleReply } from '../services/whatsapp/optOutService.js';
 
 const STATUSES = new Set(['sent', 'delivered', 'read', 'failed']);
 
@@ -47,11 +49,15 @@ export function isValidSignature(rawBody, header, secret) {
 /** Pull every delivery status out of a webhook payload. */
 export function extractStatuses(payload) {
   const out = [];
+  const texts = [];
   let replies = 0;
   for (const entry of payload?.entry || []) {
     for (const change of entry?.changes || []) {
       const value = change?.value || {};
       replies += Array.isArray(value.messages) ? value.messages.length : 0;
+      for (const m of Array.isArray(value.messages) ? value.messages : []) {
+        if (m?.type === 'text' && m.from && typeof m.text?.body === 'string') texts.push({ from: String(m.from), body: m.text.body });
+      }
       for (const st of value.statuses || []) {
         if (!st?.id || !STATUSES.has(st.status)) continue;
         const seconds = Number(st.timestamp);
@@ -64,7 +70,7 @@ export function extractStatuses(payload) {
       }
     }
   }
-  return { statuses: out, replies };
+  return { statuses: out, replies, texts };
 }
 
 function handleVerify(req, res) {
@@ -97,10 +103,11 @@ async function handleEvent(req, res) {
     return res.status(400).json({ success: false, message: 'Invalid JSON' });
   }
 
-  const { statuses, replies } = extractStatuses(payload);
+  const { statuses, replies, texts } = extractStatuses(payload);
   if (replies) console.log(`[WhatsAppWebhook] ${replies} customer repl${replies === 1 ? 'y' : 'ies'} received (no inbox — not stored)`);
 
   try {
+    for (const t of texts) await handleReply(t.from, t.body, 'meta');
     for (const st of statuses) {
       await notificationLogRepository.advanceDeliveryStatus(st.id, st.status, st.at, st.error);
       if (st.status === 'failed') {

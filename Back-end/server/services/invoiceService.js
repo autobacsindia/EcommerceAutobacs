@@ -455,7 +455,8 @@ export const generateInvoicePdf = async (order, user = null) => {
 
       (order.items || []).forEach((it) => {
         const qty = it.quantity || 0;
-        const lineTotal = qty * (it.price || 0);
+        // `lineTotal`: a line whose price changed after the order (utils/extraCharge.js orderAtCurrentPrice).
+        const lineTotal = it.lineTotal ?? qty * (it.price || 0);
         // The variant belongs ON the invoice line, not omitted from it: for a variable
         // product `it.name` is the PARENT product's name, which routinely enumerates
         // every option it was sold in, so the line alone does not say what was bought.

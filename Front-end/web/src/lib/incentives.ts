@@ -253,7 +253,7 @@ export function describeRow(r: LedgerRow): string {
   if (r.type === 'earn') return what;
   const why = {
     return: 'returned', refund: 'refunded', cancel: 'cancelled', recompute: 'recalculated',
-    extra_void: 'entry voided', extra_refund: 'money going back to the customer',
+    extra_void: 'entry voided', extra_edit: 'entry edited', extra_refund: 'money going back to the customer',
     review_adjust: 'points lowered', review_unverified: 'unverified',
   }[r.reason || ''] || 'reversed';
   return `${what} — ${why}`;
@@ -268,7 +268,7 @@ export function describeMyLine(l: MyOrderLine, month?: string): string {
   if (l.type === 'earn') return l.rev ? `${what} (recalculated)` : what;
   const why: Record<string, string> = {
     return: 'returned', refund: 'refunded', cancel: 'cancelled', recompute: 'recalculated (seller or sourcing changed)',
-    extra_void: 'entry voided', extra_refund: 'money going back to the customer',
+    extra_void: 'entry voided', extra_edit: 'entry edited', extra_refund: 'money going back to the customer',
   };
   // A reversal landing in a later month says which month the points were earned in.
   const late = l.earnMonth && l.earnMonth !== month ? ` — from ${monthLabel(l.earnMonth)}` : '';

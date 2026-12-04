@@ -3,7 +3,7 @@
  *   import { PremiumButton, Price, Shimmer, StripeLoader, useToast } from '../src/ui';
  * Tokens stay in `src/theme.ts`.
  */
-export { haptic, PressScale, usePressScale, useReduceMotion, type HapticKind, type PressScaleProps } from './motion';
+export { haptic, PressScale, StaggerIn, usePressScale, useReduceMotion, type HapticKind, type PressScaleProps } from './motion';
 export {
   Stripes,
   StripeLoader,

@@ -1,4 +1,4 @@
-import { isAlreadyRefundedAtGateway, alreadyRefundedGuidance } from '../../../utils/gatewayRefundErrors.js';
+import { isAlreadyRefundedAtGateway, alreadyRefundedGuidance, describeGatewayRefundError } from '../../../utils/gatewayRefundErrors.js';
 
 /**
  * Recognising the gateway rejection that means "this was already refunded in the
@@ -44,5 +44,33 @@ describe('alreadyRefundedGuidance', () => {
     expect(text).toContain('The payment has been fully refunded already');
     expect(text).toMatch(/dashboard/);
     expect(text).toMatch(/settled offline/);
+  });
+});
+
+describe('describeGatewayRefundError', () => {
+  it('maps a 403 "Access is forbidden" to the dashboard + Check Razorpay instruction', () => {
+    const d = describeGatewayRefundError({ statusCode: 403, error: { description: 'Access is forbidden' } });
+    expect(d.code).toBe('forbidden');
+    expect(d.message).toMatch(/^Razorpay refused: this key can't create refunds\. Refund it from the Razorpay dashboard, then press Check Razorpay\./);
+    expect(d.message).toMatch(/Access is forbidden/);
+  });
+
+  it('maps the low-balance error', () => {
+    const d = describeGatewayRefundError({ error: { description: 'Your account does not have enough balance to carry out the refund operation.' } });
+    expect(d.code).toBe('insufficient_balance');
+    expect(d.message).toMatch(/balance is too low/);
+  });
+
+  it('maps an already-refunded error and keeps it recognisable to isAlreadyRefundedAtGateway', () => {
+    const d = describeGatewayRefundError({ error: { description: 'The payment has been fully refunded already' } });
+    expect(d.code).toBe('already_refunded');
+    expect(d.message).toMatch(/Press Check Razorpay/);
+    expect(isAlreadyRefundedAtGateway(d.message)).toBe(true);
+  });
+
+  it('passes anything else through with Razorpay\'s own words', () => {
+    const d = describeGatewayRefundError(new Error('gateway timeout'));
+    expect(d.code).toBe('other');
+    expect(d.message).toBe('Razorpay refused the refund (Razorpay said: gateway timeout)');
   });
 });

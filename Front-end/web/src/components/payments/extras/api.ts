@@ -28,7 +28,12 @@ export interface ExtraCharge {
     on: string; reference: string; orderTotal: number;
     purpose: ReceivedPurpose; purposeLabel: string; gstRate: number; taxable: number; gst: number;
     proof: { id: string; name: string; contentType: string }[];
+    /** The product line a price change is for. */
+    item?: { lineId: string; name: string } | null;
   } | null;
+  /** Edit counter: an edit sends the one it was opened on, so two people can't overwrite each other. */
+  rev?: number;
+  edited?: { by: string; at: string } | null;
   voided?: { by: string; at: string | null; reason: string } | null;
   refund: {
     status: 'due' | 'processing' | 'completed' | 'failed';
@@ -39,13 +44,13 @@ export interface ExtraCharge {
     failureReason: string;
     by: string;
   } | null;
-  can: { edit: boolean; cancel: boolean; decide: boolean; sendLink: boolean; recordBank: boolean; refund: boolean; void?: boolean };
+  can: { edit: boolean; cancel: boolean; decide: boolean; sendLink: boolean; recordBank: boolean; refund: boolean; void?: boolean; editReceived?: boolean };
 }
 
 /** What money received outside the website was for. Only product money carries GST and counts in margin + Roav Points. */
 export type ReceivedPurpose = 'product' | 'delivery' | 'packing' | 'other';
 export const RECEIVED_PURPOSE_OPTIONS: { value: ReceivedPurpose; label: string; hint: string }[] = [
-  { value: 'product', label: 'Product price', hint: 'GST 18% is inside the amount. Counts in margin and Roav Points.' },
+  { value: 'product', label: 'Price change', hint: 'The product\'s price went up and the customer paid the difference. The product shows at the new price. GST 18% is inside the amount. Counts in margin and Roav Points.' },
   { value: 'delivery', label: 'Delivery charge', hint: 'No GST. Not in margin or Roav Points.' },
   { value: 'packing', label: 'Packing charge', hint: 'No GST. Not in margin or Roav Points.' },
   { value: 'other', label: 'Other charge', hint: 'No GST. Not in margin or Roav Points.' },
@@ -74,7 +79,23 @@ export interface ExtraTotals {
   gst?: { original: number; extras: number; total: number };
 }
 
-export interface OrderExtras { extras: ExtraCharge[]; totals: ExtraTotals; canAdd: boolean; canRecordReceived?: boolean }
+/** A product line of the order (the price-change form picks one). */
+export interface OrderLine { lineId: string; name: string; quantity: number; price: number }
+/** One product line at today's price: the order snapshot + kept price changes (server-derived). */
+export interface LinePriceChange {
+  lineId: string; original: number; added: number; total: number; unitPrice: number;
+  changes: { id: string; amount: number; on: string | null; reference: string }[];
+}
+/** The order with its price changes in (null when there are none). */
+export interface PriceUpdate {
+  lines: LinePriceChange[]; added: number; taxable: number; gst: number;
+  subtotalBeforeTax: number | null; tax: number; totalAmount: number;
+}
+
+export interface OrderExtras {
+  extras: ExtraCharge[]; totals: ExtraTotals; canAdd: boolean; canRecordReceived?: boolean;
+  items?: OrderLine[]; priceChanges?: LinePriceChange[];
+}
 
 /** One row of the "Extra payments received" summary (services/extraReceivedService.js). */
 export interface ReceivedRow extends ExtraCharge { originalTotal: number; newTotal: number; counted: boolean }

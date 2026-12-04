@@ -87,6 +87,7 @@ import pastSaleRoutes from './pastSales.js';
 import staffReturnRoutes from './staffReturns.js';
 import staffLeadRoutes from './staffLeads.js';
 import staffMetaLeadRoutes from './staffMetaLeads.js';
+import staffWorkspaceRoutes from './staffWorkspace.js';
 import {
   uploadProofPhotos, uploadOverdueReasonFile, handleAttachmentError, attachmentSizeGuard, concurrentUploadGuard, uploadPaymentProof, uploadPayDetailsQr, uploadCreditProof,
 } from '../middleware/uploadMiddleware.js';
@@ -192,6 +193,9 @@ router.use(authenticatedUserRateLimit, protect, staffOrAdmin);
 
 // Tasks given to people in the panel (routes/staffTasks.js) — behind the gate above.
 router.use('/tasks', staffTaskRoutes);
+
+// RV Workspace app: phone tokens, notification centre, mute settings (routes/staffWorkspace.js).
+router.use('/workspace', staffWorkspaceRoutes);
 
 // The Lesson Library: training that heads and admins post.
 router.use('/lessons', staffLessonRoutes);
@@ -695,13 +699,13 @@ router.get('/extra-charges/:id/receipt', validateExtraChargeId, validateRequest,
   res.send(pdf);
 }));
 
-// ── Money already received outside the website (admin / Marketing head) ─────
+// ── Money already received outside the website (admin / Marketing head / Accounts) ─
 
-// @route  POST /staff/orders/:id/extra-received — multipart: amount, purpose, reason, receivedOn, reference?, clientKey, proof (1–3)
+// @route  POST /staff/orders/:id/extra-received — multipart: amount, purpose, item?, reason, receivedOn, reference?, clientKey, proof (1–3)
 router.post('/orders/:id/extra-received', concurrentUploadGuard, attachmentSizeGuard, uploadPaymentProof, handleAttachmentError,
   validateOrderIdParam, validateRequest, asyncHandler(async (req, res) => {
-    const { amount, purpose, reason, receivedOn, reference, clientKey } = req.body; // nothing else is read
-    const { extra, created } = await extraReceived.recordReceived(req.user, req.params.id, { amount, purpose, reason, receivedOn, reference, clientKey }, req.files || [], req);
+    const { amount, purpose, item, reason, receivedOn, reference, clientKey } = req.body; // nothing else is read
+    const { extra, created } = await extraReceived.recordReceived(req.user, req.params.id, { amount, purpose, item, reason, receivedOn, reference, clientKey }, req.files || [], req);
     res.status(created ? 201 : 200).json({ success: true, extra });
   }));
 
@@ -711,7 +715,15 @@ router.get('/extra-received', validateExtraReceivedList, validateRequest, asyncH
   res.json({ success: true, ...(await extraReceived.listReceived(req.user, req.query)) });
 }));
 
-// @route  POST /staff/extra-charges/:id/void { reason } — admin: a wrong "money received" entry
+// @route  POST /staff/extra-charges/:id/received — multipart edit of a "money received" entry:
+//         rev (required), amount?, purpose?, item?, reason?, receivedOn?, reference?, proof (0–3 more)
+router.post('/extra-charges/:id/received', concurrentUploadGuard, attachmentSizeGuard, uploadPaymentProof, handleAttachmentError,
+  validateExtraChargeId, validateRequest, asyncHandler(async (req, res) => {
+    const { rev, amount, purpose, item, reason, receivedOn, reference } = req.body; // nothing else is read
+    res.json({ success: true, extra: await extraReceived.editReceived(req.user, req.params.id, { rev, amount, purpose, item, reason, receivedOn, reference }, req.files || [], req) });
+  }));
+
+// @route  POST /staff/extra-charges/:id/void { reason } — admin / Marketing head / Accounts: a wrong "money received" entry
 router.post('/extra-charges/:id/void', validateExtraChargeId, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, extra: await extraReceived.voidReceived(req.user, req.params.id, { reason: req.body.reason }, req) });
 }));

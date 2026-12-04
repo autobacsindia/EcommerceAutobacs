@@ -1,19 +1,30 @@
 /**
- * WhatsApp (Meta Cloud API) configuration — read from env on every call, so turning
- * the channel on or off is a Railway variable change plus a restart.
+ * WhatsApp order-update configuration — read from env on every call, so switching
+ * mode or provider is a Railway variable change plus a restart.
  *
- * The channel is OFF unless both WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_ACCESS_TOKEN are
- * set. Off means: nothing is queued, nothing is sent, one warning is logged per
- * process — and the order emails are untouched. A missing variable must never crash
- * a worker or delay an email.
+ * WHATSAPP_MODE (default `shadow`):
+ *   off     nothing is queued, nothing is sent.
+ *   shadow  every check runs and the message that WOULD go out is written to
+ *           NotificationLog (status `shadow`) — nothing is sent. Works with no
+ *           provider credentials at all, so the wiring can be watched in prod first.
+ *   live    sent through the provider. Needs that provider's credentials; without
+ *           them the channel is off (one warning per process).
  *
- * Secrets (the access token, the app secret, the verify token) are only ever read
- * here and passed to the client/webhook; nothing logs them.
+ * WHATSAPP_PROVIDER (default `waplify`):
+ *   waplify  WAPLIFY_API_KEY, WAPLIFY_BASE_URL (default https://server.waplify.io),
+ *            WAPLIFY_WABA_PHONE_ID (optional — the account's primary number otherwise)
+ *   meta     WHATSAPP_PHONE_NUMBER_ID + WHATSAPP_ACCESS_TOKEN (Cloud API direct)
+ *
+ * The order emails are untouched by every setting here. A missing variable must never
+ * crash a worker or delay an email.
+ *
+ * Secrets (API key, access token, app/webhook secrets) are only ever read here and
+ * passed to the client/webhook; nothing logs them.
  */
 
 /** Our order event → the env var naming its approved Meta template, and its default name. */
 export const TEMPLATE_ENV = {
-  confirmed: ['WHATSAPP_TEMPLATE_ORDER_CONFIRMED', 'order_confirmed'],
+  confirmed: ['WHATSAPP_TEMPLATE_ORDER_CONFIRMED', 'order_confirmed_v2'],
   shipped: ['WHATSAPP_TEMPLATE_ORDER_SHIPPED', 'order_shipped'],
   out_for_delivery: ['WHATSAPP_TEMPLATE_OUT_FOR_DELIVERY', 'order_out_for_delivery'],
   delivery_failed: ['WHATSAPP_TEMPLATE_DELIVERY_FAILED', 'order_delivery_failed'],
@@ -22,7 +33,15 @@ export const TEMPLATE_ENV = {
   payment_failed: ['WHATSAPP_TEMPLATE_PAYMENT_FAILED', 'payment_failed'],
   refund_initiated: ['WHATSAPP_TEMPLATE_REFUND_STARTED', 'refund_started'],
   refunded: ['WHATSAPP_TEMPLATE_REFUND_PROCESSED', 'refund_processed'],
+  extra_paid: ['WHATSAPP_TEMPLATE_EXTRA_PAYMENT_RECEIVED', 'extra_payment_received'],
+  invoice_ready: ['WHATSAPP_TEMPLATE_GST_INVOICE_SENT', 'gst_invoice_sent'],
 };
+
+export const WHATSAPP_MODES = Object.freeze(['off', 'shadow', 'live']);
+export const WHATSAPP_PROVIDERS = Object.freeze(['waplify', 'meta']);
+const DEFAULT_WAPLIFY_BASE_URL = 'https://server.waplify.io';
+/** Meta's messaging limit on the number (Waplify dashboard: "Daily limit 2,000 customers"). */
+const DEFAULT_DAILY_LIMIT = 2000;
 
 /**
  * Progress milestones (services/orderProgressService.js). NO default name on purpose:
@@ -43,7 +62,54 @@ export const OPTIONAL_TEMPLATE_ENV = {
 
 const DEFAULT_GRAPH_VERSION = 'v23.0';
 
-let warnedOff = false;
+const warned = new Set();
+const warnOnce = (key, msg) => {
+  if (warned.has(key)) return;
+  warned.add(key);
+  console.warn(msg);
+};
+
+/** off | shadow | live. Unset → shadow; anything unrecognised → shadow (never live by accident). */
+export function getWhatsAppMode() {
+  const raw = String(process.env.WHATSAPP_MODE || '').trim().toLowerCase();
+  if (!raw) return 'shadow';
+  if (WHATSAPP_MODES.includes(raw)) return raw;
+  warnOnce(`mode:${raw}`, `[WhatsApp] WHATSAPP_MODE="${raw}" not recognised — using shadow (nothing is sent)`);
+  return 'shadow';
+}
+
+/** waplify | meta. Unset → waplify; anything unrecognised → waplify. */
+export function getWhatsAppProvider() {
+  const raw = String(process.env.WHATSAPP_PROVIDER || '').trim().toLowerCase();
+  if (!raw) return 'waplify';
+  if (WHATSAPP_PROVIDERS.includes(raw)) return raw;
+  warnOnce(`provider:${raw}`, `[WhatsApp] WHATSAPP_PROVIDER="${raw}" not recognised — using waplify`);
+  return 'waplify';
+}
+
+const positiveInt = (raw, fallback) => {
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : fallback;
+};
+
+/** The chosen provider's credentials, or null when any required one is missing. */
+function providerCredentials(provider) {
+  if (provider === 'meta') {
+    const phoneNumberId = String(process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim();
+    const accessToken = String(process.env.WHATSAPP_ACCESS_TOKEN || '').trim();
+    if (!phoneNumberId || !accessToken) return null;
+    return {
+      phoneNumberId,
+      accessToken,
+      graphVersion: String(process.env.WHATSAPP_GRAPH_VERSION || '').trim() || DEFAULT_GRAPH_VERSION,
+    };
+  }
+  const apiKey = String(process.env.WAPLIFY_API_KEY || '').trim();
+  if (!apiKey) return null;
+  const baseUrl = (String(process.env.WAPLIFY_BASE_URL || '').trim() || DEFAULT_WAPLIFY_BASE_URL).replace(/\/+$/, '');
+  const wabaPhoneId = String(process.env.WAPLIFY_WABA_PHONE_ID || '').trim();
+  return { apiKey, baseUrl, ...(wabaPhoneId ? { wabaPhoneId } : {}) };
+}
 
 /** Parse WHATSAPP_TEST_RECIPIENTS ("+9198…, 98…") into a Set of E.164 numbers, or null. */
 const parseAllowlist = (raw, toE164) => {
@@ -56,20 +122,27 @@ const parseAllowlist = (raw, toE164) => {
 
 /**
  * The sending config, or null when the channel is off.
+ *
+ * In shadow mode the provider's credentials are spread in when present but are not
+ * required — nothing is sent. In live mode missing credentials turn the channel off.
+ *
  * @param {(phone: string) => string|null} toE164 - number normaliser (utils/identity.toE164India)
  * @returns {null | {
- *   phoneNumberId: string, accessToken: string, graphVersion: string,
- *   language: string, templates: Record<string,string>, testRecipients: Set<string>|null
+ *   mode: 'shadow'|'live', provider: 'waplify'|'meta', dailyLimit: number,
+ *   language: string, templates: Record<string,string>, testRecipients: Set<string>|null,
+ *   phoneNumberId?: string, accessToken?: string, graphVersion?: string,
+ *   apiKey?: string, baseUrl?: string, wabaPhoneId?: string
  * }}
  */
 export function getWhatsAppConfig(toE164) {
-  const phoneNumberId = String(process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim();
-  const accessToken = String(process.env.WHATSAPP_ACCESS_TOKEN || '').trim();
-  if (!phoneNumberId || !accessToken) {
-    if (!warnedOff) {
-      warnedOff = true;
-      console.warn('[WhatsApp] WHATSAPP_PHONE_NUMBER_ID / WHATSAPP_ACCESS_TOKEN not set — WhatsApp order updates are OFF (emails unaffected)');
-    }
+  const mode = getWhatsAppMode();
+  if (mode === 'off') return null;
+  const provider = getWhatsAppProvider();
+  const creds = providerCredentials(provider);
+  if (mode === 'live' && !creds) {
+    warnOnce(`creds:${provider}`, provider === 'meta'
+      ? '[WhatsApp] WHATSAPP_MODE=live but WHATSAPP_PHONE_NUMBER_ID / WHATSAPP_ACCESS_TOKEN not set — WhatsApp order updates are OFF (emails unaffected)'
+      : '[WhatsApp] WHATSAPP_MODE=live but WAPLIFY_API_KEY not set — WhatsApp order updates are OFF (emails unaffected)');
     return null;
   }
   const templates = {};
@@ -81,9 +154,10 @@ export function getWhatsAppConfig(toE164) {
     if (name) templates[event] = name;
   }
   return {
-    phoneNumberId,
-    accessToken,
-    graphVersion: String(process.env.WHATSAPP_GRAPH_VERSION || '').trim() || DEFAULT_GRAPH_VERSION,
+    ...(creds || {}),
+    mode,
+    provider,
+    dailyLimit: positiveInt(process.env.WHATSAPP_DAILY_LIMIT, DEFAULT_DAILY_LIMIT),
     language: String(process.env.WHATSAPP_TEMPLATE_LANGUAGE || '').trim() || 'en',
     templates,
     // While on Meta's test number, only these numbers can receive. Set it and every
@@ -92,9 +166,9 @@ export function getWhatsAppConfig(toE164) {
   };
 }
 
-/** For tests: forget that the "channel is off" warning was already logged. */
+/** For tests: forget which one-time warnings were already logged. */
 export function _resetWhatsAppWarning() {
-  warnedOff = false;
+  warned.clear();
 }
 
-export default { getWhatsAppConfig, TEMPLATE_ENV, OPTIONAL_TEMPLATE_ENV };
+export default { getWhatsAppConfig, getWhatsAppMode, getWhatsAppProvider, TEMPLATE_ENV, OPTIONAL_TEMPLATE_ENV };

@@ -26,9 +26,12 @@ import { useLayout } from '../ui/layout';
 import { colors, font, radius, spacing } from '../theme';
 import { Button } from '../ui';
 import { MessageBubble } from './MessageBubble';
+import { MessageActions, type MessageAction } from './MessageActions';
+import { pressHaptic } from './haptics';
+import { copyText } from './clipboard';
 import { SwipeToReply } from './SwipeToReply';
 
-export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🙏', '✅', '👀'];
+export { QUICK_REACTIONS } from './MessageActions';
 
 /** How far up (in points) the reader must scroll before the "jump to latest" button shows. */
 const SHOW_JUMP_AFTER = 400;
@@ -50,6 +53,9 @@ export function MessageList({
   header,
   unreadAfterSeq,
   loadOlderUntil,
+  othersReadSeq,
+  focusMessageId,
+  focusSeq,
 }: {
   messages: Message[];
   meId: string;
@@ -68,6 +74,12 @@ export function MessageList({
   unreadAfterSeq?: number | null;
   /** Load older pages until this seq is loaded (tap a quote whose original is far up). */
   loadOlderUntil?: (seq: number) => Promise<void>;
+  /** Direct messages: everyone else has read up to here — the ✓✓ on my messages. */
+  othersReadSeq?: number | null;
+  /** Scroll to and tint this message once it is loaded (a notification tap, a search result). */
+  focusMessageId?: string | null;
+  /** Its seq, when known: older pages are loaded back to it (bounded, like a quote jump). */
+  focusSeq?: number | null;
 }) {
   const rows = useMemo(() => buildRows(messages, groupChat, { unreadAfterSeq, meId }), [messages, groupChat, unreadAfterSeq, meId]);
   const { bubbleMax, tablet, columnWidth } = useLayout();
@@ -101,6 +113,22 @@ export function MessageList({
     setHighlightId(jumpTarget);
     setJumpTarget(null);
   }
+  // A notification named a message: tint it once it is in the list (it usually
+  // is — a new message is the newest one).
+  const [focused, setFocused] = useState<string | null>(null);
+  if (focusMessageId && focused !== focusMessageId) {
+    setFocused(focusMessageId);
+    if (rowIndexOf(rows, focusMessageId) >= 0) setHighlightId(focusMessageId);
+    else setJumpTarget(focusMessageId);
+  }
+  // Not loaded yet: fetch older pages back to it (bounded in loadOlderUntil).
+  useEffect(() => {
+    if (focused && focusSeq && loadOlderUntil && rowIndexOf(rows, focused) < 0) {
+      void loadOlderUntil(focusSeq).catch(() => setJumpTarget(null));
+    }
+    // Once per target, not on every new message.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focused]);
   // Scroll to the tinted message, then let the tint fade.
   useEffect(() => {
     if (!highlightId) return;
@@ -128,22 +156,32 @@ export function MessageList({
       .catch(() => setJumpTarget(null));
   };
 
+  // Long-press: the reaction bar + actions card (MessageActions).
+  const [selected, setSelected] = useState<Message | null>(null);
   const actions = (m: Message) => {
+    pressHaptic();
+    setSelected(m);
+  };
+  const actionsFor = (m: Message): MessageAction[] => {
     const mine = m.sender?.id === meId;
-    const items: { label: string; run: () => void; destructive?: boolean }[] = [];
-    if (onQuote && replyable(m)) items.push({ label: 'Reply', run: () => onQuote(m) });
-    if (onOpenThread && !m.threadRoot && m.kind === 'user') items.push({ label: 'Reply in thread', run: () => onOpenThread(m) });
-    if (canAskSeen(m, meId)) items.push({ label: 'Seen by', run: () => showSeen(m) });
-    items.push({ label: 'React', run: () => reactSheet(m) });
-    if (m.kind === 'user' && !m.deleted && !m.pending) {
-      items.push({ label: m.starred ? 'Unstar' : 'Star', run: () => star(m, !m.starred) });
-      items.push({ label: m.pinned ? 'Unpin' : 'Pin for everyone', run: () => pin(m, !m.pinned) });
-      if (m.text) items.push({ label: 'Share / copy text', run: () => void Share.share({ message: m.text }).catch(() => {}) });
-      if (!mine && !m.threadRoot) items.push({ label: 'Mark unread from here', run: () => markUnread(m) });
+    const items: MessageAction[] = [];
+    if (onQuote && replyable(m)) items.push({ key: 'reply', label: 'Reply', icon: 'arrow-undo-outline', run: () => onQuote(m) });
+    if (onOpenThread && !m.threadRoot && m.kind === 'user') {
+      items.push({ key: 'thread', label: 'Reply in thread', icon: 'chatbubbles-outline', run: () => onOpenThread(m) });
     }
-    if (mine && isEditable(m) && m.text) items.push({ label: 'Edit', run: () => setEditing(m) });
-    if (mine && isEditable(m)) items.push({ label: 'Delete', destructive: true, run: () => confirmDelete(m) });
-    showMenu(items);
+    if (m.kind === 'user' && !m.deleted && !m.pending && m.text) {
+      items.push({ key: 'copy', label: 'Copy', icon: 'copy-outline', run: () => void copyText(m.text) });
+      items.push({ key: 'share', label: 'Share', icon: 'share-outline', run: () => void Share.share({ message: m.text }).catch(() => {}) });
+    }
+    if (canAskSeen(m, meId)) items.push({ key: 'seen', label: 'Seen by', icon: 'eye-outline', run: () => showSeen(m) });
+    if (m.kind === 'user' && !m.deleted && !m.pending) {
+      items.push({ key: 'star', label: m.starred ? 'Unstar' : 'Star', icon: m.starred ? 'star' : 'star-outline', run: () => star(m, !m.starred) });
+      items.push({ key: 'pin', label: m.pinned ? 'Unpin' : 'Pin for everyone', icon: m.pinned ? 'pin' : 'pin-outline', run: () => pin(m, !m.pinned) });
+      if (!mine && !m.threadRoot) items.push({ key: 'unread', label: 'Mark unread from here', icon: 'mail-unread-outline', run: () => markUnread(m) });
+    }
+    if (mine && isEditable(m) && m.text) items.push({ key: 'edit', label: 'Edit', icon: 'create-outline', run: () => setEditing(m) });
+    if (mine && isEditable(m)) items.push({ key: 'delete', label: 'Delete', icon: 'trash-outline', destructive: true, run: () => confirmDelete(m) });
+    return items;
   };
 
   const qc = useQueryClient();
@@ -184,11 +222,6 @@ export function MessageList({
       })
       .catch((e) => Alert.alert('Could not check who has seen it', errorMessage(e)));
 
-  const reactSheet = (m: Message) =>
-    showMenu(QUICK_REACTIONS.map((e) => {
-      const on = m.reactions.some((r) => r.emoji === e && r.userIds.includes(meId));
-      return { label: on ? `${e}  (remove)` : e, run: () => onReact(m, e, !on) };
-    }));
 
   const confirmDelete = (m: Message) =>
     Alert.alert('Delete this message?', 'It is removed for everyone in this chat, on the phone and the website.', [
@@ -228,6 +261,7 @@ export function MessageList({
                 onRetry={onRetry}
                 onOpenQuote={openQuote}
                 highlight={highlightId === item.m.id}
+                othersReadSeq={othersReadSeq}
               />
             </SwipeToReply>
           )
@@ -268,6 +302,13 @@ export function MessageList({
         </Animated.View>
       ) : null}
       <EditModal message={editing} onClose={() => setEditing(null)} />
+      <MessageActions
+        message={selected}
+        meId={meId}
+        actions={selected ? actionsFor(selected) : []}
+        onReact={onReact}
+        onClose={() => setSelected(null)}
+      />
     </>
   );
 }

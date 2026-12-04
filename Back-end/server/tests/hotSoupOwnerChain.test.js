@@ -1,0 +1,135 @@
+/**
+ * Who holds a step — pure, no database (services/followUp/people.js).
+ *
+ * Owner rule (2026-12-03): an admin is NEVER a holder, owner or assignee. Chain
+ * for a step: the named person → an admin's assignment → the team's head → the
+ * team's active members → Unassigned. A deactivated or deleted owner is no owner.
+ * Escalations may still reach admins, and name the holder, never "you".
+ */
+import mongoose from 'mongoose';
+import { jest } from '@jest/globals';
+
+jest.unstable_mockModule('../queue/queues.js', () => ({
+  getNotificationsQueue: () => ({ add: async () => ({}) }), getOrderQueue: () => ({ add: async () => ({}) }),
+  getSearchSyncQueue: () => ({ add: async () => ({}) }), enqueueNotification: () => {}, closeQueues: async () => {},
+}));
+
+const {
+  loadPeople, resolveOwner, holdersOf, recipientsFor, effectiveOwner, holderName,
+} = await import('../services/followUp/people.js');
+const { buildAlert } = await import('../services/followUp/sweep.js');
+const { summaryHref, groupByHolder } = await import('../services/hotSoup/summary.js');
+const { heldBy } = await import('../services/hotSoup/items.js');
+
+const oid = () => new mongoose.Types.ObjectId();
+const staff = (name, team, { isHead = false, active = true } = {}) => ({ _id: oid(), name, role: 'staff', staff: { team, isHead, active } });
+const admin = (name) => ({ _id: oid(), name, role: 'admin' });
+const people = (users) => loadPeople({ findChatUsers: async () => users });
+const step = (team, candidate, extra = {}) => ({ team, candidate: candidate ? { user: candidate._id } : null, acceptTeams: '*', ownerSource: 'holder', ...extra });
+
+describe('the fallback chain', () => {
+  const asha = staff('Asha', 'operations');
+  const nevin = staff('Nevin', 'operations', { isHead: true });
+  const ravi = staff('Ravi', 'operations');
+  const boss = admin('Vyshnav');
+
+  it('the named person, while active', async () => {
+    const p = await people([asha, nevin, boss]);
+    expect(resolveOwner(step('operations', asha), p)).toMatchObject({ user: asha._id, source: 'holder' });
+  });
+
+  it('an inactive or deleted named person → the team head', async () => {
+    const gone = { ...asha, staff: { ...asha.staff, active: false } };
+    const p = await people([gone, nevin, boss]);
+    expect(resolveOwner(step('operations', gone), p)).toMatchObject({ user: nevin._id, source: 'team_head' });
+    expect(resolveOwner(step('operations', { _id: oid() }), p)).toMatchObject({ user: nevin._id, source: 'team_head' });
+  });
+
+  it('no head → the team\'s active members together', async () => {
+    const p = await people([asha, ravi, boss]);
+    const owner = resolveOwner(step('operations', null), p);
+    expect(owner).toEqual({ user: null, name: 'Operations team', team: 'operations', source: 'team' });
+    expect(holdersOf(owner, p).map((u) => u.name)).toEqual(['Asha', 'Ravi']);
+  });
+
+  it('nobody → Unassigned, held by nobody', async () => {
+    const p = await people([boss]);
+    const owner = resolveOwner(step('hr', null), p);
+    expect(owner).toMatchObject({ user: null, name: 'Unassigned', source: 'unassigned' });
+    expect(holdersOf(owner, p)).toEqual([]);
+  });
+
+  it('an admin named on the item is never its holder', async () => {
+    const p = await people([nevin, boss]);
+    expect(resolveOwner(step('operations', boss), p)).toMatchObject({ user: nevin._id, source: 'team_head' });
+    expect(resolveOwner(step('admins', boss), p).source).toBe('unassigned');
+  });
+
+  it('an admin\'s assignment counts only when nobody valid is named, and only while the assignee is active', async () => {
+    const p = await people([asha, ravi, nevin, boss]);
+    expect(resolveOwner(step('operations', null), p, { user: ravi._id })).toMatchObject({ user: ravi._id, source: 'assigned' });
+    expect(resolveOwner(step('operations', asha), p, { user: ravi._id })).toMatchObject({ user: asha._id, source: 'holder' });
+    expect(resolveOwner(step('operations', null), p, { user: boss._id }).source).toBe('team_head'); // never an admin
+    const p2 = await people([asha, nevin, boss]); // Ravi left
+    expect(resolveOwner(step('operations', null), p2, { user: ravi._id }).source).toBe('team_head');
+  });
+});
+
+describe('admins never hold, never get reminded, are only escalated to', () => {
+  const nevin = staff('Nevin', 'operations', { isHead: true });
+  const boss = admin('Vyshnav');
+
+  it('holdersOf never returns an admin — not for an old "Admins" owner, not for an admin owner', async () => {
+    const p = await people([nevin, boss]);
+    expect(holdersOf({ user: null, source: 'admins' }, p)).toEqual([]);
+    expect(holdersOf({ user: boss._id, source: 'holder' }, p)).toEqual([]);
+  });
+
+  it('old rows: "Admins" or an admin owner re-run the chain', async () => {
+    const p = await people([nevin, boss]);
+    expect(effectiveOwner({ user: null, name: 'Admins', source: 'admins' }, 'operations', p)).toMatchObject({ user: nevin._id, source: 'team_head' });
+    expect(effectiveOwner({ user: boss._id, name: 'Vyshnav', source: 'holder' }, 'operations', p)).toMatchObject({ user: nevin._id });
+    expect(holderName({ user: null, name: 'Admins', source: 'admins' })).toBe('Unassigned');
+  });
+
+  it('remind / due reach the holder chain, never an admin; head / admin levels may reach admins', async () => {
+    const p = await people([boss]); // nobody on the team at all
+    for (const level of ['remind', 'due']) {
+      expect(recipientsFor(level, { user: null, source: 'admins' }, 'operations', p)).toEqual([]);
+      expect(recipientsFor(level, { user: boss._id, source: 'holder' }, 'operations', p)).toEqual([]);
+    }
+    expect(recipientsFor('head', { user: null, source: 'unassigned' }, 'operations', p)).toEqual([boss]);
+    expect(recipientsFor('admin', { user: null, source: 'unassigned' }, 'operations', p)).toEqual([boss]);
+    const p2 = await people([nevin, boss]);
+    expect(recipientsFor('due', { user: null, source: 'admins' }, 'operations', p2)).toEqual([nevin]);
+  });
+
+  it('escalation wording names the holder, never "you"', () => {
+    const row = { _id: oid(), subject: 'problem', refLabel: 'Problem AB12', stage: 'problem.open', itemName: 'Printer', dueAt: new Date('2026-11-20T04:30:00Z') };
+    const now = new Date('2026-12-03T06:30:00Z');
+    const named = buildAlert('admin', { ...row, ownerAtLate: { user: oid(), name: 'Aromal S', source: 'holder' } }, row.dueAt, [], now);
+    expect(named.text).toMatch(/^Aromal S's step is 13d late/);
+    expect(named.push.body).toContain('Holder: Aromal S.');
+    const nobody = buildAlert('head', { ...row, ownerAtLate: { user: null, name: 'Admins', source: 'admins' } }, row.dueAt, [], now);
+    expect(nobody.text).toMatch(/^An unassigned step is 13d late/);
+    for (const a of [named, nobody]) expect(`${a.title} ${a.text} ${a.push.title} ${a.push.body}`).not.toMatch(/\byou(r)?\b/i);
+  });
+
+  it('the summary groups only staff, and an admin has no "mine" link or items', async () => {
+    const ravi = staff('Ravi', 'operations');
+    const p = await people([nevin, ravi, boss]);
+    const items = [
+      { key: 'a', heat: 'hot', owner: { id: String(nevin._id), source: 'team_head', team: 'operations' } },
+      { key: 'b', heat: 'cool', owner: { id: null, source: 'unassigned', team: '' } },
+      { key: 'c', heat: 'warm', owner: { id: null, source: 'admins', team: '' } },
+      { key: 'd', heat: 'warm', owner: { id: String(boss._id), source: 'holder', team: '' } },
+    ];
+    const groups = groupByHolder(items, p);
+    expect([...groups.keys()]).toEqual([String(nevin._id)]);
+    expect(summaryHref('admin')).toBe('/admin/hot-soup');
+    expect(summaryHref('admin')).not.toMatch(/view=mine/);
+    expect(heldBy(items, boss)).toEqual([]);
+    const teamItem = { key: 't', heat: 'cool', owner: { id: null, source: 'team', team: 'operations' } };
+    expect(heldBy([teamItem], ravi)).toEqual([teamItem]);
+  });
+});

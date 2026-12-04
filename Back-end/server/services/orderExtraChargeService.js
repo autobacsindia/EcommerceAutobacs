@@ -24,7 +24,7 @@ import {
   MIN_EXTRA_RUPEES, MIN_REASON_CHARS,
 } from '../config/extraCharges.js';
 import {
-  VISIBLE_TO_CUSTOMER, customerView, extraTotals, idOf, isAdmin, isOrderClosed, isReceivedOutside, liveLink, mayDecide, mayRecordReceived,
+  VISIBLE_TO_CUSTOMER, customerView, isPriceChange, priceChangesOf, priceUpdateOf, extraTotals, idOf, isAdmin, isOrderClosed, isReceivedOutside, liveLink, mayDecide, mayRecordReceived,
   seesAllExtras, seesOrderExtras, sellsThisOrder, statusLabel, toPaise, gstWithExtras, purposeOf,
 } from '../utils/extraCharge.js';
 
@@ -92,7 +92,10 @@ export function shape(extra, actor, now = Date.now()) {
       orderTotal: extra.received.orderTotal,
       // File ids only: the bytes are streamed through GET .../proof/:fileId after a permission check.
       proof: (extra.received.proof || []).map((f) => ({ id: idOf(f._id), name: f.name || '', contentType: f.contentType })),
+      item: extra.received.item?.lineId ? { lineId: idOf(extra.received.item.lineId), name: extra.received.item.name || '' } : null,
     } : null,
+    rev: extra.rev || 0,
+    edited: extra.editedAt ? { by: extra.editedByName || '', at: extra.editedAt } : null,
     voided: extra.status === 'voided' ? { by: extra.voidedByName || '', at: extra.voidedAt || null, reason: extra.voidReason || '' } : null,
     transferId: idOf(extra.transfer),
     refund: extra.refund ? {
@@ -111,7 +114,8 @@ export function shape(extra, actor, now = Date.now()) {
       sendLink: extra.status === 'approved' && manage && !extra.bankTransferPendingAt && !link,
       recordBank: extra.status === 'approved' && manage && !extra.bankTransferPendingAt,
       refund: isAdmin(actor) && extra.status === 'paid' && (!extra.refund || ['due', 'failed'].includes(extra.refund.status)),
-      void: isAdmin(actor) && isReceivedOutside(extra) && extra.status === 'paid' && (!extra.refund || extra.refund.status === 'due'),
+      void: mayRecordReceived(actor) && isReceivedOutside(extra) && extra.status === 'paid' && (!extra.refund || extra.refund.status === 'due'),
+      editReceived: mayRecordReceived(actor) && isReceivedOutside(extra) && extra.status === 'paid' && !extra.refund,
     },
     history: (extra.history || []).map((h) => ({ at: h.at, by: h.byName || '', action: h.action, note: h.note || '' })),
   };
@@ -339,6 +343,12 @@ export async function listForOrder(actor, orderId) {
     totals: { ...extraTotals(order, extras), gst: gstWithExtras(order, extras) },
     canAdd,
     canRecordReceived,
+    // The order's product lines (the price-change form picks one) and each line at
+    // today's price — derived from the snapshot + kept price changes, never stored.
+    items: canRecordReceived ? (order.items || []).filter((it) => it?._id).map((it) => ({
+      lineId: idOf(it._id), name: it.name || '', quantity: it.quantity || 1, price: it.price || 0,
+    })) : [],
+    priceChanges: priceChangesOf(order, extras),
   };
 }
 
@@ -479,9 +489,17 @@ export async function customerReceipt(user, orderId, id) {
 
 /** What the customer's own order page shows. Nothing before Accounts approved. */
 export async function forCustomer(order) {
-  const rows = (await orderExtraChargeRepository.findByOrder(order._id)).filter((e) => VISIBLE_TO_CUSTOMER.includes(e.status));
-  const { extrasPaid, finalAmount } = extraTotals(order, rows);
-  return { extras: rows.map((e) => customerView(e)), totals: { extrasPaid, finalAmount } };
+  const all = await orderExtraChargeRepository.findByOrder(order._id);
+  const rows = all.filter((e) => VISIBLE_TO_CUSTOMER.includes(e.status));
+  // A price change is shown on its product line (priceUpdate), not as an "extra charge".
+  const charges = rows.filter((e) => !isPriceChange(e));
+  const { finalAmount } = extraTotals(order, rows);
+  const { extrasPaid } = extraTotals(order, charges);
+  return {
+    extras: charges.map((e) => customerView(e)),
+    totals: { extrasPaid, finalAmount },
+    priceUpdate: priceUpdateOf(order, all),
+  };
 }
 
 /** Admin's list of extras the customer is owed. Bounded; the screen shows a count. */
