@@ -530,6 +530,14 @@ export const mockApi: PartnerApi = {
     await wait(150);
     updatesSeenAt = now();
   },
+
+  // The demo has no server to push from: accept and forget.
+  async registerPush() {
+    await wait(50);
+  },
+  async unregisterPush() {
+    await wait(50);
+  },
 };
 
 /** Stand-in for procurement, used by the dev-only buttons on the status screens. */

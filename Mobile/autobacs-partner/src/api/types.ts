@@ -368,4 +368,9 @@ export interface PartnerApi {
 
   updates(): Promise<UpdatesFeed>;
   markUpdatesSeen(): Promise<void>;
+
+  /** Save this phone's Expo push token for the signed-in supplier (idempotent; sent every launch). */
+  registerPush(input: { token: string; platform: 'ios' | 'android' }): Promise<void>;
+  /** Sign-out on this phone: stop sending this supplier's updates to it. */
+  unregisterPush(token: string): Promise<void>;
 }

@@ -1,8 +1,10 @@
+import { useEffect } from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../src/api';
 import { updatesKey } from '../../src/features/updates';
+import { setAppBadge } from '../../src/push/push';
 import { HIDDEN_TAB_BUTTON } from '../../src/features/tabs';
 import { colors, font } from '../../src/theme';
 
@@ -10,6 +12,11 @@ export default function AppTabs() {
   // The unread badge. The feed is a few small indexed reads; every 2 minutes while open is plenty.
   const updates = useQuery({ queryKey: updatesKey, queryFn: () => api.updates(), refetchInterval: 120_000 });
   const unread = updates.data?.unread ?? 0;
+  // The app-icon number follows the tab badge (cleared when the Updates tab is read).
+  const known = updates.data !== undefined;
+  useEffect(() => {
+    if (known) void setAppBadge(unread);
+  }, [known, unread]);
   return (
     <Tabs
       screenOptions={{

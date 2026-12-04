@@ -81,11 +81,10 @@ const dataOf = (item) => ({ type: 'partner', kind: item.kind, target: item.targe
 
 export function messagesFor(items, unread) {
   if (items.length > MAX_PER_SWEEP) {
-    return [{ title: 'Autobacs Partner', body: `You have ${items.length} new updates.`, data: { type: 'partner', kind: 'many', target: { type: 'updates' } } }];
+    return [{ title: 'Autobacs Partner', body: `You have ${items.length} new updates.`, data: { type: 'partner', kind: 'many', target: { type: 'updates' } }, badge: unread }];
   }
-  return items.map((i) => ({ title: i.title, body: i.body, data: dataOf(i) }))
-    // iOS app-icon badge = what the Updates tab would show as unread.
-    .map((m) => ({ ...m, badge: unread }));
+  // iOS app-icon badge = what the Updates tab would show as unread.
+  return items.map((i) => ({ title: i.title, body: i.body, data: dataOf(i), badge: unread }));
 }
 
 async function sweepAccount(accountId, devices, { now, send, feed }) {
@@ -109,7 +108,7 @@ async function sweepAccount(accountId, devices, { now, send, feed }) {
       { $setOnInsert: { sentIds: ids.slice(0, MAX_SENT_IDS), rev: 0 } },
       { upsert: true },
     ).catch((err) => { if (err?.code !== 11000) throw err; });
-    return { seeded: ids.length };
+    return { seeded: true };
   }
   const sent = new Set(state.sentIds);
   const fresh = f.notifications.filter((n) => !sent.has(n.id));

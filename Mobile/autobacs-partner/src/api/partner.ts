@@ -216,4 +216,11 @@ export const partnerApi: PartnerApi = {
   async markUpdatesSeen() {
     await http.post(`${P}/notifications/seen`, {});
   },
+
+  async registerPush(input) {
+    await http.put(`${P}/me/push-token`, input);
+  },
+  async unregisterPush(token) {
+    await http.del(`${P}/me/push-token`, { token });
+  },
 };

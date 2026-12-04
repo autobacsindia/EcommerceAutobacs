@@ -12,6 +12,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, type AuthResult, type SupplierAccount } from '../api';
 import { loadToken, setToken, setUnauthorizedHandler } from '../api/client';
 import { forgetSignInPassword } from './signInPassword';
+import { unregisterPush } from '../push/push';
 
 export const ME_KEY = ['me'] as const;
 
@@ -40,6 +41,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     forgetSignInPassword();
+    // While the token still works: stop this phone getting this supplier's pushes.
+    await unregisterPush();
     await setToken(null);
     setHasToken(false);
     qc.clear(); // nothing of the previous supplier stays on the phone
