@@ -102,6 +102,7 @@ import slipReaderRoutes from './slipReader.js';
 import subscriptionDueRoutes from './subscriptionDues.js';
 import supplierBillRoutes from './supplierBills.js';
 import gstInvoiceRoutes from './gstInvoices.js';
+import whatsappRoutes from './whatsapp.js';
 import incentiveRoutes from './incentives.js';
 import googleReviewRoutes from './googleReviews.js';
 import supplierRoutes from './suppliers.js';
@@ -261,6 +262,7 @@ apiRouter.use('/subscription-dues', subscriptionDueRoutes);
 apiRouter.use('/supplier-bills', supplierBillRoutes);
 // The real GST invoice Accounts uploads for a dispatched order (services/gstInvoiceService.js).
 apiRouter.use('/gst-invoices', gstInvoiceRoutes);
+apiRouter.use('/whatsapp', whatsappRoutes);
 apiRouter.use('/incentives', incentiveRoutes);
 // Google review bonus (salesperson sends a screenshot, marketing head / admin verifies → Roav Points).
 apiRouter.use('/google-reviews', googleReviewRoutes);

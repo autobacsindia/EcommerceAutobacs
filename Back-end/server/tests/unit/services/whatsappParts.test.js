@@ -23,6 +23,7 @@ const { sendTemplateMessage, cleanParam } = await import('../../../services/what
 const { enqueueOrderWhatsApp, WHATSAPP_JOB } = await import('../../../services/whatsapp/orderWhatsAppService.js');
 
 const ENV_KEYS = [
+  'WHATSAPP_MODE', 'WHATSAPP_PROVIDER',
   'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_TEST_RECIPIENTS',
   'WHATSAPP_TEMPLATE_ORDER_SHIPPED', 'WHATSAPP_GRAPH_VERSION', 'REDIS_URL', 'QUEUE_REDIS_URL',
   'PAYMENT_FAILED_EMAIL_DELAY_MINUTES',
@@ -31,6 +32,7 @@ const savedEnv = {};
 beforeAll(() => { for (const k of ENV_KEYS) savedEnv[k] = process.env[k]; });
 beforeEach(() => {
   for (const k of ENV_KEYS) delete process.env[k];
+  process.env.WHATSAPP_MODE = 'live'; process.env.WHATSAPP_PROVIDER = 'meta';
   added.length = 0;
   addImpl = async (name, data, opts) => { added.push({ name, data, opts }); };
   _resetWhatsAppWarning();

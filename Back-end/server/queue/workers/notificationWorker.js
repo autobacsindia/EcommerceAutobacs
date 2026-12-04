@@ -5,7 +5,7 @@
  *   send-order-invoice       { orderId }          — generate + email the invoice/receipt (idempotent)
  *   send-order-status-email  { orderId, status }  — fulfillment status-change email (idempotent)
  *   send-shipment-email      { orderId, shipmentId, kind } — ONE parcel of a split shipment (idempotent per parcel)
- *   send-order-whatsapp      { orderId, status, shipmentId?, occurrence?, amount? } — WhatsApp twin of the
+ *   send-order-whatsapp      { orderId, status, shipmentId?, occurrence?, amount?, detail? } — WhatsApp twin of the
  *                            two jobs above; its own job + stamp (Order.whatsappNotified), see
  *                            services/whatsapp/orderWhatsAppService.js
  *   send-order-progress-email { orderId, kind, shipmentId?, stage? } — preparing / packed / courier booked /
@@ -142,14 +142,17 @@ const handlers = {
   },
 
   // WhatsApp for one order event. Never touches the email stamp; throws only on a
-  // transient Meta failure (so BullMQ retries), and returns quietly when the channel
-  // is off, the customer did not opt in, or the number is not a valid Indian mobile.
+  // transient provider failure (so BullMQ retries) — on the last attempt it records
+  // the failure instead — and returns quietly when the channel is off, the customer
+  // did not opt in or opted out, or the number is not a valid Indian mobile.
   [WHATSAPP_JOB]: async (job) => {
-    const { orderId, status, shipmentId, occurrence, amount } = job.data;
+    const { orderId, status, shipmentId, occurrence, amount, detail } = job.data;
     const res = await sendOrderWhatsApp(orderId, status, {
       shipmentId: shipmentId || null,
       occurrence: occurrence ?? null,
       amount: amount ?? null,
+      detail: detail || null,
+      finalAttempt: job.attemptsMade + 1 >= (job.opts?.attempts || 1),
     });
     if (res.status !== 'sent' && res.status !== 'disabled') {
       console.log(`[Notifications] ${WHATSAPP_JOB} ${orderId} ${status}: ${res.status}`);

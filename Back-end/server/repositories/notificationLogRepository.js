@@ -15,6 +15,18 @@ class NotificationLogRepository {
   aggregate(...args) { return NotificationLog.aggregate(...args); }
   getOrderStats(...args) { return NotificationLog.getOrderStats(...args); }
 
+  /**
+   * The WhatsApp rows for one order, newest first, for the staff order page.
+   * Bounded; served by the { orderId, type } index.
+   */
+  listWhatsAppForOrder(orderId, limit = 50) {
+    return NotificationLog.find({ orderId, type: 'whatsapp' })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .select('event status errorMessage deliveryStatus deliveryStatusAt recipient provider metadata.template metadata.mode createdAt updatedAt')
+      .lean();
+  }
+
   /** Write a log row once per notificationId (a retried job updates, never duplicates). */
   upsertByNotificationId(notificationId, fields) {
     // notificationId must not also be in $set: Mongo refuses the same path in both.

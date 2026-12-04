@@ -22,6 +22,7 @@ import { buildOrderLines, variantDisplayName } from '@/lib/orderLines';
 import OrderShipments from '@/components/admin/OrderShipments';
 import OrderSellerCredit from '@/components/admin/OrderSellerCredit';
 import GstInvoiceCard from '@/components/orders/GstInvoiceCard';
+import OrderWhatsAppStatus from '@/components/orders/OrderWhatsAppStatus';
 import OrderCancellations from '@/components/admin/OrderCancellations';
 import RefundAllPanel from '@/components/admin/RefundAllPanel';
 import { cancelledQuantityForItem } from '@/lib/orderFulfilment';
@@ -1005,6 +1006,9 @@ function AdminOrderDetailPageInner() {
 
           {/* The real GST invoice (Zoho) Accounts uploads after dispatch. Admin only (marketing views read-only). */}
           {canManage && <GstInvoiceCard orderId={orderId} />}
+
+          {/* WhatsApp: sent / failed – reason, per customer update (read-only). */}
+          <OrderWhatsAppStatus orderId={orderId} />
 
           {/* Order Status */}
           <div className="bg-white rounded-lg shadow">
