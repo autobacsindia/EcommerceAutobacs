@@ -24,7 +24,7 @@ import {
   validateRefundRevert,
   validateCancellationRefundRevert
 } from "../middleware/validationMiddleware.js";
-import { protect, admin, adminOrMarketing } from "../middleware/authMiddleware.js";
+import { protect, admin, adminOrMarketing, staffOrAdmin } from "../middleware/authMiddleware.js";
 import { uploadPdfSingle, validatePdfUpload, handleMulterError } from "../middleware/uploadMiddleware.js";
 import { checkoutRateLimit } from "../middleware/rateLimitMiddleware.js";
 import { validateCancellation } from "../middleware/orderStatusMiddleware.js";
@@ -41,6 +41,7 @@ import {
   downloadExtraChargeReceipt,
   processRefund,
   refundAll,
+  checkRazorpayRefunds,
   revertOfflineRefund,
   revertCancellationOfflineRefund,
   cancelPayment,
@@ -142,6 +143,11 @@ router.post("/:id/refund", protect, admin, validateOrderRefundBody, asyncHandler
 //          line — through the existing idempotent refund paths (Admin only)
 // @access  Private/Admin
 router.post("/:id/refund-all", protect, admin, validateIdParam, asyncHandler(refundAll));
+
+// @route   POST /orders/:id/refunds/check-razorpay
+// @desc    Record refunds Razorpay holds that this order has no record of (read-only at Razorpay)
+// @access  Admin, Accounts (checked in the handler)
+router.post("/:id/refunds/check-razorpay", protect, staffOrAdmin, validateIdParam, asyncHandler(checkRazorpayRefunds));
 
 // @route   POST /orders/:id/refund/revert
 // @desc    Withdraw an OFFLINE refund record that was a mistake, putting the order back

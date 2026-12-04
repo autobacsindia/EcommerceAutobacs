@@ -1,0 +1,360 @@
+/**
+ * "Check Razorpay" (services/refundReconcileService.js) and the no-double-refund guard in
+ * razorpayService.refundPayment.
+ *
+ * The production case: an admin's Refund press failed ("Access is forbidden"), the admin
+ * refunded by hand in the Razorpay dashboard, and the order page kept saying "Refund
+ * due". These run the REAL services against an in-memory Razorpay, so what is proved is
+ * the whole path: what Razorpay holds → what gets recorded → what the Refund button may
+ * still send.
+ */
+
+import { jest } from '@jest/globals';
+import mongoose from 'mongoose';
+
+// ── In-memory Razorpay ───────────────────────────────────────────────────────
+const gw = {
+  payments: new Map(),   // pay_id → { amount, created_at }
+  refunds: [],           // refund entities
+  created: [],           // refunds created through the API by our code
+  listForbidden: false,  // GET /payments/:id/refunds → 403 (what our live key gets)
+  createError: null,     // POST /payments/:id/refund throws this
+  allFlaky: 0,           // the next N GET /refunds calls → 403 (seen live, ~1 in 3)
+};
+process.env.RAZORPAY_READ_RETRY_MS = '0';
+let clock = 1_764_000_000;
+const forbidden = () => ({ statusCode: 403, error: { code: 'BAD_REQUEST_ERROR', description: 'Access is forbidden' } });
+
+/** A refund made by hand in the Razorpay dashboard: no order notes. */
+const dashboardRefund = (paymentId, amount, status = 'processed') => {
+  const r = { id: `rfnd_dash${gw.refunds.length + 1}`, payment_id: paymentId, amount, status, notes: { comment: '' }, created_at: ++clock };
+  gw.refunds.push(r);
+  return r;
+};
+
+// A plain class, not jest.fn: jest.config resetMocks would wipe an implementation.
+jest.unstable_mockModule('razorpay', () => ({
+  default: class MockRazorpay {
+    constructor() {
+      this.payments = {
+        fetch: async (id) => {
+          const p = gw.payments.get(id);
+          const refunded = gw.refunds.filter((r) => r.payment_id === id && r.status !== 'failed')
+            .reduce((n, r) => n + r.amount, 0);
+          return { id, amount: p.amount, amount_refunded: refunded, created_at: p.created_at, status: refunded ? 'refunded' : 'captured' };
+        },
+        fetchMultipleRefund: async (id, { count = 10, skip = 0 } = {}) => {
+          if (gw.listForbidden) throw forbidden();
+          const items = gw.refunds.filter((r) => r.payment_id === id).slice(skip, skip + count);
+          return { count: items.length, items };
+        },
+        refund: async (id, opts) => {
+          if (gw.createError) throw gw.createError;
+          const r = { id: `rfnd_api${gw.created.length + 1}`, payment_id: id, amount: opts.amount, status: 'processed', notes: opts.notes, created_at: ++clock };
+          gw.refunds.push(r);
+          gw.created.push(r);
+          return r;
+        },
+      };
+      this.refunds = {
+        all: async ({ from = 0, count = 10, skip = 0 } = {}) => {
+          if (gw.allFlaky > 0) { gw.allFlaky -= 1; throw forbidden(); }
+          const items = gw.refunds.filter((r) => r.created_at >= from).slice(skip, skip + count);
+          return { count: items.length, items };
+        },
+      };
+    }
+  },
+}));
+
+const { default: Order } = await import('../models/Order.js');
+const { default: Payment } = await import('../models/Payment.js');
+const { default: cancellationService } = await import('../services/cancellationService.js');
+const { default: razorpayService } = await import('../services/razorpayService.js');
+const { reconcileOrderRefunds } = await import('../services/refundReconcileService.js');
+const { checkRazorpayRefunds } = await import('../controllers/orderController.js');
+
+let payN = 0;
+/** Paid order: A ₹500, B ₹300 — total ₹800. */
+const seed = async (over = {}) => {
+  const paymentId = `pay_RC${++payN}`;
+  const order = await Order.create({
+    user: new mongoose.Types.ObjectId(),
+    items: [
+      { product: new mongoose.Types.ObjectId(), name: 'A', price: 500, quantity: 1 },
+      { product: new mongoose.Types.ObjectId(), name: 'B', price: 300, quantity: 1 },
+    ],
+    shippingAddress: {
+      fullName: 'Asha K', phone: '9999999999', addressLine1: '1 Road',
+      city: 'Kochi', state: 'Kerala', postalCode: '682001',
+    },
+    subtotal: 800, totalAmount: 800, status: 'processing', paymentStatus: 'paid',
+    ...over,
+  });
+  const payment = await Payment.create({
+    order: order._id, user: order.user, amount: 800, gatewayPaymentId: paymentId,
+    paymentGateway: 'razorpay', paymentMethod: 'credit_card', status: 'completed',
+  });
+  await Order.updateOne({ _id: order._id }, { $set: { payment: payment._id } });
+  gw.payments.set(paymentId, { amount: 80000, created_at: ++clock });
+  return { order, payment, paymentId };
+};
+
+/** Admin cancels line A (₹500) — the refund is then owed (`pending`). */
+const cancelA = async (order) => {
+  const res = await cancellationService.cancelLines(
+    String(order._id), { lines: [{ itemId: String(order.items[0]._id), quantity: 1 }] }, {});
+  expect(res.success).toBe(true);
+  return (await Order.findById(order._id).lean()).cancellations[0];
+};
+
+const reload = (order) => Order.findById(order._id).lean();
+
+beforeEach(() => {
+  gw.payments.clear();
+  gw.refunds.length = 0;
+  gw.created.length = 0;
+  gw.listForbidden = false;
+  gw.createError = null;
+  gw.allFlaky = 0;
+});
+
+afterEach(async () => {
+  await Order.deleteMany({});
+  await Payment.deleteMany({});
+});
+
+describe('Check Razorpay', () => {
+  it('finds a dashboard refund, records it, and clears the due — the Refund button then sends nothing', async () => {
+    const { order, payment, paymentId } = await seed();
+    const c = await cancelA(order);
+    const dash = dashboardRefund(paymentId, 50000);
+
+    const res = await reconcileOrderRefunds(String(order._id), { userId: new mongoose.Types.ObjectId() });
+
+    expect(res.success).toBe(true);
+    expect(res.recorded).toHaveLength(1);
+    expect(res.recorded[0]).toMatchObject({ refundId: dash.id, amountRupees: 500, status: 'completed' });
+    expect(res.stillOwedRupees).toBe(0);
+    expect(res.message).toMatch(/Found ₹500 refunded on Razorpay/);
+
+    const fresh = await reload(order);
+    expect(fresh.cancellations[0].refund).toMatchObject({
+      status: 'completed', razorpayRefundId: dash.id, amountPaise: 50000, paymentIncremented: true,
+    });
+    expect(fresh.cancellations[0].refund.reconciledAt).toBeTruthy();
+    expect(fresh.cancellations[0].refund.failureReason).toBeUndefined();
+    expect((await Payment.findById(payment._id).lean()).refundAmount).toBe(500);
+
+    const press = await cancellationService.refundAllDue(String(order._id));
+    expect(press.success).toBe(true);
+    expect(press.refundedRupees).toBe(0);
+    expect(gw.created).toHaveLength(0);
+    expect(String(c._id)).toBe(String(fresh.cancellations[0]._id));
+  });
+
+  it('a second check does nothing (keyed on the Razorpay refund id)', async () => {
+    const { order, payment, paymentId } = await seed();
+    await cancelA(order);
+    dashboardRefund(paymentId, 50000);
+
+    await reconcileOrderRefunds(String(order._id));
+    const before = await reload(order);
+    const again = await reconcileOrderRefunds(String(order._id));
+    const [x, y] = await Promise.all([
+      reconcileOrderRefunds(String(order._id)), reconcileOrderRefunds(String(order._id)),
+    ]);
+
+    for (const r of [again, x, y]) {
+      expect(r.success).toBe(true);
+      expect(r.recorded).toHaveLength(0);
+      expect(r.unmatched).toHaveLength(0);
+    }
+    expect(again.message).toMatch(/Nothing to change/);
+    const after = await reload(order);
+    expect(after.refundSeq).toBe(before.refundSeq);
+    expect((await Payment.findById(payment._id).lean()).refundAmount).toBe(500);
+  });
+
+  it('a partial dashboard refund is reported, never recorded as settled, and blocks Refund', async () => {
+    const { order, paymentId } = await seed();
+    await cancelA(order);
+    dashboardRefund(paymentId, 20000); // ₹200 back against ₹500 owed
+
+    const res = await reconcileOrderRefunds(String(order._id));
+    expect(res.success).toBe(true);
+    expect(res.recorded).toHaveLength(0);
+    expect(res.unmatched).toEqual([expect.objectContaining({ amountRupees: 200 })]);
+    expect(res.stillOwedRupees).toBe(500);
+    expect(res.message).toMatch(/NOT recorded automatically/);
+    expect((await reload(order)).cancellations[0].refund.status).toBe('pending');
+
+    const press = await cancellationService.refundAllDue(String(order._id));
+    expect(press.success).toBe(false);
+    expect(press.statusCode).toBe(409);
+    expect(gw.created).toHaveLength(0);
+  });
+
+  it('records a dashboard refund still pending at Razorpay as processing, and completes it on the next check', async () => {
+    const { order, paymentId } = await seed();
+    await cancelA(order);
+    const dash = dashboardRefund(paymentId, 50000, 'pending');
+
+    const first = await reconcileOrderRefunds(String(order._id));
+    expect(first.recorded[0]).toMatchObject({ status: 'processing' });
+    expect((await reload(order)).cancellations[0].refund.paymentIncremented).toBe(false);
+
+    dash.status = 'processed';
+    const second = await reconcileOrderRefunds(String(order._id));
+    expect(second.settled).toEqual([expect.objectContaining({ refundId: dash.id, status: 'completed' })]);
+    const fresh = await reload(order);
+    expect(fresh.cancellations[0].refund).toMatchObject({ status: 'completed', paymentIncremented: true });
+  });
+
+  it('works when Razorpay forbids the per-payment refund list (falls back to the account list)', async () => {
+    const { order, paymentId } = await seed();
+    await cancelA(order);
+    gw.listForbidden = true;
+    const dash = dashboardRefund(paymentId, 50000);
+    // A refund on ANOTHER payment must be ignored by the fallback filter.
+    dashboardRefund('pay_SOMEONE_ELSE', 50000);
+
+    const res = await reconcileOrderRefunds(String(order._id));
+    expect(res.recorded.map((r) => r.refundId)).toEqual([dash.id]);
+    expect(res.unmatched).toHaveLength(0);
+  });
+
+  it('rides out Razorpay\'s intermittent 403 on the account refund list', async () => {
+    const { order, paymentId } = await seed();
+    await cancelA(order);
+    gw.listForbidden = true;
+    gw.allFlaky = 2;
+    const dash = dashboardRefund(paymentId, 50000);
+
+    const res = await reconcileOrderRefunds(String(order._id));
+    expect(res.success).toBe(true);
+    expect(res.recorded.map((r) => r.refundId)).toEqual([dash.id]);
+  });
+
+  it('when Razorpay keeps refusing, changes nothing and says so', async () => {
+    const { order, paymentId } = await seed();
+    await cancelA(order);
+    gw.listForbidden = true;
+    gw.allFlaky = 99;
+    dashboardRefund(paymentId, 50000);
+
+    const res = await reconcileOrderRefunds(String(order._id));
+    expect(res.success).toBe(false);
+    expect(res.statusCode).toBe(502);
+    expect(res.message).toMatch(/Could not reach Razorpay — nothing was changed.*Access is forbidden/);
+    expect((await reload(order)).cancellations[0].refund.status).toBe('pending');
+  });
+
+  it('a whole-order cancellation refunded in the dashboard is recorded and the payment marked refunded', async () => {
+    const { order, payment, paymentId } = await seed({
+      status: 'cancelled',
+      refundDetails: { status: 'failed', amount: 800, requestedAt: new Date(), failureReason: 'old' },
+    });
+    const dash = dashboardRefund(paymentId, 80000);
+
+    const res = await reconcileOrderRefunds(String(order._id));
+    expect(res.recorded).toEqual([expect.objectContaining({ target: 'order', refundId: dash.id })]);
+    const fresh = await reload(order);
+    expect(fresh.paymentStatus).toBe('refunded');
+    expect(fresh.refundDetails).toMatchObject({ status: 'completed', transactionId: dash.id });
+    expect((await Payment.findById(payment._id).lean()).refundAmount).toBe(800);
+
+    const again = await reconcileOrderRefunds(String(order._id));
+    expect(again.recorded).toHaveLength(0);
+    expect((await Payment.findById(payment._id).lean()).refundAmount).toBe(800);
+  });
+
+  it('with no refund on Razorpay, says so and changes nothing', async () => {
+    const { order } = await seed();
+    await cancelA(order);
+    const res = await reconcileOrderRefunds(String(order._id));
+    expect(res.success).toBe(true);
+    expect(res.message).toMatch(/no refund for this order yet — ₹500 is still owed/);
+    expect((await reload(order)).cancellations[0].refund.status).toBe('pending');
+  });
+
+  it('a note-less refund.processed webhook runs the check and clears the due on its own', async () => {
+    const { order, paymentId } = await seed();
+    await cancelA(order);
+    const dash = dashboardRefund(paymentId, 50000);
+
+    await razorpayService.applyRefundWebhook(dash, 'completed');
+    await razorpayService.applyRefundWebhook(dash, 'completed'); // Razorpay retries
+
+    const fresh = await reload(order);
+    expect(fresh.cancellations[0].refund).toMatchObject({ status: 'completed', razorpayRefundId: dash.id });
+  });
+});
+
+describe('no double refund', () => {
+  it('refund-create is refused when Razorpay already shows a refund we have no record of', async () => {
+    const { order, paymentId } = await seed();
+    const c = await cancelA(order);
+    dashboardRefund(paymentId, 50000);
+
+    // Straight to the per-line path, skipping the check refundAllDue runs first.
+    const res = await cancellationService.refundCancellation(String(order._id), String(c._id));
+
+    expect(res.success).toBe(false);
+    expect(res.statusCode).toBe(409);
+    expect(res.message).toMatch(/Nothing was sent: Razorpay already shows ₹500 refunded.*Check Razorpay/);
+    expect(gw.created).toHaveLength(0);
+  });
+
+  it('refund-create is refused (fails closed) when Razorpay cannot be asked', async () => {
+    const { order } = await seed();
+    const c = await cancelA(order);
+    jest.spyOn(razorpayService, 'listPaymentRefunds').mockRejectedValue(new Error('ECONNRESET'));
+
+    const res = await cancellationService.refundCancellation(String(order._id), String(c._id));
+    expect(res.success).toBe(false);
+    expect(res.message).toMatch(/Could not check Razorpay.*nothing was refunded/);
+    expect(gw.created).toHaveLength(0);
+  });
+
+  it('with nothing unrecorded, the refund goes through once', async () => {
+    const { order } = await seed();
+    await cancelA(order);
+    const res = await cancellationService.refundAllDue(String(order._id));
+    expect(res.success).toBe(true);
+    expect(gw.created).toHaveLength(1);
+    expect(gw.created[0].amount).toBe(50000);
+  });
+});
+
+describe('Razorpay errors in plain words', () => {
+  it('"Access is forbidden" tells the admin to refund in the dashboard, then press Check Razorpay', async () => {
+    const { order } = await seed();
+    await cancelA(order);
+    gw.createError = forbidden();
+
+    const res = await cancellationService.refundAllDue(String(order._id));
+
+    expect(res.success).toBe(false);
+    const fresh = await reload(order);
+    expect(fresh.cancellations[0].refund.status).toBe('failed');
+    expect(fresh.cancellations[0].refund.failureReason)
+      .toMatch(/Razorpay refused: this key can't create refunds\. Refund it from the Razorpay dashboard, then press Check Razorpay\. \(Razorpay said: Access is forbidden\)/);
+  });
+});
+
+describe('who may press Check Razorpay', () => {
+  const call = async (user) => {
+    const res = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } };
+    const { order } = await seed();
+    await checkRazorpayRefunds({ params: { id: String(order._id) }, user }, res);
+    return res;
+  };
+
+  it('admin and Accounts may; other staff may not', async () => {
+    expect((await call({ id: 'a', role: 'admin' })).statusCode).toBe(200);
+    expect((await call({ id: 'b', role: 'staff', staff: { active: true, team: 'accounts' } })).statusCode).toBe(200);
+    expect((await call({ id: 'c', role: 'staff', staff: { active: true, team: 'marketing' } })).statusCode).toBe(403);
+    expect((await call({ id: 'd', role: 'staff', staff: { active: false, team: 'accounts' } })).statusCode).toBe(403);
+  });
+});

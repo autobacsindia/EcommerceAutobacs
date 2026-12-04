@@ -16,6 +16,9 @@ import cancellationService, { needsRefundRepair } from '../services/cancellation
 import { createOfflineOrderRecord } from '../services/offlineOrderService.js';
 import offlineRefundService from '../services/offlineRefundService.js';
 import { isAlreadyRefundedAtGateway, alreadyRefundedGuidance } from '../utils/gatewayRefundErrors.js';
+import { knownGatewayRefundIds } from '../utils/refundReconcile.js';
+import { reconcileOrderRefunds } from '../services/refundReconcileService.js';
+import { STAFF_TEAMS } from '../config/staff.js';
 import { remainingCancellable } from '../utils/orderCancellation.js';
 import { fromPaise, subtotalBeforeTax } from '../utils/money.js';
 import AppError from '../utils/AppError.js';
@@ -1007,6 +1010,24 @@ export const refundAll = async (req, res) => {
   return res.status(result.success ? 200 : (statusCode || 400)).json(body);
 };
 
+// @desc    "Check Razorpay": record refunds Razorpay holds that this order has no record of
+//          (typically refunded by hand in the Razorpay dashboard)
+// @route   POST /orders/:id/refunds/check-razorpay
+// @access  Admin, Accounts
+//
+// Reads Razorpay and records only what it finds, matched by Razorpay refund id — it can
+// never send money, and a second press changes nothing.
+export const checkRazorpayRefunds = async (req, res) => {
+  const u = req.user;
+  const accounts = u?.role === 'staff' && u.staff?.active === true && u.staff?.team === STAFF_TEAMS.ACCOUNTS;
+  if (u?.role !== 'admin' && !accounts) {
+    return res.status(403).json({ success: false, message: 'Only Admin and Accounts can check refunds with Razorpay.' });
+  }
+  const result = await reconcileOrderRefunds(req.params.id, { userId: req.user.id });
+  const { statusCode, ...body } = result;
+  return res.status(result.success ? 200 : (statusCode || 400)).json(body);
+};
+
 // @desc    Refund a cancelled, paid order — through Razorpay, or record one already
 //          settled outside it (admin-triggered)
 // @route   POST /orders/:id/refund
@@ -1171,7 +1192,10 @@ export const processRefund = async (req, res) => {
   try {
     const result = await razorpayService.refundPayment(payment.gatewayPaymentId, amountPaise, {
       orderId: order._id.toString(),
-      reason: 'order_cancelled'
+      reason: 'order_cancelled',
+      // Refuse if Razorpay already holds a refund on this payment we have no record of
+      // (a dashboard refund) — Check Razorpay records it instead.
+      knownRefundIds: knownGatewayRefundIds(order, siblingReturns),
     });
 
     // `optimum`/instant refunds can come back already `processed`; normal-speed refunds
@@ -1229,6 +1253,10 @@ export const processRefund = async (req, res) => {
       leaving a permanent "Retry Refund" button. Advisory only; see
       utils/gatewayRefundErrors.js.
     */
+    if (err.code === 'unrecorded_gateway_refund') {
+      return res.status(409).json({ success: false, message: err.message, checkRazorpaySuggested: true });
+    }
+
     if (isAlreadyRefundedAtGateway(err)) {
       return res.status(409).json({
         success: false,

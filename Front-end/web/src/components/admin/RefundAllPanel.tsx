@@ -5,6 +5,8 @@ import toast from 'react-hot-toast';
 import apiClient from '@/lib/api';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { Cancellation } from './OrderCancellations';
+import CheckRazorpayButton from './CheckRazorpayButton';
+import { formatLongDateIST } from '@/lib/datetime';
 
 /**
  * Admin — the ONE Refund button for an order whose lines were cancelled individually.
@@ -114,6 +116,13 @@ export default function RefundAllPanel({ orderId, paymentStatus, customerName, r
         )}
         {settling.length > 0 && <li>Settling with Razorpay: {rupees(sumPaise(settling))} (updates automatically)</li>}
         {done.length > 0 && <li>Already refunded: {rupees(sumPaise(done))}</li>}
+        {done.filter((c) => c.refund?.razorpayRefundId).map((c) => (
+          <li key={`done-${c._id}`} className="text-xs text-gray-500">
+            Razorpay refund {c.refund?.razorpayRefundId}
+            {c.refund?.initiatedAt ? ` · ${formatLongDateIST(c.refund.initiatedAt)}` : ''}
+            {c.refund?.reconciledAt ? ' · found with Check Razorpay' : ''}
+          </li>
+        ))}
         {failed.map((c) => c.refund?.failureReason && (
           <li key={c._id} className="text-xs text-red-600">Last attempt failed: {c.refund.failureReason}</li>
         ))}
@@ -128,9 +137,23 @@ export default function RefundAllPanel({ orderId, paymentStatus, customerName, r
           >
             {busy ? 'Processing…' : duePaise > 0 ? `Refund ${rupees(duePaise)}` : 'Refund'}
           </button>
+          <div className="mt-2">
+            {/*
+              Refunded by hand in the Razorpay dashboard? That never reaches this system on
+              its own. This reads Razorpay and records it (it runs once by itself when the
+              order opens); it never sends money.
+            */}
+            <CheckRazorpayButton
+              orderId={orderId}
+              auto
+              disabled={busy}
+              onChanged={() => { load(); onChanged?.(); }}
+            />
+          </div>
           <p className="mt-2 text-xs text-gray-500">
             Sends every refund still owed on this order to the original payment method. Already-refunded
-            items are never sent again. If you paid the customer by cash/NEFT instead, use &ldquo;Mark paid
+            items are never sent again. Refunded by hand in the Razorpay dashboard? Press &ldquo;Check
+            Razorpay&rdquo; to record it. If you paid the customer by cash/NEFT instead, use &ldquo;Mark paid
             offline&rdquo; on that cancellation in the Cancellations panel.
           </p>
         </>
