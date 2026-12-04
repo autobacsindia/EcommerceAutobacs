@@ -18,6 +18,7 @@ import {
   ShoppingBag, Sparkles, SquarePen, Star, Tag, Target, ThumbsUp, TicketPercent, Timer, Trophy, Truck, Undo2,
   UserMinus, UserRoundCog, Users, Wallet, Zap,
 } from 'lucide-react';
+import SprocketIcon from '@/components/sprocket/SprocketIcon';
 import type { LucideIcon } from 'lucide-react';
 
 export interface AdminNavItem {
@@ -47,6 +48,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/overview', label: 'Company overview', icon: Building2, keywords: 'summary today' },
       { href: '/admin/lookup', label: 'Find by ID', icon: ScanSearch, keywords: 'search lookup order id' },
       { href: '/admin/chat', label: 'Team Chat', icon: MessagesSquare, keywords: 'messages' },
+      { href: '/admin/sprocket', label: 'Sprocket', icon: SprocketIcon, keywords: 'ai assistant briefing ask help' },
       { href: '/admin/tasks', label: 'Tasks', icon: ListTodo, keywords: 'projects to do' },
     ],
   },
