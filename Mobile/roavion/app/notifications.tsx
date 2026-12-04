@@ -12,9 +12,8 @@ import { useMemo } from 'react';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { colors, font, spacing, type } from '../src/theme';
-import { EmptyState, ErrorState, ListSkeleton, StripeLoader, haptic, useToast } from '../src/ui';
+import { EmptyState, ErrorState, ListSkeleton, StaggerIn, StripeLoader, haptic, useToast } from '../src/ui';
 import { useApp } from '../src/store';
 import { useInbox } from '../src/notifications/useInbox';
 import { dayBucket, relativeTime, routeForInboxItem, type InboxItem } from '../src/notifications/inboxRules';
@@ -49,7 +48,6 @@ function UpdateRow({ item, onPress }: { item: InboxItem; onPress: () => void }) 
 export default function NotificationsScreen() {
   const router = useRouter();
   const toast = useToast();
-  const reduce = useReducedMotion();
   const { customer } = useApp();
   const inbox = useInbox();
 
@@ -132,7 +130,7 @@ export default function NotificationsScreen() {
   }
 
   return (
-    <Animated.View style={s.list} entering={reduce ? undefined : FadeIn.duration(200)}>
+    <View style={s.list}>
       {header}
       <SectionList
         sections={sections}
@@ -141,7 +139,11 @@ export default function NotificationsScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: spacing.xxl }}
         renderSectionHeader={({ section }) => <Text style={s.section}>{section.title}</Text>}
-        renderItem={({ item }) => <UpdateRow item={item} onPress={() => open(item)} />}
+        renderItem={({ item, index }) => (
+          <StaggerIn index={index}>
+            <UpdateRow item={item} onPress={() => open(item)} />
+          </StaggerIn>
+        )}
         ItemSeparatorComponent={() => <View style={s.sep} />}
         onEndReachedThreshold={0.4}
         onEndReached={() => {
@@ -157,7 +159,7 @@ export default function NotificationsScreen() {
           />
         }
       />
-    </Animated.View>
+    </View>
   );
 }
 

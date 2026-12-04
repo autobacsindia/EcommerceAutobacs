@@ -10,7 +10,7 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchOrders, type Order } from '../src/api/account';
 import { Photo } from '../src/components/ui';
 import { colors, font, inr, radius, spacing, type } from '../src/theme';
-import { EmptyState, ErrorState, ListSkeleton } from '../src/ui';
+import { EmptyState, ErrorState, ListSkeleton, StaggerIn } from '../src/ui';
 import { useApp } from '../src/store';
 import { orderStatus, paymentLabel } from '../src/orders/orderStatus';
 
@@ -122,11 +122,13 @@ export default function OrdersScreen() {
         <RefreshControl refreshing={orders.isFetching} onRefresh={() => { orders.refetch(); }} tintColor={colors.green} colors={[colors.green]} />
       }
       renderItem={({ item, index }) => (
-        <OrderRow
-          order={item}
-          last={index === (orders.data?.length ?? 0) - 1}
-          onPress={() => router.push({ pathname: '/order/[id]', params: { id: item.id } })}
-        />
+        <StaggerIn index={index}>
+          <OrderRow
+            order={item}
+            last={index === (orders.data?.length ?? 0) - 1}
+            onPress={() => router.push({ pathname: '/order/[id]', params: { id: item.id } })}
+          />
+        </StaggerIn>
       )}
     />
   );
