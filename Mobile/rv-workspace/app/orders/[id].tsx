@@ -20,6 +20,7 @@ import { ContactButtons } from '../../src/ui/Contact';
 import { DetailSkeleton } from '../../src/ui/kit';
 import { ParcelActions } from '../../src/orders/ParcelActions';
 import { LineActions } from '../../src/orders/LineActions';
+import { usePullRefresh } from '../../src/ui/usePullRefresh';
 
 const LISTS: OrderList[] = ['mine', 'on_hold', 'processing', 'delivered'];
 
@@ -112,6 +113,7 @@ export default function OrderScreen() {
   });
 
   const main = kind === 'work' ? work : sales;
+  const pull = usePullRefresh(() => main.refetch(), () => (salesPaid ? extra.refetch() : undefined));
   if (main.isPending) return <DetailSkeleton />;
   if (main.error) {
     return (
@@ -128,7 +130,7 @@ export default function OrderScreen() {
   const summaryStage = kind === 'work' ? work.data?.summaryStage : sales.data?.workflowStage;
 
   return (
-    <Screen>
+    <Screen {...pull}>
       <Stack.Screen options={{ title: o.orderNumber }} />
       <Card style={{ gap: spacing.sm }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing.sm }}>

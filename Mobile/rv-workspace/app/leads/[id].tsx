@@ -15,8 +15,10 @@ import { FollowUpForm } from '../../src/leads/FollowUpForm';
 import { LeadHistory } from '../../src/leads/History';
 import { useLeadWrite } from '../../src/leads/useLeadWrite';
 import { colors, spacing } from '../../src/theme';
-import { Button, Card, Chip, ErrorState, Loading, Screen, T } from '../../src/ui';
+import { Button, Card, Chip, ErrorState, Screen, T } from '../../src/ui';
 import { ContactButtons } from '../../src/ui/Contact';
+import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { DetailSkeleton } from '../../src/ui/kit';
 
 const LIST = ['leads', 'website'] as const;
 
@@ -24,6 +26,7 @@ export default function WebsiteLeadScreen() {
   const id = String(useLocalSearchParams<{ id: string }>().id ?? '');
   const key = ['lead', 'website', id] as const;
   const q = useQuery({ queryKey: key, queryFn: () => leadsApi.website(id) });
+  const pull = usePullRefresh(() => q.refetch());
   const [recording, setRecording] = useState(false);
   const take = useLeadWrite(key, LIST, () => leadsApi.websiteTake(id));
   const release = useLeadWrite(key, LIST, () => leadsApi.websiteRelease(id));
@@ -33,7 +36,7 @@ export default function WebsiteLeadScreen() {
     return r;
   });
 
-  if (q.isPending) return <Loading />;
+  if (q.isPending) return <DetailSkeleton />;
   if (q.error) return <Screen><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></Screen>;
   const l = q.data;
   const d = l.detail;
@@ -42,7 +45,7 @@ export default function WebsiteLeadScreen() {
   const msg = take.message ?? release.message;
 
   return (
-    <Screen>
+    <Screen {...pull}>
       <Stack.Screen options={{ title: l.name || 'Lead' }} />
       <Card style={{ gap: spacing.sm }}>
         <T kind="h2">{l.name || 'No name'}</T>
