@@ -71,14 +71,11 @@ export default function Today() {
   const { items, syncing, syncNow, dismiss } = usePunchQueue();
   const first = employee.name.split(/\s+/)[0];
 
-  const refresh = () => {
-    void syncNow();
-    void status.refetch();
-    void month.refetch();
-  };
+  // Spins until the queued punches are sent and both cards are fresh.
+  const refresh = () => Promise.allSettled([syncNow(), status.refetch(), month.refetch()]);
 
   return (
-    <Screen refreshing={status.isRefetching} onRefresh={refresh}>
+    <Screen onRefresh={refresh}>
       <MovedTaskNote />
       <Card style={{ gap: 10 }}>
         <T kind="h1">

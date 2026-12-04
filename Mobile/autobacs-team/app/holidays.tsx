@@ -16,7 +16,7 @@ export default function Holidays() {
   const next = items.find((h) => h.date >= today && !h.optional);
 
   return (
-    <Screen edges={['bottom']} refreshing={q.isRefetching} onRefresh={() => void q.refetch()}>
+    <Screen edges={['bottom']} onRefresh={() => q.refetch()}>
       <Row>
         <Pressable onPress={() => setYear(year - 1)} accessibilityLabel="Previous year" hitSlop={12}>
           <Ionicons name="chevron-back" size={22} color={colors.ink} />

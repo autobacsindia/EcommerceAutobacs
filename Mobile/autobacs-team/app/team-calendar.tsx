@@ -25,7 +25,7 @@ export default function TeamCalendarScreen() {
   const clashes = clashDays(days);
 
   return (
-    <Screen edges={['bottom']} refreshing={q.isRefetching} onRefresh={() => void q.refetch()}>
+    <Screen edges={['bottom']} onRefresh={() => q.refetch()}>
       <Segmented
         value={view}
         onChange={setView}

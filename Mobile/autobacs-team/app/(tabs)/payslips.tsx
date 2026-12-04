@@ -55,7 +55,7 @@ function MySalary() {
 export default function Payslips() {
   const q = useQuery({ queryKey: PAYSLIPS_KEY, queryFn: () => api.payslips() });
   return (
-    <Screen refreshing={q.isRefetching} onRefresh={() => void q.refetch()}>
+    <Screen onRefresh={() => q.refetch()}>
       <T kind="h1">Pay</T>
       <MySalary />
       <T kind="h2">Payslips</T>

@@ -49,7 +49,7 @@ export default function Documents() {
   };
 
   return (
-    <Screen edges={['bottom']} refreshing={q.isRefetching} onRefresh={() => void q.refetch()}>
+    <Screen edges={['bottom']} onRefresh={() => q.refetch()}>
       {q.isPending ? (
         <SkeletonList rows={4} />
       ) : q.error ? (

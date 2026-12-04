@@ -16,7 +16,7 @@ export default function History() {
   const days = [...(q.data?.days ?? [])].sort((a, b) => b.date.localeCompare(a.date));
 
   return (
-    <Screen refreshing={q.isRefetching} onRefresh={() => void q.refetch()}>
+    <Screen onRefresh={() => q.refetch()}>
       <Row>
         <Pressable onPress={() => setMonth(shiftMonth(month, -1))} accessibilityRole="button" accessibilityLabel="Previous month" hitSlop={12}>
           <Ionicons name="chevron-back" size={22} color={colors.ink} />

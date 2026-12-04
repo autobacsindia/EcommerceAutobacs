@@ -24,7 +24,7 @@ export default function Marks() {
   const q = useQuery({ queryKey: ['month', month], queryFn: () => api.month(month) });
 
   return (
-    <Screen edges={['bottom']} refreshing={q.isRefetching} onRefresh={() => void q.refetch()}>
+    <Screen edges={['bottom']} onRefresh={() => q.refetch()}>
       <Row>
         <Pressable onPress={() => setMonth(shiftMonth(month, -1))} accessibilityLabel="Previous month" hitSlop={12}>
           <Ionicons name="chevron-back" size={22} color={colors.ink} />
