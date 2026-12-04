@@ -1,5 +1,6 @@
 /**
- * Today: the big clock button, shift, site status, month counts.
+ * Today: the big clock button, shift, live inside/outside sign + site map,
+ * month counts.
  * Buttons come from the server's `allowedTypes` — the phone never guesses
  * whether you are clocked in.
  */
@@ -14,6 +15,9 @@ import { usePunchQueue } from '../../src/punch/PunchProvider';
 import { formatClock, formatDay, formatMinutes, formatTime, greeting, istMonth } from '../../src/lib/dates';
 import { PUNCH_LABEL } from '../../src/lib/labels';
 import { workspaceTaskUrl } from '../../src/push/routes';
+import { fenceSign, fenceText, type FenceSign } from '../../src/lib/geofence';
+import { useLiveLocation } from '../../src/punch/useLiveLocation';
+import { SiteMap } from '../../src/ui/SiteMap';
 import { colors, font, spacing, type } from '../../src/theme';
 import { Bone, Button, Card, Chip, ComingSoon, ErrorState, FadeIn, haptic, Li, PressScale, Row, Screen, SkeletonToday, T } from '../../src/ui';
 
@@ -162,7 +166,6 @@ function PunchPanel({ s, now }: { s: AttendanceStatus; now: number }) {
   const working = today.state === 'in' || today.state === 'break';
   const firstIn = today.day?.firstIn ?? today.punches.find((p) => p.type === 'in')?.at ?? null;
   const shiftLine = `Shift ${formatClock(shift.start)} – ${formatClock(shift.end)}`;
-  const site = s.sites[0];
 
   if (s.manualAttendance) {
     return (
@@ -216,18 +219,80 @@ function PunchPanel({ s, now }: { s: AttendanceStatus; now: number }) {
       ) : null}
       {!needsSetup && breakType ? <Button label={breakType === 'break_start' ? 'Start a break' : 'End my break'} onPress={() => go(breakType)} /> : null}
 
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        {s.anywhereAllowed ? (
-          <Chip label="You can clock in from anywhere" tone="info" icon="globe-outline" />
-        ) : site ? (
-          <Chip label={`Work site: ${site.name}${s.sites.length > 1 ? ` +${s.sites.length - 1}` : ''}`} tone="ok" icon="location" />
-        ) : (
-          <Chip label="No work site set. Ask HR." tone="warn" icon="location-outline" />
-        )}
-      </View>
+      <WorkSitePanel s={s} />
     </View>
   );
 }
+
+const SIGN_ICON: Record<FenceSign['kind'], ComponentProps<typeof Ionicons>['name']> = {
+  anywhere: 'globe-outline',
+  no_site: 'location-outline',
+  mocked: 'warning-outline',
+  imprecise: 'locate-outline',
+  inside: 'checkmark-circle',
+  outside: 'close-circle',
+};
+
+/**
+ * Live "am I at work?" sign + map. A guide only — the server re-checks every
+ * punch with a fresh reading (src/lib/geofence.ts mirrors its rule).
+ */
+function WorkSitePanel({ s }: { s: AttendanceStatus }) {
+  const needsFence = !s.anywhereAllowed && s.sites.length > 0;
+  const { live, retry } = useLiveLocation(needsFence);
+  const [showMap, setShowMap] = useState(true);
+
+  if (s.anywhereAllowed) {
+    return <Chip label="You can clock in from anywhere" tone="info" icon="globe-outline" />;
+  }
+  if (!s.sites.length) {
+    return <Chip label="No work site set. Ask HR." tone="warn" icon="location-outline" />;
+  }
+
+  const fix = live.state === 'ok' ? live.fix : null;
+  const sign = fix ? fenceSign(fix, s.sites, { maxAccuracyM: s.gpsMaxAccuracyM }) : null;
+  const words = sign
+    ? fenceText(sign)
+    : live.state === 'denied'
+      ? { title: 'Location permission is off', detail: 'Allow location to see if you are at your work site.', tone: 'warn' as const }
+      : live.state === 'off'
+        ? { title: 'Location is turned off', detail: 'Turn on location in your phone settings.', tone: 'warn' as const }
+        : live.state === 'error'
+          ? { title: 'Could not read your location', detail: 'Tap to try again.', tone: 'warn' as const }
+          : { title: 'Checking where you are…', detail: `Work site: ${s.sites.map((x) => x.name).join(', ')}`, tone: 'info' as const };
+  const tone = TONE_COLORS[words.tone];
+
+  return (
+    <View style={{ gap: 8 }}>
+      <Pressable
+        onPress={() => {
+          if (live.state === 'denied' && !live.canAskAgain) void Linking.openSettings();
+          else if (live.state !== 'ok') retry();
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={`${words.title}. ${words.detail}`}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, backgroundColor: tone.bg }}
+      >
+        <Ionicons name={sign ? SIGN_ICON[sign.kind] : 'location-outline'} size={22} color={tone.fg} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontFamily: font.bold, fontSize: 15, color: tone.fg }}>{words.title}</Text>
+          <T kind="small">{words.detail}</T>
+        </View>
+      </Pressable>
+      {showMap ? <SiteMap sites={s.sites} fix={fix} /> : null}
+      <Pressable onPress={() => setShowMap((v) => !v)} accessibilityRole="button" hitSlop={8}>
+        <T kind="small" style={{ color: colors.green, fontFamily: font.bold }}>{showMap ? 'Hide map' : 'Show map'}</T>
+      </Pressable>
+    </View>
+  );
+}
+
+const TONE_COLORS = {
+  ok: { bg: colors.greenSoft, fg: colors.green },
+  warn: { bg: colors.warnSoft, fg: colors.warn },
+  bad: { bg: colors.badSoft, fg: colors.bad },
+  info: { bg: colors.infoSoft, fg: colors.info },
+} as const;
 
 function BigButton({ label, icon, onPress, dark }: { label: string; icon: ComponentProps<typeof Ionicons>['name']; onPress: () => void; dark?: boolean }) {
   return (

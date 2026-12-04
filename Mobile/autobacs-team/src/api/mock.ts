@@ -152,6 +152,7 @@ export function createMockApi(): HrApi {
         anywhereAllowed: false,
         shift: { id: 's1', name: 'Showroom', start: '10:00', end: '19:00', weeklyOff: [0] },
         sites: [{ id: 'w1', name: 'Main showroom', lat: 9.9816, lng: 76.2999, radiusM: 150 }],
+        gpsMaxAccuracyM: 100,
         today: {
           state: state() as AttendanceStatus['today']['state'],
           allowedTypes: allowed[state()],
