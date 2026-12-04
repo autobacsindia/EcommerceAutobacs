@@ -13,6 +13,11 @@ export function tapHaptic(): void {
   if (ok()) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 }
 
+/** A choice changed (chips, menus, call buttons). */
+export function selectionHaptic(): void {
+  if (ok()) void Haptics.selectionAsync().catch(() => {});
+}
+
 export function pressHaptic(): void {
   if (ok()) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
 }

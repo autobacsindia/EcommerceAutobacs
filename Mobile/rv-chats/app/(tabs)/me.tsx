@@ -124,11 +124,11 @@ export default function MeScreen() {
         {permission === 'denied' ? (
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: colors.badSoft, borderRadius: 10, padding: 10 }}>
             <Ionicons name="notifications-off-outline" size={18} color={colors.bad} />
-            <T kind="small" style={{ flex: 1, color: colors.bad }}>Notifications are turned off for RV Chats on this phone. Turn them on so you don't miss messages.</T>
+            <T kind="small" style={{ flex: 1, color: colors.bad }}>Notifications are turned off for RV Chats on this phone. Turn them on so you don’t miss messages.</T>
           </View>
         ) : null}
         <T kind="small">
-          You get a notification for new messages, with the person's name and the message. When someone @mentions you or
+          You get a notification for new messages, with the person’s name and the message. When someone @mentions you or
           replies to you, it says so — even in chats set to “@ only”. To quieten one chat, open it, tap its name, and choose
           “@ only” or “Off” — the same setting works on the website.
         </T>

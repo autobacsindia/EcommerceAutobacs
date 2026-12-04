@@ -15,7 +15,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
+import { selectionHaptic } from '../chat/haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { colors, font, radius, spacing } from '../theme';
@@ -53,7 +53,7 @@ function RoundButton({
     <View style={styles.btnWrap}>
       <Pressable
         onPress={() => {
-          void Haptics.selectionAsync().catch(() => {});
+          selectionHaptic();
           onPress();
         }}
         accessibilityRole="button"
