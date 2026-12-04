@@ -1,0 +1,445 @@
+import { listTasks, summaryFor, teamOverview } from '../staffTaskService.js';
+import { loadProjectAccess } from '../staffProjectService.js';
+import { myDelays, teamDelays } from '../myDelaysService.js';
+import { mySoup, board } from '../hotSoup/board.js';
+import { listTeamLeads } from '../teamLeadService.js';
+import { listMetaLeads } from '../metaLeadService.js';
+import { getOrder } from '../teamWorkflowService.js';
+import { waitingBoard } from '../teamActivityService.js';
+import SearchService from '../searchService.js';
+import orderRepository from '../../repositories/orderRepository.js';
+import { effectivePrice } from '../../utils/productPrice.js';
+import { STAFF_TEAM_LABELS } from '../../config/staff.js';
+import { rankLeads } from './leadRank.js';
+
+/**
+ * Sprocket's tools. READ ONLY, and every one runs as the signed-in person:
+ * each calls the same service the panel page calls, passing `user` exactly as
+ * the route passes `req.user`, so the service's own role and team checks
+ * decide what comes back. No tool queries a model directly, and none can write.
+ *
+ * Results are small, bounded JSON for the model:
+ *   - lists are capped (the model sees at most a page; counts say how many more)
+ *   - customer details are cut to a first name (no phone, email or address)
+ *   - every linkable item carries a `ref` ("ref_3") from the RefBook; the panel
+ *     turns [[ref_3]] in the reply into a link for THIS viewer. The model never
+ *     writes a URL itself, and a ref it invents matches nothing.
+ */
+
+const LIST_CAP = 8;
+
+// ── helpers ─────────────────────────────────────────────────────────────────
+
+const isAdmin = (u) => u?.role === 'admin';
+const isActiveStaff = (u) => u?.role === 'staff' && u.staff?.active === true;
+const isHead = (u) => isActiveStaff(u) && u.staff.isHead === true;
+const teamOf = (u) => (isActiveStaff(u) ? u.staff.team : null);
+
+/** First name only, phone numbers and emails removed from any free text. */
+const firstNameOnly = (name) => String(name || '').trim().split(/\s+/)[0] || '';
+const PHONE = /\+?\d[\d\s-]{8,}\d/g;
+const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/g;
+export const scrub = (text, max = 120) => String(text ?? '')
+  .replace(EMAIL, '[email]').replace(PHONE, '[phone]').replace(/\s+/g, ' ').trim().slice(0, max);
+
+const iso = (d) => {
+  if (!d) return null;
+  const x = d instanceof Date ? d : new Date(d);
+  return Number.isNaN(x.getTime()) ? null : x.toISOString();
+};
+
+/** Links the model may cite. One book per reply. */
+export class RefBook {
+  constructor() { this.refs = []; }
+
+  /** { type: 'order'|'task'|'lead', id?, query? } for panel pages, or { href } for a fixed path. */
+  add(ref) {
+    const key = `ref_${this.refs.length + 1}`;
+    this.refs.push({ key, ...ref, label: scrub(ref.label, 80) });
+    return key;
+  }
+
+  list() { return this.refs; }
+}
+
+/** A service said no (403/404) — a normal answer the model explains kindly. */
+function refusal(err) {
+  const code = err?.statusCode;
+  if (code === 403) return { notAllowed: true, message: 'This is outside your access in the panel.' };
+  if (code === 404) return { notFound: true };
+  throw err;
+}
+
+const tryRead = async (fn) => {
+  try { return await fn(); } catch (err) { return refusal(err); }
+};
+
+// ── tools ───────────────────────────────────────────────────────────────────
+
+const taskRow = (t, refs) => ({
+  ref: refs.add({ type: 'task', id: t.id, label: `${t.code} ${t.title}` }),
+  code: t.code,
+  title: scrub(t.title),
+  status: t.statusLabel || t.status,
+  priority: t.priorityLabel || t.priority || null,
+  dueOn: t.dueOn || null,
+  dueTime: t.dueTime || null,
+  overdue: !!t.overdue,
+  dueToday: !!t.dueToday,
+  waitingOnOtherTasks: t.waitingOn || 0,
+});
+
+async function myTasks(user, _input, { refs }) {
+  await loadProjectAccess(user);
+  const [summary, late, today, approvals] = await Promise.all([
+    summaryFor(user),
+    listTasks(user, { view: 'mine', due: 'overdue' }).catch(refusal),
+    listTasks(user, { view: 'mine', due: 'today' }).catch(refusal),
+    listTasks(user, { view: 'approvals', scope: 'mine' }).catch(refusal),
+  ]);
+  const rows = (page) => (page?.tasks || []).slice(0, LIST_CAP).map((t) => taskRow(t, refs));
+  return {
+    counts: {
+      overdue: summary?.late ?? 0,
+      dueToday: summary?.today ?? 0,
+      inProgress: summary?.inProgress ?? 0,
+      unreadUpdates: summary?.inbox ?? 0,
+      commentsAssignedToMe: summary?.assignedComments ?? 0,
+      waitingForMyApproval: summary?.approvals ?? 0,
+      doneThisWeek: summary?.doneWeek ?? 0,
+    },
+    overdue: rows(late),
+    dueToday: rows(today),
+    waitingForMyApproval: rows(approvals),
+  };
+}
+
+const soupRow = (i, user, refs) => {
+  const href = isAdmin(user) ? i.hrefAdmin : i.hrefTeam;
+  return {
+    ...(href ? { ref: refs.add({ href, label: i.refLabel || i.itemName }) } : {}),
+    what: scrub(i.itemName || i.refLabel),
+    step: i.stageLabel || null,
+    heat: i.heat || null,
+    dueAt: iso(i.dueAt),
+  };
+};
+
+async function myFollowUps(user, _input, { refs }) {
+  const delays = await tryRead(() => myDelays(user, { limit: LIST_CAP }));
+  const result = {
+    summary: delays?.summary
+      ? { late: delays.summary.late, dueToday: delays.summary.today, pending: delays.summary.pending, lateWithNoReason: delays.summary.noReason }
+      : null,
+    items: (delays?.items || []).slice(0, LIST_CAP).map((i) => ({
+      ...(i.order?.id
+        ? { ref: refs.add({ type: 'order', id: i.order.id, query: i.order.number, label: i.order.number }) }
+        : i.kind === 'task' && i.key ? { ref: refs.add({ type: 'task', id: String(i.key).split(':')[1], label: i.title }) } : {}),
+      what: scrub(i.title),
+      step: i.stageLabel || null,
+      state: i.bucket, // late | today | pending
+      minutesLate: i.minutesLate || 0,
+      dueAt: iso(i.dueAt),
+      reasonGiven: !!i.reason,
+    })),
+  };
+  // The admin never holds soup — they oversee it (team_issues). Everyone else: what I hold.
+  if (isAdmin(user)) {
+    result.hotSoup = { note: 'Admins do not hold hot soup; they oversee it. Use team_issues for the company view.' };
+  } else {
+    const soup = await tryRead(() => mySoup(user));
+    result.hotSoup = soup?.items
+      ? { counts: soup.counts, hottest: soup.items.slice(0, LIST_CAP).map((i) => soupRow(i, user, refs)) }
+      : soup;
+  }
+  return result;
+}
+
+const LEAD_VIEWS = { mine: 'mine', unclaimed: 'free' };
+
+async function myLeads(user, input, { refs, now }) {
+  const view = LEAD_VIEWS[input.view] || 'mine';
+  const [web, meta] = await Promise.all([
+    tryRead(() => listTeamLeads(user, { view, status: 'open', sort: 'score' })),
+    tryRead(() => listMetaLeads(user, { view })),
+  ]);
+  const normal = [];
+  for (const l of web?.leads || []) {
+    normal.push({
+      key: `w:${l.id}`, kind: 'website', id: l.id, name: l.name,
+      createdAt: l.createdAt, status: l.status, followUpStatus: l.followUpStatus?.status,
+      lastContactAt: l.followUpStatus?.at || null, nextFollowUpAt: null,
+      crmScore: l.score, product: l.detail?.productName || '', vehicle: l.detail?.makeModel || '',
+    });
+  }
+  for (const l of meta?.leads || []) {
+    normal.push({
+      key: `m:${l.id}`, kind: 'meta', id: l.id, name: l.name,
+      createdAt: l.leadDate || null, status: '', followUpStatus: l.followUpStatus?.status,
+      lastContactAt: l.followUpStatus?.at || null,
+      nextFollowUpAt: l.nextFollowUp?.at ?? (l.nextFollowUp instanceof Date || typeof l.nextFollowUp === 'string' ? l.nextFollowUp : null),
+      product: l.product, campaign: l.campaign, hasPhone: !!l.phone || !!l.contactHidden,
+    });
+  }
+  const ranked = rankLeads(normal, now).filter((l) => l.score > 0);
+  const metaHref = isAdmin(user) ? '/admin/meta-leads' : '/team/meta-leads';
+  return {
+    view: input.view === 'unclaimed' ? 'unclaimed (nobody following up yet)' : 'mine',
+    howScored: 'Fixed formula: freshness (30) + stage (20) + buying signal (30) + last contact (20).',
+    websiteLeads: web?.notAllowed ? 'not in your access' : (web?.leads || []).length,
+    metaLeads: meta?.notAllowed ? 'not in your access' : (meta?.leads || []).length,
+    top: ranked.slice(0, LIST_CAP).map((l) => ({
+      ref: l.kind === 'website'
+        ? refs.add({ type: 'lead', id: l.id, query: firstNameOnly(l.name), label: firstNameOnly(l.name) || 'Lead' })
+        : refs.add({ href: metaHref, label: firstNameOnly(l.name) || 'Meta lead' }),
+      firstName: firstNameOnly(l.name) || null,
+      from: l.kind === 'website' ? 'website' : 'Meta ads',
+      score: l.score,
+      why: l.reasons,
+      interestedIn: scrub(l.product || l.vehicle, 60) || null,
+    })),
+  };
+}
+
+async function findOrder(user, input, { refs }) {
+  const ids = await orderRepository.findIdsByNumber(input.number, 3);
+  if (ids.length === 0) return { found: false, note: 'No order has that number. Check the digits.' };
+  const opened = [];
+  for (const id of ids) {
+    const o = await tryRead(() => getOrder(user, String(id)));
+    if (o && !o.notFound && !o.notAllowed) { opened.push(o); break; }
+  }
+  if (opened.length === 0) return { found: false, note: 'Either no such order, or it is not in your lists in the panel.' };
+  const o = opened[0];
+  return {
+    found: true,
+    ref: refs.add({ type: 'order', id: o.id, query: o.orderNumber, label: `#${o.orderNumber}` }),
+    orderNumber: `#${o.orderNumber}`,
+    placedAt: iso(o.createdAt),
+    paidAt: iso(o.paidAt),
+    status: o.status,
+    paymentStatus: o.paymentStatus,
+    totalRupees: o.totalAmount ?? null,
+    soldBy: o.source === 'sales' ? 'Sales team' : 'Website',
+    customerFirstName: firstNameOnly(typeof o.customer === 'string' ? o.customer : o.customer?.name),
+    city: scrub(o.city, 60),
+    whereItIs: scrub(o.summary, 160) || null,
+    items: (o.lines || []).slice(0, 10).map((l) => ({
+      name: scrub(l.name, 80), quantity: l.quantity, step: l.stageLabel || null,
+    })),
+    parcels: (o.parcels || []).slice(0, 5).map((p) => ({
+      status: p.status, courier: p.courier || null, trackingNumber: p.trackingNumber || null,
+      shippedAt: iso(p.shippedAt), deliveredAt: iso(p.deliveredAt),
+    })),
+    eta: o.eta || null,
+  };
+}
+
+const productRow = (p, refs, now) => {
+  const price = effectivePrice(p, now);
+  return {
+    ref: refs.add({ href: `/products/${encodeURIComponent(p.slug)}`, label: p.name }),
+    name: scrub(p.name, 100),
+    brand: scrub(p.brand?.name || p.brand, 40) || null,
+    priceRupees: Number.isFinite(Number(price)) ? Number(price) : null,
+    mrpRupees: typeof p.originalPrice === 'number' && p.originalPrice > price ? p.originalPrice : null,
+    stock: p.stock || null,
+  };
+};
+
+async function searchProducts(user, input, { refs, now }) {
+  const result = await SearchService.searchProducts({
+    q: input.query,
+    limit: LIST_CAP,
+    page: 1,
+    ...(input.vehicle_make ? { vehicleMake: input.vehicle_make } : {}),
+    ...(input.vehicle_model ? { vehicleModel: input.vehicle_model } : {}),
+  });
+  const products = (result?.products || []).filter((p) => p?.slug && p.isActive !== false);
+  return {
+    total: result?.pagination?.total ?? products.length,
+    products: products.slice(0, LIST_CAP).map((p) => productRow(p, refs, now)),
+    ...(result?.corrections?.length ? { searchedInstead: result.corrections } : {}),
+  };
+}
+
+async function vehicleFitment(user, input, ctx) {
+  const out = await searchProducts(user, {
+    query: input.category || '', vehicle_make: input.make, vehicle_model: input.model,
+  }, ctx);
+  return {
+    vehicle: [input.make, input.model].filter(Boolean).join(' '),
+    ...(input.year ? { yearNote: 'The catalogue records fitment by make and model, not by year. Mention that the year is not checked.' } : {}),
+    ...out,
+  };
+}
+
+async function teamIssues(user, _input, { refs }) {
+  if (!isAdmin(user) && !isHead(user)) {
+    return { notAllowed: true, message: 'Team issues are for team heads and the admin. You can see your own work with my_tasks and my_follow_ups.' };
+  }
+  const [delays, soup] = await Promise.all([
+    tryRead(() => teamDelays(user, { limit: LIST_CAP })),
+    tryRead(() => board(user, { limit: LIST_CAP })),
+  ]);
+  const result = {
+    scope: isAdmin(user) ? 'whole company' : `${STAFF_TEAM_LABELS[teamOf(user)] || teamOf(user)} team`,
+    delays: delays?.people
+      ? {
+        totals: delays.totals,
+        mostLate: delays.people.slice(0, LIST_CAP).map((p) => ({
+          person: p.id ? firstNameOnly(p.name) : 'Nobody (unassigned)', team: p.teamLabel || p.team, late: p.late, dueToday: p.today,
+        })),
+      }
+      : delays,
+    hotSoup: soup?.totals
+      ? {
+        totals: soup.totals,
+        hottestHolders: (soup.hottestHolders || []).slice(0, LIST_CAP).map((h) => ({
+          person: h.id === 'admins' ? 'Nobody (waiting for the admin to give it out)' : firstNameOnly(h.name), ...pickCounts(h),
+        })),
+        hottest: (soup.items || []).slice(0, LIST_CAP).map((i) => soupRow(i, user, refs)),
+      }
+      : soup,
+  };
+  if (isAdmin(user)) {
+    const waiting = await tryRead(() => waitingBoard(user));
+    result.lateOrders = waiting?.teams
+      ? {
+        byTeam: waiting.teams.map((t) => ({ team: STAFF_TEAM_LABELS[t.team] || t.team, waiting: t.waiting, overdue: t.overdue })),
+        oldestOverdue: (waiting.rows || []).filter((r) => r.overdue).sort((a, b) => b.waitingHours - a.waitingHours).slice(0, LIST_CAP)
+          .map((r) => ({
+            ref: refs.add({ type: 'order', id: r.orderId, query: r.orderNumber, label: r.orderNumber }),
+            order: r.orderNumber, team: STAFF_TEAM_LABELS[r.team] || r.team, step: r.stage, waitingHours: Math.round(r.waitingHours),
+          })),
+      }
+      : waiting;
+  } else {
+    const tasks = await tryRead(async () => { await loadProjectAccess(user); return teamOverview(user, {}); });
+    result.teamTasks = tasks?.counts
+      ? {
+        counts: tasks.counts,
+        people: (tasks.people || []).slice(0, LIST_CAP).map((p) => ({ person: firstNameOnly(p.name), open: p.open, late: p.late })),
+      }
+      : tasks;
+  }
+  return result;
+}
+
+const pickCounts = (h) => Object.fromEntries(
+  Object.entries(h || {}).filter(([k, v]) => typeof v === 'number' && k !== 'id'),
+);
+
+// ── definitions ─────────────────────────────────────────────────────────────
+
+const str = (max) => ({ type: 'string', maxLength: max });
+
+/**
+ * Tool definitions, in a FIXED order — they are the start of the cached
+ * prompt prefix, so they must be byte-identical on every request.
+ */
+export const TOOL_DEFS = Object.freeze([
+  {
+    name: 'my_tasks',
+    description: 'The signed-in person\'s own tasks: counts, overdue tasks, tasks due today, and date requests waiting for their approval. Use for "my day", "what\'s due", "what should I do first".',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'my_follow_ups',
+    description: 'The signed-in person\'s late and due follow-ups (orders, parcels, tasks, projects they own) and their hot soup (work they are holding, by how hot it is). Use for "late follow-ups", "what am I holding".',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'my_leads',
+    description: 'Website and Meta-ad leads ranked by a fixed call-priority score (freshness, stage, buying signal, last contact). view "mine" = leads the person follows up; "unclaimed" = open leads nobody has taken. Only GTM/sales (and the admin; the marketing head sees Meta leads) have access.',
+    input_schema: {
+      type: 'object',
+      properties: { view: { type: 'string', enum: ['mine', 'unclaimed'] } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'find_order',
+    description: 'Look up one order by the number staff see, e.g. "#5ADAB5BF", "AB-5ADAB5BF" or "5adab5bf". Returns status, items, where it is in the workflow and parcels — only if this person may open the order in the panel.',
+    input_schema: {
+      type: 'object', properties: { number: str(40) }, required: ['number'], additionalProperties: false,
+    },
+  },
+  {
+    name: 'search_products',
+    description: 'Search the live catalogue. Returns real product names, current prices in rupees, stock and a ref to the product page. Optional vehicle_make / vehicle_model limit results to products that fit that car.',
+    input_schema: {
+      type: 'object',
+      properties: { query: str(100), vehicle_make: str(40), vehicle_model: str(40) },
+      required: ['query'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'vehicle_fitment',
+    description: 'Products in the catalogue that fit a vehicle, e.g. make "Mahindra", model "Thar". Optional category narrows it ("seat covers", "lights"). The catalogue records fitment by make and model only, not by year.',
+    input_schema: {
+      type: 'object',
+      properties: { make: str(40), model: str(40), year: { type: 'integer', minimum: 1980, maximum: 2100 }, category: str(60) },
+      required: ['make'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'team_issues',
+    description: 'For team heads (their own team) and the admin (whole company): who is most late, hot soup totals and the hottest held items, unassigned work, and for the admin the orders waiting too long at each team.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+].map((t) => ({ ...t, eager_input_streaming: true })));
+
+const RUNNERS = {
+  my_tasks: myTasks,
+  my_follow_ups: myFollowUps,
+  my_leads: myLeads,
+  find_order: findOrder,
+  search_products: searchProducts,
+  vehicle_fitment: vehicleFitment,
+  team_issues: teamIssues,
+};
+
+/**
+ * Checks a tool input against its schema (eager input streaming means the API
+ * did not). Returns the cleaned input, or null when it does not fit.
+ */
+export function validateInput(name, input) {
+  const def = TOOL_DEFS.find((t) => t.name === name);
+  if (!def || !input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const { properties = {}, required = [] } = def.input_schema;
+  const out = {};
+  for (const key of Object.keys(input)) if (!(key in properties)) return null;
+  for (const key of required) if (input[key] === undefined || input[key] === '') return null;
+  for (const [key, spec] of Object.entries(properties)) {
+    const v = input[key];
+    if (v === undefined) continue;
+    if (spec.type === 'string') {
+      if (typeof v !== 'string' || v.length > spec.maxLength) return null;
+      if (spec.enum && !spec.enum.includes(v)) return null;
+      out[key] = v.trim();
+    } else if (spec.type === 'integer') {
+      if (!Number.isInteger(v) || v < spec.minimum || v > spec.maximum) return null;
+      out[key] = v;
+    }
+  }
+  return out;
+}
+
+/**
+ * Runs one tool as `user`. Unknown tool or bad input → an error result the
+ * model can correct; never throws for those.
+ */
+export async function runTool(name, input, { user, refs, now = new Date() }) {
+  const run = RUNNERS[name];
+  if (!run) return { content: JSON.stringify({ error: 'unknown tool' }), isError: true };
+  const clean = validateInput(name, input);
+  if (!clean) return { content: JSON.stringify({ INVALID_JSON: JSON.stringify(input ?? null) }), isError: true };
+  const result = await run(user, clean, { refs, now });
+  return { content: JSON.stringify(result) };
+}
+
+/** For the daily briefing: the same reads, no model involved. */
+export const briefingReads = { myTasks, myFollowUps, myLeads, teamIssues };
