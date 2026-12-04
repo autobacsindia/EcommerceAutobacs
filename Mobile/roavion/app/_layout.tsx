@@ -29,6 +29,7 @@ import { ErrorState, LaunchIntro, OfflineBanner, ToastProvider } from '../src/ui
 import { View } from 'react-native';
 import type { ErrorBoundaryProps } from 'expo-router';
 import { useNotificationTaps } from '../src/notifications/useNotificationTaps';
+import { useInboxBadgeSync, useRefreshOnNotification } from '../src/notifications/useInbox';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -95,6 +96,7 @@ export default function RootLayout() {
             <Stack.Screen name="addresses" options={{ title: 'My addresses' }} />
             <Stack.Screen name="saved" options={{ title: 'Saved items' }} />
             <Stack.Screen name="order/[id]" options={{ title: 'Order' }} />
+            <Stack.Screen name="notifications" options={{ title: 'Updates' }} />
             <Stack.Screen name="garage" options={{ headerShown: false }} />
             <Stack.Screen name="showroom" options={{ headerShown: false }} />
             <Stack.Screen name="reels/new" options={{ title: 'Post a reel', presentation: 'modal' }} />
@@ -111,9 +113,15 @@ export default function RootLayout() {
   );
 }
 
-/** Tapping an order or back-in-stock notification opens that order / product. */
+/**
+ * Tapping an order or back-in-stock notification opens that order / product;
+ * the app-icon badge follows the Updates unread count; a push that arrives
+ * while the app is open refreshes the Updates list and orders.
+ */
 function NotificationTaps() {
   useNotificationTaps();
+  useInboxBadgeSync();
+  useRefreshOnNotification();
   return null;
 }
 

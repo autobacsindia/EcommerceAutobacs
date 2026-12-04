@@ -21,6 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, font, radius, spacing } from '../theme';
 import { useApp } from '../store';
 import { CountBubble, PressScale } from '../ui';
+import { useInbox } from '../notifications/useInbox';
 
 const LOGO = require('../../assets/autobacs-logo.png');
 
@@ -102,7 +103,8 @@ function AppHeader(_props: {
 }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { cart } = useApp();
+  const { cart, customer } = useApp();
+  const { unread } = useInbox();
 
   return (
     <View style={[s.wrap, { paddingTop: insets.top }]}>
@@ -110,6 +112,14 @@ function AppHeader(_props: {
         <RNImage source={LOGO} style={s.logo} resizeMode="contain" accessibilityRole="image" accessibilityLabel="Autobacs India" />
         <View style={{ flex: 1 }} />
         <BarIcon icon="search-outline" label="Search" onPress={() => router.push('/search')} />
+        {customer ? (
+          <BarIcon
+            icon="notifications-outline"
+            label={unread ? `Updates, ${unread} unread` : 'Updates'}
+            onPress={() => router.push('/notifications')}
+            badge={unread}
+          />
+        ) : null}
         <BarIcon icon="cart-outline" label={`Cart, ${cart.totalItems} items`} onPress={() => router.push('/(tabs)/cart')} badge={cart.totalItems} />
       </View>
     </View>
