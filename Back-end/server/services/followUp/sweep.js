@@ -34,7 +34,8 @@ import { STAGE, STAGE_LABELS } from '../../utils/teamWorkflow.js';
 import { formatDateTimeIST } from '../../utils/datetime.js';
 import { addOfficeMinutes, isOfficeTime } from './officeClock.js';
 import { orderSource } from './orderSource.js';
-import { loadPeople, resolveOwner, recipientsFor } from './people.js';
+import { loadPeople, resolveOwner, recipientsFor, effectiveOwner, holderName } from './people.js';
+import { rowSeed } from './rowSeed.js';
 import { dispatchAlert, clearAlertsFor } from './channels.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
@@ -53,8 +54,10 @@ const age = (ms) => {
 const sameOwner = (a, b) => idOf(a?.user) === idOf(b?.user) && a?.source === b?.source && (a?.team || '') === (b?.team || '');
 
 /** The alert for one level of one row. */
-export function buildAlert(level, row, cycle, recipients, now) {
-  const owner = row.ownerAtLate || row.owner;
+export function buildAlert(level, row, cycle, recipients, now, owner = row.ownerAtLate || row.owner) {
+  // Escalations go to heads / admins about SOMEONE ELSE's step: always name the
+  // holder ("Aromal S's step", "An unassigned step"), never "you".
+  const who = holderName(owner);
   const what = [row.itemName, stageLabel(row.stage)].filter(Boolean).join(' · ');
   const isOrder = !row.subject || row.subject === 'order';
   const title = `${labelOf(row) || (isOrder ? 'Order' : 'Item')} · ${stageLabel(row.stage)}`;
@@ -65,7 +68,7 @@ export function buildAlert(level, row, cycle, recipients, now) {
     text = restarted
       ? `Next follow-up date ${formatDateTimeIST(cycle)} has passed. Move it on, or give a reason. ${row.itemName || ''}`
       : `Was due ${formatDateTimeIST(row.dueAt)}. Move it on, or give a reason and the next date. ${row.itemName || ''}`;
-  } else text = `${owner?.name || 'The team'}'s step is ${age(now.getTime() - time(cycle))} late. ${row.itemName || ''}`;
+  } else text = `${who === 'Unassigned' ? 'An unassigned step' : `${who}'s step`} is ${age(now.getTime() - time(cycle))} late. ${row.itemName || ''}`;
   return {
     level,
     kind: level === 'remind' || level === 'due' ? 'followup_due' : 'followup_escalated',
@@ -76,7 +79,7 @@ export function buildAlert(level, row, cycle, recipients, now) {
     text: text.trim(),
     push: {
       title: `${level === 'remind' || level === 'due' ? 'Follow-up due' : 'Late follow-up'}: ${labelOf(row) || (isOrder ? 'order' : 'item')}`,
-      body: `${what}. ${level === 'head' || level === 'admin' ? `Owner: ${owner?.name || '—'}.` : 'Open the panel to move it on.'}`.trim(),
+      body: `${what}. ${level === 'head' || level === 'admin' ? `Holder: ${who}.` : 'Open the panel to move it on.'}`.trim(),
       tag: `followup-${idOf(row._id)}-${level}`,
     },
   };
@@ -99,7 +102,10 @@ async function fireLevel({ row, level, cycle, people, mode, now, alerted, out, d
   if (!await followUpDelayRepository.claimLevel(row._id, level, cycle, row.pausedUntil, entry)) return 0;
   recipients.forEach((u) => alerted.add(idOf(u._id)));
   if (live) {
-    await deps.dispatch(buildAlert(level, row, cycle, recipients, now));
+    // Name the person whose step it was (even if they have left); only an old
+    // "Admins" / admin owner is re-read through the fallback chain.
+    const named = owner?.user && owner.source !== 'admins' && people.byId.get(idOf(owner.user))?.role !== 'admin';
+    await deps.dispatch(buildAlert(level, row, cycle, recipients, now, named ? owner : effectiveOwner(owner, row.team, people)));
     out.sent += recipients.length;
   }
   out.levels[level] += 1;
@@ -109,7 +115,8 @@ async function fireLevel({ row, level, cycle, people, mode, now, alerted, out, d
 /** Everything one waiting step needs this pass. `existing` is its row, if any (prefetched). */
 async function handleStep(step, doc, ctx, existing, source) {
   const { now, cfg, people, out } = ctx;
-  const owner = resolveOwner(step, people);
+  // An admin's assignment counts only when nobody valid is named (people.js).
+  const owner = resolveOwner(step, people, existing?.assigned);
   // A source with its own deadline alerts (tasks, Meta leads) is recorded here,
   // never alerted twice: its own service keeps sending.
   const alerts = source.alerts !== 'external';
@@ -117,16 +124,7 @@ async function handleStep(step, doc, ctx, existing, source) {
   if (!row) {
     const lateAlready = now.getTime() >= step.dueAt.getTime();
     row = await followUpDelayRepository.ensure(step.key, {
-      ...source.rowFields(step, doc),
-      stage: step.stage,
-      team: step.team,
-      itemKind: step.itemKind,
-      itemId: step.itemId,
-      itemName: step.itemName,
-      enteredAt: step.enteredAt,
-      dueAt: step.dueAt,
-      remindAt: step.remindAt,
-      owner,
+      ...rowSeed(step, doc, source, owner),
       // Found already past its deadline: born late, owner frozen, in the same write.
       ...(lateAlready ? { lateAt: step.dueAt, ownerAtLate: owner } : {}),
     });

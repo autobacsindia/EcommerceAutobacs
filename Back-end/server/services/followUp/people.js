@@ -1,23 +1,42 @@
 /**
  * Who owns a follow-up step, and who hears about each ladder level.
  *
+ * Owner rule (2026-12-03): an admin is NEVER a holder, owner or assignee. Admins
+ * only watch (the board / overview) and hear the late escalations about other
+ * people's steps.
+ *
  *   owner   the person who moved the item into the stage (parcel: who set its
- *           date / dispatched it), if they are still active staff on a team that
- *           works that stage. Otherwise (left, deactivated, the system, an admin,
- *           or someone from another team such as accounts paying a supplier) →
- *           the head of the stage's team → else "Admins".
- *   remind / due   the owner (Admins when the owner is Admins; the owner's team
- *           head when the owner has since left)
+ *           date / dispatched it; any other source: the person it names), if
+ *           they are still active staff on a team that works that stage.
+ *           Otherwise (left, deactivated, deleted, the system, an admin, or
+ *           someone from another team such as accounts paying a supplier):
+ *             → the person an admin assigned it to (still active staff)
+ *             → the head of the stage's team
+ *             → the team's active members, together (source 'team')
+ *             → Unassigned: held by nobody, shown at the top of the admin
+ *               overview with an "Assign to…" action.
+ *   remind / due   the owner; a team owner → its members; an owner who has
+ *           left / Unassigned → the same chain again (head → members). Never
+ *           an admin: with nobody left it reaches nobody and waits, visible as
+ *           Unassigned, for an admin to assign it.
  *   head    the owner's OWN team head(s), never the owner themself → else admins
  *   admin   every admin
- * Within one ladder cycle nobody hears twice (an admin who got the head level as
- * the fallback does not get the admin level again).
+ * Within one ladder cycle nobody hears twice.
+ *
+ * Old rows: before this rule a step with nobody to hold it was stored with the
+ * owner "Admins" (source 'admins'), and a task given to an admin with that admin
+ * as owner. effectiveOwner() reads both as "no owner" and re-runs the chain, so
+ * no migration is needed.
  */
 import userRepository from '../../repositories/userRepository.js';
+import { STAFF_TEAM_LABELS } from '../../config/staff.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
-const isActiveStaff = (u) => u?.role === 'staff' && u.staff?.active === true;
+export const isActiveStaff = (u) => u?.role === 'staff' && u.staff?.active === true;
 const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''));
+
+/** Owner sources that are not a person someone chose: an admin may (re)assign these. */
+export const FALLBACK_SOURCES = Object.freeze(['team_head', 'team', 'unassigned', 'admins', 'assigned']);
 
 /** Everyone who can be alerted: admins and active staff. One query per sweep. */
 export async function loadPeople(repo = userRepository) {
@@ -25,29 +44,81 @@ export async function loadPeople(repo = userRepository) {
   const byId = new Map(users.map((u) => [idOf(u._id), u]));
   const admins = users.filter((u) => u.role === 'admin').sort(byName);
   const heads = new Map();
+  const members = new Map();
   for (const u of users) {
-    if (!isActiveStaff(u) || u.staff.isHead !== true || !u.staff.team) continue;
+    if (!isActiveStaff(u) || !u.staff.team) continue;
+    if (!members.has(u.staff.team)) members.set(u.staff.team, []);
+    members.get(u.staff.team).push(u);
+    if (u.staff.isHead !== true) continue;
     if (!heads.has(u.staff.team)) heads.set(u.staff.team, []);
     heads.get(u.staff.team).push(u);
   }
   for (const list of heads.values()) list.sort(byName);
-  return { byId, admins, headsOf: (team) => heads.get(team) || [] };
+  for (const list of members.values()) list.sort(byName);
+  const staff = users.filter(isActiveStaff).sort(byName);
+  return {
+    byId,
+    admins,
+    staff,
+    headsOf: (team) => heads.get(team) || [],
+    membersOf: (team) => members.get(team) || [],
+  };
 }
 
 const snapshot = (u, source) => ({ user: u._id, name: u.name || '', team: u.staff?.team || '', source });
-const ADMINS = Object.freeze({ user: null, name: 'Admins', team: '', source: 'admins' });
+export const teamName = (team) => `${STAFF_TEAM_LABELS[team] || team} team`;
+const UNASSIGNED = Object.freeze({ user: null, name: 'Unassigned', team: '', source: 'unassigned' });
 
-/** The owner of `step` now, as stored on the row. */
-export function resolveOwner(step, people) {
+/** Nobody (valid) named: the team's head → the team's active members → Unassigned. */
+export function fallbackOwner(team, people) {
+  const head = people.headsOf(team)[0];
+  if (head) return snapshot(head, 'team_head');
+  if (people.membersOf?.(team)?.length) return { user: null, name: teamName(team), team, source: 'team' };
+  return { ...UNASSIGNED };
+}
+
+/**
+ * The owner of `step` now, as stored on the row. `assigned` = the row's admin
+ * assignment ({ user }), used only when nobody valid is named on the item.
+ */
+export function resolveOwner(step, people, assigned = null) {
   const u = step.candidate?.user ? people.byId.get(idOf(step.candidate.user)) : null;
   const source = step.ownerSource || (step.itemKind === 'parcel' ? 'parcel' : 'mover');
   if (isActiveStaff(u) && (step.acceptTeams === '*' || step.acceptTeams.includes(u.staff.team))) {
     return snapshot(u, source);
   }
-  // A hot-soup item an admin holds themself (a task given to the admin).
-  if (step.acceptAdmin && u?.role === 'admin') return snapshot(u, source);
-  const head = people.headsOf(step.team)[0];
-  return head ? snapshot(head, 'team_head') : { ...ADMINS };
+  const a = assigned?.user ? people.byId.get(idOf(assigned.user)) : null;
+  if (isActiveStaff(a)) return snapshot(a, 'assigned');
+  return fallbackOwner(step.team, people);
+}
+
+/**
+ * A stored owner snapshot as it stands now: an owner that is no person (the old
+ * "Admins", Unassigned) or an admin (old rows) re-runs the fallback chain; a
+ * person who has since left falls to the chain of THEIR team.
+ */
+export function effectiveOwner(owner, team, people) {
+  if (!owner) return fallbackOwner(team, people);
+  if (owner.source === 'team') return owner;
+  const u = owner.user ? people.byId.get(idOf(owner.user)) : null;
+  if (isActiveStaff(u)) return owner;
+  return fallbackOwner(u?.role === 'admin' ? team : (owner.team || team), people);
+}
+
+/** How alerts and the board name a holder — never "you", never "Admins". */
+export function holderName(owner) {
+  if (!owner || owner.source === 'admins' || owner.source === 'unassigned' || (!owner.user && owner.source !== 'team')) return 'Unassigned';
+  if (owner.source === 'team') return owner.name || teamName(owner.team);
+  return owner.name || 'Unassigned';
+}
+
+/** The people (active staff) an owner snapshot stands for. Never an admin; Unassigned → nobody. */
+export function holdersOf(owner, people) {
+  if (!owner) return [];
+  if (owner.source === 'team') return people.membersOf?.(owner.team) || [];
+  if (!owner.user) return [];
+  const u = people.byId.get(idOf(owner.user));
+  return isActiveStaff(u) ? [u] : [];
 }
 
 /**
@@ -55,15 +126,10 @@ export function resolveOwner(step, people) {
  * `owner` is the row's owner snapshot (ownerAtLate once late); `team` the step's team.
  */
 export function recipientsFor(level, owner, team, people) {
-  const ownerUser = owner?.user ? people.byId.get(idOf(owner.user)) : null;
-  const ownerActive = isActiveStaff(ownerUser) || ownerUser?.role === 'admin';
-  if (level === 'remind' || level === 'due') {
-    if (ownerActive) return [ownerUser];
-    const heads = people.headsOf(owner?.team || team);
-    return heads.length ? heads : people.admins;
-  }
+  const eff = effectiveOwner(owner, team, people);
+  if (level === 'remind' || level === 'due') return holdersOf(eff, people);
   if (level === 'head') {
-    const heads = people.headsOf(owner?.team || team).filter((h) => idOf(h._id) !== idOf(owner?.user));
+    const heads = people.headsOf(eff.team || owner?.team || team).filter((h) => idOf(h._id) !== idOf(owner?.user) && idOf(h._id) !== idOf(eff.user));
     return heads.length ? heads : people.admins;
   }
   return people.admins;
@@ -76,6 +142,7 @@ export function canActOn(actor, row) {
   if (!isActiveStaff(actor)) return false;
   const owner = row.ownerAtLate || row.owner;
   if (owner?.user && idOf(owner.user) === idOf(actor._id)) return true;
+  if (owner?.source === 'team' && owner.team && owner.team === actor.staff.team) return true;
   return actor.staff.isHead === true && [row.team, owner?.team].includes(actor.staff.team);
 }
 

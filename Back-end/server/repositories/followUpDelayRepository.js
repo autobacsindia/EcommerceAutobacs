@@ -28,6 +28,26 @@ const followUpDelayRepository = {
     }
   },
 
+  /** The admin assignments among `keys` (unique key index; only rows that carry one). */
+  assignedByKeys: (keys) => (keys.length
+    ? FollowUpDelay.find({ key: { $in: keys }, 'assigned.user': { $type: 'objectId' } }).select('key assigned').lean()
+    : []),
+
+  /**
+   * An admin assigns an open step to a staff member: the holder from now on, and
+   * an appended history line. Once late, the frozen `ownerAtLate` is replaced
+   * only when it was nobody's (`reassignLate`) — a real person's delay stays theirs.
+   * Null when the row has closed meanwhile.
+   */
+  assign: (id, { assigned, owner, historyEntry, reassignLate }) => FollowUpDelay.findOneAndUpdate(
+    { _id: id, open: true },
+    {
+      $set: { assigned, owner, ...(reassignLate ? { ownerAtLate: owner } : {}) },
+      $push: { assignments: { $each: [historyEntry], $slice: -50 } },
+    },
+    { new: true, lean: true, runValidators: true },
+  ),
+
   /** Keep a not-yet-late row's deadline and owner in step with the order. */
   refreshBeforeLate: (id, { dueAt, remindAt, owner }) => FollowUpDelay.findOneAndUpdate(
     { _id: id, open: true, lateAt: null },
