@@ -173,6 +173,8 @@ export type AttendanceStatus = {
   anywhereAllowed: boolean;
   shift: Shift;
   sites: WorkSite[];
+  /** The punch refuses a GPS fix rougher than this (optional: older servers omit it). */
+  gpsMaxAccuracyM?: number;
   today: { state: PunchState; allowedTypes: PunchType[]; punches: Punch[]; day: AttendanceDay | null };
 };
 
