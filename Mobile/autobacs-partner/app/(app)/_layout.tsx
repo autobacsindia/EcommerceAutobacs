@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../src/api';
 import { updatesKey } from '../../src/features/updates';
+import { HIDDEN_TAB_BUTTON } from '../../src/features/tabs';
 import { colors, font } from '../../src/theme';
 
 export default function AppTabs() {
@@ -48,7 +49,8 @@ export default function AppTabs() {
       <Tabs.Screen
         name="profile"
         // Five tabs fit a phone's tab bar; Profile opens from the button on Home.
-        options={{ href: null, title: 'Profile', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'business' : 'business-outline'} size={24} color={color as string} /> }}
+        // Hide only its button: `href: null` would make the screen unreachable (features/tabs.ts).
+        options={{ ...HIDDEN_TAB_BUTTON, title: 'Profile', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'business' : 'business-outline'} size={24} color={color as string} /> }}
       />
     </Tabs>
   );

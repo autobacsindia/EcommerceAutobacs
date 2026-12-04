@@ -341,7 +341,7 @@ export const mockApi: PartnerApi = {
         .map((l) => ({ id: l.id, title: l.title, sku: l.sku, qty: l.stock.qty, lowAt: l.stock.lowAt, state: l.stock.state as 'low' | 'out' })),
       enquiriesWaiting: [...enquiries.values()].filter((e) => e.state === 'waiting').length,
       enquiriesWaitingMore: false,
-      owedPaise: 4250000,
+      owedPaise: 1245000, // = the Payments tab total (945000 + 300000)
       recentMoves: stockMoves.slice(0, 5),
     };
   },
