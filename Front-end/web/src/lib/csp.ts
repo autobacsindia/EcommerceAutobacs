@@ -120,7 +120,10 @@ function buildPolicy(scriptSrc: string): string {
     // had not worked. Exact host, not a wildcard: nothing else on bing.com is
     // wanted. Drop this line if the Clarity↔Microsoft Advertising sync is not
     // used — replay works without it, at the cost of one violation per page.
-    "img-src 'self' data: blob: https://img.autobacsindia.com https://res.cloudinary.com https://images.unsplash.com https://*.gstatic.com https://*.googleapis.com https://cdn.razorpay.com https://www.googletagmanager.com https://www.google.com https://www.google.co.in https://google.com https://google.co.in https://googleads.g.doubleclick.net https://www.google-analytics.com https://www.googleadservices.com https://ad.doubleclick.net https://www.facebook.com https://connect.facebook.net https://*.clarity.ms https://c.bing.com",
+    //
+    // tile.openstreetmap.org: the HR panel's work-site map tiles (Leaflet,
+    // components/hr/SiteMap.tsx). Images only — the Leaflet script is bundled.
+    "img-src 'self' data: blob: https://img.autobacsindia.com https://res.cloudinary.com https://images.unsplash.com https://*.gstatic.com https://*.googleapis.com https://cdn.razorpay.com https://www.googletagmanager.com https://www.google.com https://www.google.co.in https://google.com https://google.co.in https://googleads.g.doubleclick.net https://www.google-analytics.com https://www.googleadservices.com https://ad.doubleclick.net https://www.facebook.com https://connect.facebook.net https://*.clarity.ms https://c.bing.com https://tile.openstreetmap.org",
     "font-src 'self' data:",
     // blob: for LogRocket session-replay web workers spawned by the npm SDK
     "worker-src blob: 'self'",

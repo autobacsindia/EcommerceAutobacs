@@ -207,13 +207,14 @@ export async function todayBoard(actor, { team, cursor, limit } = {}, now = new 
 /** Everything the app needs to draw the punch screen, in one call. */
 export async function myStatus(employee, now = new Date()) {
   const date = istDate(now);
-  const [face, shift, sites, punches, day, devices] = await Promise.all([
+  const [face, shift, sites, punches, day, devices, settings] = await Promise.all([
     faceStatus(employee._id),
     shiftFor(employee),
     (employee.workSites || []).length ? attendanceSetupRepository.findActiveSitesByIds(employee.workSites) : [],
     attendancePunchRepository.listForDay(employee._id, date),
     attendanceDayRepository.find(employee._id, date),
     listDevices(employee._id),
+    getHrSettings(),
   ]);
   const state = stateAfter(punches);
   return {
@@ -227,6 +228,9 @@ export async function myStatus(employee, now = new Date()) {
     sites: sites.map((s) => ({
       id: String(s._id), name: s.name, lat: s.lat, lng: s.lng, radiusM: s.radiusM,
     })),
+    // The punch refuses a fix less precise than this; the app's live
+    // inside/outside sign uses it to say "not precise enough" before a tap.
+    gpsMaxAccuracyM: settings.gpsMaxAccuracyM,
     today: {
       state, allowedTypes: NEXT_TYPES[state], punches: punches.map((p) => shapePunch(p)), day: shapeDay(day),
     },

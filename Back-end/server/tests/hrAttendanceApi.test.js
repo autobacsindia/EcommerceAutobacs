@@ -245,6 +245,21 @@ describe('sites and shifts', () => {
     expect(await HrAuditLog.countDocuments({ action: { $in: ['site.created', 'site.updated'] } })).toBe(2);
   });
 
+  test("the app's status carries each site's centre, radius and the GPS accuracy limit (for the live inside/outside sign)", async () => {
+    const r = await alice.agent.get(`${API}/me/attendance/status`);
+    expect(r.status).toBe(200);
+    expect(r.body.sites).toEqual([{ id: site.id, name: 'Bengaluru HQ', lat: SITE.lat, lng: SITE.lng, radiusM: 150 }]);
+    expect(r.body.gpsMaxAccuracyM).toEqual(expect.any(Number));
+    expect(r.body.gpsMaxAccuracyM).toBeGreaterThan(0);
+  });
+
+  test('HR can move a site and change its range; the app sees the new centre', async () => {
+    const moved = await hr.agent.patch(`${API}/sites/${site.id}`).send({ rev: 0, lat: SITE.lat + 0.001, lng: SITE.lng - 0.001, radiusM: 300 });
+    expect(moved.status).toBe(200);
+    const r = await alice.agent.get(`${API}/me/attendance/status`);
+    expect(r.body.sites[0]).toMatchObject({ lat: SITE.lat + 0.001, lng: SITE.lng - 0.001, radiusM: 300 });
+  });
+
   test('one default shift at a time', async () => {
     const a = await hr.agent.post(`${API}/shifts`).send({ name: 'Day', start: '10:00', end: '19:00', isDefault: true });
     expect(a.status).toBe(201);

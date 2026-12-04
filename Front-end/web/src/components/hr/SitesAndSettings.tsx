@@ -9,42 +9,77 @@ import { hrKeys } from '@/lib/hr/keys';
 import { describeHrError } from '@/lib/hr/errors';
 import type { HrSettings, HrSettingsInput, Shift, WorkSite } from '@/lib/hr/types';
 import StatusChip from './StatusChip';
+import { SiteLocationPicker, SitesOverviewMap, latLngFromText, parseLatLng, round6 } from './SiteMap';
 import { useHrList } from './useHrList';
 import { HrEmpty, HrErrorState, HrLoadMore, HrLoading, HrPageHeader, hrBtnGhost, hrBtnPrimary, hrCard, hrInput } from './HrStates';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-function AddSiteForm({ onDone }: { onDone: () => void }) {
+type SiteDraft = { name: string; address: string; lat: string; lng: string; radiusM: string };
+
+const toDraft = (s?: WorkSite): SiteDraft => s
+  ? { name: s.name, address: s.address || '', lat: String(s.lat), lng: String(s.lng), radiusM: String(s.radiusM) }
+  : { name: '', address: '', lat: '', lng: '', radiusM: '150' };
+
+/**
+ * Add or edit a site. The map and the number boxes are two views of the same
+ * values: click/drag on the map fills the numbers; typing or pasting a Google
+ * Maps link moves the pin. The server validates everything again on save.
+ */
+function SiteForm({ site, onDone }: { site?: WorkSite; onDone: () => void }) {
   const qc = useQueryClient();
-  const [f, setF] = useState({ name: '', address: '', lat: '', lng: '', radiusM: '150' });
+  const [f, setF] = useState<SiteDraft>(() => toDraft(site));
+  const [paste, setPaste] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const point = parseLatLng(f.lat, f.lng);
+  const radius = Number(f.radiusM);
   const save = useMutation({
-    mutationFn: () => hrApi.createSite({ name: f.name.trim(), address: f.address.trim(), lat: Number(f.lat), lng: Number(f.lng), radiusM: Number(f.radiusM) }),
+    mutationFn: () => {
+      const body = { name: f.name.trim(), address: f.address.trim(), lat: Number(f.lat), lng: Number(f.lng), radiusM: radius };
+      return site ? hrApi.updateSite(site.id, site.rev, body) : hrApi.createSite(body);
+    },
     onSuccess: () => { qc.invalidateQueries({ queryKey: hrKeys.sites() }); onDone(); },
     onError: (err) => setError(describeHrError(err).message),
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!f.name.trim()) { setError('Give the site a name.'); return; }
-    if (!Number.isFinite(Number(f.lat)) || !Number.isFinite(Number(f.lng)) || !f.lat || !f.lng) { setError('Add the latitude and longitude (copy them from Google Maps).'); return; }
+    if (!point) { setError('Place the site on the map, or type its latitude and longitude.'); return; }
+    if (!Number.isFinite(radius) || radius <= 0) { setError('Set how far from the centre staff may clock in (metres).'); return; }
     setError(null);
     save.mutate();
   };
-  const input = (k: keyof typeof f, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+  const onPaste = (text: string) => {
+    setPaste(text);
+    const p = latLngFromText(text);
+    if (p) setF((d) => ({ ...d, lat: String(round6(p.lat)), lng: String(round6(p.lng)) }));
+  };
+  const input = (k: keyof SiteDraft, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label className="block text-sm">
       <span className="mb-1 block font-medium text-gray-700">{label}</span>
       <input value={f[k]} onChange={(e) => setF((p) => ({ ...p, [k]: e.target.value }))} className={hrInput} {...props} />
     </label>
   );
   return (
-    <form onSubmit={submit} className={`${hrCard} mb-3 grid gap-3 p-4 sm:grid-cols-2`}>
+    <form onSubmit={submit} className={`${hrCard} mb-3 grid gap-3 p-4 sm:grid-cols-2`} aria-label={site ? `Edit ${site.name}` : 'Add a work site'}>
       {input('name', 'Site name')}
       {input('address', 'Address')}
+      <div className="sm:col-span-2">
+        <SiteLocationPicker
+          value={point}
+          radiusM={radius}
+          onChange={(p) => setF((d) => ({ ...d, lat: String(p.lat), lng: String(p.lng) }))}
+        />
+      </div>
+      <label className="block text-sm sm:col-span-2">
+        <span className="mb-1 block font-medium text-gray-700">Or paste a Google Maps link / &ldquo;lat, lng&rdquo;</span>
+        <input value={paste} onChange={(e) => onPaste(e.target.value)} className={hrInput} placeholder="https://maps.google.com/…@9.9816,76.2999,17z" />
+      </label>
       {input('lat', 'Latitude', { inputMode: 'decimal', placeholder: '12.9716' })}
       {input('lng', 'Longitude', { inputMode: 'decimal', placeholder: '77.5946' })}
       {input('radiusM', 'Clock-in allowed within (metres)', { inputMode: 'numeric' })}
       <div className="flex items-end gap-2">
-        <button type="submit" className={hrBtnPrimary} disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Add site'}</button>
+        <button type="submit" className={hrBtnPrimary} disabled={save.isPending}>{save.isPending ? 'Saving…' : site ? 'Save changes' : 'Add site'}</button>
         <button type="button" className={hrBtnGhost} onClick={onDone} disabled={save.isPending}>Cancel</button>
       </div>
       {error && <p role="alert" className="text-sm text-red-700 sm:col-span-2">{error}</p>}
@@ -54,30 +89,39 @@ function AddSiteForm({ onDone }: { onDone: () => void }) {
 
 function Sites() {
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
   const list = useHrList<WorkSite>(hrKeys.sites(), (cursor) => hrApi.listSites(cursor));
   const unavailable = list.isError;
   return (
     <section aria-labelledby="hr-sites" className="mb-8">
       <div className="mb-2 flex items-center justify-between">
         <h2 id="hr-sites" className="text-lg font-bold text-gray-900">Work sites</h2>
-        {!adding && !unavailable && <button type="button" className={hrBtnGhost} onClick={() => setAdding(true)}><Plus className="h-4 w-4" aria-hidden="true" /> Add site</button>}
+        {!adding && !unavailable && <button type="button" className={hrBtnGhost} onClick={() => { setAdding(true); setEditing(null); }}><Plus className="h-4 w-4" aria-hidden="true" /> Add site</button>}
       </div>
-      {adding && <AddSiteForm onDone={() => setAdding(false)} />}
+      {adding && <SiteForm onDone={() => setAdding(false)} />}
       {list.isError ? <HrErrorState error={list.error} /> : list.isPending ? <HrLoading /> : !list.rows.length ? (
         <HrEmpty title="No work sites yet">Add the showroom and workshop so staff can clock in there.</HrEmpty>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {list.rows.map((s) => (
-            <li key={s.id} className={`${hrCard} p-4`}>
-              <div className="flex items-start justify-between gap-2">
-                <p className="flex items-center gap-1.5 font-semibold text-gray-900"><MapPin className="h-4 w-4 text-emerald-700" aria-hidden="true" /> {s.name}</p>
-                <StatusChip tone={s.active ? 'ok' : 'muted'}>{s.active ? 'In use' : 'Off'}</StatusChip>
-              </div>
-              {s.address && <p className="mt-1 text-sm text-gray-600">{s.address}</p>}
-              <p className="mt-2 text-sm text-gray-700">Clock-in allowed within <strong>{s.radiusM} m</strong></p>
-            </li>
-          ))}
-        </ul>
+        <>
+          {!adding && !editing && <div className="mb-3"><SitesOverviewMap sites={list.rows} /></div>}
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {list.rows.map((s) => editing === s.id ? (
+              <li key={s.id} className="sm:col-span-2"><SiteForm site={s} onDone={() => setEditing(null)} /></li>
+            ) : (
+              <li key={s.id} className={`${hrCard} p-4`}>
+                <div className="flex items-start justify-between gap-2">
+                  <p className="flex items-center gap-1.5 font-semibold text-gray-900"><MapPin className="h-4 w-4 text-emerald-700" aria-hidden="true" /> {s.name}</p>
+                  <StatusChip tone={s.active ? 'ok' : 'muted'}>{s.active ? 'In use' : 'Off'}</StatusChip>
+                </div>
+                {s.address && <p className="mt-1 text-sm text-gray-600">{s.address}</p>}
+                <p className="mt-2 text-sm text-gray-700">Clock-in allowed within <strong>{s.radiusM} m</strong></p>
+                <button type="button" className="mt-2 text-sm font-semibold text-emerald-700 hover:underline" onClick={() => { setEditing(s.id); setAdding(false); }}>
+                  Edit location
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       <HrLoadMore hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()} />
       <p className="mt-2 text-xs text-gray-500">Staff can only clock in inside the circle. Field staff can be allowed anywhere; their punches are marked &ldquo;outside site&rdquo;.</p>
