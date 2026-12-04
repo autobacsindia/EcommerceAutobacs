@@ -1,0 +1,94 @@
+/**
+ * What each notification kind is called on the phone, which mute group it is
+ * in, which Android channel it rings on, and which app screen it opens.
+ *
+ * The kinds are the panel's own Inbox kinds (models/StaffTaskInbox.js
+ * INBOX_KINDS) — the phone hears exactly what the panel shows.
+ */
+const idOf = (v) => (v == null ? '' : String(v._id ?? v));
+const OBJECT_ID_RE = /^[a-f\d]{24}$/i;
+const clip = (s, n) => {
+  const t = String(s || '').replace(/\s+/g, ' ').trim();
+  return t.length > n ? `${t.slice(0, n - 1)}…` : t;
+};
+
+/**
+ * Mute groups, in the order the settings screen lists them. `channel` is the
+ * Android notification channel (the app creates the same ids in
+ * Mobile/rv-workspace/src/push/channels.ts), so a person can also silence one
+ * from Android's own settings.
+ */
+export const GROUPS = Object.freeze([
+  { key: 'assigned', label: 'New work for me', hint: 'A task, job or comment given to you', channel: 'tasks' },
+  { key: 'mentions', label: '@Mentions', hint: 'Someone mentions you in a task', channel: 'mentions' },
+  { key: 'comments', label: 'Comments', hint: 'New comments on tasks you are on or follow', channel: 'tasks' },
+  { key: 'updates', label: 'Status changes', hint: 'A task moved, or got a sub-task', channel: 'tasks' },
+  { key: 'due', label: 'Due soon and late', hint: 'Reminders before and after a due date', channel: 'reminders' },
+  { key: 'approvals', label: 'Date approvals', hint: 'Due dates asked for and decided', channel: 'approvals' },
+  { key: 'followups', label: 'Order follow-ups', hint: 'A step on an order you own is due or late', channel: 'reminders' },
+  { key: 'soup', label: 'Hot soup summary', hint: 'The 5:30 pm list of what you still hold', channel: 'reminders' },
+]);
+export const GROUP_KEYS = Object.freeze(GROUPS.map((g) => g.key));
+export const CHANNELS = Object.freeze([...new Set(GROUPS.map((g) => g.channel))]);
+const channelOf = new Map(GROUPS.map((g) => [g.key, g.channel]));
+
+const task = (r) => `T-${r.number}`;
+const about = (r) => `${task(r)} · ${clip(r.title, 80)}`;
+const saidOrAbout = (r) => (r.text ? `${about(r)}: “${clip(r.text, 120)}”` : about(r));
+const who = (r, fallback = 'Someone') => clip(r.byName, 40) || fallback;
+
+/** kind → { group, title(row), body(row) }. */
+const KINDS = Object.freeze({
+  assigned: { group: 'assigned', title: (r) => `${who(r, 'Your team')} gave you a task`, body: (r) => (r.text ? `${about(r)} · ${r.text}` : about(r)) },
+  comment_assigned: { group: 'assigned', title: (r) => `${who(r)} asked you to handle a comment`, body: saidOrAbout },
+  project_added: { group: 'assigned', title: (r) => `${who(r)} added you to a job`, body: (r) => clip([r.title, r.text].filter(Boolean).join(' · '), 200) },
+  mention: { group: 'mentions', title: (r) => `${who(r)} mentioned you`, body: saidOrAbout },
+  comment: { group: 'comments', title: (r) => `${who(r)} commented on ${task(r)}`, body: (r) => (r.text ? clip(r.text, 200) : clip(r.title, 120)) },
+  comment_resolved: { group: 'comments', title: (r) => `${who(r)} resolved a comment on ${task(r)}`, body: (r) => clip(r.title, 120) },
+  status: { group: 'updates', title: (r) => `${task(r)} is now ${clip(r.text, 30) || 'updated'}`, body: (r) => `${who(r)} · ${clip(r.title, 120)}` },
+  subtask: { group: 'updates', title: (r) => `New sub-task on ${task(r)}`, body: (r) => clip(r.text || r.title, 200) },
+  due_soon: { group: 'due', title: () => 'Due soon', body: (r) => `${about(r)} — ${clip(r.text, 100)}` },
+  due_late: { group: 'due', title: () => 'Task is late', body: (r) => `${about(r)} — ${clip(r.text, 100)}` },
+  due_escalated: { group: 'due', title: () => 'A task in your team is late', body: (r) => `${about(r)} — ${clip(r.text, 100)}` },
+  approval_requested: { group: 'approvals', title: (r) => `${who(r)} asks you to approve a due date`, body: saidOrAbout },
+  approval_decided: { group: 'approvals', title: () => 'Due date decided', body: saidOrAbout },
+  late_requested: { group: 'approvals', title: (r) => `${who(r)} asks for a new date`, body: saidOrAbout },
+  late_decided: { group: 'approvals', title: () => 'New date decided', body: saidOrAbout },
+  followup_due: { group: 'followups', title: (r) => clip(r.title, 100) || 'A follow-up is due', body: (r) => clip(r.text, 200) },
+  followup_escalated: { group: 'followups', title: (r) => clip(r.title, 100) || 'A follow-up is late', body: (r) => clip(r.text, 200) },
+  soup_summary: { group: 'soup', title: (r) => clip(r.title, 100) || 'Your hot soup today', body: (r) => clip(r.text, 200) || 'Open your list.' },
+});
+export const KNOWN_KINDS = Object.freeze(Object.keys(KINDS));
+
+/** The app screen a line opens. Unknown or unsafe → home. */
+export function pathFor(r) {
+  if (r.kind === 'soup_summary') return '/hot-soup';
+  if (r.kind === 'followup_due' || r.kind === 'followup_escalated') {
+    const order = idOf(r.order);
+    return OBJECT_ID_RE.test(order) ? `/orders/${order}` : '/delays';
+  }
+  if (r.kind === 'project_added') {
+    const p = idOf(r.project);
+    return OBJECT_ID_RE.test(p) ? `/jobs/${p}` : '/tasks';
+  }
+  const t = idOf(r.task);
+  return OBJECT_ID_RE.test(t) ? `/tasks/${t}` : '/';
+}
+
+/**
+ * An Inbox-shaped row → the phone's line, or null for a kind the phone does
+ * not know (a new panel kind stays panel-only until it is added here).
+ */
+export function describe(r) {
+  const k = KINDS[r?.kind];
+  if (!k) return null;
+  return {
+    kind: r.kind,
+    group: k.group,
+    channel: channelOf.get(k.group) || 'tasks',
+    title: clip(k.title(r), 120) || 'RV Workspace',
+    body: clip(k.body(r), 300),
+    path: pathFor(r),
+    by: clip(r.byName, 80),
+  };
+}

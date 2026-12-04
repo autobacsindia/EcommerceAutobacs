@@ -48,12 +48,14 @@ export type Access = {
   enquiries: boolean;
   /** Website errors: the developer team. */
   siteErrors: boolean;
+  /** My hot soup (what I hold that is late, GET /staff/hot-soup/me): staff only — the admin never holds soup. */
+  hotSoup: boolean;
 };
 
 export const NO_ACCESS: Access = {
   allowed: false, tasks: false, orderLists: [], websiteLeads: false, metaLeads: false, quotations: false, approvals: false, teamSummary: false,
   delays: false, payments: false, roavPoints: false, googleReviews: false,
-  workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: false,
+  workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: false, hotSoup: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -65,6 +67,8 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       delays: true, payments: true, roavPoints: false, googleReviews: true,
       workQueues: ['procurement', 'deliveries', 'decisions', 'refunds'], returnQueues: ['all'],
       extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true,
+      // Owner's rule (2026-12): admin oversees and never holds hot soup.
+      hotSoup: false,
     };
   }
   const s = me.staff;
@@ -114,6 +118,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     suppliers: team === 'procurement' || team === 'accounts',
     enquiries: team === 'procurement',
     siteErrors: team === 'developer',
+    hotSoup: true,
   };
 }
 

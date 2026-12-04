@@ -146,3 +146,24 @@ describe('tasks API uses the panel endpoints', () => {
     );
   });
 });
+
+describe('week and board helpers', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { weekOf, byDay, boardColumns } = require('../src/lib/tasks') as typeof import('../src/lib/tasks');
+  const mk = (id: string, dueOn: string | null, status = 'todo') => ({ id, dueOn, status } as never);
+  test('weekOf is Monday–Sunday around the day (IST calendar days)', () => {
+    expect(weekOf('2026-12-03')).toEqual(['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']);
+    expect(weekOf('2026-12-06')[0]).toBe('2026-11-30'); // Sunday belongs to the week before
+    expect(weekOf('2026-12-07')[0]).toBe('2026-12-07');
+  });
+  test('byDay keeps every day, drops tasks outside the week or undated', () => {
+    const days = weekOf('2026-12-03');
+    const g = byDay([mk('a', '2026-12-03'), mk('b', null), mk('c', '2026-12-20'), mk('d', '2026-12-03')], days);
+    expect(Object.keys(g)).toHaveLength(7);
+    expect(g['2026-12-03'].map((t: { id: string }) => t.id)).toEqual(['a', 'd']);
+  });
+  test('boardColumns splits open tasks by status and adds done', () => {
+    const cols = boardColumns([mk('a', null, 'todo'), mk('b', null, 'in_progress'), mk('c', null, 'waiting')], [mk('d', null, 'done')]);
+    expect(cols.map((c) => [c.key, c.tasks.length])).toEqual([['todo', 1], ['in_progress', 1], ['waiting', 1], ['done', 1]]);
+  });
+});
