@@ -15,7 +15,7 @@ import { StatusChip } from '../../src/features/status';
 import { StockToggle } from '../../src/features/StockToggle';
 import { formatPaise } from '../../src/lib/money';
 import { colors, elevation, radius, spacing } from '../../src/theme';
-import { Banner, Button, Chips, EmptyState, ErrorState, Field, Logo, SkeletonList, T } from '../../src/ui';
+import { Banner, Button, Chips, EmptyState, ErrorState, FadeIn, Field, Logo, SkeletonList, T } from '../../src/ui';
 
 type Filter = 'all' | ListingStatus;
 const FILTERS: { value: Filter; label: string }[] = [
@@ -109,7 +109,11 @@ export default function Products() {
         <FlatList
           data={items}
           keyExtractor={(l) => l.id}
-          renderItem={({ item }) => <Row listing={item} />}
+          renderItem={({ item, index }) => (
+            <FadeIn index={index}>
+              <Row listing={item} />
+            </FadeIn>
+          )}
           contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: 110, flexGrow: 1 }}
           ItemSeparatorComponent={() => <View style={{ height: spacing.md }} />}
           ListHeaderComponent={staleError ? <Banner tone="warn">{`Could not refresh. ${errorMessage(q.error)}`}</Banner> : undefined}

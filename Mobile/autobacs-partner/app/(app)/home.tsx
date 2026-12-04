@@ -15,7 +15,7 @@ import { MoveRow } from '../../src/features/StockCard';
 import { dashboardKey } from '../../src/features/listingCache';
 import { formatPaise } from '../../src/lib/money';
 import { colors, elevation, radius, spacing } from '../../src/theme';
-import { Button, Card, ErrorState, Logo, SkeletonDashboard, T, type IconName } from '../../src/ui';
+import { Button, Card, ErrorState, FadeIn, haptic, Logo, PressableScale, SkeletonDashboard, T, type IconName } from '../../src/ui';
 
 export default function Home() {
   const { account } = useSession();
@@ -24,7 +24,16 @@ export default function Home() {
     <SafeAreaView style={styles.screen} edges={['top']}>
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl }}
-        refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.green} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={q.isRefetching}
+            onRefresh={() => {
+              haptic.light();
+              void q.refetch();
+            }}
+            tintColor={colors.green}
+          />
+        }
       >
         <View style={{ paddingVertical: spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Logo size={34} />
@@ -51,15 +60,18 @@ function Body({ d }: { d: Dashboard }) {
 
   return (
     <View style={{ gap: spacing.md }}>
+      <FadeIn index={0}>
       {todo.length ? (
         <Card style={{ gap: 2, paddingVertical: spacing.sm }}>
           <T kind="label" style={{ marginTop: 4 }}>Needs you</T>
           {todo.map((t) => (
-            <Pressable key={t.text} onPress={() => router.navigate(t.href)} style={styles.todo} accessibilityRole="button" accessibilityLabel={t.text}>
-              <Ionicons name={t.icon} size={20} color={t.tone} />
+            <PressableScale tick key={t.text} onPress={() => router.navigate(t.href)} style={styles.todo} accessibilityRole="button" accessibilityLabel={t.text}>
+              <View style={[styles.todoIcon, { backgroundColor: t.tone === colors.green ? colors.greenSoft : t.tone === colors.red ? colors.redSoft : colors.goldSoft }]}>
+                <Ionicons name={t.icon} size={18} color={t.tone} />
+              </View>
               <T style={{ flex: 1 }}>{t.text}</T>
               <Ionicons name="chevron-forward" size={18} color={colors.muted} />
-            </Pressable>
+            </PressableScale>
           ))}
         </Card>
       ) : (
@@ -68,14 +80,16 @@ function Body({ d }: { d: Dashboard }) {
           <T>All caught up. Nothing needs you right now.</T>
         </Card>
       )}
+      </FadeIn>
 
-      <View style={styles.tiles}>
+      <FadeIn index={1} style={styles.tiles}>
         <Tile label="Units in stock" value={d.stock.tracked ? d.stock.units.toLocaleString('en-IN') : '—'} sub={d.stock.tracked ? `${d.stock.tracked} product${d.stock.tracked === 1 ? '' : 's'} counted` : 'Use Received / Count on a product'} />
         <Tile label="Stock value" value={d.stock.tracked ? formatPaise(d.stock.valuePaise) : '—'} sub="at your cost, before GST" />
         <Tile label="Live on Autobacs" value={String(d.products.live)} sub={`${d.products.total} product${d.products.total === 1 ? '' : 's'} in all`} onPress={() => router.navigate('/products')} />
         <Tile label="Autobacs owes you" value={d.owedPaise == null ? '—' : formatPaise(d.owedPaise)} sub={d.linked ? 'open bills' : 'after we connect your account'} onPress={() => router.navigate('/payments')} />
-      </View>
+      </FadeIn>
 
+      <FadeIn index={2}>
       <Card style={{ gap: spacing.xs }}>
         <T kind="label">Products</T>
         <View style={styles.statusRow}>
@@ -85,6 +99,7 @@ function Body({ d }: { d: Dashboard }) {
           <Stat n={d.products.drafts} label="Drafts" color={colors.muted} />
         </View>
       </Card>
+      </FadeIn>
 
       {d.lowStock.length ? (
         <Card style={{ gap: 2 }}>
@@ -125,7 +140,9 @@ function Tile({ label, value, sub, onPress }: { label: string; value: string; su
     </>
   );
   return onPress ? (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.tile, pressed && { opacity: 0.9 }]} accessibilityRole="button" accessibilityLabel={`${label}: ${value}`}>{body}</Pressable>
+    <PressableScale tick onPress={onPress} style={styles.tile} accessibilityRole="button" accessibilityLabel={`${label}: ${value}`}>
+      {body}
+    </PressableScale>
   ) : (
     <View style={styles.tile}>{body}</View>
   );
@@ -143,7 +160,8 @@ function Stat({ n, label, color }: { n: number; label: string; color: string }) 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   me: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
-  todo: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 10 },
+  todo: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 8 },
+  todoIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   tile: { flexBasis: '47%', flexGrow: 1, backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, padding: spacing.md, gap: 2, ...elevation.e1 },
   statusRow: { flexDirection: 'row', justifyContent: 'space-between' },

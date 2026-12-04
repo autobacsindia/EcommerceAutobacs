@@ -10,7 +10,7 @@ import { api, errorMessage, type OwedBill, type PaymentsSummary, type SupplierPa
 import { shortDate } from '../../src/features/enquiry';
 import { formatPaise } from '../../src/lib/money';
 import { colors, elevation, radius, spacing } from '../../src/theme';
-import { Banner, Button, EmptyState, Bone, ErrorState, Logo, SkeletonList, T } from '../../src/ui';
+import { Banner, Bone, Button, EmptyState, ErrorState, FadeIn, Logo, SkeletonList, T } from '../../src/ui';
 
 /** "₹1,800" for rupees; "THB 1,200" for another currency (paise-style hundredths). */
 const money = (paise: number, currency = 'INR') => (currency === 'INR' ? formatPaise(paise) : `${currency} ${formatPaise(paise).replace('₹', '')}`);
@@ -51,7 +51,11 @@ export default function Payments() {
       <FlatList
         data={summary.data?.linked === false ? [] : payments}
         keyExtractor={(p) => p.id}
-        renderItem={({ item }) => <PaymentRow p={item} />}
+        renderItem={({ item, index }) => (
+          <FadeIn index={index}>
+            <PaymentRow p={item} />
+          </FadeIn>
+        )}
         ListHeaderComponent={header}
         contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl, flexGrow: 1 }}
         ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}

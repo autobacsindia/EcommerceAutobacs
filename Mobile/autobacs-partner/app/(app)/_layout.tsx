@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../../src/api';
 import { updatesKey } from '../../src/features/updates';
 import { setAppBadge } from '../../src/push/push';
+import { haptic } from '../../src/ui/haptics';
 import { HIDDEN_TAB_BUTTON } from '../../src/features/tabs';
 import { colors, font } from '../../src/theme';
 
@@ -19,6 +20,8 @@ export default function AppTabs() {
   }, [known, unread]);
   return (
     <Tabs
+      // A light tick when switching tabs, like the system apps.
+      screenListeners={{ tabPress: () => haptic.light() }}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.green,

@@ -364,3 +364,4 @@ const styles = StyleSheet.create({
 export { haptic } from './haptics';
 export { Bone, SkeletonDashboard, SkeletonList } from './Skeleton';
 export { OfflineBanner } from './OfflineBanner';
+export { FadeIn, PressableScale } from './motion';
