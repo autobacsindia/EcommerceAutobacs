@@ -495,3 +495,11 @@ export const customerTypeKeys = {
   list: (filter: string, q: string) => ['customer-types', 'list', filter, q] as const,
   one: (id: string) => ['customer-types', 'one', id] as const,
 };
+
+/** Sprocket, the staff AI assistant. Per person; `all` refreshes every read. */
+export const sprocketKeys = {
+  all: ['sprocket'] as const,
+  status: () => ['sprocket', 'status'] as const,
+  briefing: () => ['sprocket', 'briefing'] as const,
+  conversation: () => ['sprocket', 'conversation'] as const,
+};

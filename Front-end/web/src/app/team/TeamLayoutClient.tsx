@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { AlarmClock, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageSquareQuote, ThumbsUp, IndianRupee, ClipboardCheck, UserCog, Bug, Building2, Lightbulb, Flame } from 'lucide-react';
+import SprocketIcon from '@/components/sprocket/SprocketIcon';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useChatUnreadTotal } from '@/hooks/queries/useTeamChat';
@@ -43,6 +44,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
   const nav: NavItem[] = [
     { href: '/team', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/team/chat', label: 'Team chat', icon: MessagesSquare },
+    // Every team: the read-only AI assistant (today's briefing, quick look-ups).
+    { href: '/team/sprocket', label: 'Sprocket', icon: SprocketIcon },
     // Every team: heads give tasks to their team, members keep their own.
     { href: '/team/tasks', label: 'Tasks', icon: ListTodo },
     // Every team: what each person owns that is late, due today or pending.

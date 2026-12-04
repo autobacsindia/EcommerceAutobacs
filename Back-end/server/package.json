@@ -40,6 +40,7 @@
     "create-client-error-indexes": "node --import=dotenv/config scripts/create-client-error-indexes.js",
     "create-chat-call-indexes": "node --import=dotenv/config scripts/create-chat-call-indexes.js",
     "create-followup-indexes": "node --import=dotenv/config scripts/create-followup-indexes.js",
+    "create-sprocket-indexes": "node --import=dotenv/config scripts/create-sprocket-indexes.js",
     "create-whatsapp-indexes": "node --import=dotenv/config scripts/create-whatsapp-indexes.js",
     "create-app-push-indexes": "node --import=dotenv/config scripts/create-app-push-indexes.js",
     "create-chat-push-indexes": "node --import=dotenv/config scripts/create-chat-push-indexes.js",

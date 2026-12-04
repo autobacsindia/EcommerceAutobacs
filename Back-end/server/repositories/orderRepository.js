@@ -907,6 +907,33 @@ class OrderRepository extends BaseRepository {
 
 
   /**
+   * Order ids for an order number as staff type it (Sprocket's order lookup):
+   * "#5ADAB5BF", "AB-5ADAB5BF", "5adab5bf" (last hex chars of the id, as every
+   * panel shows it), a full 24-char id, or "#10234" (a migrated WooCommerce
+   * order's wpId). Newest first, at most `limit`. A hex fragment shorter than 6
+   * characters is refused — it would match half the collection.
+   *
+   * Same id lane as the admin orders search (getAllOrdersAdmin / _refundSearchLanes),
+   * so both answer the same order. Only ids come back: the caller opens each one
+   * through the permission-checked service.
+   */
+  async findIdsByNumber(term, limit = 3) {
+    const raw = String(term ?? '').trim().replace(/^#+/, '').replace(/^AB-/i, '').replace(/\s+/g, '');
+    if (!raw) return [];
+    const suffix = /^[a-fA-F0-9]{6,23}$/.test(raw)
+      ? { $expr: { $regexMatch: { input: { $toString: '$_id' }, regex: `${raw}$`, options: 'i' } } }
+      : null;
+    let filter;
+    if (mongoose.Types.ObjectId.isValid(raw) && raw.length === 24) filter = { _id: new mongoose.Types.ObjectId(raw) };
+    // All digits: a WooCommerce number, or an id ending that happens to have no letters.
+    else if (/^\d{1,9}$/.test(raw)) filter = suffix ? { $or: [{ wpId: Number(raw) }, suffix] } : { wpId: Number(raw) };
+    else if (suffix) filter = suffix;
+    else return [];
+    const rows = await Order.find(filter).sort({ createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 5)).select({ _id: 1 }).lean();
+    return rows.map((r) => r._id);
+  }
+
+  /**
    * The line items of the given orders, for the GTM leads sheet ("which product
    * did they leave at checkout?"). One query by _id; lean; only what the card
    * shows. Map of order id → items.
