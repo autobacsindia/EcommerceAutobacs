@@ -29,10 +29,11 @@ const { emailOrderStatusUpdate } = await import('../services/orderStatusEmailSer
 const { WhatsAppSendError } = await import('../services/whatsapp/whatsappClient.js');
 const { _resetWhatsAppWarning } = await import('../config/whatsapp.js');
 
-const ENV_KEYS = ['WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_TEST_RECIPIENTS', 'FRONTEND_URL'];
+const ENV_KEYS = ['WHATSAPP_MODE', 'WHATSAPP_PROVIDER', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_TEST_RECIPIENTS', 'FRONTEND_URL'];
 const savedEnv = {};
 
 const turnOn = () => {
+  process.env.WHATSAPP_MODE = 'live'; process.env.WHATSAPP_PROVIDER = 'meta';
   process.env.WHATSAPP_PHONE_NUMBER_ID = '1234567890';
   process.env.WHATSAPP_ACCESS_TOKEN = 'test-token';
   process.env.FRONTEND_URL = 'https://shop.example';
@@ -95,7 +96,7 @@ describe('sending once', () => {
 
     expect(res).toEqual({ status: 'sent', messageId: 'wamid.1' });
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatchObject({ to: '+919876543210', template: 'order_confirmed', language: 'en' });
+    expect(calls[0]).toMatchObject({ to: '+919876543210', template: 'order_confirmed_v2', language: 'en' });
     expect(calls[0].params).toEqual(['Asha K', '1,000', orderRef(order), 'https://shop.example/track']);
     const fresh = await Order.findById(order._id).lean();
     expect(fresh.whatsappNotified).toEqual(['confirmed']);

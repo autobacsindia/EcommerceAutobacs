@@ -61,7 +61,10 @@ const notificationLogSchema = new mongoose.Schema({
       'order_preparing',
       'order_packed',
       'order_courier_booked',
-      'order_still_on_it'
+      'order_still_on_it',
+      // After the order: extra payment receipt, GST invoice emailed
+      'order_extra_payment_received',
+      'gst_invoice_sent'
     ],
     required: true
   },
@@ -72,10 +75,11 @@ const notificationLogSchema = new mongoose.Schema({
     required: true
   },
   
-  // Delivery status
+  // Delivery status. WhatsApp also uses `shadow` (WHATSAPP_MODE=shadow: would have
+  // been sent, nothing was) and `skipped` (not sent on purpose — errorMessage says why).
   status: {
     type: String,
-    enum: ['success', 'failed', 'retrying'],
+    enum: ['success', 'failed', 'retrying', 'shadow', 'skipped'],
     default: 'retrying',
     index: true
   },
@@ -89,7 +93,7 @@ const notificationLogSchema = new mongoose.Schema({
   // Service provider (SendGrid or Twilio)
   provider: {
     type: String,
-    enum: ['sendgrid', 'twilio', 'mock', 'meta'],
+    enum: ['sendgrid', 'twilio', 'mock', 'meta', 'waplify'],
     required: true
   },
   
@@ -123,7 +127,12 @@ const notificationLogSchema = new mongoose.Schema({
     subject: String,
     messagePreview: String,
     retryDelays: [Number],
-    httpStatusCode: Number
+    httpStatusCode: Number,
+    // WhatsApp: the mode it ran in, the once-only event key, and (shadow only) the
+    // template variables that would have been sent.
+    mode: String,
+    key: String,
+    params: [String]
   }
 }, {
   timestamps: true // Adds createdAt and updatedAt

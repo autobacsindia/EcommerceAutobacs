@@ -69,6 +69,7 @@ import orderRepository from '../repositories/orderRepository.js';
 import staffTaskTimeRepository from '../repositories/staffTaskTimeRepository.js';
 import { sendToUsers } from './pushService.js';
 import { notifyTaskInbox } from './hr/notify/index.js';
+import { notifyWorkspace } from './workspacePush/index.js';
 import { getTaskRules, checkDue, daysAhead } from './taskDueRules.js';
 import { listForTask, liveList } from './staffTaskListService.js';
 import { inProjectAccess, loadVisibleProject, projectForTask, projectName, projectById, stageFor } from './staffProjectService.js';
@@ -741,12 +742,20 @@ async function toInboxAll(t, actor, parts) {
         by: actor._id, byName: actor.name || '', text: String(text).slice(0, 200),
       })));
     await staffTaskInboxRepository.insertMany(rows);
-    // The same lines reach the Team app as a phone push ("new task", "mentioned you").
-    // Keyed per event and person, so a retried write pushes nothing new; never throws.
-    void notifyTaskInbox(rows);
+    // The same lines reach the phone: RV Workspace (every kind, the person's own
+    // mutes), and the older RV Team app only for people with no Workspace phone yet
+    // ("new task", "mentioned you"). Both are keyed per event and person, so a
+    // retried write pushes nothing new; neither throws.
+    void pushToPhones(rows);
   } catch (err) {
     console.error('[StaffTask] inbox write failed (ignored):', err.message);
   }
+}
+
+/** Workspace first; the Team app hears only about people Workspace could not reach. Never throws. */
+async function pushToPhones(rows) {
+  const { reached } = await notifyWorkspace(rows);
+  await notifyTaskInbox(reached.size ? rows.filter((r) => !reached.has(String(r.user))) : rows);
 }
 
 /** The event key of a change: the rev it made is unique to it. */

@@ -1,25 +1,43 @@
 /**
- * Home: today at a glance, then everything this person can open.
- *   Tiles      the server's own counts (GET /staff/tasks/summary; accounts also
- *              the first-page counts of what waits for them). Never worked out here.
- *   Your work  one row per section the RV web menu gives this person (lib/roles.ts).
- * Pull down to refresh every number.
+ * Home = "Today" (ClickUp Home / Todoist Today): a greeting, today's progress
+ * ring, what needs me, what is late, what is due today, the newest
+ * notifications, and then every section this person has (lib/roles.ts).
+ *
+ * Every number is the server's: the ring is done-today vs still-open-today
+ * from the panel's own task lists (/staff/tasks?due=today), the tiles are
+ * /staff/tasks/summary. Nothing is worked out on the phone. Pull to refresh.
  */
 import { useState } from 'react';
-import { View } from 'react-native';
-import { openTeamChat } from '../../src/lib/chatLink';
+import { Pressable, Text, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { workApi } from '../../src/api';
+import { notifyApi, soupApi, tasksApi, workApi } from '../../src/api';
 import { useAccess, useMe } from '../../src/auth/session';
-import { greeting } from '../../src/lib/dates';
+import { openTeamChat } from '../../src/lib/chatLink';
+import { formatDay, formatWhen, greeting, istDate } from '../../src/lib/dates';
 import { roleLine, WORK_QUEUE_LABELS } from '../../src/lib/roles';
+import { NOTICES_KEY } from '../../src/push/keys';
+import { useUnread } from '../../src/push/useUnread';
+import { routeFor } from '../../src/push/routes';
+import { TaskCard } from '../../src/tasks/TaskCard';
+import { TASKS_ROOT, TODAY_KEY } from '../../src/tasks/keys';
 import { HOME_KEY, SUMMARY_KEY } from '../../src/work/keys';
-import { spacing } from '../../src/theme';
-import { Card, Screen, T } from '../../src/ui';
-import { NavRow, StatTile } from '../../src/ui/kit';
+import { colors, font, radius, spacing } from '../../src/theme';
+import { Card, Screen, T, type IconName } from '../../src/ui';
+import { Bone, NavRow } from '../../src/ui/kit';
+import { Fab, Illustrated, PressScale, ProgressRing, SectionTitle } from '../../src/ui/premium';
+import { Ionicons } from '@expo/vector-icons';
+
+function SeeAll({ label = 'See all', onPress }: { label?: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button">
+      <T kind="label" style={{ color: colors.green }}>{label}</T>
+    </Pressable>
+  );
+}
 
 const go = (href: Href) => () => router.push(href);
+const SHOW = 4;
 
 const QUEUE_ICON = { procurement: 'cube-outline', deliveries: 'car-outline', decisions: 'call-outline', refunds: 'wallet-outline' } as const;
 const QUEUE_HINT = {
@@ -29,25 +47,73 @@ const QUEUE_HINT = {
   refunds: 'Cancelled orders whose refund is due',
 } as const;
 
+function Quick({ icon, label, count, onPress, tone = 'green' }: { icon: IconName; label: string; count?: number | null; onPress: () => void; tone?: 'green' | 'bad' }) {
+  return (
+    <PressScale onPress={onPress} accessibilityLabel={count ? `${label}, ${count}` : label} style={{ alignItems: 'center', gap: 6, width: 72 }}>
+      <View style={{ width: 52, height: 52, borderRadius: 18, backgroundColor: tone === 'bad' ? colors.badSoft : colors.greenSoft, alignItems: 'center', justifyContent: 'center' }}>
+        <Ionicons name={icon} size={23} color={tone === 'bad' ? colors.bad : colors.green} />
+        {count ? (
+          <View style={{ position: 'absolute', top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: colors.bad, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.bg }}>
+            <Text style={{ fontFamily: font.bold, fontSize: 10, color: colors.white }} maxFontSizeMultiplier={1}>{count > 99 ? '99+' : count}</Text>
+          </View>
+        ) : null}
+      </View>
+      <T kind="caption" style={{ textAlign: 'center', color: colors.ink2 }} numberOfLines={1}>{label}</T>
+    </PressScale>
+  );
+}
+
+function Stat({ value, label, tone }: { value: number | undefined; label: string; tone: string }) {
+  return (
+    <View style={{ flex: 1 }}>
+      {value === undefined ? <Bone width={28} height={20} /> : <Text style={{ fontFamily: font.extrabold, fontSize: 19, color: tone }} maxFontSizeMultiplier={1.2}>{value}</Text>}
+      <T kind="caption" numberOfLines={1}>{label}</T>
+    </View>
+  );
+}
+
+function NeedsRow({ icon, text, onPress, tone = 'warn' }: { icon: IconName; text: string; onPress: () => void; tone?: 'warn' | 'info' }) {
+  return (
+    <PressScale onPress={onPress} accessibilityLabel={text} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: tone === 'warn' ? colors.warnSoft : colors.infoSoft, borderRadius: radius.md, padding: 12 }}>
+      <Ionicons name={icon} size={18} color={tone === 'warn' ? colors.warn : colors.info} />
+      <T kind="bodyBold" style={{ flex: 1, color: tone === 'warn' ? colors.warn : colors.info }}>{text}</T>
+      <Ionicons name="chevron-forward" size={16} color={tone === 'warn' ? colors.warn : colors.info} />
+    </PressScale>
+  );
+}
+
 export default function Home() {
   const me = useMe();
   const access = useAccess();
   const qc = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
+  const unread = useUnread();
 
   const summary = useQuery({ queryKey: SUMMARY_KEY, queryFn: () => workApi.taskSummary() });
+  const dueToday = useQuery({ queryKey: [...TODAY_KEY, 'today'], queryFn: () => tasksApi.myTasks(null, { due: 'today' }), enabled: access.tasks });
+  const overdue = useQuery({ queryKey: [...TODAY_KEY, 'overdue'], queryFn: () => tasksApi.myTasks(null, { due: 'overdue' }), enabled: access.tasks });
+  const doneToday = useQuery({ queryKey: [...TODAY_KEY, 'done'], queryFn: () => tasksApi.myTasks(null, { state: 'done', due: 'today' }), enabled: access.tasks });
+  const latest = useQuery({ queryKey: [...NOTICES_KEY, 'home'], queryFn: () => notifyApi.list({ unread: true }) });
+  const soup = useQuery({ queryKey: [...HOME_KEY, 'soup'], queryFn: () => soupApi.mine(), enabled: access.hotSoup, retry: 0 });
   const payments = useQuery({ queryKey: [...HOME_KEY, 'payments'], queryFn: () => workApi.payments(null), enabled: access.approvals });
   const transfers = useQuery({ queryKey: [...HOME_KEY, 'transfers'], queryFn: () => workApi.bankTransfers(null), enabled: access.approvals });
 
   const s = summary.data;
-  // First page + server summary: the count when the server sent one, else what is on the page (a "+" when more pages exist).
-  const pagedCount = (d: { summary?: { count: number }; nextCursor: string | null } | undefined, rows: number) =>
-    d ? (d.summary ? d.summary.count : `${rows}${d.nextCursor ? '+' : ''}`) : null;
-
+  const today = istDate();
   const first = me.name.split(/\s+/)[0] || me.name;
-  const rows: { icon: Parameters<typeof NavRow>[0]['icon']; label: string; hint: string; href: Href; count?: number | null; show: boolean }[] = [
-    { icon: 'notifications-outline', label: 'Notifications', hint: 'Task updates, mentions and due dates', href: '/inbox', count: s?.inbox, show: true },
-    { icon: 'checkbox-outline', label: 'My tasks and jobs', hint: 'Due today, overdue and upcoming', href: '/tasks', show: access.tasks },
+  // Open tasks due today that are not already late (late ones sit in their own list).
+  const todayOpen = (dueToday.data?.tasks ?? []).filter((t) => !t.overdue);
+  const late = overdue.data?.tasks ?? [];
+  const done = doneToday.data?.tasks.length ?? 0;
+  const total = done + todayOpen.length + late.filter((t) => t.dueOn === today).length;
+  const ringReady = dueToday.data && doneToday.data && overdue.data;
+  const pct = total ? done / total : 1;
+  const accept = [...late, ...todayOpen].filter((t) => t.needsAccept);
+  const soupOpen = soup.data ? soup.data.counts.burning + soup.data.counts.hot : 0;
+  const payCount = payments.data ? (payments.data.summary?.count ?? payments.data.requests.length) : 0;
+  const transferCount = transfers.data ? (transfers.data.summary?.count ?? transfers.data.transfers.length) : 0;
+
+  const rows: { icon: Parameters<typeof NavRow>[0]['icon']; label: string; hint: string; href: Href; show: boolean }[] = [
     { icon: 'shield-checkmark-outline', label: 'Waiting for approval', hint: 'Supplier payments, expenses and bank transfers', href: '/approvals', show: access.approvals },
     { icon: 'document-text-outline', label: 'Quotations', hint: me.staff?.isHead ? 'Your team’s quotes and discount requests' : 'Your quotes, on hold and accepted', href: '/quotations', show: access.quotations },
     ...access.workQueues.map((wq) => ({
@@ -72,60 +138,125 @@ export default function Home() {
   const shown = rows.filter((r) => r.show);
 
   return (
-    <Screen
-      refreshing={refreshing}
-      onRefresh={async () => {
-        setRefreshing(true);
-        try {
-          await Promise.all([qc.invalidateQueries({ queryKey: SUMMARY_KEY }), qc.invalidateQueries({ queryKey: HOME_KEY })]);
-        } finally {
-          setRefreshing(false);
-        }
-      }}
-    >
-      <View style={{ gap: 2 }}>
-        <T kind="small">{greeting()},</T>
-        <T kind="h1">{first}</T>
-        <T kind="caption">{roleLine(me)}</T>
-      </View>
-
-      {summary.error ? (
-        <Card><T kind="small">Could not load your numbers. Pull down to try again.</T></Card>
-      ) : null}
-      <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-        <StatTile label="Late tasks" value={s?.late} tone={s?.late ? 'bad' : 'ink'} icon="alert-circle-outline" loading={summary.isPending} onPress={go('/tasks')} />
-        <StatTile label="Due today" value={s?.today} tone={s?.today ? 'warn' : 'ink'} icon="today-outline" loading={summary.isPending} onPress={go('/tasks')} />
-        <StatTile label="Unread" value={s?.inbox} tone={s?.inbox ? 'info' : 'ink'} icon="notifications-outline" loading={summary.isPending} onPress={go('/inbox')} />
-      </View>
-      <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-        <StatTile label="In progress" value={s?.inProgress} icon="play-circle-outline" loading={summary.isPending} />
-        <StatTile label="Done this week" value={s?.doneWeek} tone="ok" icon="checkmark-done-outline" loading={summary.isPending} />
-        <StatTile label="Dates to decide" value={s?.approvals} tone={s?.approvals ? 'warn' : 'ink'} icon="calendar-outline" loading={summary.isPending} onPress={go('/tasks')} />
-      </View>
-
-      {access.approvals ? (
-        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          <StatTile
-            label="Payments to approve" icon="wallet-outline" onPress={go('/approvals')} loading={payments.isPending}
-            value={pagedCount(payments.data, payments.data?.requests.length ?? 0)} tone="warn"
-          />
-          <StatTile
-            label="Bank transfers to check" icon="business-outline" onPress={go({ pathname: '/approvals', params: { tab: 'transfers' } })}
-            loading={transfers.isPending} value={pagedCount(transfers.data, transfers.data?.transfers.length ?? 0)} tone="warn"
-          />
+    <View style={{ flex: 1 }}>
+      <Screen
+        refreshing={refreshing}
+        contentStyle={{ paddingBottom: 110 }}
+        onRefresh={async () => {
+          setRefreshing(true);
+          try {
+            await Promise.all([
+              qc.invalidateQueries({ queryKey: SUMMARY_KEY }), qc.invalidateQueries({ queryKey: HOME_KEY }),
+              qc.invalidateQueries({ queryKey: TASKS_ROOT }), qc.invalidateQueries({ queryKey: NOTICES_KEY }),
+            ]);
+          } finally {
+            setRefreshing(false);
+          }
+        }}
+      >
+        <View style={{ gap: 2 }}>
+          <T kind="small">{formatDay(today)} · {roleLine(me)}</T>
+          <T kind="h1" style={{ fontSize: 24, lineHeight: 30 }}>{`${greeting()}, ${first}`}</T>
         </View>
-      ) : null}
 
-      <T kind="label">Your work</T>
-      <Card style={{ paddingVertical: 2 }}>
-        {shown.map((r) => (
-          <NavRow key={r.label} icon={r.icon} label={r.label} hint={r.hint} count={r.count} onPress={go(r.href)} />
-        ))}
-        <NavRow icon="chatbubbles-outline" label="Team chat" hint="Opens the RV Chats app" onPress={() => void openTeamChat()} last />
-      </Card>
-      <T kind="caption" style={{ textAlign: 'center' }}>
-        Product editing, price tools, reports and HR (leave, attendance, salary — RV Team app) stay elsewhere.
-      </T>
-    </Screen>
+        {access.tasks ? (
+          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.lg, padding: 16 }}>
+            {ringReady ? (
+              <ProgressRing value={pct} label={total ? `${Math.round(pct * 100)}%` : '✓'} caption="today" />
+            ) : (
+              <View style={{ width: 104, height: 104, borderRadius: 52, borderWidth: 10, borderColor: colors.line }} />
+            )}
+            <View style={{ flex: 1, gap: 8 }}>
+              <View>
+                <T kind="h2">{!ringReady ? 'Loading your day…' : total ? `${done} of ${total} done today` : 'Nothing due today'}</T>
+                <T kind="small">{!ringReady ? ' ' : late.length ? `${late.length} late — start there` : todayOpen.length ? 'Keep going' : 'You are all caught up'}</T>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Stat value={s?.late} label="Late" tone={s?.late ? colors.bad : colors.ink} />
+                <Stat value={s?.inProgress} label="Doing" tone={colors.info} />
+                <Stat value={s?.doneWeek} label="This week" tone={colors.green} />
+              </View>
+            </View>
+          </Card>
+        ) : null}
+
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Quick icon="add" label="New task" onPress={go('/tasks/new')} />
+          <Quick icon="notifications-outline" label="Alerts" count={unread} onPress={go('/inbox')} />
+          {access.hotSoup ? <Quick icon="flame-outline" label="Hot soup" tone={soupOpen ? 'bad' : 'green'} count={soupOpen || null} onPress={go('/hot-soup')} /> : <Quick icon="alarm-outline" label="Delays" onPress={go('/delays')} />}
+          <Quick icon="chatbubbles-outline" label="Chat" onPress={() => void openTeamChat()} />
+        </View>
+
+        {accept.length || s?.approvals || payCount || transferCount ? (
+          <View style={{ gap: spacing.sm }}>
+            <SectionTitle title="Needs you" />
+            {accept.length ? <NeedsRow icon="hand-right-outline" text={`${accept.length} new task${accept.length > 1 ? 's' : ''} to accept`} onPress={() => router.push({ pathname: '/tasks/[id]', params: { id: accept[0].id } })} tone="info" /> : null}
+            {s?.approvals ? <NeedsRow icon="calendar-outline" text={`${s.approvals} due date${s.approvals > 1 ? 's' : ''} to decide`} onPress={go('/tasks')} /> : null}
+            {payCount ? <NeedsRow icon="wallet-outline" text={`${payCount}${payments.data?.nextCursor && !payments.data.summary ? '+' : ''} payments to approve`} onPress={go('/approvals')} /> : null}
+            {transferCount ? <NeedsRow icon="business-outline" text={`${transferCount} bank transfers to check`} onPress={go({ pathname: '/approvals', params: { tab: 'transfers' } })} /> : null}
+          </View>
+        ) : null}
+
+        {late.length ? (
+          <View style={{ gap: spacing.sm }}>
+            <SectionTitle title="Late" count={late.length} tone="bad" right={late.length > SHOW ? <SeeAll onPress={go('/tasks')} /> : null} />
+            {late.slice(0, SHOW).map((t) => <TaskCard key={t.id} t={t} />)}
+          </View>
+        ) : null}
+
+        {access.tasks ? (
+          <View style={{ gap: spacing.sm }}>
+            <SectionTitle title="Due today" count={dueToday.data ? todayOpen.length : undefined} tone="warn" />
+            {!dueToday.data ? (
+              <Card style={{ gap: 10 }}><Bone width="70%" height={14} /><Bone width="40%" /></Card>
+            ) : todayOpen.length ? (
+              todayOpen.slice(0, SHOW + 2).map((t) => <TaskCard key={t.id} t={t} />)
+            ) : (
+              <Card style={{ padding: 0 }}>
+                <Illustrated icon="sunny-outline" tone="done" title={done ? 'Today’s list is done' : 'A clear day'} hint={done ? `You finished ${done} today. Nice work.` : 'Nothing is due today. Plan ahead from Tasks.'} />
+              </Card>
+            )}
+            {todayOpen.length > SHOW + 2 ? <SeeAll label={`+${todayOpen.length - SHOW - 2} more in Tasks`} onPress={go('/tasks')} /> : null}
+          </View>
+        ) : null}
+
+        {latest.data?.items.length ? (
+          <View style={{ gap: spacing.sm }}>
+            <SectionTitle title="New for you" count={unread} right={<SeeAll label="All" onPress={go('/inbox')} />} />
+            <Card style={{ paddingVertical: 4 }}>
+              {latest.data.items.slice(0, 3).map((n, i, a) => (
+                <PressScale
+                  key={n.id}
+                  onPress={() => {
+                    notifyApi.setRead(n.id, true).then(() => qc.invalidateQueries({ queryKey: NOTICES_KEY }), () => undefined);
+                    router.push(routeFor(n.path, access) as never);
+                  }}
+                  accessibilityLabel={`${n.title}. ${n.body}`}
+                  style={{ flexDirection: 'row', gap: 10, paddingVertical: 10, borderBottomWidth: i === a.length - 1 ? 0 : 1, borderBottomColor: colors.line }}
+                >
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.green, marginTop: 7 }} />
+                  <View style={{ flex: 1 }}>
+                    <T kind="bodyBold" numberOfLines={1}>{n.title}</T>
+                    <T kind="small" numberOfLines={1}>{n.body}</T>
+                  </View>
+                  <T kind="caption">{formatWhen(n.at).replace('Today, ', '')}</T>
+                </PressScale>
+              ))}
+            </Card>
+          </View>
+        ) : null}
+
+        <SectionTitle title="Everything else" />
+        <Card style={{ paddingVertical: 2 }}>
+          {shown.map((r, i) => (
+            <NavRow key={r.label} icon={r.icon} label={r.label} hint={r.hint} onPress={go(r.href)} last={i === shown.length - 1} />
+          ))}
+        </Card>
+        <T kind="caption" style={{ textAlign: 'center' }}>
+          Product editing, price tools, reports and HR (leave, attendance, salary — RV Team app) stay elsewhere.
+        </T>
+      </Screen>
+      {access.tasks ? <Fab onPress={go('/tasks/new')} /> : null}
+    </View>
   );
 }

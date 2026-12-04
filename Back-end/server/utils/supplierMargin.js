@@ -61,7 +61,17 @@ export function lineSales(order, extraSalePaise = 0) {
     }]);
     out.set(idOf(item._id), toPaise(netRupees));
   }
-  const extra = Math.max(0, Math.round(Number(extraSalePaise) || 0));
+  // Price changes the customer paid: { byLine, spread } (utils/extraCharge.js
+  // productReceivedByLine) — each goes to its own line; a plain number is spread.
+  let spread = extraSalePaise;
+  if (extraSalePaise && typeof extraSalePaise === 'object') {
+    spread = Number(extraSalePaise.spread) || 0;
+    for (const [lineId, paise] of extraSalePaise.byLine || []) {
+      if (out.has(lineId)) out.set(lineId, out.get(lineId) + Math.max(0, Math.round(paise)));
+      else spread += paise; // the line is gone from the order: share it
+    }
+  }
+  const extra = Math.max(0, Math.round(Number(spread) || 0));
   if (extra > 0 && out.size) {
     const shares = allocate(extra, [...out.keys()], out);
     for (const [k, v] of shares) out.set(k, out.get(k) + v);
@@ -117,7 +127,7 @@ export function costRequests(order, requests) {
  * @param {object} order        an Order (items, discount, karmaDiscount, workflow for parts)
  * @param {Array}  requests     the order's supplier requests (any status; filtered here)
  * @param {Map}    dealsById    dealId → { agreedPaise, currency, itemIds }
- * @param {number} extraSalePaise product money received outside the website (utils/extraCharge.js productReceivedPaise)
+ * @param {number|{byLine:Map,spread:number}} extraSalePaise price changes received outside the website (utils/extraCharge.js productReceivedByLine)
  * @returns {Map<string, {salePaise, costPaise, unknown, refs:string[], suppliers:string[]}>}
  *          only lines that carry at least one cost
  */

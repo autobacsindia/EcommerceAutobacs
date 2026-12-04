@@ -39,7 +39,7 @@ jest.unstable_mockModule('../../../services/cancellationRefundSideEffects.js', (
 
 const { default: razorpayService } = await import('../../../services/razorpayService.js');
 
-const ENV_KEYS = ['REDIS_URL', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_ACCESS_TOKEN'];
+const ENV_KEYS = ['WHATSAPP_MODE', 'WHATSAPP_PROVIDER', 'REDIS_URL', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_ACCESS_TOKEN'];
 const savedEnv = {};
 beforeAll(() => { for (const k of ENV_KEYS) savedEnv[k] = process.env[k]; });
 afterAll(() => {
@@ -59,6 +59,7 @@ beforeEach(() => {
   sideEffects.length = 0;
   process.env.REDIS_URL = 'redis://localhost:6379';
   delete process.env.WHATSAPP_PHONE_NUMBER_ID;
+  process.env.WHATSAPP_MODE = 'live'; process.env.WHATSAPP_PROVIDER = 'meta';
   delete process.env.WHATSAPP_ACCESS_TOKEN;
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   jest.spyOn(console, 'error').mockImplementation(() => {});

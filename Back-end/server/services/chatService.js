@@ -21,7 +21,7 @@ import { STAFF_TEAM_LABELS, STAFF_TEAM_VALUES } from '../config/staff.js';
 import { publishChatEvent } from './chatEvents.js';
 import { claimTyping } from './chatTyping.js';
 import { pushConfigured, sendToUsers } from './pushService.js';
-import { sendToPhones } from './chatPhonePush.js';
+import { ANDROID_MENTIONS_CHANNEL, sendToPhones } from './chatPhonePush.js';
 import chatPushRepository from '../repositories/chatPushRepository.js';
 import { onlineAmong } from './chatPresence.js';
 import { uploadChatAttachments, copyChatAttachments, MAX_ATTACHMENTS_PER_MESSAGE, CHAT_FILE_NAME, chatFolder, chatFileType } from './chatAttachmentService.js';
@@ -384,6 +384,28 @@ export async function listChannels(user) {
   const partners = await userRepository.findDisplayByIds([...partnerIds]);
   const partnerById = new Map(partners.map((p) => [idOf(p), p]));
 
+  // Direct messages and groups: how far everyone else has read (the ✓✓ on my
+  // messages). The lowest of them — "seen" means seen by all. Spaces do not
+  // show it: one position across the whole company would mean nothing.
+  const dms = channels.filter((c) => c.kind === 'dm');
+  const othersRead = new Map();
+  if (dms.length) {
+    const rows = await chatRepository.findReadPositionsMany(dms.map((c) => ({
+      channel: c._id, users: c.members.filter((m) => idOf(m) !== uid),
+    })));
+    const byChannel = new Map();
+    for (const r of rows) {
+      const k = idOf(r.channel);
+      if (!byChannel.has(k)) byChannel.set(k, new Map());
+      byChannel.get(k).set(idOf(r.user), r.lastReadSeq ?? 0);
+    }
+    for (const c of dms) {
+      const seen = byChannel.get(idOf(c)) ?? new Map();
+      const others = c.members.map(idOf).filter((m) => m !== uid);
+      othersRead.set(idOf(c), others.length ? Math.min(...others.map((m) => seen.get(m) ?? 0)) : 0);
+    }
+  }
+
   const order = new Map(DEFAULT_SPACES.map((s, i) => [s.key, i]));
   return channels
     .map((c) => {
@@ -434,6 +456,8 @@ export async function listChannels(user) {
           : null,
         lastReadSeq: read.chat,
         lastReadUpdatesSeq: read.updates,
+        // Direct messages only: everyone else has read up to here (null in spaces).
+        othersReadSeq: c.kind === 'dm' ? othersRead.get(idOf(c)) ?? 0 : null,
         unreadChat: unread.chat,
         unreadUpdates: unread.updates,
         unread: unread.chat + unread.updates,
@@ -562,7 +586,11 @@ async function loadQuote(channel, quoteId) {
   const q = await chatRepository.findMessageWithSender(quoteId);
   if (!q || idOf(q.channel) !== idOf(channel) || q.deletedAt) throw fail('Quoted message not found', 404);
   const preview = (q.text || ((q.attachments || []).length ? 'Shared a file' : '')).slice(0, 200);
-  return { message: q._id, seq: q.seq, by: q.kind === 'system' ? 'Autobacs updates' : q.sender?.name || '', preview };
+  return {
+    quote: { message: q._id, seq: q.seq, by: q.kind === 'system' ? 'Autobacs updates' : q.sender?.name || '', preview },
+    // Who wrote it — told "replied to you" (never stored on the message).
+    author: q.kind === 'user' && q.sender ? idOf(q.sender) : null,
+  };
 }
 
 /** A reply needs a live top-level message in the same channel to hang from. */
@@ -744,7 +772,8 @@ export async function sendMessage(user, channelId, {
   const channel = await loadAccessible(user, channelId);
   // Before any upload: a reply to a thread that is not there must not leave files behind.
   const root = await loadThreadRoot(channel, threadRoot);
-  const quote = await loadQuote(channel, quoteId);
+  const quoted = await loadQuote(channel, quoteId);
+  const quote = quoted?.quote ?? null;
   const body = cleanMessageMarkup(cleanText(text));
   const hasFiles = Array.isArray(files) && files.length > 0;
   // A photo on its own is a perfectly good message; only an empty one is refused.
@@ -771,6 +800,9 @@ export async function sendMessage(user, channelId, {
   const result = await insertMessage(channel, {
     kind: 'user', sender: user, text: body, clientId,
     attachments, mentions: people, mentionTeams: teams, mentionAll: all, refs, threadRoot: root, quote,
+    // A reply to someone (a quote of their message, or a reply in their thread) reaches them
+    // like a mention does — even with the chat set to "@mentions only".
+    replyTo: [quoted?.author, root?.kind === 'user' && root.sender ? idOf(root.sender) : null].filter(Boolean),
   });
   if (!result.duplicate) notifyMentions(channel, user, result.message, people, teams, all);
   return result;
@@ -851,7 +883,7 @@ function notifyMentions(channel, sender, message, people, teams, all = false) {
 
 async function insertMessage(channel, {
   kind, sender, text, clientId, attachments = [], mentions = [], mentionTeams = [], mentionAll = false, refs = [],
-  threadRoot = null, threadOrder, quote = null, forwardedFrom = null, call = null, push = true,
+  threadRoot = null, threadOrder, quote = null, forwardedFrom = null, call = null, push = true, replyTo = [],
 }) {
   const at = new Date();
   // The id is chosen here so the channel's Home preview can name the message
@@ -926,6 +958,7 @@ async function insertMessage(channel, {
   // A pop-up on the devices of everyone who can see it — not awaited: chat never waits for push.
   if (push) void pushForMessage(channel, {
     kind, text, attachments, sender, updates, mentions, mentionTeams, mentionAll, threadRoot: threadRoot?._id ?? null,
+    messageId: _id, replyTo,
   });
   return { message, thread, duplicate: false };
 }
@@ -956,11 +989,22 @@ async function recordThreadReply(channel, root, { kind, sender, seq, at }) {
  * Does `user`, with notification setting `level` for a conversation, want to
  * hear about a message addressed to `mentions` / `mentionTeams`?
  */
-export function wantsNotification(level, user, { mentions = [], mentionTeams = [], mentionAll = false } = {}) {
+export function wantsNotification(level, user, { mentions = [], mentionTeams = [], mentionAll = false, replyTo = [] } = {}) {
   if (level === 'off') return false;
-  if (level !== 'mentions' || mentionAll) return true;
+  if (level !== 'mentions') return true;
+  return notifyReason(user, { mentions, mentionTeams, mentionAll, replyTo }) !== 'message';
+}
+
+/**
+ * Why a message concerns `user`: 'mention' (named, their team, or @all),
+ * 'reply' (a reply to their message or thread), else 'message'. The phone
+ * says so in the title ("Priya mentioned you") and rings on its own channel.
+ */
+export function notifyReason(user, { mentions = [], mentionTeams = [], mentionAll = false, replyTo = [] } = {}) {
   const uid = idOf(user);
-  return mentions.some((m) => idOf(m) === uid) || (!!teamOf(user) && mentionTeams.includes(teamOf(user)));
+  if (mentionAll || mentions.some((m) => idOf(m) === uid) || (!!teamOf(user) && mentionTeams.includes(teamOf(user)))) return 'mention';
+  if (replyTo.some((r) => idOf(r) === uid)) return 'reply';
+  return 'message';
 }
 
 // ── link previews ────────────────────────────────────────────────────────────
@@ -1007,8 +1051,19 @@ async function publishPreview(channel, updated) {
  * space: the owner asked to hear about all of it, and it matches what their bell
  * already counts and chimes for in the page. Never throws.
  */
+/** A message with no words: what it carries, for the notification line. */
+export function attachmentLine(attachments = []) {
+  if (!attachments.length) return '';
+  const a = attachments[0];
+  if (String(a.mime || '').startsWith('audio/')) return '🎤 Voice message';
+  if (a.kind === 'image') return attachments.length > 1 ? `📷 ${attachments.length} photos` : '📷 Photo';
+  if (a.kind === 'video') return '🎥 Video';
+  return '📎 Shared a file';
+}
+
 async function pushForMessage(channel, {
   kind, text, attachments = [], sender, updates = false, mentions = [], mentionTeams = [], mentionAll = false, threadRoot = null,
+  messageId = null, replyTo = [],
 }) {
   try {
     // Browser pop-ups need the VAPID keys; phone pop-ups (RV Chats) need only a
@@ -1022,20 +1077,36 @@ async function pushForMessage(channel, {
     // Each reader's own setting for this conversation ("@mentions only", "off").
     const quiet = new Map((await chatRepository.findQuietened(channel._id, readers.map((u) => u._id)))
       .map((r) => [idOf(r.user), r.notify]));
-    const recipients = readers.filter((u) => wantsNotification(quiet.get(idOf(u)) ?? 'all', u, { mentions, mentionTeams, mentionAll }));
+    const addressed = { mentions, mentionTeams, mentionAll, replyTo };
+    const recipients = readers.filter((u) => wantsNotification(quiet.get(idOf(u)) ?? 'all', u, addressed));
     if (!recipients.length) return;
     const where = channel.kind === 'dm'
       ? ((channel.members || []).length > 2 ? 'Group' : '')
       : channel.audience === 'teams' ? pairName(channel.teams || [])
         : (channel.team ? STAFF_TEAM_LABELS[channel.team] || channel.team : spaceLabel(channel));
-    const body = (plainMessageText(text) || (attachments.length ? '📎 Shared a file' : '')).replace(/\s+/g, ' ').slice(0, 200);
+    const body = (plainMessageText(text) || attachmentLine(attachments)).replace(/\s+/g, ' ').slice(0, 200);
     const title = kind === 'system' ? `Autobacs update${where ? ` · ${where}` : ''}` : `${sender?.name || 'Message'}${where ? ` · ${where}` : ''}`;
-    // The phone app opens the same conversation (and thread) on tap.
+    // The phone app opens the same conversation (thread, message) on tap, and
+    // says when the message is FOR you: "Priya mentioned you · Sales".
     const phone = sendToPhones(
-      recipients.map((u) => ({
-        userId: idOf(u),
-        data: { type: 'chat', channelId: idOf(channel), ...(threadRoot && { threadRoot: idOf(threadRoot) }), ...(updates && { updates: true }) },
-      })),
+      recipients.map((u) => {
+        const reason = kind === 'user' ? notifyReason(u, addressed) : 'message';
+        return {
+          userId: idOf(u),
+          ...(reason !== 'message' && {
+            title: `${sender?.name || 'Someone'} ${reason === 'mention' ? 'mentioned you' : 'replied to you'}${where ? ` · ${where}` : ''}`,
+            androidChannel: ANDROID_MENTIONS_CHANNEL,
+          }),
+          data: {
+            type: 'chat',
+            channelId: idOf(channel),
+            ...(messageId && { messageId: idOf(messageId) }),
+            reason,
+            ...(threadRoot && { threadRoot: idOf(threadRoot) }),
+            ...(updates && { updates: true }),
+          },
+        };
+      }),
       { title, body },
     );
     if (web) await sendToUsers(
@@ -1221,7 +1292,9 @@ export const HOME_PREVIEW_LENGTH = 140;
 function homePreviewOf(m) {
   const files = m.attachments || [];
   const text = (m.text || '').replace(/\s+/g, ' ').trim()
-    || (files.length === 1 ? `📎 ${files[0].name}` : files.length ? `📎 ${files.length} files` : '');
+    || (files.length === 1
+      ? (String(files[0].mime || '').startsWith('audio/') ? '🎤 Voice message' : `📎 ${files[0].name}`)
+      : files.length ? `📎 ${files.length} files` : '');
   return {
     message: m._id,
     sender: m.kind === 'system' ? null : m.sender?._id ?? m.sender ?? null,

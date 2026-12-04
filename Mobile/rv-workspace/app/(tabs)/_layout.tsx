@@ -11,10 +11,8 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { router, Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useQuery } from '@tanstack/react-query';
-import { workApi } from '../../src/api';
 import { useAccess, useMe } from '../../src/auth/session';
-import { SUMMARY_KEY } from '../../src/work/keys';
+import { useUnread } from '../../src/push/useUnread';
 import { colors, font } from '../../src/theme';
 import { Logo, type IconName } from '../../src/ui';
 
@@ -27,10 +25,9 @@ const TABS: { name: TabName; title: string; icon: IconName }[] = [
   { name: 'me', title: 'Me', icon: 'person-circle-outline' },
 ];
 
-/** Notifications bell with the server's unread count (same query as Home's tiles). */
+/** Notifications bell with the server's unread count (also the app icon badge). */
 function Bell() {
-  const summary = useQuery({ queryKey: SUMMARY_KEY, queryFn: () => workApi.taskSummary(), refetchInterval: 120_000 });
-  const n = summary.data?.inbox ?? 0;
+  const n = useUnread() ?? 0;
   return (
     <Pressable
       onPress={() => router.push('/inbox')}

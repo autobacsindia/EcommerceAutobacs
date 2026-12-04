@@ -46,7 +46,10 @@ export interface Cancellation {
     status: 'not_applicable' | 'pending' | 'processing' | 'completed' | 'failed';
     razorpayRefundId?: string;
     completedAt?: string;
+    initiatedAt?: string;
     failureReason?: string;
+    /** Set when Check Razorpay found this refund (e.g. made in the dashboard). */
+    reconciledAt?: string;
     /** Present = settled outside Razorpay, and therefore the only kind that can be reverted. */
     offlineMethod?: string;
     offlineReference?: string;

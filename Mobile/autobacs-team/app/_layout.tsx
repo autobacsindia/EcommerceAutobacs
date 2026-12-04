@@ -19,6 +19,7 @@ import { SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage, IS_MOCK } from '../src/api';
 import { PunchProvider } from '../src/punch/PunchProvider';
 import { registerForPush, setForegroundHandler, usePushTaps } from '../src/push/push';
+import { useMarkRead } from '../src/notifications/useInbox';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
 import { reportMissingNativeModules } from '../src/lib/nativeModule';
 import { colors, font, spacing } from '../src/theme';
@@ -87,7 +88,9 @@ function Gate() {
   useEffect(() => {
     if (ready && !IS_MOCK) void registerForPush();
   }, [ready, employee?.id]);
-  usePushTaps(ready);
+  // A tapped push opens its screen and counts as read in the bell list.
+  const markRead = useMarkRead();
+  usePushTaps(ready, (id) => markRead.mutate([id]));
 
   if (phase === 'loading') return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
 
@@ -127,6 +130,7 @@ function Gate() {
         <Stack.Screen name="holidays" options={{ title: 'Holidays' }} />
         <Stack.Screen name="team-calendar" options={{ title: 'Team calendar' }} />
         <Stack.Screen name="today" options={{ title: 'Today at work' }} />
+        <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
       </Stack.Protected>
     </Stack>
   );

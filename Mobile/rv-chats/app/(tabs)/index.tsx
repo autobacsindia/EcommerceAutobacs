@@ -9,12 +9,12 @@ import { useCallback, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../../src/api';
 import type { Channel } from '../../src/api/types';
 import { ChannelRow } from '../../src/chat/ChannelRow';
 import { useChannels } from '../../src/chat/hooks';
+import { selectionHaptic } from '../../src/chat/haptics';
 import { showMenu } from '../../src/chat/MessageList';
 import { useOnline } from '../../src/chat/presence';
 import { useMe } from '../../src/auth/session';
@@ -24,8 +24,11 @@ import { dmPartnerId, filterChannels, filterCounts, sortChannels, type Filter } 
 import { typingLine, typingNames, useTypingAnywhere } from '../../src/live/typing';
 import { keys } from '../../src/state/keys';
 import { colors, font, radius, spacing } from '../../src/theme';
-import { CHROME_FONT_SCALE, ErrorState, Loading } from '../../src/ui';
+import { CHROME_FONT_SCALE, ErrorState } from '../../src/ui';
+import { ChatListSkeleton } from '../../src/ui/Skeleton';
+import { EmptyState } from '../../src/ui/EmptyState';
 import { useLayout } from '../../src/ui/layout';
+import { usePullRefresh } from '../../src/ui/usePullRefresh';
 
 export default function Chats() {
   const q = useChannels();
@@ -35,6 +38,7 @@ export default function Chats() {
   const online = useOnline();
   const layout = useLayout();
   const qc = useQueryClient();
+  const pull = usePullRefresh(q.refetch);
   useTypingAnywhere();
   const [filter, setFilter] = useState<Filter>('all');
   const [term, setTerm] = useState('');
@@ -46,7 +50,7 @@ export default function Chats() {
 
   const rowMenu = useCallback(
     (c: Channel) => {
-      void Haptics.selectionAsync().catch(() => {});
+      selectionHaptic();
       const isPinned = pinned.includes(c.id);
       const muted = c.notify === 'off';
       const setNotify = (n: 'all' | 'off') =>
@@ -80,7 +84,7 @@ export default function Chats() {
     [pinned, me.userId, qc],
   );
 
-  if (q.isPending) return <Loading label="Loading chats…" />;
+  if (q.isPending) return <ChatListSkeleton />;
   if (q.isError && !q.data) {
     return (
       <View style={{ padding: spacing.lg }}>
@@ -122,7 +126,7 @@ export default function Chats() {
         keyboardDismissMode="on-drag"
         initialNumToRender={14}
         windowSize={9}
-        refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.green} />}
+        refreshControl={<RefreshControl {...pull} tintColor={colors.green} colors={[colors.green]} />}
         ListHeaderComponent={
           <View style={styles.head}>
             <View style={styles.search}>
@@ -149,7 +153,10 @@ export default function Chats() {
                 return (
                   <Pressable
                     key={c.value}
-                    onPress={() => setFilter(c.value)}
+                    onPress={() => {
+                      if (c.value !== filter) selectionHaptic();
+                      setFilter(c.value);
+                    }}
                     style={[styles.chip, on && styles.chipOn]}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: on }}
@@ -165,15 +172,13 @@ export default function Chats() {
           </View>
         }
         ListEmptyComponent={
-          <View style={styles.empty}>
-            <View style={styles.emptyIcon}>
-              <Ionicons name={filter === 'unread' ? 'checkmark-done' : 'chatbubbles-outline'} size={30} color={colors.green} />
-            </View>
-            <Text style={styles.emptyTitle}>{filter === 'unread' ? 'All caught up' : term ? 'No chats match' : 'No chats yet'}</Text>
-            <Text style={styles.emptyText}>
-              {filter === 'unread' ? 'Nothing unread right now.' : 'Tap the pencil above to start a chat with anyone on the team.'}
-            </Text>
-          </View>
+          filter === 'unread' ? (
+            <EmptyState icon="checkmark-done" title="All caught up" text="Nothing unread right now." />
+          ) : term ? (
+            <EmptyState icon="search" title="No chats match" text={`No chat or person called “${term}”. Start a new chat to find anyone on the team.`} action={{ label: 'New chat', onPress: () => router.push('/new') }} />
+          ) : (
+            <EmptyState icon="chatbubbles-outline" title="No chats yet" text="Start a chat with anyone on the team." action={{ label: 'New chat', onPress: () => router.push('/new') }} />
+          )
         }
         style={styles.list}
         contentContainerStyle={layout.tablet ? { width: layout.columnWidth, alignSelf: 'center' } : undefined}
@@ -202,8 +207,4 @@ const styles = StyleSheet.create({
   chipTextOn: { color: colors.green, fontFamily: font.bold },
   chipCount: { color: colors.muted },
   sep: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: 84 },
-  empty: { alignItems: 'center', padding: spacing.xxl, gap: spacing.sm },
-  emptyIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
-  emptyTitle: { fontFamily: font.heading, fontSize: 16, color: colors.ink },
-  emptyText: { fontFamily: font.regular, fontSize: 14, color: colors.muted, textAlign: 'center' },
 });

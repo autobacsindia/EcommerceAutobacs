@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { fileSource } from '../api';
 import { avatarColor, initials, unreadLabel } from '../lib/format';
+import type { Tick } from '../lib/timeline';
 import { colors, font, radius } from '../theme';
 
 export function Avatar({
@@ -71,5 +72,18 @@ export function ChatImage({ url, style, onPress }: { url: string; style?: StyleP
     </Pressable>
   ) : (
     img
+  );
+}
+
+/**
+ * The tick on my own message: a clock while sending, ✓ sent, blue ✓✓ when
+ * everyone else in the chat has read it (spaces never show ✓✓).
+ */
+export function ReadTick({ tick, size = 14 }: { tick: Tick; size?: number }) {
+  if (tick === 'pending') return <Ionicons name="time-outline" size={size - 2} color={colors.muted} accessibilityLabel="Sending" />;
+  return tick === 'seen' ? (
+    <Ionicons name="checkmark-done" size={size} color={colors.read} accessibilityLabel="Read" />
+  ) : (
+    <Ionicons name="checkmark" size={size} color={colors.muted} accessibilityLabel="Sent" />
   );
 }

@@ -270,10 +270,15 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Sold by</p>
           <p className="text-gray-900">{o.soldBy}</p>
-          {o.collection && o.collection.extrasAdded > 0 ? (
-            // Original + extra charges: the server's figures, never added here.
+          {o.collection && (o.collection.otherExtrasAdded ?? o.collection.extrasAdded) > 0 ? (
+            // Order (at today's price) + other extra charges: the server's figures, never added here.
             <p className="text-gray-700">
-              {rupees(o.collection.orderTotal)} order + {rupees(o.collection.extrasAdded)} extra = <strong>{rupees(o.collection.totalToCollect)}</strong>
+              {rupees(o.collection.orderTotalNow ?? o.collection.orderTotal)} order + {rupees(o.collection.otherExtrasAdded ?? o.collection.extrasAdded)} extra = <strong>{rupees(o.collection.totalToCollect)}</strong>
+              {' · '}{o.collection.balanceDue > 0 ? <span className="text-red-700">{rupees(o.collection.balanceDue)} still due</span> : 'all paid'}
+            </p>
+          ) : o.collection && (o.collection.priceChange ?? 0) > 0 ? (
+            <p className="text-gray-700">
+              <strong>{rupees(o.collection.totalToCollect)}</strong> (incl. {rupees(o.collection.priceChange ?? 0)} price change)
               {' · '}{o.collection.balanceDue > 0 ? <span className="text-red-700">{rupees(o.collection.balanceDue)} still due</span> : 'all paid'}
             </p>
           ) : (

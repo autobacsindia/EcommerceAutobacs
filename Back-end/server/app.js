@@ -33,6 +33,7 @@ import { protect, admin } from "./middleware/authMiddleware.js";
 import { errorHandler, notFound, requestLogger } from "./middleware/errorMiddleware.js";
 import razorpayWebhook from './middleware/razorpayWebhook.js';
 import whatsappWebhook from './middleware/whatsappWebhook.js';
+import waplifyWebhook from './middleware/waplifyWebhook.js';
 import supportInboundWebhook from './middleware/supportInboundWebhook.js';
 // Sanitization middleware
 import { mongoSanitization, requestSanitization } from "./middleware/sanitizationMiddleware.js";
@@ -621,6 +622,9 @@ app.use('/api/v1/razorpay/webhook', express.raw({ type: 'application/json', limi
 // Content-Type arrives, so an odd header fails the signature check instead of
 // slipping past it as an already-parsed object. GET is Meta's subscribe handshake.
 app.use('/api/v1/webhooks/whatsapp', express.raw({ type: () => true, limit: '1mb' }), whatsappWebhook);
+// Waplify (WHATSAPP_PROVIDER=waplify): delivery statuses + STOP/START replies. Same
+// reasons as above — HMAC over the raw bytes, no CSRF token on a server-to-server call.
+app.use('/api/v1/webhooks/waplify', express.raw({ type: () => true, limit: '1mb' }), waplifyWebhook);
 
 // ── CRITICAL: Postmark inbound-email webhook (MUST be before csrfProtection) ──
 // Same reasoning as above: a server-to-server POST with no cookie and no CSRF

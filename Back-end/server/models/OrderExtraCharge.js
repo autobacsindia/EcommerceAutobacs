@@ -20,10 +20,11 @@ import { offlineRefundFields } from './shared/offlineRefundFields.js';
  * once act once. A financial record: never deleted.
  *
  * MONEY ALREADY RECEIVED (paidVia 'received_outside'): the customer paid outside the
- * website (UPI / bank). The Admin or the Marketing head records it with a screenshot
- * and a reason; it is born 'paid' — no Accounts step — and only the admin can void a
- * wrong one ('paid' → 'voided', with a reason). Every total only counts 'paid', so a
- * voided entry drops out everywhere and stays on the record.
+ * website (UPI / bank). The Admin, the Marketing head or Accounts records it with a
+ * screenshot and a reason; it is born 'paid' — no Accounts step. The same three may
+ * EDIT it (each change kept in `history`, `rev` counts the edits) or VOID a wrong one
+ * ('paid' → 'voided', with a reason). Every total only counts 'paid', so a voided
+ * entry drops out everywhere and stays on the record.
  */
 const ProofFileSchema = new mongoose.Schema({
   publicId: { type: String, required: true },
@@ -121,6 +122,16 @@ const OrderExtraChargeSchema = new mongoose.Schema({
       referenceKey: { type: String, default: undefined }, // unique while the entry stands; cleared on void
       proof: { type: [ProofFileSchema], default: [] },
       orderTotal: { type: Number, required: true }, // the order's original total, for the summary
+      // A price change is for ONE product line: the order page shows that line at the
+      // new price. Snapshot of which line (index in order.items + its id and title).
+      // Absent on entries saved before 2026-12-04: spread over the lines by value.
+      item: {
+        type: new mongoose.Schema({
+          lineId: { type: mongoose.Schema.Types.ObjectId, required: true },
+          name: { type: String, default: '' },
+        }, { _id: false }),
+        default: undefined,
+      },
     }, { _id: false }),
     default: undefined,
   },
@@ -128,6 +139,12 @@ const OrderExtraChargeSchema = new mongoose.Schema({
   voidedByName: { type: String, default: undefined },
   voidedAt: { type: Date, default: undefined },
   voidReason: { type: String, default: undefined, maxlength: 500 },
+  // Received entries: how many times it was edited. An edit is a compare-and-set on
+  // this, so two people editing at once cannot overwrite each other; Roav Points key
+  // their award on it, so a changed amount reverses the old award and earns anew.
+  rev: { type: Number, default: undefined },
+  editedAt: { type: Date, default: undefined },
+  editedByName: { type: String, default: undefined },
 
   refund: { type: RefundSchema, default: undefined },
   history: { type: [HistorySchema], default: [] },

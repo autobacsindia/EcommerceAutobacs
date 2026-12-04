@@ -22,7 +22,7 @@ const RECEIVED = (over: Partial<ExtraCharge> = {}): ExtraCharge => ({
   requestedAt: '2026-12-03T10:00:00.000Z', decidedBy: '', decidedAt: null, decisionNote: '', paidVia: 'received_outside', paidAt: '2026-12-03T10:00:00.000Z',
   receiptNo: null, payUrl: null, payBy: null, bankTransferPending: false, refund: null,
   received: {
-    on: '2026-12-03T00:00:00.000Z', reference: 'UTR123456', orderTotal: 1999, purpose: 'product', purposeLabel: 'Product price',
+    on: '2026-12-03T00:00:00.000Z', reference: 'UTR123456', orderTotal: 1999, purpose: 'product', purposeLabel: 'Price change',
     gstRate: 0.18, taxable: 423.73, gst: 76.27, proof: [{ id: 'f1', name: 'upi.png', contentType: 'image/png' }],
   },
   voided: null, can: NONE, ...over,
@@ -52,7 +52,7 @@ describe('Record money already received', () => {
     const form = screen.getByRole('form', { name: /money already received/i });
     fireEvent.submit(form);
     expect(await screen.findByRole('alert')).toHaveTextContent(/what this payment was for/);
-    fireEvent.click(screen.getByRole('radio', { name: /Product price/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Price change/ }));
     fireEvent.submit(form);
     expect(await screen.findByRole('alert')).toHaveTextContent(/screenshot/);
     expect(postForm).not.toHaveBeenCalled();
@@ -80,7 +80,7 @@ describe('A received entry', () => {
     serve({ extras: [RECEIVED()] });
     show(<OrderExtraCharges orderId="o1" />);
     expect(await screen.findByText(/Added by Amarnath/)).toHaveTextContent('UTR UTR123456');
-    expect(screen.getByText(/^Product price/)).toHaveTextContent('₹423.73 + GST 18% ₹76.27');
+    expect(screen.getByText(/^Price change/)).toHaveTextContent('₹423.73 + GST 18% ₹76.27');
     expect(screen.getByRole('link', { name: /View screenshot/ })).toHaveAttribute('href', '/api/v1/staff/extra-charges/x1/proof/f1');
     expect(screen.queryByRole('button', { name: /Void/ })).toBeNull();
   });
@@ -111,6 +111,80 @@ describe('A received entry', () => {
     serve({ extras: [RECEIVED({ status: 'voided', statusLabel: 'Voided — entry was wrong', voided: { by: 'Admin', at: '2026-12-03T11:00:00.000Z', reason: 'Duplicate' } })] });
     show(<OrderExtraCharges orderId="o1" />);
     expect(await screen.findByText(/Voided by Admin/)).toHaveTextContent('Duplicate');
+  });
+});
+
+describe('Price change on an order with several products', () => {
+  const ITEMS = [{ lineId: 'l1', name: 'Winch', quantity: 1, price: 40500 }, { lineId: 'l2', name: 'Mount', quantity: 2, price: 1000 }];
+  it('asks which product, and sends that line', async () => {
+    serve({ canRecordReceived: true, items: ITEMS });
+    postForm.mockResolvedValue({ success: true });
+    show(<OrderExtraCharges orderId="o1" />);
+    fireEvent.click(await screen.findByRole('button', { name: /money already received/i }));
+    fireEvent.click(screen.getByRole('radio', { name: /Price change/ }));
+    fireEvent.change(screen.getByLabelText(/Amount received/), { target: { value: '500' } });
+    fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: 'Winch price went up' } });
+    const form = screen.getByRole('form', { name: /money already received/i });
+    const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'upi.png', { type: 'image/png' });
+    fireEvent.change(form.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [file] } });
+    await screen.findByText('upi.png');
+    fireEvent.submit(form);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/which product/);
+    fireEvent.change(screen.getByLabelText(/Which product/), { target: { value: 'l1' } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(postForm).toHaveBeenCalled());
+    expect((postForm.mock.calls[0][1] as FormData).get('item')).toBe('l1');
+  });
+
+  it('shows each changed line old → new from the server', async () => {
+    serve({ items: ITEMS, extras: [RECEIVED({ received: { ...RECEIVED().received!, item: { lineId: 'l1', name: 'Winch' } } })],
+      priceChanges: [{ lineId: 'l1', original: 40500, added: 500, total: 41000, unitPrice: 41000, changes: [] }] });
+    show(<OrderExtraCharges orderId="o1" />);
+    expect(await screen.findByLabelText('Price changes')).toHaveTextContent('Winch: ₹40,500 → ₹41,000');
+    expect(screen.getByText(/^Price change/)).toHaveTextContent('Winch');
+  });
+});
+
+describe('Editing a received entry', () => {
+  it('no Edit button unless the server allows it', async () => {
+    serve({ extras: [RECEIVED()] });
+    show(<OrderExtraCharges orderId="o1" />);
+    await screen.findByText(/Added by Amarnath/);
+    expect(screen.queryByRole('button', { name: /^Edit$/ })).toBeNull();
+  });
+
+  it('opens filled in, needs no new screenshot, and sends rev to the edit address', async () => {
+    serve({ extras: [RECEIVED({ rev: 2, can: { ...NONE, editReceived: true } })] });
+    postForm.mockResolvedValue({ success: true });
+    show(<OrderExtraCharges orderId="o1" />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Edit$/ }));
+    const form = screen.getByRole('form', { name: /Edit money received/ });
+    expect(screen.getByLabelText(/Amount received/)).toHaveValue(500);
+    expect(screen.getByLabelText(/UTR/)).toHaveValue('UTR123456');
+    fireEvent.change(screen.getByLabelText(/Amount received/), { target: { value: '650' } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(postForm).toHaveBeenCalled());
+    const [url, body] = postForm.mock.calls[0] as [string, FormData];
+    expect(url).toBe('/staff/extra-charges/x1/received');
+    expect(body.get('rev')).toBe('2');
+    expect(body.get('amount')).toBe('650');
+    expect(body.get('receivedOn')).toBe('2026-12-03');
+    expect(body.get('clientKey')).toBeNull();
+  });
+
+  it('says who edited it', async () => {
+    serve({ extras: [RECEIVED({ edited: { by: 'Accounts Priya', at: '2026-12-04T05:00:00.000Z' } })] });
+    show(<OrderExtraCharges orderId="o1" />);
+    expect(await screen.findByText(/Edited by Accounts Priya/)).toBeInTheDocument();
+  });
+
+  it('a refused edit (someone changed it first) shows the message', async () => {
+    serve({ extras: [RECEIVED({ can: { ...NONE, editReceived: true } })] });
+    postForm.mockRejectedValue(new Error('Someone changed this entry while you were editing it.'));
+    show(<OrderExtraCharges orderId="o1" />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Edit$/ }));
+    fireEvent.submit(screen.getByRole('form', { name: /Edit money received/ }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
   });
 });
 

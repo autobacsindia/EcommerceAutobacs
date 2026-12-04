@@ -21,6 +21,7 @@
 import staffTaskInboxRepository from '../repositories/staffTaskInboxRepository.js';
 import userRepository from '../repositories/userRepository.js';
 import { sendToUsers } from './pushService.js';
+import { notifyWorkspace } from './workspacePush/index.js';
 
 const idOf = (v) => (v && v._id ? String(v._id) : v ? String(v) : null);
 const isAdmin = (u) => u?.role === 'admin';
@@ -51,6 +52,7 @@ export async function notifyAddedToProject(project, actor, userIds, { send = sen
     const people = await userRepository.findChatUsersByIds(wanted);
     if (!people.length) return 0;
     const fresh = [];
+    const freshRows = [];
     for (const u of people) {
       const row = {
         user: u._id,
@@ -63,8 +65,10 @@ export async function notifyAddedToProject(project, actor, userIds, { send = sen
         text: lineText(project, u._id).slice(0, 200),
       };
       // One at a time so we know exactly who is new: a duplicate key means told already.
-      if (await staffTaskInboxRepository.insertMany([row])) fresh.push(u);
+      if (await staffTaskInboxRepository.insertMany([row])) { fresh.push(u); freshRows.push(row); }
     }
+    // RV Workspace phones: same rows, same keys (a repeat sends nothing). Never throws.
+    if (freshRows.length) void notifyWorkspace(freshRows);
     if (!fresh.length) return 0;
     const who = actor?.name || 'Someone';
     await send(

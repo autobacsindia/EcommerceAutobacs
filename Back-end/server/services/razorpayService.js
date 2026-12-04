@@ -24,6 +24,47 @@ import { afterExtraPaid } from './extraChargeEffects.js';
 import { isOrderClosed } from '../utils/extraCharge.js';
 import { enqueuePaymentFailedEmail, enqueueRefundStartedEmail, enqueueRefundProcessedEmail } from './orderStatusEmailService.js';
 import { enqueueOrderWhatsApp } from './whatsapp/orderWhatsAppService.js';
+import { describeGatewayRefundError, gatewayDescription } from '../utils/gatewayRefundErrors.js';
+import { unrecordedGatewayRefunds, sumPaise } from '../utils/refundReconcile.js';
+import { fromPaise } from '../utils/money.js';
+
+// Bounds on the refund listings below. A payment has a handful of refunds at most; the
+// account-wide fallback scans every refund created since the payment, which for this
+// shop is a few a week. Past the cap we refuse rather than answer from a partial list.
+const REFUND_PAGE = 100;
+const MAX_PAYMENT_REFUNDS = 1000;
+const MAX_ACCOUNT_REFUND_SCAN = 5000;
+
+const isForbidden = (error) =>
+  error?.statusCode === 403 || /access is forbidden/i.test(gatewayDescription(error));
+
+/*
+  Razorpay refuses our live key on refund READS some of the time: on 2026-12-04, 12 tries
+  each gave GET /payments/:id/refunds 403 twelve times out of twelve, GET /refunds and
+  GET /payments/:id/refunds/:rid 403 about one in three, payments and orders never. So a
+  READ that comes back 403 (or a network blip / 5xx) is tried again a couple of times.
+  Reads only — a refund CREATE is never retried here (a lost reply is handled by adopting
+  the refund by its note instead).
+*/
+const READ_ATTEMPTS = 3;
+const READ_RETRY_MS = Number(process.env.RAZORPAY_READ_RETRY_MS ?? 300);
+const retryableRead = (error) => isForbidden(error)
+  || (Number(error?.statusCode) >= 500)
+  || /ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up/i.test(gatewayDescription(error));
+
+async function readWithRetry(fn) {
+  let last;
+  for (let attempt = 1; attempt <= READ_ATTEMPTS; attempt += 1) {
+    try {
+      return await fn();
+    } catch (error) {
+      last = error;
+      if (attempt === READ_ATTEMPTS || !retryableRead(error)) break;
+      await new Promise((r) => setTimeout(r, READ_RETRY_MS * attempt));
+    }
+  }
+  throw last;
+}
 
 // Newest failed payment attempts kept per order (order.paymentAttempts).
 export const PAYMENT_ATTEMPTS_CAP = 20;
@@ -920,45 +961,77 @@ class RazorpayService {
    *                                  refundDetails summary can only hold one).
    * @param {string} [opts.reason] - Free-text reason, stored in refund notes.
    * @param {string} [opts.speed='normal'] - 'normal' (free) or 'optimum' (instant, fee).
+   * @param {Set<string>} [opts.knownRefundIds] - every Razorpay refund id the order already
+   *                                  records. When given, a live refund on the payment that
+   *                                  is NOT in it blocks the send (code
+   *                                  `unrecorded_gateway_refund`).
    * @returns {Promise<{success: boolean, refundId: string, status: string, amount: number}>}
+   * @throws {Error} with `code` forbidden | insufficient_balance | already_refunded | other
+   *                 and a plain-words message (utils/gatewayRefundErrors.js).
    */
-  async refundPayment(paymentId, amountPaise, { orderId, returnId, cancellationId, extraChargeId, reason, speed = 'normal' } = {}) {
+  async refundPayment(paymentId, amountPaise, {
+    orderId, returnId, cancellationId, extraChargeId, reason, speed = 'normal', knownRefundIds,
+  } = {}) {
     if (!paymentId || !amountPaise) {
       throw new Error('paymentId and amount are required');
     }
 
-    const Razorpay = await import('razorpay');
-    const instance = new Razorpay.default({
-      key_id: this.key_id,
-      key_secret: this.key_secret
-    });
+    const instance = await this._instance();
 
     /*
-      ONE refund per cancellation / return / extra charge, even across a lost reply.
-      If Razorpay created the refund but its answer never reached us (timeout, dropped
-      connection), the caller marks the record "failed" and the admin presses Retry.
-      Razorpay only refuses refunds over the CAPTURED amount, so a second PARTIAL
-      refund would go through and the customer would be paid twice. So before
-      creating one, look for a refund this record already made (we tag each with its
-      record id in `notes`) and adopt it. If Razorpay cannot be asked, refuse rather
-      than refund blind — the record stays retryable.
+      Two checks against what Razorpay already holds for this payment, both BEFORE any
+      money moves, both from one listing:
+
+      1. ONE refund per cancellation / return / extra charge, even across a lost reply.
+         If Razorpay created the refund but its answer never reached us (timeout,
+         dropped connection), the caller marks the record "failed" and the admin presses
+         Retry. Razorpay only refuses refunds over the CAPTURED amount, so a second
+         PARTIAL refund would go through and the customer would be paid twice. So look
+         for a refund this record already made (tagged with its record id in `notes`)
+         and adopt it.
+
+      2. No refund on top of one we have no record of (`knownRefundIds`, passed by the
+         order refund paths). A refund issued by hand in the Razorpay dashboard carries
+         no notes, so its webhook resolves to nothing and our records still say "due".
+         Sending again would pay the customer twice wherever the capture still had
+         room. Refuse, and point at Check Razorpay, which records it.
+
+      If Razorpay cannot be asked, refuse rather than refund blind — the record stays
+      retryable.
     */
     const recordNote = cancellationId ? ['cancellationId', String(cancellationId)]
       : returnId ? ['returnId', String(returnId)]
         : extraChargeId ? ['extraChargeId', String(extraChargeId)]
           : null;
-    if (recordNote) {
-      let existing;
+    if (recordNote || knownRefundIds) {
+      let refunds;
       try {
-        existing = await this._findRefundByNote(instance, paymentId, recordNote[0], recordNote[1]);
+        refunds = await this.listPaymentRefunds(paymentId, { instance });
       } catch (error) {
-        const desc = error?.error?.description || error?.message || String(error);
+        const desc = gatewayDescription(error);
         console.error(`[Razorpay] could not list refunds for ${paymentId} before refunding:`, desc);
         throw new Error(`Could not check Razorpay for an earlier refund — nothing was refunded. Try again in a minute. (${desc})`);
       }
+
+      const existing = recordNote
+        && refunds.find((r) => r?.notes?.[recordNote[0]] != null
+          && String(r.notes[recordNote[0]]) === recordNote[1] && r.status !== 'failed');
       if (existing) {
         console.warn(`[Razorpay] adopting existing refund ${existing.id} for ${recordNote[0]}=${recordNote[1]} (an earlier reply was lost)`);
         return { success: true, refundId: existing.id, status: existing.status, amount: existing.amount, adopted: true };
+      }
+
+      if (knownRefundIds) {
+        const unrecorded = unrecordedGatewayRefunds(refunds, knownRefundIds);
+        if (unrecorded.length) {
+          const paise = sumPaise(unrecorded);
+          const err = new Error(
+            `Nothing was sent: Razorpay already shows ₹${fromPaise(paise)} refunded on this payment `
+            + `that is not recorded here (${unrecorded.map((r) => r.id).join(', ')}). `
+            + 'Press Check Razorpay to record it.');
+          err.code = 'unrecorded_gateway_refund';
+          throw err;
+        }
       }
     }
 
@@ -1008,33 +1081,86 @@ class RazorpayService {
         amount: refund.amount
       };
     } catch (error) {
-      // Same plain-object error shape the Razorpay SDK throws on order creation.
-      const desc =
-        error?.error?.description ||
-        error?.description ||
-        error?.message ||
-        (typeof error === 'object' ? JSON.stringify(error) : String(error));
-
-      console.error(`[Razorpay] refund failed for payment ${paymentId}:`, desc);
-      throw new Error(`Failed to create Razorpay refund: ${desc}`);
+      // Plain words for the order page ("Last attempt failed: …"), Razorpay's own
+      // wording kept in brackets so nothing is hidden.
+      const described = describeGatewayRefundError(error);
+      console.error(`[Razorpay] refund failed for payment ${paymentId} (${described.code}):`, described.raw);
+      const err = new Error(described.message);
+      err.code = described.code;
+      err.gatewayDescription = described.raw;
+      throw err;
     }
   }
 
+  /** A Razorpay SDK client for this service's keys. */
+  async _instance() {
+    const Razorpay = await import('razorpay');
+    return new Razorpay.default({ key_id: this.key_id, key_secret: this.key_secret });
+  }
+
   /**
-   * The refund on `paymentId` that carries notes[key] === value (not a failed one),
-   * or null. Pages through every refund on the payment (100 at a time; a payment
-   * has a handful at most).
+   * Every refund Razorpay holds against one payment (any status).
+   *
+   * Asks GET /payments/:id/refunds first. Our live key is refused there with 403
+   * "Access is forbidden" (seen on every payment, 2026-12-04) while GET /refunds is
+   * allowed, so on a 403 this falls back to listing the account's refunds created since
+   * the payment and keeping this payment's. Both are bounded; past the bound it throws
+   * rather than return a list that might be missing the one refund that matters.
+   *
+   * @param {string} paymentId - pay_...
+   * @param {object} [opts]
+   * @param {object} [opts.instance] - an SDK client to reuse
+   * @param {object} [opts.payment] - the payment entity, when the caller already has it
+   * @returns {Promise<Array<object>>} Razorpay refund entities
    */
-  async _findRefundByNote(instance, paymentId, key, value) {
-    const PAGE = 100;
-    for (let skip = 0; skip < 1000; skip += PAGE) {
-      const res = await instance.payments.fetchMultipleRefund(paymentId, { count: PAGE, skip });
-      const items = res?.items || [];
-      const hit = items.find((r) => r?.notes?.[key] != null && String(r.notes[key]) === value && r.status !== 'failed');
-      if (hit) return hit;
-      if (items.length < PAGE) return null;
+  async listPaymentRefunds(paymentId, { instance, payment } = {}) {
+    const rz = instance || await this._instance();
+
+    try {
+      const out = [];
+      for (let skip = 0; skip < MAX_PAYMENT_REFUNDS; skip += REFUND_PAGE) {
+        const res = await rz.payments.fetchMultipleRefund(paymentId, { count: REFUND_PAGE, skip });
+        const items = res?.items || [];
+        out.push(...items);
+        if (items.length < REFUND_PAGE) return out;
+      }
+      throw new Error(`More than ${MAX_PAYMENT_REFUNDS} refunds on ${paymentId}`);
+    } catch (error) {
+      if (!isForbidden(error)) throw error;
     }
-    return null;
+
+    const entity = payment || await readWithRetry(() => rz.payments.fetch(paymentId));
+    // A minute of slack either side of the payment's own timestamp: a refund can never
+    // predate its payment, and clocks are Razorpay's on both sides.
+    const from = Math.max(0, Number(entity?.created_at || 0) - 60);
+    const out = [];
+    for (let skip = 0; skip < MAX_ACCOUNT_REFUND_SCAN; skip += REFUND_PAGE) {
+      const res = await readWithRetry(() => rz.refunds.all({ from, count: REFUND_PAGE, skip }));
+      const items = res?.items || [];
+      out.push(...items.filter((r) => r?.payment_id === paymentId));
+      if (items.length < REFUND_PAGE) return out;
+    }
+    throw new Error(`Too many refunds on the account since ${paymentId} to check safely`);
+  }
+
+  /**
+   * What Razorpay says has gone back on one payment: the payment's captured and
+   * refunded totals, plus every refund on it. Read-only.
+   *
+   * @param {string} paymentId - pay_...
+   * @returns {Promise<{ amountPaise: number, amountRefundedPaise: number,
+   *   status: string, refunds: Array<object> }>}
+   */
+  async fetchPaymentRefundState(paymentId) {
+    const instance = await this._instance();
+    const payment = await readWithRetry(() => instance.payments.fetch(paymentId));
+    const refunds = await this.listPaymentRefunds(paymentId, { instance, payment });
+    return {
+      amountPaise: Number(payment?.amount) || 0,
+      amountRefundedPaise: Number(payment?.amount_refunded) || 0,
+      status: payment?.status,
+      refunds,
+    };
   }
 
   /**
@@ -1565,7 +1691,39 @@ class RazorpayService {
       order = await orderRepository.findOneByRefundId(refundId);
     }
 
+    if (!order) {
+      // A note-less refund that Check Razorpay already recorded against a cancellation.
+      const holder = await orderRepository.findOne({ 'cancellations.refund.razorpayRefundId': refundId })
+        .catch(() => null);
+      const record = holder && (holder.cancellations || [])
+        .find((c) => c?.refund?.razorpayRefundId === refundId);
+      if (record) {
+        return this.applyCancellationRefundWebhook(
+          refundId, String(record._id), { ...refundEntity, notes: { ...(refundEntity.notes || {}), orderId: String(holder._id) } }, finalStatus);
+      }
+    }
+
     if (!order || !order.refundDetails) {
+      /*
+        Typically a refund issued by hand in the Razorpay DASHBOARD: it carries no order
+        note, so nothing above can place it. Find the order through the payment and let
+        Check Razorpay match it against what is owed (exact amounts only, keyed on the
+        refund id, so a replayed webhook records nothing twice). Without this the order
+        page says "Refund due" for money already gone back.
+      */
+      if (refundEntity.payment_id && finalStatus === 'completed') {
+        try {
+          const pay = await paymentRepository.findByGatewayPaymentId(refundEntity.payment_id);
+          if (pay?.order) {
+            const { reconcileOrderRefunds } = await import('./refundReconcileService.js');
+            const result = await reconcileOrderRefunds(String(pay.order));
+            console.log(`[Webhook] refund.${finalStatus} ${refundId} had no order note; Razorpay check on order ${pay.order}: ${result.message}`);
+            return;
+          }
+        } catch (err) {
+          console.error(`[Webhook] Razorpay check for note-less refund ${refundId} failed:`, err.message);
+        }
+      }
       console.error(`[Webhook] refund.${finalStatus} for unresolvable order | refundId: ${refundId} | orderId: ${orderId || 'n/a'}`);
       return;
     }

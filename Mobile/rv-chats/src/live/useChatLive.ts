@@ -18,7 +18,7 @@ import { AppState } from 'react-native';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, API_URL, http } from '../api';
 import type { Channel, ChatEvent, Message } from '../api/types';
-import { applyToThread, applyToTimeline, bumpChannel } from '../lib/timeline';
+import { applySeen, applyToThread, applyToTimeline, bumpChannel } from '../lib/timeline';
 import { getOpenChannel, keys, type Timeline } from '../state/keys';
 import { backoffMs, openStream, type StreamHandle } from './sse';
 import { callKeepAlive, emitCallEvent, emitStreamConnect, isCallEvent, onKeepAliveChange } from './callEvents';
@@ -71,6 +71,15 @@ export function applyEvent(qc: QueryClient, ev: ChatEvent, meId: string): void {
     case 'status':
       void qc.invalidateQueries({ queryKey: keys.people });
       return;
+    case 'seen': {
+      // The ✓✓ on my messages. A group needs everyone's position: refetch the list.
+      const list = qc.getQueryData<Channel[]>(keys.channels);
+      if (!list) return;
+      const next = applySeen(list, ev, meId);
+      if (next === null) void qc.invalidateQueries({ queryKey: keys.channels });
+      else if (next !== list) qc.setQueryData<Channel[]>(keys.channels, next);
+      return;
+    }
     default:
   }
 }

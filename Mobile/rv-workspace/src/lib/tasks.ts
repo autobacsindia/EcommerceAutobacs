@@ -78,3 +78,29 @@ export function photoNote(stage: 'before' | 'after' | 'progress', note: string):
   const n = note.trim();
   return n ? `${head} — ${n}` : head;
 }
+
+/** The Monday–Sunday week (IST days) that holds `date`. */
+export function weekOf(date: string): string[] {
+  const dow = new Date(`${date}T00:00:00Z`).getUTCDay();
+  const monday = addDaysUtc(date, -((dow + 6) % 7));
+  return Array.from({ length: 7 }, (_, i) => addDaysUtc(monday, i));
+}
+const addDaysUtc = (date: string, n: number) => {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+/** day → its tasks (server order kept); every day of `days` present, even empty. */
+export function byDay(rows: TaskRow[], days: string[]): Record<string, TaskRow[]> {
+  const out: Record<string, TaskRow[]> = Object.fromEntries(days.map((d) => [d, []]));
+  for (const t of rows) if (t.dueOn && out[t.dueOn]) out[t.dueOn].push(t);
+  return out;
+}
+
+export type BoardColumn = { key: TaskRow['status']; title: string; tasks: TaskRow[] };
+/** Open tasks by status (To do / In progress / Waiting) + the done ones, for the board. */
+export function boardColumns(open: TaskRow[], done: TaskRow[]): BoardColumn[] {
+  const col = (key: TaskRow['status'], title: string) => ({ key, title, tasks: open.filter((t) => t.status === key) });
+  return [col('todo', 'To do'), col('in_progress', 'In progress'), col('waiting', 'Waiting'), { key: 'done', title: 'Done', tasks: done }];
+}

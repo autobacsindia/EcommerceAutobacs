@@ -48,6 +48,7 @@ import {
 } from '../../src/ui';
 import { ZoomViewer } from '../../src/product/ZoomViewer';
 import { useSaved } from '../../src/product/useSaved';
+import { htmlToText } from '../../src/product/htmlText';
 
 /** True only when the product's own compatibility list names the saved car. */
 function fitsCar(p: Product, garage: Garage | null): boolean {
@@ -222,7 +223,7 @@ export default function ProductScreen() {
 
   const photos = p.images.length ? p.images : [''];
   const related_ = (related.data?.products ?? []).filter((r) => r.id !== p.id);
-  const about = p.description.replace(/<[^>]*>/g, '').trim();
+  const about = htmlToText(p.description);
 
   return (
     <>
@@ -309,7 +310,7 @@ export default function ProductScreen() {
             <Text style={s.taxNote}>
               {needsOption && !variant ? `Price depends on the ${optionName} you choose · ` : ''}Inclusive of all taxes · Delivery calculated at checkout
             </Text>
-            {!!p.summary && <Text style={[type.body, s.summary]}>{p.summary.replace(/<[^>]*>/g, '').trim()}</Text>}
+            {!!p.summary && <Text style={[type.body, s.summary]}>{htmlToText(p.summary)}</Text>}
 
             {needsOption && (
               <View style={s.picker} onLayout={(e) => setPickerY(e.nativeEvent.layout.y)}>

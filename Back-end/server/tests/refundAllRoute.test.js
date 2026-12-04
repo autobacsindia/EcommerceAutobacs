@@ -23,6 +23,12 @@ const { default: orderStatusService } = await import('../services/orderStatusSer
 const BASE = '/api/v1';
 
 beforeAll(async () => { await dbHandler.connect(); });
+// The Razorpay check refundAllDue runs first: nothing on the gateway yet, no network.
+beforeEach(() => {
+  jest.spyOn(razorpayService, 'fetchPaymentRefundState')
+    .mockResolvedValue({ amountPaise: 0, amountRefundedPaise: 0, status: 'captured', refunds: [] });
+});
+
 afterEach(async () => { await dbHandler.clearDatabase(); jest.restoreAllMocks(); });
 afterAll(async () => {
   await dbHandler.closeDatabase();

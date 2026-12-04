@@ -46,6 +46,7 @@ import reviewRoutes from './reviews.js';
 import orderRatingRoutes from './orderRatings.js';
 import stockNotificationRoutes from './stockNotifications.js';
 import appPushRoutes from './appPush.js';
+import appInboxRoutes from './appInbox.js';
 
 import orderRoutes from './orders.js';
 import returnRoutes from './returnRoutes.js';
@@ -65,6 +66,7 @@ import salesRepRoutes from './salesReps.js';
 import staffRoutes from './staff.js';
 import followUpRoutes from './followUps.js';
 import hotSoupRoutes from './hotSoup.js';
+import sprocketRoutes from './sprocket.js';
 import hrRoutes from './hr/index.js';
 import chatRoutes from './chat.js';
 import warehouseRoutes from './warehouses.js';
@@ -102,6 +104,7 @@ import slipReaderRoutes from './slipReader.js';
 import subscriptionDueRoutes from './subscriptionDues.js';
 import supplierBillRoutes from './supplierBills.js';
 import gstInvoiceRoutes from './gstInvoices.js';
+import whatsappRoutes from './whatsapp.js';
 import incentiveRoutes from './incentives.js';
 import googleReviewRoutes from './googleReviews.js';
 import supplierRoutes from './suppliers.js';
@@ -160,6 +163,7 @@ apiRouter.use('/order-ratings', publicBrowsingRateLimit, orderRatingRoutes);
 apiRouter.use('/stock-notifications', authenticatedUserRateLimit, stockNotificationRoutes);
 // Customer app phones for notifications (Expo push) — register / sign-out.
 apiRouter.use('/app-push', authenticatedUserRateLimit, appPushRoutes);
+apiRouter.use('/app-inbox', authenticatedUserRateLimit, appInboxRoutes);
 
 // ============================================================================
 // ORDER DOMAIN
@@ -212,6 +216,8 @@ apiRouter.use('/sales-reps', adminRouteRateLimit, salesRepRoutes);
 // "My delays" (follow-ups): own gate inside; mounted before /staff so its paths win.
 apiRouter.use('/staff/delays', followUpRoutes);
 apiRouter.use('/staff/hot-soup', hotSoupRoutes);
+// Sprocket, the staff AI assistant: its own gate, before the /staff router.
+apiRouter.use('/staff/sprocket', sprocketRoutes);
 apiRouter.use('/staff', staffRoutes);
 // HR system (docs/ADR-hr-system.md): employee profiles, attendance, leave, payroll.
 // protect + per-user limiter inside; role checks on every route (middleware/hrAuth.js).
@@ -261,6 +267,7 @@ apiRouter.use('/subscription-dues', subscriptionDueRoutes);
 apiRouter.use('/supplier-bills', supplierBillRoutes);
 // The real GST invoice Accounts uploads for a dispatched order (services/gstInvoiceService.js).
 apiRouter.use('/gst-invoices', gstInvoiceRoutes);
+apiRouter.use('/whatsapp', whatsappRoutes);
 apiRouter.use('/incentives', incentiveRoutes);
 // Google review bonus (salesperson sends a screenshot, marketing head / admin verifies → Roav Points).
 apiRouter.use('/google-reviews', googleReviewRoutes);

@@ -7,6 +7,7 @@ import type { Http } from './http';
 import type { PickedFile } from '../lib/certificate';
 import type {
   AppCapabilities,
+  NotificationPage,
   Decision,
   EmployeeDocument,
   Holiday,
@@ -81,6 +82,11 @@ export interface HrApi {
   holidays(year: number): Promise<Holiday[]>;
   registerPush(input: PushRegistration): Promise<void>;
   unregisterPush(deviceId: string): Promise<void>;
+  /** My notification list, newest first (keyset cursor). */
+  notifications(cursor?: string | null): Promise<NotificationPage>;
+  unreadCount(): Promise<number>;
+  /** No ids = mark all read. Returns the new unread count. */
+  markNotificationsRead(ids?: string[]): Promise<number>;
 
   // approvals — every decision is the server's; the app never assumes it worked
   leaveInbox(): Promise<Page<LeaveRequest>>;
@@ -311,6 +317,11 @@ export function createHrApi({ http, isWeb, downloadPdf, baseUrl }: Deps): HrApi 
     unregisterPush: async (deviceId) => {
       await http.del('/hr/me/push-token', { deviceId });
     },
+    notifications: (cursor) =>
+      http.get<NotificationPage>(`/hr/me/notifications?limit=20${cursor ? `&cursor=${enc(cursor)}` : ''}`),
+    unreadCount: async () => (await http.get<{ unread: number }>('/hr/me/notifications/unread-count')).unread,
+    markNotificationsRead: async (ids) =>
+      (await http.post<{ unread: number }>('/hr/me/notifications/read', ids ? { ids } : {})).unread,
 
     leaveInbox: () => http.get<Page<LeaveRequest>>('/hr/leave/inbox?limit=50'),
     decideLeave: async (id, decision, note, rev) =>

@@ -8,7 +8,8 @@
  */
 import { Platform, Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
+import type { ReactNode } from 'react';
+import Animated, { FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 import { motion } from '../theme';
 
 // ── haptics ─────────────────────────────────────────────────────────────────
@@ -99,5 +100,29 @@ export function PressScale({ haptic: kind, scaleTo, onPress, onPressIn, onPressO
       }}
       style={[style, p.style]}
     />
+  );
+}
+
+// ── list entrance ───────────────────────────────────────────────────────────
+
+/** Rows after this many appear at once (no long cascade on a long list). */
+const STAGGER_MAX = 8;
+const STAGGER_MS = 40;
+
+/**
+ * A list row that slides up softly as the list first appears, each a beat after
+ * the one above (Play Store / Flipkart style). Decorative only: reduce-motion
+ * shows it at once, and rows beyond the first few never wait. Skipped on web
+ * (a preview only), where entering animations inside virtualised lists are
+ * unreliable and can leave rows invisible.
+ */
+export function StaggerIn({ index, children, style }: { index: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const reduce = useReducedMotion();
+  if (reduce || Platform.OS === 'web') return <Animated.View style={style}>{children}</Animated.View>;
+  const delay = Math.min(index, STAGGER_MAX) * STAGGER_MS;
+  return (
+    <Animated.View style={style} entering={FadeInDown.duration(motion.duration.base).delay(delay)}>
+      {children}
+    </Animated.View>
   );
 }

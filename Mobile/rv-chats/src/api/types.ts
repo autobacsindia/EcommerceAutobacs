@@ -35,6 +35,8 @@ export type Channel = {
   lastMessageAt: string | null;
   lastPreview: { by: string; mine: boolean; text: string; deleted: boolean } | null;
   lastReadSeq: number;
+  /** Direct messages and groups: everyone else has read up to here (✓✓). null in spaces; absent on an older server. */
+  othersReadSeq?: number | null;
   unread: number;
   notify: NotifyLevel;
   unreadMentions: number;
@@ -112,6 +114,8 @@ export type ChatEvent =
   | { type: 'message_pinned'; channelId: string }
   | { type: 'typing'; channelId: string; threadRoot: string | null; userId: string; name: string }
   | { type: 'channel'; channelId: string }
+  /** Someone read a direct message or group up to `seq` (the ✓✓ on my messages). */
+  | { type: 'seen'; channelId: string; userId: string; seq: number }
   | { type: 'status' };
 
 /** One line of the Calls tab (GET /chat/calls). */

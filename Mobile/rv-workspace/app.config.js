@@ -12,6 +12,9 @@
  * never leak into the real app. The app checks the same at start-up
  * (src/api/client.ts).
  */
+const fs = require('fs');
+const path = require('path');
+
 module.exports = ({ config }) => {
   const allowHttp = process.env.WS_ALLOW_HTTP === '1';
   const profile = process.env.EAS_BUILD_PROFILE || '';
@@ -22,7 +25,16 @@ module.exports = ({ config }) => {
     if (!/^https:\/\//.test(apiUrl)) throw new Error(`production build: API URL must be https, got "${apiUrl}"`);
   }
 
-  const out = { ...config, extra: { ...config.extra, allowHttp } };
+  // Android push (FCM) needs Firebase's google-services.json for package
+  // in.autobacs.workspace. Two ways in, neither committed (.gitignore):
+  //   - EAS: a "file" environment variable GOOGLE_SERVICES_JSON (EAS gives the
+  //     build a path to it) — the normal way for real builds;
+  //   - local: drop the file next to app.json.
+  // Without it the app still builds and runs; Android phones just get no
+  // pushes, and Settings → Notifications says so (src/push/status.ts).
+  const fcmFile = process.env.GOOGLE_SERVICES_JSON || path.join(__dirname, 'google-services.json');
+  const android = fs.existsSync(fcmFile) ? { ...config.android, googleServicesFile: fcmFile } : config.android;
+  const out = { ...config, android, extra: { ...config.extra, allowHttp } };
   if (!allowHttp) return out;
   return {
     ...out,

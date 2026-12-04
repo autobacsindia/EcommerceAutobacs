@@ -50,11 +50,45 @@ export type TaskRow = {
 
 export type ChecklistItem = { id: string; text: string; done: boolean; doneAt: string | null; doneBy: string };
 
+export type HistoryLine = { at: string; by: string; action: string; from: string; to: string };
+
 export type Task = TaskRow & {
   description: string;
   files: (TaskFile & { by: string; at: string | null })[];
   checklistItems: ChecklistItem[];
+  /** Newest first (the server reverses it). Absent on older servers. */
+  history?: HistoryLine[];
 };
+
+/** Someone the caller may give a task to or @mention (GET /staff/tasks/assignees). */
+export type Assignee = { id: string; name: string; team: string; teamLabel: string };
+
+export type SubtaskRow = TaskRow & { canOpen: boolean };
+export type SubtaskList = { subtasks: SubtaskRow[]; total: number; done: number };
+
+/** Filters the panel's list takes (routes/staffTasks.js validateTaskList). */
+export type TaskFilter = {
+  state?: 'open' | 'done';
+  due?: 'overdue' | 'today' | 'week';
+  priority?: TaskRow['priority'];
+  q?: string;
+  /** Calendar days 'YYYY-MM-DD' (the server checks the span). */
+  dueFrom?: string;
+  dueTo?: string;
+};
+
+export type NewTask = {
+  title: string;
+  dueOn?: string | null;
+  dueTime?: string | null;
+  priority?: TaskRow['priority'];
+  assigneeIds?: string[];
+  checklist?: string[];
+  /** Makes a retry the same task (the server answers duplicate). */
+  clientId: string;
+};
+
+export type TaskChanges = Partial<Pick<Task, 'title' | 'priority' | 'dueOn' | 'dueTime'>> & { assigneeIds?: string[] };
 
 export type Comment = {
   id: string;
@@ -108,14 +142,19 @@ export type JobUpdate = {
 export type JobUpdatePage = { updates: JobUpdate[]; nextBefore: string | null };
 
 export interface TasksApi {
-  myTasks(cursor?: string | null): Promise<TaskPage>;
+  myTasks(cursor?: string | null, filter?: TaskFilter): Promise<TaskPage>;
+  create(input: NewTask): Promise<Task>;
+  update(task: Pick<Task, 'id' | 'rev'>, changes: TaskChanges): Promise<Task>;
+  addStep(taskId: string, text: string): Promise<Task>;
+  subtasks(taskId: string): Promise<SubtaskList>;
+  people(): Promise<Assignee[]>;
   task(id: string): Promise<Task>;
   setStatus(task: Pick<Task, 'id' | 'rev'>, status: Exclude<TaskStatus, 'waiting'>): Promise<Task>;
   accept(task: Pick<Task, 'id' | 'rev'>): Promise<Task>;
   tickStep(taskId: string, itemId: string, done: boolean): Promise<Task>;
   comments(taskId: string, before?: string | null): Promise<CommentPage>;
   /** `clientId` makes a retry the same comment (the server answers duplicate). */
-  addComment(taskId: string, input: { text: string; clientId: string; photo?: Frame | null }): Promise<Comment>;
+  addComment(taskId: string, input: { text: string; clientId: string; photo?: Frame | null; mentions?: string[] }): Promise<Comment>;
 
   jobs(cursor?: string | null): Promise<JobPage>;
   job(id: string): Promise<Job>;
@@ -156,10 +195,25 @@ export async function withPhoto(form: FormData, photo: Frame | null | undefined,
   }
 }
 
+/** `&state=open&due=today&q=…` — only the filters that are set; open tasks by default. */
+export function filterQ(f: TaskFilter): string {
+  const parts: string[] = [`state=${f.state ?? 'open'}`];
+  for (const k of ['due', 'priority', 'q', 'dueFrom', 'dueTo'] as const) {
+    const v = f[k]?.toString().trim();
+    if (v) parts.push(`${k}=${enc(v)}`);
+  }
+  return `&${parts.join('&')}`;
+}
+
 export function createTasksApi({ http, isWeb, baseUrl, downloadPdf }: Deps): TasksApi {
   const cursorQ = (c?: string | null) => (c ? `&cursor=${enc(c)}` : '');
   return {
-    myTasks: (cursor) => http.get<TaskPage>(`${BASE}?view=mine&state=open${cursorQ(cursor)}`),
+    myTasks: (cursor, filter = {}) => http.get<TaskPage>(`${BASE}?view=mine${filterQ(filter)}${cursorQ(cursor)}`),
+    create: async (input) => (await http.post<{ task: Task }>(BASE, input)).task,
+    update: async (t, changes) => (await http.patch<{ task: Task }>(`${BASE}/${enc(t.id)}`, { rev: t.rev, ...changes })).task,
+    addStep: async (taskId, text) => (await http.post<{ task: Task }>(`${BASE}/${enc(taskId)}/checklist`, { text })).task,
+    subtasks: (taskId) => http.get<SubtaskList>(`${BASE}/${enc(taskId)}/subtasks`),
+    people: async () => (await http.get<{ people: Assignee[] }>(`${BASE}/assignees`)).people,
     task: async (id) => (await http.get<{ task: Task }>(`${BASE}/${enc(id)}`)).task,
     setStatus: async (t, status) => (await http.patch<{ task: Task }>(`${BASE}/${enc(t.id)}`, { rev: t.rev, status })).task,
     accept: async (t) => (await http.post<{ task: Task }>(`${BASE}/${enc(t.id)}/accept`, { rev: t.rev })).task,
@@ -167,10 +221,12 @@ export function createTasksApi({ http, isWeb, baseUrl, downloadPdf }: Deps): Tas
       (await http.patch<{ task: Task }>(`${BASE}/${enc(taskId)}/checklist/${enc(itemId)}`, { done })).task,
     comments: (taskId, before) =>
       http.get<CommentPage>(`${BASE}/${enc(taskId)}/comments${before ? `?before=${enc(before)}` : ''}`),
-    async addComment(taskId, { text, clientId, photo }) {
+    async addComment(taskId, { text, clientId, photo, mentions }) {
       const form = new FormData();
       if (text.trim()) form.append('text', text.trim());
       form.append('clientId', clientId);
+      // Multipart: the server reads `mentions` as a JSON string.
+      if (mentions?.length) form.append('mentions', JSON.stringify(mentions));
       await withPhoto(form, photo, isWeb);
       return (await http.upload<{ comment: Comment }>(`${BASE}/${enc(taskId)}/comments`, form)).comment;
     },

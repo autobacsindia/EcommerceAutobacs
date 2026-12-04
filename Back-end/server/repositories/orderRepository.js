@@ -119,6 +119,11 @@ class OrderRepository extends BaseRepository {
    * from the ORDER, which is the record of what was charged. Measured on a realistic
    * 3-line order: 20,070 B → 1,917 B (−90%).
    */
+  /** Just what the staff WhatsApp status line needs (services/whatsapp/whatsappStatusService.js). */
+  async findForWhatsAppStatus(orderId) {
+    return this.model.findById(orderId).select('whatsappOptIn shippingAddress.phone').lean();
+  }
+
   /** Just what the customer service rating needs (services/orderRatingService.js). */
   async findForRating(orderId) {
     return this.model.findById(orderId).select('status user salesUser source shippingAddress.phone shippingAddress.fullName').lean();
@@ -902,6 +907,33 @@ class OrderRepository extends BaseRepository {
 
 
   /**
+   * Order ids for an order number as staff type it (Sprocket's order lookup):
+   * "#5ADAB5BF", "AB-5ADAB5BF", "5adab5bf" (last hex chars of the id, as every
+   * panel shows it), a full 24-char id, or "#10234" (a migrated WooCommerce
+   * order's wpId). Newest first, at most `limit`. A hex fragment shorter than 6
+   * characters is refused — it would match half the collection.
+   *
+   * Same id lane as the admin orders search (getAllOrdersAdmin / _refundSearchLanes),
+   * so both answer the same order. Only ids come back: the caller opens each one
+   * through the permission-checked service.
+   */
+  async findIdsByNumber(term, limit = 3) {
+    const raw = String(term ?? '').trim().replace(/^#+/, '').replace(/^AB-/i, '').replace(/\s+/g, '');
+    if (!raw) return [];
+    const suffix = /^[a-fA-F0-9]{6,23}$/.test(raw)
+      ? { $expr: { $regexMatch: { input: { $toString: '$_id' }, regex: `${raw}$`, options: 'i' } } }
+      : null;
+    let filter;
+    if (mongoose.Types.ObjectId.isValid(raw) && raw.length === 24) filter = { _id: new mongoose.Types.ObjectId(raw) };
+    // All digits: a WooCommerce number, or an id ending that happens to have no letters.
+    else if (/^\d{1,9}$/.test(raw)) filter = suffix ? { $or: [{ wpId: Number(raw) }, suffix] } : { wpId: Number(raw) };
+    else if (suffix) filter = suffix;
+    else return [];
+    const rows = await Order.find(filter).sort({ createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 5)).select({ _id: 1 }).lean();
+    return rows.map((r) => r._id);
+  }
+
+  /**
    * The line items of the given orders, for the GTM leads sheet ("which product
    * did they leave at checkout?"). One query by _id; lean; only what the card
    * shows. Map of order id → items.
@@ -1350,6 +1382,88 @@ class OrderRepository extends BaseRepository {
         cancellations: { $elemMatch: { _id: cancellationId, 'refund.status': 'processing' } },
       },
       { $set: set },
+      { new: true },
+    );
+  }
+
+  /**
+   * Record a refund FOUND on Razorpay (Check Razorpay) against one owed cancellation.
+   *
+   * One compare-and-set, keyed on the Razorpay refund id: matches only while the record
+   * still owes (`pending`/`failed`) AND no cancellation on the order already carries
+   * this refund id. So a second Check Razorpay, or two admins pressing it together,
+   * records it once. Bumps `refundSeq` like every other refund write, so a Refund press
+   * that read the order before this landed is fenced out.
+   *
+   * @returns {Promise<object|null>} the updated order, or null when nothing matched
+   */
+  async adoptCancellationGatewayRefund(orderId, cancellationId, {
+    refundId, amountPaise, status, createdAt, userId,
+  }) {
+    const now = new Date();
+    const set = {
+      'cancellations.$.refund.status': status,
+      'cancellations.$.refund.amountPaise': amountPaise,
+      'cancellations.$.refund.razorpayRefundId': refundId,
+      'cancellations.$.refund.initiatedAt': createdAt || now,
+      'cancellations.$.refund.reconciledAt': now,
+      ...(userId ? { 'cancellations.$.refund.reconciledBy': userId } : {}),
+      ...(status === 'completed' ? { 'cancellations.$.refund.completedAt': now } : {}),
+    };
+    return Order.findOneAndUpdate(
+      {
+        _id: orderId,
+        'cancellations.refund.razorpayRefundId': { $ne: refundId },
+        cancellations: {
+          $elemMatch: { _id: cancellationId, 'refund.status': { $in: ['pending', 'failed'] } },
+        },
+      },
+      {
+        $set: set,
+        $unset: { 'cancellations.$.refund.failureReason': '' },
+        $inc: { refundSeq: 1 },
+      },
+      { new: true },
+    );
+  }
+
+  /**
+   * Whole-order twin of adoptCancellationGatewayRefund, for an order cancelled in one go.
+   * Flips the payment axis to `refunded` in the same write when the refund is processed,
+   * as recordRefundResult does, so the two are never seen disagreeing.
+   *
+   * @returns {Promise<object|null>} the updated order, or null when nothing matched
+   */
+  async adoptOrderGatewayRefund(orderId, {
+    refundId, amountRupees, status, createdAt, userId,
+  }) {
+    const now = new Date();
+    const set = {
+      'refundDetails.status': status,
+      'refundDetails.transactionId': refundId,
+      'refundDetails.amount': amountRupees,
+      'refundDetails.refundMethod': 'original_payment',
+      'refundDetails.requestedAt': createdAt || now,
+      'refundDetails.reconciledAt': now,
+      ...(userId ? { 'refundDetails.reconciledBy': userId } : {}),
+      ...(status === 'completed' ? { 'refundDetails.processedAt': now, paymentStatus: 'refunded' } : {}),
+    };
+    return Order.findOneAndUpdate(
+      {
+        _id: orderId,
+        status: 'cancelled',
+        paymentStatus: 'paid',
+        'refundDetails.transactionId': { $ne: refundId },
+        $or: [
+          { 'refundDetails.status': { $in: ['pending', 'failed'] } },
+          { 'refundDetails.status': { $exists: false } },
+        ],
+      },
+      {
+        $set: set,
+        $unset: { 'refundDetails.failureReason': '' },
+        $inc: { refundSeq: 1 },
+      },
       { new: true },
     );
   }

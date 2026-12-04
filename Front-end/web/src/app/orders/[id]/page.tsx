@@ -51,6 +51,7 @@ import type { ItemFulfilmentState } from '@/lib/orderFulfilment';
 import OrderDeliveryFees, { type OrderDeliveryFeesSnapshot } from '@/components/orders/OrderDeliveryFees';
 import { formatRupees } from '@/lib/formatRupees';
 import CustomerExtraCharges, { type CustomerExtra, type CustomerExtraTotals } from '@/components/orders/CustomerExtraCharges';
+import type { PriceUpdate } from '@/components/payments/extras/api';
 import { r2ImgProps, retryWithoutSrcSet } from '@/lib/r2SrcSet';
 import { streetLines } from '@/lib/deliveryAddress';
 import { customerOrderRef } from '@/lib/orderRef';
@@ -77,6 +78,8 @@ interface OrderDetail {
   gatewayOffer?: GatewayOffer | null;
   extraCharges?: CustomerExtra[];
   extraChargeTotals?: CustomerExtraTotals;
+  /** A product's price changed and the customer paid the difference: lines and totals at the new price. */
+  priceUpdate?: PriceUpdate | null;
   /** A quotation's % discount — the percent only; the amount is in `discount`. */
   salesDiscount?: { percent: number; amount: number } | null;
   shippingAddress: {
@@ -476,6 +479,8 @@ export default function OrderDetailPage() {
     properly, per box.
   */
   const progress = order ? parcelProgress(order) : null;
+  // A price change paid after the order (server-derived; the order itself is never rewritten).
+  const priceByLine = new Map((order?.priceUpdate?.lines ?? []).map((l) => [l.lineId, l]));
   const isSplitOrder = Boolean(progress?.isSplit);
 
   const canDeleteOrder = (status: string) => ['cancelled'].includes(status.toLowerCase());
@@ -850,8 +855,8 @@ export default function OrderDetailPage() {
             </div>
             <div className="font-display text-sm space-y-2">
               {/* Before GST, so Subtotal + Tax − Discount (+ Shipping) = Total. */}
-              <div className="flex justify-between"><span className="text-ink-muted">Subtotal (before GST)</span><span className="text-ink/70">{order.subtotalBeforeTax != null ? formatRupees(order.subtotalBeforeTax, { exact: true }) : '—'}</span></div>
-              <div className="flex justify-between"><span className="text-ink-muted">Tax</span><span className="text-ink/70">{formatRupees((order.tax || 0), { exact: true })}</span></div>
+              <div className="flex justify-between"><span className="text-ink-muted">Subtotal (before GST)</span><span className="text-ink/70">{(order.priceUpdate?.subtotalBeforeTax ?? order.subtotalBeforeTax) != null ? formatRupees((order.priceUpdate?.subtotalBeforeTax ?? order.subtotalBeforeTax) as number, { exact: true }) : '—'}</span></div>
+              <div className="flex justify-between"><span className="text-ink-muted">Tax</span><span className="text-ink/70">{formatRupees((order.priceUpdate?.tax ?? order.tax ?? 0), { exact: true })}</span></div>
               {/* Itemised delivery fees from the order's own snapshot (older orders: one
                   Shipping row, "paid on delivery" when nothing was charged online). */}
               <OrderDeliveryFees fees={order.deliveryFees} shippingCost={order.shippingCost} savings={order.savings ?? null} />
@@ -860,8 +865,13 @@ export default function OrderDetailPage() {
               )}
               <div className="flex justify-between border-t border-hairline pt-3 mt-3">
                 <span className="font-display text-ink tracking-[-0.01em]">Total</span>
-                <span className="text-xl font-display font-bold text-gold">{formatRupees((order.totalAmount || 0), { exact: true })}</span>
+                <span className="text-xl font-display font-bold text-gold">{formatRupees((order.priceUpdate?.totalAmount ?? order.totalAmount ?? 0), { exact: true })}</span>
               </div>
+              {order.priceUpdate && (
+                <p className="text-xs text-ink-muted">
+                  Includes the price change of {formatRupees(order.priceUpdate.added, { exact: true })} you paid us after ordering (GST {formatRupees(order.priceUpdate.gst, { exact: true })} included).
+                </p>
+              )}
               <GatewayOfferRows offer={order.gatewayOffer} />
               <CustomerExtraCharges orderId={order._id} extras={order.extraCharges} totals={order.extraChargeTotals} />
             </div>
@@ -1030,7 +1040,14 @@ export default function OrderDetailPage() {
                       <p className="text-[12px] uppercase tracking-[0.12em] text-gold mt-1 font-semibold">{item.variantLabel}</p>
                     )}
                     <p className="text-ink-muted font-display text-xs mt-1">Qty: {item.quantity}</p>
-                    <p className="text-ink-muted font-display text-xs">{formatRupees((item.price || 0), { exact: true })} each</p>
+                    {priceByLine.get(String(item._id)) ? (
+                      <>
+                        <p className="text-ink-muted font-display text-xs">{formatRupees(priceByLine.get(String(item._id))!.unitPrice, { exact: true })} each</p>
+                        <p className="text-ink-muted font-display text-[11px]">Updated price (was {formatRupees((item.price || 0), { exact: true })} each)</p>
+                      </>
+                    ) : (
+                      <p className="text-ink-muted font-display text-xs">{formatRupees((item.price || 0), { exact: true })} each</p>
+                    )}
                     {/*
                       Cancelled units on this line.
 
