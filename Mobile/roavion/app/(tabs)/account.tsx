@@ -141,6 +141,7 @@ export default function AccountScreen() {
             title="Orders"
             rows={[
               { icon: 'receipt-outline', label: 'My orders', onPress: () => router.push('/orders') },
+              { icon: 'notifications-outline', label: 'Updates', onPress: () => router.push('/notifications') },
               { icon: 'location-outline', label: 'My addresses', onPress: () => router.push('/addresses') },
               { icon: 'repeat-outline', label: 'Returns', onPress: () => open(`${SITE}/returns`) },
             ]}
