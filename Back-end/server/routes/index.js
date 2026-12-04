@@ -46,6 +46,7 @@ import reviewRoutes from './reviews.js';
 import orderRatingRoutes from './orderRatings.js';
 import stockNotificationRoutes from './stockNotifications.js';
 import appPushRoutes from './appPush.js';
+import appInboxRoutes from './appInbox.js';
 
 import orderRoutes from './orders.js';
 import returnRoutes from './returnRoutes.js';
@@ -160,6 +161,7 @@ apiRouter.use('/order-ratings', publicBrowsingRateLimit, orderRatingRoutes);
 apiRouter.use('/stock-notifications', authenticatedUserRateLimit, stockNotificationRoutes);
 // Customer app phones for notifications (Expo push) — register / sign-out.
 apiRouter.use('/app-push', authenticatedUserRateLimit, appPushRoutes);
+apiRouter.use('/app-inbox', authenticatedUserRateLimit, appInboxRoutes);
 
 // ============================================================================
 // ORDER DOMAIN
