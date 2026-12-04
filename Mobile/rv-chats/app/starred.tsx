@@ -8,7 +8,9 @@ import { ResultRow } from '../src/chat/ResultRow';
 import { keys } from '../src/state/keys';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
 import { colors, spacing } from '../src/theme';
-import { ErrorState, Loading, T } from '../src/ui';
+import { ErrorState } from '../src/ui';
+import { EmptyState } from '../src/ui/EmptyState';
+import { RowsSkeleton } from '../src/ui/Skeleton';
 
 export default function Starred() {
   const names = (usePeople().data ?? []).map((p) => p.name);
@@ -21,7 +23,7 @@ export default function Starred() {
   const pull = usePullRefresh(q.refetch);
   const rows = useMemo(() => q.data?.pages.flatMap((p) => p.messages) ?? [], [q.data]);
 
-  if (q.isPending) return <Loading />;
+  if (q.isPending) return <RowsSkeleton label="Loading starred messages" />;
   if (q.isError) return <View style={{ padding: spacing.lg }}><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></View>;
   return (
     <FlatList
@@ -31,7 +33,7 @@ export default function Starred() {
       ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: colors.line }} />}
       onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
       refreshControl={<RefreshControl {...pull} tintColor={colors.green} colors={[colors.green]} />}
-      ListEmptyComponent={<View style={{ padding: spacing.xl, alignItems: 'center' }}><T kind="small">Long-press any message and tap Star to keep it here.</T></View>}
+      ListEmptyComponent={<EmptyState icon="star-outline" title="No starred messages" text="Long-press any message and tap Star to keep it here." />}
       style={{ backgroundColor: colors.white }}
     />
   );

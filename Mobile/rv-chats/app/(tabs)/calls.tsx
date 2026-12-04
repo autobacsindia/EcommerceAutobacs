@@ -17,7 +17,10 @@ import { markCallsSeen } from '../../src/lib/chatPrefs';
 import { callLine, mergeCallPages } from '../../src/lib/callHistory';
 import { listTime } from '../../src/lib/format';
 import { colors, font, spacing } from '../../src/theme';
-import { ErrorState, Loading } from '../../src/ui';
+import { ErrorState } from '../../src/ui';
+import { EmptyState } from '../../src/ui/EmptyState';
+import { RowsSkeleton } from '../../src/ui/Skeleton';
+import { usePullRefresh } from '../../src/ui/usePullRefresh';
 import { Avatar } from '../../src/ui/chat';
 import { useLayout } from '../../src/ui/layout';
 
@@ -27,6 +30,7 @@ export default function Calls() {
   const me = useMe();
   const q = useCallHistory();
   const rows = useMemo(() => mergeCallPages(q.data?.pages ?? []), [q.data]);
+  const pull = usePullRefresh(q.refetch);
   // On screen = every missed call shown is seen: the tab's badge clears. The newest
   // call's own time (the server clock), so a phone with a wrong clock cannot hide new ones.
   const newest = rows[0]?.at;
@@ -39,7 +43,7 @@ export default function Calls() {
   const callBack = useCallback((c: CallHistoryItem) => void calls?.start(c.channelId, c.media), [calls]);
   const busy = !!calls?.busy;
 
-  if (q.isPending) return <Loading label="Loading calls…" />;
+  if (q.isPending) return <RowsSkeleton label="Loading calls" />;
   if (q.isError && !q.data) {
     return (
       <View style={{ padding: spacing.lg }}>
@@ -56,17 +60,16 @@ export default function Calls() {
       ItemSeparatorComponent={Separator}
       onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
       onEndReachedThreshold={0.4}
-      refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.green} />}
+      refreshControl={<RefreshControl {...pull} tintColor={colors.green} colors={[colors.green]} />}
       ListHeaderComponent={rows.length ? <Text style={styles.section}>Recent</Text> : undefined}
       ListFooterComponent={q.isFetchingNextPage ? <Text style={styles.more}>Loading older calls…</Text> : undefined}
       ListEmptyComponent={
-        <View style={styles.empty}>
-          <View style={styles.emptyIcon}>
-            <Ionicons name="call-outline" size={30} color={colors.green} />
-          </View>
-          <Text style={styles.emptyTitle}>No calls yet</Text>
-          <Text style={styles.emptyText}>Open a chat with someone and tap the phone or camera at the top to call them.</Text>
-        </View>
+        <EmptyState
+          icon="call-outline"
+          title="No calls yet"
+          text="Open a chat with someone and tap the phone or camera at the top to call them."
+          action={{ label: 'Start a chat', onPress: () => router.push('/new') }}
+        />
       }
       style={styles.list}
       contentContainerStyle={layout.tablet ? { width: layout.columnWidth, alignSelf: 'center' } : undefined}
@@ -134,8 +137,4 @@ const styles = StyleSheet.create({
   subText: { flexShrink: 1, fontFamily: font.regular, fontSize: 13.5, color: colors.muted, fontVariant: ['tabular-nums'] },
   callBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   sep: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: 82 },
-  empty: { alignItems: 'center', padding: spacing.xxl, gap: spacing.sm },
-  emptyIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
-  emptyTitle: { fontFamily: font.heading, fontSize: 16, color: colors.ink },
-  emptyText: { fontFamily: font.regular, fontSize: 14, color: colors.muted, textAlign: 'center' },
 });

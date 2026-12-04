@@ -33,6 +33,24 @@ export function ChatListSkeleton({ rows = 8 }: { rows?: number }) {
   );
 }
 
+/** Plain rows — a round icon and two lines — for the Calls, Mentions and Search lists. */
+export function RowsSkeleton({ rows = 7, label = 'Loading' }: { rows?: number; label?: string }) {
+  const pulse = usePulse();
+  return (
+    <Animated.View style={[{ paddingTop: spacing.sm, backgroundColor: colors.white, flex: 1 }, pulse]} accessibilityLabel={label} accessibilityRole="progressbar">
+      {Array.from({ length: rows }, (_, i) => (
+        <View key={i} style={styles.row}>
+          <View style={styles.small} />
+          <View style={{ flex: 1, gap: 8 }}>
+            <View style={[styles.line, { width: `${35 + ((i * 13) % 30)}%` as DimensionValue, height: 12 }]} />
+            <View style={[styles.line, { width: `${55 + ((i * 29) % 35)}%` as DimensionValue }]} />
+          </View>
+        </View>
+      ))}
+    </Animated.View>
+  );
+}
+
 /** Bubbles left and right, like a conversation, while its messages load. */
 const SHAPES: { mine: boolean; w: number; h: number }[] = [
   { mine: false, w: 62, h: 38 }, { mine: false, w: 44, h: 38 }, { mine: true, w: 55, h: 38 },
@@ -59,6 +77,7 @@ export function MessagesSkeleton() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 11 },
   avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.line },
+  small: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.line },
   line: { height: 11, borderRadius: 6, backgroundColor: colors.line },
   msgs: { flex: 1, justifyContent: 'flex-end', gap: 8, padding: spacing.md },
   bubble: { borderRadius: 14, backgroundColor: colors.white },
