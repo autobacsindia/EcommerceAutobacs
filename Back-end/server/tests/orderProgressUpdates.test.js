@@ -51,7 +51,7 @@ const { emailOrderProgress, runCustomerProgressSweep, PROGRESS_EMAIL_JOB } = awa
 const { sendOrderWhatsApp } = await import('../services/whatsapp/orderWhatsAppService.js');
 const { _resetWhatsAppWarning } = await import('../config/whatsapp.js');
 
-const ENV_KEYS = ['REDIS_URL', 'CUSTOMER_PROGRESS_UPDATES', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_ACCESS_TOKEN',
+const ENV_KEYS = ['WHATSAPP_MODE', 'WHATSAPP_PROVIDER', 'REDIS_URL', 'CUSTOMER_PROGRESS_UPDATES', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_ACCESS_TOKEN',
   'WHATSAPP_TEMPLATE_ORDER_PREPARING', 'WHATSAPP_TEST_RECIPIENTS', 'FRONTEND_URL'];
 const saved = {};
 beforeAll(() => { for (const k of ENV_KEYS) saved[k] = process.env[k]; });
@@ -65,6 +65,7 @@ beforeEach(() => {
   process.env.REDIS_URL = 'redis://localhost:6379';
   process.env.FRONTEND_URL = 'https://shop.example';
   for (const k of ['CUSTOMER_PROGRESS_UPDATES', 'WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_TEMPLATE_ORDER_PREPARING', 'WHATSAPP_TEST_RECIPIENTS']) delete process.env[k];
+  process.env.WHATSAPP_MODE = 'live'; process.env.WHATSAPP_PROVIDER = 'meta';
   enqueued.length = 0;
   sent.length = 0;
   providerFails = false;

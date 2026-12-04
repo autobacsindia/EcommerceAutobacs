@@ -238,6 +238,7 @@ export const staffKeys = {
   workOrder: (id: string) => [...staffKeys.orders(), 'work-order', id] as const,
   /** The uploaded GST invoice on one order (accounts / admin). */
   gstInvoice: (id: string) => [...staffKeys.all, 'gst-invoice', id] as const,
+  orderWhatsApp: (id: string) => [...staffKeys.all, 'order-whatsapp', id] as const,
   /** "Dispatched, invoice not uploaded" (show = missing | unsent). */
   gstInvoicesPending: (show: string) => [...staffKeys.all, 'gst-invoices-pending', show] as const,
   /** Returns in the team panel — invalidate `returns()` after any return action. */
