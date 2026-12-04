@@ -153,22 +153,25 @@ describe('sendTemplateMessage', () => {
 });
 
 describe('enqueueOrderWhatsApp', () => {
+  const waJobs = () => added.filter((j) => j.name === WHATSAPP_JOB);
+
   it('queues one job with a deterministic, colon-free id', async () => {
     on();
     await enqueueOrderWhatsApp('ord1', 'out_for_delivery', { shipmentId: 'shp1', occurrence: 3 });
-    expect(added).toEqual([{
+    // The app-push job for the same event rides on this call too (services/appPush/orderPush.js).
+    expect(waJobs()).toEqual([{
       name: WHATSAPP_JOB,
       data: { orderId: 'ord1', status: 'out_for_delivery', shipmentId: 'shp1', occurrence: 3 },
       opts: expect.objectContaining({ jobId: 'wa|ord1|out_for_delivery|shp1|3', attempts: 5 }),
     }]);
-    expect(added[0].opts.jobId).not.toContain(':');
+    expect(waJobs()[0].opts.jobId).not.toContain(':');
   });
 
   it('"payment failed" waits like the email does', async () => {
     on();
     process.env.PAYMENT_FAILED_EMAIL_DELAY_MINUTES = '15';
     await enqueueOrderWhatsApp('ord1', 'payment_failed');
-    expect(added[0].opts.delay).toBe(15 * 60 * 1000);
+    expect(waJobs()[0].opts.delay).toBe(15 * 60 * 1000);
   });
 
   it('does nothing when the channel is off, Redis is unset, or the event has no template', () => {
@@ -179,7 +182,7 @@ describe('enqueueOrderWhatsApp', () => {
     expect(enqueueOrderWhatsApp('ord1', 'shipped')).toBeNull();
     process.env.REDIS_URL = 'redis://localhost:6379';
     expect(enqueueOrderWhatsApp('ord1', 'returned')).toBeNull();
-    expect(added).toHaveLength(0);
+    expect(waJobs()).toHaveLength(0);
   });
 
   it('never throws when the queue is down', async () => {
