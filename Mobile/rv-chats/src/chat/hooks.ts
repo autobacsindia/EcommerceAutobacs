@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useRef } from 'react';
 import { useLiveState } from '../live/LiveContext';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import type { Channel, Message, Person, SendInput } from '../api/types';
 import { newClientId } from '../lib/ids';
@@ -26,6 +26,16 @@ export const NO_MESSAGES: Message[] = [];
 export const usePeople = () => useQuery({ queryKey: keys.people, queryFn: () => api.people(), staleTime: 5 * 60_000 });
 
 export const useChannels = () => useQuery({ queryKey: keys.channels, queryFn: () => api.channels(), staleTime: 15_000 });
+
+/** My calls, newest first, in cursor pages — shared by the Calls tab and its missed-call badge. */
+export const useCallHistory = () =>
+  useInfiniteQuery({
+    queryKey: keys.calls,
+    queryFn: ({ pageParam }) => api.callHistory(pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextBefore,
+    staleTime: 30_000,
+  });
 
 export function useChannel(id: string): Channel | undefined {
   return useChannels().data?.find((c) => c.id === id);

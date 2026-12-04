@@ -11,7 +11,8 @@ import type { Channel } from '../api/types';
 import { badgeCount, listTime, previewLine } from '../lib/format';
 import { plainText } from '../lib/richText';
 import { colors, font, spacing } from '../theme';
-import { Avatar, Badge } from '../ui/chat';
+import { Avatar, Badge, ReadTick } from '../ui/chat';
+import { tickFor } from '../lib/timeline';
 
 export function channelIcon(c: Channel): 'people' | 'megaphone' | 'chatbubbles' | undefined {
   if (c.kind === 'dm' && !c.group) return undefined;
@@ -78,7 +79,11 @@ function Row({ c, onPress, onLongPress, draft, pinned, online, typing }: Props) 
             </Text>
           ) : (
             <View style={styles.previewRow}>
-              {mineLast ? <Ionicons name="checkmark-done" size={16} color={colors.green} style={{ marginRight: 3 }} /> : null}
+              {mineLast ? (
+                <View style={{ marginRight: 3 }}>
+                  <ReadTick tick={tickFor({ seq: c.lastMessageSeq }, c.othersReadSeq)} size={16} />
+                </View>
+              ) : null}
               <Text style={[styles.preview, count > 0 && { color: colors.ink2 }]} numberOfLines={1}>
                 {mineLast ? previewLine(c).replace(/^You: /, '') : previewLine(c)}
               </Text>

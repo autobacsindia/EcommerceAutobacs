@@ -24,7 +24,7 @@ import { ActionMenuHost } from '../src/chat/MessageList';
 import { CallProvider } from '../src/calls/CallProvider';
 import { useChatLive } from '../src/live/useChatLive';
 import { LiveContext } from '../src/live/LiveContext';
-import { registerForPush, setForegroundHandler, usePushTaps } from '../src/push/push';
+import { registerForPush, setForegroundHandler, usePushTaps, usePushTokenRefresh } from '../src/push/push';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
 import { useSaveDraftsInBackground } from '../src/lib/drafts';
 import { reportMissingNativeModules } from '../src/lib/nativeModule';
@@ -94,6 +94,7 @@ function Gate() {
     if (signedIn) void registerForPush();
   }, [signedIn, me?.userId]);
   usePushTaps(signedIn);
+  usePushTokenRefresh(signedIn);
   const live = useChatLive(signedIn ? me!.userId : null);
 
   if (phase === 'loading') return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
