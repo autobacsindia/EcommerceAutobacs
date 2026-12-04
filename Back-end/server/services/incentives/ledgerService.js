@@ -183,14 +183,16 @@ export async function extraEarnRows(order, orderRows, extras, ctx) {
     const month = await ctx.months.landing(monthOf(paidAt), ctx.now);
     earners.forEach((e, i) => {
       out.push({
-        key: `earn:${order._id}:r${base.rev}:extra:${x._id}:${e.earnerKey}`,
+        // An edited entry (x.rev > 0) earns under a new key; the old award is reversed
+        // ('extra_edit'), so a changed amount never leaves the first award standing.
+        key: `earn:${order._id}:r${base.rev}:extra:${x._id}${x.rev ? `.v${x.rev}` : ''}:${e.earnerKey}`,
         type: 'earn', month,
         earnerKey: e.earnerKey, earnerUser: e.earnerUser, earnerRep: e.earnerRep, earnerName: e.earnerName, share: e.share,
         order: order._id, orderNumber: base.orderNumber, rev: base.rev, lineId: null, component: 'extra',
         centi: split[i], flatCenti: flatSplit[i], rulesVersion: version,
         // No `valueExGst` key: the statement reads that as the ORDER's snapshot.
         inputs: {
-          extraId: String(x._id), extraAmount: x.amount, extraValueExGst: Math.round(value * 100) / 100,
+          extraId: String(x._id), extraRev: x.rev || 0, extraAmount: x.amount, extraValueExGst: Math.round(value * 100) / 100,
           orderValueExGst: orderValue, discountKeep: base.inputs.discountKeep, sourcingKeep: base.inputs.sourcingKeep,
           orderPaidMonth: base.inputs.paidMonth, landedLate: month !== monthOf(paidAt),
         },
@@ -303,6 +305,8 @@ export async function processOrder(order, ctx) {
     if (e.component === 'extra' && extra && !extraEarns(extra)) {
       fraction = 1; reason = extra.status === 'voided' ? 'extra_void' : extra.refund ? 'extra_refund' : 'recompute';
       at = extra.voidedAt || extra.refund?.completedAt || ctx.now;
+    } else if (e.component === 'extra' && extra && proof.verified && !desiredKeys.has(e.key)) {
+      fraction = 1; reason = 'extra_edit'; at = extra.editedAt || ctx.now;
     } else if (proof.verified && rows.length && !desiredKeys.has(e.key)) {
       fraction = 1; reason = 'recompute';
     } else if (gone.whole) {

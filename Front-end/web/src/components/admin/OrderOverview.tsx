@@ -14,6 +14,10 @@ interface Money {
   extrasAdded: number; extrasAwaitingAccounts: number; totalToCollect: number;
   received: number; refunded: number; refundInProgress: number; toCollect: number;
   supplierPaid: number; supplierWaiting: number; supplierNotPriced: number; expenses: number; leftAfterSupplier: number;
+  /** Price changes paid outside the website: inside the order total now, not an extra. */
+  priceChange?: number; orderTotalNow?: number; otherExtrasAdded?: number;
+  /** Paid − refunded − supplier − expenses linked to the order. */
+  leftAfterCosts?: number;
 }
 interface PaymentRow { id: string; label: string; amount: number; method: string; reference: string; status: string; at: string; refunded: number }
 interface SupplierRow { id: string; number: string; kind: string; status: string; statusLabel: string; note?: string; payee: string; items: string[]; amount: number; currency: string; foreignAmount: number | null; paidAt: string | null }
@@ -70,10 +74,12 @@ const useOverview = (orderId: string) => useQuery({
  */
 export function OverviewExtraRows({ orderId }: { orderId: string }) {
   const m = useOverview(orderId).data?.overview?.money;
-  if (!m || (m.extrasAdded <= 0 && m.extrasAwaitingAccounts <= 0)) return null;
+  // A price change is already in the order total above (the product line shows the new price).
+  const other = m ? (m.otherExtrasAdded ?? m.extrasAdded) : 0;
+  if (!m || (other <= 0 && m.extrasAwaitingAccounts <= 0)) return null;
   return (
     <div className="mt-2 space-y-1 border-t border-dashed pt-2 text-sm">
-      <div className="flex justify-between text-indigo-700"><span>+ Extra charges</span><span>{rupees(m.extrasAdded)}</span></div>
+      <div className="flex justify-between text-indigo-700"><span>+ Extra charges</span><span>{rupees(other)}</span></div>
       {m.extrasAwaitingAccounts > 0 && <p className="text-xs text-amber-700">{rupees(m.extrasAwaitingAccounts)} more waiting for Accounts (not added yet)</p>}
       <div className="flex justify-between font-semibold"><span>Total to collect</span><span>{rupees(m.totalToCollect)}</span></div>
       <div className="flex justify-between text-gray-600"><span>Balance due</span><span>{rupees(m.toCollect)}</span></div>
@@ -97,10 +103,17 @@ export default function OrderOverview({ orderId }: { orderId: string }) {
     <div className="mb-6 space-y-4">
       <Card title="Money in this order">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Box label="Original order" value={m.orderTotal} hint={m.gatewayOffer > 0 ? `Fixed at checkout · − ${rupees(m.gatewayOffer)} card offer` : 'Fixed when the order was placed'} />
+          <Box
+            label="Order total"
+            value={m.orderTotalNow ?? m.orderTotal}
+            hint={[
+              (m.priceChange ?? 0) > 0 ? `${rupees(m.orderTotal)} at checkout + ${rupees(m.priceChange ?? 0)} price change` : 'Fixed when the order was placed',
+              m.gatewayOffer > 0 ? `− ${rupees(m.gatewayOffer)} card offer` : '',
+            ].filter(Boolean).join(' · ')}
+          />
           <Box
             label="+ Extra charges"
-            value={m.extrasAdded}
+            value={m.otherExtrasAdded ?? m.extrasAdded}
             hint={[m.extrasWaiting > 0 ? `${rupees(m.extrasWaiting)} not paid yet` : '', m.extrasAwaitingAccounts > 0 ? `${rupees(m.extrasAwaitingAccounts)} waiting for Accounts` : ''].filter(Boolean).join(' · ') || undefined}
           />
           <Box label="= Total to collect" value={m.totalToCollect} strong />
@@ -109,6 +122,9 @@ export default function OrderOverview({ orderId }: { orderId: string }) {
           <Box label="Refunded" value={m.refunded} hint={m.refundInProgress > 0 ? `${rupees(m.refundInProgress)} on its way` : m.extrasRefundDue > 0 ? `${rupees(m.extrasRefundDue)} extra to refund` : undefined} />
           <Box label="Paid to suppliers" value={m.supplierPaid} hint={m.supplierWaiting > 0 ? `${rupees(m.supplierWaiting)} more asked for` : m.supplierNotPriced > 0 ? `${m.supplierNotPriced} paid abroad, not counted` : undefined} />
           <Box label="Left after supplier" value={m.leftAfterSupplier} hint="Paid − refunded − supplier" strong />
+          {m.leftAfterCosts != null && (
+            <Box label="Left after supplier and expenses" value={m.leftAfterCosts} hint={`Expenses for this order ${rupees(m.expenses)}`} strong />
+          )}
         </div>
         {customer.accountDeleted && <p className="mt-3 text-xs text-amber-800">This customer no longer has an account. The name comes from the shipping address.</p>}
       </Card>

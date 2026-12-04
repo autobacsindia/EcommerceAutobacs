@@ -22,7 +22,7 @@ import paymentRequestRepository from '../repositories/paymentRequestRepository.j
 import supplierDealRepository from '../repositories/supplierDealRepository.js';
 import orderRepository from '../repositories/orderRepository.js';
 import orderExtraChargeRepository from '../repositories/orderExtraChargeRepository.js';
-import { productReceivedPaise } from '../utils/extraCharge.js';
+import { productReceivedByLine } from '../utils/extraCharge.js';
 import { DEFAULT_BUY_MIN_BP } from '../config/supplierPortal.js';
 import { liveQuantityByItem } from '../utils/orderCancellation.js';
 import { variantDisplayName } from '../utils/orderLines.js';
@@ -40,7 +40,7 @@ const rupees = (paise) => `₹${fromPaise(paise).toLocaleString('en-IN', { maxim
 export const MARGIN_BELOW = 'MARGIN_BELOW';
 
 /** Product money the customer paid on top, outside the website (GST included), in paise. One indexed read. */
-const extraSaleOf = async (orderId) => productReceivedPaise(await orderExtraChargeRepository.receivedForOrder(orderId));
+const extraSaleOf = async (orderId) => productReceivedByLine(await orderExtraChargeRepository.receivedForOrder(orderId));
 const PAGE_MAX = 100;
 
 // ── The minimum ────────────────────────────────────────────────────────────────

@@ -16,8 +16,11 @@ export const isSalesHead = (u) => onTeam(u, STAFF_TEAMS.SALES) && u.staff.isHead
 export const mayDecide = (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS);
 export const seesAllExtras = (u) => mayDecide(u) || isSalesHead(u);
 export const isMarketingHead = (u) => onTeam(u, STAFF_TEAMS.MARKETING) && u.staff.isHead === true;
-/** Records money the customer already paid outside the website: the admin and the Marketing head (owner, 2026-12-03). */
-export const mayRecordReceived = (u) => isAdmin(u) || isMarketingHead(u);
+/**
+ * Records, edits and voids money the customer already paid outside the website: the
+ * admin, the Marketing head and Accounts (owner, 2026-12-04; was admin + Marketing head).
+ */
+export const mayRecordReceived = (u) => mayDecide(u) || isMarketingHead(u);
 /** Sees every "money already received" entry and the summary: admin, Accounts, the Marketing team. */
 export const seesReceived = (u) => mayDecide(u) || onTeam(u, STAFF_TEAMS.MARKETING);
 /** May read the extras on one order (GTM's own orders are checked by the caller). */
@@ -33,6 +36,110 @@ export function gstSplitPaise(amountPaise, rate) {
   if (!(rate > 0)) return { taxable: total, gst: 0 };
   const taxable = Math.round(total / (1 + rate));
   return { taxable, gst: total - taxable };
+}
+
+/**
+ * The order's product lines at today's price: each line's own snapshot plus the price
+ * changes the customer paid for it (owner, 2026-12-04: "the product amount should show
+ * the new amount"). The order itself is never rewritten — this is derived, every time,
+ * from the order snapshot + the kept price-change entries. Pure; paise inside.
+ *
+ * A price change names its line (`received.item.lineId`). An older entry with no line
+ * is spread over the lines by value, the same way the margin does.
+ *
+ * @returns {Map<string, { original:number, added:number, total:number, unitPrice:number, changes:Array }>}
+ *          keyed by line id; only lines that changed are present.
+ */
+export function linePricesWithExtras(order, extras = []) {
+  const lines = (order?.items || []).map((it) => ({
+    id: idOf(it._id), qty: Math.max(1, Number(it.quantity) || 1), value: toPaise(Number(it.price) || 0) * Math.max(1, Number(it.quantity) || 1),
+  })).filter((l) => l.id);
+  const out = new Map();
+  if (!lines.length) return out;
+  const add = (line, paise, e) => {
+    if (!out.has(line.id)) out.set(line.id, { line, added: 0, changes: [] });
+    const row = out.get(line.id);
+    row.added += paise;
+    row.changes.push({ id: idOf(e._id), amount: paise / 100, on: e.received?.on || e.paidAt || null, reference: e.received?.reference || '' });
+  };
+  for (const e of extras) {
+    if (!isReceivedOutside(e) || !isKeptEntry(e) || !purposeOf(e).margin) continue;
+    const paise = toPaise(e.amount);
+    const named = e.received?.item?.lineId ? lines.find((l) => l.id === idOf(e.received.item.lineId)) : null;
+    if (named) { add(named, paise, e); continue; }
+    if (lines.length === 1) { add(lines[0], paise, e); continue; }
+    // No line named (entry from before lines were picked): share by value, remainder to the last.
+    const total = lines.reduce((s, l) => s + l.value, 0) || lines.length;
+    let left = paise;
+    lines.forEach((l, i) => {
+      const part = i === lines.length - 1 ? left : Math.round((paise * (l.value || 1)) / total);
+      left -= part;
+      if (part) add(l, part, e);
+    });
+  }
+  const result = new Map();
+  for (const [id, { line, added, changes }] of out) {
+    const total = line.value + added;
+    result.set(id, {
+      original: line.value / 100, added: added / 100, total: total / 100, unitPrice: Math.round(total / line.qty) / 100, changes,
+    });
+  }
+  return result;
+}
+
+/** The plain-JSON form an order response carries: `[{ lineId, original, added, total, unitPrice, changes }]`. */
+export const priceChangesOf = (order, extras = []) => [...linePricesWithExtras(order, extras)]
+  .map(([lineId, v]) => ({ lineId, ...v }));
+
+/** A "price change" entry: money received outside the website for a product (not a charge). */
+export const isPriceChange = (e) => isReceivedOutside(e) && purposeOf(e).margin;
+
+/**
+ * The order as it stands after price changes, for every screen and the order summary
+ * (owner, 2026-12-04: "match that amount to the actual amount"). Null when the order
+ * has none — then nothing on the page changes. GST is the GST inside each price change
+ * (18% of the new amount's difference), added to the order's own GST snapshot.
+ *
+ * @param {number} subtotalBeforeTax the order's own "Subtotal (before GST)" figure
+ */
+export function priceUpdateOf(order, extras = [], subtotalBeforeTax = null) {
+  const kept = extras.filter((e) => isPriceChange(e) && isKeptEntry(e));
+  if (!kept.length) return null;
+  const added = kept.reduce((s, e) => s + toPaise(e.amount), 0);
+  const gst = kept.reduce((s, e) => s + toPaise(e.received?.gst || 0), 0);
+  const taxable = added - gst;
+  return {
+    lines: priceChangesOf(order, kept),
+    added: added / 100,
+    taxable: taxable / 100,
+    gst: gst / 100,
+    subtotalBeforeTax: subtotalBeforeTax == null ? null : (toPaise(subtotalBeforeTax) + taxable) / 100,
+    tax: (toPaise(order?.tax || 0) + gst) / 100,
+    totalAmount: (toPaise(order?.totalAmount || 0) + added) / 100,
+  };
+}
+
+/**
+ * A DISPLAY COPY of the order with its price changes in (the order summary PDF):
+ * changed lines carry the new unit price and `lineTotal`; subtotal, tax and total move
+ * by the same amounts. The stored order is never touched. Returns the order itself
+ * when it has no price change.
+ */
+export function orderAtCurrentPrice(order, extras = []) {
+  const update = priceUpdateOf(order, extras);
+  if (!update) return order;
+  const byLine = new Map(update.lines.map((l) => [l.lineId, l]));
+  const plain = typeof order.toObject === 'function' ? order.toObject() : order;
+  return {
+    ...plain,
+    items: (plain.items || []).map((it) => {
+      const l = byLine.get(idOf(it._id));
+      return l ? { ...it, price: l.unitPrice, lineTotal: l.total } : it;
+    }),
+    subtotal: (toPaise(plain.subtotal || 0) + toPaise(update.added)) / 100,
+    tax: update.tax,
+    totalAmount: update.totalAmount,
+  };
 }
 
 /** Still counts (paid, not voided, not refunded — a failed refund is still held). */
@@ -54,6 +161,23 @@ export function gstWithExtras(order, extras = []) {
 export const productReceivedPaise = (extras = []) => extras
   .filter((e) => isReceivedOutside(e) && isKeptEntry(e) && purposeOf(e).margin)
   .reduce((s, e) => s + toPaise(e.amount), 0);
+/**
+ * The same money, by product line: a price change that names its line goes to that
+ * line; an older entry with no line is `spread` over the lines by value. Paise.
+ * @returns {{ byLine: Map<string, number>, spread: number }}
+ */
+export function productReceivedByLine(extras = []) {
+  const byLine = new Map();
+  let spread = 0;
+  for (const e of extras) {
+    if (!isReceivedOutside(e) || !isKeptEntry(e) || !purposeOf(e).margin) continue;
+    const line = idOf(e.received?.item?.lineId);
+    if (line) byLine.set(line, (byLine.get(line) || 0) + toPaise(e.amount));
+    else spread += toPaise(e.amount);
+  }
+  return { byLine, spread };
+}
+
 /** The seller on this order, the GTM head, or the admin. */
 export const sellsThisOrder = (u, salesUser) => isAdmin(u) || isSalesHead(u)
   || (canSell(u) && !!salesUser && idOf(salesUser) === idOf(u?._id));
@@ -148,8 +272,15 @@ export function orderCollection(order, extras = []) {
   const orderPaid = fullyPaid ? orderDue : Math.min(orderDue, partsPaid);
   const totalToCollect = orderDue + extrasPaid + extrasUnpaid;
   const paidSoFar = orderPaid + extrasPaid;
+  // Price changes are part of the order's price now (shown on the product line), so
+  // the screens show them inside the order total and apart from other extras. The
+  // figures above are unchanged: these three only split what is already counted.
+  const priceChange = extras.filter((e) => isPriceChange(e) && e.status === 'paid').reduce((s, e) => s + toPaise(e.amount), 0);
   return {
     orderTotal: original / 100,
+    priceChange: priceChange / 100,
+    orderTotalNow: (original + priceChange) / 100,
+    otherExtrasAdded: (extrasPaid + extrasUnpaid - priceChange) / 100,
     gatewayOffer: offer / 100,
     extrasAdded: (extrasPaid + extrasUnpaid) / 100,
     extrasPaid: extrasPaid / 100,

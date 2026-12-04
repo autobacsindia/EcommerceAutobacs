@@ -238,15 +238,17 @@ describe('AdminOrderDetailPage', () => {
   // extras sections; their endpoints refused this reader, so the page showed a red
   // "Could not load the order summary" banner, "The team journey is not available"
   // and an empty white card.
-  it('in the marketing panel it does not mount the admin-only sections, and says why', async () => {
+  it('in the marketing panel it does not mount the admin-only summary and journey, but does mount the extras section', async () => {
     mockPathname = '/team/marketing/orders/order123';
     try {
       render(<AdminOrderDetailPage />);
       await waitFor(() => expect(screen.getByText(/ORD-001/)).toBeInTheDocument());
       expect(screen.queryByTestId('order-overview')).toBeNull();
       expect(screen.queryByTestId('order-journey')).toBeNull();
-      expect(screen.queryByTestId('order-extras')).toBeNull();
-      expect(screen.getByText(/shown to admins only/)).toBeInTheDocument();
+      // The extras section asks the server, which lets the Marketing head record and
+      // edit, and shows others the entries read-only (owner, 2026-12-04).
+      expect(screen.getByTestId('order-extras')).toBeInTheDocument();
+      expect(screen.getByText(/money summary and team journey are shown to admins only/)).toBeInTheDocument();
       expect(screen.queryByRole('alert')).toBeNull();
     } finally {
       mockPathname = '/admin/orders/order123';
