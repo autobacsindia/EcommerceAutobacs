@@ -73,8 +73,13 @@ afterAll(async () => { await dbHandler.closeDatabase(); });
 
 describe('PUT/DELETE /partner/me/push-token', () => {
   test('needs a signed-in supplier', async () => {
-    const res = await request(app).put(`${P}/me/push-token`).send({ token: tok('a'), platform: 'ios' });
-    expect(res.status).toBe(401);
+    // With a valid CSRF token (as the app sends), so the 401 comes from the sign-in check itself.
+    const agent = request.agent(app);
+    const csrf = (await agent.get('/api/v1/csrf-token')).body.csrfToken;
+    const put = await agent.put(`${P}/me/push-token`).set('X-XSRF-TOKEN', csrf).send({ token: tok('a'), platform: 'ios' });
+    expect(put.status).toBe(401);
+    const del = await agent.delete(`${P}/me/push-token`).set('X-XSRF-TOKEN', csrf).send({ token: tok('a') });
+    expect(del.status).toBe(401);
   });
 
   test('rejects a bad token, a bad platform and unknown fields', async () => {
