@@ -21,7 +21,7 @@ import {
 */
 
 const select = 'rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm';
-const teamOf = (i: SoupItem) => (!i.owner.id && i.owner.source !== 'team' ? 'unassigned' : i.owner.team || i.team || 'unassigned');
+const teamOf = (i: SoupItem) => (!i.owner.id && i.owner.source !== 'team' && i.owner.source !== 'admin_to_act' ? 'unassigned' : i.owner.team || i.team || 'unassigned');
 const total = (c: HeatCounts) => c.cool + c.warm + c.hot + c.burning;
 
 function HeatBar({ counts }: { counts: HeatCounts }) {
@@ -88,7 +88,7 @@ export default function HeatBoard({ admin }: { admin: boolean }) {
   const [person, setPerson] = useState<{ id: string; name: string } | null>(null);
   const params: Record<string, string> = {
     ...(team ? { team } : {}), ...(subject ? { subject } : {}), ...(heat ? { heat } : {}),
-    ...(person && person.id !== 'unassigned' && !person.id.startsWith('team:') ? { person: person.id } : {}),
+    ...(person && !['unassigned', 'admin_to_act'].includes(person.id) && !person.id.startsWith('team:') ? { person: person.id } : {}),
   };
   const q = useInfiniteQuery({
     queryKey: soupKeys.board(params),

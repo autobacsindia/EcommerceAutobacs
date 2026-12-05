@@ -5,7 +5,7 @@ import MySoup from './MySoup';
 import HeatBoard from './HeatBoard';
 import SoupOverview from './SoupOverview';
 import AdminHotSoupPage from '@/app/admin/hot-soup/page';
-import { heldFor, clockLabel } from './types';
+import { heldFor, clockLabel, holderLabel, TEAMS } from './types';
 import type { Board, MySoup as MySoupData, SoupItem } from './types';
 
 const get = jest.fn();
@@ -188,5 +188,14 @@ describe('Admin oversight (admin never holds soup)', () => {
     // The section is before the item list.
     const every = screen.getByRole('region', { name: 'Every item' });
     expect(un.compareDocumentPosition(every) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe('holder names', () => {
+  it('an admin-only or head-only step with no head reads "Admin to act", never Unassigned or a team', () => {
+    expect(holderLabel({ id: null, name: 'Admin to act', team: 'admins', source: 'admin_to_act' })).toBe('Admin to act');
+    expect(holderLabel({ id: null, name: 'Admin to act', team: 'sales', source: 'admin_to_act' })).toBe('Admin to act');
+    expect(TEAMS.admins).toBe('Admin to act');
+    expect(holderLabel({ id: null, name: 'Unassigned', team: '', source: 'unassigned' })).toBe('Unassigned');
   });
 });
