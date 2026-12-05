@@ -4,6 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Lock, RefreshCw } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffSurveyKeys } from '@/hooks/queries/keys';
+import { SURVEY_PEOPLE } from '@/components/survey/surveyContent';
+import PersonResultCard from '@/components/survey/PersonResultCard';
 
 /**
  * Results of the anonymous year-end staff survey (/thank-you-2026).
@@ -143,26 +145,17 @@ export default function StaffSurveyPage() {
             </div>
           </section>
 
-          {data.people.map((p) => (
-            <section key={p.key} className="mt-8">
-              <h2 className="mb-3 text-lg font-semibold text-gray-900">
-                {p.name} <span className="font-normal text-gray-500">· rated by {p.ratedBy}</span>
-              </h2>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Stat
-                  label="Worked with them"
-                  value={`${p.frequency.daily + p.frequency.weekly + p.frequency.rarely}`}
-                  sub={`Daily ${p.frequency.daily} · Weekly ${p.frequency.weekly} · Rarely ${p.frequency.rarely} · Never ${p.frequency.never}`}
-                />
-                <Stat label="Supportive (1–5)" value={fmt(p.supportive.average)} dist={p.supportive.distribution} color="#0B7A3E" />
-                <Stat label="Reliable (1–5)" value={fmt(p.reliable.average)} dist={p.reliable.distribution} color="#5F3DC4" />
-              </div>
-              <div className="mt-3 grid gap-3 lg:grid-cols-2">
-                <Quotes title={`Best thing about working with ${p.name}`} items={p.best} min={data.minForText} />
-                <Quotes title={`One thing ${p.name} could do better`} items={p.better} min={data.minForText} />
-              </div>
-            </section>
-          ))}
+          {/* One trading-card per person, side by side in a fixed order: no ranking,
+              no vote counts — just each question's average stars. */}
+          <section className="mt-8">
+            <h2 className="mb-3 text-lg font-semibold text-gray-900">The team</h2>
+            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+              {SURVEY_PEOPLE.map((sp) => {
+                const p = data.people.find((x) => x.key === sp.key);
+                return p ? <PersonResultCard key={sp.key} person={p} photo={sp.photo} accent={sp.theme.accent} soft={sp.theme.soft} min={data.minForText} /> : null;
+              })}
+            </div>
+          </section>
         </>
       )}
     </div>
