@@ -9,6 +9,7 @@ import EntityLink from '@/components/ui/EntityLink';
 import PaymentRequestDetail from './PaymentRequestDetail';
 import { EntryRow } from './SupplierCredit';
 import { creditKeys, getPendingCredit } from './credit';
+import { approvalKeys } from '@/hooks/queries/keys';
 import { EditedTag } from './EditHistory';
 import MarginBox from './MarginBox';
 import { FOCUS_RING, cleanFocusId, useScrollToFocus } from '@/lib/useFocusTarget';
@@ -35,10 +36,8 @@ export type SupplierChangeRow = {
   can: { review: boolean };
 };
 
-export const approvalKeys = {
-  all: ['approvals'] as const,
-  supplierChanges: () => [...approvalKeys.all, 'supplier-changes'] as const,
-};
+// Lives in the key factory so the panel's live refresh (LiveWorkSync) can name it.
+export { approvalKeys };
 
 const getSupplierChanges = (after = '') =>
   apiClient.get<{ changes: SupplierChangeRow[]; nextAfter: string | null }>(`/staff/work/supplier-changes/pending${after ? `?after=${encodeURIComponent(after)}` : ''}`);

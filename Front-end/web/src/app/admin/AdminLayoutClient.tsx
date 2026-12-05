@@ -14,6 +14,7 @@ import CallProvider from '@/components/calls/CallProvider';
 import { ChatStreamProvider } from '@/hooks/useChatStream';
 import ProjectReminderPopup from '@/components/tasks/ProjectReminderPopup';
 import NewWorkPopup from '@/components/notifications/NewWorkPopup';
+import LiveWorkSync from '@/components/notifications/LiveWorkSync';
 import { LateTasksPrompt } from '@/components/tasks/lateDates';
 
 interface AdminLayoutClientProps {
@@ -133,6 +134,8 @@ export default function AdminLayoutClient({ children, userName }: AdminLayoutCli
         {children}
         <ProjectReminderPopup tasksHref="/admin/tasks" />
         <NewWorkPopup />
+        {/* New tasks, approvals, hot soup and chat badges show without a reload. */}
+        <LiveWorkSync />
         <LateTasksPrompt base="/admin/tasks" />
       </PanelShell>
     </CallProvider>

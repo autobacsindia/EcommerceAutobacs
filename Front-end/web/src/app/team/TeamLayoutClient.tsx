@@ -19,6 +19,7 @@ import CallProvider from '@/components/calls/CallProvider';
 import { ChatStreamProvider } from '@/hooks/useChatStream';
 import ProjectReminderPopup from '@/components/tasks/ProjectReminderPopup';
 import NewWorkPopup from '@/components/notifications/NewWorkPopup';
+import LiveWorkSync from '@/components/notifications/LiveWorkSync';
 import { LateTasksPrompt } from '@/components/tasks/lateDates';
 
 type NavItem = { href: string; label: string; icon: LucideIcon };
@@ -236,6 +237,8 @@ export default function TeamLayoutClient({
         {children}
         <ProjectReminderPopup tasksHref="/team/tasks" />
         <NewWorkPopup />
+        {/* New tasks, approvals, hot soup and chat badges show without a reload. */}
+        <LiveWorkSync />
         <LateTasksPrompt base="/team/tasks" />
       </PanelShell>
     </CallProvider>
