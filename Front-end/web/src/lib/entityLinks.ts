@@ -126,6 +126,8 @@ export function entityHref(type: EntityType, ref: EntityRef, viewer: Viewer): st
       if (!q) return null;
       if (admin) return withQuery('/admin/returns', { q });
       if (team === 'operations' || team === 'procurement' || team === 'accounts') return withQuery('/team/returns', { q });
+      // The marketing head: website-order returns (the API shows only those).
+      if (viewer.role === 'staff' && team === 'marketing' && viewer.isHead) return withQuery('/team/returns', { q });
       return viewer.role === 'staff' && team === 'sales' && viewer.canSell ? withQuery('/team/returns', { q }) : null;
     case 'lead':
       if (admin) return id ? `/admin/leads/${enc(id)}` : null;

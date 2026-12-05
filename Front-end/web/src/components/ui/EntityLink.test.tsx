@@ -107,6 +107,8 @@ describe('entityHref — other types', () => {
     expect(entityHref('return', { query: 'RT-9' }, gtmLead)).toBe('/team/returns?q=RT-9');
     expect(entityHref('return', { query: 'RT-9' }, admin)).toBe('/admin/returns?q=RT-9');
     expect(entityHref('return', { query: 'RT-9' }, marketing)).toBeNull();
+    // The marketing head follows website-order returns.
+    expect(entityHref('return', { query: 'RT-9' }, { ...marketing, isHead: true })).toBe('/team/returns?q=RT-9');
   });
 
   it('leads and customers', () => {

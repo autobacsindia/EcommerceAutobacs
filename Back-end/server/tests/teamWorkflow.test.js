@@ -84,16 +84,18 @@ const admin = () => User.create({ name: 'Admin', email: `admin${++n}@autobacs.te
 
 /** A paid order, paid the way production pays it: awaiting_payment → processing. */
 async function paidOrder({ salesUser = null, items } = {}) {
+  const lines = items || [
+    { product: new mongoose.Types.ObjectId(), name: 'Seat cover', price: 5000, quantity: 1 },
+    { product: new mongoose.Types.ObjectId(), name: 'Floor mat', price: 1000, quantity: 2 },
+  ];
+  const total = lines.reduce((sum, l) => sum + l.price * l.quantity, 0);
   const order = await Order.create({
     user: new mongoose.Types.ObjectId(),
     source: salesUser ? 'offline' : 'web',
     salesUser,
-    items: items || [
-      { product: new mongoose.Types.ObjectId(), name: 'Seat cover', price: 5000, quantity: 1 },
-      { product: new mongoose.Types.ObjectId(), name: 'Floor mat', price: 1000, quantity: 2 },
-    ],
+    items: lines,
     shippingAddress: { fullName: 'Ravi', phone: '9876543210', addressLine1: '1 Road', city: 'Kochi', state: 'Kerala', postalCode: '682001' },
-    subtotal: 7000, totalAmount: 7000,
+    subtotal: total, totalAmount: total,
     status: 'awaiting_payment', paymentStatus: 'pending',
   });
   const res = await orderStatusService.updateOrderStatus(String(order._id), 'processing', { isAdmin: true, reason: 'payment_verified', paymentVerification: { source: 'razorpay', reference: 'pay_test' } });
@@ -620,6 +622,43 @@ describe('out of stock → customer → accounts sends the refund', () => {
     expect(chatEvents()).toContain('refund_sent');
     expect(enqueued.map((j) => j.name)).not.toContain('send-admin-team-refund-ready-alert');
     expect((await wf.listQueue(acc, 'refunds')).orders).toHaveLength(0);
+  });
+
+  it('the ₹25,000 limit: an Accounts member cannot approve or resend a bigger refund; the head or an admin can', async () => {
+    const refundSpy = jest.spyOn(razorpayService, 'refundPayment').mockRejectedValueOnce(new Error('down'));
+    const member = await staff('accounts');
+    const accHead = await staff('accounts', { isHead: true });
+    const order = await paidOrder({ items: [
+      { product: new mongoose.Types.ObjectId(), name: 'Roof tent', price: 30000, quantity: 1 },
+      { product: new mongoose.Types.ObjectId(), name: 'Floor mat', price: 1000, quantity: 1 },
+    ] });
+    await withPayment(order);
+    const { id, cover } = await refundRequested(order);
+
+    const refused = wf.reviewRefund(member, id, cover, { approve: true }, req);
+    await expect(refused).rejects.toMatchObject({ statusCode: 403 });
+    await expect(refused).rejects.toThrow(/₹30,000.*above ₹25,000 need the accounts head or an admin/);
+    const untouched = await Order.findById(id).lean();
+    expect(untouched.cancellations || []).toHaveLength(0);
+    expect(untouched.workflow.lines[0].accountsApprovedAt ?? null).toBeNull();
+    expect(refundSpy).not.toHaveBeenCalled();
+    // The head may approve it (the gateway fails this first time).
+    const view = await wf.reviewRefund(accHead, id, cover, { approve: true }, req);
+    expect(view.cancellations[0]).toMatchObject({ refundStatus: 'failed', refundAmount: 30000 });
+    // The member cannot resend it, and is not offered the button; the head and an admin are.
+    expect((await wf.getOrder(member, id)).cancellations[0].canSendRefund).toBe(false);
+    await expect(wf.retryRefund(member, id, view.cancellations[0].id, req)).rejects.toMatchObject({ statusCode: 403 });
+    expect((await wf.getOrder(accHead, id)).cancellations[0].canSendRefund).toBe(true);
+    refundSpy.mockResolvedValueOnce({ refundId: 'rfnd_big', status: 'pending' });
+    expect((await wf.retryRefund(await admin(), id, view.cancellations[0].id, req)).cancellations[0].refundStatus).toBe('processing');
+  });
+
+  it('an Accounts member may still send back (reject) a refund above the limit', async () => {
+    const member = await staff('accounts');
+    const order = await paidOrder({ items: [{ product: new mongoose.Types.ObjectId(), name: 'Roof tent', price: 30000, quantity: 1 }] });
+    const { id, cover } = await refundRequested(order);
+    const view = await wf.reviewRefund(member, id, cover, { approve: false, note: 'Customer changed their mind' }, req);
+    expect(view.lines[0].stage).toBe(STAGE.CUSTOMER_DECISION);
   });
 
   it('a gateway failure keeps the approval, says why, and accounts can retry it', async () => {

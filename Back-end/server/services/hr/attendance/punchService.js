@@ -31,6 +31,7 @@ import faceRepository from '../../../repositories/hr/faceRepository.js';
 import { PUNCH_TYPES, DATE_RE } from '../../../config/hr.js';
 import { getHrSettings } from '../settings.js';
 import { recordHrAudit } from '../audit.js';
+import { isOwnRecord, OWN_RECORD_MESSAGE } from '../../../middleware/hrAuth.js';
 import { verifyForPunch, checkReviewFrame } from '../face/faceService.js';
 import { photoStoreAvailable, putPhoto, deletePhotoObject, photoKey } from '../face/reviewPhotos.js';
 import * as ephemeral from './ephemeral.js';
@@ -374,6 +375,7 @@ export async function requestReview(employee, clientPunchId, frame, { actor = nu
 
 /** HR: a manual punch (manual-attendance staff, a missed day). Accepted, audit-logged. */
 export async function hrManualPunch(actor, employee, body = {}, req = null) {
+  if (isOwnRecord(actor, employee)) throw fail(OWN_RECORD_MESSAGE, 403);
   const clientPunchId = String(body.clientPunchId ?? '');
   if (!CLIENT_ID_RE.test(clientPunchId)) throw fail('clientPunchId must be 8–64 letters, digits, - or _', 400);
   if (!PUNCH_TYPES.includes(body.type)) throw fail('type must be in, out, break_start or break_end', 400);

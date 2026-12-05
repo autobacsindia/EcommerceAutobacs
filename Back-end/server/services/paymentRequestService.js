@@ -575,6 +575,15 @@ async function withHoldHistory(rows) {
  * accounts or the admin, never their own (they recorded the payment themselves).
  */
 const ownSubscriptionExpense = (u, r) => Boolean(r?.subscription) && idOf(r.requestedBy) === idOf(u?._id);
+/**
+ * Nobody approves their own request (owner, 2026-12-05 — 19 expenses worth
+ * ₹1.6 lakh were approved by the Accounts person who raised them). Covers every
+ * kind: expense, reimbursement, supplier payment. It goes to the admin (or
+ * another Accounts person). An admin may approve their own — there is nobody
+ * above them, and they also pay it. A subscription expense is stricter (above).
+ */
+const ownRequest = (u, r) => !isAdmin(u) && idOf(r?.requestedBy) === idOf(u?._id);
+export const OWN_REQUEST_MESSAGE = 'You raised this yourself, so someone else approves it: the admin (or another Accounts person).';
 
 const subscriptionOf = (r) => (r.subscription?.item ? {
   id: idOf(r.subscription.item),
@@ -692,8 +701,10 @@ export function shape(r, viewer) {
     })) : undefined,
     createdAt: r.createdAt,
     approver: 'accounts',
+    // Why an Accounts person sees no Approve on their own request (null otherwise).
+    ownRequestNote: mayDecide(viewer) && r.status === 'submitted' && (ownRequest(viewer, r) || ownSubscriptionExpense(viewer, r)) ? OWN_REQUEST_MESSAGE : null,
     can: {
-      approve: mayDecide(viewer) && r.status === 'submitted' && !ownSubscriptionExpense(viewer, r),
+      approve: mayDecide(viewer) && r.status === 'submitted' && !ownSubscriptionExpense(viewer, r) && !ownRequest(viewer, r),
       decline: mayDecide(viewer) && ['submitted', 'on_hold'].includes(r.status),
       // Only the admin pays — an approved request, or a waiting one directly
       // (the approval is recorded with the payment).
@@ -1444,6 +1455,7 @@ export async function approve(actor, id, { note, rev, acceptBelowMargin } = {}, 
     throw fail(`${r0.number} is below the minimum margin (${marginText(r0.margin)}). Tick “I accept the lower margin” to approve it, or decline it.`, 400);
   }
   if (ownSubscriptionExpense(actor, r0)) throw fail('You marked this one paid yourself — someone else in accounts (or the admin) approves it.', 403);
+  if (ownRequest(actor, r0)) throw fail(OWN_REQUEST_MESSAGE, 403);
   const pinned = rev != null && rev !== '';
   if (pinned && Number(rev) !== (r0.rev || 0)) throw fail(EDITED_SINCE, 409);
   await assertOrderLive(r0);

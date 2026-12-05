@@ -10,6 +10,7 @@ import {
   encodeCursor, decodeCursor, afterClause, sortSpec,
 } from '../../../utils/listQuery.js';
 import { recordHrAudit } from '../audit.js';
+import { isOwnRecord, OWN_RECORD_MESSAGE } from '../../../middleware/hrAuth.js';
 import { photoUrlForPunch } from '../face/reviewPhotos.js';
 import { fail } from './errors.js';
 import { withTx } from './tx.js';
@@ -49,6 +50,7 @@ export async function decidePunch(actor, punchId, { decision, note = '' } = {}, 
   if (p.status !== 'pending_review') throw fail('This punch was already decided', 409);
   const employee = await employeeRepository.findById(p.employee);
   if (!employee) throw fail('Punch not found', 404);
+  if (isOwnRecord(actor, employee)) throw fail(OWN_RECORD_MESSAGE, 403);
   const status = decision === 'accept' ? 'accepted' : 'rejected';
   const now = new Date();
   return withTx(async (session) => {

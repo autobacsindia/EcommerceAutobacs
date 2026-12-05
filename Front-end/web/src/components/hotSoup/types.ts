@@ -36,7 +36,7 @@ export type Reason = { code: string; label: string; control: 'inside' | 'outside
 
 export type MySoup = { items: SoupItem[]; counts: HeatCounts; truncated: string[]; summaryAt: number; reasons: Reason[] };
 
-/** A holder group: a person, a whole team (`team:<team>`), or `unassigned`. */
+/** A holder group: a person, a whole team (`team:<team>`), `admin_to_act`, or `unassigned`. */
 export type Holder = { id: string; name: string; team: string; counts: HeatCounts; total: number; maxPct: number; longestMin: number; longestLateMin?: number };
 
 export type StaffOption = { id: string; name: string; team: string };
@@ -80,10 +80,14 @@ export const SOURCES: Record<string, string> = {
 export const TEAMS: Record<string, string> = {
   sales: 'GTM', procurement: 'Procurement', accounts: 'Accounts', marketing: 'Marketing',
   operations: 'Operations', developer: 'Developer', hr: 'HR', unassigned: 'Unassigned',
+  // Admin-only steps (paying, team-clash leave): a label — admin never holds soup.
+  admins: 'Admin to act',
 };
 
-/** How an item's holder is named: a person, "<Team> team", or Unassigned. Never "Admins". */
+/** How an item's holder is named: a person, "<Team> team", "Admin to act", or Unassigned. Never "Admins". */
 export function holderLabel(owner: SoupItem['owner']): string {
+  // Only an admin can do it (admin-only, or a head-only step with no head): a label, not a holder.
+  if (owner.source === 'admin_to_act') return 'Admin to act';
   if (owner.source === 'team') return owner.name || `${TEAMS[owner.team] || owner.team} team`;
   if (!owner.id || owner.source === 'admins' || owner.source === 'unassigned') return 'Unassigned';
   return owner.name || 'Unassigned';

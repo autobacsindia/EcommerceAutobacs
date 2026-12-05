@@ -20,7 +20,7 @@ import AppError from '../../utils/AppError.js';
 import { loadHotSoupConfig, HEAT_LEVELS, SOUP_SOURCES } from '../../config/hotSoup.js';
 import { FOLLOWUP_REASONS } from '../../config/followUp.js';
 import followUpDelayRepository from '../../repositories/followUpDelayRepository.js';
-import { loadPeople, isActiveStaff, FALLBACK_SOURCES } from '../followUp/people.js';
+import { loadPeople, isActiveStaff, FALLBACK_SOURCES, ADMIN_TO_ACT_SOURCE } from '../followUp/people.js';
 import { collectOpenItems, collectOpenItemsCached, attachRows, heldBy, resetSoupSnapshot } from './items.js';
 
 const fail = (message, status = 400) => new AppError(message, status, { expose: true });
@@ -29,9 +29,15 @@ const isHead = (u) => u?.role === 'staff' && u.staff?.active === true && u.staff
 export const PAGE_MAX = 100;
 const HOLDERS_MAX = 200;
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
-/** The group an item's holder is shown under: a person, a whole team, or Unassigned. */
-export const holderId = (i) => (i.owner.id || (i.owner.source === 'team' ? `team:${i.owner.team}` : 'unassigned'));
-const isUnassigned = (i) => !i.owner.id && i.owner.source !== 'team';
+const isAdminToAct = (i) => i.owner.source === ADMIN_TO_ACT_SOURCE;
+/** The group an item's holder is shown under: a person, a whole team, "Admin to act", or Unassigned. */
+export const holderId = (i) => {
+  if (i.owner.id) return i.owner.id;
+  if (i.owner.source === 'team') return `team:${i.owner.team}`;
+  return isAdminToAct(i) ? 'admin_to_act' : 'unassigned';
+};
+// "Admin to act" is not Unassigned: it is known who acts (an admin), and no staff member could.
+const isUnassigned = (i) => !i.owner.id && i.owner.source !== 'team' && !isAdminToAct(i);
 
 const zero = () => ({ cool: 0, warm: 0, hot: 0, burning: 0 });
 
@@ -131,6 +137,7 @@ export async function board(viewer, query = {}, { now = new Date(), env = proces
   return {
     scope: { team: team || null, admin: isAdmin(viewer) },
     unassigned: scoped.filter(isUnassigned).length,
+    adminToAct: scoped.filter(isAdminToAct).length,
     totals,
     byTeam,
     bySource,

@@ -21,6 +21,8 @@ export interface SurveyPerson {
   key: PersonKey;
   name: string;
   photo: string;
+  /** Job title, shown under the photo on the results cards. */
+  role: string;
   /** Light page wash + strong accent for this person's chapter. */
   theme: Theme;
 }
@@ -37,10 +39,10 @@ export const INTRO_THEME: Theme = { from: '#FFFFFF', to: '#EAF4FD', accent: '#3B
 export const DONE_THEME: Theme = { from: '#FFF7E6', to: '#FFFFFF', accent: '#E07B00', soft: '#FFE7BF' };
 
 export const SURVEY_PEOPLE: SurveyPerson[] = [
-  { key: 'herald', name: 'Herald', photo: '/images/survey/herald.webp', theme: { from: '#E4F7EC', to: '#FFFFFF', accent: '#0B7A3E', soft: '#C7EED6' } },
-  { key: 'shyam', name: 'Shyam', photo: '/images/survey/shyam.webp', theme: { from: '#FFF1DE', to: '#FFFFFF', accent: '#C2620A', soft: '#FFE0B8' } },
-  { key: 'pathum', name: 'Pathum', photo: '/images/survey/pathum.webp', theme: { from: '#FDE8F0', to: '#FFFFFF', accent: '#C2255C', soft: '#FACCDD' } },
-  { key: 'sachin', name: 'Sachin', photo: '/images/survey/sachin.webp', theme: { from: '#EEEAFF', to: '#FFFFFF', accent: '#5F3DC4', soft: '#DCD3FF' } },
+  { key: 'herald', name: 'Herald', photo: '/images/survey/herald.webp', role: 'Executive Officer', theme: { from: '#E4F7EC', to: '#FFFFFF', accent: '#0B7A3E', soft: '#C7EED6' } },
+  { key: 'shyam', name: 'Shyam', photo: '/images/survey/shyam.webp', role: 'Senior Procurement', theme: { from: '#FFF1DE', to: '#FFFFFF', accent: '#C2620A', soft: '#FFE0B8' } },
+  { key: 'pathum', name: 'Pathum', photo: '/images/survey/pathum.webp', role: 'Executive Director', theme: { from: '#FDE8F0', to: '#FFFFFF', accent: '#C2255C', soft: '#FACCDD' } },
+  { key: 'sachin', name: 'Sachin', photo: '/images/survey/sachin.webp', role: 'Founding Director', theme: { from: '#EEEAFF', to: '#FFFFFF', accent: '#5F3DC4', soft: '#DCD3FF' } },
 ];
 
 export const FREQUENCIES: { value: Frequency; label: string; emoji: string }[] = [

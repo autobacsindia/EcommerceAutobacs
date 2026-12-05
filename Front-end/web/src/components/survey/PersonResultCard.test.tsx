@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import PersonResultCard from './PersonResultCard';
 
-const base = { photo: '/images/survey/herald.webp', accent: '#0B7A3E', soft: '#C7EED6', min: 3 };
+const base = { photo: '/images/survey/herald.webp', role: 'Executive Officer', accent: '#0B7A3E', soft: '#C7EED6', min: 3 };
 
 it('shows each question as average stars, with no vote counts', () => {
   render(
@@ -13,6 +13,7 @@ it('shows each question as average stars, with no vote counts', () => {
   expect(screen.getByRole('img', { name: /Supportive when you needed help: 4\.4 out of 5/ })).toBeInTheDocument();
   expect(screen.getByRole('img', { name: /Reliable: follows through on commitments: 4\.1 out of 5/ })).toBeInTheDocument();
   expect(screen.getByText(/Calm under pressure\./)).toBeInTheDocument();
+  expect(screen.getByText('Executive Officer')).toBeInTheDocument();
   expect(screen.queryByText(/vote|rated by|repl(y|ies)/i)).not.toBeInTheDocument();
 });
 

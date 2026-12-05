@@ -58,7 +58,7 @@ const hotSoupRepository = {
 
   /** Open quotations created since `since` — `quotation_status_recent` { status, _id }. */
   quotations: (cursor, limit, since) => page(SalesQuotation, { status: 'open', _id: { $gte: sinceId(since) } }, '_id', cursor, limit,
-    'number customer.name salesUser discountApproval.status discountApproval.requestedAt hold createdAt'),
+    'number customer.name salesUser discountApproval.status discountApproval.requestedAt hold validUntil createdAt'),
 
   /** Payments / expenses waiting on Accounts or the admin — `payment_request_status`. */
   paymentRequests: (cursor, limit) => page(PaymentRequest, { status: { $in: ['submitted', 'on_hold', 'approved'] } }, 'createdAt', cursor, limit,
@@ -81,7 +81,7 @@ const hotSoupRepository = {
 
   /** Returns still moving — `{ status, createdAt }`. */
   returns: (cursor, limit) => page(ReturnRequest, { status: { $in: ['pending', 'approved', 'courier_booked', 'received'] } }, 'createdAt', cursor, limit,
-    'status order createdAt timeline.status timeline.timestamp inspection.at refund.status'),
+    'status order createdAt timeline.status timeline.timestamp inspection.at inspection.supplierCheck.passed destination.kind pickup.mode refund.status'),
 
   /** Leave waiting on a head, HR or management — `hr_leave_status_created`. */
   leaves: (cursor, limit) => page(LeaveRequest, { status: { $in: ['pending_head', 'pending_hr'] } }, 'createdAt', cursor, limit,

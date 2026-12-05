@@ -28,6 +28,14 @@ export const isHrOrAdmin = (user) => isAdminUser(user) || isHrUser(user);
 const sameId = (a, b) => a != null && b != null && String(a) === String(b);
 
 /**
+ * Is `employee` the caller's own record? Nobody decides or changes their own
+ * attendance or pay — another HR person or an admin does (owner, 2026-12-05;
+ * the same rule as leave and overtime). An admin is exempt: nobody is above them.
+ */
+export const isOwnRecord = (actor, employee) => !isAdminUser(actor) && sameId(employee?.user, actor?._id);
+export const OWN_RECORD_MESSAGE = 'This is your own record, so someone else must do it: another HR person or an admin.';
+
+/**
  * May `actor` see `employee` (a lean EmployeeProfile with user/team) for `scope`?
  * Pure, so it is unit-tested directly and reused by services for list filters.
  */

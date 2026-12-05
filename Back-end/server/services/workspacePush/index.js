@@ -13,7 +13,9 @@
  *      they muted that group (the line still shows in the app) or the kind is
  *      notify-only (a follow-up `remind`, like the panel's);
  *   3. carries the person's unread count as the iOS badge, and the line's app
- *      path in `data` so a tap opens the exact task, job, order or list.
+ *      path in `data` so a tap opens the exact task, job, order or list;
+ *   4. pings those people's open panel tabs (services/liveWork.js) so the bell
+ *      and their task / project / hot-soup lists refresh without a reload.
  *
  * Best effort like every notification here: the action that caused it is
  * already saved, so this never throws and never slows the request (callers
@@ -24,6 +26,7 @@ import AppError from '../../utils/AppError.js';
 import repo from '../../repositories/workspacePushRepository.js';
 import { EXPO_TOKEN_RE, sendExpoPush } from '../hr/notify/expoPush.js';
 import { describe, GROUPS, GROUP_KEYS } from './kinds.js';
+import { publishWork } from '../liveWork.js';
 
 export { GROUPS, GROUP_KEYS };
 export const STALE_DAYS = 60;
@@ -114,6 +117,8 @@ export async function notifyWorkspace(rows = [], { send = sendExpoPush } = {}) {
     const channelOf = new Map(unique.map((l) => [`${l.user}|${l.key}`, l._channel]));
     const fresh = await repo.insertNew(unique.map(({ _channel, ...l }) => l));
     out.written = fresh.length;
+    // Their open panel tabs refresh the bell and work lists now, not on the next reload.
+    if (fresh.length) publishWork(fresh.map((n) => n.user), 'inbox');
 
     const users = [...new Set(unique.map((l) => l.user))];
     const devices = await repo.findForUsers(users, DEVICE_READ_MAX);

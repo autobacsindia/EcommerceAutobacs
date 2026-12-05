@@ -30,6 +30,7 @@
  */
 import userRepository from '../../repositories/userRepository.js';
 import { STAFF_TEAM_LABELS } from '../../config/staff.js';
+import { HEAD_ONLY_STAGES, ADMINS_TEAM } from '../../config/hotSoup.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 export const isActiveStaff = (u) => u?.role === 'staff' && u.staff?.active === true;
@@ -68,11 +69,26 @@ export async function loadPeople(repo = userRepository) {
 const snapshot = (u, source) => ({ user: u._id, name: u.name || '', team: u.staff?.team || '', source });
 export const teamName = (team) => `${STAFF_TEAM_LABELS[team] || team} team`;
 const UNASSIGNED = Object.freeze({ user: null, name: 'Unassigned', team: '', source: 'unassigned' });
+/**
+ * A step only an admin can do now (admin-only work, or a head-only step with no
+ * head who may do it). A label, not a holder: admin never holds soup (owner,
+ * 2026-12-05). Nobody is reminded; the admin sees it on the board and hears the
+ * late escalation. Not an "Assign to…" source: no staff member could do it.
+ */
+export const ADMIN_TO_ACT_SOURCE = 'admin_to_act';
+const adminToAct = (team) => ({ user: null, name: 'Admin to act', team, source: ADMIN_TO_ACT_SOURCE });
 
-/** Nobody (valid) named: the team's head → the team's active members → Unassigned. */
-export function fallbackOwner(team, people) {
-  const head = people.headsOf(team)[0];
+/**
+ * Nobody (valid) named: the team's head → the team's active members → Unassigned.
+ * Admin-only steps → "Admin to act". Head-only steps (HEAD_ONLY_STAGES) stop at
+ * the head — never the members, who cannot act — then "Admin to act"; `notUser`
+ * (e.g. the seller on their own quotation) is never that head.
+ */
+export function fallbackOwner(team, people, { stage = '', notUser = null } = {}) {
+  if (team === ADMINS_TEAM) return adminToAct(team);
+  const head = people.headsOf(team).find((h) => !notUser || idOf(h._id) !== idOf(notUser));
   if (head) return snapshot(head, 'team_head');
+  if (HEAD_ONLY_STAGES.has(stage)) return adminToAct(team);
   if (people.membersOf?.(team)?.length) return { user: null, name: teamName(team), team, source: 'team' };
   return { ...UNASSIGNED };
 }
@@ -89,7 +105,7 @@ export function resolveOwner(step, people, assigned = null) {
   }
   const a = assigned?.user ? people.byId.get(idOf(assigned.user)) : null;
   if (isActiveStaff(a)) return snapshot(a, 'assigned');
-  return fallbackOwner(step.team, people);
+  return fallbackOwner(step.team, people, { stage: step.stage, notUser: step.notUser });
 }
 
 /**
@@ -97,16 +113,19 @@ export function resolveOwner(step, people, assigned = null) {
  * "Admins", Unassigned) or an admin (old rows) re-runs the fallback chain; a
  * person who has since left falls to the chain of THEIR team.
  */
-export function effectiveOwner(owner, team, people) {
-  if (!owner) return fallbackOwner(team, people);
+export function effectiveOwner(owner, team, people, stage = '') {
+  if (!owner) return fallbackOwner(team, people, { stage });
   if (owner.source === 'team') return owner;
+  // "Admin to act" is re-checked: a head named since takes a head-only step back.
+  if (owner.source === ADMIN_TO_ACT_SOURCE) return fallbackOwner(team, people, { stage });
   const u = owner.user ? people.byId.get(idOf(owner.user)) : null;
   if (isActiveStaff(u)) return owner;
-  return fallbackOwner(u?.role === 'admin' ? team : (owner.team || team), people);
+  return fallbackOwner(u?.role === 'admin' ? team : (owner.team || team), people, { stage });
 }
 
 /** How alerts and the board name a holder — never "you", never "Admins". */
 export function holderName(owner) {
+  if (owner?.source === ADMIN_TO_ACT_SOURCE) return 'Admin to act';
   if (!owner || owner.source === 'admins' || owner.source === 'unassigned' || (!owner.user && owner.source !== 'team')) return 'Unassigned';
   if (owner.source === 'team') return owner.name || teamName(owner.team);
   return owner.name || 'Unassigned';
@@ -125,8 +144,8 @@ export function holdersOf(owner, people) {
  * The people (user docs) a level goes to, before the per-cycle de-duplication.
  * `owner` is the row's owner snapshot (ownerAtLate once late); `team` the step's team.
  */
-export function recipientsFor(level, owner, team, people) {
-  const eff = effectiveOwner(owner, team, people);
+export function recipientsFor(level, owner, team, people, stage = '') {
+  const eff = effectiveOwner(owner, team, people, stage);
   if (level === 'remind' || level === 'due') return holdersOf(eff, people);
   if (level === 'head') {
     const heads = people.headsOf(eff.team || owner?.team || team).filter((h) => idOf(h._id) !== idOf(owner?.user) && idOf(h._id) !== idOf(eff.user));

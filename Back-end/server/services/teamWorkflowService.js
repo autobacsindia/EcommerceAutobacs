@@ -35,7 +35,8 @@
  * double-click, a retry, or Accounts and an admin pressing at once pay ONCE; the
  * amount is recomputed there from the order against what is still refundable.
  * Only out-of-stock refunds raised in this workflow are sent from here — returns
- * are still refunded by an admin after inspection.
+ * are refunded by Accounts after inspection (returnService). Both use the same
+ * ₹25,000 Accounts limit (`can.refund`).
  */
 
 import crypto from 'crypto';
@@ -78,6 +79,7 @@ import { pinnedIds, inPinOrder } from './orderPinService.js';
 import { listDateOf } from '../utils/orderListDate.js';
 import { toPaise, fromPaise } from '../utils/money.js';
 import { refundableForLines, orderGoodsNetPaise } from './refundMathService.js';
+import { ACCOUNTS_REFUND_LIMIT_RUPEES } from '../config/returnPolicy.js';
 import { saleHistoryOf } from './orderAttributionService.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
@@ -102,6 +104,13 @@ const can = {
   procurement: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.PROCUREMENT),
   accounts: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS),
   operations: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.OPERATIONS),
+  /**
+   * May send a customer refund of `rupees`: an Accounts member up to ₹25,000, the
+   * Accounts head or an admin above it — the same limit as return refunds
+   * (returnService can.refund; owner, 2026-12-05).
+   */
+  refund: (u, rupees) => isAdmin(u) || isHeadOf(u, STAFF_TEAMS.ACCOUNTS)
+    || (onTeam(u, STAFF_TEAMS.ACCOUNTS) && Number(rupees) <= ACCOUNTS_REFUND_LIMIT_RUPEES),
   /** The expected delivery date on a parcel: whoever chases the courier — procurement or operations. */
   planDelivery: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.PROCUREMENT) || onTeam(u, STAFF_TEAMS.OPERATIONS),
   /**
@@ -1301,13 +1310,16 @@ export async function recordDecision(actor, orderId, itemId, { decision, note } 
   return getOrder(actor, orderId);
 }
 
+const REFUND_LIMIT_MESSAGE = (rupees) => `This refund is ₹${Number(rupees).toLocaleString('en-IN')}. Refunds above `
+  + `₹${ACCOUNTS_REFUND_LIMIT_RUPEES.toLocaleString('en-IN')} need the accounts head or an admin.`;
+
 /** A cancellation this workflow created (an approved out-of-stock refund) — never a return or an admin cancel. */
 const workflowCancellation = (o, cancellationId) =>
   (o.workflow?.lines || []).some((l) => l.cancellationId && idOf(l.cancellationId) === String(cancellationId));
 
 /** May this person (re)send this cancellation's refund from the team panel? */
 function canSendRefund(u, o, c) {
-  return can.accounts(u)
+  return can.refund(u, (c.refund?.productValuePaise || 0) / 100)
     && ['pending', 'failed'].includes(c.refund?.status)
     && o.paymentStatus === 'paid'
     && workflowCancellation(o, c._id);
@@ -1353,9 +1365,15 @@ async function sendRefund(actor, orderId, cancellationId, itemId, req) {
  */
 export async function reviewRefund(actor, orderId, itemId, { approve, note } = {}, req) {
   if (!can.accounts(actor)) throw fail('Only the accounts team can approve refunds.', 403);
-  const { line } = await loadLine(orderId, itemId);
+  const { order, line } = await loadLine(orderId, itemId);
   if (line.stage !== STAGE.ACCOUNTS_APPROVAL || line.accountsApprovedAt) {
     throw fail('This item is not waiting for a refund approval.', 409);
+  }
+
+  if (approve) {
+    // Approving sends the money: check the amount against this person's limit first.
+    const { netRupees } = refundableForLines(order, [{ itemId: line.itemId, quantity: unshippedQuantity(order, itemId) }]);
+    if (!can.refund(actor, netRupees)) throw fail(REFUND_LIMIT_MESSAGE(netRupees), 403);
   }
 
   if (!approve) {
@@ -1433,6 +1451,8 @@ export async function retryRefund(actor, orderId, cancellationId, req) {
   if (!record || !workflowCancellation(order, cancellationId)) {
     throw fail('This refund is not one the team panel sends — use Admin → Refunds.', 404);
   }
+  const owed = (record.refund?.productValuePaise || 0) / 100;
+  if (!can.refund(actor, owed)) throw fail(REFUND_LIMIT_MESSAGE(owed), 403);
   if (!canSendRefund(actor, order, record)) {
     throw fail(record.refund?.status === 'completed' || record.refund?.status === 'processing'
       ? 'This refund has already been sent.'
