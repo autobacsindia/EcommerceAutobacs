@@ -7,7 +7,7 @@ import { RETURN_REASON_OPTIONS } from '@/lib/constants';
 
 export type ReturnFault = 'ours' | 'customer';
 
-export type ReturnQueue = 'review' | 'pickup' | 'inspect' | 'supplier_pickup' | 'refund' | 'supplier' | 'mine' | 'all';
+export type ReturnQueue = 'review' | 'pickup' | 'inspect' | 'supplier_pickup' | 'refund' | 'supplier' | 'mine' | 'website' | 'all';
 
 export interface ReturnRow {
   id: string;
@@ -159,6 +159,8 @@ export function tabsFor({ team, isHead, canSell, isAdmin }: { team: string; isHe
   // Accounts has its own Return refunds page; an admin has no /team, so it gets a tab.
   if (isAdmin) t.push({ key: 'refund', label: 'Refunds to send' });
   if (canSell) t.push({ key: 'mine', label: 'Mine' });
+  // The marketing head calls website-order customers (no seller, no sales head).
+  if (team === 'marketing' && isHead) t.push({ key: 'website', label: 'Website orders' });
   if (isAdmin || ['operations', 'procurement', 'accounts'].includes(team) || (team === 'sales' && isHead)) t.push({ key: 'all', label: 'All returns' });
   return t;
 }

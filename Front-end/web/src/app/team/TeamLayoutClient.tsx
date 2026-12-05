@@ -103,7 +103,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
     confirms supplier money;
     sellers raise returns for customers and follow their own.
   */
-  if (['operations', 'procurement', 'accounts'].includes(team) || (team === 'sales' && canSell)) {
+  // The marketing head follows website-order returns (no seller) to call the customer.
+  if (['operations', 'procurement', 'accounts'].includes(team) || (team === 'sales' && canSell) || (team === 'marketing' && isHead)) {
     nav.push({ href: '/team/returns', label: 'Returns', icon: Undo2 });
   }
   /*

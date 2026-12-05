@@ -51,6 +51,8 @@ describe('tabs per team', () => {
     expect(keys({ team: 'sales', isHead: false, canSell: true, isAdmin: false })).toEqual(['mine']);
     expect(keys({ team: 'sales', isHead: true, canSell: true, isAdmin: false })).toEqual(['mine', 'all']);
     expect(keys({ team: 'marketing', isHead: false, canSell: false, isAdmin: false })).toEqual([]);
+    // The marketing head follows website-order returns, and only those.
+    expect(keys({ team: 'marketing', isHead: true, canSell: false, isAdmin: false })).toEqual(['website']);
   });
 });
 

@@ -37,7 +37,7 @@ const ok = (res, ret) => res.json({ success: true, return: ret });
 
 // ── Lists ─────────────────────────────────────────────────────────────────────
 
-// @route  GET /staff/returns?queue=review|pickup|inspect|supplier_pickup|refund|supplier|mine|all
+// @route  GET /staff/returns?queue=review|pickup|inspect|supplier_pickup|refund|supplier|mine|website|all
 //          &q=&reason=&origin=website|staff|recorded&from=&to=&sort=newest|oldest&cursor=
 router.get('/', validateReturnList, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await returnService.listReturns(req.user, req.query)) });
