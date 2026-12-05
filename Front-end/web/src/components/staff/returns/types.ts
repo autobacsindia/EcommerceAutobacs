@@ -7,7 +7,7 @@ import { RETURN_REASON_OPTIONS } from '@/lib/constants';
 
 export type ReturnFault = 'ours' | 'customer';
 
-export type ReturnQueue = 'review' | 'pickup' | 'inspect' | 'supplier_pickup' | 'refund' | 'supplier' | 'mine' | 'website' | 'all';
+export type ReturnQueue = 'review' | 'pickup' | 'inspect' | 'supplier_pickup' | 'refund' | 'payout' | 'supplier' | 'mine' | 'website' | 'all';
 
 export interface ReturnRow {
   id: string;
@@ -24,6 +24,8 @@ export interface ReturnRow {
   pickupMode: 'courier' | 'dropped_at_store' | 'supplier_direct' | null;
   pickupAttempts: number;
   refund: { status: string; amount: number };
+  /** A bank-transfer refund sent to the admin to pay ('waiting_admin' while it waits). */
+  payoutStatus?: PayoutStatus | null;
   claims: { id: string; supplierName: string; status: string }[];
   createdAt: string;
   ageDays: number;
@@ -84,6 +86,8 @@ export interface ReturnDetail extends ReturnRow {
     deductionChanges?: { from: number; to: number; reason: string; byName?: string; at: string }[];
   } | null;
   refundRoute: 'gateway' | 'offline';
+  /** The bank-transfer refund sent to the admin — accounts and admin only (null for everyone else). */
+  payout?: Payout | null;
   supplierClaims: SupplierClaim[];
   repeatReturns: number;
   timeline: { status: string; note?: string; timestamp: string }[];
@@ -99,6 +103,30 @@ export interface ReturnDetail extends ReturnRow {
   editLock?: string | null;
   /** The version the edit form saves against — a stale form is refused, not merged. */
   updatedAt?: string;
+}
+
+export type PayoutStatus = 'waiting_admin' | 'rejected' | 'cancelled' | 'paid';
+
+/** A bank-transfer refund Accounts sent to the admin to pay. The account number is masked (XXXXXXXX1234). */
+export interface Payout {
+  status: PayoutStatus;
+  statusLabel: string;
+  accountName: string;
+  accountNumber: string;
+  last4: string;
+  ifsc: string;
+  bankName: string;
+  upiId: string;
+  amount: number;
+  creditNoteNo: string;
+  serviceLines: string[];
+  requestedByName: string;
+  requestedAt: string | null;
+  rev: number;
+  decidedByName: string;
+  decidedAt: string | null;
+  rejectReason: string;
+  can: { edit: boolean; cancel: boolean; pay: boolean; reject: boolean };
 }
 
 export interface RefundPreview {
@@ -157,7 +185,7 @@ export function tabsFor({ team, isHead, canSell, isAdmin }: { team: string; isHe
   if (proc) t.push({ key: 'supplier_pickup', label: 'Going to suppliers' }, { key: 'supplier', label: 'Supplier claims' });
   if (proc || acc) t.push({ key: 'owed', label: 'Suppliers owe us' });
   // Accounts has its own Return refunds page; an admin has no /team, so it gets a tab.
-  if (isAdmin) t.push({ key: 'refund', label: 'Refunds to send' });
+  if (isAdmin) t.push({ key: 'refund', label: 'Refunds to send' }, { key: 'payout', label: 'Refunds to pay' });
   if (canSell) t.push({ key: 'mine', label: 'Mine' });
   // The marketing head calls website-order customers (no seller, no sales head).
   if (team === 'marketing' && isHead) t.push({ key: 'website', label: 'Website orders' });

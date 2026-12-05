@@ -57,6 +57,7 @@ const EMPTY: Record<ReturnQueue, string> = {
   inspect: 'Nothing to inspect.',
   supplier_pickup: 'No returns going straight to a supplier.',
   refund: 'No return refunds to send.',
+  payout: 'No bank-transfer refunds waiting for you to pay.',
   supplier: 'No supplier claims to chase.',
   mine: 'No returns on your orders.',
   website: 'No returns on website orders.',
@@ -277,7 +278,7 @@ export default function ReturnsBoard(who: { team: string; isHead: boolean; canSe
           </button>
         ))}
       </div>
-      {tab === 'owed' ? <SuppliersOweUs /> : <ReturnList key={tab} queue={tab as ReturnQueue} showRefund={tab === 'refund'} />}
+      {tab === 'owed' ? <SuppliersOweUs /> : <ReturnList key={tab} queue={tab as ReturnQueue} showRefund={tab === 'refund' || tab === 'payout'} />}
     </div>
   );
 }
