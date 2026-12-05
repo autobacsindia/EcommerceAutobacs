@@ -23,6 +23,7 @@ import AppError from '../utils/AppError.js';
 import auditLogger from './auditLogger.js';
 import staffProjectRepository from '../repositories/staffProjectRepository.js';
 import Order from '../models/Order.js';
+import User from '../models/User.js';
 import { orderNumber } from './invoiceService.js';
 import { loadVisibleProject, canManageProject } from './staffProjectService.js';
 import { STAFF_TEAMS } from '../config/staff.js';
@@ -94,6 +95,16 @@ function cleanPhone(raw, field) {
   return text;
 }
 
+// Same shape the Order model accepts for a guest email: something@something.tld.
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function cleanEmail(raw, field) {
+  if (typeof raw !== 'string') throw fail(`${field.label}: enter an email address.`, 400);
+  const text = raw.replace(CONTROL, '').trim().toLowerCase();
+  if (text.length > FIELD_MAX.email || !EMAIL.test(text)) throw fail(`${field.label}: enter a valid email address, like name@example.com.`, 400);
+  return text;
+}
+
 export function cleanValue(raw, field) {
   switch (field.type) {
     case 'text': return cleanText(raw, field, { multiline: false });
@@ -102,24 +113,29 @@ export function cleanValue(raw, field) {
     case 'date': return cleanDate(raw, field);
     case 'number': return cleanNumber(raw, field, { money: false });
     case 'money': return cleanNumber(raw, field, { money: true });
+    case 'email': return cleanEmail(raw, field);
     default: throw fail(`${field.label}: unknown field type.`, 500);
   }
 }
 
-/** The template's values from `raw`: unknown keys refused, empty ones dropped. */
+/**
+ * The template's values from `raw`: unknown keys refused, empty ones dropped,
+ * and a `required` field left empty refused.
+ */
 export function cleanValues(template, raw) {
   const t = PROJECT_TEMPLATES[template];
-  if (raw == null) return {};
-  if (typeof raw !== 'object' || Array.isArray(raw)) throw fail('Details must be a list of fields.', 400);
+  if (raw != null && (typeof raw !== 'object' || Array.isArray(raw))) throw fail('Details must be a list of fields.', 400);
   const byKey = new Map(t.fields.map((field) => [field.key, field]));
   const out = {};
-  for (const [key, value] of Object.entries(raw)) {
+  for (const [key, value] of Object.entries(raw || {})) {
     const field = byKey.get(key);
     if (!field) throw fail(`“${key}” is not a field of the ${t.label} form.`, 400);
     if (blank(value)) continue;
     const clean = cleanValue(value, field);
     if (clean !== '') out[key] = clean;
   }
+  const missing = t.fields.filter((field) => field.required && out[field.key] === undefined);
+  if (missing.length) throw fail(`${missing.map((field) => field.label).join(', ')}: required for the ${t.label} form.`, 400);
   return out;
 }
 
@@ -181,7 +197,7 @@ export function templatesForPanel() {
 
 // ── Orders ──────────────────────────────────────────────────────────────────
 
-const ORDER_FIELDS = '_id wpId shippingAddress status listDate';
+const ORDER_FIELDS = '_id wpId shippingAddress status listDate guestEmail user';
 
 /**
  * An order from what someone typed or pasted: its link or full id, a website
@@ -212,14 +228,19 @@ export async function findOrder(raw, now = new Date()) {
 
 const addressOf = (a = {}) => [...streetLines(a), a.city, a.state, a.postalCode].map((x) => String(x || '').trim()).filter(Boolean).join(', ');
 
-/** Customer fields an order fills in (the sales form's keys). */
-export function valuesFromOrder(order) {
+/**
+ * Customer fields an order fills in (the sales form's keys). `email` is the
+ * buyer's account email, looked up by the caller; a guest order's own email wins.
+ */
+export function valuesFromOrder(order, email = '') {
   const a = order?.shippingAddress || {};
   const out = {};
+  const mail = String(order?.guestEmail || email || '').trim().toLowerCase();
   if (a.fullName) out.customerName = String(a.fullName).slice(0, 80);
   if (a.phone) out.customerPhone = String(a.phone).slice(0, 20);
   const address = addressOf(a);
   if (address) out.customerAddress = address.slice(0, 300);
+  if (EMAIL.test(mail) && mail.length <= FIELD_MAX.email) out.customerEmail = mail;
   return out;
 }
 
@@ -230,7 +251,8 @@ export async function previewFromOrder(actor, projectId, raw) {
   if (!canReadOrders(actor)) throw fail('Only sales, operations, accounts and the admin can fill details from an order.', 403);
   const order = await findOrder(raw);
   if (!order) throw fail('No order found. Paste the order’s link, or its number like #AB12CD34.', 404);
-  return { order: { id: idOf(order._id), number: orderNumber(order) }, values: valuesFromOrder(order) };
+  const account = !order.guestEmail && order.user ? await User.findById(order.user).select('email').lean() : null;
+  return { order: { id: idOf(order._id), number: orderNumber(order) }, values: valuesFromOrder(order, account?.email) };
 }
 
 // ── Write ───────────────────────────────────────────────────────────────────

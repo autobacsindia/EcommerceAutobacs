@@ -75,7 +75,7 @@ describe('Project details over HTTP', () => {
     const { id, rev } = created.body.project;
 
     const saved = await nevin.session.put(`/staff/tasks/projects/${id}/details`, {
-      rev, template: 'sales', values: { customerName: 'Vicky', vehicleModel: 'Toyota Hilux', amountQuoted: 85000, advancePaid: 25000 },
+      rev, template: 'sales', values: { customerName: 'Vicky', customerEmail: 'vicky@example.com', vehicleModel: 'Toyota Hilux', amountQuoted: 85000, advancePaid: 25000 },
     });
     expect(saved.status).toBe(200);
     expect(saved.body.project.details).toMatchObject({ template: 'sales', balance: 60000 });

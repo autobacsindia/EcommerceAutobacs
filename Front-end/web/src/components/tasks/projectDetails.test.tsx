@@ -27,7 +27,7 @@ const wrap = (ui: React.ReactElement) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>,
 );
 
-const f = (key: string, label: string, type: string, group: string) => ({ key, label, type, group });
+const f = (key: string, label: string, type: string, group: string, extra: { required?: boolean } = {}) => ({ key, label, type, group, ...extra });
 const TEMPLATES = {
   templates: [
     { key: 'general', label: 'General', hint: '', groups: {}, fields: [] },
@@ -36,6 +36,7 @@ const TEMPLATES = {
       groups: { customer: 'Customer', vehicle: 'Vehicle', job: 'The job', money: 'Amounts' },
       fields: [
         f('customerName', 'Customer name', 'text', 'customer'), f('customerPhone', 'Phone', 'phone', 'customer'),
+        f('customerEmail', 'Email', 'email', 'customer', { required: true }),
         f('vehicleModel', 'Vehicle model', 'text', 'vehicle'), f('vehicleReceivedOn', 'Date vehicle received', 'date', 'vehicle'),
         f('workToDo', 'Work being done', 'textarea', 'job'),
         f('amountQuoted', 'Amount quoted (₹)', 'money', 'money'), f('advancePaid', 'Advance paid (₹)', 'money', 'money'),
@@ -46,7 +47,7 @@ const TEMPLATES = {
 };
 const DETAILS: ProjectDetails = {
   template: 'sales', templateLabel: 'Sales job (customer + vehicle)',
-  values: { customerName: 'Vicky', vehicleModel: 'Toyota Hilux', vehicleReceivedOn: '2026-11-10', amountQuoted: 85000, advancePaid: 25000 },
+  values: { customerName: 'Vicky', customerEmail: 'vicky@example.com', vehicleModel: 'Toyota Hilux', vehicleReceivedOn: '2026-11-10', amountQuoted: 85000, advancePaid: 25000 },
   custom: [{ label: 'Key tag', value: '14' }],
   order: { id: 'o1', number: '#AB12CD34' },
   balance: 60000,
@@ -86,7 +87,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   get.mockImplementation((url: string) => {
     if (url === '/staff/tasks/projects/templates') return Promise.resolve(TEMPLATES);
-    if (url.includes('/details/from-order')) return Promise.resolve({ order: { id: 'o9', number: '#45123' }, values: { customerName: 'Vicky Kumar', customerPhone: '9847012345' } });
+    if (url.includes('/details/from-order')) return Promise.resolve({ order: { id: 'o9', number: '#45123' }, values: { customerName: 'Vicky Kumar', customerPhone: '9847012345', customerEmail: 'vicky.k@example.com' } });
     return Promise.reject(new Error(`unexpected ${url}`));
   });
 });
@@ -221,7 +222,7 @@ describe('the editor', () => {
     expect(url).toBe('/staff/tasks/projects/p1/details');
     expect(body).toEqual({
       rev: 4, template: 'sales',
-      values: { customerName: 'Vicky', customerPhone: '9847012345', vehicleReceivedOn: '2026-11-10', amountQuoted: '85000', advancePaid: '25000' },
+      values: { customerName: 'Vicky', customerEmail: 'vicky@example.com', customerPhone: '9847012345', vehicleReceivedOn: '2026-11-10', amountQuoted: '85000', advancePaid: '25000' },
       custom: [{ label: 'Key tag', value: '14' }],
     });
     expect(toast.success).toHaveBeenCalledWith('Details saved');
@@ -241,9 +242,48 @@ describe('the editor', () => {
     await waitFor(() => expect(within(dialog).getByLabelText('Customer name')).toHaveValue('Vicky Kumar'));
     expect(get).toHaveBeenCalledWith('/staff/tasks/projects/p1/details/from-order?q=%2345123');
     expect(within(dialog).getByText(/Linked to order #45123/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/^Email/)).toHaveValue('vicky.k@example.com');
     fireEvent.click(within(dialog).getByRole('button', { name: /Save details/ }));
     await waitFor(() => expect(put).toHaveBeenCalled());
-    expect(put.mock.calls[0][1]).toMatchObject({ orderId: 'o9', values: { customerPhone: '9847012345' } });
+    expect(put.mock.calls[0][1]).toMatchObject({ orderId: 'o9', values: { customerPhone: '9847012345', customerEmail: 'vicky.k@example.com' } });
+  });
+
+  it('the sales form marks the email box as required, an email box', async () => {
+    const dialog = await openEditor();
+    const email = within(dialog).getByLabelText(/^Email/);
+    expect(email).toBeRequired();
+    expect(email).toHaveAttribute('type', 'email');
+    expect(within(dialog).getByText('(required)')).toBeInTheDocument();
+    // Other boxes stay optional.
+    expect(within(dialog).getByLabelText('Phone')).not.toBeRequired();
+  });
+
+  it('an older project with no email opens fine, and saving asks for it first', async () => {
+    put.mockResolvedValue({ project: project() });
+    const older = { ...DETAILS, values: { customerName: 'Gireesh', vehicleModel: 'Toyota Hilux' } };
+    wrap(<ProjectDetailsPanel p={project({ details: older })} />);
+    expect(await screen.findByText('Gireesh')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Edit details/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Job details' });
+    await within(dialog).findByRole('button', { name: /Save details/ });
+    const email = within(dialog).getByLabelText(/^Email/);
+    expect(email).toHaveValue('');
+    expect(email).toBeInvalid();
+    fireEvent.click(within(dialog).getByRole('button', { name: /Save details/ }));
+    expect(put).not.toHaveBeenCalled();
+    fireEvent.change(email, { target: { value: 'gireesh@example.com' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Save details/ }));
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(put.mock.calls[0][1].values).toMatchObject({ customerName: 'Gireesh', customerEmail: 'gireesh@example.com' });
+  });
+
+  it('the general form has no required box and saves empty', async () => {
+    put.mockResolvedValue({ project: project() });
+    const dialog = await openEditor(project({ details: { ...DETAILS, template: 'general', templateLabel: 'General', values: {}, custom: [] } }));
+    expect(within(dialog).queryByLabelText(/^Email/)).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: /Save details/ }));
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(put.mock.calls[0][1]).toMatchObject({ template: 'general', values: {} });
   });
 
   it('hides "fill from order" from people whose team does not handle orders', async () => {
