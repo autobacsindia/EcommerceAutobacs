@@ -1,6 +1,6 @@
 /**
- * Browser → private bucket for staff files (project updates today), so a
- * video never travels in a request body.
+ * Browser → private bucket for staff files (project updates, task comments,
+ * task files, team chat), so a photo or video never travels in a request body.
  *
  * ── Why ─────────────────────────────────────────────────────────────────────
  * The panel calls the API through the website's `/api/*` proxy, and the host
@@ -87,12 +87,21 @@ export async function directUploadTargets(folder, files, { maxFiles, capFor = di
   }));
 }
 
-/** True when `key` is one directUploadTargets could have minted for `folder`. */
-export function isOwnKey(folder, key) {
+/**
+ * How long after its link was issued an upload may still be posted. Keys carry
+ * their minting time, so an old key (a file someone already shared, whose name
+ * anyone in the conversation can see) is refused before any lookup.
+ */
+export const DIRECT_KEY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** True when `key` is one directUploadTargets could have minted for `folder`, recently. */
+export function isOwnKey(folder, key, now = Date.now()) {
   const k = String(key ?? '');
   if (!k.startsWith(`${folder}/`)) return false;
   const base = k.slice(folder.length + 1);
-  return !base.includes('/') && CHAT_FILE_NAME.test(base) && !!chatFileType(base);
+  if (base.includes('/') || !CHAT_FILE_NAME.test(base) || !chatFileType(base)) return false;
+  const minted = Number(base.slice(0, 13));
+  return minted <= now + 60_000 && now - minted <= DIRECT_KEY_MAX_AGE_MS;
 }
 
 /**

@@ -307,6 +307,11 @@ const staffTaskRepository = {
   },
 
   // ── Comments ──
+  /** True when any of these stored files is already on the task or one of its comments. */
+  fileInUse: async (taskId, publicIds) => !!(
+    await StaffTask.exists({ _id: taskId, 'files.publicId': { $in: publicIds } })
+    || await StaffTaskComment.exists({ task: taskId, 'attachments.publicId': { $in: publicIds } })
+  ),
   createComment: async (doc) => (await StaffTaskComment.create(doc)).toObject(),
   findCommentByClientId: (by, clientId) => StaffTaskComment.findOne(staffTaskRepository.commentClientIdFilter(by, clientId)).lean(),
   /** Count a new comment on the task. Does not bump `rev`: talking never blocks an edit. */

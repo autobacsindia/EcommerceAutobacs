@@ -11,7 +11,7 @@ import {
   validateMessageIdParam,
   validateEditMessage,
   validateMessagePage,
-  validateSendMessage,
+  validateSendMessage, validateChatUploadTargets,
   validateMarkRead,
   validateCreateSpace,
   validateOpenDm,
@@ -55,7 +55,7 @@ import {
   searchMessages,
   listRecentOrders,
   listPeople,
-  sendMessage,
+  sendMessage, chatUploadTargets,
   markChannelRead,
   seenBy,
   deleteMessage,
@@ -304,7 +304,15 @@ const asArray = (value) => {
   }
 };
 
-// POST /chat/channels/:id/messages — JSON, or multipart when files are attached.
+// POST /chat/channels/:id/uploads { files: [{ name, type, size }] } — one presigned PUT per
+// file; the website uploads straight to storage, then sends the keys as `uploads` below.
+router.post('/channels/:id/uploads', chatSendRateLimit, validateChatUploadTargets, validateRequest,
+  asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ success: true, ...(await chatUploadTargets(req.user, req.params.id, req.body)) });
+  }));
+
+// POST /chat/channels/:id/messages — JSON (files as `uploads` keys), or multipart when files are attached.
 // multer ignores non-multipart bodies, so one route serves both.
 router.post('/channels/:id/messages',
   // Per-person limit first, before any upload is read.
@@ -321,6 +329,7 @@ router.post('/channels/:id/messages',
       mentionAll: req.body.mentionAll === true || req.body.mentionAll === 'true',
       orderIds: asArray(req.body.orderIds),
       files: req.files,
+      uploads: Array.isArray(req.body.uploads) ? req.body.uploads : [],
       threadRoot: req.body.threadRoot || null,
       quoteId: req.body.quoteId || null,
     });

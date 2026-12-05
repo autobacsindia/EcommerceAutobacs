@@ -11,7 +11,6 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { Download, X } from 'lucide-react';
-import apiClient from '@/lib/api-client';
 import { submitMultipart, parseApiResponse } from '@/lib/multipartResponse';
 import {
   acceptsFile, isVideoFile, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_TOTAL_BYTES, MAX_VIDEO_ATTACHMENT_BYTES, mb,
@@ -79,46 +78,7 @@ export function pickFiles(
   return fitting.slice(0, Math.max(room, 0));
 }
 
-type UploadTarget = { key: string; uploadUrl: string; contentType: string };
-
-/** PUT one file at its presigned address. XHR (not fetch) for upload progress. */
-function putToStorage(file: File, target: UploadTarget, onProgress: (loaded: number) => void): Promise<void> {
-  return new Promise((resolve, reject) => {
-    let safe = false;
-    try { safe = new URL(target.uploadUrl).protocol === 'https:'; } catch { safe = false; }
-    if (!safe) { reject(new Error('File upload is misconfigured. Please tell the admin.')); return; }
-    const xhr = new XMLHttpRequest();
-    xhr.open('PUT', target.uploadUrl, true);
-    // Must match what the link was signed with.
-    xhr.setRequestHeader('Content-Type', target.contentType);
-    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded); };
-    const failed = () => reject(Object.assign(new Error(`"${file.name}" did not upload. Check your connection and try again.`), {
-      rawData: { message: `"${file.name}" did not upload. Check your connection and try again.` },
-    }));
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : failed());
-    xhr.onerror = failed;
-    xhr.send(file);
-  });
-}
-
-/**
- * Send files browser → private storage, then return their keys for the post.
- * The request to our API carries only names and sizes, never the bytes, so the
- * website's ~4.5 MB request limit ("Request Entity Too Large") never applies.
- * `onProgress` gets 0–100 over all the files together.
- */
-export async function uploadDirect(targetsPath: string, files: File[], onProgress?: (pct: number) => void): Promise<string[]> {
-  if (!files.length) return [];
-  const { uploads } = await apiClient.post<{ uploads: UploadTarget[] }>(targetsPath, {
-    files: files.map((f) => ({ name: f.name, type: f.type, size: f.size })),
-  });
-  const total = files.reduce((n, f) => n + f.size, 0) || 1;
-  const loaded = files.map(() => 0);
-  const report = () => onProgress?.(Math.min(100, Math.round((loaded.reduce((a, b) => a + b, 0) / total) * 100)));
-  await Promise.all(files.map((f, i) => putToStorage(f, uploads[i], (n) => { loaded[i] = n; report(); })
-    .then(() => { loaded[i] = f.size; report(); })));
-  return uploads.map((u) => u.key);
-}
+export { uploadDirect } from '@/lib/directUpload';
 
 /** What kind a picked (not yet sent) file is, for its chip. */
 export const kindOf = (f: File): TaskFile['kind'] =>

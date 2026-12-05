@@ -90,6 +90,17 @@ export const validateSendMessage = [
   body('clientId').optional().isString().matches(/^[A-Za-z0-9_-]{8,64}$/).withMessage('Invalid client id'),
   body('threadRoot').optional({ values: 'falsy' }).custom(isObjectId).withMessage('Invalid thread'),
   body('quoteId').optional({ values: 'falsy' }).custom(isObjectId).withMessage('Invalid quoted message'),
+  // Keys of files the browser uploaded straight to storage (POST /chat/channels/:id/uploads).
+  body('uploads').optional().isArray({ max: 20 }).withMessage('Attach at most 20 files'),
+  body('uploads.*').optional().isString().isLength({ max: 300 }).withMessage('Invalid file'),
+];
+
+export const validateChatUploadTargets = [
+  param('id').custom(isObjectId).withMessage('Invalid conversation'),
+  body('files').isArray({ min: 1, max: 20 }).withMessage('Attach 1 to 20 files'),
+  body('files.*.name').isString().isLength({ min: 1, max: 200 }).withMessage('Invalid file name'),
+  body('files.*.type').optional({ values: 'falsy' }).isString().isLength({ max: 100 }),
+  body('files.*.size').isInt({ min: 1 }).withMessage('Invalid file size'),
 ];
 
 export const validateThreadPage = [

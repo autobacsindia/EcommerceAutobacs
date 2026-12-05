@@ -39,7 +39,7 @@ import {
   validateListItemUpdate,
   validateProjectList,
   validateProjectId,
-  validateProjectUpdateList, validateProjectUpdateEdit, validateProjectUploadTargets, validateProjectUpdateCreate, validateProjectUpdateId, validateProjectFileName,
+  validateProjectUpdateList, validateProjectUpdateEdit, validateProjectUploadTargets, validateTaskUploadTargets, validateTaskFilesAdd, validateProjectUpdateCreate, validateProjectUpdateId, validateProjectFileName,
   validateProjectCreate,
   validateProjectUpdate,
   validateJobTemplateId,
@@ -82,7 +82,7 @@ import {
   updateTask,
   bulkUpdate,
   listComments,
-  addComment,
+  addComment, taskUploadTargets,
   editComment,
   deleteComment,
   reactToComment,
@@ -491,6 +491,7 @@ router.get('/:id/comments', validateCommentList, validateRequest, asyncHandler(a
 router.post('/:id/comments', ...withFiles, validateCommentCreate, validateRequest, asyncHandler(async (req, res) => {
   const { comment, duplicate } = await addComment(req.user, req.params.id, {
     text: req.body.text, clientId: req.body.clientId, mentions: req.body.mentions, files: req.files || [],
+    uploads: Array.isArray(req.body.uploads) ? req.body.uploads : [],
   });
   res.status(duplicate ? 200 : 201).json({ success: true, comment, duplicate });
 }));
@@ -546,9 +547,19 @@ router.get('/:id/mentionable', validateTaskId, validateRequest, asyncHandler(asy
   res.json({ success: true, ...(await listMentionable(req.user, req.params.id)), me: { id: String(req.user._id), name: req.user.name || '' } });
 }));
 
-// @route  POST /staff/tasks/:id/files (multipart `files`) — add files to the task
-router.post('/:id/files', ...withFiles, validateTaskId, validateRequest, asyncHandler(async (req, res) => {
-  res.json({ success: true, task: await addTaskFiles(req.user, req.params.id, req.files || []) });
+// @route  POST /staff/tasks/:id/uploads { files: [{ name, type, size }] } — one presigned PUT per file,
+//         for the task's files or a comment; the browser uploads straight to storage, then posts the keys
+router.post('/:id/uploads', validateTaskUploadTargets, validateRequest, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ success: true, ...(await taskUploadTargets(req.user, req.params.id, req.body)) });
+}));
+
+// @route  POST /staff/tasks/:id/files — JSON { uploads: [key] }, or multipart `files` (small files) — add files to the task
+router.post('/:id/files', ...withFiles, validateTaskFilesAdd, validateRequest, asyncHandler(async (req, res) => {
+  res.json({
+    success: true,
+    task: await addTaskFiles(req.user, req.params.id, req.files || [], Array.isArray(req.body.uploads) ? req.body.uploads : []),
+  });
 }));
 
 // @route  DELETE /staff/tasks/:id/files/:name — remove one
