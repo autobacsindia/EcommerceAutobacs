@@ -44,7 +44,9 @@ export interface ExtraCharge {
     failureReason: string;
     by: string;
   } | null;
-  can: { edit: boolean; cancel: boolean; decide: boolean; sendLink: boolean; recordBank: boolean; refund: boolean; void?: boolean; editReceived?: boolean };
+  /** What happened to it, oldest first (server shape). */
+  history?: { at: string; by: string; action: string; note: string }[];
+  can: { edit: boolean; cancel: boolean; decide: boolean; sendLink: boolean; recordBank: boolean; refund: boolean; void?: boolean; editReceived?: boolean; makePriceChange?: boolean };
 }
 
 /** What money received outside the website was for. Only product money carries GST and counts in margin + Roav Points. */
