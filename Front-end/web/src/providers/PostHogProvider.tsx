@@ -4,6 +4,7 @@ import { useEffect, Suspense } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { flushWaitingAnalytics, whenAnalyticsReady } from '@/lib/analytics';
 import { loadPostHog, readyPostHog } from '@/lib/posthogLoader';
+import { isSurveyPath } from '@/components/survey/surveyPath';
 
 /**
  * PostHog Provider — forward-looking product/behavioral analytics (ADR-005).
@@ -24,6 +25,9 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const key = process.env.NEXT_PUBLIC_POSTHOG_KEY;
     if (!key) return; // disabled until configured
+    // Never on the anonymous staff survey (components/survey/surveyPath.ts). If PostHog
+    // already started on another page, the survey root's `ph-no-capture` masks it.
+    if (isSurveyPath(window.location.pathname)) return;
 
     if (readyPostHog()) return;
 
@@ -104,6 +108,7 @@ function PostHogPageview() {
   const searchParams = useSearchParams();
 
   useEffect(() => {
+    if (isSurveyPath(pathname)) return; // no pageview for the anonymous survey
     const qs = searchParams?.toString();
     const url = window.location.origin + pathname + (qs ? `?${qs}` : '');
     whenAnalyticsReady((ph) => ph.capture('$pageview', { $current_url: url }));

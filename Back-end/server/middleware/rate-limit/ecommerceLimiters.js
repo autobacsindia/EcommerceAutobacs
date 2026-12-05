@@ -109,3 +109,17 @@ export const spinRateLimit = rateLimit({
   keyGenerator: (req) =>
     `rate_limit:spin:${req.user?.id || getClientIp(req)}`,
 });
+
+/**
+ * Anonymous staff survey submit (routes/surveys.js). Higher than the contact form
+ * on purpose: staff answer from the same office Wi-Fi, so many honest replies
+ * share one public IP. One-reply-per-phone is enforced by the survey itself;
+ * this only stops a script flooding the endpoint. The counter lives in Redis
+ * and expires with the window — the IP is never stored with an answer.
+ */
+export const surveySubmitRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: process.env.NODE_ENV === 'development' ? 1000 : 60,
+  message: 'Too many survey replies from this network. Please try again in a while.',
+  keyGenerator: (req) => `rate_limit:survey:${getClientIp(req)}`
+});

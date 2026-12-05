@@ -12,7 +12,7 @@ import {
 } from '@/lib/accountType';
 
 /** Pages where a pop-up would get in the way (sign-in itself, staff panels). */
-const SKIP_PREFIXES = ['/login', '/register', '/auth', '/admin', '/team', '/hr'];
+const SKIP_PREFIXES = ['/login', '/register', '/auth', '/admin', '/team', '/hr', '/thank-you-2026'];
 
 /**
  * Asked ONCE after a Google / Facebook sign-up (those skip the sign-up form):
