@@ -15,7 +15,7 @@
  * and shown on the board, and never alerted a second time.
  */
 import hotSoupRepository from '../../repositories/hotSoupRepository.js';
-import { SOUP_STAGE_LABELS } from '../../config/hotSoup.js';
+import { SOUP_STAGE_LABELS, ADMINS_TEAM } from '../../config/hotSoup.js';
 import { addOfficeMinutes, officeMinutesBetween } from '../followUp/officeClock.js';
 import { ladderFor } from '../taskAlertService.js';
 import { dispatchedAt, orderRef } from '../gstInvoiceService.js';
@@ -23,7 +23,6 @@ import { dispatchedAt, orderRef } from '../gstInvoiceService.js';
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const MIN = 60 * 1000;
 const DAY_MS = 24 * 60 * MIN;
-const ADMINS_TEAM = 'admins';
 
 const person = (user) => (user ? { user: idOf(user), name: '', team: '' } : null);
 const short = (id) => idOf(id).slice(-6).toUpperCase();
@@ -34,7 +33,7 @@ const short = (id) => idOf(id).slice(-6).toUpperCase();
  */
 export function soupStep(cfg, {
   subject, stage, id, enteredAt, dueAt = null, team, candidate = null, acceptTeams = '*',
-  title, refLabel, hrefAdmin, hrefTeam, who = '',
+  title, refLabel, hrefAdmin, hrefTeam, who = '', notUser = null,
 }) {
   const key = `${subject}.${stage}`;
   const entered = new Date(enteredAt);
@@ -64,6 +63,8 @@ export function soupStep(cfg, {
     dueAt: due,
     remindAt: span > 0 ? addOfficeMinutes(entered, Math.round(span * cfg.remindFraction), cfg.office) : due,
     candidate,
+    // Never the fallback holder (e.g. the seller on their own quotation's approval).
+    notUser,
   };
 }
 
@@ -154,12 +155,17 @@ export const leadSource = source({
   },
 });
 
-// ── Quotations: a discount waiting on the GTM head; an open quote to chase ───
+// ── Quotations: a discount waiting on the GTM head; an open, unexpired quote to chase
 export const quotationSource = source({
   subject: 'quotation',
   read: (after, limit, since) => hotSoupRepository.quotations(after, limit, since),
   field: '_id',
   steps: (q, cfg, now) => {
+    // Past "valid until": nothing can happen until the seller edits it, which
+    // re-checks prices and gives a new date (salesQuotationService). Chasing the
+    // customer — or an approval — on a dead price is noise: 19 of 21 open quotes
+    // were expired on 5 Dec. Not closed: the seller may still revive it.
+    if (q.validUntil && new Date(q.validUntil) < now) return [];
     const common = {
       subject: 'quotation', id: q._id, team: 'sales', acceptTeams: ['sales'],
       title: q.customer?.name || 'Quotation', refLabel: q.number,
@@ -167,8 +173,10 @@ export const quotationSource = source({
     };
     if (q.discountApproval?.status === 'pending') {
       return [soupStep(cfg, {
+        // The GTM head or an admin decides (quotationApprovalService) — never the
+        // sellers, and never the head on their own quotation: HEAD_ONLY_STAGES.
         ...common, stage: 'discount_approval', enteredAt: q.discountApproval.requestedAt || q.createdAt,
-        hrefAdmin: '/admin/discount-approvals',
+        hrefAdmin: '/admin/discount-approvals', notUser: q.salesUser,
       })];
     }
     const until = q.hold?.until ? new Date(q.hold.until) : null;

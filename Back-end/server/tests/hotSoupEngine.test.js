@@ -135,6 +135,13 @@ describe('every source answers the adapter contract', () => {
     const open = { ...FIXTURES.quotation[0], discountApproval: undefined };
     expect(s(sources.quotationSource, open)[0]).toMatchObject({ stage: 'quotation.customer', candidate: { user: String(u1) } });
     expect(s(sources.quotationSource, { ...open, hold: { until: ist('2026-11-26 10:00') } })).toEqual([]);
+    // Past "valid until": no reminders, for the customer chase or the approval.
+    const past = ist('2026-11-22 10:00');
+    expect(s(sources.quotationSource, { ...open, validUntil: past })).toEqual([]);
+    expect(s(sources.quotationSource, { ...FIXTURES.quotation[0], validUntil: past })).toEqual([]);
+    expect(s(sources.quotationSource, { ...open, validUntil: ist('2026-12-30 10:00') })).toHaveLength(1);
+    // The discount approval is head-only, and never the seller's to hold.
+    expect(s(sources.quotationSource, FIXTURES.quotation[0])[0]).toMatchObject({ notUser: u1 });
     // Leave: head → HR → management on a team clash.
     expect(s(sources.leaveSource, FIXTURES.leave[0])[0]).toMatchObject({ stage: 'leave.head', candidate: { user: String(u1) } });
     expect(s(sources.leaveSource, { ...FIXTURES.leave[0], status: 'pending_hr', decisions: [{ at: ist('2026-11-23 12:00') }] })[0])

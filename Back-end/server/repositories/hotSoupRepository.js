@@ -58,7 +58,7 @@ const hotSoupRepository = {
 
   /** Open quotations created since `since` — `quotation_status_recent` { status, _id }. */
   quotations: (cursor, limit, since) => page(SalesQuotation, { status: 'open', _id: { $gte: sinceId(since) } }, '_id', cursor, limit,
-    'number customer.name salesUser discountApproval.status discountApproval.requestedAt hold createdAt'),
+    'number customer.name salesUser discountApproval.status discountApproval.requestedAt hold validUntil createdAt'),
 
   /** Payments / expenses waiting on Accounts or the admin — `payment_request_status`. */
   paymentRequests: (cursor, limit) => page(PaymentRequest, { status: { $in: ['submitted', 'on_hold', 'approved'] } }, 'createdAt', cursor, limit,
