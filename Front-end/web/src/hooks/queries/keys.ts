@@ -417,6 +417,12 @@ export const customerReturnKeys = {
 };
 
 /** `/notifications/summary` — what is waiting on me, for the header bell. */
+/** Accounts → Approvals inbox (components/payments/ApprovalsInbox.tsx). */
+export const approvalKeys = {
+  all: ['approvals'] as const,
+  supplierChanges: () => [...approvalKeys.all, 'supplier-changes'] as const,
+};
+
 export const notificationKeys = { all: ['notifications'] as const, summary: () => ['notifications', 'summary'] as const };
 
 export const paymentConfigKeys = {

@@ -83,6 +83,7 @@ import {
   isChatUser,
 } from '../services/chatService.js';
 import { onChatEvent } from '../services/chatEvents.js';
+import { workEventFor } from '../services/liveWork.js';
 import { markOnline, markOffline } from '../services/chatPresence.js';
 import { uploadChatFiles, handleChatUploadError } from '../services/chatAttachmentService.js';
 import { attachmentSizeGuard } from '../middleware/uploadMiddleware.js';
@@ -126,10 +127,16 @@ router.get('/stream', protect, staffOrAdmin, (req, res) => {
   send({ type: 'connected', timestamp: Date.now() });
 
   const unsubscribe = onChatEvent((event) => {
-    if (event?.route && canAccess(user, event.route)) {
-      const { route: _route, ...rest } = event; // never leak member lists to clients
-      send({ ...rest, timestamp: Date.now() });
+    if (event?.route) {
+      if (canAccess(user, event.route)) {
+        const { route: _route, ...rest } = event; // never leak member lists to clients
+        send({ ...rest, timestamp: Date.now() });
+      }
+      return;
     }
+    // "New work for you": only to the people it names (services/liveWork.js).
+    const work = workEventFor(user._id, event);
+    if (work) send({ ...work, timestamp: Date.now() });
   });
 
   // Heartbeat doubles as a re-check: someone removed from staff mid-session stops
