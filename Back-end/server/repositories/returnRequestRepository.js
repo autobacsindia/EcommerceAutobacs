@@ -17,6 +17,12 @@ class ReturnRequestRepository {
   findOne(...args) { return ReturnRequest.findOne(...args); }
   findById(...args) { return ReturnRequest.findById(...args); }
   countDocuments(...args) { return ReturnRequest.countDocuments(...args); }
+  /** The return WITH its bank-transfer payout request (select: false everywhere else). Lean. */
+  findWithPayout(id) { return ReturnRequest.findById(id).select('+payout').lean(); }
+  /** Compare-and-set that also reads back the payout request. */
+  transitionPayoutIf(id, expect, update) {
+    return ReturnRequest.findOneAndUpdate({ _id: id, ...expect }, update, { new: true }).select('+payout').lean();
+  }
   create(...args) { return ReturnRequest.create(...args); }
   save(doc) { return doc.save(); }
 

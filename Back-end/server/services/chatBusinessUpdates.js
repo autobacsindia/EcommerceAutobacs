@@ -404,6 +404,36 @@ const RETURN_EVENTS = {
       text: `💰 ${claim.supplierName} promised${amount} (${String(claim.settlement?.kind || '').replace('_', ' ')}) for ${returnTag(rr)} on ${orderNumber(order)}. Accounts: confirm it when it arrives.`,
     });
   },
+  /*
+    Bank-transfer refunds the admin pays (services/returnPayoutService.js). Never the
+    bank details — chat posts push to phones: only the amount, the return and the order.
+    Can recur (edit, resend), so keyed by the job.
+  */
+  payout_requested: async (order, rr, { amount }, { jobId }) => {
+    const admins = (await userRepository.findChatUsers()).filter((u) => u.role === 'admin');
+    return orderPost(order, {
+      space: SPACE.accounts,
+      key: keyOf(`return-payout-${idOf(rr._id)}`, jobId),
+      mention: admins,
+      text: `🏦 Refund${amount ? ` of ${inr(amount)}` : ''} for ${returnTag(rr)} on ${orderNumber(order)} (${customerOf(order)}) is waiting for the admin to pay by bank transfer. Admin: Returns workflow → Refunds to pay.`,
+    });
+  },
+  payout_edited: (order, rr, _data, { jobId }) => orderPost(order, {
+    space: SPACE.accounts,
+    key: keyOf(`return-payout-edited-${idOf(rr._id)}`, jobId),
+    text: `✏️ The bank details for the refund on ${returnTag(rr)} (${orderNumber(order)}) were changed before payment. Admin: check them again before paying.`,
+  }),
+  payout_cancelled: (order, rr, _data, { jobId }) => orderPost(order, {
+    space: SPACE.accounts,
+    key: keyOf(`return-payout-cancelled-${idOf(rr._id)}`, jobId),
+    text: `↩️ The bank-transfer refund request on ${returnTag(rr)} (${orderNumber(order)}) was cancelled — nothing to pay.`,
+  }),
+  payout_rejected: (order, rr, { requesterId }, { jobId }) => orderPost(order, {
+    space: SPACE.accounts,
+    key: keyOf(`return-payout-rejected-${idOf(rr._id)}`, jobId),
+    mention: requesterId ? [requesterId] : [],
+    text: `⛔ The admin sent back the refund on ${returnTag(rr)} (${orderNumber(order)}). Accounts: open Refunds → Returned items to see why and resend it.`,
+  }),
   // Can recur: a withdrawn offline record can be refunded again — keyed by the job.
   refunded: async (order, rr, _data, { jobId }) => {
     const { space, owners, fallback } = await customerSide(order);
