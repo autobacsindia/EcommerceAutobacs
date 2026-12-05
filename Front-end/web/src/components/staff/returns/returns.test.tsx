@@ -191,11 +191,19 @@ describe('the refund box (accounts)', () => {
     expect(screen.getByRole('button', { name: /Send refund/ })).toBeDisabled();
   });
 
-  it('a bank-transfer order is paid back by an admin — no button for accounts', async () => {
+  it('a bank-transfer order: accounts records the payout with its UTR — required, and confirmed first', async () => {
     get.mockResolvedValue({ success: true, return: { ...ready, refundRoute: 'offline' } });
+    post.mockImplementation((url: string) => Promise.resolve(url.endsWith('/refund-preview') ? preview() : { success: true }));
     wrap(<ReturnPanel id="r1" showRefund />);
-    expect(await screen.findByText(/paid by an admin/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Send refund/ })).not.toBeInTheDocument();
+    const record = await screen.findByRole('button', { name: /Record refund of ₹9,200/ });
+    expect(record).toBeDisabled();
+    fireEvent.change(screen.getByPlaceholderText(/UTR 4123/), { target: { value: 'UTR777' } });
+    expect(record).toBeEnabled();
+    fireEvent.click(record);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, record ₹9,200' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/returns/r1/refund', expect.objectContaining({
+      method: 'offline', offlineMethod: 'bank_transfer', reference: 'UTR777', expectedAmount: 9200,
+    })));
   });
 });
 

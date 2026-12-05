@@ -25,7 +25,9 @@ import { GOOGLE_ADS_ID } from './googleAds';
 import { META_PIXEL_ID } from './metaPixel';
 
 /**
- * Staff panels (/admin, /team) load no ad or tracking script.
+ * Staff panels (/admin, /team) and the anonymous staff survey (/thank-you-2026)
+ * load no ad or tracking script. On the survey this is a privacy promise, not
+ * just speed: Clarity session recording there would break its anonymity.
  *
  * Measured on /admin/orders (2026-11-28): GTM (which also pulls in Clarity
  * session recording), Google Ads and the Meta Pixel cost ~0.2 s of blocked main
@@ -40,7 +42,7 @@ import { META_PIXEL_ID } from './metaPixel';
  * A JS expression, inlined into each snippet (the snippets must stay
  * self-contained strings: the CSP hashes them byte for byte).
  */
-export const STAFF_PANEL_PATH_TEST = `/^\\/(admin|team)(\\/|$)/.test(location.pathname)`;
+export const STAFF_PANEL_PATH_TEST = `/^\\/(admin|team|thank-you-2026)(\\/|$)/.test(location.pathname)`;
 
 /**
  * Shop pages start the ad/tracking libraries once the page has LOADED, not while

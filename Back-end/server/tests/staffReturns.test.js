@@ -341,14 +341,34 @@ describe('the permission matrix', () => {
     expect(out.refund.amount).toBe(30187.5);
   });
 
-  it('a bank-transfer / cash payout is recorded by admin only — never accounts', async () => {
+  it('accounts records a bank-transfer / cash payout with its UTR (owner decision 2026-12-05)', async () => {
     const o = await deliveredOrder({ gateway: false });
     const { id } = await passedReturn(o, { lines: [{ itemId: o.mat, quantity: 1, reason: 'wrong_item' }] });
+    const accounts = await person('accounts');
+    // The UTR is the only proof the money moved: required.
+    await expect(svc.sendRefund(accounts, id, req(accounts, { method: 'offline', offlineMethod: 'bank_transfer', reference: '' }, { id })))
+      .rejects.toMatchObject({ statusCode: 400 });
+    for (const who of [await person('procurement'), await person('sales', { isHead: true }), await person('operations')]) {
+      await forbidden(svc.sendRefund(who, id, req(who, { method: 'offline', offlineMethod: 'bank_transfer', reference: 'UTR123' }, { id })));
+    }
     const body = { method: 'offline', offlineMethod: 'bank_transfer', reference: 'UTR123' };
-    const accounts = await person('accounts', { isHead: true });
-    await forbidden(svc.sendRefund(accounts, id, req(accounts, body, { id })));
-    const boss = await admin();
-    const out = await svc.sendRefund(boss, id, req(boss, body, { id }));
+    const out = await svc.sendRefund(accounts, id, req(accounts, body, { id }));
+    expect(out.refund).toMatchObject({ method: 'offline', status: 'completed' });
+    expect(razorpayService.refundPayment).not.toHaveBeenCalled();
+    // Recorded once: a second press is refused (the return is already refunded).
+    const again = await svc.sendRefund(accounts, id, req(accounts, body, { id })).catch((e) => e);
+    expect([400, 409]).toContain(again.statusCode);
+  });
+
+  it('a bank-transfer payout above ₹25,000 needs the accounts head or an admin', async () => {
+    const o = await deliveredOrder({ gateway: false, camPrice: 30000 });
+    const { id } = await passedReturn(o, { lines: [{ itemId: o.cam, quantity: 1, reason: 'wrong_item' }] });
+    const body = { method: 'offline', offlineMethod: 'bank_transfer', reference: 'UTR456' };
+    const accounts = await person('accounts');
+    await expect(svc.sendRefund(accounts, id, req(accounts, body, { id })))
+      .rejects.toMatchObject({ statusCode: 403, message: expect.stringMatching(/25,000/) });
+    const head = await person('accounts', { isHead: true });
+    const out = await svc.sendRefund(head, id, req(head, body, { id }));
     expect(out.refund).toMatchObject({ method: 'offline', status: 'completed' });
   });
 });

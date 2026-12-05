@@ -170,9 +170,9 @@ describe('who can see and do what', () => {
     await expect(wf.listQueue(m, 'decisions')).rejects.toMatchObject({ statusCode: 403 });
   });
 
-  it('lets procurement, accounts, operations and the sales head open a website order — not a sales member or marketing', async () => {
+  it('lets procurement, accounts, operations, the sales head and the marketing head open a website order — not a sales or marketing member', async () => {
     const order = await paidOrder();
-    for (const u of [await staff('procurement'), await staff('accounts'), await staff('operations'), await staff('sales', { isHead: true }), await admin()]) {
+    for (const u of [await staff('procurement'), await staff('accounts'), await staff('operations'), await staff('sales', { isHead: true }), await staff('marketing', { isHead: true }), await admin()]) {
       await expect(wf.getOrder(u, String(order._id))).resolves.toMatchObject({ source: 'website' });
     }
     for (const u of [await staff('sales'), await staff('marketing')]) {
@@ -570,6 +570,29 @@ describe('out of stock → customer → accounts sends the refund', () => {
       .rejects.toMatchObject({ statusCode: 403 });
     await expect(wf.recordDecision(seller, String(web._id), ids(web)[0], { decision: 'refund' }, req))
       .rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it('the marketing head answers a website order when there is no sales head (owner decision 2026-12-05)', async () => {
+    const p = await staff('procurement');
+    const mHead = await staff('marketing', { isHead: true });
+    const mMember = await staff('marketing');
+    const web = await paidOrder();
+    const id = String(web._id);
+    const [cover] = ids(web);
+    await wf.setStock(p, id, cover, { stock: 'out_of_stock' }, req);
+    const lineOf = (view, itemId) => view.lines.find((l) => l.itemId === itemId);
+
+    expect((await wf.listQueue(mHead, 'decisions')).orders.map((r) => r.id)).toEqual([id]);
+    await expect(wf.listQueue(mMember, 'decisions')).rejects.toMatchObject({ statusCode: 403 });
+    await expect(wf.recordDecision(mMember, id, cover, { decision: 'refund' }, req)).rejects.toMatchObject({ statusCode: 403 });
+
+    const before = await wf.getOrder(mHead, id);
+    expect(lineOf(before, cover).actions).toEqual(expect.arrayContaining(['wait', 'refund']));
+    const view = await wf.recordDecision(mHead, id, cover, { decision: 'refund' }, req);
+    expect(lineOf(view, cover).stage).toBe(STAGE.ACCOUNTS_APPROVAL);
+    expect(enqueued.map((j) => j.name)).toContain('send-team-refund-requested-alert');
+    // A second press finds the decision already taken.
+    await expect(wf.recordDecision(mHead, id, cover, { decision: 'refund' }, req)).rejects.toMatchObject({ statusCode: 409 });
   });
 
   it('approving cancels the item and SENDS its refund — no admin step', async () => {

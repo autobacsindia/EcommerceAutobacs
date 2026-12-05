@@ -31,19 +31,29 @@ export async function sendForm<T>(path: string, form: FormData): Promise<T> {
   return body as unknown as T;
 }
 
-const capFor = (f: File) => (isVideoFile(f) ? MAX_VIDEO_ATTACHMENT_BYTES : MAX_ATTACHMENT_BYTES);
+/**
+ * Project updates send files straight to storage (see uploadDirect), so the
+ * website's ~4.5 MB request limit no longer applies: a video may be 25 MB and
+ * there is no total per post. Mirrors services/directFileUpload.js.
+ */
+export const DIRECT_VIDEO_MAX_BYTES = 25 * 1024 * 1024;
+export type PickLimits = { videoMax?: number; noTotal?: boolean };
 
 /**
  * Keep the files the server would take; say why the rest were left out.
  * `room` is how many more fit; `usedBytes` what is already waiting in the same
- * upload (one upload carries at most MAX_ATTACHMENTS_TOTAL_BYTES).
+ * upload (one upload carries at most MAX_ATTACHMENTS_TOTAL_BYTES, unless
+ * `limits.noTotal`: each file then goes to storage on its own).
  */
 export function pickFiles(
   incoming: FileList | File[] | null,
   room: number,
   onError: (msg: string) => void,
   usedBytes = 0,
+  limits: PickLimits = {},
 ): File[] {
+  const videoMax = limits.videoMax ?? MAX_VIDEO_ATTACHMENT_BYTES;
+  const capFor = (f: File) => (isVideoFile(f) ? videoMax : MAX_ATTACHMENT_BYTES);
   const all = Array.from(incoming ?? []);
   const wrong = all.find((f) => !acceptsFile(f, TASK_FILE_ACCEPT));
   if (wrong) onError(`"${wrong.name}" can't be attached — photos, videos (MP4, MOV, WebM), PDFs, spreadsheets, Word or text files only.`);
@@ -51,7 +61,7 @@ export function pickFiles(
   const tooBig = list.find((f) => f.size > capFor(f));
   if (tooBig) {
     onError(isVideoFile(tooBig)
-      ? `"${tooBig.name}" is ${mb(tooBig.size)} — videos can be up to ${mb(MAX_VIDEO_ATTACHMENT_BYTES)}. Send a shorter clip.`
+      ? `"${tooBig.name}" is ${mb(tooBig.size)} — videos can be up to ${mb(videoMax)}. Send a shorter clip.`
       : `"${tooBig.name}" is over ${mb(MAX_ATTACHMENT_BYTES)} and was not added.`);
   }
   const fitting: File[] = [];
@@ -59,7 +69,7 @@ export function pickFiles(
   let overTotal = false;
   for (const f of list) {
     if (f.size > capFor(f)) continue;
-    if (total + f.size > MAX_ATTACHMENTS_TOTAL_BYTES) { overTotal = true; continue; }
+    if (!limits.noTotal && total + f.size > MAX_ATTACHMENTS_TOTAL_BYTES) { overTotal = true; continue; }
     fitting.push(f);
     total += f.size;
   }
@@ -67,6 +77,8 @@ export function pickFiles(
   if (fitting.length > room) onError(room > 0 ? `Only ${room} more file${room === 1 ? '' : 's'} fit here.` : 'No more files fit here.');
   return fitting.slice(0, Math.max(room, 0));
 }
+
+export { uploadDirect } from '@/lib/directUpload';
 
 /** What kind a picked (not yet sent) file is, for its chip. */
 export const kindOf = (f: File): TaskFile['kind'] =>

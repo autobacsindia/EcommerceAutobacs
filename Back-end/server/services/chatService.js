@@ -24,8 +24,11 @@ import { pushConfigured, sendToUsers } from './pushService.js';
 import { ANDROID_MENTIONS_CHANNEL, sendToPhones } from './chatPhonePush.js';
 import chatPushRepository from '../repositories/chatPushRepository.js';
 import { onlineAmong } from './chatPresence.js';
-import { uploadChatAttachments, copyChatAttachments, MAX_ATTACHMENTS_PER_MESSAGE, CHAT_FILE_NAME, chatFolder, chatFileType } from './chatAttachmentService.js';
-import { readPrivateAsset } from './storage/privateUploads.js';
+import {
+  uploadChatAttachments, copyChatAttachments, MAX_ATTACHMENTS_PER_MESSAGE, CHAT_FILE_NAME, chatFolder, chatFileType, chatFileUrl, maxBytesFor,
+} from './chatAttachmentService.js';
+import { directUploadTargets, claimDirectUploads } from './directFileUpload.js';
+import { readPrivateAsset, deletePrivateAsset } from './storage/privateUploads.js';
 import { r2PrivateUrl } from './storage/privateAssetUrl.js';
 
 /** A chat video's private link lives this long: the player keeps asking for ranges while someone watches. */
@@ -766,8 +769,32 @@ async function markRead(userId, channelId, seq, part = 'all') {
 }
 
 /** Post a message. Idempotent on (channel, sender, clientId). */
+/**
+ * Presigned PUTs for files about to go in a message (services/directFileUpload.js):
+ * the website's proxy refuses a request body over ~4.5 MB, so the browser
+ * uploads straight to the private bucket and sends only the keys.
+ */
+export async function chatUploadTargets(user, channelId, { files } = {}) {
+  const channel = await loadAccessible(user, channelId);
+  return {
+    uploads: await directUploadTargets(chatFolder(idOf(channel)), files, { maxFiles: MAX_ATTACHMENTS_PER_MESSAGE, capFor: maxBytesFor }),
+  };
+}
+
+/** Uploaded keys → message attachments, checked against storage; never a file already in a message. */
+async function claimChatUploads(channel, keys) {
+  const refs = await claimDirectUploads(chatFolder(idOf(channel)), keys, {
+    capFor: maxBytesFor,
+    taken: (list) => chatRepository.fileInUse(channel._id, list),
+  });
+  return refs.map((r) => ({
+    url: chatFileUrl(idOf(channel), r.publicId.split('/').pop()),
+    publicId: r.publicId, provider: 'r2', kind: r.kind, name: r.name, mime: r.mime, size: r.size, width: null, height: null,
+  }));
+}
+
 export async function sendMessage(user, channelId, {
-  text, clientId, mentions, mentionTeams, mentionAll, orderIds, files, threadRoot, quoteId,
+  text, clientId, mentions, mentionTeams, mentionAll, orderIds, files, threadRoot, quoteId, uploads,
 } = {}) {
   const channel = await loadAccessible(user, channelId);
   // Before any upload: a reply to a thread that is not there must not leave files behind.
@@ -776,10 +803,11 @@ export async function sendMessage(user, channelId, {
   const quote = quoted?.quote ?? null;
   const body = cleanMessageMarkup(cleanText(text));
   const hasFiles = Array.isArray(files) && files.length > 0;
+  const keys = Array.isArray(uploads) ? uploads : [];
   // A photo on its own is a perfectly good message; only an empty one is refused.
-  if (!body && !hasFiles) throw fail('Message cannot be empty', 400);
+  if (!body && !hasFiles && !keys.length) throw fail('Message cannot be empty', 400);
   if (body.length > MESSAGE_MAX_LENGTH) throw fail(tooLongMessage(), 400);
-  if (hasFiles && files.length > MAX_ATTACHMENTS_PER_MESSAGE) {
+  if ((hasFiles ? files.length : 0) + keys.length > MAX_ATTACHMENTS_PER_MESSAGE) {
     throw fail(`You can attach up to ${MAX_ATTACHMENTS_PER_MESSAGE} files at a time`, 400);
   }
 
@@ -795,7 +823,14 @@ export async function sendMessage(user, channelId, {
     throw fail('Only admins and team heads can @all in Team Report', 403);
   }
   const refs = await resolveOrderRefs(orderIds);
-  const attachments = hasFiles ? await uploadChatAttachments(files, { channelId: idOf(channel) }) : [];
+  const claimed = keys.length ? await claimChatUploads(channel, keys) : [];
+  let attachments;
+  try {
+    attachments = [...claimed, ...(hasFiles ? await uploadChatAttachments(files, { channelId: idOf(channel) }) : [])];
+  } catch (err) {
+    await Promise.all(claimed.map((a) => deletePrivateAsset({ publicId: a.publicId, provider: 'r2' })));
+    throw err;
+  }
 
   const result = await insertMessage(channel, {
     kind: 'user', sender: user, text: body, clientId,
