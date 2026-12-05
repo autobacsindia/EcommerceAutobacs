@@ -1197,6 +1197,15 @@ export async function ensureCriticalIndexes() {
     await googleReviews.createIndex({ status: 1, _id: -1 }, { name: 'google_review_status', background: true });
     console.log('✓ Roav Points indexes confirmed');
 
+    // Anonymous staff survey (models/SurveyResponse.js) — same name and options as the
+    // schema. The unique index IS the one-reply-per-phone rule; without it a double
+    // submit would store twice.
+    await db.collection('surveyresponses').createIndex(
+      { survey: 1, deviceHash: 1 },
+      { unique: true, name: 'survey_device_unique', background: true }
+    );
+    console.log('✓ SurveyResponse indexes confirmed');
+
     return { ok: true, error: null };
   } catch (err) {
     // Log but never crash the server over index verification.

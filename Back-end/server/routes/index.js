@@ -92,6 +92,7 @@ import adaptiveThrottlingRoutes from './adaptiveThrottling.js';
 import redisMonitorRoutes from './redisMonitor.js';
 import securityRoutes from './security.js';
 import csrfTokenRoutes from './csrfToken.js';
+import surveyRoutes from './surveys.js';
 import adminStatsRoutes from './adminStats.js';
 import adminRevenueRoutes from './adminRevenue.js';
 import adminMarginRoutes from './adminMargins.js';
@@ -310,5 +311,7 @@ apiRouter.use('/security', securityRoutes);
 // CSRF token seed. Public GET, always no-store — lets a client that has only
 // touched cached catalogue routes obtain a token before its first mutation.
 apiRouter.use('/csrf-token', publicBrowsingRateLimit, csrfTokenRoutes);
+// Anonymous staff surveys: public submit (own limiter inside), admin-only results.
+apiRouter.use('/surveys', surveyRoutes);
 
 export default apiRouter;

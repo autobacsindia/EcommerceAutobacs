@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { isSurveyPath } from '@/components/survey/surveyPath';
 
 /**
  * LogRocket Provider - Frontend Session Replay & Error Tracking
@@ -49,6 +50,10 @@ export function LogRocketProvider({ children }: { children: React.ReactNode }) {
       console.warn('[LogRocket] App ID not configured - session replay disabled');
       return;
     }
+    // The anonymous staff survey is never recorded (see components/survey/surveyPath.ts).
+    // Arriving there by in-app navigation after recording started is covered by the
+    // survey's `data-private` root, which LogRocket redacts.
+    if (isSurveyPath(window.location.pathname)) return;
 
     let cancelled = false;
     const start = () => {

@@ -1,5 +1,6 @@
 'use client';
 
+import { isSurveyPath } from '@/components/survey/surveyPath';
 import { usePathname } from 'next/navigation';
 import StoreFooter from '@/components/home/store/StoreFooter';
 
@@ -18,6 +19,7 @@ export default function ConditionalFooter() {
   const hide =
     path === '/login' ||
     path === '/register' ||
+    isSurveyPath(path) ||
     path.startsWith('/admin') ||
     path === '/team' || path.startsWith('/team/') || path === '/hr' || path.startsWith('/hr/');
 

@@ -388,6 +388,12 @@ export const teamActivityKeys = {
   order: (orderId: string) => [...teamActivityKeys.all, 'order', orderId] as const,
 };
 
+/** `/surveys/year-end-2026/results` — the admin's anonymous staff-survey results. */
+export const staffSurveyKeys = {
+  all: ['staff-survey'] as const,
+  results: () => [...staffSurveyKeys.all, 'results'] as const,
+};
+
 /** `/push/devices` — the admin's "who has pop-ups working". */
 export const pushDeviceKeys = {
   all: ['push-devices'] as const,
