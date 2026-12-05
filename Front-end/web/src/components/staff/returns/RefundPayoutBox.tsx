@@ -154,7 +154,7 @@ export function PayoutWaiting({ r, payout }: { r: ReturnDetail; payout: Payout }
     onSettled: () => invalidate(qc),
   });
   const cancel = useMutation({
-    mutationFn: () => apiClient.post(`/staff/returns/${r.id}/payout/cancel`, {}),
+    mutationFn: () => apiClient.post(`/staff/returns/${r.id}/payout/cancel`, { rev: payout.rev }),
     onSettled: () => invalidate(qc),
   });
   const busy = pay.isPending || reject.isPending || cancel.isPending;
@@ -230,6 +230,11 @@ export function PayoutWaiting({ r, payout }: { r: ReturnDetail; payout: Payout }
       {reject.isError && <p role="alert" className="text-red-700">{errorMessage(reject.error, 'Could not send it back.')}</p>}
 
       {!payout.can.pay && <p className="text-amber-900">The admin pays this from the bank and records the UTR — the refund then completes here.</p>}
+      {!payout.can.pay && payout.revealedAt && (
+        <p className="font-semibold text-amber-900">
+          Admin is paying this{payout.revealedByName ? ` (${payout.revealedByName})` : ''} — it can no longer be edited or cancelled here. Ask the admin to send it back if something is wrong.
+        </p>
+      )}
       {(payout.can.edit || payout.can.cancel) && (
         <div className="flex flex-wrap gap-2">
           {payout.can.edit && <button type="button" className={secondary} disabled={busy} onClick={() => setEditing(true)}>Edit bank details</button>}

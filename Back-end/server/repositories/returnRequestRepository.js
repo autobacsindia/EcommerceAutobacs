@@ -242,7 +242,7 @@ class ReturnRequestRepository {
     shippingDeduction, restockingDeduction, finalAmount, initiatedBy,
     method = 'original_payment', offlineMethod = null, reference = null, paidAt = null,
     shippingShare = 0, serviceLines = [], pickupDeductionReason = null, creditNoteNo = null,
-    expectStoredPickupDeduction,
+    expectStoredPickupDeduction, forPayout = false,
   }) {
     const isOffline = method === 'offline';
     const $set = {
@@ -299,6 +299,11 @@ class ReturnRequestRepository {
         status: 'received',
         'inspection.passed': true,
         'refund.status': { $nin: ['processing', 'completed'] },
+        // A bank-transfer refund waiting for the admin (services/returnPayoutService.js) is
+        // paid only by the admin's "paid": every other refund loses the claim, so a request
+        // sent at the same moment can never become a second payout. (A query filter — `$ne`
+        // is banned only inside an index's partialFilterExpression.)
+        ...(!forPayout && { payoutStatus: { $ne: 'waiting_admin' } }),
         // Optional: only when the stored pickup cost is still the one the amount was
         // computed from (a missing field reads as 0 on returns that never had one).
         ...(expectStoredPickupDeduction != null && {

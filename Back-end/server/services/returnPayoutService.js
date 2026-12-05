@@ -27,6 +27,7 @@
  * masked on every screen; a full-number reveal is explicit and audit-logged. They are
  * never logged, put in a URL, a chat post or a push.
  */
+import * as Sentry from '@sentry/node';
 import AppError from '../utils/AppError.js';
 import auditLogger from './auditLogger.js';
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
@@ -49,6 +50,7 @@ const UPI_RE = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.]{1,63}$/;
 export const PAYOUT_VIA = Object.freeze(['bank_transfer', 'upi']);
 
 const CHANGED = 'Someone else just changed this refund request. Refresh and check it again.';
+const ADMIN_PAYING = 'Admin is paying this — ask the admin to send it back';
 
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
@@ -99,7 +101,7 @@ async function loadForPayout(actor, id) {
   return rr;
 }
 
-const view = (actor, rr) => ({ payout: shapePayout(actor, rr.payoutStatus, rr.payout), payoutStatus: rr.payoutStatus || null });
+const view = (actor, rr) => ({ payout: shapePayout(actor, rr.payoutStatus, rr.payout, rr.refund?.status), payoutStatus: rr.payoutStatus || null });
 
 /**
  * Accounts (or the admin): send the refund to the admin to pay, or edit the one waiting.
@@ -138,6 +140,7 @@ export async function requestPayout(actor, id, body = {}, req) {
   }
 
   const editing = rr.payoutStatus === 'waiting_admin';
+  if (editing && rr.payout?.revealedAt) throw fail(ADMIN_PAYING, 409);
   if (editing && Number(body.rev) !== Number(rr.payout?.rev || 1)) throw fail(CHANGED, 409);
   const rev = editing ? Number(rr.payout.rev || 1) + 1 : 1;
 
@@ -158,7 +161,7 @@ export async function requestPayout(actor, id, body = {}, req) {
     rev,
   };
   const expect = editing
-    ? { payoutStatus: 'waiting_admin', 'payout.rev': rr.payout.rev ?? 1 }
+    ? { payoutStatus: 'waiting_admin', 'payout.rev': rr.payout.rev ?? 1, 'payout.revealedAt': null }
     : { status: 'received', 'inspection.passed': true, 'refund.status': { $nin: ['processing', 'completed'] }, payoutStatus: { $ne: 'waiting_admin' } };
   const done = await returnRequestRepository.transitionPayoutIf(id, expect, {
     $set: { payoutStatus: 'waiting_admin', payout },
@@ -181,13 +184,22 @@ export async function requestPayout(actor, id, body = {}, req) {
 /** Accounts (or the admin): withdraw a request the admin has not paid. */
 export async function cancelPayout(actor, id, body = {}, req) {
   if (!can.accounts(actor)) throw fail('Only accounts sends return refunds.', 403);
+  if (body.rev == null || body.rev === '' || !Number.isFinite(Number(body.rev))) {
+    throw fail('Refresh the page and try again (the request version is missing).', 400);
+  }
   const rr = await loadForPayout(actor, id);
   if (rr.payoutStatus !== 'waiting_admin') throw fail('There is no refund waiting for the admin to pay.', 409);
-  const done = await returnRequestRepository.transitionPayoutIf(id, { payoutStatus: 'waiting_admin', 'payout.rev': rr.payout?.rev ?? 1 }, {
+  if (rr.payout?.revealedAt) throw fail(ADMIN_PAYING, 409);
+  if (Number(body.rev) !== Number(rr.payout?.rev || 1)) throw fail(CHANGED, 409);
+  // Compare-and-set on the version shown AND on the admin not having opened it since.
+  const done = await returnRequestRepository.transitionPayoutIf(id, { payoutStatus: 'waiting_admin', 'payout.rev': rr.payout?.rev ?? 1, 'payout.revealedAt': null }, {
     $set: { payoutStatus: 'cancelled', 'payout.decidedBy': actor._id, 'payout.decidedByName': actorName(actor), 'payout.decidedAt': new Date() },
     $push: { timeline: timeline(`Bank-transfer refund request cancelled by ${actorName(actor)}`, actor) },
   });
-  if (!done) throw fail(CHANGED, 409);
+  if (!done) {
+    const now = await returnRequestRepository.findWithPayout(id);
+    throw fail(now?.payout?.revealedAt ? ADMIN_PAYING : CHANGED, 409);
+  }
   auditLogger.logAction(req, 'RETURN_PAYOUT_CANCELLED', 'ReturnRequest', done._id, { reason: str(body.reason, 300) });
   tellChat('payout_cancelled', done._id);
   return view(actor, done);
@@ -226,7 +238,12 @@ export async function payPayout(actor, id, body = {}, req) {
     throw fail('This refund has already been paid.', 409);
   }
   if (rr.payoutStatus !== 'waiting_admin') throw fail('There is no refund waiting for you to pay.', 409);
-  if (body.rev != null && Number(body.rev) !== Number(rr.payout?.rev || 1)) throw fail(CHANGED, 409);
+  // The version the admin looked at is mandatory: a pay without it could record a
+  // payment against bank details Accounts changed after the admin read them.
+  if (body.rev == null || body.rev === '' || !Number.isFinite(Number(body.rev))) {
+    throw fail('Refresh the page and try again (the request version is missing).', 400);
+  }
+  if (Number(body.rev) !== Number(rr.payout?.rev || 1)) throw fail(CHANGED, 409);
   const reference = str(body.reference, 120);
   if (reference.length < 4) throw fail('Enter the UTR / reference of the transfer — it is the proof the money moved.', 400);
   const via = PAYOUT_VIA.includes(body.via) ? body.via : 'bank_transfer';
@@ -256,11 +273,40 @@ export async function payPayout(actor, id, body = {}, req) {
   }
 
   // The refund is recorded: the money moved, so the request is paid whatever else happened.
-  await returnRequestRepository.transitionPayoutIf(id, {}, {
-    $set: { payoutStatus: 'paid', 'payout.decidedBy': actor._id, 'payout.decidedByName': actorName(actor), 'payout.decidedAt': new Date() },
-  });
+  await markPaid(id, actor);
   auditLogger.logAction(req, 'RETURN_PAYOUT_PAID', 'ReturnRequest', rr._id, { amount: p.amount, via, last4: p.accountLast4 });
   return out;
+}
+
+/**
+ * Flip the request to paid after the refund is recorded. Retried once; if it still fails
+ * the refund itself is safe (refund.status completed blocks any second payout and drops
+ * the request from the admin's list), but the request would read "waiting" — so it pages.
+ */
+async function markPaid(id, actor) {
+  const write = () => returnRequestRepository.transitionPayoutIf(id, { payoutStatus: { $in: ['waiting_admin', 'cancelled', 'rejected'] } }, {
+    $set: { payoutStatus: 'paid', 'payout.decidedBy': actor._id, 'payout.decidedByName': actorName(actor), 'payout.decidedAt': new Date() },
+  });
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const done = await write();
+      if (done) return true;
+      const now = await returnRequestRepository.findWithPayout(id);
+      if (now?.payoutStatus === 'paid') return true;
+      lastErr = new Error(`payout status is ${now?.payoutStatus ?? 'missing'}`);
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  console.error(`[ReturnPayout] refund recorded for return ${idOf(id)} but the request could not be marked paid: ${lastErr?.message}`);
+  Sentry.withScope((scope) => {
+    scope.setContext('return_payout', { returnId: idOf(id) });
+    scope.setTag('payment_action', 'return_payout_paid');
+    scope.setTag('severity', 'high');
+    Sentry.captureMessage('Return payout refund recorded but request not marked paid');
+  });
+  return false;
 }
 
 /** Accounts / the admin: the full account number, to make the transfer. Audit-logged; never cached. */
@@ -268,6 +314,13 @@ export async function revealBank(actor, id, req) {
   const rr = await loadForPayout(actor, id);
   if (!rr.payout) throw fail('No bank details on this return.', 404);
   const accountNumber = decryptField(rr.payout.accountNumber);
+  // The admin opening the number means they may be paying it now: Accounts can no longer
+  // edit or cancel it (only the admin's "send back" reopens it). First reveal wins.
+  if (isAdmin(actor) && rr.payoutStatus === 'waiting_admin' && !rr.payout.revealedAt) {
+    await returnRequestRepository.transitionPayoutIf(id, { payoutStatus: 'waiting_admin', 'payout.revealedAt': null }, {
+      $set: { 'payout.revealedAt': new Date(), 'payout.revealedByName': actorName(actor) },
+    });
+  }
   auditLogger.logAction(req, 'RETURN_PAYOUT_BANK_REVEALED', 'ReturnRequest', rr._id, { last4: rr.payout.accountLast4 });
   return {
     accountName: rr.payout.accountName,

@@ -555,6 +555,7 @@ export async function initiateRefund(req, { authorize = null, payout = false } =
       // between our read and the claim makes the claim miss instead of paying a
       // figure nobody sees any more.
       expectStoredPickupDeduction: existing.refund?.pickupDeduction ?? 0,
+      forPayout: payout,
     });
   } catch (err) {
     // unique_refunded_service_line: another return claimed the same installation line
@@ -569,6 +570,8 @@ export async function initiateRefund(req, { authorize = null, payout = false } =
     throw new AppError(
       ['processing', 'completed'].includes(now?.refund?.status)
         ? 'This refund is already being processed.'
+        : !payout && now?.payoutStatus === 'waiting_admin'
+          ? 'This refund was just sent to the admin to pay by bank transfer. Cancel that request first to refund it another way.'
         : 'This return was just changed. Refresh and check the amount before sending.',
       409,
     );

@@ -26,9 +26,13 @@ export const PAYOUT_STATUS_LABELS = Object.freeze({
 export const maskAccount = (last4) => (last4 ? `XXXXXXXX${last4}` : '');
 
 /** The masked view of a loaded payout, or null. */
-export function shapePayout(actor, status, p) {
+export function shapePayout(actor, status, p, refundStatus = null) {
   if (!maySeeBank(actor) || !status || !p) return null;
   const waiting = status === 'waiting_admin';
+  // A refund already going out another way is never offered to the admin to pay again.
+  const refundOpen = !['processing', 'completed'].includes(refundStatus);
+  // Once the admin has the full number they may be sending the money right now.
+  const adminPaying = Boolean(p.revealedAt);
   return {
     status,
     statusLabel: PAYOUT_STATUS_LABELS[status] || status,
@@ -47,10 +51,12 @@ export function shapePayout(actor, status, p) {
     decidedByName: p.decidedByName || '',
     decidedAt: p.decidedAt || null,
     rejectReason: p.rejectReason || '',
+    revealedAt: p.revealedAt || null,
+    revealedByName: p.revealedByName || '',
     can: {
-      edit: waiting,
-      cancel: waiting,
-      pay: waiting && isAdmin(actor),
+      edit: waiting && !adminPaying,
+      cancel: waiting && !adminPaying,
+      pay: waiting && refundOpen && isAdmin(actor),
       reject: waiting && isAdmin(actor),
     },
   };
@@ -60,7 +66,7 @@ export function shapePayout(actor, status, p) {
 export async function payoutView(actor, rr) {
   if (!maySeeBank(actor) || !rr?.payoutStatus) return null;
   const doc = await returnRequestRepository.findWithPayout(rr._id);
-  return shapePayout(actor, doc?.payoutStatus, doc?.payout);
+  return shapePayout(actor, doc?.payoutStatus, doc?.payout, doc?.refund?.status);
 }
 
 export default { payoutView, shapePayout, maySeeBank };

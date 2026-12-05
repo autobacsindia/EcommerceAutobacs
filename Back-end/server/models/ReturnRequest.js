@@ -481,6 +481,10 @@ const ReturnRequestSchema = new mongoose.Schema({
       decidedByName: { type: String, default: '' },
       decidedAt:     { type: Date, default: null },
       rejectReason:  { type: String, default: '', maxlength: 500 },
+      // The admin opened the full account number — they may be making the transfer now,
+      // so Accounts can no longer edit or cancel it (the admin can send it back).
+      revealedAt:     { type: Date, default: null },
+      revealedByName: { type: String, default: '' },
     }, { _id: false }),
     default: undefined,
     select: false,

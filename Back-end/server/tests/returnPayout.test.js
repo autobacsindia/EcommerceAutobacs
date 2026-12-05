@@ -39,6 +39,8 @@ const { default: Order } = await import('../models/Order.js');
 const { default: ReturnRequest } = await import('../models/ReturnRequest.js');
 const { default: razorpayService } = await import('../services/razorpayService.js');
 const { cleanBank } = await import('../services/returnPayoutService.js');
+const { shapePayout } = await import('../services/returnPayoutView.js');
+const { default: returnRequestRepository } = await import('../repositories/returnRequestRepository.js');
 
 const BASE = '/api/v1';
 const JPEG = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(300, 7)]);
@@ -223,8 +225,103 @@ it('the admin sends it back with a reason; Accounts edits, resends and cancels',
   expect(seen.body.return.can.refund).toBe(true);
 
   await send(accounts, id, { ...bank({ accountName: 'Amalek Kumar' }), formKey: 'f3' }).expect(200);
-  const cancelled = await request(app).post(`${BASE}/staff/returns/${id}/payout/cancel`).set(as(accounts)).send({}).expect(200);
+  // Cancel needs the version on screen.
+  expect((await request(app).post(`${BASE}/staff/returns/${id}/payout/cancel`).set(as(accounts)).send({})).status).toBe(400);
+  expect((await request(app).post(`${BASE}/staff/returns/${id}/payout/cancel`).set(as(accounts)).send({ rev: 9 })).status).toBe(409);
+  const cancelled = await request(app).post(`${BASE}/staff/returns/${id}/payout/cancel`).set(as(accounts)).send({ rev: 1 }).expect(200);
   expect(cancelled.body.payout.status).toBe('cancelled');
   expect((await request(app).post(`${BASE}/staff/returns/${id}/payout/pay`).set(as(admin)).send({ reference: 'UTR99999' })).status).toBe(409);
   expect((await ReturnRequest.findById(id).lean()).refund.status).toBe('pending');
+});
+
+describe('review fixes: no second payout', () => {
+  it('a refund recorded another way loses the claim while a payout request waits (the race)', async () => {
+    const { id } = await passedReturn();
+    const accounts = await login('staff', { team: 'accounts' });
+    await send(accounts, id, { ...bank(), formKey: 'r1' }).expect(200);
+    const claim = (forPayout) => returnRequestRepository.claimForRefund(id, {
+      productValue: 11610, listValue: 11610, discountShare: 0, shippingDeduction: 0, restockingDeduction: 0, finalAmount: 11610,
+      initiatedBy: new mongoose.Types.ObjectId(), method: 'offline', offlineMethod: 'bank_transfer', reference: 'UTR-RACE', forPayout,
+    });
+    // As if the other path passed its pre-check just before the request landed.
+    expect(await claim(false)).toBeNull();
+    expect((await ReturnRequest.findById(id).lean()).refund.status).toBe('pending');
+    expect(await claim(true)).not.toBeNull();
+  });
+
+  it('the admin is never offered Pay on a refund already going out', () => {
+    const admin = { role: 'admin' };
+    const p = { accountName: 'A', accountLast4: '6789', ifsc: 'HDFC0001234', amount: 10, rev: 1 };
+    expect(shapePayout(admin, 'waiting_admin', p, 'pending').can.pay).toBe(true);
+    expect(shapePayout(admin, 'waiting_admin', p, 'processing').can.pay).toBe(false);
+    expect(shapePayout(admin, 'waiting_admin', p, 'completed').can.pay).toBe(false);
+  });
+
+  it('once the admin opens the account number, Accounts can no longer cancel or edit it', async () => {
+    const { id } = await passedReturn();
+    const accounts = await login('staff', { team: 'accounts' });
+    const admin = await login('admin');
+    await send(accounts, id, { ...bank(), formKey: 'c1' }).expect(200);
+    // Accounts opening it does not lock it.
+    await request(app).post(`${BASE}/staff/returns/${id}/payout/reveal`).set(as(accounts)).expect(200);
+    expect((await get(accounts, id)).body.return.payout.can).toMatchObject({ cancel: true, edit: true });
+    await request(app).post(`${BASE}/staff/returns/${id}/payout/reveal`).set(as(admin)).expect(200);
+    const seen = (await get(accounts, id)).body.return.payout;
+    expect(seen).toMatchObject({ can: { cancel: false, edit: false }, revealedAt: expect.any(String) });
+    const cancel = await request(app).post(`${BASE}/staff/returns/${id}/payout/cancel`).set(as(accounts)).send({ rev: 1 });
+    expect(cancel.status).toBe(409);
+    expect(cancel.body.message).toBe('Admin is paying this — ask the admin to send it back');
+    const editAfter = await send(accounts, id, { ...bank({ ifsc: 'SBIN0001234' }), formKey: 'c2', rev: 1 });
+    expect(editAfter.status).toBe(409);
+    expect(editAfter.body.message).toMatch(/Admin is paying this/);
+    // The admin can still send it back, which reopens it for Accounts.
+    await request(app).post(`${BASE}/staff/returns/${id}/payout/reject`).set(as(admin)).send({ reason: 'Wrong branch' }).expect(200);
+    await send(accounts, id, { ...bank({ ifsc: 'SBIN0001234' }), formKey: 'c3' }).expect(200);
+    expect((await get(accounts, id)).body.return.payout.can).toMatchObject({ cancel: true, edit: true });
+  });
+
+  it('pay needs the version the admin looked at', async () => {
+    const { id } = await passedReturn();
+    const accounts = await login('staff', { team: 'accounts' });
+    const admin = await login('admin');
+    await send(accounts, id, { ...bank(), formKey: 'v1' }).expect(200);
+    const noRev = await request(app).post(`${BASE}/staff/returns/${id}/payout/pay`).set(as(admin)).send({ reference: 'UTR412345678901' });
+    expect(noRev.status).toBe(400);
+    expect((await ReturnRequest.findById(id).lean()).refund.status).toBe('pending');
+  });
+
+  it('the final "paid" write is retried, and a lasting failure is reported — never a silent "waiting"', async () => {
+    const { id } = await passedReturn();
+    const accounts = await login('staff', { team: 'accounts' });
+    const admin = await login('admin');
+    await send(accounts, id, { ...bank(), formKey: 'w1' }).expect(200);
+    const real = returnRequestRepository.transitionPayoutIf.bind(returnRequestRepository);
+    let paidWrites = 0;
+    const spy = jest.spyOn(returnRequestRepository, 'transitionPayoutIf').mockImplementation((rid, expect_, update) => {
+      if (update?.$set?.payoutStatus === 'paid') {
+        paidWrites += 1;
+        if (paidWrites === 1) return Promise.reject(new Error('primary stepped down'));
+      }
+      return real(rid, expect_, update);
+    });
+    await request(app).post(`${BASE}/staff/returns/${id}/payout/pay`).set(as(admin)).send({ reference: 'UTR412345678901', rev: 1 }).expect(200);
+    expect(paidWrites).toBe(2);
+    expect((await ReturnRequest.findById(id).lean()).payoutStatus).toBe('paid');
+
+    // Both attempts failing: the refund stays recorded once, and it is logged loudly.
+    spy.mockRestore();
+    const second = await passedReturn();
+    await send(accounts, second.id, { ...bank(), formKey: 'w2' }).expect(200);
+    jest.spyOn(returnRequestRepository, 'transitionPayoutIf').mockImplementation((rid, expect_, update) => (
+      update?.$set?.payoutStatus === 'paid' ? Promise.reject(new Error('down')) : real(rid, expect_, update)));
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
+    await request(app).post(`${BASE}/staff/returns/${second.id}/payout/pay`).set(as(admin)).send({ reference: 'UTR412345678902', rev: 1 }).expect(200);
+    expect(logged.mock.calls.some(([m]) => String(m).includes(`refund recorded for return ${second.id}`))).toBe(true);
+    const after = await ReturnRequest.findById(second.id).lean();
+    expect(after.refund.status).toBe('completed');
+    // The admin's list never offers it again even though the request still reads "waiting".
+    const queue = await request(app).get(`${BASE}/staff/returns?queue=payout`).set(as(admin)).expect(200);
+    expect(queue.body.returns).toEqual([]);
+    expect((await request(app).post(`${BASE}/staff/returns/${second.id}/payout/pay`).set(as(admin)).send({ reference: 'UTR412345678902', rev: 1 })).status).toBe(409);
+  });
 });

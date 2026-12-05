@@ -277,7 +277,16 @@ describe('bank-transfer refund paid by the admin', () => {
     expect(screen.queryByRole('button', { name: /record it/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Send ₹/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel request' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/returns/r1/payout/cancel', {}));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/returns/r1/payout/cancel', { rev: 1 }));
+  });
+
+  it('once the admin has opened the account number, accounts can no longer edit or cancel', async () => {
+    get.mockResolvedValue({ success: true, return: { ...offline, payout: payout({ revealedAt: '2026-12-05T11:00:00Z', revealedByName: 'Admin', can: { edit: false, cancel: false, pay: false, reject: false } }) } });
+    post.mockResolvedValue(preview());
+    wrap(<ReturnPanel id="r1" showRefund />);
+    expect(await screen.findByText(/Admin is paying this \(Admin\)/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel request' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit bank details' })).toBeNull();
   });
 
   it('the admin reveals the number, records the UTR after confirming, or sends it back with a reason', async () => {

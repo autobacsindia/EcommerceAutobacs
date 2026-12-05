@@ -126,6 +126,9 @@ export interface Payout {
   decidedByName: string;
   decidedAt: string | null;
   rejectReason: string;
+  /** The admin opened the full account number — they may be paying it now (Accounts can't edit or cancel). */
+  revealedAt?: string | null;
+  revealedByName?: string;
   can: { edit: boolean; cancel: boolean; pay: boolean; reject: boolean };
 }
 
