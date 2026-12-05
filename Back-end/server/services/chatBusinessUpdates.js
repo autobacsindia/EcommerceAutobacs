@@ -11,7 +11,7 @@
  *
  *   event                         space          who acts next
  *   paid order                    #procurement   procurement — stock check
- *   out of stock                  #sales         the order's seller (website: sales heads)
+ *   out of stock                  #sales         the order's seller (website order: #marketing, its head)
  *   ordered from supplier         #sales         the seller — tell the customer
  *   customer will wait            #procurement   procurement — source it
  *   refund requested              #accounts      accounts — approve or send back
@@ -26,7 +26,7 @@
  *
  *   RETURNS (job `post-return-update`, services/returnService.js):
  *   return raised                 #operations    operations — check the evidence (1 day)
- *   return raised on the website  #sales         the seller (website: sales heads) — call the customer
+ *   return raised on the website  #marketing     the marketing head — call the customer
  *   return approved / rejected    #sales         the seller — tell the customer
  *   return goes to the supplier   #procurement   procurement — arrange the pickup
  *   two pickups failed            #sales         the seller — the return was cancelled
@@ -35,6 +35,11 @@
  *   supplier claim opened         #procurement   procurement — contact the supplier
  *   supplier promised money       #accounts      accounts — confirm when it arrives
  *   refund sent                   #sales         the seller — tell the customer
+ *
+ * WEBSITE ORDERS (no seller): every "tell / call the customer" post above that
+ * says #sales goes to #marketing, @-mentioning the marketing head — except
+ * "ordered from supplier" and "delivered", which are courtesy notes. There is
+ * no sales head, and sales cannot open a website order (customerSide()).
  *
  * #company is never used: it is for people, not for the order feed.
  *
@@ -74,6 +79,7 @@ const SPACE = Object.freeze({
   procurement: 'team:procurement',
   accounts: 'team:accounts',
   operations: 'team:operations',
+  marketing: 'team:marketing',
 });
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
@@ -94,8 +100,8 @@ const soldBy = (order) => (order?.salesUser ? `sold by ${order.salesUser.name ||
 const keyOf = (base, jobId) => (jobId ? `${base}-job-${jobId}` : base);
 
 /**
- * Who on sales answers for this order: its seller, or — for a website order, or a
- * seller who has since left — the sales heads. Mirrors teamWorkflowService's
+ * Who on sales answers for this order: its seller, or — for a seller who has
+ * since left (or a website order's courtesy notes) — the sales heads. Mirrors teamWorkflowService's
  * `can.decide`, so the person mentioned is a person who can act.
  */
 async function salesOwners(order) {
@@ -103,6 +109,20 @@ async function salesOwners(order) {
   const sales = people.filter((u) => u.role === 'staff' && u.staff?.team === 'sales');
   const seller = order?.salesUser && sales.find((u) => idOf(u) === idOf(order.salesUser));
   return seller ? [seller] : sales.filter((u) => u.staff?.isHead);
+}
+
+/**
+ * Who talks to the customer about this order, and where. A seller's order: its
+ * seller (or the sales heads) in #sales. A website order has no seller — and
+ * there is no sales head — so its marketing head (owner, 2026-12-05; teamWorkflowService
+ * can.decide, returnService can.website) in #marketing, which sales cannot read and
+ * marketing can. `fallback` names the team when nobody fits.
+ */
+async function customerSide(order) {
+  if (order?.salesUser) return { space: SPACE.sales, owners: await salesOwners(order), fallback: 'GTM' };
+  const people = await userRepository.findChatUsers();
+  const heads = people.filter((u) => u.role === 'staff' && u.staff?.team === 'marketing' && u.staff?.isHead);
+  return { space: SPACE.marketing, owners: heads, fallback: 'Marketing head' };
 }
 
 const admins = async () => (await userRepository.findChatUsers()).filter((u) => u.role === 'admin');
@@ -143,12 +163,12 @@ const UPDATES = {
   'send-team-out-of-stock-alert': async ({ orderId, itemId }, { jobId }) => {
     const order = await loadOrder(orderId);
     if (!order) return null;
-    const owners = await salesOwners(order);
+    const { space, owners, fallback } = await customerSide(order);
     return orderPost(order, {
-      space: SPACE.sales,
+      space,
       key: keyOf(`out-of-stock-${orderId}-${itemId}`, jobId),
       mention: owners,
-      text: `🟠 Out of stock on ${orderNumber(order)} — ${itemName(order, itemId)}. ${address(owners, 'GTM')}: ask ${customerOf(order)} whether they will wait or want a refund.`,
+      text: `🟠 Out of stock on ${orderNumber(order)} — ${itemName(order, itemId)}. ${address(owners, fallback)}: ask ${customerOf(order)} whether they will wait or want a refund.`,
     });
   },
 
@@ -252,25 +272,25 @@ const WORKFLOW_EVENTS = {
 
   // Accounts sent the refund back with a reason.
   refund_rejected: async (order, { itemId, by, note }, { jobId }) => {
-    const owners = await salesOwners(order);
+    const { space, owners, fallback } = await customerSide(order);
     const reason = String(note || '').trim().slice(0, 300);
     return orderPost(order, {
-      space: SPACE.sales,
+      space,
       key: keyOf(`refund-rejected-${idOf(order._id)}-${itemId}`, jobId),
       mention: owners,
-      text: `↩️ Accounts${by ? ` (${by})` : ''} sent back the refund on ${orderNumber(order)} — ${itemName(order, itemId)}${reason ? `: “${reason}”` : ''}. ${address(owners, 'GTM')}: please follow up with ${customerOf(order)}.`,
+      text: `↩️ Accounts${by ? ` (${by})` : ''} sent back the refund on ${orderNumber(order)} — ${itemName(order, itemId)}${reason ? `: “${reason}”` : ''}. ${address(owners, fallback)}: please follow up with ${customerOf(order)}.`,
     });
   },
 
   // Accounts approved an out-of-stock refund and it went to Razorpay.
   refund_sent: async (order, { itemId, by, note }, { jobId }) => {
-    const owners = await salesOwners(order);
+    const { space, owners, fallback } = await customerSide(order);
     const detail = String(note || '').trim().slice(0, 200);
     return orderPost(order, {
-      space: SPACE.sales,
+      space,
       key: keyOf(`refund-sent-${idOf(order._id)}-${itemId || 'order'}`, jobId),
       mention: owners,
-      text: `💸 Refund sent on ${orderNumber(order)}${itemId ? ` — ${itemName(order, itemId)}` : ''}${by ? ` by ${by}` : ''}${detail ? ` (${detail})` : ''}. ${address(owners, 'GTM')}: let ${customerOf(order)} know — banks usually take 5–7 working days.`,
+      text: `💸 Refund sent on ${orderNumber(order)}${itemId ? ` — ${itemName(order, itemId)}` : ''}${by ? ` by ${by}` : ''}${detail ? ` (${detail})` : ''}. ${address(owners, fallback)}: let ${customerOf(order)} know — banks usually take 5–7 working days.`,
     });
   },
 
@@ -314,31 +334,31 @@ const RETURN_EVENTS = {
     text: `↩️ New ${returnTag(rr)} on ${orderNumber(order)} — ${returnItems(rr)} — ${customerOf(order)}. Operations: check the photos today.`,
   }),
   raised_sales: async (order, rr) => {
-    const owners = await salesOwners(order);
+    const { space, owners, fallback } = await customerSide(order);
     return orderPost(order, {
-      space: SPACE.sales,
+      space,
       key: `return-raised-sales-${idOf(rr._id)}`,
       mention: owners,
-      text: `↩️ ${customerOf(order)} asked to return ${returnItems(rr)} on ${orderNumber(order)} (website). ${address(owners, 'GTM')}: please call them.`,
+      text: `↩️ ${customerOf(order)} asked to return ${returnItems(rr)} on ${orderNumber(order)} (website). ${address(owners, fallback)}: please call them.`,
     });
   },
   approved: async (order, rr) => {
-    const owners = await salesOwners(order);
+    const { space, owners, fallback } = await customerSide(order);
     const where = rr.destination?.kind === 'supplier' ? `straight to ${rr.destination.supplierName}` : 'to our warehouse';
     return orderPost(order, {
-      space: SPACE.sales,
+      space,
       key: `return-approved-${idOf(rr._id)}`,
       mention: owners,
-      text: `✅ ${returnTag(rr)} on ${orderNumber(order)} approved — pickup ${where}. ${address(owners, 'GTM')}: let ${customerOf(order)} know.`,
+      text: `✅ ${returnTag(rr)} on ${orderNumber(order)} approved — pickup ${where}. ${address(owners, fallback)}: let ${customerOf(order)} know.`,
     });
   },
   rejected: async (order, rr) => {
-    const owners = await salesOwners(order);
+    const { space, owners, fallback } = await customerSide(order);
     return orderPost(order, {
-      space: SPACE.sales,
+      space,
       key: `return-rejected-${idOf(rr._id)}`,
       mention: owners,
-      text: `⛔ ${returnTag(rr)} on ${orderNumber(order)} rejected — ${rr.rejectionReason || 'see the return'}. ${address(owners, 'GTM')}: please call ${customerOf(order)}.`,
+      text: `⛔ ${returnTag(rr)} on ${orderNumber(order)} rejected — ${rr.rejectionReason || 'see the return'}. ${address(owners, fallback)}: please call ${customerOf(order)}.`,
     });
   },
   supplier_pickup: (order, rr) => orderPost(order, {
@@ -347,12 +367,12 @@ const RETURN_EVENTS = {
     text: `🚚 ${returnTag(rr)} on ${orderNumber(order)} goes straight to ${rr.destination?.supplierName || 'the supplier'} — ${returnItems(rr)}. Procurement: arrange the pickup.`,
   }),
   pickup_cancelled: async (order, rr) => {
-    const owners = await salesOwners(order);
+    const { space, owners, fallback } = await customerSide(order);
     return orderPost(order, {
-      space: SPACE.sales,
+      space,
       key: `return-pickup-cancelled-${idOf(rr._id)}`,
       mention: owners,
-      text: `⚠️ ${returnTag(rr)} on ${orderNumber(order)} was cancelled after two failed pickups. ${address(owners, 'GTM')}: please call ${customerOf(order)}.`,
+      text: `⚠️ ${returnTag(rr)} on ${orderNumber(order)} was cancelled after two failed pickups. ${address(owners, fallback)}: please call ${customerOf(order)}.`,
     });
   },
   inspected_pass: (order, rr) => orderPost(order, {
@@ -361,12 +381,12 @@ const RETURN_EVENTS = {
     text: `🧾 ${returnTag(rr)} on ${orderNumber(order)} passed inspection — ${returnItems(rr)}. Accounts: please send the refund from Return refunds.`,
   }),
   inspected_fail: async (order, rr) => {
-    const owners = await salesOwners(order);
+    const { space, owners, fallback } = await customerSide(order);
     return orderPost(order, {
-      space: SPACE.sales,
+      space,
       key: `return-failed-${idOf(rr._id)}`,
       mention: owners,
-      text: `⛔ ${returnTag(rr)} on ${orderNumber(order)} failed inspection — ${rr.inspection?.notes || 'see the return'}. ${address(owners, 'GTM')}: please call ${customerOf(order)}.`,
+      text: `⛔ ${returnTag(rr)} on ${orderNumber(order)} failed inspection — ${rr.inspection?.notes || 'see the return'}. ${address(owners, fallback)}: please call ${customerOf(order)}.`,
     });
   },
   supplier_claim_opened: (order, rr) => orderPost(order, {
@@ -386,12 +406,12 @@ const RETURN_EVENTS = {
   },
   // Can recur: a withdrawn offline record can be refunded again — keyed by the job.
   refunded: async (order, rr, _data, { jobId }) => {
-    const owners = await salesOwners(order);
+    const { space, owners, fallback } = await customerSide(order);
     return orderPost(order, {
-      space: SPACE.sales,
+      space,
       key: keyOf(`return-refunded-${idOf(rr._id)}`, jobId),
       mention: owners,
-      text: `💸 Refund of ${inr(rr.refund?.finalAmount)} sent for ${returnTag(rr)} on ${orderNumber(order)}. ${address(owners, 'GTM')}: let ${customerOf(order)} know.`,
+      text: `💸 Refund of ${inr(rr.refund?.finalAmount)} sent for ${returnTag(rr)} on ${orderNumber(order)}. ${address(owners, fallback)}: let ${customerOf(order)} know.`,
     });
   },
 };

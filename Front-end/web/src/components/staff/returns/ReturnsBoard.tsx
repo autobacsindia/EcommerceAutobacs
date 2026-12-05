@@ -59,6 +59,7 @@ const EMPTY: Record<ReturnQueue, string> = {
   refund: 'No return refunds to send.',
   supplier: 'No supplier claims to chase.',
   mine: 'No returns on your orders.',
+  website: 'No returns on website orders.',
   all: 'No returns yet.',
 };
 
@@ -265,7 +266,7 @@ export default function ReturnsBoard(who: { team: string; isHead: boolean; canSe
   const { values, set } = useListParams({ tab: '', ...LIST_KEYS });
   // An unknown tab (an old link, another team's bell) opens the person's first tab.
   const tab = tabs.find((t) => t.key === values.tab)?.key || tabs[0]?.key || 'all';
-  if (!tabs.length) return <p className="text-sm text-gray-500">Returns are handled by operations, procurement, accounts and GTM sellers.</p>;
+  if (!tabs.length) return <p className="text-sm text-gray-500">Returns are handled by operations, procurement, accounts, GTM sellers and the marketing head.</p>;
   return (
     <div className="space-y-4">
       <div role="tablist" className="flex flex-wrap gap-2">

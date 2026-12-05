@@ -74,6 +74,16 @@ export const SOUP_STAGE_LABELS = Object.freeze({
   'gst_invoice.upload': 'GST invoice — upload after dispatch',
 });
 
+/**
+ * Steps only a team head (or an admin) may do — a >10% discount approval. With
+ * no head they are never handed to the team's members, who cannot act: they show
+ * as "Admin to act" (services/followUp/people.js). Admin never holds them.
+ */
+export const HEAD_ONLY_STAGES = Object.freeze(new Set(['quotation.discount_approval']));
+
+/** The pseudo-team of steps only an admin can do (paying, team-clash leave). */
+export const ADMINS_TEAM = 'admins';
+
 /** Sources and what people call them (filters on the board). */
 export const SOUP_SOURCES = Object.freeze({
   order: 'Orders',

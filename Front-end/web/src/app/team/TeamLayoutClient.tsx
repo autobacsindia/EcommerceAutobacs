@@ -19,6 +19,7 @@ import CallProvider from '@/components/calls/CallProvider';
 import { ChatStreamProvider } from '@/hooks/useChatStream';
 import ProjectReminderPopup from '@/components/tasks/ProjectReminderPopup';
 import NewWorkPopup from '@/components/notifications/NewWorkPopup';
+import LiveWorkSync from '@/components/notifications/LiveWorkSync';
 import { LateTasksPrompt } from '@/components/tasks/lateDates';
 
 type NavItem = { href: string; label: string; icon: LucideIcon };
@@ -103,7 +104,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
     confirms supplier money;
     sellers raise returns for customers and follow their own.
   */
-  if (['operations', 'procurement', 'accounts'].includes(team) || (team === 'sales' && canSell)) {
+  // The marketing head follows website-order returns (no seller) to call the customer.
+  if (['operations', 'procurement', 'accounts'].includes(team) || (team === 'sales' && canSell) || (team === 'marketing' && isHead)) {
     nav.push({ href: '/team/returns', label: 'Returns', icon: Undo2 });
   }
   /*
@@ -235,6 +237,8 @@ export default function TeamLayoutClient({
         {children}
         <ProjectReminderPopup tasksHref="/team/tasks" />
         <NewWorkPopup />
+        {/* New tasks, approvals, hot soup and chat badges show without a reload. */}
+        <LiveWorkSync />
         <LateTasksPrompt base="/team/tasks" />
       </PanelShell>
     </CallProvider>

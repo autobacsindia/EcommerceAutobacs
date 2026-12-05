@@ -364,6 +364,30 @@ describe('Payment requests', () => {
       expect((await ops.session.get(`/payment-requests/${id}`)).body.request.status).toBe('paid');
     });
 
+    it('nobody approves their own request: Accounts\' own expense goes to another Accounts person or the admin', async () => {
+      const own = (await expense(accounts.session, { payee: BANK })).body.request.id;
+      const view = (await accounts.session.get(`/payment-requests/${own}`)).body.request;
+      expect(view.can.approve).toBe(false);
+      expect(view.ownRequestNote).toMatch(/someone else approves it/);
+      const refused = await accounts.session.post(`/payment-requests/${own}/approve`);
+      expect(refused.status).toBe(403);
+      expect(refused.body.message).toMatch(/You raised this yourself/);
+      expect((await PaymentRequest.findById(own).lean()).status).toBe('submitted');
+
+      // Another Accounts person may; so may the admin.
+      const other = await makeUser('Asha', 'staff', staff('accounts'));
+      const otherView = (await other.session.get(`/payment-requests/${own}`)).body.request;
+      expect(otherView).toMatchObject({ can: { approve: true }, ownRequestNote: null });
+      expect((await admin.session.post(`/payment-requests/${own}/approve`)).status).toBe(200);
+    });
+
+    it('an Accounts head\'s own expense is refused too; the admin approves it', async () => {
+      const head = await makeUser('Hari', 'staff', staff('accounts', true));
+      const own = (await expense(head.session, { payee: BANK })).body.request.id;
+      expect((await head.session.post(`/payment-requests/${own}/approve`)).status).toBe(403);
+      expect((await admin.session.post(`/payment-requests/${own}/approve`)).body.request.status).toBe('approved');
+    });
+
     it('the admin can attach up to twenty payment screenshots; a twenty-first is refused', async () => {
       const id = await raise();
       const shot = (i) => ({ field: 'proof', buffer: i === 1 ? PDF : JPEG, name: `paid-${i}.${i === 1 ? 'pdf' : 'jpg'}`, type: i === 1 ? 'application/pdf' : 'image/jpeg' });

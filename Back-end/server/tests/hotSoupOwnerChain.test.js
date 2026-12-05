@@ -63,7 +63,7 @@ describe('the fallback chain', () => {
   it('an admin named on the item is never its holder', async () => {
     const p = await people([nevin, boss]);
     expect(resolveOwner(step('operations', boss), p)).toMatchObject({ user: nevin._id, source: 'team_head' });
-    expect(resolveOwner(step('admins', boss), p).source).toBe('unassigned');
+    expect(resolveOwner(step('admins', boss), p).source).toBe('admin_to_act'); // a label, never the admin
   });
 
   it('an admin\'s assignment counts only when nobody valid is named, and only while the assignee is active', async () => {
@@ -73,6 +73,56 @@ describe('the fallback chain', () => {
     expect(resolveOwner(step('operations', null), p, { user: boss._id }).source).toBe('team_head'); // never an admin
     const p2 = await people([asha, nevin, boss]); // Ravi left
     expect(resolveOwner(step('operations', null), p2, { user: ravi._id }).source).toBe('team_head');
+  });
+});
+
+describe('admin-only and head-only steps (owner, 2026-12-05)', () => {
+  const sam = staff('Sam', 'sales');
+  const bala = staff('Bala', 'sales');
+  const sana = staff('Sana', 'sales', { isHead: true });
+  const boss = admin('Vyshnav');
+  const discount = (extra = {}) => step('sales', null, { stage: 'quotation.discount_approval', ...extra });
+
+  it('an admin-only step reads "Admin to act": held by nobody, reminds nobody, escalates to admins', async () => {
+    const p = await people([sam, sana, boss]);
+    const owner = resolveOwner(step('admins', null, { stage: 'payment_request.admin_pay' }), p);
+    expect(owner).toEqual({ user: null, name: 'Admin to act', team: 'admins', source: 'admin_to_act' });
+    expect(holderName(owner)).toBe('Admin to act');
+    expect(holdersOf(owner, p)).toEqual([]);
+    expect(recipientsFor('remind', owner, 'admins', p, 'payment_request.admin_pay')).toEqual([]);
+    expect(recipientsFor('head', owner, 'admins', p, 'payment_request.admin_pay').map((u) => u.name)).toEqual(['Vyshnav']);
+  });
+
+  it('a head-only step goes to the head, and never to the team when there is no head', async () => {
+    expect(resolveOwner(discount(), await people([sam, bala, sana, boss]))).toMatchObject({ user: sana._id, source: 'team_head' });
+    const noHead = await people([sam, bala, boss]);
+    const owner = resolveOwner(discount(), noHead);
+    expect(owner).toMatchObject({ user: null, name: 'Admin to act', team: 'sales', source: 'admin_to_act' });
+    expect(holdersOf(owner, noHead)).toEqual([]);
+    expect(recipientsFor('due', owner, 'sales', noHead, 'quotation.discount_approval')).toEqual([]);
+    // Nobody else can approve it: it is the admin's approval, so it still escalates to them.
+    expect(recipientsFor('head', owner, 'sales', noHead, 'quotation.discount_approval').map((u) => u.name)).toEqual(['Vyshnav']);
+    // An ordinary sales step with no head still goes to the members.
+    expect(resolveOwner(step('sales', null), noHead).source).toBe('team');
+  });
+
+  it('the head is never the holder of an approval on their own quotation', async () => {
+    const p = await people([sam, sana, boss]);
+    expect(resolveOwner(discount({ notUser: sana._id }), p).source).toBe('admin_to_act');
+  });
+
+  it('a stored "Admin to act" is re-checked: a head named since takes the step; admin-only stays', async () => {
+    const stored = { user: null, name: 'Admin to act', team: 'sales', source: 'admin_to_act' };
+    expect(effectiveOwner(stored, 'sales', await people([sam, boss]), 'quotation.discount_approval').source).toBe('admin_to_act');
+    expect(effectiveOwner(stored, 'sales', await people([sam, sana, boss]), 'quotation.discount_approval')).toMatchObject({ user: sana._id });
+    expect(effectiveOwner({ ...stored, team: 'admins' }, 'admins', await people([sana, boss])).source).toBe('admin_to_act');
+  });
+
+  it('a head-only step whose head left falls to "Admin to act", not to the members', async () => {
+    const gone = { ...sana, staff: { ...sana.staff, active: false } };
+    const p = await people([gone, sam, boss]);
+    const held = { user: sana._id, name: 'Sana', team: 'sales', source: 'team_head' };
+    expect(effectiveOwner(held, 'sales', p, 'quotation.discount_approval').source).toBe('admin_to_act');
   });
 });
 

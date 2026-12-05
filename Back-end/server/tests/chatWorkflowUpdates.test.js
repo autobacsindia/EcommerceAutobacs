@@ -11,7 +11,8 @@
  *   - each event lands in the space of the team that acts next, and nowhere else
  *   - #company never receives an automatic post
  *   - out-of-stock / supplier / refund-sent-back / delivered @-mention the
- *     order's seller; a website order (no seller) mentions the sales heads
+ *     order's seller; a website order (no seller) is told in #marketing to the
+ *     marketing head (out of stock, refunds, returns)
  *   - a retried job posts once; a genuinely repeated event posts again
  *   - a mention never reaches someone who cannot see the space, and system
  *     posts never email anyone
@@ -153,13 +154,52 @@ describe('each handoff goes to the team that acts next', () => {
     expect(await inSpace('team:procurement')).toHaveLength(0);
   });
 
-  it('a website order has no seller, so the sales heads are mentioned', async () => {
+  it('a website order has no seller, so #marketing and its head are told — not #sales', async () => {
+    const mktHead = await person('marketing', { isHead: true, name: 'Amar' });
+    await person('marketing', { name: 'Mina' });
     const order = await paidOrder();
     await wf.setStock(procurement, String(order._id), ids(order)[0], { stock: 'out_of_stock' }, req);
     await drainToChat();
     const [post] = await posts();
-    expect(post.text).toMatch(/@Sana:/);
-    expect(post.mentions).toEqual([String(salesHead._id)]);
+    expect(post.space).toBe('team:marketing');
+    expect(post.text).toMatch(/@Amar: ask Ravi whether they will wait/);
+    expect(post.mentions).toEqual([String(mktHead._id)]);
+    expect(await inSpace('team:sales')).toHaveLength(0);
+  });
+
+  it('a website order with no marketing head still posts in #marketing, addressed to the role', async () => {
+    const order = await paidOrder();
+    await wf.setStock(procurement, String(order._id), ids(order)[0], { stock: 'out_of_stock' }, req);
+    await drainToChat();
+    const [post] = await posts();
+    expect(post.space).toBe('team:marketing');
+    expect(post.text).toMatch(/Marketing head: ask Ravi/);
+    expect(post.mentions).toEqual([]);
+  });
+
+  it('a website order: refund sent back and refund sent go to the marketing head', async () => {
+    jest.spyOn(razorpayService, 'refundPayment').mockResolvedValue({ refundId: 'rfnd_w', status: 'pending' });
+    const mktHead = await person('marketing', { isHead: true, name: 'Amar' });
+    const order = await paidOrder();
+    const id = String(order._id);
+    const [cover, mat] = ids(order);
+    const payment = await Payment.create({
+      order: order._id, user: order.user, amount: 7000, gatewayPaymentId: `pay_${id}`,
+      paymentGateway: 'razorpay', paymentMethod: 'upi', status: 'completed',
+    });
+    await Order.updateOne({ _id: order._id }, { $set: { payment: payment._id } });
+    for (const item of [cover, mat]) {
+      await wf.setStock(procurement, id, item, { stock: 'out_of_stock' }, req);
+      await wf.recordDecision(mktHead, id, item, { decision: 'refund' }, req);
+    }
+    await wf.reviewRefund(accounts, id, cover, { approve: false, note: 'Store credit' }, req);
+    await wf.reviewRefund(accounts, id, mat, { approve: true }, req);
+    await drainToChat();
+
+    const mkt = await inSpace('team:marketing');
+    expect(mkt.find((p) => /sent back/.test(p.text)).mentions).toEqual([String(mktHead._id)]);
+    expect(mkt.find((p) => /Refund sent/.test(p.text)).text).toMatch(/@Amar: let Ravi know/);
+    expect(await inSpace('team:sales')).toHaveLength(0);
   });
 
   it('a seller who has left falls back to the sales heads', async () => {

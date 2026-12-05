@@ -32,6 +32,7 @@ const STAFF = {
   procurement: [person('proc-head@x.com', 'procurement', true), person('proc@x.com', 'procurement')],
   operations: [person('ops-head@x.com', 'operations', true), person('ops@x.com', 'operations')],
   sales: [person('sales-head@x.com', 'sales', true), person('rep@x.com', 'sales')],
+  marketing: [person('mkt-head@x.com', 'marketing', true), person('mkt@x.com', 'marketing')],
 };
 
 const order = (over = {}) => ({
@@ -99,6 +100,12 @@ describe('out-of-stock and refund alerts', () => {
     await emailTeamOutOfStockAlert({ orderId: 'o1', itemId: 'i1' });
     expect(recipients()).toEqual(['rep@x.com']);
     expect(mockSendEmail.mock.calls[0][0].text).toMatch(/Snorkel × 1/);
+  });
+
+  it('out of stock on a website order (no seller) → the marketing head, not sales', async () => {
+    mockOrderFindById.mockResolvedValue(order());
+    await emailTeamOutOfStockAlert({ orderId: 'o1', itemId: 'i1' });
+    expect(recipients()).toEqual(['mkt-head@x.com']);
   });
 
   it('refund requested → the accounts heads', async () => {
