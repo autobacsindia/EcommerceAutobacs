@@ -10,7 +10,8 @@
  *           and whoever gave it
  *   head    HEAD_AFTER office minutes later, still late and no new date asked
  *           → the heads of its teams
- *   admin   ADMIN_AFTER office minutes later, same → the admins
+ *   admin   ADMIN_AFTER office minutes later, same → claimed, tells nobody
+ *           (owner, 2026-12-05: admins are not told about due tasks)
  * Office time, holidays and the head/admin gaps are the order follow-up engine's
  * (config/followUp.js), so both ladders keep one clock.
  *

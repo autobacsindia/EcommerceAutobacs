@@ -12,9 +12,7 @@ import ViewWebsiteLink from '@/components/panel/ViewWebsiteLink';
 import { ADMIN_NAV, activeAdminHref, allAdminNavItems, navOpenKey, readOpenGroups, writeOpenGroups } from './adminNav';
 import CallProvider from '@/components/calls/CallProvider';
 import { ChatStreamProvider } from '@/hooks/useChatStream';
-import ProjectReminderPopup from '@/components/tasks/ProjectReminderPopup';
 import NewWorkPopup from '@/components/notifications/NewWorkPopup';
-import { LateTasksPrompt } from '@/components/tasks/lateDates';
 
 interface AdminLayoutClientProps {
   children: React.ReactNode;
@@ -131,9 +129,9 @@ export default function AdminLayoutClient({ children, userName }: AdminLayoutCli
         }
       >
         {children}
-        <ProjectReminderPopup tasksHref="/admin/tasks" />
+        {/* No "your projects" or "late tasks" pop-up here (owner, 2026-12-05):
+            the admin hears approvals, not due dates. The team panel keeps both. */}
         <NewWorkPopup />
-        <LateTasksPrompt base="/admin/tasks" />
       </PanelShell>
     </CallProvider>
     </ChatStreamProvider>

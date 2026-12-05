@@ -2,8 +2,8 @@
  * Who owns a follow-up step, and who hears about each ladder level.
  *
  * Owner rule (2026-12-03): an admin is NEVER a holder, owner or assignee. Admins
- * only watch (the board / overview) and hear the late escalations about other
- * people's steps.
+ * only watch (the board / overview). Since 2026-12-05 they hear no ladder level
+ * at all — their alerts are approvals, which come from each approval's own code.
  *
  *   owner   the person who moved the item into the stage (parcel: who set its
  *           date / dispatched it; any other source: the person it names), if
@@ -19,8 +19,10 @@
  *           left / Unassigned → the same chain again (head → members). Never
  *           an admin: with nobody left it reaches nobody and waits, visible as
  *           Unassigned, for an admin to assign it.
- *   head    the owner's OWN team head(s), never the owner themself → else admins
- *   admin   every admin
+ *   head    the owner's OWN team head(s), never the owner themself → else nobody
+ *   admin   nobody (kept as a level for the record; admins are not alerted)
+ *   Except a step only an admin can do (team 'admins': an approval such as "pay
+ *   this" or a leave clash): its head and admin levels go to the admins.
  * Within one ladder cycle nobody hears twice.
  *
  * Old rows: before this rule a step with nobody to hold it was stored with the
@@ -32,6 +34,8 @@ import userRepository from '../../repositories/userRepository.js';
 import { STAFF_TEAM_LABELS } from '../../config/staff.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
+/** The team of a step only an admin can act on (services/hotSoup/sources.js). */
+const ADMINS_TEAM = 'admins';
 export const isActiveStaff = (u) => u?.role === 'staff' && u.staff?.active === true;
 const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''));
 
@@ -128,11 +132,15 @@ export function holdersOf(owner, people) {
 export function recipientsFor(level, owner, team, people) {
   const eff = effectiveOwner(owner, team, people);
   if (level === 'remind' || level === 'due') return holdersOf(eff, people);
+  // A step only an admin can do (an approval: pay this, a leave clash — team
+  // 'admins') still reaches the admins when it runs late: it IS their approval.
+  if (team === ADMINS_TEAM) return level === 'admin' || level === 'head' ? people.admins : [];
+  // Owner, 2026-12-05: otherwise admins are not told about late hot-soup /
+  // follow-up steps. With no head it reaches nobody and waits on the admin's board.
   if (level === 'head') {
-    const heads = people.headsOf(eff.team || owner?.team || team).filter((h) => idOf(h._id) !== idOf(owner?.user) && idOf(h._id) !== idOf(eff.user));
-    return heads.length ? heads : people.admins;
+    return people.headsOf(eff.team || owner?.team || team).filter((h) => idOf(h._id) !== idOf(owner?.user) && idOf(h._id) !== idOf(eff.user));
   }
-  return people.admins;
+  return [];
 }
 
 /** Is `actor` the step's owner, a head of its team / the owner's team, or an admin? */

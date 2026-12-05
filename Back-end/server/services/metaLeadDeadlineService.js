@@ -93,7 +93,8 @@ async function managers() {
   const active = (u) => u.role === 'admin' || u.staff?.active === true;
   return {
     gtmHeads: people.filter((u) => active(u) && gtmRoleOf(u) === 'head'),
-    seniors: people.filter((u) => active(u) && (u.role === 'admin' || (u.staff?.team === STAFF_TEAMS.MARKETING && u.staff?.isHead === true))),
+    // No admin (owner, 2026-12-05): admins are not told about late follow-ups.
+    seniors: people.filter((u) => active(u) && u.role !== 'admin' && u.staff?.team === STAFF_TEAMS.MARKETING && u.staff?.isHead === true),
   };
 }
 const pageFor = (u) => (u.role === 'admin' ? ADMIN_PAGE : PAGE);
@@ -178,6 +179,8 @@ const isReviewer = (u) => u?.role === 'admin' || gtmRoleOf(u) === 'head'
  * Only rows with something in them. A failed count drops the row, never the bell.
  */
 export async function bellItemsFor(user, now = new Date()) {
+  // An admin's bell carries approvals only (owner, 2026-12-05) — no follow-ups due or late.
+  if (user?.role === 'admin') return [];
   const page = user?.role === 'admin' ? ADMIN_PAGE : PAGE;
   const holds = user?.role === 'admin' || gtmRoleOf(user) !== null;
   const reviews = isReviewer(user);

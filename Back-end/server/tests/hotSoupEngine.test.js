@@ -173,7 +173,7 @@ describe('the hot-soup sweep', () => {
   const only = (subject) => sources.SOUP_SOURCE_LIST.filter((s) => s.subject === subject);
   const sweep = (when, env = LIVE, subject = null) => runSoupSweep({ now: ist(when), env, ...(subject ? { sources: only(subject) } : {}) });
 
-  it('remind → due → head → admin, each once, to the right people', async () => {
+  it('remind → due → head → admin, each once, to the right people (the admin level tells nobody)', async () => {
     // Logged before opening: counts from 10:00. 2 office days (960 min): due Wed 10:00.
     await problem(member, '2026-11-23 09:30');
     await sweep('2026-11-24 15:00'); // past 75% (Tue 14:00)
@@ -185,30 +185,28 @@ describe('the hot-soup sweep', () => {
     expect(row).toMatchObject({ subject: 'problem', refLabel: expect.stringMatching(/^Problem /), hrefTeam: expect.stringMatching(/^\/team\/problems\//) });
     expect(row.ownerAtLate).toMatchObject({ user: member._id, source: 'holder' });
     expect(levelsOf(row)).toEqual(['remind', 'due', 'head', 'admin']);
-    expect(pushes.map((p) => p.to)).toEqual([[String(member._id)], [String(head._id)], [String(admin._id)]]);
+    expect(pushes.map((p) => p.to)).toEqual([[String(member._id)], [String(head._id)]]);
     expect(pushes[0].urls[0]).toMatch(/^\/team\/problems\//);
-    expect(pushes[2].urls[0]).toMatch(/^\/admin\/problems\//);
     // The pop-up line opens the item, not an order.
     const line = await StaffTaskInbox.findOne({ user: member._id, kind: 'followup_due' }).lean();
     expect(line.href).toMatch(/^\/team\/problems\//);
     expect(line.order).toBeUndefined();
     // Again, and twice at once: nothing more.
     await Promise.all([sweep('2026-11-26 10:10'), sweep('2026-11-26 10:10')]);
-    expect(pushes).toHaveLength(3);
+    expect(pushes).toHaveLength(2);
     expect((await rows())[0].levelsReached).toHaveLength(4);
   });
 
-  it('nobody can hold it (Accounts: no head, no members) → Unassigned; admins hear only the escalation, naming no "you"', async () => {
+  it('nobody can hold it (Accounts: no head, no members) → Unassigned; nobody is told, not even an admin', async () => {
     await transfer('2026-11-23 10:00');
     await sweep('2026-11-23 14:05');
     await sweep('2026-11-25 14:05');
     const [row] = await rows();
     expect(row.ownerAtLate).toMatchObject({ user: null, source: 'unassigned' });
     expect(await StaffTaskInbox.countDocuments({ kind: 'followup_due' })).toBe(0); // nobody was told it is theirs
-    expect(pushes.length).toBeGreaterThan(0);
-    expect(pushes.every((p) => p.to.length === 1 && p.to[0] === String(admin._id) && /^Late follow-up/.test(p.title))).toBe(true);
-    const adminLines = await StaffTaskInbox.find({ user: admin._id }).lean();
-    expect(adminLines.every((l) => l.kind === 'followup_escalated' && /^An unassigned step is/.test(l.text))).toBe(true);
+    expect(levelsOf(row)).toEqual(expect.arrayContaining(['head', 'admin'])); // reached and recorded …
+    expect(pushes).toHaveLength(0); // … but nobody is told
+    expect(await StaffTaskInbox.countDocuments({ user: admin._id })).toBe(0);
   });
 
   it('Accounts with members but no head → the members hold it together', async () => {
