@@ -31,6 +31,7 @@ import employeeRepository from '../../../repositories/hr/employeeRepository.js';
 import { MONTH_RE, PAYROLL_ADJUSTMENT_KINDS } from '../../../config/hr.js';
 import { getHrSettings } from '../settings.js';
 import { recordHrAudit } from '../audit.js';
+import { isOwnRecord, OWN_RECORD_MESSAGE } from '../../../middleware/hrAuth.js';
 import { monthAttendanceSummary, markMonthLocked, markMonthUnlocked } from './attendanceSource.js';
 import { computePayslip, daysInMonth, BLOCKING_WARNINGS, EARNING_ADJUSTMENTS } from './calculate.js';
 import { payrollRules } from './rules.js';
@@ -441,6 +442,7 @@ export async function addAdjustment(actor, month, input = {}, req = null) {
   if (!mongoose.isValidObjectId(input.employeeId)) throw fail('Employee not found', 404);
   const employee = await employeeRepository.findById(input.employeeId);
   if (!employee) throw fail('Employee not found', 404);
+  if (isOwnRecord(actor, employee)) throw fail(OWN_RECORD_MESSAGE, 403);
   const cid = String(input.clientRequestId || '').trim();
   if (cid && !/^[\w:-]{6,80}$/.test(cid)) throw fail('Bad clientRequestId.', 400);
   const key = cid ? `manual:${actor._id}:${cid}` : undefined;
@@ -472,6 +474,8 @@ export async function cancelAdjustment(actor, id, { reason, req = null } = {}) {
   const a = await payrollRepository.findAdjustment(id);
   if (!a) throw fail('Adjustment not found', 404);
   if (a.cancelledAt) return { adjustment: shapeAdjustment(a), replay: true };
+  // Cancelling your own deduction is changing your own pay too.
+  if (isOwnRecord(actor, await employeeRepository.findById(a.employee))) throw fail(OWN_RECORD_MESSAGE, 403);
   await assertMonthEditable(a.month);
   const row = await withTx(async (session) => {
     const r = await payrollRepository.cancelAdjustment(a._id, actor._id, new Date(), session);
