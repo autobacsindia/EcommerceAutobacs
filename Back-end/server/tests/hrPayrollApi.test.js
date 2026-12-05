@@ -178,6 +178,23 @@ describe('HR payroll API', () => {
       expect((await addSalary(aliceP, salary(16000, 6000, 9000))).status).toBe(409);
       expect((await addSalary(aliceP, salary(16000, 6000, 9000, { effectiveFrom: '2025-04', reason: 'Raise' }))).status).toBe(201);
     });
+    test('HR cannot add their own salary row or bonus, or cancel their own deduction; the admin can', async () => {
+      const hrP = (await hr.agent.post('/api/v1/hr/employees').send({ name: hr.user.name, user: hr.id, joinDate: '2024-01-01' })).body.employee;
+      const own = await addSalary(hrP, salary(50000, 20000, 30000));
+      expect(own.status).toBe(403);
+      expect(own.body.message).toMatch(/your own record/);
+      expect(await SalaryStructure.countDocuments({ employee: hrP.id })).toBe(0);
+      expect((await addSalary(hrP, salary(15000, 6000, 9000), admin)).status).toBe(201);
+
+      const bonus = await hr.agent.post(`/api/v1/hr/payroll/${MONTH}/adjustments`).send({ employeeId: hrP.id, kind: 'bonus', amountPaise: R(5000), reason: 'Diwali' });
+      expect(bonus.status).toBe(403);
+      // Someone else's bonus is still fine for HR.
+      expect((await hr.agent.post(`/api/v1/hr/payroll/${MONTH}/adjustments`).send({ employeeId: bobP.id, kind: 'bonus', amountPaise: R(500), reason: 'Diwali' })).status).toBe(201);
+      const recovery = await admin.agent.post(`/api/v1/hr/payroll/${MONTH}/adjustments`).send({ employeeId: hrP.id, kind: 'advance_recovery', amountPaise: R(2000), reason: 'Advance' });
+      expect(recovery.status).toBe(201);
+      expect((await hr.agent.post(`/api/v1/hr/adjustments/${recovery.body.adjustment.id}/cancel`).send({ reason: 'mine' })).status).toBe(403);
+    });
+
     test('the employee sees their own salary; another employee, a head and a customer do not', async () => {
       await addSalary(aliceP, salary(15000, 6000, 9000));
       const mine = await alice.agent.get('/api/v1/hr/me/salary');

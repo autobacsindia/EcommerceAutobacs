@@ -130,6 +130,8 @@ describe('every source answers the adapter contract', () => {
     // Payments: Accounts checks, then the admin pays.
     expect(s(sources.paymentRequestSource, FIXTURES.payment_request[0])[0]).toMatchObject({ stage: 'payment_request.accounts_check', team: 'accounts' });
     expect(s(sources.paymentRequestSource, { ...FIXTURES.payment_request[0], status: 'approved', approvedAt: at })[0]).toMatchObject({ stage: 'payment_request.admin_pay', team: 'admins' });
+    // Accounts' own request: they may not approve it, so it waits on the admin, not on them.
+    expect(s(sources.paymentRequestSource, { ...FIXTURES.payment_request[0], team: 'accounts' })[0]).toMatchObject({ stage: 'payment_request.accounts_check', team: 'admins' });
     // Quotations: a discount waits on the head; a parked quote is nobody's soup until its date.
     expect(s(sources.quotationSource, FIXTURES.quotation[0])[0]).toMatchObject({ stage: 'quotation.discount_approval', team: 'sales', candidate: null });
     const open = { ...FIXTURES.quotation[0], discountApproval: undefined };

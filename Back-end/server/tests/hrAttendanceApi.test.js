@@ -569,6 +569,46 @@ describe('corrections', () => {
   });
 });
 
+describe('HR never decides their own attendance (owner, 2026-12-05)', () => {
+  let hrP;
+  beforeEach(async () => {
+    hrP = (await EmployeeProfile.create({
+      name: 'Hema HR', user: hr.user._id, team: 'hr', status: 'active', employeeCode: `EMP-H${n}`, createdBy: admin.user._id,
+      workSites: [site.id], joinDate: '2020-01-01',
+    })).toObject();
+  });
+
+  test('their own missed-punch fix: HR is refused, the admin approves', async () => {
+    const date = pastWorkday(3);
+    const c = await hr.agent.post(`${API}/me/corrections`).send({ clientRequestId: uid(), date, punchType: 'in', at: istInstant(date, '10:00').toISOString(), reason: 'Phone died' });
+    expect(c.status).toBe(201);
+    const own = await hr.agent.post(`${API}/corrections/${c.body.correction.id}/decide`).send({ decision: 'approve', rev: 0 });
+    expect(own.status).toBe(403);
+    expect(own.body.message).toMatch(/your own record/);
+    expect(await AttendancePunch.countDocuments({ employee: hrP._id })).toBe(0);
+    expect((await admin.agent.post(`${API}/corrections/${c.body.correction.id}/decide`).send({ decision: 'approve', rev: 0 })).status).toBe(200);
+  });
+
+  test('their own held clock-in: HR is refused, the admin decides', async () => {
+    await enrolFace(hr.agent, ALICE_FACE);
+    const held = await punchReq(hr.agent, { offline: true, at: new Date(Date.now() - 30 * 3600000), purpose: 'offline' });
+    expect(held.res.body.punch.status).toBe('pending_review');
+    const id = (await AttendancePunch.findOne({ employee: hrP._id }).lean())._id;
+    expect((await hr.agent.post(`${API}/punches/${id}/decide`).send({ decision: 'accept' })).status).toBe(403);
+    expect((await AttendancePunch.findById(id).lean()).status).toBe('pending_review');
+    expect((await admin.agent.post(`${API}/punches/${id}/decide`).send({ decision: 'accept' })).status).toBe(200);
+  });
+
+  test('a manual punch for themself: HR is refused; for someone else it still works; the admin may add theirs', async () => {
+    const date = pastWorkday(2);
+    const add = (agent, emp) => agent.post(`${API}/employees/${emp._id}/punches`).send({ clientPunchId: uid(), type: 'in', at: istInstant(date, '09:00').toISOString() });
+    expect((await add(hr.agent, hrP)).status).toBe(403);
+    expect(await AttendancePunch.countDocuments({ employee: hrP._id })).toBe(0);
+    expect((await add(hr.agent, aliceP)).status).toBe(201);
+    expect((await add(admin.agent, hrP)).status).toBe(201);
+  });
+});
+
 describe('overtime, month view, payroll exports, auto-close', () => {
   const manual = (agent, employeeId, type, at, date) => agent.post(`${API}/employees/${employeeId}/punches`)
     .send({ clientPunchId: uid(), type, at: at.toISOString(), ...(date ? { date } : {}) });
