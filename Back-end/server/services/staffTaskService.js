@@ -285,7 +285,7 @@ export const mayDecideNewDate = (u, t) => mayDecide(u, t, t.lateRequest);
 /** Asks for more time made BEFORE the deadline, per task. After it, asking is how a late task moves, so no limit. */
 export const EARLY_ASKS_MAX = 2;
 export const LATE_NOTE_MIN = 5;
-export const LATE_NEEDS_ASK = 'This task is late. Give a reason and a new date — it goes to whoever gave you the task to approve.';
+export const LATE_NEEDS_ASK = 'This task is late. Give a reason and a new date — your team head approves it (the admin, if you are the head or your team has none).';
 
 /** The bucket a task lives in, and its sort key inside it. */
 export function placeOf({ status, dueOn, dueTime, completedAt, archivedAt }) {
