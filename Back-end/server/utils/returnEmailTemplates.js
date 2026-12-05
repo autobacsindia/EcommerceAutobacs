@@ -46,7 +46,7 @@ const itemLines = (rr) =>
  * @returns {{ subject: string, text: string, html: string }}
  */
 /** How to describe an offline payout to the customer who received it. */
-const OFFLINE_METHOD_WORDS = Object.freeze({
+export const OFFLINE_METHOD_WORDS = Object.freeze({
   cash: 'cash',
   bank_transfer: 'bank transfer',
   upi: 'UPI',

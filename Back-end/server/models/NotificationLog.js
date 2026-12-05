@@ -52,6 +52,11 @@ const notificationLogSchema = new mongoose.Schema({
       'item_received',
       'refund_processed',
       'tracking_update',
+      // Return WhatsApp twins (services/whatsapp/returnWhatsApp.js); return_requested,
+      // return_approved and return_rejected above are reused.
+      'return_pickup_booked',
+      'return_cancelled',
+      'return_refunded',
       // WhatsApp order updates (services/whatsapp/orderWhatsAppService.js)
       'order_out_for_delivery',
       'order_delivery_failed',

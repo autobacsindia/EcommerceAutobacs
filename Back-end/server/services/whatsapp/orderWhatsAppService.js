@@ -3,7 +3,7 @@
  *
  * Every customer order email (confirmed, shipped, out for delivery, missed delivery,
  * delivered, cancelled, payment failed, refund started, refund processed, extra
- * payment received, GST invoice sent) has a
+ * payment received, GST invoice sent) — and every return email (returnWhatsApp.js) — has a
  * WhatsApp message enqueued BESIDE it, as its own `send-order-whatsapp` job. Separate
  * jobs on purpose: a WhatsApp failure never retries, delays or blocks the email, and
  * an email failure never re-sends the WhatsApp message.
@@ -45,6 +45,8 @@ import { isOptedOut } from './optOutService.js';
 import { takeDailySlot } from './dailyLimit.js';
 import { STILL_ON_IT_LINES } from '../../utils/orderProgressEmail.js';
 import { enqueueOrderPush } from '../appPush/orderPush.js';
+import returnRequestRepository from '../../repositories/returnRequestRepository.js';
+import { OFFLINE_METHOD_WORDS } from '../../utils/returnEmailTemplates.js';
 
 export const WHATSAPP_JOB = 'send-order-whatsapp';
 
@@ -68,7 +70,17 @@ const LOG_EVENT = {
   // Money and paperwork after the order (extraChargeEffects / gstInvoiceService).
   extra_paid: 'order_extra_payment_received',
   invoice_ready: 'gst_invoice_sent',
+  // Returns (services/whatsapp/returnWhatsApp.js): one message per return email.
+  return_submitted: 'return_requested',
+  return_approved: 'return_approved',
+  return_pickup_booked: 'return_pickup_booked',
+  return_rejected: 'return_rejected',
+  return_pickup_failed: 'return_cancelled',
+  return_refunded: 'return_refunded',
 };
+
+/** Events about one return; they need the ReturnRequest (opts.returnId) to send. */
+export const isReturnEvent = (status) => typeof status === 'string' && status.startsWith('return_');
 
 /** Plain-English reasons, shown on the staff order page. */
 export const SKIP_REASONS = Object.freeze({
@@ -103,7 +115,7 @@ const cancelReason = (order) => {
  * changing the ORDER of variables here without re-approving the template sends
  * customers the wrong values in the wrong places.
  */
-export function buildTemplateParams(order, status, { shipment = null, user = null, amount = null, stage = null, detail = null } = {}) {
+export function buildTemplateParams(order, status, { shipment = null, user = null, amount = null, stage = null, detail = null, ret = null } = {}) {
   const origin = storefrontOrigin();
   if (!origin) return null;
   const name = (order.shippingAddress?.fullName || user?.name || 'there').trim();
@@ -151,6 +163,40 @@ export function buildTemplateParams(order, status, { shipment = null, user = nul
     case 'invoice_ready':
       return [name, String(detail || '').trim() || 'your GST invoice', ref];
     default:
+      return isReturnEvent(status) ? returnParams(status, { name, ref, origin, ret }) : null;
+  }
+}
+
+/**
+ * The return messages, read off the return AS IT IS NOW (like the return email), so a
+ * corrected AWB or refund amount is what the customer sees. Null when the return is
+ * missing or a value the message is about is missing — nothing is sent rather than a
+ * message with a hole in it.
+ */
+function returnParams(status, { name, ref, origin, ret }) {
+  if (!ret) return null;
+  switch (status) {
+    case 'return_submitted':
+    case 'return_approved':
+      return [name, ref];
+    case 'return_pickup_booked': {
+      const awb = String(ret.courier?.trackingNumber || '').trim();
+      if (!awb) return null;
+      return [name, ref, String(ret.courier?.provider || '').trim() || 'our courier partner', awb];
+    }
+    case 'return_rejected':
+      return [name, ref, String(ret.rejectionReason || '').trim().slice(0, 200) || 'please see the email we sent you'];
+    case 'return_pickup_failed':
+      return [name, ref, `${origin}/contact`];
+    case 'return_refunded': {
+      const amt = Number(ret.refund?.finalAmount);
+      if (!(amt > 0)) return null;
+      const how = ret.refund?.method === 'offline'
+        ? `by ${OFFLINE_METHOD_WORDS[ret.refund?.offlineMethod] || 'an offline payment'}`
+        : 'to your original payment method';
+      return [name, formatAmount(amt), ref, how];
+    }
+    default:
       return null;
   }
 }
@@ -186,7 +232,7 @@ const logMessage = async (fields) => {
  * @throws on a TRANSIENT send failure, so BullMQ retries (the claim is released first)
  */
 export async function sendOrderWhatsApp(orderId, status, opts = {}, deps = {}) {
-  const { shipmentId = null, occurrence = null, amount = null, detail = null, finalAttempt = false } = opts;
+  const { shipmentId = null, occurrence = null, amount = null, detail = null, returnId = null, finalAttempt = false } = opts;
   const send = deps.send || sendTemplate;
 
   const cfg = getWhatsAppConfig(toE164India);
@@ -204,6 +250,13 @@ export async function sendOrderWhatsApp(orderId, status, opts = {}, deps = {}) {
     : null;
   if (shipmentId && !shipment) return { status: 'not-found' };
   if (!stillRelevant(order, status, shipment, occurrence)) return { status: 'stale' };
+
+  // A return message needs its return, and the return must belong to this order.
+  let ret = null;
+  if (isReturnEvent(status)) {
+    ret = returnId ? await returnRequestRepository.findById(returnId).lean() : null;
+    if (!ret || String(ret.order) !== String(order._id)) return { status: 'not-found' };
+  }
 
   // A progress event whose template has not been approved yet sends nothing rather
   // than a template name Meta would reject (config/whatsapp.js OPTIONAL_TEMPLATES).
@@ -240,7 +293,7 @@ export async function sendOrderWhatsApp(orderId, status, opts = {}, deps = {}) {
   if (await isOptedOut(to)) return skip('opted-out', to);
   if (cfg.testRecipients && !cfg.testRecipients.has(to)) return skip('not-allowlisted', to);
 
-  const params = buildTemplateParams(order, status, { shipment, user, amount, stage: occurrence, detail });
+  const params = buildTemplateParams(order, status, { shipment, user, amount, stage: occurrence, detail, ret });
   if (!params) {
     console.warn(`[WhatsApp] Cannot build the ${status} message for order ${orderId} (FRONTEND_URL unset or a value missing) — skipped`);
     return { status: 'no-link' };
@@ -329,7 +382,7 @@ export function enqueueOrderWhatsApp(orderId, status, opts = {}) {
   if (!WHATSAPP_EVENTS.has(status) || !queueConfigured()) return null;
   const cfg = getWhatsAppConfig(toE164India);
   if (!cfg || !cfg.templates[status]) return null;
-  const { shipmentId = null, occurrence = null, amount = null, detail = null } = opts;
+  const { shipmentId = null, occurrence = null, amount = null, detail = null, returnId = null } = opts;
   const id = String(orderId);
   // BullMQ refuses ':' in a custom job id.
   const jobId = `wa|${id}|${notificationKey(status, shipmentId, occurrence).replace(/:/g, '|')}`;
@@ -344,6 +397,7 @@ export function enqueueOrderWhatsApp(orderId, status, opts = {}) {
           ...(occurrence != null ? { occurrence } : {}),
           ...(amount != null ? { amount } : {}),
           ...(detail ? { detail: String(detail).slice(0, 200) } : {}),
+          ...(returnId ? { returnId: String(returnId) } : {}),
         },
         {
           jobId,
