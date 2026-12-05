@@ -1,5 +1,6 @@
 'use client';
 
+import { isSurveyPath } from '@/components/survey/surveyPath';
 import { usePathname } from 'next/navigation';
 import StoreHeader from '@/components/home/store/StoreHeader';
 import type { NavCategory } from '@/lib/navCategories';
@@ -32,6 +33,7 @@ export default function ConditionalHeader({ navCategories }: { navCategories: Na
     path === '/login' ||
     path === '/register' ||
     path === '/careers' ||
+    isSurveyPath(path) ||
     path.startsWith('/admin') ||
     path === '/team' || path.startsWith('/team/') || path === '/hr' || path.startsWith('/hr/');
 

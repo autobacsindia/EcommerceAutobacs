@@ -46,6 +46,8 @@ const DISALLOW = [
   // The thank-you card QR path; redirects to /hilux-owners. Keep crawlers off both.
   '/onam',
   '/hilux-owners',
+  // Anonymous year-end staff survey — shared with staff by direct link only.
+  '/thank-you-2026',
   // Dev-only visual harnesses. They 404 in production; this is the second line of
   // defence for preview/test tiers, which are publicly reachable.
   '/dev',
