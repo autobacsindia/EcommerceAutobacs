@@ -27,6 +27,13 @@ export const seesReceived = (u) => mayDecide(u) || onTeam(u, STAFF_TEAMS.MARKETI
 export const seesOrderExtras = (u) => seesAllExtras(u) || onTeam(u, STAFF_TEAMS.PROCUREMENT) || onTeam(u, STAFF_TEAMS.OPERATIONS)
   || onTeam(u, STAFF_TEAMS.MARKETING);
 export const isReceivedOutside = (extra) => extra?.paidVia === 'received_outside';
+/**
+ * Carries the "received" details: an entry recorded as money already received, or a
+ * paid extra charge staff turned into a price change (owner, 2026-12-05: the customer
+ * had already paid, but it was entered with "Add extra charge"). Such a charge keeps its
+ * own paidVia (bank transfer / Razorpay), so its refund still goes the way it came.
+ */
+export const hasReceivedDetails = (extra) => isReceivedOutside(extra) || !!extra?.received;
 /** The purpose rules of a received entry (an entry saved before purposes existed is product money). */
 export const purposeOf = (extra) => RECEIVED_PURPOSES[extra?.received?.purpose] || RECEIVED_PURPOSES.product;
 
@@ -63,7 +70,7 @@ export function linePricesWithExtras(order, extras = []) {
     row.changes.push({ id: idOf(e._id), amount: paise / 100, on: e.received?.on || e.paidAt || null, reference: e.received?.reference || '' });
   };
   for (const e of extras) {
-    if (!isReceivedOutside(e) || !isKeptEntry(e) || !purposeOf(e).margin) continue;
+    if (!isPriceChange(e) || !isKeptEntry(e)) continue;
     const paise = toPaise(e.amount);
     const named = e.received?.item?.lineId ? lines.find((l) => l.id === idOf(e.received.item.lineId)) : null;
     if (named) { add(named, paise, e); continue; }
@@ -92,7 +99,7 @@ export const priceChangesOf = (order, extras = []) => [...linePricesWithExtras(o
   .map(([lineId, v]) => ({ lineId, ...v }));
 
 /** A "price change" entry: money received outside the website for a product (not a charge). */
-export const isPriceChange = (e) => isReceivedOutside(e) && purposeOf(e).margin;
+export function isPriceChange(e) { return hasReceivedDetails(e) && purposeOf(e).margin; }
 
 /**
  * The order as it stands after price changes, for every screen and the order summary
@@ -151,7 +158,7 @@ export const isKeptEntry = (e) => e?.status === 'paid' && (!e.refund || e.refund
  * figure is its snapshot (`order.tax`); only product money adds GST.
  */
 export function gstWithExtras(order, extras = []) {
-  const extraGst = extras.filter((e) => isReceivedOutside(e) && isKeptEntry(e))
+  const extraGst = extras.filter((e) => hasReceivedDetails(e) && isKeptEntry(e))
     .reduce((s, e) => s + Math.round((Number(e.received?.gst) || 0) * 100), 0);
   const original = Math.round((Number(order?.tax) || 0) * 100);
   return { original: original / 100, extras: extraGst / 100, total: (original + extraGst) / 100 };
@@ -159,7 +166,7 @@ export function gstWithExtras(order, extras = []) {
 
 /** Product money received on the order (GST included), in paise — what the margin adds to the sale. */
 export const productReceivedPaise = (extras = []) => extras
-  .filter((e) => isReceivedOutside(e) && isKeptEntry(e) && purposeOf(e).margin)
+  .filter((e) => isPriceChange(e) && isKeptEntry(e))
   .reduce((s, e) => s + toPaise(e.amount), 0);
 /**
  * The same money, by product line: a price change that names its line goes to that
@@ -170,7 +177,7 @@ export function productReceivedByLine(extras = []) {
   const byLine = new Map();
   let spread = 0;
   for (const e of extras) {
-    if (!isReceivedOutside(e) || !isKeptEntry(e) || !purposeOf(e).margin) continue;
+    if (!isPriceChange(e) || !isKeptEntry(e)) continue;
     const line = idOf(e.received?.item?.lineId);
     if (line) byLine.set(line, (byLine.get(line) || 0) + toPaise(e.amount));
     else spread += toPaise(e.amount);

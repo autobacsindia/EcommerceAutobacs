@@ -26,7 +26,7 @@ const secondary = `${btn} border border-gray-300 bg-white text-gray-800 hover:bg
 const danger = `${btn} border border-red-300 bg-white text-red-700 hover:bg-red-50`;
 const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 
-type Panel = null | 'edit' | 'editReceived' | 'bank' | 'offline' | 'void';
+type Panel = null | 'edit' | 'editReceived' | 'priceChange' | 'bank' | 'offline' | 'void';
 const PAID_VIA: Record<string, string> = { bank_transfer: 'bank transfer', razorpay: 'Razorpay', received_outside: 'the customer directly (outside the website)' };
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -49,6 +49,7 @@ export default function ExtraChargeCard({ extra, showOrder = false, focused = fa
   const [paidOn, setPaidOn] = useState(todayIso);
   const [files, setFiles] = useState<File[]>([]);
   const [offlineMethod, setOfflineMethod] = useState('bank_transfer');
+  const [lineId, setLineId] = useState(extra.received?.item?.lineId || '');
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   // The customer's receipt is read as it is attached; the boxes fill in to be checked.
@@ -88,6 +89,15 @@ export default function ExtraChargeCard({ extra, showOrder = false, focused = fa
     files.forEach((f) => form.append('proof', f));
     run.mutate(() => postForm(extraUrl(extra.id, 'bank-transfer'), form));
   };
+  // A paid extra the customer had already paid for: show it as the product's new price.
+  const isPriceChange = !!extra.received && extra.paidVia !== 'received_outside';
+  const lines = items || [];
+  const madePriceChange = isPriceChange ? [...(extra.history || [])].reverse().find((h) => h.action === 'price_change') : undefined;
+  const makePriceChange = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (lines.length > 1 && !lineId) { setError('Choose which product\'s price changed.'); return; }
+    post('price-change', lines.length > 1 ? { item: lineId } : {});
+  };
   const refundRazorpay = () => {
     if (window.confirm(`Send ${rupees(extra.amount)} back to the customer through Razorpay?`)) post('refund');
   };
@@ -123,7 +133,7 @@ export default function ExtraChargeCard({ extra, showOrder = false, focused = fa
               : ' · no GST'}
           </li>
         )}
-        {extra.received ? (
+        {extra.received && !isPriceChange ? (
           <li>Added by {extra.requestedBy} · {formatDateTimeIST(extra.requestedAt)} · customer paid on {new Date(extra.received.on).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}{extra.received.reference ? ` · UTR ${extra.received.reference}` : ''}</li>
         ) : (
           <li>Asked by {extra.requestedBy} · {formatDateTimeIST(extra.requestedAt)} · customer confirmed</li>
@@ -133,7 +143,8 @@ export default function ExtraChargeCard({ extra, showOrder = false, focused = fa
         {extra.decidedAt && (
           <li>{extra.status === 'rejected' ? 'Rejected' : 'Approved'} by {extra.decidedBy} · {formatDateTimeIST(extra.decidedAt)}{extra.decisionNote ? ` — ${extra.decisionNote}` : ''}</li>
         )}
-        {extra.paidAt && !extra.received && <li>Paid {formatDateTimeIST(extra.paidAt)} by {PAID_VIA[extra.paidVia || ''] || 'Razorpay'}</li>}
+        {extra.paidAt && (!extra.received || isPriceChange) && <li>Paid {formatDateTimeIST(extra.paidAt)} by {PAID_VIA[extra.paidVia || ''] || 'Razorpay'}</li>}
+        {madePriceChange && <li className="text-gray-700">Made a price change by {madePriceChange.by || 'staff'} · {formatDateTimeIST(madePriceChange.at)}</li>}
         {extra.refund?.dueReason && <li>Refund: {extra.refund.dueReason}</li>}
         {extra.refund?.failureReason && <li className="text-red-700">{extra.refund.failureReason}</li>}
         {extra.refund?.status === 'completed' && <li>Refunded {extra.refund.completedAt ? formatDateTimeIST(extra.refund.completedAt) : ''}{extra.refund.reference ? ` · ${extra.refund.reference}` : ''}</li>}
@@ -178,6 +189,11 @@ export default function ExtraChargeCard({ extra, showOrder = false, focused = fa
         {can.refund && <button type="button" disabled={busy} className={secondary} onClick={() => setPanel('offline')}>Record refund paid outside</button>}
         {extra.status === 'paid' && <a className={secondary} href={receiptHref(extra.id)}><FileDown className="h-3.5 w-3.5" /> Receipt</a>}
         {can.editReceived && <button type="button" disabled={busy} className={secondary} onClick={() => setPanel(panel === 'editReceived' ? null : 'editReceived')}>Edit</button>}
+        {can.makePriceChange && (!isPriceChange || lines.length > 1) && (
+          <button type="button" disabled={busy} className={secondary} onClick={() => setPanel(panel === 'priceChange' ? null : 'priceChange')}>
+            {isPriceChange ? 'Change product' : 'Make it a price change'}
+          </button>
+        )}
         {can.void && <button type="button" disabled={busy} className={danger} onClick={() => setPanel('void')}>Void (entry was wrong)</button>}
       </div>
 
@@ -190,6 +206,23 @@ export default function ExtraChargeCard({ extra, showOrder = false, focused = fa
       )}
       {panel === 'editReceived' && (
         <RecordReceivedForm orderId={extra.orderId} items={items} editing={extra} onClose={() => setPanel(null)} />
+      )}
+      {panel === 'priceChange' && (
+        <form className="space-y-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900" onSubmit={makePriceChange} aria-label="Make this extra a price change">
+          <p>
+            {isPriceChange ? 'Move this price change to another product.' : (
+              <>The customer had already paid this {rupees(extra.amount)}. It will stop showing as an extra and the product will show at its
+                new price, with 18% GST inside the {rupees(extra.amount)}. It counts in margin and Roav Points. The payment, receipt and refund stay as they are.</>
+            )}
+          </p>
+          {lines.length > 1 && (
+            <select className={input} required value={lineId} onChange={(e) => setLineId(e.target.value)} aria-label="Which product's price changed">
+              <option value="">Choose the product…</option>
+              {lines.map((l) => <option key={l.lineId} value={l.lineId}>{l.name || 'Product'} — {rupees(l.price)}{l.quantity > 1 ? ` × ${l.quantity}` : ''}</option>)}
+            </select>
+          )}
+          <button type="submit" disabled={busy} className={primary}>{isPriceChange ? 'Save' : `Yes, make ${rupees(extra.amount)} a price change`}</button>
+        </form>
       )}
       {panel === 'bank' && (
         <form className="space-y-2" onSubmit={recordBank} aria-label="Record bank transfer for this extra">

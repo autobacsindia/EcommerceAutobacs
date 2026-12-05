@@ -628,7 +628,7 @@ export type Project = {
   can: { edit: boolean; archive: boolean; restore: boolean; editDetails?: boolean; fillFromOrder?: boolean; /** Add, rename, recolour, reorder board columns (every member). */ columns?: boolean };
 };
 
-export type ProjectFieldType = 'text' | 'textarea' | 'phone' | 'date' | 'number' | 'money';
+export type ProjectFieldType = 'text' | 'textarea' | 'phone' | 'date' | 'number' | 'money' | 'email';
 export type SlipFieldType = ProjectFieldType | 'items';
 export type SlipField = { key: string; label: string; type: SlipFieldType; max?: number; upper?: boolean; placeholder?: string; notBefore?: string };
 export type SlipItem = { name: string; qty: number | string; rate: number | string };
@@ -645,6 +645,8 @@ export type ProjectSlip = {
 export type ProjectField = {
   key: string; label: string; type: ProjectFieldType; group: string;
   max?: number; upper?: boolean; placeholder?: string;
+  /** Saving the form without it is refused by the server (e.g. the sales job's email). */
+  required?: boolean;
 };
 export type ProjectTemplate = {
   key: string; label: string; hint: string;

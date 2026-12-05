@@ -61,9 +61,17 @@ const HILUX = {
 
 let admin, nevin, opsMember, salesHead, devMember;
 let project;
+// The sales form needs the customer's email (required since 2026-12-04): tests
+// about other fields get one unless they name customerEmail themselves.
+const MAIL = 'vicky@example.com';
+const withMail = (input) => {
+  const v = input.values ?? {};
+  if ((input.template ?? 'sales') !== 'sales' || typeof v !== 'object' || Array.isArray(v) || 'customerEmail' in v) return input;
+  return { ...input, values: { customerEmail: MAIL, ...v } };
+};
 const save = async (actor, input, p = project) => {
   const fresh = await StaffProject.findById(p.id).lean();
-  return details.updateDetails(await as(actor), p.id, { rev: fresh.rev, template: 'sales', ...input }, req);
+  return details.updateDetails(await as(actor), p.id, { rev: fresh.rev, template: 'sales', ...withMail(input) }, req);
 };
 
 beforeAll(async () => { await StaffProject.init(); await StaffProjectReminder.init(); await StaffTask.init(); });
@@ -102,10 +110,11 @@ describe('details: what is stored', () => {
   it('empty fields are dropped, not stored as blanks; an empty form is fine', async () => {
     await save(opsMember, { values: { customerName: '   ', customerPhone: '', vehicleModel: null, workToDo: 'Wrap' } });
     let stored = (await StaffProject.findById(project.id).lean()).details;
-    expect(stored.values).toEqual({ workToDo: 'Wrap' });
+    expect(stored.values).toEqual({ customerEmail: MAIL, workToDo: 'Wrap' });
+    // Only the required email: everything else may come later.
     await save(opsMember, { values: {} });
     stored = (await StaffProject.findById(project.id).lean()).details;
-    expect(stored.values).toEqual({});
+    expect(stored.values).toEqual({ customerEmail: MAIL });
     const p = await projects.getProject(await as(nevin), project.id);
     expect(p.details.balance).toBeNull();
     expect(p.slips.find((s) => s.key === 'delivery').missing).toEqual(
@@ -160,6 +169,38 @@ describe('details: what is stored', () => {
     expect((await StaffProject.findById(project.id).lean()).details).toBeNull();
   });
 
+  it('the sales form needs a valid customer email; it is stored lower-case', async () => {
+    const noMail = { customerName: 'Gireesh', vehicleModel: 'Toyota Hilux' };
+    await status(400, save(opsMember, { values: { ...noMail, customerEmail: '' } }), /Email: required for the Sales job/);
+    await status(400, save(opsMember, { values: { ...noMail, customerEmail: '   ' } }), /Email: required/);
+    await status(400, save(opsMember, { values: { ...noMail, customerEmail: null } }), /Email: required/);
+    // A form with no values at all is refused too: the email is still missing.
+    const fresh = await StaffProject.findById(project.id).lean();
+    await status(400, details.updateDetails(await as(opsMember), project.id, { rev: fresh.rev, template: 'sales' }, req), /Email: required/);
+    for (const bad of ['gireesh', 'gireesh@', 'gireesh@mail', 'gir eesh@mail.com', `${'a'.repeat(250)}@x.com`]) {
+      await status(400, save(opsMember, { values: { ...noMail, customerEmail: bad } }), /valid email/);
+    }
+    await status(400, save(opsMember, { values: { ...noMail, customerEmail: { $gt: '' } } }), /enter an email/);
+    expect((await StaffProject.findById(project.id).lean()).details).toBeNull();
+
+    await save(opsMember, { values: { ...noMail, customerEmail: '  Gireesh.K@Example.COM ' } });
+    const p = await projects.getProject(await as(nevin), project.id);
+    expect(p.details.values).toMatchObject({ customerName: 'Gireesh', customerEmail: 'gireesh.k@example.com' });
+  });
+
+  it('a project saved before the email rule still reads; the general form never asks for it', async () => {
+    // Stored straight, as an older save would have left it.
+    await StaffProject.updateOne({ _id: project.id }, { $set: { details: { template: 'sales', values: { customerName: 'Vicky' }, custom: [], order: null } } });
+    const p = await projects.getProject(await as(nevin), project.id);
+    expect(p.details).toMatchObject({ template: 'sales', values: { customerName: 'Vicky' } });
+    expect(p.details.values.customerEmail).toBeUndefined();
+    // Editing it asks for the email…
+    await status(400, save(opsMember, { values: { customerName: 'Vicky', customerEmail: '' } }), /Email: required/);
+    // …and a general project saves with nothing at all.
+    await save(opsMember, { template: 'general', values: {}, custom: [{ label: 'Note', value: 'x' }] });
+    expect((await StaffProject.findById(project.id).lean()).details).toMatchObject({ template: 'general', values: {} });
+  });
+
   it('money keeps paise exactly: 0.1 + 0.2 never reaches a slip as 0.30000000000000004', async () => {
     await save(opsMember, { values: { amountQuoted: 0.3, advancePaid: 0.1 } });
     const p = await projects.getProject(await as(nevin), project.id);
@@ -169,8 +210,8 @@ describe('details: what is stored', () => {
 
   it('a stale rev is refused, so two people never overwrite each other', async () => {
     const fresh = await StaffProject.findById(project.id).lean();
-    await details.updateDetails(await as(opsMember), project.id, { rev: fresh.rev, template: 'sales', values: { customerName: 'Vicky' } }, req);
-    await status(409, details.updateDetails(await as(nevin), project.id, { rev: fresh.rev, template: 'sales', values: { customerName: 'Vikki' } }, req));
+    await details.updateDetails(await as(opsMember), project.id, { rev: fresh.rev, template: 'sales', values: { customerName: 'Vicky', customerEmail: MAIL } }, req);
+    await status(409, details.updateDetails(await as(nevin), project.id, { rev: fresh.rev, template: 'sales', values: { customerName: 'Vikki', customerEmail: MAIL } }, req));
     await status(400, details.updateDetails(await as(nevin), project.id, { template: 'sales' }, req), /Reload/);
     expect((await StaffProject.findById(project.id).lean()).details.values.customerName).toBe('Vicky');
   });
@@ -217,6 +258,17 @@ describe('details: filling from an order', () => {
     expect((await StaffProject.findById(project.id).lean()).details).toBeNull();
     await status(404, details.previewFromOrder(await as(opsMember), project.id, '#99999'), /No order found/);
     await status(404, details.previewFromOrder(await as(opsMember), project.id, ''), /No order found/);
+  });
+
+  it('fills the email from the order: a guest email first, else the buyer’s account email', async () => {
+    const buyer = await person('customer', null, 'Vicky Buyer');
+    await Order.collection.updateOne({ _id: orderId }, { $set: { user: buyer._id } });
+    expect((await details.previewFromOrder(await as(opsMember), project.id, '#45123')).values.customerEmail).toBe(buyer.email);
+    await Order.collection.updateOne({ _id: orderId }, { $set: { guestEmail: 'Guest@Example.com' } });
+    expect((await details.previewFromOrder(await as(opsMember), project.id, '#45123')).values.customerEmail).toBe('guest@example.com');
+    // No email on the order: nothing filled, the box stays for staff to type.
+    await Order.collection.updateOne({ _id: orderId }, { $unset: { guestEmail: '', user: '' } });
+    expect((await details.previewFromOrder(await as(opsMember), project.id, '#45123')).values).not.toHaveProperty('customerEmail');
   });
 
   it('a short number of digits only is still found (it is not mistaken for a website number)', async () => {

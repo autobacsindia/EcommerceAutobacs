@@ -116,6 +116,8 @@ export function shape(extra, actor, now = Date.now()) {
       refund: isAdmin(actor) && extra.status === 'paid' && (!extra.refund || ['due', 'failed'].includes(extra.refund.status)),
       void: mayRecordReceived(actor) && isReceivedOutside(extra) && extra.status === 'paid' && (!extra.refund || extra.refund.status === 'due'),
       editReceived: mayRecordReceived(actor) && isReceivedOutside(extra) && extra.status === 'paid' && !extra.refund,
+      // A paid extra charge the customer had already paid for: show it as the product's new price.
+      makePriceChange: mayRecordReceived(actor) && !isReceivedOutside(extra) && extra.status === 'paid' && !extra.refund,
     },
     history: (extra.history || []).map((h) => ({ at: h.at, by: h.byName || '', action: h.action, note: h.note || '' })),
   };

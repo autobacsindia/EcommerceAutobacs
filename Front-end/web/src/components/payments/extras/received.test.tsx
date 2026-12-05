@@ -216,3 +216,57 @@ describe('ExtraReceivedSummary', () => {
     expect(await screen.findByText(/No extra payments recorded yet/)).toBeInTheDocument();
   });
 });
+
+describe('A paid extra charge the customer had already paid (owner, 2026-12-05)', () => {
+  const ASKED = (over: Partial<ExtraCharge> = {}) => RECEIVED({
+    reason: 'additional amount', statusLabel: 'Paid', paidVia: 'bank_transfer', received: null, ...over,
+  });
+  const ITEMS = [{ lineId: 'l1', name: 'Winch', quantity: 1, price: 40500 }, { lineId: 'l2', name: 'Mount', quantity: 2, price: 1000 }];
+
+  it('no button unless the server allows it', async () => {
+    serve({ extras: [ASKED()] });
+    show(<OrderExtraCharges orderId="o1" />);
+    await screen.findByText('additional amount');
+    expect(screen.queryByRole('button', { name: /price change/i })).toBeNull();
+  });
+
+  it('one product: explains, then sends no line', async () => {
+    serve({ extras: [ASKED({ can: { ...NONE, makePriceChange: true } })], items: [ITEMS[0]], canRecordReceived: true });
+    post.mockResolvedValue({ success: true });
+    show(<OrderExtraCharges orderId="o1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Make it a price change' }));
+    expect(screen.getByRole('form', { name: /price change/ })).toHaveTextContent(/18% GST/);
+    fireEvent.click(screen.getByRole('button', { name: /Yes, make ₹500 a price change/ }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/extra-charges/x1/price-change', {}));
+  });
+
+  it('several products: asks which one and sends it', async () => {
+    serve({ extras: [ASKED({ can: { ...NONE, makePriceChange: true } })], items: ITEMS, canRecordReceived: true });
+    post.mockResolvedValue({ success: true });
+    show(<OrderExtraCharges orderId="o1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Make it a price change' }));
+    fireEvent.submit(screen.getByRole('form', { name: /price change/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/which product/);
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/Which product/), { target: { value: 'l2' } });
+    fireEvent.submit(screen.getByRole('form', { name: /price change/ }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/extra-charges/x1/price-change', { item: 'l2' }));
+  });
+
+  it('once done: shows the price change, how it was paid and who changed it', async () => {
+    serve({
+      items: ITEMS,
+      extras: [ASKED({
+        received: { ...RECEIVED().received!, reference: '', proof: [], item: { lineId: 'l1', name: 'Winch' } },
+        history: [{ at: '2026-12-05T06:00:00.000Z', by: 'Fathima KA', action: 'price_change', note: '' }],
+        can: { ...NONE, makePriceChange: true },
+      })],
+    });
+    show(<OrderExtraCharges orderId="o1" />);
+    expect(await screen.findByText(/^Price change/)).toHaveTextContent('Winch · ₹423.73 + GST 18% ₹76.27');
+    expect(screen.getByText(/by bank transfer/)).toBeInTheDocument();
+    expect(screen.getByText(/Made a price change by Fathima KA/)).toBeInTheDocument();
+    expect(screen.queryByText(/Added by/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Change product' })).toBeInTheDocument();
+  });
+});

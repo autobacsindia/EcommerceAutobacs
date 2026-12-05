@@ -69,7 +69,7 @@ beforeEach(async () => {
   outsider = await person('staff', { team: 'sales' }, 'Out');
   project = (await projects.createProject(await as(admin), { name: 'Vicky’s Hilux', ownerId: String(nevin._id), memberIds: [String(ravi._id)] }, req)).project;
 });
-const fillSales = async (values = { customerName: 'Vicky', vehicleModel: 'Toyota Hilux', vehicleReg: 'KL 07 CX 4521' }) => details.updateDetails(await as(ravi), project.id, { rev: await rev(project), template: 'sales', values }, req);
+const fillSales = async (values = { customerName: 'Vicky', vehicleModel: 'Toyota Hilux', vehicleReg: 'KL 07 CX 4521' }) => details.updateDetails(await as(ravi), project.id, { rev: await rev(project), template: 'sales', values: { customerEmail: 'vicky@example.com', ...values } }, req);
 const saveBoxes = async (key, values, who = ravi) => slips.saveSlipValues(await as(who), project.id, key, { rev: await rev(project), values }, req);
 const menu = async (who = nevin) => (await projects.getProject(await as(who), project.id)).slips;
 
@@ -151,6 +151,22 @@ describe('the admin screen', () => {
     await saveBoxes('warranty_card', { warrantyMonths: '12' });
     const s = await slips.loadSlip(await as(nevin), project.id, 'warranty_card');
     expect(paragraphText(s.blocks[0])).toBe('Autobacs India warrants the work on KL 07 CX 4521 for 12 months.');
+    expect((await renderProjectSlip(s)).subarray(0, 5).toString()).toBe('%PDF-');
+  });
+
+  it('a slip may print the customer’s email ({{customerEmail}} and in a section)', async () => {
+    await slips.adminCreate(await as(admin), def({
+      blocks: [
+        { type: 'paragraph', text: 'Updates go to {{customerEmail}}.' },
+        { type: 'section', title: 'Customer', keys: ['customerName', 'customerEmail'] },
+      ],
+      needs: ['customerEmail'],
+    }), req);
+    await fillSales();
+    const s = await slips.loadSlip(await as(nevin), project.id, 'warranty_card');
+    expect(paragraphText(s.blocks[0])).toBe('Updates go to vicky@example.com.');
+    expect(s.blocks[1].rows.find((r) => r.key === 'customerEmail')).toMatchObject({ label: 'Email', value: 'vicky@example.com' });
+    expect((await menu()).find((m) => m.key === 'warranty_card').missing).toEqual([]);
     expect((await renderProjectSlip(s)).subarray(0, 5).toString()).toBe('%PDF-');
   });
 

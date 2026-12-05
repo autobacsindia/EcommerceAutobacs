@@ -86,6 +86,7 @@ import {
   emailAdminReturnRefundedAlert,
 } from '../../services/adminNotificationService.js';
 import { emailReturnSubmitted, emailReturnStatus } from '../../services/returnCustomerEmailService.js';
+import { enqueueReturnWhatsApp } from '../../services/whatsapp/returnWhatsApp.js';
 import inboundEmailService from '../../services/inboundEmailService.js';
 import supportEmailService from '../../services/supportEmailService.js';
 import supportTicketRepository from '../../repositories/supportTicketRepository.js';
@@ -146,8 +147,9 @@ const handlers = {
   // the failure instead — and returns quietly when the channel is off, the customer
   // did not opt in or opted out, or the number is not a valid Indian mobile.
   [WHATSAPP_JOB]: async (job) => {
-    const { orderId, status, shipmentId, occurrence, amount, detail } = job.data;
+    const { orderId, status, shipmentId, occurrence, amount, detail, returnId } = job.data;
     const res = await sendOrderWhatsApp(orderId, status, {
+      returnId: returnId || null,
       shipmentId: shipmentId || null,
       occurrence: occurrence ?? null,
       amount: amount ?? null,
@@ -286,13 +288,17 @@ const handlers = {
     await emailAdminDuplicatePaymentAlert(job.data);
   },
 
+  // Each return email also queues its WhatsApp twin (its own job) BEFORE the email is
+  // tried, so an email failure never holds it back. Never throws; idempotent on retry.
   'send-return-submitted': async (job) => {
     const { returnId } = job.data;
+    await enqueueReturnWhatsApp(returnId, 'submitted');
     await emailReturnSubmitted(returnId);
   },
 
   'send-return-status-email': async (job) => {
     const { returnId, event } = job.data;
+    await enqueueReturnWhatsApp(returnId, event);
     await emailReturnStatus(returnId, event);
   },
 

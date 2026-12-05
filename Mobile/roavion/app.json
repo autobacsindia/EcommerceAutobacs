@@ -72,7 +72,11 @@
       "apiUrl": "https://api.autobacsindia.com/api/v1",
       "siteUrl": "https://www.autobacsindia.com",
       "supportPhone": "+919895257905",
-      "supportWhatsapp": "+919895257905"
-    }
+      "supportWhatsapp": "+919895257905",
+      "eas": {
+        "projectId": "838b32b7-005f-440f-8ae4-127758e2bcdd"
+      }
+    },
+    "owner": "vyznav"
   }
 }
