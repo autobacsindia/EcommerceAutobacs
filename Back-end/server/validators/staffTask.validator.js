@@ -339,15 +339,43 @@ export const validateTaskRules = [
 export const validateProjectUpdateList = [
   ...validateProjectId,
   query('before').optional().custom(isObjectId).withMessage('Invalid page cursor'),
+  query('cursor').optional().custom(isObjectId).withMessage('Invalid page cursor'),
+  query('sort').optional().isIn(['newest', 'oldest']).withMessage('Invalid sort'),
+  query('q').optional().isString().isLength({ max: 100 }).withMessage('Search for at most 100 characters'),
+  query('author').optional().custom((v) => v === 'me' || isObjectId(v)).withMessage('Invalid author'),
+  query('media').optional().isIn(['0', '1', 'true', 'false']).withMessage('Invalid value'),
+  query('from').optional().isDate({ format: 'YYYY-MM-DD', strictMode: true }).withMessage('Pick dates as YYYY-MM-DD'),
+  query('to').optional().isDate({ format: 'YYYY-MM-DD', strictMode: true }).withMessage('Pick dates as YYYY-MM-DD'),
+];
+const uploadKeys = (field) => [
+  body(field).optional().isArray({ max: 10 }).withMessage('Attach at most 10 files'),
+  body(`${field}.*`).optional().isString().isLength({ max: 300 }).withMessage('Invalid file'),
 ];
 export const validateProjectUpdateCreate = [
   ...validateProjectId,
   body('text').optional().isString().withMessage('Write an update first'),
   body('clientId').optional().isString().isLength({ max: 64 }),
+  ...uploadKeys('uploads'),
+];
+export const validateProjectUploadTargets = [
+  ...validateProjectId,
+  body('files').isArray({ min: 1, max: 10 }).withMessage('Attach 1 to 10 files'),
+  body('files.*.name').isString().isLength({ min: 1, max: 200 }).withMessage('Invalid file name'),
+  body('files.*.type').optional({ values: 'falsy' }).isString().isLength({ max: 100 }),
+  body('files.*.size').isInt({ min: 1 }).withMessage('Invalid file size'),
 ];
 export const validateProjectUpdateId = [
   ...validateProjectId,
   param('updateId').custom(isObjectId).withMessage('Invalid update'),
+];
+export const validateProjectUpdateEdit = [
+  ...validateProjectId,
+  param('updateId').custom(isObjectId).withMessage('Invalid update'),
+  body('rev').isInt({ min: 0 }).withMessage('Reload and try again'),
+  body('text').optional().isString(),
+  body('keep').optional().isArray({ max: 10 }),
+  body('keep.*').optional().isString().isLength({ max: 140 }),
+  ...uploadKeys('uploads'),
 ];
 export const validateProjectFileName = [
   ...validateProjectId,

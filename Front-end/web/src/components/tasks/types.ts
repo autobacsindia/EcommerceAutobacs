@@ -716,9 +716,19 @@ export const stageOf = (stages: ProjectStage[], t: Pick<Task, 'stage' | 'status'
 /** One update on a project (services/staffProjectUpdateService.js): words, photos and videos. */
 export type ProjectUpdate = {
   id: string; by: string; byId: string; mine: boolean; at: string | null; deleted: boolean;
-  text: string; files: TaskFile[]; canDelete: boolean;
+  /** `fileName` is the stored name an edit names in `keep`. */
+  text: string; files: (TaskFile & { fileName?: string })[]; canDelete: boolean;
+  /** Edits so far (an edit sends the rev it started from), and whether it shows "edited". */
+  rev?: number; edited?: boolean; editedAt?: string | null; editedBy?: string; canEdit?: boolean;
 };
-export type ProjectUpdatePage = { updates: ProjectUpdate[]; nextBefore: string | null };
+export type ProjectUpdatePage = { updates: ProjectUpdate[]; nextCursor?: string | null; nextBefore: string | null };
+/** The update list's toolbar (GET …/updates query). */
+export type ProjectUpdateFilters = {
+  q: string; author: string; media: boolean; from: string; to: string; sort: 'newest' | 'oldest';
+};
+export const NO_UPDATE_FILTERS: ProjectUpdateFilters = { q: '', author: '', media: false, from: '', to: '', sort: 'newest' };
+export type ProjectUpdateAuthor = { id: string; name: string; count: number; me: boolean };
+export type ProjectUpdateVersion = { at: string; by: string; text: string; files: string[] };
 /** Files on one project update — the same as a task comment. */
 export const PROJECT_UPDATE_FILES_MAX = COMMENT_FILES_MAX;
 

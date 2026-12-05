@@ -11,6 +11,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { Download, X } from 'lucide-react';
+import apiClient from '@/lib/api-client';
 import { submitMultipart, parseApiResponse } from '@/lib/multipartResponse';
 import {
   acceptsFile, isVideoFile, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_TOTAL_BYTES, MAX_VIDEO_ATTACHMENT_BYTES, mb,
@@ -31,19 +32,29 @@ export async function sendForm<T>(path: string, form: FormData): Promise<T> {
   return body as unknown as T;
 }
 
-const capFor = (f: File) => (isVideoFile(f) ? MAX_VIDEO_ATTACHMENT_BYTES : MAX_ATTACHMENT_BYTES);
+/**
+ * Project updates send files straight to storage (see uploadDirect), so the
+ * website's ~4.5 MB request limit no longer applies: a video may be 25 MB and
+ * there is no total per post. Mirrors services/directFileUpload.js.
+ */
+export const DIRECT_VIDEO_MAX_BYTES = 25 * 1024 * 1024;
+export type PickLimits = { videoMax?: number; noTotal?: boolean };
 
 /**
  * Keep the files the server would take; say why the rest were left out.
  * `room` is how many more fit; `usedBytes` what is already waiting in the same
- * upload (one upload carries at most MAX_ATTACHMENTS_TOTAL_BYTES).
+ * upload (one upload carries at most MAX_ATTACHMENTS_TOTAL_BYTES, unless
+ * `limits.noTotal`: each file then goes to storage on its own).
  */
 export function pickFiles(
   incoming: FileList | File[] | null,
   room: number,
   onError: (msg: string) => void,
   usedBytes = 0,
+  limits: PickLimits = {},
 ): File[] {
+  const videoMax = limits.videoMax ?? MAX_VIDEO_ATTACHMENT_BYTES;
+  const capFor = (f: File) => (isVideoFile(f) ? videoMax : MAX_ATTACHMENT_BYTES);
   const all = Array.from(incoming ?? []);
   const wrong = all.find((f) => !acceptsFile(f, TASK_FILE_ACCEPT));
   if (wrong) onError(`"${wrong.name}" can't be attached — photos, videos (MP4, MOV, WebM), PDFs, spreadsheets, Word or text files only.`);
@@ -51,7 +62,7 @@ export function pickFiles(
   const tooBig = list.find((f) => f.size > capFor(f));
   if (tooBig) {
     onError(isVideoFile(tooBig)
-      ? `"${tooBig.name}" is ${mb(tooBig.size)} — videos can be up to ${mb(MAX_VIDEO_ATTACHMENT_BYTES)}. Send a shorter clip.`
+      ? `"${tooBig.name}" is ${mb(tooBig.size)} — videos can be up to ${mb(videoMax)}. Send a shorter clip.`
       : `"${tooBig.name}" is over ${mb(MAX_ATTACHMENT_BYTES)} and was not added.`);
   }
   const fitting: File[] = [];
@@ -59,13 +70,54 @@ export function pickFiles(
   let overTotal = false;
   for (const f of list) {
     if (f.size > capFor(f)) continue;
-    if (total + f.size > MAX_ATTACHMENTS_TOTAL_BYTES) { overTotal = true; continue; }
+    if (!limits.noTotal && total + f.size > MAX_ATTACHMENTS_TOTAL_BYTES) { overTotal = true; continue; }
     fitting.push(f);
     total += f.size;
   }
   if (overTotal) onError(`One post can carry up to ${mb(MAX_ATTACHMENTS_TOTAL_BYTES)} of files. Send the rest in the next one.`);
   if (fitting.length > room) onError(room > 0 ? `Only ${room} more file${room === 1 ? '' : 's'} fit here.` : 'No more files fit here.');
   return fitting.slice(0, Math.max(room, 0));
+}
+
+type UploadTarget = { key: string; uploadUrl: string; contentType: string };
+
+/** PUT one file at its presigned address. XHR (not fetch) for upload progress. */
+function putToStorage(file: File, target: UploadTarget, onProgress: (loaded: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let safe = false;
+    try { safe = new URL(target.uploadUrl).protocol === 'https:'; } catch { safe = false; }
+    if (!safe) { reject(new Error('File upload is misconfigured. Please tell the admin.')); return; }
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', target.uploadUrl, true);
+    // Must match what the link was signed with.
+    xhr.setRequestHeader('Content-Type', target.contentType);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded); };
+    const failed = () => reject(Object.assign(new Error(`"${file.name}" did not upload. Check your connection and try again.`), {
+      rawData: { message: `"${file.name}" did not upload. Check your connection and try again.` },
+    }));
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : failed());
+    xhr.onerror = failed;
+    xhr.send(file);
+  });
+}
+
+/**
+ * Send files browser → private storage, then return their keys for the post.
+ * The request to our API carries only names and sizes, never the bytes, so the
+ * website's ~4.5 MB request limit ("Request Entity Too Large") never applies.
+ * `onProgress` gets 0–100 over all the files together.
+ */
+export async function uploadDirect(targetsPath: string, files: File[], onProgress?: (pct: number) => void): Promise<string[]> {
+  if (!files.length) return [];
+  const { uploads } = await apiClient.post<{ uploads: UploadTarget[] }>(targetsPath, {
+    files: files.map((f) => ({ name: f.name, type: f.type, size: f.size })),
+  });
+  const total = files.reduce((n, f) => n + f.size, 0) || 1;
+  const loaded = files.map(() => 0);
+  const report = () => onProgress?.(Math.min(100, Math.round((loaded.reduce((a, b) => a + b, 0) / total) * 100)));
+  await Promise.all(files.map((f, i) => putToStorage(f, uploads[i], (n) => { loaded[i] = n; report(); })
+    .then(() => { loaded[i] = f.size; report(); })));
+  return uploads.map((u) => u.key);
 }
 
 /** What kind a picked (not yet sent) file is, for its chip. */

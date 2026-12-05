@@ -39,7 +39,7 @@ import {
   validateListItemUpdate,
   validateProjectList,
   validateProjectId,
-  validateProjectUpdateList, validateProjectUpdateCreate, validateProjectUpdateId, validateProjectFileName,
+  validateProjectUpdateList, validateProjectUpdateEdit, validateProjectUploadTargets, validateProjectUpdateCreate, validateProjectUpdateId, validateProjectFileName,
   validateProjectCreate,
   validateProjectUpdate,
   validateJobTemplateId,
@@ -62,7 +62,10 @@ import { getReminder, dismissReminder } from '../services/projectReminderService
 import {
   listJobTemplates, saveJobTemplate, deleteJobTemplate, createProjectFromTemplate,
 } from '../services/staffJobTemplateService.js';
-import { listProjectUpdates, addProjectUpdate, deleteProjectUpdate, readProjectFile } from '../services/staffProjectUpdateService.js';
+import {
+  listProjectUpdates, addProjectUpdate, deleteProjectUpdate, readProjectFile, editProjectUpdate,
+  projectUploadTargets, listUpdateAuthors, updateHistory,
+} from '../services/staffProjectUpdateService.js';
 import { listMonth } from '../services/staffTaskMonthService.js';
 import { listLinks, linkOptions, addLink, removeLink } from '../services/staffTaskLinkService.js';
 import { getSpace, createListItem, updateListItem, deleteListItem } from '../services/staffTaskListService.js';
@@ -270,21 +273,50 @@ router.put('/projects/:projectId/details', validateProjectId, validateRequest, a
 }));
 
 // ── Project updates (services/staffProjectUpdateService.js) ──
-// @route  GET /staff/tasks/projects/:projectId/updates?before= — newest first, 20 a page
+// @route  GET /staff/tasks/projects/:projectId/updates?cursor=&sort=newest|oldest&q=&author=&media=1&from=&to=
+//         newest first by default, 20 a page, keyset cursor (`before` still works)
 router.get('/projects/:projectId/updates', validateProjectUpdateList, validateRequest, asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
-  res.json({ success: true, ...(await listProjectUpdates(req.user, req.params.projectId, { before: req.query.before })) });
+  res.json({ success: true, ...(await listProjectUpdates(req.user, req.params.projectId, req.query)) });
 }));
 
-// @route  POST /staff/tasks/projects/:projectId/updates (multipart: text, clientId, files[])
+// @route  GET /staff/tasks/projects/:projectId/updates/authors — who has posted, for the "by" filter
+router.get('/projects/:projectId/updates/authors', validateProjectId, validateRequest, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ success: true, ...(await listUpdateAuthors(req.user, req.params.projectId)) });
+}));
+
+// @route  POST /staff/tasks/projects/:projectId/updates/uploads { files: [{ name, type, size }] }
+//         one presigned PUT per file; the browser uploads straight to storage, then posts the keys
+router.post('/projects/:projectId/updates/uploads', validateProjectUploadTargets, validateRequest, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ success: true, ...(await projectUploadTargets(req.user, req.params.projectId, req.body)) });
+}));
+
+// @route  POST /staff/tasks/projects/:projectId/updates
+//         JSON { text, clientId, uploads: [key] } — or, for small files, multipart: text, clientId, files[]
 router.post('/projects/:projectId/updates', ...withFiles, validateProjectUpdateCreate, validateRequest, asyncHandler(async (req, res) => {
   const { update, duplicate } = await addProjectUpdate(req.user, req.params.projectId, {
     text: req.body.text, clientId: req.body.clientId, files: req.files || [],
+    uploads: Array.isArray(req.body.uploads) ? req.body.uploads : [],
   });
   res.status(duplicate ? 200 : 201).json({ success: true, update, duplicate });
 }));
 
-// @route  DELETE /staff/tasks/projects/:projectId/updates/:updateId — the poster, the owner or the admin
+// @route  PATCH /staff/tasks/projects/:projectId/updates/:updateId { rev, text, keep: [fileName], uploads: [key] }
+//         the poster, or someone who runs the project (owner, team head, admin)
+router.patch('/projects/:projectId/updates/:updateId', validateProjectUpdateEdit, validateRequest, asyncHandler(async (req, res) => {
+  const { text, keep, uploads, rev } = req.body;
+  res.json({ success: true, update: await editProjectUpdate(req.user, req.params.projectId, req.params.updateId, { text, keep, uploads, rev: Number(rev) }, req) });
+}));
+
+// @route  GET /staff/tasks/projects/:projectId/updates/:updateId/history — earlier versions (same people as edit)
+router.get('/projects/:projectId/updates/:updateId/history', validateProjectUpdateId, validateRequest, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ success: true, ...(await updateHistory(req.user, req.params.projectId, req.params.updateId)) });
+}));
+
+// @route  DELETE /staff/tasks/projects/:projectId/updates/:updateId — the poster, or someone who runs the project
 router.delete('/projects/:projectId/updates/:updateId', validateProjectUpdateId, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, update: await deleteProjectUpdate(req.user, req.params.projectId, req.params.updateId, req) });
 }));
