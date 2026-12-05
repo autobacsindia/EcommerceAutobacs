@@ -527,3 +527,70 @@ export async function listReceived(actor, params = {}) {
 }
 
 export default { recordReceived, editReceived, voidReceived, receivedProof, listReceived };
+
+// ── Turn a paid extra charge into a price change (Admin / Marketing head / Accounts) ──
+
+/**
+ * The customer had already paid, but the money was entered with "Add extra charge"
+ * (owner, 2026-12-05: "it should update the original amount"). This gives that paid
+ * charge the same details a price change recorded as "money already received" has —
+ * product money, GST inside, on one product line — so every screen shows the product
+ * at its new price instead of an extra on top.
+ *
+ * Nothing else moves: the amount, how it was paid (bank transfer / Razorpay — a refund
+ * still goes back that way), its receipt, and the customer's lifetime spend (already
+ * counted when it was paid). The order itself is never written. Opened a second time it
+ * only changes WHICH product the price change is on.
+ *
+ * @param {{ item? }} input — the product line; may be left out when the order has one product
+ */
+export async function makePriceChange(actor, id, input = {}, req) {
+  if (!mayRecordReceived(actor)) throw fail('Only the admin, the Marketing head and Accounts can change this.', 403);
+  if (!mongoose.isValidObjectId(id)) throw fail('Extra charge not found.', 404);
+  const extra = await orderExtraChargeRepository.findById(id);
+  if (!extra) throw fail('Extra charge not found.', 404);
+  if (isReceivedOutside(extra)) throw fail('This entry is already money received — use Edit to change it.', 409);
+  if (extra.status !== 'paid') throw fail('Only a paid extra charge can become a price change.', 409);
+  if (extra.refund) throw fail('This extra is being refunded or has been refunded, so it cannot become a price change.', 409);
+  const order = await orderRepository.findById(extra.order);
+  if (!order) throw fail('Order not found.', 404);
+  const item = cleanItem(order, 'product', input.item);
+  const again = !!extra.received;
+  if (again && idOf(extra.received.item?.lineId) === idOf(item.lineId)) return shape(extra, actor); // nothing changed / a second click
+
+  const { gstRate } = RECEIVED_PURPOSES.product;
+  const split = gstSplitPaise(toPaise(extra.amount), gstRate);
+  const note = again
+    ? `Price change moved to ${item.name || 'another product'}`
+    : `Turned into a price change${item.name ? ` on ${item.name}` : ''} (${inr(extra.amount)} incl. GST ${inr(split.gst / 100)})`;
+  const update = again
+    ? { $set: { 'received.item': item }, $push: { history: entry(actor, 'price_change', note) } }
+    : {
+      $set: {
+        received: {
+          on: extra.paidAt || new Date(), purpose: 'product', gstRate, taxable: split.taxable / 100, gst: split.gst / 100,
+          reference: '', proof: [], orderTotal: order.totalAmount, item,
+        },
+      },
+      $push: { history: entry(actor, 'price_change', note) },
+    };
+  // Compare-and-set: still paid, no refund started, and in the state it was read in.
+  const saved = await orderExtraChargeRepository.model.findOneAndUpdate(
+    {
+      _id: extra._id, status: 'paid', paidVia: { $ne: 'received_outside' }, refund: { $exists: false },
+      ...(again ? { 'received.item.lineId': extra.received.item?.lineId ?? null } : { received: { $exists: false } }),
+    },
+    update,
+    { new: true },
+  ).lean();
+  if (!saved) throw fail('This extra changed just now — reload it.', 409);
+
+  auditLogger.logAction(req, 'UPDATE', 'OrderExtraCharge', extra._id, {
+    change: 'price_change', amount: extra.amount, gst: split.gst / 100, lineId: idOf(item.lineId), moved: again || undefined,
+  });
+  await tellExtraChat(saved, again ? `price-change-moved-${Date.now()}` : 'price-change',
+    `🏷️ ${saved.orderNumber} — ${actor.name}: Extra ${saved.sequence} (${inr(saved.amount)}) ${again ? 'now counts on' : 'is now a price change on'} ${item.name || 'the product'}, not an extra.`);
+  await nudgePoints(saved.order);
+  await refreshMargins(saved.order);
+  return shape(saved, actor);
+}

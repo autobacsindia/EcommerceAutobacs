@@ -265,6 +265,92 @@ describe('Money already received outside the website', () => {
     expect(page.body.order.totalAmount).toBe(1999); // the snapshot is still the snapshot
   });
 
+  describe('a paid extra charge turned into a price change (owner, 2026-12-05)', () => {
+    // The customer had already paid ₹500, but staff used "Add extra charge".
+    const paidExtra = (over = {}) => OrderExtraCharge.create({
+      order: order._id, orderNumber: 'ORD-1', user: customer.user._id, sequence: 1, clientKey: key(), amount: 500, reason: 'additional amount',
+      customerConfirmed: true, status: 'paid', paidVia: 'bank_transfer', paidAt: new Date(), requestedBy: admin.user._id, ...over,
+    });
+    const convert = (who, id, body = {}) => who.session.post(`/staff/extra-charges/${id}/price-change`, body);
+
+    it('shows the product at its new price with GST, not as an extra; the payment, receipt and spend stay as they were', async () => {
+      await Order.updateOne({ _id: order._id }, { $set: { tax: 304.93 } });
+      const x = await paidExtra();
+      const before = await admin.session.get(`/staff/orders/${order._id}/extra-charges`);
+      expect(before.body.extras[0].can.makePriceChange).toBe(true);
+
+      const r = await convert(accounts, x._id);
+      expect(r.status).toBe(200);
+      expect(r.body.extra).toMatchObject({
+        paidVia: 'bank_transfer', statusLabel: 'Paid', amount: 500,
+        received: expect.objectContaining({ purpose: 'product', purposeLabel: 'Price change', taxable: 423.73, gst: 76.27, item: { lineId: String(order.items[0]._id), name: 'Dashcam' } }),
+      });
+      expect(r.body.extra.can.makePriceChange).toBe(true); // may still move it to another line
+      expect(r.body.extra.can.editReceived).toBe(false); // its amount was paid — it is not edited
+      expect(r.body.extra.can.void).toBe(false);
+
+      const view = await admin.session.get(`/staff/orders/${order._id}/extra-charges`);
+      expect(view.body.totals).toMatchObject({ finalAmount: 2499, gst: { original: 304.93, extras: 76.27, total: 381.2 } });
+      const { orderCollection } = await import('../utils/extraCharge.js');
+      expect(orderCollection(await Order.findById(order._id).lean(), await OrderExtraCharge.find({ order: order._id }).lean()))
+        .toMatchObject({ orderTotalNow: 2499, priceChange: 500, otherExtrasAdded: 0, balanceDue: 0 });
+      expect(view.body.priceChanges).toEqual([expect.objectContaining({ total: 2499, unitPrice: 2499 })]);
+
+      const page = await customer.session.get(`/orders/${order._id}`);
+      expect(page.body.order.extraCharges).toEqual([]);
+      expect(page.body.order.priceUpdate).toMatchObject({ added: 500, gst: 76.27, tax: 381.2, totalAmount: 2499 });
+
+      const saved = await OrderExtraCharge.findById(x._id).lean();
+      expect(saved.history.at(-1)).toMatchObject({ action: 'price_change', byName: accounts.user.name });
+      expect((await Order.findById(order._id).lean()).totalAmount).toBe(1999);
+      expect((await User.findById(customer.user._id).lean()).totalSpentPaise || 0).toBe(0); // not counted a second time
+      expect((await admin.session.get(`/staff/extra-charges/${x._id}/receipt`)).status).toBe(200);
+    });
+
+    it('a second click changes nothing; admin and the Marketing head may do it; others get 403', async () => {
+      const x = await paidExtra();
+      expect((await convert(mktMember, x._id)).status).toBe(403);
+      expect((await convert(seller, x._id)).status).toBe(403);
+      expect((await convert(customer, x._id)).status).toBe(403);
+      expect((await convert(mktHead, x._id)).status).toBe(200);
+      expect((await convert(admin, x._id)).status).toBe(200);
+      const saved = await OrderExtraCharge.findById(x._id).lean();
+      expect(saved.history.filter((h) => h.action === 'price_change')).toHaveLength(1);
+    });
+
+    it('409 for an unpaid or refunded extra, and for money-received entries (they use Edit)', async () => {
+      const unpaid = await paidExtra({ status: 'approved', paidVia: undefined, paidAt: null });
+      expect((await convert(admin, unpaid._id)).status).toBe(409);
+      const refunded = await paidExtra({ sequence: 2, refund: { status: 'completed', method: 'offline' } });
+      expect((await convert(admin, refunded._id)).status).toBe(409);
+      const r = await record(mktHead);
+      expect((await convert(admin, r.body.extra.id)).status).toBe(409);
+      expect(r.body.extra.can.makePriceChange).toBe(false);
+    });
+
+    it('several products: the line must be named; it can be moved to another line later', async () => {
+      const two = await Order.create({
+        user: customer.user._id, source: 'web',
+        items: [{ custom: true, name: 'Winch', price: 40500, quantity: 1 }, { custom: true, name: 'Mount', price: 1000, quantity: 2 }],
+        subtotal: 42500, totalAmount: 42500, tax: 6483.05,
+        shippingAddress: { fullName: 'Devika', phone: '9', addressLine1: '1', city: 'Kochi', state: 'KL', postalCode: '682001' },
+        status: 'processing', paymentStatus: 'paid', paidAt: new Date(),
+      });
+      const x = await paidExtra({ order: two._id });
+      expect((await convert(admin, x._id)).status).toBe(400);
+      expect((await convert(admin, x._id, { item: String(order.items[0]._id) })).status).toBe(400);
+      const [winch, mount] = two.items.map((it) => String(it._id));
+      expect((await convert(admin, x._id, { item: winch })).body.extra.received.item.name).toBe('Winch');
+      const moved = await convert(accounts, x._id, { item: mount });
+      expect(moved.status).toBe(200);
+      expect(moved.body.extra.received.item).toEqual({ lineId: mount, name: 'Mount' });
+      const view = await admin.session.get(`/staff/orders/${two._id}/extra-charges`);
+      expect(view.body.priceChanges).toEqual([expect.objectContaining({ lineId: mount, original: 2000, total: 2500 })]);
+      const saved = await OrderExtraCharge.findById(x._id).lean();
+      expect(saved.history.filter((h) => h.action === 'price_change')).toHaveLength(2);
+    });
+  });
+
   it('a delivery charge stays an extra charge for the customer (no price change)', async () => {
     await record(mktHead, { purpose: 'delivery', amount: 150 });
     const page = await customer.session.get(`/orders/${order._id}`);
