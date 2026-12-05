@@ -1576,7 +1576,7 @@ export async function getReturn(actor, id) {
     inspection: rr.inspection || null,
     rejectionReason: rr.rejectionReason || null,
     refundDetail: rr.refund || null,
-    // Accounts sends Razorpay refunds; a bank-transfer/cash order is paid back by admin.
+    // Accounts sends Razorpay refunds; a bank-transfer/cash order is paid back outside and recorded (same limit).
     refundRoute: payment?.gatewayPaymentId ? 'gateway' : 'offline',
     supplierClaims: rr.supplierClaims || [],
     repeatReturns: repeats,

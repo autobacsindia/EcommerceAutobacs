@@ -143,6 +143,18 @@ describe('every source answers the adapter contract', () => {
     // Returns: the clock starts when it entered its status; after inspection the refund is Accounts'.
     const received = { _id: oid(), status: 'received', createdAt: at, timeline: [{ status: 'received', timestamp: ist('2026-11-24 11:00') }], inspection: { at: ist('2026-11-24 12:00') } };
     expect(s(sources.returnSource, received)[0]).toMatchObject({ stage: 'return.refund', team: 'accounts', enteredAt: ist('2026-11-24 11:00') });
+    // A return going straight to a supplier: procurement books the pickup, receives it and checks it.
+    const ret = (status, extra) => ({ _id: oid(), status, createdAt: at, timeline: [], ...extra });
+    const toSupplier = { destination: { kind: 'supplier' }, pickup: { mode: 'supplier_direct' } };
+    expect(s(sources.returnSource, ret('approved', toSupplier))[0]).toMatchObject({ stage: 'return.pickup', team: 'procurement' });
+    expect(s(sources.returnSource, ret('courier_booked', toSupplier))[0]).toMatchObject({ stage: 'return.in_transit', team: 'procurement' });
+    expect(s(sources.returnSource, ret('received', { ...toSupplier, inspection: {} }))[0]).toMatchObject({ team: 'procurement' });
+    // After the supplier's check, operations confirms; after inspection, Accounts refunds.
+    expect(s(sources.returnSource, ret('received', { ...toSupplier, inspection: { supplierCheck: { passed: true } } }))[0]).toMatchObject({ team: 'operations' });
+    expect(s(sources.returnSource, ret('received', { ...toSupplier, inspection: { at, supplierCheck: { passed: true } } }))[0]).toMatchObject({ team: 'accounts' });
+    // To our warehouse: still operations.
+    expect(s(sources.returnSource, ret('approved', { destination: { kind: 'warehouse' } }))[0]).toMatchObject({ team: 'operations' });
+    expect(s(sources.returnSource, ret('courier_booked', { destination: { kind: 'warehouse' }, pickup: { mode: 'courier' } }))[0]).toMatchObject({ team: 'operations' });
     // Extra charges: approved → the GTM person chases the customer.
     expect(s(sources.extraChargeSource, { ...FIXTURES.extra_charge[0], status: 'approved', salesUser: u2, decidedAt: at })[0])
       .toMatchObject({ stage: 'extra_charge.customer_pay', candidate: { user: String(u2) } });

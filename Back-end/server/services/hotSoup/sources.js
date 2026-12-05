@@ -229,6 +229,18 @@ export const extraChargeSource = source({
 });
 
 // ── Returns: Operations reviews, books the pickup, inspects; Accounts refunds ─
+// A return going straight to a supplier is procurement's to pick up, receive and
+// check — the same split as returnService's can.pickup / can.received / can.supplierCheck.
+function returnTeam(r, stage) {
+  const supplierDirect = r.pickup?.mode === 'supplier_direct';
+  if (stage === 'pickup') return r.destination?.kind === 'supplier' ? 'procurement' : 'operations';
+  if (stage === 'in_transit') return supplierDirect ? 'procurement' : 'operations';
+  if (stage === 'refund') {
+    if (r.inspection?.at) return 'accounts';
+    return supplierDirect && r.inspection?.supplierCheck?.passed == null ? 'procurement' : 'operations';
+  }
+  return 'operations';
+}
 const RETURN_STAGE = Object.freeze({ pending: 'review', approved: 'pickup', courier_booked: 'in_transit', received: 'refund' });
 export const returnSource = source({
   subject: 'return',
@@ -240,7 +252,7 @@ export const returnSource = source({
     const refund = stage === 'refund';
     return [soupStep(cfg, {
       subject: 'return', stage, id: r._id, enteredAt: enteredStatus(r),
-      team: refund && r.inspection?.at ? 'accounts' : 'operations',
+      team: returnTeam(r, stage),
       title: SOUP_STAGE_LABELS[`return.${stage}`], refLabel: `Return ${short(r._id)}`,
       hrefAdmin: refund ? '/admin/refunds' : '/admin/returns-workflow',
       hrefTeam: refund ? '/team/refunds' : '/team/returns',

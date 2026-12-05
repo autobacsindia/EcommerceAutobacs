@@ -81,7 +81,7 @@ const hotSoupRepository = {
 
   /** Returns still moving — `{ status, createdAt }`. */
   returns: (cursor, limit) => page(ReturnRequest, { status: { $in: ['pending', 'approved', 'courier_booked', 'received'] } }, 'createdAt', cursor, limit,
-    'status order createdAt timeline.status timeline.timestamp inspection.at refund.status'),
+    'status order createdAt timeline.status timeline.timestamp inspection.at inspection.supplierCheck.passed destination.kind pickup.mode refund.status'),
 
   /** Leave waiting on a head, HR or management — `hr_leave_status_created`. */
   leaves: (cursor, limit) => page(LeaveRequest, { status: { $in: ['pending_head', 'pending_hr'] } }, 'createdAt', cursor, limit,
