@@ -73,6 +73,10 @@ const chatRepository = {
   findMessageWithSender: (id) => ChatMessage.findById(id).populate('sender', SENDER_FIELDS).lean(),
   findByClientId: (channel, sender, clientId) =>
     ChatMessage.findOne({ channel, sender, clientId }).populate('sender', SENDER_FIELDS).lean(),
+  /** True when any of these stored files is already in a message here (rides the Files-tab partial index). */
+  fileInUse: async (channel, publicIds) => !!(await ChatMessage.exists({
+    channel, 'attachments.0': { $exists: true }, 'attachments.publicId': { $in: publicIds },
+  })),
   findMessagesAfter: (channel, after, limit) =>
     ChatMessage.find({ channel, seq: { $gt: after } }).sort({ seq: 1 }).limit(limit)
       .populate('sender', SENDER_FIELDS).lean(),
