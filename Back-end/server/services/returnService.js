@@ -67,6 +67,7 @@ import {
 } from '../config/returnPolicy.js';
 import { refundableForLines, matchOrderLine, returnRefundBreakdown, RefundBreakdownError } from './refundMathService.js';
 import { previewRefund, initiateRefund, money } from './returnRefundService.js';
+import { payoutView } from './returnPayoutView.js';
 import { verifyVideo, verifyProof, verifyPhotos, uploadTargets, withSignedEvidence } from './returnEvidence.js';
 import { verifyVideoLink } from '../utils/returnVideoLink.js';
 import { supportsPartialRefund, describeEmiPlan } from '../utils/paymentMethodDetails.js';
@@ -194,7 +195,7 @@ export const syncOrderReturnedStatus = async (orderId, userId, note) => {
 };
 
 /** Load a return the actor may see, or 404 (never say it exists to someone who may not). */
-async function loadVisible(actor, id) {
+export async function loadVisible(actor, id) {
   const rr = await returnRequestRepository.findById(id);
   if (!rr || !canView(actor, rr)) throw fail('Return not found.', 404);
   return rr;
@@ -1370,6 +1371,13 @@ export const QUEUES = Object.freeze({
     allowed: can.accounts,
     query: () => ({ status: 'received', 'inspection.passed': true, 'refund.status': { $nin: ['processing', 'completed'] } }),
   },
+  // The admin: bank-transfer refunds Accounts sent to be paid (services/returnPayoutService.js).
+  // `status: 'received'` (a request is only ever sent on a received return) rides the
+  // existing { status, createdAt } index — no new index for this rare list.
+  payout: {
+    allowed: (u) => isAdmin(u),
+    query: () => ({ status: 'received', payoutStatus: 'waiting_admin', 'refund.status': { $nin: ['processing', 'completed'] } }),
+  },
   // Procurement: supplier claims still being chased.
   supplier: { allowed: can.procurement, query: () => ({ 'supplierClaims.status': { $in: ['open', 'accepted'] } }) },
   // Whoever raised or sold it.
@@ -1390,7 +1398,8 @@ const STAGE = {
 };
 const stageOf = (rr) => {
   if (rr.status === 'received' && rr.inspection?.passed === true) {
-    return ['processing', 'completed'].includes(rr.refund?.status) ? 'Refund sent' : 'Refund to send';
+    if (['processing', 'completed'].includes(rr.refund?.status)) return 'Refund sent';
+    return rr.payoutStatus === 'waiting_admin' ? 'Waiting for admin payment' : 'Refund to send';
   }
   if (rr.status === 'received' && rr.pickup?.mode === 'supplier_direct' && rr.inspection?.supplierCheck?.passed == null) {
     return "Supplier's check";
@@ -1421,6 +1430,7 @@ function rowOf(rr) {
     pickupMode: rr.pickup?.mode || null,
     pickupAttempts: (rr.pickupAttempts || []).length,
     refund: { status: rr.refund?.status || 'pending', amount: rr.refund?.finalAmount || 0 },
+    payoutStatus: rr.payoutStatus || null,
     claims: (rr.supplierClaims || []).map((c) => ({ id: idOf(c._id), supplierName: c.supplierName, status: c.status })),
     createdAt: rr.createdAt,
     ageDays: Math.floor(daysSince(rr.createdAt)),
@@ -1523,10 +1533,11 @@ export async function countsFor(actor) {
     ['supplier_pickup', 'Returns going to suppliers', '/team/returns?tab=supplier_pickup'],
     ['supplier', 'Supplier claims to chase', '/team/returns?tab=supplier'],
     ['refund', 'Return refunds to send', '/team/return-refunds'],
+    ['payout', 'Customer refunds to pay', '/team/refunds?tab=returns'],
   ].filter(([key]) => {
     if (!QUEUES[key].allowed(actor)) return false;
     // Admin's bell stays short: what only they unblock day to day.
-    return !isAdmin(actor) || ['review', 'refund'].includes(key);
+    return !isAdmin(actor) || ['review', 'refund', 'payout'].includes(key);
   });
   const counts = await Promise.all(mine.map(([key]) => returnRequestRepository.countDocuments(QUEUES[key].query(actor))));
   // An admin has no /team: the same tabs live on /admin/returns-workflow.
@@ -1584,6 +1595,8 @@ export async function getReturn(actor, id) {
     inspection: rr.inspection || null,
     rejectionReason: rr.rejectionReason || null,
     refundDetail: rr.refund || null,
+    // Bank-transfer refund sent to the admin to pay: accounts and admin only, account number masked.
+    payout: await payoutView(actor, rr),
     // Accounts sends Razorpay refunds; a bank-transfer/cash order is paid back outside and recorded (same limit).
     refundRoute: payment?.gatewayPaymentId ? 'gateway' : 'offline',
     supplierClaims: rr.supplierClaims || [],
