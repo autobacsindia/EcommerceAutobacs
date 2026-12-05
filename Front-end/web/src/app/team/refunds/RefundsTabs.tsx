@@ -74,8 +74,8 @@ export default function RefundsTabs() {
         <section aria-label="Returned items">
           <p className="mb-4 text-sm text-gray-500">
             Returns that passed inspection. The amount is worked out by the system from what the customer paid — send it once.
-            Up to ₹25,000 any accounts member; above that the accounts head. Bank-transfer and cash orders: pay the customer back
-            yourself, then record it here with the reference (same limit).
+            Up to ₹25,000 any accounts member; above that the accounts head. Bank-transfer and cash orders: enter the customer&apos;s
+            bank details and send it to the admin, who pays it and records the UTR (same limit to send).
           </p>
           <ReturnList queue="refund" showRefund />
         </section>
