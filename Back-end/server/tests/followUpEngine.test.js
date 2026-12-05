@@ -290,6 +290,21 @@ describe('owner', () => {
     expect(page.items.map((d) => d.owner.name)).toEqual([buyer.name]);
   });
 
+  it('a website order waiting on the customer belongs to the marketing head; a seller\'s order stays with sales (owner decision 2026-12-05)', async () => {
+    const mHead = await person('marketing', { isHead: true });
+    const seller = await person('sales');
+    const out = (items) => [ev(buyer, 'stock_out_of_stock', items[0]._id, '2026-11-23 10:00')];
+    await openOrder({ lines: [{ stock: 'out_of_stock' }], history: out });
+    const sold = await openOrder({ lines: [{ stock: 'out_of_stock' }], history: out });
+    await Order.updateOne({ _id: sold.order._id }, { $set: { salesUser: seller._id } });
+    await sweep('2026-11-30 10:05');
+    const all = await rows();
+    const web = all.find((r) => String(r.order) !== String(sold.order._id) && r.stage === 'customer_decision');
+    const mine = all.find((r) => String(r.order) === String(sold.order._id) && r.stage === 'customer_decision');
+    expect(web).toMatchObject({ team: 'marketing', ownerAtLate: { name: mHead.name, source: 'team_head' } });
+    expect(mine).toMatchObject({ team: 'sales' });
+  });
+
   it('owner left before it went late → the team head owns it', async () => {
     await User.updateOne({ _id: buyer._id }, { $set: { 'staff.active': false } });
     await openOrder({
