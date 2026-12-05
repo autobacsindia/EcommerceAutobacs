@@ -1,6 +1,6 @@
 /**
- * Task deadline alerts: "only 2h left", "it's late — say why", then the heads,
- * then the admins. The ladder and every number are in config/taskAlerts.js.
+ * Task deadline alerts: "only 2h left", "it's late — say why", then the heads
+ * (the `admin` level is kept as a step but tells nobody — see below). The ladder and every number are in config/taskAlerts.js.
  *
  * One pass (every 5 minutes, office time only — services/cronService.js):
  *   1. walk open, dated tasks due from LOOKBACK days ago up to today (keyset on
@@ -16,6 +16,10 @@
  * steps (order, stage, line) and its resolve pass closes every open row that is not
  * an order step it just walked. Tasks reuse its office clock and its head/admin
  * gaps instead, so both ladders keep one clock without bending the order code.
+ *
+ * Admins hear none of it (owner, 2026-12-05: "admin shouldn't be notified of task
+ * due"): not as a doer, not as whoever gave it, and the `admin` level is claimed
+ * but sends nothing. Approvals still reach them (staffTaskService approverIds).
  *
  * Personal tasks get nothing (nobody else is on them). A task waiting for a new
  * date to be approved does not go to the heads/admins: the reason is given and
@@ -79,8 +83,16 @@ export function ladderFor(t, cfg) {
   };
 }
 
-/** Who hears each level, and what. `people` = { heads(teams), admins() } (cached per pass). */
+/** Who hears each level, and what — never an admin. `people` = { heads(teams), admins() } (cached per pass). */
 async function messagesFor(level, t, ladder, now, people) {
+  if (level === 'admin') return [];
+  const admins = new Set(await people.admins());
+  return (await draftMessages(level, t, ladder, now, people))
+    .map((m) => ({ ...m, ids: m.ids.filter((x) => !admins.has(idOf(x))) }))
+    .filter((m) => m.ids.length);
+}
+
+async function draftMessages(level, t, ladder, now, people) {
   const doers = peopleOf(t).map((p) => idOf(p.user)).filter(Boolean);
   const giver = idOf(t.createdBy);
   const doing = doers.length ? doers : [giver];
@@ -107,8 +119,7 @@ async function messagesFor(level, t, ladder, now, people) {
   }
   const lateBy = leftText(now - ladder.deadline);
   const teams = [...new Set([...(t.teams || []), t.team].filter(Boolean))];
-  const ids = (level === 'head' ? await people.heads(teams) : await people.admins())
-    .filter((x) => !doers.includes(x));
+  const ids = (await people.heads(teams)).filter((x) => !doers.includes(x));
   if (!ids.length) return [];
   return [{ ids, kind: 'due_escalated', text: `${name}'s task is ${lateBy} late — no new date asked yet.`,
     title: `⚠ ${name}'s ${code} is ${lateBy} late`, body: `${t.title} · was due ${dueKey(t)}. No reason or new date yet.` }];
