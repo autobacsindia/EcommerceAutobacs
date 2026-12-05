@@ -212,7 +212,7 @@ export default function YearEndSurvey() {
               transition={{ duration: reduce ? 0.15 : 0.35, ease: [0.22, 1, 0.36, 1] }}
               className="absolute inset-0 flex flex-col overflow-y-auto"
             >
-              {!ready ? null : done ? (
+              {done ? (
                 <DoneCard already={done === 'already'} reduce={!!reduce} />
               ) : (
                 <StepCard

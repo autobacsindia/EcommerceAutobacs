@@ -55,7 +55,7 @@ afterEach(() => {
 });
 
 describe('analytics snippets on staff panels vs shop pages', () => {
-  it.each(['/', '/products/some-kit', '/checkout', '/teams-and-clubs', '/administrator'])(
+  it.each(['/', '/products/some-kit', '/checkout', '/teams-and-clubs', '/administrator', '/thank-you-2026-extra'])(
     'shop page %s loads GTM, Google Ads and the Meta Pixel',
     (path) => {
       const { injected } = runAt(path);
@@ -65,7 +65,7 @@ describe('analytics snippets on staff panels vs shop pages', () => {
     },
   );
 
-  it.each(['/admin', '/admin/orders', '/team', '/team/sales/orders'])(
+  it.each(['/admin', '/admin/orders', '/team', '/team/sales/orders', '/thank-you-2026'])(
     'staff page %s loads none of them',
     (path) => {
       const { injected } = runAt(path);
