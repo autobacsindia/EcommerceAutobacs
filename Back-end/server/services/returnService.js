@@ -26,7 +26,7 @@
  *   check 1, check 2, pickup to warehouse  operations, admin
  *   supplier track, direct-to-supplier     procurement, admin
  *   customer refund                        accounts (≤ ₹25,000), accounts head, admin
- *                                          — Razorpay only; bank/cash payouts: admin
+ *                                          — Razorpay, or a bank/cash payout recorded with its UTR
  *   supplier money received                accounts, admin
  * Procurement can never send customer refunds; sales can never approve or refund.
  */
@@ -102,12 +102,12 @@ export const can = {
   procurement: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.PROCUREMENT),
   /** May open the refund queue at all (the amount limit is checked per refund). */
   accounts: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS),
-  /** May send a customer refund of `rupees` by `method`. */
-  refund: (u, rupees, method = 'original_payment') => {
+  /** May send (or, for a bank-transfer/cash order, record) a customer refund of `rupees`. */
+  refund: (u, rupees) => {
     if (isAdmin(u)) return true;
     if (!onTeam(u, STAFF_TEAMS.ACCOUNTS)) return false;
-    // Bank-transfer / cash payouts are recorded by an admin only (owner, 2026-10-30).
-    if (method === 'offline') return false;
+    // Bank-transfer / cash payouts too (owner, 2026-12-05 — was admin-only since
+    // 2026-10-30): the same ₹25,000 limit as a Razorpay refund, the head above it.
     return isHeadOf(u, STAFF_TEAMS.ACCOUNTS) || Number(rupees) <= ACCOUNTS_REFUND_LIMIT_RUPEES;
   },
   /** Everything, newest first: every team that works returns, plus the GTM head. */
@@ -992,24 +992,21 @@ export async function refundPreviewFor(actor, id, body = null) {
   await loadVisible(actor, id);
   const out = await previewRefund(id, body);
   const p = out.preview;
-  return { ...out, preview: { ...p, canSend: can.refund(actor, p.refundNow ?? 0, 'original_payment'), limit: ACCOUNTS_REFUND_LIMIT_RUPEES } };
+  return { ...out, preview: { ...p, canSend: can.refund(actor, p.refundNow ?? 0), limit: ACCOUNTS_REFUND_LIMIT_RUPEES } };
 }
 
 /**
  * Send the customer refund from the team panel — the SAME code as the admin route
  * (returnRefundService.initiateRefund), with the team's rule added on the server's own
- * figure: accounts up to ₹25,000, the accounts head or admin above it; Razorpay only —
- * a bank-transfer/cash payout is recorded by an admin.
+ * figure: accounts up to ₹25,000, the accounts head or admin above it — for a Razorpay
+ * refund and for recording a bank-transfer/cash payout (with its UTR) alike.
  */
 export async function sendRefund(actor, id, req) {
   if (!can.accounts(actor)) throw fail('Only accounts sends return refunds.', 403);
   await loadVisible(actor, id);
   const out = await initiateRefund(req, {
-    authorize: (finalAmount, method) => {
-      if (method === 'offline' && !isAdmin(actor)) {
-        throw fail('A bank-transfer or cash refund is recorded by an admin.', 403);
-      }
-      if (!can.refund(actor, finalAmount, method)) {
+    authorize: (finalAmount) => {
+      if (!can.refund(actor, finalAmount)) {
         throw fail(`Refunds above ₹${ACCOUNTS_REFUND_LIMIT_RUPEES.toLocaleString('en-IN')} need the accounts head or an admin.`, 403);
       }
     },

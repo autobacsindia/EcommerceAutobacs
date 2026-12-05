@@ -7,8 +7,8 @@
  *
  *   - Razorpay orders: accounts sends it (up to ₹25,000; above that the accounts head
  *     or an admin).
- *   - Bank-transfer / cash orders: an admin records the payout with the UTR, in
- *     Admin → Returns. Accounts sees why the button is not here.
+ *   - Bank-transfer / cash orders: accounts pays the customer outside the site, then
+ *     records it here with how it was paid and the UTR (same ₹25,000 limit).
  */
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,6 +17,7 @@ import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { errorMessage, rupees } from '@/components/staff/sales/types';
 import type { RefundPreview, ReturnDetail } from './types';
+import { OFFLINE_REFUND_METHODS, type OfflineRefundMethod } from '@/lib/offlineRefund';
 import { input, primary, secondary } from './ui';
 
 type PreviewRes = { success: boolean; preview: RefundPreview };
@@ -49,6 +50,11 @@ export default function ReturnRefundBox({ r }: { r: ReturnDetail }) {
   // Any change to what is ticked drops back to the first step, so the amount confirmed is
   // always the amount on screen.
   const [confirming, setConfirming] = useState(false);
+  // Bank-transfer / cash orders: how the money went back and its reference (UTR).
+  const offline = r.refundRoute === 'offline';
+  const [offlineMethod, setOfflineMethod] = useState<OfflineRefundMethod>('bank_transfer');
+  const [reference, setReference] = useState('');
+  const [paidAt, setPaidAt] = useState('');
   const done = r.refundDetail?.status === 'completed' || r.refundDetail?.status === 'processing';
   const choices = { serviceLines: services.map((orderItemId) => ({ orderItemId })) };
 
@@ -64,6 +70,7 @@ export default function ReturnRefundBox({ r }: { r: ReturnDetail }) {
     // (409) when that moved since this preview — Accounts then sees and approves the new one.
     mutationFn: () => apiClient.post(`/staff/returns/${r.id}/refund`, {
       ...choices, creditNoteNo: creditNoteNo.trim() || undefined, expectedAmount: preview.data?.preview.refundNow,
+      ...(offline && { method: 'offline', offlineMethod, reference: reference.trim(), paidAt: paidAt || undefined }),
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: staffKeys.returns() });
@@ -89,19 +96,14 @@ export default function ReturnRefundBox({ r }: { r: ReturnDetail }) {
     );
   }
 
-  if (r.refundRoute === 'offline') {
-    return (
-      <section className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-        This order was paid by bank transfer or cash, so the refund is paid by an admin, who records the UTR in Admin → Returns.
-      </section>
-    );
-  }
-
   const p = preview.data?.preview;
   const capped = p && p.refundNow < p.breakdown.total;
   return (
     <section className="space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm">
-      <h4 className="font-semibold text-gray-900">Refund to the customer&apos;s original payment</h4>
+      <h4 className="font-semibold text-gray-900">{offline ? 'Record the refund you paid by bank transfer or cash' : 'Refund to the customer\'s original payment'}</h4>
+      {offline && (
+        <p className="text-xs text-gray-600">This order was paid by bank transfer or cash, so the site cannot send the money. Pay the customer first, then record it here with the UTR.</p>
+      )}
       {preview.isPending && <p className="flex items-center gap-2 text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Working out the refund…</p>}
       {preview.isError && <p role="alert" className="text-xs text-red-700">{errorMessage(preview.error, 'Could not work out the refund.')}</p>}
       {p && (
@@ -129,6 +131,21 @@ export default function ReturnRefundBox({ r }: { r: ReturnDetail }) {
             </fieldset>
           )}
           <input className={input} placeholder="GST credit note number (optional)" value={creditNoteNo} onChange={(e) => setCreditNoteNo(e.target.value)} />
+          {offline && (
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-gray-700">How you paid it back
+                <select className={input} value={offlineMethod} onChange={(e) => { setConfirming(false); setOfflineMethod(e.target.value as OfflineRefundMethod); }}>
+                  {OFFLINE_REFUND_METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                </select>
+              </label>
+              <label className="block text-xs font-semibold text-gray-700">UTR / reference (required)
+                <input className={input} placeholder="e.g. UTR 412345678901" value={reference} onChange={(e) => { setConfirming(false); setReference(e.target.value); }} />
+              </label>
+              <label className="block text-xs font-semibold text-gray-700">Date paid (optional)
+                <input type="date" className={input} value={paidAt} onChange={(e) => setPaidAt(e.target.value)} />
+              </label>
+            </div>
+          )}
           {p.fullRefundOnly && p.refundNow < p.orderTotal && (
             <p className="text-xs text-red-700">Paid by {p.paidBy || 'Debit Card EMI'}: the bank only refunds the full order. Ask an admin to settle it.</p>
           )}
@@ -138,20 +155,22 @@ export default function ReturnRefundBox({ r }: { r: ReturnDetail }) {
           {confirming ? (
             <div className="space-y-2 rounded border border-amber-300 bg-amber-50 p-2" role="group" aria-label="Confirm the refund">
               <p className="text-xs font-semibold text-amber-900">
-                Send {rupees(p.refundNow)} to the customer&apos;s original payment? This cannot be undone.
+                {offline
+                  ? `Record ${rupees(p.refundNow)} as paid back by ${OFFLINE_REFUND_METHODS.find((m) => m.value === offlineMethod)?.label} (ref ${reference.trim()})? Only do this once the money has left our bank.`
+                  : `Send ${rupees(p.refundNow)} to the customer's original payment? This cannot be undone.`}
               </p>
               <div className="flex gap-2">
                 <button type="button" className={primary} disabled={send.isPending || preview.isFetching} onClick={() => send.mutate()}>
-                  {send.isPending ? 'Sending…' : `Yes, send ${rupees(p.refundNow)}`}
+                  {send.isPending ? 'Saving…' : offline ? `Yes, record ${rupees(p.refundNow)}` : `Yes, send ${rupees(p.refundNow)}`}
                 </button>
                 <button type="button" className={secondary} disabled={send.isPending} onClick={() => setConfirming(false)}>Back</button>
               </div>
             </div>
           ) : (
             <button type="button" className={primary}
-              disabled={send.isPending || preview.isFetching || !p.canSend || p.refundNow <= 0 || (p.fullRefundOnly && p.refundNow < p.orderTotal)}
+              disabled={send.isPending || preview.isFetching || !p.canSend || p.refundNow <= 0 || (p.fullRefundOnly && p.refundNow < p.orderTotal) || (offline && !reference.trim())}
               onClick={() => setConfirming(true)}>
-              {`Send refund of ${rupees(p.refundNow)}`}
+              {offline ? `Record refund of ${rupees(p.refundNow)}` : `Send refund of ${rupees(p.refundNow)}`}
             </button>
           )}
         </>
