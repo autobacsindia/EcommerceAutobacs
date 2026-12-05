@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Run gitleaks (working tree)
         run: |
@@ -46,7 +46,7 @@ jobs:
       run:
         working-directory: Back-end/server
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "20.x"
@@ -64,7 +64,7 @@ jobs:
       run:
         working-directory: Front-end/web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "20.x"
