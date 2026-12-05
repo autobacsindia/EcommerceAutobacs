@@ -719,6 +719,12 @@ router.post('/extra-charges/:id/received', concurrentUploadGuard, attachmentSize
     res.json({ success: true, extra: await extraReceived.editReceived(req.user, req.params.id, { rev, amount, purpose, item, reason, receivedOn, reference }, req.files || [], req) });
   }));
 
+// @route  POST /staff/extra-charges/:id/price-change { item? } — admin / Marketing head / Accounts:
+//         a paid extra charge becomes a price change on one product line (or moves to another line)
+router.post('/extra-charges/:id/price-change', validateExtraChargeId, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, extra: await extraReceived.makePriceChange(req.user, req.params.id, { item: req.body.item }, req) });
+}));
+
 // @route  POST /staff/extra-charges/:id/void { reason } — admin / Marketing head / Accounts: a wrong "money received" entry
 router.post('/extra-charges/:id/void', validateExtraChargeId, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, extra: await extraReceived.voidReceived(req.user, req.params.id, { reason: req.body.reason }, req) });
