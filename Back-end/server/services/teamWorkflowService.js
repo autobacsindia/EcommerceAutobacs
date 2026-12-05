@@ -102,7 +102,6 @@ const can = {
   procurement: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.PROCUREMENT),
   accounts: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS),
   operations: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.OPERATIONS),
-  /** The customer's decision: the sales person on the order, or any sales head (website orders have no seller). */
   /** The expected delivery date on a parcel: whoever chases the courier — procurement or operations. */
   planDelivery: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.PROCUREMENT) || onTeam(u, STAFF_TEAMS.OPERATIONS),
   /**
@@ -110,8 +109,14 @@ const can = {
    * operations (courier; they own the parcel and set its date) — and the admin.
    */
   explainOverdue: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.PROCUREMENT) || onTeam(u, STAFF_TEAMS.OPERATIONS),
+  /**
+   * The customer's decision on an out-of-stock item: the sales person on the order,
+   * any sales head, or the marketing head (owner decision 2026-12-05: there is no
+   * sales head, and website orders have no seller, so marketing's head answers them).
+   */
   decide: (u, order) => isAdmin(u)
     || isHeadOf(u, STAFF_TEAMS.SALES)
+    || isHeadOf(u, STAFF_TEAMS.MARKETING)
     || (onTeam(u, STAFF_TEAMS.SALES) && order.salesUser && idOf(order.salesUser) === idOf(u._id)),
 };
 
@@ -125,6 +130,9 @@ function canView(u, order) {
     case STAFF_TEAMS.ACCOUNTS:
     case STAFF_TEAMS.OPERATIONS:
       return inWorkflow || (!!order.salesUser && order.paymentStatus === 'paid');
+    case STAFF_TEAMS.MARKETING:
+      // The marketing head answers out-of-stock decisions (can.decide), so sees workflow orders.
+      return u.staff.isHead === true && inWorkflow;
     case STAFF_TEAMS.SALES:
       if (u.staff.isHead) return inWorkflow || !!order.salesUser;
       return !!order.salesUser && idOf(order.salesUser) === idOf(u._id);
@@ -137,7 +145,7 @@ function canView(u, order) {
 const QUEUES = {
   procurement: { team: 'procurement', allowed: can.procurement },
   // GTM sellers (canSell) — customer support does not take customer decisions.
-  decisions: { team: 'sales', allowed: (u) => isAdmin(u) || canSell(u) },
+  decisions: { team: 'sales', allowed: (u) => isAdmin(u) || canSell(u) || isHeadOf(u, STAFF_TEAMS.MARKETING) },
   refunds: { team: 'accounts', allowed: can.accounts },
   // Procurement reads it too: it is where they find overdue parcels to explain.
   // What they may DO on a parcel is still decided per action (canMarkDelivered …).
@@ -1273,7 +1281,7 @@ export async function dispatchOwnStock(actor, orderId, { itemIds = [], courierCo
 export async function recordDecision(actor, orderId, itemId, { decision, note } = {}, req) {
   if (!['wait', 'refund'].includes(decision)) throw fail('Choose "will wait" or "wants a refund".', 400);
   const { order, line } = await loadLine(orderId, itemId);
-  if (!can.decide(actor, order)) throw fail('Only the sales person on this order (or a sales head) can record this.', 403);
+  if (!can.decide(actor, order)) throw fail('Only the sales person on this order, a sales head or the marketing head can record this.', 403);
   if (line.stage !== STAGE.CUSTOMER_DECISION) throw fail('This item is not waiting for the customer\'s decision.', 409);
 
   const updated = await orderRepository.updateWorkflowLineIf(

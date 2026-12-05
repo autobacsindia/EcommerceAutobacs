@@ -93,6 +93,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
   if (team === 'accounts') nav.push({ href: '/team/gst-invoices', label: 'GST invoices', icon: ReceiptText });
   if (team === 'operations') nav.push({ href: '/team/deliveries', label: 'Deliveries', icon: Truck }, paid, delivered);
   if (team === 'marketing') nav.push(...MARKETING_AREAS.map(({ href, label, icon }) => ({ href, label, icon })));
+  // The Marketing head answers out-of-stock website orders (no seller, no sales head) — the server's can.decide.
+  if (team === 'marketing' && isHead) nav.push({ href: '/team/decisions', label: 'Customer decisions', icon: PhoneCall });
   // Developer (DevOps): every problem customers hit on the website, to fix and mark resolved.
   if (team === 'developer') nav.push({ href: '/team/site-errors', label: 'Website errors', icon: Bug });
   /*
