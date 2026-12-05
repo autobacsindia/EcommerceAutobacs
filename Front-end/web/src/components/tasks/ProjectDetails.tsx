@@ -154,10 +154,14 @@ const inputClass = 'w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-
 
 function FieldInput({ f, value, onChange }: { f: ProjectField; value: string; onChange: (v: string) => void }) {
   const id = useId();
-  const common = { id, value, placeholder: f.placeholder, onChange: (e: { target: { value: string } }) => onChange(e.target.value), className: inputClass };
+  const common = { id, value, placeholder: f.placeholder, required: f.required, onChange: (e: { target: { value: string } }) => onChange(e.target.value), className: inputClass };
   return (
     <label htmlFor={id} className={`block min-w-0 ${f.type === 'textarea' ? 'sm:col-span-2' : ''}`}>
-      <span className="mb-1 block text-xs font-medium text-gray-700">{f.label}</span>
+      <span className="mb-1 block text-xs font-medium text-gray-700">
+        {f.label}
+        {f.required && <span aria-hidden className="ml-0.5 text-red-600">*</span>}
+        {f.required && <span className="ml-1 font-normal text-gray-500">(required)</span>}
+      </span>
       {f.type === 'textarea' ? (
         <textarea {...common} rows={3} maxLength={LONG_TEXT_MAX} />
       ) : f.type === 'date' ? (
@@ -165,9 +169,10 @@ function FieldInput({ f, value, onChange }: { f: ProjectField; value: string; on
       ) : (
         <input
           {...common}
-          type={f.type === 'phone' ? 'tel' : 'text'}
-          inputMode={f.type === 'money' || f.type === 'number' ? 'decimal' : f.type === 'phone' ? 'tel' : undefined}
-          maxLength={f.max ?? (f.type === 'phone' ? 20 : 120)}
+          type={f.type === 'phone' ? 'tel' : f.type === 'email' ? 'email' : 'text'}
+          inputMode={f.type === 'money' || f.type === 'number' ? 'decimal' : f.type === 'phone' ? 'tel' : f.type === 'email' ? 'email' : undefined}
+          autoComplete={f.type === 'email' ? 'off' : undefined}
+          maxLength={f.max ?? (f.type === 'phone' ? 20 : f.type === 'email' ? 254 : 120)}
           autoCapitalize={f.upper ? 'characters' : undefined}
         />
       )}
