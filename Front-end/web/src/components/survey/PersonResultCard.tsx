@@ -96,6 +96,7 @@ export default function PersonResultCard({
             {!reduce && (
               <motion.div
                 aria-hidden
+                data-capture="skip"
                 className="pointer-events-none absolute inset-y-0 w-1/3 -skew-x-12"
                 style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.55), transparent)' }}
                 initial={{ x: '-150%' }}

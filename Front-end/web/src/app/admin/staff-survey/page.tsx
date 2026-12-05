@@ -5,7 +5,7 @@ import { Lock, RefreshCw } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffSurveyKeys } from '@/hooks/queries/keys';
 import { SURVEY_PEOPLE } from '@/components/survey/surveyContent';
-import PersonResultCard from '@/components/survey/PersonResultCard';
+import ShareableResultCard from '@/components/survey/ShareableResultCard';
 
 /**
  * Results of the anonymous year-end staff survey (/thank-you-2026).
@@ -152,7 +152,7 @@ export default function StaffSurveyPage() {
             <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
               {SURVEY_PEOPLE.map((sp, i) => {
                 const p = data.people.find((x) => x.key === sp.key);
-                return p ? <PersonResultCard key={sp.key} person={p} photo={sp.photo} role={sp.role} number={i + 1} accent={sp.theme.accent} soft={sp.theme.soft} min={data.minForText} /> : null;
+                return p ? <ShareableResultCard key={sp.key} person={p} photo={sp.photo} role={sp.role} number={i + 1} accent={sp.theme.accent} soft={sp.theme.soft} min={data.minForText} /> : null;
               })}
             </div>
           </section>
