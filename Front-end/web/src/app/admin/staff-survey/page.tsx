@@ -150,9 +150,9 @@ export default function StaffSurveyPage() {
           <section className="mt-8">
             <h2 className="mb-3 text-lg font-semibold text-gray-900">The team</h2>
             <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-              {SURVEY_PEOPLE.map((sp) => {
+              {SURVEY_PEOPLE.map((sp, i) => {
                 const p = data.people.find((x) => x.key === sp.key);
-                return p ? <PersonResultCard key={sp.key} person={p} photo={sp.photo} accent={sp.theme.accent} soft={sp.theme.soft} min={data.minForText} /> : null;
+                return p ? <PersonResultCard key={sp.key} person={p} photo={sp.photo} role={sp.role} number={i + 1} accent={sp.theme.accent} soft={sp.theme.soft} min={data.minForText} /> : null;
               })}
             </div>
           </section>
