@@ -110,15 +110,21 @@ export const can = {
     // 2026-10-30): the same ₹25,000 limit as a Razorpay refund, the head above it.
     return isHeadOf(u, STAFF_TEAMS.ACCOUNTS) || Number(rupees) <= ACCOUNTS_REFUND_LIMIT_RUPEES;
   },
+  /**
+   * Website-order returns (no seller): the marketing head calls those customers —
+   * there is no sales head, and the website order has no seller (owner, 2026-12-05).
+   */
+  website: (u) => isHeadOf(u, STAFF_TEAMS.MARKETING),
   /** Everything, newest first: every team that works returns, plus the GTM head. */
   seeAll: (u) => isAdmin(u)
     || [STAFF_TEAMS.OPERATIONS, STAFF_TEAMS.PROCUREMENT, STAFF_TEAMS.ACCOUNTS].some((t) => onTeam(u, t))
     || isHeadOf(u, STAFF_TEAMS.SALES),
 };
 
-/** May this person see this return? A GTM lead sees the ones they raised or sold. */
+/** May this person see this return? A GTM lead sees the ones they raised or sold; the marketing head, website orders'. */
 function canView(u, rr) {
   if (can.seeAll(u)) return true;
+  if (can.website(u)) return !rr.seller;
   if (!canSell(u)) return false;
   return idOf(rr.raisedBy) === idOf(u._id) || idOf(rr.seller) === idOf(u._id);
 }
@@ -1368,6 +1374,8 @@ export const QUEUES = Object.freeze({
   supplier: { allowed: can.procurement, query: () => ({ 'supplierClaims.status': { $in: ['open', 'accepted'] } }) },
   // Whoever raised or sold it.
   mine: { allowed: can.raise, query: (u) => ({ $or: [{ raisedBy: u._id }, { seller: u._id }] }) },
+  // The marketing head: returns on website orders (no seller), to call the customer.
+  website: { allowed: can.website, query: () => ({ seller: null }) },
   all: { allowed: can.seeAll, query: () => ({}) },
 });
 
