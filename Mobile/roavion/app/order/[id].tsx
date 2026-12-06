@@ -10,9 +10,11 @@ import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { cancelOrder, fetchGstInvoiceLink, fetchOrder, type OrderLine } from '../../src/api/account';
+import { fetchOrderReturns } from '../../src/api/returns';
+import { RETURN_WINDOW_DAYS_OURS, returnStatusText, returnableLines, statusAllowsReturn } from '../../src/returns/rules';
 import { CANCEL_NOTES_MAX, CANCEL_REASONS, canCancelOrder, cancelFormProblem, cancelResultText } from '../../src/orders/cancel';
 import { Photo } from '../../src/components/ui';
 import { OrderMoment } from '../../src/orders/OrderMoment';
@@ -44,6 +46,17 @@ export default function OrderScreen() {
     // An order update should show the moment it's opened, not a minute later.
     staleTime: 0,
   });
+
+  // Returns on this order: their status, and which units are already spoken for.
+  // Asked only once something has been delivered.
+  const returnsWanted = !!order.data && statusAllowsReturn(order.data);
+  const returns = useQuery({
+    queryKey: ['order-returns', id],
+    queryFn: ({ signal }) => fetchOrderReturns(id, signal),
+    enabled: !!customer && !!id && returnsWanted,
+    staleTime: 0,
+  });
+  const [now] = useState(() => Date.now());
 
   if (!customer) {
     return (
@@ -132,6 +145,10 @@ export default function OrderScreen() {
     }
   };
 
+  // Offer a return only once the returns list has loaded, so a line that is already
+  // in a return is never offered for a moment and then withdrawn. The server re-checks.
+  const canReturn = returnsWanted && !returns.isPending && !returns.error && returnableLines(o, returns.data ?? [], now).length > 0;
+
   const { status, tone } = orderStatus(o.status);
   const when = o.placedAt
     ? new Date(o.placedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -143,7 +160,7 @@ export default function OrderScreen() {
       contentContainerStyle={s.content}
       showsVerticalScrollIndicator={false}
       refreshControl={
-        <RefreshControl refreshing={order.isRefetching} onRefresh={() => { order.refetch(); }} tintColor={colors.green} colors={[colors.green]} />
+        <RefreshControl refreshing={order.isRefetching} onRefresh={() => { order.refetch(); if (returnsWanted) returns.refetch(); }} tintColor={colors.green} colors={[colors.green]} />
       }
     >
       <Stack.Screen options={{ title: `Order ${o.code}` }} />
@@ -207,6 +224,31 @@ export default function OrderScreen() {
             onPress={() => { setCancelError(''); setCancelOpen(true); }}
             full
           />
+        </View>
+      ) : null}
+
+      {(returns.data ?? []).length > 0 ? (
+        <View style={s.card}>
+          <Text style={s.itemName}>Your return{(returns.data ?? []).length > 1 ? 's' : ''}</Text>
+          {(returns.data ?? []).map((r) => (
+            <View key={r.id} style={s.returnRow}>
+              <Ionicons name="repeat-outline" size={16} color={colors.green} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.returnText}>{returnStatusText(r.status)}</Text>
+                {r.status === 'rejected' && r.rejectionReason ? <Text style={s.muted}>{r.rejectionReason}</Text> : null}
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {canReturn ? (
+        <View style={s.card}>
+          <Text style={s.itemName}>Something not right?</Text>
+          <Text style={s.muted}>
+            You can ask for a return within {RETURN_WINDOW_DAYS_OURS} days of delivery. Keep your unboxing video ready.
+          </Text>
+          <PremiumButton label="Return items" icon="repeat-outline" variant="outline" onPress={() => router.push(`/return/${o.id}` as Href)} full />
         </View>
       ) : null}
 
@@ -301,6 +343,8 @@ const s = StyleSheet.create({
     paddingHorizontal: spacing.md, minHeight: 32, borderRadius: radius.pill,
     borderWidth: 1, borderColor: colors.greenSoft, backgroundColor: colors.greenFaint,
   },
+  returnRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  returnText: { fontFamily: font.medium, fontSize: 13.5, color: colors.ink },
   buyAgainText: { fontFamily: font.semibold, fontSize: 12.5, color: colors.green },
   sheetLead: { ...type.small, color: colors.ink2, marginBottom: spacing.md },
   sheetLabel: { fontFamily: font.semibold, fontSize: 13, color: colors.ink, marginTop: spacing.md, marginBottom: spacing.sm },
