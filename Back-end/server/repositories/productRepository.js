@@ -288,6 +288,34 @@ class ProductRepository {
     ).lean();
   }
 
+  /**
+   * The fields the price/stock quick edit reads and returns (drafts included —
+   * a staff working view). Lean: the service spreads variants into a new array.
+   */
+  async findForPriceStock(productId) {
+    return Product.findOne({ _id: productId, deletedAt: null })
+      .select('name slug sku brand isActive images productType price originalPrice saleEndsAt stock priceMin priceMax variants updatedAt')
+      .lean();
+  }
+
+  /**
+   * Write a price/stock change ONLY if the product is still at the version the
+   * caller validated against. Returns the updated product, or null when someone
+   * else wrote first. findOneAndUpdate on purpose: the model's back-in-stock and
+   * stockRank hooks run on it.
+   */
+  async applyPriceStock(productId, expectedUpdatedAt, set) {
+    return Product.findOneAndUpdate(
+      { _id: productId, deletedAt: null, updatedAt: expectedUpdatedAt },
+      { $set: set },
+      {
+        new: true,
+        runValidators: true,
+        projection: 'name slug sku brand isActive images productType price originalPrice saleEndsAt stock stockRank priceMin priceMax variants updatedAt categories',
+      },
+    ).lean();
+  }
+
   /** Product names by id, for the GTM leads sheet. Lean; Map of id → name. */
   async findNamesByIds(ids) {
     if (!ids?.length) return new Map();

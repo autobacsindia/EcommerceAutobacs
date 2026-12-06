@@ -55,6 +55,7 @@ import {
 import { uploadCSV, importProductsCSV } from "../controllers/productBulkController.js";
 import { buildProductsWorkbook } from "../services/productExportService.js";
 import auditLogger from "../services/auditLogger.js";
+import { getPriceStock, updatePriceStock } from "../services/productPriceStockService.js";
 import { formatIsoDateIST } from "../utils/datetime.js";
 import { createNotifyRequest, createWaitlistRequest } from "../controllers/stockNotificationController.js";
 import {
@@ -470,6 +471,33 @@ router.put(
   validateSetProductFestivalOffer,
   validateRequest,
   asyncHandler(setProductFestivalOffer)
+);
+
+// @route   GET|PATCH /products/:id/price-stock
+//          PATCH { updatedAt, price?, originalPrice?|null, stock?, variants?: [{ id, price?, originalPrice?|null, stock? }] }
+// @desc    Price + availability quick edit (RV Workspace phone app). Guarded by the
+//          `updatedAt` the caller loaded: a stale copy gets 409, never a silent
+//          overwrite. Purges the catalogue cache itself — see the service.
+// @access  Private/Admin, Marketing
+router.get(
+  "/:id/price-stock",
+  protect,
+  adminOrMarketing,
+  validateProductIdParam,
+  asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, ...(await getPriceStock(req.params.id)) });
+  })
+);
+router.patch(
+  "/:id/price-stock",
+  protect,
+  adminOrMarketing,
+  validateProductIdParam,
+  asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, ...(await updatePriceStock(req, req.params.id, req.body)) });
+  })
 );
 
 // @route   PATCH /products/:id/seo-review  { status: todo|in_progress|done }
