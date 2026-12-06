@@ -4,6 +4,7 @@
  * calendar, app version,
  * and sign out. Bank/PAN show only the last 4 digits the server sends.
  */
+import { useState } from 'react';
 import { Alert, Linking, Platform, Pressable, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../../src/api';
@@ -15,6 +16,9 @@ import { confirmSignOut } from '../../src/auth/confirmSignOut';
 import { formatDay } from '../../src/lib/dates';
 import { versionLabel } from '../../src/updates/useOtaUpdate';
 import { usePushStatus, type PushResult } from '../../src/push/push';
+import { useAlarms } from '../../src/alarms/AlarmProvider';
+import { alarmPermission, testRing } from '../../src/alarms/native';
+import { askAlwaysLocation } from '../../src/alarms/workSite';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Li, Screen, T, type IconName } from '../../src/ui';
 
@@ -100,6 +104,64 @@ function AlertsCard() {
           <Button label="Settings" icon="settings-outline" onPress={() => void Linking.openSettings().catch(() => {})} style={{ flex: 1 }} />
         ) : null}
       </View>
+    </Card>
+  );
+}
+
+const WATCH_TEXT = {
+  watching: 'On. While you are clocked in, the phone rings if you leave the work site.',
+  off: 'Starts when you clock in (not during breaks or after clock-out).',
+  no_permission: 'Off. Allow location "All the time" so the phone can ring when you leave the work site.',
+  unsupported: 'Not available on this phone.',
+} as const;
+
+/**
+ * Attendance alarms: a test ring, and the "All the time" location the
+ * leave-the-work-site alarm needs (asked only here, with the reason shown).
+ */
+function AlarmsCard() {
+  const { watch, scheduled, resync } = useAlarms();
+  const [msg, setMsg] = useState<string | null>(null);
+  const web = Platform.OS === 'web';
+  const allow = async () => {
+    const r = await askAlwaysLocation();
+    if (r === 'granted') {
+      setMsg(null);
+      resync();
+    } else {
+      setMsg('Location "All the time" is off. Open Settings → Location → Allow all the time.');
+    }
+  };
+  const test = async () => {
+    const p = await alarmPermission();
+    if (p === 'granted') {
+      await testRing();
+      setMsg('A test alarm is ringing now.');
+    } else {
+      setMsg(p === 'denied' ? 'Notifications are off for this app. Turn them on in Settings, or alarms cannot ring.' : 'Alarms ring only in the phone app.');
+    }
+  };
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <Ionicons name="alarm-outline" size={18} color={colors.green} />
+        <T kind="label">Attendance alarms</T>
+      </View>
+      <T kind="small">
+        The phone rings (10+ seconds, with vibration) if you have not clocked in by your shift start, are still clocked in after your shift, stay on a break too long, or leave the work site while clocked in. Answer it with a reason. Your team head sees the reason.
+      </T>
+      {!web ? <T kind="small">Work-site alarm: {WATCH_TEXT[watch ?? 'off']}</T> : null}
+      {!web && scheduled ? <T kind="small">{scheduled} alarm{scheduled === 1 ? '' : 's'} set for the coming days.</T> : null}
+      {msg ? <T kind="small" style={{ color: colors.warn }}>{msg}</T> : null}
+      <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+        <Button label="Play a test alarm" icon="volume-high-outline" onPress={() => void test()} style={{ flex: 1 }} />
+        {watch === 'no_permission' ? (
+          <Button label="Allow location" icon="location-outline" onPress={() => void allow()} style={{ flex: 1 }} />
+        ) : null}
+      </View>
+      {msg?.includes('Settings') ? (
+        <Button label="Open Settings" variant="ghost" icon="settings-outline" onPress={() => void Linking.openSettings().catch(() => {})} />
+      ) : null}
     </Card>
   );
 }
@@ -192,6 +254,7 @@ export default function Me() {
         </Card>
       ) : null}
 
+      <AlarmsCard />
       <AlertsCard />
 
       <FaceCard />

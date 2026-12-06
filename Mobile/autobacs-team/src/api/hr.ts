@@ -40,6 +40,8 @@ import type {
   PayslipLine,
   PunchInput,
   PunchResult,
+  AlarmAnswer,
+  AlarmAnswerInput,
 } from './types';
 
 export interface HrApi {
@@ -55,6 +57,8 @@ export interface HrApi {
   withdrawFace(): Promise<FaceStatus>;
   punch(input: PunchInput): Promise<PunchResult>;
   requestReview(clientPunchId: string, frame: Frame): Promise<PunchResult>;
+  /** Answer an attendance alarm (idempotent on clientId). */
+  submitAlarmAnswer(input: AlarmAnswerInput): Promise<{ reason: AlarmAnswer; replay: boolean }>;
   corrections(): Promise<Page<Correction>>;
   createCorrection(input: CorrectionInput): Promise<{ correction: Correction; replay: boolean }>;
   /** Withdraw my own fix-day request while it is still pending (409 once HR decided). */
@@ -215,6 +219,7 @@ export function punchForm(input: PunchInput): FormData {
   put('offline', input.offline);
   if (input.offline) put('at', input.at);
   put('challengeId', input.challengeId);
+  if (input.type === 'break_start') put('breakKind', input.breakKind);
   // expo-camera returns un-mirrored pictures; say so explicitly.
   put('mirrored', false);
   return form;
@@ -270,6 +275,7 @@ export function createHrApi({ http, isWeb, downloadPdf, baseUrl }: Deps): HrApi 
       await appendFrames(form, [frame], isWeb);
       return http.upload<PunchResult>(`/hr/me/punches/${encodeURIComponent(clientPunchId)}/review`, form);
     },
+    submitAlarmAnswer: (input) => http.post<{ reason: AlarmAnswer; replay: boolean }>('/hr/me/attendance-reasons', input),
     corrections: () => http.get<Page<Correction>>('/hr/me/corrections'),
     cancelCorrection: async (id) =>
       (await http.post<{ correction: Correction }>(`/hr/me/corrections/${enc(id)}/cancel`)).correction,

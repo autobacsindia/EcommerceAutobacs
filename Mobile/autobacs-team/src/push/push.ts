@@ -38,7 +38,7 @@ let loaded: NotificationsModule | null | undefined;
  * native module (Expo Go) a static import crashes every screen at start-up.
  * Expo Go also cannot receive this app's remote pushes, so it is skipped there.
  */
-function notifications(): NotificationsModule | null {
+export function notifications(): NotificationsModule | null {
   if (loaded !== undefined) return loaded;
   loaded = null;
   if (Platform.OS === 'web' || IS_EXPO_GO || !hasNativeModule('ExpoApplication')) return loaded;

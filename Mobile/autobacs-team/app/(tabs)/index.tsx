@@ -9,7 +9,8 @@ import { Linking, Pressable, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { api, errorMessage, type AttendanceStatus, type PunchType } from '../../src/api';
+import { api, errorMessage, type AttendanceStatus, type BreakKind, type PunchType } from '../../src/api';
+import { breaksLeft } from '../../src/alarms/plan';
 import { useEmployee } from '../../src/auth/session';
 import { usePunchQueue } from '../../src/punch/PunchProvider';
 import { formatClock, formatDay, formatMinutes, formatTime, greeting, istMonth } from '../../src/lib/dates';
@@ -162,6 +163,7 @@ function Stat({ n, label }: { n: number; label: string }) {
 function PunchPanel({ s, now }: { s: AttendanceStatus; now: number }) {
   // A quick double tap must open ONE camera, not two stacked on each other.
   const lastTap = useRef(0);
+  const [pickBreak, setPickBreak] = useState(false);
   const { today, shift, face } = s;
   const working = today.state === 'in' || today.state === 'break';
   const firstIn = today.day?.firstIn ?? today.punches.find((p) => p.type === 'in')?.at ?? null;
@@ -174,14 +176,17 @@ function PunchPanel({ s, now }: { s: AttendanceStatus; now: number }) {
   }
 
   const needsSetup = face.status !== 'enrolled';
-  const go = (type: PunchType) => {
+  const go = (type: PunchType, breakKind?: BreakKind) => {
     const t = Date.now();
     if (t - lastTap.current < 1200) return;
     lastTap.current = t;
     haptic.light();
+    setPickBreak(false);
     if (needsSetup) router.push('/face/consent');
-    else router.push({ pathname: '/face/check', params: { purpose: 'punch', type } });
+    else router.push({ pathname: '/face/check', params: { purpose: 'punch', type, ...(breakKind ? { breakKind } : {}) } });
   };
+  const breaks = breaksLeft(s.alarms);
+  const noBreaksLeft = !!breaks && breaks.left === 0;
 
   const primary: PunchType | undefined = today.allowedTypes.find((t) => t === 'in' || t === 'out');
   const breakType = today.allowedTypes.find((t) => t === 'break_start' || t === 'break_end');
@@ -217,7 +222,37 @@ function PunchPanel({ s, now }: { s: AttendanceStatus; now: number }) {
           onPress={() => go(primary)}
         />
       ) : null}
-      {!needsSetup && breakType ? <Button label={breakType === 'break_start' ? 'Start a break' : 'End my break'} onPress={() => go(breakType)} /> : null}
+      {!needsSetup && breakType === 'break_end' ? <Button label="End my break" onPress={() => go('break_end')} /> : null}
+      {!needsSetup && breakType === 'break_start' ? (
+        pickBreak ? (
+          <View style={{ gap: 8 }}>
+            <T kind="small">What is this break for?</T>
+            <Row style={{ gap: spacing.md }}>
+              <View style={{ flex: 1 }}>
+                <Button label="Lunch" icon="restaurant-outline" onPress={() => go('break_start', 'lunch')} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button label="Tea" icon="cafe-outline" onPress={() => go('break_start', 'tea')} />
+              </View>
+            </Row>
+            <Button label="Cancel" variant="ghost" onPress={() => setPickBreak(false)} />
+          </View>
+        ) : (
+          <Button
+            label={noBreaksLeft ? 'No breaks left today' : 'Start a break'}
+            disabled={noBreaksLeft}
+            onPress={() => {
+              haptic.light();
+              setPickBreak(true);
+            }}
+          />
+        )
+      ) : null}
+      {breaks && working ? (
+        <T kind="small" style={{ textAlign: 'center' }}>
+          {breaks.used} of {breaks.perDay} breaks used · {s.alarms?.breaks.minutes ?? 30} min each
+        </T>
+      ) : null}
 
       <WorkSitePanel s={s} />
     </View>

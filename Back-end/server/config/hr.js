@@ -32,6 +32,16 @@ export const DEFAULT_ONBOARDING_ITEMS = Object.freeze([
 // ── Attendance ───────────────────────────────────────────────────────────────
 export const PUNCH_TYPES = Object.freeze(['in', 'out', 'break_start', 'break_end']);
 export const PUNCH_STATUSES = Object.freeze(['accepted', 'pending_review', 'rejected']);
+// What a break is for (the app asks on "Start break"). Labels only; the limit is HrSettings.breaksPerDay.
+export const BREAK_KINDS = Object.freeze(['lunch', 'tea', 'other']);
+// Attendance alarms (app) and the answers they ask for — models/hr/AttendanceReason.js.
+export const ALARM_KINDS = Object.freeze(['clock_in', 'clock_out', 'left_area']);
+export const ALARM_CHOICES_BY_KIND = Object.freeze({
+  clock_in: Object.freeze(['late', 'not_coming', 'working_outside']),
+  clock_out: Object.freeze(['overtime', 'forgot', 'left_early']),
+  left_area: Object.freeze(['official_work', 'on_break', 'left_for_day', 'other']),
+});
+export const ALARM_CHOICES = Object.freeze([...new Set(Object.values(ALARM_CHOICES_BY_KIND).flat())]);
 export const PUNCH_SOURCES = Object.freeze(['app', 'hr_manual', 'correction', 'auto_close', 'jibble_import']);
 export const GEO_VERDICTS = Object.freeze(['inside', 'anywhere_allowed', 'outside', 'mocked', 'low_accuracy', 'none']);
 export const FACE_VERDICTS = Object.freeze(['match', 'no_match', 'liveness_failed', 'not_enrolled', 'skipped']);

@@ -20,7 +20,8 @@ import { shapeDay, shiftFor } from './dayService.js';
 import { calendarFacts } from './calendar.js';
 import { shapePunch } from './punchService.js';
 import { listDevices } from './devices.js';
-import { istDate, monthDates } from './time.js';
+import { istDate, monthDates, addDays, weekday } from './time.js';
+import { myReasons } from './reasonService.js';
 import { summariseAttendanceMonth, shiftLengthMinutes } from './monthRules.js';
 import { getHrSettings } from '../settings.js';
 
@@ -204,10 +205,58 @@ export async function todayBoard(actor, { team, cursor, limit } = {}, now = new 
 }
 
 // ── The app's status screen ──────────────────────────────────────────────────
+/** How many days ahead the phone may schedule clock-in alarms (it has no internet promise). */
+export const ALARM_PLAN_DAYS = 8;
+
+/**
+ * Days in [from, from + days) the clock-in alarm must stay quiet, and why.
+ * Pure (unit-tested): weekly off, holiday, full leave, half-day leave (the
+ * second half may be when they come in, so no "not clocked in" alarm either).
+ */
+export function quietDays(from, days, shift, { holidays = new Set(), leaveByDate = new Map() } = {}) {
+  const out = {};
+  for (let i = 0; i < days; i += 1) {
+    const d = addDays(from, i);
+    if (holidays.has(d)) out[d] = 'holiday';
+    else if ((shift.weeklyOff || []).includes(weekday(d))) out[d] = 'weekly_off';
+    else if ((leaveByDate.get(d)?.halves || 0) >= 2) out[d] = 'leave';
+    else if ((leaveByDate.get(d)?.halves || 0) > 0) out[d] = 'half_leave';
+  }
+  return out;
+}
+
+/** The alarm block of the status: what the phone needs to ring at the right times, offline. */
+export function alarmPlan({
+  settings, shift, punches, reasons, quiet,
+}) {
+  const breaks = punches.filter((p) => p.type === 'break_start');
+  const last = punches[punches.length - 1];
+  return {
+    enabled: {
+      clockIn: settings.alarmClockIn !== false,
+      clockOut: settings.alarmClockOut !== false,
+      leftArea: settings.alarmLeftArea !== false,
+      breakOver: settings.alarmBreakOver !== false,
+    },
+    graceMinutes: shift.graceMinutes || 0,
+    repeatMinutes: settings.alarmRepeatMinutes || 5,
+    repeatTimes: settings.alarmRepeatTimes || 3,
+    breaks: {
+      perDay: settings.breaksPerDay ?? 2,
+      minutes: settings.breakMinutes || 30,
+      used: breaks.length,
+      // The open break, if the last punch started one.
+      startedAt: last?.type === 'break_start' ? last.at : null,
+    },
+    quietDays: quiet,
+    answers: reasons,
+  };
+}
+
 /** Everything the app needs to draw the punch screen, in one call. */
 export async function myStatus(employee, now = new Date()) {
   const date = istDate(now);
-  const [face, shift, sites, punches, day, devices, settings] = await Promise.all([
+  const [face, shift, sites, punches, day, devices, settings, calendar, reasons] = await Promise.all([
     faceStatus(employee._id),
     shiftFor(employee),
     sitesFor(employee),
@@ -215,6 +264,8 @@ export async function myStatus(employee, now = new Date()) {
     attendanceDayRepository.find(employee._id, date),
     listDevices(employee._id),
     getHrSettings(),
+    calendarFacts(employee._id, date, addDays(date, ALARM_PLAN_DAYS - 1), employee.workSites || []),
+    myReasons(employee, date),
   ]);
   const state = stateAfter(punches);
   return {
@@ -223,7 +274,12 @@ export async function myStatus(employee, now = new Date()) {
     manualAttendance: !!employee.manualAttendance,
     anywhereAllowed: !!employee.anywhereAllowed,
     shift: {
-      id: shift._id ? String(shift._id) : null, name: shift.name || 'Standard', start: shift.start, end: shift.end, weeklyOff: shift.weeklyOff,
+      id: shift._id ? String(shift._id) : null,
+      name: shift.name || 'Standard',
+      start: shift.start,
+      end: shift.end,
+      weeklyOff: shift.weeklyOff,
+      graceMinutes: shift.graceMinutes || 0,
     },
     sites: sites.map((s) => ({
       id: String(s._id), name: s.name, lat: s.lat, lng: s.lng, radiusM: s.radiusM,
@@ -235,5 +291,8 @@ export async function myStatus(employee, now = new Date()) {
       state, allowedTypes: NEXT_TYPES[state], punches: punches.map((p) => shapePunch(p)), day: shapeDay(day),
     },
     devices: devices.filter((d) => d.active || d.pendingApproval),
+    alarms: alarmPlan({
+      settings, shift, punches, reasons, quiet: quietDays(date, ALARM_PLAN_DAYS, shift, calendar),
+    }),
   };
 }

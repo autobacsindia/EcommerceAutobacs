@@ -6,10 +6,13 @@
  *   hrMissedPunchPush  10:30 IST — "you did not clock out yesterday"
  *   hrClockReminders   every 5 min — "you haven't clocked in" / "forgot to clock out?"
  *                      (./reminders.js; one per person per day by key)
+ *   hrAlarmEscalations every 5 min — tell the team head about an attendance alarm
+ *                      nobody answered (../attendance/reasonService.js; keyed per event)
  */
 import cron from 'node-cron';
 import { sendMissedPunchReminders } from './index.js';
 import { sendClockReminders } from './reminders.js';
+import { sendAlarmEscalations } from '../attendance/reasonService.js';
 
 const TZ = 'Asia/Kolkata';
 
@@ -34,4 +37,6 @@ export function scheduleHrPushJobs(svc) {
     () => sendMissedPunchReminders(), 'HR: push "you did not clock out" for yesterday\'s auto-closed days');
   add(svc, 'hrClockReminders', process.env.HR_CLOCK_REMINDERS_CRON || '*/5 * * * *', 4 * 60,
     () => sendClockReminders(), 'HR: push clock-in / clock-out reminders (working days, once per person per day)');
+  add(svc, 'hrAlarmEscalations', process.env.HR_ALARM_ESCALATIONS_CRON || '2-59/5 * * * *', 4 * 60,
+    () => sendAlarmEscalations(), 'HR: tell team heads about attendance alarms nobody answered');
 }

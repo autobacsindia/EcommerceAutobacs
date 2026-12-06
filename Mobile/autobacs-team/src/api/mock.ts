@@ -8,6 +8,7 @@ import { ApiError } from './http';
 import { addDays, istDate } from '../lib/dates';
 import { needsCertificate } from '../lib/certificate';
 import type {
+  AlarmAnswer,
   AppNotification,
   AttendanceDay,
   AttendanceStatus,
@@ -78,6 +79,7 @@ const demoSlip: Payslip = {
 
 export function createMockApi(): HrApi {
   const punches: Punch[] = [];
+  const alarmAnswers: AlarmAnswer[] = [];
   const seen = new Map<string, Punch>();
   let enrolled = false;
   let consent = false;
@@ -150,7 +152,7 @@ export function createMockApi(): HrApi {
         },
         manualAttendance: false,
         anywhereAllowed: false,
-        shift: { id: 's1', name: 'Showroom', start: '10:00', end: '19:00', weeklyOff: [0] },
+        shift: { id: 's1', name: 'Showroom', start: '10:00', end: '19:00', weeklyOff: [0], graceMinutes: 10 },
         sites: [{ id: 'w1', name: 'Main showroom', lat: 9.9816, lng: 76.2999, radiusM: 150 }],
         gpsMaxAccuracyM: 100,
         today: {
@@ -161,7 +163,34 @@ export function createMockApi(): HrApi {
             ? { ...day(today(), last?.type === 'out' ? 'present' : 'in_progress', null, null, 0), firstIn: first.at, lastOut: last?.type === 'out' ? last.at : null }
             : null,
         },
+        alarms: {
+          enabled: { clockIn: true, clockOut: true, leftArea: true, breakOver: true },
+          graceMinutes: 10,
+          repeatMinutes: 5,
+          repeatTimes: 3,
+          breaks: {
+            perDay: 2,
+            minutes: 30,
+            used: punches.filter((p) => p.type === 'break_start').length,
+            startedAt: last?.type === 'break_start' ? last.at : null,
+          },
+          quietDays: {},
+          answers: [...alarmAnswers],
+        },
       };
+    },
+    async submitAlarmAnswer(input) {
+      await wait();
+      const prior = alarmAnswers.find((a) => a.clientId === input.clientId);
+      if (prior?.choice) return { reason: prior, replay: true };
+      const row: AlarmAnswer = {
+        id: `r${alarmAnswers.length + 1}`, clientId: input.clientId, date: today(), kind: input.kind, choice: input.choice, reason: input.reason ?? '',
+        eventAt: input.eventAt ?? new Date().toISOString(), answeredAt: input.choice ? new Date().toISOString() : null,
+        expectedAt: input.expectedAt ?? null, overtimeMinutes: input.overtimeMinutes ?? null,
+      };
+      if (prior) Object.assign(prior, row);
+      else alarmAnswers.push(row);
+      return { reason: row, replay: false };
     },
     async month(month): Promise<MonthView> {
       await wait();
