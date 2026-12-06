@@ -1,7 +1,7 @@
 /**
  * Quotations (/staff/sales/quotations): Open · Waiting approval · On hold ·
  * Accepted, with search. A seller sees their own; the GTM head and the admin see
- * the team's (the server decides). Making or editing a quotation stays on RV web
+ * the team's (the server decides). New quotation opens the form (sellers); accepting stays on RV web
  * — prices and discounts are worked out there by the server, never on the phone.
  */
 import { useState } from 'react';
@@ -9,13 +9,14 @@ import { Pressable, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
+import { useAccess } from '../../src/auth/session';
 import { workApi, type Quotation, type QuotationTab } from '../../src/api';
 import { formatWhen } from '../../src/lib/dates';
 import { rupees, statusLabel } from '../../src/lib/format';
 import { QUOTATIONS_KEY } from '../../src/work/keys';
 import { QUOTATION_TONE } from '../../src/work/tones';
 import { colors } from '../../src/theme';
-import { Card, Chip, Field, Li, Screen, Segmented, T } from '../../src/ui';
+import { Button, Card, Chip, Field, Li, Screen, Segmented, T } from '../../src/ui';
 import { Empty, PagedList } from '../../src/ui/kit';
 
 const TABS: { value: QuotationTab; label: string }[] = [
@@ -50,6 +51,7 @@ function Line({ q, last }: { q: Quotation; last: boolean }) {
 
 export default function Quotations() {
   const qc = useQueryClient();
+  const access = useAccess();
   const [tab, setTab] = useState<QuotationTab>('open');
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
@@ -71,6 +73,7 @@ export default function Quotations() {
       }}
     >
       <Stack.Screen options={{ title: 'Quotations' }} />
+      {access.newQuotation ? <Button label="New quotation" icon="add-outline" variant="primary" onPress={() => router.push('/quotations/new')} /> : null}
       <Segmented value={tab} onChange={setTab} options={TABS} />
       <Field
         label="Search"
@@ -86,7 +89,7 @@ export default function Quotations() {
         query={query}
         what="Quotations"
         rowsOf={(p) => p.quotations}
-        empty={<Empty icon="document-text-outline" title={tab === 'approval' ? 'No discount waiting' : 'No quotations here'} hint="New quotations are made on RV web." />}
+        empty={<Empty icon="document-text-outline" title={tab === 'approval' ? 'No discount waiting' : 'No quotations here'} hint={access.newQuotation ? 'Tap New quotation to make one.' : undefined} />}
         render={(rows) => <Card style={{ paddingVertical: 4 }}>{rows.map((x, i) => <Line key={x.id} q={x} last={i === rows.length - 1} />)}</Card>}
       />
     </Screen>

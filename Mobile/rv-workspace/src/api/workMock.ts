@@ -25,6 +25,12 @@ function quote(id: string, n: number, over: Partial<Quotation>): Quotation {
   };
 }
 
+/** Quotations the demo "server" saved from the quotation form (salesMock); they win over the fixed ones. */
+const savedQuotations = new Map<string, Quotation>();
+export function mockSaveQuotation(q: Quotation): void {
+  savedQuotations.set(q.id, q);
+}
+
 export function createMockWorkApi(): WorkApi {
   let inbox: InboxItem[] = [
     { id: 'n1', kind: 'assigned', task: { id: 't1', code: 'T-118', title: 'Call back Mr. Iyer about the Hilux bumper' }, project: null, by: { id: 'u2', name: 'Priya (Head)' }, text: 'gave you this task', read: false, at: ago(0.4), canOpen: true },
@@ -207,14 +213,14 @@ export function createMockWorkApi(): WorkApi {
     async quotations({ tab, q }) {
       await wait();
       const word = q?.trim().toLowerCase();
-      const rows = quotations
+      const rows = [...savedQuotations.values(), ...quotations.filter((x) => !savedQuotations.has(x.id))]
         .filter((x) => (tab === 'approval' ? x.approval.state === 'pending' : tab === 'open' ? x.status === 'open' : x.status === tab))
         .filter((x) => !word || `${x.number} ${x.customer.name}`.toLowerCase().includes(word));
       return { quotations: rows, nextCursor: null };
     },
     async quotation(id) {
       await wait();
-      return find(quotations, id);
+      return savedQuotations.get(id) ?? find(quotations, id);
     },
     async decideDiscount(id, { decision }) {
       await wait(250);

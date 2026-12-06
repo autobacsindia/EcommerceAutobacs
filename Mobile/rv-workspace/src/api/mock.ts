@@ -4,6 +4,7 @@
  * EXPO_PUBLIC_WS_MOCK_TEAM picks whose view to preview (sales head by default).
  */
 import { ApiError } from './http';
+import { mockSellingOrder } from './dealMock';
 import { FOLLOW_UP_OPTIONS } from '../lib/leads';
 import type { FollowUpInput, LeadsApi } from './leads';
 import type { OrderList, OrdersApi } from './orders';
@@ -20,6 +21,7 @@ const PROFILES: Record<string, StaffProfile> = {
   sales: { team: 'sales', teamLabel: 'GTM', isHead: true, gtmRole: 'head', roleLabel: 'GTM head', canSell: true },
   accounts: { team: 'accounts', teamLabel: 'Accounts', isHead: false, roleLabel: null, canSell: false },
   operations: { team: 'operations', teamLabel: 'Operations', isHead: false, roleLabel: null, canSell: false },
+  marketing: { team: 'marketing', teamLabel: 'Marketing', isHead: true, roleLabel: null, canSell: false },
   procurement: { team: 'procurement', teamLabel: 'Procurement', isHead: true, roleLabel: null, canSell: false },
 };
 
@@ -156,7 +158,7 @@ export function createMockOrdersApi(): OrdersApi {
       await wait();
       const o = ORDERS.find((x) => x.id === id);
       if (!o) throw new ApiError('Order not found.', 404);
-      return { ...o, quotation: { id: 'q1', number: 'Q-1043' } };
+      return mockSellingOrder(o);
     },
   };
 }

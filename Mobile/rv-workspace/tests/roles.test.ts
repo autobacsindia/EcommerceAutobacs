@@ -20,9 +20,11 @@ describe('accessFor mirrors the RV web menu', () => {
       allowed: true, tasks: true, orderLists: ['mine', 'on_hold', 'processing', 'delivered'], websiteLeads: true, metaLeads: true,
       quotations: true, approvals: false, teamSummary: true,
       delays: true, payments: true, roavPoints: true, googleReviews: true,
-      workQueues: ['decisions'], returnQueues: ['mine'], extraCharges: true, payLater: true, suppliers: false, enquiries: false, siteErrors: false, hotSoup: true,
+      workQueues: ['decisions'], returnQueues: ['mine', 'all'], extraCharges: true, payLater: true, suppliers: false, enquiries: false, siteErrors: false, hotSoup: true,
       handover: true, extraReceived: false, gstInvoices: false, deliveryFees: false,
       refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
+      newQuotation: true, customers: false, pastSales: true, salesRatings: true, supplierEdit: false,
+      profile: true, myTeam: true, learning: true, priceTools: false, help: true, sprocket: true, marketing: false, partners: false,
     });
   });
 
@@ -71,9 +73,11 @@ describe('accessFor mirrors the RV web menu', () => {
       expect(accessFor(staff({ team }))).toEqual({
         allowed: true, tasks: true, orderLists: [], websiteLeads: false, metaLeads: false, quotations: false, approvals: false, teamSummary: false,
         delays: true, payments: true, roavPoints: false, googleReviews: false,
-        workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: team === 'developer', hotSoup: true,
+        workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: team === 'developer' || team === 'marketing', hotSoup: true,
         handover: true, extraReceived: team === 'marketing', gstInvoices: false, deliveryFees: false,
         refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
+      newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
+        profile: true, myTeam: true, learning: true, priceTools: false, help: true, sprocket: true, marketing: team === 'marketing', partners: false,
       });
     }
   });
@@ -87,6 +91,8 @@ describe('accessFor mirrors the RV web menu', () => {
       extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true, hotSoup: false,
       handover: true, extraReceived: true, gstInvoices: true, deliveryFees: true,
       refunds: true, paySupplier: true, supplierCredit: true, paymentsDesk: true,
+      newQuotation: false, customers: true, pastSales: true, salesRatings: true, supplierEdit: true,
+      profile: true, myTeam: false, learning: false, priceTools: true, help: true, sprocket: true, marketing: true, partners: true,
     });
   });
 });
@@ -125,17 +131,17 @@ describe('every-team pages (same as the RV web menu)', () => {
 describe('team queues follow the RV web menu', () => {
   test('procurement: To do + Deliveries, supplier returns, suppliers, enquiries', () => {
     expect(accessFor(staff({ team: 'procurement' }))).toMatchObject({
-      workQueues: ['procurement', 'deliveries'], returnQueues: ['supplier_pickup', 'supplier'], suppliers: true, enquiries: true, extraCharges: false,
+      workQueues: ['procurement', 'deliveries'], returnQueues: ['supplier_pickup', 'supplier', 'all'], suppliers: true, supplierEdit: true, enquiries: true, extraCharges: false,
     });
   });
   test('operations: Deliveries + the return steps, nothing about money', () => {
     expect(accessFor(staff({ team: 'operations' }))).toMatchObject({
-      workQueues: ['deliveries'], returnQueues: ['review', 'pickup', 'inspect', 'mine'], suppliers: false, extraCharges: false, payLater: false,
+      workQueues: ['deliveries'], returnQueues: ['review', 'pickup', 'inspect', 'mine', 'all'], suppliers: false, supplierEdit: false, extraCharges: false, payLater: false,
     });
   });
   test('accounts: refunds, returned-item refunds, extra charges, pay later, suppliers', () => {
     expect(accessFor(staff({ team: 'accounts' }))).toMatchObject({
-      workQueues: ['refunds'], returnQueues: ['refund'], extraCharges: true, payLater: true, suppliers: true, enquiries: false,
+      workQueues: ['refunds'], returnQueues: ['refund', 'all'], extraCharges: true, payLater: true, suppliers: true, supplierEdit: false, enquiries: false,
     });
   });
   test('GTM lead: customer decisions + own returns + extra charges; pay later is the head only', () => {
@@ -219,5 +225,77 @@ describe('the money screens (RV web navFor + team/payments)', () => {
 
   test('a customer gets none of them', () => {
     expect(accessFor({ role: 'customer', staff: null })).toMatchObject({ refunds: false, paySupplier: false, supplierCredit: false, paymentsDesk: false });
+  });
+});
+
+describe('panel parity batch 4 (returns work, suppliers)', () => {
+  test('returns tabs follow RV web tabsFor: website orders for the marketing head, All for the working teams and the GTM head', () => {
+    expect(accessFor(staff({ team: 'marketing', isHead: true })).returnQueues).toEqual(['website']);
+    expect(accessFor(staff({ team: 'marketing' })).returnQueues).toEqual([]);
+    expect(accessFor(staff({ team: 'sales', canSell: true })).returnQueues).toEqual(['mine']);
+    expect(accessFor(staff({ team: 'sales', isHead: true, canSell: true })).returnQueues).toEqual(['mine', 'all']);
+    for (const team of ['developer', 'hr'] as const) expect(accessFor(staff({ team })).returnQueues).toEqual([]);
+  });
+  test('adding a supplier is procurement and the admin; accounts only reads', () => {
+    expect(accessFor(staff({ team: 'procurement' }))).toMatchObject({ suppliers: true, supplierEdit: true });
+    expect(accessFor(staff({ team: 'accounts' }))).toMatchObject({ suppliers: true, supplierEdit: false });
+    expect(accessFor(staff({ team: 'operations' }))).toMatchObject({ suppliers: false, supplierEdit: false });
+    expect(accessFor({ role: 'admin', staff: null })).toMatchObject({ suppliers: true, supplierEdit: true });
+  });
+});
+
+describe('team and tools (batch 5) mirror navFor', () => {
+  const teams: StaffProfile['team'][] = ['sales', 'procurement', 'accounts', 'marketing', 'operations', 'developer', 'hr'];
+
+  test('every team: profile, my team, past members, lessons, training, help', () => {
+    for (const team of teams) {
+      for (const isHead of [false, true]) {
+        expect(accessFor(staff({ team, isHead }))).toMatchObject({ profile: true, myTeam: true, learning: true, help: true, sprocket: true });
+      }
+    }
+  });
+
+  test('price and shipping calculators: procurement only among the teams', () => {
+    for (const team of teams) {
+      expect(accessFor(staff({ team })).priceTools).toBe(team === 'procurement');
+      expect(accessFor(staff({ team, isHead: true })).priceTools).toBe(team === 'procurement');
+    }
+  });
+
+  test('admin: profile, help and the calculators; team pages stay on the admin panel of RV web', () => {
+    expect(accessFor({ role: 'admin', staff: null })).toMatchObject({ profile: true, help: true, priceTools: true, myTeam: false, learning: false });
+  });
+
+  test('nobody signed in or a customer gets none of them', () => {
+    expect(NO_ACCESS).toMatchObject({ profile: false, myTeam: false, learning: false, priceTools: false, help: false, sprocket: false });
+  });
+});
+
+describe('panel parity batch 8 (marketing, supplier partners)', () => {
+  const teams = ['sales', 'procurement', 'accounts', 'marketing', 'operations', 'developer', 'hr'] as const;
+
+  test('Marketing: the marketing team (member and head) and the admin — nobody else', () => {
+    for (const team of teams) {
+      for (const isHead of [false, true]) {
+        expect(accessFor(staff({ team, isHead, canSell: true })).marketing).toBe(team === 'marketing');
+      }
+    }
+    expect(accessFor({ role: 'admin', staff: null }).marketing).toBe(true);
+    expect(accessFor({ role: 'customer', staff: null }).marketing).toBe(false);
+  });
+
+  test('Website errors: developers, and marketing for its read-only list', () => {
+    for (const team of teams) {
+      expect(accessFor(staff({ team })).siteErrors).toBe(team === 'developer' || team === 'marketing');
+    }
+  });
+
+  test('Supplier partners: procurement and the admin — accounts read suppliers but not partners', () => {
+    for (const team of teams) {
+      expect(accessFor(staff({ team, isHead: true, canSell: true })).partners).toBe(team === 'procurement');
+    }
+    expect(accessFor(staff({ team: 'accounts' }))).toMatchObject({ suppliers: true, partners: false });
+    expect(accessFor({ role: 'admin', staff: null }).partners).toBe(true);
+    expect(accessFor({ role: 'customer', staff: null }).partners).toBe(false);
   });
 });
