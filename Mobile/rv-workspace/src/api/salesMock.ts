@@ -1,0 +1,206 @@
+/**
+ * Demo data for the quotation form, customers, past sales and sales ratings
+ * (EXPO_PUBLIC_WS_MOCK=1): made up, in memory, nothing sent anywhere. The
+ * demo plays the SERVER here, so it is the one place that prices a quotation —
+ * the screens never do.
+ */
+import { ApiError } from './http';
+import type { Customer, PastSale, SalesApi, SalesProduct, SalesQuotation, QuotationBody } from './sales';
+import type { Quotation, WorkApi } from './work';
+import { mockSaveQuotation } from './workMock';
+
+const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+const day = (offsetDays: number) => new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
+
+const PRODUCTS: SalesProduct[] = [
+  { id: 'p1', name: 'Bushwacker Pocket Style Fender Flares', sku: 'BW-PSF', image: '', price: 48000, available: true, variants: [
+    { id: 'v1', label: 'Thar 2023', price: 48000, available: true }, { id: 'v2', label: 'Jimny', price: 44500, available: false },
+  ] },
+  { id: 'p2', name: 'Hella Rallye 4000 LED driving lamp', sku: 'HL-R4000', image: '', price: 18500, available: true, variants: [] },
+  { id: 'p3', name: 'ARB Deluxe bull bar', sku: 'ARB-DBB', image: '', price: 96000, available: false, variants: [] },
+  { id: 'p4', name: 'Thule roof rack kit', sku: 'TH-RR', image: '', price: 32000, available: true, variants: [] },
+];
+
+let customers: Customer[] = [
+  { id: 'c1', name: 'Arjun Menon', email: 'arjun@example.test', phone: '9845011122', isGuest: false, createdAt: ago(900), accountType: 'individual', accountTypePending: false, business: null, likelyBusiness: true, changes: [] },
+  {
+    id: 'c2', name: 'Shree Motors', email: 'accounts@shree.example.test', phone: '9845033344', isGuest: false, createdAt: ago(2000),
+    accountType: 'enterprise', accountTypePending: false, business: { legalName: 'Shree Motors Pvt Ltd', tradeName: 'Shree Motors', gstin: '32ABCDE1234F1Z5' }, likelyBusiness: false,
+    changes: [{ at: ago(300), byName: 'Demo Accounts', source: 'accounts', from: 'individual', to: 'enterprise', reason: 'Sent GST certificate', before: null, after: { legalName: 'Shree Motors Pvt Ltd', gstin: '32ABCDE1234F1Z5' } }],
+  },
+  { id: 'c3', name: 'Fatima K', email: null, phone: '9845055566', isGuest: true, createdAt: ago(60), accountType: 'individual', accountTypePending: true, business: null, likelyBusiness: false, changes: [] },
+];
+
+function sale(id: string, over: Partial<PastSale>): PastSale {
+  return {
+    id, saleDate: day(-3), invoiceNo: 'B-1042', customer: { name: 'Vivek Nair', phone: '9845077788', email: '', city: 'Kochi', state: 'Kerala' },
+    business: null, vehicle: 'Thar 2022', channel: 'store', items: [{ product: null, name: 'Seat covers', quantity: 1, price: 6500 }],
+    itemsTotal: 6500, discount: 500, gstAmount: null, totalAmount: 6000, amountMismatch: false, paymentMethod: 'upi', notes: '',
+    soldBy: { id: 'u-me', name: 'Demo Staff' }, enteredBy: 'Demo Staff', enteredAt: ago(70), batchId: null, deleted: null, version: 'v1',
+    can: { edit: true, delete: true, restore: false },
+    history: [{ at: ago(70), by: 'Demo Staff', action: 'created', changes: [] }],
+    ...over,
+  };
+}
+let sales: PastSale[] = [
+  sale('s1', {}),
+  sale('s2', {
+    saleDate: day(-12), invoiceNo: 'B-1031', customer: { name: 'Shree Motors', phone: '9845033344', email: 'accounts@shree.example.test', city: 'Thrissur', state: 'Kerala' },
+    business: { legalName: 'Shree Motors Pvt Ltd', gstin: '32ABCDE1234F1Z5' }, channel: 'phone', paymentMethod: 'bank_transfer',
+    items: [{ product: 'p2', name: 'Hella Rallye 4000 LED driving lamp', quantity: 2, price: 18000 }], itemsTotal: 36000, discount: 0, gstAmount: 5492, totalAmount: 36000,
+    notes: 'Fitted at their garage.',
+  }),
+];
+
+function notFound(what: string): never {
+  throw new ApiError(`${what} not found.`, 404);
+}
+
+export function createMockSalesApi(work: Pick<WorkApi, 'quotation'>): SalesApi {
+  const full = new Map<string, SalesQuotation>();
+  let seq = 400;
+
+  /** The demo server's pricing: catalogue price unless a lower offer; whole-rupee discount. */
+  function save(body: QuotationBody, was?: SalesQuotation): SalesQuotation {
+    const items = body.items.map((i) => {
+      if ('custom' in i) return { product: null, variantId: null, name: i.name, variantLabel: null, quantity: i.quantity, price: i.price, listPrice: null, custom: true };
+      const p = PRODUCTS.find((x) => x.id === i.product);
+      if (!p) throw new ApiError('That product is no longer sold.', 409);
+      const v = p.variants.find((x) => x.id === i.variantId);
+      const list = v ? v.price : p.price;
+      if (i.offerPrice != null && (i.offerPrice < 1 || i.offerPrice > list)) throw new ApiError(`The offer for ${p.name} must be between ₹1 and its website price.`, 400);
+      const price = i.offerPrice ?? list;
+      return { product: p.id, variantId: v?.id ?? null, name: p.name, variantLabel: v?.label ?? null, quantity: i.quantity, price, listPrice: price < list ? list : null, custom: false };
+    });
+    const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0);
+    const amount = body.discount ? Math.round((subtotal * body.discount.percent) / 100) : 0;
+    const percent = body.discount?.percent ?? 0;
+    const id = was?.id ?? `qn${seq += 1}`;
+    const version = (was?.version ?? 0) + 1;
+    const base = was?.number.replace(/-v\d+$/, '') ?? `Q-2026-${seq}`;
+    const q: SalesQuotation = {
+      id, number: version > 1 ? `${base}-v${version}` : base, version, status: 'open', hold: null,
+      customer: { ...body.customer, city: body.shippingAddress.city },
+      shippingAddress: body.shippingAddress, items, subtotal,
+      discount: body.discount ? { percent, amount, reason: body.discount.reason } : null,
+      totalAmount: subtotal - amount,
+      approval: {
+        state: percent > 10 ? 'needed' : 'not_needed', percent: percent || null, threshold: 10, priceKey: `k${Date.now()}`,
+        reason: null, requestedByName: null, requestedAt: null, decidedByName: null, decidedAt: null,
+      },
+      notes: body.notes ?? '', validUntil: new Date(Date.now() + 7 * 86_400_000).toISOString(), salesPerson: 'Demo Staff', orderId: null,
+      createdAt: was?.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString(),
+      buyer: body.buyer.type === 'enterprise'
+        ? { type: 'enterprise', legalName: body.buyer.legalName, gstin: body.buyer.gstin, billingAddress: body.buyer.billingAddress }
+        : { type: 'individual', legalName: '', gstin: '', billingAddress: null },
+    };
+    full.set(id, q);
+    mockSaveQuotation(q as Quotation);
+    return q;
+  }
+
+  return {
+    async products(q) {
+      await wait();
+      const word = q.trim().toLowerCase();
+      return word.length < 2 ? [] : PRODUCTS.filter((p) => `${p.name} ${p.sku}`.toLowerCase().includes(word));
+    },
+    async quotation(id) {
+      const saved = full.get(id);
+      if (saved) { await wait(); return saved; }
+      const q = await work.quotation(id);
+      // The fixed demo quotations carry no product ids: their lines open as custom items.
+      return {
+        ...q,
+        items: q.items.map((i) => ({ ...i, custom: true, product: null, variantId: null })),
+        buyer: { type: 'individual', legalName: '', gstin: '', billingAddress: null },
+        ...(q.status === 'accepted' ? { editAfterAccept: { allowed: false, reason: 'A payment has been received on this order — it can no longer be edited.', payDetailsShared: false } } : {}),
+      };
+    },
+    async createQuotation(body) {
+      await wait(400);
+      return save(body);
+    },
+    async updateQuotation(id, body) {
+      await wait(400);
+      return save(body, full.get(id) ?? await this.quotation(id));
+    },
+    async requestApproval(id, reason) {
+      await wait();
+      const q = full.get(id) ?? await this.quotation(id);
+      const next: SalesQuotation = { ...q, approval: { ...q.approval, state: 'pending', reason, requestedByName: 'Demo Staff', requestedAt: new Date().toISOString() } };
+      full.set(id, next);
+      mockSaveQuotation(next as Quotation);
+      return next;
+    },
+
+    async customers({ filter, q }) {
+      await wait();
+      const word = q?.trim().toLowerCase();
+      const rows = customers
+        .filter((c) => filter === 'all' || (filter === 'business' ? c.accountType === 'enterprise' : filter === 'personal' ? c.accountType === 'individual' : c.likelyBusiness))
+        .filter((c) => !word || `${c.name} ${c.email ?? ''} ${c.phone ?? ''} ${c.business?.gstin ?? ''}`.toLowerCase().includes(word));
+      return { customers: rows, nextCursor: null };
+    },
+    async customer(id) {
+      await wait();
+      return customers.find((c) => c.id === id) ?? notFound('Customer');
+    },
+    async setAccountType(id, body) {
+      await wait(350);
+      const c = customers.find((x) => x.id === id) ?? notFound('Customer');
+      if (c.accountType !== body.expectedType) throw new ApiError('Someone changed this account meanwhile. Check it again.', 409);
+      const to = body.accountType === 'business' ? 'enterprise' as const : 'individual' as const;
+      const business = 'business' in body && body.business ? { ...body.business } : null;
+      const next: Customer = {
+        ...c, accountType: to, accountTypePending: false, business,
+        changes: [{ at: new Date().toISOString(), byName: 'Demo Staff', source: 'accounts', from: c.accountType, to, reason: body.reason, before: c.business, after: business }, ...(c.changes ?? [])],
+      };
+      customers = customers.map((x) => (x.id === id ? next : x));
+      return next;
+    },
+
+    async pastSales({ q, deleted }) {
+      await wait();
+      const word = q?.trim().toLowerCase();
+      const rows = sales
+        .filter((s) => deleted || !s.deleted)
+        .filter((s) => !word || `${s.customer.name} ${s.customer.phone} ${s.invoiceNo}`.toLowerCase().includes(word));
+      // The summary total is a fixed demo figure per row set, as the server would send it.
+      return { sales: rows, nextCursor: null, summary: { count: rows.length, total: null, capped: false } };
+    },
+    async pastSale(id) {
+      await wait();
+      return sales.find((s) => s.id === id) ?? notFound('Sale');
+    },
+    async deletePastSale(id) {
+      await wait(300);
+      const s = sales.find((x) => x.id === id) ?? notFound('Sale');
+      if (s.deleted) throw new ApiError('This sale is already deleted.', 409);
+      sales = sales.map((x) => (x.id === id
+        ? { ...x, deleted: { at: new Date().toISOString(), by: 'Demo Staff' }, can: { edit: false, delete: false, restore: true }, history: [...(x.history ?? []), { at: new Date().toISOString(), by: 'Demo Staff', action: 'deleted', changes: [] }] }
+        : x));
+    },
+    async restorePastSale(id) {
+      await wait(300);
+      const s = sales.find((x) => x.id === id) ?? notFound('Sale');
+      if (!s.deleted) throw new ApiError('This sale is not deleted.', 409);
+      sales = sales.map((x) => (x.id === id
+        ? { ...x, deleted: null, can: { edit: true, delete: true, restore: false }, history: [...(x.history ?? []), { at: new Date().toISOString(), by: 'Demo Staff', action: 'restored', changes: [] }] }
+        : x));
+    },
+
+    async ratings(month) {
+      await wait();
+      if (!/^\d{4}-\d{2}$/.test(month)) throw new ApiError('Choose a month.', 400);
+      return {
+        month,
+        rows: [
+          { salesperson: { id: 'u2', name: 'Rahul', team: 'sales' }, count: 14, average: 4.64, low: 0, flagged: 0 },
+          { salesperson: { id: 'u3', name: 'Sneha', team: 'sales' }, count: 9, average: 4.11, low: 1, flagged: 2 },
+        ],
+      };
+    },
+  };
+}

@@ -117,6 +117,7 @@ export default function Home() {
     { icon: 'shield-checkmark-outline', label: 'Waiting for approval', hint: 'Supplier payments, expenses, bank transfers, supplier credit and changes', href: '/approvals', show: access.approvals },
     { icon: 'arrow-undo-circle-outline', label: 'Refunds', hint: 'Cancelled orders and returned items — money going back to customers', href: '/refunds', show: access.refunds },
     { icon: 'document-text-outline', label: 'Quotations', hint: me.staff?.isHead ? 'Your team’s quotes and discount requests' : 'Your quotes, on hold and accepted', href: '/quotations', show: access.quotations },
+    { icon: 'add-circle-outline', label: 'New quotation', hint: 'For a customer who called or messaged', href: '/quotations/new', show: access.newQuotation },
     ...access.workQueues.map((wq) => ({
       icon: QUEUE_ICON[wq], label: WORK_QUEUE_LABELS[wq], hint: QUEUE_HINT[wq],
       href: { pathname: '/work-queue', params: { queue: wq } } as Href, show: true,
@@ -127,6 +128,9 @@ export default function Home() {
     { icon: 'cash-outline', label: 'Extra charges', hint: 'Extra amounts on paid orders', href: '/extra-charges', show: access.extraCharges },
     { icon: 'wallet-outline', label: 'Extra payments received', hint: 'Money customers paid outside the website', href: '/extra-received', show: access.extraReceived },
     { icon: 'hourglass-outline', label: 'B2B / B2C · Pay later', hint: 'Shipped before payment — what is owed', href: '/pay-later', show: access.payLater },
+    { icon: 'people-outline', label: 'Customers · B2B / B2C', hint: 'Website customers: business or personal, GST details', href: '/customers', show: access.customers },
+    { icon: 'time-outline', label: 'Past sales', hint: 'Offline sales entered from bills', href: '/past-sales', show: access.pastSales },
+    { icon: 'star-outline', label: 'Service ratings', hint: 'How customers rated each salesperson, by month', href: '/sales-ratings', show: access.salesRatings },
     { icon: 'business-outline', label: 'Suppliers', hint: 'Contacts and how we pay them', href: '/suppliers', show: access.suppliers },
     { icon: 'chatbox-ellipses-outline', label: 'Supplier enquiries', hint: 'Price requests and replies', href: '/enquiries', show: access.enquiries },
     { icon: 'pricetag-outline', label: 'Delivery fees', hint: 'The courier rates customers are charged at checkout', href: '/delivery-fees', show: access.deliveryFees },

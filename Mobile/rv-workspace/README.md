@@ -17,6 +17,10 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Orders: Processing, Delivered | Accounts, Procurement, Operations, GTM head, admin | `/staff/orders/paid`, `/staff/work/orders/:id` |
 | Parcel: tracking step / expected date / delivered | when the server's `canAddStep` / `canSetEta` / `canMarkDelivered` say so | `/staff/work/orders/:id/parcels/:shipmentId/{steps,eta}`, `…/delivered` |
 | Quotations (+ PDF, discount approve/reject) | sellers, admin; deciding only when the server's `canDecide` | `/staff/sales/quotations` |
+| New / edit quotation (customer, B2B or B2C, address, catalogue or custom items, offer price, % discount + reason, notes) · Request approval · Share on WhatsApp (after a yes) | sellers (the server's `canSell`); edit while open / expired, or accepted with nothing paid (`editAfterAccept`) | `/staff/sales/products?q=`, `POST /staff/sales/quotations`, `PUT /staff/sales/quotations/:id`, `POST …/approval/request` |
+| Customers · B2B / B2C (search, switch type, GST details, reason, history) | Accounts, admin | `/staff/customers`, `/staff/customers/:id`, `PUT …/account-type` (`expectedType`) |
+| Past sales (search, dates, details + history; Delete / Restore after a yes) | Accounts, sellers, admin (the server scopes the list; buttons only when the sale's `can.delete` / `can.restore`) | `/staff/past-sales`, `/staff/past-sales/:id`, `DELETE …/:id`, `POST …/:id/restore` |
+| Service ratings (read only, by month) | GTM head, admin | `/order-ratings/panel/monthly?month=` |
 | Waiting for approval: payments, bank transfers | Accounts, admin | `/payment-requests?status=submitted`, `/staff/bank-transfers?status=pending` |
 | Team summary | team heads, admin (picks a team) | `/staff/tasks/overview` |
 | Leads: Website / Meta | GTM, admin / + marketing head | `/staff/leads`, `/staff/meta-leads` |
@@ -65,7 +69,7 @@ an empty state, and the server's error (or "No internet") with Try again.
 
 ## Money rules
 
-The phone never computes a price, total, discount or due. It prints the server's
+The phone never computes a price, total, discount or due. The quotation form shows no total at all: it sends product ids, quantities, the offered price per item and the discount percent, the server prices it, and the quotation screen then shows the server's saved figures. It prints the server's
 numbers (`src/lib/format.ts rupees`) and every change goes through the same
 server endpoint as RV web. Lead and task writes are never optimistic: the screen
 changes after the server answered; a 409 (someone else got there first) shows

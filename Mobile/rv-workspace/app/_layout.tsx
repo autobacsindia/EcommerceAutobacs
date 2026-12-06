@@ -189,6 +189,19 @@ function Gate() {
         <Stack.Screen name="quotations/index" options={{ title: 'Quotations' }} />
         <Stack.Screen name="quotations/[id]" options={{ title: 'Quotation' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.newQuotation}>
+        <Stack.Screen name="quotations/new" options={{ title: 'New quotation' }} />
+        <Stack.Screen name="quotations/edit/[id]" options={{ title: 'Edit quotation' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.customers}>
+        <Stack.Screen name="customers" options={{ title: 'Customers · B2B / B2C' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.pastSales}>
+        <Stack.Screen name="past-sales" options={{ title: 'Past sales' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.salesRatings}>
+        <Stack.Screen name="sales-ratings" options={{ title: 'Service ratings' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.approvals}>
         <Stack.Screen name="approvals" options={{ title: 'Waiting for approval' }} />
       </Stack.Protected>

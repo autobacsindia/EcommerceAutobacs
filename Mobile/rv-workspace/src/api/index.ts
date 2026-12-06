@@ -21,6 +21,8 @@ import { createDeskApi, type DeskApi } from './desk';
 import { createMockDeskApi } from './deskMock';
 import { createMoneyApi, type MoneyApi } from './money';
 import { createMockMoneyApi } from './moneyMock';
+import { createSalesApi, type SalesApi } from './sales';
+import { createMockSalesApi } from './salesMock';
 import { downloadToCache } from '../files/download';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_WS_MOCK === '1';
@@ -61,6 +63,9 @@ export const deskApi: DeskApi = IS_MOCK
 /** Refunds, return refunds, supplier payments, supplier credit and supplier parts. */
 export const moneyApi: MoneyApi = IS_MOCK ? createMockMoneyApi() : createMoneyApi({ http: real().http, isWeb: Platform.OS === 'web' });
 
+/** The quotation form, customers (B2B / B2C), past sales and sales ratings. */
+export const salesApi: SalesApi = IS_MOCK ? createMockSalesApi(workApi) : createSalesApi(real().http);
+
 export { ApiError, errorMessage } from './http';
 export type * from './types';
 export type * from './tasks';
@@ -70,6 +75,7 @@ export type * from './notify';
 export type * from './soup';
 export type * from './desk';
 export type * from './money';
+export type * from './sales';
 export type { OrderList } from './orders';
 export type { LeadView, FollowUpInput } from './leads';
 export type {

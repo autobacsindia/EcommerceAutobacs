@@ -22,6 +22,14 @@ export type Access = {
   metaLeads: boolean;
   /** Quotations: sellers (GTM head, leads, executives — the server's canSell) and the admin. */
   quotations: boolean;
+  /** Making and editing quotations: sellers only (navFor: sales && canSell). The admin reads and decides. */
+  newQuotation: boolean;
+  /** Customers · B2B / B2C: accounts and the admin (the server's customerTypeService refuses everyone else). */
+  customers: boolean;
+  /** Past (offline) sales: accounts and sellers; the admin. The server scopes the list and sends `can.*`. */
+  pastSales: boolean;
+  /** Service ratings per salesperson: the GTM head and the admin (read only). */
+  salesRatings: boolean;
   /** Accounts approvals (supplier payments & expenses, customer bank transfers): accounts and the admin. */
   approvals: boolean;
   /** Team summary (the team's task numbers): team heads and the admin. */
@@ -74,6 +82,7 @@ export const NO_ACCESS: Access = {
   workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: false, hotSoup: false,
   handover: false, extraReceived: false, gstInvoices: false, deliveryFees: false,
   refunds: false, paySupplier: false, supplierCredit: false, paymentsDesk: false,
+  newQuotation: false, customers: false, pastSales: false, salesRatings: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -89,6 +98,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       hotSoup: false,
       handover: true, extraReceived: true, gstInvoices: true, deliveryFees: true,
       refunds: true, paySupplier: true, supplierCredit: true, paymentsDesk: true,
+      newQuotation: false, customers: true, pastSales: true, salesRatings: true,
     };
   }
   const s = me.staff;
@@ -152,6 +162,10 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     // team/payments: seesCredit.
     supplierCredit: team === 'accounts' || team === 'procurement',
     paymentsDesk: team === 'accounts',
+    newQuotation: seller,
+    customers: team === 'accounts',
+    pastSales: team === 'accounts' || seller,
+    salesRatings: salesHead === true,
   };
 }
 

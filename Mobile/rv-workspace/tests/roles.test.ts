@@ -23,6 +23,7 @@ describe('accessFor mirrors the RV web menu', () => {
       workQueues: ['decisions'], returnQueues: ['mine'], extraCharges: true, payLater: true, suppliers: false, enquiries: false, siteErrors: false, hotSoup: true,
       handover: true, extraReceived: false, gstInvoices: false, deliveryFees: false,
       refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
+      newQuotation: true, customers: false, pastSales: true, salesRatings: true,
     });
   });
 
@@ -74,6 +75,7 @@ describe('accessFor mirrors the RV web menu', () => {
         workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: team === 'developer', hotSoup: true,
         handover: true, extraReceived: team === 'marketing', gstInvoices: false, deliveryFees: false,
         refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
+      newQuotation: false, customers: false, pastSales: false, salesRatings: false,
       });
     }
   });
@@ -87,6 +89,7 @@ describe('accessFor mirrors the RV web menu', () => {
       extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true, hotSoup: false,
       handover: true, extraReceived: true, gstInvoices: true, deliveryFees: true,
       refunds: true, paySupplier: true, supplierCredit: true, paymentsDesk: true,
+      newQuotation: false, customers: true, pastSales: true, salesRatings: true,
     });
   });
 });

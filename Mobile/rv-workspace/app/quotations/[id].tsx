@@ -5,15 +5,23 @@
  *   Approve / Reject  POST …/approval/decide — only when the server says
  *                     `canDecide` (GTM head for their team, admin). It carries the
  *                     priceKey on screen, so a quotation edited since is refused.
- * Editing, accepting and payment links stay on RV web.
+ *   Edit              opens the form (PUT …/:id, a new version) — sellers, while it is
+ *                     open / expired, or accepted with nothing paid (`editAfterAccept`).
+ *   Ask for approval  POST …/approval/request { reason } — the seller, when the server
+ *                     says the discount needs it.
+ *   Share on WhatsApp opens WhatsApp with RV web's message, after a yes. Like RV web,
+ *                     PDF and WhatsApp are hidden while a discount is not approved.
+ * Accepting (creating the order), cancelling, hold and payment links stay on RV web.
  */
 import { useState } from 'react';
-import { View } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Linking, View } from 'react-native';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { errorMessage, workApi } from '../../src/api';
+import { errorMessage, salesApi, workApi } from '../../src/api';
+import { useAccess } from '../../src/auth/session';
 import { formatWhen } from '../../src/lib/dates';
-import { addressLine, rupees, statusLabel } from '../../src/lib/format';
+import { addressLine, rupees, statusLabel, whatsappNumber } from '../../src/lib/format';
+import { approvalBlocks, editState, quotationMessage } from '../../src/lib/sales';
 import { openPdf } from '../../src/lib/openPdf';
 import { QUOTATIONS_KEY, quotationKey } from '../../src/work/keys';
 import { APPROVAL_TONE, QUOTATION_TONE } from '../../src/work/tones';
@@ -35,7 +43,9 @@ function Money({ label, value, strong }: { label: string; value: string; strong?
 export default function QuotationScreen() {
   const id = String(useLocalSearchParams<{ id: string }>().id ?? '');
   const qc = useQueryClient();
-  const query = useQuery({ queryKey: quotationKey(id), queryFn: () => workApi.quotation(id) });
+  const access = useAccess();
+  // Same endpoint as before, read with the fields the form and the buttons need.
+  const query = useQuery({ queryKey: quotationKey(id), queryFn: () => salesApi.quotation(id) });
   const pull = usePullRefresh(() => query.refetch());
   const [deciding, setDeciding] = useState<null | 'approve' | 'reject'>(null);
   const [note, setNote] = useState('');
@@ -52,6 +62,18 @@ export default function QuotationScreen() {
     },
     onError: () => void qc.invalidateQueries({ queryKey: quotationKey(id) }),
   });
+  const [reason, setReason] = useState('');
+  const ask = useMutation({
+    meta: { haptic: true },
+    mutationFn: () => salesApi.requestApproval(id, reason),
+    onSuccess: (q) => {
+      qc.setQueryData(quotationKey(id), q);
+      void qc.invalidateQueries({ queryKey: QUOTATIONS_KEY });
+      setReason('');
+    },
+    onError: () => void qc.invalidateQueries({ queryKey: quotationKey(id) }),
+  });
+  const [sharing, setSharing] = useState(false);
   const pdf = useMutation({
     meta: { haptic: false },
     mutationFn: async () => {
@@ -65,6 +87,12 @@ export default function QuotationScreen() {
   const q = query.data;
   const a = q.approval;
   const address = addressLine(q.shippingAddress ?? null);
+  const seller = access.newQuotation;
+  const edit = editState(q);
+  // RV web: an open quotation above the limit cannot be shared until it is approved.
+  const needsApproval = q.status === 'open' && approvalBlocks(a);
+  const canAsk = seller && q.status === 'open' && (a.state === 'needed' || a.state === 'rejected');
+  const wa = whatsappNumber(q.customer.phone);
 
   return (
     <Screen {...pull}>
@@ -156,9 +184,50 @@ export default function QuotationScreen() {
 
       {q.notes ? <Section title="Notes"><T>{q.notes}</T></Section> : null}
 
-      <Button label="Share PDF" icon="share-outline" loading={pdf.isPending} onPress={() => pdf.mutate()} />
-      {pdf.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(pdf.error)}</T> : null}
-      <T kind="small" style={{ textAlign: 'center' }}>To edit, accept or send a payment link, use RV web.</T>
+      {canAsk ? (
+        <Section title="Needs approval">
+          <T kind="small">
+            {a.state === 'rejected' ? 'The discount was rejected. Edit the prices, or ask again with a reason.' : `This discount is above the ${a.threshold}% limit. The GTM head or the admin must approve it before it can be shared.`}
+          </T>
+          <Field label="Why does this customer need this discount?" value={reason} onChangeText={setReason} maxLength={300} />
+          <Button label="Request approval" variant="primary" loading={ask.isPending} disabled={reason.trim().length < 3} onPress={() => ask.mutate()} />
+          {ask.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(ask.error)}</T> : null}
+        </Section>
+      ) : null}
+
+      {q.status !== 'cancelled' && !needsApproval ? (
+        <>
+          <Button label="Share PDF" icon="share-outline" loading={pdf.isPending} onPress={() => pdf.mutate()} />
+          {pdf.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(pdf.error)}</T> : null}
+          {wa && seller ? (
+            sharing ? (
+              <Card style={{ gap: spacing.sm }}>
+                <T kind="bodyBold">Message {q.customer.name || 'the customer'} on WhatsApp?</T>
+                <T kind="small">WhatsApp opens with the message for {q.number} ({rupees(q.totalAmount)}). You press send there, and attach the PDF yourself.</T>
+                <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                  <Button label="Cancel" onPress={() => setSharing(false)} style={{ flex: 1 }} />
+                  <Button
+                    label="Open WhatsApp"
+                    variant="primary"
+                    style={{ flex: 1 }}
+                    onPress={() => {
+                      setSharing(false);
+                      void Linking.openURL(`https://wa.me/${wa}?text=${encodeURIComponent(quotationMessage(q, rupees(q.totalAmount), formatWhen(q.validUntil)))}`);
+                    }}
+                  />
+                </View>
+              </Card>
+            ) : <Button label="Share on WhatsApp" icon="logo-whatsapp" onPress={() => setSharing(true)} />
+          ) : null}
+        </>
+      ) : null}
+      {seller && edit.allowed ? (
+        <Button label={edit.reopening ? 'Edit (cancels the unpaid order)' : 'Edit quotation'} icon="create-outline"
+          onPress={() => router.push({ pathname: '/quotations/edit/[id]', params: { id: q.id } })} />
+      ) : seller && q.status === 'accepted' && q.editAfterAccept?.reason ? (
+        <T kind="caption">{q.editAfterAccept.reason}</T>
+      ) : null}
+      <T kind="small" style={{ textAlign: 'center' }}>To accept, cancel, put on hold or send a payment link, use RV web.</T>
     </Screen>
   );
 }
