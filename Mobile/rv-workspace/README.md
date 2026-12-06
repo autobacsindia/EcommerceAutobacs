@@ -32,6 +32,10 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Handover: yours + people leaving your team; note and responsibilities; Start handover; They are staying | everyone (list scoped by the server); writing when `can.writeNote`; moving work when `can.handover` (admin); cancelling when `can.manage` | `/staff/departures` (+`/mine`, `/:id`, `/:id/work`), `PATCH /:id`, `POST /:id/handover\|cancel` |
 | Extra payments received (read only, date filter, screenshots) | Accounts, Marketing, admin | `/staff/extra-received`, `/staff/extra-charges/:id/proof/:fileId` |
 | Delivery fees (rates only; switches shown, admin-only) | Procurement, admin | `GET/PUT /staff/delivery-fees` |
+| Refunds: cancelled orders (Approve refund / Send back on the line; Send or Retry refund on the cancellation) · returned items (send to the original payment, ask the admin to pay by bank/UPI, record one already paid) | Accounts, admin | `/staff/work?queue=refunds`, `POST /staff/work/orders/:id/lines/:itemId/refund`, `POST …/refunds/:cancellationId/send`, `/staff/returns?queue=refund`, `/staff/returns/:id`, `POST …/refund-preview`, `…/refund` (`expectedAmount`), `…/payout` (`formKey`, `expectedAmount`, `rev`), `…/payout/cancel` (`rev`) |
+| Supplier payments: on an order line or a supplier part (procurement), "Pay a supplier" not for an order (every team), accounts' filters + hold / release, use supplier credit on approval | on the order when the server's `canShip`; Payments for all staff; filters and approval for accounts, admin | `/payment-requests/order/:id`, `POST /payment-requests/supplier` (multipart `bill`), `/suppliers?status=active&prefix=`, `POST /payment-requests/:id/{hold,release,credit}` |
+| Supplier credit: who owes us (read only) · credit entries and supplier changes waiting for accounts (in Approvals) | accounts + procurement · accounts, admin | `/suppliers/credit/owing`, `/suppliers/credit/pending`, `POST /suppliers/credit/:id/{approve,decline}` (`rev`), `/staff/work/supplier-changes/pending` |
+| Supplier parts on an order line: add, edit, change supplier (reason), remove; accounts approve / reject a change | the line's `supplier_parts` action (procurement, admin); review for accounts | `POST /staff/work/orders/:id/lines/:itemId/parts`, `PATCH …/parts/:partId`, `POST …/parts/:partId/{change,remove,review}` |
 | Returns (read only) | operations, procurement, accounts, GTM sellers | `/staff/returns?queue=…` |
 | Extra charges (+ approve / send back when `can.decide`) | accounts, GTM sellers | `/staff/extra-charges`, `POST /:id/approve\|reject` |
 | B2B / B2C · Pay later (read only) | accounts, GTM head | `/staff/pay-later` |
@@ -42,8 +46,9 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 
 The screens only decide what is **shown**. Every request is checked by the
 server on its own; if they ever disagree the server wins and the screen shows
-its answer. Stays on RV web: making/editing quotations, approving refunds
-(sends money), supplier payments and supplier parts, return pickups/inspections,
+its answer. Stays on RV web: making/editing quotations, the admin's
+bank/UPI refund payout, made-to-order supplier deals, a new (unsaved) supplier or a
+foreign-currency bill on a payment, adding/correcting supplier credit, return pickups/inspections,
 editing suppliers and enquiries, fuel claims, product editing, price tools,
 reports; uploading or replacing a GST invoice PDF and attaching PDF dispatch
 proofs (the app has a camera, not a file picker); recording a resignation and
@@ -108,3 +113,4 @@ update channel. Once, on the owner's account: `eas init` (adds
 | Screens | `app/(tabs)/*`, `app/{inbox,approvals,team}.tsx`, `app/{problems,quotations}/*`, `app/{tasks,jobs,orders,leads,meta-leads}/[id].tsx` |
 | Work calls (paths, bodies, stale-version guards) | `src/api/work.ts`, `tests/work.test.ts` |
 | Dispatch, GST invoices, handover, extra received, delivery fees | `src/api/desk.ts` (+ `deskMock.ts`), `src/lib/{dispatch,gstInvoice,handover,deliveryFees,richText}.ts`, `src/orders/{DispatchForms,ParcelDispatch,GstInvoiceCard,dispatchParts}.tsx`, `app/{handover/*,extra-received,gst-invoices,delivery-fees}.tsx`, `tests/{dispatch,desk}.test.ts` |
+| Refunds, return refunds, supplier payments, supplier credit, supplier parts | `src/api/money.ts` (+ `moneyMock.ts`), `src/lib/money.ts`, `src/orders/{RefundParts,SupplierLine}.tsx`, `app/{refunds,supplier-credit}.tsx`, `app/return-refund/[id].tsx`, `app/payments/supplier.tsx`, `tests/money.test.ts` |

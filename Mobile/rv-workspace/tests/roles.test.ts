@@ -22,6 +22,7 @@ describe('accessFor mirrors the RV web menu', () => {
       delays: true, payments: true, roavPoints: true, googleReviews: true,
       workQueues: ['decisions'], returnQueues: ['mine'], extraCharges: true, payLater: true, suppliers: false, enquiries: false, siteErrors: false, hotSoup: true,
       handover: true, extraReceived: false, gstInvoices: false, deliveryFees: false,
+      refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
     });
   });
 
@@ -72,6 +73,7 @@ describe('accessFor mirrors the RV web menu', () => {
         delays: true, payments: true, roavPoints: false, googleReviews: false,
         workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: team === 'developer', hotSoup: true,
         handover: true, extraReceived: team === 'marketing', gstInvoices: false, deliveryFees: false,
+        refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
       });
     }
   });
@@ -84,6 +86,7 @@ describe('accessFor mirrors the RV web menu', () => {
       workQueues: ['procurement', 'deliveries', 'decisions', 'refunds'], returnQueues: ['all'],
       extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true, hotSoup: false,
       handover: true, extraReceived: true, gstInvoices: true, deliveryFees: true,
+      refunds: true, paySupplier: true, supplierCredit: true, paymentsDesk: true,
     });
   });
 });
@@ -178,5 +181,43 @@ describe('panel parity batch 1 (RV web navFor + the server checks)', () => {
 
   test('a customer gets none of them', () => {
     expect(accessFor({ role: 'customer', staff: null })).toMatchObject({ handover: false, extraReceived: false, gstInvoices: false, deliveryFees: false });
+  });
+});
+
+describe('the money screens (RV web navFor + team/payments)', () => {
+  const others = ['sales', 'procurement', 'operations', 'marketing', 'developer', 'hr'] as const;
+
+  test('Refunds (cancelled orders + returned items): accounts and the admin only', () => {
+    expect(accessFor(staff({ team: 'accounts' })).refunds).toBe(true);
+    for (const team of others) {
+      expect(accessFor(staff({ team, isHead: true, canSell: true })).refunds).toBe(false);
+    }
+    expect(accessFor({ role: 'admin', staff: null }).refunds).toBe(true);
+  });
+
+  test('"Pay a supplier" (not for one order): every team, like expenses', () => {
+    for (const team of ['accounts', ...others] as const) {
+      expect(accessFor(staff({ team })).paySupplier).toBe(true);
+    }
+    expect(accessFor({ role: 'admin', staff: null }).paySupplier).toBe(true);
+  });
+
+  test('Supplier credit (and supplier money on an order): accounts and procurement', () => {
+    expect(accessFor(staff({ team: 'accounts' })).supplierCredit).toBe(true);
+    expect(accessFor(staff({ team: 'procurement' })).supplierCredit).toBe(true);
+    for (const team of ['sales', 'operations', 'marketing', 'developer', 'hr'] as const) {
+      expect(accessFor(staff({ team, isHead: true, canSell: true })).supplierCredit).toBe(false);
+    }
+    expect(accessFor({ role: 'admin', staff: null }).supplierCredit).toBe(true);
+  });
+
+  test('accounts\u2019 payment filters (To approve / With admin / On hold): accounts and the admin; procurement approves nothing', () => {
+    expect(accessFor(staff({ team: 'accounts' }))).toMatchObject({ paymentsDesk: true, approvals: true });
+    expect(accessFor(staff({ team: 'procurement', isHead: true }))).toMatchObject({ paymentsDesk: false, approvals: false, refunds: false });
+    expect(accessFor({ role: 'admin', staff: null }).paymentsDesk).toBe(true);
+  });
+
+  test('a customer gets none of them', () => {
+    expect(accessFor({ role: 'customer', staff: null })).toMatchObject({ refunds: false, paySupplier: false, supplierCredit: false, paymentsDesk: false });
   });
 });

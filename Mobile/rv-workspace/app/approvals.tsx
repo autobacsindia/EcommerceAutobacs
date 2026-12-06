@@ -2,6 +2,11 @@
  * Waiting for approval (accounts, admin) — the same queues and buttons as RV web:
  *   Payments        supplier payments & expenses (POST /payment-requests/:id/approve|decline)
  *   Bank transfers  a customer's transfer recorded by GTM (POST /staff/bank-transfers/:id/confirm|reject)
+ *   Supplier credit a supplier refund / credit entry procurement recorded (POST /suppliers/credit/:id/approve|decline { note, rev })
+ *   Supplier changes a supplier changed on an order's item (POST …/parts/:partId/review { decision, note })
+ * A supplier payment that uses supplier credit shows the server's figures, and
+ * the credit can be added or removed (POST /payment-requests/:id/credit, with
+ * the request's rev) when its can.credit says so.
  * Every figure is the server's. Each decision asks once more ("are you sure",
  * a reason for a no), then goes to the server, which re-checks who may and
  * refuses a stale one. Nothing changes on screen until it answered.
@@ -10,7 +15,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { errorMessage, workApi, type BankTransfer, type PaymentRequest } from '../src/api';
+import { errorMessage, moneyApi, workApi, type BankTransfer, type CreditEntry, type PaymentRequest, type SupplierChange } from '../src/api';
 import { formatDay, formatWhen } from '../src/lib/dates';
 import { rupees } from '../src/lib/format';
 import { paymentAmount } from '../src/work/format';
@@ -19,7 +24,7 @@ import { colors, spacing } from '../src/theme';
 import { Button, Card, Chip, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList, ReasonBox } from '../src/ui/kit';
 
-type Tab = 'payments' | 'transfers';
+type Tab = 'payments' | 'transfers' | 'credit' | 'changes';
 type Step = null | 'confirm' | 'reason';
 
 function useDecision<A>(fn: (arg: A) => Promise<void>) {
@@ -37,6 +42,8 @@ function PaymentCard({ r }: { r: PaymentRequest }) {
   const below = !!r.margin?.below;
   const act = useDecision((v: { action: 'approve' | 'decline'; note: string }) =>
     workApi.decidePayment(r, { ...v, acceptBelowMargin: v.action === 'approve' && below }));
+  // Supplier credit on a waiting payment: the server works out the figures and the list is read again.
+  const credit = useDecision((body: { useCredit: true } | { creditToUse: 0 }) => moneyApi.setPaymentCredit(r, body));
 
   return (
     <Card style={{ gap: spacing.sm }}>
@@ -62,6 +69,21 @@ function PaymentCard({ r }: { r: PaymentRequest }) {
         </View>
       ) : null}
 
+      {r.credit ? (
+        <T kind="small">
+          Supplier credit pays {rupees(r.credit.amount)}{r.bill != null ? ` of the ${rupees(r.bill)} bill` : ''}{r.paidByCredit ? ' — nothing to transfer; approving closes it as paid' : ''}.
+        </T>
+      ) : null}
+      {r.can.credit && step === null ? (
+        <Button
+          label={r.credit ? 'Remove supplier credit' : 'Use supplier credit on it'}
+          variant="ghost"
+          onPress={() => credit.mutate(r.credit ? { creditToUse: 0 } : { useCredit: true })}
+          loading={credit.isPending}
+          disabled={act.isPending}
+        />
+      ) : null}
+      {credit.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(credit.error)}</T> : null}
       {act.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(act.error)}</T> : null}
 
       {step === 'reason' ? (
@@ -143,10 +165,88 @@ function TransferCard({ t }: { t: BankTransfer }) {
   );
 }
 
+function CreditCard({ e }: { e: CreditEntry }) {
+  const [step, setStep] = useState<Step>(null);
+  const act = useDecision((v: { action: 'approve' | 'decline'; note: string }) => moneyApi.decideCredit(e, v.action, v.note));
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <T kind="bodyBold">{e.kindLabel} · {e.supplier.name}</T>
+          <T kind="caption">Recorded by {e.createdByName} · {formatWhen(e.createdAt)}</T>
+        </View>
+        <T kind="h2">{e.amountText}</T>
+      </View>
+      <T kind="small">
+        {[e.order ? `order ${e.order.number}` : '', e.paymentRequest ? `payment ${e.paymentRequest.number}` : '', e.methodLabel, e.reference ? `ref ${e.reference}` : '', e.date ? formatDay(e.date.slice(0, 10)) : '']
+          .filter(Boolean).join(' · ')}
+      </T>
+      {e.note ? <T kind="small">{e.note}</T> : null}
+      {act.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(act.error)}</T> : null}
+      {step === 'reason' ? (
+        <ReasonBox
+          label="Why is it declined? (procurement sees this)"
+          confirmLabel="Decline"
+          busy={act.isPending}
+          onCancel={() => setStep(null)}
+          onConfirm={(note) => act.mutate({ action: 'decline', note })}
+        />
+      ) : step === 'confirm' ? (
+        <View style={{ gap: spacing.sm }}>
+          <T kind="bodyBold">Approve {e.amountText} on {e.supplier.name}’s credit? It changes what they owe us.</T>
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Button label="Back" onPress={() => setStep(null)} style={{ flex: 1 }} disabled={act.isPending} />
+            <Button label="Yes, approve" variant="primary" onPress={() => act.mutate({ action: 'approve', note: '' })} loading={act.isPending} style={{ flex: 1 }} />
+          </View>
+        </View>
+      ) : (
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          {e.can.decline ? <Button label="Decline" variant="danger" onPress={() => setStep('reason')} style={{ flex: 1 }} /> : null}
+          {e.can.approve ? <Button label="Approve" variant="primary" onPress={() => setStep('confirm')} style={{ flex: 1 }} /> : null}
+          {!e.can.approve && !e.can.decline ? <T kind="caption">Someone else decides this one.</T> : null}
+        </View>
+      )}
+    </Card>
+  );
+}
+
+function ChangeCard({ c }: { c: SupplierChange }) {
+  const [rejecting, setRejecting] = useState(false);
+  const act = useDecision(async (v: { decision: 'approve' | 'reject'; note: string }) => {
+    await moneyApi.reviewPart(c.orderId, c.itemId, c.partId, v);
+  });
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <T kind="bodyBold">{c.from || 'No supplier'} → {c.to || 'removed'}</T>
+      <T kind="small">Order {c.orderNumber} · {c.itemName}{c.what ? ` (${c.what})` : ''}</T>
+      <T kind="caption">Changed by {c.changedByName || '—'}{c.changedAt ? ` · ${formatWhen(c.changedAt)}` : ''}{c.reason ? ` · ${c.reason}` : ''}</T>
+      {act.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(act.error)}</T> : null}
+      {rejecting ? (
+        <ReasonBox
+          label="Why is this supplier change rejected? (procurement and the admin see this)"
+          confirmLabel="Reject change"
+          busy={act.isPending}
+          onCancel={() => setRejecting(false)}
+          onConfirm={(note) => act.mutate({ decision: 'reject', note })}
+        />
+      ) : c.can.review ? (
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button label="Reject" variant="danger" onPress={() => setRejecting(true)} style={{ flex: 1 }} disabled={act.isPending} />
+          <Button label="Approve change" variant="primary" onPress={() => act.mutate({ decision: 'approve', note: '' })} loading={act.isPending} style={{ flex: 1 }} />
+        </View>
+      ) : (
+        <T kind="caption">Someone else reviews this one (you made the change).</T>
+      )}
+    </Card>
+  );
+}
+
+const TABS: Tab[] = ['payments', 'transfers', 'credit', 'changes'];
+
 export default function Approvals() {
   const qc = useQueryClient();
   const params = useLocalSearchParams<{ tab?: string }>();
-  const [tab, setTab] = useState<Tab>(params.tab === 'transfers' ? 'transfers' : 'payments');
+  const [tab, setTab] = useState<Tab>(TABS.includes(params.tab as Tab) ? (params.tab as Tab) : 'payments');
   const [refreshing, setRefreshing] = useState(false);
 
   const payments = useInfiniteQuery({
@@ -160,6 +260,18 @@ export default function Approvals() {
     queryFn: ({ pageParam }) => workApi.bankTransfers(pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
+  });
+  const credits = useInfiniteQuery({
+    queryKey: [...APPROVALS_KEY, 'credit'],
+    queryFn: ({ pageParam }) => moneyApi.creditPending(pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextAfter,
+  });
+  const changes = useInfiniteQuery({
+    queryKey: [...APPROVALS_KEY, 'changes'],
+    queryFn: ({ pageParam }) => moneyApi.supplierChanges(pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextAfter,
   });
   const nP = payments.data?.pages[0]?.summary?.count;
   const nT = transfers.data?.pages[0]?.summary?.count;
@@ -178,8 +290,13 @@ export default function Approvals() {
         onChange={setTab}
         options={[
           { value: 'payments', label: nP != null ? `Payments (${nP})` : 'Payments' },
-          { value: 'transfers', label: nT != null ? `Bank transfers (${nT})` : 'Bank transfers' },
+          { value: 'transfers', label: nT != null ? `Transfers (${nT})` : 'Transfers' },
         ]}
+      />
+      <Segmented
+        value={tab}
+        onChange={setTab}
+        options={[{ value: 'credit', label: 'Supplier credit' }, { value: 'changes', label: 'Supplier changes' }]}
       />
       {tab === 'payments' ? (
         <PagedList
@@ -188,6 +305,22 @@ export default function Approvals() {
           rowsOf={(p) => p.requests}
           empty={<Empty title="Nothing waiting" hint="Supplier payments and expenses to approve show here." />}
           render={(rows) => rows.map((r) => <PaymentCard key={r.id} r={r} />)}
+        />
+      ) : tab === 'credit' ? (
+        <PagedList
+          query={credits}
+          what="Supplier credit"
+          rowsOf={(p) => p.entries}
+          empty={<Empty title="Nothing waiting" hint="Supplier refunds and credit entries recorded by procurement show here." />}
+          render={(rows) => rows.map((e) => <CreditCard key={e.id} e={e} />)}
+        />
+      ) : tab === 'changes' ? (
+        <PagedList
+          query={changes}
+          what="Supplier changes"
+          rowsOf={(p) => p.changes}
+          empty={<Empty title="Nothing waiting" hint="A supplier changed on an order’s item waits here for your review." />}
+          render={(rows) => rows.map((c) => <ChangeCard key={`${c.orderId}-${c.partId}`} c={c} />)}
         />
       ) : (
         <PagedList

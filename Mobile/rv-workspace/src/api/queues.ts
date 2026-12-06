@@ -9,9 +9,8 @@
  *   Suppliers        GET  /suppliers?q=&after=                          (read only; account numbers stay masked)
  *   Enquiries        GET  /supplier-enquiries?status=&after=            (read only)
  *   Website errors   GET  /client-errors, PATCH /client-errors/:id/status (developer, admin)
- * Kept on RV web on purpose: approving a refund (sends money), supplier payments,
- * supplier/enquiry editing, customer refunds on returns. (Shipping with photos
- * is in api/desk.ts.)
+ * Kept on RV web on purpose: supplier/enquiry editing. (Shipping with photos is
+ * in api/desk.ts; refunds, return refunds and supplier payments in api/money.ts.)
  */
 import type { Http } from './http';
 
