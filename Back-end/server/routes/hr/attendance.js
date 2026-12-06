@@ -36,6 +36,7 @@ import {
 } from '../../services/hr/face/faceService.js';
 import { MAX_FRAMES, MAX_FRAME_BYTES } from '../../services/hr/face/constants.js';
 import { istDate, monthOf } from '../../services/hr/attendance/time.js';
+import { submitReason, listReasons } from '../../services/hr/attendance/reasonService.js';
 
 const router = express.Router();
 
@@ -76,7 +77,7 @@ const handle = (fn) => asyncHandler(async (req, res, next) => {
   }
 });
 
-router.use(['/sites', '/shifts', '/me/punches', '/me/attendance', '/me/face', '/me/corrections', '/corrections',
+router.use(['/sites', '/shifts', '/me/punches', '/me/attendance', '/me/attendance-reasons', '/attendance-reasons', '/me/face', '/me/corrections', '/corrections',
   '/punches', '/attendance', '/employees/:employeeId/attendance', '/employees/:employeeId/face',
   '/employees/:employeeId/devices', '/employees/:employeeId/punches'], noStore);
 
@@ -106,6 +107,13 @@ router.get('/me/attendance/status', loadSelfEmployee, handle(async (req, res) =>
 }));
 router.get('/me/attendance', loadSelfEmployee, handle(async (req, res) => {
   res.json({ success: true, ...(await monthView(req.employee, req.query.month || monthOf(istDate(new Date())))) });
+}));
+
+// Attendance alarms: the answer the app sends (idempotent on clientId).
+router.post('/me/attendance-reasons', hrPunchRateLimit, loadSelfEmployee, handle(async (req, res) => {
+  const out = await submitReason(req.employee, req.body || {});
+  const { created, ...rest } = out;
+  res.status(created ? 201 : 200).json({ success: true, ...rest });
 }));
 
 router.get('/me/face', loadSelfEmployee, handle(async (req, res) => {
@@ -169,6 +177,11 @@ router.post('/punches/:id/decide', hrOrAdmin, handle(async (req, res) => {
 // HR/admin all; a team head their own team (decided in the service).
 router.get('/attendance/today', handle(async (req, res) => {
   res.json({ success: true, ...(await todayBoard(req.user, req.query)) });
+}));
+
+// Alarm answers: HR/admin all, a team head their own team (decided in the service).
+router.get('/attendance-reasons', handle(async (req, res) => {
+  res.json({ success: true, ...(await listReasons(req.user, req.query)) });
 }));
 
 // ── Per employee ─────────────────────────────────────────────────────────────

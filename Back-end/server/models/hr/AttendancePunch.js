@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import {
-  PUNCH_TYPES, PUNCH_STATUSES, PUNCH_SOURCES, GEO_VERDICTS, FACE_VERDICTS, DATE_RE,
+  PUNCH_TYPES, PUNCH_STATUSES, PUNCH_SOURCES, GEO_VERDICTS, FACE_VERDICTS, DATE_RE, BREAK_KINDS,
 } from '../../config/hr.js';
 
 const { ObjectId } = mongoose.Schema.Types;
@@ -31,6 +31,8 @@ const PunchSchema = new mongoose.Schema({
   date: { type: String, required: true, match: DATE_RE },
   source: { type: String, enum: PUNCH_SOURCES, default: 'app' },
   offline: { type: Boolean, default: false }, // queued on the phone, synced later
+  // break_start only: what the break is for (lunch / tea). null on every other punch.
+  breakKind: { type: String, enum: [...BREAK_KINDS, null], default: null },
 
   site: { type: ObjectId, ref: 'HrWorkSite', default: null },
   geo: {

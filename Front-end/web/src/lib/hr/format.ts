@@ -76,3 +76,15 @@ export function daysLabel(days: number | null | undefined): string {
   const text = half ? (whole ? `${whole}½` : '½') : String(whole);
   return `${text} ${n > 0 && n <= 1 ? 'day' : 'days'}`;
 }
+
+/** Today's IST calendar day 'YYYY-MM-DD'. */
+export function todayIST(now: Date = new Date()): string {
+  return new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+}
+
+/** 'YYYY-MM-DD' shifted by `delta` days. */
+export function shiftDay(date: string, delta: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + delta);
+  return d.toISOString().slice(0, 10);
+}

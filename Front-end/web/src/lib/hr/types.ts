@@ -109,6 +109,17 @@ export type HrSettings = {
   clockInReminder: boolean;
   /** App push: "Forgot to clock out?" (1 h after shift end). */
   clockOutReminder: boolean;
+  /** Phone alarms (RV Team app 1.1.0+): ring and ask for a reason. Older servers send nothing → on. */
+  alarmClockIn?: boolean;
+  alarmClockOut?: boolean;
+  alarmLeftArea?: boolean;
+  alarmBreakOver?: boolean;
+  /** An unanswered alarm rings again every N minutes, M times in all; then the team head is told. */
+  alarmRepeatMinutes?: number;
+  alarmRepeatTimes?: number;
+  /** Breaks a day (0 = no limit) and minutes each. */
+  breaksPerDay?: number;
+  breakMinutes?: number;
   rev: number;
 };
 
@@ -119,7 +130,32 @@ export type PolicySettingsInput = Partial<Pick<HrSettings,
 /** The settings HR edits from the panel (the statutory rates stay with the owner/CA). */
 export type HrSettingsInput = Partial<Pick<HrSettings,
   'maxFaceAttempts' | 'offlineMaxHours' | 'gpsMaxAccuracyM' | 'leaveHeadStep' | 'payday' | 'includeIncentives'
-  | 'clockInReminder' | 'clockOutReminder'>>;
+  | 'clockInReminder' | 'clockOutReminder'
+  | 'alarmClockIn' | 'alarmClockOut' | 'alarmLeftArea' | 'alarmBreakOver' | 'alarmRepeatMinutes' | 'alarmRepeatTimes'
+  | 'breaksPerDay' | 'breakMinutes'>>;
+
+// ── Attendance alarm answers (GET /hr/attendance-reasons) ────────────────────
+export type AlarmKind = 'clock_in' | 'clock_out' | 'left_area';
+export type AlarmChoice =
+  | 'late' | 'not_coming' | 'working_outside'
+  | 'overtime' | 'forgot' | 'left_early'
+  | 'official_work' | 'on_break' | 'left_for_day' | 'other';
+export type AttendanceReason = {
+  id: string;
+  clientId: string;
+  date: string;
+  kind: AlarmKind;
+  /** null = the phone recorded leaving the site and nobody has answered yet. */
+  choice: AlarmChoice | null;
+  reason: string;
+  eventAt: string;
+  answeredAt: string | null;
+  expectedAt: string | null;
+  overtimeMinutes: number | null;
+  headNotified: boolean;
+  createdAt: string;
+  employee?: { id: string; name: string; employeeCode: string; team: string };
+};
 
 // ── Team today (GET /hr/team/today) ──────────────────────────────────────────
 export type TeamTodayGroup = 'present' | 'late' | 'on_leave' | 'not_in' | 'clocked_out' | 'off';

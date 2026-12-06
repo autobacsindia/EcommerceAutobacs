@@ -18,6 +18,8 @@ const EDITABLE = [
   'esiGrossThresholdPaise', 'ptSlabs', 'includeIncentives', 'onboardingItems',
   'marksPerHalfDayLop', 'overtimeMultiplier', 'punctualityBonusPaise', 'punctualityFullMaxMarks', 'punctualityHalfMaxMarks',
   'clockInReminder', 'clockOutReminder',
+  'alarmClockIn', 'alarmClockOut', 'alarmLeftArea', 'alarmBreakOver', 'alarmRepeatMinutes', 'alarmRepeatTimes',
+  'breaksPerDay', 'breakMinutes',
 ];
 
 const plain = (doc) => {

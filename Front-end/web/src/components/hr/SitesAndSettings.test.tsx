@@ -13,6 +13,7 @@ const createSite = jest.fn();
 const updateSite = jest.fn();
 const listShifts = jest.fn();
 const getSettings = jest.fn();
+const updateSettings = jest.fn();
 jest.mock('@/lib/hr/api', () => ({
   hrApi: {
     listSites: (...a: unknown[]) => listSites(...a),
@@ -20,6 +21,7 @@ jest.mock('@/lib/hr/api', () => ({
     updateSite: (...a: unknown[]) => updateSite(...a),
     listShifts: (...a: unknown[]) => listShifts(...a),
     getSettings: (...a: unknown[]) => getSettings(...a),
+    updateSettings: (...a: unknown[]) => updateSettings(...a),
   },
 }));
 
@@ -43,7 +45,7 @@ jest.mock('leaflet/dist/leaflet.css', () => ({}), { virtual: true });
 const site = { id: 'W1', name: 'Main showroom', address: 'MG Road', lat: 9.98, lng: 76.29, radiusM: 150, active: true, rev: 3 };
 
 beforeEach(() => {
-  [listSites, createSite, updateSite, listShifts, getSettings].forEach((m) => m.mockReset());
+  [listSites, createSite, updateSite, listShifts, getSettings, updateSettings].forEach((m) => m.mockReset());
   listSites.mockResolvedValue({ items: [site], nextCursor: null });
   listShifts.mockResolvedValue({ items: [], nextCursor: null });
   getSettings.mockResolvedValue({ settings: { rev: 1 } });
@@ -118,4 +120,30 @@ it('editing a site moves it with the rev the server gave', async () => {
   await waitFor(() => expect(updateSite).toHaveBeenCalledWith('W1', 3, {
     name: 'Main showroom', address: 'MG Road', lat: 9.9816, lng: 76.2999, radiusM: 150,
   }));
+});
+
+describe('phone alarm settings', () => {
+  const base = {
+    rev: 4, maxFaceAttempts: 3, offlineMaxHours: 24, gpsMaxAccuracyM: 100, payday: 1, leaveHeadStep: true, includeIncentives: false,
+    clockInReminder: true, clockOutReminder: true,
+  };
+  test('an older server (no alarm fields) shows the defaults and saving nothing sends nothing', async () => {
+    getSettings.mockResolvedValue({ settings: base });
+    wrap(<SitesAndSettings />);
+    const box = await screen.findByLabelText(/Alarm: left the work site/);
+    expect(box).toBeChecked();
+    expect(screen.getByLabelText(/Each break \(minutes\)/)).toHaveValue(30);
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(await screen.findByText('Nothing has changed.')).toBeTruthy();
+    expect(updateSettings).not.toHaveBeenCalled();
+  });
+  test('sends only what changed, with the rev', async () => {
+    getSettings.mockResolvedValue({ settings: { ...base, alarmLeftArea: true, breaksPerDay: 2, breakMinutes: 30 } });
+    updateSettings.mockResolvedValue({ settings: { ...base, rev: 5, alarmLeftArea: false, breakMinutes: 45 } });
+    wrap(<SitesAndSettings />);
+    fireEvent.click(await screen.findByLabelText(/Alarm: left the work site/));
+    fireEvent.change(screen.getByLabelText(/Each break \(minutes\)/), { target: { value: '45' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith(4, { alarmLeftArea: false, breakMinutes: 45 }));
+  });
 });

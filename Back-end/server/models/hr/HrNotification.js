@@ -15,7 +15,7 @@ const { ObjectId } = mongoose.Schema.Types;
 const HrNotificationSchema = new mongoose.Schema({
   key: { type: String, required: true, maxlength: 200 },
   employee: { type: ObjectId, ref: 'EmployeeProfile', required: true },
-  type: { type: String, required: true, enum: ['leave_decided', 'overtime_decided', 'payslip_ready', 'missed_punch', 'clock_in_reminder', 'clock_out_reminder', 'task_assigned', 'task_mentioned'] },
+  type: { type: String, required: true, enum: ['leave_decided', 'overtime_decided', 'payslip_ready', 'missed_punch', 'clock_in_reminder', 'clock_out_reminder', 'task_assigned', 'task_mentioned', 'attendance_reason', 'attendance_unanswered'] },
   title: { type: String, required: true, maxlength: 120 },
   body: { type: String, required: true, maxlength: 300 },
   // Where the app opens on tap: a route inside the app, never a URL.

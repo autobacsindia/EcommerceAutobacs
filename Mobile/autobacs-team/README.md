@@ -54,6 +54,26 @@ real employees' faces or data.
 | Offline | `src/punch/queue.ts`, `PunchProvider.tsx` | `clientPunchId` fixed at capture, reused on every retry; oldest first; stops on a transient error; only the signed-in employee's punches; expires with the offline challenge |
 | Face images | `src/punch/storage.ts` | Deleted right after the server answers, on refusal, expiry, cancel and sign-out; orphan sweep on start |
 | Leave | `src/lib/leaveForm.ts` | Phone checks obvious mistakes only; server counts days, balance and notice |
+| Attendance alarms | `src/alarms/*`, `app/alarm.tsx`, server `services/hr/attendance/reasonService.js` | See "Attendance alarms" below |
+
+## Attendance alarms (1.1.0)
+
+The phone rings (12 s `assets/sounds/alarm.wav` + vibration, Android alarm stream so it rings on silent) and asks for a reason:
+
+| Alarm | When | Answers |
+|---|---|---|
+| Not clocked in | shift start + grace, then every 5 min × 3 | I'm late (arrival time → rings again then) · not coming · working outside |
+| Not clocked out | shift end, every 5 min × 3 | Overtime (30 min–3 h → rings again after) · forgot · left early |
+| Left the work site | phone geofence exit while clocked in, **not** on a break | official work · on a break · left for the day · other |
+| Break over | break start + 30 min | End my break |
+
+- **Scheduled on the phone**, up to 8 days ahead, from `GET /hr/me/attendance` (`alarms` block: switches, repeat, breaks, holiday/leave quiet days, today's answers). Rings with the app closed and offline. Rescheduled on every status change; ids are stable so nothing doubles.
+- **Answers** are saved on the phone first (`src/alarms/outbox.ts`, idempotent `clientId`) and sent with `POST /hr/me/attendance-reasons`. A left-site exit is saved as an *unanswered* row so the team head hears even if nobody answers.
+- **Team head** gets a bell note for every answer; the server's `hrAlarmEscalations` job (every 5 min) tells the head when nobody clocked in/out or answered after the last ring. Late does not change pay.
+- **HR** reads answers at web `/hr/reasons` and switches alarms / break length on "Work sites & settings". 2 breaks a day (Lunch / Tea), 30 min each, enforced by the server.
+- **Permissions:** location "Allow all the time" (geofence; nothing is tracked — only the exit time is recorded) and exact alarms. The Me tab shows the state and plays a test alarm.
+- Manual-attendance staff and "anywhere allowed" staff get no left-site alarm; manual staff get no alarms at all.
+
 
 ## Builds and updates (owner's Expo account: @vyznav/autobacs-team)
 
@@ -68,7 +88,7 @@ eas build -p android --profile production         # once; share the APK link on 
 eas update --channel production -m "what changed"  # every later JS fix — phones pick it up on next launch
 ```
 
-`runtimeVersion` follows the app version (`1.0.0`). A JS/screen change → `eas
+`runtimeVersion` follows the app version (now `1.1.0` — the alarms added native modules, so 1.0.0 phones need the new APK and do not get 1.1.0 updates). A JS/screen change → `eas
 update`. A **native** change (a new Expo module, a permission, app.json plugins)
 → bump `version` in `app.json` and build a new APK; old installs keep getting
 updates made for their own version only, so nothing breaks.
