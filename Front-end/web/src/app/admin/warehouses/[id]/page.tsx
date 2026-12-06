@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import ProductLink from '@/components/staff/ProductLink';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, Edit, AlertTriangle, Package, RefreshCw } from 'lucide-react';
 import warehouseService, {
@@ -397,7 +398,7 @@ export default function WarehouseDetailPage() {
                       return (
                         <tr key={item._id} className="hover:bg-gray-50">
                           <td className="px-4 py-3 text-sm font-medium text-gray-900 max-w-xs truncate">
-                            {item.product.name}
+                            <ProductLink product={item.product}>{item.product.name}</ProductLink>
                           </td>
                           <td className="px-4 py-3 text-xs font-mono text-gray-400">
                             {item.product.sku || '—'}
@@ -496,7 +497,7 @@ export default function WarehouseDetailPage() {
                   {lowStock.map(item => (
                     <tr key={item._id} className="hover:bg-red-50/30">
                       <td className="px-4 py-3 text-sm font-medium text-gray-900">
-                        {item.product.name}
+                        <ProductLink product={item.product}>{item.product.name}</ProductLink>
                       </td>
                       <td className="px-4 py-3 text-xs font-mono text-gray-400">
                         {item.product.sku || '—'}
