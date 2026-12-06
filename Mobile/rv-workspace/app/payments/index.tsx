@@ -138,6 +138,7 @@ export default function Payments() {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
         {access.paySupplier ? <Button label="Pay a supplier" variant="primary" icon="business-outline" onPress={() => router.push('/payments/supplier')} style={{ flexGrow: 1 }} /> : null}
         <Button label="Raise an expense" variant={access.paySupplier ? 'outline' : 'primary'} icon="add-circle-outline" onPress={() => router.push('/payments/new')} style={{ flexGrow: 1 }} />
+        <Button label="Fuel / travel claim" icon="car-outline" onPress={() => router.push('/payments/fuel')} style={{ flexGrow: 1 }} />
       </View>
       {access.supplierCredit ? <Button label="Supplier credit — what suppliers owe us" icon="swap-vertical-outline" onPress={() => router.push('/supplier-credit')} /> : null}
       {access.paymentsDesk ? (

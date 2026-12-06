@@ -76,6 +76,16 @@ export type Access = {
   supplierCredit: boolean;
   /** Accounts' wider Payments list (To approve / With admin to pay / On hold…): accounts and the admin. */
   paymentsDesk: boolean;
+  /** My profile (photo, name, phone…) — everyone who uses the panel. Change password is hidden for a company login (Me tab). */
+  profile: boolean;
+  /** My team + Past members (navFor: every team). The admin's Staff screen (any team, change team / head) stays on RV web. */
+  myTeam: boolean;
+  /** Lessons and Training (navFor: every team). The admin's own library is /admin on RV web. */
+  learning: boolean;
+  /** Price calculator + Shipping fee calculator: procurement (navFor) and the admin (/admin on RV web; the server allows both). */
+  priceTools: boolean;
+  /** Help — how to use the panel: every team. */
+  help: boolean;
 };
 
 export const NO_ACCESS: Access = {
@@ -85,6 +95,7 @@ export const NO_ACCESS: Access = {
   handover: false, extraReceived: false, gstInvoices: false, deliveryFees: false,
   refunds: false, paySupplier: false, supplierCredit: false, paymentsDesk: false,
   newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
+  profile: false, myTeam: false, learning: false, priceTools: false, help: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -101,6 +112,8 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       handover: true, extraReceived: true, gstInvoices: true, deliveryFees: true,
       refunds: true, paySupplier: true, supplierCredit: true, paymentsDesk: true,
       newQuotation: false, customers: true, pastSales: true, salesRatings: true, supplierEdit: true,
+      // The admin has no team of their own: My team, Past members, Lessons and Training are /admin pages on RV web.
+      profile: true, myTeam: false, learning: false, priceTools: true, help: true,
     };
   }
   const s = me.staff;
@@ -173,6 +186,11 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     pastSales: team === 'accounts' || seller,
     salesRatings: salesHead === true,
     supplierEdit: team === 'procurement',
+    profile: true,
+    myTeam: true,
+    learning: true,
+    priceTools: team === 'procurement',
+    help: true,
   };
 }
 

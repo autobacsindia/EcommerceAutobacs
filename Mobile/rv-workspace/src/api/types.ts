@@ -26,6 +26,8 @@ export type Me = {
   email: string;
   role: 'customer' | 'staff' | 'admin' | string;
   avatar?: string;
+  /** A company-owned login (no email of its own): its password is the admin's / head's to change. */
+  username?: string | null;
   staff: StaffProfile | null;
 };
 

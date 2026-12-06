@@ -46,6 +46,14 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | B2B / B2C · Pay later (read only) | accounts, GTM head | `/staff/pay-later` |
 | Suppliers: Active / Inactive / All, search; Add, Edit, Mark inactive / Reactivate; accounts: Show account number (audit-logged) | list: procurement + accounts; add/edit: procurement, admin (the row's server `can.edit`); reveal: accounts (`can.revealAccount`) | `/suppliers?status=&q=&after=`, `/suppliers/:id`, `POST /suppliers`, `PUT /suppliers/:id`, `POST /suppliers/:id/active`, `POST /suppliers/:id/account-number` |
 | Supplier enquiries: list, one enquiry (items, quotes, best price), Open WhatsApp (marks sent), Close / Reopen | procurement, admin | `/supplier-enquiries`, `/supplier-enquiries/:id`, `POST …/suppliers/:rowId/sent`, `POST …/close`, `POST …/reopen` |
+| My profile (camera photo, name, phone, job title, date of birth, emergency contact, bio) · Change password | everyone (Me tab); Change password only for staff with their own email login — after a change every device, this phone included, signs in again | `GET/PUT /profile`, `POST/DELETE /profile/avatar`, `POST /staff/password` |
+| My team: members and invites, search; heads: add a company login, invite by email, withdraw an invite, change a company login's password, remove from the team (each after a yes) | every team; the buttons only when the server's `canManage` (never on yourself; a head never on another head) | `/staff/team`, `POST /staff/accounts`, `POST/DELETE /staff/invites`, `POST /staff/members/:id/password`, `…/deactivate` |
+| Past members: list, their work, handover note, tasks / orders, team notes (add, edit with `rev`, delete) | every team (the server scopes to your team; note buttons from `canWrite` / `can.edit` / `can.delete`) | `/staff/past-members` (+`/:id`, `/tasks`, `/orders`, `/notes`) |
+| Lessons: search, sections, read, open files, finished / not finished; owner: mark as checked, who has finished, remove | every team; owner buttons from the lesson's `can` | `/staff/lessons` (+`/meta`, `/:id`, `/done`, `/checked`, `/progress`, `/files/:name`) |
+| Training: mine / buddy / team; the plan, start the test, hand in, results; heads: mark written answers, allow another attempt, sign off, cancel, assign a training | every team; head buttons from the assignment's `can` and training meta `teams` | `/staff/training/assignments` (+`/:id`, `/test`, `/test/submit`, `/test/mark`, `/allow-retry`, `/sign-off`, `/cancel`), `/staff/training/paths`, `POST …/paths/:id/assign` |
+| Price calculator (an estimate worked out on the phone, same function and tests as RV web) · Shipping fee calculator (the server's estimate) | procurement, admin | `POST /supplier-enquiries/shipping-estimate` |
+| Fuel / travel claim (Fuel sends km only — the server works out the amount) | whoever the server's expense options offer it to | `/payment-requests/expense-options`, `POST /payment-requests/expenses` (`reimbursement`, `clientId`) |
+| Help (the same questions as RV web; links open the app screen when your menu has it) | everyone (Me tab) | none (static) |
 | Website errors (+ mark fixed / open again) | developer team | `/client-errors`, `PATCH /client-errors/:id/status` |
 | Team chat | everyone | opens the RV Chats app (`rvchats://`) |
 | Me | everyone | `/auth/me` |
@@ -55,8 +63,8 @@ server on its own; if they ever disagree the server wins and the screen shows
 its answer. Stays on RV web: making/editing quotations, the admin's
 bank/UPI refund payout, made-to-order supplier deals, a new (unsaved) supplier or a
 foreign-currency bill on a payment, adding/correcting supplier credit, return pickups/inspections,
-editing suppliers and enquiries, fuel claims, product editing, price tools,
-reports; uploading or replacing a GST invoice PDF and attaching PDF dispatch
+product editing, marketing, Sprocket, reports; writing or editing a lesson or a training,
+the admin's Staff screen (change team / head, show a password), a claim paid into a bank account; uploading or replacing a GST invoice PDF and attaching PDF dispatch
 proofs (the app has a camera, not a file picker); recording a resignation and
 changing its dates / successor; adding, correcting or voiding an extra payment;
 the remote-area PIN list and the delivery-fee on/off switches (admin). HR (leave, attendance, salary) is the

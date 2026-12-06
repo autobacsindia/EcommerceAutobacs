@@ -24,6 +24,7 @@ describe('accessFor mirrors the RV web menu', () => {
       handover: true, extraReceived: false, gstInvoices: false, deliveryFees: false,
       refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
       newQuotation: true, customers: false, pastSales: true, salesRatings: true, supplierEdit: false,
+      profile: true, myTeam: true, learning: true, priceTools: false, help: true,
     });
   });
 
@@ -76,6 +77,7 @@ describe('accessFor mirrors the RV web menu', () => {
         handover: true, extraReceived: team === 'marketing', gstInvoices: false, deliveryFees: false,
         refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
       newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
+        profile: true, myTeam: true, learning: true, priceTools: false, help: true,
       });
     }
   });
@@ -90,6 +92,7 @@ describe('accessFor mirrors the RV web menu', () => {
       handover: true, extraReceived: true, gstInvoices: true, deliveryFees: true,
       refunds: true, paySupplier: true, supplierCredit: true, paymentsDesk: true,
       newQuotation: false, customers: true, pastSales: true, salesRatings: true, supplierEdit: true,
+      profile: true, myTeam: false, learning: false, priceTools: true, help: true,
     });
   });
 });
@@ -238,5 +241,32 @@ describe('panel parity batch 4 (returns work, suppliers)', () => {
     expect(accessFor(staff({ team: 'accounts' }))).toMatchObject({ suppliers: true, supplierEdit: false });
     expect(accessFor(staff({ team: 'operations' }))).toMatchObject({ suppliers: false, supplierEdit: false });
     expect(accessFor({ role: 'admin', staff: null })).toMatchObject({ suppliers: true, supplierEdit: true });
+  });
+});
+
+describe('team and tools (batch 5) mirror navFor', () => {
+  const teams: StaffProfile['team'][] = ['sales', 'procurement', 'accounts', 'marketing', 'operations', 'developer', 'hr'];
+
+  test('every team: profile, my team, past members, lessons, training, help', () => {
+    for (const team of teams) {
+      for (const isHead of [false, true]) {
+        expect(accessFor(staff({ team, isHead }))).toMatchObject({ profile: true, myTeam: true, learning: true, help: true });
+      }
+    }
+  });
+
+  test('price and shipping calculators: procurement only among the teams', () => {
+    for (const team of teams) {
+      expect(accessFor(staff({ team })).priceTools).toBe(team === 'procurement');
+      expect(accessFor(staff({ team, isHead: true })).priceTools).toBe(team === 'procurement');
+    }
+  });
+
+  test('admin: profile, help and the calculators; team pages stay on the admin panel of RV web', () => {
+    expect(accessFor({ role: 'admin', staff: null })).toMatchObject({ profile: true, help: true, priceTools: true, myTeam: false, learning: false });
+  });
+
+  test('nobody signed in or a customer gets none of them', () => {
+    expect(NO_ACCESS).toMatchObject({ profile: false, myTeam: false, learning: false, priceTools: false, help: false });
   });
 });

@@ -157,6 +157,7 @@ function Gate() {
         <Stack.Screen name="payments/index" options={{ title: 'Payments' }} />
         <Stack.Screen name="payments/new" options={{ title: 'Raise an expense' }} />
         <Stack.Screen name="payments/supplier" options={{ title: 'Pay a supplier' }} />
+        <Stack.Screen name="payments/fuel" options={{ title: 'Fuel / travel claim' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.roavPoints}>
         <Stack.Screen name="roav-points" options={{ title: 'My Roav Points' }} />
@@ -239,6 +240,29 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.supplierCredit}>
         <Stack.Screen name="supplier-credit" options={{ title: 'Supplier credit' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.profile}>
+        <Stack.Screen name="profile" options={{ title: 'My profile' }} />
+        <Stack.Screen name="password" options={{ title: 'Change password' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.myTeam}>
+        <Stack.Screen name="members" options={{ title: 'My team' }} />
+        <Stack.Screen name="past-members/index" options={{ title: 'Past members' }} />
+        <Stack.Screen name="past-members/[id]" options={{ title: 'Past member' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.learning}>
+        <Stack.Screen name="lessons/index" options={{ title: 'Lessons' }} />
+        <Stack.Screen name="lessons/[id]" options={{ title: 'Lesson' }} />
+        <Stack.Screen name="training/index" options={{ title: 'Training' }} />
+        <Stack.Screen name="training/[id]" options={{ title: 'Training' }} />
+        <Stack.Screen name="training/assign" options={{ title: 'Assign a training' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.priceTools}>
+        <Stack.Screen name="price-calculator" options={{ title: 'Price calculator' }} />
+        <Stack.Screen name="shipping-calculator" options={{ title: 'Shipping fee calculator' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.help}>
+        <Stack.Screen name="help" options={{ title: 'Help' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.deliveryFees}>
         <Stack.Screen name="delivery-fees" options={{ title: 'Delivery fees' }} />

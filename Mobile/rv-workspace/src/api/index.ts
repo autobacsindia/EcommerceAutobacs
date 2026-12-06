@@ -25,6 +25,11 @@ import { createSalesApi, type SalesApi } from './sales';
 import { createMockSalesApi } from './salesMock';
 import { createSupplyApi, type SupplyApi } from './supply';
 import { createMockSupplyApi } from './supplyMock';
+import { createPeopleApi, type PeopleApi } from './people';
+import { createMockPeopleApi } from './peopleMock';
+import { createLearnApi, type LearnApi } from './learn';
+import { createMockLearnApi } from './learnMock';
+import { createMockToolsApi, createToolsApi, type ToolsApi } from './tools';
 import { downloadToCache } from '../files/download';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_WS_MOCK === '1';
@@ -71,6 +76,15 @@ export const salesApi: SalesApi = IS_MOCK ? createMockSalesApi(workApi) : create
 /** The steps on a return, the supplier directory's add/edit, and one supplier enquiry. */
 export const supplyApi: SupplyApi = IS_MOCK ? createMockSupplyApi() : createSupplyApi({ http: real().http, isWeb: Platform.OS === 'web' });
 
+/** My profile, change password, my team, past members. */
+export const peopleApi: PeopleApi = IS_MOCK ? createMockPeopleApi() : createPeopleApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
+/** Lessons and training. */
+export const learnApi: LearnApi = IS_MOCK ? createMockLearnApi() : createLearnApi(real().http);
+
+/** Procurement's shipping fee estimate. */
+export const toolsApi: ToolsApi = IS_MOCK ? createMockToolsApi() : createToolsApi(real().http);
+
 export { ApiError, errorMessage } from './http';
 export type * from './types';
 export type * from './tasks';
@@ -82,6 +96,9 @@ export type * from './desk';
 export type * from './money';
 export type * from './sales';
 export type * from './supply';
+export type * from './people';
+export type * from './learn';
+export type * from './tools';
 export type { OrderList } from './orders';
 export type { LeadView, FollowUpInput } from './leads';
 export type {
