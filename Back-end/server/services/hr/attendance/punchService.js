@@ -26,7 +26,7 @@
 import mongoose from 'mongoose';
 import attendancePunchRepository from '../../../repositories/hr/attendancePunchRepository.js';
 import attendanceDayRepository from '../../../repositories/hr/attendanceDayRepository.js';
-import attendanceSetupRepository from '../../../repositories/hr/attendanceSetupRepository.js';
+import { sitesFor } from './sitesFor.js';
 import faceRepository from '../../../repositories/hr/faceRepository.js';
 import { PUNCH_TYPES, DATE_RE } from '../../../config/hr.js';
 import { getHrSettings } from '../settings.js';
@@ -222,7 +222,7 @@ export async function punch(employee, body, frames = [], { actor = null, req = n
   // Independent reads, in parallel (one round-trip of latency instead of four).
   const [settings, sites, prev, byDate] = await Promise.all([
     getHrSettings(),
-    (employee.workSites || []).length ? attendanceSetupRepository.findActiveSitesByIds(employee.workSites) : [],
+    sitesFor(employee),
     attendancePunchRepository.findLastWithGeo(employee._id, at),
     loadDays(employee._id, at),
   ]);
