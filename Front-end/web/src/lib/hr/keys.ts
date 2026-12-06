@@ -34,6 +34,7 @@ export const hrKeys = {
   /** Paged list of employees for the report (useInfiniteQuery). */
   reportPeople: (month: string) => [...hrKeys.all, 'report', month, 'people'] as const,
   employeeMonth: (id: string, month: string) => [...hrKeys.employees(), 'month', id, month] as const,
+  reasons: (date: string, team?: string) => [...hrKeys.all, 'reasons', date, team || ''] as const,
   sites: () => [...hrKeys.all, 'sites'] as const,
   shifts: () => [...hrKeys.all, 'shifts'] as const,
   settings: () => [...hrKeys.all, 'settings'] as const,
