@@ -47,6 +47,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import apiClient from '@/lib/api';
 import { httpStatusOf, reportClientError } from '@/lib/reportClientError';
 import './careers.css';
+import LifeAtWork from './LifeAtWork';
 
 /** A public job posting as returned by GET /careers/postings. */
 export interface CareerPosting {
@@ -127,7 +128,6 @@ function roleOptionsHtml(postings: CareerPosting[]) {
 }
 
 const MARKUP_TEMPLATE = `
-<div style="font-family:inherit;-webkit-font-smoothing:antialiased;overflow-x:hidden;background:#ffffff;color:#0f1111;margin:0;padding:0;">
 
 
 <header class="rv-topbar">
@@ -173,6 +173,7 @@ const MARKUP_TEMPLATE = `
   </div>
 </section>
 
+<!--CULTURE_SLOT-->
 <section id="rv-form" class="rv-form-section rv-band">
   <div class="rv-form-wrap">
     <div class="rv-form-intro">
@@ -330,10 +331,11 @@ const MARKUP_TEMPLATE = `
   <p class="rv-lead" style="margin:0 auto;">Thank you. We will read it carefully and be in touch within 5 business days if there is a strong fit.</p>
   <a href="/" class="rv-btn-ghost" style="margin-top:1.75rem;">Back to home</a>
 </div>
-
-</div>
 `
 ;
+
+/** Where the React <LifeAtWork /> section is mounted inside the static markup. */
+const CULTURE_SLOT = '<!--CULTURE_SLOT-->';
 
 const plural = (n: number) => (n === 1 ? '' : 's');
 
@@ -911,5 +913,15 @@ export default function CareersApplication({ postings = [] }: { postings?: Caree
     return () => { unmounted = true; ac.abort(); };
   }, [markup]);
 
-  return <div ref={rootRef} className="rv-careers-page" dangerouslySetInnerHTML={{ __html: markup }} />;
+  // The culture section is real React (next/image), so the static markup is
+  // split around it. The effect above queries from `rootRef`, which still wraps
+  // both halves, so form/accordion wiring is unchanged.
+  const [markupTop, markupBottom] = markup.split(CULTURE_SLOT);
+  return (
+    <div ref={rootRef} className="rv-careers-page rv-careers-root">
+      <div dangerouslySetInnerHTML={{ __html: markupTop }} />
+      <LifeAtWork />
+      <div dangerouslySetInnerHTML={{ __html: markupBottom ?? '' }} />
+    </div>
+  );
 }
