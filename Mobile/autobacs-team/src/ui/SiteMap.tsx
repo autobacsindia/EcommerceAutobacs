@@ -1,16 +1,19 @@
 /**
  * Map of the employee's work sites (green circles = where clock-in is allowed)
  * and their live position (blue dot). OpenStreetMap in a WebView — no API key.
+ * Over the map sit a small legend and a round button that brings both the
+ * person and their work site back into view.
  * If the map cannot load (no internet, CDN blocked) it says so; the sign above
  * it still works because that needs only GPS.
  */
 import { useEffect, useMemo, useRef, useState, type ComponentType, type Ref } from 'react';
-import { Platform, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { WebView as RNWebView } from 'react-native-webview';
 import type { WorkSite } from '../api/types';
 import type { Fix } from '../lib/geofence';
-import { MAP_BASE_URL, setMeScript, siteMapHtml } from '../lib/mapHtml';
-import { colors, radius } from '../theme';
+import { MAP_BASE_URL, RECENTER_SCRIPT, setMeScript, siteMapHtml } from '../lib/mapHtml';
+import { colors, radius, spacing } from '../theme';
 import { T } from './index';
 
 /**
@@ -35,7 +38,10 @@ type MapWebViewProps = {
 };
 const WebView = RNWebView as unknown as ComponentType<MapWebViewProps & { ref?: Ref<MapWebViewHandle> }>;
 
-export function SiteMap({ sites, fix, height = 200 }: { sites: WorkSite[]; fix: Fix | null; height?: number }) {
+/** Tall enough to show the pin, its name and the whole allowed circle at once. */
+const MAP_HEIGHT = 230;
+
+export function SiteMap({ sites, fix, height = MAP_HEIGHT }: { sites: WorkSite[]; fix: Fix | null; height?: number }) {
   const ref = useRef<MapWebViewHandle>(null);
   // Which page finished loading / failed — so a rebuilt page starts fresh.
   const [readyFor, setReadyFor] = useState<string | null>(null);
@@ -55,32 +61,94 @@ export function SiteMap({ sites, fix, height = 200 }: { sites: WorkSite[]; fix: 
   if (Platform.OS === 'web') return null;
 
   return (
-    <View style={{ height, borderRadius: radius.md, overflow: 'hidden', borderWidth: 1, borderColor: colors.line, backgroundColor: colors.page }}>
-      {failed ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 12 }}>
-          <T kind="small" style={{ textAlign: 'center' }}>The map could not load. Check your internet. The sign above still works.</T>
-        </View>
-      ) : (
-        <WebView
-          ref={ref}
-          originWhitelist={['*']}
-          source={{ html, baseUrl: MAP_BASE_URL }}
-          onMessage={(e) => {
-            const m = e.nativeEvent.data;
-            if (m === 'ready') setReadyFor(html);
-            else if (m === 'error') setFailedFor(html);
-          }}
-          onError={() => setFailedFor(html)}
-          // Links inside the map (the OSM credit) must not open the web in this box.
-          onShouldStartLoadWithRequest={(r) => r.url === 'about:blank' || r.url.startsWith(MAP_BASE_URL)}
-          javaScriptEnabled
-          domStorageEnabled={false}
-          scrollEnabled={false}
-          nestedScrollEnabled
-          setSupportMultipleWindows={false}
-          accessibilityLabel="Map of your work site and where you are"
-        />
-      )}
+    // The shadow lives on the outer box; the inner one clips the map to the rounded corners.
+    <View style={[st.shadow, { height }]}>
+      <View style={st.clip}>
+        {failed ? (
+          <View style={st.center}>
+            <View style={st.failIcon}>
+              <Ionicons name="cloud-offline-outline" size={22} color={colors.muted} />
+            </View>
+            <T kind="label" style={{ textAlign: 'center' }}>The map could not load</T>
+            <T kind="small" style={{ textAlign: 'center' }}>Check your internet. The sign above still works.</T>
+          </View>
+        ) : (
+          <>
+            <WebView
+              ref={ref}
+              originWhitelist={['*']}
+              source={{ html, baseUrl: MAP_BASE_URL }}
+              onMessage={(e) => {
+                const m = e.nativeEvent.data;
+                if (m === 'ready') setReadyFor(html);
+                else if (m === 'error') setFailedFor(html);
+              }}
+              onError={() => setFailedFor(html)}
+              // Links inside the map (the OSM credit) must not open the web in this box.
+              onShouldStartLoadWithRequest={(r) => r.url === 'about:blank' || r.url.startsWith(MAP_BASE_URL)}
+              javaScriptEnabled
+              domStorageEnabled={false}
+              scrollEnabled={false}
+              nestedScrollEnabled
+              setSupportMultipleWindows={false}
+              accessibilityLabel="Map of your work site and where you are"
+              style={{ flex: 1, backgroundColor: colors.page }}
+            />
+            {ready ? (
+              <>
+                <View style={st.legend} pointerEvents="none" accessible accessibilityLabel="Green is your work area. Blue is you.">
+                  <View style={[st.dot, { backgroundColor: colors.green }]} />
+                  <T kind="caption" style={st.legendText}>Work area</T>
+                  <View style={[st.dot, { backgroundColor: colors.info, marginLeft: 8 }]} />
+                  <T kind="caption" style={st.legendText}>You</T>
+                </View>
+                <Pressable
+                  onPress={() => ref.current?.injectJavaScript(RECENTER_SCRIPT)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Show me and my work site"
+                  hitSlop={8}
+                  style={({ pressed }) => [st.fab, pressed && { opacity: 0.7 }]}
+                >
+                  <Ionicons name="locate" size={20} color={colors.green} />
+                </Pressable>
+              </>
+            ) : (
+              <View style={[StyleSheet.absoluteFill, st.center, { backgroundColor: colors.page }]} pointerEvents="none">
+                <ActivityIndicator color={colors.green} />
+                <T kind="small">Loading the map…</T>
+              </View>
+            )}
+          </>
+        )}
+      </View>
     </View>
   );
 }
+
+const float = {
+  backgroundColor: colors.white,
+  shadowColor: colors.ink,
+  shadowOpacity: 0.14,
+  shadowRadius: 8,
+  shadowOffset: { width: 0, height: 3 },
+  elevation: 3,
+} as const;
+
+const st = StyleSheet.create({
+  shadow: {
+    borderRadius: radius.lg,
+    backgroundColor: colors.white,
+    shadowColor: colors.ink,
+    shadowOpacity: 0.1,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
+  },
+  clip: { flex: 1, borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: colors.line, backgroundColor: colors.page },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg, gap: 6 },
+  failIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+  legend: { ...float, position: 'absolute', top: 10, left: 10, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill },
+  legendText: { color: colors.ink2 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  fab: { ...float, position: 'absolute', right: 10, bottom: 22, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+});

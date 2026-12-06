@@ -1,5 +1,5 @@
 import { fenceSign, fenceText, formatDistance, nearestSite, DEFAULT_MAX_ACCURACY_M } from '../src/lib/geofence';
-import { scriptJson, setMeScript, siteMapHtml } from '../src/lib/mapHtml';
+import { RECENTER_SCRIPT, scriptJson, setMeScript, siteMapHtml } from '../src/lib/mapHtml';
 import type { WorkSite } from '../src/api/types';
 
 // Kochi showroom. 0.001° latitude ≈ 111 m.
@@ -86,5 +86,20 @@ describe('site map page', () => {
     expect(setMeScript(9.98, 76.3, 12)).toBe('window.setMe && window.setMe(9.98, 76.3, 12); true;');
     expect(setMeScript(9.98, 76.3, null)).toContain('(9.98, 76.3, 0)');
     expect(setMeScript(Number.NaN, 76.3, 5)).toContain('(0, 76.3, 5)');
+  });
+
+  test('the map page offers recentre, and stops the pulse under Reduce Motion', () => {
+    const html = siteMapHtml([office]);
+    expect(html).toContain('window.recenter = function');
+    expect(html).toMatch(/prefers-reduced-motion: reduce\) \{ \.me b \{ animation: none/);
+    expect(RECENTER_SCRIPT).toBe('window.recenter && window.recenter(); true;');
+  });
+
+  test('the page is plain script: no template leftovers, and it parses', () => {
+    const html = siteMapHtml([office, { ...office, id: 'w2', name: "O'Brien & Sons" }]);
+    expect(html).not.toContain('${');
+    expect(html).not.toContain('undefined');
+    const js = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'));
+    expect(() => new Function(js)).not.toThrow();
   });
 });
