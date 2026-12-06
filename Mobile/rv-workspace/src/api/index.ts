@@ -23,6 +23,8 @@ import { createMoneyApi, type MoneyApi } from './money';
 import { createMockMoneyApi } from './moneyMock';
 import { createSalesApi, type SalesApi } from './sales';
 import { createMockSalesApi } from './salesMock';
+import { createSupplyApi, type SupplyApi } from './supply';
+import { createMockSupplyApi } from './supplyMock';
 import { downloadToCache } from '../files/download';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_WS_MOCK === '1';
@@ -66,6 +68,9 @@ export const moneyApi: MoneyApi = IS_MOCK ? createMockMoneyApi() : createMoneyAp
 /** The quotation form, customers (B2B / B2C), past sales and sales ratings. */
 export const salesApi: SalesApi = IS_MOCK ? createMockSalesApi(workApi) : createSalesApi(real().http);
 
+/** The steps on a return, the supplier directory's add/edit, and one supplier enquiry. */
+export const supplyApi: SupplyApi = IS_MOCK ? createMockSupplyApi() : createSupplyApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
 export { ApiError, errorMessage } from './http';
 export type * from './types';
 export type * from './tasks';
@@ -76,6 +81,7 @@ export type * from './soup';
 export type * from './desk';
 export type * from './money';
 export type * from './sales';
+export type * from './supply';
 export type { OrderList } from './orders';
 export type { LeadView, FollowUpInput } from './leads';
 export type {

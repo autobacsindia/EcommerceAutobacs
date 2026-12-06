@@ -52,6 +52,8 @@ export type Access = {
   payLater: boolean;
   /** Suppliers directory: procurement and accounts. */
   suppliers: boolean;
+  /** "Add supplier": procurement and the admin (team/suppliers canEdit; the server's mayEditSuppliers). Per-row Edit follows the server's `can.edit`. */
+  supplierEdit: boolean;
   /** Supplier enquiries: procurement. */
   enquiries: boolean;
   /** Website errors: the developer team. */
@@ -82,7 +84,7 @@ export const NO_ACCESS: Access = {
   workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: false, hotSoup: false,
   handover: false, extraReceived: false, gstInvoices: false, deliveryFees: false,
   refunds: false, paySupplier: false, supplierCredit: false, paymentsDesk: false,
-  newQuotation: false, customers: false, pastSales: false, salesRatings: false,
+  newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -98,7 +100,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       hotSoup: false,
       handover: true, extraReceived: true, gstInvoices: true, deliveryFees: true,
       refunds: true, paySupplier: true, supplierCredit: true, paymentsDesk: true,
-      newQuotation: false, customers: true, pastSales: true, salesRatings: true,
+      newQuotation: false, customers: true, pastSales: true, salesRatings: true, supplierEdit: true,
     };
   }
   const s = me.staff;
@@ -122,6 +124,10 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
   if (team === 'procurement') returnQueues.push('supplier_pickup', 'supplier');
   if (team === 'accounts') returnQueues.push('refund');
   if (seller) returnQueues.push('mine');
+  // The marketing head follows website-order returns (no seller) to call the customer (tabsFor 'website').
+  if (team === 'marketing' && s.isHead) returnQueues.push('website');
+  // "All returns": the three working teams and the GTM head (tabsFor 'all').
+  if (paidTeams || salesHead) returnQueues.push('all');
 
   const orderLists: OrderList[] = [];
   // Sellers (the server's canSell): their own orders, and those on hold.
@@ -166,6 +172,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     customers: team === 'accounts',
     pastSales: team === 'accounts' || seller,
     salesRatings: salesHead === true,
+    supplierEdit: team === 'procurement',
   };
 }
 
@@ -205,5 +212,6 @@ export const RETURN_QUEUE_LABELS: Record<ReturnQueue, string> = {
   refund: 'Refund due',
   supplier: 'Supplier claims',
   mine: 'Mine',
+  website: 'Website orders',
   all: 'All',
 };

@@ -40,10 +40,12 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Supplier payments: on an order line or a supplier part (procurement), "Pay a supplier" not for an order (every team), accounts' filters + hold / release, use supplier credit on approval | on the order when the server's `canShip`; Payments for all staff; filters and approval for accounts, admin | `/payment-requests/order/:id`, `POST /payment-requests/supplier` (multipart `bill`), `/suppliers?status=active&prefix=`, `POST /payment-requests/:id/{hold,release,credit}` |
 | Supplier credit: who owes us (read only) · credit entries and supplier changes waiting for accounts (in Approvals) | accounts + procurement · accounts, admin | `/suppliers/credit/owing`, `/suppliers/credit/pending`, `POST /suppliers/credit/:id/{approve,decline}` (`rev`), `/staff/work/supplier-changes/pending` |
 | Supplier parts on an order line: add, edit, change supplier (reason), remove; accounts approve / reject a change | the line's `supplier_parts` action (procurement, admin); review for accounts | `POST /staff/work/orders/:id/lines/:itemId/parts`, `PATCH …/parts/:partId`, `POST …/parts/:partId/{change,remove,review}` |
-| Returns (read only) | operations, procurement, accounts, GTM sellers | `/staff/returns?queue=…` |
+| Returns: tabs per team (To review · Pickup · Inspect · To supplier · Supplier claims · Refund due · Mine · Website orders · All) | operations, procurement, accounts, GTM sellers (+ All for the GTM head), the marketing head (website orders) | `/staff/returns?queue=…` |
+| One return: Check 1 (approve / reject, whose fault, where it goes) · pickup (save, dropped at store, received, failed) · the supplier's check · Check 2 (inspection with camera photos, real pickup cost) · supplier claim (open, answer, sent back, promised, received) · link to the refund | only the forms the return's server `can` flags allow (operations: checks and pickups; procurement: supplier side; accounts: supplier money received, refund link) | `/staff/returns/:id`, `POST …/review`, `…/pickup`, `…/dropped-at-store`, `…/pickup-failed`, `…/received`, `…/inspection` + `…/supplier-check` (multipart `photo[]`), `…/claims`, `…/claims/:claimId/{answer,ship-back,settlement,received}` |
 | Extra charges (+ approve / send back when `can.decide`) | accounts, GTM sellers | `/staff/extra-charges`, `POST /:id/approve\|reject` |
 | B2B / B2C · Pay later (read only) | accounts, GTM head | `/staff/pay-later` |
-| Suppliers (read only, accounts masked) · Supplier enquiries (read only) | procurement + accounts · procurement | `/suppliers`, `/supplier-enquiries` |
+| Suppliers: Active / Inactive / All, search; Add, Edit, Mark inactive / Reactivate; accounts: Show account number (audit-logged) | list: procurement + accounts; add/edit: procurement, admin (the row's server `can.edit`); reveal: accounts (`can.revealAccount`) | `/suppliers?status=&q=&after=`, `/suppliers/:id`, `POST /suppliers`, `PUT /suppliers/:id`, `POST /suppliers/:id/active`, `POST /suppliers/:id/account-number` |
+| Supplier enquiries: list, one enquiry (items, quotes, best price), Open WhatsApp (marks sent), Close / Reopen | procurement, admin | `/supplier-enquiries`, `/supplier-enquiries/:id`, `POST …/suppliers/:rowId/sent`, `POST …/close`, `POST …/reopen` |
 | Website errors (+ mark fixed / open again) | developer team | `/client-errors`, `PATCH /client-errors/:id/status` |
 | Team chat | everyone | opens the RV Chats app (`rvchats://`) |
 | Me | everyone | `/auth/me` |
@@ -66,6 +68,20 @@ dependency, so turning push on later needs no new native build).
 
 Every list: skeleton while loading, pull to refresh, cursor pages ("Show more"),
 an empty state, and the server's error (or "No internet") with Try again.
+
+## Supplier bank details on the phone
+
+Same rule as RV web (`supplierService`): the full account number reaches only
+people who edit suppliers (procurement, admin); accounts sees the masked number
+and may ask for the full one, which the server writes to the audit log. On the
+phone the directory list drops the full number as it arrives (`listRow`), the
+edit form reads its one supplier fresh and that read is not kept after the
+screen closes, and a revealed number lives in its card until Hide. Nothing is
+logged or written to storage.
+
+Still on RV web for these areas: raising or editing a return, "Suppliers owe
+us", the per-supplier credit panel and list filters, making/editing an enquiry
+and typing in quotes, item photos, and all of Supplier partners.
 
 ## Money rules
 

@@ -1,12 +1,14 @@
 /**
- * Returns (GET /staff/returns?queue=…) — read only, the same tabs RV web gives
- * each team: operations review / pickup / inspect, procurement the supplier
- * side, accounts the refunds due, sellers their own. Pickups, inspections with
- * photos and customer refunds are done on RV web. Amounts are the server's.
+ * Returns (GET /staff/returns?queue=…) — the same tabs RV web gives each team:
+ * operations review / pickup / inspect, procurement the supplier side, accounts
+ * the refunds due, sellers their own, the marketing head website orders. A row
+ * opens the return (app/return/[id].tsx) where the server's `can` flags decide
+ * the step this person may take; accounts' "Refund due" rows open the refund
+ * screen. Amounts are the server's.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { queuesApi, type ReturnQueue, type ReturnRow } from '../src/api';
 import { useAccess } from '../src/auth/session';
@@ -16,9 +18,14 @@ import { RETURN_QUEUE_LABELS } from '../src/lib/roles';
 import { RETURNS_KEY } from '../src/work/keys';
 import { Card, Chip, Li, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
+import { PressScale } from '../src/ui/premium';
 
-function Row({ r, last }: { r: ReturnRow; last: boolean }) {
+function Row({ r, last, toRefund }: { r: ReturnRow; last: boolean; toRefund: boolean }) {
   return (
+    <PressScale
+      accessibilityLabel={`Return ${r.ref}, ${r.customer || 'customer'}`}
+      onPress={() => router.push({ pathname: toRefund ? '/return-refund/[id]' : '/return/[id]', params: { id: r.id } })}
+    >
     <Li last={last}>
       <View style={{ flex: 1, gap: 4 }}>
         <T kind="bodyBold" numberOfLines={1}>{r.ref}{r.orderNumber ? ` · ${r.orderNumber}` : ''} · {r.customer || 'Customer'}</T>
@@ -30,6 +37,7 @@ function Row({ r, last }: { r: ReturnRow; last: boolean }) {
         </View>
       </View>
     </Li>
+    </PressScale>
   );
 }
 
@@ -65,9 +73,9 @@ export default function Returns() {
         what="Returns"
         rowsOf={(p) => p.returns}
         empty={<Empty icon="return-down-back-outline" title="No returns here" />}
-        render={(rows) => <Card style={{ paddingVertical: 4 }}>{rows.map((r, i) => <Row key={r.id} r={r} last={i === rows.length - 1} />)}</Card>}
+        render={(rows) => <Card style={{ paddingVertical: 4 }}>{rows.map((r, i) => <Row key={r.id} r={r} last={i === rows.length - 1} toRefund={queue === 'refund' && access.refunds} />)}</Card>}
       />
-      <T kind="caption" style={{ textAlign: 'center' }}>Pickups, inspections and refunds are done on RV web.</T>
+      <T kind="caption" style={{ textAlign: 'center' }}>Raising or editing a return: RV web.</T>
     </Screen>
   );
 }

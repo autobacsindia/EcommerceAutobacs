@@ -4,6 +4,7 @@
  * anywhere. Amounts are fixed demo figures, never worked out here.
  */
 import type { QueuesApi } from './queues';
+import { mockReturnRows, mockSupplierRows } from './supplyMock';
 
 const wait = (ms = 200) => new Promise((r) => setTimeout(r, ms));
 const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
@@ -40,7 +41,7 @@ export function createMockQueuesApi(): QueuesApi {
           ],
         };
       }
-      return { nextCursor: null, returns: [{ id: 'r1', ref: 'RT-0091', orderNumber: 'AB-10377', customer: 'Meera S', items: [{ name: 'Seat cover set', quantity: 1, reasonLabel: 'Wrong fit' }], status: 'pickup_scheduled', createdAt: ago(30), ageDays: 1, refund: { status: 'pending', amount: 8400 } }] };
+      return { nextCursor: null, returns: mockReturnRows(queue) };
     },
     async extras() {
       await wait();
@@ -51,9 +52,9 @@ export function createMockQueuesApi(): QueuesApi {
       await wait();
       return { nextCursor: null, summary: { owed: 120000, count: 1, overdue: 0 }, orders: [{ id: 'o9', orderNumber: 'AB-10360', amount: 120000, customer: { name: 'Shree Motors', city: 'Hubli' }, salesPerson: 'Priya (Head)', payLater: { label: 'Due in 15 days', dueAt: ago(-24 * 9), overdueDays: 0 } }] };
     },
-    async suppliers() {
+    async suppliers(o) {
       await wait();
-      return { nextAfter: null, suppliers: [{ id: 's1', name: 'Om Auto Parts', contactPerson: 'Mr. Shah', phone: '+91 98200 00000', active: true, payment: { method: 'bank', accountMasked: 'XXXX4471', bankName: 'HDFC' } }] };
+      return { nextAfter: null, suppliers: mockSupplierRows(o.status ?? 'active', o.q) };
     },
     async enquiries() {
       await wait();

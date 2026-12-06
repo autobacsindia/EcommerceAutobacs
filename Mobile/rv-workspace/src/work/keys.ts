@@ -36,3 +36,5 @@ export const customerKey = (id: string) => ['customers', 'one', id] as const;
 export const PAST_SALES_KEY = ['past-sales'] as const;
 export const pastSaleKey = (id: string) => ['past-sales', 'one', id] as const;
 export const RATINGS_KEY = ['sales-ratings'] as const;
+export const returnCaseKey = (id: string) => ['returns', 'one', id] as const;
+export const enquiryKey = (id: string) => ['supplier-enquiries', 'one', id] as const;

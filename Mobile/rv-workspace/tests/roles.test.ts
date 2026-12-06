@@ -20,10 +20,10 @@ describe('accessFor mirrors the RV web menu', () => {
       allowed: true, tasks: true, orderLists: ['mine', 'on_hold', 'processing', 'delivered'], websiteLeads: true, metaLeads: true,
       quotations: true, approvals: false, teamSummary: true,
       delays: true, payments: true, roavPoints: true, googleReviews: true,
-      workQueues: ['decisions'], returnQueues: ['mine'], extraCharges: true, payLater: true, suppliers: false, enquiries: false, siteErrors: false, hotSoup: true,
+      workQueues: ['decisions'], returnQueues: ['mine', 'all'], extraCharges: true, payLater: true, suppliers: false, enquiries: false, siteErrors: false, hotSoup: true,
       handover: true, extraReceived: false, gstInvoices: false, deliveryFees: false,
       refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
-      newQuotation: true, customers: false, pastSales: true, salesRatings: true,
+      newQuotation: true, customers: false, pastSales: true, salesRatings: true, supplierEdit: false,
     });
   });
 
@@ -75,7 +75,7 @@ describe('accessFor mirrors the RV web menu', () => {
         workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: team === 'developer', hotSoup: true,
         handover: true, extraReceived: team === 'marketing', gstInvoices: false, deliveryFees: false,
         refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
-      newQuotation: false, customers: false, pastSales: false, salesRatings: false,
+      newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
       });
     }
   });
@@ -89,7 +89,7 @@ describe('accessFor mirrors the RV web menu', () => {
       extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true, hotSoup: false,
       handover: true, extraReceived: true, gstInvoices: true, deliveryFees: true,
       refunds: true, paySupplier: true, supplierCredit: true, paymentsDesk: true,
-      newQuotation: false, customers: true, pastSales: true, salesRatings: true,
+      newQuotation: false, customers: true, pastSales: true, salesRatings: true, supplierEdit: true,
     });
   });
 });
@@ -128,17 +128,17 @@ describe('every-team pages (same as the RV web menu)', () => {
 describe('team queues follow the RV web menu', () => {
   test('procurement: To do + Deliveries, supplier returns, suppliers, enquiries', () => {
     expect(accessFor(staff({ team: 'procurement' }))).toMatchObject({
-      workQueues: ['procurement', 'deliveries'], returnQueues: ['supplier_pickup', 'supplier'], suppliers: true, enquiries: true, extraCharges: false,
+      workQueues: ['procurement', 'deliveries'], returnQueues: ['supplier_pickup', 'supplier', 'all'], suppliers: true, supplierEdit: true, enquiries: true, extraCharges: false,
     });
   });
   test('operations: Deliveries + the return steps, nothing about money', () => {
     expect(accessFor(staff({ team: 'operations' }))).toMatchObject({
-      workQueues: ['deliveries'], returnQueues: ['review', 'pickup', 'inspect', 'mine'], suppliers: false, extraCharges: false, payLater: false,
+      workQueues: ['deliveries'], returnQueues: ['review', 'pickup', 'inspect', 'mine', 'all'], suppliers: false, supplierEdit: false, extraCharges: false, payLater: false,
     });
   });
   test('accounts: refunds, returned-item refunds, extra charges, pay later, suppliers', () => {
     expect(accessFor(staff({ team: 'accounts' }))).toMatchObject({
-      workQueues: ['refunds'], returnQueues: ['refund'], extraCharges: true, payLater: true, suppliers: true, enquiries: false,
+      workQueues: ['refunds'], returnQueues: ['refund', 'all'], extraCharges: true, payLater: true, suppliers: true, supplierEdit: false, enquiries: false,
     });
   });
   test('GTM lead: customer decisions + own returns + extra charges; pay later is the head only', () => {
@@ -222,5 +222,21 @@ describe('the money screens (RV web navFor + team/payments)', () => {
 
   test('a customer gets none of them', () => {
     expect(accessFor({ role: 'customer', staff: null })).toMatchObject({ refunds: false, paySupplier: false, supplierCredit: false, paymentsDesk: false });
+  });
+});
+
+describe('panel parity batch 4 (returns work, suppliers)', () => {
+  test('returns tabs follow RV web tabsFor: website orders for the marketing head, All for the working teams and the GTM head', () => {
+    expect(accessFor(staff({ team: 'marketing', isHead: true })).returnQueues).toEqual(['website']);
+    expect(accessFor(staff({ team: 'marketing' })).returnQueues).toEqual([]);
+    expect(accessFor(staff({ team: 'sales', canSell: true })).returnQueues).toEqual(['mine']);
+    expect(accessFor(staff({ team: 'sales', isHead: true, canSell: true })).returnQueues).toEqual(['mine', 'all']);
+    for (const team of ['developer', 'hr'] as const) expect(accessFor(staff({ team })).returnQueues).toEqual([]);
+  });
+  test('adding a supplier is procurement and the admin; accounts only reads', () => {
+    expect(accessFor(staff({ team: 'procurement' }))).toMatchObject({ suppliers: true, supplierEdit: true });
+    expect(accessFor(staff({ team: 'accounts' }))).toMatchObject({ suppliers: true, supplierEdit: false });
+    expect(accessFor(staff({ team: 'operations' }))).toMatchObject({ suppliers: false, supplierEdit: false });
+    expect(accessFor({ role: 'admin', staff: null })).toMatchObject({ suppliers: true, supplierEdit: true });
   });
 });
