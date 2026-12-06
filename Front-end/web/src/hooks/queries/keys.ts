@@ -260,6 +260,11 @@ export const staffKeys = {
   metaLeadOne: (id: string) => [...staffKeys.metaLeads(), 'one', id] as const,
   metaLeadPeople: () => [...staffKeys.metaLeads(), 'people'] as const,
   metaLeadActivity: (days: number) => [...staffKeys.metaLeads(), 'activity', days] as const,
+  /** Customer WhatsApp chats (the assistant's conversations) — invalidate after Pause / Resume. */
+  whatsappChats: () => [...staffKeys.all, 'whatsapp-chats'] as const,
+  whatsappChatList: (filter: string) => [...staffKeys.whatsappChats(), 'list', filter] as const,
+  whatsappChat: (phone: string) => [...staffKeys.whatsappChats(), 'one', phone] as const,
+  whatsappChatSummary: () => [...staffKeys.whatsappChats(), 'summary'] as const,
   customerBanks: () => [...staffKeys.all, 'customer-bank'] as const,
   customerBank: (kind: string, id: string) => [...staffKeys.customerBanks(), kind, id] as const,
 };

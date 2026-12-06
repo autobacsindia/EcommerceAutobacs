@@ -177,7 +177,15 @@ class LeadSyncService {
     // re-sync (webhook retry) is not new. Using type-progression — not just a new
     // ref — keeps reopen behaviour consistent: cancelling a won order re-engages
     // the lead whether or not a prior payment_pending signal happened to be stored.
-    const isNewSignal = !existing || existing.type !== source.type;
+    // A `singleton` source (a WhatsApp chat) has no document of its own to dedup on:
+    // the person has ONE such source, refreshed on every hand-over, so sources[]
+    // cannot grow per message. A fresh hand-over on a CLOSED lead is still a new
+    // signal — the customer came back — so it reopens like any other.
+    if (!existing && source.singleton) {
+      existing = lead.sources.find((s) => s.type === source.type);
+    }
+    const isNewSignal = !existing || existing.type !== source.type
+      || (source.singleton === true && TERMINAL_LEAD_STATUSES.includes(lead.status));
 
     // Reopen-with-history: a genuinely new, workable signal landing on a CLOSED
     // (won/lost) lead starts a fresh cycle. Guards:
@@ -243,6 +251,34 @@ class LeadSyncService {
         },
       }
     );
+  }
+
+  /**
+   * The customer WhatsApp assistant handed a chat to a person (services/rexa) → a
+   * warm lead for the phone number that wrote in, so it lands on the GTM leads sheet.
+   * Phone is the only identity WhatsApp gives us. One `whatsapp_chat` source per
+   * person (singleton), refreshed on each hand-over, plus a history line saying why.
+   *
+   * @param {{ phone: string, name?: string, reason: string, summary?: string }} args
+   */
+  async upsertFromWhatsAppChat({ phone, name = '', reason, summary = '' }) {
+    const lead = await this._upsertSource(
+      { name, phone },
+      {
+        type: 'whatsapp_chat',
+        singleton: true,
+        snapshot: { reason, summary: String(summary).slice(0, 300) },
+      },
+    );
+    if (lead) {
+      // 'status_change', not 'note': a note counts as "we contacted them", and nobody has yet.
+      await this.logActivity(lead._id, {
+        type: 'status_change',
+        notes: `WhatsApp chat handed to the team (${reason.replace(/_/g, ' ')})${summary ? `: ${String(summary).slice(0, 300)}` : ''}`,
+        meta: { whatsappHandoff: true, reason },
+      });
+    }
+    return lead;
   }
 
   /**

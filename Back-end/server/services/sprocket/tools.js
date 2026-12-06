@@ -247,7 +247,8 @@ const productRow = (p, refs, now) => {
   };
 };
 
-async function searchProducts(user, input, { refs, now }) {
+/** Exported for the customer assistant (services/rexa/tools.js): one catalogue read, two audiences. */
+export async function searchProducts(user, input, { refs, now }) {
   const result = await SearchService.searchProducts({
     q: input.query,
     limit: LIST_CAP,
@@ -263,7 +264,7 @@ async function searchProducts(user, input, { refs, now }) {
   };
 }
 
-async function vehicleFitment(user, input, ctx) {
+export async function vehicleFitment(user, input, ctx) {
   const out = await searchProducts(user, {
     query: input.category || '', vehicle_make: input.make, vehicle_model: input.model,
   }, ctx);

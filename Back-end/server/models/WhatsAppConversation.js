@@ -1,0 +1,100 @@
+import mongoose from 'mongoose';
+import { HANDOFF_REASONS } from '../config/whatsappAssistant.js';
+
+/**
+ * One customer's WhatsApp chat with the business number, as the assistant (Rexa)
+ * sees it. Waplify has no API to read a chat's history, so the messages that arrive
+ * on the webhook and the replies we send (or only draft, in shadow mode) are kept here
+ * for two readers: the model (the last few messages are its memory) and staff (the
+ * panel shows the conversation and why the assistant handed it over).
+ *
+ * Keyed by the E.164 number itself (`_id`), like WhatsAppOptOut:
+ *   - "this customer's chat" is a primary-key read, and
+ *   - the once-only claim of an inbound message (`inboundIds`) is one atomic upsert on
+ *     `_id` — it holds even before any index is built on the live cluster (prod runs
+ *     autoIndex off), which a unique index on a `phone` field would not.
+ *
+ * Bounded on purpose: at most MAX_STORED_MESSAGES short messages per number (older
+ * ones drop off the front), never one document per message. The whole chat is deleted
+ * CONVERSATION_TTL_DAYS after its last message by a TTL index on a top-level date —
+ * never on the messages array (a TTL over an array deletes the document on its
+ * MINIMUM date) — with a $type partial filter.
+ *
+ * Tool results are never stored: order and customer details stay in the collections
+ * that own them.
+ */
+
+
+const MessageSchema = new mongoose.Schema(
+  {
+    dir: { type: String, enum: ['in', 'out'], required: true },
+    // customer | assistant (written by the model) | system (a fixed line, no model)
+    by: { type: String, enum: ['customer', 'assistant', 'system'], required: true },
+    text: { type: String, default: '', maxlength: 4096 },
+    // Inbound: Waplify's message_type (text, image, audio…).
+    type: { type: String, default: 'text', maxlength: 20 },
+    // Inbound: Waplify's message id. Outbound: the wamid Waplify returned.
+    waId: { type: String, default: undefined, maxlength: 200 },
+    /*
+      Inbound:  pending (not answered yet) → answered | skipped | failed
+      Outbound: sent | shadow (drafted for staff, NOT sent) | blocked (a draft that
+                failed a safety check and was not sent) | failed (the provider refused)
+    */
+    state: {
+      type: String,
+      enum: ['pending', 'answered', 'skipped', 'failed', 'sent', 'shadow', 'blocked'],
+      required: true,
+    },
+    // Why it was skipped / blocked / failed, in a few words for staff.
+    note: { type: String, default: undefined, maxlength: 300 },
+    // What the assistant looked up to write this reply (names only).
+    tools: { type: [String], default: undefined },
+    at: { type: Date, default: Date.now },
+  },
+  { _id: true },
+);
+
+const WhatsAppConversationSchema = new mongoose.Schema(
+  {
+    _id: { type: String, required: true }, // +91XXXXXXXXXX
+    contactName: { type: String, default: '', maxlength: 100 },
+    messages: { type: [MessageSchema], default: [] },
+    // The last inbound message ids seen — the once-only claim. Bounded.
+    inboundIds: { type: [String], default: [] },
+
+    // The assistant stays quiet on this chat while true (a person is handling it).
+    paused: { type: Boolean, default: false },
+    // Shown in the panel's "Needs a person" list until staff resume the assistant.
+    needsHuman: { type: Boolean, default: false },
+    handoff: {
+      reason: { type: String, enum: HANDOFF_REASONS },
+      summary: { type: String, maxlength: 400 },
+      at: Date,
+      lead: { type: mongoose.Schema.Types.ObjectId, ref: 'Lead' },
+      // Who paused / resumed it from the panel (null when the assistant did).
+      by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    },
+
+    // One reply at a time per number: a job holds this lease while it writes.
+    replyLockUntil: { type: Date, default: null },
+
+    lastInboundAt: { type: Date, default: null },
+    lastMessageAt: { type: Date, default: Date.now },
+    expiresAt: { type: Date, required: true },
+  },
+  { timestamps: true, versionKey: false },
+);
+
+// The panel's two lists (newest first, keyset on lastMessageAt + _id).
+WhatsAppConversationSchema.index({ lastMessageAt: -1, _id: -1 }, { name: 'wa_conversation_recent' });
+WhatsAppConversationSchema.index(
+  { needsHuman: 1, lastMessageAt: -1, _id: -1 },
+  { name: 'wa_conversation_needs_human' },
+);
+WhatsAppConversationSchema.index(
+  { expiresAt: 1 },
+  { name: 'wa_conversation_ttl', expireAfterSeconds: 0, partialFilterExpression: { expiresAt: { $type: 'date' } } },
+);
+
+export default mongoose.models.WhatsAppConversation
+  || mongoose.model('WhatsAppConversation', WhatsAppConversationSchema);
