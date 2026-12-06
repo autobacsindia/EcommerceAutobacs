@@ -134,7 +134,11 @@ export type Punch = {
   geo: { verdict: GeoVerdict; distanceM: number | null; accuracyM: number | null };
   face: { verdict: string; score: number | null; livenessPassed: boolean };
   reviewNote: string;
+  /** break_start only: what the break was for (older servers omit it). */
+  breakKind?: BreakKind | null;
 };
+
+export type BreakKind = 'lunch' | 'tea' | 'other';
 
 export type DayStatus =
   | 'present'
@@ -176,7 +180,63 @@ export type FaceStatus = {
 
 export type WorkSite = { id: string; name: string; lat: number; lng: number; radiusM: number };
 
-export type Shift = { id: string | null; name: string; start: string; end: string; weeklyOff: number[] };
+export type Shift = { id: string | null; name: string; start: string; end: string; weeklyOff: number[]; graceMinutes?: number };
+
+// ── attendance alarms ────────────────────────────────────────────────────────
+
+export type AlarmKind = 'clock_in' | 'clock_out' | 'left_area';
+/** What the phone rings for (break_over needs no answer, only "End break"). */
+export type RingKind = AlarmKind | 'break_over';
+export type AlarmChoice =
+  | 'late'
+  | 'not_coming'
+  | 'working_outside'
+  | 'overtime'
+  | 'forgot'
+  | 'left_early'
+  | 'official_work'
+  | 'on_break'
+  | 'left_for_day'
+  | 'other';
+
+/** An answer to an alarm (POST /hr/me/attendance-reasons). */
+export type AlarmAnswer = {
+  id: string;
+  clientId: string;
+  date: string;
+  kind: AlarmKind;
+  choice: AlarmChoice | null;
+  reason: string;
+  eventAt: string;
+  answeredAt: string | null;
+  expectedAt: string | null;
+  overtimeMinutes: number | null;
+};
+
+export type AlarmAnswerInput = {
+  clientId: string;
+  kind: AlarmKind;
+  /** null only for left_area: "the phone saw me leave", answered later on the same clientId. */
+  choice: AlarmChoice | null;
+  reason?: string;
+  eventAt?: string;
+  expectedAt?: string;
+  overtimeMinutes?: number;
+};
+
+export type QuietReason = 'holiday' | 'weekly_off' | 'leave' | 'half_leave';
+
+/** The status's alarm block: everything the phone needs to ring on time, offline. */
+export type AlarmPlan = {
+  enabled: { clockIn: boolean; clockOut: boolean; leftArea: boolean; breakOver: boolean };
+  graceMinutes: number;
+  repeatMinutes: number;
+  repeatTimes: number;
+  breaks: { perDay: number; minutes: number; used: number; startedAt: string | null };
+  /** Today and the next days on which the clock-in alarm stays quiet. */
+  quietDays: Record<string, QuietReason>;
+  answers: AlarmAnswer[];
+};
 
 /** GET /me/attendance/status — everything the Today screen needs, one call. */
 export type AttendanceStatus = {
@@ -189,6 +249,8 @@ export type AttendanceStatus = {
   /** The punch refuses a GPS fix rougher than this (optional: older servers omit it). */
   gpsMaxAccuracyM?: number;
   today: { state: PunchState; allowedTypes: PunchType[]; punches: Punch[]; day: AttendanceDay | null };
+  /** Attendance alarms (older servers omit it: then the phone rings nothing). */
+  alarms?: AlarmPlan;
 };
 
 export type MonthSummary = {
@@ -246,12 +308,15 @@ export type PunchInput = {
   at?: string;
   challengeId: string;
   frames: Frame[];
+  /** break_start only. */
+  breakKind?: BreakKind;
 };
 
 export type PunchResult = { punch: Punch; day: AttendanceDay | null; replay: boolean };
 
 /** 422 reason codes (attendance hand-over notes). */
 export type RefusalCode =
+  | 'break_limit'
   | 'outside_fence'
   | 'low_accuracy'
   | 'mocked_location'

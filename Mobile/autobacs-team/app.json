@@ -2,7 +2,7 @@
   "expo": {
     "name": "RV Team",
     "slug": "autobacs-team",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "autobacsteam",
@@ -15,7 +15,11 @@
       "bundleIdentifier": "in.autobacs.team",
       "infoPlist": {
         "NSCameraUsageDescription": "RV Team uses the front camera to check it is you when you clock in or out. Photos go only to Autobacs.",
-        "NSLocationWhenInUseUsageDescription": "RV Team checks you are at your work site when you clock in or out. It does not track you."
+        "NSLocationWhenInUseUsageDescription": "RV Team checks you are at your work site when you clock in or out. It does not track you.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "RV Team rings an alarm if you leave your work site while clocked in. It watches only between clock-in and clock-out, and saves only the time you left — never your route.",
+        "UIBackgroundModes": [
+          "location"
+        ]
       },
       "config": {
         "usesNonExemptEncryption": false
@@ -31,11 +35,13 @@
         "android.permission.CAMERA",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_COARSE_LOCATION",
-        "android.permission.POST_NOTIFICATIONS"
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.VIBRATE"
       ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
-        "android.permission.ACCESS_BACKGROUND_LOCATION",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE"
       ]
@@ -71,16 +77,20 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "RV Team checks you are at your work site when you clock in or out. It does not track you.",
-          "isAndroidBackgroundLocationEnabled": false,
-          "isIosBackgroundLocationEnabled": false
+          "locationWhenInUsePermission": "RV Team checks you are at your work site when you clock in or out.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isIosBackgroundLocationEnabled": true,
+          "locationAlwaysAndWhenInUsePermission": "RV Team rings an alarm if you leave your work site while clocked in. It watches only between clock-in and clock-out, and saves only the time you left — never your route."
         }
       ],
       [
         "expo-notifications",
         {
           "color": "#0a5c33",
-          "defaultChannel": "default"
+          "defaultChannel": "default",
+          "sounds": [
+            "./assets/sounds/alarm.wav"
+          ]
         }
       ],
       [
@@ -92,7 +102,8 @@
         }
       ],
       "expo-updates",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-task-manager"
     ],
     "experiments": {
       "typedRoutes": true

@@ -8,6 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, IS_MOCK, type Employee } from '../api';
 import { unregisterPush } from '../push/push';
+import { stopAlarms } from '../alarms/stop';
 
 type Phase = 'loading' | 'signedOut' | 'signedIn';
 
@@ -80,6 +81,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // Stop this phone's notifications BEFORE the token is revoked (the
         // call needs the session). A shared phone must not get your payslip push.
         if (!IS_MOCK) await unregisterPush();
+        // No alarms and no work-site watch for the next person on this phone.
+        await stopAlarms();
         await api.logout();
       } catch {
         // Offline sign-out still forgets the session on this phone.
