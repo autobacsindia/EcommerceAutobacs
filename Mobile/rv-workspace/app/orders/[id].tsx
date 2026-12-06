@@ -5,11 +5,17 @@
  *   seller lists → GET /staff/sales/orders/:id (+ the work order's parcels once paid)
  * Every amount is printed exactly as the server sent it. Parcels in transit get
  * the server-allowed actions (tracking step, expected date, delivered —
- * src/orders/ParcelActions.tsx); packing and dispatch with photos stay on RV web.
+ * src/orders/ParcelActions.tsx). Packing and dispatch (src/orders/DispatchForms.tsx)
+ * show when the server's canShip / canDispatchOwn say so, each parcel shows the
+ * photos staff attached (src/orders/ParcelDispatch.tsx), and accounts / the admin
+ * get the GST invoice card (src/orders/GstInvoiceCard.tsx). Money on the order:
+ * accounts approve / send back / send refunds (src/orders/RefundParts.tsx), and
+ * procurement raises supplier payments and manages supplier parts
+ * (src/orders/SupplierLine.tsx) — each only when the server allows it.
  */
 import { Linking, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, errorMessage, ordersApi, type OrderList, type WorkOrder } from '../../src/api';
 import { formatDay, formatWhen } from '../../src/lib/dates';
 import { addressLine, rupees, statusLabel } from '../../src/lib/format';
@@ -20,7 +26,15 @@ import { ContactButtons } from '../../src/ui/Contact';
 import { DetailSkeleton } from '../../src/ui/kit';
 import { ParcelActions } from '../../src/orders/ParcelActions';
 import { LineActions } from '../../src/orders/LineActions';
+import { OwnStockForm, ShipForm } from '../../src/orders/DispatchForms';
+import { ParcelDispatch } from '../../src/orders/ParcelDispatch';
+import { GstInvoiceCard } from '../../src/orders/GstInvoiceCard';
+import { useAccess } from '../../src/auth/session';
+import { gstInvoiceKey, orderPaymentsKey } from '../../src/work/keys';
+import { LineRefundReview, OrderRefunds } from '../../src/orders/RefundParts';
+import { LineSupplier, useOrderPayments } from '../../src/orders/SupplierLine';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { SalesPayment } from '../../src/sales/SalesPayment';
 
 const LISTS: OrderList[] = ['mine', 'on_hold', 'processing', 'delivered'];
 
@@ -33,7 +47,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Parcels({ orderId, parcels }: { orderId: string; parcels: WorkOrder['parcels'] }) {
+function Parcels({ order }: { order: WorkOrder }) {
+  const { id: orderId, parcels } = order;
   if (!parcels.length) return null;
   return (
     <Section title={`Parcels (${parcels.length})`}>
@@ -56,6 +71,7 @@ function Parcels({ orderId, parcels }: { orderId: string; parcels: WorkOrder['pa
           {p.courierUrl ? (
             <Button label="Open tracking page" icon="open-outline" onPress={() => void Linking.openURL(p.courierUrl!)} />
           ) : null}
+          <ParcelDispatch order={order} parcel={p} />
           <ParcelActions orderId={orderId} parcel={p} />
         </View>
       ))}
@@ -63,7 +79,11 @@ function Parcels({ orderId, parcels }: { orderId: string; parcels: WorkOrder['pa
   );
 }
 
-function WorkView({ o }: { o: WorkOrder }) {
+const stageKey = (o: WorkOrder) => o.lines.map((l) => `${l.itemId}:${l.stage}`).join('|');
+
+function WorkView({ o, supplierMoney }: { o: WorkOrder; supplierMoney: boolean }) {
+  // Supplier payments and deals on this order: procurement, accounts and the admin (the server decides what it sends).
+  const pay = useOrderPayments(o.id, supplierMoney);
   return (
     <>
       <Section title="Items">
@@ -77,10 +97,19 @@ function WorkView({ o }: { o: WorkOrder }) {
               {l.stageLabel ? <Chip label={l.stageLabel} tone={stageTone(l.stage)} /> : null}
             </Li>
             <LineActions orderId={o.id} itemId={l.itemId} name={l.name} actions={l.actions} />
+            <LineRefundReview orderId={o.id} itemId={l.itemId} name={l.name} actions={l.actions} />
+            {supplierMoney ? <LineSupplier order={o} line={l} pay={pay.data} /> : null}
           </View>
         ))}
+        {supplierMoney && pay.error ? (
+          <T kind="small" style={{ color: colors.warn }}>Supplier payments could not be loaded: {errorMessage(pay.error)}</T>
+        ) : null}
       </Section>
-      <Parcels orderId={o.id} parcels={o.parcels} />
+      {/* Keyed on the lines' stages so a form starts fresh whenever the order moves. */}
+      {o.canDispatchOwn ? <OwnStockForm key={`own-${stageKey(o)}`} order={o} /> : null}
+      {o.canShip ? <ShipForm key={`ship-${stageKey(o)}`} order={o} /> : null}
+      <Parcels order={o} />
+      <OrderRefunds order={o} />
       {o.history.length ? (
         <Section title="History">
           {o.history.slice(0, 15).map((h, i) => (
@@ -100,9 +129,14 @@ export default function OrderScreen() {
   const id = String(params.id ?? '');
   const list: OrderList = LISTS.includes(params.list as OrderList) ? (params.list as OrderList) : 'processing';
   const kind = detailKind(list);
+  const access = useAccess();
 
   const work = useQuery({ queryKey: ['order', id, 'work'], queryFn: () => ordersApi.workOrder(id), enabled: kind === 'work' });
-  const sales = useQuery({ queryKey: ['order', id, 'sales'], queryFn: () => ordersApi.salesOrder(id), enabled: kind === 'sales' });
+  const sales = useQuery({
+    queryKey: ['order', id, 'sales'], queryFn: () => ordersApi.salesOrder(id), enabled: kind === 'sales',
+    // Payments land from the customer's phone: keep an unpaid order fresh while it is open (RV web does the same).
+    refetchInterval: (q) => (q.state.data?.status === 'awaiting_payment' ? 20_000 : false),
+  });
   // A seller's paid order: parcels come from the work order. Optional — a refusal just hides them.
   const salesPaid = kind === 'sales' && sales.data?.paymentStatus === 'paid';
   const extra = useQuery({
@@ -113,7 +147,13 @@ export default function OrderScreen() {
   });
 
   const main = kind === 'work' ? work : sales;
-  const pull = usePullRefresh(() => main.refetch(), () => (salesPaid ? extra.refetch() : undefined));
+  const qc = useQueryClient();
+  const pull = usePullRefresh(
+    () => main.refetch(),
+    () => (salesPaid ? extra.refetch() : undefined),
+    () => (access.gstInvoices ? qc.invalidateQueries({ queryKey: gstInvoiceKey(id) }) : undefined),
+    () => (access.supplierCredit ? qc.invalidateQueries({ queryKey: orderPaymentsKey(id) }) : undefined),
+  );
   if (main.isPending) return <DetailSkeleton />;
   if (main.error) {
     return (
@@ -148,7 +188,7 @@ export default function OrderScreen() {
           <Chip label={statusLabel(o.status)} tone="grey" />
           {summary ? <Chip label={summary} tone={stageTone(summaryStage)} /> : null}
         </View>
-        {kind === 'sales' && sales.data?.hold ? (
+        {kind === 'sales' && sales.data?.hold && !access.newQuotation ? (
           <T kind="small" style={{ color: colors.warn }}>
             On hold — customer thinking{sales.data.hold.until ? ` until ${formatWhen(sales.data.hold.until)}` : ''}{sales.data.hold.note ? `: ${sales.data.hold.note}` : ''}
           </T>
@@ -164,7 +204,7 @@ export default function OrderScreen() {
       </Section>
 
       {workOrder ? (
-        <WorkView o={workOrder} />
+        <WorkView o={workOrder} supplierMoney={access.supplierCredit} />
       ) : (
         <Section title="Items">
           {(sales.data?.items ?? []).map((it, i, all) => (
@@ -178,8 +218,15 @@ export default function OrderScreen() {
         </Section>
       )}
 
+      {/* A seller's order still being sold: payment links, hold, cancel — the server's figures and state only. */}
+      {kind === 'sales' && sales.data && access.newQuotation ? (
+        <SalesPayment order={sales.data} onChanged={() => { void sales.refetch(); void qc.invalidateQueries({ queryKey: ['orders'] }); }} />
+      ) : null}
+
+      {access.gstInvoices && workOrder ? <GstInvoiceCard orderId={o.id} /> : null}
+
       <T kind="small" style={{ textAlign: 'center' }}>
-        Packing, dispatch photos and payments are done on RV web.
+        Made-to-order supplier deals, supplier refunds to us and uploading the GST invoice PDF are done on RV web.
       </T>
     </Screen>
   );

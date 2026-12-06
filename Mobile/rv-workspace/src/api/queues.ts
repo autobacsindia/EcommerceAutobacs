@@ -3,14 +3,14 @@
  *   Work queues      GET  /staff/work?queue=procurement|deliveries|decisions|refunds
  *   Order line       POST /staff/work/orders/:id/lines/:itemId/{stock,decision,undo-stock,undo-decision}
  *                    — only the buttons the server lists in that line's `actions`
- *   Returns          GET  /staff/returns?queue=…                       (read only)
+ *   Returns          GET  /staff/returns?queue=…                       (the steps on one return: api/supply.ts)
  *   Extra charges    GET  /staff/extra-charges?tab=…, POST /:id/approve|reject (accounts; server can.decide)
  *   Pay later        GET  /staff/pay-later?view=due|paid                (read only)
- *   Suppliers        GET  /suppliers?q=&after=                          (read only; account numbers stay masked)
- *   Enquiries        GET  /supplier-enquiries?status=&after=            (read only)
+ *   Suppliers        GET  /suppliers?status=&q=&after=                  (list rows never keep the full account number; add/edit: api/supply.ts)
+ *   Enquiries        GET  /supplier-enquiries?status=&after=            (one enquiry, send, close: api/supply.ts)
  *   Website errors   GET  /client-errors, PATCH /client-errors/:id/status (developer, admin)
- * Kept on RV web on purpose: approving a refund (sends money), shipping with
- * photos, supplier payments, supplier/enquiry editing, customer refunds on returns.
+ * Kept on RV web on purpose: making/editing an enquiry and typing in quotes. (Shipping with photos is
+ * in api/desk.ts; refunds, return refunds and supplier payments in api/money.ts.)
  */
 import type { Http } from './http';
 
@@ -44,7 +44,7 @@ export type WorkRow = {
 };
 export type WorkPage = { orders: WorkRow[]; nextCursor: string | null };
 
-/** The line buttons the app shows (the panel's own, minus the money/photo ones kept on RV web). */
+/** The line buttons the app shows (the panel's own, minus the money ones kept on RV web; shipping has its own forms). */
 export type LineAction = 'in_stock' | 'own_stock' | 'out_of_stock' | 'stock_undo' | 'wait' | 'refund' | 'decision_undo';
 export const APP_LINE_ACTIONS: readonly LineAction[] = ['in_stock', 'own_stock', 'out_of_stock', 'stock_undo', 'wait', 'refund', 'decision_undo'];
 
@@ -68,7 +68,7 @@ export function lineActionRequest(orderId: string, itemId: string, a: LineAction
 
 // ── returns ──────────────────────────────────────────────────────────────────
 
-export type ReturnQueue = 'review' | 'pickup' | 'inspect' | 'supplier_pickup' | 'refund' | 'supplier' | 'mine' | 'all';
+export type ReturnQueue = 'review' | 'pickup' | 'inspect' | 'supplier_pickup' | 'refund' | 'supplier' | 'mine' | 'website' | 'all';
 export type ReturnRow = {
   id: string;
   ref: string;
@@ -121,10 +121,33 @@ export type SupplierRow = {
   name: string;
   contactPerson?: string;
   phone?: string;
+  email?: string;
   gstin?: string;
   active: boolean;
+  /** Never the full account number: the list drops it (see `listRow`). */
   payment?: { method?: string; accountMasked?: string; upiId?: string; bankName?: string } | null;
+  bankChangedAt?: string | null;
+  bankChangedBy?: string;
+  /** The server's own flags: procurement/admin edit; accounts may ask for the full number (logged). */
+  can?: { edit?: boolean; revealAccount?: boolean };
 };
+export type SupplierStatus = 'active' | 'inactive' | 'all';
+
+/**
+ * A directory row as the app keeps it. The server sends procurement the FULL
+ * account number on every list row (RV web's edit form reads it from there);
+ * the phone drops it here so it never sits in the list cache — the edit form
+ * reads the one supplier it opens instead. Pure, tested.
+ */
+export function listRow(s: SupplierRow & { payment?: Record<string, unknown> | null }): SupplierRow {
+  const p = s.payment;
+  return {
+    id: s.id, name: s.name, contactPerson: s.contactPerson, phone: s.phone, email: s.email, gstin: s.gstin, active: s.active !== false,
+    payment: p ? { method: p.method as string, accountMasked: p.accountMasked as string, upiId: p.upiId as string, bankName: p.bankName as string } : null,
+    bankChangedAt: s.bankChangedAt ?? null, bankChangedBy: s.bankChangedBy,
+    can: { edit: s.can?.edit === true, revealAccount: s.can?.revealAccount === true },
+  };
+}
 export type SupplierPage = { suppliers: SupplierRow[]; nextAfter: string | null };
 
 export type EnquiryStatus = 'open' | 'sent' | 'replied' | 'closed';
@@ -168,7 +191,7 @@ export const queuePaths = {
   returns: (queue: ReturnQueue, cursor?: string | null) => withQuery('/staff/returns', { queue, cursor }),
   extras: (tab: ExtraTab, cursor?: string | null) => withQuery('/staff/extra-charges', { tab, cursor }),
   payLater: (view: 'due' | 'paid', cursor?: string | null) => withQuery('/staff/pay-later', { view, cursor }),
-  suppliers: (o: { q?: string; after?: string | null }) => withQuery('/suppliers', { status: 'active', q: word(o.q), after: o.after }),
+  suppliers: (o: { q?: string; after?: string | null; status?: SupplierStatus }) => withQuery('/suppliers', { status: o.status ?? 'active', q: word(o.q), after: o.after }),
   enquiries: (status: EnquiryStatus, after?: string | null) => withQuery('/supplier-enquiries', { status, after }),
   siteErrors: (status: 'open' | 'resolved', cursor?: string | null) => withQuery('/client-errors', { status, cursor }),
 };
@@ -182,7 +205,7 @@ export interface QueuesApi {
   extras(tab: ExtraTab, cursor?: string | null): Promise<ExtraPage>;
   decideExtra(id: string, decision: 'approve' | 'reject', note: string): Promise<void>;
   payLater(view: 'due' | 'paid', cursor?: string | null): Promise<PayLaterPage>;
-  suppliers(o: { q?: string; after?: string | null }): Promise<SupplierPage>;
+  suppliers(o: { q?: string; after?: string | null; status?: SupplierStatus }): Promise<SupplierPage>;
   enquiries(status: EnquiryStatus, after?: string | null): Promise<EnquiryPage>;
   siteErrors(status: 'open' | 'resolved', cursor?: string | null): Promise<SiteErrorPage>;
   setSiteError(id: string, status: 'open' | 'resolved', note: string): Promise<void>;
@@ -201,7 +224,10 @@ export function createQueuesApi(http: Http): QueuesApi {
       await http.post(`/staff/extra-charges/${enc(id)}/${decision}`, note.trim() ? { note: note.trim() } : {});
     },
     payLater: (view, cursor) => http.get<PayLaterPage>(queuePaths.payLater(view, cursor)),
-    suppliers: (o) => http.get<SupplierPage>(queuePaths.suppliers(o)),
+    async suppliers(o) {
+      const page = await http.get<SupplierPage>(queuePaths.suppliers(o));
+      return { ...page, suppliers: (page.suppliers ?? []).map(listRow) };
+    },
     enquiries: (status, after) => http.get<EnquiryPage>(queuePaths.enquiries(status, after)),
     siteErrors: (status, cursor) => http.get<SiteErrorPage>(queuePaths.siteErrors(status, cursor)),
     async setSiteError(id, status, note) {

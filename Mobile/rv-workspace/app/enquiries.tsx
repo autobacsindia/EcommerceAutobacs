@@ -1,21 +1,24 @@
 /**
- * Supplier enquiries (GET /supplier-enquiries?status=…) — procurement, read
- * only: what was asked, how many suppliers got it and how many replied.
- * Creating, sending on WhatsApp, entering quotes and closing stay on RV web.
+ * Supplier enquiries (GET /supplier-enquiries?status=…) — procurement: what
+ * was asked, how many suppliers got it and how many replied. A row opens the
+ * enquiry (app/enquiry/[id].tsx): send on WhatsApp, see quotes, close, reopen.
+ * "New enquiry" and Edit open app/enquiry/edit/[id].tsx.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { queuesApi, type EnquiryRow, type EnquiryStatus } from '../src/api';
 import { formatDay, formatWhen } from '../src/lib/dates';
 import { ENQUIRIES_KEY } from '../src/work/keys';
-import { Card, Chip, Li, Screen, Segmented, T } from '../src/ui';
+import { Button, Card, Chip, Li, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
+import { PressScale } from '../src/ui/premium';
 
 function Row({ e, last }: { e: EnquiryRow; last: boolean }) {
   const shown = e.items.slice(0, 3).map((i) => `${i.name} ×${i.qty}${i.unit ? ` ${i.unit}` : ''}`).join(', ');
   return (
+    <PressScale accessibilityLabel={`Enquiry ${e.ref}`} onPress={() => router.push({ pathname: '/enquiry/[id]', params: { id: e.id } })}>
     <Li last={last}>
       <View style={{ flex: 1, gap: 4 }}>
         <T kind="bodyBold">{e.ref}{e.createdByName ? ` · ${e.createdByName}` : ''}</T>
@@ -27,6 +30,7 @@ function Row({ e, last }: { e: EnquiryRow; last: boolean }) {
         </View>
       </View>
     </Li>
+    </PressScale>
   );
 }
 
@@ -49,6 +53,7 @@ export default function Enquiries() {
       }}
     >
       <Stack.Screen options={{ title: 'Supplier enquiries' }} />
+      <Button label="New enquiry" icon="add" variant="primary" onPress={() => router.push({ pathname: '/enquiry/edit/[id]', params: { id: 'new' } })} />
       <Segmented
         value={status}
         onChange={setStatus}
@@ -61,7 +66,6 @@ export default function Enquiries() {
         empty={<Empty icon="chatbox-ellipses-outline" title="No enquiries here" />}
         render={(rows) => <Card style={{ paddingVertical: 4 }}>{rows.map((e, i) => <Row key={e.id} e={e} last={i === rows.length - 1} />)}</Card>}
       />
-      <T kind="caption" style={{ textAlign: 'center' }}>New enquiries, quotes and closing: RV web.</T>
     </Screen>
   );
 }

@@ -45,9 +45,9 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Autobacs opens your gallery only when you choose a video to post as a reel. Nothing else is read or uploaded.",
-          "cameraPermission": "Autobacs uses the camera only when you choose to record a reel.",
-          "microphonePermission": "Autobacs records sound only while you are recording a reel."
+          "photosPermission": "Autobacs opens your gallery only when you choose a video for a reel, or photos and a video for a return request. Nothing else is read or uploaded.",
+          "cameraPermission": "Autobacs uses the camera only when you choose to record a reel, or to take a photo or video for a return request.",
+          "microphonePermission": "Autobacs records sound only while you are recording a video."
         }
       ],
       "expo-asset",

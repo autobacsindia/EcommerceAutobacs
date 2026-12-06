@@ -185,13 +185,14 @@ type Deps = {
   downloadPdf: (url: string, headers: Record<string, string>, fileName: string) => Promise<string>;
 };
 
-export async function withPhoto(form: FormData, photo: Frame | null | undefined, isWeb: boolean): Promise<void> {
+/** Append one taken photo as a file part. `field` is the server's multer field ('files' for tasks, 'photo' for parcels). */
+export async function withPhoto(form: FormData, photo: Frame | null | undefined, isWeb: boolean, field = 'files', index = 0): Promise<void> {
   if (!photo) return;
-  const name = `photo-${Date.now()}.jpg`;
+  const name = `photo-${Date.now()}${index ? `-${index}` : ''}.jpg`;
   if (isWeb) {
-    form.append('files', await (await fetch(photo.uri)).blob(), name);
+    form.append(field, await (await fetch(photo.uri)).blob(), name);
   } else {
-    form.append('files', { uri: photo.uri, name, type: photo.mimeType || 'image/jpeg' } as unknown as Blob);
+    form.append(field, { uri: photo.uri, name, type: photo.mimeType || 'image/jpeg' } as unknown as Blob);
   }
 }
 

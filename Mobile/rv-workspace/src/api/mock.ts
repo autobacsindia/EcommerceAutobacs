@@ -4,6 +4,7 @@
  * EXPO_PUBLIC_WS_MOCK_TEAM picks whose view to preview (sales head by default).
  */
 import { ApiError } from './http';
+import { mockSellingOrder } from './dealMock';
 import { FOLLOW_UP_OPTIONS } from '../lib/leads';
 import type { FollowUpInput, LeadsApi } from './leads';
 import type { OrderList, OrdersApi } from './orders';
@@ -20,6 +21,7 @@ const PROFILES: Record<string, StaffProfile> = {
   sales: { team: 'sales', teamLabel: 'GTM', isHead: true, gtmRole: 'head', roleLabel: 'GTM head', canSell: true },
   accounts: { team: 'accounts', teamLabel: 'Accounts', isHead: false, roleLabel: null, canSell: false },
   operations: { team: 'operations', teamLabel: 'Operations', isHead: false, roleLabel: null, canSell: false },
+  marketing: { team: 'marketing', teamLabel: 'Marketing', isHead: true, roleLabel: null, canSell: false },
   procurement: { team: 'procurement', teamLabel: 'Procurement', isHead: true, roleLabel: null, canSell: false },
 };
 
@@ -94,13 +96,49 @@ const WORK: WorkOrder = {
   id: 'o1', orderNumber: 'AB-24117', createdAt: ago(5), paidAt: ago(4), status: 'processing', paymentStatus: 'paid', totalAmount: 18400,
   source: 'sales', soldBy: 'Demo Staff', customer: ORDERS[0].customer, city: 'Kochi', summary: 'With supplier', summaryStage: 'with_supplier',
   shippingAddress: { fullName: 'Arjun Menon', phone: '9800000001', houseNumber: '12', addressLine1: 'Marine Drive', city: 'Kochi', state: 'Kerala', postalCode: '682001' },
-  lines: [{ itemId: 'l1', name: 'Pioneer SPH-10BT stereo', sku: 'PIO-SPH10', variantLabel: null, quantity: 1, price: 18400, stage: 'with_supplier', stageLabel: 'Ordered from supplier', supplierName: 'Demo Supplier' }],
+  lines: [
+    { itemId: 'l1', name: 'Pioneer SPH-10BT stereo', sku: 'PIO-SPH10', variantLabel: null, quantity: 1, price: 18400, stage: 'with_supplier', stageLabel: 'Ordered from supplier', supplierName: 'Demo Supplier', actions: ['ship', 'supplier_parts'], unshipped: 1,
+      supplierParts: [{ id: 'main', what: '', supplierName: 'Demo Supplier', status: 'active', state: 'ordered' }] },
+    { itemId: 'l2', name: 'Reverse camera', sku: 'CAM-R1', variantLabel: null, quantity: 1, price: 0, stage: 'own_stock', stageLabel: 'Our warehouse', actions: ['dispatch_own'], unshipped: 1 },
+  ],
   parcels: [],
+  // Demo procurement view: both dispatch forms show.
+  canShip: true,
+  canDispatchOwn: true,
+  canContactCustomer: true,
   history: [
     { at: ago(4), by: 'Razorpay', team: '', action: 'Paid', item: '', note: '' },
     { at: ago(3), by: 'Procurement', team: 'procurement', action: 'Ordered from supplier', item: 'Pioneer SPH-10BT stereo', note: '' },
   ],
 };
+
+/** Demo work orders as they are now (a demo dispatch replaces one). */
+const workStore = new Map<string, WorkOrder>();
+
+export function setMockWorkOrder(o: WorkOrder): void {
+  workStore.set(o.id, o);
+}
+
+export function mockWorkOrder(id: string): WorkOrder {
+  const kept = workStore.get(id);
+  if (kept) return kept;
+  if (id === 'o1') return WORK;
+  const o = ORDERS.find((x) => x.id === id);
+  if (!o) throw new ApiError('Order not found.', 404);
+  return {
+    ...WORK, ...o, soldBy: o.salesPerson, city: o.shippingAddress?.city ?? '', summary: o.workflowSummary ?? null, source: o.source ?? 'website',
+    canShip: false, canDispatchOwn: false,
+    lines: o.items.map((it, i) => ({ itemId: `l${i}`, ...it, stage: 'shipped', stageLabel: 'Shipped', actions: [], unshipped: 0 })),
+    parcels: [{
+      id: 'p1', sequence: 1, status: 'shipped', courier: 'DTDC', courierCode: 'DTDC', trackingNumber: 'D12345678', shippedAt: ago(20), deliveredAt: null,
+      items: o.items.map((it) => ({ name: it.name, quantity: it.quantity })),
+      steps: [{ status: 'in_transit', label: 'In transit', note: '', at: ago(10), by: 'Operations' }],
+      eta: { date: ahead(48).slice(0, 10), setBy: 'Operations', setAt: ago(10) }, etaState: 'upcoming',
+      canEdit: true,
+      photos: [{ id: 'ph1', url: 'https://placehold.co/400x400/png?text=Parcel', contentType: 'image/png', name: 'parcel.jpg' }],
+    }],
+  };
+}
 
 export function createMockOrdersApi(): OrdersApi {
   const pick = (list: OrderList) =>
@@ -114,25 +152,13 @@ export function createMockOrdersApi(): OrdersApi {
     },
     async workOrder(id) {
       await wait();
-      if (id === 'o1') return WORK;
-      const o = ORDERS.find((x) => x.id === id);
-      if (!o) throw new ApiError('Order not found.', 404);
-      return {
-        ...WORK, ...o, soldBy: o.salesPerson, city: o.shippingAddress?.city ?? '', summary: o.workflowSummary ?? null, source: o.source ?? 'website',
-        lines: o.items.map((it, i) => ({ itemId: `l${i}`, ...it, stage: 'shipped', stageLabel: 'Shipped' })),
-        parcels: [{
-          id: 'p1', sequence: 1, status: 'shipped', courier: 'DTDC', trackingNumber: 'D12345678', shippedAt: ago(20), deliveredAt: null,
-          items: o.items.map((it) => ({ name: it.name, quantity: it.quantity })),
-          steps: [{ status: 'in_transit', label: 'In transit', note: '', at: ago(10), by: 'Operations' }],
-          eta: { date: ahead(48).slice(0, 10), setBy: 'Operations', setAt: ago(10) }, etaState: 'upcoming',
-        }],
-      };
+      return mockWorkOrder(id);
     },
     async salesOrder(id) {
       await wait();
       const o = ORDERS.find((x) => x.id === id);
       if (!o) throw new ApiError('Order not found.', 404);
-      return { ...o, quotation: { id: 'q1', number: 'Q-1043' } };
+      return mockSellingOrder(o);
     },
   };
 }

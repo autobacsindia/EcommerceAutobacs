@@ -43,7 +43,8 @@ export type DelayPage = { summary: DelaySummary; items: DelayItem[]; nextCursor:
 
 // ── Payments ─────────────────────────────────────────────────────────────────
 
-export type MyPaymentTab = 'open' | 'paid' | 'declined' | 'all';
+/** 'to_approve' / 'to_pay' / 'on_hold' are accounts' filters (RV web /team/payments); the server scopes the list. */
+export type MyPaymentTab = 'open' | 'paid' | 'declined' | 'all' | 'to_approve' | 'to_pay' | 'on_hold';
 export type MyPayment = {
   id: string;
   number: string;
@@ -62,7 +63,13 @@ export type MyPayment = {
   order?: { number: string } | null;
   createdAt: string;
   rev?: number;
-  can?: { cancel?: boolean };
+  /** Why it was declined or put on hold. */
+  decisionNote?: string;
+  /** Supplier credit used on it, and the bill before credit (the server's figures). */
+  credit?: { amount: number } | null;
+  bill?: number | null;
+  paidByCredit?: boolean;
+  can?: { cancel?: boolean; hold?: boolean; release?: boolean };
 };
 export type MyPaymentPage = { requests: MyPayment[]; nextCursor: string | null; summary?: { count: number; total?: number; capped?: boolean } };
 
@@ -72,10 +79,22 @@ export type ExpenseOptions = {
   team?: string;
   categories: ExpenseCategory[];
   baseCurrency?: string;
-  /** Present when a fuel / travel claim is allowed — that form stays on RV web. */
-  reimbursement?: unknown;
+  /** Present when a fuel / travel claim is allowed: its kinds, today's per-km fuel rate and the limits. */
+  reimbursement?: ReimbursementOptions | null;
   custom?: CustomOptions | null;
 };
+
+export type ReimbursementType = 'fuel' | 'food' | 'transport' | 'other';
+export type ReimbursementOptions = {
+  types: { value: ReimbursementType; label: string }[];
+  fuelRatePerKm: number;
+  maxKm: number;
+  billRequiredAbove: number;
+  maxAgeDays: number;
+  lastPayee: { name: string; method?: string; upiId?: string; phone?: string } | null;
+};
+/** lib/claims claimPayload: never an amount for Fuel (the server works it out as km × its rate). */
+export type ReimbursementPayload = { type: ReimbursementType; on: string; km?: string; from: string; to: string };
 
 export type PayeeInput = { name: string; method: '' | 'upi'; upiId?: string; phone?: string };
 export type ExpenseInput = {
@@ -86,6 +105,8 @@ export type ExpenseInput = {
   amount?: string;
   /** customPayload() of lib/customPayment (custom category). */
   custom?: unknown;
+  /** A fuel / travel claim (category 'reimbursement'). */
+  reimbursement?: ReimbursementPayload;
   bills: Frame[];
   clientId: string;
 };
@@ -141,7 +162,11 @@ export const teamPaths = {
 /** The form fields POST /payment-requests/expenses takes (same as RV web's form). Pure, tested. */
 export function expenseFields(input: Omit<ExpenseInput, 'bills'>): [string, string][] {
   const f: [string, string][] = [['currency', 'INR']];
-  if (input.custom) f.push(['custom', JSON.stringify(input.custom)]);
+  if (input.reimbursement) {
+    // Fuel sends km only: the server works out the amount. The others send what was typed.
+    f.push(['reimbursement', JSON.stringify(input.reimbursement)]);
+    if (input.reimbursement.type !== 'fuel') f.push(['amount', (input.amount ?? '').trim()]);
+  } else if (input.custom) f.push(['custom', JSON.stringify(input.custom)]);
   else f.push(['amount', (input.amount ?? '').trim()]);
   f.push(['description', input.description.trim()]);
   f.push(['clientId', input.clientId]);

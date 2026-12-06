@@ -16,6 +16,11 @@ export function createMockTeamsApi(): TeamsApi {
       can: { cancel: true },
     },
     {
+      id: 'pr3', number: 'PR-2026-0405', kind: 'supplier', status: 'approved', statusLabel: 'Approved — with admin to pay', requestedBy: 'Demo Procurement',
+      amount: 8800, description: 'Stereo for AB-24117', payee: { name: 'Om Auto Parts' }, order: { number: 'AB-24117' }, createdAt: ago(20),
+      credit: { amount: 3200 }, bill: 12000, can: { cancel: false, hold: true },
+    },
+    {
       id: 'pr2', number: 'PR-2026-0398', kind: 'expense', status: 'paid', statusLabel: 'Paid', requestedBy: 'Demo Staff',
       amount: 820, categoryLabel: 'Fuel', description: 'Delivery run to Whitefield', payee: { name: 'Demo Staff' }, createdAt: ago(50),
     },
@@ -42,7 +47,9 @@ export function createMockTeamsApi(): TeamsApi {
     async myPayments(tab) {
       await wait();
       const rows = payments.filter((p) => tab === 'all'
-        || (tab === 'open' && p.status === 'submitted')
+        || ((tab === 'open' || tab === 'to_approve') && p.status === 'submitted')
+        || (tab === 'to_pay' && p.status === 'approved')
+        || (tab === 'on_hold' && p.status === 'on_hold')
         || (tab === 'paid' && p.status === 'paid')
         || (tab === 'declined' && p.status === 'declined'));
       return { requests: rows, nextCursor: null };
@@ -61,6 +68,10 @@ export function createMockTeamsApi(): TeamsApi {
           { value: 'custom', label: 'Custom payment' },
         ],
         baseCurrency: 'INR',
+        reimbursement: {
+          types: [{ value: 'fuel', label: 'Fuel' }, { value: 'food', label: 'Food' }, { value: 'transport', label: 'Transportation' }, { value: 'other', label: 'Others' }],
+          fuelRatePerKm: 4.5, maxKm: 500, billRequiredAbove: 500, maxAgeDays: 45, lastPayee: { name: 'Demo Staff', method: 'upi', upiId: 'demo@upi', phone: '' },
+        },
         custom: { modes: [{ value: 'upi', label: 'UPI' }, { value: 'cash', label: 'Cash' }, { value: 'other', label: 'Other' }], maxRows: 30, maxRoundOff: 0.99, gstRates: [0, 5, 12, 18, 28], labels: ['Office repair'] },
       };
     },
@@ -69,7 +80,8 @@ export function createMockTeamsApi(): TeamsApi {
       const number = `PR-2026-0${420 + payments.length}`;
       payments = [{
         id: `pr${payments.length + 1}`, number, kind: 'expense', status: 'submitted', statusLabel: 'Waiting for accounts', requestedBy: 'Demo Staff',
-        amount: input.amount ? Number(input.amount) : 0, categoryLabel: input.category, description: input.description, payee: { name: input.payee.name },
+        // Demo only: the real amount of a fuel claim is the server's (km × its rate).
+        amount: input.reimbursement?.type === 'fuel' ? Math.round(Number(input.reimbursement.km) * 450) / 100 : input.amount ? Number(input.amount) : 0, categoryLabel: input.reimbursement ? 'Reimbursement' : input.category, description: input.description, payee: { name: input.payee.name },
         createdAt: new Date().toISOString(), can: { cancel: true },
       }, ...payments];
       return { id: payments[0].id, number };
