@@ -74,4 +74,13 @@ describe('CustomerOrderProgress (customer order page)', () => {
     render(<CustomerOrderProgress progress={base({ current: 'delivered', parcels: { total: 2, shipped: 1, delivered: 0 } })} />);
     expect(screen.getByTestId('progress-headline')).toHaveTextContent('Part of your order is on its way; the rest follows separately.');
   });
+
+  it('an imported item: one friendly line, nothing about suppliers or stages', () => {
+    const { rerender } = render(<CustomerOrderProgress progress={base({ fromAbroad: 'abroad' })} />);
+    expect(screen.getByTestId('progress-from-abroad')).toHaveTextContent('Your item is on its way from abroad.');
+    rerender(<CustomerOrderProgress progress={base({ fromAbroad: 'customs' })} />);
+    expect(screen.getByTestId('progress-from-abroad')).toHaveTextContent('clearing customs');
+    rerender(<CustomerOrderProgress progress={base()} />);
+    expect(screen.queryByTestId('progress-from-abroad')).toBeNull();
+  });
 });

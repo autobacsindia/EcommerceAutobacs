@@ -13,6 +13,8 @@ import SubscriptionList from '@/components/payments/subscriptions/SubscriptionLi
 import ReimbursementReport from '@/components/payments/ReimbursementReport';
 import SupplierCreditTab from '@/components/payments/SupplierCredit';
 import SupplierBillsTab from '@/components/payments/SupplierBills';
+import { ImportList } from '@/components/payments/ImportShipment';
+import { IMPORT_VIEW_TEAMS } from '@/components/payments/imports';
 import { STAFF_TEAM_OPTIONS } from '@/lib/staffTeams';
 import { useListParams } from '@/lib/hooks/useListParams';
 
@@ -73,16 +75,19 @@ function TeamPayments() {
   const pathname = usePathname();
   // Supplier credit (what suppliers owe us): accounts approves, procurement proposes.
   const seesCredit = isAccounts || team === 'procurement';
-  const tab = values.tab === 'subs' ? 'subs' : values.tab === 'credit' && seesCredit ? 'credit' : values.tab === 'owe' && seesCredit ? 'owe' : values.tab === 'reimb' && isAccounts ? 'reimb' : 'requests';
+  // Overseas purchases on their way: procurement moves them; accounts, ops and GTM follow.
+  const seesImports = !!team && IMPORT_VIEW_TEAMS.includes(team);
+  const tab = values.tab === 'imports' && seesImports ? 'imports' : values.tab === 'subs' ? 'subs' : values.tab === 'credit' && seesCredit ? 'credit' : values.tab === 'owe' && seesCredit ? 'owe' : values.tab === 'reimb' && isAccounts ? 'reimb' : 'requests';
   // Each tab has its own search and filters; switching starts the other one clean.
-  const show = (t: 'requests' | 'subs' | 'credit' | 'owe' | 'reimb') => router.replace(`${pathname}${t === 'requests' ? '' : `?tab=${t}`}`, { scroll: false });
+  const show = (t: 'requests' | 'subs' | 'credit' | 'owe' | 'reimb' | 'imports') => router.replace(`${pathname}${t === 'requests' ? '' : `?tab=${t}`}`, { scroll: false });
   const tabs = [
     ['requests', 'Requests'], ['subs', 'Subscriptions & dues'],
     // What we owe suppliers (bills we pay later) beside what suppliers owe us.
     ...(seesCredit ? [['owe', 'We owe suppliers'], ['credit', 'Supplier credit']] : []),
     // Accounts sees each month's reimbursements per person and per task (the admin also sets the fuel rate).
     ...(isAccounts ? [['reimb', 'Reimbursements']] : []),
-  ] as ['requests' | 'subs' | 'credit' | 'owe' | 'reimb', string][];
+    ...(seesImports ? [['imports', 'Imports']] : []),
+  ] as ['requests' | 'subs' | 'credit' | 'owe' | 'reimb' | 'imports', string][];
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -90,7 +95,9 @@ function TeamPayments() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Payments</h1>
           <p className="text-sm text-gray-500">
-            {tab === 'subs'
+            {tab === 'imports'
+              ? 'Overseas purchases on their way: from the supplier, through export, shipping and Indian customs, to our storage or the customer.'
+              : tab === 'subs'
               ? 'Tools, subscriptions and bills, and when each is next due.'
               : tab === 'reimb'
               ? 'Each month’s reimbursements: what each person claimed and was paid, and what each task cost.'
@@ -148,6 +155,7 @@ function TeamPayments() {
       {tab === 'owe' && <SupplierBillsTab canAdd={paysBills} />}
       {tab === 'credit' && <SupplierCreditTab />}
       {tab === 'reimb' && <ReimbursementReport canSetRate={false} />}
+      {tab === 'imports' && <ImportList />}
 
       {tab === 'requests' && notice && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
       {tab === 'requests' && adding && (
