@@ -10,6 +10,7 @@ import * as deals from '../services/supplierDealService.js';
 import * as bills from '../services/supplierBillService.js';
 import * as claims from '../services/reimbursement.js';
 import { renderPaymentSlip } from '../services/paymentSlipService.js';
+import * as imports from '../services/importShipmentService.js';
 
 /**
  * Payment requests (/api/v1/payment-requests): supplier payments and team
@@ -21,6 +22,17 @@ router.use(authenticatedUserRateLimit, protect, staffOrAdmin);
 // Bank details, amounts and approvals: never cached by a browser or proxy.
 router.use((req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
 
+/**
+ * The import tracker's badge on each row (services/importShipmentService.js): one
+ * indexed read per page, null on rows that are not imports. Absent for people who
+ * may not see trackers. The payment requests themselves are never touched.
+ */
+async function withImports(user, rows = []) {
+  if (!imports.mayView(user) || !rows.length) return rows;
+  const byRequest = await imports.summariesFor(user, rows.map((r) => r.id));
+  return rows.map((r) => ({ ...r, importShipment: byRequest.get(r.id) || null }));
+}
+
 /** Multipart sends structured fields as JSON text; accept either. */
 const json = (v, fallback) => {
   if (v == null || v === '') return fallback;
@@ -30,7 +42,8 @@ const json = (v, fallback) => {
 
 // GET /payment-requests?status=&team=&kind=&category=&by=&method=&from=&to=&dateOf=&min=&max=&q=&sort=&cursor=
 router.get('/', asyncHandler(async (req, res) => {
-  res.json({ success: true, ...(await pr.list(req.user, req.query)) });
+  const page = await pr.list(req.user, req.query);
+  res.json({ success: true, ...page, requests: await withImports(req.user, page.requests) });
 }));
 
 // GET /payment-requests/filter-options — the list's "What for" and (admin / accounts) "Raised by" choices
@@ -80,7 +93,7 @@ router.get('/order/:orderId', asyncHandler(async (req, res) => {
     // Supplier bills ("We owe suppliers") linked to this order, with their payments.
     bills.forOrder(req.user, req.params.orderId),
   ]);
-  res.json({ success: true, requests, deals: supplierDeals, bills: supplierBills });
+  res.json({ success: true, requests: await withImports(req.user, requests), deals: supplierDeals, bills: supplierBills });
 }));
 
 // ── Supplier deals: made-to-order items paid in parts (services/supplierDealService.js) ──
@@ -124,7 +137,8 @@ router.get('/order-lookup', asyncHandler(async (req, res) => {
 
 // GET /payment-requests/:id
 router.get('/:id', asyncHandler(async (req, res) => {
-  res.json({ success: true, request: await pr.get(req.user, req.params.id) });
+  const [request] = await withImports(req.user, [await pr.get(req.user, req.params.id)]);
+  res.json({ success: true, request });
 }));
 
 // GET /payment-requests/:id/slip — the request slip / payment receipt PDF

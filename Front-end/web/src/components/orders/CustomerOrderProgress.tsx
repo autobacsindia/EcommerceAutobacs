@@ -20,6 +20,8 @@ export interface CustomerProgress {
   onHold: boolean;
   steps: Array<{ key: ProgressStepKey; at: string | null; done: boolean }>;
   parcels: { total: number; shipped: number; delivered: number };
+  /** An imported item still travelling to India ('abroad') or clearing customs ('customs'). */
+  fromAbroad?: 'abroad' | 'customs' | null;
   estimate:
     | null
     | { kind: 'courier'; day: string }
@@ -41,6 +43,12 @@ const NOW: Record<ProgressStepKey, string> = {
   packed: 'Your item is confirmed — we’re preparing it for dispatch.',
   shipped: 'Packed and waiting for the courier.',
   delivered: 'On its way to you.',
+};
+
+/** The one friendly line for an imported item — never a supplier, a cost or a stage list. */
+const FROM_ABROAD: Record<'abroad' | 'customs', string> = {
+  abroad: 'Your item is on its way from abroad.',
+  customs: 'Your item has reached India and is clearing customs.',
 };
 
 const dayFmt = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
@@ -95,6 +103,10 @@ export default function CustomerOrderProgress({
           <p className="font-display text-sm text-ink-muted" data-testid="progress-estimate">{estimate}</p>
         )}
       </div>
+
+      {!delivered && progress.fromAbroad && FROM_ABROAD[progress.fromAbroad] && (
+        <p className="mb-4 font-display text-sm text-ink-muted" data-testid="progress-from-abroad">{FROM_ABROAD[progress.fromAbroad]}</p>
+      )}
 
       <ol className="flex flex-col gap-4 sm:flex-row sm:gap-0">
         {progress.steps.map((step, i) => {

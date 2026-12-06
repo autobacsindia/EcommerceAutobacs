@@ -46,6 +46,7 @@
     "create-app-inbox-indexes": "node --import=dotenv/config scripts/create-app-inbox-indexes.js",
     "create-chat-push-indexes": "node --import=dotenv/config scripts/create-chat-push-indexes.js",
     "create-supplier-portal-indexes": "node scripts/create-supplier-portal-indexes.js",
+    "create-import-shipment-indexes": "node scripts/create-import-shipment-indexes.js",
     "backfill-normalize-emails": "node --import=dotenv/config scripts/backfill-normalize-emails.js",
     "backfill-career-categories": "node --import=dotenv/config scripts/backfill-career-categories.js",
     "backfill-return-policy-flags": "node --import=dotenv/config scripts/backfill-return-policy-flags.js",
