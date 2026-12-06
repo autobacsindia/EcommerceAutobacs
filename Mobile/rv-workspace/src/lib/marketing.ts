@@ -14,7 +14,7 @@ export type MarketingArea = {
   label: string;
   text: string;
   /** The app screen, or null when the area stays on RV web. */
-  href: '/marketing/coupons' | '/marketing/banners' | '/marketing/festival' | '/marketing/consultations' | '/extra-received' | '/site-errors' | null;
+  href: '/products' | '/marketing/leads' | '/marketing/orders' | '/marketing/coupons' | '/marketing/banners' | '/marketing/festival' | '/marketing/consultations' | '/extra-received' | '/site-errors' | null;
   /** Why it stays on RV web (shown under the row). */
   webOnly?: string;
 };
@@ -22,20 +22,20 @@ export type MarketingArea = {
 const FILES = 'It needs image and file uploads and long forms — open RV web.';
 
 export const MARKETING_AREAS: MarketingArea[] = [
-  { key: 'products', label: 'Products', text: 'Add and edit products — names, prices, images, stock and SEO.', href: null, webOnly: 'The product form saves every field and the image gallery together — open RV web.' },
+  { key: 'products', label: 'Products', text: 'Change a product’s price or stock. Names, photos, descriptions and new products stay on RV web.', href: '/products' },
   { key: 'brands', label: 'Brands', text: 'Brand pages, logos and which products belong to each brand.', href: null, webOnly: FILES },
   { key: 'categories', label: 'Categories', text: 'The category tree, featured categories and their pages.', href: null, webOnly: FILES },
   { key: 'vehicles', label: 'Vehicles', text: 'Car makes and models, and which products fit each one.', href: null, webOnly: FILES },
-  { key: 'orders', label: 'Orders', text: 'Every order with its status, payment, coupon and source. View and export.', href: null, webOnly: 'The full order table and its export are on RV web.' },
+  { key: 'orders', label: 'Orders', text: 'Every order with its status, payment and source — to look at. Export and order pages are on RV web.', href: '/marketing/orders' },
   { key: 'extra-received', label: 'Extra payments received', text: 'Extra money customers paid outside the website, with screenshot and reason.', href: '/extra-received' },
   { key: 'blog', label: 'Blog & media', text: 'Write blog posts and news, manage the gallery and videos, approve comments.', href: null, webOnly: FILES },
   { key: 'seo', label: 'Page SEO', text: 'Titles, descriptions and share images for the site\'s pages.', href: null, webOnly: 'Titles and descriptions are checked against the page preview — open RV web.' },
-  { key: 'coupons', label: 'Coupons', text: 'See discount codes and switch them on or off.', href: '/marketing/coupons' },
+  { key: 'coupons', label: 'Coupons', text: 'Make and edit discount codes, and switch them on or off.', href: '/marketing/coupons' },
   { key: 'campaigns', label: 'Campaigns', text: 'Festive and member campaigns: offers, product tiers and results.', href: null, webOnly: 'Campaign offers and product tiers are set on RV web.' },
   { key: 'spin', label: 'Spin to win', text: 'Spin campaigns, prizes and winners.', href: null, webOnly: 'Prizes and winners are managed on RV web.' },
-  { key: 'promo-banners', label: 'Promo banners', text: 'The offer strip across the top of the website — switch one on or off.', href: '/marketing/banners' },
-  { key: 'festival-theme', label: 'Festival theme', text: 'Diwali, Black Friday or Christmas look — see it and switch it on or off.', href: '/marketing/festival' },
-  { key: 'leads', label: 'Leads', text: 'Every enquiry from ads and the website, and where each one is up to.', href: null, webOnly: 'The full leads sheet is on RV web (Meta leads are in this app for the head).' },
+  { key: 'promo-banners', label: 'Promo banners', text: 'The offer strip across the top of the website — make, edit, switch on or off.', href: '/marketing/banners' },
+  { key: 'festival-theme', label: 'Festival theme', text: 'Diwali, Black Friday or Christmas look — choose it, set its dates, switch it on or off.', href: '/marketing/festival' },
+  { key: 'leads', label: 'Leads', text: 'Every enquiry from the website and where each one is up to — to look at. Claiming and status changes are on RV web.', href: '/marketing/leads' },
   { key: 'consultation', label: 'Consultations', text: 'Specialist consultation requests from the website.', href: '/marketing/consultations' },
   { key: 'site-errors', label: 'Website errors', text: 'Customers whose payment failed or whose job application upload failed, and why.', href: '/site-errors' },
 ];

@@ -191,9 +191,20 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.marketing}>
         <Stack.Screen name="marketing/index" options={{ title: 'Marketing' }} />
         <Stack.Screen name="marketing/coupons" options={{ title: 'Coupons' }} />
+        <Stack.Screen name="marketing/coupon-edit" options={{ title: 'Coupon' }} />
+        <Stack.Screen name="marketing/banner-edit" options={{ title: 'Promo banner' }} />
         <Stack.Screen name="marketing/banners" options={{ title: 'Promo banners' }} />
+        <Stack.Screen name="marketing/leads" options={{ title: 'Leads' }} />
+        <Stack.Screen name="marketing/orders" options={{ title: 'Orders' }} />
         <Stack.Screen name="marketing/festival" options={{ title: 'Festival theme' }} />
         <Stack.Screen name="marketing/consultations" options={{ title: 'Consultations' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.roavPointsAll}>
+        <Stack.Screen name="roav-points-all" options={{ title: 'Roav Points' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.productEdit}>
+        <Stack.Screen name="products/index" options={{ title: 'Products' }} />
+        <Stack.Screen name="products/[id]" options={{ title: 'Product' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.partners}>
         <Stack.Screen name="partners/index" options={{ title: 'Supplier partners' }} />

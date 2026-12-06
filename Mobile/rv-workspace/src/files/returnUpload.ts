@@ -76,6 +76,11 @@ async function sendWeb(file: PickedFile, req: Request, onProgress: (pct: number)
   });
 }
 
+/** Send one file to a signed upload address (phone: streamed from disk; web preview: the browser's own upload). */
+export const sendFile = (file: PickedFile, req: Request, onProgress: (pct: number) => void, signal: AbortSignal): Promise<Sent> =>
+  (Platform.OS === 'web' ? sendWeb : sendNative)(file, req, onProgress, signal);
+export type { Request as UploadRequest, Sent as UploadSent };
+
 /** The reference the API stores, from what storage answered. Pure — tested. */
 export function refFromUpload(creds: ReturnCredentials, slot: string, sent: Sent, name: string): EvidenceRef {
   if (sent.status < 200 || sent.status >= 300) throw new Error(FAILED);
