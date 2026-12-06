@@ -15,6 +15,7 @@ import AppError from '../../../utils/AppError.js';
 import salaryRepository from '../../../repositories/hr/salaryRepository.js';
 import { MONTH_RE, SALARY_COMPONENT_KINDS } from '../../../config/hr.js';
 import { recordHrAudit } from '../audit.js';
+import { isOwnRecord, OWN_RECORD_MESSAGE } from '../../../middleware/hrAuth.js';
 import { withTx, isDuplicateKey } from './tx.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
@@ -103,6 +104,7 @@ export const shapeStructure = (r) => ({
  * history is never rewritten; use a later month.
  */
 export async function addSalaryStructure(actor, employee, input, req = null) {
+  if (isOwnRecord(actor, employee)) throw fail(OWN_RECORD_MESSAGE, 403);
   if (employee.status === 'exited') throw fail('This person has left. Their salary can no longer change.', 409);
   const clean = cleanStructureInput(input);
   const existing = await salaryRepository.findOne(employee._id, clean.effectiveFrom);

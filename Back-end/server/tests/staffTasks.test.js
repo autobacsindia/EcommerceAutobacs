@@ -515,9 +515,9 @@ describe('the bell', () => {
     expect((await summaryFor(procHead)).items.find((i) => i.key === 'tasks_inbox')).toBeUndefined();
   });
 
-  it('sends the admin to the admin panel', async () => {
+  it('never shows on an admin\'s bell, even for a task the admin is doing (owner, 2026-12-05)', async () => {
     await make(admin, { dueOn: day(0) });
-    expect((await summaryFor(admin)).items.find((i) => i.key === 'tasks_due').href).toBe('/admin/tasks?due=late');
+    expect((await summaryFor(admin)).items.find((i) => i.key === 'tasks_due')).toBeUndefined();
   });
 });
 

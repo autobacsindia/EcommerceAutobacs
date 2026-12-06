@@ -4,7 +4,7 @@
  * Accounts' one Refunds page (owner-approved, 2026-11-05): two kinds of refund that
  * used to be two menu items people mixed up.
  *
- *   Cancelled orders — the customer cancelled before delivery; accounts approves.
+ *   Cancelled orders — out of stock, the customer chose a refund; accounts approves, which sends it.
  *   Returned items   — the return passed inspection; accounts pays the customer back.
  *
  * Each tab is the list that page always showed, unchanged — same component, same
@@ -65,7 +65,8 @@ export default function RefundsTabs() {
       {tab === 'cancelled' ? (
         <section aria-label="Cancelled orders">
           <p className="mb-4 text-sm text-gray-500">
-            The customer cancelled before delivery. Once you approve, the item is cancelled and an admin pays the refund.
+            Items out of stock where the customer chose a refund. Approving cancels the item and sends the refund to the customer
+            straight away — no admin step. Up to ₹25,000 any accounts member; above that the accounts head or an admin.
           </p>
           <WorkQueueList queue="refunds" />
         </section>
@@ -73,7 +74,8 @@ export default function RefundsTabs() {
         <section aria-label="Returned items">
           <p className="mb-4 text-sm text-gray-500">
             Returns that passed inspection. The amount is worked out by the system from what the customer paid — send it once.
-            Up to ₹25,000 any accounts member; above that the accounts head. Bank-transfer and cash orders are paid back by an admin.
+            Up to ₹25,000 any accounts member; above that the accounts head. Bank-transfer and cash orders: enter the customer&apos;s
+            bank details and send it to the admin, who pays it and records the UTR (same limit to send).
           </p>
           <ReturnList queue="refund" showRefund />
         </section>

@@ -17,6 +17,11 @@ const optionalId = (field) => body(field).optional({ values: 'null' })
   .custom((v) => v === '' || isObjectId(v)).withMessage(`Invalid ${field}`);
 
 export const validateTaskId = [param('id').custom(isObjectId).withMessage('Invalid task id')];
+/** Keys of files the browser uploaded straight to storage (services/directFileUpload.js). */
+const uploadKeys = (field) => [
+  body(field).optional().isArray({ max: 10 }).withMessage('Attach at most 10 files'),
+  body(`${field}.*`).optional().isString().isLength({ max: 300 }).withMessage('Invalid file'),
+];
 
 export const validateTaskList = [
   query('view').optional().isIn(['mine', 'following', 'created', 'team', 'personal', 'project', 'approvals']).withMessage('Invalid view'),
@@ -128,6 +133,7 @@ export const validateCommentCreate = [
   body('text').optional().isString().withMessage('Write a comment first'),
   body('clientId').optional().isString().isLength({ max: 64 }),
   body('mentions').optional().custom((v) => Array.isArray(v) || (typeof v === 'string' && v.length <= 2000)).withMessage('Invalid mentions'),
+  ...uploadKeys('uploads'),
 ];
 
 const commentParams = [...validateTaskId, param('commentId').custom(isObjectId).withMessage('Invalid comment')];
@@ -339,15 +345,41 @@ export const validateTaskRules = [
 export const validateProjectUpdateList = [
   ...validateProjectId,
   query('before').optional().custom(isObjectId).withMessage('Invalid page cursor'),
+  query('cursor').optional().custom(isObjectId).withMessage('Invalid page cursor'),
+  query('sort').optional().isIn(['newest', 'oldest']).withMessage('Invalid sort'),
+  query('q').optional().isString().isLength({ max: 100 }).withMessage('Search for at most 100 characters'),
+  query('author').optional().custom((v) => v === 'me' || isObjectId(v)).withMessage('Invalid author'),
+  query('media').optional().isIn(['0', '1', 'true', 'false']).withMessage('Invalid value'),
+  query('from').optional().isDate({ format: 'YYYY-MM-DD', strictMode: true }).withMessage('Pick dates as YYYY-MM-DD'),
+  query('to').optional().isDate({ format: 'YYYY-MM-DD', strictMode: true }).withMessage('Pick dates as YYYY-MM-DD'),
 ];
 export const validateProjectUpdateCreate = [
   ...validateProjectId,
   body('text').optional().isString().withMessage('Write an update first'),
   body('clientId').optional().isString().isLength({ max: 64 }),
+  ...uploadKeys('uploads'),
 ];
+const uploadTargetFiles = [
+  body('files').isArray({ min: 1, max: 10 }).withMessage('Attach 1 to 10 files'),
+  body('files.*.name').isString().isLength({ min: 1, max: 200 }).withMessage('Invalid file name'),
+  body('files.*.type').optional({ values: 'falsy' }).isString().isLength({ max: 100 }),
+  body('files.*.size').isInt({ min: 1 }).withMessage('Invalid file size'),
+];
+export const validateProjectUploadTargets = [...validateProjectId, ...uploadTargetFiles];
+export const validateTaskUploadTargets = [...validateTaskId, ...uploadTargetFiles];
+export const validateTaskFilesAdd = [...validateTaskId, ...uploadKeys('uploads')];
 export const validateProjectUpdateId = [
   ...validateProjectId,
   param('updateId').custom(isObjectId).withMessage('Invalid update'),
+];
+export const validateProjectUpdateEdit = [
+  ...validateProjectId,
+  param('updateId').custom(isObjectId).withMessage('Invalid update'),
+  body('rev').isInt({ min: 0 }).withMessage('Reload and try again'),
+  body('text').optional().isString(),
+  body('keep').optional().isArray({ max: 10 }),
+  body('keep.*').optional().isString().isLength({ max: 140 }),
+  ...uploadKeys('uploads'),
 ];
 export const validateProjectFileName = [
   ...validateProjectId,

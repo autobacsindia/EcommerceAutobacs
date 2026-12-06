@@ -14,6 +14,7 @@ import {
   encodeCursor, decodeCursor, afterClause, sortSpec,
 } from '../../../utils/listQuery.js';
 import { recordHrAudit } from '../audit.js';
+import { isOwnRecord, OWN_RECORD_MESSAGE } from '../../../middleware/hrAuth.js';
 import { fail } from './errors.js';
 import { withTx, isDuplicateKey } from './tx.js';
 import { isValidSequence } from './dayRules.js';
@@ -123,6 +124,7 @@ export async function decideCorrection(actor, id, { decision, note = '', rev } =
   if (c.status !== 'pending') throw fail('This correction was already decided', 409);
   const employee = await employeeRepository.findById(c.employee);
   if (!employee) throw fail('Correction not found', 404);
+  if (isOwnRecord(actor, employee)) throw fail(OWN_RECORD_MESSAGE, 403);
   const decisionNote = String(note || '').slice(0, 500);
   const now = new Date();
 

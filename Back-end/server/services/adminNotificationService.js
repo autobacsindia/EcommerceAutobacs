@@ -854,6 +854,15 @@ const salesContacts = async (order) => {
   return teamStaff('sales', { headsOnly: true });
 };
 
+/**
+ * Who records the customer's answer on an out-of-stock line (teamWorkflowService
+ * can.decide): the seller's side, or — a website order has no seller and there is
+ * no sales head — the marketing head (owner, 2026-12-05).
+ */
+const decisionContacts = async (order) => (order.salesUser
+  ? salesContacts(order)
+  : teamStaff('marketing', { headsOnly: true }));
+
 /** Send one message to each staff recipient (de-duplicated). Never throws. */
 const sendToStaff = async (people, { subject, text, html }, context) => {
   const recipients = new Map();
@@ -1086,11 +1095,11 @@ export const emailTeamShippedAlert = async ({ orderId, shipmentId, fromWarehouse
   }, `Shipped alert (order ${orderId})`);
 };
 
-/** Procurement marked an item out of stock: the sales side must ask the customer. */
+/** Procurement marked an item out of stock: the seller (website order: the marketing head) asks the customer. */
 export const emailTeamOutOfStockAlert = async ({ orderId, itemId }) => {
   const order = await teamOrder(orderId);
   if (!order) return { status: 'not-found' };
-  const people = await salesContacts(order);
+  const people = await decisionContacts(order);
   const ref = orderRef(order);
   const subject = `Out of stock: ${ref} — ask the customer`;
   const intro = 'Procurement could not get this item. Please call the customer: will they wait for stock, or do they want a refund?';

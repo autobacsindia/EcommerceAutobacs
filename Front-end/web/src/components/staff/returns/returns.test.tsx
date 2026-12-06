@@ -51,6 +51,10 @@ describe('tabs per team', () => {
     expect(keys({ team: 'sales', isHead: false, canSell: true, isAdmin: false })).toEqual(['mine']);
     expect(keys({ team: 'sales', isHead: true, canSell: true, isAdmin: false })).toEqual(['mine', 'all']);
     expect(keys({ team: 'marketing', isHead: false, canSell: false, isAdmin: false })).toEqual([]);
+    // The marketing head follows website-order returns, and only those.
+    expect(keys({ team: 'marketing', isHead: true, canSell: false, isAdmin: false })).toEqual(['website']);
+    // Only the admin pays bank-transfer refunds.
+    expect(keys({ team: '', isHead: true, canSell: false, isAdmin: true })).toContain('payout');
   });
 });
 
@@ -191,11 +195,133 @@ describe('the refund box (accounts)', () => {
     expect(screen.getByRole('button', { name: /Send refund/ })).toBeDisabled();
   });
 
-  it('a bank-transfer order is paid back by an admin — no button for accounts', async () => {
+  it('a bank-transfer order, already paid by hand: accounts records it with its UTR — required, and confirmed first', async () => {
     get.mockResolvedValue({ success: true, return: { ...ready, refundRoute: 'offline' } });
+    post.mockImplementation((url: string) => Promise.resolve(url.endsWith('/refund-preview') ? preview() : { success: true }));
     wrap(<ReturnPanel id="r1" showRefund />);
-    expect(await screen.findByText(/paid by an admin/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Send refund/ })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /Already paid the customer yourself/ }));
+    const record = await screen.findByRole('button', { name: /Record refund of ₹9,200/ });
+    expect(record).toBeDisabled();
+    fireEvent.change(screen.getByPlaceholderText(/UTR 4123/), { target: { value: 'UTR777' } });
+    expect(record).toBeEnabled();
+    fireEvent.click(record);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, record ₹9,200' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/returns/r1/refund', expect.objectContaining({
+      method: 'offline', offlineMethod: 'bank_transfer', reference: 'UTR777', expectedAmount: 9200,
+    })));
+  });
+});
+
+describe('bank-transfer refund paid by the admin', () => {
+  const offline = {
+    ...base, status: 'received' as const, inspection: { passed: true }, refundRoute: 'offline' as const,
+    can: { ...base.can, review: false, refund: true },
+  };
+  const preview = (over = {}) => ({
+    success: true,
+    preview: {
+      breakdown: { goodsGross: 11610, goodsNet: 11610, discountShare: 0, shippingShare: 0, service: 0, pickupDeduction: 0, restocking: 0, total: 11610 },
+      refundNow: 11610, orderTotal: 11610, alreadyRefunded: 0, maxRefundable: 11610, hasOurFault: false, hasCustomerFault: true,
+      fullRefundOnly: false, paidBy: null, serviceLineOptions: [], canSend: true, limit: 25000, ...over,
+    },
+  });
+  const payout = (over = {}) => ({
+    status: 'waiting_admin' as const, statusLabel: 'Waiting for admin payment', accountName: 'Amalek K', accountNumber: 'XXXXXXXX6789', last4: '6789',
+    ifsc: 'HDFC0001234', bankName: 'HDFC Bank', upiId: '', amount: 11610, creditNoteNo: '', serviceLines: [], requestedByName: 'Fathima',
+    requestedAt: '2026-12-05T10:00:00Z', rev: 1, decidedByName: '', decidedAt: null, rejectReason: '',
+    can: { edit: true, cancel: true, pay: false, reject: false }, ...over,
+  });
+  const type = (name: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
+
+  it('accounts sends the bank details with the server figure — the button waits for a valid form', async () => {
+    get.mockResolvedValue({ success: true, return: offline });
+    post.mockImplementation((url: string) => Promise.resolve(url.endsWith('/refund-preview') ? preview() : { success: true }));
+    wrap(<ReturnPanel id="r1" showRefund />);
+    const sendBtn = await screen.findByRole('button', { name: 'Send ₹11,610 to admin for payment' });
+    expect(sendBtn).toBeDisabled();
+    type('Account holder name', 'Amalek K');
+    type('Account number', '50100123456789');
+    type('Account number again', '50100123456780');
+    type('IFSC', 'hdfc0001234');
+    type('Bank name', 'HDFC Bank');
+    expect(screen.getByText('The two account numbers do not match.')).toBeInTheDocument();
+    expect(sendBtn).toBeDisabled();
+    type('Account number again', '50100123456789');
+    type('IFSC', 'HDFC1001234');
+    expect(sendBtn).toBeDisabled();
+    type('IFSC', 'hdfc0001234');
+    expect(sendBtn).toBeEnabled();
+    fireEvent.click(sendBtn);
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/returns/r1/payout', expect.objectContaining({
+      accountName: 'Amalek K', accountNumber: '50100123456789', ifsc: 'HDFC0001234', expectedAmount: 11610, formKey: expect.any(String),
+    })));
+    // Nothing else that moves money was called.
+    expect(post.mock.calls.filter(([url]) => url === '/staff/returns/r1/refund')).toHaveLength(0);
+  });
+
+  it('above the limit, ordinary accounts cannot send it', async () => {
+    get.mockResolvedValue({ success: true, return: offline });
+    post.mockResolvedValue(preview({ refundNow: 30000, canSend: false }));
+    wrap(<ReturnPanel id="r1" showRefund />);
+    expect(await screen.findByText(/sent by the accounts head or an admin/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /to admin for payment/ })).toBeNull();
+  });
+
+  it('while it waits, accounts sees it masked and may cancel — but not pay', async () => {
+    get.mockResolvedValue({ success: true, return: { ...offline, payout: payout() } });
+    post.mockImplementation((url: string) => Promise.resolve(url.endsWith('/refund-preview') ? preview() : { success: true }));
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    wrap(<ReturnPanel id="r1" showRefund />);
+    expect(await screen.findByText(/Waiting for admin payment — ₹11,610/)).toBeInTheDocument();
+    expect(screen.getByText('XXXXXXXX6789')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /record it/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Send ₹/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel request' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/returns/r1/payout/cancel', { rev: 1 }));
+  });
+
+  it('once the admin has opened the account number, accounts can no longer edit or cancel', async () => {
+    get.mockResolvedValue({ success: true, return: { ...offline, payout: payout({ revealedAt: '2026-12-05T11:00:00Z', revealedByName: 'Admin', can: { edit: false, cancel: false, pay: false, reject: false } }) } });
+    post.mockResolvedValue(preview());
+    wrap(<ReturnPanel id="r1" showRefund />);
+    expect(await screen.findByText(/Admin is paying this \(Admin\)/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel request' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit bank details' })).toBeNull();
+  });
+
+  it('the admin reveals the number, records the UTR after confirming, or sends it back with a reason', async () => {
+    get.mockResolvedValue({ success: true, return: { ...offline, payout: payout({ can: { edit: true, cancel: true, pay: true, reject: true } }) } });
+    post.mockImplementation((url: string) => {
+      if (url.endsWith('/refund-preview')) return Promise.resolve(preview());
+      if (url.endsWith('/payout/reveal')) return Promise.resolve({ success: true, bank: { accountNumber: '50100123456789' } });
+      return Promise.resolve({ success: true });
+    });
+    wrap(<ReturnPanel id="r1" showRefund />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Show full account number' }));
+    expect(await screen.findByText('50100123456789')).toBeInTheDocument();
+
+    const paid = screen.getByRole('button', { name: /I've paid ₹11,610/ });
+    expect(paid).toBeDisabled();
+    fireEvent.change(screen.getByPlaceholderText(/UTR 4123/), { target: { value: 'UTR412345678901' } });
+    fireEvent.click(paid);
+    expect(post).not.toHaveBeenCalledWith('/staff/returns/r1/payout/pay', expect.anything());
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, record ₹11,610' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/returns/r1/payout/pay', expect.objectContaining({ reference: 'UTR412345678901', via: 'bank_transfer', rev: 1 })));
+    expect(post.mock.calls.filter(([url]) => url === '/staff/returns/r1/payout/pay')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send back to Accounts' }));
+    fireEvent.change(screen.getByLabelText(/Why are you sending it back/), { target: { value: 'Name does not match' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Send back to Accounts' })[0]);
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/returns/r1/payout/reject', { reason: 'Name does not match', rev: 1 }));
+  });
+
+  it('a request the admin sent back shows why, with the form ready to fix', async () => {
+    get.mockResolvedValue({ success: true, return: { ...offline, payout: payout({ status: 'rejected', rejectReason: 'Wrong IFSC', decidedByName: 'Admin', can: { edit: false, cancel: false, pay: false, reject: false } }) } });
+    post.mockResolvedValue(preview());
+    wrap(<ReturnPanel id="r1" showRefund />);
+    expect(await screen.findByText(/The admin sent this back \(Admin\): Wrong IFSC/)).toBeInTheDocument();
+    expect(await screen.findByLabelText('Account holder name')).toHaveValue('Amalek K');
+    expect(screen.getByLabelText('Account number')).toHaveValue('');
   });
 });
 

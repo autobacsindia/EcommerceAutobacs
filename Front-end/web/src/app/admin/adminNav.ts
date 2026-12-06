@@ -153,6 +153,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       { href: '/admin/staff', label: 'Staff & teams', icon: IdCard, keywords: 'employees people hr' },
       { href: '/admin/team-activity', label: 'Team activity', icon: Timer },
+      // The anonymous year-end staff survey's results (the survey itself is /thank-you-2026).
+      { href: '/admin/staff-survey', label: 'Staff survey', icon: MessageSquareQuote, keywords: 'year end feedback anonymous enps' },
       { href: '/admin/delays', label: 'Delays by person', icon: AlarmClock, keywords: 'late' },
       // Every department's waiting work, coloured by how long it has been held.
       { href: '/admin/hot-soup', label: 'Hot soup', icon: Flame, keywords: 'late waiting heat board summary' },

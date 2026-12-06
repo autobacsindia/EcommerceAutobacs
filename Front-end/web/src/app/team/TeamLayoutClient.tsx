@@ -19,6 +19,7 @@ import CallProvider from '@/components/calls/CallProvider';
 import { ChatStreamProvider } from '@/hooks/useChatStream';
 import ProjectReminderPopup from '@/components/tasks/ProjectReminderPopup';
 import NewWorkPopup from '@/components/notifications/NewWorkPopup';
+import LiveWorkSync from '@/components/notifications/LiveWorkSync';
 import { LateTasksPrompt } from '@/components/tasks/lateDates';
 
 type NavItem = { href: string; label: string; icon: LucideIcon };
@@ -93,6 +94,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
   if (team === 'accounts') nav.push({ href: '/team/gst-invoices', label: 'GST invoices', icon: ReceiptText });
   if (team === 'operations') nav.push({ href: '/team/deliveries', label: 'Deliveries', icon: Truck }, paid, delivered);
   if (team === 'marketing') nav.push(...MARKETING_AREAS.map(({ href, label, icon }) => ({ href, label, icon })));
+  // The Marketing head answers out-of-stock website orders (no seller, no sales head) — the server's can.decide.
+  if (team === 'marketing' && isHead) nav.push({ href: '/team/decisions', label: 'Customer decisions', icon: PhoneCall });
   // Developer (DevOps): every problem customers hit on the website, to fix and mark resolved.
   if (team === 'developer') nav.push({ href: '/team/site-errors', label: 'Website errors', icon: Bug });
   /*
@@ -101,7 +104,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
     confirms supplier money;
     sellers raise returns for customers and follow their own.
   */
-  if (['operations', 'procurement', 'accounts'].includes(team) || (team === 'sales' && canSell)) {
+  // The marketing head follows website-order returns (no seller) to call the customer.
+  if (['operations', 'procurement', 'accounts'].includes(team) || (team === 'sales' && canSell) || (team === 'marketing' && isHead)) {
     nav.push({ href: '/team/returns', label: 'Returns', icon: Undo2 });
   }
   /*
@@ -233,6 +237,8 @@ export default function TeamLayoutClient({
         {children}
         <ProjectReminderPopup tasksHref="/team/tasks" />
         <NewWorkPopup />
+        {/* New tasks, approvals, hot soup and chat badges show without a reload. */}
+        <LiveWorkSync />
         <LateTasksPrompt base="/team/tasks" />
       </PanelShell>
     </CallProvider>

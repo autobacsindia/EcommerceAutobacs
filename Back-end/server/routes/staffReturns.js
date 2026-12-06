@@ -11,6 +11,7 @@
  *   review, pickup, received, inspect      operations, admin
  *   direct-to-supplier, supplier claims    procurement, admin
  *   refund                                 accounts (≤ ₹25,000), accounts head, admin
+ *   bank-transfer refund to the admin      accounts sends (same limit), admin pays / sends back
  *   supplier money received                accounts, admin
  */
 import express from 'express';
@@ -27,6 +28,7 @@ import {
   validateClaimPromise, validateClaimMoney,
 } from '../validators/staffReturns.validator.js';
 import returnService from '../services/returnService.js';
+import returnPayout from '../services/returnPayoutService.js';
 
 const router = express.Router();
 
@@ -37,7 +39,7 @@ const ok = (res, ret) => res.json({ success: true, return: ret });
 
 // ── Lists ─────────────────────────────────────────────────────────────────────
 
-// @route  GET /staff/returns?queue=review|pickup|inspect|supplier_pickup|refund|supplier|mine|all
+// @route  GET /staff/returns?queue=review|pickup|inspect|supplier_pickup|refund|supplier|mine|website|all
 //          &q=&reason=&origin=website|staff|recorded&from=&to=&sort=newest|oldest&cursor=
 router.get('/', validateReturnList, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await returnService.listReturns(req.user, req.query)) });
@@ -124,6 +126,26 @@ router.post('/:id/refund-preview', validateReturnRefundBody, asyncHandler(async 
 }));
 router.post('/:id/refund', validateReturnRefundBody, asyncHandler(async (req, res) => {
   res.json(await returnService.sendRefund(req.user, req.params.id, req));
+}));
+
+// Track A, bank-transfer / cash orders: Accounts sends the customer's bank details to
+// the admin, who pays and records the UTR (services/returnPayoutService.js).
+router.post('/:id/payout', validateReturnId, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await returnPayout.requestPayout(req.user, req.params.id, req.body, req)) });
+}));
+router.post('/:id/payout/cancel', validateReturnId, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await returnPayout.cancelPayout(req.user, req.params.id, req.body, req)) });
+}));
+router.post('/:id/payout/reject', validateReturnId, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await returnPayout.rejectPayout(req.user, req.params.id, req.body, req)) });
+}));
+router.post('/:id/payout/pay', validateReturnId, validateRequest, asyncHandler(async (req, res) => {
+  res.json(await returnPayout.payPayout(req.user, req.params.id, req.body, req));
+}));
+// The full account number (accounts / admin; audit-logged). POST so it is never a cacheable GET.
+router.post('/:id/payout/reveal', validateReturnId, validateRequest, asyncHandler(async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json({ success: true, bank: await returnPayout.revealBank(req.user, req.params.id, req) });
 }));
 
 // Track B — the supplier claim (procurement); money received (accounts).

@@ -63,7 +63,8 @@ describe('accessFor mirrors the RV web menu', () => {
   });
 
   test('marketing head: Meta leads only; marketing member, developer, HR: tasks only', () => {
-    expect(accessFor(staff({ team: 'marketing', isHead: true }))).toMatchObject({ metaLeads: true, websiteLeads: false, orderLists: [] });
+    // …and Customer decisions: out-of-stock website orders have no seller, so the marketing head answers them.
+    expect(accessFor(staff({ team: 'marketing', isHead: true }))).toMatchObject({ metaLeads: true, websiteLeads: false, orderLists: [], workQueues: ['decisions'] });
     for (const team of ['marketing', 'developer', 'hr'] as const) {
       expect(accessFor(staff({ team }))).toEqual({
         allowed: true, tasks: true, orderLists: [], websiteLeads: false, metaLeads: false, quotations: false, approvals: false, teamSummary: false,

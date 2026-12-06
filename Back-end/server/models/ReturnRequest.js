@@ -445,6 +445,51 @@ const ReturnRequestSchema = new mongoose.Schema({
     ...revertFields()
   },
 
+  /*
+    Bank-transfer / cash refunds sent to the admin to pay (owner, 2026-12-05):
+    Accounts types the customer's bank details and sends the refund; the admin pays it
+    from the bank and records the UTR, which runs the SAME offline refund as before
+    (returnRefundService.initiateRefund). services/returnPayoutService.js owns it.
+
+    `payoutStatus` is the only part a list or a non-accounts screen ever reads.
+    `payout` (the bank details) is `select: false`: no query returns it unless it asks
+    for it by name, and only accounts and the admin are ever shown it. The account
+    number is AES-256-GCM encrypted (utils/fieldEncryption) before it is written;
+    screens show XXXXXXXX + `accountLast4`.
+  */
+  payoutStatus: { type: String, enum: ['waiting_admin', 'rejected', 'cancelled', 'paid'], default: undefined },
+  payout: {
+    type: new mongoose.Schema({
+      accountName:   { type: String, required: true, trim: true, maxlength: 120 },
+      accountNumber: { type: String, required: true }, // encrypted
+      accountLast4:  { type: String, required: true, match: /^\d{4}$/ },
+      ifsc:          { type: String, required: true, uppercase: true, match: /^[A-Z]{4}0[A-Z0-9]{6}$/ },
+      bankName:      { type: String, trim: true, maxlength: 120, default: '' },
+      upiId:         { type: String, trim: true, maxlength: 100, default: '' },
+      // The SERVER's refund figure when it was sent; the admin's payment must match it.
+      amount:        { type: Number, required: true, min: 0.01 },
+      // Accounts' refund choices, replayed when the admin pays so the figure is the same.
+      serviceLines:  { type: [{ orderItemId: { type: mongoose.Schema.Types.ObjectId }, _id: false }], default: [] },
+      creditNoteNo:  { type: String, trim: true, maxlength: 60, default: '' },
+      requestedBy:     { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+      requestedByName: { type: String, default: '' },
+      requestedAt:     { type: Date, required: true },
+      formKey:       { type: String, default: '', maxlength: 64 },
+      // Bumped by every send / edit: the admin pays the version they looked at.
+      rev:           { type: Number, default: 1 },
+      decidedBy:     { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+      decidedByName: { type: String, default: '' },
+      decidedAt:     { type: Date, default: null },
+      rejectReason:  { type: String, default: '', maxlength: 500 },
+      // The admin opened the full account number — they may be making the transfer now,
+      // so Accounts can no longer edit or cancel it (the admin can send it back).
+      revealedAt:     { type: Date, default: null },
+      revealedByName: { type: String, default: '' },
+    }, { _id: false }),
+    default: undefined,
+    select: false,
+  },
+
   adminNotes:      String,
   rejectionReason: String,
 

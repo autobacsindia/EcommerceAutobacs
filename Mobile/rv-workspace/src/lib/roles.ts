@@ -83,7 +83,8 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
   const workQueues: WorkQueue[] = [];
   if (team === 'procurement') workQueues.push('procurement', 'deliveries');
   if (team === 'operations') workQueues.push('deliveries');
-  if (seller) workQueues.push('decisions');
+  // The marketing head answers out-of-stock WEBSITE orders (no seller; the server's can.decide).
+  if (seller || (team === 'marketing' && s.isHead)) workQueues.push('decisions');
   if (team === 'accounts') workQueues.push('refunds');
 
   const returnQueues: ReturnQueue[] = [];

@@ -52,6 +52,18 @@ const urlMock = {
   r2PrivateUrl: async (opts) => { signed.push(opts); return `https://bucket.r2.test/${opts.key}?X-Amz-Signature=sig`; },
 };
 jest.unstable_mockModule('../services/storage/privateAssetUrl.js', () => ({ ...urlMock, default: urlMock }));
+// Direct uploads (services/directFileUpload.js): the browser PUTs into the same
+// private store the API writes to, so HEAD/first-bytes read from `stored`.
+const fakeSize = new Map(); // key → a size to report without holding the bytes
+const presigned = [];
+const r2 = {
+  presignPut: async (opts) => { presigned.push(opts); return { url: `https://r2.test/put/${opts.key}`, expiresIn: 900 }; },
+  headObject: async ({ key }) => (stored.has(key) ? { key, bytes: fakeSize.get(key) ?? stored.get(key).length } : null),
+  getObjectHead: async ({ key, bytes = 512 }) => (stored.get(key) || Buffer.alloc(0)).subarray(0, bytes),
+};
+const r2Rest = Object.fromEntries(['resetClient', 'putObject', 'objectExists', 'getObjectBuffer', 'deleteObject', 'deleteObjects', 'listKeys', 'presignGet', 'getObjectRange', 'downloadToFile', 'putFile']
+  .map((name) => [name, async () => null]));
+jest.unstable_mockModule('../services/storage/r2Provider.js', () => ({ ...r2Rest, ...r2, default: { ...r2Rest, ...r2 } }));
 
 const request = (await import('supertest')).default;
 const { app, cronService, adaptiveThrottlingService } = await import('../app.js');
@@ -85,6 +97,7 @@ async function signIn(email) {
     get: (url) => agent.get(`${BASE}${url}`),
     raw: (url) => agent.get(url).redirects(0),
     post: (url, body = {}) => agent.post(`${BASE}${url}`).set('X-XSRF-TOKEN', csrf).send(body),
+    patch: (url, body = {}) => agent.patch(`${BASE}${url}`).set('X-XSRF-TOKEN', csrf).send(body),
     del: (url) => agent.delete(`${BASE}${url}`).set('X-XSRF-TOKEN', csrf),
     upload: (url, { fields = {}, files = [] }) => {
       let r = agent.post(`${BASE}${url}`).set('X-XSRF-TOKEN', csrf);
@@ -115,15 +128,19 @@ describe('Project updates and task videos', () => {
     if (cronService?.shutdown) cronService.shutdown();
     if (adaptiveThrottlingService?.shutdown) adaptiveThrottlingService.shutdown();
   });
-  afterEach(async () => { await dbHandler.clearDatabase(); stored.clear(); signed.length = 0; });
+  afterEach(async () => {
+    await dbHandler.clearDatabase(); stored.clear(); signed.length = 0; fakeSize.clear(); presigned.length = 0;
+  });
 
-  let admin, owner, member, outsider, projectId;
+  let admin, owner, member, outsider, head, projectId;
   const path = () => `/staff/tasks/projects/${projectId}/updates`;
   beforeEach(async () => {
     admin = await makeUser('Vyshnav', 'admin', undefined);
     owner = await makeUser('Nevin', 'staff', { team: 'operations', isHead: true, active: true });
     member = await makeUser('Ravi', 'staff', { team: 'operations', isHead: false, active: true });
     outsider = await makeUser('Bala', 'staff', { team: 'sales', isHead: false, active: true });
+    // A head of the project's team who is not on it: runs it, so may edit and delete.
+    head = await makeUser('Anu', 'staff', { team: 'operations', isHead: true, active: true });
     const res = await owner.session.post('/staff/tasks/projects', { name: 'Hilux fitting', memberIds: [member.id] });
     expect(res.status).toBe(201);
     projectId = res.body.project.id;
@@ -175,7 +192,7 @@ describe('Project updates and task videos', () => {
       expect(first.headers['cache-control']).toMatch(/no-store/);
       expect(first.body.updates).toHaveLength(20);
       expect(first.body.updates[0].text).toBe('u21');
-      expect(first.body.updates[0]).toMatchObject({ mine: false, canDelete: true }); // the owner may delete
+      expect(first.body.updates[0]).toMatchObject({ mine: false, canDelete: true, canEdit: true }); // the owner may change it
       const second = await owner.session.get(`${path()}?before=${first.body.nextBefore}`);
       expect(second.body.updates.map((u) => u.text)).toEqual(['u1', 'u0']);
       expect(second.body.nextBefore).toBeNull();
@@ -224,13 +241,14 @@ describe('Project updates and task videos', () => {
       expect((await owner.session.raw(`${BASE}/staff/tasks/projects/${projectId}/files/..%2F..%2Ftasks%2Fx.png`)).status).toBe(404);
     });
 
-    it('refuses a wrong type, bytes that lie about their type, and a video over 40 MB', async () => {
+    it('refuses a wrong type, bytes that lie about their type, and a video over 25 MB', async () => {
       const exe = await member.session.upload(path(), { files: [{ buffer: Buffer.from('MZ\x90\x00'), name: 'x.exe', type: 'application/x-msdownload' }] });
       expect(exe.status).toBe(400);
       const fake = await member.session.upload(path(), { files: [{ buffer: Buffer.from('not a video at all'), name: 'clip.mp4', type: 'video/mp4' }] });
       expect(fake.status).toBe(400);
-      const big = await member.session.upload(path(), { files: [mp4('long.mp4', padTo(MP4, 40 * MB + 1))] });
-      expect([400, 413]).toContain(big.status);
+      const big = await member.session.upload(path(), { files: [mp4('long.mp4', padTo(MP4, 25 * MB + 1))] });
+      expect(big.status).toBe(400);
+      expect(big.body.message).toMatch(/"long\.mp4" is 25 MB — videos can be up to 25 MB/);
       expect(await StaffProjectUpdate.countDocuments()).toBe(0);
       expect(stored.size).toBe(0);
     });
@@ -259,6 +277,246 @@ describe('Project updates and task videos', () => {
       // Archived projects are hidden from members, so the post finds nothing.
       expect([404, 409]).toContain((await owner.session.post(path(), { text: 'late' })).status);
       expect(await StaffProjectUpdate.countDocuments()).toBe(0);
+    });
+  });
+
+  describe('direct uploads (browser → storage, keys posted)', () => {
+    const targets = (who, files) => who.session.post(`${path()}/uploads`, { files });
+    /** What the browser does with a target: PUT the bytes. */
+    const put = (target, buffer, reportSize) => {
+      stored.set(target.key, buffer);
+      if (reportSize) fakeSize.set(target.key, reportSize);
+    };
+
+    it('two phone videos (2.3 MB + 3.2 MB) post as one small JSON request', async () => {
+      const t = await targets(member, [
+        { name: 'Left Headlight.mp4', type: 'video/mp4', size: Math.round(2.3 * MB) },
+        { name: 'Right Headlight.mp4', type: 'video/mp4', size: Math.round(3.2 * MB) },
+      ]);
+      expect(t.status).toBe(200);
+      expect(t.headers['cache-control']).toMatch(/no-store/);
+      expect(t.body.uploads).toHaveLength(2);
+      for (const u of t.body.uploads) {
+        expect(u.key).toMatch(new RegExp(`^projects/${projectId}/\\d{13}-[a-f0-9]{8}-[\\w\\- .]+\\.mp4$`));
+        expect(u.uploadUrl).toBe(`https://r2.test/put/${u.key}`);
+      }
+      // Signed for the exact size: storage refuses any bigger body.
+      expect(presigned.map((x) => [x.contentLength, x.contentType, x.scope])).toEqual([
+        [Math.round(2.3 * MB), 'video/mp4', 'private'], [Math.round(3.2 * MB), 'video/mp4', 'private'],
+      ]);
+      t.body.uploads.forEach((u, i) => put(u, MP4, [Math.round(2.3 * MB), Math.round(3.2 * MB)][i]));
+
+      const res = await member.session.post(path(), {
+        text: 'Delivered to SS Detailing Studio', clientId: 'direct-00000001', uploads: t.body.uploads.map((u) => u.key),
+      });
+      expect(res.status).toBe(201);
+      expect(res.body.update.files.map((f) => [f.kind, f.name, f.size])).toEqual([
+        ['video', 'Left Headlight.mp4', Math.round(2.3 * MB)], ['video', 'Right Headlight.mp4', Math.round(3.2 * MB)],
+      ]);
+      // Served by the same access-checked route as before.
+      const play = await owner.session.raw(res.body.update.files[0].url);
+      expect(play.status).toBe(302);
+      expect((await outsider.session.raw(res.body.update.files[0].url)).status).toBe(404);
+      // A retry of the same post saves nothing new and keeps the files.
+      const again = await member.session.post(path(), {
+        text: 'Delivered to SS Detailing Studio', clientId: 'direct-00000001', uploads: t.body.uploads.map((u) => u.key),
+      });
+      expect(again.status).toBe(200);
+      expect(await StaffProjectUpdate.countDocuments()).toBe(1);
+      expect(stored.size).toBe(2);
+    });
+
+    it('a video over 25 MB is refused up front with a clear message, and again if storage holds a bigger one', async () => {
+      const over = await targets(member, [{ name: 'walkround.mp4', type: 'video/mp4', size: 25 * MB + 1 }]);
+      expect(over.status).toBe(400);
+      expect(over.body.message).toBe('"walkround.mp4" is 25 MB — videos can be up to 25 MB. Send a shorter clip.');
+      const exact = await targets(member, [{ name: 'ok.mp4', type: 'video/mp4', size: 25 * MB }]);
+      expect(exact.status).toBe(200);
+      const photo = await targets(member, [{ name: 'big.png', type: 'image/png', size: 10 * MB + 1 }]);
+      expect(photo.status).toBe(400);
+      expect(photo.body.message).toMatch(/photos and documents can be up to 10 MB/);
+
+      // Storage says the object is bigger than asked for: refused and removed.
+      const [u] = exact.body.uploads;
+      put(u, MP4, 25 * MB + 1);
+      const res = await member.session.post(path(), { uploads: [u.key] });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toMatch(/videos can be up to 25 MB/);
+      expect(stored.has(u.key)).toBe(false);
+      expect(await StaffProjectUpdate.countDocuments()).toBe(0);
+    });
+
+    it('refuses a wrong type, bytes that lie, a missing upload, and keys it did not mint', async () => {
+      expect((await targets(member, [{ name: 'x.exe', type: 'application/x-msdownload', size: 10 }])).status).toBe(400);
+      const [u] = (await targets(member, [{ name: 'clip.mp4', type: 'video/mp4', size: 18 }])).body.uploads;
+      // Never uploaded.
+      expect((await member.session.post(path(), { uploads: [u.key] })).status).toBe(400);
+      // Uploaded, but not a video.
+      put(u, Buffer.from('not a video at all'));
+      const fake = await member.session.post(path(), { uploads: [u.key] });
+      expect(fake.status).toBe(400);
+      expect(fake.body.message).toMatch(/does not look like a real MP4/);
+      expect(stored.has(u.key)).toBe(false);
+      // Outside this project's folder, or a path trick.
+      for (const key of ['tasks/abc/1700000000000-abcdef12-x.png', `projects/${projectId}/../x/1700000000000-abcdef12-x.png`, `projects/${projectId}/x.png`]) {
+        expect((await member.session.post(path(), { uploads: [key] })).status).toBe(400);
+      }
+      expect(await StaffProjectUpdate.countDocuments()).toBe(0);
+    });
+
+    it('a file already on someone else’s update cannot be claimed (or deleted) through a new post', async () => {
+      const [u] = (await targets(owner, [{ name: 'photo.png', type: 'image/png', size: PNG.length }])).body.uploads;
+      put(u, PNG);
+      expect((await owner.session.post(path(), { uploads: [u.key] })).status).toBe(201);
+      const steal = await member.session.post(path(), { text: 'mine now', uploads: [u.key] });
+      expect(steal.status).toBe(400);
+      expect(stored.has(u.key)).toBe(true);
+      expect(await StaffProjectUpdate.countDocuments()).toBe(1);
+    });
+
+    it('an outsider cannot get upload links; an archived project gives none', async () => {
+      expect((await targets(outsider, [{ name: 'a.png', type: 'image/png', size: 10 }])).status).toBe(404);
+      await StaffProject.updateOne({ _id: projectId }, { archivedAt: new Date() });
+      expect([404, 409]).toContain((await targets(owner, [{ name: 'a.png', type: 'image/png', size: 10 }])).status);
+      expect(presigned).toHaveLength(0);
+    });
+  });
+
+  describe('edit', () => {
+    const postWithPhotos = async (who, text) => {
+      const t = await who.session.post(`${path()}/uploads`, { files: [
+        { name: 'a.png', type: 'image/png', size: PNG.length }, { name: 'b.png', type: 'image/png', size: PNG.length },
+      ] });
+      t.body.uploads.forEach((u) => stored.set(u.key, PNG));
+      const res = await who.session.post(path(), { text, uploads: t.body.uploads.map((u) => u.key) });
+      expect(res.status).toBe(201);
+      return res.body.update;
+    };
+
+    it('the poster changes the words and the files; it shows as edited and keeps the earlier version', async () => {
+      const u = await postWithPhotos(member, 'Left headlight broken');
+      expect(u).toMatchObject({ rev: 0, edited: false, canEdit: true });
+      const [keep, drop] = u.files;
+      const [added] = (await member.session.post(`${path()}/uploads`, { files: [{ name: 'clip.mp4', type: 'video/mp4', size: MP4.length }] })).body.uploads;
+      stored.set(added.key, MP4);
+
+      const res = await member.session.patch(`${path()}/${u.id}`, {
+        rev: 0, text: '<p>Left headlight broken — <strong>return started</strong></p>', keep: [keep.fileName], uploads: [added.key],
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.update).toMatchObject({
+        rev: 1, edited: true, editedBy: 'Ravi', text: '<p>Left headlight broken — <strong>return started</strong></p>',
+      });
+      expect(res.body.update.files.map((f) => f.name)).toEqual(['a.png', 'clip.mp4']);
+      // The file taken off is gone from storage; the others stay.
+      expect(stored.has(`projects/${projectId}/${drop.fileName}`)).toBe(false);
+      expect(stored.has(`projects/${projectId}/${keep.fileName}`)).toBe(true);
+      expect((await owner.session.raw(drop.url)).status).toBe(404);
+
+      const h = await member.session.get(`${path()}/${u.id}/history`);
+      expect(h.status).toBe(200);
+      expect(h.body.history).toEqual([expect.objectContaining({ by: 'Ravi', text: 'Left headlight broken', files: ['a.png', 'b.png'] })]);
+      // Search sees the new words, not the formatting.
+      expect((await owner.session.get(`${path()}?q=return started`)).body.updates).toHaveLength(1);
+      expect((await owner.session.get(`${path()}?q=strong`)).body.updates).toHaveLength(0);
+    });
+
+    it('authors edit their own; the owner, a head of the team and the admin edit anyone’s; others cannot', async () => {
+      // A plain member cannot change the owner's update…
+      const owners = (await owner.session.post(path(), { text: 'owner’s' })).body.update;
+      const denied = await member.session.patch(`${path()}/${owners.id}`, { rev: 0, text: 'hijack' });
+      expect(denied.status).toBe(403);
+      expect((await member.session.del(`${path()}/${owners.id}`)).status).toBe(403);
+      expect((await member.session.get(path())).body.updates[0]).toMatchObject({ canEdit: false, canDelete: false });
+      // …but changes their own.
+      const u = (await member.session.post(path(), { text: 'v0' })).body.update;
+      expect((await outsider.session.patch(`${path()}/${u.id}`, { rev: 0, text: 'hijack' })).status).toBe(404);
+      let rev = 0;
+      for (const who of [owner, head, admin]) {
+        const res = await who.session.patch(`${path()}/${u.id}`, { rev, text: `by ${who.user.name}` });
+        expect(res.status).toBe(200);
+        rev = res.body.update.rev;
+      }
+      expect(rev).toBe(3);
+      // What each sees on the feed.
+      expect((await head.session.get(path())).body.updates[0]).toMatchObject({ canEdit: true, canDelete: true, mine: false });
+      expect((await member.session.get(path())).body.updates[0]).toMatchObject({ canEdit: true, mine: true });
+      // A head may also delete it.
+      expect((await head.session.del(`${path()}/${u.id}`)).status).toBe(200);
+    });
+
+    it('a stale edit is refused (409), not silently overwritten; empty and deleted are refused', async () => {
+      const u = (await member.session.post(path(), { text: 'v0' })).body.update;
+      expect((await member.session.patch(`${path()}/${u.id}`, { rev: 0, text: 'v1' })).status).toBe(200);
+      const stale = await owner.session.patch(`${path()}/${u.id}`, { rev: 0, text: 'from an old screen' });
+      expect(stale.status).toBe(409);
+      expect((await StaffProjectUpdate.findById(u.id).lean()).text).toBe('v1');
+      expect((await member.session.patch(`${path()}/${u.id}`, { rev: 1, text: '<p> </p>' })).status).toBe(400);
+      expect((await member.session.patch(`${path()}/${u.id}`, { text: 'no rev' })).status).toBe(400);
+      await member.session.del(`${path()}/${u.id}`);
+      expect((await member.session.patch(`${path()}/${u.id}`, { rev: 1, text: 'back' })).status).toBe(409);
+    });
+
+    it('another member cannot see an update’s history', async () => {
+      const u = (await owner.session.post(path(), { text: 'v0' })).body.update;
+      expect((await member.session.get(`${path()}/${u.id}/history`)).status).toBe(403);
+      expect((await outsider.session.get(`${path()}/${u.id}/history`)).status).toBe(404);
+    });
+  });
+
+  describe('toolbar: search, filters, sort', () => {
+    beforeEach(async () => {
+      await member.session.post(path(), { text: '<p>GR <em>headlights</em> for Toyota Hilux × 1</p>' });
+      const [u] = (await owner.session.post(`${path()}/uploads`, { files: [{ name: 'box.png', type: 'image/png', size: PNG.length }] })).body.uploads;
+      stored.set(u.key, PNG);
+      await owner.session.post(path(), { text: 'BMC CDA delivered', uploads: [u.key] });
+      await member.session.post(path(), { text: 'Towing mirrors (1+1) packed' });
+    });
+    const texts = (res) => res.body.updates.map((u) => u.text);
+
+    it('searches the words, case-insensitive, with regex characters taken literally', async () => {
+      expect(texts(await owner.session.get(`${path()}?q=HILUX`))).toEqual(['<p>GR <em>headlights</em> for Toyota Hilux × 1</p>']);
+      expect(texts(await owner.session.get(`${path()}?q=${encodeURIComponent('(1+1)')}`))).toEqual(['Towing mirrors (1+1) packed']);
+      expect(texts(await owner.session.get(`${path()}?q=${encodeURIComponent('.*')}`))).toEqual([]);
+      expect((await owner.session.get(`${path()}?q=${'x'.repeat(101)}`)).status).toBe(400);
+    });
+
+    it('filters by author, by having photos or videos, and by date (IST days)', async () => {
+      expect(texts(await member.session.get(`${path()}?author=me`))).toEqual(['Towing mirrors (1+1) packed', '<p>GR <em>headlights</em> for Toyota Hilux × 1</p>']);
+      expect(texts(await member.session.get(`${path()}?author=${owner.id}`))).toEqual(['BMC CDA delivered']);
+      expect(texts(await member.session.get(`${path()}?media=1`))).toEqual(['BMC CDA delivered']);
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      expect((await member.session.get(`${path()}?from=${today}&to=${today}`)).body.updates).toHaveLength(3);
+      expect((await member.session.get(`${path()}?to=2020-01-01`)).body.updates).toHaveLength(0);
+      expect((await member.session.get(`${path()}?from=2026-02-30`)).status).toBe(400);
+      expect((await member.session.get(`${path()}?author=nope`)).status).toBe(400);
+      const authors = await member.session.get(`${path()}/authors`);
+      expect(authors.body.authors.map((a) => [a.name, a.count, a.me])).toEqual([['Ravi', 2, true], ['Nevin', 1, false]]);
+      expect((await outsider.session.get(`${path()}/authors`)).status).toBe(404);
+    });
+
+    it('a deleted update stays as a placeholder in the timeline but drops out of filtered views', async () => {
+      const first = (await member.session.get(path())).body.updates[0];
+      await member.session.del(`${path()}/${first.id}`);
+      expect((await member.session.get(path())).body.updates[0]).toMatchObject({ id: first.id, deleted: true });
+      expect((await member.session.get(`${path()}?author=me`)).body.updates).toHaveLength(1);
+    });
+
+    it('sorts oldest first with its own cursor, never skip', async () => {
+      for (let i = 0; i < 20; i += 1) await member.session.post(path(), { text: `n${i}` });
+      const a = await member.session.get(`${path()}?sort=oldest`);
+      expect(texts(a)[0]).toBe('<p>GR <em>headlights</em> for Toyota Hilux × 1</p>');
+      expect(a.body.updates).toHaveLength(20);
+      expect(a.body.nextBefore).toBeNull();
+      const b = await member.session.get(`${path()}?sort=oldest&cursor=${a.body.nextCursor}`);
+      expect(texts(b)).toEqual(['n17', 'n18', 'n19']);
+      expect(b.body.nextCursor).toBeNull();
+      // Newest first is the default, and its cursor pages the other way.
+      const n = await member.session.get(path());
+      expect(texts(n)[0]).toBe('n19');
+      const n2 = await member.session.get(`${path()}?cursor=${n.body.nextCursor}`);
+      expect(texts(n2)[2]).toBe('<p>GR <em>headlights</em> for Toyota Hilux × 1</p>');
+      expect((await member.session.get(`${path()}?sort=sideways`)).status).toBe(400);
     });
   });
 

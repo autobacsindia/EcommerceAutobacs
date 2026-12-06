@@ -7,27 +7,31 @@
  * the panel draws the editor from this list (GET /staff/tasks/projects/templates)
  * and the server validates against it, so the two never disagree.
  *
- * No field is required to SAVE — a job's details arrive over days (the vehicle
- * comes in Monday, the price is agreed Wednesday). A slip instead lists the
- * fields it needs: a missing one prints as a blank line to fill in by hand, and
- * the panel warns before printing.
+ * Almost no field is required to SAVE — a job's details arrive over days (the
+ * vehicle comes in Monday, the price is agreed Wednesday). A slip instead lists
+ * the fields it needs: a missing one prints as a blank line to fill in by hand,
+ * and the panel warns before printing. The exception is a field marked
+ * `required: true` (the sales job's customer email, owner's call 2026-12-04):
+ * saving that form without it is refused. Projects saved before the rule still
+ * open and show fine; the next save asks for it.
  *
  * Field types:
  *   text      one line            textarea  several lines
  *   phone     digits, + - spaces  date      'YYYY-MM-DD'
  *   number    a plain number      money     rupees, 2 decimals, never negative
+ *   email     an email address, stored lower-case
  */
 
 import { STAFF_LONG_TEXT_MAX } from './staffTextLimits.js';
 
-export const FIELD_TYPES = Object.freeze(['text', 'textarea', 'phone', 'date', 'number', 'money']);
+export const FIELD_TYPES = Object.freeze(['text', 'textarea', 'phone', 'date', 'number', 'money', 'email']);
 
 /**
  * Longest value per type, in characters. A one-line field may say otherwise
  * (`max`); a several-lines field always takes the staff safety cap
  * (config/staffTextLimits.js) — job notes are never cut short.
  */
-export const FIELD_MAX = Object.freeze({ text: 120, textarea: STAFF_LONG_TEXT_MAX, phone: 20 });
+export const FIELD_MAX = Object.freeze({ text: 120, textarea: STAFF_LONG_TEXT_MAX, phone: 20, email: 254 });
 
 /** Extra "label: value" rows any project may add beyond its template. */
 export const CUSTOM_FIELDS_MAX = 20;
@@ -50,6 +54,7 @@ export const PROJECT_TEMPLATES = Object.freeze({
     fields: Object.freeze([
       f('customerName', 'Customer name', 'text', 'customer', { max: 80 }),
       f('customerPhone', 'Phone', 'phone', 'customer'),
+      f('customerEmail', 'Email', 'email', 'customer', { required: true, placeholder: 'name@example.com' }),
       f('customerAddress', 'Address', 'textarea', 'customer'),
       f('vehicleModel', 'Vehicle model', 'text', 'vehicle', { max: 80, placeholder: 'Toyota Hilux 2024' }),
       f('vehicleReg', 'Registration no.', 'text', 'vehicle', { max: 20, upper: true, placeholder: 'KL 07 AB 1234' }),

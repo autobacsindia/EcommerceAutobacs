@@ -2,8 +2,8 @@
  * Who owns a follow-up step, and who hears about each ladder level.
  *
  * Owner rule (2026-12-03): an admin is NEVER a holder, owner or assignee. Admins
- * only watch (the board / overview) and hear the late escalations about other
- * people's steps.
+ * only watch (the board / overview). Since 2026-12-05 they hear no ladder level
+ * at all — their alerts are approvals, which come from each approval's own code.
  *
  *   owner   the person who moved the item into the stage (parcel: who set its
  *           date / dispatched it; any other source: the person it names), if
@@ -19,8 +19,10 @@
  *           left / Unassigned → the same chain again (head → members). Never
  *           an admin: with nobody left it reaches nobody and waits, visible as
  *           Unassigned, for an admin to assign it.
- *   head    the owner's OWN team head(s), never the owner themself → else admins
- *   admin   every admin
+ *   head    the owner's OWN team head(s), never the owner themself → else nobody
+ *   admin   nobody (kept as a level for the record; admins are not alerted)
+ *   Except a step only an admin can act on (team 'admins' — "pay this", a leave
+ *   clash — or "Admin to act"): its head and admin levels go to the admins.
  * Within one ladder cycle nobody hears twice.
  *
  * Old rows: before this rule a step with nobody to hold it was stored with the
@@ -30,6 +32,7 @@
  */
 import userRepository from '../../repositories/userRepository.js';
 import { STAFF_TEAM_LABELS } from '../../config/staff.js';
+import { HEAD_ONLY_STAGES, ADMINS_TEAM } from '../../config/hotSoup.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 export const isActiveStaff = (u) => u?.role === 'staff' && u.staff?.active === true;
@@ -68,11 +71,26 @@ export async function loadPeople(repo = userRepository) {
 const snapshot = (u, source) => ({ user: u._id, name: u.name || '', team: u.staff?.team || '', source });
 export const teamName = (team) => `${STAFF_TEAM_LABELS[team] || team} team`;
 const UNASSIGNED = Object.freeze({ user: null, name: 'Unassigned', team: '', source: 'unassigned' });
+/**
+ * A step only an admin can do now (admin-only work, or a head-only step with no
+ * head who may do it). A label, not a holder: admin never holds soup (owner,
+ * 2026-12-05). Nobody is reminded; the admin sees it on the board and hears the
+ * late escalation. Not an "Assign to…" source: no staff member could do it.
+ */
+export const ADMIN_TO_ACT_SOURCE = 'admin_to_act';
+const adminToAct = (team) => ({ user: null, name: 'Admin to act', team, source: ADMIN_TO_ACT_SOURCE });
 
-/** Nobody (valid) named: the team's head → the team's active members → Unassigned. */
-export function fallbackOwner(team, people) {
-  const head = people.headsOf(team)[0];
+/**
+ * Nobody (valid) named: the team's head → the team's active members → Unassigned.
+ * Admin-only steps → "Admin to act". Head-only steps (HEAD_ONLY_STAGES) stop at
+ * the head — never the members, who cannot act — then "Admin to act"; `notUser`
+ * (e.g. the seller on their own quotation) is never that head.
+ */
+export function fallbackOwner(team, people, { stage = '', notUser = null } = {}) {
+  if (team === ADMINS_TEAM) return adminToAct(team);
+  const head = people.headsOf(team).find((h) => !notUser || idOf(h._id) !== idOf(notUser));
   if (head) return snapshot(head, 'team_head');
+  if (HEAD_ONLY_STAGES.has(stage)) return adminToAct(team);
   if (people.membersOf?.(team)?.length) return { user: null, name: teamName(team), team, source: 'team' };
   return { ...UNASSIGNED };
 }
@@ -89,7 +107,7 @@ export function resolveOwner(step, people, assigned = null) {
   }
   const a = assigned?.user ? people.byId.get(idOf(assigned.user)) : null;
   if (isActiveStaff(a)) return snapshot(a, 'assigned');
-  return fallbackOwner(step.team, people);
+  return fallbackOwner(step.team, people, { stage: step.stage, notUser: step.notUser });
 }
 
 /**
@@ -97,16 +115,19 @@ export function resolveOwner(step, people, assigned = null) {
  * "Admins", Unassigned) or an admin (old rows) re-runs the fallback chain; a
  * person who has since left falls to the chain of THEIR team.
  */
-export function effectiveOwner(owner, team, people) {
-  if (!owner) return fallbackOwner(team, people);
+export function effectiveOwner(owner, team, people, stage = '') {
+  if (!owner) return fallbackOwner(team, people, { stage });
   if (owner.source === 'team') return owner;
+  // "Admin to act" is re-checked: a head named since takes a head-only step back.
+  if (owner.source === ADMIN_TO_ACT_SOURCE) return fallbackOwner(team, people, { stage });
   const u = owner.user ? people.byId.get(idOf(owner.user)) : null;
   if (isActiveStaff(u)) return owner;
-  return fallbackOwner(u?.role === 'admin' ? team : (owner.team || team), people);
+  return fallbackOwner(u?.role === 'admin' ? team : (owner.team || team), people, { stage });
 }
 
 /** How alerts and the board name a holder — never "you", never "Admins". */
 export function holderName(owner) {
+  if (owner?.source === ADMIN_TO_ACT_SOURCE) return 'Admin to act';
   if (!owner || owner.source === 'admins' || owner.source === 'unassigned' || (!owner.user && owner.source !== 'team')) return 'Unassigned';
   if (owner.source === 'team') return owner.name || teamName(owner.team);
   return owner.name || 'Unassigned';
@@ -125,14 +146,19 @@ export function holdersOf(owner, people) {
  * The people (user docs) a level goes to, before the per-cycle de-duplication.
  * `owner` is the row's owner snapshot (ownerAtLate once late); `team` the step's team.
  */
-export function recipientsFor(level, owner, team, people) {
-  const eff = effectiveOwner(owner, team, people);
+export function recipientsFor(level, owner, team, people, stage = '') {
+  const eff = effectiveOwner(owner, team, people, stage);
   if (level === 'remind' || level === 'due') return holdersOf(eff, people);
+  // A step only an admin can act on — admin-only work (team 'admins': pay this,
+  // a leave clash) or "Admin to act" (a head-only approval with no head) — still
+  // reaches the admins when it runs late: it IS their approval.
+  if (team === ADMINS_TEAM || eff.source === ADMIN_TO_ACT_SOURCE) return level === 'admin' || level === 'head' ? people.admins : [];
+  // Owner, 2026-12-05: otherwise admins are not told about late hot-soup /
+  // follow-up steps. With no head it reaches nobody and waits on the admin's board.
   if (level === 'head') {
-    const heads = people.headsOf(eff.team || owner?.team || team).filter((h) => idOf(h._id) !== idOf(owner?.user) && idOf(h._id) !== idOf(eff.user));
-    return heads.length ? heads : people.admins;
+    return people.headsOf(eff.team || owner?.team || team).filter((h) => idOf(h._id) !== idOf(owner?.user) && idOf(h._id) !== idOf(eff.user));
   }
-  return people.admins;
+  return [];
 }
 
 /** Is `actor` the step's owner, a head of its team / the owner's team, or an admin? */

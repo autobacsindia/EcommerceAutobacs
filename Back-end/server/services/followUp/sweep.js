@@ -95,7 +95,7 @@ const claimed = (row, level, cycle) => !!row.levels?.[level] && time(row.levels[
 async function fireLevel({ row, level, cycle, people, mode, now, alerted, out, deps }) {
   if (claimed(row, level, cycle)) return 0;
   const owner = row.ownerAtLate || row.owner;
-  const recipients = recipientsFor(level, owner, row.team, people).filter((u) => !alerted.has(idOf(u._id)));
+  const recipients = recipientsFor(level, owner, row.team, people, row.stage).filter((u) => !alerted.has(idOf(u._id)));
   const live = mode === 'live' && recipients.length > 0;
   // `sent` = people it went out to (live); device-level delivery is the channels' concern.
   const entry = { level, cycle, at: now, mode, recipients: recipients.map((u) => u._id), sent: live ? recipients.length : 0 };
@@ -105,7 +105,7 @@ async function fireLevel({ row, level, cycle, people, mode, now, alerted, out, d
     // Name the person whose step it was (even if they have left); only an old
     // "Admins" / admin owner is re-read through the fallback chain.
     const named = owner?.user && owner.source !== 'admins' && people.byId.get(idOf(owner.user))?.role !== 'admin';
-    await deps.dispatch(buildAlert(level, row, cycle, recipients, now, named ? owner : effectiveOwner(owner, row.team, people)));
+    await deps.dispatch(buildAlert(level, row, cycle, recipients, now, named ? owner : effectiveOwner(owner, row.team, people, row.stage)));
     out.sent += recipients.length;
   }
   out.levels[level] += 1;

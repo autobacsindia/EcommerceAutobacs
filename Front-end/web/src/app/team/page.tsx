@@ -69,8 +69,12 @@ function shortcutsFor(team: string | undefined, isHead: boolean, canSell: boolea
       return [{ href: '/team/deliveries', title: 'Deliveries', text: 'Parcels on their way — follow up and mark them delivered.', icon: Truck }, PAID, DELIVERED];
     case 'developer':
       return [{ href: '/team/site-errors', title: 'Website errors', text: 'Problems customers hit on the website — crashed pages, failed payments, failed careers uploads — with what to fix. Mark each resolved once fixed.', icon: Bug }];
-    case 'marketing':
-      return MARKETING_AREAS.map(({ href, label, text, icon }) => ({ href, title: label, text, icon }));
+    case 'marketing': {
+      const areas: Shortcut[] = MARKETING_AREAS.map(({ href, label, text, icon }) => ({ href, title: label, text, icon }));
+      // The Marketing head answers out-of-stock website orders (the server's can.decide).
+      if (isHead) areas.push({ href: '/team/decisions', title: 'Customer decisions', text: 'Out-of-stock website orders: call the customer, then record "will wait" or "wants a refund".', icon: PhoneCall });
+      return areas;
+    }
     default:
       return [];
   }

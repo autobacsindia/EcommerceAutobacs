@@ -35,6 +35,13 @@ export const TEMPLATE_ENV = {
   refunded: ['WHATSAPP_TEMPLATE_REFUND_PROCESSED', 'refund_processed'],
   extra_paid: ['WHATSAPP_TEMPLATE_EXTRA_PAYMENT_RECEIVED', 'extra_payment_received'],
   invoice_ready: ['WHATSAPP_TEMPLATE_GST_INVOICE_SENT', 'gst_invoice_sent'],
+  // Returns (services/whatsapp/returnWhatsApp.js) — the twins of the return emails.
+  return_submitted: ['WHATSAPP_TEMPLATE_RETURN_RECEIVED', 'return_request_received'],
+  return_approved: ['WHATSAPP_TEMPLATE_RETURN_APPROVED', 'return_approved'],
+  return_pickup_booked: ['WHATSAPP_TEMPLATE_RETURN_PICKUP_BOOKED', 'return_pickup_booked'],
+  return_rejected: ['WHATSAPP_TEMPLATE_RETURN_REJECTED', 'return_not_approved'],
+  return_pickup_failed: ['WHATSAPP_TEMPLATE_RETURN_CANCELLED', 'return_cancelled'],
+  return_refunded: ['WHATSAPP_TEMPLATE_RETURN_REFUNDED', 'return_refunded'],
 };
 
 export const WHATSAPP_MODES = Object.freeze(['off', 'shadow', 'live']);

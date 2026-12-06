@@ -35,7 +35,8 @@
  * double-click, a retry, or Accounts and an admin pressing at once pay ONCE; the
  * amount is recomputed there from the order against what is still refundable.
  * Only out-of-stock refunds raised in this workflow are sent from here — returns
- * are still refunded by an admin after inspection.
+ * are refunded by Accounts after inspection (returnService). Both use the same
+ * ₹25,000 Accounts limit (`can.refund`).
  */
 
 import crypto from 'crypto';
@@ -61,6 +62,7 @@ import { onStockDecision } from './orderProgressService.js';
 import orderTrackingService, { OTHER_CARRIER_CODE } from './orderTrackingService.js';
 import { STAFF_TEAMS, STAFF_TEAM_LABELS, canSell } from '../config/staff.js';
 import { workflowView, STAGE, STOCK, STAGE_LABELS, unshippedQuantity } from '../utils/teamWorkflow.js';
+import { returnRefundByOrder, viewOptions } from './returnRefundStateService.js';
 import {
   isSplit, lineSupplierName, partPaymentRaised, partPaymentPaid, partPaymentCleared,
 } from '../utils/supplierParts.js';
@@ -78,6 +80,7 @@ import { pinnedIds, inPinOrder } from './orderPinService.js';
 import { listDateOf } from '../utils/orderListDate.js';
 import { toPaise, fromPaise } from '../utils/money.js';
 import { refundableForLines, orderGoodsNetPaise } from './refundMathService.js';
+import { ACCOUNTS_REFUND_LIMIT_RUPEES } from '../config/returnPolicy.js';
 import { saleHistoryOf } from './orderAttributionService.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
@@ -102,7 +105,13 @@ const can = {
   procurement: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.PROCUREMENT),
   accounts: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS),
   operations: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.OPERATIONS),
-  /** The customer's decision: the sales person on the order, or any sales head (website orders have no seller). */
+  /**
+   * May send a customer refund of `rupees`: an Accounts member up to ₹25,000, the
+   * Accounts head or an admin above it — the same limit as return refunds
+   * (returnService can.refund; owner, 2026-12-05).
+   */
+  refund: (u, rupees) => isAdmin(u) || isHeadOf(u, STAFF_TEAMS.ACCOUNTS)
+    || (onTeam(u, STAFF_TEAMS.ACCOUNTS) && Number(rupees) <= ACCOUNTS_REFUND_LIMIT_RUPEES),
   /** The expected delivery date on a parcel: whoever chases the courier — procurement or operations. */
   planDelivery: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.PROCUREMENT) || onTeam(u, STAFF_TEAMS.OPERATIONS),
   /**
@@ -110,8 +119,14 @@ const can = {
    * operations (courier; they own the parcel and set its date) — and the admin.
    */
   explainOverdue: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.PROCUREMENT) || onTeam(u, STAFF_TEAMS.OPERATIONS),
+  /**
+   * The customer's decision on an out-of-stock item: the sales person on the order,
+   * any sales head, or the marketing head (owner decision 2026-12-05: there is no
+   * sales head, and website orders have no seller, so marketing's head answers them).
+   */
   decide: (u, order) => isAdmin(u)
     || isHeadOf(u, STAFF_TEAMS.SALES)
+    || isHeadOf(u, STAFF_TEAMS.MARKETING)
     || (onTeam(u, STAFF_TEAMS.SALES) && order.salesUser && idOf(order.salesUser) === idOf(u._id)),
 };
 
@@ -125,6 +140,9 @@ function canView(u, order) {
     case STAFF_TEAMS.ACCOUNTS:
     case STAFF_TEAMS.OPERATIONS:
       return inWorkflow || (!!order.salesUser && order.paymentStatus === 'paid');
+    case STAFF_TEAMS.MARKETING:
+      // The marketing head answers out-of-stock decisions (can.decide), so sees workflow orders.
+      return u.staff.isHead === true && inWorkflow;
     case STAFF_TEAMS.SALES:
       if (u.staff.isHead) return inWorkflow || !!order.salesUser;
       return !!order.salesUser && idOf(order.salesUser) === idOf(u._id);
@@ -137,7 +155,7 @@ function canView(u, order) {
 const QUEUES = {
   procurement: { team: 'procurement', allowed: can.procurement },
   // GTM sellers (canSell) — customer support does not take customer decisions.
-  decisions: { team: 'sales', allowed: (u) => isAdmin(u) || canSell(u) },
+  decisions: { team: 'sales', allowed: (u) => isAdmin(u) || canSell(u) || isHeadOf(u, STAFF_TEAMS.MARKETING) },
   refunds: { team: 'accounts', allowed: can.accounts },
   // Procurement reads it too: it is where they find overdue parcels to explain.
   // What they may DO on a parcel is still decided per action (canMarkDelivered …).
@@ -361,8 +379,8 @@ const overdueReasonView = (r, orderId, shipmentId) => (r ? {
 } : null);
 
 /** The full order for the detail view, with the actions this person may take. */
-function detail(u, o) {
-  const view = workflowView(o);
+function detail(u, o, refunds = null) {
+  const view = workflowView(o, viewOptions(refunds, o));
   const today = istDay();
   const base = row(o, view);
   const wfLines = new Map((view?.lines || []).map((l) => [l.itemId, l]));
@@ -576,9 +594,12 @@ export async function listQueue(actor, queue, { cursor, ...filters } = {}) {
 export async function getOrder(actor, orderId) {
   const o = await orderRepository.findForWorkflow(orderId, { withSaleHistory: can.accounts(actor) });
   if (!o || !canView(actor, o)) throw fail('Order not found.', 404);
-  const extras = await orderExtraChargeRepository.findMoneyForOrders([o._id]); // money fields only
+  const [extras, refunds] = await Promise.all([
+    orderExtraChargeRepository.findMoneyForOrders([o._id]), // money fields only
+    returnRefundByOrder([o]), // a returned order: has its refund gone out?
+  ]);
   // Original + extras = total to collect, paid so far, balance due (same formula as every screen).
-  return withSkus({ ...detail(actor, o), extras: rowExtras(o, extras), collection: orderCollection(o, extras) });
+  return withSkus({ ...detail(actor, o, refunds), extras: rowExtras(o, extras), collection: orderCollection(o, extras) });
 }
 
 /**
@@ -1273,7 +1294,7 @@ export async function dispatchOwnStock(actor, orderId, { itemIds = [], courierCo
 export async function recordDecision(actor, orderId, itemId, { decision, note } = {}, req) {
   if (!['wait', 'refund'].includes(decision)) throw fail('Choose "will wait" or "wants a refund".', 400);
   const { order, line } = await loadLine(orderId, itemId);
-  if (!can.decide(actor, order)) throw fail('Only the sales person on this order (or a sales head) can record this.', 403);
+  if (!can.decide(actor, order)) throw fail('Only the sales person on this order, a sales head or the marketing head can record this.', 403);
   if (line.stage !== STAGE.CUSTOMER_DECISION) throw fail('This item is not waiting for the customer\'s decision.', 409);
 
   const updated = await orderRepository.updateWorkflowLineIf(
@@ -1293,13 +1314,16 @@ export async function recordDecision(actor, orderId, itemId, { decision, note } 
   return getOrder(actor, orderId);
 }
 
+const REFUND_LIMIT_MESSAGE = (rupees) => `This refund is ₹${Number(rupees).toLocaleString('en-IN')}. Refunds above `
+  + `₹${ACCOUNTS_REFUND_LIMIT_RUPEES.toLocaleString('en-IN')} need the accounts head or an admin.`;
+
 /** A cancellation this workflow created (an approved out-of-stock refund) — never a return or an admin cancel. */
 const workflowCancellation = (o, cancellationId) =>
   (o.workflow?.lines || []).some((l) => l.cancellationId && idOf(l.cancellationId) === String(cancellationId));
 
 /** May this person (re)send this cancellation's refund from the team panel? */
 function canSendRefund(u, o, c) {
-  return can.accounts(u)
+  return can.refund(u, (c.refund?.productValuePaise || 0) / 100)
     && ['pending', 'failed'].includes(c.refund?.status)
     && o.paymentStatus === 'paid'
     && workflowCancellation(o, c._id);
@@ -1345,9 +1369,15 @@ async function sendRefund(actor, orderId, cancellationId, itemId, req) {
  */
 export async function reviewRefund(actor, orderId, itemId, { approve, note } = {}, req) {
   if (!can.accounts(actor)) throw fail('Only the accounts team can approve refunds.', 403);
-  const { line } = await loadLine(orderId, itemId);
+  const { order, line } = await loadLine(orderId, itemId);
   if (line.stage !== STAGE.ACCOUNTS_APPROVAL || line.accountsApprovedAt) {
     throw fail('This item is not waiting for a refund approval.', 409);
+  }
+
+  if (approve) {
+    // Approving sends the money: check the amount against this person's limit first.
+    const { netRupees } = refundableForLines(order, [{ itemId: line.itemId, quantity: unshippedQuantity(order, itemId) }]);
+    if (!can.refund(actor, netRupees)) throw fail(REFUND_LIMIT_MESSAGE(netRupees), 403);
   }
 
   if (!approve) {
@@ -1425,6 +1455,8 @@ export async function retryRefund(actor, orderId, cancellationId, req) {
   if (!record || !workflowCancellation(order, cancellationId)) {
     throw fail('This refund is not one the team panel sends — use Admin → Refunds.', 404);
   }
+  const owed = (record.refund?.productValuePaise || 0) / 100;
+  if (!can.refund(actor, owed)) throw fail(REFUND_LIMIT_MESSAGE(owed), 403);
   if (!canSendRefund(actor, order, record)) {
     throw fail(record.refund?.status === 'completed' || record.refund?.status === 'processing'
       ? 'This refund has already been sent.'

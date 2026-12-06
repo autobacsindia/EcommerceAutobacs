@@ -174,6 +174,19 @@ describe('Roav Points on money already received', () => {
     expect(await extraRows(order)).toHaveLength(1);
   });
 
+  test('a paid extra charge turned into a price change earns like product money; a plain one does not', async () => {
+    const order = await makeOrder();
+    const x = await addReceived(order, 11800, { paidVia: 'bank_transfer', received: undefined });
+    await db().collection('order_extra_charges').updateOne({ _id: x }, { $unset: { received: '' } });
+    await run(order);
+    expect(await extraRows(order)).toHaveLength(0);
+    await setExtra(x, { $set: { received: { purpose: 'product', gst: 1800 } } });
+    await run(order); await run(order);
+    const rows = await extraRows(order);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].centi).toBe(expectedCenti(100000, 11800));
+  });
+
   test('a website order with no seller earns nothing', async () => {
     const order = await makeOrder({ salesUser: null });
     await addReceived(order, 11800);

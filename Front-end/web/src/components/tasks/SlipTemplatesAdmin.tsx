@@ -24,7 +24,7 @@ import { isConflict } from './types';
 
 // ── Shapes (as GET /admin/slip-templates sends them) ───────────────────────
 
-export type SlipBoxType = 'text' | 'textarea' | 'phone' | 'date' | 'number' | 'money' | 'items';
+export type SlipBoxType = 'text' | 'textarea' | 'phone' | 'date' | 'number' | 'money' | 'email' | 'items';
 export interface SlipBox { key: string; label: string; type: SlipBoxType; max?: number; upper?: boolean; placeholder?: string; notBefore?: string }
 export type SlipBlock =
   | { type: 'section'; title?: string; keys: string[] }
@@ -47,7 +47,7 @@ interface ListResponse { templates: SlipTemplate[]; options: SlipEditorOptions }
 
 const BASE = '/admin/slip-templates';
 const TYPE_LABEL: Record<SlipBoxType, string> = {
-  text: 'Short text', textarea: 'Long text', phone: 'Phone', date: 'Date', number: 'Number', money: 'Amount (₹)', items: 'Item list',
+  text: 'Short text', textarea: 'Long text', phone: 'Phone', date: 'Date', number: 'Number', money: 'Amount (₹)', email: 'Email', items: 'Item list',
 };
 const input = 'w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const btn = 'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium';

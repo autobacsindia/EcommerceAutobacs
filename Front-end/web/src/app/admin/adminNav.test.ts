@@ -22,6 +22,8 @@ const OLD_MENU = [
   '/admin/approvals', '/admin/suppliers', '/admin/supplier-partners', '/admin/supplier-enquiries',
   '/admin/price-calculator', '/admin/shipping-calculator', '/admin/delivery-fees', '/admin/bank-transfers',
   '/admin/extra-charges', '/admin/extra-received', '/admin/gst-invoices', '/admin/pay-later', '/admin/customer-types', '/admin/discount-approvals', '/admin/workflows', '/admin/sprocket',
+  // Added Dec 2026: results of the anonymous year-end staff survey.
+  '/admin/staff-survey',
 ];
 
 const hrefs = allAdminNavItems().map((i) => i.href);

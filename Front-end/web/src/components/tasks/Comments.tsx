@@ -15,7 +15,7 @@ import { taskKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import EmojiPicker from '@/components/chat/EmojiPicker';
-import { FileChip, MediaFiles, kindOf, pickFiles, sendForm } from './media';
+import { FileChip, MediaFiles, kindOf, pickFiles, uploadDirect } from './media';
 import { Avatar } from './ui';
 import {
   COMMENT_FILES_MAX, LONG_TEXT_MAX, TASK_FILES_MAX, TASK_FILE_ACCEPT, newClientId,
@@ -50,10 +50,10 @@ export function TaskFiles({ task }: { task: Task }) {
     queryClient.invalidateQueries({ queryKey: taskKeys.one(task.id) });
   };
   const upload = useMutation({
-    mutationFn: (picked: File[]) => {
-      const form = new FormData();
-      for (const f of picked) form.append('files', f);
-      return sendForm<{ task: Task }>(`${taskPath(task.id)}/files`, form);
+    // Straight to storage, then only the keys: the website's proxy refuses big request bodies.
+    mutationFn: async (picked: File[]) => {
+      const uploads = await uploadDirect(`${taskPath(task.id)}/uploads`, picked);
+      return apiClient.post<{ task: Task }>(`${taskPath(task.id)}/files`, { uploads });
     },
     onSuccess: () => { setError(''); refresh(); },
     onError: (e) => setError(errorMessage(e, 'Could not upload the files.')),
@@ -65,7 +65,7 @@ export function TaskFiles({ task }: { task: Task }) {
   });
   const addFiles = (incoming: File[]) => {
     if (!task.can.files || upload.isPending) return;
-    const picked = pickFiles(incoming, TASK_FILES_MAX - files.length, setError);
+    const picked = pickFiles(incoming, TASK_FILES_MAX - files.length, setError, 0, { noTotal: true });
     if (picked.length) upload.mutate(picked);
   };
   usePasteFiles(zone, { accept: TASK_FILE_ACCEPT, hasRoom: !!task.can.files && !upload.isPending && files.length < TASK_FILES_MAX, take: addFiles });
@@ -297,6 +297,8 @@ function CommentBox({ task }: { task: Task }) {
   const [error, setError] = useState('');
   // One id per comment being written, so a double-send posts once (and pops up once).
   const clientId = useRef(newClientId());
+  // Files already in storage for this comment, so a retry sends the same keys.
+  const uploaded = useRef<{ files: File[]; keys: string[] } | null>(null);
   const people = useMentionable(task.id, at !== null);
   const options = useMemo(() => {
     if (!at) return [];
@@ -305,21 +307,27 @@ function CommentBox({ task }: { task: Task }) {
   }, [at, people.data]);
 
   const send = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const body = isRichTextEmpty(text) ? '' : text.trim();
       // Only the people whose "@Name" is still in the words.
       const words = richTextToPlain(body);
       const mentions = mentioned.filter((p) => words.includes(`@${p.name}`)).map((p) => p.id);
       const path = `${taskPath(task.id)}/comments`;
-      if (!files.length) return apiClient.post<{ comment: TaskComment }>(path, { text: body, clientId: clientId.current, mentions });
-      const form = new FormData();
-      form.append('text', body);
-      form.append('clientId', clientId.current);
-      if (mentions.length) form.append('mentions', JSON.stringify(mentions));
-      for (const f of files) form.append('files', f);
-      return sendForm<{ comment: TaskComment }>(path, form);
+      // Files go straight to storage first (the website's proxy refuses big request
+      // bodies); a retry after a failed save reuses what already arrived.
+      let uploads: string[] = [];
+      if (files.length) {
+        const prev = uploaded.current;
+        const same = !!prev && prev.files.length === files.length && prev.files.every((f, i) => f === files[i]);
+        uploads = same && prev ? prev.keys : await uploadDirect(`${taskPath(task.id)}/uploads`, files);
+        uploaded.current = { files, keys: uploads };
+      }
+      return apiClient.post<{ comment: TaskComment }>(path, {
+        text: body, clientId: clientId.current, mentions, ...(uploads.length ? { uploads } : {}),
+      });
     },
     onSuccess: () => {
+      uploaded.current = null;
       setText('');
       setFiles([]);
       setMentioned([]);
@@ -334,7 +342,7 @@ function CommentBox({ task }: { task: Task }) {
   const ready = (!isRichTextEmpty(text) || files.length > 0) && !send.isPending;
 
   const attach = (incoming: File[]) => {
-    const picked = pickFiles(incoming, COMMENT_FILES_MAX - files.length, setError, files.reduce((n, f) => n + f.size, 0));
+    const picked = pickFiles(incoming, COMMENT_FILES_MAX - files.length, setError, 0, { noTotal: true });
     if (picked.length) setFiles((all) => [...all, ...picked]);
   };
   usePasteFiles(zone, { accept: TASK_FILE_ACCEPT, hasRoom: files.length < COMMENT_FILES_MAX, take: attach });

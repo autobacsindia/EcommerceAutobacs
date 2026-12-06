@@ -341,14 +341,34 @@ describe('the permission matrix', () => {
     expect(out.refund.amount).toBe(30187.5);
   });
 
-  it('a bank-transfer / cash payout is recorded by admin only — never accounts', async () => {
+  it('accounts records a bank-transfer / cash payout with its UTR (owner decision 2026-12-05)', async () => {
     const o = await deliveredOrder({ gateway: false });
     const { id } = await passedReturn(o, { lines: [{ itemId: o.mat, quantity: 1, reason: 'wrong_item' }] });
+    const accounts = await person('accounts');
+    // The UTR is the only proof the money moved: required.
+    await expect(svc.sendRefund(accounts, id, req(accounts, { method: 'offline', offlineMethod: 'bank_transfer', reference: '' }, { id })))
+      .rejects.toMatchObject({ statusCode: 400 });
+    for (const who of [await person('procurement'), await person('sales', { isHead: true }), await person('operations')]) {
+      await forbidden(svc.sendRefund(who, id, req(who, { method: 'offline', offlineMethod: 'bank_transfer', reference: 'UTR123' }, { id })));
+    }
     const body = { method: 'offline', offlineMethod: 'bank_transfer', reference: 'UTR123' };
-    const accounts = await person('accounts', { isHead: true });
-    await forbidden(svc.sendRefund(accounts, id, req(accounts, body, { id })));
-    const boss = await admin();
-    const out = await svc.sendRefund(boss, id, req(boss, body, { id }));
+    const out = await svc.sendRefund(accounts, id, req(accounts, body, { id }));
+    expect(out.refund).toMatchObject({ method: 'offline', status: 'completed' });
+    expect(razorpayService.refundPayment).not.toHaveBeenCalled();
+    // Recorded once: a second press is refused (the return is already refunded).
+    const again = await svc.sendRefund(accounts, id, req(accounts, body, { id })).catch((e) => e);
+    expect([400, 409]).toContain(again.statusCode);
+  });
+
+  it('a bank-transfer payout above ₹25,000 needs the accounts head or an admin', async () => {
+    const o = await deliveredOrder({ gateway: false, camPrice: 30000 });
+    const { id } = await passedReturn(o, { lines: [{ itemId: o.cam, quantity: 1, reason: 'wrong_item' }] });
+    const body = { method: 'offline', offlineMethod: 'bank_transfer', reference: 'UTR456' };
+    const accounts = await person('accounts');
+    await expect(svc.sendRefund(accounts, id, req(accounts, body, { id })))
+      .rejects.toMatchObject({ statusCode: 403, message: expect.stringMatching(/25,000/) });
+    const head = await person('accounts', { isHead: true });
+    const out = await svc.sendRefund(head, id, req(head, body, { id }));
     expect(out.refund).toMatchObject({ method: 'offline', status: 'completed' });
   });
 });
@@ -691,6 +711,27 @@ describe('lists and the bell', () => {
     await forbidden(svc.listReturns(lead, { queue: 'all' }));
   });
 
+  it('the marketing head sees website-order returns only — not a seller\'s, and members see none', async () => {
+    const mktHead = await person('marketing', { isHead: true });
+    const mktMember = await person('marketing');
+    const seller = await person('sales');
+    const ops = await person('operations');
+    const web = await deliveredOrder();
+    const sold = await deliveredOrder({ salesUser: seller._id });
+    const raise = (o) => svc.raiseReturn(ops, { orderId: String(o.order._id), description: 'x', images: PHOTOS, video: VIDEO, items: [{ itemId: o.mat, quantity: 1, reason: 'wrong_item' }] }, req(ops));
+    const w = await raise(web);
+    const s = await raise(sold);
+
+    expect((await svc.listReturns(mktHead, { queue: 'website' })).returns.map((x) => x.id)).toEqual([w.id]);
+    expect((await svc.getReturn(mktHead, w.id)).id).toBe(w.id);
+    await expect(svc.getReturn(mktHead, s.id)).rejects.toMatchObject({ statusCode: 404 });
+    await forbidden(svc.listReturns(mktHead, { queue: 'all' }));
+    await forbidden(svc.listReturns(mktMember, { queue: 'website' }));
+    await expect(svc.getReturn(mktMember, w.id)).rejects.toMatchObject({ statusCode: 404 });
+    // Seeing is not acting: the marketing head cannot approve check 1.
+    await expect(svc.reviewReturn(mktHead, w.id, { decision: 'approve' }, req(mktHead))).rejects.toMatchObject({ statusCode: 403 });
+  });
+
   it('shows the repeat-returner count (a flag, never a block)', async () => {
     const o = await deliveredOrder();
     const ops = await person('operations');
@@ -739,18 +780,20 @@ describe('team chat (which also pushes to phones)', () => {
     expect(refunded).toMatchObject({ space: 'team:sales', mentions: [String(seller._id)] });
   });
 
-  it('a website return alerts the sales heads when there is no seller; a retried job posts once', async () => {
-    const head = await person('sales', { isHead: true });
+  it('a website return alerts the marketing head in #marketing (not #sales); a retried job posts once', async () => {
+    await person('sales', { isHead: true });
+    const head = await person('marketing', { isHead: true });
     const o = await deliveredOrder();
     const ops = await person('operations');
     const r = await svc.raiseReturn(ops, { orderId: String(o.order._id), description: 'x', images: PHOTOS, video: VIDEO, items: [{ itemId: o.mat, quantity: 1, reason: 'wrong_item' }] }, req(ops));
     enqueued.length = 0;
     await postBusinessUpdate(RETURN_CHAT_JOB, { event: 'raised_sales', returnId: r.id });
     await postBusinessUpdate(RETURN_CHAT_JOB, { event: 'raised_sales', returnId: r.id });
-    const sales = (await posts()).filter((p) => p.space === 'team:sales');
-    expect(sales).toHaveLength(1);
-    expect(sales[0].mentions).toContain(String(head._id));
-    expect(sales[0].text).toMatch(/please call them/);
+    expect((await posts()).filter((p) => p.space === 'team:sales')).toHaveLength(0);
+    const mkt = (await posts()).filter((p) => p.space === 'team:marketing');
+    expect(mkt).toHaveLength(1);
+    expect(mkt[0].mentions).toEqual([String(head._id)]);
+    expect(mkt[0].text).toMatch(/please call them/);
   });
 });
 

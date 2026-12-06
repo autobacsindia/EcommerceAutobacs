@@ -65,7 +65,8 @@ export async function summaryFor(user) {
     wantsPayments ? orderExtraChargeRepository.countAwaitingAccounts() : Promise.resolve(0),
     isAdmin(user) ? orderExtraChargeRepository.countRefundsDue() : Promise.resolve(0),
     // One index range (staff_task_assignee): this person's open tasks due by today.
-    countTasksDue(user),
+    // Never on an admin's bell (owner, 2026-12-05): admins hear approvals, not due dates.
+    isAdmin(user) ? Promise.resolve(0) : countTasksDue(user),
     // Returns waiting on this person's team — the same queries as the return lists.
     countReturnsFor(user),
     // One covered count on staff_task_inbox_list, capped (the badge shows "99+").

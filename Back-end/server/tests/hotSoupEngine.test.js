@@ -130,11 +130,20 @@ describe('every source answers the adapter contract', () => {
     // Payments: Accounts checks, then the admin pays.
     expect(s(sources.paymentRequestSource, FIXTURES.payment_request[0])[0]).toMatchObject({ stage: 'payment_request.accounts_check', team: 'accounts' });
     expect(s(sources.paymentRequestSource, { ...FIXTURES.payment_request[0], status: 'approved', approvedAt: at })[0]).toMatchObject({ stage: 'payment_request.admin_pay', team: 'admins' });
+    // Accounts' own request: they may not approve it, so it waits on the admin, not on them.
+    expect(s(sources.paymentRequestSource, { ...FIXTURES.payment_request[0], team: 'accounts' })[0]).toMatchObject({ stage: 'payment_request.accounts_check', team: 'admins' });
     // Quotations: a discount waits on the head; a parked quote is nobody's soup until its date.
     expect(s(sources.quotationSource, FIXTURES.quotation[0])[0]).toMatchObject({ stage: 'quotation.discount_approval', team: 'sales', candidate: null });
     const open = { ...FIXTURES.quotation[0], discountApproval: undefined };
     expect(s(sources.quotationSource, open)[0]).toMatchObject({ stage: 'quotation.customer', candidate: { user: String(u1) } });
     expect(s(sources.quotationSource, { ...open, hold: { until: ist('2026-11-26 10:00') } })).toEqual([]);
+    // Past "valid until": no reminders, for the customer chase or the approval.
+    const past = ist('2026-11-22 10:00');
+    expect(s(sources.quotationSource, { ...open, validUntil: past })).toEqual([]);
+    expect(s(sources.quotationSource, { ...FIXTURES.quotation[0], validUntil: past })).toEqual([]);
+    expect(s(sources.quotationSource, { ...open, validUntil: ist('2026-12-30 10:00') })).toHaveLength(1);
+    // The discount approval is head-only, and never the seller's to hold.
+    expect(s(sources.quotationSource, FIXTURES.quotation[0])[0]).toMatchObject({ notUser: u1 });
     // Leave: head → HR → management on a team clash.
     expect(s(sources.leaveSource, FIXTURES.leave[0])[0]).toMatchObject({ stage: 'leave.head', candidate: { user: String(u1) } });
     expect(s(sources.leaveSource, { ...FIXTURES.leave[0], status: 'pending_hr', decisions: [{ at: ist('2026-11-23 12:00') }] })[0])
@@ -143,6 +152,18 @@ describe('every source answers the adapter contract', () => {
     // Returns: the clock starts when it entered its status; after inspection the refund is Accounts'.
     const received = { _id: oid(), status: 'received', createdAt: at, timeline: [{ status: 'received', timestamp: ist('2026-11-24 11:00') }], inspection: { at: ist('2026-11-24 12:00') } };
     expect(s(sources.returnSource, received)[0]).toMatchObject({ stage: 'return.refund', team: 'accounts', enteredAt: ist('2026-11-24 11:00') });
+    // A return going straight to a supplier: procurement books the pickup, receives it and checks it.
+    const ret = (status, extra) => ({ _id: oid(), status, createdAt: at, timeline: [], ...extra });
+    const toSupplier = { destination: { kind: 'supplier' }, pickup: { mode: 'supplier_direct' } };
+    expect(s(sources.returnSource, ret('approved', toSupplier))[0]).toMatchObject({ stage: 'return.pickup', team: 'procurement' });
+    expect(s(sources.returnSource, ret('courier_booked', toSupplier))[0]).toMatchObject({ stage: 'return.in_transit', team: 'procurement' });
+    expect(s(sources.returnSource, ret('received', { ...toSupplier, inspection: {} }))[0]).toMatchObject({ team: 'procurement' });
+    // After the supplier's check, operations confirms; after inspection, Accounts refunds.
+    expect(s(sources.returnSource, ret('received', { ...toSupplier, inspection: { supplierCheck: { passed: true } } }))[0]).toMatchObject({ team: 'operations' });
+    expect(s(sources.returnSource, ret('received', { ...toSupplier, inspection: { at, supplierCheck: { passed: true } } }))[0]).toMatchObject({ team: 'accounts' });
+    // To our warehouse: still operations.
+    expect(s(sources.returnSource, ret('approved', { destination: { kind: 'warehouse' } }))[0]).toMatchObject({ team: 'operations' });
+    expect(s(sources.returnSource, ret('courier_booked', { destination: { kind: 'warehouse' }, pickup: { mode: 'courier' } }))[0]).toMatchObject({ team: 'operations' });
     // Extra charges: approved → the GTM person chases the customer.
     expect(s(sources.extraChargeSource, { ...FIXTURES.extra_charge[0], status: 'approved', salesUser: u2, decidedAt: at })[0])
       .toMatchObject({ stage: 'extra_charge.customer_pay', candidate: { user: String(u2) } });
@@ -173,7 +194,7 @@ describe('the hot-soup sweep', () => {
   const only = (subject) => sources.SOUP_SOURCE_LIST.filter((s) => s.subject === subject);
   const sweep = (when, env = LIVE, subject = null) => runSoupSweep({ now: ist(when), env, ...(subject ? { sources: only(subject) } : {}) });
 
-  it('remind → due → head → admin, each once, to the right people', async () => {
+  it('remind → due → head → admin, each once, to the right people (the admin level tells nobody)', async () => {
     // Logged before opening: counts from 10:00. 2 office days (960 min): due Wed 10:00.
     await problem(member, '2026-11-23 09:30');
     await sweep('2026-11-24 15:00'); // past 75% (Tue 14:00)
@@ -185,30 +206,28 @@ describe('the hot-soup sweep', () => {
     expect(row).toMatchObject({ subject: 'problem', refLabel: expect.stringMatching(/^Problem /), hrefTeam: expect.stringMatching(/^\/team\/problems\//) });
     expect(row.ownerAtLate).toMatchObject({ user: member._id, source: 'holder' });
     expect(levelsOf(row)).toEqual(['remind', 'due', 'head', 'admin']);
-    expect(pushes.map((p) => p.to)).toEqual([[String(member._id)], [String(head._id)], [String(admin._id)]]);
+    expect(pushes.map((p) => p.to)).toEqual([[String(member._id)], [String(head._id)]]);
     expect(pushes[0].urls[0]).toMatch(/^\/team\/problems\//);
-    expect(pushes[2].urls[0]).toMatch(/^\/admin\/problems\//);
     // The pop-up line opens the item, not an order.
     const line = await StaffTaskInbox.findOne({ user: member._id, kind: 'followup_due' }).lean();
     expect(line.href).toMatch(/^\/team\/problems\//);
     expect(line.order).toBeUndefined();
     // Again, and twice at once: nothing more.
     await Promise.all([sweep('2026-11-26 10:10'), sweep('2026-11-26 10:10')]);
-    expect(pushes).toHaveLength(3);
+    expect(pushes).toHaveLength(2);
     expect((await rows())[0].levelsReached).toHaveLength(4);
   });
 
-  it('nobody can hold it (Accounts: no head, no members) → Unassigned; admins hear only the escalation, naming no "you"', async () => {
+  it('nobody can hold it (Accounts: no head, no members) → Unassigned; nobody is told, not even an admin', async () => {
     await transfer('2026-11-23 10:00');
     await sweep('2026-11-23 14:05');
     await sweep('2026-11-25 14:05');
     const [row] = await rows();
     expect(row.ownerAtLate).toMatchObject({ user: null, source: 'unassigned' });
     expect(await StaffTaskInbox.countDocuments({ kind: 'followup_due' })).toBe(0); // nobody was told it is theirs
-    expect(pushes.length).toBeGreaterThan(0);
-    expect(pushes.every((p) => p.to.length === 1 && p.to[0] === String(admin._id) && /^Late follow-up/.test(p.title))).toBe(true);
-    const adminLines = await StaffTaskInbox.find({ user: admin._id }).lean();
-    expect(adminLines.every((l) => l.kind === 'followup_escalated' && /^An unassigned step is/.test(l.text))).toBe(true);
+    expect(levelsOf(row)).toEqual(expect.arrayContaining(['head', 'admin'])); // reached and recorded …
+    expect(pushes).toHaveLength(0); // … but nobody is told
+    expect(await StaffTaskInbox.countDocuments({ user: admin._id })).toBe(0);
   });
 
   it('Accounts with members but no head → the members hold it together', async () => {
