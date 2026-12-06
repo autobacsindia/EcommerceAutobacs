@@ -8,7 +8,7 @@
  *   - the morning reminder for every member: overdue → today → soon, undated
  *     on Mondays only, done/deleted work never, once per person per day even on
  *     a doubled or retried run, quiet on Sundays and holidays, days in IST
- *   - owners see who has late work; the admin sees everyone with late work
+ *   - owners see who has late work; the admin gets no reminder (owner, 2026-12-05)
  *
  * Mongo is real; push is a double that records what would have been sent —
  * nothing reaches a real device.
@@ -291,11 +291,26 @@ describe('the morning reminder for every member', () => {
     }]);
   });
 
-  it('the admin sees everyone with late project work', async () => {
+  it('the admin gets no reminder at all — not for others\' late work, not for their own (owner, 2026-12-05)', async () => {
     await task('Fit roof rack', '2030-03-09');
     await task('Wash', '2030-03-11', [ravi]);
-    const r = await reminders.getReminder(await as(admin), AT(TUE), { holidays: NO_HOLIDAYS });
-    expect(r.team.map((p) => [p.name, p.late, p.daysLate])).toEqual([['Nevin', 1, 3], ['Ravi', 1, 1]]);
-    expect(reminders.pushText(r).body).toBe('2 people with late work');
+    await task('Sign the lease', '2030-03-10', [admin]); // an admin can still be on a task
+    expect(await reminders.getReminder(await as(admin), AT(TUE), { holidays: NO_HOLIDAYS })).toBeNull();
+    await reminders.runDailyReminders(AT(TUE), { holidays: NO_HOLIDAYS });
+    expect(pushes.some((p) => p.to.includes(String(admin._id)))).toBe(false);
+    expect(await StaffProjectReminder.countDocuments({ user: admin._id })).toBe(0);
+    // Staff still get theirs.
+    expect(pushes.some((p) => p.to.includes(String(nevin._id)))).toBe(true);
+  });
+
+  it('the admin\'s bell has no "my tasks due" row, but still has the payments to approve-and-pay', async () => {
+    // The bell counts against the real today, so these are dated in the past.
+    await task('Sign the lease', '2026-01-10', [admin]);
+    const bell = await summaryFor(await as(admin));
+    expect(bell.items.map((i) => i.key)).not.toContain('tasks_due');
+    expect(bell.items.map((i) => i.key)).toContain('payments_to_pay');
+    // A staff member with the same overdue task still sees it.
+    await task('Fit roof rack', '2026-01-09');
+    expect((await summaryFor(await as(nevin))).items.map((i) => i.key)).toContain('tasks_due');
   });
 });

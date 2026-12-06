@@ -12,7 +12,8 @@
  *              SOON_DAYS, or passed, with work still open
  *   projects   for project OWNERS: each live project's open / due today / late,
  *              and who has late work on it ("not updated")
- *   team       for the ADMIN: everyone with late project work, across projects
+ *   team       (was the admin's "who has late work"; admins get no reminder since
+ *              2026-12-05, so it is always empty; kept so the pop-up's shape is unchanged)
  *
  * Nobody with nothing overdue, due or near gets a reminder. Done and deleted
  * tasks, deleted projects and projects marked done never count. Sundays and the
@@ -68,9 +69,6 @@ export const WEEKLY_WEEKDAY = 1;
 /** Live projects one cron run looks at, and people it reaches. */
 export const REMINDER_PROJECTS_SCAN_MAX = 2000;
 export const REMINDER_PEOPLE_MAX = 1000;
-/** Late tasks read for the admin's "who has late work" list, and people shown. */
-export const TEAM_LATE_TASKS_MAX = 500;
-export const TEAM_SHOWN = 10;
 /** People named under one owner's project as "not updated". */
 export const NOT_UPDATED_SHOWN = 5;
 const KEEP_DAYS = 45;
@@ -239,22 +237,6 @@ export async function digestFor(userId, today) {
   return out;
 }
 
-/** The ADMIN's section: everyone with late work in any live project. */
-export async function teamLate(today) {
-  const live = await StaffProject.find({ archivedAt: null, statusOverride: { $ne: 'done' } })
-    .select('_id')
-    .limit(REMINDER_PROJECTS_SCAN_MAX)
-    .lean();
-  if (!live.length) return [];
-  const tasks = await StaffTask.find({
-    project: { $in: live.map((p) => p._id) }, bucket: 'open', rank: { $lt: today }, personal: { $ne: true },
-  })
-    .select('dueOn assignees updatedAt')
-    .limit(TEAM_LATE_TASKS_MAX)
-    .lean();
-  return latePeople(tasks.filter((t) => t.dueOn && t.dueOn < today), today, { max: TEAM_SHOWN });
-}
-
 /** "Vicky's Hilux: 3 open, 1 late · Diwali launch: 2 due today" (an owner's projects). */
 export function summaryLine(digest) {
   return digest.slice(0, 3).map((p) => {
@@ -271,12 +253,15 @@ export function summaryLine(digest) {
  * in their own projects, and (the admin) nobody late.
  */
 export async function buildReminder(user, day) {
+  // Owner, 2026-12-05: no task / project due reminders for an admin, not even
+  // for tasks they are on themselves.
+  if (isAdmin(user)) return null;
   const weekly = isWeeklyDay(day);
-  const [mine, deadlines, projects, team] = await Promise.all([
+  const team = [];
+  const [mine, deadlines, projects] = await Promise.all([
     myItems(user._id, day),
     projectDeadlines(user._id, day),
     digestFor(user._id, day),
-    isAdmin(user) ? teamLate(day) : Promise.resolve([]),
   ]);
   const counts = {
     overdue: mine.overdue.length, today: mine.today.length, soon: mine.soon.length,
@@ -361,7 +346,7 @@ export async function dismissReminder(actor, day, now = new Date()) {
   return { ok: true };
 }
 
-/** Everyone the morning run looks at: people on live projects, whoever has open work in one, and the admins. */
+/** Everyone the morning run looks at: people on live projects and whoever has open work in one — never an admin. */
 async function candidates() {
   const live = await StaffProject.find({ archivedAt: null })
     .select('_id people.user')
@@ -373,7 +358,6 @@ async function candidates() {
     const assignees = await StaffTask.distinct('assignees.user', { project: { $in: live.map((p) => p._id) }, bucket: 'open' });
     for (const a of assignees) ids.add(idOf(a));
   }
-  for (const a of await userRepository.findAdmins()) ids.add(idOf(a._id));
   ids.delete(null);
   const users = await userRepository.findChatUsersByIds([...ids].map(oid));
   return users.filter(inPanel).slice(0, REMINDER_PEOPLE_MAX);

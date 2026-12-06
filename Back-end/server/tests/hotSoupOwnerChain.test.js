@@ -4,7 +4,8 @@
  * Owner rule (2026-12-03): an admin is NEVER a holder, owner or assignee. Chain
  * for a step: the named person → an admin's assignment → the team's head → the
  * team's active members → Unassigned. A deactivated or deleted owner is no owner.
- * Escalations may still reach admins, and name the holder, never "you".
+ * Escalations name the holder, never "you", and reach admins only for a step
+ * only an admin can do (team 'admins': an approval) — owner, 2026-12-05.
  */
 import mongoose from 'mongoose';
 import { jest } from '@jest/globals';
@@ -99,6 +100,8 @@ describe('admin-only and head-only steps (owner, 2026-12-05)', () => {
     expect(owner).toMatchObject({ user: null, name: 'Admin to act', team: 'sales', source: 'admin_to_act' });
     expect(holdersOf(owner, noHead)).toEqual([]);
     expect(recipientsFor('due', owner, 'sales', noHead, 'quotation.discount_approval')).toEqual([]);
+    // Nobody else can approve it: it is the admin's approval, so it still escalates to them.
+    expect(recipientsFor('head', owner, 'sales', noHead, 'quotation.discount_approval').map((u) => u.name)).toEqual(['Vyshnav']);
     // An ordinary sales step with no head still goes to the members.
     expect(resolveOwner(step('sales', null), noHead).source).toBe('team');
   });
@@ -123,7 +126,7 @@ describe('admin-only and head-only steps (owner, 2026-12-05)', () => {
   });
 });
 
-describe('admins never hold, never get reminded, are only escalated to', () => {
+describe('admins never hold and are never reminded; only their own approvals escalate to them', () => {
   const nevin = staff('Nevin', 'operations', { isHead: true });
   const boss = admin('Vyshnav');
 
@@ -140,16 +143,25 @@ describe('admins never hold, never get reminded, are only escalated to', () => {
     expect(holderName({ user: null, name: 'Admins', source: 'admins' })).toBe('Unassigned');
   });
 
-  it('remind / due reach the holder chain, never an admin; head / admin levels may reach admins', async () => {
+  it('remind / due reach the holder chain, never an admin; head / admin levels never reach an admin', async () => {
     const p = await people([boss]); // nobody on the team at all
     for (const level of ['remind', 'due']) {
       expect(recipientsFor(level, { user: null, source: 'admins' }, 'operations', p)).toEqual([]);
       expect(recipientsFor(level, { user: boss._id, source: 'holder' }, 'operations', p)).toEqual([]);
     }
-    expect(recipientsFor('head', { user: null, source: 'unassigned' }, 'operations', p)).toEqual([boss]);
-    expect(recipientsFor('admin', { user: null, source: 'unassigned' }, 'operations', p)).toEqual([boss]);
+    expect(recipientsFor('head', { user: null, source: 'unassigned' }, 'operations', p)).toEqual([]);
+    expect(recipientsFor('admin', { user: null, source: 'unassigned' }, 'operations', p)).toEqual([]);
     const p2 = await people([nevin, boss]);
     expect(recipientsFor('due', { user: null, source: 'admins' }, 'operations', p2)).toEqual([nevin]);
+  });
+
+  it('a step only an admin can do (an approval, team "admins") still escalates to the admins', async () => {
+    const p = await people([nevin, boss]);
+    for (const level of ['remind', 'due']) expect(recipientsFor(level, { user: null, source: 'unassigned' }, 'admins', p)).toEqual([]);
+    expect(recipientsFor('head', { user: null, source: 'unassigned' }, 'admins', p)).toEqual([boss]);
+    expect(recipientsFor('admin', { user: null, source: 'unassigned' }, 'admins', p)).toEqual([boss]);
+    // An ordinary team's step: the admin level reaches nobody.
+    expect(recipientsFor('admin', { user: null, source: 'unassigned' }, 'operations', p)).toEqual([]);
   });
 
   it('escalation wording names the holder, never "you"', () => {

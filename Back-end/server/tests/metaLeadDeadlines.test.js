@@ -223,7 +223,7 @@ describe('reminders and escalations', () => {
     expect(both[0].reminded + both[1].reminded).toBe(1);
   });
 
-  test('2 hours late → GTM head; 1 day late → admin and Marketing head; once each', async () => {
+  test('2 hours late → GTM head; 1 day late → Marketing head (never an admin); once each', async () => {
     await seed();
     const { user } = await login(...GTM);
     const { user: head } = await login(...HEAD);
@@ -235,9 +235,11 @@ describe('reminders and escalations', () => {
     expect(await runDeadlineSweep(NOW, send)).toMatchObject({ head: 2, seniors: 1 });
     const headCall = send.mock.calls.find(([to]) => to.some((r) => String(r.userId) === String(head._id)));
     expect(headCall[1]).toMatchObject({ title: expect.stringMatching(/2 Meta lead follow-ups are 2\+ hours late/), body: 'Nevin: 2' });
-    const seniorCall = send.mock.calls.find(([to]) => to.some((r) => String(r.userId) === String(admin._id)));
-    expect(seniorCall[0].map((r) => String(r.userId)).sort()).toEqual([String(admin._id), String(mkt._id)].sort());
-    expect(seniorCall[0].find((r) => String(r.userId) === String(admin._id)).url).toBe('/admin/meta-leads?due=overdue');
+    const seniorCall = send.mock.calls.find(([to]) => to.some((r) => String(r.userId) === String(mkt._id)));
+    expect(seniorCall[0].map((r) => String(r.userId))).toEqual([String(mkt._id)]);
+    expect(seniorCall[1]).toMatchObject({ title: expect.stringMatching(/a day late/) });
+    // Owner, 2026-12-05: admins are not told about late follow-ups.
+    expect(send.mock.calls.some(([to]) => to.some((r) => String(r.userId) === String(admin._id)))).toBe(false);
     send.mockClear();
     expect(await runDeadlineSweep(new Date(NOW.getTime() + 60e3), send)).toMatchObject({ head: 0, seniors: 0 });
     expect(send).not.toHaveBeenCalled();
@@ -310,5 +312,8 @@ describe('what managers see', () => {
     expect(heads.find((i) => i.key === 'meta_leads_team_overdue')).toMatchObject({ count: 1, href: '/team/meta-leads?due=overdue' });
     const marketing = await bellItemsFor(await User.findById(mkt._id).lean());
     expect(marketing.map((i) => i.key)).toEqual(['meta_leads_team_overdue']);
+    // An admin's bell has no follow-ups due or late (owner, 2026-12-05).
+    const { user: admin } = await login('admin', null, 'Admin');
+    expect(await bellItemsFor(await User.findById(admin._id).lean())).toEqual([]);
   });
 });
