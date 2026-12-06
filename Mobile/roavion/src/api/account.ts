@@ -90,6 +90,10 @@ export interface OrderLine {
   quantity: number;
   price: number;
   image: string;
+  /** For "Buy again". null when the product has since been removed from the shop. */
+  productId: string | null;
+  /** The exact option that was bought (the server needs it to re-add the line). */
+  variantId: string | null;
 }
 
 export interface Order {
@@ -109,8 +113,8 @@ interface RawOrder {
   paymentStatus?: string;
   totalAmount?: number;
   createdAt?: string;
-  items?: { name?: string; quantity?: number; price?: number; image?: string;
-    product?: { images?: { url?: string; isPrimary?: boolean }[] } }[];
+  items?: { name?: string; quantity?: number; price?: number; image?: string; variantId?: string | null;
+    product?: { _id?: string | null; images?: { url?: string; isPrimary?: boolean }[] } | string | null }[];
 }
 
 /**
@@ -126,12 +130,18 @@ const toOrder = (o: RawOrder): Order => ({
   paymentStatus: o.paymentStatus ?? 'pending',
   total: o.totalAmount ?? 0,
   placedAt: o.createdAt ?? '',
-  items: (o.items ?? []).map((i) => ({
-    name: i.name ?? 'Item',
-    quantity: i.quantity ?? 1,
-    price: i.price ?? 0,
-    image: i.image || (i.product?.images?.find((x) => x.isPrimary) ?? i.product?.images?.[0])?.url || '',
-  })),
+  items: (o.items ?? []).map((i) => {
+    const product = typeof i.product === 'object' && i.product ? i.product : null;
+    return {
+      name: i.name ?? 'Item',
+      quantity: i.quantity ?? 1,
+      price: i.price ?? 0,
+      image: i.image || (product?.images?.find((x) => x.isPrimary) ?? product?.images?.[0])?.url || '',
+      // A product removed from the shop comes back as a stub with no id: not re-buyable.
+      productId: product?._id ? String(product._id) : null,
+      variantId: i.variantId ?? null,
+    };
+  }),
 });
 
 export async function fetchOrders(signal?: AbortSignal): Promise<Order[]> {
@@ -174,4 +184,25 @@ export async function fetchGstInvoiceLink(orderId: string): Promise<string> {
   const res = await api.get<{ url?: string }>(`/gst-invoices/mine/${encodeURIComponent(orderId)}/link`);
   if (!res.url) throw new Error('Could not prepare the download. Please try again.');
   return res.url;
+}
+
+/**
+ * Cancel the customer's own order. The server decides whether it still can be
+ * cancelled and records any refund; the app only passes the reason on.
+ */
+export async function cancelOrder(
+  orderId: string,
+  reason: string,
+  notes: string,
+): Promise<{ refundInitiated: boolean; refundAmount: number; refundTimeline: string | null; message: string }> {
+  const res = await api.put<{ refundInitiated?: boolean; refundAmount?: number; refundTimeline?: string | null; message?: string }>(
+    `/orders/${encodeURIComponent(orderId)}/cancel`,
+    { reason, ...(notes.trim() ? { notes: notes.trim() } : {}) },
+  );
+  return {
+    refundInitiated: res.refundInitiated === true,
+    refundAmount: res.refundAmount ?? 0,
+    refundTimeline: res.refundTimeline ?? null,
+    message: res.message ?? '',
+  };
 }
