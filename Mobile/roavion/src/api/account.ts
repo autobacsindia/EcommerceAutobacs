@@ -94,6 +94,10 @@ export interface OrderLine {
   productId: string | null;
   /** The exact option that was bought (the server needs it to re-add the line). */
   variantId: string | null;
+  /** The order line's own id (a return names the line, not just the product). */
+  itemId: string | null;
+  /** A service line such as installation: never returned on its own. */
+  custom: boolean;
 }
 
 export interface Order {
@@ -113,7 +117,7 @@ interface RawOrder {
   paymentStatus?: string;
   totalAmount?: number;
   createdAt?: string;
-  items?: { name?: string; quantity?: number; price?: number; image?: string; variantId?: string | null;
+  items?: { _id?: string; custom?: boolean; name?: string; quantity?: number; price?: number; image?: string; variantId?: string | null;
     product?: { _id?: string | null; images?: { url?: string; isPrimary?: boolean }[] } | string | null }[];
 }
 
@@ -140,6 +144,8 @@ const toOrder = (o: RawOrder): Order => ({
       // A product removed from the shop comes back as a stub with no id: not re-buyable.
       productId: product?._id ? String(product._id) : null,
       variantId: i.variantId ?? null,
+      itemId: i._id ? String(i._id) : null,
+      custom: i.custom === true,
     };
   }),
 });
@@ -157,12 +163,24 @@ export interface OrderDetail extends Order {
   shipped: boolean;
   /** The GST invoice Accounts uploaded after dispatch (number + YYYY-MM-DD), else null. */
   gstInvoice: { number: string; date: string } | null;
+  /** Order-level delivery date (orders sent as one parcel). */
+  deliveredAt: string | null;
+  /** The parcels, when the order was sent in more than one. Drives each line's return window. */
+  shipments: { status: string; deliveredAt: string | null; lines: { itemId: string; quantity: number }[] }[];
+  /** Debit-card EMI: the bank refunds all or nothing, so every item must come back. */
+  fullRefundOnly: boolean;
+  /** e.g. "Debit Card EMI · HDFC", to name that constraint. */
+  paidByLabel: string | null;
 }
 
 type RawOrderDetail = RawOrder & {
   moment?: unknown;
   progress?: { parcels?: { shipped?: number } };
   gstInvoice?: { number?: string; date?: string } | null;
+  deliveredAt?: string | null;
+  fulfillmentMetrics?: { deliveredAt?: string | null };
+  shipments?: { status?: string; deliveredAt?: string | null; lines?: { itemId?: string; quantity?: number }[] }[];
+  payment?: { fullRefundOnly?: boolean; emiPlanLabel?: string } | string | null;
 };
 
 export async function fetchOrder(id: string, signal?: AbortSignal): Promise<OrderDetail> {
@@ -173,6 +191,14 @@ export async function fetchOrder(id: string, signal?: AbortSignal): Promise<Orde
     moment: parseMoment(raw.moment),
     shipped: (raw.progress?.parcels?.shipped ?? 0) > 0,
     gstInvoice: raw.gstInvoice?.number ? { number: raw.gstInvoice.number, date: raw.gstInvoice.date ?? '' } : null,
+    deliveredAt: raw.deliveredAt ?? raw.fulfillmentMetrics?.deliveredAt ?? null,
+    shipments: (raw.shipments ?? []).map((sh) => ({
+      status: sh.status ?? '',
+      deliveredAt: sh.deliveredAt ?? null,
+      lines: (sh.lines ?? []).map((l) => ({ itemId: String(l.itemId ?? ''), quantity: l.quantity ?? 0 })),
+    })),
+    fullRefundOnly: typeof raw.payment === 'object' && raw.payment?.fullRefundOnly === true,
+    paidByLabel: (typeof raw.payment === 'object' && raw.payment?.emiPlanLabel) || null,
   };
 }
 
