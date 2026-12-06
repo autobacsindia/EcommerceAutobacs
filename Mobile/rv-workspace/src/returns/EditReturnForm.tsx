@@ -10,7 +10,9 @@
  * read with, so if someone else changed it the server refuses (409): its message
  * is shown, the return is read again, and this form restarts from the fresh copy.
  * Saving asks first (it can take an item off and changes what is refunded).
- * Adding photos or a video file stays on RV web.
+ * New photos and a new video file upload straight to private storage first
+ * (src/returns/EvidenceFields.tsx); the save then carries only their references
+ * (evidence.newImages / evidence.video), as RV web does.
  */
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -18,7 +20,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { errorMessage, supplyApi, type ReturnCase } from '../api';
 import { rupees } from '../lib/format';
-import { editPlan, initialEdit, RETURN_REASON_OPTIONS, type LineEdit, type ReturnEdit } from '../lib/returnEdit';
+import { editPlan, initialEdit, MAX_EDIT_PHOTOS, RETURN_REASON_OPTIONS, type LineEdit, type ReturnEdit } from '../lib/returnEdit';
+import { EvidenceFields } from './EvidenceFields';
 import { Tick } from '../sales/QuotationFormView';
 import { HOME_KEY, REFUNDS_KEY, RETURNS_KEY, returnCaseKey } from '../work/keys';
 import { colors, spacing } from '../theme';
@@ -36,6 +39,7 @@ export function EditReturnForm({ r, onDone }: { r: ReturnCase; onDone: () => voi
   const staying = keys.filter((k) => !e.lines[k].remove).length;
   const setLine = (key: string, patch: Partial<LineEdit>) => setE((s) => ({ ...s, lines: { ...s.lines, [key]: { ...s.lines[key], ...patch } } }));
 
+  const [uploading, setUploading] = useState(false);
   const save = useMutation({
     meta: { haptic: true },
     mutationFn: () => supplyApi.editReturn(r.id, plan.body),
@@ -117,7 +121,7 @@ export function EditReturnForm({ r, onDone }: { r: ReturnCase; onDone: () => voi
           {r.evidence.images.map((_, i) => (e.keep.includes(i) ? (
             <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <T style={{ flex: 1 }}>Customer photo {i + 1}</T>
-              {e.keep.length > 1 ? (
+              {e.keep.length + e.added.length > 1 ? (
                 <Pressable onPress={() => setE({ ...e, keep: e.keep.filter((k) => k !== i) })} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove customer photo ${i + 1}`}>
                   <Ionicons name="close-circle" size={20} color={colors.bad} />
                 </Pressable>
@@ -126,14 +130,26 @@ export function EditReturnForm({ r, onDone }: { r: ReturnCase; onDone: () => voi
           ) : <T key={i} kind="caption">Customer photo {i + 1} — will be removed</T>))}
         </View>
       ) : null}
-      <Field label="New Google Drive / YouTube link for the video (optional)" value={e.videoLink} maxLength={500} autoCapitalize="none" autoCorrect={false} keyboardType="url"
-        onChangeText={(videoLink) => setE({ ...e, videoLink })} />
+      <T kind="label">Add photos or a new video</T>
+      <EvidenceFields
+        photos={e.added}
+        onPhotos={(added) => setE((s) => ({ ...s, added }))}
+        photoRoom={MAX_EDIT_PHOTOS - e.keep.length - e.added.length}
+        slotOffset={e.keep.length}
+        video={e.video}
+        onVideo={(video) => setE((s) => ({ ...s, video }))}
+        videoLink={e.videoLink}
+        onVideoLink={(videoLink) => setE((s) => ({ ...s, videoLink }))}
+        videoLabel={e.video ? 'Choose another video' : 'Replace video'}
+        linkLabel="Or a new Google Drive / YouTube link for the video"
+        onBusy={setUploading}
+        disabled={save.isPending}
+      />
 
       {save.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(save.error)}</T> : null}
       {plan.problem && plan.anyChange ? <T kind="small" style={{ color: colors.warn }}>{plan.problem}</T> : null}
-      <ConfirmButton label="Save changes" question={question} confirmLabel="Yes, save" disabled={!!plan.problem} loading={save.isPending} onConfirm={() => { if (!save.isPending) save.mutate(); }} />
+      <ConfirmButton label="Save changes" question={question} confirmLabel="Yes, save" disabled={!!plan.problem || uploading} loading={save.isPending} onConfirm={() => { if (!save.isPending) save.mutate(); }} />
       <Button label="Cancel" variant="ghost" disabled={save.isPending} onPress={onDone} />
-      <T kind="caption">Adding photos or a video file: RV web.</T>
     </Section>
   );
 }

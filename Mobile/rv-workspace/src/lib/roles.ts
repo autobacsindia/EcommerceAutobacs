@@ -40,6 +40,8 @@ export type Access = {
   payments: boolean;
   /** My Roav Points (own incentive points, read only): GTM. */
   roavPoints: boolean;
+  /** Bank transfers list, read only (navFor: accounts, or a GTM seller — who sees only their own; the server scopes it). */
+  bankTransfers: boolean;
   /** Google reviews: GTM sends screenshots, the marketing head (and admin) checks them. */
   googleReviews: boolean;
   /** Order work queues (GET /staff/work?queue=): procurement To do, Deliveries, Customer decisions, Refunds. */
@@ -96,7 +98,7 @@ export type Access = {
 
 export const NO_ACCESS: Access = {
   allowed: false, tasks: false, orderLists: [], websiteLeads: false, metaLeads: false, quotations: false, approvals: false, teamSummary: false,
-  delays: false, payments: false, roavPoints: false, googleReviews: false,
+  delays: false, payments: false, roavPoints: false, bankTransfers: false, googleReviews: false,
   workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: false, hotSoup: false,
   handover: false, extraReceived: false, gstInvoices: false, deliveryFees: false,
   refunds: false, paySupplier: false, supplierCredit: false, paymentsDesk: false,
@@ -111,7 +113,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     return {
       allowed: true, tasks: true, orderLists: ['processing', 'delivered'], websiteLeads: true, metaLeads: true,
       quotations: true, approvals: true, teamSummary: true,
-      delays: true, payments: true, roavPoints: false, googleReviews: true,
+      delays: true, payments: true, roavPoints: false, bankTransfers: true, googleReviews: true,
       workQueues: ['procurement', 'deliveries', 'decisions', 'refunds'], returnQueues: ['all'],
       extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true,
       // Owner's rule (2026-12): admin oversees and never holds hot soup.
@@ -168,6 +170,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     delays: true,
     payments: true,
     roavPoints: sales,
+    bankTransfers: s.team === 'accounts' || seller,
     googleReviews: sales || (s.team === 'marketing' && s.isHead),
     workQueues,
     returnQueues,

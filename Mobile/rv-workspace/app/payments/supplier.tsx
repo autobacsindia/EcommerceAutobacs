@@ -175,7 +175,7 @@ export default function SupplierPayment() {
         <Field label="Bill amount (₹)" keyboardType="decimal-pad" placeholder="0" value={amount} onChangeText={edit(setAmount)} maxLength={12} />
         <Field label={forOrder ? 'Details (optional)' : 'What was bought'} placeholder={forOrder ? 'e.g. bill 4471' : 'e.g. 20 floor mats, bill 4471'} multiline maxLength={1000} value={description} onChangeText={setDescription} />
         <Field label="Supplier invoice number / other ID (optional)" maxLength={80} value={reference} onChangeText={setReference} />
-        <PhotoStrip photos={bills} onChange={setBills} max={MAX_BILLS} label="Photo of the bill (PDFs are attached on RV web)" />
+        <PhotoStrip photos={bills} onChange={setBills} max={MAX_BILLS} label="The bill (photo or PDF)" />
       </Card>
 
       {marginBlock ? (

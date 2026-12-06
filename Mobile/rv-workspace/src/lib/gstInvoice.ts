@@ -5,6 +5,7 @@
  * only words what it answered. Pure, tested.
  */
 import type { GstInvoiceState } from '../api/desk';
+import { isPdfFile, mb, type PickedFile } from './attachments';
 
 /** The one line under the invoice: sending, failed, sent, or not sent yet. */
 export function sendStatus(inv: GstInvoiceState): { text: string; tone: 'info' | 'bad' | 'ok' | 'warn' } {
@@ -40,6 +41,55 @@ export function sendPlan(inv: GstInvoiceState, when: (iso: string) => string): {
     question: `Email GST invoice ${inv.number} to ${inv.customerEmail}?`,
     confirmResend: false,
   };
+}
+
+// ── Uploading / replacing the PDF (accounts, admin) ───────────────────────────
+
+/** The server's limits (gstInvoiceService): a PDF up to 10 MB, a number up to 40 characters. */
+export const GST_PDF_MAX_BYTES = 10 * 1024 * 1024;
+export const GST_NUMBER_MAX = 40;
+export const GST_NOTE_MAX = 500;
+
+export type GstUploadDraft = { number: string; date: string; note: string; file: PickedFile | null };
+
+/** Why the form cannot be sent yet ('' = fine). The server checks all of it again, from the file's bytes. */
+export function gstUploadProblem(inv: Pick<GstInvoiceState, 'uploaded' | 'number' | 'date'>, d: GstUploadDraft, today: string): string {
+  const number = d.number.trim();
+  if (!number) return 'Type the invoice number from Zoho.';
+  if (number.length > GST_NUMBER_MAX) return `Keep the invoice number under ${GST_NUMBER_MAX} characters.`;
+  if (!/^[A-Za-z0-9][A-Za-z0-9 /_.#-]*$/.test(number)) return 'The invoice number can have letters, digits, spaces and - / _ . # only.';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) return 'Pick the invoice date.';
+  if (d.date > today) return 'The invoice date cannot be in the future.';
+  if (d.file) {
+    if (!isPdfFile(d.file)) return 'Only a PDF can be uploaded. Download the invoice from Zoho as a PDF and try again.';
+    if (typeof d.file.size === 'number' && d.file.size > GST_PDF_MAX_BYTES) return `The PDF is too large (${mb(GST_PDF_MAX_BYTES)} maximum).`;
+  } else if (!inv.uploaded) {
+    return 'Attach the invoice PDF.';
+  } else if (number === inv.number && d.date === inv.date) {
+    return 'Nothing changed. Attach the corrected PDF or change the number or date.';
+  }
+  return '';
+}
+
+/**
+ * The form fields RV web sends (the PDF goes beside them as `invoice`):
+ * number, date, and — only when one is already uploaded — replace=true, the
+ * version on screen (a replace over someone's newer upload is refused) and the note.
+ */
+export function gstUploadFields(inv: Pick<GstInvoiceState, 'uploaded' | 'version'>, d: GstUploadDraft): [string, string][] {
+  const out: [string, string][] = [['number', d.number.trim()], ['date', d.date]];
+  if (inv.uploaded) {
+    out.push(['replace', 'true'], ['version', String(inv.version)]);
+    if (d.note.trim()) out.push(['note', d.note.trim()]);
+  }
+  return out;
+}
+
+/** What is asked before a replace or a correction is saved. */
+export function replaceQuestion(inv: Pick<GstInvoiceState, 'number' | 'sentCount' | 'customerEmail'>, d: GstUploadDraft): string {
+  const what = d.file ? `Replace the PDF of GST invoice ${inv.number} with the file you chose?` : `Change the details of GST invoice ${inv.number}?`;
+  const sent = inv.sentCount > 0 && d.file ? ' The customer already has the old file — nothing is emailed until you press “Send again”.' : ' Nothing is emailed until you send it.';
+  return `${what}${sent}`;
 }
 
 /** The server's refusal code for "already sent, confirm to send again". */

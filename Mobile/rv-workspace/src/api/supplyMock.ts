@@ -175,6 +175,24 @@ export function createMockSupplyApi(): SupplyApi {
         refundDetail: body.pickupCost ? { ...(r.refundDetail ?? {}), pickupDeduction: body.pickupCost.rupees, pickupDeductionReason: body.pickupCost.reason } : r.refundDetail,
       }, 'Return edited');
     },
+    async returnRaiseOptions(orderId) {
+      await wait();
+      const day = 24 * 3600_000;
+      const at = (d: number) => new Date(Date.now() + d * day).toISOString();
+      return {
+        orderId, orderNumber: 'AB-24112', customer: 'Fatima Khan', paid: true, repeatReturns: 1,
+        lines: [
+          { itemId: 'li1', name: 'Thar fender flare set', unitPrice: 5200, quantity: 2, returnableQuantity: 2, deliveredAt: at(-3), windowEnds: { ours: at(4), customer: at(1) }, returnableForCustomerReason: true },
+          { itemId: 'li2', name: 'LED fog lamp pair', unitPrice: 1050, quantity: 1, returnableQuantity: 1, deliveredAt: at(-5), windowEnds: { ours: at(2), customer: at(-1) }, returnableForCustomerReason: true },
+        ],
+      };
+    },
+    async returnUploadTargets() { await wait(200); return { provider: 'mock' }; },
+    async raiseReturn(body) {
+      await wait(600);
+      if (!body.images.length) throw new ApiError('Add at least one photo the customer sent.', 400);
+      return { id: 'r1', ref: 'RT-DEMO' };
+    },
     async returnAction(id, step, body) {
       await wait(400);
       const r = find(id);

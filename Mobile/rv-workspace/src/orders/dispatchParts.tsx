@@ -1,8 +1,8 @@
 /**
  * Pieces the dispatch forms share: the delivery-partner picker, the "items in
- * this parcel" ticks, the taken-photo strip, and a parcel's proof thumbnails.
- * Photos come from the camera (expo-camera, already in the app — no new native
- * module), shrunk to a 1280 px JPEG before upload. PDFs are added on RV web.
+ * this parcel" ticks, the attached-files strip, and a parcel's proof thumbnails.
+ * Proofs are camera photos, photos from the gallery (both shrunk to a 1280 px
+ * JPEG) or PDFs — the same "photo or PDF" the server takes on field `photo`.
  */
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -12,9 +12,9 @@ import { deskApi, errorMessage, type Frame, type ParcelProof, type WorkOrder } f
 import { isPdf, OTHER_PARTNER, type PartnerValue } from '../lib/dispatch';
 import { openPdf } from '../lib/openPdf';
 import { AuthImage } from '../tasks/AuthImage';
-import { PhotoTaker } from '../tasks/PhotoTaker';
 import { colors, radius, spacing } from '../theme';
-import { Button, Field, T } from '../ui';
+import { Field, T } from '../ui';
+import { AttachmentStrip } from '../ui/Attachments';
 
 export const CARRIERS_KEY = ['delivery-partners'] as const;
 
@@ -103,38 +103,9 @@ export function ItemChooser({ lines, selected, onChange, note }: { lines: Line[]
   );
 }
 
-/** Photos taken for this upload: thumbnails with remove, and "Take photo" while there is room. */
+/** Files for this upload: camera photos, photos from the gallery, or PDFs (src/ui/Attachments). */
 export function PhotoStrip({ photos, onChange, max, label }: { photos: Frame[]; onChange: (p: Frame[]) => void; max: number; label: string }) {
-  const [camera, setCamera] = useState(false);
-  return (
-    <View style={{ gap: spacing.sm }}>
-      <T kind="label">{label}</T>
-      {photos.length ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-          {photos.map((p, i) => (
-            <View key={p.uri}>
-              <AuthImage url={p.uri} style={{ width: 84, height: 84 }} />
-              <Pressable
-                onPress={() => onChange(photos.filter((_, j) => j !== i))}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove photo ${i + 1}`}
-                hitSlop={8}
-                style={{ position: 'absolute', top: -6, right: -6, backgroundColor: colors.card, borderRadius: 12 }}
-              >
-                <Ionicons name="close-circle" size={22} color={colors.bad} />
-              </Pressable>
-            </View>
-          ))}
-        </View>
-      ) : null}
-      {photos.length < max ? (
-        <Button label={photos.length ? 'Take another photo' : 'Take photo'} icon="camera-outline" onPress={() => setCamera(true)} />
-      ) : (
-        <T kind="small">That is the most one upload takes ({max}).</T>
-      )}
-      <PhotoTaker visible={camera} onClose={() => setCamera(false)} onPhoto={(f) => onChange([...photos, f])} />
-    </View>
-  );
+  return <AttachmentStrip files={photos} onChange={onChange} max={max} label={label} />;
 }
 
 /** A parcel's dispatch proofs: photos open full size, a PDF opens in the phone's viewer. */

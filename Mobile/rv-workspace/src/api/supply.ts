@@ -4,6 +4,7 @@
  * endpoints:
  *
  *   One return        GET  /staff/returns/:id
+ *   Raise             GET  /staff/returns/orders/:orderId/options, POST /staff/returns/upload-targets, POST /staff/returns
  *   Check 1           POST /staff/returns/:id/review            { decision, faults, notes?, destination } | { decision:'reject', rejectionReason }
  *   Pickup            POST /staff/returns/:id/pickup            { provider, trackingNumber, bookedBy }
  *                     POST /staff/returns/:id/dropped-at-store  {}
@@ -27,6 +28,8 @@
  * straight to the form, which holds it in its own state only.
  */
 import type { Http } from './http';
+import type { ReturnCredentials } from '../files/returnUpload';
+import type { RaiseBody, RaiseOptions } from '../lib/returnRaise';
 import type { Frame } from './types';
 import { withPhoto } from './tasks';
 
@@ -132,6 +135,8 @@ export function returnFormFields(body: ReturnActionBody): [string, string][] {
 
 export const returnPaths = {
   one: (id: string) => `/staff/returns/${enc(id)}`,
+  raiseOptions: (orderId: string) => `/staff/returns/orders/${enc(orderId)}/options`,
+  uploadTargets: '/staff/returns/upload-targets',
   /** `step` is the web's own path: '/review', '/pickup', '/claims/<id>/answer'… */
   action: (id: string, step: string) => `/staff/returns/${enc(id)}/${step.split('/').filter(Boolean).map(enc).join('/')}`,
   /** A private step photo (inspection, supplier check) — fetched with the app's login. */
@@ -200,6 +205,12 @@ export interface SupplyApi {
   returnAction(id: string, step: string, body: ReturnActionBody, photos?: Frame[]): Promise<ReturnCase>;
   /** PATCH /staff/returns/:id with the `updatedAt` it was read with. The server reprices the refund; a stale form is a 409. */
   editReturn(id: string, body: ReturnEditBody): Promise<ReturnCase>;
+  /** GET /staff/returns/orders/:orderId/options — what can come back on this order, and until when. */
+  returnRaiseOptions(orderId: string): Promise<RaiseOptions>;
+  /** POST /staff/returns/upload-targets { files:[{slot, contentType}] } — a one-use place to upload one file. */
+  returnUploadTargets(slot: string, contentType: string): Promise<ReturnCredentials>;
+  /** POST /staff/returns — raise it (the customer is emailed). RV web sends no idempotency key; neither does this. */
+  raiseReturn(body: RaiseBody): Promise<{ id: string; ref: string }>;
 
   supplier(id: string): Promise<SupplierFull>;
   createSupplier(body: SupplierInput): Promise<SupplierFull>;
@@ -241,6 +252,12 @@ export function createSupplyApi({ http, isWeb = false }: { http: Http; isWeb?: b
     },
 
     editReturn: async (id, body) => (await http.patch<{ return: ReturnCase }>(returnPaths.one(id), body)).return,
+    returnRaiseOptions: async (orderId) => (await http.get<{ options: RaiseOptions }>(returnPaths.raiseOptions(orderId))).options,
+    returnUploadTargets: (slot, contentType) => http.post<ReturnCredentials>(returnPaths.uploadTargets, { files: [{ slot, contentType }] }),
+    raiseReturn: async (body) => {
+      const r = (await http.post<{ return: { id: string; ref: string } }>('/staff/returns', body)).return;
+      return { id: r.id, ref: r.ref };
+    },
 
     supplier: async (id) => (await http.get<{ supplier: SupplierFull }>(`${S}/${enc(id)}`)).supplier,
     createSupplier: async (body) => (await http.post<{ supplier: SupplierFull }>(S, body)).supplier,

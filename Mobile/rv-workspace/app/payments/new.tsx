@@ -13,7 +13,7 @@
  * sending, so a double tap cannot raise two.
  */
 import { useMemo, useRef, useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,7 +23,7 @@ import {
   type CustomDraft, type CustomRowDraft,
 } from '../../src/lib/customPayment';
 import { DateField } from '../../src/ui/DateField';
-import { PhotoTaker } from '../../src/tasks/PhotoTaker';
+import { AttachButtons, AttachedFiles } from '../../src/ui/Attachments';
 import { EXPENSE_OPTIONS_KEY, HOME_KEY, MY_PAYMENTS_KEY } from '../../src/work/keys';
 import { colors, radius, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Screen, Segmented, T } from '../../src/ui';
@@ -99,7 +99,6 @@ export default function RaiseExpense() {
   const [upiId, setUpiId] = useState('');
   const [phone, setPhone] = useState('');
   const [bills, setBills] = useState<Frame[]>([]);
-  const [camera, setCamera] = useState(false);
   const [draft, setDraft] = useState<CustomDraft>(() => emptyCustom());
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -248,17 +247,8 @@ export default function RaiseExpense() {
 
           <Card style={{ gap: spacing.sm }}>
             <T kind="label">Bills ({bills.length}/{MAX_BILLS})</T>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-              {bills.map((b, i) => (
-                <Pressable key={b.uri} onPress={() => setBills((x) => x.filter((_, j) => j !== i))} accessibilityRole="button" accessibilityLabel={`Remove bill ${i + 1}`}>
-                  <Image source={{ uri: b.uri }} style={{ width: 72, height: 72, borderRadius: radius.sm, backgroundColor: colors.line }} />
-                  <View style={{ position: 'absolute', top: 2, right: 2, backgroundColor: colors.card, borderRadius: 10 }}>
-                    <Ionicons name="close-circle" size={20} color={colors.bad} />
-                  </View>
-                </Pressable>
-              ))}
-            </View>
-            {bills.length < MAX_BILLS ? <Button label="Take a photo of the bill" icon="camera-outline" onPress={() => setCamera(true)} /> : null}
+            <AttachedFiles files={bills} onChange={setBills} />
+            <AttachButtons files={bills} onChange={setBills} max={MAX_BILLS} />
           </Card>
 
           {problem || send.error ? (
@@ -277,7 +267,6 @@ export default function RaiseExpense() {
           />
         </>
       ) : null}
-      <PhotoTaker visible={camera} onClose={() => setCamera(false)} onPhoto={(f) => { setCamera(false); setBills((x) => [...x, f].slice(0, MAX_BILLS)); }} />
     </Screen>
   );
 }

@@ -127,7 +127,7 @@ export function mockWorkOrder(id: string): WorkOrder {
   if (!o) throw new ApiError('Order not found.', 404);
   return {
     ...WORK, ...o, soldBy: o.salesPerson, city: o.shippingAddress?.city ?? '', summary: o.workflowSummary ?? null, source: o.source ?? 'website',
-    canShip: false, canDispatchOwn: false,
+    canShip: false, canDispatchOwn: false, canRaiseReturn: o.status === 'shipped' || o.status === 'delivered',
     lines: o.items.map((it, i) => ({ itemId: `l${i}`, ...it, stage: 'shipped', stageLabel: 'Shipped', actions: [], unshipped: 0 })),
     parcels: [{
       id: 'p1', sequence: 1, status: 'shipped', courier: 'DTDC', courierCode: 'DTDC', trackingNumber: 'D12345678', shippedAt: ago(20), deliveredAt: null,

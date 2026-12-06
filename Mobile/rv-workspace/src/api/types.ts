@@ -31,8 +31,11 @@ export type Me = {
   staff: StaffProfile | null;
 };
 
-/** A photo taken in the app, ready to upload. */
-export type Frame = { uri: string; mimeType: 'image/jpeg' };
+/**
+ * A photo taken in the app, or a photo / PDF chosen from the phone, ready to
+ * upload. `name` and `size` are there for a chosen file (src/lib/attachments.ts).
+ */
+export type Frame = { uri: string; mimeType: string; name?: string; size?: number };
 
 // ── orders ───────────────────────────────────────────────────────────────────
 
@@ -141,6 +144,8 @@ export type WorkOrder = {
     /** Every dispatch proof, oldest first, through the staff-only proxy (Bearer header needed). */
     photos?: ParcelProof[];
   }[];
+  /** A GTM seller, operations or the admin may raise a return on this order (something was delivered). */
+  canRaiseReturn?: boolean;
   /** Procurement (or admin) may ship items from the supplier with a proof photo. */
   canShip?: boolean;
   /** Procurement (or admin) may dispatch "Our warehouse" items (partner + tracking). */
