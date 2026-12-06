@@ -8,7 +8,7 @@ import {
 } from './cultureMoments';
 
 /**
- * The "Life at Autobacs" culture section on /careers.
+ * The "Life at Roavion" culture section on /careers.
  *
  * Pure presentational — content comes from `cultureMoments.ts` (swap in real photos
  * there). Every card's media box has a fixed aspect ratio, so a photo loading

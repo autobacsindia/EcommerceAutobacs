@@ -1,5 +1,5 @@
 /**
- * "Life at Autobacs" — the culture section on /careers.
+ * "Life at Roavion" — the culture section on /careers.
  *
  * This is the ONE file to edit when real team photos arrive. For each moment,
  * drop the photo into `public/images/careers/` and set `image`, e.g.
@@ -37,7 +37,7 @@ export interface CultureValue {
 }
 
 export const CULTURE_INTRO = {
-  eyebrow: 'Life at Autobacs',
+  eyebrow: 'Life at Roavion',
   heading: 'NOT JUST A COMPANY.',
   lead:
     'We work hard on serious things — real customers, real cars, real money. ' +

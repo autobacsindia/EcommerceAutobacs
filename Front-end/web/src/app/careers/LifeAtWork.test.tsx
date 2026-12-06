@@ -1,5 +1,5 @@
 /**
- * "Life at Autobacs" culture section on /careers:
+ * "Life at Roavion" culture section on /careers:
  *   - renders every configured moment and value
  *   - a moment with a photo renders an <img> with alt text; without one it
  *     falls back to the emoji placeholder (decorative, hidden from readers)
@@ -20,6 +20,7 @@ describe('LifeAtWork', () => {
     for (const m of CULTURE_MOMENTS) expect(screen.getByText(m.title)).toBeInTheDocument();
     for (const v of CULTURE_VALUES) expect(screen.getByText(v.title)).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: /not just a company/i })).toBeInTheDocument();
+    expect(screen.getByText('Life at Roavion')).toBeInTheDocument();
   });
 
   it('includes Christmas, Onam and Black Friday', () => {
