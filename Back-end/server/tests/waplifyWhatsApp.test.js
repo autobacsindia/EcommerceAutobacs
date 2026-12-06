@@ -153,6 +153,29 @@ describe('sendWaplifyTemplate', () => {
     expect(err.message).not.toContain(KEY);
   });
 
+  it('a rejection whose body fields are objects gives a readable reason, never [object Object]', async () => {
+    fetchReply = errReply(422, { message: { error: 'template_name is required' } });
+    let err = await sendWaplifyTemplate(msg, cfg).catch((e) => e);
+    expect(err.message).not.toContain('[object Object]');
+    expect(err.message).toContain('template_name is required');
+    expect(err.transient).toBe(false);
+
+    fetchReply = errReply(422, { detail: [{ loc: ['body', 'contact_phone'], msg: 'field required' }] });
+    err = await sendWaplifyTemplate(msg, cfg).catch((e) => e);
+    expect(err.message).toContain('body.contact_phone: field required');
+
+    fetchReply = errReply(422, { message: { code: 131008 } });
+    err = await sendWaplifyTemplate(msg, cfg).catch((e) => e);
+    expect(err.message).toContain('{"code":131008}');
+  });
+
+  it('a non-auth error body that echoes the key has it scrubbed', async () => {
+    fetchReply = errReply(400, { message: `bad request for ${KEY}` });
+    const err = await sendWaplifyTemplate(msg, cfg).catch((e) => e);
+    expect(err.message).not.toContain(KEY);
+    expect(err.message).toContain('[key]');
+  });
+
   it('a network error is transient; a 200 without a message id is not success', async () => {
     global.fetch.mockImplementationOnce(async () => { throw new Error('ECONNRESET'); });
     expect((await sendWaplifyTemplate(msg, cfg).catch((e) => e)).transient).toBe(true);

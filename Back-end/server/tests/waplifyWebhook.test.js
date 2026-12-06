@@ -136,6 +136,14 @@ describe('delivery statuses', () => {
     expect(row.errorMessage).toMatch(/131026 Message undeliverable/);
   });
 
+  it('a failure reason sent as an object is stored readably, never [object Object]', async () => {
+    await seedLog('wamid.C');
+    const raw = statusEvent('wamid.C', 'message.failed', { error_code: 131049, error_message: { title: 'x', message: 'Ecosystem limit' } });
+    await post(raw, sign(raw));
+    const row = await NotificationLog.findOne({ providerId: 'wamid.C' }).lean();
+    expect(row.errorMessage).toBe('131049 Ecosystem limit');
+  });
+
   it('an unknown message id is a harmless 200', async () => {
     const raw = statusEvent('wamid.unknown', 'message.read');
     expect((await post(raw, sign(raw))).status).toBe(200);

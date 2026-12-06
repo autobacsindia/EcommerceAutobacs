@@ -25,6 +25,31 @@ const TIMEOUT_MS = 10_000;
 /** Short, safe reason for a 401/403 — never echo anything that could carry the key. */
 const AUTH_REASON = 'Waplify refused the API key (check WAPLIFY_API_KEY in Railway)';
 
+/** One readable line from any shape of value Waplify puts in an error field. */
+export function describeWaplifyValue(value) {
+  if (value == null || value === '') return '';
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) return value.map(describeWaplifyValue).filter(Boolean).join('; ');
+  if (typeof value === 'object') {
+    // Validation errors look like { loc: ['body', 'x'], msg: '…' } or { message: '…' }.
+    const text = describeWaplifyValue(value.msg ?? value.message ?? value.detail ?? value.error);
+    if (text) return Array.isArray(value.loc) ? `${value.loc.join('.')}: ${text}` : text;
+    try { return JSON.stringify(value); } catch { return ''; }
+  }
+  return String(value);
+}
+
+/**
+ * Why Waplify rejected a send, as plain text for the staff status card and logs. Its
+ * error fields are not always strings (a 422 carried an object, which used to show as
+ * "[object Object]"). The API key is scrubbed in case a body ever echoes it.
+ */
+export function waplifyErrorDetail(json, status, apiKey) {
+  const text = describeWaplifyValue(json?.message) || describeWaplifyValue(json?.detail) || describeWaplifyValue(json?.error) || `HTTP ${status}`;
+  const safe = apiKey ? text.split(apiKey).join('[key]') : text;
+  return safe.slice(0, 300);
+}
+
 /**
  * @param {object} args
  * @param {string} args.to - E.164, e.g. +919876543210
@@ -79,11 +104,11 @@ export async function sendWaplifyTemplate({ to, template, params, contactName },
   const transient = res.status === 429 || res.status >= 500;
   const detail = res.status === 401 || res.status === 403
     ? AUTH_REASON
-    : String(json?.message || json?.detail || json?.error || `HTTP ${res.status}`).slice(0, 300);
+    : waplifyErrorDetail(json, res.status, cfg.apiKey);
   throw new WhatsAppSendError(
     `Waplify send rejected (HTTP ${res.status}): ${detail}`,
     { transient, code: null, httpStatus: res.status },
   );
 }
 
-export default { sendWaplifyTemplate };
+export default { sendWaplifyTemplate, waplifyErrorDetail, describeWaplifyValue };

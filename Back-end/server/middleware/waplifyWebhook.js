@@ -28,6 +28,7 @@
 import notificationLogRepository from '../repositories/notificationLogRepository.js';
 import { isValidSignature } from './whatsappWebhook.js';
 import { handleReply } from '../services/whatsapp/optOutService.js';
+import { describeWaplifyValue } from '../services/whatsapp/waplifyClient.js';
 
 const STATUS_EVENTS = Object.freeze({
   'message.sent': 'sent',
@@ -67,7 +68,7 @@ export default async function waplifyWebhook(req, res, next) {
       if (STATUS_EVENTS[event] && msg.message_id) {
         const status = STATUS_EVENTS[event];
         const error = status === 'failed'
-          ? `${msg.error_code ?? ''} ${msg.error_message || ''}`.trim() || null
+          ? `${describeWaplifyValue(msg.error_code)} ${describeWaplifyValue(msg.error_message)}`.trim().slice(0, 300) || null
           : null;
         await notificationLogRepository.advanceDeliveryStatus(
           String(msg.message_id), status, parseDate(msg.status_timestamp || payload.timestamp), error,
