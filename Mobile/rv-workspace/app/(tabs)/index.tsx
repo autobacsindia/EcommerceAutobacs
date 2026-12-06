@@ -122,10 +122,13 @@ export default function Home() {
     })),
     { icon: 'receipt-outline', label: 'Orders', hint: 'Status, parcels and tracking', href: '/orders', show: access.orderLists.length > 0 },
     { icon: 'return-down-back-outline', label: 'Returns', hint: 'Returned items your team handles', href: '/returns', show: access.returnQueues.length > 0 },
+    { icon: 'document-attach-outline', label: 'GST invoices', hint: 'Dispatched orders waiting for their GST invoice', href: '/gst-invoices', show: access.gstInvoices },
     { icon: 'cash-outline', label: 'Extra charges', hint: 'Extra amounts on paid orders', href: '/extra-charges', show: access.extraCharges },
+    { icon: 'wallet-outline', label: 'Extra payments received', hint: 'Money customers paid outside the website', href: '/extra-received', show: access.extraReceived },
     { icon: 'hourglass-outline', label: 'B2B / B2C · Pay later', hint: 'Shipped before payment — what is owed', href: '/pay-later', show: access.payLater },
     { icon: 'business-outline', label: 'Suppliers', hint: 'Contacts and how we pay them', href: '/suppliers', show: access.suppliers },
     { icon: 'chatbox-ellipses-outline', label: 'Supplier enquiries', hint: 'Price requests and replies', href: '/enquiries', show: access.enquiries },
+    { icon: 'pricetag-outline', label: 'Delivery fees', hint: 'The courier rates customers are charged at checkout', href: '/delivery-fees', show: access.deliveryFees },
     { icon: 'bug-outline', label: 'Website errors', hint: 'Problems customers hit on the website', href: '/site-errors', show: access.siteErrors },
     { icon: 'call-outline', label: 'Leads', hint: 'Follow-ups and next dates', href: '/leads', show: access.websiteLeads || access.metaLeads },
     { icon: 'stats-chart-outline', label: 'Team summary', hint: 'Open, late and done this week, by person', href: '/team', show: access.teamSummary },
@@ -134,6 +137,7 @@ export default function Home() {
     { icon: 'trophy-outline', label: 'My Roav Points', hint: 'This month’s points, slab and payout', href: '/roav-points', show: access.roavPoints },
     { icon: 'star-outline', label: 'Google reviews', hint: me.staff?.team === 'sales' ? 'Review screenshots you sent and their points' : 'Check review screenshots from GTM', href: '/google-reviews', show: access.googleReviews },
     { icon: 'bulb-outline', label: 'Problems log', hint: 'Report a problem, record what you tried', href: '/problems', show: true },
+    { icon: 'swap-horizontal-outline', label: 'Handover', hint: 'Someone leaving: last day, note and open work', href: '/handover', show: access.handover },
   ];
   const shown = rows.filter((r) => r.show);
 
