@@ -24,6 +24,7 @@ const SIGNAL_ICONS: Record<LeadSourceType, LucideIcon> = {
   order_cancelled: XCircle,
   cart_abandoned: ShoppingCart,
   backorder_waitlist: ClipboardList,
+  whatsapp_chat: MessageCircle,
   dormant_user: Moon,
 };
 

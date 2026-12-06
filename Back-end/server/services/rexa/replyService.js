@@ -1,0 +1,342 @@
+import * as Sentry from '@sentry/node';
+import * as queues from '../../queue/queues.js';
+import conversations from '../../repositories/whatsappConversationRepository.js';
+import leadSyncService from '../leadSyncService.js';
+import { toE164India } from '../../utils/identity.js';
+import { storefrontOrigin } from '../../utils/storefrontUrl.js';
+import { getWhatsAppConfig } from '../../config/whatsapp.js';
+import { isWithinSupportHours } from '../../config/supportHours.js';
+import {
+  assistantConfig, deliveryFor, MAX_INBOUND_CHARS, HISTORY_MESSAGES_IN_PROMPT,
+} from '../../config/whatsappAssistant.js';
+import { personaFor, STORE_FACTS, FIXED_REPLIES, HOURS_TEXT } from '../../config/rexaPersona.js';
+import { runLoop, SprocketError } from '../sprocket/claudeLoop.js';
+import { takeDailyMessage, budgetExhausted, recordUsage } from '../sprocket/limits.js';
+import { sendText } from '../whatsapp/provider.js';
+import { WhatsAppSendError } from '../whatsapp/whatsappClient.js';
+import { isOptedOut } from '../whatsapp/optOutService.js';
+import { REXA_TOOL_DEFS, runRexaTool, newToolContext } from './tools.js';
+import { checkReply, tidyReply } from './guard.js';
+
+/**
+ * Rexa — replies to customers on WhatsApp.
+ *
+ *   Waplify webhook (message.received)
+ *     → acceptInbound: store the message ONCE (keyed by Waplify's message id), queue a job, 200
+ *     → job `reply-customer-whatsapp` → processReply:
+ *         take the per-number lease → gather every unanswered message → checks (STOP,
+ *         paused, daily cap, monthly budget) → Sprocket's Claude loop with the customer
+ *         tools → price/link check → send through the Waplify door (or only draft it)
+ *
+ * What must hold, whatever the customer types:
+ *   - one reply per customer message, at most. The inbound id is claimed in one atomic
+ *     write; the messages are marked answered BEFORE the send, so a crash or a retry
+ *     can lose a reply but can never send it twice.
+ *   - a price or link no lookup returned is never sent (guard.js) — a person takes over.
+ *   - the assistant only reads, and only for the number that wrote in (tools.js).
+ *   - shadow mode sends nothing and changes nothing outside this chat's own record.
+ *
+ * Never logs message text — only counts and outcomes.
+ */
+
+export const REPLY_JOB = 'reply-customer-whatsapp';
+const JOB_ATTEMPTS = 5;
+const JOB_BACKOFF_MS = 8000;
+
+/** Thrown so BullMQ tries the job again shortly; nothing is wrong with the message. */
+export class RetryLater extends Error {
+  constructor(reason) {
+    super(`Rexa will retry: ${reason}`);
+    this.name = 'RetryLater';
+    this.reason = reason;
+  }
+}
+
+const queueConfigured = () => !!(process.env.REDIS_URL || process.env.QUEUE_REDIS_URL);
+const tail = (phone) => `…${String(phone).slice(-4)}`;
+
+// ── webhook side ────────────────────────────────────────────────────────────
+
+/**
+ * Called by the Waplify webhook for every inbound customer message that is not a bare
+ * STOP / START. Cheap on purpose (one upsert, one queue add): the webhook must answer
+ * inside Waplify's 5-second timeout.
+ *
+ * A webhook retry stores nothing new, but the job is queued again all the same — if the
+ * first delivery stored the message and then failed to queue it, the retry is what gets
+ * it answered. The job itself is the once-only gate.
+ *
+ * @param {object} msg - Waplify's `message` object
+ * @returns {Promise<'off'|'ignored'|'new'|'duplicate'>}
+ */
+export async function acceptInbound(msg, now = new Date()) {
+  const config = assistantConfig(toE164India);
+  if (config.mode === 'off') return 'off';
+  const phone = toE164India(msg?.contact_phone);
+  const waId = String(msg?.message_id || '').slice(0, 200);
+  if (!phone || !waId) return 'ignored';
+
+  const outcome = await conversations.recordInbound(phone, {
+    waId,
+    text: typeof msg.content === 'string' ? msg.content : '',
+    type: String(msg.message_type || 'text').slice(0, 20),
+    name: typeof msg.contact_name === 'string' ? msg.contact_name : '',
+    at: now,
+  });
+  enqueueReply(phone, waId, config.debounceMs);
+  return outcome;
+}
+
+/** Fire-and-forget: a queue outage must not fail the webhook (Waplify would retry forever). */
+export function enqueueReply(phone, waId, delayMs = 0) {
+  if (!queueConfigured()) return null;
+  // BullMQ refuses ':' in a custom job id. Same message → same job → queued once.
+  const jobId = `rexa|${waId.replace(/[^A-Za-z0-9._=-]/g, '_')}`;
+  try {
+    return queues.getNotificationsQueue()
+      .add(REPLY_JOB, { phone, waId }, {
+        jobId,
+        ...(delayMs > 0 ? { delay: delayMs } : {}),
+        attempts: JOB_ATTEMPTS,
+        backoff: { type: 'fixed', delay: JOB_BACKOFF_MS },
+      })
+      .catch((err) => console.error(`[Rexa] Failed to queue a reply for ${tail(phone)}:`, err.message));
+  } catch (err) {
+    console.error(`[Rexa] Failed to queue a reply for ${tail(phone)}:`, err.message);
+    return null;
+  }
+}
+
+// ── prompt ──────────────────────────────────────────────────────────────────
+
+const IST_DATE = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+});
+
+/**
+ * Stable block first (cached): persona + store facts. Then what changes per reply.
+ * The customer's WhatsApp display name is deliberately NOT here: they choose it, and
+ * the system prompt is no place for text a stranger controls.
+ */
+export function systemBlocks(config, { teamOpen, now = new Date() }) {
+  const origin = storefrontOrigin();
+  return [
+    { type: 'text', text: `${personaFor(config.assistantName)}\n\n${STORE_FACTS}`, cache_control: { type: 'ephemeral' } },
+    {
+      type: 'text',
+      text: [
+        `Today is ${IST_DATE.format(now)} (India time).`,
+        `The team is ${teamOpen ? 'open right now' : 'closed right now'}. Team hours: ${HOURS_TEXT}.`,
+        origin ? `The website is ${origin}` : 'The website address is unavailable right now. Do not write any link.',
+      ].join('\n'),
+    },
+  ];
+}
+
+const MEDIA_NOTE = '[The customer also sent a photo, voice note or file. You cannot see it. If it matters, hand over to the team.]';
+
+/** Stored chat → API messages: customer = user, assistant = assistant, merged, starting on a user turn. */
+export function buildMessages(history, pending) {
+  const turns = [];
+  const push = (role, text) => {
+    const clean = String(text ?? '').trim();
+    if (!clean) return;
+    const last = turns[turns.length - 1];
+    if (last && last.role === role) last.content += `\n${clean}`;
+    else turns.push({ role, content: clean });
+  };
+  for (const m of history.slice(-HISTORY_MESSAGES_IN_PROMPT)) {
+    if (m.dir === 'in') push('user', m.type === 'text' ? m.text.slice(0, MAX_INBOUND_CHARS) : '');
+    else if (m.state === 'sent' || m.state === 'shadow') push('assistant', m.text);
+  }
+  while (turns.length && turns[0].role !== 'user') turns.shift();
+  for (const m of pending) {
+    push('user', m.type === 'text' ? m.text.slice(0, MAX_INBOUND_CHARS) : MEDIA_NOTE);
+  }
+  return turns;
+}
+
+// ── delivery ────────────────────────────────────────────────────────────────
+
+/**
+ * Is this reply really sent? Only when the assistant's own mode says so AND the
+ * WhatsApp channel itself is live on Waplify (and, while WHATSAPP_TEST_RECIPIENTS is
+ * set, only to those numbers). Anything else is a draft for staff.
+ */
+export function deliveryPlan(config, phone) {
+  if (deliveryFor(config, phone) !== 'send') return { send: false, why: 'draft only (shadow)' };
+  const channel = getWhatsAppConfig(toE164India);
+  if (!channel || channel.mode !== 'live' || channel.provider !== 'waplify' || !channel.apiKey) {
+    return { send: false, why: 'draft only: the WhatsApp channel is not live on Waplify' };
+  }
+  if (channel.testRecipients && !channel.testRecipients.has(phone)) {
+    return { send: false, why: 'draft only: number not in WHATSAPP_TEST_RECIPIENTS' };
+  }
+  return { send: true, channel };
+}
+
+/** Pause the assistant on this chat and put the customer on the leads sheet. */
+async function handOver(phone, conv, { reason, summary }) {
+  let lead = null;
+  try {
+    lead = await leadSyncService.upsertFromWhatsAppChat({ phone, name: conv.contactName, reason, summary });
+  } catch (err) {
+    // The pause matters more than the lead: staff still see the chat in the panel.
+    console.error(`[Rexa] Could not create the lead for ${tail(phone)}:`, err.message);
+    Sentry.captureException(err, { tags: { component: 'rexa', step: 'lead' } });
+  }
+  await conversations.pause(phone, { reason, summary, lead: lead?._id || null });
+}
+
+/**
+ * Deliver one reply (or draft it), then hand over if asked.
+ * The inbound messages are marked answered BEFORE the send — see the header.
+ */
+async function deliver(phone, conv, ids, { text, by, handoff, tools }, plan, { finalAttempt, fetchImpl }) {
+  if (!plan.send) {
+    await conversations.markInbound(phone, ids, 'answered', plan.why);
+    await conversations.appendOutbound(phone, {
+      by, text, state: 'shadow', tools,
+      note: handoff ? `Not sent. Would hand over to the team: ${handoff.reason.replace(/_/g, ' ')}` : 'Not sent (draft)',
+    });
+    return { status: 'shadow', handoff: handoff?.reason || null };
+  }
+
+  await conversations.markInbound(phone, ids, 'answered');
+  try {
+    const { messageId } = await sendText({ to: phone, text, contactName: conv.contactName }, plan.channel, fetchImpl);
+    await conversations.appendOutbound(phone, { by, text, state: 'sent', waId: messageId, tools });
+  } catch (err) {
+    if (!(err instanceof WhatsAppSendError)) throw err;
+    if (err.transient && !finalAttempt) {
+      await conversations.markInbound(phone, ids, 'pending');
+      throw new RetryLater('WhatsApp provider busy');
+    }
+    console.error(`[Rexa] Reply to ${tail(phone)} was not sent: ${err.message}`);
+    await conversations.appendOutbound(phone, { by, text, state: 'failed', note: err.message, tools });
+    await conversations.flagNeedsHuman(phone);
+    if (handoff) await handOver(phone, conv, handoff);
+    return { status: 'send_failed', handoff: handoff?.reason || null };
+  }
+  if (handoff) await handOver(phone, conv, handoff);
+  return { status: 'sent', handoff: handoff?.reason || null };
+}
+
+// ── the job ─────────────────────────────────────────────────────────────────
+
+/**
+ * Answer every unanswered message from one number. Idempotent: a second run for the
+ * same message finds nothing pending and does nothing.
+ *
+ * @param {{ phone: string }} data
+ * @param {{ finalAttempt?: boolean, now?: Date, fetchImpl?: typeof fetch }} [opts]
+ * @returns {Promise<{ status: string, handoff?: string|null }>}
+ * @throws {RetryLater} when another job is replying to this number, or a transient failure
+ */
+export async function processReply({ phone }, { finalAttempt = false, now = new Date(), fetchImpl } = {}) {
+  const config = assistantConfig(toE164India);
+  if (config.mode === 'off') return { status: 'off' };
+
+  const conv = await conversations.acquireLease(phone, now);
+  if (!conv) {
+    const existing = await conversations.get(phone);
+    const waiting = existing?.messages?.some((m) => m.dir === 'in' && m.state === 'pending');
+    if (!waiting) return { status: 'nothing' };
+    if (finalAttempt) return { status: 'busy' }; // the job holding the lease answers it
+    throw new RetryLater('another reply to this number is being written');
+  }
+
+  const pending = conv.messages.filter((m) => m.dir === 'in' && m.state === 'pending');
+  const ids = pending.map((m) => m.waId).filter(Boolean);
+  try {
+    if (pending.length === 0) return { status: 'nothing' };
+    return await answer(phone, conv, pending, ids, config, { finalAttempt, now, fetchImpl });
+  } catch (err) {
+    if (!finalAttempt) throw err; // BullMQ tries again; the messages are still pending
+    // Out of attempts: say so on the chat, so a person sees an unanswered customer.
+    console.error(`[Rexa] Gave up on a reply to ${tail(phone)}: ${err.message}`);
+    if (!(err instanceof RetryLater)) Sentry.captureException(err, { tags: { component: 'rexa', step: 'reply' } });
+    await conversations.markInbound(phone, ids, 'failed', 'The assistant could not reply. Please answer this customer.');
+    await conversations.flagNeedsHuman(phone);
+    return { status: 'failed' };
+  } finally {
+    await conversations.releaseLease(phone).catch(() => {});
+  }
+}
+
+async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fetchImpl }) {
+  // STOP is respected: an opted-out number gets nothing from us, the assistant included.
+  if (await isOptedOut(phone)) {
+    await conversations.markInbound(phone, ids, 'skipped', 'This customer replied STOP. No automatic reply.');
+    await conversations.flagNeedsHuman(phone);
+    return { status: 'opted_out' };
+  }
+  // A person is handling this chat.
+  if (conv.paused) {
+    await conversations.markInbound(phone, ids, 'skipped', 'Assistant paused. A person is handling this chat.');
+    await conversations.flagNeedsHuman(phone);
+    return { status: 'paused' };
+  }
+
+  const plan = deliveryPlan(config, phone);
+  const teamOpen = isWithinSupportHours(now);
+  const opts = { finalAttempt, fetchImpl };
+  const fixed = (key, reason, summary) => deliver(phone, conv, ids, {
+    by: 'system',
+    text: FIXED_REPLIES[`${key}${teamOpen ? 'Open' : 'Closed'}`],
+    handoff: { reason, summary },
+  }, plan, opts);
+
+  // Only photos / voice notes / files: nothing for the model to read.
+  if (!pending.some((m) => m.type === 'text' && m.text.trim())) {
+    return fixed('media', 'media', 'Sent a photo, voice note or file with no text.');
+  }
+
+  // The cost guards, before any model call.
+  const slot = await takeDailyMessage({ _id: phone }, config, now);
+  if (!slot.allowed) {
+    return fixed('handover', 'limit', `Reached ${slot.cap} assistant replies today.`);
+  }
+  if (await budgetExhausted(config, now)) {
+    await conversations.markInbound(phone, ids, 'skipped', 'The assistant\'s monthly budget is used up. Please answer this customer.');
+    await conversations.flagNeedsHuman(phone);
+    return { status: 'budget' };
+  }
+
+  const history = conv.messages.filter((m) => !(m.dir === 'in' && m.state === 'pending'));
+  const ctx = newToolContext({ phone, teamOpen, now });
+  let out;
+  try {
+    out = await runLoop({
+      system: systemBlocks(config, { teamOpen, now }),
+      messages: buildMessages(history, pending),
+      tools: REXA_TOOL_DEFS,
+      runTool: (name, input) => runRexaTool(name, input, ctx),
+      config,
+    });
+  } catch (err) {
+    if (err instanceof SprocketError) throw new RetryLater(`the AI service was ${err.reason}`);
+    throw err;
+  }
+  await recordUsage({ costUsd: out.costUsd, usage: out.usage, kind: 'whatsapp' }, config, now);
+
+  const draft = tidyReply(out.finalText);
+  if (out.stopReason === 'refusal' || !draft) {
+    return fixed('handover', 'no_answer', 'The assistant could not write a reply.');
+  }
+
+  const earlierReplies = history.filter((m) => m.dir === 'out' && (m.state === 'sent' || m.state === 'shadow')).map((m) => m.text);
+  const verdict = checkReply(draft, { toolResults: ctx.results, toolLinks: ctx.links, earlierReplies });
+  if (!verdict.ok) {
+    // Keep the draft for staff to see WHY it was held back; the customer never gets it.
+    console.warn(`[Rexa] A reply to ${tail(phone)} was held back (${verdict.problem})`);
+    await conversations.appendOutbound(phone, {
+      text: draft, state: 'blocked', tools: ctx.used, note: `Not sent: ${verdict.detail}.`,
+    });
+    return fixed('handover', 'unverified_reply', `Held back: ${verdict.detail}.`);
+  }
+
+  return deliver(phone, conv, ids, { by: 'assistant', text: draft, handoff: ctx.handoff, tools: ctx.used }, plan, opts);
+}
+
+export default { acceptInbound, enqueueReply, processReply, REPLY_JOB };

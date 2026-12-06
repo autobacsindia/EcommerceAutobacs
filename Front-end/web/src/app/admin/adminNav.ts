@@ -138,6 +138,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       { href: '/admin/leads', label: 'Leads', icon: Briefcase, keywords: 'crm enquiries' },
       { href: '/admin/meta-leads', label: 'Leads from Meta ads', icon: Briefcase, keywords: 'meta leads facebook instagram' },
+      { href: '/admin/whatsapp-chats', label: 'WhatsApp chats', icon: MessagesSquare, keywords: 'rexa assistant bot customer chat waplify' },
       { href: '/admin/sales-reps', label: 'Sales reps', icon: UserRoundCog },
       { href: '/admin/incentives', label: 'Roav Points (staff rewards)', icon: Trophy, keywords: 'incentives' },
       { href: '/admin/google-reviews', label: 'Google reviews', icon: ThumbsUp },

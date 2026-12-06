@@ -13,6 +13,7 @@ export const SOURCE_TYPES = [
   'cart_abandoned',     // Cart with items, no order placed
   'backorder_waitlist', // Joined the waiting list for an on-backorder product → warm prospect
   'dormant_user',       // Registered account, never placed a paid order
+  'whatsapp_chat',      // Wrote to the business WhatsApp and the assistant handed the chat to a person
 ];
 
 export const LEAD_STATUSES = ['new', 'contacted', 'qualified', 'won', 'lost'];
@@ -68,6 +69,7 @@ export const SOURCE_PRIORITY = {
   payment_cancelled: 6,
   payment_pending: 5,
   consultation: 4,
+  whatsapp_chat: 4,      // wrote to us and is waiting for a person — as warm as a consultation
   backorder_waitlist: 3, // named a specific product they want — warm, on par with a consultation
   cart_abandoned: 2,
   dormant_user: 1,
@@ -83,6 +85,7 @@ export const SOURCE_INTENT_SCORE = {
   payment_cancelled: 38, // dismissed the payment popup
   payment_pending: 34,     // reached checkout, never paid ("left at checkout")
   consultation: 26,        // asked for advice — warm, needs nurture
+  whatsapp_chat: 26,       // asked on WhatsApp and is waiting for a person
   backorder_waitlist: 24,  // wants a specific out-of-stock product — warm buy intent
   cart_abandoned: 16,      // items in cart, never checked out
   dormant_user: 4,       // passive: registered, never bought

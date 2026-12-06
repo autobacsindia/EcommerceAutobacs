@@ -86,4 +86,81 @@ export async function sendWaplifyTemplate({ to, template, params, contactName },
   );
 }
 
-export default { sendWaplifyTemplate };
+/** Waplify answers a closed 24-hour window with 403 + this wording in `detail`. */
+const WINDOW_CLOSED = /24-hour|customer service window|no inbound message/i;
+
+/** A short, printable reason from Waplify's error body (its shape differs per endpoint). */
+const reasonOf = (json, status) => {
+  const raw = json?.detail ?? json?.message ?? json?.error;
+  if (typeof raw === 'string' && raw.trim()) return raw.trim().slice(0, 300);
+  if (raw && typeof raw === 'object') {
+    try { return JSON.stringify(raw).slice(0, 300); } catch { /* fall through */ }
+  }
+  return `HTTP ${status}`;
+};
+
+/**
+ * Send ONE free-text reply inside Meta's 24-hour customer-service window (the customer
+ * wrote to us in the last 24 hours). Not a template — and not allowed outside the window.
+ *
+ *   POST {baseUrl}/api/v1/messages/send-message
+ *   { contact_phone: "91…", contact_name?, message_type: "text", message (max 4096), waba_phone_id? }
+ *   200 → { status: "success", message_id: "wamid…" }
+ *   403 → { detail: "Cannot send free-form message: … 24-hour customer service window …" }
+ *
+ * Same contract as sendWaplifyTemplate: no database, no retries, and the same error
+ * class. A closed window is PERMANENT (`windowClosed: true`) — retrying cannot open it.
+ *
+ * @param {object} args
+ * @param {string} args.to - E.164
+ * @param {string} args.text - 1–4096 characters
+ * @param {string} [args.contactName]
+ * @param {{apiKey: string, baseUrl: string, wabaPhoneId?: string}} cfg
+ * @param {typeof fetch} [fetchImpl]
+ * @returns {Promise<{messageId: string}>}
+ * @throws {WhatsAppSendError}
+ */
+export async function sendWaplifyText({ to, text, contactName }, cfg, fetchImpl = fetch) {
+  const message = String(text ?? '').trim().slice(0, 4096);
+  if (!message) throw new WhatsAppSendError('Waplify text send refused: empty message', { transient: false });
+  const name = cleanParam(contactName).slice(0, 100);
+  const body = {
+    contact_phone: String(to).replace(/^\+/, ''),
+    ...(name ? { contact_name: name } : {}),
+    message_type: 'text',
+    message,
+    ...(cfg.wabaPhoneId ? { waba_phone_id: cfg.wabaPhoneId } : {}),
+  };
+
+  let res;
+  try {
+    res = await fetchImpl(`${cfg.baseUrl}/api/v1/messages/send-message`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cfg.apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (err) {
+    // Waplify may or may not have the message — the same trade-off as the template send.
+    throw new WhatsAppSendError(`Waplify request failed: ${err.message}`, { transient: true });
+  }
+
+  let json = null;
+  try { json = await res.json(); } catch { json = null; }
+
+  const messageId = json?.message_id;
+  if (res.ok && json?.status === 'success' && messageId) return { messageId: String(messageId) };
+
+  const transient = res.status === 429 || res.status >= 500;
+  const detail = reasonOf(json, res.status);
+  const windowClosed = res.status === 403 && WINDOW_CLOSED.test(detail);
+  const authRefused = res.status === 401 || (res.status === 403 && !windowClosed);
+  const error = new WhatsAppSendError(
+    `Waplify text send rejected (HTTP ${res.status}): ${authRefused ? AUTH_REASON : detail}`,
+    { transient, code: null, httpStatus: res.status },
+  );
+  error.windowClosed = windowClosed;
+  throw error;
+}
+
+export default { sendWaplifyTemplate, sendWaplifyText };

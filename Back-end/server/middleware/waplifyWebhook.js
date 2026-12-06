@@ -17,17 +17,21 @@
  *   message.sent / delivered / read / failed — moves the NotificationLog row forward
  *     (never backwards; notificationLogRepository.advanceDeliveryStatus). An unknown
  *     id is ignored.
- *   message.received — a customer reply. Only a bare STOP / START changes anything
- *     (services/whatsapp/optOutService.js). Message content is never logged.
+ *   message.received — a customer message. A bare STOP / START is the opt-out
+ *     (services/whatsapp/optOutService.js). Anything else is handed to the customer
+ *     assistant (services/rexa/replyService.js), which does nothing while
+ *     AI_REPLY_MODE is off. Message content is never logged.
  * Anything else → 200 and ignored, so Waplify does not retry it.
  *
  * Waplify retries on 429/5xx/timeouts, so a database blip answers 500. Re-applying is
- * safe: statuses only move forward and opt-out is an upsert.
+ * safe: statuses only move forward, opt-out is an upsert, and an inbound message is
+ * stored once per message_id (a retry queues the same job id again, which is a no-op).
  */
 
 import notificationLogRepository from '../repositories/notificationLogRepository.js';
 import { isValidSignature } from './whatsappWebhook.js';
 import { handleReply } from '../services/whatsapp/optOutService.js';
+import { acceptInbound } from '../services/rexa/replyService.js';
 
 const STATUS_EVENTS = Object.freeze({
   'message.sent': 'sent',
@@ -73,8 +77,15 @@ export default async function waplifyWebhook(req, res, next) {
           String(msg.message_id), status, parseDate(msg.status_timestamp || payload.timestamp), error,
         );
         if (status === 'failed') console.warn(`[WaplifyWebhook] Message ${msg.message_id} failed: ${error || 'no reason given'}`);
-      } else if (event === 'message.received' && typeof msg.content === 'string') {
-        await handleReply(msg.contact_phone, msg.content, 'waplify');
+      } else if (event === 'message.received') {
+        // A bare STOP / START is the opt-out and nothing else. Every other message —
+        // text or a photo / voice note — goes to the customer assistant, which stores
+        // it once (keyed by message_id) and queues the reply. Off unless AI_REPLY_MODE
+        // is set; see services/rexa/replyService.js.
+        const optOut = typeof msg.content === 'string'
+          ? await handleReply(msg.contact_phone, msg.content, 'waplify')
+          : 'ignored';
+        if (optOut === 'ignored') await acceptInbound(msg);
       }
     } catch (err) {
       console.error(`[WaplifyWebhook] Failed to apply ${event}:`, err.message);

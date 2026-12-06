@@ -1,0 +1,198 @@
+'use client';
+
+import { useState } from 'react';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Loader2, Pause, Play } from 'lucide-react';
+import apiClient from '@/lib/api-client';
+import { staffKeys } from '@/hooks/queries/keys';
+import { formatDateTimeIST } from '@/lib/datetime';
+import { errorMessage } from '@/components/staff/sales/types';
+import {
+  MODE_TEXT, STATE_LABEL, previewText,
+  type ChatDetail, type ChatPage, type ChatRow, type ChatSummary, type ChatMessage,
+} from './chatTypes';
+
+const pill = (on: boolean) => `rounded-full px-3 py-1.5 text-sm font-medium ${on ? 'bg-gray-900 text-white' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`;
+
+function Bubble({ m, assistantName }: { m: ChatMessage; assistantName: string }) {
+  const mine = m.dir === 'out';
+  const notSent = mine && m.state !== 'sent';
+  const tone = !mine
+    ? 'bg-white border border-gray-200 text-gray-900'
+    : m.state === 'sent'
+      ? 'bg-emerald-50 border border-emerald-200 text-gray-900'
+      : m.state === 'blocked' || m.state === 'failed'
+        ? 'bg-red-50 border border-red-200 text-red-900'
+        : 'bg-amber-50 border border-dashed border-amber-300 text-gray-900';
+  return (
+    <li className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+      <div className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${tone}`}>
+        <p className="mb-1 text-xs font-medium text-gray-500">
+          {mine ? (m.by === 'system' ? 'Automatic line' : assistantName) : 'Customer'}
+          {notSent && <span className="ml-2 rounded bg-white/70 px-1.5 py-0.5 font-semibold">{STATE_LABEL[m.state] ?? m.state}</span>}
+          {!mine && m.state !== 'answered' && m.state !== 'pending' && (
+            <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 font-semibold">{STATE_LABEL[m.state] ?? m.state}</span>
+          )}
+        </p>
+        <p className="whitespace-pre-wrap break-words">{m.text || (m.type !== 'text' ? 'Photo, voice note or file (open the Waplify inbox to see it)' : '')}</p>
+        {m.note && <p className="mt-1 text-xs text-gray-600">{m.note}</p>}
+        <p className="mt-1 text-right text-[11px] text-gray-400">{formatDateTimeIST(m.at)}</p>
+      </div>
+    </li>
+  );
+}
+
+function ChatView({ phone, assistantName }: { phone: string; assistantName: string }) {
+  const queryClient = useQueryClient();
+  const [error, setError] = useState('');
+  const path = `/staff/whatsapp-chats/${encodeURIComponent(phone)}`;
+  const q = useQuery({
+    queryKey: staffKeys.whatsappChat(phone),
+    queryFn: () => apiClient.get<{ chat: ChatDetail }>(path),
+    refetchInterval: 20_000,
+  });
+  const toggle = useMutation({
+    mutationFn: (action: 'pause' | 'resume') => apiClient.post<{ chat: ChatDetail }>(`${path}/${action}`, {}),
+    onSuccess: () => {
+      setError('');
+      queryClient.invalidateQueries({ queryKey: staffKeys.whatsappChats() });
+    },
+    onError: (e: unknown) => setError(errorMessage(e, 'Could not change this chat. Please try again.')),
+  });
+  const chat = q.data?.chat;
+
+  if (q.isLoading) return <p className="flex items-center gap-2 p-6 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading chat…</p>;
+  if (!chat) return <p role="alert" className="p-6 text-sm text-red-700">Could not load this chat.</p>;
+
+  return (
+    <section aria-label={`Chat with ${chat.name || chat.phone}`} className="flex h-full flex-col">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 p-4">
+        <div>
+          <h2 className="font-semibold text-gray-900">{chat.name || 'Customer'}</h2>
+          <a href={`tel:${chat.phone}`} className="text-sm text-blue-700 underline">{chat.phone}</a>
+        </div>
+        <button
+          type="button"
+          disabled={toggle.isPending}
+          onClick={() => toggle.mutate(chat.paused ? 'resume' : 'pause')}
+          className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-60"
+        >
+          {chat.paused ? <Play className="h-4 w-4" aria-hidden /> : <Pause className="h-4 w-4" aria-hidden />}
+          {chat.paused ? `Give back to ${assistantName}` : `Pause ${assistantName} on this chat`}
+        </button>
+      </header>
+
+      {chat.paused && (
+        <p className="flex items-start gap-2 bg-amber-50 p-3 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span>
+            {assistantName} is paused on this chat{chat.handoff ? `: ${chat.handoff.label}.` : '.'}
+            {chat.handoff?.summary ? ` ${chat.handoff.summary}` : ''} Reply to the customer from the Waplify inbox, then give the chat back.
+          </span>
+        </p>
+      )}
+      {error && <p role="alert" className="bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+
+      <ol className="flex-1 space-y-2 overflow-y-auto bg-gray-50 p-4">
+        {chat.messages.map((m) => <Bubble key={m.id} m={m} assistantName={assistantName} />)}
+      </ol>
+    </section>
+  );
+}
+
+/** Customer WhatsApp chats: what customers wrote, what the assistant sent or only drafted, and Pause / Resume. One screen for the team panel and the admin panel. */
+export default function WhatsAppChatsPage() {
+  const [filter, setFilter] = useState<'all' | 'needs_human'>('all');
+  const [open, setOpen] = useState<string | null>(null);
+
+  const summary = useQuery({
+    queryKey: staffKeys.whatsappChatSummary(),
+    queryFn: () => apiClient.get<ChatSummary>('/staff/whatsapp-chats/summary'),
+    refetchInterval: 60_000,
+  });
+  const q = useInfiniteQuery({
+    queryKey: staffKeys.whatsappChatList(filter),
+    queryFn: ({ pageParam }) => {
+      const qs = new URLSearchParams({ ...(filter === 'needs_human' ? { filter } : {}), ...(pageParam ? { cursor: pageParam } : {}) });
+      return apiClient.get<ChatPage>(`/staff/whatsapp-chats?${qs}`);
+    },
+    initialPageParam: '' as string,
+    getNextPageParam: (last) => last.nextCursor || undefined,
+    placeholderData: keepPreviousData,
+    refetchInterval: 30_000,
+  });
+  const rows: ChatRow[] = q.data?.pages.flatMap((p) => p.chats) ?? [];
+  const name = summary.data?.assistantName || 'The assistant';
+  const mode = summary.data?.mode;
+  const waiting = summary.data?.needsHuman ?? 0;
+
+  return (
+    <div>
+      <h1 className="text-2xl font-bold text-gray-900">WhatsApp chats</h1>
+      <p className="mb-4 text-sm text-gray-500">
+        What customers wrote on WhatsApp and what {name}, the assistant, answered. To reply yourself, use the Waplify inbox.
+      </p>
+
+      {mode && (
+        <p className={`mb-4 rounded-lg p-3 text-sm ${mode === 'live' ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'}`}>
+          {MODE_TEXT[mode]?.replace('{name}', name) ?? mode}
+        </p>
+      )}
+
+      <div role="tablist" aria-label="Which chats" className="mb-4 flex flex-wrap gap-2">
+        <button type="button" role="tab" aria-selected={filter === 'all'} onClick={() => setFilter('all')} className={pill(filter === 'all')}>All chats</button>
+        <button type="button" role="tab" aria-selected={filter === 'needs_human'} onClick={() => setFilter('needs_human')} className={pill(filter === 'needs_human')}>
+          Needs a person{waiting > 0 ? ` (${waiting})` : ''}
+        </button>
+      </div>
+
+      {q.isError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{errorMessage(q.error, 'Could not load the chats.')}</p>}
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+        <div>
+          {q.isLoading && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading…</p>}
+          {!q.isLoading && !q.isError && rows.length === 0 && (
+            <p className="rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
+              {filter === 'needs_human' ? 'No chat is waiting for a person.' : 'No customer chats yet.'}
+            </p>
+          )}
+          <ul className="space-y-2">
+            {rows.map((c) => (
+              <li key={c.phone}>
+                <button
+                  type="button"
+                  onClick={() => setOpen(c.phone)}
+                  aria-current={open === c.phone}
+                  className={`w-full rounded-lg border p-3 text-left hover:bg-gray-50 ${open === c.phone ? 'border-gray-900 bg-gray-50' : 'border-gray-200 bg-white'}`}
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="truncate font-medium text-gray-900">{c.name || c.phone}</span>
+                    <span className="shrink-0 text-xs text-gray-400">{formatDateTimeIST(c.lastMessageAt)}</span>
+                  </span>
+                  <span className="mt-0.5 block truncate text-sm text-gray-600">{previewText(c)}</span>
+                  {c.needsHuman && (
+                    <span className="mt-1 inline-block rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">
+                      Needs a person{c.handoff ? `: ${c.handoff.label}` : ''}
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {q.hasNextPage && (
+            <button type="button" onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage}
+              className="mt-3 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60">
+              {q.isFetchingNextPage ? 'Loading…' : 'Show more'}
+            </button>
+          )}
+        </div>
+
+        <div className="min-h-[24rem] overflow-hidden rounded-lg border border-gray-200 bg-white lg:h-[70vh]">
+          {open
+            ? <ChatView key={open} phone={open} assistantName={name} />
+            : <p className="p-6 text-sm text-gray-500">Pick a chat to read it.</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
