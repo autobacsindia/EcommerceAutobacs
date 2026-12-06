@@ -45,6 +45,7 @@ const { default: orderRepository } = await import('../repositories/orderReposito
 const engine = await import('../services/followUp/index.js');
 const { loadFollowUpConfig, resetFollowUpWarnings } = await import('../config/followUp.js');
 const inbox = await import('../services/staffTaskInboxService.js');
+const { orderHref } = await import('../services/followUp/channels.js');
 const { buildIndexes } = await import('../scripts/create-followup-indexes.js');
 
 const { runFollowUpSweep, giveReason, excuseDelay, listDelays } = engine;
@@ -303,6 +304,29 @@ describe('owner', () => {
     const mine = all.find((r) => String(r.order) === String(sold.order._id) && r.stage === 'customer_decision');
     expect(web).toMatchObject({ team: 'marketing', ownerAtLate: { name: mHead.name, source: 'team_head' } });
     expect(mine).toMatchObject({ team: 'sales' });
+  });
+
+  it('orderHref: a customer decision opens Customer decisions on that order (team); every other stage is unchanged', () => {
+    const id = new mongoose.Types.ObjectId();
+    expect(orderHref(id, 'staff', 'customer_decision')).toBe(`/team/decisions?order=${id}`);
+    expect(orderHref(id, 'staff', 'to_ship')).toBe('/team/orders');
+    expect(orderHref(id, 'staff')).toBe('/team/orders');
+    expect(orderHref(id, 'admin', 'customer_decision')).toBe(`/admin/orders?order=${id}`);
+  });
+
+  it('the marketing head\'s alert opens Customer decisions on that order, where the wait / refund buttons are (#D50E38AC, 2026-12-06)', async () => {
+    const mHead = await person('marketing', { isHead: true });
+    const out = (items) => [ev(buyer, 'stock_out_of_stock', items[0]._id, '2026-11-23 10:00')];
+    const { order } = await openOrder({ lines: [{ stock: 'out_of_stock' }], history: out });
+    await sweep('2026-11-30 10:05');
+    const want = `/team/decisions?order=${order._id}`;
+    // Never "Order processing": its list refuses the marketing head (403) and has no decision buttons.
+    const mine = pushes.filter((p) => p.to.includes(String(mHead._id)));
+    expect(mine.length).toBeGreaterThan(0);
+    for (const p of mine) expect(p.urls).toEqual([want]);
+    const panel = await lines(mHead);
+    expect(panel.length).toBeGreaterThan(0);
+    for (const l of panel) expect(l.href).toBe(want);
   });
 
   it('owner left before it went late → the team head owns it', async () => {

@@ -62,6 +62,7 @@ import { onStockDecision } from './orderProgressService.js';
 import orderTrackingService, { OTHER_CARRIER_CODE } from './orderTrackingService.js';
 import { STAFF_TEAMS, STAFF_TEAM_LABELS, canSell } from '../config/staff.js';
 import { workflowView, STAGE, STOCK, STAGE_LABELS, unshippedQuantity } from '../utils/teamWorkflow.js';
+import { returnRefundByOrder, viewOptions } from './returnRefundStateService.js';
 import {
   isSplit, lineSupplierName, partPaymentRaised, partPaymentPaid, partPaymentCleared,
 } from '../utils/supplierParts.js';
@@ -378,8 +379,8 @@ const overdueReasonView = (r, orderId, shipmentId) => (r ? {
 } : null);
 
 /** The full order for the detail view, with the actions this person may take. */
-function detail(u, o) {
-  const view = workflowView(o);
+function detail(u, o, refunds = null) {
+  const view = workflowView(o, viewOptions(refunds, o));
   const today = istDay();
   const base = row(o, view);
   const wfLines = new Map((view?.lines || []).map((l) => [l.itemId, l]));
@@ -593,9 +594,12 @@ export async function listQueue(actor, queue, { cursor, ...filters } = {}) {
 export async function getOrder(actor, orderId) {
   const o = await orderRepository.findForWorkflow(orderId, { withSaleHistory: can.accounts(actor) });
   if (!o || !canView(actor, o)) throw fail('Order not found.', 404);
-  const extras = await orderExtraChargeRepository.findMoneyForOrders([o._id]); // money fields only
+  const [extras, refunds] = await Promise.all([
+    orderExtraChargeRepository.findMoneyForOrders([o._id]), // money fields only
+    returnRefundByOrder([o]), // a returned order: has its refund gone out?
+  ]);
   // Original + extras = total to collect, paid so far, balance due (same formula as every screen).
-  return withSkus({ ...detail(actor, o), extras: rowExtras(o, extras), collection: orderCollection(o, extras) });
+  return withSkus({ ...detail(actor, o, refunds), extras: rowExtras(o, extras), collection: orderCollection(o, extras) });
 }
 
 /**

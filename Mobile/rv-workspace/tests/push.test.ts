@@ -14,6 +14,9 @@ describe('routeFor (tap → screen)', () => {
     expect(routeFor(`/orders/${ID}`, ops)).toBe(`/orders/${ID}`);
     expect(routeFor(`/orders/${ID}`, staff('marketing'))).toBe('/delays');
   });
+  test('the marketing head\'s out-of-stock alert opens the order, where Customer will wait / wants refund are (#D50E38AC)', () => {
+    expect(routeFor(`/orders/${ID}`, staff('marketing', { isHead: true }))).toBe(`/orders/${ID}`);
+  });
   test('hot soup: staff yes, admin never (the admin does not hold soup)', () => {
     expect(routeFor('/hot-soup', ops)).toBe('/hot-soup');
     expect(routeFor('/hot-soup', accessFor({ role: 'admin', staff: null } as never))).toBe(FALLBACK);

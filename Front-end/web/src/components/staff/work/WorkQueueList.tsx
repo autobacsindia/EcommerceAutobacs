@@ -1,9 +1,11 @@
 'use client';
 
 import { Suspense, useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useSearchParams } from 'next/navigation';
 import OrderListFilters, { useOrderListParams } from '@/components/staff/OrderListFilters';
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
-import { ChevronDown, Loader2, RefreshCw } from 'lucide-react';
+import { ChevronDown, Loader2, RefreshCw, X } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
@@ -64,6 +66,33 @@ function Row({ order }: { order: WorkRow }) {
   );
 }
 
+/** A Mongo id from `?order=` (anything else is ignored, never sent to the API). */
+const ORDER_ID = /^[a-f0-9]{24}$/i;
+
+/**
+ * The order an alert pointed at (`?order=<id>` — hot soup, a panel pop-up, a
+ * phone notification), open on top with its buttons. It may sit on a later page
+ * of the list, or be hidden by a filter, so it is never left to the list to show.
+ * The API still decides whether this person may see it and what they may do.
+ */
+function FocusedOrder({ orderId }: { orderId: string }) {
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const rest = new URLSearchParams(params.toString());
+  rest.delete('order');
+  const close = rest.toString() ? `${pathname}?${rest}` : pathname;
+  return (
+    <section aria-label="Order from your alert" className="rounded-xl border-2 border-amber-300 bg-white">
+      <div className="flex items-center justify-between border-b border-amber-100 bg-amber-50 px-4 py-2">
+        <p className="text-sm font-semibold text-amber-900">The order from your alert</p>
+        <Link href={close} replace scroll={false} aria-label="Close this order"
+          className="rounded-lg p-1 text-amber-800 hover:bg-amber-100"><X className="h-4 w-4" aria-hidden /></Link>
+      </div>
+      <div className="p-4"><WorkOrderPanel orderId={orderId} /></div>
+    </section>
+  );
+}
+
 /**
  * One team's work list, newest first. The search, filters and sort live in the
  * page address (read with useSearchParams, hence the Suspense).
@@ -74,6 +103,8 @@ export default function WorkQueueList({ queue }: { queue: WorkQueue }) {
 
 function QueueList({ queue }: { queue: WorkQueue }) {
   const list = useOrderListParams('work', { showEta: queue === 'deliveries' });
+  const asked = useSearchParams().get('order') ?? '';
+  const focusId = ORDER_ID.test(asked) ? asked : '';
   const { params, filtered } = list;
   const q = useInfiniteQuery({
     queryKey: staffKeys.workQueue(queue, params),
@@ -87,7 +118,10 @@ function QueueList({ queue }: { queue: WorkQueue }) {
     getNextPageParam: (last) => last.nextCursor || undefined,
     refetchInterval: 60_000,
   });
-  const orders = q.data?.pages.flatMap((p) => p.orders) ?? [];
+  // The focused order is shown once, on top — not again further down with a second set of buttons.
+  const all = q.data?.pages.flatMap((p) => p.orders) ?? [];
+  const orders = all.filter((o) => o.id !== focusId);
+  const focused = focusId ? <FocusedOrder key={focusId} orderId={focusId} /> : null;
 
   const bar = (
     <OrderListFilters list={list} shown={q.isSuccess ? { count: orders.length, more: q.hasNextPage } : undefined}>
@@ -97,17 +131,18 @@ function QueueList({ queue }: { queue: WorkQueue }) {
       </button>
     </OrderListFilters>
   );
-  if (q.isPending) return <div className="space-y-3">{bar}<p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p></div>;
-  if (q.isError) return <div className="space-y-3">{bar}<p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{errorMessage(q.error, 'Could not load the list.')}</p></div>;
+  if (q.isPending) return <div className="space-y-3">{focused}{bar}<p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p></div>;
+  if (q.isError) return <div className="space-y-3">{focused}{bar}<p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{errorMessage(q.error, 'Could not load the list.')}</p></div>;
 
   return (
     <div className="space-y-3">
+      {focused}
       {bar}
-      {orders.length === 0 ? (
+      {orders.length === 0 ? (all.length > 0 ? null : (
         <p className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-500">
           {filtered ? 'No orders match — try fewer words or clear the filters.' : EMPTY[queue]}
         </p>
-      ) : (
+      )) : (
         <ul className={`space-y-3 ${q.isPlaceholderData ? 'opacity-60' : ''}`}>{orders.map((o) => <Row key={o.id} order={o} />)}</ul>
       )}
       {q.hasNextPage && (

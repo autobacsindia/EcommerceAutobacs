@@ -14,14 +14,16 @@ const ORDER = new RegExp(`^/orders/(${ID})$`);
 /** The notification centre: always there, and every line is listed in it. */
 export const FALLBACK = '/inbox';
 
-type RouteAccess = Pick<Access, 'tasks' | 'orderLists' | 'delays' | 'hotSoup'>;
+type RouteAccess = Pick<Access, 'tasks' | 'orderLists' | 'delays' | 'hotSoup'> & Partial<Pick<Access, 'workQueues'>>;
 
 export function routeFor(path: unknown, access: RouteAccess): string {
   if (typeof path !== 'string') return FALLBACK;
   const p = path.trim();
   if (TASK.test(p) || JOB.test(p)) return access.tasks ? p : FALLBACK;
   if (ORDER.test(p)) {
-    if (access.orderLists.length > 0) return p;
+    // A work queue opens orders too: the marketing head has no order list, but
+    // answers out-of-stock website orders from "Customer decisions".
+    if (access.orderLists.length > 0 || (access.workQueues?.length ?? 0) > 0) return p;
     return access.delays ? '/delays' : FALLBACK;
   }
   if (p === '/delays') return access.delays ? p : FALLBACK;

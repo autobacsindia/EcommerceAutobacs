@@ -31,5 +31,5 @@ export const orderSource = Object.freeze({
   refOf: (doc) => doc._id,
   rowRef: (row) => row.order,
   rowFields: (step, doc) => ({ subject: 'order', order: doc._id, orderNumber: orderNumber(doc) }),
-  link: (row, role) => orderHref(row.order, role),
+  link: (row, role) => orderHref(row.order, role, row.stage),
 });

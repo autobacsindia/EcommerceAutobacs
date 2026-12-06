@@ -55,6 +55,17 @@ class ReturnRequestRepository {
       .select('status refund.status refund.finalAmount timeline createdAt').lean();
   }
 
+  /**
+   * The few fields that say whether a returned order's refund has gone out
+   * (utils/teamWorkflow.returnRefundState), for a page of orders. Index order_1;
+   * bounded by the caller's page of order ids.
+   */
+  async findRefundStateForOrders(orderIds) {
+    if (!orderIds?.length) return [];
+    return ReturnRequest.find({ order: { $in: orderIds } })
+      .select('order status refund.status').lean();
+  }
+
   async hasInFlightForOrder(orderId, statuses, excludeId = null) {
     const filter = { order: orderId, status: { $in: statuses } };
     if (excludeId) filter._id = { $ne: excludeId };
