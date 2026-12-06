@@ -6,6 +6,8 @@
 import HrWorkSite from '../../models/hr/HrWorkSite.js';
 import HrShift from '../../models/hr/HrShift.js';
 
+const MAX_DEFAULT_SITES = 50;
+
 const casUpdate = (Model) => (id, rev, set) => Model.findOneAndUpdate(
   { _id: id, rev },
   { $set: set, $inc: { rev: 1 } },
@@ -19,6 +21,12 @@ const attendanceSetupRepository = {
   /** The active sites among `ids` (an employee's allowed sites), only what the fence needs. */
   findActiveSitesByIds: (ids) => HrWorkSite.find({ _id: { $in: ids }, active: true })
     .select('name lat lng radiusM').lean(),
+  /**
+   * Every active site (the default for an employee HR has not limited to
+   * particular sites). Bounded: the company has a handful of sites.
+   */
+  findAllActiveSites: () => HrWorkSite.find({ active: true })
+    .select('name lat lng radiusM').sort({ name: 1 }).limit(MAX_DEFAULT_SITES).lean(),
   createSite: async (doc) => (await HrWorkSite.create(doc)).toObject(),
   updateSiteIfRev: casUpdate(HrWorkSite),
   validateSite: (doc) => new HrWorkSite(doc).validate(),

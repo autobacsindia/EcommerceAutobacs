@@ -1,0 +1,69 @@
+@import 'tailwindcss';
+
+/* Roavion look: ink greys + azure blue. Change --color-accent to re-colour the site. */
+@theme {
+  --font-display: var(--font-sora), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --color-ink-50: #f6f7f8;
+  --color-ink-100: #eceef1;
+  --color-ink-200: #d5d9df;
+  --color-ink-300: #aeb5c0;
+  --color-ink-400: #858e9c;
+  --color-ink-500: #626b79;
+  --color-ink-600: #4a5260;
+  --color-ink-700: #343a46;
+  --color-ink-800: #22262f;
+  --color-ink-900: #121418;
+  --color-ink-950: #0a0b0d;
+
+  --color-azure-50: #eef7fc;
+  --color-azure-100: #d6ecf8;
+  --color-azure-300: #7dc6ea;
+  --color-azure-400: #4db2e6;
+  --color-azure-500: #2e96dc;
+  --color-azure-600: #1870ad;
+  --color-azure-700: #125c92;
+
+  --shadow-card: 0 1px 2px rgb(10 11 13 / 0.04), 0 8px 24px -12px rgb(10 11 13 / 0.12);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-white text-ink-900 antialiased;
+    font-family: var(--font-sans);
+    line-height: 1.6;
+    font-feature-settings: 'calt' 0;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-azure-500);
+    outline-offset: 2px;
+  }
+}
+
+/* Faint grid behind dark heroes. */
+.hero-grid {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse at 30% 20%, black 30%, transparent 75%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

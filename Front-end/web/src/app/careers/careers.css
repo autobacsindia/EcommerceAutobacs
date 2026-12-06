@@ -306,3 +306,134 @@
   .rv-careers-page .rv-btn-submit { width: 100%; }
   .rv-careers-page .rv-role-card { padding: 0 1rem; }
 }
+
+/* ── Root wrapper (was the template's outer <div>; the markup is now split
+ * around the React culture section, so the wrapper lives on the root). ───── */
+.rv-careers-root {
+  font-family: inherit;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  background: #ffffff;
+  color: #0f1111;
+}
+
+/* ── Life at Roavion (culture) ─────────────────────────────────────────── */
+.rv-careers-page .rv-life { background: #ffffff; border-top: 1px solid #dfe3e2; }
+.rv-careers-page .rv-life .rv-life-wrap { max-width: 1100px !important; }
+.rv-careers-page .rv-life-eyebrow {
+  display: block;
+  margin-bottom: 1rem;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #0a5c33;
+}
+.rv-careers-page .rv-life-h2 {
+  margin: 0 0 0.75rem;
+  font-family: var(--font-montserrat), sans-serif;
+  font-size: clamp(26px, 2.5vw, 30px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  color: #0f1111;
+}
+.rv-careers-page .rv-life-lead {
+  max-width: 600px;
+  margin: 0 0 2.25rem;
+  font-size: 15px;
+  line-height: 1.7;
+  color: #5f6363;
+}
+.rv-careers-page .rv-life-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rv-careers-page .rv-life-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #dfe3e2;
+  border-radius: 14px;
+  background: #ffffff;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+.rv-careers-page .rv-life-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 24px rgba(15, 17, 17, 0.08);
+}
+/* Fixed ratio = space reserved before the photo loads (no layout shift). */
+.rv-careers-page .rv-life-media {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #eef1f0;
+}
+.rv-careers-page .rv-life-img { object-fit: cover; }
+.rv-careers-page .rv-life-emoji { font-size: 56px; line-height: 1; }
+.rv-careers-page .rv-life-body { padding: 1.1rem 1.25rem 1.35rem; }
+.rv-careers-page .rv-life-when {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #0a5c33;
+}
+.rv-careers-page .rv-life-title {
+  margin: 0 0 0.4rem;
+  font-family: var(--font-montserrat), sans-serif;
+  font-size: 17px;
+  font-weight: 700;
+  color: #0f1111;
+}
+.rv-careers-page .rv-life-blurb { margin: 0; font-size: 14px; line-height: 1.65; color: #4a4f4f; }
+
+.rv-careers-page .rv-life-values {
+  margin-top: 2.5rem;
+  padding: 1.75rem;
+  border-radius: 14px;
+  background: #f2f8f4;
+  border: 1px solid rgba(10, 92, 51, 0.15);
+}
+.rv-careers-page .rv-life-values-head {
+  margin: 0 0 1.25rem;
+  font-family: var(--font-montserrat), sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f1111;
+}
+.rv-careers-page .rv-life-values-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rv-careers-page .rv-life-value { display: flex; flex-direction: column; gap: 4px; }
+.rv-careers-page .rv-life-value strong { font-size: 14px; font-weight: 700; color: #0a5c33; }
+.rv-careers-page .rv-life-value span { font-size: 13.5px; line-height: 1.6; color: #4a4f4f; }
+
+@media (max-width: 1024px) {
+  .rv-careers-page .rv-life-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rv-careers-page .rv-life-values-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .rv-careers-page .rv-life-grid { grid-template-columns: 1fr; gap: 1rem; }
+  .rv-careers-page .rv-life-values-grid { grid-template-columns: 1fr; }
+  .rv-careers-page .rv-life-values { padding: 1.25rem; }
+  /* Shorter placeholder cards on a phone — six tall boxes is a lot of scroll. */
+  .rv-careers-page .rv-life-media { aspect-ratio: 16 / 9; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rv-careers-page .rv-life-card { transition: none; }
+  .rv-careers-page .rv-life-card:hover { transform: none; }
+}
