@@ -1,16 +1,27 @@
+import { useEffect } from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../src/api';
 import { updatesKey } from '../../src/features/updates';
+import { setAppBadge } from '../../src/push/push';
+import { haptic } from '../../src/ui/haptics';
+import { HIDDEN_TAB_BUTTON } from '../../src/features/tabs';
 import { colors, font } from '../../src/theme';
 
 export default function AppTabs() {
   // The unread badge. The feed is a few small indexed reads; every 2 minutes while open is plenty.
   const updates = useQuery({ queryKey: updatesKey, queryFn: () => api.updates(), refetchInterval: 120_000 });
   const unread = updates.data?.unread ?? 0;
+  // The app-icon number follows the tab badge (cleared when the Updates tab is read).
+  const known = updates.data !== undefined;
+  useEffect(() => {
+    if (known) void setAppBadge(unread);
+  }, [known, unread]);
   return (
     <Tabs
+      // A light tick when switching tabs, like the system apps.
+      screenListeners={{ tabPress: () => haptic.light() }}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.green,
@@ -48,7 +59,8 @@ export default function AppTabs() {
       <Tabs.Screen
         name="profile"
         // Five tabs fit a phone's tab bar; Profile opens from the button on Home.
-        options={{ href: null, title: 'Profile', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'business' : 'business-outline'} size={24} color={color as string} /> }}
+        // Hide only its button: `href: null` would make the screen unreachable (features/tabs.ts).
+        options={{ ...HIDDEN_TAB_BUTTON, title: 'Profile', tabBarIcon: ({ color, focused }) => <Ionicons name={focused ? 'business' : 'business-outline'} size={24} color={color as string} /> }}
       />
     </Tabs>
   );

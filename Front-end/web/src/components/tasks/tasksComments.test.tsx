@@ -26,6 +26,7 @@ jest.mock('@/lib/api-client', () => ({
     put: (...a: unknown[]) => put(...a), delete: (...a: unknown[]) => del(...a),
   },
 }));
+import { installFakeXHR, uploadTargets, type Put } from '@/test-utils/directUploadMock';
 const submitMultipart = jest.fn();
 jest.mock('@/lib/multipartResponse', () => ({
   submitMultipart: (...a: unknown[]) => submitMultipart(...a),
@@ -73,9 +74,18 @@ function open({ one = task(), comments = [] as TaskComment[] } = {}) {
   );
 }
 
+let puts: Put[] = [];
+const realXHR = global.XMLHttpRequest;
+afterAll(() => { global.XMLHttpRequest = realXHR; });
+/** POST answers: upload targets for "…/uploads", `answer` for the save itself. */
+const answerPosts = (answer: unknown) => post.mockImplementation((url: string, body: { files: { name: string; type: string }[] }) => (
+  Promise.resolve(url.endsWith('/uploads') ? uploadTargets(body) : answer)));
+const saves = () => post.mock.calls.filter(([u]) => !String(u).endsWith('/uploads'));
+
 beforeEach(() => {
   __resetPasteZones();
   [get, post, patch, put, del, submitMultipart].forEach((f) => f.mockReset());
+  puts = installFakeXHR();
   jest.spyOn(window, 'confirm').mockReturnValue(true);
 });
 
@@ -183,24 +193,37 @@ describe('reactions', () => {
 describe('files', () => {
   const pdf = () => new File(['%PDF-1.4'], 'bill.pdf', { type: 'application/pdf' });
 
-  it('a comment with a file goes as multipart, with its words, clientId and mentions', async () => {
-    submitMultipart.mockResolvedValue({ ok: true, body: { comment: comment({ id: 'c9' }) } });
+  it('a comment with a file: the file goes straight to storage, the comment carries its key, words, clientId and mentions', async () => {
+    answerPosts({ comment: comment({ id: 'c9' }) });
     open();
     fireEvent.change(await screen.findByLabelText('Attach files to the comment'), { target: { files: [pdf()] } });
     expect(screen.getByRole('list', { name: 'Files to send' })).toHaveTextContent('bill.pdf');
     fireEvent.change(screen.getByLabelText('Comment'), { target: { value: 'The bill', selectionStart: 8 } });
     fireEvent.click(screen.getByRole('button', { name: 'Post' }));
-    await waitFor(() => expect(submitMultipart).toHaveBeenCalled());
-    const [url, method, form] = submitMultipart.mock.calls[0] as [string, string, FormData];
-    expect([url, method]).toEqual(['/api/v1/staff/tasks/t1/comments', 'POST']);
-    expect(form.get('text')).toBe('The bill');
-    expect(form.get('clientId')).toEqual(expect.any(String));
-    expect((form.getAll('files') as File[]).map((f) => f.name)).toEqual(['bill.pdf']);
-    expect(post).not.toHaveBeenCalled();
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    expect(post.mock.calls[0][0]).toBe('/staff/tasks/t1/uploads');
+    expect(puts.map((p) => [p.url, p.name])).toEqual([['https://r2.test/put/k0', 'bill.pdf']]);
+    const [url, body] = saves()[0];
+    expect(url).toBe('/staff/tasks/t1/comments');
+    expect(body).toMatchObject({ text: 'The bill', clientId: expect.any(String), uploads: ['k0-bill.pdf'] });
+    // Never as a request body through the website's proxy.
+    expect(submitMultipart).not.toHaveBeenCalled();
+  });
+
+  it('a big video (30 MB) on a comment is fine: only its name and size reach our API', async () => {
+    answerPosts({ comment: comment({ id: 'c9' }) });
+    open();
+    const clip = new File(['x'], 'walkround.mp4', { type: 'video/mp4' });
+    Object.defineProperty(clip, 'size', { value: 30 * 1024 * 1024 });
+    fireEvent.change(await screen.findByLabelText('Attach files to the comment'), { target: { files: [clip] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    expect(post.mock.calls[0][1]).toEqual({ files: [{ name: 'walkround.mp4', type: 'video/mp4', size: 30 * 1024 * 1024 }] });
+    expect(saves()[0][1].uploads).toEqual(['k0-walkround.mp4']);
   });
 
   it('a file alone (no words) can be posted', async () => {
-    submitMultipart.mockResolvedValue({ ok: true, body: { comment: comment({ id: 'c9' }) } });
+    answerPosts({ comment: comment({ id: 'c9' }) });
     open();
     fireEvent.change(await screen.findByLabelText('Attach files to the comment'), { target: { files: [pdf()] } });
     expect(screen.getByRole('button', { name: 'Post' })).toBeEnabled();
@@ -214,8 +237,8 @@ describe('files', () => {
     expect(screen.queryByRole('list', { name: 'Files to send' })).not.toBeInTheDocument();
   });
 
-  it('task files: listed with a link, added as multipart, removed after asking (only where allowed)', async () => {
-    submitMultipart.mockResolvedValue({ ok: true, body: { task: task() } });
+  it('task files: listed with a link, added straight to storage, removed after asking (only where allowed)', async () => {
+    answerPosts({ task: task() });
     del.mockResolvedValue({ task: task() });
     open({ one: task({ files: [
       { url: '/api/v1/staff/tasks/t1/files/1-ab-bill.pdf', name: 'bill.pdf', mime: 'application/pdf', size: 2048, kind: 'file', canRemove: true },
@@ -227,7 +250,9 @@ describe('files', () => {
     await waitFor(() => expect(del).toHaveBeenCalledWith('/staff/tasks/t1/files/1-ab-bill.pdf'));
 
     fireEvent.change(screen.getByLabelText('Add files to the task'), { target: { files: [pdf()] } });
-    await waitFor(() => expect(submitMultipart).toHaveBeenCalledWith('/api/v1/staff/tasks/t1/files', 'POST', expect.any(FormData)));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/tasks/t1/files', { uploads: ['k0-bill.pdf'] }));
+    expect(puts).toHaveLength(1);
+    expect(submitMultipart).not.toHaveBeenCalled();
   });
 
   it('every saved file has a download button (task files and comment files); a file not yet sent has none', async () => {
@@ -266,7 +291,7 @@ describe('pasting a screenshot (Ctrl/Cmd+V)', () => {
   }
 
   it('a screenshot pasted into the comment box is attached, renamed, and posts like a chosen file', async () => {
-    submitMultipart.mockResolvedValue({ ok: true, body: { comment: comment({ id: 'c9' }) } });
+    answerPosts({ comment: comment({ id: 'c9' }) });
     open();
     paste(await screen.findByLabelText('Comment'), [shot(), shot()]);
     const list = screen.getByRole('list', { name: 'Files to send' });
@@ -274,8 +299,9 @@ describe('pasting a screenshot (Ctrl/Cmd+V)', () => {
     expect(list).toHaveTextContent(/screenshot-\d{2}-\d{2}-\d{2}\.png/);
     expect(list).not.toHaveTextContent('image.png');
     fireEvent.click(screen.getByRole('button', { name: 'Post' }));
-    await waitFor(() => expect(submitMultipart).toHaveBeenCalled());
-    expect((submitMultipart.mock.calls[0][2] as FormData).getAll('files')).toHaveLength(2);
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    expect(saves()[0][1].uploads).toHaveLength(2);
+    expect(puts).toHaveLength(2);
   });
 
   it('pasting text into the comment box is left to the box', async () => {
@@ -294,13 +320,14 @@ describe('pasting a screenshot (Ctrl/Cmd+V)', () => {
   });
 
   it('a screenshot pasted after clicking the Files section uploads to the task', async () => {
-    submitMultipart.mockResolvedValue({ ok: true, body: { task: task() } });
+    answerPosts({ task: task() });
     open();
     const add = await screen.findByRole('button', { name: /Add files/ });
     fireEvent.pointerDown(add);
     paste(document.body, [shot()]);
-    await waitFor(() => expect(submitMultipart).toHaveBeenCalledWith('/api/v1/staff/tasks/t1/files', 'POST', expect.any(FormData)));
-    expect(((submitMultipart.mock.calls[0][2] as FormData).get('files') as File).name).toMatch(/^screenshot-.*\.png$/);
+    await waitFor(() => expect(saves()).toHaveLength(1));
+    expect(saves()[0][0]).toBe('/staff/tasks/t1/files');
+    expect(puts[0].name).toMatch(/^screenshot-.*\.png$/);
   });
 
   it('no paste uploads to a task where files may not be added', async () => {

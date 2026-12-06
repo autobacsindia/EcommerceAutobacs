@@ -7,6 +7,12 @@ import { rupees } from '@/components/staff/sales/types';
  */
 export interface OrderCollection {
   orderTotal: number;
+  /** Product price changes the customer paid: part of the order's price now (not an "extra"). */
+  priceChange?: number;
+  /** The order total at today's price = orderTotal + priceChange. */
+  orderTotalNow?: number;
+  /** Extras other than price changes (delivery, packing, other, approved extras). */
+  otherExtrasAdded?: number;
   gatewayOffer: number;
   extrasAdded: number;
   extrasPaid: number;
@@ -43,7 +49,11 @@ function Cell({ label, value, hint, tone = 'text-gray-900', strong }: { label: s
  * balance due. An order with no extras shows just its own three figures.
  */
 export function OrderCollectionBox({ c }: { c: OrderCollection }) {
-  const hasExtras = c.extrasAdded > 0 || c.extrasAwaitingAccounts > 0;
+  // A price change is shown inside the order total, not as an extra charge.
+  const priceChange = c.priceChange ?? 0;
+  const orderNow = c.orderTotalNow ?? c.orderTotal;
+  const otherExtras = c.otherExtrasAdded ?? c.extrasAdded;
+  const hasExtras = otherExtras > 0 || c.extrasAwaitingAccounts > 0;
   const pct = c.totalToCollect > 0 ? Math.min(100, Math.round((c.paidSoFar / c.totalToCollect) * 100)) : 0;
   const extraHint = [
     c.extrasUnpaid > 0 ? `${rupees(c.extrasUnpaid)} not paid yet` : '',
@@ -54,10 +64,13 @@ export function OrderCollectionBox({ c }: { c: OrderCollection }) {
       <div className={`grid gap-4 text-sm ${hasExtras ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-3'}`}>
         <Cell
           label={hasExtras ? 'Original order' : 'Order total'}
-          value={c.orderTotal}
-          hint={c.gatewayOffer > 0 ? `− ${rupees(c.gatewayOffer)} card offer` : undefined}
+          value={orderNow}
+          hint={[
+            priceChange > 0 ? `incl. ${rupees(priceChange)} price change` : '',
+            c.gatewayOffer > 0 ? `− ${rupees(c.gatewayOffer)} card offer` : '',
+          ].filter(Boolean).join(' · ') || undefined}
         />
-        {hasExtras && <Cell label="+ Extra charges" value={c.extrasAdded} hint={extraHint || undefined} />}
+        {hasExtras && <Cell label="+ Extra charges" value={otherExtras} hint={extraHint || undefined} />}
         {hasExtras && <Cell label="= Total to collect" value={c.totalToCollect} strong />}
         <Cell label="Paid so far" value={c.paidSoFar} tone="text-green-700" />
         <Cell label="Balance due" value={c.balanceDue} tone={c.balanceDue > 0 ? 'text-red-700' : 'text-gray-900'} />

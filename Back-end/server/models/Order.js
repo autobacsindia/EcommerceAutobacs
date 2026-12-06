@@ -938,6 +938,15 @@ const OrderSchema = new mongoose.Schema({
     lastSentAt: Date,
     lastSentTo: String,
     lastSentVersion: Number,
+    // Why the newest claimed send has not gone out (cleared when it does).
+    // `final`: no automatic retry is left, so Accounts must send again.
+    lastError: {
+      sendNo: Number,
+      at: Date,
+      code: String,
+      reason: String,
+      final: Boolean,
+    },
     history: {
       type: [{
         _id: false,
@@ -1347,6 +1356,10 @@ const OrderSchema = new mongoose.Schema({
       initiatedAt: Date,
       completedAt: Date,
       failureReason: String,
+      // Set when "Check Razorpay" found this refund on Razorpay (typically issued by
+      // hand in the dashboard) rather than our API sending it. Audit only.
+      reconciledAt: Date,
+      reconciledBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
       /**
        * Once-only guards for the two side effects that are NOT idempotent by nature.
        * A refund webhook can land before this record is persisted, so both the
@@ -1514,6 +1527,10 @@ const OrderSchema = new mongoose.Schema({
     // idempotent). Mirrors ReturnRequest.refund.paymentRecorded; reset by
     // markRefundProcessing so a retry after a failed attempt can record again.
     paymentRecorded: { type: Boolean, default: false },
+    // Set when "Check Razorpay" found this refund on Razorpay rather than our API
+    // sending it (see services/refundReconcileService.js). Audit only.
+    reconciledAt: Date,
+    reconciledBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
 
     // Money settled outside the gateway + the admin reversal of that record.
     // See models/shared/offlineRefundFields.js for why these are all scalars.

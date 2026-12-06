@@ -1,3 +1,4 @@
+import { isSurveyPath } from '@/components/survey/surveyPath';
 /** Which pages have no help bot, and how another button asks it to open. */
 
 /** Sent by the phone Contact button, so phones need only one floating button. */
@@ -12,6 +13,7 @@ export function isHelpBotSuppressed(pathname: string | null): boolean {
     p === '/cart' ||                  // nor with the cart's own buttons
     p.startsWith('/checkout') ||      // nothing competes with Pay
     p.startsWith('/staff-invite') ||
+    isSurveyPath(p) ||
     p === '/careers' ||
     p === '/login' || p === '/register'
   );

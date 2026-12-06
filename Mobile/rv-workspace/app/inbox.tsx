@@ -1,73 +1,107 @@
 /**
- * Notifications: the staff panel's Inbox (/staff/tasks/inbox) — tasks given to
- * you, comments and mentions, due dates. Tapping a line marks it read on the
- * server and opens its task. "Mark all read" sends the newest id shown, so a
- * line that arrives meanwhile stays unread.
+ * Notification centre (/staff/workspace/notifications): every notification this
+ * person got — tasks, mentions, comments, due dates, approvals, order
+ * follow-ups and the hot soup summary — newest first, Today / Earlier.
+ *
+ *   tap         marks it read on the server (and the panel's Inbox line) and opens it
+ *   long press  read ↔ unread
+ *   Mark all    sends the newest id shown, so one arriving meanwhile stays unread
+ *   ⚙          per-group mute settings
+ * Read state is the server's: a line changes after the server answered.
  */
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { errorMessage, workApi, type InboxItem } from '../src/api';
-import { formatWhen } from '../src/lib/dates';
-import { INBOX_KEY, SUMMARY_KEY } from '../src/work/keys';
-import { colors, spacing } from '../src/theme';
-import { Button, Card, Li, Screen, Segmented, T } from '../src/ui';
-import { Empty, PagedList } from '../src/ui/kit';
+import { errorMessage, notifyApi, type Notice } from '../src/api';
+import { useAccess } from '../src/auth/session';
+import { formatTime, formatWhen, istDate } from '../src/lib/dates';
+import { NOTICES_KEY } from '../src/push/keys';
+import { routeFor } from '../src/push/routes';
+import { colors, radius, spacing } from '../src/theme';
+import { Button, Card, Screen, Segmented, T, type IconName } from '../src/ui';
+import { PagedList } from '../src/ui/kit';
+import { Avatar, Illustrated, PressScale, SectionTitle } from '../src/ui/premium';
+import { showToast } from '../src/ui/toast';
 
-const KIND_ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
-  assigned: 'person-add-outline',
-  comment: 'chatbubble-ellipses-outline',
-  mention: 'at-outline',
-  due: 'alarm-outline',
-  status: 'swap-horizontal-outline',
+const GROUP_LOOK: Record<string, { icon: IconName; fg: string; bg: string }> = {
+  assigned: { icon: 'person-add', fg: colors.green, bg: colors.greenSoft },
+  mentions: { icon: 'at', fg: colors.info, bg: colors.infoSoft },
+  comments: { icon: 'chatbubble-ellipses', fg: colors.info, bg: colors.infoSoft },
+  updates: { icon: 'swap-horizontal', fg: colors.muted, bg: colors.bg },
+  due: { icon: 'alarm', fg: colors.bad, bg: colors.badSoft },
+  approvals: { icon: 'calendar', fg: colors.warn, bg: colors.warnSoft },
+  followups: { icon: 'cube', fg: colors.warn, bg: colors.warnSoft },
+  soup: { icon: 'flame', fg: colors.bad, bg: colors.badSoft },
 };
 
-function Line({ i, last, onOpen }: { i: InboxItem; last: boolean; onOpen: (i: InboxItem) => void }) {
-  const about = i.task ? `${i.task.code} ${i.task.title}` : i.project?.name ?? '';
+function Line({ n, last, onOpen, onToggle }: { n: Notice; last: boolean; onOpen: (n: Notice) => void; onToggle: (n: Notice) => void }) {
+  const look = GROUP_LOOK[n.group] ?? GROUP_LOOK.updates;
+  const today = istDate(new Date(n.at)) === istDate();
   return (
-    <Pressable onPress={() => onOpen(i)} accessibilityRole="button" accessibilityLabel={`${i.read ? '' : 'Unread. '}${i.by?.name ?? ''} ${i.text} ${about}`}>
-      <Li last={last}>
-        <View style={{ width: 8, alignSelf: 'stretch', alignItems: 'center', paddingTop: 8 }}>
-          {!i.read ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.green }} /> : null}
-        </View>
-        <Ionicons name={KIND_ICON[i.kind] ?? 'notifications-outline'} size={20} color={i.read ? colors.muted : colors.green} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <T kind={i.read ? 'body' : 'bodyBold'} numberOfLines={2}>
-            {i.by?.name ? `${i.by.name} ` : ''}{i.text}
-          </T>
-          <T kind="small" numberOfLines={1}>{about}</T>
-          <T kind="caption">{formatWhen(i.at)}</T>
-        </View>
-      </Li>
-    </Pressable>
+    <PressScale
+      onPress={() => onOpen(n)}
+      onLongPress={() => onToggle(n)}
+      accessibilityLabel={`${n.read ? '' : 'Unread. '}${n.title}. ${n.body}`}
+      style={{
+        flexDirection: 'row', gap: 12, paddingVertical: 12, paddingHorizontal: 12,
+        backgroundColor: n.read ? colors.card : '#f6fbf8',
+        borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.line,
+      }}
+    >
+      <View>
+        {n.by ? <Avatar name={n.by} size={38} /> : (
+          <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: look.bg, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name={look.icon} size={18} color={look.fg} />
+          </View>
+        )}
+        {n.by ? (
+          <View style={{ position: 'absolute', right: -3, bottom: -3, width: 18, height: 18, borderRadius: 9, backgroundColor: look.bg, borderWidth: 2, borderColor: colors.card, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name={look.icon} size={9} color={look.fg} />
+          </View>
+        ) : null}
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <T kind={n.read ? 'body' : 'bodyBold'} numberOfLines={2}>{n.title}</T>
+        {n.body ? <T kind="small" numberOfLines={2}>{n.body}</T> : null}
+        <T kind="caption">{today ? formatTime(n.at) : formatWhen(n.at)}</T>
+      </View>
+      {!n.read ? <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: colors.green, marginTop: 6 }} /> : null}
+    </PressScale>
   );
 }
 
 export default function Inbox() {
   const qc = useQueryClient();
+  const access = useAccess();
   const [unread, setUnread] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const query = useInfiniteQuery({
-    queryKey: [...INBOX_KEY, unread],
-    queryFn: ({ pageParam }) => workApi.inbox({ unread, cursor: pageParam }),
+    queryKey: [...NOTICES_KEY, 'list', unread],
+    queryFn: ({ pageParam }) => notifyApi.list({ unread, cursor: pageParam }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: INBOX_KEY }), qc.invalidateQueries({ queryKey: SUMMARY_KEY })]);
+  const refresh = () => qc.invalidateQueries({ queryKey: NOTICES_KEY });
 
   const readAll = useMutation({
-    mutationFn: (upTo: string) => workApi.inboxReadAll(upTo),
+    mutationFn: (upTo: string) => notifyApi.readAll(upTo),
+    meta: { haptic: true },
+    onSuccess: () => showToast({ text: 'All caught up', icon: 'checkmark-done-circle' }),
+    onSettled: refresh,
+  });
+  const toggle = useMutation({
+    mutationFn: (n: Notice) => notifyApi.setRead(n.id, !n.read),
+    onSuccess: (_r, n) => showToast({ text: n.read ? 'Marked unread' : 'Marked read', icon: 'mail-unread-outline' }),
+    onError: (e) => showToast({ text: errorMessage(e), tone: 'bad' }),
     onSettled: refresh,
   });
 
-  async function open(i: InboxItem) {
-    if (!i.read) {
-      // Best effort: opening the task matters more than the dot.
-      workApi.inboxRead(i.id).then(refresh).catch(() => undefined);
-    }
-    if (i.canOpen && i.task) router.push({ pathname: '/tasks/[id]', params: { id: i.task.id } });
+  function open(n: Notice) {
+    // Best effort: opening the work matters more than the dot.
+    if (!n.read) notifyApi.setRead(n.id, true).then(refresh, () => undefined);
+    router.push(routeFor(n.path, access) as never);
   }
 
   const unreadCount = query.data?.pages[0]?.unread ?? 0;
@@ -81,12 +115,21 @@ export default function Inbox() {
         try { await refresh(); } finally { setRefreshing(false); }
       }}
     >
-      <Stack.Screen options={{ title: 'Notifications' }} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-        <View style={{ flex: 1 }}>
-          <Segmented value={unread ? 'unread' : 'all'} onChange={(v) => setUnread(v === 'unread')} options={[{ value: 'all', label: 'All' }, { value: 'unread', label: unreadCount ? `Unread (${unreadCount})` : 'Unread' }]} />
-        </View>
-      </View>
+      <Stack.Screen
+        options={{
+          title: 'Notifications',
+          headerRight: () => (
+            <Pressable onPress={() => router.push('/notification-settings')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Notification settings">
+              <Ionicons name="settings-outline" size={21} color={colors.ink} />
+            </Pressable>
+          ),
+        }}
+      />
+      <Segmented
+        value={unread ? 'unread' : 'all'}
+        onChange={(v) => setUnread(v === 'unread')}
+        options={[{ value: 'all', label: 'All' }, { value: 'unread', label: unreadCount ? `Unread (${unreadCount})` : 'Unread' }]}
+      />
       {unreadCount > 0 && newest ? (
         <Button label="Mark all read" icon="checkmark-done-outline" variant="ghost" loading={readAll.isPending} onPress={() => readAll.mutate(newest)} />
       ) : null}
@@ -95,12 +138,36 @@ export default function Inbox() {
         query={query}
         what="Notifications"
         rowsOf={(p) => p.items}
-        empty={<Empty icon="notifications-off-outline" title={unread ? 'Nothing unread' : 'No notifications yet'} hint="Task updates and mentions show here." />}
-        render={(rows) => (
-          <Card style={{ paddingVertical: 4 }}>
-            {rows.map((i, n) => <Line key={i.id} i={i} last={n === rows.length - 1} onOpen={open} />)}
+        empty={(
+          <Card style={{ padding: 0 }}>
+            <Illustrated
+              icon={unread ? 'checkmark-done' : 'notifications-outline'}
+              tone={unread ? 'done' : 'calm'}
+              title={unread ? 'You’re all caught up' : 'No notifications yet'}
+              hint="New tasks, mentions, due dates and follow-ups show here — and on your lock screen."
+            />
           </Card>
         )}
+        render={(rows) => {
+          const today = istDate();
+          const groups = [
+            { title: 'Today', rows: rows.filter((n) => istDate(new Date(n.at)) === today) },
+            { title: 'Earlier', rows: rows.filter((n) => istDate(new Date(n.at)) !== today) },
+          ].filter((g) => g.rows.length);
+          return (
+            <View style={{ gap: spacing.md }}>
+              {groups.map((g) => (
+                <View key={g.title} style={{ gap: spacing.sm }}>
+                  <SectionTitle title={g.title} />
+                  <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, overflow: 'hidden', backgroundColor: colors.card }}>
+                    {g.rows.map((n, i) => <Line key={n.id} n={n} last={i === g.rows.length - 1} onOpen={open} onToggle={(x) => toggle.mutate(x)} />)}
+                  </View>
+                </View>
+              ))}
+              <T kind="caption" style={{ textAlign: 'center' }}>Press and hold a line to mark it read or unread.</T>
+            </View>
+          );
+        }}
       />
     </Screen>
   );

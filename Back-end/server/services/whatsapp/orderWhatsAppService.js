@@ -2,17 +2,26 @@
  * WhatsApp order updates — the WhatsApp twin of orderStatusEmailService.
  *
  * Every customer order email (confirmed, shipped, out for delivery, missed delivery,
- * delivered, cancelled, payment failed, refund started, refund processed) has a
+ * delivered, cancelled, payment failed, refund started, refund processed, extra
+ * payment received, GST invoice sent) — and every return email (returnWhatsApp.js) — has a
  * WhatsApp message enqueued BESIDE it, as its own `send-order-whatsapp` job. Separate
  * jobs on purpose: a WhatsApp failure never retries, delays or blocks the email, and
  * an email failure never re-sends the WhatsApp message.
  *
  * Sent only when ALL of these hold, checked by the worker at send time:
- *   • the channel is configured (config/whatsapp.js) — otherwise a silent no-op;
+ *   • the channel is on (config/whatsapp.js: WHATSAPP_MODE live + provider creds);
+ *     in SHADOW mode every check below still runs and the message that would have
+ *     gone out is logged (NotificationLog status `shadow`) — nothing is sent;
  *   • the customer said yes for this order (Order.whatsappOptIn === true);
  *   • the delivery phone is a valid Indian mobile (utils/identity.toE164India);
+ *   • the number has not replied STOP (services/whatsapp/optOutService.js);
+ *   • today's send cap is not used up (services/whatsapp/dailyLimit.js);
  *   • the message is still true (stillRelevant — the same rule the email uses);
  *   • it has not been sent before (Order.whatsappNotified, same keys as the email).
+ *
+ * Every outcome a member of staff would want to see — sent, skipped and why, failed
+ * and why — is written to NotificationLog (one row per event key, updated in place),
+ * which the staff order page reads (GET /whatsapp/orders/:id/messages).
  *
  * Idempotency is CLAIM-FIRST: the key is added to whatsappNotified atomically before
  * the send, and given back if the send fails transiently. That makes two concurrent
@@ -31,9 +40,13 @@ import { cancellationReasonLabel } from '../../config/cancellationReasons.js';
 import { toE164India } from '../../utils/identity.js';
 import { storefrontOrigin, trackOrderUrl } from '../../utils/storefrontUrl.js';
 import { notificationKey, stillRelevant, paymentFailedEmailDelayMs } from '../orderNotificationRules.js';
-import { sendTemplateMessage } from './whatsappClient.js';
+import { sendTemplate, LOG_PROVIDER } from './provider.js';
+import { isOptedOut } from './optOutService.js';
+import { takeDailySlot } from './dailyLimit.js';
 import { STILL_ON_IT_LINES } from '../../utils/orderProgressEmail.js';
 import { enqueueOrderPush } from '../appPush/orderPush.js';
+import returnRequestRepository from '../../repositories/returnRequestRepository.js';
+import { OFFLINE_METHOD_WORDS } from '../../utils/returnEmailTemplates.js';
 
 export const WHATSAPP_JOB = 'send-order-whatsapp';
 
@@ -54,7 +67,29 @@ const LOG_EVENT = {
   packed: 'order_packed',
   courier_booked: 'order_courier_booked',
   still_on_it: 'order_still_on_it',
+  // Money and paperwork after the order (extraChargeEffects / gstInvoiceService).
+  extra_paid: 'order_extra_payment_received',
+  invoice_ready: 'gst_invoice_sent',
+  // Returns (services/whatsapp/returnWhatsApp.js): one message per return email.
+  return_submitted: 'return_requested',
+  return_approved: 'return_approved',
+  return_pickup_booked: 'return_pickup_booked',
+  return_rejected: 'return_rejected',
+  return_pickup_failed: 'return_cancelled',
+  return_refunded: 'return_refunded',
 };
+
+/** Events about one return; they need the ReturnRequest (opts.returnId) to send. */
+export const isReturnEvent = (status) => typeof status === 'string' && status.startsWith('return_');
+
+/** Plain-English reasons, shown on the staff order page. */
+export const SKIP_REASONS = Object.freeze({
+  'no-consent': 'Customer did not agree to WhatsApp updates for this order',
+  'bad-phone': 'No valid Indian mobile number on the order',
+  'opted-out': 'Customer replied STOP on WhatsApp',
+  'not-allowlisted': 'Test mode: number not in WHATSAPP_TEST_RECIPIENTS',
+  'daily-limit': 'Daily WhatsApp limit reached',
+});
 
 export const WHATSAPP_EVENTS = new Set(Object.keys(LOG_EVENT));
 
@@ -80,7 +115,7 @@ const cancelReason = (order) => {
  * changing the ORDER of variables here without re-approving the template sends
  * customers the wrong values in the wrong places.
  */
-export function buildTemplateParams(order, status, { shipment = null, user = null, amount = null, stage = null } = {}) {
+export function buildTemplateParams(order, status, { shipment = null, user = null, amount = null, stage = null, detail = null, ret = null } = {}) {
   const origin = storefrontOrigin();
   if (!origin) return null;
   const name = (order.shippingAddress?.fullName || user?.name || 'there').trim();
@@ -121,6 +156,46 @@ export function buildTemplateParams(order, status, { shipment = null, user = nul
       return [name, ref, src.carrier?.name || 'our courier partner', trackingNumber || 'to be shared soon', trackLink];
     case 'still_on_it':
       return [name, ref, stillOnItLine(stage), orderLink];
+    case 'extra_paid':
+      // The amount of THIS extra (never the order total) and what it was for.
+      if (!(Number(amount) > 0)) return null;
+      return [name, formatAmount(amount), ref, String(detail || '').trim() || 'an extra charge on your order'];
+    case 'invoice_ready':
+      return [name, String(detail || '').trim() || 'your GST invoice', ref];
+    default:
+      return isReturnEvent(status) ? returnParams(status, { name, ref, origin, ret }) : null;
+  }
+}
+
+/**
+ * The return messages, read off the return AS IT IS NOW (like the return email), so a
+ * corrected AWB or refund amount is what the customer sees. Null when the return is
+ * missing or a value the message is about is missing — nothing is sent rather than a
+ * message with a hole in it.
+ */
+function returnParams(status, { name, ref, origin, ret }) {
+  if (!ret) return null;
+  switch (status) {
+    case 'return_submitted':
+    case 'return_approved':
+      return [name, ref];
+    case 'return_pickup_booked': {
+      const awb = String(ret.courier?.trackingNumber || '').trim();
+      if (!awb) return null;
+      return [name, ref, String(ret.courier?.provider || '').trim() || 'our courier partner', awb];
+    }
+    case 'return_rejected':
+      return [name, ref, String(ret.rejectionReason || '').trim().slice(0, 200) || 'please see the email we sent you'];
+    case 'return_pickup_failed':
+      return [name, ref, `${origin}/contact`];
+    case 'return_refunded': {
+      const amt = Number(ret.refund?.finalAmount);
+      if (!(amt > 0)) return null;
+      const how = ret.refund?.method === 'offline'
+        ? `by ${OFFLINE_METHOD_WORDS[ret.refund?.offlineMethod] || 'an offline payment'}`
+        : 'to your original payment method';
+      return [name, formatAmount(amt), ref, how];
+    }
     default:
       return null;
   }
@@ -146,16 +221,19 @@ const logMessage = async (fields) => {
  * @param {object} [opts]
  * @param {string} [opts.shipmentId] - one parcel, like the email
  * @param {string|number} [opts.occurrence] - step number / refund id, like the email
- * @param {number} [opts.amount] - refund amount in ₹
+ * @param {number} [opts.amount] - refund / extra amount in ₹
+ * @param {string} [opts.detail] - extra_paid: what it was for; invoice_ready: invoice number
+ * @param {boolean} [opts.finalAttempt] - the queue's last try: a transient failure is
+ *   recorded as failed (and kept claimed) instead of thrown for another retry
  * @param {object} [deps] - injected for tests
  * @returns {Promise<{status: string, messageId?: string}>}
- *   sent | disabled | unsupported | no-template | not-found | skipped | stale | no-consent |
- *   bad-phone | not-allowlisted | no-link | failed
+ *   sent | shadow | disabled | unsupported | no-template | not-found | skipped | stale |
+ *   no-consent | bad-phone | opted-out | not-allowlisted | no-link | daily-limit | failed
  * @throws on a TRANSIENT send failure, so BullMQ retries (the claim is released first)
  */
 export async function sendOrderWhatsApp(orderId, status, opts = {}, deps = {}) {
-  const { shipmentId = null, occurrence = null, amount = null } = opts;
-  const send = deps.send || sendTemplateMessage;
+  const { shipmentId = null, occurrence = null, amount = null, detail = null, returnId = null, finalAttempt = false } = opts;
+  const send = deps.send || sendTemplate;
 
   const cfg = getWhatsAppConfig(toE164India);
   if (!cfg) return { status: 'disabled' };
@@ -173,59 +251,106 @@ export async function sendOrderWhatsApp(orderId, status, opts = {}, deps = {}) {
   if (shipmentId && !shipment) return { status: 'not-found' };
   if (!stillRelevant(order, status, shipment, occurrence)) return { status: 'stale' };
 
-  // Consent is per order and must be an explicit yes. Absent (every order placed
-  // before this feature) is a no.
-  if (order.whatsappOptIn !== true) return { status: 'no-consent' };
+  // A return message needs its return, and the return must belong to this order.
+  let ret = null;
+  if (isReturnEvent(status)) {
+    ret = returnId ? await returnRequestRepository.findById(returnId).lean() : null;
+    if (!ret || String(ret.order) !== String(order._id)) return { status: 'not-found' };
+  }
 
-  const to = toE164India(order.shippingAddress?.phone);
-  if (!to) return { status: 'bad-phone' };
-  if (cfg.testRecipients && !cfg.testRecipients.has(to)) return { status: 'not-allowlisted' };
-
-  const user = order.user && typeof order.user === 'object' ? order.user : null;
   // A progress event whose template has not been approved yet sends nothing rather
   // than a template name Meta would reject (config/whatsapp.js OPTIONAL_TEMPLATES).
   if (!cfg.templates[status]) return { status: 'no-template' };
 
-  const params = buildTemplateParams(order, status, { shipment, user, amount, stage: occurrence });
+  const user = order.user && typeof order.user === 'object' ? order.user : null;
+  const notificationId = `wa:${order._id}:${key}`;
+  const providerName = LOG_PROVIDER[cfg.provider] || 'waplify';
+  const logBase = (recipient, template) => ({
+    orderId: order._id,
+    ...(user?._id ? { userId: user._id } : {}),
+    type: 'whatsapp',
+    event: LOG_EVENT[status],
+    recipient: recipient || '(none)',
+    provider: providerName,
+    metadata: { template: template || cfg.templates[status] || '', mode: cfg.mode, key },
+  });
+  // A "not sent, and here is why" row for the staff order page. Same id as the send
+  // row, so a retried job updates it rather than adding another.
+  const skip = async (reason, recipient = null) => {
+    await logMessage({ ...logBase(recipient), notificationId, status: 'skipped', errorMessage: SKIP_REASONS[reason] });
+    return { status: reason };
+  };
+
+  // Consent is per order and must be an explicit yes. Absent (every order placed
+  // before this feature) is a no.
+  if (order.whatsappOptIn !== true) return skip('no-consent');
+
+  const to = toE164India(order.shippingAddress?.phone);
+  if (!to) {
+    console.warn(`[WhatsApp] ${status} for order ${orderId} skipped: no valid Indian mobile on the order`);
+    return skip('bad-phone');
+  }
+  if (await isOptedOut(to)) return skip('opted-out', to);
+  if (cfg.testRecipients && !cfg.testRecipients.has(to)) return skip('not-allowlisted', to);
+
+  const params = buildTemplateParams(order, status, { shipment, user, amount, stage: occurrence, detail, ret });
   if (!params) {
-    console.warn(`[WhatsApp] FRONTEND_URL not set — cannot build links; skipping ${status} for order ${orderId}`);
+    console.warn(`[WhatsApp] Cannot build the ${status} message for order ${orderId} (FRONTEND_URL unset or a value missing) — skipped`);
     return { status: 'no-link' };
+  }
+
+  const template = cfg.templates[status];
+  const base = logBase(to, template);
+
+  // Shadow: everything above ran for real; record what would have gone out and stop.
+  // No claim, so switching to live later is not blocked by a shadow "send".
+  if (cfg.mode !== 'live') {
+    await logMessage({
+      ...base, notificationId, status: 'shadow',
+      metadata: { ...base.metadata, params: params.map(String) },
+    });
+    console.log(`[WhatsApp][shadow] would send ${template} (${status}) for order ${orderId}`);
+    return { status: 'shadow' };
   }
 
   // Claim before sending: of two racing jobs only one gets past this line.
   const claimed = await orderRepository.claimWhatsAppNotified(order._id, key);
   if (!claimed) return { status: 'skipped' };
 
-  const template = cfg.templates[status];
-  const notificationId = `wa:${order._id}:${key}`;
-  const logBase = {
-    orderId: order._id,
-    ...(user?._id ? { userId: user._id } : {}),
-    type: 'whatsapp',
-    event: LOG_EVENT[status],
-    recipient: to,
-    provider: 'meta',
-    metadata: { template },
-  };
+  // After the claim, so a job that lost the race never uses up a slot.
+  const slot = await takeDailySlot(cfg.dailyLimit);
+  if (!slot.allowed) {
+    // Kept claimed: retrying in minutes cannot help, and a burst of retries tomorrow
+    // morning would be worse than one missed update (the email still went out).
+    console.error(`[WhatsApp] Daily limit (${cfg.dailyLimit}) reached — ${status} for order ${orderId} not sent`);
+    await logMessage({ ...base, notificationId, status: 'failed', errorMessage: SKIP_REASONS['daily-limit'] });
+    return { status: 'daily-limit' };
+  }
 
   try {
-    const { messageId } = await send({ to, template, language: cfg.language, params }, cfg);
+    const { messageId } = await send({
+      to, template, language: cfg.language, params, contactName: order.shippingAddress?.fullName || user?.name || '',
+    }, cfg);
     await logMessage({
-      ...logBase, notificationId, status: 'success', providerId: messageId,
+      ...base, notificationId, status: 'success', providerId: messageId, errorMessage: null,
       deliveryStatus: 'accepted', deliveryStatusAt: new Date(),
     });
     return { status: 'sent', messageId };
   } catch (err) {
-    if (err?.transient !== false) {
-      // Could be a blip: give the key back and let BullMQ retry the job.
+    const reason = String(err?.message || 'unknown error').slice(0, 500);
+    if (err?.transient !== false && !finalAttempt) {
+      // Could be a blip: give the key back and let BullMQ retry the job. The row says
+      // "retrying" meanwhile, so staff never see a silent gap.
       await orderRepository.releaseWhatsAppNotified(order._id, key).catch((releaseErr) =>
         console.error(`[WhatsApp] Could not release ${key} on order ${orderId}: ${releaseErr.message}`));
+      console.warn(`[WhatsApp] ${status} for order ${orderId} failed, will retry: ${reason}`);
+      await logMessage({ ...base, notificationId, status: 'retrying', errorMessage: reason });
       throw err;
     }
-    // Meta said no for good (bad number, template not approved, …). A retry would
-    // only be refused again, so keep the claim and record why.
-    console.error(`[WhatsApp] ${status} for order ${orderId} permanently rejected: ${err.message}`);
-    await logMessage({ ...logBase, notificationId, status: 'failed', errorMessage: String(err.message).slice(0, 500) });
+    // Refused for good (bad number, template not approved, …) or out of retries.
+    // Keep the claim — a later re-run must not send it after all — and record why.
+    console.error(`[WhatsApp] ${status} for order ${orderId} failed${finalAttempt ? ' after all retries' : ' permanently'}: ${reason}`);
+    await logMessage({ ...base, notificationId, status: 'failed', errorMessage: reason });
     return { status: 'failed' };
   }
 }
@@ -257,7 +382,7 @@ export function enqueueOrderWhatsApp(orderId, status, opts = {}) {
   if (!WHATSAPP_EVENTS.has(status) || !queueConfigured()) return null;
   const cfg = getWhatsAppConfig(toE164India);
   if (!cfg || !cfg.templates[status]) return null;
-  const { shipmentId = null, occurrence = null, amount = null } = opts;
+  const { shipmentId = null, occurrence = null, amount = null, detail = null, returnId = null } = opts;
   const id = String(orderId);
   // BullMQ refuses ':' in a custom job id.
   const jobId = `wa|${id}|${notificationKey(status, shipmentId, occurrence).replace(/:/g, '|')}`;
@@ -271,6 +396,8 @@ export function enqueueOrderWhatsApp(orderId, status, opts = {}) {
           ...(shipmentId ? { shipmentId: String(shipmentId) } : {}),
           ...(occurrence != null ? { occurrence } : {}),
           ...(amount != null ? { amount } : {}),
+          ...(detail ? { detail: String(detail).slice(0, 200) } : {}),
+          ...(returnId ? { returnId: String(returnId) } : {}),
         },
         {
           jobId,

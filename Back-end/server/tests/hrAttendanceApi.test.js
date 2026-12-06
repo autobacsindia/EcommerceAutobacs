@@ -245,6 +245,38 @@ describe('sites and shifts', () => {
     expect(await HrAuditLog.countDocuments({ action: { $in: ['site.created', 'site.updated'] } })).toBe(2);
   });
 
+  test("the app's status carries each site's centre, radius and the GPS accuracy limit (for the live inside/outside sign)", async () => {
+    const r = await alice.agent.get(`${API}/me/attendance/status`);
+    expect(r.status).toBe(200);
+    expect(r.body.sites).toEqual([{ id: site.id, name: 'Bengaluru HQ', lat: SITE.lat, lng: SITE.lng, radiusM: 150 }]);
+    expect(r.body.gpsMaxAccuracyM).toEqual(expect.any(Number));
+    expect(r.body.gpsMaxAccuracyM).toBeGreaterThan(0);
+  });
+
+  test('HR can move a site and change its range; the app sees the new centre', async () => {
+    const moved = await hr.agent.patch(`${API}/sites/${site.id}`).send({ rev: 0, lat: SITE.lat + 0.001, lng: SITE.lng - 0.001, radiusM: 300 });
+    expect(moved.status).toBe(200);
+    const r = await alice.agent.get(`${API}/me/attendance/status`);
+    expect(r.body.sites[0]).toMatchObject({ lat: SITE.lat + 0.001, lng: SITE.lng - 0.001, radiusM: 300 });
+  });
+
+  test('no site linked by HR → every active company site (owner, 2026-12-06); inactive sites stay out', async () => {
+    await EmployeeProfile.updateOne({ _id: aliceP._id }, { $set: { workSites: [] } });
+    const second = await hr.agent.post(`${API}/sites`).send({ name: 'Workshop', lat: SITE.lat + 0.01, lng: SITE.lng, radiusM: 100 });
+    expect(second.status).toBe(201);
+    const closed = await hr.agent.post(`${API}/sites`).send({ name: 'Old godown', lat: SITE.lat + 0.02, lng: SITE.lng, radiusM: 100 });
+    expect((await hr.agent.patch(`${API}/sites/${closed.body.site.id}`).send({ rev: 0, active: false })).status).toBe(200);
+    const r = await alice.agent.get(`${API}/me/attendance/status`);
+    expect(r.status).toBe(200);
+    expect(r.body.sites.map((s) => s.name).sort()).toEqual(['Bengaluru HQ', 'Workshop']);
+  });
+
+  test('a site HR linked still limits that person to it', async () => {
+    await hr.agent.post(`${API}/sites`).send({ name: 'Workshop', lat: SITE.lat + 0.01, lng: SITE.lng, radiusM: 100 });
+    const r = await alice.agent.get(`${API}/me/attendance/status`);
+    expect(r.body.sites.map((s) => s.name)).toEqual(['Bengaluru HQ']);
+  });
+
   test('one default shift at a time', async () => {
     const a = await hr.agent.post(`${API}/shifts`).send({ name: 'Day', start: '10:00', end: '19:00', isDefault: true });
     expect(a.status).toBe(201);
@@ -375,6 +407,16 @@ describe('punch', () => {
     // The app's retry of the loser is a replay.
     const retry = await punchReq(alice.agent, { clientPunchId });
     expect(retry.res.status).toBe(200);
+  });
+
+  test('no site linked by HR: clocking in at the office is inside, far away is still refused', async () => {
+    await EmployeeProfile.updateOne({ _id: aliceP._id }, { $set: { workSites: [] } });
+    const far = await punchReq(alice.agent, { lat: 12.9816 });
+    expect(far.res.status).toBe(422);
+    expect(far.res.body.code).toBe('outside_fence');
+    const ok = await punchReq(alice.agent);
+    expect(ok.res.status).toBe(201);
+    expect(ok.res.body.punch.geo).toMatchObject({ verdict: 'inside' });
   });
 
   test('refusals are 422 with a code and store nothing', async () => {
@@ -551,6 +593,46 @@ describe('corrections', () => {
     expect((await alice.agent.post(`${API}/me/corrections`).send({
       clientRequestId: uid(), date: tomorrow, punchType: 'in', at: new Date().toISOString(), reason: 'x x x',
     })).status).toBe(400);
+  });
+});
+
+describe('HR never decides their own attendance (owner, 2026-12-05)', () => {
+  let hrP;
+  beforeEach(async () => {
+    hrP = (await EmployeeProfile.create({
+      name: 'Hema HR', user: hr.user._id, team: 'hr', status: 'active', employeeCode: `EMP-H${n}`, createdBy: admin.user._id,
+      workSites: [site.id], joinDate: '2020-01-01',
+    })).toObject();
+  });
+
+  test('their own missed-punch fix: HR is refused, the admin approves', async () => {
+    const date = pastWorkday(3);
+    const c = await hr.agent.post(`${API}/me/corrections`).send({ clientRequestId: uid(), date, punchType: 'in', at: istInstant(date, '10:00').toISOString(), reason: 'Phone died' });
+    expect(c.status).toBe(201);
+    const own = await hr.agent.post(`${API}/corrections/${c.body.correction.id}/decide`).send({ decision: 'approve', rev: 0 });
+    expect(own.status).toBe(403);
+    expect(own.body.message).toMatch(/your own record/);
+    expect(await AttendancePunch.countDocuments({ employee: hrP._id })).toBe(0);
+    expect((await admin.agent.post(`${API}/corrections/${c.body.correction.id}/decide`).send({ decision: 'approve', rev: 0 })).status).toBe(200);
+  });
+
+  test('their own held clock-in: HR is refused, the admin decides', async () => {
+    await enrolFace(hr.agent, ALICE_FACE);
+    const held = await punchReq(hr.agent, { offline: true, at: new Date(Date.now() - 30 * 3600000), purpose: 'offline' });
+    expect(held.res.body.punch.status).toBe('pending_review');
+    const id = (await AttendancePunch.findOne({ employee: hrP._id }).lean())._id;
+    expect((await hr.agent.post(`${API}/punches/${id}/decide`).send({ decision: 'accept' })).status).toBe(403);
+    expect((await AttendancePunch.findById(id).lean()).status).toBe('pending_review');
+    expect((await admin.agent.post(`${API}/punches/${id}/decide`).send({ decision: 'accept' })).status).toBe(200);
+  });
+
+  test('a manual punch for themself: HR is refused; for someone else it still works; the admin may add theirs', async () => {
+    const date = pastWorkday(2);
+    const add = (agent, emp) => agent.post(`${API}/employees/${emp._id}/punches`).send({ clientPunchId: uid(), type: 'in', at: istInstant(date, '09:00').toISOString() });
+    expect((await add(hr.agent, hrP)).status).toBe(403);
+    expect(await AttendancePunch.countDocuments({ employee: hrP._id })).toBe(0);
+    expect((await add(hr.agent, aliceP)).status).toBe(201);
+    expect((await add(admin.agent, hrP)).status).toBe(201);
   });
 });
 

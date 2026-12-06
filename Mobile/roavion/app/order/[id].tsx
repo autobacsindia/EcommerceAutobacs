@@ -14,6 +14,7 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchGstInvoiceLink, fetchOrder } from '../../src/api/account';
 import { Photo } from '../../src/components/ui';
 import { OrderMoment } from '../../src/orders/OrderMoment';
+import { OrderTracker } from '../../src/orders/OrderTracker';
 import { orderStatus, paymentLabel } from '../../src/orders/orderStatus';
 import { useApp } from '../../src/store';
 import { colors, font, inr, radius, spacing, type } from '../../src/theme';
@@ -105,6 +106,8 @@ export default function OrderScreen() {
             <Text style={[s.pillText, { color: tone.fg }]}>{status.label}</Text>
           </View>
         </View>
+
+        <OrderTracker status={o.status} />
 
         {o.items.map((item, i) => (
           <View key={`${item.name}-${i}`} style={[s.line, i > 0 && s.lineDivider]}>

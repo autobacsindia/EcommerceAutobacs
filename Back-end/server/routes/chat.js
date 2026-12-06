@@ -11,7 +11,7 @@ import {
   validateMessageIdParam,
   validateEditMessage,
   validateMessagePage,
-  validateSendMessage,
+  validateSendMessage, validateChatUploadTargets,
   validateMarkRead,
   validateCreateSpace,
   validateOpenDm,
@@ -55,7 +55,7 @@ import {
   searchMessages,
   listRecentOrders,
   listPeople,
-  sendMessage,
+  sendMessage, chatUploadTargets,
   markChannelRead,
   seenBy,
   deleteMessage,
@@ -83,6 +83,7 @@ import {
   isChatUser,
 } from '../services/chatService.js';
 import { onChatEvent } from '../services/chatEvents.js';
+import { workEventFor } from '../services/liveWork.js';
 import { markOnline, markOffline } from '../services/chatPresence.js';
 import { uploadChatFiles, handleChatUploadError } from '../services/chatAttachmentService.js';
 import { attachmentSizeGuard } from '../middleware/uploadMiddleware.js';
@@ -126,10 +127,16 @@ router.get('/stream', protect, staffOrAdmin, (req, res) => {
   send({ type: 'connected', timestamp: Date.now() });
 
   const unsubscribe = onChatEvent((event) => {
-    if (event?.route && canAccess(user, event.route)) {
-      const { route: _route, ...rest } = event; // never leak member lists to clients
-      send({ ...rest, timestamp: Date.now() });
+    if (event?.route) {
+      if (canAccess(user, event.route)) {
+        const { route: _route, ...rest } = event; // never leak member lists to clients
+        send({ ...rest, timestamp: Date.now() });
+      }
+      return;
     }
+    // "New work for you": only to the people it names (services/liveWork.js).
+    const work = workEventFor(user._id, event);
+    if (work) send({ ...work, timestamp: Date.now() });
   });
 
   // Heartbeat doubles as a re-check: someone removed from staff mid-session stops
@@ -304,7 +311,15 @@ const asArray = (value) => {
   }
 };
 
-// POST /chat/channels/:id/messages — JSON, or multipart when files are attached.
+// POST /chat/channels/:id/uploads { files: [{ name, type, size }] } — one presigned PUT per
+// file; the website uploads straight to storage, then sends the keys as `uploads` below.
+router.post('/channels/:id/uploads', chatSendRateLimit, validateChatUploadTargets, validateRequest,
+  asyncHandler(async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ success: true, ...(await chatUploadTargets(req.user, req.params.id, req.body)) });
+  }));
+
+// POST /chat/channels/:id/messages — JSON (files as `uploads` keys), or multipart when files are attached.
 // multer ignores non-multipart bodies, so one route serves both.
 router.post('/channels/:id/messages',
   // Per-person limit first, before any upload is read.
@@ -321,6 +336,7 @@ router.post('/channels/:id/messages',
       mentionAll: req.body.mentionAll === true || req.body.mentionAll === 'true',
       orderIds: asArray(req.body.orderIds),
       files: req.files,
+      uploads: Array.isArray(req.body.uploads) ? req.body.uploads : [],
       threadRoot: req.body.threadRoot || null,
       quoteId: req.body.quoteId || null,
     });

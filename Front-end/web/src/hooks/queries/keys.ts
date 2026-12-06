@@ -238,6 +238,7 @@ export const staffKeys = {
   workOrder: (id: string) => [...staffKeys.orders(), 'work-order', id] as const,
   /** The uploaded GST invoice on one order (accounts / admin). */
   gstInvoice: (id: string) => [...staffKeys.all, 'gst-invoice', id] as const,
+  orderWhatsApp: (id: string) => [...staffKeys.all, 'order-whatsapp', id] as const,
   /** "Dispatched, invoice not uploaded" (show = missing | unsent). */
   gstInvoicesPending: (show: string) => [...staffKeys.all, 'gst-invoices-pending', show] as const,
   /** Returns in the team panel — invalidate `returns()` after any return action. */
@@ -387,6 +388,12 @@ export const teamActivityKeys = {
   order: (orderId: string) => [...teamActivityKeys.all, 'order', orderId] as const,
 };
 
+/** `/surveys/year-end-2026/results` — the admin's anonymous staff-survey results. */
+export const staffSurveyKeys = {
+  all: ['staff-survey'] as const,
+  results: () => [...staffSurveyKeys.all, 'results'] as const,
+};
+
 /** `/push/devices` — the admin's "who has pop-ups working". */
 export const pushDeviceKeys = {
   all: ['push-devices'] as const,
@@ -410,6 +417,12 @@ export const customerReturnKeys = {
 };
 
 /** `/notifications/summary` — what is waiting on me, for the header bell. */
+/** Accounts → Approvals inbox (components/payments/ApprovalsInbox.tsx). */
+export const approvalKeys = {
+  all: ['approvals'] as const,
+  supplierChanges: () => [...approvalKeys.all, 'supplier-changes'] as const,
+};
+
 export const notificationKeys = { all: ['notifications'] as const, summary: () => ['notifications', 'summary'] as const };
 
 export const paymentConfigKeys = {
@@ -493,4 +506,12 @@ export const customerTypeKeys = {
   all: ['customer-types'] as const,
   list: (filter: string, q: string) => ['customer-types', 'list', filter, q] as const,
   one: (id: string) => ['customer-types', 'one', id] as const,
+};
+
+/** Sprocket, the staff AI assistant. Per person; `all` refreshes every read. */
+export const sprocketKeys = {
+  all: ['sprocket'] as const,
+  status: () => ['sprocket', 'status'] as const,
+  briefing: () => ['sprocket', 'briefing'] as const,
+  conversation: () => ['sprocket', 'conversation'] as const,
 };

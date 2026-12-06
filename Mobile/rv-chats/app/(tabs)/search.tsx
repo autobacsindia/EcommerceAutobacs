@@ -3,14 +3,16 @@
  * as the web panel). Waits until 2 letters and a short pause before asking.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../../src/api';
 import { usePeople } from '../../src/chat/hooks';
 import { ResultRow } from '../../src/chat/ResultRow';
 import { colors, font, radius, spacing } from '../../src/theme';
-import { ErrorState, Loading, T } from '../../src/ui';
+import { ErrorState } from '../../src/ui';
+import { EmptyState } from '../../src/ui/EmptyState';
+import { RowsSkeleton } from '../../src/ui/Skeleton';
 
 const DEBOUNCE_MS = 350;
 
@@ -48,13 +50,17 @@ export default function Search() {
             returnKeyType="search"
             accessibilityLabel="Search all messages"
           />
-          {text ? <Ionicons name="close-circle" size={18} color={colors.muted} onPress={() => setText('')} accessibilityLabel="Clear" /> : null}
+          {text ? (
+            <Pressable onPress={() => setText('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search">
+              <Ionicons name="close-circle" size={18} color={colors.muted} />
+            </Pressable>
+          ) : null}
         </View>
       </View>
       {term.length < 2 ? (
-        <View style={styles.hint}><T kind="small">Type at least 2 letters — a word, a name or an order number.</T></View>
+        <EmptyState icon="search" title="Search every chat" text="Type at least 2 letters — a word, a name or an order number." />
       ) : q.isPending ? (
-        <Loading />
+        <RowsSkeleton rows={5} label="Searching" />
       ) : q.isError ? (
         <View style={{ padding: spacing.lg }}><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></View>
       ) : (
@@ -66,7 +72,7 @@ export default function Search() {
           onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          ListEmptyComponent={<View style={styles.hint}><T kind="small">Nothing found for “{term}”.</T></View>}
+          ListEmptyComponent={<EmptyState icon="file-tray-outline" title="No messages found" text={`Nothing matches “${term}”. Try another word or a name.`} />}
         />
       )}
     </View>
@@ -74,11 +80,8 @@ export default function Search() {
 }
 
 const styles = StyleSheet.create({
-  head: { padding: spacing.md, backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: colors.line },
-  box: {
-    flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line,
-    borderRadius: radius.pill, paddingHorizontal: 14,
-  },
+  // Same look as the search box on the Chats tab.
+  head: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.sm, backgroundColor: colors.white },
+  box: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.page, borderRadius: radius.pill, paddingHorizontal: 14 },
   input: { flex: 1, paddingVertical: 10, fontFamily: font.regular, fontSize: 15, color: colors.ink },
-  hint: { padding: spacing.xl, alignItems: 'center' },
 });

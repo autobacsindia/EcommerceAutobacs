@@ -669,6 +669,9 @@ export async function ensureCriticalIndexes() {
     await extraCharges.createIndex({ 'links.id': 1 }, { name: 'extra_charge_link_id', partialFilterExpression: { 'links.id': { $type: 'string' } }, background: true });
     await extraCharges.createIndex({ 'links.status': 1, _id: 1 }, { name: 'extra_charge_link_pending', partialFilterExpression: { 'links.status': 'pending' }, background: true });
     await extraCharges.createIndex({ 'refund.status': 1, createdAt: -1, _id: -1 }, { name: 'extra_charge_refund_status', partialFilterExpression: { 'refund.status': { $type: 'string' } }, background: true });
+    await extraCharges.createIndex({ paidVia: 1, createdAt: -1, _id: -1 }, { name: 'extra_charge_received_recent', partialFilterExpression: { paidVia: 'received_outside' }, background: true });
+    // One UTR, one "money already received" entry (cleared when an entry is voided).
+    await extraCharges.createIndex({ 'received.referenceKey': 1 }, { unique: true, name: 'extra_charge_received_reference', partialFilterExpression: { 'received.referenceKey': { $type: 'string' } }, background: true });
 
     // MONEY-CRITICAL: one real bank-transfer UTR pays one order (models/BankTransfer.js).
     // bankTransferService also checks before inserting; this unique index is what
@@ -990,6 +993,14 @@ export async function ensureCriticalIndexes() {
     await db.collection('stafftaskinbox').createIndex({ user: 1, key: 1 }, { unique: true, name: 'staff_task_inbox_key', background: true });
     await db.collection('stafftaskinbox').createIndex({ user: 1, state: 1, _id: -1 }, { name: 'staff_task_inbox_list', background: true });
     await db.collection('stafftaskinbox').createIndex({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60, name: 'staff_task_inbox_ttl', background: true });
+    // RV Workspace app (models/WorkspacePushDevice.js, WorkspaceNotification.js, WorkspacePushPref.js).
+    // The unique keys are what make a retried event push once.
+    await db.collection('workspacepushdevices').createIndex({ token: 1 }, { unique: true, name: 'ws_push_token', background: true });
+    await db.collection('workspacepushdevices').createIndex({ user: 1, updatedAt: -1 }, { name: 'ws_push_user', background: true });
+    await db.collection('workspacenotifications').createIndex({ user: 1, key: 1 }, { unique: true, name: 'ws_notif_key', background: true });
+    await db.collection('workspacenotifications').createIndex({ user: 1, read: 1, _id: -1 }, { name: 'ws_notif_list', background: true });
+    await db.collection('workspacenotifications').createIndex({ createdAt: 1 }, { expireAfterSeconds: 60 * 24 * 60 * 60, name: 'ws_notif_ttl', background: true });
+    await db.collection('workspacepushprefs').createIndex({ user: 1 }, { unique: true, name: 'ws_push_pref_user', background: true });
     await db.collection('stafftasktime').createIndex(
       { user: 1 },
       { unique: true, partialFilterExpression: { running: { $eq: true } }, name: 'staff_task_time_running', background: true }
@@ -1185,6 +1196,15 @@ export async function ensureCriticalIndexes() {
     await googleReviews.createIndex({ submittedBy: 1, _id: -1 }, { name: 'google_review_by_person', background: true });
     await googleReviews.createIndex({ status: 1, _id: -1 }, { name: 'google_review_status', background: true });
     console.log('✓ Roav Points indexes confirmed');
+
+    // Anonymous staff survey (models/SurveyResponse.js) — same name and options as the
+    // schema. The unique index IS the one-reply-per-phone rule; without it a double
+    // submit would store twice.
+    await db.collection('surveyresponses').createIndex(
+      { survey: 1, deviceHash: 1 },
+      { unique: true, name: 'survey_device_unique', background: true }
+    );
+    console.log('✓ SurveyResponse indexes confirmed');
 
     return { ok: true, error: null };
   } catch (err) {

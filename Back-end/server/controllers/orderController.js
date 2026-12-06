@@ -2,7 +2,7 @@ import orderRepository from '../repositories/orderRepository.js';
 import { canViewAllOrders } from '../middleware/authMiddleware.js';
 import { CUSTOMER_LIST_FIELDS, ADMIN_LIST_FIELDS } from '../repositories/orderProjections.js';
 import orderExtraChargeRepository from '../repositories/orderExtraChargeRepository.js';
-import { groupByOrder, rowExtras } from '../utils/extraCharge.js';
+import { groupByOrder, orderAtCurrentPrice, priceUpdateOf, rowExtras } from '../utils/extraCharge.js';
 import { shipmentsForViewer } from '../utils/shipmentView.js';
 import paymentRepository from '../repositories/paymentRepository.js';
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
@@ -16,6 +16,9 @@ import cancellationService, { needsRefundRepair } from '../services/cancellation
 import { createOfflineOrderRecord } from '../services/offlineOrderService.js';
 import offlineRefundService from '../services/offlineRefundService.js';
 import { isAlreadyRefundedAtGateway, alreadyRefundedGuidance } from '../utils/gatewayRefundErrors.js';
+import { knownGatewayRefundIds } from '../utils/refundReconcile.js';
+import { reconcileOrderRefunds } from '../services/refundReconcileService.js';
+import { STAFF_TEAMS } from '../config/staff.js';
 import { remainingCancellable } from '../utils/orderCancellation.js';
 import { fromPaise, subtotalBeforeTax } from '../utils/money.js';
 import AppError from '../utils/AppError.js';
@@ -44,6 +47,12 @@ import mongoose from 'mongoose';
 import * as Sentry from '@sentry/node';
 import { isSplitPaid, SPLIT_REFUND_MESSAGE } from '../utils/splitPayment.js';
 import { forCustomer as forCustomerExtras, customerReceipt as extraChargeReceiptFor } from '../services/orderExtraChargeService.js';
+
+/** The price update's "Subtotal (before GST)": the order's own figure + the GST-free part of the price changes. */
+const withSubtotal = (update, subtotal) => ({
+  ...update,
+  subtotalBeforeTax: subtotal == null ? null : Math.round((Number(subtotal) + update.taxable) * 100) / 100,
+});
 import { pinnedIds, withoutPinned, inPinOrder } from '../services/orderPinService.js';
 import { isAddressEditable, updateShippingAddress } from '../services/orderAddressService.js';
 import { customerSummary } from '../services/gstInvoiceService.js';
@@ -455,12 +464,22 @@ export const getOrderById = async (req, res) => {
   // approved or paid ones; staff read theirs from /staff/orders/:id/extra-charges.
   if (isOwner) {
     // Display only: a failed read must not take the customer's whole order page down.
-    const { extras, totals } = await forCustomerExtras(order).catch((err) => {
+    const { extras, totals, priceUpdate } = await forCustomerExtras(order).catch((err) => {
       console.error('[Order] Could not load extra charges:', err.message);
-      return { extras: [], totals: undefined };
+      return { extras: [], totals: undefined, priceUpdate: null };
     });
     normalizedOrder.extraCharges = extras;
     normalizedOrder.extraChargeTotals = totals;
+    normalizedOrder.priceUpdate = priceUpdate ? withSubtotal(priceUpdate, normalizedOrder.subtotalBeforeTax) : null;
+  } else if (staffView) {
+    // The product lines at today's price (a price change the customer paid outside the
+    // website). Derived from the order snapshot + its entries; the order is not rewritten.
+    normalizedOrder.priceUpdate = await orderExtraChargeRepository.findByOrder(order._id)
+      .then((extras) => priceUpdateOf(order, extras, normalizedOrder.subtotalBeforeTax))
+      .catch((err) => {
+        console.error('[Order] Could not load price changes:', err.message);
+        return null;
+      });
   }
 
   res.json({ success: true, order: normalizedOrder });
@@ -515,7 +534,10 @@ export const downloadInvoice = async (req, res) => {
 
   // The ORDER SUMMARY (the website issues no invoices; Accounts send the GST invoice
   // after dispatch). No invoice number is assigned here any more.
-  const pdf = await generateInvoicePdf(order, user);
+  // A price change the customer paid outside the website shows on its line and in the
+  // totals (a display copy — the order record itself is never rewritten).
+  const extras = await orderExtraChargeRepository.findByOrder(order._id);
+  const pdf = await generateInvoicePdf(orderAtCurrentPrice(order, extras), user);
   const filename = summaryFileName(order);
 
   res.setHeader('Content-Type', 'application/pdf');
@@ -1018,6 +1040,24 @@ export const refundAll = async (req, res) => {
   return res.status(result.success ? 200 : (statusCode || 400)).json(body);
 };
 
+// @desc    "Check Razorpay": record refunds Razorpay holds that this order has no record of
+//          (typically refunded by hand in the Razorpay dashboard)
+// @route   POST /orders/:id/refunds/check-razorpay
+// @access  Admin, Accounts
+//
+// Reads Razorpay and records only what it finds, matched by Razorpay refund id — it can
+// never send money, and a second press changes nothing.
+export const checkRazorpayRefunds = async (req, res) => {
+  const u = req.user;
+  const accounts = u?.role === 'staff' && u.staff?.active === true && u.staff?.team === STAFF_TEAMS.ACCOUNTS;
+  if (u?.role !== 'admin' && !accounts) {
+    return res.status(403).json({ success: false, message: 'Only Admin and Accounts can check refunds with Razorpay.' });
+  }
+  const result = await reconcileOrderRefunds(req.params.id, { userId: req.user.id });
+  const { statusCode, ...body } = result;
+  return res.status(result.success ? 200 : (statusCode || 400)).json(body);
+};
+
 // @desc    Refund a cancelled, paid order — through Razorpay, or record one already
 //          settled outside it (admin-triggered)
 // @route   POST /orders/:id/refund
@@ -1182,7 +1222,10 @@ export const processRefund = async (req, res) => {
   try {
     const result = await razorpayService.refundPayment(payment.gatewayPaymentId, amountPaise, {
       orderId: order._id.toString(),
-      reason: 'order_cancelled'
+      reason: 'order_cancelled',
+      // Refuse if Razorpay already holds a refund on this payment we have no record of
+      // (a dashboard refund) — Check Razorpay records it instead.
+      knownRefundIds: knownGatewayRefundIds(order, siblingReturns),
     });
 
     // `optimum`/instant refunds can come back already `processed`; normal-speed refunds
@@ -1240,6 +1283,10 @@ export const processRefund = async (req, res) => {
       leaving a permanent "Retry Refund" button. Advisory only; see
       utils/gatewayRefundErrors.js.
     */
+    if (err.code === 'unrecorded_gateway_refund') {
+      return res.status(409).json({ success: false, message: err.message, checkRazorpaySuggested: true });
+    }
+
     if (isAlreadyRefundedAtGateway(err)) {
       return res.status(409).json({
         success: false,

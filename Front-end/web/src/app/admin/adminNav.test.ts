@@ -21,7 +21,9 @@ const OLD_MENU = [
   '/admin/team-activity', '/admin/delays', '/admin/hot-soup', '/admin/pop-ups', '/admin/site-errors', '/admin/payments',
   '/admin/approvals', '/admin/suppliers', '/admin/supplier-partners', '/admin/supplier-enquiries',
   '/admin/price-calculator', '/admin/shipping-calculator', '/admin/delivery-fees', '/admin/bank-transfers',
-  '/admin/extra-charges', '/admin/gst-invoices', '/admin/pay-later', '/admin/customer-types', '/admin/discount-approvals', '/admin/workflows',
+  '/admin/extra-charges', '/admin/extra-received', '/admin/gst-invoices', '/admin/pay-later', '/admin/customer-types', '/admin/discount-approvals', '/admin/workflows', '/admin/sprocket',
+  // Added Dec 2026: results of the anonymous year-end staff survey.
+  '/admin/staff-survey',
 ];
 
 const hrefs = allAdminNavItems().map((i) => i.href);
@@ -46,7 +48,7 @@ it('lists each link once, with a unique label', () => {
 it('only the first group is untitled (always open); every other group has an icon and a hint', () => {
   const [home, ...rest] = ADMIN_NAV;
   expect(home.title).toBeUndefined();
-  expect(home.items.map((i) => i.href)).toEqual(['/admin', '/admin/overview', '/admin/lookup', '/admin/chat', '/admin/tasks']);
+  expect(home.items.map((i) => i.href)).toEqual(['/admin', '/admin/overview', '/admin/lookup', '/admin/chat', '/admin/sprocket', '/admin/tasks']);
   for (const g of rest) {
     expect(g.title).toBeTruthy();
     expect(g.icon).toBeTruthy();

@@ -13,6 +13,7 @@ import OrderTypeTag from '@/components/orders/OrderTypeTag';
 import { SupplierRefundLine } from './SupplierCredit';
 import HoldLine from './HoldLine';
 import { ImportSection } from './ImportShipment';
+import { PaymentNumber, PaymentStatusPill } from './PaymentLinks';
 
 type Line = WorkOrder['lines'][number];
 const live = (r: OrderPayment) => r.status !== 'declined' && r.status !== 'cancelled';
@@ -116,10 +117,10 @@ export function SupplierPaymentRow({ r, onOpen, muted = false }: { r: OrderPayme
     <div className="space-y-2">
       <div className={`flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm ${muted ? 'bg-gray-50/60' : 'bg-gray-50'}`}>
         <Banknote className="h-4 w-4 text-emerald-700" />
-        <button type="button" onClick={() => onOpen(false)} className="font-medium text-blue-700 hover:underline">{r.number}</button>
+        <PaymentNumber r={r} />
         <OrderTypeTag type="procurement" />
         <span className="text-gray-700">{paymentMoney(r)} to {r.payee}</span>
-        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_TONE[r.status]}`}>{r.statusLabel}</span>
+        <PaymentStatusPill r={r} />
         {r.canEdit && (
           <button type="button" onClick={() => onOpen(true)} aria-label={`Edit ${r.number}`}
             className="ml-auto inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-2 py-0.5 text-xs font-medium text-gray-700 hover:bg-gray-50">
@@ -179,7 +180,6 @@ function useRememberedOpen(key: string): [boolean, (open: boolean) => void] {
 export function OrderOtherPayments({ order, requests }: { order: WorkOrder; requests: OrderPayment[] }) {
   const qc = useQueryClient();
   const [raising, setRaising] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
   const expenses = requests.filter((r) => r.kind === 'expense');
   // Owner (2026-11-21): what still needs someone stays on top — waiting, on hold,
   // declined; what is done (approved, paid, cancelled) folds into one dropdown.
@@ -190,10 +190,10 @@ export function OrderOtherPayments({ order, requests }: { order: WorkOrder; requ
   const refresh = () => qc.invalidateQueries({ queryKey: paymentKeys.forOrder(order.id) });
   const row = (r: OrderPayment) => (
     <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-gray-50 px-3 py-2 text-sm">
-      <button type="button" onClick={() => setOpen(r.id)} className="font-medium text-blue-700 hover:underline">{r.number}</button>
+      <PaymentNumber r={r} />
       <span className="text-gray-700">{r.categoryLabel} · {paymentMoney(r)} to {r.payee}</span>
       {r.requestedByName && <span className="text-xs text-gray-500">by {r.requestedByName}</span>}
-      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_TONE[r.status]}`}>{r.statusLabel}</span>
+      <PaymentStatusPill r={r} />
       <a href={slipHref(r.id)} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 text-xs text-gray-600 hover:underline">
         <FileText className="h-3.5 w-3.5" /> {r.status === 'paid' ? 'Receipt' : 'Slip'}
       </a>
@@ -231,7 +231,6 @@ export function OrderOtherPayments({ order, requests }: { order: WorkOrder; requ
           onDone={() => { setRaising(false); refresh(); }}
         />
       )}
-      {open && <PaymentRequestDetail id={open} onClose={() => { setOpen(null); refresh(); }} />}
     </div>
   );
 }

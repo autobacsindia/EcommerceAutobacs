@@ -10,7 +10,7 @@
  * `Stack.Protected` removes the other screens entirely, so a deep link cannot
  * reach a screen the supplier's status does not allow.
  */
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { Text, View } from 'react-native';
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -20,11 +20,14 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@ta
 import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
 import { ME_KEY, SessionProvider, useSession } from '../src/auth/session';
+import { openTarget, updatesKey } from '../src/features/updates';
+import { registerForPush, setForegroundHandler, usePush } from '../src/push/push';
 import { ApiError, errorMessage, IS_MOCK } from '../src/api';
 import { colors, font } from '../src/theme';
 import { Button, EmptyState, ErrorState, haptic, Logo, OfflineBanner, Screen } from '../src/ui';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+setForegroundHandler();
 
 // The server says "set your own password first" (e.g. procurement reset it while
 // the app was open): reload /me so the gate shows the set-password screen.
@@ -78,6 +81,21 @@ function Gate() {
   useEffect(() => {
     if (phase !== 'loading') SplashScreen.hideAsync().catch(() => {});
   }, [phase]);
+
+  // Pushes: register on every launch once signed in (any status — a supplier
+  // waiting for review is told when procurement decides). Fails soft.
+  const accountId = account?.id;
+  useEffect(() => {
+    if (accountId) void registerForPush();
+  }, [accountId]);
+  // A tap opens its screen only once those screens exist (approved); before
+  // that the app opens on the onboarding/status screen, which shows the news.
+  const canOpen = account?.status === 'approved' && account?.mustChangePassword !== true;
+  usePush({
+    enabled: canOpen,
+    open: openTarget,
+    onReceive: useCallback(() => void queryClient.invalidateQueries({ queryKey: updatesKey }), []),
+  });
 
   if (phase === 'loading') return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
 

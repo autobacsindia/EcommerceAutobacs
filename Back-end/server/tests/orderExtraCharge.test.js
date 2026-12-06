@@ -191,10 +191,13 @@ describe('who may do what', () => {
     for (const actor of [seller, head, procurement]) await expect(svc.approveExtra(actor, e.id, {}, req)).rejects.toMatchObject({ statusCode: 403 });
     await expect(svc.rejectExtra(seller, e.id, { note: 'nope' }, req)).rejects.toMatchObject({ statusCode: 403 });
   });
-  it('an order’s extras are hidden from other sellers and marketing', async () => {
-    await ask();
+  it('an order’s extras are hidden from other sellers; marketing reads them (owner, 2026-12-03) but gets no pay link and no add button', async () => {
+    await withLink();
     await expect(svc.listForOrder(otherSeller, order._id)).rejects.toMatchObject({ statusCode: 403 });
-    await expect(svc.listForOrder(marketing, order._id)).rejects.toMatchObject({ statusCode: 403 });
+    const seen = await svc.listForOrder(marketing, order._id);
+    expect(seen.extras).toHaveLength(1);
+    expect(seen.extras[0].payUrl).toBeNull();
+    expect(seen.canAdd).toBe(false);
     expect((await svc.listForOrder(procurement, order._id)).extras).toHaveLength(1);
   });
   it('procurement sees the extra but not the pay link', async () => {

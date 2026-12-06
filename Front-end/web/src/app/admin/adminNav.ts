@@ -18,6 +18,7 @@ import {
   ShoppingBag, Sparkles, SquarePen, Star, Tag, Target, ThumbsUp, TicketPercent, Timer, Trophy, Truck, Undo2,
   UserMinus, UserRoundCog, Users, Wallet, Zap,
 } from 'lucide-react';
+import SprocketIcon from '@/components/sprocket/SprocketIcon';
 import type { LucideIcon } from 'lucide-react';
 
 export interface AdminNavItem {
@@ -47,6 +48,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/overview', label: 'Company overview', icon: Building2, keywords: 'summary today' },
       { href: '/admin/lookup', label: 'Find by ID', icon: ScanSearch, keywords: 'search lookup order id' },
       { href: '/admin/chat', label: 'Team Chat', icon: MessagesSquare, keywords: 'messages' },
+      { href: '/admin/sprocket', label: 'Sprocket', icon: SprocketIcon, keywords: 'ai assistant briefing ask help' },
       { href: '/admin/tasks', label: 'Tasks', icon: ListTodo, keywords: 'projects to do' },
     ],
   },
@@ -112,6 +114,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/payments', label: 'Payments', icon: CreditCard, keywords: 'razorpay' },
       { href: '/admin/bank-transfers', label: 'Bank transfers', icon: Landmark, keywords: 'neft upi' },
       { href: '/admin/extra-charges', label: 'Extra charges', icon: Coins },
+      { href: '/admin/extra-received', label: 'Extra payments received', icon: Wallet, keywords: 'upi paid outside extra money' },
       { href: '/admin/gst-invoices', label: 'GST invoices', icon: ReceiptText, keywords: 'zoho tax invoice' },
       { href: '/admin/pay-later', label: 'Pay later · B2B / B2C', icon: Hourglass, keywords: 'credit dues' },
     ],
@@ -150,6 +153,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       { href: '/admin/staff', label: 'Staff & teams', icon: IdCard, keywords: 'employees people hr' },
       { href: '/admin/team-activity', label: 'Team activity', icon: Timer },
+      // The anonymous year-end staff survey's results (the survey itself is /thank-you-2026).
+      { href: '/admin/staff-survey', label: 'Staff survey', icon: MessageSquareQuote, keywords: 'year end feedback anonymous enps' },
       { href: '/admin/delays', label: 'Delays by person', icon: AlarmClock, keywords: 'late' },
       // Every department's waiting work, coloured by how long it has been held.
       { href: '/admin/hot-soup', label: 'Hot soup', icon: Flame, keywords: 'late waiting heat board summary' },

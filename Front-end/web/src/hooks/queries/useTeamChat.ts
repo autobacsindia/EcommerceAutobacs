@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData } from '@tanstack/react-query';
 import apiClient from '@/lib/api';
-import { submitMultipart, parseApiResponse } from '@/lib/multipartResponse';
+import { uploadDirect } from '@/lib/directUpload';
 import { useAuth } from '@/context/AuthContext';
 import { chatKeys } from './keys';
 import { pollInterval } from './useNotifications';
@@ -425,35 +425,29 @@ export interface SendVars {
   quoteId?: string;
 }
 
+/** Files already in storage for one message (by its clientId), so a retry sends the same keys. */
+const uploadedFor = new Map<string, { files: File[]; keys: string[] }>();
+
 /**
- * Send a message. With attachments it must go as multipart, which apiClient
- * cannot do (it JSON-serializes), so those use the shared raw-fetch helper —
- * same cookies, same CSRF header, same endpoint.
+ * Send a message. Files go straight from the browser to private storage first
+ * (uploadDirect), then the message is ordinary JSON carrying their keys: the
+ * website's /api proxy refuses any request body over ~4.5 MB, which two phone
+ * videos used to hit ("Request Entity Too Large").
  */
 export function useSendMessage(channelId: string | null) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (vars: SendVars): Promise<{ message: ChatMessage; thread?: ChatMessage | null }> => {
       const url = `/chat/channels/${channelId}/messages`;
-      if (!vars.files?.length) {
-        const { files: _files, ...json } = vars;
-        return apiClient.post<{ message: ChatMessage; thread?: ChatMessage | null }>(url, json);
-      }
-      const form = new FormData();
-      form.append('text', vars.text);
-      form.append('clientId', vars.clientId);
-      if (vars.mentions?.length) form.append('mentions', JSON.stringify(vars.mentions));
-      if (vars.mentionTeams?.length) form.append('mentionTeams', JSON.stringify(vars.mentionTeams));
-      if (vars.mentionAll) form.append('mentionAll', 'true');
-      if (vars.orderIds?.length) form.append('orderIds', JSON.stringify(vars.orderIds));
-      if (vars.threadRoot) form.append('threadRoot', vars.threadRoot);
-      if (vars.quoteId) form.append('quoteId', vars.quoteId);
-      for (const file of vars.files) form.append('files', file);
-
-      const res = await submitMultipart(`/api/v1${url}`, 'POST', form);
-      const body = await parseApiResponse(res);
-      if (!res.ok) throw new Error((body as { message?: string }).message || 'Could not send that message');
-      return body as unknown as { message: ChatMessage; thread?: ChatMessage | null };
+      const { files, ...json } = vars;
+      if (!files?.length) return apiClient.post<{ message: ChatMessage; thread?: ChatMessage | null }>(url, json);
+      const prev = uploadedFor.get(vars.clientId);
+      const same = !!prev && prev.files.length === files.length && prev.files.every((f, i) => f === files[i]);
+      const uploads = same && prev ? prev.keys : await uploadDirect(`/chat/channels/${channelId}/uploads`, files);
+      uploadedFor.set(vars.clientId, { files, keys: uploads });
+      const res = await apiClient.post<{ message: ChatMessage; thread?: ChatMessage | null }>(url, { ...json, uploads });
+      uploadedFor.delete(vars.clientId);
+      return res;
     },
     onSuccess: (res) => {
       if (!channelId) return;

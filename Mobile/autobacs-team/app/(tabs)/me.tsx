@@ -4,7 +4,8 @@
  * calendar, app version,
  * and sign out. Bank/PAN show only the last 4 digits the server sends.
  */
-import { Alert, Pressable, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Linking, Platform, Pressable, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../../src/api';
 import { router, type Href } from 'expo-router';
@@ -14,6 +15,10 @@ import { useEmployee, useSession } from '../../src/auth/session';
 import { confirmSignOut } from '../../src/auth/confirmSignOut';
 import { formatDay } from '../../src/lib/dates';
 import { versionLabel } from '../../src/updates/useOtaUpdate';
+import { usePushStatus, type PushResult } from '../../src/push/push';
+import { useAlarms } from '../../src/alarms/AlarmProvider';
+import { alarmPermission, testRing } from '../../src/alarms/native';
+import { askAlwaysLocation } from '../../src/alarms/workSite';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Li, Screen, T, type IconName } from '../../src/ui';
 
@@ -75,15 +80,108 @@ function FaceCard() {
   );
 }
 
-function Info({ label, value, last }: { label: string; value: string | null | undefined; last?: boolean }) {
-  if (!value) return null;
+const PUSH_TEXT: Record<PushResult, string> = {
+  registered: 'On. This phone gets alerts for leave, overtime, pay and clock-in reminders.',
+  denied: 'Off on this phone. Turn on notifications for RV Team in Settings to get alerts.',
+  unsupported: 'This version of the app cannot show phone alerts. Everything still shows under Notifications.',
+  failed: 'Phone alerts are not set up yet. Everything still shows under Notifications.',
+};
+
+/** Phone alerts: what this install got, and the in-app list as the fallback. */
+function AlertsCard() {
+  // Web and the demo build never register; say so instead of showing nothing.
+  const push = usePushStatus() ?? (Platform.OS === 'web' ? 'unsupported' : null);
   return (
-    <Li last={last}>
-      <T kind="small">{label}</T>
-      <T kind="bodyBold" style={{ flexShrink: 1, textAlign: 'right', marginLeft: spacing.md }}>
-        {value}
+    <Card style={{ gap: spacing.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <Ionicons name={push === 'registered' ? 'notifications' : 'notifications-off-outline'} size={18} color={push === 'registered' ? colors.green : colors.muted} />
+        <T kind="label">Phone alerts</T>
+      </View>
+      {push ? <T kind="small">{PUSH_TEXT[push]}</T> : null}
+      <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+        <Button label="See notifications" icon="list-outline" onPress={() => router.push('/notifications')} style={{ flex: 1 }} />
+        {push === 'denied' ? (
+          <Button label="Settings" icon="settings-outline" onPress={() => void Linking.openSettings().catch(() => {})} style={{ flex: 1 }} />
+        ) : null}
+      </View>
+    </Card>
+  );
+}
+
+const WATCH_TEXT = {
+  watching: 'On. While you are clocked in, the phone rings if you leave the work site.',
+  off: 'Starts when you clock in (not during breaks or after clock-out).',
+  no_permission: 'Off. Allow location "All the time" so the phone can ring when you leave the work site.',
+  unsupported: 'Not available on this phone.',
+} as const;
+
+/**
+ * Attendance alarms: a test ring, and the "All the time" location the
+ * leave-the-work-site alarm needs (asked only here, with the reason shown).
+ */
+function AlarmsCard() {
+  const { watch, scheduled, resync } = useAlarms();
+  const [msg, setMsg] = useState<string | null>(null);
+  const web = Platform.OS === 'web';
+  const allow = async () => {
+    const r = await askAlwaysLocation();
+    if (r === 'granted') {
+      setMsg(null);
+      resync();
+    } else {
+      setMsg('Location "All the time" is off. Open Settings → Location → Allow all the time.');
+    }
+  };
+  const test = async () => {
+    const p = await alarmPermission();
+    if (p === 'granted') {
+      await testRing();
+      setMsg('A test alarm is ringing now.');
+    } else {
+      setMsg(p === 'denied' ? 'Notifications are off for this app. Turn them on in Settings, or alarms cannot ring.' : 'Alarms ring only in the phone app.');
+    }
+  };
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <Ionicons name="alarm-outline" size={18} color={colors.green} />
+        <T kind="label">Attendance alarms</T>
+      </View>
+      <T kind="small">
+        The phone rings (10+ seconds, with vibration) if you have not clocked in by your shift start, are still clocked in after your shift, stay on a break too long, or leave the work site while clocked in. Answer it with a reason. Your team head sees the reason.
       </T>
-    </Li>
+      {!web ? <T kind="small">Work-site alarm: {WATCH_TEXT[watch ?? 'off']}</T> : null}
+      {!web && scheduled ? <T kind="small">{scheduled} alarm{scheduled === 1 ? '' : 's'} set for the coming days.</T> : null}
+      {msg ? <T kind="small" style={{ color: colors.warn }}>{msg}</T> : null}
+      <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+        <Button label="Play a test alarm" icon="volume-high-outline" onPress={() => void test()} style={{ flex: 1 }} />
+        {watch === 'no_permission' ? (
+          <Button label="Allow location" icon="location-outline" onPress={() => void allow()} style={{ flex: 1 }} />
+        ) : null}
+      </View>
+      {msg?.includes('Settings') ? (
+        <Button label="Open Settings" variant="ghost" icon="settings-outline" onPress={() => void Linking.openSettings().catch(() => {})} />
+      ) : null}
+    </Card>
+  );
+}
+
+type InfoRow = { label: string; value: string | null | undefined };
+
+/** Label/value rows; empty values are skipped and the LAST shown row has no divider. */
+function InfoList({ rows }: { rows: InfoRow[] }) {
+  const shown = rows.filter((r) => !!r.value);
+  return (
+    <>
+      {shown.map((r, i) => (
+        <Li key={r.label} last={i === shown.length - 1}>
+          <T kind="small">{r.label}</T>
+          <T kind="bodyBold" style={{ flexShrink: 1, textAlign: 'right', marginLeft: spacing.md }}>
+            {r.value}
+          </T>
+        </Li>
+      ))}
+    </>
   );
 }
 
@@ -121,10 +219,14 @@ export default function Me() {
         <T kind="label" style={{ marginTop: 8 }}>
           Work
         </T>
-        <Info label="Joined" value={e.joinDate ? `${formatDay(e.joinDate)} ${e.joinDate.slice(0, 4)}` : null} />
-        <Info label="Type" value={e.employmentType ? TYPE_LABEL[e.employmentType] ?? e.employmentType : null} />
-        <Info label="Work email" value={e.workEmail} />
-        <Info label="Phone" value={e.phone} last />
+        <InfoList
+          rows={[
+            { label: 'Joined', value: e.joinDate ? `${formatDay(e.joinDate)} ${e.joinDate.slice(0, 4)}` : null },
+            { label: 'Type', value: e.employmentType ? TYPE_LABEL[e.employmentType] ?? e.employmentType : null },
+            { label: 'Work email', value: e.workEmail },
+            { label: 'Phone', value: e.phone },
+          ]}
+        />
       </Card>
 
       {e.bank?.accountLast4 || e.panLast4 || e.uan ? (
@@ -132,10 +234,14 @@ export default function Me() {
           <T kind="label" style={{ marginTop: 8 }}>
             Pay details
           </T>
-          <Info label="Bank account" value={e.bank?.accountLast4 ? `••${e.bank.accountLast4}` : null} />
-          <Info label="IFSC" value={e.bank?.ifsc} />
-          <Info label="PAN" value={e.panLast4 ? `••${e.panLast4}` : null} />
-          <Info label="UAN (PF)" value={e.uan} last />
+          <InfoList
+            rows={[
+              { label: 'Bank account', value: e.bank?.accountLast4 ? `••${e.bank.accountLast4}` : null },
+              { label: 'IFSC', value: e.bank?.ifsc },
+              { label: 'PAN', value: e.panLast4 ? `••${e.panLast4}` : null },
+              { label: 'UAN (PF)', value: e.uan },
+            ]}
+          />
         </Card>
       ) : null}
 
@@ -144,10 +250,12 @@ export default function Me() {
           <T kind="label" style={{ marginTop: 8 }}>
             Emergency contact
           </T>
-          <Info label={ec.relation || 'Contact'} value={ec.name} />
-          <Info label="Phone" value={ec.phone} last />
+          <InfoList rows={[{ label: ec.relation || 'Contact', value: ec.name }, { label: 'Phone', value: ec.phone }]} />
         </Card>
       ) : null}
+
+      <AlarmsCard />
+      <AlertsCard />
 
       <FaceCard />
 

@@ -69,6 +69,7 @@ import orderRepository from '../repositories/orderRepository.js';
 import staffTaskTimeRepository from '../repositories/staffTaskTimeRepository.js';
 import { sendToUsers } from './pushService.js';
 import { notifyTaskInbox } from './hr/notify/index.js';
+import { notifyWorkspace } from './workspacePush/index.js';
 import { getTaskRules, checkDue, daysAhead } from './taskDueRules.js';
 import { listForTask, liveList } from './staffTaskListService.js';
 import { inProjectAccess, loadVisibleProject, projectForTask, projectName, projectById, stageFor } from './staffProjectService.js';
@@ -85,6 +86,8 @@ import {
   TASK_FILES_MAX, COMMENT_FILES_MAX,
 } from './taskFileService.js';
 import { cleanRichText, richTextLength, richTextToPlain, RICH_TEXT_MARKUP_FACTOR } from '../utils/richText.js';
+import { directUploadTargets, claimDirectUploads } from './directFileUpload.js';
+import { maxBytesFor as chatCapFor } from './chatAttachmentService.js';
 import { STAFF_LONG_TEXT_MAX, longTextTooLong } from '../config/staffTextLimits.js';
 import staffTaskLinkRepository from '../repositories/staffTaskLinkRepository.js';
 
@@ -282,7 +285,7 @@ export const mayDecideNewDate = (u, t) => mayDecide(u, t, t.lateRequest);
 /** Asks for more time made BEFORE the deadline, per task. After it, asking is how a late task moves, so no limit. */
 export const EARLY_ASKS_MAX = 2;
 export const LATE_NOTE_MIN = 5;
-export const LATE_NEEDS_ASK = 'This task is late. Give a reason and a new date — it goes to whoever gave you the task to approve.';
+export const LATE_NEEDS_ASK = 'This task is late. Give a reason and a new date — your team head approves it (the admin, if you are the head or your team has none).';
 
 /** The bucket a task lives in, and its sort key inside it. */
 export function placeOf({ status, dueOn, dueTime, completedAt, archivedAt }) {
@@ -741,12 +744,20 @@ async function toInboxAll(t, actor, parts) {
         by: actor._id, byName: actor.name || '', text: String(text).slice(0, 200),
       })));
     await staffTaskInboxRepository.insertMany(rows);
-    // The same lines reach the Team app as a phone push ("new task", "mentioned you").
-    // Keyed per event and person, so a retried write pushes nothing new; never throws.
-    void notifyTaskInbox(rows);
+    // The same lines reach the phone: RV Workspace (every kind, the person's own
+    // mutes), and the older RV Team app only for people with no Workspace phone yet
+    // ("new task", "mentioned you"). Both are keyed per event and person, so a
+    // retried write pushes nothing new; neither throws.
+    void pushToPhones(rows);
   } catch (err) {
     console.error('[StaffTask] inbox write failed (ignored):', err.message);
   }
+}
+
+/** Workspace first; the Team app hears only about people Workspace could not reach. Never throws. */
+async function pushToPhones(rows) {
+  const { reached } = await notifyWorkspace(rows);
+  await notifyTaskInbox(reached.size ? rows.filter((r) => !reached.has(String(r.user))) : rows);
 }
 
 /** The event key of a change: the rev it made is unique to it. */
@@ -2447,11 +2458,38 @@ export async function listComments(actor, id, { before } = {}) {
 }
 
 /**
+ * Files for a task or one of its comments: `files` held in the request
+ * (multipart, small only — the website's proxy refuses big bodies) plus
+ * `keys` the browser already uploaded straight to storage
+ * (services/directFileUpload.js). All or nothing.
+ */
+async function storeWithUploads(t, files, keys) {
+  const folder = taskFolder(idOf(t._id));
+  const claimed = await claimDirectUploads(folder, keys, {
+    capFor: chatCapFor,
+    taken: (list) => staffTaskRepository.fileInUse(t._id, list),
+  });
+  try {
+    return [...claimed, ...await storeTaskFiles(files, idOf(t._id))];
+  } catch (err) {
+    await discardTaskFiles(claimed);
+    throw err;
+  }
+}
+
+/** Presigned PUTs for files about to go on a task or one of its comments. */
+export async function taskUploadTargets(actor, id, { files } = {}) {
+  const t = await loadVisible(actor, id);
+  if (t.bucket === 'archived') throw fail('This task is archived. Restore it first.', 409);
+  return { uploads: await directUploadTargets(taskFolder(idOf(t._id)), files, { maxFiles: COMMENT_FILES_MAX, capFor: chatCapFor }) };
+}
+
+/**
  * Post a comment: words, files, or both. Files are stored first and removed
  * again if the comment is not saved, so nothing is left in storage unreferenced.
  * @returns {Promise<{ comment: object, duplicate: boolean }>}
  */
-export async function addComment(actor, id, { text, clientId: rawClientId, mentions, files = [] } = {}) {
+export async function addComment(actor, id, { text, clientId: rawClientId, mentions, files = [], uploads = [] } = {}) {
   const t = await loadVisible(actor, id);
   if (t.bucket === 'archived') throw fail('This task is archived. Restore it first.', 409);
   const clientId = cleanClientId(rawClientId);
@@ -2460,15 +2498,16 @@ export async function addComment(actor, id, { text, clientId: rawClientId, menti
     // A retry: finish the Inbox lines a failed first attempt may have missed (keyed, so none double).
     if (seen) { await commentToInbox(t, actor, seen); return { comment: await shapeOne(seen, actor), duplicate: true }; }
   }
+  const keys = Array.isArray(uploads) ? uploads : [];
   const body = cleanCommentText(text);
-  if (!body && !files.length) throw fail('Write a comment first.', 400);
-  if (files.length > COMMENT_FILES_MAX) throw fail(`Attach at most ${COMMENT_FILES_MAX} files to one comment.`, 400);
+  if (!body && !files.length && !keys.length) throw fail('Write a comment first.', 400);
+  if (files.length + keys.length > COMMENT_FILES_MAX) throw fail(`Attach at most ${COMMENT_FILES_MAX} files to one comment.`, 400);
   const { ids: mentionIds, newFollowers } = await cleanMentions(actor, t, mentions);
   // Someone @mentioned from outside follows first, so the comment never names a
   // person who cannot open it. Adding a follower twice changes nothing, so a
   // retry that gets this far is safe too.
   if (newFollowers.length) await writeFollowers(actor, t, newFollowers, []);
-  const stored = await storeTaskFiles(files, idOf(t._id));
+  const stored = await storeWithUploads(t, files, keys);
 
   let c;
   try {
@@ -2478,11 +2517,17 @@ export async function addComment(actor, id, { text, clientId: rawClientId, menti
       ...(stored.length ? { attachments: stored } : {}),
     });
   } catch (err) {
-    await discardTaskFiles(stored);
     if (err?.code === 11000 && clientId) {
       const seen = await staffTaskRepository.findCommentByClientId(actor._id, clientId);
-      if (seen) { await commentToInbox(t, actor, seen); return { comment: await shapeOne(seen, actor), duplicate: true }; }
+      if (seen) {
+        // A retry sends the same uploaded keys: keep whatever the saved comment holds.
+        const kept = new Set((seen.attachments || []).map((f) => f.publicId));
+        await discardTaskFiles(stored.filter((f) => !kept.has(f.publicId)));
+        await commentToInbox(t, actor, seen);
+        return { comment: await shapeOne(seen, actor), duplicate: true };
+      }
     }
+    await discardTaskFiles(stored);
     throw err;
   }
   await staffTaskRepository.noteComment(t._id, c.createdAt);
@@ -2741,14 +2786,16 @@ export async function teamOverview(actor, { team } = {}) {
 */
 
 /** Add files to the task. Stored first, then listed on the task; a refused write removes them again. */
-export async function addTaskFiles(actor, id, files = []) {
+export async function addTaskFiles(actor, id, files = [], uploads = []) {
   const t = await loadVisible(actor, id);
   if (t.bucket === 'archived') throw fail('This task is archived. Restore it first.', 409);
-  if (!files.length) throw fail('Pick a file first.', 400);
-  if (files.length > COMMENT_FILES_MAX) throw fail(`Add at most ${COMMENT_FILES_MAX} files at a time.`, 400);
-  if ((t.files || []).length + files.length > TASK_FILES_MAX) throw fail(`A task can have at most ${TASK_FILES_MAX} files.`, 400);
+  const keys = Array.isArray(uploads) ? uploads : [];
+  const count = files.length + keys.length;
+  if (!count) throw fail('Pick a file first.', 400);
+  if (count > COMMENT_FILES_MAX) throw fail(`Add at most ${COMMENT_FILES_MAX} files at a time.`, 400);
+  if ((t.files || []).length + count > TASK_FILES_MAX) throw fail(`A task can have at most ${TASK_FILES_MAX} files.`, 400);
 
-  const stored = await storeTaskFiles(files, idOf(t._id));
+  const stored = await storeWithUploads(t, files, keys);
   const at = new Date();
   const refs = stored.map((f) => ({ ...f, by: actor._id, byName: actor.name || '', at }));
   const entries = refs.map((f) => ({ at, by: actor._id, byName: actor.name || '', action: 'file_added', to: f.name }));

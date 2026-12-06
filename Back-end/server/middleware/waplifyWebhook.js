@@ -1,0 +1,87 @@
+/**
+ * Waplify webhook — POST /api/v1/webhooks/waplify
+ *
+ * Set in Waplify → Developers → Webhooks with a secret (WAPLIFY_WEBHOOK_SECRET) and
+ * the events message.sent, message.delivered, message.read, message.failed and
+ * message.received.
+ *
+ * Mounted in app.js with express.raw() BEFORE csrfProtection and the JSON parser: the
+ * signature is over the exact bytes Waplify sent, and a server-to-server call carries
+ * no CSRF token.
+ *
+ * `X-Webhook-Signature` must equal "sha256=" + HMAC-SHA256(raw body, secret), compared
+ * in constant time. Missing/wrong signature → 401; secret unset → 503. NEVER 200, so a
+ * forged request cannot opt a customer out or mark a message delivered.
+ *
+ * What it does:
+ *   message.sent / delivered / read / failed — moves the NotificationLog row forward
+ *     (never backwards; notificationLogRepository.advanceDeliveryStatus). An unknown
+ *     id is ignored.
+ *   message.received — a customer reply. Only a bare STOP / START changes anything
+ *     (services/whatsapp/optOutService.js). Message content is never logged.
+ * Anything else → 200 and ignored, so Waplify does not retry it.
+ *
+ * Waplify retries on 429/5xx/timeouts, so a database blip answers 500. Re-applying is
+ * safe: statuses only move forward and opt-out is an upsert.
+ */
+
+import notificationLogRepository from '../repositories/notificationLogRepository.js';
+import { isValidSignature } from './whatsappWebhook.js';
+import { handleReply } from '../services/whatsapp/optOutService.js';
+
+const STATUS_EVENTS = Object.freeze({
+  'message.sent': 'sent',
+  'message.delivered': 'delivered',
+  'message.read': 'read',
+  'message.failed': 'failed',
+});
+
+const parseDate = (v) => {
+  const d = v ? new Date(v) : null;
+  return d && !Number.isNaN(d.getTime()) ? d : new Date();
+};
+
+export default async function waplifyWebhook(req, res, next) {
+  if (req.method !== 'POST') return res.status(405).set('Allow', 'POST').send('Method Not Allowed');
+  try {
+    const secret = String(process.env.WAPLIFY_WEBHOOK_SECRET || '');
+    if (!secret) {
+      console.warn('[WaplifyWebhook] WAPLIFY_WEBHOOK_SECRET not set — rejecting event');
+      return res.status(503).json({ success: false, message: 'Not configured' });
+    }
+    if (!isValidSignature(req.body, req.get('x-webhook-signature'), secret)) {
+      console.warn('[WaplifyWebhook] Invalid or missing signature — rejected');
+      return res.status(401).json({ success: false, message: 'Invalid signature' });
+    }
+
+    let payload;
+    try {
+      payload = JSON.parse(req.body.toString('utf8'));
+    } catch {
+      return res.status(400).json({ success: false, message: 'Invalid JSON' });
+    }
+    const event = String(payload?.event || '');
+    const msg = payload?.message || {};
+
+    try {
+      if (STATUS_EVENTS[event] && msg.message_id) {
+        const status = STATUS_EVENTS[event];
+        const error = status === 'failed'
+          ? `${msg.error_code ?? ''} ${msg.error_message || ''}`.trim() || null
+          : null;
+        await notificationLogRepository.advanceDeliveryStatus(
+          String(msg.message_id), status, parseDate(msg.status_timestamp || payload.timestamp), error,
+        );
+        if (status === 'failed') console.warn(`[WaplifyWebhook] Message ${msg.message_id} failed: ${error || 'no reason given'}`);
+      } else if (event === 'message.received' && typeof msg.content === 'string') {
+        await handleReply(msg.contact_phone, msg.content, 'waplify');
+      }
+    } catch (err) {
+      console.error(`[WaplifyWebhook] Failed to apply ${event}:`, err.message);
+      return res.status(500).json({ success: false });
+    }
+    return res.status(200).json({ success: true });
+  } catch (err) {
+    return next(err);
+  }
+}

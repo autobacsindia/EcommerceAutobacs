@@ -18,7 +18,21 @@ import { offlineRefundFields } from './shared/offlineRefundFields.js';
  *
  * Every change is a compare-and-set on `status`, so a double click or two people at
  * once act once. A financial record: never deleted.
+ *
+ * MONEY ALREADY RECEIVED (paidVia 'received_outside'): the customer paid outside the
+ * website (UPI / bank). The Admin, the Marketing head or Accounts records it with a
+ * screenshot and a reason; it is born 'paid' — no Accounts step. The same three may
+ * EDIT it (each change kept in `history`, `rev` counts the edits) or VOID a wrong one
+ * ('paid' → 'voided', with a reason). Every total only counts 'paid', so a voided
+ * entry drops out everywhere and stays on the record.
  */
+const ProofFileSchema = new mongoose.Schema({
+  publicId: { type: String, required: true },
+  provider: { type: String, default: '' },
+  contentType: { type: String, required: true },
+  bytes: { type: Number, default: 0 },
+  name: { type: String, default: '' },
+});
 const LinkSchema = new mongoose.Schema({
   id: { type: String, required: true },
   url: { type: String, required: true },
@@ -67,7 +81,7 @@ const OrderExtraChargeSchema = new mongoose.Schema({
 
   status: {
     type: String,
-    enum: ['awaiting_accounts', 'approved', 'paid', 'rejected', 'cancelled'],
+    enum: ['awaiting_accounts', 'approved', 'paid', 'rejected', 'cancelled', 'voided'],
     default: 'awaiting_accounts',
     required: true,
   },
@@ -85,13 +99,52 @@ const OrderExtraChargeSchema = new mongoose.Schema({
   transfer: { type: mongoose.Schema.Types.ObjectId, ref: 'BankTransfer', default: undefined },
 
   // Filled once, when the money is confirmed.
-  paidVia: { type: String, enum: ['razorpay', 'bank_transfer'], default: undefined },
+  paidVia: { type: String, enum: ['razorpay', 'bank_transfer', 'received_outside'], default: undefined },
   paidAt: { type: Date, default: null }, // what sales reports count it under
   gatewayPaymentId: { type: String, default: undefined },
   payment: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment', default: undefined },
   // Its own number from the invoice series, assigned once when the receipt is made.
   receiptNo: { type: Number, default: undefined },
   receiptEmailedAt: { type: Date, default: undefined },
+
+  // Money already received outside the website (see the header).
+  received: {
+    type: new mongoose.Schema({
+      on: { type: Date, required: true }, // the day the customer paid
+      // What it was for (config/extraCharges.js RECEIVED_PURPOSES). Product money carries
+      // GST inside the amount and counts in margin + Roav Points; charges do not.
+      purpose: { type: String, enum: ['product', 'delivery', 'packing', 'other'], default: 'product' },
+      // Snapshot of the GST split at entry, in rupees (computed in paise): amount = taxable + gst.
+      gstRate: { type: Number, default: 0 },
+      taxable: { type: Number, default: 0 },
+      gst: { type: Number, default: 0 },
+      reference: { type: String, default: '' }, // UTR, optional
+      referenceKey: { type: String, default: undefined }, // unique while the entry stands; cleared on void
+      proof: { type: [ProofFileSchema], default: [] },
+      orderTotal: { type: Number, required: true }, // the order's original total, for the summary
+      // A price change is for ONE product line: the order page shows that line at the
+      // new price. Snapshot of which line (index in order.items + its id and title).
+      // Absent on entries saved before 2026-12-04: spread over the lines by value.
+      item: {
+        type: new mongoose.Schema({
+          lineId: { type: mongoose.Schema.Types.ObjectId, required: true },
+          name: { type: String, default: '' },
+        }, { _id: false }),
+        default: undefined,
+      },
+    }, { _id: false }),
+    default: undefined,
+  },
+  voidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: undefined },
+  voidedByName: { type: String, default: undefined },
+  voidedAt: { type: Date, default: undefined },
+  voidReason: { type: String, default: undefined, maxlength: 500 },
+  // Received entries: how many times it was edited. An edit is a compare-and-set on
+  // this, so two people editing at once cannot overwrite each other; Roav Points key
+  // their award on it, so a changed amount reverses the old award and earns anew.
+  rev: { type: Number, default: undefined },
+  editedAt: { type: Date, default: undefined },
+  editedByName: { type: String, default: undefined },
 
   refund: { type: RefundSchema, default: undefined },
   history: { type: [HistorySchema], default: [] },
@@ -112,6 +165,15 @@ OrderExtraChargeSchema.index(
 OrderExtraChargeSchema.index(
   { 'links.status': 1, _id: 1 },
   { name: 'extra_charge_link_pending', partialFilterExpression: { 'links.status': 'pending' } },
+);
+// "Extra payments received" summary (keyset on createdAt) and the UTR duplicate check.
+OrderExtraChargeSchema.index(
+  { paidVia: 1, createdAt: -1, _id: -1 },
+  { name: 'extra_charge_received_recent', partialFilterExpression: { paidVia: 'received_outside' } },
+);
+OrderExtraChargeSchema.index(
+  { 'received.referenceKey': 1 },
+  { unique: true, name: 'extra_charge_received_reference', partialFilterExpression: { 'received.referenceKey': { $type: 'string' } } },
 );
 // Admin's "refund due" list.
 OrderExtraChargeSchema.index(

@@ -29,6 +29,7 @@ import * as listings from '../services/supplierPortal/listings.js';
 import * as enquiries from '../services/supplierPortal/enquiries.js';
 import * as payments from '../services/supplierPortal/payments.js';
 import * as notifications from '../services/supplierPortal/notifications.js';
+import * as push from '../services/supplierPortal/push.js';
 import * as stock from '../services/supplierPortal/stock.js';
 import * as dashboard from '../services/supplierPortal/dashboard.js';
 import * as expenses from '../services/supplierPortal/expenses.js';
@@ -146,6 +147,10 @@ router.delete('/expenses/:id', me, approved, asyncHandler(async (req, res) => ok
 router.get('/dashboard', me, canRead, asyncHandler(async (req, res) => ok(res, await dashboard.get(req.supplier))));
 router.get('/notifications', me, canRead, asyncHandler(async (req, res) => ok(res, await notifications.feed(req.supplier))));
 router.post('/notifications/seen', me, canRead, asyncHandler(async (req, res) => ok(res, await notifications.markSeen(req.supplier))));
+// This phone's Expo push token. Any signed-in status: a supplier waiting for review
+// is told on the phone when procurement approves or asks for a fix.
+router.put('/me/push-token', me, asyncHandler(async (req, res) => ok(res, await push.registerDevice(req.supplier, req.body || {}))));
+router.delete('/me/push-token', me, asyncHandler(async (req, res) => ok(res, await push.unregisterDevice(req.supplier, req.body || {}))));
 
 // Unknown partner path → JSON 404 (not the site's HTML/notFound handler).
 router.use((req, res) => res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Not found.' }));

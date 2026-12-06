@@ -47,6 +47,9 @@ const isVideo = (b) => detectKind(b) === KIND.VIDEO;
 const QT_ATOMS = new Set(['moov', 'mdat', 'wide', 'free', 'skip']);
 const isQuickTime = (b) => isVideo(b) || (b.length >= 8 && QT_ATOMS.has(b.subarray(4, 8).toString('latin1')));
 
+// An .m4a is an ISO `ftyp` box too: anything but a photo brand (contentSniff) passes.
+const isM4a = (b) => b.length >= 12 && b.subarray(4, 8).toString('latin1') === 'ftyp' && detectKind(b) !== KIND.IMAGE;
+
 const TYPES = {
   'image/jpeg': { kind: 'image', ext: 'jpg', verify: (b) => starts(b, [0xff, 0xd8, 0xff]) },
   'image/jpg': { kind: 'image', ext: 'jpg', verify: (b) => starts(b, [0xff, 0xd8, 0xff]) },
@@ -61,6 +64,12 @@ const TYPES = {
   'video/quicktime': { kind: 'video', ext: 'mov', verify: isQuickTime }, // iPhone
   'video/x-m4v': { kind: 'video', ext: 'm4v', verify: isVideo },
   'video/webm': { kind: 'video', ext: 'webm', verify: (b) => starts(b, [0x1a, 0x45, 0xdf, 0xa3]) },
+  // Voice messages (RV Chats records AAC in an .m4a). Stored as a file: the
+  // phone plays it in the bubble, the website offers it as a download.
+  'audio/mp4': { kind: 'file', ext: 'm4a', verify: isM4a },
+  'audio/m4a': { kind: 'file', ext: 'm4a', verify: isM4a },
+  'audio/x-m4a': { kind: 'file', ext: 'm4a', verify: isM4a },
+  'audio/aac': { kind: 'file', ext: 'aac', verify: (b) => b.length >= 2 && b[0] === 0xff && (b[1] & 0xf6) === 0xf0 },
   'application/pdf': { kind: 'file', ext: 'pdf', verify: (b) => starts(b, [0x25, 0x50, 0x44, 0x46]) },
   'text/csv': { kind: 'file', ext: 'csv', verify: () => true }, // plain text: nothing to forge
   'text/plain': { kind: 'file', ext: 'txt', verify: () => true },
@@ -129,7 +138,7 @@ const upload = multer({
     file.mimetype = declaredType(file);
     if (!TYPES[file.mimetype]) {
       return cb(new AppError(
-        `"${file.originalname}" is a ${file.mimetype || 'unknown'} file. Share a photo, video (MP4, MOV, WebM), PDF, CSV, Excel or Word file.`,
+        `"${file.originalname}" is a ${file.mimetype || 'unknown'} file. Share a photo, video (MP4, MOV, WebM), voice message, PDF, CSV, Excel or Word file.`,
         400,
         { expose: true },
       ), false);

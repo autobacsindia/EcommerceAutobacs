@@ -20,7 +20,7 @@ describe('accessFor mirrors the RV web menu', () => {
       allowed: true, tasks: true, orderLists: ['mine', 'on_hold', 'processing', 'delivered'], websiteLeads: true, metaLeads: true,
       quotations: true, approvals: false, teamSummary: true,
       delays: true, payments: true, roavPoints: true, googleReviews: true,
-      workQueues: ['decisions'], returnQueues: ['mine'], extraCharges: true, payLater: true, suppliers: false, enquiries: false, siteErrors: false,
+      workQueues: ['decisions'], returnQueues: ['mine'], extraCharges: true, payLater: true, suppliers: false, enquiries: false, siteErrors: false, hotSoup: true,
     });
   });
 
@@ -31,8 +31,14 @@ describe('accessFor mirrors the RV web menu', () => {
     expect(a).toMatchObject({ quotations: true, approvals: false, teamSummary: false });
   });
 
-  test('GTM executive / support: leads only, no orders (the server refuses them)', () => {
-    const a = accessFor(staff({ team: 'sales', canSell: false, gtmRole: 'executive' }));
+  test('GTM executive: the same as a lead (the server sends canSell: true)', () => {
+    expect(accessFor(staff({ team: 'sales', canSell: true, gtmRole: 'executive' })))
+      .toEqual(accessFor(staff({ team: 'sales', canSell: true, gtmRole: 'lead' })));
+    expect(accessFor(staff({ team: 'sales', canSell: true, gtmRole: 'executive' })).quotations).toBe(true);
+  });
+
+  test('customer support: leads only, no orders (the server refuses them)', () => {
+    const a = accessFor(staff({ team: 'sales', canSell: false, gtmRole: 'support' }));
     expect(a.orderLists).toEqual([]);
     expect(a.websiteLeads).toBe(true);
     expect(a.quotations).toBe(false);
@@ -57,12 +63,13 @@ describe('accessFor mirrors the RV web menu', () => {
   });
 
   test('marketing head: Meta leads only; marketing member, developer, HR: tasks only', () => {
-    expect(accessFor(staff({ team: 'marketing', isHead: true }))).toMatchObject({ metaLeads: true, websiteLeads: false, orderLists: [] });
+    // …and Customer decisions: out-of-stock website orders have no seller, so the marketing head answers them.
+    expect(accessFor(staff({ team: 'marketing', isHead: true }))).toMatchObject({ metaLeads: true, websiteLeads: false, orderLists: [], workQueues: ['decisions'] });
     for (const team of ['marketing', 'developer', 'hr'] as const) {
       expect(accessFor(staff({ team }))).toEqual({
         allowed: true, tasks: true, orderLists: [], websiteLeads: false, metaLeads: false, quotations: false, approvals: false, teamSummary: false,
         delays: true, payments: true, roavPoints: false, googleReviews: false,
-        workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: team === 'developer',
+        workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: team === 'developer', hotSoup: true,
       });
     }
   });
@@ -73,7 +80,7 @@ describe('accessFor mirrors the RV web menu', () => {
       quotations: true, approvals: true, teamSummary: true,
       delays: true, payments: true, roavPoints: false, googleReviews: true,
       workQueues: ['procurement', 'deliveries', 'decisions', 'refunds'], returnQueues: ['all'],
-      extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true,
+      extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true, hotSoup: false,
     });
   });
 });
@@ -127,6 +134,6 @@ describe('team queues follow the RV web menu', () => {
   });
   test('GTM lead: customer decisions + own returns + extra charges; pay later is the head only', () => {
     expect(accessFor(staff({ team: 'sales', canSell: true }))).toMatchObject({ workQueues: ['decisions'], returnQueues: ['mine'], extraCharges: true, payLater: false });
-    expect(accessFor(staff({ team: 'sales', gtmRole: 'executive' }))).toMatchObject({ workQueues: [], returnQueues: [], extraCharges: false });
+    expect(accessFor(staff({ team: 'sales', gtmRole: 'support' }))).toMatchObject({ workQueues: [], returnQueues: [], extraCharges: false });
   });
 });

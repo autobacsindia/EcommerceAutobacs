@@ -102,6 +102,8 @@ export type PaymentRequest = {
   /** Each edit's reason and old → new values (on the single request only, not in lists). */
   edits?: PaymentEdit[];
   createdAt: string;
+  /** Why an Accounts person sees no Approve on their own request (null otherwise). */
+  ownRequestNote?: string | null;
   can: {
     approve: boolean; decline: boolean; pay: boolean; hold: boolean; release?: boolean; cancel: boolean; edit?: boolean; editPayment?: boolean;
     /** An expense: may link it to an order, change or remove the link (any status — no money changes). */

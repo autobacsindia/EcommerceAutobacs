@@ -29,7 +29,7 @@ type Member = {
 /** Roles inside GTM (the 'sales' team) — what each new GTM login can do. */
 const GTM_ROLES = [
   { value: 'lead', label: 'GTM lead', hint: 'Sells: orders, payment links, quotations, customer decisions' },
-  { value: 'executive', label: 'GTM executive', hint: 'Can sign in and use team chat; tools coming soon' },
+  { value: 'executive', label: 'GTM executive', hint: 'For now the same tools as a lead: orders, payment links, quotations, customer decisions' },
   { value: 'support', label: 'Customer support', hint: 'Can sign in and use team chat; tools coming soon' },
 ] as const;
 

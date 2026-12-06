@@ -15,7 +15,9 @@ export const PARCEL_STEP_OPTIONS: { value: ParcelStepStatus; label: string }[] =
 
 export type LineStage =
   | 'stock_check' | 'to_ship' | 'own_stock' | 'payment_pending' | 'with_supplier' | 'customer_decision'
-  | 'accounts_approval' | 'shipped' | 'delivered' | 'cancelled';
+  | 'accounts_approval' | 'shipped' | 'delivered' | 'cancelled'
+  /** Sent back by the customer after delivery; the server's stageLabel says whether the refund has gone out. */
+  | 'returned';
 
 export type LineAction =
   | 'in_stock' | 'own_stock' | 'ordered' | 'out_of_stock' | 'ship' | 'dispatch_own' | 'wait' | 'refund' | 'approve' | 'reject'
@@ -231,6 +233,7 @@ export const STAGE_TONE: Record<LineStage, string> = {
   shipped: 'bg-green-100 text-green-800 ring-1 ring-green-300',
   delivered: 'bg-green-700 text-white',
   cancelled: 'bg-gray-200 text-gray-700',
+  returned: 'bg-indigo-100 text-indigo-800 ring-1 ring-indigo-300',
 };
 
 

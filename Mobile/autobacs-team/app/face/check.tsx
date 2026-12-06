@@ -17,7 +17,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, errorMessage, IS_MOCK, type AttendanceStatus, type Challenge, type Frame, type PunchType } from '../../src/api';
+import { api, ApiError, errorMessage, IS_MOCK, type AttendanceStatus, type BreakKind, type Challenge, type Frame, type PunchType } from '../../src/api';
 import { useEmployee } from '../../src/auth/session';
 import { readLocation, shrinkFrame, type Reading } from '../../src/punch/capture';
 import { challengePool, queue, usePunchQueue } from '../../src/punch/PunchProvider';
@@ -46,7 +46,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export default function FaceCheck() {
   const { height: winH } = useWindowDimensions();
-  const params = useLocalSearchParams<{ purpose: 'enrol' | 'punch'; type?: PunchType }>();
+  const params = useLocalSearchParams<{ purpose: 'enrol' | 'punch'; type?: PunchType; breakKind?: string }>();
+  const breakKind: BreakKind | undefined = params.type === 'break_start' && (params.breakKind === 'lunch' || params.breakKind === 'tea') ? params.breakKind : undefined;
   const purpose = params.purpose === 'enrol' ? 'enrol' : 'punch';
   const punchType = (params.type ?? 'in') as PunchType;
   const employee = useEmployee();
@@ -182,6 +183,7 @@ export default function FaceCheck() {
         offline,
         challengeId: challenge.challengeId,
         frames,
+        ...(breakKind ? { breakKind } : {}),
       };
 
       // 4b: no connection → keep it in the queue.
@@ -237,7 +239,7 @@ export default function FaceCheck() {
       if (cancelled.current) return;
       setStep({ kind: 'error', message: errorMessage(err), retry: true });
     }
-  }, [purpose, punchType, employee.id, snap, describeGps, qc, reload, simulated]);
+  }, [purpose, punchType, breakKind, employee.id, snap, describeGps, qc, reload, simulated]);
 
   // Feel the answer as well as see it: a tick when the server recorded it, a buzz when not.
   useEffect(() => {

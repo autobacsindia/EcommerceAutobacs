@@ -3,7 +3,9 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import MySoup from './MySoup';
 import HeatBoard from './HeatBoard';
-import { heldFor, clockLabel } from './types';
+import SoupOverview from './SoupOverview';
+import AdminHotSoupPage from '@/app/admin/hot-soup/page';
+import { heldFor, clockLabel, holderLabel, TEAMS } from './types';
 import type { Board, MySoup as MySoupData, SoupItem } from './types';
 
 const get = jest.fn();
@@ -118,5 +120,82 @@ describe('Heat board', () => {
     wrap(<HeatBoard admin={false} />);
     expect(await screen.findByText('Your team: GTM')).toBeInTheDocument();
     expect(screen.queryByLabelText('Team')).not.toBeInTheDocument();
+  });
+});
+
+describe('Admin oversight (admin never holds soup)', () => {
+  const zero = { burning: 0, hot: 0, warm: 0, cool: 0 };
+  const unassignedItem = item({
+    key: 'u', subject: 'problem', sourceLabel: 'Problems log', stageLabel: 'Problem open', title: 'Printer', ref: 'Problem AB12', team: 'hr',
+    owner: { id: null, name: 'Unassigned', team: '', source: 'unassigned' }, hrefAdmin: '/admin/problems/p1', lateMin: 600, delayId: null,
+  });
+  const reasonItem = item({ key: 'a', lateMin: 960, lastReason: { code: 'waiting_customer', note: 'Calling Friday', nextAt: null, at: '2026-12-02T05:00:00Z', by: 'Akash' } });
+  const quietItem = item({ key: 'b', owner: { id: 'u2'.padEnd(24, '0'), name: 'Meera', team: 'accounts', source: 'holder' }, team: 'accounts', ref: 'Transfer · #9', lateMin: 120, hrefAdmin: '/admin/bank-transfers' });
+  const base: Board = {
+    scope: { team: null, admin: true },
+    totals: { ...zero, burning: 3 },
+    byTeam: {}, bySource: {},
+    hottestHolders: [
+      { id: 'a'.repeat(24), name: 'Akash', team: 'sales', counts: { ...zero, burning: 1 }, total: 1, maxPct: 220, longestMin: 960, longestLateMin: 960 },
+      { id: 'unassigned', name: 'Unassigned', team: '', counts: { ...zero, burning: 1 }, total: 1, maxPct: 200, longestMin: 900 },
+    ],
+    items: [reasonItem, quietItem], nextCursor: 'NEXT', truncated: [], failed: [],
+    unassigned: 1, reasons,
+    assignable: [{ id: 'b'.repeat(24), name: 'Ravi', team: 'operations' }, { id: 'c'.repeat(24), name: 'Bala', team: 'sales' }],
+  };
+  const serve = () => get.mockImplementation((url: string) => Promise.resolve(url.includes('holder=unassigned')
+    ? { ...base, items: [unassignedItem], nextCursor: null }
+    : base));
+
+  it('the admin page has no "Mine" tab', async () => {
+    serve();
+    wrap(<AdminHotSoupPage />);
+    expect(await screen.findByRole('region', { name: 'Unassigned' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Mine' })).not.toBeInTheDocument();
+    expect(get).not.toHaveBeenCalledWith(expect.stringContaining('/staff/hot-soup/me'));
+  });
+
+  it('shows who holds what, how late, the reason (or none yet), and links each row', async () => {
+    serve();
+    wrap(<SoupOverview />);
+    const all = await screen.findByRole('region', { name: 'Every item' });
+    expect(within(all).getByText(/Waiting for the customer's reply — Calling Friday/)).toBeInTheDocument();
+    expect(within(all).getByText('No reason yet')).toBeInTheDocument();
+    expect(within(all).getByText('2 days late')).toBeInTheDocument();
+    expect(within(all).getByRole('link', { name: 'Open Transfer · #9' })).toHaveAttribute('href', '/admin/bank-transfers');
+    const holders = screen.getByRole('region', { name: 'Who holds what' });
+    expect(within(holders).getByRole('region', { name: 'GTM holders' })).toBeInTheDocument();
+    expect(within(holders).queryByText('Unassigned')).not.toBeInTheDocument(); // it has its own section, first
+    fireEvent.click(within(holders).getByRole('button', { name: /Akash/ }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining(`person=${'a'.repeat(24)}`)));
+    fireEvent.change(screen.getByLabelText('Team'), { target: { value: 'sales' } });
+    await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining('team=sales')));
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringContaining('cursor=NEXT')));
+  });
+
+  it('Unassigned comes first, with "Assign to…" a staff member', async () => {
+    serve();
+    post.mockResolvedValue({ success: true });
+    wrap(<SoupOverview />);
+    const un = await screen.findByRole('region', { name: 'Unassigned' });
+    expect(within(un).getByRole('link', { name: 'Open Problem AB12' })).toHaveAttribute('href', '/admin/problems/p1');
+    const form = within(un).getByRole('form', { name: 'Assign Problem AB12' });
+    expect(within(form).getByRole('button', { name: /Assign/ })).toBeDisabled();
+    fireEvent.change(within(form).getByLabelText('Assign Problem AB12 to'), { target: { value: 'b'.repeat(24) } });
+    fireEvent.click(within(form).getByRole('button', { name: /Assign/ }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/hot-soup/assign', { key: 'u', user: 'b'.repeat(24) }));
+    // The section is before the item list.
+    const every = screen.getByRole('region', { name: 'Every item' });
+    expect(un.compareDocumentPosition(every) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe('holder names', () => {
+  it('an admin-only or head-only step with no head reads "Admin to act", never Unassigned or a team', () => {
+    expect(holderLabel({ id: null, name: 'Admin to act', team: 'admins', source: 'admin_to_act' })).toBe('Admin to act');
+    expect(holderLabel({ id: null, name: 'Admin to act', team: 'sales', source: 'admin_to_act' })).toBe('Admin to act');
+    expect(TEAMS.admins).toBe('Admin to act');
+    expect(holderLabel({ id: null, name: 'Unassigned', team: '', source: 'unassigned' })).toBe('Unassigned');
   });
 });

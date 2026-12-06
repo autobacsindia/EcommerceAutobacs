@@ -101,6 +101,7 @@ class CronService {
     this.scheduleCustomerProgress();
     import('./hr/attendance/cronJobs.js').then((m) => m.scheduleHrAttendanceJobs(this)).catch((err) => console.error('[CronService] HR attendance jobs NOT scheduled:', err.message));
     import('./hr/notify/cronJobs.js').then((m) => m.scheduleHrPushJobs(this)).catch((err) => console.error('[CronService] HR push jobs NOT scheduled:', err.message));
+    import('./supplierPortal/cronJobs.js').then((m) => m.schedulePartnerPushJobs(this)).catch((err) => console.error('[CronService] Partner push sweep NOT scheduled:', err.message));
 
     if (process.env.NODE_ENV !== 'test') {
       console.log('Cron jobs initialized');
@@ -803,7 +804,11 @@ class CronService {
     const chatPhones = await import('./chatPhonePush.js');
     const chat = await chatPhones.removeStaleDevices(now);
     console.log(`[CronService] Chat phone clean-up: removed ${chat.removed}`);
-    return { ...result, appRemoved: app.removed, chatRemoved: chat.removed };
+    // RV Workspace staff phones not re-registered for workspacePush.STALE_DAYS.
+    const wsPhones = await import('./workspacePush/index.js');
+    const ws = await wsPhones.removeStaleDevices(now);
+    console.log(`[CronService] Workspace phone clean-up: removed ${ws.removed}`);
+    return { ...result, appRemoved: app.removed, chatRemoved: chat.removed, workspaceRemoved: ws.removed };
   }
 
   /** One scan per IST day (see scheduleEtaReminders). Never throws. */

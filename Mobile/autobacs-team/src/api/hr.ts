@@ -7,6 +7,7 @@ import type { Http } from './http';
 import type { PickedFile } from '../lib/certificate';
 import type {
   AppCapabilities,
+  NotificationPage,
   Decision,
   EmployeeDocument,
   Holiday,
@@ -39,6 +40,8 @@ import type {
   PayslipLine,
   PunchInput,
   PunchResult,
+  AlarmAnswer,
+  AlarmAnswerInput,
 } from './types';
 
 export interface HrApi {
@@ -54,6 +57,8 @@ export interface HrApi {
   withdrawFace(): Promise<FaceStatus>;
   punch(input: PunchInput): Promise<PunchResult>;
   requestReview(clientPunchId: string, frame: Frame): Promise<PunchResult>;
+  /** Answer an attendance alarm (idempotent on clientId). */
+  submitAlarmAnswer(input: AlarmAnswerInput): Promise<{ reason: AlarmAnswer; replay: boolean }>;
   corrections(): Promise<Page<Correction>>;
   createCorrection(input: CorrectionInput): Promise<{ correction: Correction; replay: boolean }>;
   /** Withdraw my own fix-day request while it is still pending (409 once HR decided). */
@@ -81,6 +86,11 @@ export interface HrApi {
   holidays(year: number): Promise<Holiday[]>;
   registerPush(input: PushRegistration): Promise<void>;
   unregisterPush(deviceId: string): Promise<void>;
+  /** My notification list, newest first (keyset cursor). */
+  notifications(cursor?: string | null): Promise<NotificationPage>;
+  unreadCount(): Promise<number>;
+  /** No ids = mark all read. Returns the new unread count. */
+  markNotificationsRead(ids?: string[]): Promise<number>;
 
   // approvals — every decision is the server's; the app never assumes it worked
   leaveInbox(): Promise<Page<LeaveRequest>>;
@@ -209,6 +219,7 @@ export function punchForm(input: PunchInput): FormData {
   put('offline', input.offline);
   if (input.offline) put('at', input.at);
   put('challengeId', input.challengeId);
+  if (input.type === 'break_start') put('breakKind', input.breakKind);
   // expo-camera returns un-mirrored pictures; say so explicitly.
   put('mirrored', false);
   return form;
@@ -264,6 +275,7 @@ export function createHrApi({ http, isWeb, downloadPdf, baseUrl }: Deps): HrApi 
       await appendFrames(form, [frame], isWeb);
       return http.upload<PunchResult>(`/hr/me/punches/${encodeURIComponent(clientPunchId)}/review`, form);
     },
+    submitAlarmAnswer: (input) => http.post<{ reason: AlarmAnswer; replay: boolean }>('/hr/me/attendance-reasons', input),
     corrections: () => http.get<Page<Correction>>('/hr/me/corrections'),
     cancelCorrection: async (id) =>
       (await http.post<{ correction: Correction }>(`/hr/me/corrections/${enc(id)}/cancel`)).correction,
@@ -311,6 +323,11 @@ export function createHrApi({ http, isWeb, downloadPdf, baseUrl }: Deps): HrApi 
     unregisterPush: async (deviceId) => {
       await http.del('/hr/me/push-token', { deviceId });
     },
+    notifications: (cursor) =>
+      http.get<NotificationPage>(`/hr/me/notifications?limit=20${cursor ? `&cursor=${enc(cursor)}` : ''}`),
+    unreadCount: async () => (await http.get<{ unread: number }>('/hr/me/notifications/unread-count')).unread,
+    markNotificationsRead: async (ids) =>
+      (await http.post<{ unread: number }>('/hr/me/notifications/read', ids ? { ids } : {})).unread,
 
     leaveInbox: () => http.get<Page<LeaveRequest>>('/hr/leave/inbox?limit=50'),
     decideLeave: async (id, decision, note, rev) =>

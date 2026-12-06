@@ -13,16 +13,26 @@ import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
 import { SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage, IS_MOCK } from '../src/api';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
+import { usePush } from '../src/push/usePush';
 import { colors, font, spacing } from '../src/theme';
 import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
+import { ToastHost } from '../src/ui/toast';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+
+/**
+ * A screen opened straight from a link — a notification tapped while the app
+ * was closed, or rvworkspace://tasks/<id> — gets the tabs underneath it, so
+ * Back lands on Home instead of leaving the person stuck with no way out.
+ */
+export const unstable_settings = { initialRouteName: '(tabs)' };
 
 const queryClient = new QueryClient({
   // Haptics for writes, in one place: a failed write buzzes (unless the screen
@@ -47,6 +57,7 @@ export default function RootLayout() {
   const [fontsLoaded] = useFonts({ DMSans_400Regular, DMSans_500Medium, DMSans_700Bold, Montserrat_700Bold, Montserrat_800ExtraBold });
   if (!fontsLoaded) return null;
   return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <SessionProvider>
@@ -54,10 +65,12 @@ export default function RootLayout() {
           <Gate />
           <OfflineBanner />
           <UpdateBanner />
+          <ToastHost />
           {IS_MOCK ? <DemoRibbon /> : null}
         </SessionProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
@@ -120,6 +133,8 @@ function Gate() {
 
   const signedIn = phase === 'signedIn' && !!me && access.allowed;
   return (
+    <>
+    {signedIn ? <PushHost /> : null}
     <Stack screenOptions={header}>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="login" options={{ headerShown: false }} />
@@ -129,6 +144,8 @@ function Gate() {
         <Stack.Screen name="tasks/[id]" options={{ title: 'Task' }} />
         <Stack.Screen name="jobs/[id]" options={{ title: 'Job' }} />
         <Stack.Screen name="inbox" options={{ title: 'Notifications' }} />
+        <Stack.Screen name="notification-settings" options={{ title: 'Notification settings' }} />
+        <Stack.Screen name="tasks/new" options={{ title: 'New task', presentation: 'modal' }} />
         <Stack.Screen name="problems/index" options={{ title: 'Problems log' }} />
         <Stack.Screen name="problems/new" options={{ title: 'Report a problem' }} />
         <Stack.Screen name="problems/[id]" options={{ title: 'Problem' }} />
@@ -186,8 +203,18 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.metaLeads}>
         <Stack.Screen name="meta-leads/[id]" options={{ title: 'Meta lead' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.hotSoup}>
+        <Stack.Screen name="hot-soup" options={{ title: 'My hot soup' }} />
+      </Stack.Protected>
     </Stack>
+    </>
   );
+}
+
+/** Phone notifications for whoever is signed in (registers the token, handles taps). */
+function PushHost() {
+  usePush();
+  return null;
 }
 
 /** A new version was downloaded over the air: one tap to use it now. */
@@ -214,7 +241,7 @@ function DemoRibbon() {
   return (
     <View
       pointerEvents="none"
-      style={{ position: 'absolute', bottom: 92, right: 12, backgroundColor: colors.warnSoft, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 2 }}
+      style={{ position: 'absolute', bottom: 92, left: 12, backgroundColor: colors.warnSoft, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 2 }}
     >
       <Text style={{ fontFamily: font.bold, fontSize: 10, color: colors.warn, letterSpacing: 1 }}>DEMO DATA</Text>
     </View>

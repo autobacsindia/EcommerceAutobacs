@@ -21,6 +21,8 @@ export const MAX_DEVICES_PER_USER = 5;
 const DEVICE_READ_MAX = 2000;
 /** The Android channel the app creates (Mobile/rv-chats/src/push/push.ts). */
 export const ANDROID_CHANNEL = 'chat';
+/** Mentions and replies to you: their own channel, so a person can let these ring and silence the rest. */
+export const ANDROID_MENTIONS_CHANNEL = 'mentions';
 /** Incoming calls: a separate max-importance channel with the ringtone (the app creates it). */
 export const ANDROID_CALL_CHANNEL = 'calls';
 
@@ -50,15 +52,17 @@ export async function unregisterDevice(user, token) {
 
 /**
  * One notification per person, on each of their phones.
- * @param {{ userId: string, data: object }[]} recipients  `data` opens the right chat on tap
+ * @param {{ userId: string, data: object, title?: string, androidChannel?: string }[]} recipients
+ *   `data` opens the right chat on tap; `title`/`androidChannel` override the
+ *   message's for that person ("Priya mentioned you", the mentions channel).
  * @param {{ title: string, body: string }} message
  * @returns {Promise<number>} phones Expo accepted it for. Never throws.
  */
 export async function sendToPhones(recipients, message, { send = sendExpoPush } = {}) {
   try {
     if (!recipients.length) return 0;
-    const dataOf = new Map(recipients.map((r) => [idOf(r.userId), r.data || {}]));
-    const devices = await chatPushRepository.findForUsers([...dataOf.keys()], DEVICE_READ_MAX);
+    const byUser = new Map(recipients.map((r) => [idOf(r.userId), r]));
+    const devices = await chatPushRepository.findForUsers([...byUser.keys()], DEVICE_READ_MAX);
     if (!devices.length) return 0;
     const title = String(message.title || 'RV Chats').slice(0, 120);
     const body = String(message.body || '').slice(0, 240);
@@ -68,9 +72,17 @@ export async function sendToPhones(recipients, message, { send = sendExpoPush } 
       ...(message.ttl ? { ttl: Math.max(1, Math.floor(message.ttl)) } : {}),
       ...(message.category ? { categoryId: message.category } : {}),
     };
-    const results = await send(devices.map((d) => ({
-      to: d.token, title, body, channelId: message.androidChannel || ANDROID_CHANNEL, data: dataOf.get(idOf(d.user)) || {}, ...extra,
-    })));
+    const results = await send(devices.map((d) => {
+      const r = byUser.get(idOf(d.user)) || {};
+      return {
+        to: d.token,
+        title: r.title ? String(r.title).slice(0, 120) : title,
+        body,
+        channelId: r.androidChannel || message.androidChannel || ANDROID_CHANNEL,
+        data: r.data || {},
+        ...extra,
+      };
+    }));
     const gone = devices.filter((_, i) => results[i]?.gone).map((d) => d.token);
     if (gone.length) await chatPushRepository.removeByTokens(gone).catch(() => {});
     return results.filter((r) => r?.ok).length;

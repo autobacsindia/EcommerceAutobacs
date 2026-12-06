@@ -20,7 +20,7 @@ export type Access = {
   orderLists: OrderList[];
   websiteLeads: boolean;
   metaLeads: boolean;
-  /** Quotations: sellers (GTM head + leads) and the admin. */
+  /** Quotations: sellers (GTM head, leads, executives — the server's canSell) and the admin. */
   quotations: boolean;
   /** Accounts approvals (supplier payments & expenses, customer bank transfers): accounts and the admin. */
   approvals: boolean;
@@ -48,12 +48,14 @@ export type Access = {
   enquiries: boolean;
   /** Website errors: the developer team. */
   siteErrors: boolean;
+  /** My hot soup (what I hold that is late, GET /staff/hot-soup/me): staff only — the admin never holds soup. */
+  hotSoup: boolean;
 };
 
 export const NO_ACCESS: Access = {
   allowed: false, tasks: false, orderLists: [], websiteLeads: false, metaLeads: false, quotations: false, approvals: false, teamSummary: false,
   delays: false, payments: false, roavPoints: false, googleReviews: false,
-  workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: false,
+  workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: false, hotSoup: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -65,6 +67,8 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       delays: true, payments: true, roavPoints: false, googleReviews: true,
       workQueues: ['procurement', 'deliveries', 'decisions', 'refunds'], returnQueues: ['all'],
       extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true,
+      // Owner's rule (2026-12): admin oversees and never holds hot soup.
+      hotSoup: false,
     };
   }
   const s = me.staff;
@@ -79,7 +83,8 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
   const workQueues: WorkQueue[] = [];
   if (team === 'procurement') workQueues.push('procurement', 'deliveries');
   if (team === 'operations') workQueues.push('deliveries');
-  if (seller) workQueues.push('decisions');
+  // The marketing head answers out-of-stock WEBSITE orders (no seller; the server's can.decide).
+  if (seller || (team === 'marketing' && s.isHead)) workQueues.push('decisions');
   if (team === 'accounts') workQueues.push('refunds');
 
   const returnQueues: ReturnQueue[] = [];
@@ -89,7 +94,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
   if (seller) returnQueues.push('mine');
 
   const orderLists: OrderList[] = [];
-  // Sellers (GTM head + GTM leads): their own orders, and those on hold.
+  // Sellers (the server's canSell): their own orders, and those on hold.
   if (seller) orderLists.push('mine', 'on_hold');
   // Paid orders being worked: accounts, procurement, operations, the GTM head.
   if (paidTeams || salesHead) orderLists.push('processing', 'delivered');
@@ -114,6 +119,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     suppliers: team === 'procurement' || team === 'accounts',
     enquiries: team === 'procurement',
     siteErrors: team === 'developer',
+    hotSoup: true,
   };
 }
 

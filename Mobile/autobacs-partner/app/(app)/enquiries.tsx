@@ -10,7 +10,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { api, errorMessage, type EnquiryFilter, type EnquirySummary } from '../../src/api';
 import { ENQUIRY_STATE, enquiriesKey, shortDate } from '../../src/features/enquiry';
 import { colors, elevation, radius, spacing } from '../../src/theme';
-import { Banner, Button, Chips, EmptyState, ErrorState, Logo, SkeletonList, T } from '../../src/ui';
+import { Banner, Button, Chips, EmptyState, ErrorState, FadeIn, Logo, SkeletonList, T } from '../../src/ui';
 
 const FILTERS: { value: EnquiryFilter; label: string }[] = [
   { value: 'open', label: 'Open' },
@@ -53,7 +53,11 @@ export default function Enquiries() {
         <FlatList
           data={items}
           keyExtractor={(e) => e.id}
-          renderItem={({ item }) => <Row e={item} />}
+          renderItem={({ item, index }) => (
+            <FadeIn index={index}>
+              <Row e={item} />
+            </FadeIn>
+          )}
           contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl, flexGrow: 1 }}
           ItemSeparatorComponent={() => <View style={{ height: spacing.md }} />}
           ListHeaderComponent={staleError ? <Banner tone="warn">{`Could not refresh. ${errorMessage(q.error)}`}</Banner> : undefined}

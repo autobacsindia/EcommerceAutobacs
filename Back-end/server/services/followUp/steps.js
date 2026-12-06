@@ -77,8 +77,12 @@ export function followUpSteps(order, cfg) {
   const steps = [];
 
   for (const line of view.lines) {
-    const team = STAGE_TEAM[line.stage];
+    let team = STAGE_TEAM[line.stage];
     if (!team) continue;
+    // A website order (no seller) waiting on the customer's answer is the marketing
+    // head's to chase (teamWorkflowService can.decide); a seller's order stays with sales.
+    const websiteDecision = line.stage === STAGE.CUSTOMER_DECISION && !order.salesUser;
+    if (websiteDecision) team = 'marketing';
     const move = moves.get(line.itemId);
     const enteredAt = move ? new Date(move.at) : entered;
     const sla = cfg.sla[line.stage];
@@ -86,7 +90,7 @@ export function followUpSteps(order, cfg) {
       key: stepKey(orderId, line.stage, line.itemId, enteredAt),
       stage: line.stage,
       team,
-      acceptTeams: [team],
+      acceptTeams: websiteDecision ? ['sales', 'marketing'] : [team],
       itemKind: 'line',
       itemId: line.itemId,
       itemName: names.get(line.itemId) || '',

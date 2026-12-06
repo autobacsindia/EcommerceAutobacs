@@ -27,7 +27,11 @@ const SessionContext = createContext<SessionValue | null>(null);
 type Backend = { isSignedIn: () => Promise<boolean>; onSignedOut: (fn: (() => void) | null) => void };
 
 function backend(): Backend {
-  if (IS_MOCK) return { isSignedIn: async () => false, onSignedOut: () => {} };
+  if (IS_MOCK) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { mockSession } = require('../api/mock') as typeof import('../api/mock');
+    return { isSignedIn: async () => mockSession.get(), onSignedOut: () => {} };
+  }
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { http, setSignedOutHandler } = require('../api/client') as typeof import('../api/client');
   return { isSignedIn: () => http.isSignedIn(), onSignedOut: setSignedOutHandler };
@@ -74,6 +78,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    try {
+      // Before the logout revokes the session: tell the server to forget this phone's push token.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      await (require('../push/usePush') as typeof import('../push/usePush')).unregisterPush();
+    } catch {
+      // Best effort: the daily clean-up drops it later anyway.
+    }
     try {
       await staffApi.logout(); // revokes the refresh token on the server
     } catch {

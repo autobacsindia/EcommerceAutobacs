@@ -17,6 +17,12 @@ class ReturnRequestRepository {
   findOne(...args) { return ReturnRequest.findOne(...args); }
   findById(...args) { return ReturnRequest.findById(...args); }
   countDocuments(...args) { return ReturnRequest.countDocuments(...args); }
+  /** The return WITH its bank-transfer payout request (select: false everywhere else). Lean. */
+  findWithPayout(id) { return ReturnRequest.findById(id).select('+payout').lean(); }
+  /** Compare-and-set that also reads back the payout request. */
+  transitionPayoutIf(id, expect, update) {
+    return ReturnRequest.findOneAndUpdate({ _id: id, ...expect }, update, { new: true }).select('+payout').lean();
+  }
   create(...args) { return ReturnRequest.create(...args); }
   save(doc) { return doc.save(); }
 
@@ -47,6 +53,17 @@ class ReturnRequestRepository {
   async findForOverview(orderId, limit = 50) {
     return ReturnRequest.find({ order: orderId }).sort({ createdAt: 1 }).limit(limit)
       .select('status refund.status refund.finalAmount timeline createdAt').lean();
+  }
+
+  /**
+   * The few fields that say whether a returned order's refund has gone out
+   * (utils/teamWorkflow.returnRefundState), for a page of orders. Index order_1;
+   * bounded by the caller's page of order ids.
+   */
+  async findRefundStateForOrders(orderIds) {
+    if (!orderIds?.length) return [];
+    return ReturnRequest.find({ order: { $in: orderIds } })
+      .select('order status refund.status').lean();
   }
 
   async hasInFlightForOrder(orderId, statuses, excludeId = null) {
@@ -236,7 +253,7 @@ class ReturnRequestRepository {
     shippingDeduction, restockingDeduction, finalAmount, initiatedBy,
     method = 'original_payment', offlineMethod = null, reference = null, paidAt = null,
     shippingShare = 0, serviceLines = [], pickupDeductionReason = null, creditNoteNo = null,
-    expectStoredPickupDeduction,
+    expectStoredPickupDeduction, forPayout = false,
   }) {
     const isOffline = method === 'offline';
     const $set = {
@@ -293,6 +310,11 @@ class ReturnRequestRepository {
         status: 'received',
         'inspection.passed': true,
         'refund.status': { $nin: ['processing', 'completed'] },
+        // A bank-transfer refund waiting for the admin (services/returnPayoutService.js) is
+        // paid only by the admin's "paid": every other refund loses the claim, so a request
+        // sent at the same moment can never become a second payout. (A query filter — `$ne`
+        // is banned only inside an index's partialFilterExpression.)
+        ...(!forPayout && { payoutStatus: { $ne: 'waiting_admin' } }),
         // Optional: only when the stored pickup cost is still the one the amount was
         // computed from (a missing field reads as 0 on returns that never had one).
         ...(expectStoredPickupDeduction != null && {

@@ -185,7 +185,65 @@ describe('phone pop-ups for new messages', () => {
     await say(priya, dm.id, { text: 'hi Sana' });
     await settle();
     expect(pushed.map((m) => m.to)).toEqual([token('sana')]);
-    expect(pushed[0].data).toEqual({ type: 'chat', channelId: dm.id });
+    const sent = (await sana.get(`/chat/channels/${dm.id}/messages`)).body.messages.at(-1);
+    // The message id lets a tap scroll to the exact message.
+    expect(pushed[0].data).toEqual({ type: 'chat', channelId: dm.id, messageId: sent.id, reason: 'message' });
+    expect(pushed[0]).toMatchObject({ title: 'Priya', channelId: 'chat' });
+  });
+
+  test('the same send retried (same clientId) pops up once', async () => {
+    const dm = (await priya.post('/chat/dm', { userId: sana.id })).body.channel;
+    const body = { clientId: 'retry-once-test-1', text: 'only once' };
+    expect((await priya.post(`/chat/channels/${dm.id}/messages`, body)).status).toBe(201);
+    await settle();
+    const again = await priya.post(`/chat/channels/${dm.id}/messages`, body);
+    expect([200, 201]).toContain(again.status);
+    await settle();
+    expect(pushed.map((m) => m.to)).toEqual([token('sana')]);
+  });
+
+  test('a mention says so in the title and uses the mentions channel', async () => {
+    const m = await say(priya, team.id, { text: '@Pavan can you check?', mentions: [pavan.id] });
+    await settle();
+    expect(pushed).toHaveLength(1);
+    expect(pushed[0]).toMatchObject({
+      to: token('pavan'), title: 'Priya mentioned you · Procurement', channelId: 'mentions',
+      data: { type: 'chat', channelId: team.id, messageId: m.id, reason: 'mention' },
+    });
+  });
+
+  test('a quoted reply reaches its author even on "@mentions only", as "replied to you"', async () => {
+    const mine = await say(pavan, team.id, { text: 'Is the Bosch order in?' });
+    await pavan.put(`/chat/channels/${team.id}/notify`, { notify: 'mentions' });
+    await settle();
+    pushed.length = 0;
+    await say(priya, team.id, { text: 'Yes, arrived today', quoteId: mine.id });
+    await settle();
+    expect(pushed).toHaveLength(1);
+    expect(pushed[0]).toMatchObject({
+      to: token('pavan'), title: 'Priya replied to you · Procurement', channelId: 'mentions', data: { reason: 'reply' },
+    });
+  });
+
+  test('a thread reply reaches the thread\'s author on "@mentions only"', async () => {
+    const root = await say(pavan, team.id, { text: 'Thread root' });
+    await pavan.put(`/chat/channels/${team.id}/notify`, { notify: 'mentions' });
+    await settle();
+    pushed.length = 0;
+    await say(priya, team.id, { text: 'In the thread', threadRoot: root.id });
+    await settle();
+    expect(pushed.map((m) => m.to)).toEqual([token('pavan')]);
+    expect(pushed[0].data).toMatchObject({ threadRoot: root.id, reason: 'reply' });
+  });
+
+  test('"Off" still wins over a reply', async () => {
+    const mine = await say(pavan, team.id, { text: 'question' });
+    await pavan.put(`/chat/channels/${team.id}/notify`, { notify: 'off' });
+    await settle();
+    pushed.length = 0;
+    await say(priya, team.id, { text: 'answer', quoteId: mine.id });
+    await settle();
+    expect(pushed).toHaveLength(0);
   });
 
   test('a thread reply carries the thread to open', async () => {
@@ -226,6 +284,34 @@ describe('phone pop-ups for new messages', () => {
     await say(priya, team.id, { text: 'hello' });
     await settle();
     expect(pushed).toHaveLength(0);
+  });
+});
+
+describe('chats list: how far the others have read (✓✓)', () => {
+  test('a direct message carries the other person\'s read position; a space carries none', async () => {
+    const priya = await person('Priya', 'staff', staff('sales'));
+    const sana = await person('Sana', 'staff', staff('sales'));
+    const dm = (await priya.post('/chat/dm', { userId: sana.id })).body.channel;
+    const m = await say(priya, dm.id, { text: 'seen?' });
+    const before = (await priya.get('/chat/channels')).body.channels;
+    expect(before.find((c) => c.id === dm.id).othersReadSeq).toBe(0);
+    expect(before.find((c) => c.kind === 'space').othersReadSeq).toBeNull();
+
+    expect((await sana.post(`/chat/channels/${dm.id}/read`, { seq: m.seq })).status).toBe(200);
+    const after = (await priya.get('/chat/channels')).body.channels;
+    expect(after.find((c) => c.id === dm.id).othersReadSeq).toBe(m.seq);
+  });
+
+  test('a group shows the LOWEST position — seen means seen by everyone', async () => {
+    const priya = await person('Priya', 'staff', staff('sales'));
+    const sana = await person('Sana', 'staff', staff('sales'));
+    const ravi = await person('Ravi', 'staff', staff('sales'));
+    const grp = (await priya.post('/chat/dm', { userIds: [sana.id, ravi.id] })).body.channel;
+    const m = await say(priya, grp.id, { text: 'all read?' });
+    await sana.post(`/chat/channels/${grp.id}/read`, { seq: m.seq });
+    expect((await priya.get('/chat/channels')).body.channels.find((c) => c.id === grp.id).othersReadSeq).toBe(0);
+    await ravi.post(`/chat/channels/${grp.id}/read`, { seq: m.seq });
+    expect((await priya.get('/chat/channels')).body.channels.find((c) => c.id === grp.id).othersReadSeq).toBe(m.seq);
   });
 });
 

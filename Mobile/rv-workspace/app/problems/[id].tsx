@@ -18,6 +18,7 @@ import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Screen, Segmented, T } from '../../src/ui';
 import { DetailSkeleton, Section } from '../../src/ui/kit';
 import { PROBLEM_TONE } from '../../src/work/tones';
+import { usePullRefresh } from '../../src/ui/usePullRefresh';
 
 type Mode = null | 'try' | 'solve';
 
@@ -25,6 +26,7 @@ export default function ProblemScreen() {
   const id = String(useLocalSearchParams<{ id: string }>().id ?? '');
   const qc = useQueryClient();
   const query = useQuery({ queryKey: problemKey(id), queryFn: () => workApi.problem(id) });
+  const pull = usePullRefresh(() => query.refetch());
   const [mode, setMode] = useState<Mode>(null);
   const [text, setText] = useState('');
   const [outcome, setOutcome] = useState<ProblemOutcome>('partly');
@@ -62,7 +64,7 @@ export default function ProblemScreen() {
   const long = text.trim().length >= 3;
 
   return (
-    <Screen>
+    <Screen {...pull}>
       <Stack.Screen options={{ title: 'Problem' }} />
       <Card style={{ gap: spacing.sm }}>
         <T kind="h2">{p.title}</T>

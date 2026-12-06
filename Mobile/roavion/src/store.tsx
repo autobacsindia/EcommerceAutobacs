@@ -5,7 +5,9 @@
  * the latest server response plus the in-flight flag the UI needs. Nothing here
  * decides a price.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { shouldClearCustomerCache } from './account/sessionCache';
 import * as SecureStore from 'expo-secure-store';
 import {
   addToCart as apiAdd,
@@ -137,6 +139,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (customerId) ensurePushRegistered();
   }, [customerId]);
+
+  // A different person (or nobody) is now signed in: drop everything cached for
+  // the previous one (orders, order details, updates…). Catalogue data simply
+  // refetches. Without this, the next person to sign in on this phone could see
+  // the previous customer's orders for up to a minute.
+  const queryClient = useQueryClient();
+  const lastCustomer = useRef<string | null | undefined>(undefined);
+  const currentId = customer === undefined ? undefined : customer?.id ?? null;
+  useEffect(() => {
+    if (shouldClearCustomerCache(lastCustomer.current, currentId)) queryClient.clear();
+    if (currentId !== undefined) lastCustomer.current = currentId;
+  }, [currentId, queryClient]);
 
   /** Every cart write returns the new server cart, so state is never guessed. */
   const run = useCallback(async (action: () => Promise<Cart>) => {

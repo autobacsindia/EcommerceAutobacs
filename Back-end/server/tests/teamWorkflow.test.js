@@ -84,16 +84,18 @@ const admin = () => User.create({ name: 'Admin', email: `admin${++n}@autobacs.te
 
 /** A paid order, paid the way production pays it: awaiting_payment → processing. */
 async function paidOrder({ salesUser = null, items } = {}) {
+  const lines = items || [
+    { product: new mongoose.Types.ObjectId(), name: 'Seat cover', price: 5000, quantity: 1 },
+    { product: new mongoose.Types.ObjectId(), name: 'Floor mat', price: 1000, quantity: 2 },
+  ];
+  const total = lines.reduce((sum, l) => sum + l.price * l.quantity, 0);
   const order = await Order.create({
     user: new mongoose.Types.ObjectId(),
     source: salesUser ? 'offline' : 'web',
     salesUser,
-    items: items || [
-      { product: new mongoose.Types.ObjectId(), name: 'Seat cover', price: 5000, quantity: 1 },
-      { product: new mongoose.Types.ObjectId(), name: 'Floor mat', price: 1000, quantity: 2 },
-    ],
+    items: lines,
     shippingAddress: { fullName: 'Ravi', phone: '9876543210', addressLine1: '1 Road', city: 'Kochi', state: 'Kerala', postalCode: '682001' },
-    subtotal: 7000, totalAmount: 7000,
+    subtotal: total, totalAmount: total,
     status: 'awaiting_payment', paymentStatus: 'pending',
   });
   const res = await orderStatusService.updateOrderStatus(String(order._id), 'processing', { isAdmin: true, reason: 'payment_verified', paymentVerification: { source: 'razorpay', reference: 'pay_test' } });
@@ -170,9 +172,9 @@ describe('who can see and do what', () => {
     await expect(wf.listQueue(m, 'decisions')).rejects.toMatchObject({ statusCode: 403 });
   });
 
-  it('lets procurement, accounts, operations and the sales head open a website order — not a sales member or marketing', async () => {
+  it('lets procurement, accounts, operations, the sales head and the marketing head open a website order — not a sales or marketing member', async () => {
     const order = await paidOrder();
-    for (const u of [await staff('procurement'), await staff('accounts'), await staff('operations'), await staff('sales', { isHead: true }), await admin()]) {
+    for (const u of [await staff('procurement'), await staff('accounts'), await staff('operations'), await staff('sales', { isHead: true }), await staff('marketing', { isHead: true }), await admin()]) {
       await expect(wf.getOrder(u, String(order._id))).resolves.toMatchObject({ source: 'website' });
     }
     for (const u of [await staff('sales'), await staff('marketing')]) {
@@ -572,6 +574,29 @@ describe('out of stock → customer → accounts sends the refund', () => {
       .rejects.toMatchObject({ statusCode: 403 });
   });
 
+  it('the marketing head answers a website order when there is no sales head (owner decision 2026-12-05)', async () => {
+    const p = await staff('procurement');
+    const mHead = await staff('marketing', { isHead: true });
+    const mMember = await staff('marketing');
+    const web = await paidOrder();
+    const id = String(web._id);
+    const [cover] = ids(web);
+    await wf.setStock(p, id, cover, { stock: 'out_of_stock' }, req);
+    const lineOf = (view, itemId) => view.lines.find((l) => l.itemId === itemId);
+
+    expect((await wf.listQueue(mHead, 'decisions')).orders.map((r) => r.id)).toEqual([id]);
+    await expect(wf.listQueue(mMember, 'decisions')).rejects.toMatchObject({ statusCode: 403 });
+    await expect(wf.recordDecision(mMember, id, cover, { decision: 'refund' }, req)).rejects.toMatchObject({ statusCode: 403 });
+
+    const before = await wf.getOrder(mHead, id);
+    expect(lineOf(before, cover).actions).toEqual(expect.arrayContaining(['wait', 'refund']));
+    const view = await wf.recordDecision(mHead, id, cover, { decision: 'refund' }, req);
+    expect(lineOf(view, cover).stage).toBe(STAGE.ACCOUNTS_APPROVAL);
+    expect(enqueued.map((j) => j.name)).toContain('send-team-refund-requested-alert');
+    // A second press finds the decision already taken.
+    await expect(wf.recordDecision(mHead, id, cover, { decision: 'refund' }, req)).rejects.toMatchObject({ statusCode: 409 });
+  });
+
   it('approving cancels the item and SENDS its refund — no admin step', async () => {
     const refundSpy = jest.spyOn(razorpayService, 'refundPayment').mockResolvedValue({ refundId: 'rfnd_1', status: 'pending' });
     const acc = await staff('accounts');
@@ -597,6 +622,43 @@ describe('out of stock → customer → accounts sends the refund', () => {
     expect(chatEvents()).toContain('refund_sent');
     expect(enqueued.map((j) => j.name)).not.toContain('send-admin-team-refund-ready-alert');
     expect((await wf.listQueue(acc, 'refunds')).orders).toHaveLength(0);
+  });
+
+  it('the ₹25,000 limit: an Accounts member cannot approve or resend a bigger refund; the head or an admin can', async () => {
+    const refundSpy = jest.spyOn(razorpayService, 'refundPayment').mockRejectedValueOnce(new Error('down'));
+    const member = await staff('accounts');
+    const accHead = await staff('accounts', { isHead: true });
+    const order = await paidOrder({ items: [
+      { product: new mongoose.Types.ObjectId(), name: 'Roof tent', price: 30000, quantity: 1 },
+      { product: new mongoose.Types.ObjectId(), name: 'Floor mat', price: 1000, quantity: 1 },
+    ] });
+    await withPayment(order);
+    const { id, cover } = await refundRequested(order);
+
+    const refused = wf.reviewRefund(member, id, cover, { approve: true }, req);
+    await expect(refused).rejects.toMatchObject({ statusCode: 403 });
+    await expect(refused).rejects.toThrow(/₹30,000.*above ₹25,000 need the accounts head or an admin/);
+    const untouched = await Order.findById(id).lean();
+    expect(untouched.cancellations || []).toHaveLength(0);
+    expect(untouched.workflow.lines[0].accountsApprovedAt ?? null).toBeNull();
+    expect(refundSpy).not.toHaveBeenCalled();
+    // The head may approve it (the gateway fails this first time).
+    const view = await wf.reviewRefund(accHead, id, cover, { approve: true }, req);
+    expect(view.cancellations[0]).toMatchObject({ refundStatus: 'failed', refundAmount: 30000 });
+    // The member cannot resend it, and is not offered the button; the head and an admin are.
+    expect((await wf.getOrder(member, id)).cancellations[0].canSendRefund).toBe(false);
+    await expect(wf.retryRefund(member, id, view.cancellations[0].id, req)).rejects.toMatchObject({ statusCode: 403 });
+    expect((await wf.getOrder(accHead, id)).cancellations[0].canSendRefund).toBe(true);
+    refundSpy.mockResolvedValueOnce({ refundId: 'rfnd_big', status: 'pending' });
+    expect((await wf.retryRefund(await admin(), id, view.cancellations[0].id, req)).cancellations[0].refundStatus).toBe('processing');
+  });
+
+  it('an Accounts member may still send back (reject) a refund above the limit', async () => {
+    const member = await staff('accounts');
+    const order = await paidOrder({ items: [{ product: new mongoose.Types.ObjectId(), name: 'Roof tent', price: 30000, quantity: 1 }] });
+    const { id, cover } = await refundRequested(order);
+    const view = await wf.reviewRefund(member, id, cover, { approve: false, note: 'Customer changed their mind' }, req);
+    expect(view.lines[0].stage).toBe(STAGE.CUSTOMER_DECISION);
   });
 
   it('a gateway failure keeps the approval, says why, and accounts can retry it', async () => {
@@ -1018,5 +1080,41 @@ describe('undo delivered (operations, admin)', () => {
     const r = await wf.undoDelivered(ops, id, { shipmentId: view.parcels[0].id }, req);
     expect(r.parcels[0].status).toBe('shipped'); // already in transit: nothing to do
     await expect(wf.undoDelivered(ops, id, { shipmentId: new mongoose.Types.ObjectId() }, req)).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe('a returned order on the staff panel (regression: #10B90E07 read "Cancelled / refunded")', () => {
+  // Inserted raw: only the fields the label reads matter here, not a full return.
+  const returns = () => mongoose.connection.collection('returnrequests');
+
+  async function returnedOrder() {
+    const order = await paidOrder();
+    await Order.updateOne({ _id: order._id }, { $set: { status: 'returned' } });
+    return order;
+  }
+
+  it('says "refund pending" until the return\'s refund has completed, then "refunded" — and keeps the journey', async () => {
+    const a = await admin();
+    const order = await returnedOrder();
+    const { insertedId } = await returns().insertOne({ order: order._id, status: 'received', refund: { status: 'pending' }, payoutStatus: 'waiting_admin' });
+
+    const pending = await wf.getOrder(a, String(order._id));
+    expect(pending).toMatchObject({ summary: 'Returned — refund pending', summaryStage: STAGE.RETURNED, inWorkflow: true });
+    expect(pending.lines.map((l) => l.stage)).toEqual([STAGE.RETURNED, STAGE.RETURNED]);
+    expect(JSON.stringify(pending.lines)).not.toMatch(/Cancelled/);
+
+    // The admin paid the bank refund and recorded the UTR: the refund completed.
+    await returns().updateOne({ _id: insertedId }, { $set: { status: 'refunded', 'refund.status': 'completed', payoutStatus: 'paid' } });
+    const refunded = await wf.getOrder(a, String(order._id));
+    expect(refunded.summary).toBe('Returned — refunded');
+    expect(refunded.lines[0].stageLabel).toBe('Returned — refunded');
+  });
+
+  it('a cancelled order still reads "Cancelled / refunded"', async () => {
+    const a = await admin();
+    const order = await paidOrder();
+    await Order.updateOne({ _id: order._id }, { $set: { status: 'cancelled' } });
+    const view = await wf.getOrder(a, String(order._id));
+    expect(view).toMatchObject({ summary: 'Cancelled / refunded', summaryStage: STAGE.CANCELLED });
   });
 });

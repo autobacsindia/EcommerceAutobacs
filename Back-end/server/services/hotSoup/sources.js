@@ -6,15 +6,16 @@
  * Who holds each item, when its clock starts, and its time limit
  * (config/hotSoup.js DEFAULT_SOUP_SLA_MIN) are decided HERE, one source per
  * block. `candidate` is the person the item names; the engine keeps them as the
- * holder while they are active staff on an accepted team, else the item falls to
- * the step team's head, else the admins (services/followUp/people.js).
+ * holder while they are active staff on an accepted team, else an admin's
+ * assignment, the step team's head, its active members, else Unassigned
+ * (services/followUp/people.js). An admin is never the holder.
  *
  * Tasks and Meta leads have their own deadline alerts (taskAlertService,
  * metaLeadDeadlineService): `alerts: 'external'` — they are recorded, summarised
  * and shown on the board, and never alerted a second time.
  */
 import hotSoupRepository from '../../repositories/hotSoupRepository.js';
-import { SOUP_STAGE_LABELS } from '../../config/hotSoup.js';
+import { SOUP_STAGE_LABELS, ADMINS_TEAM } from '../../config/hotSoup.js';
 import { addOfficeMinutes, officeMinutesBetween } from '../followUp/officeClock.js';
 import { ladderFor } from '../taskAlertService.js';
 import { dispatchedAt, orderRef } from '../gstInvoiceService.js';
@@ -22,7 +23,6 @@ import { dispatchedAt, orderRef } from '../gstInvoiceService.js';
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const MIN = 60 * 1000;
 const DAY_MS = 24 * 60 * MIN;
-const ADMINS_TEAM = 'admins';
 
 const person = (user) => (user ? { user: idOf(user), name: '', team: '' } : null);
 const short = (id) => idOf(id).slice(-6).toUpperCase();
@@ -32,8 +32,8 @@ const short = (id) => idOf(id).slice(-6).toUpperCase();
  * from the config. Null when the stage has no limit and the item no deadline.
  */
 export function soupStep(cfg, {
-  subject, stage, id, enteredAt, dueAt = null, team, candidate = null, acceptTeams = '*', acceptAdmin = true,
-  title, refLabel, hrefAdmin, hrefTeam, who = '',
+  subject, stage, id, enteredAt, dueAt = null, team, candidate = null, acceptTeams = '*',
+  title, refLabel, hrefAdmin, hrefTeam, who = '', notUser = null,
 }) {
   const key = `${subject}.${stage}`;
   const entered = new Date(enteredAt);
@@ -52,7 +52,6 @@ export function soupStep(cfg, {
     stageLabel: SOUP_STAGE_LABELS[key] || key,
     team: team || ADMINS_TEAM,
     acceptTeams,
-    acceptAdmin,
     ownerSource: 'holder',
     itemKind: 'item',
     itemId: id,
@@ -64,6 +63,8 @@ export function soupStep(cfg, {
     dueAt: due,
     remindAt: span > 0 ? addOfficeMinutes(entered, Math.round(span * cfg.remindFraction), cfg.office) : due,
     candidate,
+    // Never the fallback holder (e.g. the seller on their own quotation's approval).
+    notUser,
   };
 }
 
@@ -154,12 +155,17 @@ export const leadSource = source({
   },
 });
 
-// ── Quotations: a discount waiting on the GTM head; an open quote to chase ───
+// ── Quotations: a discount waiting on the GTM head; an open, unexpired quote to chase
 export const quotationSource = source({
   subject: 'quotation',
   read: (after, limit, since) => hotSoupRepository.quotations(after, limit, since),
   field: '_id',
   steps: (q, cfg, now) => {
+    // Past "valid until": nothing can happen until the seller edits it, which
+    // re-checks prices and gives a new date (salesQuotationService). Chasing the
+    // customer — or an approval — on a dead price is noise: 19 of 21 open quotes
+    // were expired on 5 Dec. Not closed: the seller may still revive it.
+    if (q.validUntil && new Date(q.validUntil) < now) return [];
     const common = {
       subject: 'quotation', id: q._id, team: 'sales', acceptTeams: ['sales'],
       title: q.customer?.name || 'Quotation', refLabel: q.number,
@@ -167,8 +173,10 @@ export const quotationSource = source({
     };
     if (q.discountApproval?.status === 'pending') {
       return [soupStep(cfg, {
+        // The GTM head or an admin decides (quotationApprovalService) — never the
+        // sellers, and never the head on their own quotation: HEAD_ONLY_STAGES.
         ...common, stage: 'discount_approval', enteredAt: q.discountApproval.requestedAt || q.createdAt,
-        hrefAdmin: '/admin/discount-approvals',
+        hrefAdmin: '/admin/discount-approvals', notUser: q.salesUser,
       })];
     }
     const until = q.hold?.until ? new Date(q.hold.until) : null;
@@ -193,7 +201,12 @@ export const paymentRequestSource = source({
     if (p.status === 'approved') {
       return [soupStep(cfg, { ...common, stage: 'admin_pay', enteredAt: p.approvedAt || p.createdAt, team: ADMINS_TEAM })];
     }
-    return [soupStep(cfg, { ...common, stage: 'accounts_check', enteredAt: latest([p.createdAt, p.editedAt]), team: 'accounts' })];
+    // Accounts' own request: they may not approve it (paymentRequestService ownRequest),
+    // so it waits on the admin, not on the person who raised it.
+    const own = p.team === 'accounts';
+    return [soupStep(cfg, {
+      ...common, stage: 'accounts_check', enteredAt: latest([p.createdAt, p.editedAt]), team: own ? ADMINS_TEAM : 'accounts',
+    })];
   },
 });
 
@@ -229,6 +242,18 @@ export const extraChargeSource = source({
 });
 
 // ── Returns: Operations reviews, books the pickup, inspects; Accounts refunds ─
+// A return going straight to a supplier is procurement's to pick up, receive and
+// check — the same split as returnService's can.pickup / can.received / can.supplierCheck.
+function returnTeam(r, stage) {
+  const supplierDirect = r.pickup?.mode === 'supplier_direct';
+  if (stage === 'pickup') return r.destination?.kind === 'supplier' ? 'procurement' : 'operations';
+  if (stage === 'in_transit') return supplierDirect ? 'procurement' : 'operations';
+  if (stage === 'refund') {
+    if (r.inspection?.at) return 'accounts';
+    return supplierDirect && r.inspection?.supplierCheck?.passed == null ? 'procurement' : 'operations';
+  }
+  return 'operations';
+}
 const RETURN_STAGE = Object.freeze({ pending: 'review', approved: 'pickup', courier_booked: 'in_transit', received: 'refund' });
 export const returnSource = source({
   subject: 'return',
@@ -240,7 +265,7 @@ export const returnSource = source({
     const refund = stage === 'refund';
     return [soupStep(cfg, {
       subject: 'return', stage, id: r._id, enteredAt: enteredStatus(r),
-      team: refund && r.inspection?.at ? 'accounts' : 'operations',
+      team: returnTeam(r, stage),
       title: SOUP_STAGE_LABELS[`return.${stage}`], refLabel: `Return ${short(r._id)}`,
       hrefAdmin: refund ? '/admin/refunds' : '/admin/returns-workflow',
       hrefTeam: refund ? '/team/refunds' : '/team/returns',

@@ -26,11 +26,12 @@
 import mongoose from 'mongoose';
 import attendancePunchRepository from '../../../repositories/hr/attendancePunchRepository.js';
 import attendanceDayRepository from '../../../repositories/hr/attendanceDayRepository.js';
-import attendanceSetupRepository from '../../../repositories/hr/attendanceSetupRepository.js';
+import { sitesFor } from './sitesFor.js';
 import faceRepository from '../../../repositories/hr/faceRepository.js';
-import { PUNCH_TYPES, DATE_RE } from '../../../config/hr.js';
+import { PUNCH_TYPES, DATE_RE, BREAK_KINDS } from '../../../config/hr.js';
 import { getHrSettings } from '../settings.js';
 import { recordHrAudit } from '../audit.js';
+import { isOwnRecord, OWN_RECORD_MESSAGE } from '../../../middleware/hrAuth.js';
 import { verifyForPunch, checkReviewFrame } from '../face/faceService.js';
 import { photoStoreAvailable, putPhoto, deletePhotoObject, photoKey } from '../face/reviewPhotos.js';
 import * as ephemeral from './ephemeral.js';
@@ -66,6 +67,7 @@ export function shapePunch(p, { withLocation = false } = {}) {
     date: p.date,
     source: p.source,
     offline: !!p.offline,
+    breakKind: p.breakKind || null,
     status: p.status,
     site: p.site ? String(p.site) : null,
     geo: {
@@ -104,9 +106,15 @@ export function cleanPunchInput(body = {}) {
     at = new Date(body.at);
     if (!body.at || Number.isNaN(at.getTime())) throw fail('An offline punch needs the time it happened (at)', 400);
   }
+  let breakKind = null;
+  if (body.type === 'break_start' && body.breakKind != null && body.breakKind !== '') {
+    if (!BREAK_KINDS.includes(body.breakKind)) throw fail('breakKind must be lunch, tea or other', 400);
+    breakKind = body.breakKind;
+  }
   return {
     clientPunchId,
     type: body.type,
+    breakKind,
     at,
     offline,
     lat,
@@ -146,6 +154,19 @@ function assertSequence(dayPunches, type, at) {
   throw refuse('sequence', `You can't ${TYPE_LABEL[type]} now. Next you can ${allowed}.`, { allowedTypes: NEXT_TYPES[state] });
 }
 
+/**
+ * Breaks a day: at most `perDay` break_start punches (0 = no limit). Checked
+ * before the face step and again inside the punch transaction (the day row is
+ * locked there, so two phones can't both take "the second" break).
+ */
+export function assertBreakLimit(dayPunches, type, perDay) {
+  if (type !== 'break_start' || !(perDay > 0)) return;
+  const used = dayPunches.filter((p) => p.type === 'break_start').length;
+  if (used >= perDay) {
+    throw refuse('break_limit', `You have used all ${perDay} breaks for today.`, { breaksPerDay: perDay, breaksUsed: used });
+  }
+}
+
 async function loadDays(employeeId, at, session = null) {
   const today = istDate(at);
   const rows = await attendancePunchRepository.listForDays(employeeId, [addDays(today, -1), today], session);
@@ -168,7 +189,9 @@ async function replayOf(employee, clientPunchId) {
  * Write a punch (accepted or pending_review) + its day + the phone binding in
  * one transaction. Returns { punch, day, replay }.
  */
-export async function storePunch(employee, doc, { deviceCommit = null, afterInsert = null, actor = null } = {}) {
+export async function storePunch(employee, doc, {
+  deviceCommit = null, afterInsert = null, actor = null, breaksPerDay = 0,
+} = {}) {
   // Outside the transaction and in parallel: rarely-changing inputs of the recompute.
   const [shift, facts] = await Promise.all([
     shiftFor(employee),
@@ -179,7 +202,10 @@ export async function storePunch(employee, doc, { deviceCommit = null, afterInse
       // Serialise this employee's punches for this day (see the header).
       const existing = await attendanceDayRepository.touch(employee._id, doc.date, monthOf(doc.date), session);
       const dayPunches = await attendancePunchRepository.listForDay(employee._id, doc.date, session);
-      if (doc.source === 'app') assertSequence(dayPunches, doc.type, doc.at);
+      if (doc.source === 'app') {
+        assertSequence(dayPunches, doc.type, doc.at);
+        assertBreakLimit(dayPunches, doc.type, breaksPerDay);
+      }
       const punch = await attendancePunchRepository.create(doc, session);
       if (deviceCommit) await deviceCommit(session, actor);
       if (afterInsert) await afterInsert(punch, session);
@@ -221,7 +247,7 @@ export async function punch(employee, body, frames = [], { actor = null, req = n
   // Independent reads, in parallel (one round-trip of latency instead of four).
   const [settings, sites, prev, byDate] = await Promise.all([
     getHrSettings(),
-    (employee.workSites || []).length ? attendanceSetupRepository.findActiveSitesByIds(employee.workSites) : [],
+    sitesFor(employee),
     attendancePunchRepository.findLastWithGeo(employee._id, at),
     loadDays(employee._id, at),
   ]);
@@ -257,6 +283,7 @@ export async function punch(employee, body, frames = [], { actor = null, req = n
   // Sequence pre-check (authoritative re-check inside the transaction).
   const date = workdayFor(input.type, at, byDate);
   assertSequence(byDate[date] || [], input.type, at);
+  assertBreakLimit(byDate[date] || [], input.type, settings.breaksPerDay);
 
   const doc = {
     _id: new mongoose.Types.ObjectId(),
@@ -269,6 +296,7 @@ export async function punch(employee, body, frames = [], { actor = null, req = n
     date,
     source: 'app',
     offline: input.offline,
+    breakKind: input.breakKind,
     site: fence.site,
     geo: {
       lat: input.lat, lng: input.lng, accuracyM: input.accuracyM, mocked: false, distanceM: fence.distanceM, verdict: fence.verdict,
@@ -313,7 +341,7 @@ export async function punch(employee, body, frames = [], { actor = null, req = n
 
   const result = await storePunch(employee, {
     ...doc, face, status: reviewReasons.length ? 'pending_review' : 'accepted', reviewNote: reviewReasons.join(','),
-  }, { deviceCommit: device.commit, actor });
+  }, { deviceCommit: device.commit, actor, breaksPerDay: settings.breaksPerDay });
   await verification.commit();
   await ephemeral.del(attemptsKey(employee._id, input.clientPunchId));
   await ephemeral.del(stashKey(employee._id, input.clientPunchId));
@@ -353,6 +381,7 @@ export async function requestReview(employee, clientPunchId, frame, { actor = nu
     result = await storePunch(employee, doc, {
       deviceCommit: device.kind === 'known' ? null : device.commit,
       actor,
+      breaksPerDay: settings.breaksPerDay,
       afterInsert: async (punchRow, session) => {
         await faceRepository.createPhoto({
           employee: employee._id, punch: punchRow._id, storageKey: key, expiresAt: new Date(Date.now() + settings.faceReviewPhotoDays * DAY_MS),
@@ -374,6 +403,7 @@ export async function requestReview(employee, clientPunchId, frame, { actor = nu
 
 /** HR: a manual punch (manual-attendance staff, a missed day). Accepted, audit-logged. */
 export async function hrManualPunch(actor, employee, body = {}, req = null) {
+  if (isOwnRecord(actor, employee)) throw fail(OWN_RECORD_MESSAGE, 403);
   const clientPunchId = String(body.clientPunchId ?? '');
   if (!CLIENT_ID_RE.test(clientPunchId)) throw fail('clientPunchId must be 8–64 letters, digits, - or _', 400);
   if (!PUNCH_TYPES.includes(body.type)) throw fail('type must be in, out, break_start or break_end', 400);

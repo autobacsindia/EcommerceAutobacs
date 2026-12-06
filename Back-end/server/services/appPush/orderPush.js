@@ -23,6 +23,7 @@ import * as queues from '../../queue/queues.js';
 import { notificationKey, stillRelevant, paymentFailedEmailDelayMs } from '../orderNotificationRules.js';
 import { STILL_ON_IT_LINES } from '../../utils/orderProgressEmail.js';
 import { sendOnce } from './appPushService.js';
+import { saveToInbox } from './appInboxService.js';
 
 export const ORDER_PUSH_JOB = 'send-order-push';
 
@@ -76,7 +77,11 @@ export async function sendOrderPush(orderId, status, opts = {}, deps = {}) {
   const message = buildOrderPushMessage(order, status, { shipment, amount, stage: occurrence });
   if (!message) return { status: 'unsupported' };
 
-  return sendOnce(`order:${order._id}:${notificationKey(status, shipmentId, occurrence)}`, user._id, message, deps);
+  const key = `order:${order._id}:${notificationKey(status, shipmentId, occurrence)}`;
+  // The in-app list gets the update whether or not a phone can be reached
+  // (no phone, push off, push not set up). Idempotent on the same key; never throws.
+  await saveToInbox(key, user._id, message);
+  return sendOnce(key, user._id, message, deps);
 }
 
 /** Events with a push message (the same set as WHATSAPP_EVENTS). */

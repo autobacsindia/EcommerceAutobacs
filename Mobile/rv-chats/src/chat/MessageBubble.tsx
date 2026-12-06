@@ -8,10 +8,12 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Message } from '../api/types';
 import { avatarColor, clock, senderName } from '../lib/format';
-import { fileIcon, prettySize } from '../lib/files';
+import { fileIcon, isVoice, prettySize } from '../lib/files';
+import { voice } from './voiceGate';
 import { RichText } from './RichText';
 import { colors, font, radius, spacing } from '../theme';
-import { ChatImage } from '../ui/chat';
+import { ChatImage, ReadTick } from '../ui/chat';
+import { tickFor } from '../lib/timeline';
 import { openChatFile } from './openFile';
 
 type Props = {
@@ -32,9 +34,13 @@ type Props = {
   onOpenQuote?: (q: NonNullable<Message['quote']>) => void;
   /** Briefly tinted after a jump, so the eye finds it. */
   highlight?: boolean;
+  /** Direct messages: everyone else has read up to here (my ✓✓). null/undefined = spaces, threads. */
+  othersReadSeq?: number | null;
 };
 
-function Bubble({ m, mine, showName, first = true, maxWidth, names, meId, onLongPress, onOpenThread, onReact, onRetry, onOpenQuote, highlight }: Props) {
+function Bubble({
+  m, mine, showName, first = true, maxWidth, names, meId, onLongPress, onOpenThread, onReact, onRetry, onOpenQuote, highlight, othersReadSeq,
+}: Props) {
   if (m.kind === 'system') {
     return (
       <View style={styles.systemWrap}>
@@ -92,7 +98,10 @@ function Bubble({ m, mine, showName, first = true, maxWidth, names, meId, onLong
             ) : images.length > 1 ? (
               <ImageGrid images={images} />
             ) : null}
-            {others.map((a) => (
+            {others.map((a) => {
+              const Voice = isVoice(a) ? voice() : null;
+              if (Voice) return <Voice.VoicePlayer key={a.url} a={a} mine={mine} />;
+              return (
               <Pressable
                 key={a.url}
                 onPress={() => void openChatFile(a).catch(() => {})}
@@ -107,7 +116,8 @@ function Bubble({ m, mine, showName, first = true, maxWidth, names, meId, onLong
                 </View>
                 <Ionicons name="download-outline" size={18} color={colors.muted} />
               </Pressable>
-            ))}
+              );
+            })}
             {m.text ? (
               <RichText text={m.text} names={names} style={styles.text} />
             ) : null}
@@ -119,7 +129,7 @@ function Bubble({ m, mine, showName, first = true, maxWidth, names, meId, onLong
           {m.pinned ? <Ionicons name="pin" size={11} color={colors.muted} /> : null}
           {m.edited && !m.deleted ? <Text style={styles.time}>edited</Text> : null}
           <Text style={styles.time}>{m.pending === 'sending' ? 'Sending…' : m.pending === 'failed' ? 'Not sent' : clock(m.createdAt)}</Text>
-          {mine && !m.pending ? <Ionicons name="checkmark-done" size={13} color={colors.green} /> : null}
+          {mine && m.pending !== 'failed' ? <ReadTick tick={tickFor(m, othersReadSeq)} /> : null}
         </View>
         {m.pending === 'failed' && onRetry ? (
           <Text onPress={() => onRetry(m)} style={styles.retry} accessibilityRole="button">

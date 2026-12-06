@@ -7,7 +7,10 @@
  *                      install's Expo token, PUT /chat/push-token
  *   unregisterPush()   before sign-out: DELETE /chat/push-token, so the next
  *                      person on a shared phone does not see your chats
- *   usePushTaps()      a tap opens that chat (routes.ts allow-list)
+ *   usePushTaps()      a tap opens that chat at that message (routes.ts allow-list)
+ *   usePushTokenRefresh()  the OS rotated the token: register the new one
+ *   setAppBadge(n)     the unread count on the app icon (kept by the chats list)
+ *   clearChatNotifications(id)  opening a chat clears its notifications
  *
  * Which messages notify is the server's call, using each person's own
  * "All / @mentions only / Off" setting per chat — the same one the web uses.
@@ -22,7 +25,7 @@ import { router } from 'expo-router';
 import { api } from '../api';
 import { hasNativeModule, IS_EXPO_GO } from '../lib/nativeModule';
 import { getOpenChannel } from '../state/keys';
-import { isCallPush, pushTarget } from './routes';
+import { isCallPush, pushChannel, pushTarget, shouldDropOld } from './routes';
 
 type NotificationsModule = typeof import('expo-notifications');
 let loaded: NotificationsModule | null | undefined;
@@ -82,7 +85,21 @@ export async function registerForPush(): Promise<PushResult> {
   try {
     if (Platform.OS === 'android') {
       // The channel the server's messages use (channelId 'chat').
-      await Notifications.setNotificationChannelAsync('chat', { name: 'Chat messages', importance: Notifications.AndroidImportance.HIGH });
+      await Notifications.setNotificationChannelAsync('chat', {
+        name: 'Chat messages',
+        description: 'New messages in your chats',
+        importance: Notifications.AndroidImportance.HIGH,
+        showBadge: true,
+      });
+      // "Priya mentioned you" / "replied to you" (the server's androidChannel 'mentions'):
+      // its own channel, so someone can silence general chatter and still hear these.
+      await Notifications.setNotificationChannelAsync('mentions', {
+        name: 'Mentions and replies',
+        description: 'When someone @mentions you or replies to your message',
+        importance: Notifications.AndroidImportance.MAX,
+        vibrationPattern: [0, 250, 150, 250],
+        showBadge: true,
+      });
       // "Someone is calling you" (the server's androidChannel 'calls'): top priority,
       // so it drops down over other apps and shows on the lock screen.
       await Notifications.setNotificationChannelAsync('calls', {
@@ -101,6 +118,10 @@ export async function registerForPush(): Promise<PushResult> {
     if (!id) return 'failed'; // no EAS project yet (see app.config.js)
     const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: id });
     await api.registerPush(token, Platform.OS === 'ios' ? 'ios' : 'android');
+    // The token changed (reinstall, OS rotation): drop the old one at once, or
+    // this phone would buzz twice per message until Expo reports it gone.
+    const old = await SecureStore.getItemAsync(TOKEN_KEY).catch(() => null);
+    if (shouldDropOld(old, token)) await api.unregisterPush(old!).catch(() => {});
     await SecureStore.setItemAsync(TOKEN_KEY, token).catch(() => {});
     return 'registered';
   } catch {
@@ -110,6 +131,12 @@ export async function registerForPush(): Promise<PushResult> {
 
 export async function unregisterPush(): Promise<void> {
   if (Platform.OS === 'web') return;
+  // A shared phone: the next person must not see your chats in the shade or your count on the icon.
+  const Notifications = notifications();
+  if (Notifications) {
+    await Notifications.dismissAllNotificationsAsync().catch(() => {});
+    await Notifications.setBadgeCountAsync(0).catch(() => {});
+  }
   try {
     const token = await SecureStore.getItemAsync(TOKEN_KEY);
     if (token) await api.unregisterPush(token);
@@ -145,4 +172,56 @@ export function usePushTaps(enabled: boolean): void {
     });
     return () => sub.remove();
   }, [enabled]);
+}
+
+
+/** The OS rotated this phone's push token while the app runs: register the new one. */
+export function usePushTokenRefresh(enabled: boolean): void {
+  useEffect(() => {
+    const Notifications = notifications();
+    if (!enabled || !Notifications) return undefined;
+    // The listener hands over the raw FCM/APNs token; registerForPush turns it into
+    // the Expo token the server stores (and drops the old one).
+    const sub = Notifications.addPushTokenListener(() => void registerForPush());
+    return () => sub.remove();
+  }, [enabled]);
+}
+
+let lastBadge = -1;
+/** The number on the app icon: unread across chats (the same total as the Chats tab). */
+export function setAppBadge(count: number): void {
+  const Notifications = notifications();
+  const n = Math.max(0, Math.floor(count));
+  if (!Notifications || n === lastBadge) return;
+  lastBadge = n;
+  void Notifications.setBadgeCountAsync(n).catch(() => {});
+}
+
+/** Opening a chat: its notifications leave the shade (calls stay — the call screen owns them). */
+export async function clearChatNotifications(channelId: string): Promise<void> {
+  const Notifications = notifications();
+  if (!Notifications) return;
+  try {
+    const shown = await Notifications.getPresentedNotificationsAsync();
+    await Promise.all(
+      shown
+        .filter((n) => pushChannel(n.request.content.data) === channelId)
+        .map((n) => Notifications.dismissNotificationAsync(n.request.identifier)),
+    );
+  } catch {
+    // Best effort: the shade just keeps them.
+  }
+}
+
+export type PushPermission = 'granted' | 'denied' | 'undetermined' | 'unsupported';
+/** Whether this phone lets RV Chats show notifications (the Me tab warns when it does not). */
+export async function pushPermission(): Promise<PushPermission> {
+  const Notifications = notifications();
+  if (!Notifications || !Device.isDevice) return 'unsupported';
+  try {
+    const { status } = await Notifications.getPermissionsAsync();
+    return status === 'granted' ? 'granted' : status === 'denied' ? 'denied' : 'undetermined';
+  } catch {
+    return 'unsupported';
+  }
 }

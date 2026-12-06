@@ -5,7 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEmployee } from '../../src/auth/session';
 import { canApproveAnything, useCapabilities } from '../../src/auth/capabilities';
 import { colors, font } from '../../src/theme';
-import { Logo, type IconName } from '../../src/ui';
+import { haptic, Logo, type IconName } from '../../src/ui';
+import { badgeLabel } from '../../src/notifications/inbox';
+import { useUnreadCount } from '../../src/notifications/useInbox';
 
 const TABS: { name: string; title: string; icon: IconName; approverOnly?: boolean }[] = [
   { name: 'index', title: 'Today', icon: 'time-outline' },
@@ -40,6 +42,8 @@ function Header() {
       }}
     >
       <Logo />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Bell />
       <Pressable
         onPress={() => router.navigate('/me')}
         accessibilityRole="button"
@@ -48,7 +52,41 @@ function Header() {
       >
         <Text style={{ fontFamily: font.bold, fontSize: 12, color: colors.green }}>{initials}</Text>
       </Pressable>
+      </View>
     </View>
+  );
+}
+
+/** The bell, with the unread count from the server (99+ past 99). */
+function Bell() {
+  const unread = useUnreadCount();
+  const label = badgeLabel(unread);
+  return (
+    <Pressable
+      onPress={() => {
+        haptic.light();
+        router.push('/notifications');
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={label ? `Notifications, ${label} unread` : 'Notifications'}
+      hitSlop={8}
+      style={({ pressed }) => ({
+        width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center',
+        backgroundColor: pressed ? colors.line : colors.card, borderWidth: 1, borderColor: colors.line,
+      })}
+    >
+      <Ionicons name={label ? 'notifications' : 'notifications-outline'} size={18} color={colors.ink} />
+      {label ? (
+        <View
+          style={{
+            position: 'absolute', top: -4, right: -6, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4,
+            backgroundColor: colors.bad, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.bg,
+          }}
+        >
+          <Text style={{ fontFamily: font.bold, fontSize: 10, color: colors.white }} maxFontSizeMultiplier={1.2}>{label}</Text>
+        </View>
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -56,6 +94,7 @@ export default function TabsLayout() {
   const approver = canApproveAnything(useCapabilities());
   return (
     <Tabs
+      screenListeners={{ tabPress: () => haptic.light() }}
       screenOptions={{
         header: () => <Header />,
         tabBarActiveTintColor: colors.green,

@@ -21,7 +21,7 @@ import {
 */
 
 const select = 'rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm';
-const teamOf = (i: SoupItem) => (i.owner.source === 'admins' ? 'admins' : i.owner.team || i.team || 'admins');
+const teamOf = (i: SoupItem) => (!i.owner.id && i.owner.source !== 'team' && i.owner.source !== 'admin_to_act' ? 'unassigned' : i.owner.team || i.team || 'unassigned');
 const total = (c: HeatCounts) => c.cool + c.warm + c.hot + c.burning;
 
 function HeatBar({ counts }: { counts: HeatCounts }) {
@@ -88,7 +88,7 @@ export default function HeatBoard({ admin }: { admin: boolean }) {
   const [person, setPerson] = useState<{ id: string; name: string } | null>(null);
   const params: Record<string, string> = {
     ...(team ? { team } : {}), ...(subject ? { subject } : {}), ...(heat ? { heat } : {}),
-    ...(person && person.id !== 'admins' ? { person: person.id } : {}),
+    ...(person && !['unassigned', 'admin_to_act'].includes(person.id) && !person.id.startsWith('team:') ? { person: person.id } : {}),
   };
   const q = useInfiniteQuery({
     queryKey: soupKeys.board(params),
@@ -178,7 +178,7 @@ export default function HeatBoard({ admin }: { admin: boolean }) {
                   <button type="button" onClick={() => setPerson({ id: h.id, name: h.name })} className="flex w-full items-center justify-between gap-2 py-2 text-left hover:bg-gray-50">
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-semibold text-gray-900">{h.name}</span>
-                      <span className="block text-xs text-gray-500">{TEAMS[h.team] || h.team || 'Admins'} · longest {heldFor(h.longestMin)}</span>
+                      <span className="block text-xs text-gray-500">{TEAMS[h.team] || h.team || 'Unassigned'} · longest {heldFor(h.longestMin)}</span>
                     </span>
                     <span className="flex shrink-0 gap-1 text-xs font-bold">
                       {h.counts.burning > 0 && <span className={`rounded-full px-2 py-0.5 ${HEAT_STYLE.burning.chip}`}>{h.counts.burning}</span>}

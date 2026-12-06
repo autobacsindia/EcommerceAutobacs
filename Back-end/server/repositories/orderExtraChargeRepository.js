@@ -1,4 +1,5 @@
 import OrderExtraCharge from '../models/OrderExtraCharge.js';
+import { RECEIVED_DETAILS } from './extraChargeFilters.js';
 
 /** Extra charges on orders. Data access only — the rules live in services/orderExtraChargeService.js. */
 const MAX_ROWS_PER_ORDER = 50;
@@ -16,6 +17,9 @@ const orderExtraChargeRepository = {
     ? OrderExtraCharge.find({ order: { $in: orderIds }, status: { $in: ['awaiting_accounts', 'approved', 'paid'] } })
       .select('order amount status refund.status').limit(orderIds.length * MAX_ROWS_PER_ORDER).lean()
     : Promise.resolve([])),
+  /** An order's "money already received" entries, money fields only (index extra_charge_order_sequence). */
+  receivedForOrder: (orderId) => OrderExtraCharge.find({ order: orderId, ...RECEIVED_DETAILS })
+    .select('amount status paidVia refund.status received.purpose received.gst received.item').limit(MAX_ROWS_PER_ORDER).lean(),
   findByOrderAndKey: (orderId, clientKey) => OrderExtraCharge.findOne({ order: orderId, clientKey }).lean(),
   lastSequence: async (orderId) => (await OrderExtraCharge.findOne({ order: orderId }).sort({ sequence: -1 }).select('sequence').lean())?.sequence || 0,
   countLive: (orderId) => OrderExtraCharge.countDocuments({ order: orderId, status: { $in: ['awaiting_accounts', 'approved', 'paid'] } }),

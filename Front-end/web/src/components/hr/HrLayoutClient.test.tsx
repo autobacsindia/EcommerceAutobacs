@@ -43,7 +43,7 @@ it('renders the leave page inside the panel with the waiting badge, without cras
 
 it('lists the HR screens', () => {
   expect(HR_NAV.map((n) => n.href)).toEqual([
-    '/hr', '/hr/employees', '/hr/leave', '/hr/leave-types', '/hr/overtime', '/hr/late-early', '/hr/payroll', '/hr/rules', '/hr/settings', '/hr/careers',
+    '/hr', '/hr/employees', '/hr/leave', '/hr/leave-types', '/hr/overtime', '/hr/late-early', '/hr/reasons', '/hr/payroll', '/hr/rules', '/hr/settings', '/hr/careers',
   ]);
 });
 

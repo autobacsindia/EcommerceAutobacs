@@ -23,6 +23,7 @@ jest.mock('@/hooks/queries/useNotifications', () => ({ useWaitingWork: () => ({ 
 // Calls have their own tests (components/calls); here they are just a pass-through wrapper.
 jest.mock('@/components/tasks/ProjectReminderPopup', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/notifications/NewWorkPopup', () => ({ __esModule: true, default: () => null }));
+jest.mock('@/components/notifications/LiveWorkSync', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/tasks/lateDates', () => ({ LateTasksPrompt: () => null }));
 jest.mock('@/components/calls/CallProvider', () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock('@/components/incentives/ChampionBanner', () => ({ __esModule: true, default: () => null }));
@@ -46,16 +47,29 @@ it('staff on their own email get the change-password link', () => {
   expect(screen.getByRole('link', { name: /Change password/ })).toHaveAttribute('href', '/team/password');
 });
 
-it('a GTM lead gets the selling tools; an executive or customer support does not', () => {
+// The server sends canSell: true for the GTM head, leads and (for now) executives
+// (Back-end config/staff.js GTM_SELLER_ROLES); customer support gets false.
+const navHrefs = () => screen.getAllByRole('link').map((a) => a.getAttribute('href')).sort();
+
+it('a GTM lead and a GTM executive get exactly the same menu, Quotations included', () => {
   const { unmount } = shell(false, { canSell: true, roleLabel: 'GTM lead' });
   expect(screen.getByRole('link', { name: /New quotation/ })).toBeInTheDocument();
   expect(screen.getByText('GTM lead')).toBeInTheDocument();
+  const leadMenu = navHrefs();
   unmount();
-  shell(false, { canSell: false, roleLabel: 'GTM executive' });
+  shell(false, { canSell: true, roleLabel: 'GTM executive' });
+  expect(screen.getByText('GTM executive')).toBeInTheDocument();
+  for (const name of [/^Quotations/, /New quotation/, /Payment first/, /My orders/, /Customer decisions/]) {
+    expect(screen.getByRole('link', { name })).toBeInTheDocument();
+  }
+  expect(navHrefs()).toEqual(leadMenu);
+});
+
+it('customer support gets no selling tools', () => {
+  shell(false, { canSell: false, roleLabel: 'Customer support' });
   expect(screen.queryByRole('link', { name: /New quotation/ })).toBeNull();
   expect(screen.queryByRole('link', { name: /Customer decisions/ })).toBeNull();
   expect(screen.getByRole('link', { name: /Team chat/ })).toBeInTheDocument();
-  expect(screen.getByText('GTM executive')).toBeInTheDocument();
 });
 
 it('marketing gets its panel screens, highlighted on their detail pages too', () => {
@@ -189,14 +203,14 @@ it('the other teams\' menus are exactly as before the Refunds change, with the l
     expect(more.map((l) => l.label)).toEqual(expected);
     return visible.map((l) => l.label);
   };
-  expect(parts('sales', false, true)).toEqual(['Team chat', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Website leads', 'Meta leads', 'New quotation', 'Payment first', 'Quotations', 'My orders', 'Customer decisions', 'Returns', 'Bank transfers', 'Extra charges', 'Past sales', 'Payments', 'My Roav Points', 'Google reviews']);
-  expect(parts('sales', true, true)).toEqual(['Team chat', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Website leads', 'Meta leads', 'New quotation', 'Payment first', 'Quotations', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Returns', 'Bank transfers', 'Extra charges', 'B2B / B2C · Pay later', 'Past sales', 'Payments', 'My Roav Points', 'Google reviews']);
-  expect(parts('sales', false, false)).toEqual(['Team chat', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Website leads', 'Meta leads', 'Payments', 'My Roav Points', 'Google reviews']);
-  expect(parts('procurement')).toEqual(['Team chat', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Orders', 'Deliveries', 'Delivered', 'Returns', 'Payments', 'Suppliers', 'Supplier partners', 'Supplier enquiries', 'Price calculator', 'Shipping calculator', 'Delivery fees']);
-  expect(parts('operations')).toEqual(['Team chat', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Deliveries', 'Order processing', 'Delivered', 'Returns', 'Payments']);
+  expect(parts('sales', false, true)).toEqual(['Team chat', 'Sprocket', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Website leads', 'Meta leads', 'New quotation', 'Payment first', 'Quotations', 'My orders', 'Customer decisions', 'Returns', 'Bank transfers', 'Extra charges', 'Past sales', 'Payments', 'My Roav Points', 'Google reviews']);
+  expect(parts('sales', true, true)).toEqual(['Team chat', 'Sprocket', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Website leads', 'Meta leads', 'New quotation', 'Payment first', 'Quotations', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Returns', 'Bank transfers', 'Extra charges', 'B2B / B2C · Pay later', 'Past sales', 'Payments', 'My Roav Points', 'Google reviews']);
+  expect(parts('sales', false, false)).toEqual(['Team chat', 'Sprocket', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Website leads', 'Meta leads', 'Payments', 'My Roav Points', 'Google reviews']);
+  expect(parts('procurement')).toEqual(['Team chat', 'Sprocket', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Orders', 'Deliveries', 'Delivered', 'Returns', 'Payments', 'Suppliers', 'Supplier partners', 'Supplier enquiries', 'Price calculator', 'Shipping calculator', 'Delivery fees']);
+  expect(parts('operations')).toEqual(['Team chat', 'Sprocket', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Deliveries', 'Order processing', 'Delivered', 'Returns', 'Payments']);
   // Developer (DevOps) and marketing gained "Website errors" (customer-facing errors).
-  expect(parts('developer')).toEqual(['Team chat', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Website errors', 'Payments']);
-  expect(parts('marketing')).toEqual(['Team chat', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Blog & media', 'Page SEO', 'Coupons', 'Campaigns', 'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Website errors', 'Payments']);
+  expect(parts('developer')).toEqual(['Team chat', 'Sprocket', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Website errors', 'Payments']);
+  expect(parts('marketing')).toEqual(['Team chat', 'Sprocket', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Extra payments received', 'Blog & media', 'Page SEO', 'Coupons', 'Campaigns', 'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Website errors', 'Payments']);
 });
 
 it('"Payment due" (ship before payment) shows for accounts and the GTM head only', () => {
@@ -282,5 +296,13 @@ it('Roav Points: GTM sees only "My Roav Points"; Accounts sees everyone\'s (view
   for (const team of ['procurement', 'operations', 'marketing', 'developer']) {
     expect(hrefs(team, true)).not.toEqual(expect.arrayContaining(['/team/roav-points/all']));
     expect(hrefs(team, true)).not.toEqual(expect.arrayContaining(['/team/roav-points']));
+  }
+});
+
+it('"Extra payments received" (money paid outside the website) is on the accounts menu, not on sales or operations', () => {
+  pathname = '/team';
+  expect(menuLabels('accounts')).toContainEqual({ href: '/team/extra-received', label: 'Extra payments received' });
+  for (const team of ['sales', 'operations', 'procurement']) {
+    expect(menuLabels(team).map((l) => l.href)).not.toContain('/team/extra-received');
   }
 });

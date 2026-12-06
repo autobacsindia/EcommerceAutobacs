@@ -18,7 +18,7 @@ const fromJson = (v) => {
   try { return JSON.parse(v); } catch { return v; }
 };
 
-const QUEUE_KEYS = ['review', 'pickup', 'inspect', 'supplier_pickup', 'refund', 'supplier', 'mine', 'all'];
+const QUEUE_KEYS = ['review', 'pickup', 'inspect', 'supplier_pickup', 'refund', 'payout', 'supplier', 'mine', 'website', 'all'];
 
 // Search, filters and sort: shape only — an unknown value is ignored by the service.
 const listParams = (...names) => names.map((n) => query(n).optional().isString().isLength({ max: 100 }).withMessage(`Invalid ${n}`));

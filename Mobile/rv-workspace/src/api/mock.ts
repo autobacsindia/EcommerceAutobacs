@@ -28,6 +28,22 @@ export function mockMe(): Me {
   return { id: 'u-me', name: 'Demo Staff', email: 'demo@example.test', role: 'staff', staff: PROFILES[team] ?? PROFILES.sales };
 }
 
+/**
+ * Demo sign-in survives a browser reload (web preview only), so a deep link such
+ * as /tasks/t102 opens in the demo. Never used by a real build.
+ */
+export const mockSession = {
+  get: (): boolean => {
+    try { return globalThis.localStorage?.getItem('rv-workspace.demo-signed-in') === '1'; } catch { return false; }
+  },
+  set: (on: boolean): void => {
+    try {
+      if (on) globalThis.localStorage?.setItem('rv-workspace.demo-signed-in', '1');
+      else globalThis.localStorage?.removeItem('rv-workspace.demo-signed-in');
+    } catch { /* storage blocked: the demo just asks again */ }
+  },
+};
+
 export function createMockStaffApi(): StaffApi & { signedIn: () => boolean } {
   let signed = false;
   return {
@@ -36,9 +52,11 @@ export function createMockStaffApi(): StaffApi & { signedIn: () => boolean } {
       await wait();
       if (!identifier.trim() || password.length < 4) throw new ApiError('Wrong email or password.', 401);
       signed = true;
+      mockSession.set(true);
     },
     async logout() {
       signed = false;
+      mockSession.set(false);
     },
     async me() {
       await wait();

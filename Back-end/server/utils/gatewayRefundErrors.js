@@ -54,4 +54,63 @@ export const alreadyRefundedGuidance = (rawMessage) =>
   + 'record it here as a refund settled offline (using the Razorpay refund id as the '
   + 'reference) to reconcile the order and clear it from the refunds queue.';
 
-export default { isAlreadyRefundedAtGateway, alreadyRefundedGuidance };
+/**
+ * Razorpay's raw wording out of whatever the SDK threw. The SDK rejects with a plain
+ * object ({ statusCode, error: { code, description } }), not an Error.
+ * @param {unknown} error
+ * @returns {string}
+ */
+export const gatewayDescription = (error) =>
+  error?.error?.description
+  || error?.description
+  || error?.message
+  || (error && typeof error === 'object' ? JSON.stringify(error) : String(error ?? ''));
+
+const FORBIDDEN_PATTERNS = [/access is forbidden/i, /\bforbidden\b/i, /not (permitted|authori[sz]ed)/i, /permission/i];
+const BALANCE_PATTERNS = [/not have enough balance/i, /insufficient (balance|funds)/i, /low balance/i];
+
+/**
+ * A refund failure from Razorpay, in words an admin can act on.
+ *
+ * Advisory only, like everything else in this file: it picks the WORDS shown on the
+ * order page. Whether money may move is decided from Razorpay's numbers (see
+ * refundReconcileService), never from this text.
+ *
+ * @param {unknown} error - what the Razorpay SDK threw
+ * @returns {{ code: 'forbidden'|'insufficient_balance'|'already_refunded'|'other',
+ *   message: string, raw: string }}
+ */
+export const describeGatewayRefundError = (error) => {
+  const raw = gatewayDescription(error);
+  const said = raw ? ` (Razorpay said: ${raw})` : '';
+
+  if (error?.statusCode === 403 || FORBIDDEN_PATTERNS.some((re) => re.test(raw))) {
+    return {
+      code: 'forbidden',
+      raw,
+      message: "Razorpay refused: this key can't create refunds. Refund it from the Razorpay "
+        + `dashboard, then press Check Razorpay.${said}`,
+    };
+  }
+  if (BALANCE_PATTERNS.some((re) => re.test(raw))) {
+    return {
+      code: 'insufficient_balance',
+      raw,
+      message: 'Razorpay balance is too low to send this refund. Add funds in the Razorpay '
+        + `dashboard (or wait for new payments to settle), then press Refund again.${said}`,
+    };
+  }
+  if (isAlreadyRefundedAtGateway(raw)) {
+    return {
+      code: 'already_refunded',
+      raw,
+      message: 'Razorpay says this payment is already refunded. Press Check Razorpay to '
+        + `record it here.${said}`,
+    };
+  }
+  return { code: 'other', raw, message: `Razorpay refused the refund${said || '.'}` };
+};
+
+export default {
+  isAlreadyRefundedAtGateway, alreadyRefundedGuidance, gatewayDescription, describeGatewayRefundError,
+};

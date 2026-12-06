@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { AlarmClock, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageSquareQuote, ThumbsUp, IndianRupee, ClipboardCheck, UserCog, Bug, Building2, Lightbulb, Flame } from 'lucide-react';
+import SprocketIcon from '@/components/sprocket/SprocketIcon';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useChatUnreadTotal } from '@/hooks/queries/useTeamChat';
@@ -18,6 +19,7 @@ import CallProvider from '@/components/calls/CallProvider';
 import { ChatStreamProvider } from '@/hooks/useChatStream';
 import ProjectReminderPopup from '@/components/tasks/ProjectReminderPopup';
 import NewWorkPopup from '@/components/notifications/NewWorkPopup';
+import LiveWorkSync from '@/components/notifications/LiveWorkSync';
 import { LateTasksPrompt } from '@/components/tasks/lateDates';
 
 type NavItem = { href: string; label: string; icon: LucideIcon };
@@ -43,6 +45,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
   const nav: NavItem[] = [
     { href: '/team', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/team/chat', label: 'Team chat', icon: MessagesSquare },
+    // Every team: the read-only AI assistant (today's briefing, quick look-ups).
+    { href: '/team/sprocket', label: 'Sprocket', icon: SprocketIcon },
     // Every team: heads give tasks to their team, members keep their own.
     { href: '/team/tasks', label: 'Tasks', icon: ListTodo },
     // Every team: what each person owns that is late, due today or pending.
@@ -69,7 +73,7 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
   if (team === 'sales') nav.push({ href: '/team/leads', label: 'Website leads', icon: Contact });
   // Rows from the sales lead sheet: GTM and the Marketing head (the API decides who edits).
   if (team === 'sales' || (team === 'marketing' && isHead)) nav.push({ href: '/team/meta-leads', label: 'Meta leads', icon: Megaphone });
-  // GTM: the head and leads sell; executives and customer support have no other tools yet.
+  // GTM sellers (head, leads and — for now — executives; the server's canSell). Customer support has no other tools yet.
   if (team === 'sales' && canSell) {
     nav.push(
       { href: '/team/sales/new', label: 'New quotation', icon: PlusCircle },
@@ -90,6 +94,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
   if (team === 'accounts') nav.push({ href: '/team/gst-invoices', label: 'GST invoices', icon: ReceiptText });
   if (team === 'operations') nav.push({ href: '/team/deliveries', label: 'Deliveries', icon: Truck }, paid, delivered);
   if (team === 'marketing') nav.push(...MARKETING_AREAS.map(({ href, label, icon }) => ({ href, label, icon })));
+  // The Marketing head answers out-of-stock website orders (no seller, no sales head) — the server's can.decide.
+  if (team === 'marketing' && isHead) nav.push({ href: '/team/decisions', label: 'Customer decisions', icon: PhoneCall });
   // Developer (DevOps): every problem customers hit on the website, to fix and mark resolved.
   if (team === 'developer') nav.push({ href: '/team/site-errors', label: 'Website errors', icon: Bug });
   /*
@@ -98,7 +104,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
     confirms supplier money;
     sellers raise returns for customers and follow their own.
   */
-  if (['operations', 'procurement', 'accounts'].includes(team) || (team === 'sales' && canSell)) {
+  // The marketing head follows website-order returns (no seller) to call the customer.
+  if (['operations', 'procurement', 'accounts'].includes(team) || (team === 'sales' && canSell) || (team === 'marketing' && isHead)) {
     nav.push({ href: '/team/returns', label: 'Returns', icon: Undo2 });
   }
   /*
@@ -112,6 +119,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
   if (team === 'accounts' || (team === 'sales' && canSell)) nav.push({ href: '/team/bank-transfers', label: 'Bank transfers', icon: Landmark });
   // Extra amounts on paid orders: GTM asks, accounts approves.
   if (team === 'accounts' || (team === 'sales' && canSell)) nav.push({ href: '/team/extra-charges', label: 'Extra charges', icon: Coins });
+  // Money customers paid outside the website, added by the admin / Marketing head: accounts reads it (marketing has it in its own panel).
+  if (team === 'accounts') nav.push({ href: '/team/extra-received', label: 'Extra payments received', icon: Wallet });
   // Orders the admin let ship before payment: accounts follows the money, the GTM head the customers.
   if (team === 'accounts' || (team === 'sales' && isHead)) nav.push({ href: '/team/pay-later', label: 'B2B / B2C · Pay later', icon: Hourglass });
   // Customer accounts business (B2B) / personal (B2C): accounts only (the API refuses everyone else).
@@ -228,6 +237,8 @@ export default function TeamLayoutClient({
         {children}
         <ProjectReminderPopup tasksHref="/team/tasks" />
         <NewWorkPopup />
+        {/* New tasks, approvals, hot soup and chat badges show without a reload. */}
+        <LiveWorkSync />
         <LateTasksPrompt base="/team/tasks" />
       </PanelShell>
     </CallProvider>

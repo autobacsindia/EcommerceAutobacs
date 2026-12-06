@@ -60,6 +60,11 @@ export function moneySummary({ order, extras = [], returns = [], requests = [], 
 
   return {
     orderTotal: fromPaise(orderTotal),
+    // Price changes the customer paid (shown on the product line): inside the order's
+    // total on the screen, apart from the other extras. Splits, never adds.
+    priceChange: col.priceChange,
+    orderTotalNow: col.orderTotalNow,
+    otherExtrasAdded: col.otherExtrasAdded,
     gatewayOffer: fromPaise(offer),
     extrasPaid: totals.extrasPaid,
     extrasWaiting: totals.extrasWaiting,
@@ -78,6 +83,8 @@ export function moneySummary({ order, extras = [], returns = [], requests = [], 
     supplierNotPriced: supplierPaidRows.filter((r) => !r.amount).length,
     expenses: fromPaise(expenses),
     leftAfterSupplier: fromPaise(received - refunded - supplierPaid),
+    // …and after the expenses paid for this order (courier, fitting… — Payments → Expense).
+    leftAfterCosts: fromPaise(received - refunded - supplierPaid - expenses),
   };
 }
 

@@ -15,8 +15,10 @@ import { FollowUpForm } from '../../src/leads/FollowUpForm';
 import { LeadHistory } from '../../src/leads/History';
 import { useLeadWrite } from '../../src/leads/useLeadWrite';
 import { colors, spacing } from '../../src/theme';
-import { Button, Card, Chip, ErrorState, Loading, Screen, T } from '../../src/ui';
+import { Button, Card, Chip, ErrorState, Screen, T } from '../../src/ui';
 import { ContactButtons } from '../../src/ui/Contact';
+import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { DetailSkeleton } from '../../src/ui/kit';
 
 const LIST = ['leads', 'meta'] as const;
 
@@ -24,6 +26,7 @@ export default function MetaLeadScreen() {
   const id = String(useLocalSearchParams<{ id: string }>().id ?? '');
   const key = ['lead', 'meta', id] as const;
   const q = useQuery({ queryKey: key, queryFn: () => leadsApi.meta(id) });
+  const pull = usePullRefresh(() => q.refetch());
   const [recording, setRecording] = useState(false);
   const [moving, setMoving] = useState(false);
   const choices = useMemo(() => nextChoices(), []);
@@ -40,7 +43,7 @@ export default function MetaLeadScreen() {
     return r;
   });
 
-  if (q.isPending) return <Loading />;
+  if (q.isPending) return <DetailSkeleton />;
   if (q.error) return <Screen><ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /></Screen>;
   const { lead: l, you } = q.data;
   const mine = !!l.followingUp?.mine;
@@ -48,7 +51,7 @@ export default function MetaLeadScreen() {
   const msg = take.message ?? release.message ?? reschedule.message;
 
   return (
-    <Screen>
+    <Screen {...pull}>
       <Stack.Screen options={{ title: l.name || 'Meta lead' }} />
       <Card style={{ gap: spacing.sm }}>
         <T kind="h2">{l.name || 'No name'}</T>

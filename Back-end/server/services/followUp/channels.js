@@ -19,6 +19,8 @@
 import crypto from 'crypto';
 import staffTaskInboxRepository from '../../repositories/staffTaskInboxRepository.js';
 import { sendToUsers } from '../pushService.js';
+import { makeWorkspaceChannel } from './workspaceChannel.js';
+import { STAGE } from '../../utils/teamWorkflow.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 
@@ -26,16 +28,26 @@ const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 export const inboxKey = (delayKey, level, cycle) => `fu:${crypto.createHash('sha1')
   .update(`${delayKey}|${level}|${new Date(cycle).getTime()}`).digest('hex')}`;
 
-/** Where the line / notification opens: the order, in the panel the person uses. */
-export const orderHref = (orderId, role) => (role === 'admin'
-  ? `/admin/orders?order=${encodeURIComponent(idOf(orderId))}` : '/team/orders');
+/**
+ * Where the line / notification opens: the order, in the panel the person uses.
+ * An out-of-stock item waiting on the customer's answer opens on "Customer
+ * decisions" with that order open, because that is the one team page every
+ * person who may answer it has (a seller, the sales head, the marketing head) —
+ * "Order processing" refuses the marketing head and has no wait / refund buttons.
+ */
+export const orderHref = (orderId, role, stage) => {
+  const id = encodeURIComponent(idOf(orderId));
+  if (role === 'admin') return `/admin/orders?order=${id}`;
+  if (stage === STAGE.CUSTOMER_DECISION) return `/team/decisions?order=${id}`;
+  return '/team/orders';
+};
 
 /**
  * Where any follow-up row opens: an order in its panel, or the link its source
  * stored on the row (hrefAdmin / hrefTeam) — the panel the person uses.
  */
 export function rowHref(row, role) {
-  if (!row.subject || row.subject === 'order') return orderHref(row.order, role);
+  if (!row.subject || row.subject === 'order') return orderHref(row.order, role, row.stage);
   return (role === 'admin' ? row.hrefAdmin : row.hrefTeam) || row.hrefAdmin || row.hrefTeam || (role === 'admin' ? '/admin' : '/team');
 }
 
@@ -48,7 +60,9 @@ export const inboxChannel = Object.freeze({
       key,
       kind: alert.kind,
       ...(alert.delay.order ? { order: alert.delay.order } : {}),
-      ...(alert.delay.subject && alert.delay.subject !== 'order' ? { href: rowHref(alert.delay, u.role) } : {}),
+      // An order row's link depends on the stage (orderHref), so it is stored too:
+      // the panel pop-up opens exactly where the push notification does.
+      href: rowHref(alert.delay, u.role),
       state: 'alert', // never in the task Inbox list or its badge (models/StaffTaskInbox.js)
       title: alert.title.slice(0, 200),
       text: alert.text.slice(0, 200),
@@ -67,7 +81,10 @@ export const pushChannel = Object.freeze({
   },
 });
 
-const registry = new Map([[inboxChannel.name, inboxChannel], [pushChannel.name, pushChannel]]);
+/** RV Workspace phones (services/followUp/workspaceChannel.js). */
+export const workspaceChannel = makeWorkspaceChannel(inboxKey);
+
+const registry = new Map([[inboxChannel.name, inboxChannel], [pushChannel.name, pushChannel], [workspaceChannel.name, workspaceChannel]]);
 
 /** Add (or replace, by name) a channel. */
 export function registerFollowUpChannel(channel) {

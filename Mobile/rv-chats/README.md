@@ -37,6 +37,9 @@ calls.
 - Notifications: the only new server endpoints — `PUT/DELETE /chat/push-token`.
   The server sends an Expo push for each new message to everyone who can read it,
   following each person's own per-chat setting (`services/chatPhonePush.js`).
+  In the app: tapping a notification opens that exact chat (and message), the
+  app icon shows the unread total, and the Mentions / Calls tabs carry badges
+  for unread @mentions and calls missed since you last looked (`src/lib/activity.ts`).
 
 ## Run it
 
@@ -49,11 +52,14 @@ npm run typecheck && npm run lint && npm test
 
 ## Before the first real build (owner)
 
-1. **EAS project:** run `eas init` once in this folder with the company Expo
-   account. It writes `extra.eas.projectId` into `app.json`; phone notifications
-   need it. Until then the app works but cannot receive notifications.
-2. **Android notifications** need the Firebase (FCM) key on that EAS project —
-   the same one-time step the Team app needed.
+1. **EAS project:** already done (`extra.eas.projectId` in `app.json`).
+2. **Android notifications** need Firebase (FCM): the app's `google-services.json`
+   (package `in.autobacs.rvchats`) and the FCM V1 service-account key uploaded to
+   Expo credentials. The `google-services.json` is **not committed**: upload it to
+   EAS as a *file* environment variable named `GOOGLE_SERVICES_JSON`
+   (`eas env:create --type file --name GOOGLE_SERVICES_JSON …`), or drop it at
+   `./google-services.json` for a local build (git-ignored). `app.config.js`
+   picks it up; without it the build still works and simply registers no phone.
 3. **Server:** after the backend change is live, build the new indexes once:
    `railway run node scripts/create-chat-push-indexes.js --apply` (in `Back-end/server`).
 4. Test APK: `eas build -p android --profile preview` (an installable APK; this

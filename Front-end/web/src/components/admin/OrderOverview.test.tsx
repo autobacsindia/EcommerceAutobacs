@@ -19,12 +19,24 @@ it('shows the server sums and asks for this order', async () => {
   get.mockResolvedValue({ overview: OVERVIEW() });
   show();
   expect((await screen.findByText('= Total to collect')).parentElement).toHaveTextContent('₹34,000');
-  expect(screen.getByText('Original order').parentElement).toHaveTextContent('₹29,000');
+  expect(screen.getByText('Order total').parentElement).toHaveTextContent('₹29,000');
   expect(screen.getByText('+ Extra charges').parentElement).toHaveTextContent('₹5,000');
   expect(screen.getByText('Paid so far').parentElement).toHaveTextContent('₹34,000');
   expect(screen.getByText('Balance due').parentElement).toHaveTextContent('₹0');
   expect(screen.getByText('Left after supplier').parentElement).toHaveTextContent('₹12,000');
   expect(get).toHaveBeenCalledWith('/orders/o1/overview');
+});
+
+it('a price change sits inside the order total, not in extras; left after expenses shows', async () => {
+  get.mockResolvedValue({ overview: OVERVIEW({ money: {
+    ...MONEY, priceChange: 500, orderTotalNow: 29500, otherExtrasAdded: 4500, expenses: 1000, leftAfterCosts: 11000,
+  } }) });
+  show();
+  const total = (await screen.findByText('Order total')).parentElement!;
+  expect(total).toHaveTextContent('₹29,500');
+  expect(total).toHaveTextContent('₹29,000 at checkout + ₹500 price change');
+  expect(screen.getByText('+ Extra charges').parentElement).toHaveTextContent('₹4,500');
+  expect(screen.getByText('Left after supplier and expenses').parentElement).toHaveTextContent('₹11,000');
 });
 
 it('names the person on each event', async () => {

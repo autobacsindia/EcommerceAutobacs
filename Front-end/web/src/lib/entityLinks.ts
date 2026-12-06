@@ -126,6 +126,8 @@ export function entityHref(type: EntityType, ref: EntityRef, viewer: Viewer): st
       if (!q) return null;
       if (admin) return withQuery('/admin/returns', { q });
       if (team === 'operations' || team === 'procurement' || team === 'accounts') return withQuery('/team/returns', { q });
+      // The marketing head: website-order returns (the API shows only those).
+      if (viewer.role === 'staff' && team === 'marketing' && viewer.isHead) return withQuery('/team/returns', { q });
       return viewer.role === 'staff' && team === 'sales' && viewer.canSell ? withQuery('/team/returns', { q }) : null;
     case 'lead':
       if (admin) return id ? `/admin/leads/${enc(id)}` : null;
@@ -158,4 +160,44 @@ export function creditQueueHref(viewer: Viewer): string | null {
   if (!viewer) return null;
   if (viewer.role === 'admin') return '/admin/payments?view=credit';
   return viewer.team === 'procurement' || viewer.team === 'accounts' ? '/team/payments?tab=credit' : null;
+}
+
+/**
+ * A payment or expense waiting for accounts' decision: the approval queue, opened on
+ * that one (`focus`). Accounts and the admin only — the teams that decide. Anyone
+ * else gets null and the status stays plain text.
+ */
+export function approvalQueueHref(viewer: Viewer, paymentId: string | null | undefined): string | null {
+  const id = (paymentId ?? '').trim();
+  if (!viewer || !id) return null;
+  if (viewer.role === 'admin') return withQuery('/admin/approvals', { focus: id });
+  return viewer.team === 'accounts' ? withQuery('/team/approvals', { focus: id }) : null;
+}
+
+/** The Extra charges list's tabs, as its address names them (`?tab=`). */
+export type ExtraChargeTab = 'awaiting_accounts' | 'approved' | 'paid' | 'refund_due' | 'closed';
+
+/**
+ * One extra charge: the Extra charges list on the tab that holds it, scrolled to and
+ * highlighted (`focus`). Accounts, GTM sellers and the admin — who have that page.
+ */
+export function extraChargeHref(viewer: Viewer, extraId: string | null | undefined, tab?: ExtraChargeTab | null): string | null {
+  const id = (extraId ?? '').trim();
+  if (!viewer || !id) return null;
+  const params = { ...(tab ? { tab } : {}), focus: id };
+  if (viewer.role === 'admin') return withQuery('/admin/extra-charges', params);
+  const allowed = viewer.team === 'accounts' || (viewer.team === 'sales' && viewer.canSell);
+  return allowed ? withQuery('/team/extra-charges', params) : null;
+}
+
+/**
+ * The GST-invoice queue (dispatched orders still owed an invoice), on the right
+ * list and highlighting this order. Accounts and the admin only.
+ */
+export function gstInvoiceQueueHref(viewer: Viewer, orderId: string | null | undefined, show: 'missing' | 'unsent' = 'missing'): string | null {
+  const id = (orderId ?? '').trim();
+  if (!viewer) return null;
+  const params = { show, ...(id ? { focus: id } : {}) };
+  if (viewer.role === 'admin') return withQuery('/admin/gst-invoices', params);
+  return viewer.team === 'accounts' ? withQuery('/team/gst-invoices', params) : null;
 }

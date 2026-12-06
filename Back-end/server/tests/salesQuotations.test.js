@@ -56,11 +56,11 @@ const sales = await import('../services/salesOrderService.js');
 
 const req = { headers: {}, ip: '127.0.0.1', connection: {}, get: () => '' };
 let n = 0;
-const makeStaff = (team, { isHead = false, name } = {}) => {
+const makeStaff = (team, { isHead = false, name, subRole } = {}) => {
   n += 1;
   return User.create({
     name: name || `${team} ${n}`, email: `${team}${n}@autobacs.test`, phone: '9000000001',
-    passwordHash: 'x', role: 'staff', staff: { team, isHead, active: true },
+    passwordHash: 'x', role: 'staff', staff: { team, isHead, active: true, ...(subRole ? { subRole } : {}) },
   });
 };
 const makeProduct = (over = {}) => {
@@ -103,10 +103,32 @@ describe('creating a quotation', () => {
       .rejects.toThrow(/can't be higher/);
   });
 
-  it('GTM executives / other teams cannot create one', async () => {
+  it('a GTM executive creates, lists, reads and edits their own, like a lead', async () => {
+    const exec = await makeStaff('sales', { subRole: 'executive' });
+    const q = await quotes.createQuotation(exec, quoteInput([{ custom: true, name: 'Labour', quantity: 1, price: 700 }]), req);
+    expect(q.totalAmount).toBe(700);
+    expect((await quotes.listQuotations(exec)).quotations.map((x) => x.id)).toEqual([q.id]);
+    expect((await quotes.getQuotation(exec, q.id)).id).toBe(q.id);
+    const q2 = await quotes.updateQuotation(exec, q.id, quoteInput([{ custom: true, name: 'Labour', quantity: 2, price: 700 }]), req);
+    expect(q2).toMatchObject({ version: 2, totalAmount: 1400 });
+  });
+
+  it('a GTM executive still cannot see another seller\'s quotation (only the head sees the team)', async () => {
+    const lead = await makeStaff('sales');
+    const exec = await makeStaff('sales', { subRole: 'executive' });
+    const q = await quotes.createQuotation(lead, quoteInput([{ custom: true, name: 'Labour', quantity: 1, price: 500 }]), req);
+    await expect(quotes.getQuotation(exec, q.id)).rejects.toMatchObject({ statusCode: 404 });
+    expect((await quotes.listQuotations(exec)).quotations).toHaveLength(0);
+  });
+
+  it('customer support and other teams cannot create one', async () => {
     const ops = await makeStaff('operations');
-    await expect(quotes.createQuotation(ops, quoteInput([{ custom: true, name: 'X item', quantity: 1, price: 10 }]), req))
-      .rejects.toMatchObject({ statusCode: 403 });
+    const support = await makeStaff('sales', { subRole: 'support' });
+    for (const who of [ops, support]) {
+      await expect(quotes.createQuotation(who, quoteInput([{ custom: true, name: 'X item', quantity: 1, price: 10 }]), req))
+        .rejects.toMatchObject({ statusCode: 403 });
+      await expect(quotes.listQuotations(who)).rejects.toMatchObject({ statusCode: 403 });
+    }
   });
 });
 

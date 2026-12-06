@@ -8,8 +8,17 @@
  *   unregisterPush()    before sign-out: DELETE /hr/me/push-token, so the next
  *                       person on a shared phone does not get your payslip push
  *   usePushTaps()       a tap opens the matching screen (routes.ts allow-list)
+ *                       and reports the notification id so it can be marked read
+ *   onPushReceived()    a push arrived while the app is open (refresh the bell)
+ *   setAppBadge(n)      the app-icon badge = unread in the in-app list
+ *   usePushStatus()     what the last registration got, for the Me screen
+ *
+ * Real delivery needs Firebase (Android) / APNs (iOS) credentials in the EAS
+ * build — see app.config.js GOOGLE_SERVICES_JSON. Without them the token call
+ * fails, registerForPush() returns 'failed', and the in-app list still shows
+ * every notification (the server stores each one whether or not it was sent).
  */
-import { useEffect } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
@@ -18,7 +27,7 @@ import { router } from 'expo-router';
 import { api } from '../api';
 import { getDeviceId } from '../lib/device';
 import { hasNativeModule, IS_EXPO_GO } from '../lib/nativeModule';
-import { pushTarget } from './routes';
+import { pushNotificationId, pushTarget } from './routes';
 
 type NotificationsModule = typeof import('expo-notifications');
 let loaded: NotificationsModule | null | undefined;
@@ -29,7 +38,7 @@ let loaded: NotificationsModule | null | undefined;
  * native module (Expo Go) a static import crashes every screen at start-up.
  * Expo Go also cannot receive this app's remote pushes, so it is skipped there.
  */
-function notifications(): NotificationsModule | null {
+export function notifications(): NotificationsModule | null {
   if (loaded !== undefined) return loaded;
   loaded = null;
   if (Platform.OS === 'web' || IS_EXPO_GO || !hasNativeModule('ExpoApplication')) return loaded;
@@ -60,7 +69,30 @@ function projectId(): string | undefined {
 
 export type PushResult = 'registered' | 'unsupported' | 'denied' | 'failed';
 
+// The last registration outcome, for the Me screen. null = not tried yet.
+let status: PushResult | null = null;
+const listeners = new Set<() => void>();
+function setStatus(r: PushResult): PushResult {
+  status = r;
+  listeners.forEach((l) => l());
+  return r;
+}
+export function usePushStatus(): PushResult | null {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => status,
+    () => status,
+  );
+}
+
 export async function registerForPush(): Promise<PushResult> {
+  return setStatus(await register());
+}
+
+async function register(): Promise<PushResult> {
   const Notifications = notifications();
   if (!Notifications || !Device.isDevice) return 'unsupported';
   try {
@@ -76,6 +108,7 @@ export async function registerForPush(): Promise<PushResult> {
     if (status !== 'granted') return 'denied';
     const id = projectId();
     if (!id) return 'failed';
+    // Throws on an Android build without Firebase config (no google-services.json).
     const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: id });
     await api.registerPush({ deviceId: await getDeviceId(), token, platform: Platform.OS === 'ios' ? 'ios' : 'android' });
     return 'registered';
@@ -86,6 +119,8 @@ export async function registerForPush(): Promise<PushResult> {
 
 export async function unregisterPush(): Promise<void> {
   if (Platform.OS === 'web') return;
+  // The next person on a shared phone must not see your unread count.
+  setAppBadge(0);
   try {
     await api.unregisterPush(await getDeviceId());
   } catch {
@@ -94,13 +129,39 @@ export async function unregisterPush(): Promise<void> {
   }
 }
 
-/** Opens the right screen when a notification is tapped (also a cold start from one). */
-export function usePushTaps(enabled: boolean): void {
+/** App-icon badge (iOS, and Android launchers that support it). Never throws. */
+export function setAppBadge(n: number): void {
+  const Notifications = notifications();
+  if (!Notifications) return;
+  Notifications.setBadgeCountAsync(Math.max(0, Math.floor(n))).catch(() => {});
+}
+
+/** Calls `fn` when a push arrives while the app is open. Returns an unsubscribe. */
+export function onPushReceived(fn: () => void): () => void {
+  const Notifications = notifications();
+  if (!Notifications) return () => {};
+  const sub = Notifications.addNotificationReceivedListener(() => fn());
+  return () => sub.remove();
+}
+
+/**
+ * Opens the right screen when a notification is tapped (also a cold start from
+ * one). `onOpened` gets the notification id so the caller can mark it read.
+ */
+export function usePushTaps(enabled: boolean, onOpened?: (id: string) => void): void {
+  const opened = useRef(onOpened);
+  useEffect(() => {
+    opened.current = onOpened;
+  });
   useEffect(() => {
     const Notifications = notifications();
     if (!enabled || !Notifications) return;
     const open = (r: NotificationResponse | null) => {
-      const to = r ? pushTarget(r.notification.request.content.data) : null;
+      if (!r) return;
+      const data = r.notification.request.content.data;
+      const id = pushNotificationId(data);
+      if (id) opened.current?.(id);
+      const to = pushTarget(data);
       if (to) router.push(to);
     };
     let seen = '';

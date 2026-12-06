@@ -33,10 +33,10 @@ const DELIVERED: Shortcut = {
 function shortcutsFor(team: string | undefined, isHead: boolean, canSell: boolean): Shortcut[] {
   switch (team) {
     case 'sales': {
-      // Everyone in GTM sees the leads sheet; the head and leads take leads from it.
+      // Everyone in GTM sees the leads sheet; sellers take leads from it.
       const leads: Shortcut = { href: '/team/leads', title: 'Website leads', text: 'People who almost bought or asked for help. Press Follow up to make one yours — everyone sees who has which lead.', icon: Contact };
       const metaLeads: Shortcut = { href: '/team/meta-leads', title: 'Meta leads', text: 'Enquiries from Facebook and Instagram ads, from the sales lead sheet. Updated every few minutes.', icon: Megaphone };
-      // GTM executives and customer support: the leads sheets only, for now.
+      // Customer support: the leads sheets only, for now (executives sell like leads — the server's canSell).
       if (!canSell) return [leads, metaLeads];
       const list: Shortcut[] = [
         leads,
@@ -69,8 +69,12 @@ function shortcutsFor(team: string | undefined, isHead: boolean, canSell: boolea
       return [{ href: '/team/deliveries', title: 'Deliveries', text: 'Parcels on their way — follow up and mark them delivered.', icon: Truck }, PAID, DELIVERED];
     case 'developer':
       return [{ href: '/team/site-errors', title: 'Website errors', text: 'Problems customers hit on the website — crashed pages, failed payments, failed careers uploads — with what to fix. Mark each resolved once fixed.', icon: Bug }];
-    case 'marketing':
-      return MARKETING_AREAS.map(({ href, label, text, icon }) => ({ href, title: label, text, icon }));
+    case 'marketing': {
+      const areas: Shortcut[] = MARKETING_AREAS.map(({ href, label, text, icon }) => ({ href, title: label, text, icon }));
+      // The Marketing head answers out-of-stock website orders (the server's can.decide).
+      if (isHead) areas.push({ href: '/team/decisions', title: 'Customer decisions', text: 'Out-of-stock website orders: call the customer, then record "will wait" or "wants a refund".', icon: PhoneCall });
+      return areas;
+    }
     default:
       return [];
   }

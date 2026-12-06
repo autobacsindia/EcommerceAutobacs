@@ -391,7 +391,7 @@ const recordOfflineRefund = async (req, { rr, order, payment, finalAmount, offli
  * @param {{ authorize?: (finalAmount: number, method: string) => void }} [opts]
  * @returns {Promise<object>} the response body
  */
-export async function initiateRefund(req, { authorize = null } = {}) {
+export async function initiateRefund(req, { authorize = null, payout = false } = {}) {
   const method = req.body.method === 'offline' ? 'offline' : 'original_payment';
   const isOffline = method === 'offline';
   const offlineMethod = isOffline ? String(req.body.offlineMethod || '').trim() : null;
@@ -421,6 +421,11 @@ export async function initiateRefund(req, { authorize = null } = {}) {
   }
   if (['processing', 'completed'].includes(existing.refund?.status)) {
     throw new AppError(`A refund for this return is already ${existing.refund.status}.`, 409);
+  }
+  // Sent to the admin to pay by bank transfer (services/returnPayoutService.js): only
+  // the admin's "paid" records it, so nobody pays the same refund a second way meanwhile.
+  if (existing.payoutStatus === 'waiting_admin' && !payout) {
+    throw new AppError('This refund is waiting for the admin to pay it by bank transfer. Cancel that request first to refund it another way.', 409);
   }
 
   // Recompute everything from the ORDER — never from existing.refund.productValue, which
@@ -550,6 +555,7 @@ export async function initiateRefund(req, { authorize = null } = {}) {
       // between our read and the claim makes the claim miss instead of paying a
       // figure nobody sees any more.
       expectStoredPickupDeduction: existing.refund?.pickupDeduction ?? 0,
+      forPayout: payout,
     });
   } catch (err) {
     // unique_refunded_service_line: another return claimed the same installation line
@@ -564,6 +570,8 @@ export async function initiateRefund(req, { authorize = null } = {}) {
     throw new AppError(
       ['processing', 'completed'].includes(now?.refund?.status)
         ? 'This refund is already being processed.'
+        : !payout && now?.payoutStatus === 'waiting_admin'
+          ? 'This refund was just sent to the admin to pay by bank transfer. Cancel that request first to refund it another way.'
         : 'This return was just changed. Refresh and check the amount before sending.',
       409,
     );

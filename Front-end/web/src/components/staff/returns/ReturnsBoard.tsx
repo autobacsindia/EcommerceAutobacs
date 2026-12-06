@@ -57,8 +57,10 @@ const EMPTY: Record<ReturnQueue, string> = {
   inspect: 'Nothing to inspect.',
   supplier_pickup: 'No returns going straight to a supplier.',
   refund: 'No return refunds to send.',
+  payout: 'No bank-transfer refunds waiting for you to pay.',
   supplier: 'No supplier claims to chase.',
   mine: 'No returns on your orders.',
+  website: 'No returns on website orders.',
   all: 'No returns yet.',
 };
 
@@ -265,7 +267,7 @@ export default function ReturnsBoard(who: { team: string; isHead: boolean; canSe
   const { values, set } = useListParams({ tab: '', ...LIST_KEYS });
   // An unknown tab (an old link, another team's bell) opens the person's first tab.
   const tab = tabs.find((t) => t.key === values.tab)?.key || tabs[0]?.key || 'all';
-  if (!tabs.length) return <p className="text-sm text-gray-500">Returns are handled by operations, procurement, accounts and GTM sellers.</p>;
+  if (!tabs.length) return <p className="text-sm text-gray-500">Returns are handled by operations, procurement, accounts, GTM sellers and the marketing head.</p>;
   return (
     <div className="space-y-4">
       <div role="tablist" className="flex flex-wrap gap-2">
@@ -276,7 +278,7 @@ export default function ReturnsBoard(who: { team: string; isHead: boolean; canSe
           </button>
         ))}
       </div>
-      {tab === 'owed' ? <SuppliersOweUs /> : <ReturnList key={tab} queue={tab as ReturnQueue} showRefund={tab === 'refund'} />}
+      {tab === 'owed' ? <SuppliersOweUs /> : <ReturnList key={tab} queue={tab as ReturnQueue} showRefund={tab === 'refund' || tab === 'payout'} />}
     </div>
   );
 }

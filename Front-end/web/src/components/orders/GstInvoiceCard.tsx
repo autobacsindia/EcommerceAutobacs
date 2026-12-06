@@ -1,6 +1,9 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
+import Link from 'next/link';
+import AuthContext from '@/context/AuthContext';
+import { gstInvoiceQueueHref, viewerOf } from '@/lib/entityLinks';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileText, Loader2, Mail, RefreshCw, Upload } from 'lucide-react';
 import apiClient from '@/lib/api-client';
@@ -34,6 +37,8 @@ export type GstInvoiceState = {
   sentCount: number;
   sending: boolean;
   lastSendFailed: boolean;
+  /** Why the newest send has not gone out: the final error, or the latest one while it retries. */
+  sendError?: string | null;
   lastSentAt: string | null;
   lastSentTo: string;
   sentFileIsOld: boolean;
@@ -66,6 +71,7 @@ const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:
 
 export default function GstInvoiceCard({ orderId }: { orderId: string }) {
   const queryClient = useQueryClient();
+  const viewer = viewerOf(useContext(AuthContext)?.user);
   const key = staffKeys.gstInvoice(orderId);
   const q = useQuery({
     queryKey: key,
@@ -116,13 +122,19 @@ export default function GstInvoiceCard({ orderId }: { orderId: string }) {
       }),
     onSuccess: (res) => {
       done(res.invoice);
-      setInfo(res.duplicate ? 'Already sent — no second email went out.' : res.invoice.sending ? 'Sending to the customer…' : `Emailed to ${res.invoice.lastSentTo}.`);
+      // While it is sending (or if it failed) the status line under the invoice says so and
+      // keeps itself current; a note here would go stale once the send finishes.
+      setInfo(res.duplicate ? 'Already sent — no second email went out.'
+        : res.invoice.sending || res.invoice.lastSendFailed ? '' : `Emailed to ${res.invoice.lastSentTo}.`);
     },
     onError: (e) => {
       setError(codeOf(e) === 'confirm_resend' ? 'Already sent. Use "Send again" to email it a second time.' : messageOf(e, 'Could not send the invoice. Please try again.'));
       queryClient.invalidateQueries({ queryKey: key });
     },
   });
+
+  // The GST invoices list (accounts / admin), on the list this order sits in.
+  const queueHref = q.data ? gstInvoiceQueueHref(viewer, orderId, q.data.invoice.uploaded && q.data.invoice.sentCount === 0 ? 'unsent' : 'missing') : null;
 
   if (q.isPending) return <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading GST invoice…</p>;
   if (q.isError) return <p role="alert" className="text-sm text-red-700">{messageOf(q.error, 'Could not load the GST invoice.')}</p>;
@@ -157,6 +169,11 @@ export default function GstInvoiceCard({ orderId }: { orderId: string }) {
     <section aria-labelledby={`gst-${orderId}`} className="space-y-3 rounded-lg border border-gray-200 bg-white p-3 text-sm">
       <h3 id={`gst-${orderId}`} className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-gray-500">
         <FileText className="h-4 w-4" aria-hidden /> GST invoice (Zoho)
+        {queueHref && (
+          <Link href={queueHref} className="ml-auto normal-case tracking-normal text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900">
+            All GST invoices
+          </Link>
+        )}
       </h3>
 
       {!inv.dispatched && !inv.uploaded && (
@@ -172,9 +189,15 @@ export default function GstInvoiceCard({ orderId }: { orderId: string }) {
           </p>
           <p className="text-xs text-gray-500">Uploaded by {inv.uploadedByName || '—'}{inv.uploadedAt ? ` · ${formatDateTimeIST(inv.uploadedAt)}` : ''}{inv.version > 1 ? ` · version ${inv.version}` : ''}</p>
           {inv.sending ? (
-            <p className="flex items-center gap-1 text-xs text-blue-800"><Loader2 className="h-3 w-3 animate-spin" /> Sending to {inv.customerEmail}…</p>
+            <p className="flex items-center gap-1 text-xs text-blue-800">
+              <Loader2 className="h-3 w-3 animate-spin" /> Sending to {inv.customerEmail}…
+              {inv.sendError && <span className="text-amber-800"> Retrying: {inv.sendError}</span>}
+            </p>
           ) : inv.lastSendFailed ? (
-            <p role="alert" className="text-xs text-red-700">The last email did not go through. It is retried automatically; if it keeps failing, send it again.</p>
+            <p role="alert" className="text-xs text-red-700">
+              Not sent to the customer. {inv.sendError || 'The email did not go through.'}
+              {inv.sentCount > 0 && <span className="text-gray-600"> (An earlier email did reach {inv.lastSentTo}.)</span>}
+            </p>
           ) : inv.sentCount > 0 ? (
             <p className="text-xs text-emerald-800">
               Emailed to {inv.lastSentTo}{inv.lastSentAt ? ` · ${formatDateTimeIST(inv.lastSentAt)}` : ''}{inv.sentCount > 1 ? ` · sent ${inv.sentCount} times` : ''}
@@ -226,7 +249,7 @@ export default function GstInvoiceCard({ orderId }: { orderId: string }) {
               <button type="button" className={primary} disabled={busy || inv.sending || !inv.customerEmail} onClick={sendNow}
                 title={inv.customerEmail ? `Email it to ${inv.customerEmail}` : 'This order has no customer email'}>
                 {send.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
-                {inv.sentCount > 0 ? 'Send again' : 'Send to customer'}
+                {inv.sentCount > 0 ? 'Send again' : inv.lastSendFailed ? 'Try sending again' : 'Send to customer'}
               </button>
               <button type="button" className={secondary} disabled={busy} onClick={startEdit}><RefreshCw className="h-3.5 w-3.5" /> Replace / correct</button>
             </>

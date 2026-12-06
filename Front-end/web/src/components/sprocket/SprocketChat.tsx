@@ -1,0 +1,272 @@
+'use client';
+
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Loader2, RefreshCw, Send, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { viewerOf } from '@/lib/entityLinks';
+import { sprocketKeys } from '@/hooks/queries/keys';
+import { errorMessage } from '@/components/staff/sales/types';
+import SprocketIcon from './SprocketIcon';
+import SprocketText, { streamingText } from './SprocketText';
+import {
+  getBriefing, getConversation, getStatus, refreshBriefing, sendFeedback, streamChat,
+  type SprocketBriefing, type SprocketMessage, type SprocketUsage,
+} from './sprocketApi';
+
+/**
+ * Sprocket, the staff assistant: the day's greeting card, quick-action chips
+ * and a streamed chat. Read only — it looks things up; it never changes a
+ * record. Every number it says comes from the server's tools.
+ */
+
+export const QUICK_ACTIONS = [
+  { label: 'My day', prompt: 'What should I do first today?' },
+  { label: 'Hot leads', prompt: 'Which of my leads are hottest right now, and why?' },
+  { label: 'Late follow-ups', prompt: 'Show my late follow-ups and what to do about each.' },
+  { label: 'Find a product', prompt: 'Help me find a product. What fits a 2022 Mahindra Thar?' },
+] as const;
+
+type Turn = SprocketMessage & { pending?: boolean; activity?: string; failed?: boolean };
+
+function BriefingCard({ viewer }: { viewer: ReturnType<typeof viewerOf> }) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: sprocketKeys.briefing(), queryFn: getBriefing, staleTime: 10 * 60_000, retry: 0 });
+  const refresh = useMutation({
+    mutationFn: refreshBriefing,
+    onSuccess: (data) => {
+      qc.setQueryData<SprocketBriefing>(sprocketKeys.briefing(), data);
+      qc.invalidateQueries({ queryKey: sprocketKeys.status() });
+    },
+  });
+  const busy = q.isPending || refresh.isPending;
+  const data = refresh.data ?? q.data;
+
+  let body;
+  if (busy) {
+    body = <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Sprocket is looking at your day…</p>;
+  } else if (q.isError && !data) {
+    body = <p role="alert" className="text-sm text-red-700">{errorMessage(q.error, 'Could not load your briefing.')}</p>;
+  } else if (refresh.isError) {
+    body = <p role="alert" className="text-sm text-red-700">{errorMessage(refresh.error, 'Could not refresh your briefing.')}</p>;
+  } else if (data && 'text' in data) {
+    body = <div className="text-sm leading-relaxed text-gray-800"><SprocketText text={data.text} refs={data.refs} viewer={viewer} /></div>;
+  } else if (data && 'error' in data) {
+    body = <p className="text-sm text-amber-800">{data.error}</p>;
+  } else if (data && 'message' in data) {
+    body = <p className="text-sm text-gray-600">{data.message}</p>;
+  }
+
+  const canRefresh = !busy && !!data && data.enabled;
+  return (
+    <section aria-label="Today's briefing" className="rounded-xl border border-sky-100 bg-gradient-to-br from-sky-50 to-white p-4 shadow-sm">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-sky-900">
+          <SprocketIcon className="h-4 w-4" aria-hidden="true" /> Today with Sprocket
+        </h2>
+        {canRefresh && (
+          <button
+            type="button"
+            onClick={() => refresh.mutate()}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-sky-700 hover:bg-sky-100"
+            title="Make a fresh briefing (uses one of today's messages)"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Refresh
+          </button>
+        )}
+      </div>
+      {body}
+    </section>
+  );
+}
+
+export default function SprocketChat() {
+  const { user } = useAuth();
+  const viewer = viewerOf(user);
+  const qc = useQueryClient();
+  const status = useQuery({ queryKey: sprocketKeys.status(), queryFn: getStatus });
+  const history = useQuery({ queryKey: sprocketKeys.conversation(), queryFn: getConversation, staleTime: Infinity });
+
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const [usage, setUsage] = useState<SprocketUsage | null>(null);
+  const seeded = useRef(false);
+  const abort = useRef<AbortController | null>(null);
+  const endRef = useRef<HTMLDivElement | null>(null);
+
+  // Seed once from the saved conversation; after that the local list is the truth.
+  useEffect(() => {
+    if (seeded.current || !history.data) return;
+    seeded.current = true;
+    setConversationId(history.data.conversationId);
+    setTurns(history.data.messages);
+  }, [history.data]);
+
+  useEffect(() => () => abort.current?.abort(), []);
+  useEffect(() => { endRef.current?.scrollIntoView?.({ block: 'end' }); }, [turns]);
+
+  const off = status.data && !status.data.enabled ? status.data.message : null;
+  const shownUsage = usage ?? (status.data?.enabled ? status.data.usage : null);
+
+  const patchLast = (fn: (t: Turn) => Turn) => setTurns((ts) => {
+    const next = ts.slice();
+    next[next.length - 1] = fn(next[next.length - 1]);
+    return next;
+  });
+
+  async function send(text: string) {
+    const message = text.trim();
+    if (!message || sending) return;
+    setInput('');
+    setSending(true);
+    setTurns((ts) => [...ts, { role: 'user', text: message }, { role: 'assistant', text: '', pending: true, activity: 'Thinking' }]);
+    const ctrl = new AbortController();
+    abort.current = ctrl;
+    try {
+      await streamChat({ message, conversationId }, (e) => {
+        if (e.event === 'delta') patchLast((t) => ({ ...t, text: t.text + e.data.text, activity: undefined }));
+        else if (e.event === 'tool') patchLast((t) => ({ ...t, activity: e.data.label }));
+        else if (e.event === 'done') {
+          setConversationId(e.data.conversationId);
+          setUsage(e.data.usage);
+          patchLast((t) => ({
+            ...t, pending: false, activity: undefined, id: e.data.messageId, refs: e.data.refs,
+            text: e.data.replaceText ?? t.text,
+          }));
+        } else if (e.event === 'error') {
+          patchLast((t) => ({ ...t, pending: false, activity: undefined, failed: true, text: e.data.message }));
+          if (e.data.off) qc.invalidateQueries({ queryKey: sprocketKeys.status() });
+        }
+      }, ctrl.signal);
+      // A stream that ended without done/error (dropped connection).
+      patchLast((t) => (t.pending ? { ...t, pending: false, failed: true, activity: undefined, text: t.text || 'The connection dropped. Please try again.' } : t));
+    } catch (err) {
+      if (!ctrl.signal.aborted) {
+        patchLast((t) => ({ ...t, pending: false, failed: true, activity: undefined, text: errorMessage(err, 'Sprocket could not answer just now. Please try again.') }));
+      }
+    } finally {
+      setSending(false);
+      abort.current = null;
+    }
+  }
+
+  async function rate(index: number, value: 'up' | 'down') {
+    const turn = turns[index];
+    if (!turn?.id || !conversationId) return;
+    const next = turn.feedback === value ? null : value;
+    setTurns((ts) => ts.map((t, i) => (i === index ? { ...t, feedback: next } : t)));
+    try {
+      await sendFeedback(conversationId, turn.id, next);
+    } catch {
+      setTurns((ts) => ts.map((t, i) => (i === index ? { ...t, feedback: turn.feedback ?? null } : t)));
+    }
+  }
+
+  const onSubmit = (e: FormEvent) => { e.preventDefault(); void send(input); };
+
+  return (
+    <div className="mx-auto flex max-w-3xl flex-col gap-4">
+      <header className="flex items-center gap-3">
+        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-sky-100 text-sky-700">
+          <SprocketIcon className="h-6 w-6" aria-hidden="true" />
+        </span>
+        <div>
+          <h1 className="text-xl font-semibold text-gray-900">Sprocket</h1>
+          <p className="text-sm text-gray-500">Your work assistant. It looks things up for you — it never changes anything.</p>
+        </div>
+      </header>
+
+      {status.isPending ? (
+        <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>
+      ) : status.isError ? (
+        <p role="alert" className="text-sm text-red-700">{errorMessage(status.error, 'Could not reach Sprocket.')}</p>
+      ) : off ? (
+        <p role="status" className="rounded-xl border border-gray-200 bg-white p-6 text-center text-sm text-gray-600">{off}</p>
+      ) : (
+        <>
+          <BriefingCard viewer={viewer} />
+
+          <div className="flex flex-wrap gap-2" aria-label="Quick questions">
+            {QUICK_ACTIONS.map((a) => (
+              <button
+                key={a.label}
+                type="button"
+                disabled={sending}
+                onClick={() => void send(a.prompt)}
+                className="rounded-full border border-sky-200 bg-white px-3 py-1 text-sm text-sky-800 hover:bg-sky-50 disabled:opacity-50"
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+
+          <section aria-label="Conversation" aria-live="polite" className="space-y-3 rounded-xl border border-gray-200 bg-white p-4">
+            {turns.length === 0 && (
+              <p className="text-sm text-gray-500">Ask about your tasks, follow-ups, leads, an order number, or what fits a car.</p>
+            )}
+            {turns.map((t, i) => (
+              t.role === 'user' ? (
+                <div key={t.id ?? `u${i}`} className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-sky-600 px-3 py-2 text-sm text-white">
+                  <p className="whitespace-pre-line">{t.text}</p>
+                </div>
+              ) : (
+                <div key={t.id ?? `a${i}`} className="max-w-[90%]">
+                  <div className={`rounded-2xl rounded-bl-sm px-3 py-2 text-sm leading-relaxed ${t.failed ? 'bg-amber-50 text-amber-900' : 'bg-gray-50 text-gray-800'}`}>
+                    {t.text && (
+                      <SprocketText text={t.pending ? streamingText(t.text) : t.text} refs={t.pending ? [] : t.refs} viewer={viewer} />
+                    )}
+                    {t.pending && (
+                      <p className="mt-1 flex items-center gap-2 text-xs text-gray-500">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> {t.activity ?? 'Writing'}…
+                      </p>
+                    )}
+                  </div>
+                  {!t.pending && !t.failed && t.id && (
+                    <div className="mt-1 flex gap-1 pl-1">
+                      <button type="button" onClick={() => void rate(i, 'up')} aria-label="Helpful" aria-pressed={t.feedback === 'up'}
+                        className={`rounded p-1 ${t.feedback === 'up' ? 'text-emerald-600' : 'text-gray-400 hover:text-gray-600'}`}>
+                        <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button type="button" onClick={() => void rate(i, 'down')} aria-label="Not helpful" aria-pressed={t.feedback === 'down'}
+                        className={`rounded p-1 ${t.feedback === 'down' ? 'text-red-600' : 'text-gray-400 hover:text-gray-600'}`}>
+                        <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )
+            ))}
+            <div ref={endRef} />
+          </section>
+
+          <form onSubmit={onSubmit} className="flex items-end gap-2">
+            <label htmlFor="sprocket-input" className="sr-only">Ask Sprocket</label>
+            <textarea
+              id="sprocket-input"
+              rows={2}
+              maxLength={2000}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input); } }}
+              placeholder="Ask Sprocket… e.g. status of order 12345"
+              className="flex-1 resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
+            />
+            <button
+              type="submit"
+              disabled={sending || !input.trim()}
+              aria-label="Send"
+              className="inline-flex h-10 items-center gap-1 rounded-lg bg-sky-600 px-3 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-50"
+            >
+              {sending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
+            </button>
+          </form>
+          {shownUsage && (
+            <p className="text-right text-xs text-gray-400">{shownUsage.remaining} of {shownUsage.cap} messages left today</p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

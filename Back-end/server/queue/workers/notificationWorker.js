@@ -5,7 +5,7 @@
  *   send-order-invoice       { orderId }          — generate + email the invoice/receipt (idempotent)
  *   send-order-status-email  { orderId, status }  — fulfillment status-change email (idempotent)
  *   send-shipment-email      { orderId, shipmentId, kind } — ONE parcel of a split shipment (idempotent per parcel)
- *   send-order-whatsapp      { orderId, status, shipmentId?, occurrence?, amount? } — WhatsApp twin of the
+ *   send-order-whatsapp      { orderId, status, shipmentId?, occurrence?, amount?, detail? } — WhatsApp twin of the
  *                            two jobs above; its own job + stamp (Order.whatsappNotified), see
  *                            services/whatsapp/orderWhatsAppService.js
  *   send-order-progress-email { orderId, kind, shipmentId?, stage? } — preparing / packed / courier booked /
@@ -47,7 +47,7 @@
  *                                                          ProductQuestion / Review / ReturnRequest (idempotent)
  */
 
-import { Worker } from 'bullmq';
+import { Worker, UnrecoverableError } from 'bullmq';
 import { META_LEAD_SHEET_JOB, flushMetaLeadSheetWrites } from '../../services/metaLeadSheetWriter.js';
 import { hasChatUpdate, postBusinessUpdate, WORKFLOW_CHAT_JOB, RETURN_CHAT_JOB } from '../../services/chatBusinessUpdates.js';
 import { createConnection } from '../connection.js';
@@ -86,6 +86,7 @@ import {
   emailAdminReturnRefundedAlert,
 } from '../../services/adminNotificationService.js';
 import { emailReturnSubmitted, emailReturnStatus } from '../../services/returnCustomerEmailService.js';
+import { enqueueReturnWhatsApp } from '../../services/whatsapp/returnWhatsApp.js';
 import inboundEmailService from '../../services/inboundEmailService.js';
 import supportEmailService from '../../services/supportEmailService.js';
 import supportTicketRepository from '../../repositories/supportTicketRepository.js';
@@ -110,7 +111,17 @@ const handlers = {
   },
 
   // The GST invoice Accounts uploaded: send claim `sendNo` once (services/gstInvoiceService.js).
-  [GST_INVOICE_JOB]: async (job) => deliverGstInvoice(job.data.orderId, job.data.sendNo),
+  // A permanent failure (e.g. the email account is out of credits) stops the retries
+  // at once; the panel shows the reason and Accounts sends again.
+  [GST_INVOICE_JOB]: async (job) => {
+    const finalAttempt = job.attemptsMade + 1 >= (job.opts?.attempts || 1);
+    try {
+      return await deliverGstInvoice(job.data.orderId, job.data.sendNo, { finalAttempt });
+    } catch (err) {
+      if (err?.permanent) throw new UnrecoverableError(err.message);
+      throw err;
+    }
+  },
 
   // `refundId` + `amount` ride only on refund_initiated (one email per Razorpay refund).
   'send-order-status-email': async (job) => {
@@ -132,14 +143,18 @@ const handlers = {
   },
 
   // WhatsApp for one order event. Never touches the email stamp; throws only on a
-  // transient Meta failure (so BullMQ retries), and returns quietly when the channel
-  // is off, the customer did not opt in, or the number is not a valid Indian mobile.
+  // transient provider failure (so BullMQ retries) — on the last attempt it records
+  // the failure instead — and returns quietly when the channel is off, the customer
+  // did not opt in or opted out, or the number is not a valid Indian mobile.
   [WHATSAPP_JOB]: async (job) => {
-    const { orderId, status, shipmentId, occurrence, amount } = job.data;
+    const { orderId, status, shipmentId, occurrence, amount, detail, returnId } = job.data;
     const res = await sendOrderWhatsApp(orderId, status, {
+      returnId: returnId || null,
       shipmentId: shipmentId || null,
       occurrence: occurrence ?? null,
       amount: amount ?? null,
+      detail: detail || null,
+      finalAttempt: job.attemptsMade + 1 >= (job.opts?.attempts || 1),
     });
     if (res.status !== 'sent' && res.status !== 'disabled') {
       console.log(`[Notifications] ${WHATSAPP_JOB} ${orderId} ${status}: ${res.status}`);
@@ -273,13 +288,17 @@ const handlers = {
     await emailAdminDuplicatePaymentAlert(job.data);
   },
 
+  // Each return email also queues its WhatsApp twin (its own job) BEFORE the email is
+  // tried, so an email failure never holds it back. Never throws; idempotent on retry.
   'send-return-submitted': async (job) => {
     const { returnId } = job.data;
+    await enqueueReturnWhatsApp(returnId, 'submitted');
     await emailReturnSubmitted(returnId);
   },
 
   'send-return-status-email': async (job) => {
     const { returnId, event } = job.data;
+    await enqueueReturnWhatsApp(returnId, event);
     await emailReturnStatus(returnId, event);
   },
 
@@ -384,6 +403,9 @@ const handlers = {
     return { ticket: ticket?.reference || null };
   },
 };
+
+/** The job handlers, exported for tests (the worker itself needs Redis). */
+export { handlers as notificationHandlers };
 
 export function startNotificationWorker() {
   if (!process.env.REDIS_URL) {

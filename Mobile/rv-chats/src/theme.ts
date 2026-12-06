@@ -20,6 +20,8 @@ export const palette = {
   badSoft: '#fdecea',
   info: '#1f4f99',
   infoSoft: '#e8effb',
+  /** The ✓✓ "read" tick (WhatsApp's convention: blue = everyone has read it). */
+  read: '#1a8ad4',
   /** Chat screens: WhatsApp-style warm wallpaper behind the bubbles, and the bubble colours. */
   chatBg: '#efeae2',
   bubbleMine: '#d9fdd3',
