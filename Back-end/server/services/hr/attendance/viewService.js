@@ -9,7 +9,7 @@
 import employeeRepository from '../../../repositories/hr/employeeRepository.js';
 import attendanceDayRepository from '../../../repositories/hr/attendanceDayRepository.js';
 import attendancePunchRepository from '../../../repositories/hr/attendancePunchRepository.js';
-import attendanceSetupRepository from '../../../repositories/hr/attendanceSetupRepository.js';
+import { sitesFor } from './sitesFor.js';
 import { MONTH_RE } from '../../../config/hr.js';
 import { isHrOrAdmin, isActiveStaffUser } from '../../../middleware/hrAuth.js';
 import { listEmployees } from '../employeeService.js';
@@ -210,7 +210,7 @@ export async function myStatus(employee, now = new Date()) {
   const [face, shift, sites, punches, day, devices, settings] = await Promise.all([
     faceStatus(employee._id),
     shiftFor(employee),
-    (employee.workSites || []).length ? attendanceSetupRepository.findActiveSitesByIds(employee.workSites) : [],
+    sitesFor(employee),
     attendancePunchRepository.listForDay(employee._id, date),
     attendanceDayRepository.find(employee._id, date),
     listDevices(employee._id),
