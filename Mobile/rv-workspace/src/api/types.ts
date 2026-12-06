@@ -70,6 +70,9 @@ export type OrderRow = {
 export type ListSummary = { count: number; total: number | null; capped: boolean };
 export type OrderPage = { orders: OrderRow[]; nextCursor: string | null; scope?: 'mine' | 'team'; summary?: ListSummary };
 
+/** One dispatch proof of a parcel (photo or PDF). */
+export type ParcelProof = { id: string; url: string; contentType: string; name: string };
+
 export type ParcelStep = { status: string; label: string; note: string; at: string; by: string };
 
 /** GET /staff/work/orders/:id (teamWorkflowService getOrder) — the parts the app shows. */
@@ -98,14 +101,20 @@ export type WorkOrder = {
     stage: LineStage | null;
     stageLabel: string | null;
     supplierName?: string;
-    /** What the server lets this person do to the line now (stock check, customer decision…). */
+    /** What the server lets this person do to the line now (stock check, customer decision, ship…). */
     actions?: string[];
+    /** Quantity not in a parcel yet (the dispatch forms offer only these). */
+    unshipped?: number;
+    /** Bought from several suppliers and some parts are still unpaid: it ships once all are (server text). */
+    partsWaiting?: string;
   }[];
   parcels: {
     id: string;
     sequence: number;
     status: 'packed' | 'shipped' | 'delivered' | 'lost';
     courier: string;
+    /** The delivery partner's code (GET /orders/tracking/carriers); absent on older parcels. */
+    courierCode?: string;
     courierUrl?: string | null;
     trackingNumber: string;
     shippedAt: string | null;
@@ -120,7 +129,21 @@ export type WorkOrder = {
     canAddStep?: boolean;
     canSetEta?: boolean;
     canMarkDelivered?: boolean;
+    /** Dispatch details (partner, tracking, photos) may still be corrected (procurement, in transit). */
+    canEdit?: boolean;
+    /** The first proof (older servers send only this). */
+    photoUrl?: string | null;
+    /** Every dispatch proof, oldest first, through the staff-only proxy (Bearer header needed). */
+    photos?: ParcelProof[];
   }[];
+  /** Procurement (or admin) may ship items from the supplier with a proof photo. */
+  canShip?: boolean;
+  /** Procurement (or admin) may dispatch "Our warehouse" items (partner + tracking). */
+  canDispatchOwn?: boolean;
+  /** Seller, sales head or admin: the "Send to customer" WhatsApp button. */
+  canContactCustomer?: boolean;
+  /** A free gift is owed on this order (it rides in our own warehouse box). */
+  owesGoodie?: boolean;
   history: { at: string; by: string; team: string; action: string; item: string; note: string }[];
 };
 
