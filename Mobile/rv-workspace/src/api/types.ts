@@ -107,6 +107,9 @@ export type WorkOrder = {
     unshipped?: number;
     /** Bought from several suppliers and some parts are still unpaid: it ships once all are (server text). */
     partsWaiting?: string;
+    /** Bought from several suppliers / the supplier was changed (supplierPartsService). */
+    split?: boolean;
+    supplierParts?: SupplierPart[];
   }[];
   parcels: {
     id: string;
@@ -145,6 +148,36 @@ export type WorkOrder = {
   /** A free gift is owed on this order (it rides in our own warehouse box). */
   owesGoodie?: boolean;
   history: { at: string; by: string; team: string; action: string; item: string; note: string }[];
+  /** Out-of-stock cancellations and their refunds (the server's amounts; `canSendRefund`: accounts / admin may send or retry). */
+  cancellations?: OrderCancellation[];
+};
+
+/** One supplier part of an order line (backend utils/supplierParts.js partsView). A line never split has at most one. */
+export type SupplierPart = {
+  id: string;
+  what: string;
+  supplierName: string;
+  status: 'active' | 'replaced' | 'removed';
+  state: 'to_order' | 'payment_pending' | 'ordered' | 'replaced' | 'removed';
+  replacedAt?: string | null;
+  replacedByName?: string;
+  /** The part that took over from this one (supplier changed). */
+  replacedWith?: string | null;
+  reason?: string;
+  /** Accounts' review of this change (null: not a change, or made before reviews existed). */
+  review?: { status: 'pending' | 'approved' | 'rejected'; byName: string; at: string | null; note: string } | null;
+};
+
+export type OrderCancellation = {
+  id: string;
+  items: { name: string; quantity: number }[];
+  reason: string;
+  cancelledAt: string | null;
+  refundStatus: string | null;
+  refundAmount: number | null;
+  /** Why the last send failed (the server's words). */
+  refundFailure: string;
+  canSendRefund: boolean;
 };
 
 /** GET /staff/sales/orders/:id — an order still being sold (unpaid, on hold). */

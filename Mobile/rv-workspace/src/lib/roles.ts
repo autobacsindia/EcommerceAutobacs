@@ -58,6 +58,14 @@ export type Access = {
   gstInvoices: boolean;
   /** Delivery fees rate card (rates only; the switches stay admin-only): procurement and the admin. */
   deliveryFees: boolean;
+  /** Refunds (RV web /team/refunds): cancelled orders + returned items — accounts and the admin (server can.accounts). */
+  refunds: boolean;
+  /** "Pay a supplier" (goods bought, not for one order): every team that raises expenses, and the admin. */
+  paySupplier: boolean;
+  /** Supplier credit — what suppliers owe us (Payments → Supplier credit): accounts and procurement (server maySeeCredit). */
+  supplierCredit: boolean;
+  /** Accounts' wider Payments list (To approve / With admin to pay / On hold…): accounts and the admin. */
+  paymentsDesk: boolean;
 };
 
 export const NO_ACCESS: Access = {
@@ -65,6 +73,7 @@ export const NO_ACCESS: Access = {
   delays: false, payments: false, roavPoints: false, googleReviews: false,
   workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: false, hotSoup: false,
   handover: false, extraReceived: false, gstInvoices: false, deliveryFees: false,
+  refunds: false, paySupplier: false, supplierCredit: false, paymentsDesk: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -79,6 +88,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       // Owner's rule (2026-12): admin oversees and never holds hot soup.
       hotSoup: false,
       handover: true, extraReceived: true, gstInvoices: true, deliveryFees: true,
+      refunds: true, paySupplier: true, supplierCredit: true, paymentsDesk: true,
     };
   }
   const s = me.staff;
@@ -135,6 +145,13 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     extraReceived: team === 'accounts' || team === 'marketing',
     gstInvoices: team === 'accounts',
     deliveryFees: team === 'procurement',
+    // RV web: the Refunds menu item is accounts' (navFor); the server's can.accounts decides.
+    refunds: team === 'accounts',
+    // team/payments: paysSuppliers = raisesExpenses = every team (owner, 2026-11-25).
+    paySupplier: true,
+    // team/payments: seesCredit.
+    supplierCredit: team === 'accounts' || team === 'procurement',
+    paymentsDesk: team === 'accounts',
   };
 }
 

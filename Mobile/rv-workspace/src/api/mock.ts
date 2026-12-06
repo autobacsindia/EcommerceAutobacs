@@ -95,7 +95,8 @@ const WORK: WorkOrder = {
   source: 'sales', soldBy: 'Demo Staff', customer: ORDERS[0].customer, city: 'Kochi', summary: 'With supplier', summaryStage: 'with_supplier',
   shippingAddress: { fullName: 'Arjun Menon', phone: '9800000001', houseNumber: '12', addressLine1: 'Marine Drive', city: 'Kochi', state: 'Kerala', postalCode: '682001' },
   lines: [
-    { itemId: 'l1', name: 'Pioneer SPH-10BT stereo', sku: 'PIO-SPH10', variantLabel: null, quantity: 1, price: 18400, stage: 'with_supplier', stageLabel: 'Ordered from supplier', supplierName: 'Demo Supplier', actions: ['ship'], unshipped: 1 },
+    { itemId: 'l1', name: 'Pioneer SPH-10BT stereo', sku: 'PIO-SPH10', variantLabel: null, quantity: 1, price: 18400, stage: 'with_supplier', stageLabel: 'Ordered from supplier', supplierName: 'Demo Supplier', actions: ['ship', 'supplier_parts'], unshipped: 1,
+      supplierParts: [{ id: 'main', what: '', supplierName: 'Demo Supplier', status: 'active', state: 'ordered' }] },
     { itemId: 'l2', name: 'Reverse camera', sku: 'CAM-R1', variantLabel: null, quantity: 1, price: 0, stage: 'own_stock', stageLabel: 'Our warehouse', actions: ['dispatch_own'], unshipped: 1 },
   ],
   parcels: [],

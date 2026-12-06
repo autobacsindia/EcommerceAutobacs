@@ -8,7 +8,10 @@
  * src/orders/ParcelActions.tsx). Packing and dispatch (src/orders/DispatchForms.tsx)
  * show when the server's canShip / canDispatchOwn say so, each parcel shows the
  * photos staff attached (src/orders/ParcelDispatch.tsx), and accounts / the admin
- * get the GST invoice card (src/orders/GstInvoiceCard.tsx).
+ * get the GST invoice card (src/orders/GstInvoiceCard.tsx). Money on the order:
+ * accounts approve / send back / send refunds (src/orders/RefundParts.tsx), and
+ * procurement raises supplier payments and manages supplier parts
+ * (src/orders/SupplierLine.tsx) — each only when the server allows it.
  */
 import { Linking, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
@@ -27,7 +30,9 @@ import { OwnStockForm, ShipForm } from '../../src/orders/DispatchForms';
 import { ParcelDispatch } from '../../src/orders/ParcelDispatch';
 import { GstInvoiceCard } from '../../src/orders/GstInvoiceCard';
 import { useAccess } from '../../src/auth/session';
-import { gstInvoiceKey } from '../../src/work/keys';
+import { gstInvoiceKey, orderPaymentsKey } from '../../src/work/keys';
+import { LineRefundReview, OrderRefunds } from '../../src/orders/RefundParts';
+import { LineSupplier, useOrderPayments } from '../../src/orders/SupplierLine';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 
 const LISTS: OrderList[] = ['mine', 'on_hold', 'processing', 'delivered'];
@@ -75,7 +80,9 @@ function Parcels({ order }: { order: WorkOrder }) {
 
 const stageKey = (o: WorkOrder) => o.lines.map((l) => `${l.itemId}:${l.stage}`).join('|');
 
-function WorkView({ o }: { o: WorkOrder }) {
+function WorkView({ o, supplierMoney }: { o: WorkOrder; supplierMoney: boolean }) {
+  // Supplier payments and deals on this order: procurement, accounts and the admin (the server decides what it sends).
+  const pay = useOrderPayments(o.id, supplierMoney);
   return (
     <>
       <Section title="Items">
@@ -89,13 +96,19 @@ function WorkView({ o }: { o: WorkOrder }) {
               {l.stageLabel ? <Chip label={l.stageLabel} tone={stageTone(l.stage)} /> : null}
             </Li>
             <LineActions orderId={o.id} itemId={l.itemId} name={l.name} actions={l.actions} />
+            <LineRefundReview orderId={o.id} itemId={l.itemId} name={l.name} actions={l.actions} />
+            {supplierMoney ? <LineSupplier order={o} line={l} pay={pay.data} /> : null}
           </View>
         ))}
+        {supplierMoney && pay.error ? (
+          <T kind="small" style={{ color: colors.warn }}>Supplier payments could not be loaded: {errorMessage(pay.error)}</T>
+        ) : null}
       </Section>
       {/* Keyed on the lines' stages so a form starts fresh whenever the order moves. */}
       {o.canDispatchOwn ? <OwnStockForm key={`own-${stageKey(o)}`} order={o} /> : null}
       {o.canShip ? <ShipForm key={`ship-${stageKey(o)}`} order={o} /> : null}
       <Parcels order={o} />
+      <OrderRefunds order={o} />
       {o.history.length ? (
         <Section title="History">
           {o.history.slice(0, 15).map((h, i) => (
@@ -134,6 +147,7 @@ export default function OrderScreen() {
     () => main.refetch(),
     () => (salesPaid ? extra.refetch() : undefined),
     () => (access.gstInvoices ? qc.invalidateQueries({ queryKey: gstInvoiceKey(id) }) : undefined),
+    () => (access.supplierCredit ? qc.invalidateQueries({ queryKey: orderPaymentsKey(id) }) : undefined),
   );
   if (main.isPending) return <DetailSkeleton />;
   if (main.error) {
@@ -185,7 +199,7 @@ export default function OrderScreen() {
       </Section>
 
       {workOrder ? (
-        <WorkView o={workOrder} />
+        <WorkView o={workOrder} supplierMoney={access.supplierCredit} />
       ) : (
         <Section title="Items">
           {(sales.data?.items ?? []).map((it, i, all) => (
@@ -202,7 +216,7 @@ export default function OrderScreen() {
       {access.gstInvoices && workOrder ? <GstInvoiceCard orderId={o.id} /> : null}
 
       <T kind="small" style={{ textAlign: 'center' }}>
-        Supplier payments, refunds and uploading the GST invoice PDF are done on RV web.
+        Made-to-order supplier deals, supplier refunds to us and uploading the GST invoice PDF are done on RV web.
       </T>
     </Screen>
   );

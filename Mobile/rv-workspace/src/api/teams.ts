@@ -43,7 +43,8 @@ export type DelayPage = { summary: DelaySummary; items: DelayItem[]; nextCursor:
 
 // ── Payments ─────────────────────────────────────────────────────────────────
 
-export type MyPaymentTab = 'open' | 'paid' | 'declined' | 'all';
+/** 'to_approve' / 'to_pay' / 'on_hold' are accounts' filters (RV web /team/payments); the server scopes the list. */
+export type MyPaymentTab = 'open' | 'paid' | 'declined' | 'all' | 'to_approve' | 'to_pay' | 'on_hold';
 export type MyPayment = {
   id: string;
   number: string;
@@ -62,7 +63,13 @@ export type MyPayment = {
   order?: { number: string } | null;
   createdAt: string;
   rev?: number;
-  can?: { cancel?: boolean };
+  /** Why it was declined or put on hold. */
+  decisionNote?: string;
+  /** Supplier credit used on it, and the bill before credit (the server's figures). */
+  credit?: { amount: number } | null;
+  bill?: number | null;
+  paidByCredit?: boolean;
+  can?: { cancel?: boolean; hold?: boolean; release?: boolean };
 };
 export type MyPaymentPage = { requests: MyPayment[]; nextCursor: string | null; summary?: { count: number; total?: number; capped?: boolean } };
 

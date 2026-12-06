@@ -156,6 +156,7 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.payments}>
         <Stack.Screen name="payments/index" options={{ title: 'Payments' }} />
         <Stack.Screen name="payments/new" options={{ title: 'Raise an expense' }} />
+        <Stack.Screen name="payments/supplier" options={{ title: 'Pay a supplier' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.roavPoints}>
         <Stack.Screen name="roav-points" options={{ title: 'My Roav Points' }} />
@@ -215,6 +216,13 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.gstInvoices}>
         <Stack.Screen name="gst-invoices" options={{ title: 'GST invoices' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.refunds}>
+        <Stack.Screen name="refunds" options={{ title: 'Refunds' }} />
+        <Stack.Screen name="return-refund/[id]" options={{ title: 'Return refund' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.supplierCredit}>
+        <Stack.Screen name="supplier-credit" options={{ title: 'Supplier credit' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.deliveryFees}>
         <Stack.Screen name="delivery-fees" options={{ title: 'Delivery fees' }} />

@@ -16,6 +16,11 @@ export function createMockTeamsApi(): TeamsApi {
       can: { cancel: true },
     },
     {
+      id: 'pr3', number: 'PR-2026-0405', kind: 'supplier', status: 'approved', statusLabel: 'Approved — with admin to pay', requestedBy: 'Demo Procurement',
+      amount: 8800, description: 'Stereo for AB-24117', payee: { name: 'Om Auto Parts' }, order: { number: 'AB-24117' }, createdAt: ago(20),
+      credit: { amount: 3200 }, bill: 12000, can: { cancel: false, hold: true },
+    },
+    {
       id: 'pr2', number: 'PR-2026-0398', kind: 'expense', status: 'paid', statusLabel: 'Paid', requestedBy: 'Demo Staff',
       amount: 820, categoryLabel: 'Fuel', description: 'Delivery run to Whitefield', payee: { name: 'Demo Staff' }, createdAt: ago(50),
     },
@@ -42,7 +47,9 @@ export function createMockTeamsApi(): TeamsApi {
     async myPayments(tab) {
       await wait();
       const rows = payments.filter((p) => tab === 'all'
-        || (tab === 'open' && p.status === 'submitted')
+        || ((tab === 'open' || tab === 'to_approve') && p.status === 'submitted')
+        || (tab === 'to_pay' && p.status === 'approved')
+        || (tab === 'on_hold' && p.status === 'on_hold')
         || (tab === 'paid' && p.status === 'paid')
         || (tab === 'declined' && p.status === 'declined'));
       return { requests: rows, nextCursor: null };
