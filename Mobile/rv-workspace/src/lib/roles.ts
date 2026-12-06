@@ -86,6 +86,8 @@ export type Access = {
   priceTools: boolean;
   /** Help — how to use the panel: every team. */
   help: boolean;
+  /** Sprocket, the read-only assistant (navFor: every team; /admin/sprocket for the admin — the server allows staff and admin). */
+  sprocket: boolean;
 };
 
 export const NO_ACCESS: Access = {
@@ -96,6 +98,7 @@ export const NO_ACCESS: Access = {
   refunds: false, paySupplier: false, supplierCredit: false, paymentsDesk: false,
   newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
   profile: false, myTeam: false, learning: false, priceTools: false, help: false,
+  sprocket: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -114,6 +117,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       newQuotation: false, customers: true, pastSales: true, salesRatings: true, supplierEdit: true,
       // The admin has no team of their own: My team, Past members, Lessons and Training are /admin pages on RV web.
       profile: true, myTeam: false, learning: false, priceTools: true, help: true,
+      sprocket: true,
     };
   }
   const s = me.staff;
@@ -191,6 +195,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     learning: true,
     priceTools: team === 'procurement',
     help: true,
+    sprocket: true,
   };
 }
 

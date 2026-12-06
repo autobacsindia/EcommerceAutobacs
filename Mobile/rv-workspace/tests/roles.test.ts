@@ -24,7 +24,7 @@ describe('accessFor mirrors the RV web menu', () => {
       handover: true, extraReceived: false, gstInvoices: false, deliveryFees: false,
       refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
       newQuotation: true, customers: false, pastSales: true, salesRatings: true, supplierEdit: false,
-      profile: true, myTeam: true, learning: true, priceTools: false, help: true,
+      profile: true, myTeam: true, learning: true, priceTools: false, help: true, sprocket: true,
     });
   });
 
@@ -77,7 +77,7 @@ describe('accessFor mirrors the RV web menu', () => {
         handover: true, extraReceived: team === 'marketing', gstInvoices: false, deliveryFees: false,
         refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
       newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
-        profile: true, myTeam: true, learning: true, priceTools: false, help: true,
+        profile: true, myTeam: true, learning: true, priceTools: false, help: true, sprocket: true,
       });
     }
   });
@@ -92,7 +92,7 @@ describe('accessFor mirrors the RV web menu', () => {
       handover: true, extraReceived: true, gstInvoices: true, deliveryFees: true,
       refunds: true, paySupplier: true, supplierCredit: true, paymentsDesk: true,
       newQuotation: false, customers: true, pastSales: true, salesRatings: true, supplierEdit: true,
-      profile: true, myTeam: false, learning: false, priceTools: true, help: true,
+      profile: true, myTeam: false, learning: false, priceTools: true, help: true, sprocket: true,
     });
   });
 });
@@ -250,7 +250,7 @@ describe('team and tools (batch 5) mirror navFor', () => {
   test('every team: profile, my team, past members, lessons, training, help', () => {
     for (const team of teams) {
       for (const isHead of [false, true]) {
-        expect(accessFor(staff({ team, isHead }))).toMatchObject({ profile: true, myTeam: true, learning: true, help: true });
+        expect(accessFor(staff({ team, isHead }))).toMatchObject({ profile: true, myTeam: true, learning: true, help: true, sprocket: true });
       }
     }
   });
@@ -267,6 +267,6 @@ describe('team and tools (batch 5) mirror navFor', () => {
   });
 
   test('nobody signed in or a customer gets none of them', () => {
-    expect(NO_ACCESS).toMatchObject({ profile: false, myTeam: false, learning: false, priceTools: false, help: false });
+    expect(NO_ACCESS).toMatchObject({ profile: false, myTeam: false, learning: false, priceTools: false, help: false, sprocket: false });
   });
 });

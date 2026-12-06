@@ -14,7 +14,7 @@
  */
 import { useState } from 'react';
 import { Linking, View } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, supplyApi, type EnquiryFull, type EnquirySupplierRow } from '../../src/api';
 import { formatWhen } from '../../src/lib/dates';
@@ -205,6 +205,7 @@ export default function EnquiryScreen() {
           </T>
         ) : null}
         {closed ? <Button label="Reopen" icon="refresh-outline" loading={reopen.isPending} onPress={() => reopen.mutate()} /> : null}
+        {!closed && !closing ? <Button label="Edit" icon="create-outline" onPress={() => router.push({ pathname: '/enquiry/edit/[id]', params: { id: e.id } })} /> : null}
         {!closed && !closing ? <Button label="Close…" icon="checkmark-circle-outline" onPress={() => setClosing(true)} /> : null}
         {reopen.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(reopen.error)}</T> : null}
       </Card>

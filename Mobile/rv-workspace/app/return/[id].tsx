@@ -7,9 +7,11 @@
  * form shows comes from the server's `can` flags; the server re-checks every
  * action. The customer refund is Accounts' own screen (Return refund) — this
  * screen links to it when the server says this person may send it. Figures
- * shown are the server's. Editing a raised return (items, evidence) and raising
- * a new one stay on RV web.
+ * shown are the server's. Edit (when the server's `can.edit`) is
+ * src/returns/EditReturnForm; raising a new return and adding photos or a video
+ * file to one stay on RV web (they need the customer's own files, not a camera).
  */
+import { useState } from 'react';
 import { Linking, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
@@ -20,6 +22,7 @@ import { formatWhen } from '../../src/lib/dates';
 import { rupees, statusLabel } from '../../src/lib/format';
 import { FAULT_LABEL, faultNow } from '../../src/lib/supply';
 import { ProofThumbs } from '../../src/orders/dispatchParts';
+import { EditReturnForm } from '../../src/returns/EditReturnForm';
 import { InspectionForm, PickupForm, ReviewForm, SupplierCheckForm } from '../../src/returns/ReturnForms';
 import { SupplierClaims } from '../../src/returns/SupplierClaims';
 import { returnCaseKey } from '../../src/work/keys';
@@ -58,6 +61,7 @@ export default function ReturnCaseScreen() {
   const access = useAccess();
   const q = useQuery({ queryKey: returnCaseKey(id), queryFn: () => supplyApi.returnCase(id) });
   const pull = usePullRefresh(() => q.refetch());
+  const [editing, setEditing] = useState(false);
   const r = q.data;
 
   if (q.isPending) return <Screen><Stack.Screen options={{ title: 'Return' }} /><DetailSkeleton /></Screen>;
@@ -110,6 +114,9 @@ export default function ReturnCaseScreen() {
         <T kind="small">Inspection: {r.inspection.passed ? 'passed' : 'failed'}{r.inspection.notes ? ` — ${r.inspection.notes}` : ''}</T>
       ) : null}
       {!r.can.edit && r.editLock ? <T kind="caption">{r.editLock}</T> : null}
+      {r.can.edit ? (editing
+        ? <EditReturnForm key={r.updatedAt ?? 'edit'} r={r} onDone={() => setEditing(false)} />
+        : <Button label="Edit this return" icon="create-outline" onPress={() => setEditing(true)} />) : null}
 
       {r.can.review ? <ReviewForm r={r} /> : null}
       {r.can.pickup || r.can.droppedAtStore || r.can.received ? <PickupForm r={r} /> : null}

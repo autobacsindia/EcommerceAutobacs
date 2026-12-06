@@ -114,6 +114,7 @@ export default function Home() {
   const transferCount = transfers.data ? (transfers.data.summary?.count ?? transfers.data.transfers.length) : 0;
 
   const rows: { icon: Parameters<typeof NavRow>[0]['icon']; label: string; hint: string; href: Href; show: boolean }[] = [
+    { icon: 'sparkles-outline', label: 'Sprocket', hint: 'Your work assistant: today’s briefing and quick look-ups', href: '/sprocket', show: access.sprocket },
     { icon: 'shield-checkmark-outline', label: 'Waiting for approval', hint: 'Supplier payments, expenses, bank transfers, supplier credit and changes', href: '/approvals', show: access.approvals },
     { icon: 'arrow-undo-circle-outline', label: 'Refunds', hint: 'Cancelled orders and returned items — money going back to customers', href: '/refunds', show: access.refunds },
     { icon: 'document-text-outline', label: 'Quotations', hint: me.staff?.isHead ? 'Your team’s quotes and discount requests' : 'Your quotes, on hold and accepted', href: '/quotations', show: access.quotations },
@@ -133,7 +134,7 @@ export default function Home() {
     { icon: 'time-outline', label: 'Past sales', hint: 'Offline sales entered from bills', href: '/past-sales', show: access.pastSales },
     { icon: 'star-outline', label: 'Service ratings', hint: 'How customers rated each salesperson, by month', href: '/sales-ratings', show: access.salesRatings },
     { icon: 'business-outline', label: 'Suppliers', hint: access.supplierEdit ? 'Add, edit and how we pay them' : 'Contacts and how we pay them', href: '/suppliers', show: access.suppliers },
-    { icon: 'chatbox-ellipses-outline', label: 'Supplier enquiries', hint: 'Send on WhatsApp, see replies, close', href: '/enquiries', show: access.enquiries },
+    { icon: 'chatbox-ellipses-outline', label: 'Supplier enquiries', hint: 'Ask suppliers for prices, see replies, close', href: '/enquiries', show: access.enquiries },
     { icon: 'pricetag-outline', label: 'Delivery fees', hint: 'The courier rates customers are charged at checkout', href: '/delivery-fees', show: access.deliveryFees },
     { icon: 'bug-outline', label: 'Website errors', hint: 'Problems customers hit on the website', href: '/site-errors', show: access.siteErrors },
     { icon: 'call-outline', label: 'Leads', hint: 'Follow-ups and next dates', href: '/leads', show: access.websiteLeads || access.metaLeads },
@@ -269,7 +270,7 @@ export default function Home() {
           ))}
         </Card>
         <T kind="caption" style={{ textAlign: 'center' }}>
-          Product editing, price tools, reports and HR (leave, attendance, salary — RV Team app) stay elsewhere.
+          Product editing, marketing, supplier partners, reports and HR (leave, attendance, salary — RV Team app) stay elsewhere.
         </T>
       </Screen>
       {access.tasks ? <Fab onPress={go('/tasks/new')} /> : null}

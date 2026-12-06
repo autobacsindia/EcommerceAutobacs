@@ -32,6 +32,8 @@ import { createMockPeopleApi } from './peopleMock';
 import { createLearnApi, type LearnApi } from './learn';
 import { createMockLearnApi } from './learnMock';
 import { createMockToolsApi, createToolsApi, type ToolsApi } from './tools';
+import { createSprocketApi, type SprocketApi } from './sprocket';
+import { createMockSprocketApi } from './sprocketMock';
 import { downloadToCache } from '../files/download';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_WS_MOCK === '1';
@@ -90,6 +92,9 @@ export const learnApi: LearnApi = IS_MOCK ? createMockLearnApi() : createLearnAp
 /** Procurement's shipping fee estimate. */
 export const toolsApi: ToolsApi = IS_MOCK ? createMockToolsApi() : createToolsApi(real().http);
 
+/** Sprocket, the read-only staff assistant. */
+export const sprocketApi: SprocketApi = IS_MOCK ? createMockSprocketApi() : createSprocketApi(real().http);
+
 export { ApiError, errorMessage } from './http';
 export type * from './types';
 export type * from './tasks';
@@ -104,6 +109,7 @@ export type * from './supply';
 export type * from './people';
 export type * from './learn';
 export type * from './tools';
+export type * from './sprocket';
 export type { OrderList } from './orders';
 export type { LeadView, FollowUpInput } from './leads';
 export type {

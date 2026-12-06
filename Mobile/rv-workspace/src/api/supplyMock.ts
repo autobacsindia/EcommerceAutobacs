@@ -24,7 +24,8 @@ function base(id: string, ref: string, over: Partial<ReturnCase>): ReturnCase {
     origin: 'customer', destination: null, supplierName: null, pickupMode: null, pickupAttempts: 0,
     problemDescription: 'The seat covers do not fit the 2023 model.', raisedBy: null, seller: 'Website',
     customerContact: { name: 'Meera S', phone: '9800000041' },
-    lines: [{ key: 'l1', orderItemId: 'l1', name: 'Seat cover set', quantity: 1, unitPrice: 4200, reasonLabel: 'Website said it fits, but it does not', fault: { claimed: 'ours', confirmed: null, note: null } }],
+    updatedAt: ago(30),
+    lines: [{ key: 'l1', orderItemId: 'l1', name: 'Seat cover set', quantity: 1, unitPrice: 4200, reason: 'wrong_fitment_info', reasonLabel: 'Website said it fits, but it does not', fault: { claimed: 'ours', confirmed: null, note: null } }],
     evidence: { video: null, videoLink: null, proofOfPurchase: null, images: [] },
     files: [], destinationOptions: { suppliers: ['Om Auto Parts'] }, courier: null, pickup: null, inspection: null,
     rejectionReason: null, refundDetail: null, supplierClaims: [], repeatReturns: 1,
@@ -37,7 +38,14 @@ function base(id: string, ref: string, over: Partial<ReturnCase>): ReturnCase {
 const CLAIM: ReturnClaim = { _id: 'cl1', status: 'open', supplierName: 'Om Auto Parts' };
 
 let cases: ReturnCase[] = [
-  base('rc1', 'RT-0101', { can: { ...NO_CAN, review: true } }),
+  base('rc1', 'RT-0101', {
+    origin: 'staff', raisedBy: 'Demo Staff', can: { ...NO_CAN, review: true, edit: true, editReason: true, editRemoveLine: true },
+    evidence: { video: null, videoLink: 'https://drive.google.com/file/d/demo', proofOfPurchase: null, images: [{ url: 'https://example.com/p1.jpg' }, { url: 'https://example.com/p2.jpg' }] },
+    lines: [
+      { key: 'l1', orderItemId: 'l1', name: 'Seat cover set', quantity: 2, unitPrice: 4200, reason: 'wrong_fitment_info', reasonLabel: 'Website said it fits, but it does not', fault: { claimed: 'ours', confirmed: null, note: null } },
+      { key: 'l1b', orderItemId: 'l1b', name: 'Floor mats', quantity: 1, unitPrice: 1800, reason: 'wrong_item', reasonLabel: 'Wrong item shipped', fault: { claimed: 'ours', confirmed: null, note: null } },
+    ],
+  }),
   base('rc2', 'RT-0102', {
     customer: 'Anil P', orderNumber: 'AB-10402', status: 'approved', stage: 'Pickup to arrange', destination: 'warehouse',
     customerContact: { name: 'Anil P', phone: '9800000052' }, can: { ...NO_CAN, pickup: true, droppedAtStore: true },
@@ -121,6 +129,8 @@ let enquiry: EnquiryFull = {
   best: { i1: 'row1' },
 };
 
+const madeWith = new Set<string>();
+
 export function createMockSupplyApi(): SupplyApi {
   const find = (id: string) => {
     const r = cases.find((c) => c.id === id);
@@ -148,6 +158,23 @@ export function createMockSupplyApi(): SupplyApi {
 
   return {
     async returnCase(id) { await wait(); return find(id); },
+    async editReturn(id, body) {
+      await wait(400);
+      const r = find(id);
+      if (!r.can.edit) throw new ApiError(r.editLock || 'This return can no longer be edited.', 409);
+      if (body.updatedAt !== r.updatedAt) throw new ApiError('Someone else changed this return just now. It has been read again — check it and try once more.', 409);
+      const lines = r.lines.flatMap((l, i) => {
+        const c = body.lines?.find((x) => x.key === (l.key ?? l.orderItemId ?? String(i)));
+        if (c?.remove) return [];
+        return [{ ...l, quantity: c?.quantity ?? l.quantity, reason: c?.reason ?? l.reason }];
+      });
+      return save(id, {
+        ...r, lines, updatedAt: now(),
+        problemDescription: body.description ?? r.problemDescription,
+        evidence: { ...r.evidence, images: body.evidence?.keepImages ? r.evidence.images.filter((_, i) => body.evidence!.keepImages!.includes(i)) : r.evidence.images, videoLink: body.evidence?.videoLink ?? r.evidence.videoLink },
+        refundDetail: body.pickupCost ? { ...(r.refundDetail ?? {}), pickupDeduction: body.pickupCost.rupees, pickupDeductionReason: body.pickupCost.reason } : r.refundDetail,
+      }, 'Return edited');
+    },
     async returnAction(id, step, body) {
       await wait(400);
       const r = find(id);
@@ -245,6 +272,52 @@ export function createMockSupplyApi(): SupplyApi {
     },
 
     async enquiry(id) { await wait(); return enq(id); },
+    async enquiryProducts(q) {
+      await wait();
+      const all = [
+        { id: 'p1', name: 'Fender flares, Thar 2023', sku: 'FF-THAR-23', image: '' },
+        { id: 'p2', name: 'Roof rack, Thar', sku: 'RR-THAR', image: '' },
+        { id: 'p3', name: 'Seat cover set, Hilux', sku: 'SC-HLX', image: '' },
+      ];
+      return all.filter((p) => `${p.name} ${p.sku}`.toLowerCase().includes(q.trim().toLowerCase()));
+    },
+    async enquirySuppliers(q) {
+      await wait();
+      const t = q.trim().toLowerCase();
+      return suppliers.filter((x) => x.active !== false && (!t || x.name.toLowerCase().includes(t)))
+        .map((x) => ({ id: x.id, name: x.name, phone: x.phone, contactPerson: x.contactPerson }));
+    },
+    async createEnquiry(body) {
+      await wait(500);
+      if (body.formKey && madeWith.has(body.formKey)) return enquiry;
+      if (body.formKey) madeWith.add(body.formKey);
+      enquiry = {
+        ...enquiry, id: 'e1', ref: 'EQ-0043', status: 'sent', createdAt: now(), updatedAt: now(), closedAt: null, closedByName: '', closeNote: '', chosenSupplierRow: null,
+        neededBy: body.neededBy ? `${body.neededBy}T00:00:00+05:30` : null, deliverTo: body.deliverTo, notes: body.notes, showTargetPrice: body.showTargetPrice,
+        items: body.items.map((i, n) => ({ id: `ni${n + 1}`, productId: i.productId, name: i.name, brand: i.brand, partNo: i.partNo, fitment: i.fitment, qty: i.qty, unit: i.unit, targetPaise: i.target ? Math.round(Number(i.target) * 100) : null, note: i.note })),
+        suppliers: body.supplierIds.map((sid, n) => ({ id: `nr${n + 1}`, supplierId: sid, name: suppliers.find((x) => x.id === sid)?.name ?? 'Supplier', phone: suppliers.find((x) => x.id === sid)?.phone ?? '', sentAt: null, repliedAt: null, note: '', quotes: [] })),
+        best: {},
+      };
+      return enquiry;
+    },
+    async updateEnquiry(id, body) {
+      await wait(500);
+      const e = enq(id);
+      if (e.status === 'closed') throw new ApiError('This enquiry is closed — reopen it first.', 409);
+      if (body.updatedAt !== e.updatedAt) throw new ApiError('Someone else changed this enquiry just now — reload it to see their changes.', 409);
+      const keptItems = new Set(body.items.map((i) => i.id).filter(Boolean));
+      enquiry = {
+        ...e, updatedAt: now(),
+        neededBy: body.neededBy ? `${body.neededBy}T00:00:00+05:30` : null, deliverTo: body.deliverTo, notes: body.notes, showTargetPrice: body.showTargetPrice,
+        items: body.items.map((i, n) => ({ ...(e.items.find((x) => x.id === i.id) ?? {}), id: i.id ?? `ni${Date.now()}${n}`, productId: i.productId, name: i.name, brand: i.brand, partNo: i.partNo, fitment: i.fitment, qty: i.qty, unit: i.unit, targetPaise: i.target ? Math.round(Number(i.target) * 100) : null, note: i.note })),
+        suppliers: body.supplierIds.map((sid, n) => {
+          const old = e.suppliers.find((r) => r.supplierId === sid);
+          if (old) return { ...old, quotes: old.quotes.filter((q) => keptItems.has(q.itemId)) };
+          return { id: `nr${Date.now()}${n}`, supplierId: sid, name: suppliers.find((x) => x.id === sid)?.name ?? 'Supplier', phone: suppliers.find((x) => x.id === sid)?.phone ?? '', sentAt: null, repliedAt: null, note: '', quotes: [] };
+        }),
+      };
+      return enquiry;
+    },
     async markEnquirySent(id, rowId) {
       await wait();
       const e = enq(id);

@@ -48,6 +48,9 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | B2B / B2C · Pay later (read only) | accounts, GTM head | `/staff/pay-later` |
 | Suppliers: Active / Inactive / All, search; Add, Edit, Mark inactive / Reactivate; accounts: Show account number (audit-logged) | list: procurement + accounts; add/edit: procurement, admin (the row's server `can.edit`); reveal: accounts (`can.revealAccount`) | `/suppliers?status=&q=&after=`, `/suppliers/:id`, `POST /suppliers`, `PUT /suppliers/:id`, `POST /suppliers/:id/active`, `POST /suppliers/:id/account-number` |
 | Supplier enquiries: list, one enquiry (items, quotes, best price), Open WhatsApp (marks sent), Type in / change a supplier's quote, Close / Reopen | procurement, admin | `/supplier-enquiries`, `/supplier-enquiries/:id`, `POST …/suppliers/:rowId/sent`, `PUT …/suppliers/:rowId/quote`, `POST …/close`, `POST …/reopen` |
+| New / edit a supplier enquiry: items (catalogue search or any typed item), needed by, deliver to, remarks, show target price, which suppliers | procurement, admin | `/supplier-enquiries/products?q=`, `/suppliers?status=active&q=` (or `&sort=name`), `POST /supplier-enquiries` (`formKey`), `PUT /supplier-enquiries/:id` (`updatedAt`) |
+| Edit a raised return: the problem text, items (quantity down, take one off, the reason before approval), which customer photos stay, a new video link, the pickup cost (operations) — after a yes | whoever the return's server `can.edit` allows (`editReason`, `editRemoveLine`, `editPickupCost`); `editLock` says why not | `PATCH /staff/returns/:id` (`updatedAt`) |
+| Sprocket: today's briefing (+ refresh), four quick questions, chat, thumbs up / down, links to the order / task / lead screens this person has. Read only | everyone (staff and admin) | `/staff/sprocket/status`, `/briefing`, `POST /briefing/refresh`, `/conversation`, `POST /feedback`, `POST /chat/stream` |
 | My profile (camera photo, name, phone, job title, date of birth, emergency contact, bio) · Change password | everyone (Me tab); Change password only for staff with their own email login — after a change every device, this phone included, signs in again | `GET/PUT /profile`, `POST/DELETE /profile/avatar`, `POST /staff/password` |
 | My team: members and invites, search; heads: add a company login, invite by email, withdraw an invite, change a company login's password, remove from the team (each after a yes) | every team; the buttons only when the server's `canManage` (never on yourself; a head never on another head) | `/staff/team`, `POST /staff/accounts`, `POST/DELETE /staff/invites`, `POST /staff/members/:id/password`, `…/deactivate` |
 | Past members: list, their work, handover note, tasks / orders, team notes (add, edit with `rev`, delete) | every team (the server scopes to your team; note buttons from `canWrite` / `can.edit` / `can.delete`) | `/staff/past-members` (+`/:id`, `/tasks`, `/orders`, `/notes`) |
@@ -62,10 +65,10 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 
 The screens only decide what is **shown**. Every request is checked by the
 server on its own; if they ever disagree the server wins and the screen shows
-its answer. Stays on RV web: splitting a payment into several links, setting bank / GPay-QR pay details and recording a customer's bank transfer, the past-sales spreadsheet upload and linking a past-sale item to a website product, making / editing a supplier enquiry and its photos, raising / editing a return, the admin's
+its answer. Stays on RV web: splitting a payment into several links, setting bank / GPay-QR pay details and recording a customer's bank transfer, the past-sales spreadsheet upload and linking a past-sale item to a website product, a supplier enquiry's item photos and the in-form price calculator, raising a return and adding photos / a video file to one (they need the customer's own files, not a camera), the admin's
 bank/UPI refund payout, made-to-order supplier deals, a new (unsaved) supplier or a
 foreign-currency bill on a payment, adding/correcting supplier credit, return pickups/inspections,
-product editing, marketing, Sprocket, reports; writing or editing a lesson or a training,
+product editing, marketing, Supplier partners, reports; writing or editing a lesson or a training,
 the admin's Staff screen (change team / head, show a password), a claim paid into a bank account; uploading or replacing a GST invoice PDF and attaching PDF dispatch
 proofs (the app has a camera, not a file picker); recording a resignation and
 changing its dates / successor; adding, correcting or voiding an extra payment;
@@ -89,9 +92,22 @@ edit form reads its one supplier fresh and that read is not kept after the
 screen closes, and a revealed number lives in its card until Hide. Nothing is
 logged or written to storage.
 
-Still on RV web for these areas: raising or editing a return, "Suppliers owe
-us", the per-supplier credit panel and list filters, making/editing an enquiry
-and typing in quotes, item photos, and all of Supplier partners.
+Still on RV web for these areas: raising a return, "Suppliers owe
+us", the per-supplier credit panel and list filters, enquiry item photos, and
+all of Supplier partners.
+
+## Sprocket on the phone
+
+The same endpoints as RV web. The chat turn is a Server-Sent Events POST:
+where the runtime can read a response as a stream (the web preview) the answer
+appears as it is written; React Native's own `fetch` cannot, so on the phone
+the answer appears whole once the server has finished (the "Thinking…" line
+shows meanwhile). A question is sent once and never retried on its own — a
+retry is a second paid call — and leaving the screen stops it. The conversation
+lives in the screen's memory and on the server only: nothing is logged, written
+to storage, or kept in the query cache after the screen closes. Product links
+in an answer open the website only when its address is configured
+(`EXPO_PUBLIC_WEB_URL` or `expo.extra.webUrl`, https); without it they are not drawn.
 
 ## Money rules
 

@@ -61,6 +61,8 @@ export type ReturnLine = {
   name: string;
   quantity: number;
   unitPrice: number;
+  /** The reason code (lib/returnEdit RETURN_REASON_OPTIONS); the label is the server's. */
+  reason?: string;
   reasonLabel: string;
   fault: { claimed: ReturnFault; confirmed: ReturnFault | null; note: string | null };
 };
@@ -95,17 +97,23 @@ export type ReturnCase = {
   } | null;
   rejectionReason: string | null;
   /** The server's refund figures (shown only; the refund itself is on the Return refund screen). */
-  refundDetail: { status?: string; finalAmount?: number; pickupDeduction?: number } | null;
+  refundDetail: { status?: string; finalAmount?: number; pickupDeduction?: number; pickupDeductionReason?: string | null } | null;
   supplierClaims: ReturnClaim[];
   repeatReturns: number;
   timeline: { status: string; note?: string; timestamp: string }[];
   can: {
     review: boolean; pickup: boolean; droppedAtStore: boolean; received: boolean; supplierCheck: boolean;
     inspect: boolean; refund: boolean; supplierClaims: boolean; supplierMoney: boolean;
-    edit?: boolean;
+    /** Edit a raised return: the text, the items (down only), the evidence. `editLock` says why not. */
+    edit?: boolean; editReason?: boolean; editRemoveLine?: boolean;
+    /** Operations, after inspection and before the refund is sent: the pickup cost taken off the refund. */
+    editPickupCost?: boolean;
   };
   editLock?: string | null;
+  /** The version an edit saves against — a stale form is refused (409), never merged. */
+  updatedAt?: string;
 };
+export type ReturnEditBody = import('../lib/returnEdit').ReturnEditBody;
 
 export type ReturnActionBody = Record<string, unknown>;
 
@@ -154,7 +162,7 @@ export type SupplierFull = SupplierInput & {
 // ── supplier enquiries ───────────────────────────────────────────────────────
 
 export type EnquiryItemFull = {
-  id: string; name: string; brand: string; partNo: string; fitment: string; qty: number; unit: string;
+  id: string; productId?: string | null; name: string; brand: string; partNo: string; fitment: string; qty: number; unit: string;
   targetPaise: number | null; note: string; image?: string; photos?: { id: string; name: string }[];
 };
 export type EnquiryQuote = {
@@ -176,6 +184,12 @@ export type EnquiryFull = {
   best: Record<string, string>;
 };
 
+/** A catalogue match for an item line (GET /supplier-enquiries/products?q=). The price is not used by the form. */
+export type EnquiryProduct = { id: string; name: string; sku: string; image: string };
+/** A supplier to send to: only what the picker shows — bank details are dropped as the row arrives. */
+export type EnquirySupplierOption = { id: string; name: string; phone: string; contactPerson: string };
+export type EnquiryBody = import('../lib/enquiryForm').EnquiryBody;
+
 export type EnquiryQuoteBody = ReturnType<typeof import('../lib/enquiryQuote').quoteBody>;
 
 // ── API ──────────────────────────────────────────────────────────────────────
@@ -184,6 +198,8 @@ export interface SupplyApi {
   returnCase(id: string): Promise<ReturnCase>;
   /** One step on a return; multipart when photos are attached, JSON otherwise. Answers with the server's return. */
   returnAction(id: string, step: string, body: ReturnActionBody, photos?: Frame[]): Promise<ReturnCase>;
+  /** PATCH /staff/returns/:id with the `updatedAt` it was read with. The server reprices the refund; a stale form is a 409. */
+  editReturn(id: string, body: ReturnEditBody): Promise<ReturnCase>;
 
   supplier(id: string): Promise<SupplierFull>;
   createSupplier(body: SupplierInput): Promise<SupplierFull>;
@@ -193,6 +209,14 @@ export interface SupplyApi {
   revealAccount(id: string): Promise<string>;
 
   enquiry(id: string): Promise<EnquiryFull>;
+  /** Catalogue search for an item line (2+ letters; the same search the quotation form uses). */
+  enquiryProducts(q: string): Promise<EnquiryProduct[]>;
+  /** Active suppliers to send to: searched by the server, or A–Z when nothing is typed (first page only). */
+  enquirySuppliers(q: string): Promise<EnquirySupplierOption[]>;
+  /** POST with `formKey`: a second press, or a retry after a lost answer, returns the SAME enquiry. */
+  createEnquiry(body: EnquiryBody): Promise<EnquiryFull>;
+  /** PUT with the `updatedAt` it was read with: someone else's change, or a closed enquiry, is a 409. */
+  updateEnquiry(id: string, body: EnquiryBody): Promise<EnquiryFull>;
   markEnquirySent(id: string, rowId: string): Promise<EnquiryFull>;
   closeEnquiry(id: string, input: { note: string; chosenRowId: string | null }): Promise<EnquiryFull>;
   reopenEnquiry(id: string): Promise<EnquiryFull>;
@@ -216,6 +240,8 @@ export function createSupplyApi({ http, isWeb = false }: { http: Http; isWeb?: b
       return (await http.post<{ return: ReturnCase }>(path, body)).return;
     },
 
+    editReturn: async (id, body) => (await http.patch<{ return: ReturnCase }>(returnPaths.one(id), body)).return,
+
     supplier: async (id) => (await http.get<{ supplier: SupplierFull }>(`${S}/${enc(id)}`)).supplier,
     createSupplier: async (body) => (await http.post<{ supplier: SupplierFull }>(S, body)).supplier,
     updateSupplier: async (id, body) => (await http.put<{ supplier: SupplierFull }>(`${S}/${enc(id)}`, body)).supplier,
@@ -225,6 +251,17 @@ export function createSupplyApi({ http, isWeb = false }: { http: Http; isWeb?: b
     revealAccount: async (id) => (await http.post<{ accountNumber: string }>(`${S}/${enc(id)}/account-number`, {})).accountNumber,
 
     enquiry: async (id) => (await http.get<{ enquiry: EnquiryFull }>(`${E}/${enc(id)}`)).enquiry,
+    enquiryProducts: async (q) =>
+      ((await http.get<{ products: EnquiryProduct[] }>(`${E}/products?q=${enc(q.trim().slice(0, 100))}`)).products ?? [])
+        .map((p) => ({ id: p.id, name: p.name, sku: p.sku ?? '', image: p.image ?? '' })),
+    async enquirySuppliers(q) {
+      const term = q.trim().slice(0, 100);
+      const path = term ? `${S}?q=${enc(term)}&status=active` : `${S}?status=active&sort=name`;
+      const page = await http.get<{ suppliers: EnquirySupplierOption[] }>(path);
+      return (page.suppliers ?? []).map((x) => ({ id: x.id, name: x.name, phone: x.phone ?? '', contactPerson: x.contactPerson ?? '' }));
+    },
+    createEnquiry: async (body) => (await http.post<{ enquiry: EnquiryFull }>(E, body)).enquiry,
+    updateEnquiry: async (id, body) => (await http.put<{ enquiry: EnquiryFull }>(`${E}/${enc(id)}`, body)).enquiry,
     markEnquirySent: async (id, rowId) => (await http.post<{ enquiry: EnquiryFull }>(`${E}/${enc(id)}/suppliers/${enc(rowId)}/sent`, {})).enquiry,
     closeEnquiry: async (id, input) => (await http.post<{ enquiry: EnquiryFull }>(`${E}/${enc(id)}/close`, input)).enquiry,
     saveEnquiryQuote: async (id, rowId, body) =>

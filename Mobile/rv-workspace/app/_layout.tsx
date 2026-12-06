@@ -182,6 +182,7 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.enquiries}>
         <Stack.Screen name="enquiries" options={{ title: 'Supplier enquiries' }} />
         <Stack.Screen name="enquiry/[id]" options={{ title: 'Supplier enquiry' }} />
+        <Stack.Screen name="enquiry/edit/[id]" options={{ title: 'Enquiry' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.siteErrors}>
         <Stack.Screen name="site-errors" options={{ title: 'Website errors' }} />
@@ -265,6 +266,9 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.help}>
         <Stack.Screen name="help" options={{ title: 'Help' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.sprocket}>
+        <Stack.Screen name="sprocket" options={{ title: 'Sprocket' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.deliveryFees}>
         <Stack.Screen name="delivery-fees" options={{ title: 'Delivery fees' }} />

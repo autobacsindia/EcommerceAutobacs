@@ -2,7 +2,7 @@
  * Supplier enquiries (GET /supplier-enquiries?status=…) — procurement: what
  * was asked, how many suppliers got it and how many replied. A row opens the
  * enquiry (app/enquiry/[id].tsx): send on WhatsApp, see quotes, close, reopen.
- * Creating, editing and typing in quotes stay on RV web.
+ * "New enquiry" and Edit open app/enquiry/edit/[id].tsx.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -11,7 +11,7 @@ import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { queuesApi, type EnquiryRow, type EnquiryStatus } from '../src/api';
 import { formatDay, formatWhen } from '../src/lib/dates';
 import { ENQUIRIES_KEY } from '../src/work/keys';
-import { Card, Chip, Li, Screen, Segmented, T } from '../src/ui';
+import { Button, Card, Chip, Li, Screen, Segmented, T } from '../src/ui';
 import { Empty, PagedList } from '../src/ui/kit';
 import { PressScale } from '../src/ui/premium';
 
@@ -53,6 +53,7 @@ export default function Enquiries() {
       }}
     >
       <Stack.Screen options={{ title: 'Supplier enquiries' }} />
+      <Button label="New enquiry" icon="add" variant="primary" onPress={() => router.push({ pathname: '/enquiry/edit/[id]', params: { id: 'new' } })} />
       <Segmented
         value={status}
         onChange={setStatus}
@@ -65,7 +66,6 @@ export default function Enquiries() {
         empty={<Empty icon="chatbox-ellipses-outline" title="No enquiries here" />}
         render={(rows) => <Card style={{ paddingVertical: 4 }}>{rows.map((e, i) => <Row key={e.id} e={e} last={i === rows.length - 1} />)}</Card>}
       />
-      <T kind="caption" style={{ textAlign: 'center' }}>New enquiries and typing in quotes: RV web.</T>
     </Screen>
   );
 }
