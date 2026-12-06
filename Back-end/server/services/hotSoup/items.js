@@ -79,8 +79,8 @@ function view(step, doc, source, owner, now, cfg) {
     heat: heatOf(pct, cfg.heat),
     late: now.getTime() >= new Date(step.dueAt).getTime(),
     lateMin: now.getTime() >= new Date(step.dueAt).getTime() ? officeMinutesBetween(step.dueAt, now, cfg.office) : 0,
-    hrefAdmin: isOrder ? orderHref(doc._id, 'admin') : fields.hrefAdmin,
-    hrefTeam: isOrder ? orderHref(doc._id, 'staff') : fields.hrefTeam,
+    hrefAdmin: isOrder ? orderHref(doc._id, 'admin', step.stage) : fields.hrefAdmin,
+    hrefTeam: isOrder ? orderHref(doc._id, 'staff', step.stage) : fields.hrefTeam,
   };
 }
 
