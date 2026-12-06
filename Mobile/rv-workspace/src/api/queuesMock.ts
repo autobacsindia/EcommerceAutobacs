@@ -10,8 +10,15 @@ const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
 
 export function createMockQueuesApi(): QueuesApi {
   return {
-    async work() {
+    async work(queue) {
       await wait();
+      // Accounts' Refunds: the demo order with an item waiting for approval and a refund to retry.
+      if (queue === 'refunds') {
+        return {
+          nextCursor: null,
+          orders: [{ id: 'o5', orderNumber: 'AB-24098', customer: { name: 'Nisha Thomas' }, totalAmount: 9300, createdAt: ago(60), enteredAt: ago(22), soldBy: 'Website', city: 'Kottayam', lines: [{ name: 'Roof rail set', quantity: 1 }], summary: 'Refund approval' }],
+        };
+      }
       return {
         nextCursor: null,
         orders: [
@@ -21,8 +28,18 @@ export function createMockQueuesApi(): QueuesApi {
       };
     },
     async lineAction() { await wait(); },
-    async returns() {
+    async returns(queue) {
       await wait();
+      // Accounts' "Returned items": the two demo returns the refund screen opens (api/moneyMock.ts).
+      if (queue === 'refund') {
+        return {
+          nextCursor: null, summary: { count: 2 },
+          returns: [
+            { id: 'rr1', ref: 'RT-0091', orderId: 'o2', orderNumber: 'AB-10377', customer: 'Meera S', items: [{ name: 'Seat cover set', quantity: 1, reasonLabel: 'Wrong fit' }], status: 'received', stage: 'Refund due', refund: { status: 'pending', amount: 4050 }, createdAt: ago(50), ageDays: 2 },
+            { id: 'rr2', ref: 'RT-0094', orderId: 'o2', orderNumber: 'AB-10391', customer: 'Shree Motors', items: [{ name: 'Bull bar', quantity: 1, reasonLabel: 'Damaged on arrival' }], status: 'received', stage: 'Refund due', refund: { status: 'pending', amount: 19100 }, createdAt: ago(80), ageDays: 3 },
+          ],
+        };
+      }
       return { nextCursor: null, returns: [{ id: 'r1', ref: 'RT-0091', orderNumber: 'AB-10377', customer: 'Meera S', items: [{ name: 'Seat cover set', quantity: 1, reasonLabel: 'Wrong fit' }], status: 'pickup_scheduled', createdAt: ago(30), ageDays: 1, refund: { status: 'pending', amount: 8400 } }] };
     },
     async extras() {

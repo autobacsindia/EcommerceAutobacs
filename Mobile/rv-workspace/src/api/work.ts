@@ -141,7 +141,11 @@ export type PaymentRequest = {
   margin?: { below: boolean; pct: number | null; minPct: number; reason?: string } | null;
   rev?: number;
   createdAt: string;
-  can: { approve: boolean; decline: boolean };
+  /** Supplier credit used on it, the bill before credit, and whether credit pays all of it (the server's figures). */
+  credit?: { amount: number } | null;
+  bill?: number | null;
+  paidByCredit?: boolean;
+  can: { approve: boolean; decline: boolean; credit?: boolean };
 };
 export type PaymentPage = { requests: PaymentRequest[]; nextCursor: string | null; summary?: { count: number; capped: boolean } };
 

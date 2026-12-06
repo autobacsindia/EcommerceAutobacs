@@ -26,3 +26,7 @@ export const HANDOVER_KEY = ['handover'] as const;
 export const handoverKey = (id: string) => ['handover', 'one', id] as const;
 export const EXTRA_RECEIVED_KEY = ['extra-received'] as const;
 export const DELIVERY_FEES_KEY = ['delivery-fees'] as const;
+export const REFUNDS_KEY = ['refunds'] as const;
+export const returnRefundKey = (id: string) => ['return-refund', id] as const;
+export const orderPaymentsKey = (orderId: string) => ['order', orderId, 'supplier-payments'] as const;
+export const SUPPLIER_CREDIT_KEY = ['supplier-credit'] as const;

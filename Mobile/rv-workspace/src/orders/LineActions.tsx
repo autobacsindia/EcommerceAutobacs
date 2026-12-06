@@ -5,8 +5,8 @@
  *   GTM sellers  Customer will wait · Customer wants refund (asks once more;
  *                accounts reviews it — no money moves here) · Undo decision
  * Shipping is not a line button: the server's 'ship' / 'dispatch_own' actions feed
- * the dispatch forms (DispatchForms.tsx). Kept on RV web: approving a refund
- * (sends the money), supplier payments and supplier parts. After any answer the order and the
+ * the dispatch forms (DispatchForms.tsx). Accounts' refund buttons are in
+ * RefundParts.tsx, supplier payments and parts in SupplierLine.tsx. After any answer the order and the
  * queues are read again; nothing changes on screen until the server answered.
  */
 import { useState } from 'react';
