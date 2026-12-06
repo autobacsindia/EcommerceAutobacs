@@ -7,9 +7,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ImportBadge, ImportSection, ImportTimeline } from './ImportShipment';
 import type { ImportShipment } from './imports';
+import AuthContext from '@/context/AuthContext';
 
 let mockTeam = 'procurement';
-jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { role: 'staff', staff: { team: mockTeam, active: true } } }) }));
 const get = jest.fn();
 const post = jest.fn();
 jest.mock('@/lib/api-client', () => ({
@@ -32,7 +32,7 @@ const shipment = (over: Partial<ImportShipment> = {}): ImportShipment => ({
 });
 
 const wrap = (ui: React.ReactElement) => render(
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>,
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AuthContext.Provider value={{ user: { role: 'staff', staff: { team: mockTeam, active: true } } } as unknown as React.ContextType<typeof AuthContext>}>{ui}</AuthContext.Provider></QueryClientProvider>,
 );
 
 let fetchMock: jest.Mock;
@@ -86,6 +86,15 @@ describe('Import tracker', () => {
     unmount();
     mockTeam = 'operations';
     wrap(<ImportSection requestId="r1" importable />);
+    expect(screen.queryByRole('button', { name: /Track as import/ })).toBeNull();
+  });
+
+  it('renders without a login provider (other payment screens and their tests): no crash, no buttons', () => {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ImportSection requestId="r1" importable />
+      </QueryClientProvider>,
+    );
     expect(screen.queryByRole('button', { name: /Track as import/ })).toBeNull();
   });
 });

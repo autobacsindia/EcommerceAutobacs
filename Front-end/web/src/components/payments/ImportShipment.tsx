@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, FileText, Loader2, Plane, Ship, Undo2 } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
+import AuthContext from '@/context/AuthContext';
 import { formatDateIST, formatDateTimeIST } from '@/lib/datetime';
 import { ListSelect } from '@/components/panel/ListControls';
 import { useListParams } from '@/lib/hooks/useListParams';
@@ -28,9 +28,10 @@ export function ImportBadge({ s }: { s: Pick<ImportSummary, 'stage' | 'mode'> & 
   );
 }
 
-/** Procurement (and the admin) move a tracker; the server re-checks every call. */
+/** Procurement (and the admin) move a tracker; the server re-checks every call.
+ *  Reads the context softly: screens rendered without an AuthProvider just show no buttons. */
 function useMayUpdate() {
-  const { user } = useAuth();
+  const user = useContext(AuthContext)?.user;
   return user?.role === 'admin' || user?.staff?.team === 'procurement';
 }
 
