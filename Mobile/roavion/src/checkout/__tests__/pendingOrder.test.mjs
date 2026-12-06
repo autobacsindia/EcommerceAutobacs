@@ -44,3 +44,18 @@ test('server refusals: already paid vs expired vs anything else', () => {
   assert.equal(classifyCreatePaymentError({ status: 0 }), 'other');
   assert.equal(classifyCreatePaymentError(null), 'other');
 });
+
+test('a coupon or points change → new fingerprint, so a stale-priced order is never paid', () => {
+  const base = checkoutFingerprint(ITEMS, ADDR);
+  assert.equal(base, checkoutFingerprint(ITEMS, ADDR, {}));
+  assert.equal(base, checkoutFingerprint(ITEMS, ADDR, { couponCode: null, redeemKarmaPoints: 0 }));
+  const withCoupon = checkoutFingerprint(ITEMS, ADDR, { couponCode: 'save100' });
+  assert.notEqual(base, withCoupon);
+  assert.equal(withCoupon, checkoutFingerprint(ITEMS, ADDR, { couponCode: ' SAVE100 ' }));
+  assert.notEqual(withCoupon, checkoutFingerprint(ITEMS, ADDR, { couponCode: 'OTHER' }));
+  assert.notEqual(base, checkoutFingerprint(ITEMS, ADDR, { redeemKarmaPoints: 50 }));
+  assert.notEqual(
+    checkoutFingerprint(ITEMS, ADDR, { redeemKarmaPoints: 50 }),
+    checkoutFingerprint(ITEMS, ADDR, { redeemKarmaPoints: 80 }),
+  );
+});

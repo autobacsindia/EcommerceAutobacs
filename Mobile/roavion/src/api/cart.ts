@@ -7,6 +7,7 @@
  */
 import { api } from './client';
 import type { ApiImage } from './catalogue';
+import { toCheckoutQuote, type CheckoutQuote } from '../checkout/summary';
 
 export interface CartLine {
   productId: string;
@@ -102,36 +103,29 @@ export async function mergeGuestCart(): Promise<void> {
   await api.post('/cart/merge', {});
 }
 
-export interface QuoteLine {
-  name: string;
-  quantity: number;
-  lineTotal: number;
-}
-
-export interface CheckoutQuote {
-  subtotal: number;
-  shipping: number;
-  tax: number;
-  discount: number;
-  total: number;
-  lines: QuoteLine[];
-  currency: string;
+/**
+ * The server's price for this cart: items, coupon, Karma Points and delivery.
+ * The app shows it and never works one out itself (src/checkout/summary.ts).
+ */
+export async function fetchQuote(body: Record<string, unknown>, signal?: AbortSignal): Promise<CheckoutQuote> {
+  const res = await api.post<{ quote?: Record<string, unknown> }>('/checkout/quote', body, signal);
+  return toCheckoutQuote(res.quote);
 }
 
 /**
- * The authoritative price of this cart, recomputed server-side. This is what
- * the customer is charged — the app only displays it.
+ * Put a coupon on the cart. The SERVER decides whether it applies; a code it
+ * refuses comes back as an error with the reason. `discountApplied: false` means
+ * the code was saved but takes no money off this cart (the server says why).
  */
-export async function fetchQuote(body: Record<string, unknown> = {}): Promise<CheckoutQuote> {
-  const res = await api.post<{ quote?: Partial<CheckoutQuote>; [k: string]: unknown }>('/checkout/quote', body);
-  const q = (res.quote ?? res) as Partial<CheckoutQuote>;
-  return {
-    subtotal: q.subtotal ?? 0,
-    shipping: q.shipping ?? 0,
-    tax: q.tax ?? 0,
-    discount: q.discount ?? 0,
-    total: q.total ?? 0,
-    lines: q.lines ?? [],
-    currency: q.currency ?? 'INR',
-  };
+export async function applyCoupon(code: string): Promise<{ cart: Cart; discountApplied: boolean; message: string }> {
+  const res = await api.put<{ cart?: Parameters<typeof toCart>[0]; discountApplied?: boolean; message?: string }>(
+    '/cart/coupon',
+    { code },
+  );
+  return { cart: toCart(res.cart ?? {}), discountApplied: res.discountApplied !== false, message: res.message ?? '' };
+}
+
+export async function removeCoupon(): Promise<Cart> {
+  const res = await api.del<{ cart?: Parameters<typeof toCart>[0] }>('/cart/coupon');
+  return toCart(res.cart ?? {});
 }
