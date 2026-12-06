@@ -297,7 +297,8 @@ export function createHttp(deps: HttpDeps) {
     put: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PUT', body }),
     patch: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH', body }),
     del: <T>(path: string, body?: unknown) => request<T>(path, { method: 'DELETE', body }),
-    upload: <T>(path: string, form: FormData) => request<T>(path, { method: 'POST', form }),
+    /** Multipart write (POST, or PUT to correct a record). */
+    upload: <T>(path: string, form: FormData, method: 'POST' | 'PUT' = 'POST') => request<T>(path, { method, form }),
   };
 }
 

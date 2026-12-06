@@ -21,6 +21,7 @@ describe('accessFor mirrors the RV web menu', () => {
       quotations: true, approvals: false, teamSummary: true,
       delays: true, payments: true, roavPoints: true, googleReviews: true,
       workQueues: ['decisions'], returnQueues: ['mine'], extraCharges: true, payLater: true, suppliers: false, enquiries: false, siteErrors: false, hotSoup: true,
+      handover: true, extraReceived: false, gstInvoices: false, deliveryFees: false,
     });
   });
 
@@ -70,6 +71,7 @@ describe('accessFor mirrors the RV web menu', () => {
         allowed: true, tasks: true, orderLists: [], websiteLeads: false, metaLeads: false, quotations: false, approvals: false, teamSummary: false,
         delays: true, payments: true, roavPoints: false, googleReviews: false,
         workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: team === 'developer', hotSoup: true,
+        handover: true, extraReceived: team === 'marketing', gstInvoices: false, deliveryFees: false,
       });
     }
   });
@@ -81,6 +83,7 @@ describe('accessFor mirrors the RV web menu', () => {
       delays: true, payments: true, roavPoints: false, googleReviews: true,
       workQueues: ['procurement', 'deliveries', 'decisions', 'refunds'], returnQueues: ['all'],
       extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true, hotSoup: false,
+      handover: true, extraReceived: true, gstInvoices: true, deliveryFees: true,
     });
   });
 });
@@ -135,5 +138,45 @@ describe('team queues follow the RV web menu', () => {
   test('GTM lead: customer decisions + own returns + extra charges; pay later is the head only', () => {
     expect(accessFor(staff({ team: 'sales', canSell: true }))).toMatchObject({ workQueues: ['decisions'], returnQueues: ['mine'], extraCharges: true, payLater: false });
     expect(accessFor(staff({ team: 'sales', gtmRole: 'support' }))).toMatchObject({ workQueues: [], returnQueues: [], extraCharges: false });
+  });
+});
+
+describe('panel parity batch 1 (RV web navFor + the server checks)', () => {
+  const teams = ['sales', 'procurement', 'accounts', 'marketing', 'operations', 'developer', 'hr'] as const;
+
+  test('Handover: every team and the admin', () => {
+    for (const team of teams) expect(accessFor(staff({ team })).handover).toBe(true);
+    expect(accessFor({ role: 'admin', staff: null }).handover).toBe(true);
+    expect(NO_ACCESS.handover).toBe(false);
+  });
+
+  test('Extra payments received: accounts and the marketing team (head or not), the admin — nobody else', () => {
+    expect(accessFor(staff({ team: 'accounts' })).extraReceived).toBe(true);
+    expect(accessFor(staff({ team: 'marketing' })).extraReceived).toBe(true);
+    expect(accessFor(staff({ team: 'marketing', isHead: true })).extraReceived).toBe(true);
+    for (const team of ['sales', 'procurement', 'operations', 'developer', 'hr'] as const) {
+      expect(accessFor(staff({ team, isHead: true, canSell: true })).extraReceived).toBe(false);
+    }
+    expect(accessFor({ role: 'admin', staff: null }).extraReceived).toBe(true);
+  });
+
+  test('GST invoices: accounts and the admin only (a GTM head with the paid lists does not get them)', () => {
+    expect(accessFor(staff({ team: 'accounts' })).gstInvoices).toBe(true);
+    for (const team of ['sales', 'procurement', 'operations', 'marketing', 'developer', 'hr'] as const) {
+      expect(accessFor(staff({ team, isHead: true, canSell: true })).gstInvoices).toBe(false);
+    }
+    expect(accessFor({ role: 'admin', staff: null }).gstInvoices).toBe(true);
+  });
+
+  test('Delivery fees: procurement (members too) and the admin only', () => {
+    expect(accessFor(staff({ team: 'procurement' })).deliveryFees).toBe(true);
+    for (const team of ['sales', 'accounts', 'operations', 'marketing', 'developer', 'hr'] as const) {
+      expect(accessFor(staff({ team, isHead: true })).deliveryFees).toBe(false);
+    }
+    expect(accessFor({ role: 'admin', staff: null }).deliveryFees).toBe(true);
+  });
+
+  test('a customer gets none of them', () => {
+    expect(accessFor({ role: 'customer', staff: null })).toMatchObject({ handover: false, extraReceived: false, gstInvoices: false, deliveryFees: false });
   });
 });
