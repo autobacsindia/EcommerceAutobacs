@@ -9,8 +9,9 @@
  *   Suppliers        GET  /suppliers?q=&after=                          (read only; account numbers stay masked)
  *   Enquiries        GET  /supplier-enquiries?status=&after=            (read only)
  *   Website errors   GET  /client-errors, PATCH /client-errors/:id/status (developer, admin)
- * Kept on RV web on purpose: approving a refund (sends money), shipping with
- * photos, supplier payments, supplier/enquiry editing, customer refunds on returns.
+ * Kept on RV web on purpose: approving a refund (sends money), supplier payments,
+ * supplier/enquiry editing, customer refunds on returns. (Shipping with photos
+ * is in api/desk.ts.)
  */
 import type { Http } from './http';
 
@@ -44,7 +45,7 @@ export type WorkRow = {
 };
 export type WorkPage = { orders: WorkRow[]; nextCursor: string | null };
 
-/** The line buttons the app shows (the panel's own, minus the money/photo ones kept on RV web). */
+/** The line buttons the app shows (the panel's own, minus the money ones kept on RV web; shipping has its own forms). */
 export type LineAction = 'in_stock' | 'own_stock' | 'out_of_stock' | 'stock_undo' | 'wait' | 'refund' | 'decision_undo';
 export const APP_LINE_ACTIONS: readonly LineAction[] = ['in_stock', 'own_stock', 'out_of_stock', 'stock_undo', 'wait', 'refund', 'decision_undo'];
 

@@ -26,6 +26,12 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Google reviews: mine / check (verify, reject) | GTM / marketing head, admin | `/google-reviews/policy`, `/google-reviews[/mine]`, `POST /google-reviews/:id/verify\|reject` |
 | Order work queues: To do · Deliveries · Customer decisions · Refunds (cancelled orders) | procurement · operations (+procurement) · GTM sellers · accounts | `/staff/work?queue=…` |
 | Order line buttons: In stock / Our warehouse / Out of stock / Undo; Customer will wait / wants refund / Undo | only when the line's server `actions` list them | `POST /staff/work/orders/:id/lines/:itemId/{stock,decision,undo-stock,undo-decision}` |
+| Packing & dispatch: from the supplier (proof photos required) · from our warehouse (partner + tracking) | on the order, only when the server's `canShip` / `canDispatchOwn` (procurement, admin) and the line's `ship` / `dispatch_own` action | `POST /staff/work/orders/:id/ship`, `…/dispatch-own` (multipart `photo[]`), `/orders/tracking/carriers`, `/payment-requests/order/:id` (read: supplier balance holds) |
+| Parcel dispatch photos · Edit dispatch details · Send to customer (WhatsApp) | everyone who opens the order · when the parcel's `canEdit` · when `canContactCustomer` | proofs via `/staff/work/orders/:id/parcels/:sid/photo(s)`, `PUT /staff/work/orders/:id/parcels/:sid` |
+| GST invoices: waiting list, the card on an order (view PDF, send / send again) | Accounts, admin | `/gst-invoices/pending?show=missing\|unsent`, `/gst-invoices/orders/:id` (+`/file`), `POST …/send` |
+| Handover: yours + people leaving your team; note and responsibilities; Start handover; They are staying | everyone (list scoped by the server); writing when `can.writeNote`; moving work when `can.handover` (admin); cancelling when `can.manage` | `/staff/departures` (+`/mine`, `/:id`, `/:id/work`), `PATCH /:id`, `POST /:id/handover\|cancel` |
+| Extra payments received (read only, date filter, screenshots) | Accounts, Marketing, admin | `/staff/extra-received`, `/staff/extra-charges/:id/proof/:fileId` |
+| Delivery fees (rates only; switches shown, admin-only) | Procurement, admin | `GET/PUT /staff/delivery-fees` |
 | Returns (read only) | operations, procurement, accounts, GTM sellers | `/staff/returns?queue=…` |
 | Extra charges (+ approve / send back when `can.decide`) | accounts, GTM sellers | `/staff/extra-charges`, `POST /:id/approve\|reject` |
 | B2B / B2C · Pay later (read only) | accounts, GTM head | `/staff/pay-later` |
@@ -36,10 +42,13 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 
 The screens only decide what is **shown**. Every request is checked by the
 server on its own; if they ever disagree the server wins and the screen shows
-its answer. Stays on RV web: making/editing quotations, packing and dispatch
-with photos, approving refunds (sends money), supplier payments and supplier
-parts, return pickups/inspections, editing suppliers and enquiries, fuel claims,
-product editing, price tools, reports. HR (leave, attendance, salary) is the
+its answer. Stays on RV web: making/editing quotations, approving refunds
+(sends money), supplier payments and supplier parts, return pickups/inspections,
+editing suppliers and enquiries, fuel claims, product editing, price tools,
+reports; uploading or replacing a GST invoice PDF and attaching PDF dispatch
+proofs (the app has a camera, not a file picker); recording a resignation and
+changing its dates / successor; adding, correcting or voiding an extra payment;
+the remote-area PIN list and the delivery-fee on/off switches (admin). HR (leave, attendance, salary) is the
 RV Team app.
 
 Phone push notifications are not switched on yet: the bell re-reads the unread
@@ -55,7 +64,12 @@ The phone never computes a price, total, discount or due. It prints the server's
 numbers (`src/lib/format.ts rupees`) and every change goes through the same
 server endpoint as RV web. Lead and task writes are never optimistic: the screen
 changes after the server answered; a 409 (someone else got there first) shows
-the server's message and re-reads.
+the server's message and re-reads. Dispatch is the same: the order on screen
+is replaced only by the server's answer, and a second press cannot make a
+second parcel (the server's compare-and-set refuses it). Delivery fees are the
+one place the phone edits money *settings*: it sends the rates as typed, the
+server validates them, and the card is re-read just before saving so someone
+else's change is never silently overwritten.
 
 ## Run
 
@@ -93,3 +107,4 @@ update channel. Once, on the owner's account: `eas init` (adds
 | Lead follow-up rules | `src/lib/leads.ts`, `src/leads/*`, `tests/leads.test.ts` |
 | Screens | `app/(tabs)/*`, `app/{inbox,approvals,team}.tsx`, `app/{problems,quotations}/*`, `app/{tasks,jobs,orders,leads,meta-leads}/[id].tsx` |
 | Work calls (paths, bodies, stale-version guards) | `src/api/work.ts`, `tests/work.test.ts` |
+| Dispatch, GST invoices, handover, extra received, delivery fees | `src/api/desk.ts` (+ `deskMock.ts`), `src/lib/{dispatch,gstInvoice,handover,deliveryFees,richText}.ts`, `src/orders/{DispatchForms,ParcelDispatch,GstInvoiceCard,dispatchParts}.tsx`, `app/{handover/*,extra-received,gst-invoices,delivery-fees}.tsx`, `tests/{dispatch,desk}.test.ts` |

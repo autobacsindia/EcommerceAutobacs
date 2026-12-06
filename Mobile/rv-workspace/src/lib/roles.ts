@@ -50,12 +50,21 @@ export type Access = {
   siteErrors: boolean;
   /** My hot soup (what I hold that is late, GET /staff/hot-soup/me): staff only — the admin never holds soup. */
   hotSoup: boolean;
+  /** Handover (someone leaving: last day, note, open work — /staff/departures): every team; the server scopes the list. */
+  handover: boolean;
+  /** Extra payments received outside the website (read only): accounts, the marketing team, admin (server seesReceived). */
+  extraReceived: boolean;
+  /** GST invoices (Zoho) — the pending list and the card on an order: accounts and the admin (server mayManage). */
+  gstInvoices: boolean;
+  /** Delivery fees rate card (rates only; the switches stay admin-only): procurement and the admin. */
+  deliveryFees: boolean;
 };
 
 export const NO_ACCESS: Access = {
   allowed: false, tasks: false, orderLists: [], websiteLeads: false, metaLeads: false, quotations: false, approvals: false, teamSummary: false,
   delays: false, payments: false, roavPoints: false, googleReviews: false,
   workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: false, hotSoup: false,
+  handover: false, extraReceived: false, gstInvoices: false, deliveryFees: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -69,6 +78,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true,
       // Owner's rule (2026-12): admin oversees and never holds hot soup.
       hotSoup: false,
+      handover: true, extraReceived: true, gstInvoices: true, deliveryFees: true,
     };
   }
   const s = me.staff;
@@ -120,6 +130,11 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     enquiries: team === 'procurement',
     siteErrors: team === 'developer',
     hotSoup: true,
+    handover: true,
+    // RV web: accounts in the team menu, the marketing team in its own panel (marketingAreas).
+    extraReceived: team === 'accounts' || team === 'marketing',
+    gstInvoices: team === 'accounts',
+    deliveryFees: team === 'procurement',
   };
 }
 

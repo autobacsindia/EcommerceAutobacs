@@ -17,6 +17,8 @@ import { createWorkApi, type WorkApi } from './work';
 import { createMockNotifyApi, createNotifyApi, type NotifyApi } from './notify';
 import { createMockSoupApi, createSoupApi, type SoupApi } from './soup';
 import { createMockWorkApi } from './workMock';
+import { createDeskApi, type DeskApi } from './desk';
+import { createMockDeskApi } from './deskMock';
 import { downloadToCache } from '../files/download';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_WS_MOCK === '1';
@@ -49,6 +51,11 @@ export const soupApi: SoupApi = IS_MOCK ? createMockSoupApi() : createSoupApi(re
 /** The team queues: work queues + line buttons, returns, extra charges, pay later, suppliers, enquiries, website errors. */
 export const queuesApi: QueuesApi = IS_MOCK ? createMockQueuesApi() : createQueuesApi(real().http);
 
+/** Packing & dispatch, GST invoices, handover, extra payments received, delivery fees. */
+export const deskApi: DeskApi = IS_MOCK
+  ? createMockDeskApi()
+  : createDeskApi({ http: real().http, baseUrl: real().API_URL, downloadPdf: downloadToCache, isWeb: Platform.OS === 'web' });
+
 export { ApiError, errorMessage } from './http';
 export type * from './types';
 export type * from './tasks';
@@ -56,6 +63,7 @@ export type * from './teams';
 export type * from './queues';
 export type * from './notify';
 export type * from './soup';
+export type * from './desk';
 export type { OrderList } from './orders';
 export type { LeadView, FollowUpInput } from './leads';
 export type {

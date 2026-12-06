@@ -206,6 +206,19 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.hotSoup}>
         <Stack.Screen name="hot-soup" options={{ title: 'My hot soup' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.handover}>
+        <Stack.Screen name="handover/index" options={{ title: 'Handover' }} />
+        <Stack.Screen name="handover/[id]" options={{ title: 'Handover' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.extraReceived}>
+        <Stack.Screen name="extra-received" options={{ title: 'Extra payments received' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.gstInvoices}>
+        <Stack.Screen name="gst-invoices" options={{ title: 'GST invoices' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.deliveryFees}>
+        <Stack.Screen name="delivery-fees" options={{ title: 'Delivery fees' }} />
+      </Stack.Protected>
     </Stack>
     </>
   );

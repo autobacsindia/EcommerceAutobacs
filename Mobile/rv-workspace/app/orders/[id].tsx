@@ -5,11 +5,14 @@
  *   seller lists → GET /staff/sales/orders/:id (+ the work order's parcels once paid)
  * Every amount is printed exactly as the server sent it. Parcels in transit get
  * the server-allowed actions (tracking step, expected date, delivered —
- * src/orders/ParcelActions.tsx); packing and dispatch with photos stay on RV web.
+ * src/orders/ParcelActions.tsx). Packing and dispatch (src/orders/DispatchForms.tsx)
+ * show when the server's canShip / canDispatchOwn say so, each parcel shows the
+ * photos staff attached (src/orders/ParcelDispatch.tsx), and accounts / the admin
+ * get the GST invoice card (src/orders/GstInvoiceCard.tsx).
  */
 import { Linking, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, errorMessage, ordersApi, type OrderList, type WorkOrder } from '../../src/api';
 import { formatDay, formatWhen } from '../../src/lib/dates';
 import { addressLine, rupees, statusLabel } from '../../src/lib/format';
@@ -20,6 +23,11 @@ import { ContactButtons } from '../../src/ui/Contact';
 import { DetailSkeleton } from '../../src/ui/kit';
 import { ParcelActions } from '../../src/orders/ParcelActions';
 import { LineActions } from '../../src/orders/LineActions';
+import { OwnStockForm, ShipForm } from '../../src/orders/DispatchForms';
+import { ParcelDispatch } from '../../src/orders/ParcelDispatch';
+import { GstInvoiceCard } from '../../src/orders/GstInvoiceCard';
+import { useAccess } from '../../src/auth/session';
+import { gstInvoiceKey } from '../../src/work/keys';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 
 const LISTS: OrderList[] = ['mine', 'on_hold', 'processing', 'delivered'];
@@ -33,7 +41,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Parcels({ orderId, parcels }: { orderId: string; parcels: WorkOrder['parcels'] }) {
+function Parcels({ order }: { order: WorkOrder }) {
+  const { id: orderId, parcels } = order;
   if (!parcels.length) return null;
   return (
     <Section title={`Parcels (${parcels.length})`}>
@@ -56,12 +65,15 @@ function Parcels({ orderId, parcels }: { orderId: string; parcels: WorkOrder['pa
           {p.courierUrl ? (
             <Button label="Open tracking page" icon="open-outline" onPress={() => void Linking.openURL(p.courierUrl!)} />
           ) : null}
+          <ParcelDispatch order={order} parcel={p} />
           <ParcelActions orderId={orderId} parcel={p} />
         </View>
       ))}
     </Section>
   );
 }
+
+const stageKey = (o: WorkOrder) => o.lines.map((l) => `${l.itemId}:${l.stage}`).join('|');
 
 function WorkView({ o }: { o: WorkOrder }) {
   return (
@@ -80,7 +92,10 @@ function WorkView({ o }: { o: WorkOrder }) {
           </View>
         ))}
       </Section>
-      <Parcels orderId={o.id} parcels={o.parcels} />
+      {/* Keyed on the lines' stages so a form starts fresh whenever the order moves. */}
+      {o.canDispatchOwn ? <OwnStockForm key={`own-${stageKey(o)}`} order={o} /> : null}
+      {o.canShip ? <ShipForm key={`ship-${stageKey(o)}`} order={o} /> : null}
+      <Parcels order={o} />
       {o.history.length ? (
         <Section title="History">
           {o.history.slice(0, 15).map((h, i) => (
@@ -100,6 +115,7 @@ export default function OrderScreen() {
   const id = String(params.id ?? '');
   const list: OrderList = LISTS.includes(params.list as OrderList) ? (params.list as OrderList) : 'processing';
   const kind = detailKind(list);
+  const access = useAccess();
 
   const work = useQuery({ queryKey: ['order', id, 'work'], queryFn: () => ordersApi.workOrder(id), enabled: kind === 'work' });
   const sales = useQuery({ queryKey: ['order', id, 'sales'], queryFn: () => ordersApi.salesOrder(id), enabled: kind === 'sales' });
@@ -113,7 +129,12 @@ export default function OrderScreen() {
   });
 
   const main = kind === 'work' ? work : sales;
-  const pull = usePullRefresh(() => main.refetch(), () => (salesPaid ? extra.refetch() : undefined));
+  const qc = useQueryClient();
+  const pull = usePullRefresh(
+    () => main.refetch(),
+    () => (salesPaid ? extra.refetch() : undefined),
+    () => (access.gstInvoices ? qc.invalidateQueries({ queryKey: gstInvoiceKey(id) }) : undefined),
+  );
   if (main.isPending) return <DetailSkeleton />;
   if (main.error) {
     return (
@@ -178,8 +199,10 @@ export default function OrderScreen() {
         </Section>
       )}
 
+      {access.gstInvoices && workOrder ? <GstInvoiceCard orderId={o.id} /> : null}
+
       <T kind="small" style={{ textAlign: 'center' }}>
-        Packing, dispatch photos and payments are done on RV web.
+        Supplier payments, refunds and uploading the GST invoice PDF are done on RV web.
       </T>
     </Screen>
   );
