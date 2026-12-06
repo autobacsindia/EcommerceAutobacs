@@ -1082,3 +1082,39 @@ describe('undo delivered (operations, admin)', () => {
     await expect(wf.undoDelivered(ops, id, { shipmentId: new mongoose.Types.ObjectId() }, req)).rejects.toMatchObject({ statusCode: 404 });
   });
 });
+
+describe('a returned order on the staff panel (regression: #10B90E07 read "Cancelled / refunded")', () => {
+  // Inserted raw: only the fields the label reads matter here, not a full return.
+  const returns = () => mongoose.connection.collection('returnrequests');
+
+  async function returnedOrder() {
+    const order = await paidOrder();
+    await Order.updateOne({ _id: order._id }, { $set: { status: 'returned' } });
+    return order;
+  }
+
+  it('says "refund pending" until the return\'s refund has completed, then "refunded" — and keeps the journey', async () => {
+    const a = await admin();
+    const order = await returnedOrder();
+    const { insertedId } = await returns().insertOne({ order: order._id, status: 'received', refund: { status: 'pending' }, payoutStatus: 'waiting_admin' });
+
+    const pending = await wf.getOrder(a, String(order._id));
+    expect(pending).toMatchObject({ summary: 'Returned — refund pending', summaryStage: STAGE.RETURNED, inWorkflow: true });
+    expect(pending.lines.map((l) => l.stage)).toEqual([STAGE.RETURNED, STAGE.RETURNED]);
+    expect(JSON.stringify(pending.lines)).not.toMatch(/Cancelled/);
+
+    // The admin paid the bank refund and recorded the UTR: the refund completed.
+    await returns().updateOne({ _id: insertedId }, { $set: { status: 'refunded', 'refund.status': 'completed', payoutStatus: 'paid' } });
+    const refunded = await wf.getOrder(a, String(order._id));
+    expect(refunded.summary).toBe('Returned — refunded');
+    expect(refunded.lines[0].stageLabel).toBe('Returned — refunded');
+  });
+
+  it('a cancelled order still reads "Cancelled / refunded"', async () => {
+    const a = await admin();
+    const order = await paidOrder();
+    await Order.updateOne({ _id: order._id }, { $set: { status: 'cancelled' } });
+    const view = await wf.getOrder(a, String(order._id));
+    expect(view).toMatchObject({ summary: 'Cancelled / refunded', summaryStage: STAGE.CANCELLED });
+  });
+});
