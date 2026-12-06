@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
+import { ReplyDeadline } from '../../src/features/ReplyDeadline';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { api, errorMessage, type EnquiryFilter, type EnquirySummary } from '../../src/api';
@@ -114,12 +115,13 @@ function Row({ e }: { e: EnquirySummary }) {
         </T>
       ))}
       {more > 0 ? <T kind="caption">+ {more} more</T> : null}
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: spacing.sm, gap: spacing.sm }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginTop: spacing.sm, gap: spacing.sm }}>
         <View style={[styles.chip, { backgroundColor: s.bg }]}>
           <T kind="caption" style={{ color: s.fg }}>
             {s.label}
           </T>
         </View>
+        <ReplyDeadline e={e} />
         {e.neededBy && e.state !== 'closed' ? <T kind="caption">Needed by {shortDate(e.neededBy)}</T> : null}
       </View>
     </Pressable>
