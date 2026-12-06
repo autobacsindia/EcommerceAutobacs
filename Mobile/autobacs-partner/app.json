@@ -60,6 +60,13 @@
           "backgroundColor": "#f6f7f6"
         }
       ],
+      [
+        "expo-notifications",
+        {
+          "color": "#0a5c33",
+          "defaultChannel": "default"
+        }
+      ],
       "expo-image",
       "expo-status-bar",
       [
