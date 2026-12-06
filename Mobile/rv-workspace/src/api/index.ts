@@ -34,6 +34,10 @@ import { createMockLearnApi } from './learnMock';
 import { createMockToolsApi, createToolsApi, type ToolsApi } from './tools';
 import { createSprocketApi, type SprocketApi } from './sprocket';
 import { createMockSprocketApi } from './sprocketMock';
+import { createMarketingApi, type MarketingApi } from './marketing';
+import { createMockMarketingApi } from './marketingMock';
+import { createPartnersApi, type PartnersApi } from './partners';
+import { createMockPartnersApi } from './partnersMock';
 import { downloadToCache } from '../files/download';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_WS_MOCK === '1';
@@ -95,6 +99,12 @@ export const toolsApi: ToolsApi = IS_MOCK ? createMockToolsApi() : createToolsAp
 /** Sprocket, the read-only staff assistant. */
 export const sprocketApi: SprocketApi = IS_MOCK ? createMockSprocketApi() : createSprocketApi(real().http);
 
+/** The marketing panel's phone parts: coupons, promo banners, festival theme, consultations. */
+export const marketingApi: MarketingApi = IS_MOCK ? createMockMarketingApi() : createMarketingApi(real().http);
+
+/** Supplier partners (Autobacs Partner review): accounts, listings, stock, price reviews, margin rules. */
+export const partnersApi: PartnersApi = IS_MOCK ? createMockPartnersApi() : createPartnersApi(real().http);
+
 export { ApiError, errorMessage } from './http';
 export type * from './types';
 export type * from './tasks';
@@ -110,6 +120,8 @@ export type * from './people';
 export type * from './learn';
 export type * from './tools';
 export type * from './sprocket';
+export type * from './marketing';
+export type * from './partners';
 export type { OrderList } from './orders';
 export type { LeadView, FollowUpInput } from './leads';
 export type {

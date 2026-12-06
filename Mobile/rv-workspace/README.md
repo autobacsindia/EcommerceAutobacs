@@ -59,7 +59,9 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Price calculator (an estimate worked out on the phone, same function and tests as RV web) · Shipping fee calculator (the server's estimate) | procurement, admin | `POST /supplier-enquiries/shipping-estimate` |
 | Fuel / travel claim (Fuel sends km only — the server works out the amount) | whoever the server's expense options offer it to | `/payment-requests/expense-options`, `POST /payment-requests/expenses` (`reimbursement`, `clientId`) |
 | Help (the same questions as RV web; links open the app screen when your menu has it) | everyone (Me tab) | none (static) |
-| Website errors (+ mark fixed / open again) | developer team | `/client-errors`, `PATCH /client-errors/:id/status` |
+| Website errors (+ mark fixed / open again when the server's `canResolve`) | developer team; the marketing team reads its own scoped list (payments, checkout, careers) | `/client-errors`, `PATCH /client-errors/:id/status` |
+| Marketing: every RV web marketing area listed (what opens here, what stays on RV web and why) · Coupons (search, switch on / off) · Promo banners (the server's `state`, switch on / off) · Festival theme (see it, switch on / off — theme and dates sent back untouched) · Consultations (tabs with the server's counts, search, change status). Each switch that changes the live website asks first | the marketing team, admin (server `adminOrMarketing`) | `/coupons?page=&limit=20&search=`, `PUT /coupons/:id { isActive }`, `/promo-banners/admin?before=`, `PATCH /promo-banners/admin/:id/toggle`, `GET/PUT /festival-theme/admin`, `/consultation/admin?page=&limit=15&status=&search=`, `PATCH /consultation/admin/:id/status` |
+| Supplier partners: Suppliers (by status; approve as new / link to a supplier the server suggests; ask to fix, reject, disable / enable login) · Products (read, the server's pricing figures; ask to fix, reject) · Stock (read only) · Price reviews (set the website price — the typed price is checked by the server — or keep it; below-floor needs the server's reason rule) · Margin rules (read only). Every decision after a yes | procurement, admin (server `mayReviewPartners`) | `/procurement/partners/{counts,accounts,listings,stock,price-reviews,margin-rules}`, `POST …/accounts/:id/{approve,request-changes,reject,suspend,unsuspend}`, `POST …/listings/:id/{request-changes,reject}`, `POST …/price-reviews/:id/{apply,keep}` |
 | Team chat | everyone | opens the RV Chats app (`rvchats://`) |
 | Me | everyone | `/auth/me` |
 
@@ -68,7 +70,7 @@ server on its own; if they ever disagree the server wins and the screen shows
 its answer. Stays on RV web: splitting a payment into several links, setting bank / GPay-QR pay details and recording a customer's bank transfer, the past-sales spreadsheet upload and linking a past-sale item to a website product, a supplier enquiry's item photos and the in-form price calculator, raising a return and adding photos / a video file to one (they need the customer's own files, not a camera), the admin's
 bank/UPI refund payout, made-to-order supplier deals, a new (unsaved) supplier or a
 foreign-currency bill on a payment, adding/correcting supplier credit, return pickups/inspections,
-product editing, marketing, Supplier partners, reports; writing or editing a lesson or a training,
+product editing (the web form saves every field and the image gallery in one request, with no version field), the rest of marketing (products, brands, categories, vehicles, orders, blog, page SEO, campaigns, spin, the leads sheet; making or editing a coupon or a banner; the festival theme's choice and dates), approving a supplier partner's product (new website product or link + price — the step that carries the listing's `rev`), a partner's login / password reset / uploaded documents, margin-rule editing, everyone's Roav Points (accounts); writing or editing a lesson or a training,
 the admin's Staff screen (change team / head, show a password), a claim paid into a bank account; uploading or replacing a GST invoice PDF and attaching PDF dispatch
 proofs (the app has a camera, not a file picker); recording a resignation and
 changing its dates / successor; adding, correcting or voiding an extra payment;
@@ -93,8 +95,9 @@ screen closes, and a revealed number lives in its card until Hide. Nothing is
 logged or written to storage.
 
 Still on RV web for these areas: raising a return, "Suppliers owe
-us", the per-supplier credit panel and list filters, enquiry item photos, and
-all of Supplier partners.
+us", the per-supplier credit panel and list filters, and enquiry item photos.
+A supplier partner's bank account shows as its last four digits only on the
+phone, and that read is not kept after the screen closes.
 
 ## Sprocket on the phone
 

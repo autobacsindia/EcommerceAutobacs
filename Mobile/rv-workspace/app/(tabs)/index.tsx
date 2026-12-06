@@ -135,6 +135,8 @@ export default function Home() {
     { icon: 'star-outline', label: 'Service ratings', hint: 'How customers rated each salesperson, by month', href: '/sales-ratings', show: access.salesRatings },
     { icon: 'business-outline', label: 'Suppliers', hint: access.supplierEdit ? 'Add, edit and how we pay them' : 'Contacts and how we pay them', href: '/suppliers', show: access.suppliers },
     { icon: 'chatbox-ellipses-outline', label: 'Supplier enquiries', hint: 'Ask suppliers for prices, see replies, close', href: '/enquiries', show: access.enquiries },
+    { icon: 'people-circle-outline', label: 'Supplier partners', hint: 'Partner sign-ups, their products, stock and price changes', href: '/partners', show: access.partners },
+    { icon: 'megaphone-outline', label: 'Marketing', hint: 'Coupons, promo banners, festival look, consultations', href: '/marketing', show: access.marketing },
     { icon: 'pricetag-outline', label: 'Delivery fees', hint: 'The courier rates customers are charged at checkout', href: '/delivery-fees', show: access.deliveryFees },
     { icon: 'bug-outline', label: 'Website errors', hint: 'Problems customers hit on the website', href: '/site-errors', show: access.siteErrors },
     { icon: 'call-outline', label: 'Leads', hint: 'Follow-ups and next dates', href: '/leads', show: access.websiteLeads || access.metaLeads },
@@ -270,7 +272,7 @@ export default function Home() {
           ))}
         </Card>
         <T kind="caption" style={{ textAlign: 'center' }}>
-          Product editing, marketing, supplier partners, reports and HR (leave, attendance, salary — RV Team app) stay elsewhere.
+          Product editing, reports and HR (leave, attendance, salary — RV Team app) stay elsewhere.
         </T>
       </Screen>
       {access.tasks ? <Fab onPress={go('/tasks/new')} /> : null}

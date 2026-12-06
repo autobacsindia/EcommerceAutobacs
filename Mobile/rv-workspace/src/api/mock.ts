@@ -21,6 +21,7 @@ const PROFILES: Record<string, StaffProfile> = {
   sales: { team: 'sales', teamLabel: 'GTM', isHead: true, gtmRole: 'head', roleLabel: 'GTM head', canSell: true },
   accounts: { team: 'accounts', teamLabel: 'Accounts', isHead: false, roleLabel: null, canSell: false },
   operations: { team: 'operations', teamLabel: 'Operations', isHead: false, roleLabel: null, canSell: false },
+  marketing: { team: 'marketing', teamLabel: 'Marketing', isHead: true, roleLabel: null, canSell: false },
   procurement: { team: 'procurement', teamLabel: 'Procurement', isHead: true, roleLabel: null, canSell: false },
 };
 
