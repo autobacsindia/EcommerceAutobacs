@@ -23,6 +23,8 @@ import { createMoneyApi, type MoneyApi } from './money';
 import { createMockMoneyApi } from './moneyMock';
 import { createSalesApi, type SalesApi } from './sales';
 import { createMockSalesApi } from './salesMock';
+import { createDealApi, type DealApi } from './deal';
+import { createMockDealApi } from './dealMock';
 import { createSupplyApi, type SupplyApi } from './supply';
 import { createMockSupplyApi } from './supplyMock';
 import { createPeopleApi, type PeopleApi } from './people';
@@ -72,6 +74,9 @@ export const moneyApi: MoneyApi = IS_MOCK ? createMockMoneyApi() : createMoneyAp
 
 /** The quotation form, customers (B2B / B2C), past sales and sales ratings. */
 export const salesApi: SalesApi = IS_MOCK ? createMockSalesApi(workApi) : createSalesApi(real().http);
+
+/** An unpaid order's payment links, hold and cancel (the seller's side). */
+export const dealApi: DealApi = IS_MOCK ? createMockDealApi() : createDealApi(real().http);
 
 /** The steps on a return, the supplier directory's add/edit, and one supplier enquiry. */
 export const supplyApi: SupplyApi = IS_MOCK ? createMockSupplyApi() : createSupplyApi({ http: real().http, isWeb: Platform.OS === 'web' });

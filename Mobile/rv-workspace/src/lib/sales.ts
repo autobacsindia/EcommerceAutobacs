@@ -87,6 +87,22 @@ export function emptyForm(): QuotationForm {
   };
 }
 
+/** "New order for this customer": an empty form carrying an earlier order's customer and address (RV web ?from=). */
+export function formForCustomerOf(o: {
+  customer: { name?: string; email?: string; phone?: string; alternatePhone?: string };
+  shippingAddress?: Partial<FormAddress> | null;
+}): QuotationForm {
+  const a = o.shippingAddress ?? {};
+  return {
+    ...emptyForm(),
+    customer: { name: o.customer.name ?? '', email: o.customer.email ?? '', phone: o.customer.phone ?? '', alternatePhone: o.customer.alternatePhone ?? '' },
+    address: {
+      houseNumber: a.houseNumber ?? '', addressLine1: a.addressLine1 ?? '', landmark: a.landmark ?? '', addressLine2: a.addressLine2 ?? '',
+      city: a.city ?? '', state: a.state ?? '', postalCode: a.postalCode ?? '',
+    },
+  };
+}
+
 /** The form as RV web opens it for an edit: exactly what the server saved. */
 export function formFromQuotation(q: SalesQuotation): QuotationForm {
   const a = q.shippingAddress ?? {};

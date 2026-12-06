@@ -278,3 +278,76 @@ describe('the demo server', () => {
     await expect(api.deletePastSale('s1')).rejects.toMatchObject({ status: 409 });
   });
 });
+
+describe('past sale form (enter / correct)', () => {
+  const { blankLine, offersDuplicate, pastSaleBody, pastSaleForm, pastSaleProblem, pastSaleViewer } = jest.requireActual('../src/lib/pastSale') as typeof import('../src/lib/pastSale');
+  const filled = () => ({
+    ...pastSaleForm(), saleDate: '2026-12-01', name: ' Vivek ', totalAmount: ' 6,000 ', paymentMethod: 'upi',
+    lines: [{ key: 'a', product: null, name: ' Seat covers ', quantity: ' 1 ', price: ' 6500 ' }, blankLine('b')],
+  });
+
+  test('who chooses the salesman and sees all: RV web viewerOf', () => {
+    expect(pastSaleViewer({ role: 'admin', staff: null })).toEqual({ manage: true, seesAll: true });
+    expect(pastSaleViewer({ role: 'staff', staff: { team: 'accounts', teamLabel: '', isHead: false, canSell: false } })).toEqual({ manage: true, seesAll: true });
+    expect(pastSaleViewer({ role: 'staff', staff: { team: 'sales', teamLabel: '', isHead: true, canSell: true } })).toEqual({ manage: false, seesAll: true });
+    expect(pastSaleViewer({ role: 'staff', staff: { team: 'sales', teamLabel: '', isHead: false, canSell: true } })).toEqual({ manage: false, seesAll: false });
+    expect(pastSaleViewer(null)).toEqual({ manage: false, seesAll: false });
+  });
+
+  test('what is missing is said before anything is sent', () => {
+    expect(pastSaleProblem(pastSaleForm(), '2026-12-07')).toMatch(/date/);
+    expect(pastSaleProblem({ ...filled(), saleDate: '2026-12-08' }, '2026-12-07')).toMatch(/future/);
+    expect(pastSaleProblem({ ...filled(), name: ' ' }, '2026-12-07')).toMatch(/customer/);
+    expect(pastSaleProblem({ ...filled(), lines: [blankLine('x')] }, '2026-12-07')).toMatch(/item/);
+    expect(pastSaleProblem({ ...filled(), lines: [{ ...blankLine('x'), name: 'Mats' }] }, '2026-12-07')).toMatch(/price/);
+    expect(pastSaleProblem({ ...filled(), totalAmount: '' }, '2026-12-07')).toMatch(/total/);
+    expect(pastSaleProblem({ ...filled(), paymentMethod: '' }, '2026-12-07')).toMatch(/payment method/);
+    expect(pastSaleProblem(filled(), '2026-12-07')).toBe('');
+  });
+
+  test('the body is RV web’s: amounts as typed (strings), empty lines dropped, nothing added up', () => {
+    const body = pastSaleBody(filled(), { manage: false });
+    expect(body).toEqual({
+      saleDate: '2026-12-01', invoiceNo: '', customer: { name: 'Vivek', phone: '', email: '', city: '', state: '' }, business: { legalName: '', gstin: '' },
+      vehicle: '', channel: '', items: [{ product: null, name: 'Seat covers', quantity: '1', price: '6500' }],
+      discount: '', gstAmount: '', totalAmount: '6,000', paymentMethod: 'upi', notes: '',
+    });
+    expect(body).not.toHaveProperty('salesUserId');
+    expect(body).not.toHaveProperty('version');
+  });
+
+  test('accounts send the salesman; a correction carries the version it was read at; a duplicate only after the server asks', () => {
+    expect(pastSaleBody(filled(), { manage: true })).toMatchObject({ salesUserId: 'none' });
+    expect(pastSaleBody({ ...filled(), salesUserId: 'u1' }, { manage: true, editing: true, version: 'v7' })).toMatchObject({ salesUserId: 'u1', version: 'v7' });
+    expect(pastSaleBody(filled(), { manage: false, allowDuplicate: true })).toMatchObject({ allowDuplicate: true });
+    expect(offersDuplicate('Already entered. If this is a different sale, save it anyway.', false)).toBe(true);
+    expect(offersDuplicate('Already entered. If this is a different sale, save it anyway.', true)).toBe(false);
+    expect(offersDuplicate('Someone changed this sale meanwhile.', false)).toBe(false);
+  });
+
+  test('a correction opens with exactly what the server saved', () => {
+    const f = pastSaleForm({
+      id: 's1', saleDate: '2026-11-30', invoiceNo: 'B-1', customer: { name: 'A', phone: '9', email: '', city: 'Kochi', state: '' }, business: { legalName: 'X', gstin: 'G' },
+      vehicle: '', channel: 'store', items: [{ product: 'p1', name: 'Lamp', quantity: 2, price: 100 }], itemsTotal: 200, discount: 0, gstAmount: null, totalAmount: 200,
+      amountMismatch: false, paymentMethod: 'cash', notes: '', soldBy: null, enteredBy: '', enteredAt: '', batchId: null, deleted: null, version: 'v1', can: { edit: true, delete: false, restore: false },
+    });
+    expect(f).toMatchObject({ saleDate: '2026-11-30', discount: '', gstAmount: '', totalAmount: '200', salesUserId: 'none', legalName: 'X', channel: 'store' });
+    expect(f.lines).toEqual([{ key: 's0', product: 'p1', name: 'Lamp', quantity: '2', price: '100' }]);
+  });
+
+  test('requests: POST to create, PUT with the version to correct; the demo server refuses a stale version', async () => {
+    const { http, calls } = fakeHttp();
+    const api = createSalesApi(http);
+    await api.createPastSale(pastSaleBody(filled(), { manage: false }));
+    await api.updatePastSale('s/1', pastSaleBody(filled(), { manage: false, editing: true, version: 'v1' }));
+    await api.pastSaleSellers().catch(() => undefined);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /staff/past-sales', 'PUT /staff/past-sales/s%2F1', 'GET /staff/past-sales/sellers']);
+    expect(calls[1].body).toMatchObject({ version: 'v1' });
+
+    const mock = createMockSalesApi({ quotation: async () => { throw new Error('unused'); } });
+    await expect(mock.updatePastSale('s2', pastSaleBody(filled(), { manage: false, editing: true, version: 'old' }))).rejects.toThrow(/meanwhile/);
+    const saved = await mock.updatePastSale('s2', pastSaleBody(filled(), { manage: false, editing: true, version: 'v1' }));
+    expect(saved.sale.totalAmount).toBe(6000);
+    expect(saved.warnings).toHaveLength(1);
+  });
+});

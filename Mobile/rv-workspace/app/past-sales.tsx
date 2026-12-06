@@ -6,11 +6,13 @@
  *   GET /staff/past-sales/:id                         one sale + its history
  *   DELETE /staff/past-sales/:id · POST …/restore     accounts / admin, after a yes (soft delete)
  * Every amount is the one written on the bill and saved by the server; the
- * phone adds nothing up. Entering or correcting a sale, the sheet upload and
- * the per-salesman totals stay on RV web.
+ * phone adds nothing up. Add a past sale / Correct this sale open the form
+ * (app/past-sale.tsx; Correct only when the sale's `can.edit`). The sheet upload
+ * and the per-salesman totals stay on RV web.
  */
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { router } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, salesApi, type PastSale } from '../src/api';
 import { PAST_SALE_CHANNEL, PAST_SALE_PAYMENT } from '../src/api/sales';
@@ -99,7 +101,7 @@ function SaleCard({ s, seesAll }: { s: PastSale; seesAll: boolean }) {
           {s.notes ? <T kind="small">{s.notes}</T> : null}
           <T kind="bodyBold">History</T>
           <History id={s.id} />
-          {s.can.edit ? <T kind="caption">To correct this sale, use RV web.</T> : null}
+          {s.can.edit ? <Button label="Correct this sale" icon="create-outline" onPress={() => router.push({ pathname: '/past-sale', params: { id: s.id } })} /> : null}
         </View>
       ) : null}
       {change.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(change.error)}</T> : null}
@@ -157,7 +159,8 @@ export default function PastSales() {
 
   return (
     <Screen {...pull}>
-      <T kind="small">Sales made outside the website, entered from the bill. New sales and corrections are entered on RV web.</T>
+      <T kind="small">Sales made outside the website, entered from the bill.</T>
+      <Button label="Add a past sale" icon="add-outline" variant="primary" onPress={() => router.push('/past-sale')} />
       <Field label="Search" placeholder="Customer, phone or bill number" value={typed} onChangeText={setTyped} autoCorrect={false} returnKeyType="search" />
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         <View style={{ flex: 1 }}><Field label="From (YYYY-MM-DD)" value={from} onChangeText={setFrom} maxLength={10} autoCorrect={false} keyboardType="numbers-and-punctuation" /></View>

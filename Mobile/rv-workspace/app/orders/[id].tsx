@@ -34,6 +34,7 @@ import { gstInvoiceKey, orderPaymentsKey } from '../../src/work/keys';
 import { LineRefundReview, OrderRefunds } from '../../src/orders/RefundParts';
 import { LineSupplier, useOrderPayments } from '../../src/orders/SupplierLine';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
+import { SalesPayment } from '../../src/sales/SalesPayment';
 
 const LISTS: OrderList[] = ['mine', 'on_hold', 'processing', 'delivered'];
 
@@ -131,7 +132,11 @@ export default function OrderScreen() {
   const access = useAccess();
 
   const work = useQuery({ queryKey: ['order', id, 'work'], queryFn: () => ordersApi.workOrder(id), enabled: kind === 'work' });
-  const sales = useQuery({ queryKey: ['order', id, 'sales'], queryFn: () => ordersApi.salesOrder(id), enabled: kind === 'sales' });
+  const sales = useQuery({
+    queryKey: ['order', id, 'sales'], queryFn: () => ordersApi.salesOrder(id), enabled: kind === 'sales',
+    // Payments land from the customer's phone: keep an unpaid order fresh while it is open (RV web does the same).
+    refetchInterval: (q) => (q.state.data?.status === 'awaiting_payment' ? 20_000 : false),
+  });
   // A seller's paid order: parcels come from the work order. Optional — a refusal just hides them.
   const salesPaid = kind === 'sales' && sales.data?.paymentStatus === 'paid';
   const extra = useQuery({
@@ -183,7 +188,7 @@ export default function OrderScreen() {
           <Chip label={statusLabel(o.status)} tone="grey" />
           {summary ? <Chip label={summary} tone={stageTone(summaryStage)} /> : null}
         </View>
-        {kind === 'sales' && sales.data?.hold ? (
+        {kind === 'sales' && sales.data?.hold && !access.newQuotation ? (
           <T kind="small" style={{ color: colors.warn }}>
             On hold — customer thinking{sales.data.hold.until ? ` until ${formatWhen(sales.data.hold.until)}` : ''}{sales.data.hold.note ? `: ${sales.data.hold.note}` : ''}
           </T>
@@ -212,6 +217,11 @@ export default function OrderScreen() {
           ))}
         </Section>
       )}
+
+      {/* A seller's order still being sold: payment links, hold, cancel — the server's figures and state only. */}
+      {kind === 'sales' && sales.data && access.newQuotation ? (
+        <SalesPayment order={sales.data} onChanged={() => { void sales.refetch(); void qc.invalidateQueries({ queryKey: ['orders'] }); }} />
+      ) : null}
 
       {access.gstInvoices && workOrder ? <GstInvoiceCard orderId={o.id} /> : null}
 

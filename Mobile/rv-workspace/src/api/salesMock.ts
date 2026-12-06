@@ -5,7 +5,7 @@
  * the screens never do.
  */
 import { ApiError } from './http';
-import type { Customer, PastSale, SalesApi, SalesProduct, SalesQuotation, QuotationBody } from './sales';
+import type { Customer, PastSale, PastSaleBody, SalesApi, SalesProduct, SalesQuotation, QuotationBody } from './sales';
 import type { Quotation, WorkApi } from './work';
 import { mockSaveQuotation } from './workMock';
 
@@ -43,6 +43,7 @@ function sale(id: string, over: Partial<PastSale>): PastSale {
     ...over,
   };
 }
+const sale0 = sale('s0', {});
 let sales: PastSale[] = [
   sale('s1', {}),
   sale('s2', {
@@ -52,6 +53,31 @@ let sales: PastSale[] = [
     notes: 'Fitted at their garage.',
   }),
 ];
+
+/** The demo server stores a past sale: amounts as typed; it — not the screen — says whether they disagree. */
+function mockSavePastSale(body: PastSaleBody, was?: PastSale): { sale: PastSale; warnings: string[] } {
+  const n = (v: string) => Number(String(v).replace(/[₹,\s]/g, ''));
+  const items = body.items.map((i) => ({ product: i.product, name: i.name, quantity: n(i.quantity), price: n(i.price) }));
+  if (items.some((i) => !(i.quantity >= 1) || !(i.price >= 0))) throw new ApiError('Check the quantity and price of every item.', 400);
+  const total = n(body.totalAmount);
+  if (!(total >= 0)) throw new ApiError('Enter the total paid.', 400);
+  const dup = !was && !('allowDuplicate' in body) && body.invoiceNo && sales.some((s) => !s.deleted && s.invoiceNo === body.invoiceNo);
+  if (dup) throw new ApiError(`A sale with bill number ${body.invoiceNo} is already entered. If this is a different sale, save it anyway.`, 409);
+  const itemsTotal = items.reduce((s, i) => s + i.quantity * i.price, 0);
+  const discount = body.discount ? n(body.discount) : 0;
+  const amountMismatch = Math.abs(itemsTotal - discount - total) > 1;
+  const now = new Date().toISOString();
+  const sale: PastSale = {
+    ...(was ?? sale0),
+    id: was?.id ?? `s${Date.now()}`, saleDate: body.saleDate, invoiceNo: body.invoiceNo, customer: body.customer,
+    business: body.business.legalName || body.business.gstin ? body.business : null, vehicle: body.vehicle, channel: body.channel || null,
+    items, itemsTotal, discount, gstAmount: body.gstAmount ? n(body.gstAmount) : null, totalAmount: total, amountMismatch,
+    paymentMethod: body.paymentMethod, notes: body.notes, version: now, deleted: null, can: { edit: true, delete: true, restore: false },
+    history: [...(was?.history ?? []), { at: now, by: 'Demo Staff', action: was ? 'edited' : 'created', changes: [] }],
+  };
+  sales = was ? sales.map((s) => (s.id === was.id ? sale : s)) : [sale, ...sales];
+  return { sale, warnings: amountMismatch ? ['The items minus the discount do not add up to the total paid — saved as written on the bill.'] : [] };
+}
 
 function notFound(what: string): never {
   throw new ApiError(`${what} not found.`, 404);
@@ -100,6 +126,12 @@ export function createMockSalesApi(work: Pick<WorkApi, 'quotation'>): SalesApi {
     return q;
   }
 
+  function patch(q: SalesQuotation, change: Partial<SalesQuotation>): void {
+    const next = { ...q, ...change };
+    full.set(q.id, next);
+    mockSaveQuotation(next as Quotation);
+  }
+
   return {
     async products(q) {
       await wait();
@@ -133,6 +165,32 @@ export function createMockSalesApi(work: Pick<WorkApi, 'quotation'>): SalesApi {
       full.set(id, next);
       mockSaveQuotation(next as Quotation);
       return next;
+    },
+
+    async acceptQuotation(id) {
+      await wait(400);
+      const q = full.get(id) ?? await this.quotation(id);
+      if (q.status !== 'open') throw new ApiError('This quotation is not open any more.', 409);
+      if (q.approval.state !== 'not_needed' && q.approval.state !== 'approved') throw new ApiError('This discount needs approval first.', 409);
+      // The demo's one unpaid order stands in for the order the server would create.
+      patch(q, { status: 'accepted', orderId: 'o3', hold: null });
+      return { orderId: 'o3' };
+    },
+    async cancelQuotation(id) {
+      await wait(300);
+      const q = full.get(id) ?? await this.quotation(id);
+      if (q.status !== 'open' && q.status !== 'expired') throw new ApiError('Only an open quotation can be cancelled.', 409);
+      patch(q, { status: 'cancelled', hold: null });
+    },
+    async holdQuotation(id, body) {
+      await wait(300);
+      const q = full.get(id) ?? await this.quotation(id);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(body.until)) throw new ApiError('Choose a follow-up date', 400);
+      patch(q, { hold: { until: `${body.until}T00:00:00+05:30`, note: body.note, by: 'Demo Staff', due: false } });
+    },
+    async resumeQuotation(id) {
+      await wait(300);
+      patch(full.get(id) ?? await this.quotation(id), { hold: null });
     },
 
     async customers({ filter, q }) {
@@ -189,6 +247,22 @@ export function createMockSalesApi(work: Pick<WorkApi, 'quotation'>): SalesApi {
       sales = sales.map((x) => (x.id === id
         ? { ...x, deleted: null, can: { edit: true, delete: true, restore: false }, history: [...(x.history ?? []), { at: new Date().toISOString(), by: 'Demo Staff', action: 'restored', changes: [] }] }
         : x));
+    },
+
+    async createPastSale(body) {
+      await wait(350);
+      return mockSavePastSale(body);
+    },
+    async updatePastSale(id, body) {
+      await wait(350);
+      const was = sales.find((s) => s.id === id) ?? notFound('Sale');
+      if (was.deleted) throw new ApiError('This sale is deleted. Restore it first.', 409);
+      if (body.version !== was.version) throw new ApiError('Someone changed this sale meanwhile. Open it again and repeat your correction.', 409);
+      return mockSavePastSale(body, was);
+    },
+    async pastSaleSellers() {
+      await wait();
+      return [{ id: 'u-me', name: 'Demo Staff', current: true }, { id: 'u9', name: 'Anil', current: false }];
     },
 
     async ratings(month) {

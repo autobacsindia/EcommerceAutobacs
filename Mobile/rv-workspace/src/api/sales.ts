@@ -6,10 +6,15 @@
  *                    POST /staff/sales/quotations             new quotation
  *                    PUT  /staff/sales/quotations/:id         edit → a new version; an accepted, unpaid one re-opens
  *                    POST /staff/sales/quotations/:id/approval/request { reason }   ask the GTM head / admin (above the limit)
+ *   After it exists  POST /staff/sales/quotations/:id/accept {}   → { orderId } (the client agreed: the order, at the server's prices)
+ *                    POST …/:id/cancel {}, POST …/:id/hold { until: YYYY-MM-DD, note }, POST …/:id/resume {}
  *   Customers        GET  /staff/customers?filter&q&cursor, GET /staff/customers/:id,
  *                    PUT  /staff/customers/:id/account-type { accountType, business?, reason, expectedType }   (accounts, admin)
  *   Past sales       GET  /staff/past-sales?q&from&to&deleted&cursor, GET /staff/past-sales/:id,
  *                    DELETE /staff/past-sales/:id, POST /staff/past-sales/:id/restore   (accounts, admin: `can.*` on each sale)
+ *                    POST /staff/past-sales, PUT /staff/past-sales/:id { …, version }   enter / correct one (amounts as typed;
+ *                    `version` = the sale as read, so a stale edit is refused; `allowDuplicate` only after the server asks)
+ *                    GET  /staff/past-sales/sellers   the "Sold by" list (accounts, admin)
  *   Sales ratings    GET  /order-ratings/panel/monthly?month=YYYY-MM   (read only; admin all, a team head their team)
  *
  * The server checks every request and decides who may. Every amount on a
@@ -20,6 +25,7 @@
 import type { Http } from './http';
 import type { Quotation } from './work';
 import type { quotationBody, accountTypeBody } from '../lib/sales';
+import type { pastSaleBody } from '../lib/pastSale';
 
 const enc = encodeURIComponent;
 
@@ -101,6 +107,11 @@ export type PastSale = {
 export type PastSalePage = { sales: PastSale[]; nextCursor: string | null; summary?: { count: number; total: number | null; capped: boolean } };
 export type PastSaleFilters = { q?: string; from?: string; to?: string; deleted?: boolean; cursor?: string | null };
 
+export type PastSaleBody = ReturnType<typeof pastSaleBody>;
+export type PastSaleSeller = { id: string; name: string; current: boolean };
+/** What a save answers: the sale as the server stored it, and anything it wants the person to know. */
+export type PastSaleSaved = { sale: PastSale; warnings: string[] };
+
 export const PAST_SALE_CHANNEL: Record<string, string> = {
   store: 'Store', phone: 'Phone', whatsapp: 'WhatsApp', home_visit: 'Home visit', event: 'Event', other: 'Other',
 };
@@ -122,6 +133,10 @@ export const salesPaths = {
   quotations: () => Q,
   quotation: (id: string) => `${Q}/${enc(id)}`,
   requestApproval: (id: string) => `${Q}/${enc(id)}/approval/request`,
+  acceptQuotation: (id: string) => `${Q}/${enc(id)}/accept`,
+  cancelQuotation: (id: string) => `${Q}/${enc(id)}/cancel`,
+  holdQuotation: (id: string) => `${Q}/${enc(id)}/hold`,
+  resumeQuotation: (id: string) => `${Q}/${enc(id)}/resume`,
   customers: (o: { filter: CustomerFilter; q?: string; cursor?: string | null }) =>
     withQuery('/staff/customers', { filter: o.filter, q: o.q?.trim(), cursor: o.cursor }),
   customer: (id: string) => `/staff/customers/${enc(id)}`,
@@ -129,6 +144,7 @@ export const salesPaths = {
   pastSales: (o: PastSaleFilters) => withQuery(PS, { q: o.q?.trim(), from: o.from, to: o.to, deleted: o.deleted ? '1' : '', cursor: o.cursor }),
   pastSale: (id: string) => `${PS}/${enc(id)}`,
   restorePastSale: (id: string) => `${PS}/${enc(id)}/restore`,
+  pastSaleSellers: () => `${PS}/sellers`,
   ratings: (month: string) => `/order-ratings/panel/monthly?month=${enc(month)}`,
 };
 
@@ -140,6 +156,12 @@ export interface SalesApi {
   createQuotation(body: QuotationBody): Promise<SalesQuotation>;
   updateQuotation(id: string, body: QuotationBody): Promise<SalesQuotation>;
   requestApproval(id: string, reason: string): Promise<SalesQuotation>;
+  /** The client agreed: the server re-checks prices and stock and creates the order. Answers with its id only. */
+  acceptQuotation(id: string): Promise<{ orderId: string }>;
+  cancelQuotation(id: string): Promise<void>;
+  /** "On hold — customer thinking" until a follow-up day (YYYY-MM-DD). Prices stay as they are. */
+  holdQuotation(id: string, body: { until: string; note: string }): Promise<void>;
+  resumeQuotation(id: string): Promise<void>;
   customers(o: { filter: CustomerFilter; q?: string; cursor?: string | null }): Promise<CustomerPage>;
   customer(id: string): Promise<Customer>;
   setAccountType(id: string, body: AccountTypeBody): Promise<Customer>;
@@ -147,6 +169,10 @@ export interface SalesApi {
   pastSale(id: string): Promise<PastSale>;
   deletePastSale(id: string): Promise<void>;
   restorePastSale(id: string): Promise<void>;
+  createPastSale(body: PastSaleBody): Promise<PastSaleSaved>;
+  /** `body.version` is the sale as it was read: the server refuses if it changed since. */
+  updatePastSale(id: string, body: PastSaleBody): Promise<PastSaleSaved>;
+  pastSaleSellers(): Promise<PastSaleSeller[]>;
   ratings(month: string): Promise<RatingMonth>;
 }
 
@@ -158,6 +184,10 @@ export function createSalesApi(http: Http): SalesApi {
     updateQuotation: async (id, body) => (await http.put<{ quotation: SalesQuotation }>(salesPaths.quotation(id), body)).quotation,
     requestApproval: async (id, reason) =>
       (await http.post<{ quotation: SalesQuotation }>(salesPaths.requestApproval(id), { reason: reason.trim() })).quotation,
+    acceptQuotation: async (id) => ({ orderId: (await http.post<{ orderId: string }>(salesPaths.acceptQuotation(id), {})).orderId }),
+    cancelQuotation: async (id) => { await http.post(salesPaths.cancelQuotation(id), {}); },
+    holdQuotation: async (id, body) => { await http.post(salesPaths.holdQuotation(id), { until: body.until, note: body.note.trim() }); },
+    resumeQuotation: async (id) => { await http.post(salesPaths.resumeQuotation(id), {}); },
     customers: (o) => http.get<CustomerPage>(salesPaths.customers(o)),
     customer: async (id) => (await http.get<{ customer: Customer }>(salesPaths.customer(id))).customer,
     setAccountType: async (id, body) => (await http.put<{ customer: Customer }>(salesPaths.accountType(id), body)).customer,
@@ -165,6 +195,15 @@ export function createSalesApi(http: Http): SalesApi {
     pastSale: async (id) => (await http.get<{ sale: PastSale }>(salesPaths.pastSale(id))).sale,
     deletePastSale: async (id) => { await http.del(salesPaths.pastSale(id)); },
     restorePastSale: async (id) => { await http.post(salesPaths.restorePastSale(id), {}); },
+    createPastSale: async (body) => {
+      const r = await http.post<{ sale: PastSale; warnings?: string[] }>(PS, body);
+      return { sale: r.sale, warnings: r.warnings ?? [] };
+    },
+    updatePastSale: async (id, body) => {
+      const r = await http.put<{ sale: PastSale; warnings?: string[] }>(salesPaths.pastSale(id), body);
+      return { sale: r.sale, warnings: r.warnings ?? [] };
+    },
+    pastSaleSellers: async () => (await http.get<{ sellers: PastSaleSeller[] }>(salesPaths.pastSaleSellers())).sellers,
     ratings: (month) => http.get<RatingMonth>(salesPaths.ratings(month)),
   };
 }

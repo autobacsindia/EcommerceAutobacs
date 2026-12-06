@@ -26,6 +26,7 @@ import { Button, Card, Chip, ErrorState, Field, Screen, T } from '../../src/ui';
 import { DetailSkeleton, Section } from '../../src/ui/kit';
 import { FilterChip } from '../../src/ui/premium';
 import { showToast } from '../../src/ui/toast';
+import { GST_RATES, quoteBody, quoteForm, quoteProblem, type QuoteForm, type QuoteLine } from '../../src/lib/enquiryQuote';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 
 /** The server's enquiry replaces the one on screen; the lists it moved between refresh. */
@@ -41,6 +42,7 @@ function SupplierRowCard({ e, row }: { e: EnquiryFull; row: EnquirySupplierRow }
   const apply = useApply(e.id);
   const link = whatsappLink(row.phone, enquiryMessage(e, row.name));
   const [error, setError] = useState('');
+  const [typing, setTyping] = useState(false);
   const openChat = () => {
     setError('');
     Linking.openURL(link)
@@ -72,7 +74,69 @@ function SupplierRowCard({ e, row }: { e: EnquiryFull; row: EnquirySupplierRow }
       })}
       {link ? <Button label="Open WhatsApp" icon="logo-whatsapp" variant="primary" onPress={openChat} /> : null}
       {error ? <T kind="small" style={{ color: colors.bad }}>{error}</T> : null}
+      {e.status !== 'closed' ? (
+        typing
+          ? <QuoteEntry e={e} row={row} onDone={() => setTyping(false)} />
+          : <Button label={row.repliedAt ? 'Change their quote' : 'Type in their quote'} icon="create-outline" onPress={() => setTyping(true)} />
+      ) : null}
     </Card>
+  );
+}
+
+/** What this supplier replied, typed in by staff (PUT …/quote). The server's enquiry replaces the one on screen. */
+function QuoteEntry({ e, row, onDone }: { e: EnquiryFull; row: EnquirySupplierRow; onDone: () => void }) {
+  const apply = useApply(e.id);
+  const qc = useQueryClient();
+  const [f, setF] = useState<QuoteForm>(() => quoteForm(e, row));
+  const [problem, setProblem] = useState('');
+  const setLine = (itemId: string, patch: Partial<QuoteLine>) => { setProblem(''); setF((x) => ({ ...x, lines: x.lines.map((l) => (l.itemId === itemId ? { ...l, ...patch } : l)) })); };
+  const save = useMutation({
+    meta: { haptic: true },
+    mutationFn: () => supplyApi.saveEnquiryQuote(e.id, row.id, quoteBody(f)),
+    onSuccess: (next) => { apply(next); showToast({ text: `Quote saved · ${row.name}`, icon: 'checkmark-circle-outline', tone: 'ok' }); onDone(); },
+    // Closed or changed meanwhile: show the server's words and read the enquiry again.
+    onError: () => void qc.invalidateQueries({ queryKey: enquiryKey(e.id) }),
+  });
+  const submit = () => {
+    const p = quoteProblem(f, (id) => e.items.find((i) => i.id === id)?.name ?? 'Item');
+    if (p) { setProblem(p); return; }
+    save.mutate();
+  };
+  return (
+    <View style={{ gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: spacing.sm }}>
+      {f.lines.map((l) => {
+        const item = e.items.find((i) => i.id === l.itemId);
+        return (
+          <View key={l.itemId} style={{ gap: 6 }}>
+            <T kind="bodyBold">{item?.name ?? 'Item'}{item ? ` · ${item.qty} ${item.unit}` : ''}</T>
+            <Field label="Price per unit ₹" value={l.unitPrice} onChangeText={(unitPrice) => setLine(l.itemId, { unitPrice })} keyboardType="decimal-pad" maxLength={12} />
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              <FilterChip label="GST not said" on={l.gstRate === ''} onPress={() => setLine(l.itemId, { gstRate: '' })} />
+              {GST_RATES.map((r) => <FilterChip key={r} label={`${r}%`} on={l.gstRate === r} onPress={() => setLine(l.itemId, { gstRate: r })} />)}
+            </View>
+            {l.gstRate !== '' ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                <FilterChip label="GST extra" on={!l.gstIncluded} onPress={() => setLine(l.itemId, { gstIncluded: false })} />
+                <FilterChip label="GST included" on={l.gstIncluded} onPress={() => setLine(l.itemId, { gstIncluded: true })} />
+              </View>
+            ) : null}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {(['yes', 'partial', 'no'] as const).map((a) => (
+                <FilterChip key={a} label={AVAILABLE_LABEL[a] ?? a} on={l.available === a} onPress={() => setLine(l.itemId, { available: l.available === a ? '' : a })} />
+              ))}
+            </View>
+            <Field label="Dispatch in (days)" value={l.dispatchDays} onChangeText={(dispatchDays) => setLine(l.itemId, { dispatchDays })} keyboardType="number-pad" maxLength={3} />
+            <Field label="Note for this item" value={l.note} onChangeText={(note) => setLine(l.itemId, { note })} maxLength={300} />
+          </View>
+        );
+      })}
+      <Field label="Note from the supplier" value={f.note} onChangeText={(note) => { setProblem(''); setF((x) => ({ ...x, note })); }} maxLength={500} multiline />
+      {problem || save.error ? <T kind="small" style={{ color: colors.bad }}>{problem || errorMessage(save.error)}</T> : null}
+      <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+        <Button label="Back" style={{ flex: 1 }} disabled={save.isPending} onPress={onDone} />
+        <Button label="Save quote" variant="primary" style={{ flex: 1 }} loading={save.isPending} onPress={submit} />
+      </View>
+    </View>
   );
 }
 
@@ -165,7 +229,7 @@ export default function EnquiryScreen() {
 
       <Button label={showMessage ? 'Hide the message' : 'See the message'} variant="ghost" onPress={() => setShowMessage(!showMessage)} />
       {showMessage ? <Card><T kind="small">{enquiryMessage(e, e.suppliers[0]?.name)}</T></Card> : null}
-      <T kind="caption" style={{ textAlign: 'center' }}>New enquiries, editing, typing in quotes and photos: RV web.</T>
+      <T kind="caption" style={{ textAlign: 'center' }}>New enquiries, editing an enquiry and item photos: RV web.</T>
     </Screen>
   );
 }

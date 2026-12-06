@@ -186,6 +186,30 @@ export type OrderCancellation = {
 export type SalesOrder = OrderRow & {
   quotation?: { id: string; number: string } | null;
   paymentLinkUrl?: string | null;
+  /** 'parts': a quotation-first order, paid through payment links the seller requests. */
+  paymentFlow?: 'link' | 'parts';
+  /** The server's payment figures: what is paid, what a link covers, what no link covers yet. */
+  payment?: PaymentSummary;
+  /** Original + extra charges = total to collect, paid, balance — every figure the server's. */
+  collection?: OrderCollection | null;
+  offlinePayment?: { method: 'bank_transfer'; reference: string; confirmedBy: string } | null;
+  /** Bank / GPay QR / other details the customer was given (set on RV web). */
+  payDetails?: PayDetails | null;
+};
+
+/** One payment link of an order (salesPaymentService). `url` only while it can be paid. */
+export type PaymentPart = {
+  id: string; n: number; amount: number; status: 'pending' | 'paid' | 'expired' | 'cancelled';
+  url: string | null; expiresAt: string | null; paidAt: string | null;
+};
+export type PaymentSummary = { parts: PaymentPart[]; amountPaid: number; amountRequested: number; amountToRequest: number };
+export type PayDetails = {
+  method: 'bank' | 'upi_qr' | 'other';
+  bank: { accountName: string; accountNumber: string; ifsc: string; bankName: string } | null;
+  upiId: string; hasQr: boolean; note: string; setBy: string; setAt: string | null;
+};
+export type OrderCollection = {
+  orderTotal: number; extrasAdded: number; totalToCollect: number; paidSoFar: number; balanceDue: number;
 };
 
 // ── leads ────────────────────────────────────────────────────────────────────

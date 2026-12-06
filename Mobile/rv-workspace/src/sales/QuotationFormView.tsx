@@ -131,7 +131,11 @@ function LineCard({ line, index, count, onChange, onMove, onRemove }: {
   );
 }
 
-export function QuotationFormView({ initial, quotation }: { initial: QuotationForm; quotation?: SalesQuotation }) {
+export function QuotationFormView({ initial, quotation, payFirst = false }: {
+  initial: QuotationForm; quotation?: SalesQuotation;
+  /** RV web "Payment first": save the quotation, then create the order from it straight away. */
+  payFirst?: boolean;
+}) {
   const qc = useQueryClient();
   const [f, setF] = useState(initial);
   const [error, setError] = useState('');
@@ -145,16 +149,31 @@ export function QuotationFormView({ initial, quotation }: { initial: QuotationFo
 
   const save = useMutation({
     meta: { haptic: true },
-    mutationFn: () => {
+    mutationFn: async (): Promise<{ q: SalesQuotation; orderId?: string; acceptError?: string }> => {
       const body = quotationBody(f, { needsNotPaidCheck: edit.needsNotPaidCheck });
-      return quotation ? salesApi.updateQuotation(quotation.id, body) : salesApi.createQuotation(body);
+      if (quotation) return { q: await salesApi.updateQuotation(quotation.id, body) };
+      const q = await salesApi.createQuotation(body);
+      if (!payFirst) return { q };
+      try {
+        return { q, orderId: (await salesApi.acceptQuotation(q.id)).orderId };
+      } catch (e) {
+        // The quotation exists: open it with the reason rather than lose it (and never make a second one).
+        return { q, acceptError: errorMessage(e) };
+      }
     },
-    onSuccess: (q) => {
-      qc.setQueryData(quotationKey(q.id), q);
+    onSuccess: ({ q, orderId, acceptError }) => {
       qc.removeQueries({ queryKey: quotationFormKey(q.id) });
       void qc.invalidateQueries({ queryKey: QUOTATIONS_KEY });
+      if (orderId) {
+        void qc.invalidateQueries({ queryKey: quotationKey(q.id) });
+        void qc.invalidateQueries({ queryKey: ['orders'] });
+        // The order screen shows the server's total and where the payment stands.
+        router.replace({ pathname: '/orders/[id]', params: { id: orderId, list: 'mine' } });
+        return;
+      }
+      qc.setQueryData(quotationKey(q.id), q);
       // The quotation screen shows the server's saved prices and total.
-      router.replace({ pathname: '/quotations/[id]', params: { id: q.id } });
+      router.replace({ pathname: '/quotations/[id]', params: acceptError ? { id: q.id, notice: `Saved as a quotation, but the order could not be created: ${acceptError}` } : { id: q.id } });
     },
     onError: (e) => {
       setAsking(null);
@@ -175,6 +194,9 @@ export function QuotationFormView({ initial, quotation }: { initial: QuotationFo
     }
     if (edit.reopening) {
       questions.push('The client already accepted this quotation. Saving cancels its unpaid order and the payment links already sent, and the quotation goes back to “waiting for the client”.');
+    }
+    if (payFirst) {
+      questions.push('This creates the order straight away, at the prices and total the server works out (stock and prices are checked first). You then send the customer how to pay.');
     }
     if (questions.length) { setAsking(questions); return; }
     save.mutate();
@@ -302,7 +324,7 @@ export function QuotationFormView({ initial, quotation }: { initial: QuotationFo
           </View>
         </Card>
       ) : (
-        <Button label={editing ? 'Save new version' : 'Create quotation'} variant="primary" onPress={submit} loading={save.isPending} />
+        <Button label={editing ? 'Save new version' : payFirst ? 'Create order' : 'Create quotation'} variant="primary" onPress={submit} loading={save.isPending} />
       )}
     </>
   );

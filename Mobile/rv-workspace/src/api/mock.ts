@@ -4,6 +4,7 @@
  * EXPO_PUBLIC_WS_MOCK_TEAM picks whose view to preview (sales head by default).
  */
 import { ApiError } from './http';
+import { mockSellingOrder } from './dealMock';
 import { FOLLOW_UP_OPTIONS } from '../lib/leads';
 import type { FollowUpInput, LeadsApi } from './leads';
 import type { OrderList, OrdersApi } from './orders';
@@ -156,7 +157,7 @@ export function createMockOrdersApi(): OrdersApi {
       await wait();
       const o = ORDERS.find((x) => x.id === id);
       if (!o) throw new ApiError('Order not found.', 404);
-      return { ...o, quotation: { id: 'q1', number: 'Q-1043' } };
+      return mockSellingOrder(o);
     },
   };
 }

@@ -258,6 +258,32 @@ export function createMockSupplyApi(): SupplyApi {
       enquiry = { ...e, status: 'closed', closedAt: now(), closedByName: 'Demo Staff', closeNote: input.note, chosenSupplierRow: input.chosenRowId };
       return enquiry;
     },
+    async saveEnquiryQuote(id, rowId, body) {
+      await wait(350);
+      const e = enq(id);
+      if (e.status === 'closed') throw new ApiError('This enquiry is closed — reopen it first.', 409);
+      if (!e.suppliers.some((r) => r.id === rowId)) throw new ApiError('That supplier is not on this enquiry.', 404);
+      // The demo plays the server: rupees text → paise, by digits.
+      const quotes = body.quotes.flatMap((q) => {
+        const t = q.unitPrice.replace(/[₹,\s]/g, '');
+        if (t && !/^\d+(\.\d{1,2})?$/.test(t)) throw new ApiError('Enter an amount in rupees, e.g. 1250 or 1250.50.', 400);
+        const [whole, frac = ''] = t.split('.');
+        const unitPaise = t ? Number(whole) * 100 + Number(frac.padEnd(2, '0')) : null;
+        const dispatchDays = q.dispatchDays === '' ? null : Number(q.dispatchDays);
+        return unitPaise == null && !q.available && dispatchDays == null && !q.note ? [] : [{
+          itemId: q.itemId, unitPaise, gstRate: q.gstRate === '' ? null : q.gstRate, gstIncluded: q.gstIncluded, available: q.available, dispatchDays, note: q.note,
+        }];
+      });
+      const replied = quotes.length > 0 || !!body.note;
+      enquiry = {
+        ...e, status: 'replied',
+        suppliers: e.suppliers.map((r) => (r.id === rowId
+          ? { ...r, quotes, note: body.note, repliedAt: replied ? (r.repliedAt ?? now()) : null, repliedVia: replied ? 'staff' as const : '' as const, sentAt: r.sentAt ?? (replied ? now() : null) }
+          : r)),
+      };
+      enquiry = { ...enquiry, status: enquiry.suppliers.some((r) => r.repliedAt) ? 'replied' : 'sent' };
+      return enquiry;
+    },
     async reopenEnquiry(id) {
       await wait(400);
       const e = enq(id);

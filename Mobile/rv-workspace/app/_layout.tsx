@@ -195,6 +195,7 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.newQuotation}>
         <Stack.Screen name="quotations/new" options={{ title: 'New quotation' }} />
+        <Stack.Screen name="quotations/pay-first" options={{ title: 'Payment first' }} />
         <Stack.Screen name="quotations/edit/[id]" options={{ title: 'Edit quotation' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.customers}>
@@ -202,6 +203,7 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.pastSales}>
         <Stack.Screen name="past-sales" options={{ title: 'Past sales' }} />
+        <Stack.Screen name="past-sale" options={{ title: 'Past sale' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.salesRatings}>
         <Stack.Screen name="sales-ratings" options={{ title: 'Service ratings' }} />

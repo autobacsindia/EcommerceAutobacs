@@ -248,3 +248,45 @@ describe('supplier enquiries', () => {
     expect(post).toHaveBeenLastCalledWith('/supplier-enquiries/e1/reopen', {});
   });
 });
+
+describe('typing in a supplier’s quote', () => {
+  const { paiseText, quoteBody, quoteForm, quoteProblem } = jest.requireActual('../src/lib/enquiryQuote') as typeof import('../src/lib/enquiryQuote');
+  const items = [{ id: 'i1', name: 'Fog lamp' }, { id: 'i2', name: 'Mud flap' }] as unknown as import('../src/api/supply').EnquiryFull['items'];
+  const row = { note: 'Stock on Monday', quotes: [{ itemId: 'i1', unitPaise: 125050, gstRate: 18, gstIncluded: false, available: 'yes' as const, dispatchDays: 2, note: '' }] };
+
+  test('paise show as rupees text without float maths', () => {
+    expect([paiseText(125050), paiseText(45000), paiseText(5), paiseText(29), paiseText(null), paiseText(1.5)]).toEqual(['1250.50', '450', '0.05', '0.29', '', '']);
+  });
+
+  test('the form opens with what the server holds, one line per item', () => {
+    const f = quoteForm({ items }, row);
+    expect(f.note).toBe('Stock on Monday');
+    expect(f.lines).toEqual([
+      { itemId: 'i1', unitPrice: '1250.50', gstRate: 18, gstIncluded: false, available: 'yes', dispatchDays: '2', note: '' },
+      { itemId: 'i2', unitPrice: '', gstRate: '', gstIncluded: false, available: '', dispatchDays: '', note: '' },
+    ]);
+  });
+
+  test('the body is RV web’s: price as typed text, never a number the phone worked out', () => {
+    const f = quoteForm({ items }, row);
+    f.lines[1] = { ...f.lines[1], unitPrice: ' 450 ', available: 'partial', dispatchDays: ' 5 ', note: ' black only ' };
+    expect(quoteBody({ ...f, note: '  ok ' })).toEqual({
+      quotes: [
+        { itemId: 'i1', unitPrice: '1250.50', gstRate: 18, gstIncluded: false, available: 'yes', dispatchDays: '2', note: '' },
+        { itemId: 'i2', unitPrice: '450', gstRate: '', gstIncluded: false, available: 'partial', dispatchDays: '5', note: 'black only' },
+      ],
+      note: 'ok',
+    });
+  });
+
+  test('a price or dispatch time that cannot be right is caught before sending', () => {
+    const f = quoteForm({ items }, row);
+    const name = (id: string) => (id === 'i1' ? 'Fog lamp' : 'Mud flap');
+    expect(quoteProblem(f, name)).toBe('');
+    expect(quoteProblem({ ...f, lines: [{ ...f.lines[0], unitPrice: '12.345' }] }, name)).toMatch(/Fog lamp/);
+    expect(quoteProblem({ ...f, lines: [{ ...f.lines[0], unitPrice: '0' }] }, name)).toMatch(/price/);
+    expect(quoteProblem({ ...f, lines: [{ ...f.lines[0], unitPrice: '₹1,250' }] }, name)).toBe('');
+    expect(quoteProblem({ ...f, lines: [{ ...f.lines[0], dispatchDays: '400' }] }, name)).toMatch(/dispatch/);
+    expect(quoteProblem({ ...f, lines: [{ ...f.lines[0], dispatchDays: '2.5' }] }, name)).toMatch(/dispatch/);
+  });
+});

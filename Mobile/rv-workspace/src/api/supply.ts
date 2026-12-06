@@ -16,6 +16,7 @@
  *   Suppliers         GET /suppliers/:id · POST /suppliers · PUT /suppliers/:id · POST /suppliers/:id/active
  *                     POST /suppliers/:id/account-number        accounts: the full number, once, audit-logged
  *   Enquiries         GET /supplier-enquiries/:id · POST …/suppliers/:rowId/sent · POST …/close · POST …/reopen
+ *                     PUT …/suppliers/:rowId/quote { quotes, note }   a supplier's reply, typed in (price as rupees text)
  *
  * Every return action answers with the whole return; the screen shows that and
  * nothing else. RV web sends NO version or idempotency field on these return
@@ -175,6 +176,8 @@ export type EnquiryFull = {
   best: Record<string, string>;
 };
 
+export type EnquiryQuoteBody = ReturnType<typeof import('../lib/enquiryQuote').quoteBody>;
+
 // ── API ──────────────────────────────────────────────────────────────────────
 
 export interface SupplyApi {
@@ -193,6 +196,8 @@ export interface SupplyApi {
   markEnquirySent(id: string, rowId: string): Promise<EnquiryFull>;
   closeEnquiry(id: string, input: { note: string; chosenRowId: string | null }): Promise<EnquiryFull>;
   reopenEnquiry(id: string): Promise<EnquiryFull>;
+  /** What one supplier replied (replaces that supplier's quotes). RV web sends no version; a closed enquiry is refused (409). */
+  saveEnquiryQuote(id: string, rowId: string, body: EnquiryQuoteBody): Promise<EnquiryFull>;
 }
 
 export function createSupplyApi({ http, isWeb = false }: { http: Http; isWeb?: boolean }): SupplyApi {
@@ -222,6 +227,8 @@ export function createSupplyApi({ http, isWeb = false }: { http: Http; isWeb?: b
     enquiry: async (id) => (await http.get<{ enquiry: EnquiryFull }>(`${E}/${enc(id)}`)).enquiry,
     markEnquirySent: async (id, rowId) => (await http.post<{ enquiry: EnquiryFull }>(`${E}/${enc(id)}/suppliers/${enc(rowId)}/sent`, {})).enquiry,
     closeEnquiry: async (id, input) => (await http.post<{ enquiry: EnquiryFull }>(`${E}/${enc(id)}/close`, input)).enquiry,
+    saveEnquiryQuote: async (id, rowId, body) =>
+      (await http.put<{ enquiry: EnquiryFull }>(`${E}/${enc(id)}/suppliers/${enc(rowId)}/quote`, body)).enquiry,
     reopenEnquiry: async (id) => (await http.post<{ enquiry: EnquiryFull }>(`${E}/${enc(id)}/reopen`, {})).enquiry,
   };
 }
