@@ -102,18 +102,6 @@ it('a member’s near deadlines: staff_project_people', async () => {
   expect(exec(explain).totalDocsExamined).toBeLessThanOrEqual(20);
 });
 
-it('the admin’s late list: a rank range over open tasks, capped at 500', async () => {
-  // Measured (26,000 tasks): the planner's pick (staff_task_all, open + rank < today) and a
-  // hinted staff_task_project both read 573 keys in ~1 ms — a hint is not earned. What
-  // matters is that it is a range over late OPEN tasks, never a scan, and stops at the cap.
-  const live = projectIds.filter((_, i) => i % 15 !== 0);
-  const explain = await StaffTask.find({ project: { $in: live }, bucket: 'open', rank: { $lt: TUE }, personal: { $ne: true } })
-    .limit(500).explain('executionStats');
-  expect(scans(explain)).toBe(false);
-  expect(['staff_task_all', 'staff_task_project']).toEqual(expect.arrayContaining(indexesIn(explain)));
-  expect(exec(explain).totalDocsExamined).toBeLessThanOrEqual(600);
-});
-
 it('a whole morning run over 60 people: every person once, in seconds', async () => {
   const pushes = [];
   const send = async (to) => { pushes.push(to[0].userId); return 1; };

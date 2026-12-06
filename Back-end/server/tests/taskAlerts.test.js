@@ -5,8 +5,10 @@
  *
  * What must hold:
  *   - the people doing it hear "due today", then "only Xh left", then "late — say
- *     why"; whoever gave it hears it is late; the heads 4 office hours later; the
- *     admins 1 office day later — each ONCE, even with two sweeps at the same moment
+ *     why"; whoever gave it hears it is late; the heads 4 office hours later — each
+ *     ONCE, even with two sweeps at the same moment
+ *   - admins hear NOTHING (owner, 2026-12-05): the admin level is claimed, sends
+ *     nothing; an admin who is doing the task or gave it gets no due alert
  *   - nothing at night, on Sundays, on holidays: the next office pass sends it
  *   - a new date starts the ladder again
  *   - a new date asked and waiting: not escalated (the reason is given)
@@ -116,12 +118,14 @@ describe('the ladder for one deadline', () => {
     expect(to(admin)).toEqual([]);
 
     // + 1 office day (480 min) = 60 on Wednesday + 420 on Thursday → Thursday 17:00.
+    // The admin step is reached and claimed, but tells nobody.
     await sweep(at(THU, '17:05'));
-    expect(to(admin)).toEqual([expect.objectContaining({ kind: 'due_escalated' })]);
+    expect(to(admin)).toEqual([]);
+    expect((await StaffTask.findById(t.id).lean()).alerts.admin).toBeTruthy();
     expect(to(bala).map((s) => s.key.split(':').pop())).toEqual(['today', 'soon', 'late']);
 
     await sweep(at(THU, '17:30'));
-    expect(levels()).toEqual(['today', 'soon', 'late', 'late', 'head', 'admin']);
+    expect(levels()).toEqual(['today', 'soon', 'late', 'late', 'head']);
   });
 
   it('two sweeps at the same moment send each level once', async () => {
@@ -153,6 +157,29 @@ describe('the ladder for one deadline', () => {
   });
 });
 
+describe('admins are never reminded (owner, 2026-12-05)', () => {
+  it('a task an admin is doing: no "due today", "only Xh left" or "late" for them', async () => {
+    const { task } = await tasks.createTask(arun, {
+      title: 'Sign the lease', dueOn: tasks.todayIST(new Date(Date.now() + DAY)), assigneeId: String(admin._id),
+    }, req);
+    await StaffTask.updateOne({ _id: task.id }, { $set: { dueOn: WED, dueTime: '17:00' } });
+    for (const when of [at(WED, '10:05'), at(WED, '14:05'), at(WED, '17:05'), at(THU, '13:05'), at(THU, '17:05')]) await sweep(when);
+    expect(to(admin)).toEqual([]);
+    // Arun gave it: he still hears it is late.
+    expect(to(arun)).toEqual([expect.objectContaining({ kind: 'due_late' })]);
+  });
+
+  it('a task an admin gave: the doer is told, the admin is not', async () => {
+    const { task } = await tasks.createTask(admin, {
+      title: 'Call RK', dueOn: tasks.todayIST(new Date(Date.now() + DAY)), assigneeId: String(bala._id),
+    }, req);
+    await StaffTask.updateOne({ _id: task.id }, { $set: { dueOn: WED, dueTime: '17:00' } });
+    await sweep(at(WED, '17:05'));
+    expect(to(bala)).toEqual([expect.objectContaining({ kind: 'due_late' })]);
+    expect(to(admin)).toEqual([]);
+  });
+});
+
 describe('what stops or restarts it', () => {
   it('a new date starts the ladder again', async () => {
     const t = await given(WED, '17:00');
@@ -174,7 +201,7 @@ describe('what stops or restarts it', () => {
     await StaffTask.updateOne({ _id: t.id }, { $set: { 'lateRequest.status': 'rejected' } });
     await sweep(at(THU, '17:10'));
     expect(to(head)).toHaveLength(1);
-    expect(to(admin)).toHaveLength(1);
+    expect(to(admin)).toEqual([]);
   });
 
   it('first deploy: deadlines long gone are claimed silently — no burst', async () => {
