@@ -19,6 +19,7 @@ import { CANCEL_NOTES_MAX, CANCEL_REASONS, canCancelOrder, cancelFormProblem, ca
 import { Photo } from '../../src/components/ui';
 import { OrderMoment } from '../../src/orders/OrderMoment';
 import { OrderTracker } from '../../src/orders/OrderTracker';
+import { ParcelTracking } from '../../src/orders/ParcelTracking';
 import { orderStatus, paymentLabel } from '../../src/orders/orderStatus';
 import { useApp } from '../../src/store';
 import { colors, font, inr, radius, spacing, type } from '../../src/theme';
@@ -160,7 +161,7 @@ export default function OrderScreen() {
       contentContainerStyle={s.content}
       showsVerticalScrollIndicator={false}
       refreshControl={
-        <RefreshControl refreshing={order.isRefetching} onRefresh={() => { order.refetch(); if (returnsWanted) returns.refetch(); }} tintColor={colors.green} colors={[colors.green]} />
+        <RefreshControl refreshing={order.isRefetching} onRefresh={() => { order.refetch(); if (returnsWanted) returns.refetch(); queryClient.invalidateQueries({ queryKey: ['order', o.id, 'parcels'] }); }} tintColor={colors.green} colors={[colors.green]} />
       }
     >
       <Stack.Screen options={{ title: `Order ${o.code}` }} />
@@ -212,6 +213,8 @@ export default function OrderScreen() {
           </View>
         </View>
       </View>
+
+      <ParcelTracking order={o} />
 
       {canCancelOrder(o.status) ? (
         <View style={s.card}>
