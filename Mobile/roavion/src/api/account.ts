@@ -10,6 +10,7 @@ import { api, resetGuestSession, setAccessToken } from './client';
 import type { OrderMomentData } from '../orders/momentCopy';
 import { parseMoment } from '../orders/momentParse';
 import { customerOrderRef } from '../orders/orderRef';
+import { toParcelsView, type ParcelsView } from '../orders/parcels';
 
 export interface Customer {
   id: string;
@@ -171,6 +172,8 @@ export interface OrderDetail extends Order {
   fullRefundOnly: boolean;
   /** e.g. "Debit Card EMI · HDFC", to name that constraint. */
   paidByLabel: string | null;
+  /** The order's own tracking fields (orders from before parcels were recorded one by one). */
+  tracking: { trackingNumber: string; courier: string; trackingUrl: string; estimatedDelivery: string };
 }
 
 type RawOrderDetail = RawOrder & {
@@ -181,6 +184,9 @@ type RawOrderDetail = RawOrder & {
   fulfillmentMetrics?: { deliveredAt?: string | null };
   shipments?: { status?: string; deliveredAt?: string | null; lines?: { itemId?: string; quantity?: number }[] }[];
   payment?: { fullRefundOnly?: boolean; emiPlanLabel?: string } | string | null;
+  trackingNumber?: string | null;
+  carrier?: { name?: string; trackingUrl?: string } | null;
+  estimatedDelivery?: string | null;
 };
 
 export async function fetchOrder(id: string, signal?: AbortSignal): Promise<OrderDetail> {
@@ -199,7 +205,18 @@ export async function fetchOrder(id: string, signal?: AbortSignal): Promise<Orde
     })),
     fullRefundOnly: typeof raw.payment === 'object' && raw.payment?.fullRefundOnly === true,
     paidByLabel: (typeof raw.payment === 'object' && raw.payment?.emiPlanLabel) || null,
+    tracking: {
+      trackingNumber: raw.trackingNumber ?? '',
+      courier: raw.carrier?.name ?? '',
+      trackingUrl: raw.carrier?.trackingUrl ?? '',
+      estimatedDelivery: raw.estimatedDelivery ?? '',
+    },
   };
+}
+
+/** The order's parcels: what is in each, the courier, its tracking number and steps. */
+export async function fetchOrderParcels(orderId: string, signal?: AbortSignal): Promise<ParcelsView> {
+  return toParcelsView(await api.get<Record<string, unknown>>(`/orders/${encodeURIComponent(orderId)}/shipments`, signal));
 }
 
 /**
