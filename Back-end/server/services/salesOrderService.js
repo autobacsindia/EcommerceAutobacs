@@ -33,6 +33,7 @@ import { isPurchasable } from '../utils/stockStatus.js';
 import { STAFF_TEAMS, canSell } from '../config/staff.js';
 import { buildHold, shapeHold, heldFilter } from '../utils/salesHold.js';
 import { workflowView } from '../utils/teamWorkflow.js';
+import { returnRefundByOrder, viewOptions } from './returnRefundStateService.js';
 import { shapeSalesType } from '../utils/salesType.js';
 import { readListFilters, orderQueryFor, withCustomerIds } from '../utils/orderListFilters.js';
 import { and, findEachBranch, isObjectId, keysetPage, plainQuery } from '../utils/listQuery.js';
@@ -168,7 +169,9 @@ const linkState = (o, now = Date.now()) => {
  * `extras`: this order's extra-charge rows when the caller loaded them (a list page
  * in one read); without them the row carries no extras figures.
  */
-function shape(o, extras = null) {
+function shape(o, extras = null, refunds = null) {
+  // Returned orders: "Returned — refund pending / refunded" needs the return's refund.
+  const view = workflowView(o, viewOptions(refunds, o));
   const payment = o.payment && typeof o.payment === 'object' ? o.payment : null;
   return {
     id: String(o._id),
@@ -204,9 +207,9 @@ function shape(o, extras = null) {
     salesPerson: o.salesUser?.name || '',
     source: o.salesUser ? 'sales' : 'website',
     // Where the team workflow has got to (null for orders paid before it existed).
-    workflowSummary: workflowView(o)?.summary || null,
+    workflowSummary: view?.summary || null,
     // The stage key behind that label, so the panel colours it like the stage it is.
-    workflowStage: workflowView(o)?.summaryStage || null,
+    workflowStage: view?.summaryStage || null,
     linkState: linkState(o),
     // "Ship before payment" (services/payLaterService.js): null on an ordinary order.
     payLater: shapePayLater(o),
@@ -397,8 +400,12 @@ const UNPAID = { status: 'awaiting_payment', paymentStatus: 'pending' };
 /** A list page's rows: pinned orders (page 1 only) on top, marked, then the page. */
 async function listRows(items, pinned) {
   const all = [...pinned, ...items];
-  const byOrder = groupByOrder(await orderExtraChargeRepository.findMoneyForOrders(all.map((o) => o._id)));
-  const rowOf = (o) => shape(o, byOrder.get(String(o._id)) || []);
+  const [extras, refunds] = await Promise.all([
+    orderExtraChargeRepository.findMoneyForOrders(all.map((o) => o._id)),
+    returnRefundByOrder(all),
+  ]);
+  const byOrder = groupByOrder(extras);
+  const rowOf = (o) => shape(o, byOrder.get(String(o._id)) || [], refunds);
   return [...pinned.map((o) => ({ ...rowOf(o), pinned: true })), ...items.map(rowOf)];
 }
 
@@ -531,12 +538,13 @@ export async function getSalesOrder(actor, orderId) {
     throw fail('Order not found.', 404);
   }
   // The quotation it came from (index quotation_order), for "Edit quotation".
-  const [from, extras] = await Promise.all([
+  const [from, extras, refunds] = await Promise.all([
     salesQuotationRepository.findByOrder(order._id),
     orderExtraChargeRepository.findMoneyForOrders([order._id]), // only the 4 fields the money sum reads
+    returnRefundByOrder([order]),
   ]);
   return {
-    ...shape(order, extras),
+    ...shape(order, extras, refunds),
     // The header: original + extras = total to collect, paid so far, balance due.
     collection: orderCollection(order, extras),
     quotation: from ? { id: String(from._id), number: from.version > 1 ? `${from.number}-v${from.version}` : from.number } : null,

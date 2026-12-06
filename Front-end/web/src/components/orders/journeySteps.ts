@@ -47,6 +47,8 @@ const LABEL: Record<StepKey, string> = {
   customer_decision: 'Out of stock — ask customer',
   accounts_approval: 'Refund — waiting for accounts',
   cancelled: 'Cancelled / refunded',
+  // The server sends the real label ("Returned — refund pending" / "Returned — refunded").
+  returned: 'Returned',
 };
 
 const SUPPLIER_PATH: StepKey[] = ['paid', 'stock_check', 'to_ship', 'payment_pending', 'with_supplier', 'shipped', 'delivered'];
@@ -67,6 +69,7 @@ const ARRIVES_BY: Record<StepKey, string[]> = {
   customer_decision: ['stock_out_of_stock', 'refund_rejected'],
   accounts_approval: ['refund_requested'],
   cancelled: ['refund_approved', 'refund_sent'],
+  returned: [], // a return is recorded on the order and its return, not in the team workflow history
 };
 
 type History = WorkOrder['history'];
@@ -136,13 +139,17 @@ export function buildJourney(order: Pick<WorkOrder, 'inWorkflow' | 'lines' | 'hi
   return order.lines.map((line) => {
     const stage: LineStage = line.stage ?? 'stock_check';
     const viaWarehouse = isWarehouseLine(stage, line.stock, history, line.itemId);
-    const path = viaWarehouse ? WAREHOUSE_PATH : SUPPLIER_PATH;
+    // A returned line went the whole way to Delivered, then came back: its journey
+    // stays, with Returned as the last step.
+    const returned = stage === 'returned';
+    const basePath = viaWarehouse ? WAREHOUSE_PATH : SUPPLIER_PATH;
+    const path: StepKey[] = returned ? [...basePath, 'returned'] : basePath;
     const inBranch = BRANCH.includes(stage);
     const wentOutOfStock = history.some((h) => h.code === 'stock_out_of_stock' && h.itemId === line.itemId);
 
     // On the branch, the normal path stopped at New Order.
     const at = inBranch ? path.indexOf('stock_check') : path.indexOf(stage);
-    const finished = stage === 'delivered';
+    const finished = stage === 'delivered' || returned;
     const steps = path.map((key, i) => {
       if (inBranch) return step(history, line.itemId, key, i <= at ? 'done' : 'upcoming', viaWarehouse);
       // A stage this path does not know (a newer server stage): the line is in the
@@ -161,6 +168,9 @@ export function buildJourney(order: Pick<WorkOrder, 'inWorkflow' | 'lines' | 'hi
       branch = keys.map((key, i) => step(history, line.itemId, key,
         i < b || (i === b && stage === 'cancelled') ? 'done' : i === b ? 'current' : 'upcoming'));
     }
+
+    // Whether the refund has gone out is the server's call (Back-end teamWorkflow.returnedLabel).
+    if (returned && line.stageLabel) steps[steps.length - 1] = { ...steps[steps.length - 1], label: line.stageLabel };
 
     return { itemId: line.itemId, name: line.name, quantity: line.quantity, steps, branch };
   });

@@ -36,7 +36,9 @@ export type Frame = { uri: string; mimeType: 'image/jpeg' };
 
 export type LineStage =
   | 'stock_check' | 'to_ship' | 'own_stock' | 'payment_pending' | 'with_supplier' | 'customer_decision'
-  | 'accounts_approval' | 'shipped' | 'delivered' | 'cancelled';
+  | 'accounts_approval' | 'shipped' | 'delivered' | 'cancelled'
+  // Sent back after delivery; the server's label says "refund pending" or "refunded".
+  | 'returned';
 
 export type Address = {
   fullName?: string; phone?: string; houseNumber?: string; addressLine1?: string; addressLine2?: string;
