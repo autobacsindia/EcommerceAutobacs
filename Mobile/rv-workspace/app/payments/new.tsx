@@ -8,7 +8,7 @@
  *                    + GST %), round-off, extra/deduction. The figures shown are a
  *                    preview (lib/customPayment, identical to RV web's); the server
  *                    works the total out itself and refuses a different one.
- *   Fuel / travel claims (reimbursement) stay on RV web.
+ *   Fuel / travel claims (reimbursement) have their own form: app/payments/fuel.tsx.
  * One clientId per form: a retried send is stored once. The button is off while
  * sending, so a double tap cannot raise two.
  */
@@ -158,7 +158,7 @@ export default function RaiseExpense() {
         ) : (
           <T kind="small">Your team has no expense types to raise here. Use RV web.</T>
         )}
-        {opts?.reimbursement ? <T kind="caption">Fuel and travel claims (km, bills): raise them on RV web.</T> : null}
+        {opts?.reimbursement ? <Button label="Fuel or travel claim instead" icon="car-outline" onPress={() => router.replace('/payments/fuel')} /> : null}
       </Card>
 
       {isCustom && custom ? (

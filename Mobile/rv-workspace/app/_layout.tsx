@@ -157,6 +157,7 @@ function Gate() {
         <Stack.Screen name="payments/index" options={{ title: 'Payments' }} />
         <Stack.Screen name="payments/new" options={{ title: 'Raise an expense' }} />
         <Stack.Screen name="payments/supplier" options={{ title: 'Pay a supplier' }} />
+        <Stack.Screen name="payments/fuel" options={{ title: 'Fuel / travel claim' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.roavPoints}>
         <Stack.Screen name="roav-points" options={{ title: 'My Roav Points' }} />
@@ -166,6 +167,7 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.returnQueues.length > 0}>
         <Stack.Screen name="returns" options={{ title: 'Returns' }} />
+        <Stack.Screen name="return/[id]" options={{ title: 'Return' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.extraCharges}>
         <Stack.Screen name="extra-charges" options={{ title: 'Extra charges' }} />
@@ -175,9 +177,24 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.suppliers}>
         <Stack.Screen name="suppliers" options={{ title: 'Suppliers' }} />
+        <Stack.Screen name="supplier/[id]" options={{ title: 'Supplier' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.enquiries}>
         <Stack.Screen name="enquiries" options={{ title: 'Supplier enquiries' }} />
+        <Stack.Screen name="enquiry/[id]" options={{ title: 'Supplier enquiry' }} />
+        <Stack.Screen name="enquiry/edit/[id]" options={{ title: 'Enquiry' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.marketing}>
+        <Stack.Screen name="marketing/index" options={{ title: 'Marketing' }} />
+        <Stack.Screen name="marketing/coupons" options={{ title: 'Coupons' }} />
+        <Stack.Screen name="marketing/banners" options={{ title: 'Promo banners' }} />
+        <Stack.Screen name="marketing/festival" options={{ title: 'Festival theme' }} />
+        <Stack.Screen name="marketing/consultations" options={{ title: 'Consultations' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.partners}>
+        <Stack.Screen name="partners/index" options={{ title: 'Supplier partners' }} />
+        <Stack.Screen name="partners/account/[id]" options={{ title: 'Supplier partner' }} />
+        <Stack.Screen name="partners/listing/[id]" options={{ title: 'Supplier product' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.siteErrors}>
         <Stack.Screen name="site-errors" options={{ title: 'Website errors' }} />
@@ -188,6 +205,21 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.quotations}>
         <Stack.Screen name="quotations/index" options={{ title: 'Quotations' }} />
         <Stack.Screen name="quotations/[id]" options={{ title: 'Quotation' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.newQuotation}>
+        <Stack.Screen name="quotations/new" options={{ title: 'New quotation' }} />
+        <Stack.Screen name="quotations/pay-first" options={{ title: 'Payment first' }} />
+        <Stack.Screen name="quotations/edit/[id]" options={{ title: 'Edit quotation' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.customers}>
+        <Stack.Screen name="customers" options={{ title: 'Customers · B2B / B2C' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.pastSales}>
+        <Stack.Screen name="past-sales" options={{ title: 'Past sales' }} />
+        <Stack.Screen name="past-sale" options={{ title: 'Past sale' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.salesRatings}>
+        <Stack.Screen name="sales-ratings" options={{ title: 'Service ratings' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.approvals}>
         <Stack.Screen name="approvals" options={{ title: 'Waiting for approval' }} />
@@ -223,6 +255,32 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.supplierCredit}>
         <Stack.Screen name="supplier-credit" options={{ title: 'Supplier credit' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.profile}>
+        <Stack.Screen name="profile" options={{ title: 'My profile' }} />
+        <Stack.Screen name="password" options={{ title: 'Change password' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.myTeam}>
+        <Stack.Screen name="members" options={{ title: 'My team' }} />
+        <Stack.Screen name="past-members/index" options={{ title: 'Past members' }} />
+        <Stack.Screen name="past-members/[id]" options={{ title: 'Past member' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.learning}>
+        <Stack.Screen name="lessons/index" options={{ title: 'Lessons' }} />
+        <Stack.Screen name="lessons/[id]" options={{ title: 'Lesson' }} />
+        <Stack.Screen name="training/index" options={{ title: 'Training' }} />
+        <Stack.Screen name="training/[id]" options={{ title: 'Training' }} />
+        <Stack.Screen name="training/assign" options={{ title: 'Assign a training' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.priceTools}>
+        <Stack.Screen name="price-calculator" options={{ title: 'Price calculator' }} />
+        <Stack.Screen name="shipping-calculator" options={{ title: 'Shipping fee calculator' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.help}>
+        <Stack.Screen name="help" options={{ title: 'Help' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.sprocket}>
+        <Stack.Screen name="sprocket" options={{ title: 'Sprocket' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.deliveryFees}>
         <Stack.Screen name="delivery-fees" options={{ title: 'Delivery fees' }} />
