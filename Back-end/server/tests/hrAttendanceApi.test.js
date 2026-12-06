@@ -260,6 +260,23 @@ describe('sites and shifts', () => {
     expect(r.body.sites[0]).toMatchObject({ lat: SITE.lat + 0.001, lng: SITE.lng - 0.001, radiusM: 300 });
   });
 
+  test('no site linked by HR → every active company site (owner, 2026-12-06); inactive sites stay out', async () => {
+    await EmployeeProfile.updateOne({ _id: aliceP._id }, { $set: { workSites: [] } });
+    const second = await hr.agent.post(`${API}/sites`).send({ name: 'Workshop', lat: SITE.lat + 0.01, lng: SITE.lng, radiusM: 100 });
+    expect(second.status).toBe(201);
+    const closed = await hr.agent.post(`${API}/sites`).send({ name: 'Old godown', lat: SITE.lat + 0.02, lng: SITE.lng, radiusM: 100 });
+    expect((await hr.agent.patch(`${API}/sites/${closed.body.site.id}`).send({ rev: 0, active: false })).status).toBe(200);
+    const r = await alice.agent.get(`${API}/me/attendance/status`);
+    expect(r.status).toBe(200);
+    expect(r.body.sites.map((s) => s.name).sort()).toEqual(['Bengaluru HQ', 'Workshop']);
+  });
+
+  test('a site HR linked still limits that person to it', async () => {
+    await hr.agent.post(`${API}/sites`).send({ name: 'Workshop', lat: SITE.lat + 0.01, lng: SITE.lng, radiusM: 100 });
+    const r = await alice.agent.get(`${API}/me/attendance/status`);
+    expect(r.body.sites.map((s) => s.name)).toEqual(['Bengaluru HQ']);
+  });
+
   test('one default shift at a time', async () => {
     const a = await hr.agent.post(`${API}/shifts`).send({ name: 'Day', start: '10:00', end: '19:00', isDefault: true });
     expect(a.status).toBe(201);
@@ -390,6 +407,16 @@ describe('punch', () => {
     // The app's retry of the loser is a replay.
     const retry = await punchReq(alice.agent, { clientPunchId });
     expect(retry.res.status).toBe(200);
+  });
+
+  test('no site linked by HR: clocking in at the office is inside, far away is still refused', async () => {
+    await EmployeeProfile.updateOne({ _id: aliceP._id }, { $set: { workSites: [] } });
+    const far = await punchReq(alice.agent, { lat: 12.9816 });
+    expect(far.res.status).toBe(422);
+    expect(far.res.body.code).toBe('outside_fence');
+    const ok = await punchReq(alice.agent);
+    expect(ok.res.status).toBe(201);
+    expect(ok.res.body.punch.geo).toMatchObject({ verdict: 'inside' });
   });
 
   test('refusals are 422 with a code and store nothing', async () => {

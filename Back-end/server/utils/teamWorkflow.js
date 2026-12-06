@@ -37,6 +37,9 @@ export const STAGE = Object.freeze({
   SHIPPED: 'shipped',                   // in transit (operations follows up)
   DELIVERED: 'delivered',
   CANCELLED: 'cancelled',               // refunded / cancelled
+  // The customer sent it back (Order.status 'returned'). After Delivered, so the
+  // journey up to it stays on screen; its label says whether the refund has gone out.
+  RETURNED: 'returned',
 });
 
 export const STAGE_LABELS = Object.freeze({
@@ -50,7 +53,51 @@ export const STAGE_LABELS = Object.freeze({
   [STAGE.SHIPPED]: 'Dispatched',
   [STAGE.DELIVERED]: 'Delivered',
   [STAGE.CANCELLED]: 'Cancelled / refunded',
+  // Plain fallback for screens that do not read the return's refund (see returnedLabel).
+  [STAGE.RETURNED]: 'Returned',
 });
+
+/**
+ * Where the refund of a returned order stands. Only `refunded` may ever be shown as
+ * "refunded": it means the money has actually gone out.
+ */
+export const RETURN_REFUND = Object.freeze({
+  PENDING: 'pending',
+  REFUNDED: 'refunded',
+  UNKNOWN: 'unknown', // a legacy return with nothing recorded about its refund
+});
+
+const RETURNED_LABELS = Object.freeze({
+  [RETURN_REFUND.PENDING]: 'Returned — refund pending',
+  [RETURN_REFUND.REFUNDED]: 'Returned — refunded',
+  [RETURN_REFUND.UNKNOWN]: STAGE_LABELS[STAGE.RETURNED],
+});
+
+export const returnedLabel = (refund) => RETURNED_LABELS[refund] || STAGE_LABELS[STAGE.RETURNED];
+
+/** Return requests that never took the goods back: they carry no refund either way. */
+const DEAD_RETURN_STATUSES = new Set(['rejected', 'cancelled']);
+
+/**
+ * The refund state of a returned order, from its ReturnRequests (`status`,
+ * `refund.status`). Refunded only when EVERY live return's refund has completed —
+ * Razorpay confirmed it, or the offline payout (bank transfer: the admin paid and
+ * recorded the UTR, returnPayoutService) was recorded. `processing`, a payout
+ * waiting for the admin, or a rejected payout are all still pending.
+ *
+ * `order.refundDetails` mirrors only the latest return's refund, so it is read only
+ * for a legacy order with no ReturnRequest at all.
+ */
+export function returnRefundState(order, returns = []) {
+  const live = (returns || []).filter((r) => !DEAD_RETURN_STATUSES.has(r?.status));
+  if (live.length) {
+    return live.every((r) => r.refund?.status === 'completed') ? RETURN_REFUND.REFUNDED : RETURN_REFUND.PENDING;
+  }
+  const legacy = order?.refundDetails?.status;
+  if (legacy === 'completed') return RETURN_REFUND.REFUNDED;
+  if (legacy) return RETURN_REFUND.PENDING;
+  return RETURN_REFUND.UNKNOWN;
+}
 
 /** Which team's queue each open stage lands in. */
 export const STAGE_TEAM = Object.freeze({
@@ -144,7 +191,7 @@ export function unshippedQuantity(order, itemId) {
  * Every line with its stage, plus the order-level picture: which teams still have
  * work, and whether the order belongs in the open queue at all.
  */
-export function workflowView(order) {
+export function workflowView(order, { returnRefund = RETURN_REFUND.UNKNOWN } = {}) {
   const wf = order?.workflow;
   if (!wf?.enteredAt) return null;
 
@@ -154,16 +201,20 @@ export function workflowView(order) {
     cancelled: cancelledQuantityByItem(order),
   };
   const finished = FINISHED_ORDER_STATUSES.has(order.status);
+  const returned = order.status === 'returned';
+  const labelOf = (stage) => (stage === STAGE.RETURNED ? returnedLabel(returnRefund) : STAGE_LABELS[stage]);
 
   const lines = (wf.lines || []).map((l) => {
     let stage = lineStage(order, l, quantities);
     if (finished) {
-      // A finished order has no open work. A whole-order cancel/return predates or
-      // bypasses per-line records, so its lines read as cancelled; a delivered order
-      // keeps genuinely cancelled lines, and everything else on it was delivered —
-      // including legacy orders marked delivered with no parcels at all.
-      if (order.status !== 'delivered') stage = STAGE.CANCELLED;
-      else if (stage !== STAGE.CANCELLED) stage = STAGE.DELIVERED;
+      // A finished order has no open work. A whole-order cancel predates or bypasses
+      // per-line records, so its lines read as cancelled. A delivered or returned
+      // order keeps genuinely cancelled lines; everything else on it was delivered
+      // (including legacy orders marked delivered with no parcels at all) — and, on
+      // a returned order, then sent back. A return is NOT a cancellation: the goods
+      // reached the customer, so the journey up to Delivered stays.
+      if (order.status === 'cancelled') stage = STAGE.CANCELLED;
+      else if (stage !== STAGE.CANCELLED) stage = returned ? STAGE.RETURNED : STAGE.DELIVERED;
     }
     const split = isSplit(l) && !finished;
     const parts = split ? partsState(l.parts) : null;
@@ -174,7 +225,7 @@ export function workflowView(order) {
       ...l,
       itemId: idOf(l.itemId),
       stage,
-      stageLabel: `${STAGE_LABELS[stage]}${partsNote}`,
+      stageLabel: `${labelOf(stage)}${partsNote}`,
       split: isSplit(l),
       supplierParts: partsView(l),
       // A split line ships only once EVERY active part is paid: what it still waits for.
@@ -196,8 +247,10 @@ export function workflowView(order) {
     needs: [...needs],
     inTransitShipmentIds: inTransit.map((s) => idOf(s._id)),
     open: needs.size > 0,
-    summary: summarise(lines, inTransit.length),
+    summary: summarise(lines, inTransit.length, labelOf),
     summaryStage: summaryStage(lines, inTransit.length).stage,
+    // Only meaningful on a returned order: whether its refund has gone out.
+    returnRefund: returned ? returnRefund : null,
   };
 }
 
@@ -213,12 +266,13 @@ function summaryStage(lines, inTransit) {
     if (n) return { stage, n };
   }
   if (inTransit) return { stage: STAGE.SHIPPED };
+  if (lines.some((l) => l.stage === STAGE.RETURNED)) return { stage: STAGE.RETURNED };
   if (lines.length && lines.every((l) => l.stage === STAGE.CANCELLED)) return { stage: STAGE.CANCELLED };
   if (lines.some((l) => l.stage === STAGE.DELIVERED)) return { stage: STAGE.DELIVERED };
   return { stage: STAGE.SHIPPED };
 }
 
-function summarise(lines, inTransit) {
+function summarise(lines, inTransit, labelOf = (stage) => STAGE_LABELS[stage]) {
   const { stage, n } = summaryStage(lines, inTransit);
-  return n && lines.length > 1 ? `${STAGE_LABELS[stage]} (${n} of ${lines.length})` : STAGE_LABELS[stage];
+  return n && lines.length > 1 ? `${labelOf(stage)} (${n} of ${lines.length})` : labelOf(stage);
 }

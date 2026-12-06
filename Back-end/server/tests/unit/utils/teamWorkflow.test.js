@@ -4,7 +4,7 @@
  */
 
 import mongoose from 'mongoose';
-import { lineStage, workflowView, initialWorkflow, unshippedQuantity, STAGE } from '../../../utils/teamWorkflow.js';
+import { lineStage, workflowView, initialWorkflow, unshippedQuantity, returnRefundState, STAGE, RETURN_REFUND } from '../../../utils/teamWorkflow.js';
 
 const oid = () => new mongoose.Types.ObjectId();
 
@@ -103,6 +103,83 @@ describe('workflowView', () => {
     o.items.push({ _id: oid(), name: 'Cover', quantity: 1 });
     o.workflow.lines.push({ itemId: o.items[1]._id, stock: 'pending' });
     expect(workflowView(o).summary).toBe('New Order (1 of 2)');
+  });
+});
+
+describe('returned orders keep their journey (regression: #10B90E07 read "Cancelled / refunded")', () => {
+  // Delivered by parcel, then sent back: Order.status 'returned'.
+  const returnedOrder = () => {
+    const o = orderWith({ stock: 'in_stock', status: 'returned' });
+    o.shipments = [{ _id: oid(), status: 'delivered', lines: [{ itemId: o.itemId, quantity: 2 }] }];
+    return o;
+  };
+
+  it('shows Returned — refund pending, never cancelled, while the refund has not gone out', () => {
+    const view = workflowView(returnedOrder(), { returnRefund: RETURN_REFUND.PENDING });
+    expect(view.lines[0].stage).toBe(STAGE.RETURNED);
+    expect(view.lines[0].stageLabel).toBe('Returned — refund pending');
+    expect(view).toMatchObject({ summary: 'Returned — refund pending', summaryStage: STAGE.RETURNED, returnRefund: 'pending', open: false, needs: [] });
+    expect(JSON.stringify(view)).not.toMatch(/refunded/i);
+  });
+
+  it('shows Returned — refunded once the refund is done', () => {
+    const view = workflowView(returnedOrder(), { returnRefund: RETURN_REFUND.REFUNDED });
+    expect(view.lines[0].stageLabel).toBe('Returned — refunded');
+    expect(view.summary).toBe('Returned — refunded');
+  });
+
+  it('says plain "Returned" when the caller does not know the refund state', () => {
+    const view = workflowView(returnedOrder());
+    expect(view.summary).toBe('Returned');
+    expect(view.summaryStage).toBe(STAGE.RETURNED);
+  });
+
+  it('keeps a line that was genuinely cancelled as cancelled on a returned order', () => {
+    const o = returnedOrder();
+    o.items.push({ _id: oid(), name: 'Cover', quantity: 1 });
+    o.workflow.lines.push({ itemId: o.items[1]._id, stock: 'pending' });
+    o.cancellations = [{ lines: [{ itemId: o.items[1]._id, quantity: 1 }] }];
+    const view = workflowView(o, { returnRefund: RETURN_REFUND.PENDING });
+    expect(view.lines.map((l) => l.stage)).toEqual([STAGE.RETURNED, STAGE.CANCELLED]);
+    expect(view.summaryStage).toBe(STAGE.RETURNED);
+  });
+
+  it('leaves cancelled and delivered orders exactly as before', () => {
+    const cancelled = orderWith({ stock: 'in_stock', status: 'cancelled' });
+    cancelled.shipments = [{ _id: oid(), status: 'delivered', lines: [{ itemId: cancelled.itemId, quantity: 2 }] }];
+    expect(workflowView(cancelled, { returnRefund: RETURN_REFUND.REFUNDED })).toMatchObject({
+      summary: 'Cancelled / refunded', summaryStage: STAGE.CANCELLED, returnRefund: null,
+    });
+    const delivered = orderWith({ stock: 'in_stock', status: 'delivered' });
+    delivered.shipments = [{ _id: oid(), status: 'delivered', lines: [{ itemId: delivered.itemId, quantity: 2 }] }];
+    expect(workflowView(delivered)).toMatchObject({ summary: 'Delivered', summaryStage: STAGE.DELIVERED, returnRefund: null });
+  });
+});
+
+describe('returnRefundState', () => {
+  const rr = (status, refundStatus) => ({ status, refund: refundStatus ? { status: refundStatus } : undefined });
+
+  it('is refunded only when every live return\'s refund has completed', () => {
+    expect(returnRefundState({}, [rr('refunded', 'completed')])).toBe('refunded');
+    expect(returnRefundState({}, [rr('refunded', 'completed'), rr('received', 'pending')])).toBe('pending');
+  });
+
+  it('treats an initiated (processing) refund or a payout waiting for the admin as pending', () => {
+    expect(returnRefundState({}, [rr('refunded', 'processing')])).toBe('pending');
+    expect(returnRefundState({}, [{ status: 'received', refund: { status: 'pending' }, payoutStatus: 'waiting_admin' }])).toBe('pending');
+    expect(returnRefundState({}, [rr('received', 'failed')])).toBe('pending');
+  });
+
+  it('ignores rejected / withdrawn returns', () => {
+    expect(returnRefundState({}, [rr('refunded', 'completed'), rr('rejected'), rr('cancelled')])).toBe('refunded');
+  });
+
+  it('reads the order\'s own refund only for a legacy order with no return request', () => {
+    // A live return wins over a stale mirror on the order.
+    expect(returnRefundState({ refundDetails: { status: 'completed' } }, [rr('received', 'pending')])).toBe('pending');
+    expect(returnRefundState({ refundDetails: { status: 'completed' } }, [])).toBe('refunded');
+    expect(returnRefundState({ refundDetails: { status: 'pending' } }, [])).toBe('pending');
+    expect(returnRefundState({}, [])).toBe('unknown');
   });
 });
 

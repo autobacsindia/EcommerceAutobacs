@@ -155,6 +155,22 @@ describe('buildJourney', () => {
     });
   });
 
+  it('a returned line keeps its whole journey and ends on the server\'s Returned label (regression: read "Cancelled / refunded")', () => {
+    const o = order([line({ stage: 'returned', stageLabel: 'Returned — refund pending', stock: 'in_stock' })], [
+      ENTERED,
+      h('stock_in_stock', '2026-10-01T06:00:00Z'),
+      h('stock_ordered', '2026-10-01T07:00:00Z'),
+      h('shipped', '2026-10-02T09:00:00Z', 'Priya', null),
+      h('delivered', '2026-10-04T09:00:00Z', 'Omar', null, 'Operations'),
+    ]);
+    expect(states(o)).toEqual([
+      'Paid:done', 'New Order:done', 'In Stock:done', 'Payment Pending:skipped',
+      'Ordered From Supplier:done', 'Dispatched:done', 'Delivered:done', 'Returned — refund pending:done',
+    ]);
+    expect(buildJourney(o)[0].branch).toBeNull();
+    expect(states(o).join()).not.toMatch(/Cancelled/);
+  });
+
   it('a stage the tracker does not know still shows Paid done, never a blank track', () => {
     const o = order([line({ stage: 'some_new_stage' as Line['stage'] })], [ENTERED]);
     expect(states(o)[0]).toBe('Paid:done');
