@@ -8,6 +8,7 @@ import { needsLegacyMap, resolveLegacyRoute } from '@/lib/legacyRoutes';
 import { buildPublicCsp, buildStrictCsp } from '@/lib/csp';
 import { getSlugRedirectMap, isSlugRedirectCandidate, resolveSlugRedirect } from '@/lib/slugRedirects';
 import { isStrictCspPath } from '@/lib/cspRoutes';
+import { applyProxyClientIp } from '@/lib/proxyClientIp';
 
 /**
  * Next.js Middleware — single edge entrypoint for the whole app.
@@ -243,6 +244,9 @@ export async function middleware(req: NextRequest) {
   if (pathname.startsWith('/api/v1/')) {
     const apiHeaders = new Headers(req.headers);
     apiHeaders.delete('origin');
+    // Pass the visitor's own address on, so the backend rate-limits each
+    // visitor separately instead of everyone sharing Vercel's address.
+    applyProxyClientIp(apiHeaders);
     return NextResponse.next({ request: { headers: apiHeaders } });
   }
 
