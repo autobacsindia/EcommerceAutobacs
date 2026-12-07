@@ -1,6 +1,7 @@
 /**
  * Map of the employee's work sites (green circles = where clock-in is allowed)
- * and their live position (blue dot). OpenStreetMap in a WebView — no API key.
+ * and their live position (blue dot). A branded vector map in a WebView, with
+ * the older OpenStreetMap picture map as its backup — no API key either way.
  * Over the map sit a small legend and a round button that brings both the
  * person and their work site back into view.
  * If the map cannot load (no internet, CDN blocked) it says so; the sign above
@@ -12,7 +13,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, View, type StylePro
 import { WebView as RNWebView } from 'react-native-webview';
 import type { WorkSite } from '../api/types';
 import type { Fix } from '../lib/geofence';
-import { MAP_BASE_URL, RECENTER_SCRIPT, setMeScript, siteMapHtml } from '../lib/mapHtml';
+import { MAP_BASE_URL, RECENTER_SCRIPT, setMeScript, siteMapFallbackHtml, siteMapHtml } from '../lib/mapHtml';
 import { colors, radius, spacing } from '../theme';
 import { T } from './index';
 
@@ -48,8 +49,12 @@ export function SiteMap({ sites, fix, height = MAP_HEIGHT }: { sites: WorkSite[]
   const [failedFor, setFailedFor] = useState<string | null>(null);
   // Rebuild the page only when the sites themselves change, not on every fix.
   const sitesKey = JSON.stringify(sites.map((s) => [s.id, s.lat, s.lng, s.radiusM, s.name]));
+  // The branded vector map first; the picture-tile map if that one cannot start.
+  const [fallbackFor, setFallbackFor] = useState<string | null>(null);
+  const useFallback = fallbackFor === sitesKey;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const html = useMemo(() => siteMapHtml(sites), [sitesKey]);
+  const html = useMemo(() => (useFallback ? siteMapFallbackHtml(sites) : siteMapHtml(sites)), [sitesKey, useFallback]);
+  const giveUp = () => (useFallback ? setFailedFor(html) : setFallbackFor(sitesKey));
 
   const ready = readyFor === html;
   const failed = failedFor === html;
@@ -81,9 +86,9 @@ export function SiteMap({ sites, fix, height = MAP_HEIGHT }: { sites: WorkSite[]
               onMessage={(e) => {
                 const m = e.nativeEvent.data;
                 if (m === 'ready') setReadyFor(html);
-                else if (m === 'error') setFailedFor(html);
+                else if (m === 'error') giveUp();
               }}
-              onError={() => setFailedFor(html)}
+              onError={giveUp}
               // Links inside the map (the OSM credit) must not open the web in this box.
               onShouldStartLoadWithRequest={(r) => r.url === 'about:blank' || r.url.startsWith(MAP_BASE_URL)}
               javaScriptEnabled
