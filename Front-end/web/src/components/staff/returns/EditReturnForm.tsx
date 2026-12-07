@@ -22,6 +22,7 @@ import { RETURN_REASON_OPTIONS, RETURN_VIDEO_MAX_MB, isAllowedVideoLink } from '
 import { getReturnUploadSignature, uploadReturnFile, type ReturnCredentials } from '@/lib/returnUploads';
 import type { ReturnDetail } from './types';
 import { input, primary, secondary } from './ui';
+import ProductLink from '@/components/staff/ProductLink';
 
 type Res = { success: boolean; return: ReturnDetail };
 type Upload = { publicId: string; provider?: string; name: string };
@@ -138,7 +139,7 @@ export default function EditReturnForm({ r, onDone }: { r: ReturnDetail; onDone:
           const e = lines[l.key];
           return (
             <li key={l.key} className={`rounded border border-gray-200 bg-white p-2 ${e.remove ? 'opacity-60' : ''}`}>
-              <p className="font-medium text-gray-900">{l.name} <span className="font-normal text-gray-500">· {rupees(l.unitPrice)} each (the order price)</span></p>
+              <p className="font-medium text-gray-900"><ProductLink product={l.productId} variantId={l.variantId}>{l.name}</ProductLink> <span className="font-normal text-gray-500">· {rupees(l.unitPrice)} each (the order price)</span></p>
               {!e.remove && (
                 <div className="mt-2 grid gap-2 sm:grid-cols-[7rem_1fr]">
                   <select className={input} aria-label={`How many ${l.name}`} value={e.quantity}

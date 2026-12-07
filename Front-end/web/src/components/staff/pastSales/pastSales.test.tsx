@@ -280,4 +280,14 @@ describe('customer history on the lead page', () => {
     rerender(<CustomerPastSales sales={[{ id: 'a', saleDate: '2023-05-01', invoiceNo: 'A1', items: [{ name: 'Mats', quantity: 2 }], totalAmount: 13000, paymentMethod: 'cash', channel: 'store', soldBy: 'Sam' }]} />);
     expect(screen.getByRole('region', { name: 'Bought before the website' })).toHaveTextContent('Mats × 2 · Cash · sold by Sam');
   });
+
+  it('a past purchase picked from the website opens its product page in a new tab; a typed name stays plain', () => {
+    const PID = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+    render(<CustomerPastSales sales={[{ id: 'a', saleDate: '2023-05-01', invoiceNo: 'A1', items: [{ product: PID, name: '7D mats', quantity: 1 }, { product: null, name: 'Fitting', quantity: 1 }], totalAmount: 13000, paymentMethod: 'cash', channel: 'store', soldBy: 'Sam' }]} />);
+    const link = screen.getByRole('link', { name: /7D mats/ });
+    expect(link).toHaveAttribute('href', `/team/product/${PID}`);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
 });

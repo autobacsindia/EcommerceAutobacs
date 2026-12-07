@@ -779,6 +779,9 @@ function shapeOrderDetails(o) {
     buyer: { legalName: o.buyer?.legalName || '', gstin: o.buyer?.gstin || '' },
     items: (o.items || []).map((i) => ({
       name: i.name || 'Item',
+      // For the panel's "open on the website" link (null for a custom item).
+      productId: idOf(i.product),
+      variantId: idOf(i.variantId),
       variantLabel: i.variantLabel || '',
       quantity: i.quantity,
       price: i.price,

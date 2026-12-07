@@ -15,7 +15,7 @@ export interface ReturnRow {
   orderId: string;
   orderNumber: string | null;
   customer: string;
-  items: { name: string; quantity: number; reason: string; reasonLabel: string; fault: ReturnFault }[];
+  items: { name: string; productId?: string | null; variantId?: string | null; quantity: number; reason: string; reasonLabel: string; fault: ReturnFault }[];
   status: 'pending' | 'approved' | 'courier_booked' | 'received' | 'refunded' | 'rejected' | 'cancelled';
   stage: string;
   origin: 'customer' | 'admin_offline' | 'staff';
@@ -60,6 +60,9 @@ export interface ReturnDetail extends ReturnRow {
     key: string;
     orderItemId: string | null;
     name: string;
+    /** For the "open on the website" link; absent from an older server. */
+    productId?: string | null;
+    variantId?: string | null;
     quantity: number;
     unitPrice: number;
     reason: string;

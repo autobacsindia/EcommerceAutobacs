@@ -287,6 +287,8 @@ describe('reading', () => {
     await ps.createPastSale(lead2, sale({ invoiceNo: 'A3', customer: { name: 'Other', phone: '9000000000' } }), req);
     const history = await ps.customerPastSales('9876543210');
     expect(history.map((h) => [h.invoiceNo, h.soldBy])).toEqual([['A2', 'Tara'], ['A1', 'Sam']]);
+    // Each line says which website product it was (null when only a name was typed).
+    expect(history[0].items).toEqual([{ product: null, name: '7D floor mats', quantity: 1 }]);
     expect(await ps.customerPastSales('')).toEqual([]);
   });
 });

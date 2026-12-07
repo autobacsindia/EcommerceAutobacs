@@ -23,6 +23,7 @@ import { danger, input, primary, secondary } from './ui';
 import RichTextBox from '@/components/ui/RichTextBox';
 import RichText from '@/components/ui/RichText';
 import { isRichTextEmpty } from '@/lib/richText';
+import ProductLink from '@/components/staff/ProductLink';
 
 
 type Res = { success: boolean; return: ReturnDetail };
@@ -78,7 +79,7 @@ function ReviewForm({ r }: { r: ReturnDetail }) {
         const f = faults[key];
         return (
           <div key={key} className="space-y-1 text-sm">
-            <p className="font-medium text-gray-800">{l.name} <span className="font-normal text-gray-500">— {l.reasonLabel}</span></p>
+            <p className="font-medium text-gray-800"><ProductLink product={l.productId} variantId={l.variantId}>{l.name}</ProductLink> <span className="font-normal text-gray-500">— {l.reasonLabel}</span></p>
             <div className="flex flex-wrap gap-3">
               {(['ours', 'customer'] as const).map((v) => (
                 <label key={v} className="flex items-center gap-1.5 text-xs">
@@ -352,7 +353,7 @@ export default function ReturnPanel({ id, showRefund = false }: { id: string; sh
         <ul className="space-y-1">
           {r.lines.map((l, i) => (
             <li key={l.orderItemId || i} className="rounded border border-gray-200 bg-white p-2">
-              <p className="font-medium text-gray-900">{l.name} × {l.quantity} <span className="font-normal text-gray-500">· {rupees(l.unitPrice)} each</span></p>
+              <p className="font-medium text-gray-900"><ProductLink product={l.productId} variantId={l.variantId}>{l.name}</ProductLink> × {l.quantity} <span className="font-normal text-gray-500">· {rupees(l.unitPrice)} each</span></p>
               <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-gray-600">
                 {l.reasonLabel} <FaultBadge fault={l.fault.confirmed || l.fault.claimed} confirmed={!!l.fault.confirmed} />
               </p>

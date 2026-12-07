@@ -1417,6 +1417,9 @@ function rowOf(rr) {
     customer: rr.order?.shippingAddress?.fullName || '',
     items: (rr.items || []).map((i) => ({
       name: variantDisplayName(i.product?.name, i.variantLabel),
+      // For the panel's "open on the website" link (null when the product is gone).
+      productId: idOf(i.product) || null,
+      variantId: idOf(i.variantId) || null,
       quantity: i.quantity,
       reason: i.reason,
       reasonLabel: RETURN_REASON_LABELS[i.reason] || i.reason,
@@ -1578,6 +1581,9 @@ export async function getReturn(actor, id) {
       key: idOf(i.orderItemId) || String(n),
       orderItemId: idOf(i.orderItemId) || null,
       name: variantDisplayName(i.product?.name, i.variantLabel),
+      // For the panel's "open on the website" link (null when the product is gone).
+      productId: idOf(i.product) || null,
+      variantId: idOf(i.variantId) || null,
       quantity: i.quantity,
       unitPrice: i.unitPrice,
       reason: i.reason,
