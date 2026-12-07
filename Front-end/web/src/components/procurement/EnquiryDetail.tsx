@@ -1,5 +1,6 @@
 'use client';
 
+import ProductLink from '@/components/staff/ProductLink';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -258,7 +259,7 @@ function Photos({ e, closed, onChange, onError }: { e: Enquiry; closed: boolean;
       <ul className="space-y-3">
         {withPhotos.map(({ it, n }) => (
           <li key={it.id}>
-            <div className="mb-1 text-sm font-medium text-gray-800">{n}. {it.name}</div>
+            <div className="mb-1 text-sm font-medium text-gray-800">{n}. <ProductLink product={it.productId}>{it.name}</ProductLink></div>
             <div className="flex flex-wrap gap-2">
               {it.image && (
                 <a href={it.image} target="_blank" rel="noopener noreferrer" className={thumb} title="Catalogue photo — goes in the message as a link">
@@ -322,7 +323,7 @@ function QuoteForm({ e, row, onSaved, onCancel }: { e: Enquiry; row: EnquirySupp
     <div className="space-y-3 rounded-lg border border-blue-200 bg-blue-50/40 p-3" role="group" aria-label={`Reply from ${row.name}`}>
       {e.items.map((it, i) => (
         <div key={it.id} className="space-y-2 rounded-lg bg-white p-2.5">
-          <div className="text-sm font-medium text-gray-900">{i + 1}. {it.name} <span className="font-normal text-gray-500">· {it.qty} {unitLabel(it.qty, it.unit)}</span></div>
+          <div className="text-sm font-medium text-gray-900">{i + 1}. <ProductLink product={it.productId}>{it.name}</ProductLink> <span className="font-normal text-gray-500">· {it.qty} {unitLabel(it.qty, it.unit)}</span></div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             <label className="text-xs text-gray-600">Price / unit (₹)
               <input className={input} inputMode="decimal" value={drafts[i].unitPrice} onChange={(ev) => set(i, { unitPrice: ev.target.value })} /></label>
@@ -375,7 +376,7 @@ function Comparison({ e }: { e: Enquiry }) {
         return (
           <div key={it.id} className="rounded-lg border border-gray-200">
             <div className="border-b border-gray-100 px-3 py-2 text-sm">
-              <span className="font-medium text-gray-900">{i + 1}. {it.name}</span>
+              <span className="font-medium text-gray-900">{i + 1}. <ProductLink product={it.productId}>{it.name}</ProductLink></span>
               <span className="text-gray-500"> · {it.qty} {unitLabel(it.qty, it.unit)}{[it.brand, it.partNo].filter(Boolean).length ? ` · ${[it.brand, it.partNo].filter(Boolean).join(' · ')}` : ''}</span>
               {it.targetPaise != null && <span className="text-gray-500"> · target {rupees(it.targetPaise)} + GST</span>}
             </div>

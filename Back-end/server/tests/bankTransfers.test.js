@@ -413,6 +413,8 @@ describe('the details popup', () => {
     expect(d.order.billingAddress.lines[0]).toBe('9 Bill St');
     expect(d.order.buyer.gstin).toBe('32ABCDE1234F1Z5');
     expect(d.order.items[0]).toMatchObject({ price: 26000.5, quantity: 2, lineTotal: 52001, image: 'https://img.test/a.jpg' });
+    // The product's id, for the panel's "open on the website" link.
+    expect(d.order.items[0]).toMatchObject({ productId: String(product.insertedId), variantId: null });
     expect(d.order.totals).toMatchObject({ tax: 100, discount: 50, couponCode: 'SAVE', total: 52000 });
     expect(JSON.stringify(d)).not.toContain('99999');
     expect(d.canOpenOrder).toBe(false);
