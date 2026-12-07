@@ -576,14 +576,17 @@ async function withHoldHistory(rows) {
  */
 const ownSubscriptionExpense = (u, r) => Boolean(r?.subscription) && idOf(r.requestedBy) === idOf(u?._id);
 /**
- * Nobody approves their own request (owner, 2026-12-05 — 19 expenses worth
- * ₹1.6 lakh were approved by the Accounts person who raised them). Covers every
- * kind: expense, reimbursement, supplier payment. It goes to the admin (or
- * another Accounts person). An admin may approve their own — there is nobody
- * above them, and they also pay it. A subscription expense is stricter (above).
+ * An Accounts person MAY approve a request they raised themselves (owner,
+ * 2026-12-07: "in some cases the Accounts team creates the payment request
+ * themselves. Once approved by Accounts, it goes to Admin, who processes the
+ * payment"). This reverses the 2026-12-05 "nobody approves their own request"
+ * rule for expenses, reimbursements, supplier payments and custom payments.
+ * What still holds: only Accounts or the admin approves (mayDecide), so no other
+ * team can approve its own request; only the admin pays (mayPay); and the history
+ * names who raised it and who approved it, even when that is the same person.
+ * The subscription rule above is separate and unchanged.
  */
-const ownRequest = (u, r) => !isAdmin(u) && idOf(r?.requestedBy) === idOf(u?._id);
-export const OWN_REQUEST_MESSAGE = 'You raised this yourself, so someone else approves it: the admin (or another Accounts person).';
+export const OWN_SUBSCRIPTION_MESSAGE = 'You marked this one paid yourself — someone else in accounts (or the admin) approves it.';
 
 const subscriptionOf = (r) => (r.subscription?.item ? {
   id: idOf(r.subscription.item),
@@ -701,10 +704,10 @@ export function shape(r, viewer) {
     })) : undefined,
     createdAt: r.createdAt,
     approver: 'accounts',
-    // Why an Accounts person sees no Approve on their own request (null otherwise).
-    ownRequestNote: mayDecide(viewer) && r.status === 'submitted' && (ownRequest(viewer, r) || ownSubscriptionExpense(viewer, r)) ? OWN_REQUEST_MESSAGE : null,
+    // Why whoever marked a subscription paid sees no Approve on it (null otherwise).
+    ownRequestNote: mayDecide(viewer) && r.status === 'submitted' && ownSubscriptionExpense(viewer, r) ? OWN_SUBSCRIPTION_MESSAGE : null,
     can: {
-      approve: mayDecide(viewer) && r.status === 'submitted' && !ownSubscriptionExpense(viewer, r) && !ownRequest(viewer, r),
+      approve: mayDecide(viewer) && r.status === 'submitted' && !ownSubscriptionExpense(viewer, r),
       decline: mayDecide(viewer) && ['submitted', 'on_hold'].includes(r.status),
       // Only the admin pays — an approved request, or a waiting one directly
       // (the approval is recorded with the payment).
@@ -1454,8 +1457,7 @@ export async function approve(actor, id, { note, rev, acceptBelowMargin } = {}, 
   if (belowMargin && !(acceptBelowMargin === true || acceptBelowMargin === 'true')) {
     throw fail(`${r0.number} is below the minimum margin (${marginText(r0.margin)}). Tick “I accept the lower margin” to approve it, or decline it.`, 400);
   }
-  if (ownSubscriptionExpense(actor, r0)) throw fail('You marked this one paid yourself — someone else in accounts (or the admin) approves it.', 403);
-  if (ownRequest(actor, r0)) throw fail(OWN_REQUEST_MESSAGE, 403);
+  if (ownSubscriptionExpense(actor, r0)) throw fail(OWN_SUBSCRIPTION_MESSAGE, 403);
   const pinned = rev != null && rev !== '';
   if (pinned && Number(rev) !== (r0.rev || 0)) throw fail(EDITED_SINCE, 409);
   await assertOrderLive(r0);

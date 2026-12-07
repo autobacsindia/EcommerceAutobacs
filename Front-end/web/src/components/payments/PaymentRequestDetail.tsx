@@ -367,7 +367,7 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
               })}
             </div>
 
-            {/* Nobody approves their own request: say who does, instead of a missing button. */}
+            {/* A subscription marked paid is approved by someone else: say so, instead of a missing button. */}
             {r.ownRequestNote && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{r.ownRequestNote}</p>}
             {/* Actions — only what the server says this person may do now. */}
             {(r.can.approve || r.can.decline || r.can.pay || r.can.hold || r.can.release || r.can.cancel || r.can.edit || r.can.editPayment) && (

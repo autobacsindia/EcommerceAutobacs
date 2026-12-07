@@ -31,7 +31,7 @@ export const getInternalRateMultiplier = () => {
 };
 
 /** Constant-time string compare that tolerates length mismatch. */
-const safeEqual = (a, b) => {
+export const safeEqual = (a, b) => {
   const bufA = Buffer.from(String(a));
   const bufB = Buffer.from(String(b));
   if (bufA.length !== bufB.length) return false;
@@ -48,6 +48,35 @@ export const isTrustedInternalClient = (req) => {
   if (!expected || expected.length < MIN_KEY_LENGTH) return false;
 
   const presented = req.headers['x-internal-key'];
+  if (!presented || typeof presented !== 'string') return false;
+
+  return safeEqual(presented, expected);
+};
+
+/**
+ * Headers the storefront's Next.js middleware adds to BROWSER calls it proxies
+ * (`www…/api/v1/*` → this API). See Front-end/web/src/lib/proxyClientIp.ts.
+ */
+export const PROXY_KEY_HEADER = 'x-storefront-proxy-key';
+export const PROXY_CLIENT_IP_HEADER = 'x-storefront-client-ip';
+
+/**
+ * True when the request was proxied by our own storefront (it carries the
+ * shared secret in the proxy header).
+ *
+ * Deliberately a different header from `x-internal-key`: that one means "our
+ * server rendering a page" and earns the large internal bucket. A proxied
+ * browser call is still one visitor and must keep a visitor-sized limit — it
+ * only earns the right to tell us who the visitor is.
+ *
+ * @param {import('express').Request} req
+ * @returns {boolean}
+ */
+export const isTrustedStorefrontProxy = (req) => {
+  const expected = process.env.INTERNAL_API_KEY;
+  if (!expected || expected.length < MIN_KEY_LENGTH) return false;
+
+  const presented = req.headers?.[PROXY_KEY_HEADER];
   if (!presented || typeof presented !== 'string') return false;
 
   return safeEqual(presented, expected);
