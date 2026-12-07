@@ -270,12 +270,13 @@ class UserRepository extends BaseRepository {
    * matches. Bounded; `role` is indexed and staff are a few hundred at most.
    */
   async searchStaffLogins(q, limit) {
-    const filter = await this.withoutLeft({ $or: [{ role: 'admin' }, { role: 'staff', 'staff.active': true }] });
+    // Each rule is its own clause: withoutLeft may itself return an $and, so nothing is assigned over one.
+    const clauses = [{ $or: [{ role: 'admin' }, { role: 'staff', 'staff.active': true }] }];
     if (q) {
       const re = new RegExp(escapeRegexForSearch(q), 'i');
-      filter.$and = [{ $or: [{ name: re }, { email: re }, { username: re }] }];
+      clauses.push({ $or: [{ name: re }, { email: re }, { username: re }] });
     }
-    return User.find(filter).select('name email username role staff.team').sort({ name: 1, _id: 1 }).limit(limit).lean();
+    return User.find(await this.withoutLeft({ $and: clauses })).select('name email username role staff.team').sort({ name: 1, _id: 1 }).limit(limit).lean();
   }
 
   /** The login linked to an HR profile, for display (no secrets). */

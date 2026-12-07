@@ -77,6 +77,15 @@ describe('Resigned staff are not suggested', () => {
     expect((await userRepository.findActiveStaff('sales')).map((u) => u.name)).toEqual(['Asha']);
   });
 
+  // A typed search once replaced the whole filter, so it searched customers too and brought the leaver back.
+  it('a typed login search finds neither them nor a customer with a matching name', async () => {
+    await resign(akash, day(-1));
+    await User.create({ name: 'Akash Customer', email: 'akash.customer@example.com', role: 'customer', phone: '9876543211', passwordHash: 'x' });
+    await createUser({ name: 'Akhil', email: 'akhil@example.com' });
+    expect((await userRepository.searchStaffLogins('ak', 20)).map((u) => u.name)).toEqual(['Akhil']);
+    expect((await userRepository.searchStaffLogins('', 20)).map((u) => u.name)).toEqual(['Akhil', 'Asha', 'Owner']);
+  });
+
   it('keeps suggesting someone who is still serving notice, including on their last day', async () => {
     await resign(akash, day(0));
     await resign(asha, day(14));
