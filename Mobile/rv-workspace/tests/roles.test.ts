@@ -19,7 +19,7 @@ describe('accessFor mirrors the RV web menu', () => {
     expect(accessFor(staff({ team: 'sales', isHead: true, canSell: true }))).toEqual({
       allowed: true, tasks: true, orderLists: ['mine', 'on_hold', 'processing', 'delivered'], websiteLeads: true, metaLeads: true,
       quotations: true, approvals: false, teamSummary: true,
-      delays: true, payments: true, roavPoints: true, googleReviews: true,
+      delays: true, payments: true, roavPoints: true, bankTransfers: true, googleReviews: true,
       workQueues: ['decisions'], returnQueues: ['mine', 'all'], extraCharges: true, payLater: true, suppliers: false, enquiries: false, siteErrors: false, hotSoup: true,
       handover: true, extraReceived: false, gstInvoices: false, deliveryFees: false,
       refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
@@ -72,7 +72,7 @@ describe('accessFor mirrors the RV web menu', () => {
     for (const team of ['marketing', 'developer', 'hr'] as const) {
       expect(accessFor(staff({ team }))).toEqual({
         allowed: true, tasks: true, orderLists: [], websiteLeads: false, metaLeads: false, quotations: false, approvals: false, teamSummary: false,
-        delays: true, payments: true, roavPoints: false, googleReviews: false,
+        delays: true, payments: true, roavPoints: false, bankTransfers: false, googleReviews: false,
         workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: team === 'developer' || team === 'marketing', hotSoup: true,
         handover: true, extraReceived: team === 'marketing', gstInvoices: false, deliveryFees: false,
         refunds: false, paySupplier: true, supplierCredit: false, paymentsDesk: false,
@@ -86,7 +86,7 @@ describe('accessFor mirrors the RV web menu', () => {
     expect(accessFor({ role: 'admin', staff: null })).toEqual({
       allowed: true, tasks: true, orderLists: ['processing', 'delivered'], websiteLeads: true, metaLeads: true,
       quotations: true, approvals: true, teamSummary: true,
-      delays: true, payments: true, roavPoints: false, googleReviews: true,
+      delays: true, payments: true, roavPoints: false, bankTransfers: true, googleReviews: true,
       workQueues: ['procurement', 'deliveries', 'decisions', 'refunds'], returnQueues: ['all'],
       extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true, hotSoup: false,
       handover: true, extraReceived: true, gstInvoices: true, deliveryFees: true,
@@ -116,6 +116,11 @@ describe('every-team pages (same as the RV web menu)', () => {
 
   test('Roav Points: GTM only (own points); the admin has none of their own', () => {
     expect(accessFor(staff({ team: 'sales', gtmRole: 'executive' })).roavPoints).toBe(true);
+    // Bank transfers (navFor): accounts, or a GTM seller (canSell) — not a GTM member who cannot sell.
+    expect(accessFor(staff({ team: 'accounts' })).bankTransfers).toBe(true);
+    expect(accessFor(staff({ team: 'sales', canSell: true })).bankTransfers).toBe(true);
+    expect(accessFor(staff({ team: 'sales', canSell: false })).bankTransfers).toBe(false);
+    expect(accessFor(staff({ team: 'operations', isHead: true })).bankTransfers).toBe(false);
     expect(accessFor(staff({ team: 'marketing', isHead: true })).roavPoints).toBe(false);
     expect(accessFor({ role: 'admin', staff: null }).roavPoints).toBe(false);
   });

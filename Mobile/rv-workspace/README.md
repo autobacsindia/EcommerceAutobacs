@@ -34,7 +34,9 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Order line buttons: In stock / Our warehouse / Out of stock / Undo; Customer will wait / wants refund / Undo | only when the line's server `actions` list them | `POST /staff/work/orders/:id/lines/:itemId/{stock,decision,undo-stock,undo-decision}` |
 | Packing & dispatch: from the supplier (proof photos required) · from our warehouse (partner + tracking) | on the order, only when the server's `canShip` / `canDispatchOwn` (procurement, admin) and the line's `ship` / `dispatch_own` action | `POST /staff/work/orders/:id/ship`, `…/dispatch-own` (multipart `photo[]`), `/orders/tracking/carriers`, `/payment-requests/order/:id` (read: supplier balance holds) |
 | Parcel dispatch photos · Edit dispatch details · Send to customer (WhatsApp) | everyone who opens the order · when the parcel's `canEdit` · when `canContactCustomer` | proofs via `/staff/work/orders/:id/parcels/:sid/photo(s)`, `PUT /staff/work/orders/:id/parcels/:sid` |
-| GST invoices: waiting list, the card on an order (view PDF, send / send again) | Accounts, admin | `/gst-invoices/pending?show=missing\|unsent`, `/gst-invoices/orders/:id` (+`/file`), `POST …/send` |
+| GST invoices: waiting list, the card on an order (view PDF, send / send again; upload the PDF, or replace / correct it after a yes) | Accounts, admin | `/gst-invoices/pending?show=missing\|unsent`, `/gst-invoices/orders/:id` (+`/file`), `POST …/send`, `POST /gst-invoices/orders/:id` (multipart `invoice` + number, date, replace, `version`, note) |
+| Raise a return for a customer: items + reason, problem, customer photos (required), unboxing video file (up to 100 MB, uploaded straight to private storage with progress and Cancel) or a Drive / YouTube link — after a yes (the customer is emailed) | on the order when the server's `canRaiseReturn` (GTM sellers, operations, admin) | `/staff/returns/orders/:orderId/options`, `POST /staff/returns/upload-targets`, `POST /staff/returns` |
+| Bank transfers (read only: Waiting / Confirmed / Rejected / All) | Accounts, GTM sellers (their own; the server scopes), admin | `/staff/bank-transfers?status=&cursor=` |
 | Handover: yours + people leaving your team; note and responsibilities; Start handover; They are staying | everyone (list scoped by the server); writing when `can.writeNote`; moving work when `can.handover` (admin); cancelling when `can.manage` | `/staff/departures` (+`/mine`, `/:id`, `/:id/work`), `PATCH /:id`, `POST /:id/handover\|cancel` |
 | Extra payments received (read only, date filter, screenshots) | Accounts, Marketing, admin | `/staff/extra-received`, `/staff/extra-charges/:id/proof/:fileId` |
 | Delivery fees (rates only; switches shown, admin-only) | Procurement, admin | `GET/PUT /staff/delivery-fees` |
@@ -67,12 +69,11 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 
 The screens only decide what is **shown**. Every request is checked by the
 server on its own; if they ever disagree the server wins and the screen shows
-its answer. Stays on RV web: splitting a payment into several links, setting bank / GPay-QR pay details and recording a customer's bank transfer, the past-sales spreadsheet upload and linking a past-sale item to a website product, a supplier enquiry's item photos and the in-form price calculator, raising a return and adding photos / a video file to one (they need the customer's own files, not a camera), the admin's
+its answer. Stays on RV web: splitting a payment into several links, setting bank / GPay-QR pay details and recording a customer's bank transfer, the past-sales spreadsheet upload and linking a past-sale item to a website product, a supplier enquiry's item photos and the in-form price calculator, the admin's
 bank/UPI refund payout, made-to-order supplier deals, a new (unsaved) supplier or a
 foreign-currency bill on a payment, adding/correcting supplier credit, return pickups/inspections,
 product editing (the web form saves every field and the image gallery in one request, with no version field), the rest of marketing (products, brands, categories, vehicles, orders, blog, page SEO, campaigns, spin, the leads sheet; making or editing a coupon or a banner; the festival theme's choice and dates), approving a supplier partner's product (new website product or link + price — the step that carries the listing's `rev`), a partner's login / password reset / uploaded documents, margin-rule editing, everyone's Roav Points (accounts); writing or editing a lesson or a training,
-the admin's Staff screen (change team / head, show a password), a claim paid into a bank account; uploading or replacing a GST invoice PDF and attaching PDF dispatch
-proofs (the app has a camera, not a file picker); recording a resignation and
+the admin's Staff screen (change team / head, show a password), a claim paid into a bank account; recording a resignation and
 changing its dates / successor; adding, correcting or voiding an extra payment;
 the remote-area PIN list and the delivery-fee on/off switches (admin). HR (leave, attendance, salary) is the
 RV Team app.
@@ -84,6 +85,18 @@ dependency, so turning push on later needs no new native build).
 Every list: skeleton while loading, pull to refresh, cursor pages ("Show more"),
 an empty state, and the server's error (or "No internet") with Try again.
 
+## Attaching files
+
+One helper everywhere (`src/ui/Attachments.tsx`, `src/files/pick.ts`, limits in
+`src/lib/attachments.ts`): **Take photo**, **Choose photo**, **Choose file (PDF)**.
+Photos are shrunk to a 1280 px JPEG; a PDF goes as it is. The phone refuses a
+wrong type or a file over 10 MB (40 MB / 20 files in one save — the server's
+numbers) before sending, and still shows the server's message if it refuses.
+Task, job, problem and profile photos stay photo-only. A return's evidence
+uploads straight to private storage (`src/files/returnUpload.ts`); the video is
+streamed from its file, never read into memory. Needs the native build that
+includes `expo-image-picker` and `expo-document-picker`.
+
 ## Supplier bank details on the phone
 
 Same rule as RV web (`supplierService`): the full account number reaches only
@@ -94,7 +107,7 @@ edit form reads its one supplier fresh and that read is not kept after the
 screen closes, and a revealed number lives in its card until Hide. Nothing is
 logged or written to storage.
 
-Still on RV web for these areas: raising a return, "Suppliers owe
+Still on RV web for these areas: "Suppliers owe
 us", the per-supplier credit panel and list filters, and enquiry item photos.
 A supplier partner's bank account shows as its last four digits only on the
 phone, and that read is not kept after the screen closes.

@@ -15,6 +15,7 @@ import { ME_KEY, useMe } from '../src/auth/session';
 import { istDate } from '../src/lib/dates';
 import { canChangeOwnPassword, profileBody, toProfileForm, type ProfileForm } from '../src/lib/people';
 import { PhotoTaker } from '../src/tasks/PhotoTaker';
+import { ChoosePhotoButton } from '../src/ui/Attachments';
 import { PROFILE_KEY } from '../src/work/keys';
 import { colors, spacing } from '../src/theme';
 import { Button, Card, ErrorState, Field, Screen, T } from '../src/ui';
@@ -27,6 +28,7 @@ import { usePullRefresh } from '../src/ui/usePullRefresh';
 function Photo({ p }: { p: MyProfile }) {
   const qc = useQueryClient();
   const [camera, setCamera] = useState(false);
+  const [pickProblem, setPickProblem] = useState('');
   const done = () => {
     void qc.invalidateQueries({ queryKey: PROFILE_KEY });
     void qc.invalidateQueries({ queryKey: ME_KEY });
@@ -43,6 +45,8 @@ function Photo({ p }: { p: MyProfile }) {
         <View style={{ flex: 1, gap: spacing.xs }}>
           <T kind="small">Your photo and name show in the panel, Team Chat and Tasks.</T>
           <Button label={p.avatar.url ? 'Take a new photo' : 'Take a photo'} icon="camera-outline" onPress={() => setCamera(true)} loading={set.isPending} disabled={remove.isPending} />
+          <ChoosePhotoButton label="Choose from gallery" onPhoto={(f) => set.mutate(f)} onProblem={setPickProblem} disabled={set.isPending || remove.isPending} />
+          {pickProblem ? <T kind="small" style={{ color: colors.bad }}>{pickProblem}</T> : null}
         </View>
       </View>
       {p.avatar.url ? (

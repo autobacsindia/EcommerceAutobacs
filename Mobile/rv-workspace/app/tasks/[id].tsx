@@ -24,6 +24,7 @@ import { insertMention, mentionIds, mentionQuery, type Picked } from '../../src/
 import { isImage } from '../../src/lib/tasks';
 import { AuthImage } from '../../src/tasks/AuthImage';
 import { PhotoTaker } from '../../src/tasks/PhotoTaker';
+import { ChoosePhotoButton } from '../../src/ui/Attachments';
 import { dueWords } from '../../src/tasks/TaskCard';
 import { commentsKey, PEOPLE_KEY, subtasksKey, TASKS_ROOT, taskKey } from '../../src/tasks/keys';
 import { SUMMARY_KEY } from '../../src/work/keys';
@@ -56,6 +57,7 @@ function Updates({ taskId, canComment }: { taskId: string; canComment: boolean }
   const [text, setText] = useState('');
   const [photo, setPhoto] = useState<Frame | null>(null);
   const [camera, setCamera] = useState(false);
+  const [pickProblem, setPickProblem] = useState('');
   const [picked, setPicked] = useState<Picked[]>([]);
   const [error, setError] = useState<string | null>(null);
   // One id per update being written: a retry after a lost reply is the same update.
@@ -114,8 +116,10 @@ function Updates({ taskId, canComment }: { taskId: string; canComment: boolean }
             </View>
           ) : null}
           {error ? <T kind="small" style={{ color: colors.bad }}>{error}</T> : null}
+          {pickProblem ? <T kind="small" style={{ color: colors.bad }}>{pickProblem}</T> : null}
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             <Button label={photo ? 'Retake' : 'Photo'} icon="camera-outline" onPress={() => setCamera(true)} style={{ flex: 1 }} />
+            <ChoosePhotoButton label="Gallery" onPhoto={setPhoto} onProblem={setPickProblem} style={{ flex: 1 }} />
             <Button label="Send" icon="send" variant="primary" loading={send.isPending} disabled={!text.trim() && !photo} onPress={() => send.mutate()} style={{ flex: 1 }} />
           </View>
           <PhotoTaker visible={camera} onClose={() => setCamera(false)} onPhoto={setPhoto} />

@@ -28,6 +28,11 @@ export function isAllowedVideoLink(link: string): boolean {
   return !!m && VIDEO_LINK_HOSTS.includes(m[1].toLowerCase());
 }
 
+/** An uploaded file's reference (src/files/returnUpload.ts). */
+export type EvidenceRef = { publicId: string; provider?: string; name: string };
+/** A return holds up to five customer photos (the server's cap). */
+export const MAX_EDIT_PHOTOS = 5;
+
 export type LineEdit = { quantity: number; reason: string; remove: boolean };
 export type ReturnEdit = {
   description: string;
@@ -35,6 +40,9 @@ export type ReturnEdit = {
   /** Indexes of the customer's photos that stay. */
   keep: number[];
   videoLink: string;
+  /** Photos uploaded in this edit, and a newly uploaded video (it replaces the old one or the link). */
+  added: EvidenceRef[];
+  video: EvidenceRef | null;
   unused: boolean;
   pickup: string;
   pickupReason: string;
@@ -47,7 +55,7 @@ export function initialEdit(r: ReturnCase): ReturnEdit {
     description: r.problemDescription,
     lines: Object.fromEntries(r.lines.map((l, i) => [lineKey(l, i), { quantity: l.quantity, reason: l.reason ?? '', remove: false }])),
     keep: r.evidence.images.map((_, i) => i),
-    videoLink: '', unused: false,
+    videoLink: '', added: [], video: null, unused: false,
     pickup: String(r.refundDetail?.pickupDeduction || 0), pickupReason: '',
   };
 }
@@ -57,7 +65,12 @@ export type ReturnEditBody = {
   description?: string;
   lines?: { key: string; quantity?: number; reason?: string; remove?: boolean }[];
   unusedDeclared?: boolean;
-  evidence?: { keepImages?: number[]; newImages?: never[]; videoLink?: string };
+  evidence?: {
+    keepImages?: number[];
+    newImages?: { publicId: string; provider?: string }[];
+    video?: { publicId: string; provider?: string; resourceType: 'video' };
+    videoLink?: string;
+  };
   pickupCost?: { rupees: number; reason: string };
 };
 
@@ -86,9 +99,9 @@ export function editPlan(r: ReturnCase, e: ReturnEdit): EditPlan {
     return c.quantity != null || c.reason != null ? [c] : [];
   });
   const link = e.videoLink.trim();
-  const photosChanged = e.keep.length !== r.evidence.images.length;
-  const linkChanged = !!link && link !== (r.evidence.videoLink || '');
-  const evidenceChanged = photosChanged || linkChanged;
+  const photosChanged = e.added.length > 0 || e.keep.length !== r.evidence.images.length;
+  const linkChanged = !e.video && !!link && link !== (r.evidence.videoLink || '');
+  const evidenceChanged = photosChanged || !!e.video || linkChanged;
   const textChanged = e.description.trim() !== r.problemDescription;
   const current = r.refundDetail?.pickupDeduction || 0;
   const pickupNum = Number(e.pickup);
@@ -101,8 +114,9 @@ export function editPlan(r: ReturnCase, e: ReturnEdit): EditPlan {
   else if (!e.description.trim()) problem = 'Describe the problem in a line or two.';
   else if (!staying.length) problem = 'At least one item has to stay on the return.';
   else if (keyed.some(({ l, edit }) => edit && !edit.remove && !(Number.isInteger(edit.quantity) && edit.quantity >= 1 && edit.quantity <= l.quantity))) problem = 'The quantity can only go down.';
-  else if (r.evidence.images.length > 0 && e.keep.length === 0) problem = 'Keep at least one of the customer’s photos.';
-  else if (link && !isAllowedVideoLink(link)) problem = 'Only Google Drive or YouTube links starting with https://.';
+  else if (r.evidence.images.length > 0 && e.keep.length + e.added.length === 0) problem = 'Keep at least one of the customer’s photos.';
+  else if (e.keep.length + e.added.length > MAX_EDIT_PHOTOS) problem = `A return holds up to ${MAX_EDIT_PHOTOS} photos.`;
+  else if (!e.video && link && !isAllowedVideoLink(link)) problem = 'Only Google Drive or YouTube links starting with https://.';
   else if (newCustomerReason && !e.unused) problem = 'Tick that the customer confirms it is unused, not installed, and in its original box.';
   else if (r.can.editPickupCost && !pickupValid) problem = 'Enter the pickup cost in rupees (0 for none).';
   else if (pickupChanged && e.pickupReason.trim().length < 3) problem = 'Say why the pickup cost is changing.';
@@ -116,7 +130,13 @@ export function editPlan(r: ReturnCase, e: ReturnEdit): EditPlan {
       ...(textChanged && { description: e.description.trim() }),
       ...(lineChanges.length > 0 && { lines: lineChanges }),
       ...(newCustomerReason && { unusedDeclared: e.unused }),
-      ...(evidenceChanged && { evidence: { ...(photosChanged && { keepImages: e.keep, newImages: [] }), ...(linkChanged && { videoLink: link }) } }),
+      ...(evidenceChanged && {
+        evidence: {
+          ...(photosChanged && { keepImages: e.keep, newImages: e.added.map(({ publicId, provider }) => ({ publicId, provider })) }),
+          ...(e.video && { video: { publicId: e.video.publicId, provider: e.video.provider, resourceType: 'video' as const } }),
+          ...(linkChanged && { videoLink: link }),
+        },
+      }),
       ...(pickupChanged && { pickupCost: { rupees: pickupNum, reason: e.pickupReason.trim() } }),
     },
   };

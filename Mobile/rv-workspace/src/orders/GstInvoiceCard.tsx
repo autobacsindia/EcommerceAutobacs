@@ -6,23 +6,102 @@
  * On the phone: see its state, open the PDF, and send it to the customer
  * (POST /gst-invoices/orders/:id/send with the send count on screen — a double
  * tap or a retry is ONE email; an already-sent invoice asks once more first).
- * Uploading / replacing the PDF stays on RV web: the invoice is a PDF downloaded
- * from Zoho on a computer, and this app has no file picker.
+ *
+ * Uploading / replacing the PDF (POST /gst-invoices/orders/:id, multipart
+ * `invoice` + number, date, and on a replace: replace=true, the version on
+ * screen, note) — the same fields as RV web. A replace or a correction asks
+ * first. Nothing is shown as saved until the server answers; if someone else
+ * changed the invoice meanwhile the server refuses (version) and the card is
+ * read again. Uploading never emails the customer — sending is its own step.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, deskApi, errorMessage, type GstInvoiceState } from '../api';
 import { formatWhen } from '../lib/dates';
-import { CONFIRM_RESEND, sendPlan, sendStatus } from '../lib/gstInvoice';
+import { chooseFiles, PICK_FAILED } from '../files/pick';
+import { todayIST } from '../lib/customPayment';
+import {
+  CONFIRM_RESEND, GST_NOTE_MAX, GST_NUMBER_MAX, gstUploadFields, gstUploadProblem, replaceQuestion, sendPlan, sendStatus, type GstUploadDraft,
+} from '../lib/gstInvoice';
 import { dayLabel } from '../lib/handover';
 import { openPdf } from '../lib/openPdf';
 import { GST_KEY, gstInvoiceKey } from '../work/keys';
 import { colors, spacing } from '../theme';
-import { Button, Card, T } from '../ui';
+import { Button, Card, Field, T } from '../ui';
+import { DateField } from '../ui/DateField';
 import { Bone } from '../ui/kit';
 
 const TONE = { info: colors.info, bad: colors.bad, ok: colors.green, warn: colors.warn } as const;
+
+/** Upload the PDF with its number and date, or replace / correct the one that is there. */
+function UploadForm({ orderId, inv, onDone, onCancel }: { orderId: string; inv: GstInvoiceState; onDone: (inv: GstInvoiceState) => void; onCancel: () => void }) {
+  const qc = useQueryClient();
+  const [draft, setDraft] = useState<GstUploadDraft>({ number: inv.number, date: inv.date || todayIST(), note: '', file: null });
+  const [problem, setProblem] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const set = (p: Partial<GstUploadDraft>) => { setProblem(''); setAsking(false); setDraft((d) => ({ ...d, ...p })); };
+
+  const save = useMutation({
+    meta: { haptic: true },
+    mutationFn: () => deskApi.gstUpload(orderId, gstUploadFields(inv, draft), draft.file),
+    onSuccess: onDone,
+    // Refused (someone replaced it first, or the server did not accept the file): show why and read it again.
+    onError: () => { setAsking(false); void qc.invalidateQueries({ queryKey: gstInvoiceKey(orderId) }); },
+    onSettled: () => qc.invalidateQueries({ queryKey: GST_KEY }),
+  });
+
+  const pick = () => {
+    if (picking) return;
+    setPicking(true);
+    setProblem('');
+    chooseFiles(1, { pdf: true })
+      .then(([f]) => { if (f) set({ file: f }); })
+      .catch(() => setProblem(PICK_FAILED))
+      .finally(() => setPicking(false));
+  };
+  const submit = () => {
+    const p = gstUploadProblem(inv, draft, todayIST());
+    setProblem(p);
+    if (p) return;
+    save.reset();
+    if (inv.uploaded) setAsking(true);
+    else save.mutate();
+  };
+
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <Field label="Invoice number (from Zoho)" value={draft.number} onChangeText={(number) => set({ number })} maxLength={GST_NUMBER_MAX} autoCapitalize="characters" autoCorrect={false} />
+      <DateField label="Invoice date" value={draft.date} onChange={(date) => set({ date })} max={todayIST()} />
+      <T kind="label">{inv.uploaded ? 'New PDF (leave empty to keep the current file)' : 'Invoice PDF (up to 10 MB)'}</T>
+      {draft.file ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+          <T kind="small" style={{ flex: 1 }} numberOfLines={2}>{draft.file.name || 'PDF chosen'}</T>
+          <Button label="Remove" variant="ghost" onPress={() => set({ file: null })} disabled={save.isPending} />
+        </View>
+      ) : null}
+      <Button label={draft.file ? 'Choose another PDF' : 'Choose PDF'} icon="document-attach-outline" onPress={pick} loading={picking} disabled={save.isPending} />
+      {inv.uploaded ? <Field label="Why is it changed? (optional)" value={draft.note} onChangeText={(note) => set({ note })} maxLength={GST_NOTE_MAX} /> : null}
+      {problem ? <T kind="small" style={{ color: colors.bad }}>{problem}</T> : null}
+      {save.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(save.error)}</T> : null}
+      {asking ? (
+        <View style={{ gap: spacing.sm }}>
+          <T kind="bodyBold">{replaceQuestion(inv, draft)}</T>
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Button label="Back" onPress={() => setAsking(false)} disabled={save.isPending} style={{ flex: 1 }} />
+            <Button label={draft.file ? 'Yes, replace' : 'Yes, change'} variant="primary" loading={save.isPending} onPress={() => save.mutate()} style={{ flex: 1 }} />
+          </View>
+        </View>
+      ) : (
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button label="Cancel" onPress={onCancel} disabled={save.isPending} style={{ flex: 1 }} />
+          <Button label={inv.uploaded ? 'Save' : 'Upload'} variant="primary" icon="cloud-upload-outline" loading={save.isPending} onPress={submit} style={{ flex: 1 }} />
+        </View>
+      )}
+    </View>
+  );
+}
 
 export function GstInvoiceCard({ orderId }: { orderId: string }) {
   const qc = useQueryClient();
@@ -35,6 +114,7 @@ export function GstInvoiceCard({ orderId }: { orderId: string }) {
   });
   const [asking, setAsking] = useState(false);
   const [info, setInfo] = useState('');
+  const [editing, setEditing] = useState(false);
 
   const send = useMutation({
     meta: { haptic: true },
@@ -70,12 +150,32 @@ export function GstInvoiceCard({ orderId }: { orderId: string }) {
     const sendError = send.error instanceof ApiError && send.error.code === CONFIRM_RESEND
       ? 'Already sent. Use “Send again” to email it a second time.'
       : send.error ? errorMessage(send.error) : '';
+    if (editing) {
+      return (
+        <UploadForm
+          // A fresh form for each version: after a refusal the card is re-read and the form starts from the server's state.
+          key={`${inv.version}-${inv.number}-${inv.date}`}
+          orderId={orderId}
+          inv={inv}
+          onCancel={() => setEditing(false)}
+          onDone={(next) => {
+            qc.setQueryData(key, next);
+            setEditing(false);
+            setInfo(next.version > 1 ? 'Saved. Send it to the customer again if they had the old one.' : 'Uploaded. Now send it to the customer.');
+          }}
+        />
+      );
+    }
+    const startEdit = () => { setInfo(''); setAsking(false); send.reset(); setEditing(true); };
     return (
       <>
         {!inv.uploaded ? (
-          <T kind="small">
-            {inv.dispatched ? 'No GST invoice uploaded yet. Upload the PDF from Zoho on RV web, then send it from here or there.' : 'The GST invoice is uploaded once this order is dispatched.'}
-          </T>
+          <>
+            <T kind="small">
+              {inv.dispatched ? 'No GST invoice uploaded yet. Upload the PDF from Zoho, then send it to the customer.' : 'The GST invoice is uploaded once this order is dispatched.'}
+            </T>
+            {inv.dispatched ? <Button label="Upload invoice PDF" icon="cloud-upload-outline" variant="primary" onPress={startEdit} /> : null}
+          </>
         ) : (
           <>
             <T kind="bodyBold">{inv.number} · {dayLabel(inv.date)}</T>
@@ -109,7 +209,7 @@ export function GstInvoiceCard({ orderId }: { orderId: string }) {
                 ) : null}
               </View>
             )}
-            <T kind="caption">Replacing or correcting the invoice: RV web.</T>
+            {!asking ? <Button label="Replace or correct" icon="create-outline" variant="ghost" onPress={startEdit} disabled={send.isPending} /> : null}
           </>
         )}
         {sendError ? <T kind="small" style={{ color: colors.bad }}>{sendError}</T> : null}

@@ -52,7 +52,7 @@ export default function GstInvoices() {
   return (
     <Screen {...pull}>
       <Stack.Screen options={{ title: 'GST invoices' }} />
-      <T kind="small">Orders that have left us but have no GST invoice yet. The invoice is made in Zoho and uploaded on RV web; open an order here to send it to the customer.</T>
+      <T kind="small">Orders that have left us but have no GST invoice yet. The invoice is made in Zoho; open an order here to upload the PDF and send it to the customer.</T>
       <Segmented
         value={show}
         onChange={setShow}

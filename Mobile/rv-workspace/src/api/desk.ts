@@ -9,6 +9,7 @@
  *                       GET  /payment-requests/order/:id          supplier balances that hold items back (read only)
  *   GST invoices        GET  /gst-invoices/pending?show=missing|unsent, GET /gst-invoices/orders/:id(+/file),
  *                       POST /gst-invoices/orders/:id/send { expectedSends, confirmResend }   (accounts, admin)
+ *                       POST /gst-invoices/orders/:id  multipart: invoice (PDF), number, date, replace?, version?, note?
  *   Handover            GET  /staff/departures(+/mine, /:id, /:id/work), PATCH /:id { rev, note, responsibilities },
  *                       POST /:id/cancel, POST /:id/handover
  *   Extra received      GET  /staff/extra-received?from&to&cursor (read only; accounts, marketing, admin)
@@ -218,6 +219,8 @@ export interface DeskApi {
   gstInvoice(orderId: string): Promise<GstInvoiceState>;
   gstSend(orderId: string, input: { expectedSends: number; confirmResend: boolean }): Promise<{ invoice: GstInvoiceState; duplicate?: boolean }>;
   gstPdf(orderId: string, number: string): Promise<string>;
+  /** Upload the PDF, or replace / correct it (multipart `invoice`; `fields` from lib/gstInvoice gstUploadFields). */
+  gstUpload(orderId: string, fields: [string, string][], file: Frame | null): Promise<GstInvoiceState>;
 
   departures(cursor?: string | null): Promise<DeparturePage>;
   myHandovers(): Promise<Departure[]>;
@@ -271,6 +274,12 @@ export function createDeskApi({ http, baseUrl, downloadPdf, isWeb = false }: Des
     gstInvoice: async (orderId) => (await http.get<{ invoice: GstInvoiceState }>(deskPaths.gstInvoice(orderId))).invoice,
     gstSend: (orderId, { expectedSends, confirmResend }) =>
       http.post<{ invoice: GstInvoiceState; duplicate?: boolean }>(`${deskPaths.gstInvoice(orderId)}/send`, { expectedSends, confirmResend }),
+    async gstUpload(orderId, fields, file) {
+      const f = new FormData();
+      for (const [k, v] of fields) f.append(k, v);
+      await withPhoto(f, file, isWeb, 'invoice');
+      return (await http.upload<{ invoice: GstInvoiceState }>(deskPaths.gstInvoice(orderId), f)).invoice;
+    },
     gstPdf: async (orderId, number) =>
       downloadPdf(`${baseUrl}${deskPaths.gstInvoice(orderId)}/file`, await http.authHeader(), `${safeName(number || 'gst-invoice')}.pdf`),
 

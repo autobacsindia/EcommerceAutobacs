@@ -1,0 +1,78 @@
+/**
+ * Bank transfers (RV web /team/bank-transfers) — read only on the phone.
+ *
+ *   GET /staff/bank-transfers?status=pending|confirmed|rejected|all&cursor=
+ *
+ * Who sees what is the server's: a GTM seller sees the transfers recorded on
+ * their own orders, the GTM head and Accounts see all of them. Accounts confirm
+ * or reject the waiting ones under Approvals; recording or correcting a transfer
+ * (it needs the customer's payment screenshot checked against the order) stays
+ * on RV web. Every amount is the server's.
+ */
+import { useState } from 'react';
+import { View } from 'react-native';
+import { Stack } from 'expo-router';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { workApi, type BankTransfer } from '../src/api';
+import type { TransferStatus } from '../src/api/work';
+import { formatDay, formatWhen } from '../src/lib/dates';
+import { rupees } from '../src/lib/format';
+import { colors, spacing } from '../src/theme';
+import { Card, Chip, Screen, T } from '../src/ui';
+import { Empty, PagedList } from '../src/ui/kit';
+import { FilterChip } from '../src/ui/premium';
+import { usePullRefresh } from '../src/ui/usePullRefresh';
+
+const TABS: { value: TransferStatus; label: string }[] = [
+  { value: 'pending', label: 'Waiting' },
+  { value: 'confirmed', label: 'Confirmed' },
+  { value: 'rejected', label: 'Rejected' },
+  { value: 'all', label: 'All' },
+];
+const TONE: Record<string, 'ok' | 'bad' | 'warn' | 'info'> = { confirmed: 'ok', rejected: 'bad', pending: 'warn' };
+
+function Row({ t }: { t: BankTransfer }) {
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <T kind="bodyBold">{t.customer.name || 'Customer'}{t.customer.city ? ` · ${t.customer.city}` : ''}</T>
+          <T kind="caption">Order {t.orderNumber} · sold by {t.salesPerson || '—'}</T>
+        </View>
+        <T kind="h2">{rupees(t.amount)}</T>
+      </View>
+      <View style={{ flexDirection: 'row' }}><Chip label={t.statusLabel || t.status} tone={TONE[t.status] ?? 'info'} /></View>
+      <T>Reference <T kind="bodyBold">{t.reference || '—'}</T></T>
+      <T kind="small">Paid on {t.paidOn ? formatDay(t.paidOn.slice(0, 10)) : '—'} · recorded by {t.recordedBy} {formatWhen(t.recordedAt)}</T>
+      {t.note ? <T kind="small">Note: {t.note}</T> : null}
+      {t.files.length ? <T kind="caption">{t.files.length} screenshot{t.files.length > 1 ? 's' : ''} — open on RV web.</T> : null}
+    </Card>
+  );
+}
+
+export default function BankTransfersScreen() {
+  const [status, setStatus] = useState<TransferStatus>('pending');
+  const q = useInfiniteQuery({
+    queryKey: ['bank-transfers', status],
+    queryFn: ({ pageParam }) => workApi.bankTransfers(pageParam, status),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+  const pull = usePullRefresh(() => q.refetch());
+  return (
+    <Screen {...pull}>
+      <Stack.Screen options={{ title: 'Bank transfers' }} />
+      <T kind="small" style={{ color: colors.muted }}>Customers who paid an order by bank transfer. Accounts checks the bank and confirms or rejects. Recording a transfer: RV web.</T>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }} accessibilityRole="tablist">
+        {TABS.map((t) => <FilterChip key={t.value} label={t.label} on={status === t.value} onPress={() => setStatus(t.value)} />)}
+      </View>
+      <PagedList
+        query={q}
+        what="Bank transfers"
+        rowsOf={(p) => p.transfers}
+        render={(rows: BankTransfer[]) => rows.map((t) => <Row key={t.id} t={t} />)}
+        empty={<Empty title="No bank transfers here" hint={status === 'pending' ? 'Nothing is waiting for Accounts.' : undefined} />}
+      />
+    </Screen>
+  );
+}

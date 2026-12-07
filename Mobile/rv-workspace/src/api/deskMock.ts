@@ -105,6 +105,18 @@ export function createMockDeskApi(): DeskApi {
         : { nextCursor: null, summary: { count: 1, capped: false }, orders: [{ orderId: 'o2', orderRef: 'AB-24112', status: 'shipped', customer: 'Fatima Khan', total: 6250, placedAt: ago(28), dispatchedAt: ago(20), number: gst.number }] };
     },
     async gstInvoice() { await wait(); return gst; },
+    async gstUpload(_orderId, fields, file) {
+      await wait(600);
+      const f = Object.fromEntries(fields);
+      if (gst.uploaded && f.version && Number(f.version) !== gst.version) throw new Error('Someone has just changed this invoice. Refresh to see the latest, then try again.');
+      const version = gst.uploaded ? gst.version + (file ? 1 : 0) : 1;
+      gst = {
+        ...gst, uploaded: true, number: f.number, date: f.date, version, uploadedByName: 'Demo Staff', uploadedAt: new Date().toISOString(),
+        sentFileIsOld: gst.sentCount > 0 && !!file,
+        history: [{ at: new Date().toISOString(), byName: 'Demo Staff', action: !gst.uploaded ? 'uploaded' : file ? 'replaced' : 'details_changed', number: f.number, date: f.date, version, note: f.note ?? '' }, ...gst.history],
+      };
+      return gst;
+    },
     async gstSend(_orderId, { expectedSends }) {
       await wait(500);
       if (gst.sendCount > expectedSends) return { invoice: gst, duplicate: true };

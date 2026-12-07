@@ -11,6 +11,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, PROBLEM_OUTCOMES, workApi, type Frame, type Problem, type ProblemOutcome } from '../../src/api';
 import { AuthImage } from '../../src/tasks/AuthImage';
 import { PhotoTaker } from '../../src/tasks/PhotoTaker';
+import { ChoosePhotoButton } from '../../src/ui/Attachments';
 import { isImage } from '../../src/lib/tasks';
 import { formatWhen } from '../../src/lib/dates';
 import { PROBLEMS_KEY, problemKey } from '../../src/work/keys';
@@ -31,6 +32,7 @@ export default function ProblemScreen() {
   const [text, setText] = useState('');
   const [outcome, setOutcome] = useState<ProblemOutcome>('partly');
   const [camera, setCamera] = useState(false);
+  const [pickProblem, setPickProblem] = useState('');
 
   const write = useMutation({
     meta: { haptic: true },
@@ -116,6 +118,8 @@ export default function ProblemScreen() {
               disabled={upload.isPending}
             />
           ) : null}
+          {p.canEdit ? <ChoosePhotoButton label="Choose a photo" onPhoto={(f) => upload.mutate(f)} onProblem={setPickProblem} disabled={upload.isPending} /> : null}
+          {pickProblem ? <T kind="small" style={{ color: colors.bad }}>{pickProblem}</T> : null}
         </Section>
       ) : null}
       <PhotoTaker visible={camera} onClose={() => setCamera(false)} onPhoto={(f) => { setCamera(false); upload.mutate(f); }} />
