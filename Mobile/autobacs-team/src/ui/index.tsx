@@ -2,6 +2,7 @@
  * Building blocks every screen uses — the approved mockup's look: light page,
  * white cards with hairline borders, green primary actions, soft status chips.
  */
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -239,6 +240,44 @@ export function Field({ label, error, ...input }: { label: string; error?: strin
         {...input}
         style={[styles.input, error ? { borderColor: colors.bad } : null, input.multiline && { minHeight: 72, textAlignVertical: 'top' }]}
       />
+      {error ? <Text style={[type.small, { color: colors.bad }]}>{error}</Text> : null}
+    </View>
+  );
+}
+
+/**
+ * A password box with an eye button: tap to see what you typed, tap again to
+ * hide it. Hidden by default, and hidden again whenever the box loses focus.
+ */
+export function PasswordField({ label, error, onBlur, ...input }: { label: string; error?: string } & Omit<TextInputProps, 'secureTextEntry'>) {
+  const [shown, setShown] = useState(false);
+  return (
+    <View style={{ gap: 4 }}>
+      <Text style={type.small}>{label}</Text>
+      <View style={{ justifyContent: 'center' }}>
+        <TextInput
+          placeholderTextColor={colors.muted}
+          maxFontSizeMultiplier={CHROME_FONT_SCALE}
+          autoCapitalize="none"
+          autoCorrect={false}
+          {...input}
+          secureTextEntry={!shown}
+          onBlur={(e) => {
+            setShown(false);
+            onBlur?.(e);
+          }}
+          style={[styles.input, { paddingRight: 48 }, error ? { borderColor: colors.bad } : null]}
+        />
+        <Pressable
+          onPress={() => setShown((v) => !v)}
+          accessibilityRole="button"
+          accessibilityLabel={shown ? 'Hide password' : 'Show password'}
+          hitSlop={10}
+          style={{ position: 'absolute', right: 4, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Ionicons name={shown ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.muted} />
+        </Pressable>
+      </View>
       {error ? <Text style={[type.small, { color: colors.bad }]}>{error}</Text> : null}
     </View>
   );

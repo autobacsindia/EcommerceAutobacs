@@ -26,5 +26,5 @@ export function pingApi(): Promise<boolean> {
   return http.ping();
 }
 
-export { ApiError, errorMessage } from './http';
+export { ApiError, errorMessage, errorRef } from './http';
 export type * from './types';
