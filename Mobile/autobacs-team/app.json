@@ -110,6 +110,7 @@
     },
     "extra": {
       "apiUrl": "https://api.autobacsindia.com/api/v1",
+      "webUrl": "https://autobacsindia.com",
       "router": {
         "asyncRoutes": {
           "web": true

@@ -1,4 +1,4 @@
-import { ApiError, createHttp, errorMessage, type TokenPair, type TokenStore } from '../src/api/http';
+import { ApiError, BLOCKED_MESSAGE, createHttp, errorMessage, errorRef, type TokenPair, type TokenStore } from '../src/api/http';
 
 /** The ApiError a call rejected with (fails the test if it resolved). */
 const failure = (p: Promise<unknown>): Promise<ApiError> =>
@@ -196,5 +196,31 @@ describe('API client', () => {
       expect(w.credentials).toBe('include');
       expect(w.headers['X-XSRF-TOKEN']).toBe('c');
     });
+  });
+});
+
+describe('errors that tell us where it failed', () => {
+  test('a 403 with no JSON body (stopped in front of our server) → BLOCKED, tried twice, not a vague message', async () => {
+    const h = harness({ '/hr/me/face/enrol': [{ status: 403, raw: '<html>blocked</html>' }] }, { accessToken: 'a', signedIn: true });
+    const err = await failure(h.http.upload('/hr/me/face/enrol', new FormData()));
+    expect(err.status).toBe(403);
+    expect(err.code).toBe('BLOCKED');
+    expect(err.message).toBe(BLOCKED_MESSAGE);
+    expect(h.calls.filter((c) => c.path === '/hr/me/face/enrol')).toHaveLength(2);
+  });
+
+  test("a 403 our server sent keeps the server's own words", async () => {
+    const h = harness({ '/x': [{ status: 403, body: { success: false, code: 'FORBIDDEN', message: 'Not allowed' } }] }, { accessToken: 'a', signedIn: true });
+    const err = await failure(h.http.post('/x', {}));
+    expect(err.code).toBe('FORBIDDEN');
+    expect(err.message).toBe('Not allowed');
+  });
+
+  test('the reference names the stage, the status and the code', () => {
+    expect(errorRef('upload', new ApiError('x', 403, 'BLOCKED'))).toBe('upload · 403 BLOCKED');
+    expect(errorRef('upload', new ApiError('x', 503))).toBe('upload · 503');
+    expect(errorRef('upload', new ApiError('x', 0, 'TIMEOUT'))).toBe('upload · no-answer TIMEOUT');
+    expect(errorRef('camera', new Error('boom'))).toBe('camera · phone');
+    expect(errorRef('camera', 'boom')).toBe('camera · phone');
   });
 });
