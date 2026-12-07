@@ -198,7 +198,7 @@ export type SalesOrder = OrderRow & {
   /** Original + extra charges = total to collect, paid, balance — every figure the server's. */
   collection?: OrderCollection | null;
   offlinePayment?: { method: 'bank_transfer'; reference: string; confirmedBy: string } | null;
-  /** Bank / GPay QR / other details the customer was given (set on RV web). */
+  /** Bank / GPay QR / other details the customer was given (lib/deal payDetailsFields → POST …/pay-details). */
   payDetails?: PayDetails | null;
 };
 

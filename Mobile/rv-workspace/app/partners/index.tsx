@@ -1,7 +1,7 @@
 /**
  * Supplier partners (RV web: /team/partners) — procurement and the admin. The
  * web screen's five tabs: Supplier partners · Supplier products · Supplier
- * stock (read only) · Price reviews · Margin rules (read only here).
+ * stock (read only) · Price reviews · Margin rules (src/partners/MarginRules).
  *
  * Price reviews are the money step: a supplier changed their price on a live
  * product, and the WEBSITE price changes only when someone decides here. The
@@ -25,11 +25,12 @@ import {
   ACCOUNT_STATUS_LABEL, ACCOUNT_TABS, AVAILABILITY_LABEL, LISTING_STATUS_LABEL, LISTING_TABS, OVERRIDE_REASON_MIN, STOCK_LABEL,
   overrideFields, paiseText, pctText, typedPrice,
 } from '../../src/lib/partners';
+import { MarginRules } from '../../src/partners/MarginRules';
 import { PARTNERS_KEY } from '../../src/work/keys';
 import { colors, spacing } from '../../src/theme';
-import { Card, Chip, ErrorState, Field, Screen, Segmented, T, type Tone } from '../../src/ui';
+import { Card, Chip, Field, Screen, Segmented, T, type Tone } from '../../src/ui';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
-import { Empty, ListSkeleton, PagedList } from '../../src/ui/kit';
+import { Empty, PagedList } from '../../src/ui/kit';
 import { showToast } from '../../src/ui/toast';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 
@@ -303,31 +304,6 @@ function PriceReviews() {
   );
 }
 
-function Margins() {
-  const rules = useQuery({ queryKey: [...PARTNERS_KEY, 'margin-rules'], queryFn: () => partnersApi.marginRules() });
-  if (rules.isPending) return <ListSkeleton rows={3} />;
-  if (rules.error || !rules.data) return <ErrorState message={errorMessage(rules.error)} onRetry={() => void rules.refetch()} />;
-  const d = rules.data.default ?? rules.data.builtIn;
-  return (
-    <>
-      <T kind="caption">Margin = our profit ÷ the selling price without GST. A price below the lowest margin needs a reason; below the supplier’s price is never allowed.</T>
-      <Card style={{ gap: 4 }}>
-        <T kind="bodyBold">Default (every category without its own rule)</T>
-        <T kind="small">Aim for {pctText(d.targetBp)} · lowest {pctText(d.floorBp)}</T>
-      </Card>
-      {rules.data.categories.map((c) => (
-        <Card key={c.key} style={{ gap: 4 }}>
-          <T kind="bodyBold">{c.categoryName}</T>
-          <T kind="small">Aim for {pctText(c.targetBp)} · lowest {pctText(c.floorBp)}</T>
-          {c.updatedByName ? <T kind="caption">Set by {c.updatedByName} · {formatWhen(c.updatedAt)}</T> : null}
-        </Card>
-      ))}
-      {rules.data.categories.length === 0 ? <T kind="caption">No category rules — every category uses the default.</T> : null}
-      <T kind="caption">Changing a rule is on RV web.</T>
-    </>
-  );
-}
-
 export default function Partners() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>('suppliers');
@@ -349,7 +325,7 @@ export default function Partners() {
       {tab === 'products' ? <Listings /> : null}
       {tab === 'stock' ? <Stock /> : null}
       {tab === 'prices' ? <PriceReviews /> : null}
-      {tab === 'margins' ? <Margins /> : null}
+      {tab === 'margins' ? <MarginRules /> : null}
     </Screen>
   );
 }

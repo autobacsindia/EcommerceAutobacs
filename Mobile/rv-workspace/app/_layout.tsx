@@ -282,6 +282,7 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.learning}>
         <Stack.Screen name="lessons/index" options={{ title: 'Lessons' }} />
+        <Stack.Screen name="lessons/new" options={{ title: 'Post a lesson' }} />
         <Stack.Screen name="lessons/[id]" options={{ title: 'Lesson' }} />
         <Stack.Screen name="training/index" options={{ title: 'Training' }} />
         <Stack.Screen name="training/[id]" options={{ title: 'Training' }} />

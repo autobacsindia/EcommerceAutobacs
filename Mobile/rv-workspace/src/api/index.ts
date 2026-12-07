@@ -86,7 +86,7 @@ export const moneyApi: MoneyApi = IS_MOCK ? createMockMoneyApi() : createMoneyAp
 export const salesApi: SalesApi = IS_MOCK ? createMockSalesApi(workApi) : createSalesApi(real().http);
 
 /** An unpaid order's payment links, hold and cancel (the seller's side). */
-export const dealApi: DealApi = IS_MOCK ? createMockDealApi() : createDealApi(real().http);
+export const dealApi: DealApi = IS_MOCK ? createMockDealApi() : createDealApi({ http: real().http, baseUrl: real().API_URL, downloadPdf: downloadToCache, isWeb: Platform.OS === 'web' });
 
 /** The steps on a return, the supplier directory's add/edit, and one supplier enquiry. */
 export const supplyApi: SupplyApi = IS_MOCK ? createMockSupplyApi() : createSupplyApi({ http: real().http, isWeb: Platform.OS === 'web' });

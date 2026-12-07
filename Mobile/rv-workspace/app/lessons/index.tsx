@@ -2,8 +2,7 @@
  * Lessons (RV web: /team/lessons) — every team: how the work is done here.
  *   GET /staff/lessons/meta             the sections this person may see
  *   GET /staff/lessons?section&q&cursor keyset pages, server-side search
- * Posting and editing a lesson (formatted notes, video / PDF / PowerPoint
- * uploads) stay on RV web: the phone has no file picker or formatting box.
+ * A head or the admin (meta `postTo`) can post a lesson: /lessons/new.
  */
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -15,7 +14,7 @@ import { LESSON_KIND_LABEL } from '../../src/lib/learn';
 import { Choice } from '../../src/returns/ReturnForms';
 import { LESSONS_KEY } from '../../src/work/keys';
 import { colors, spacing } from '../../src/theme';
-import { Card, Chip, Field, Screen, T } from '../../src/ui';
+import { Button, Card, Chip, Field, Screen, T } from '../../src/ui';
 import { Empty, PagedList } from '../../src/ui/kit';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 
@@ -61,6 +60,7 @@ export default function Lessons() {
   return (
     <Screen {...pull}>
       <T kind="small">Learn how the work is done here: notes, videos, PDFs and slides.</T>
+      {meta.data?.postTo.length ? <Button label="Post a lesson" icon="add" variant="primary" onPress={() => router.push('/lessons/new')} /> : null}
       <Field label="Search lessons" value={typed} onChangeText={setTyped} autoCorrect={false} returnKeyType="search" />
       {sections.length > 1 ? <Choice value={section} onChange={setSection} options={sections} /> : null}
       <PagedList
@@ -70,7 +70,6 @@ export default function Lessons() {
         empty={<Empty icon="school-outline" title={q || section ? 'No lessons match' : 'No lessons yet'} />}
         render={(rows) => rows.map((l) => <Row key={l.id} l={l} />)}
       />
-      {meta.data?.postTo.length ? <T kind="caption">To post or edit a lesson (notes, video, PDF, slides), use RV web.</T> : null}
     </Screen>
   );
 }
