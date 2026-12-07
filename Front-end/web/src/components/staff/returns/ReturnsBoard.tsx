@@ -20,6 +20,7 @@ import { ListClear, ListDateRange, ListResultLine, ListSearch, ListSelect, listF
 import ReturnPanel from './ReturnPanel';
 import { FAULT_LABEL, FAULT_TONE, ORIGIN_OPTIONS, REASON_OPTIONS, SETTLEMENT_LABEL, tabsFor, type ReturnQueue, type ReturnRow } from './types';
 import EntityLink from '@/components/ui/EntityLink';
+import ProductLink from '@/components/staff/ProductLink';
 
 type Summary = { count: number; capped: boolean; total?: number | null };
 type Page = { success: boolean; returns: ReturnRow[]; nextCursor: string | null; summary?: Summary; searchCapped?: boolean };
@@ -80,7 +81,7 @@ function Row({ r, showRefund }: { r: ReturnRow; showRefund: boolean }) {
           <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-gray-600">
             {r.items.map((i, k) => (
               <span key={k} className="inline-flex items-center gap-1">
-                {i.name} × {i.quantity} — {i.reasonLabel}
+                <ProductLink product={i.productId} variantId={i.variantId}>{i.name}</ProductLink> × {i.quantity} — {i.reasonLabel}
                 <span className={`rounded px-1 text-[10px] font-semibold ${FAULT_TONE[i.fault]}`}>{FAULT_LABEL[i.fault]}</span>
               </span>
             ))}

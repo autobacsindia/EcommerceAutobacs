@@ -5,8 +5,8 @@
  * once-only rules do not care which one ran.
  */
 
-import { sendTemplateMessage } from './whatsappClient.js';
-import { sendWaplifyTemplate } from './waplifyClient.js';
+import { sendTemplateMessage, WhatsAppSendError } from './whatsappClient.js';
+import { sendWaplifyTemplate, sendWaplifyText } from './waplifyClient.js';
 
 /** NotificationLog.provider for each WHATSAPP_PROVIDER value. */
 export const LOG_PROVIDER = Object.freeze({ waplify: 'waplify', meta: 'meta' });
@@ -22,4 +22,21 @@ export function sendTemplate(msg, cfg, fetchImpl) {
   return sendWaplifyTemplate(msg, cfg, fetchImpl);
 }
 
-export default { sendTemplate, LOG_PROVIDER };
+/**
+ * A free-text reply inside the 24-hour window (the customer assistant). Waplify only:
+ * the Meta-direct client sends templates and nothing else, so on that provider this is
+ * a permanent refusal rather than a second sender.
+ *
+ * @param {{to: string, text: string, contactName?: string}} msg
+ * @param {object} cfg - from config/whatsapp.getWhatsAppConfig (live mode)
+ * @param {typeof fetch} [fetchImpl]
+ * @returns {Promise<{messageId: string}>}
+ */
+export function sendText(msg, cfg, fetchImpl) {
+  if (cfg.provider !== 'waplify') {
+    return Promise.reject(new WhatsAppSendError('Free-text replies need WHATSAPP_PROVIDER=waplify', { transient: false }));
+  }
+  return sendWaplifyText(msg, cfg, fetchImpl);
+}
+
+export default { sendTemplate, sendText, LOG_PROVIDER };

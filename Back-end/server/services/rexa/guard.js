@@ -1,0 +1,112 @@
+import { storefrontOrigin } from '../../utils/storefrontUrl.js';
+import { MAX_REPLY_CHARS } from '../../config/whatsappAssistant.js';
+
+/**
+ * The last check before a drafted reply may go to a customer. Plain code, no model:
+ * the persona TELLS the assistant never to invent a price or a link; this makes sure
+ * of it. A reply that fails is not sent — the chat goes to a person instead.
+ *
+ *   price  every rupee amount in the reply must be a number a tool returned in this
+ *          reply, or one already said earlier in this chat (which passed this same
+ *          check then). A made-up price, a rounded one or a sum fails.
+ *   link   every web address must be one a tool returned in this reply, one already
+ *          said earlier in this chat, or the store's own site.
+ *
+ * Known limit, stated on purpose: a price written with no currency mark at all
+ * ("it is 4500") is not seen as a price. The persona requires the ₹ form.
+ */
+
+// ₹12,499 · Rs. 12,499 · INR 12499 · 12,499/- · 12499 rupees · 12,499 രൂപ / रुपये
+const AMOUNT_PATTERNS = [
+  /(?:₹|\bRs\.?|\bINR)\s*([0-9][0-9,]*(?:\.[0-9]+)?)/gi,
+  /([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:\/-|rupees?\b|രൂപ|रुपये|रुपए|ரூபாய்)/gi,
+];
+const NUMBER = /[0-9][0-9,]*(?:\.[0-9]+)?/g;
+const LINK = /\b(?:https?:\/\/|www\.)[^\s<>()[\]{}"'`]+/gi;
+
+const toNumber = (s) => {
+  const n = Number(String(s).replace(/,/g, ''));
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+};
+
+/** Every rupee amount written in a piece of text. */
+export function amountsIn(text) {
+  const out = new Set();
+  for (const re of AMOUNT_PATTERNS) {
+    for (const m of String(text ?? '').matchAll(re)) {
+      const n = toNumber(m[1]);
+      if (n !== null) out.add(n);
+    }
+  }
+  return out;
+}
+
+/** Every number in a piece of text (tool results are JSON: prices are bare numbers). */
+export function numbersIn(text) {
+  const out = new Set();
+  for (const m of String(text ?? '').matchAll(NUMBER)) {
+    const n = toNumber(m[0]);
+    if (n !== null) out.add(n);
+  }
+  return out;
+}
+
+const cleanLink = (raw) => String(raw).replace(/[.,;:!?…।*_~]+$/u, '').replace(/\/+$/, '').toLowerCase();
+
+/** Every web address written in a piece of text, normalised for comparing. */
+export function linksIn(text) {
+  return new Set([...String(text ?? '').matchAll(LINK)].map((m) => cleanLink(m[0])));
+}
+
+/**
+ * @param {string} reply - the drafted reply
+ * @param {object} known
+ * @param {string[]} known.toolResults - JSON of every tool result in this reply
+ * @param {Iterable<string>} known.toolLinks - links tools returned in this reply
+ * @param {string[]} known.earlierReplies - the assistant's earlier replies in this chat
+ * @returns {{ ok: true } | { ok: false, problem: 'price'|'link', detail: string }}
+ */
+export function checkReply(reply, { toolResults = [], toolLinks = [], earlierReplies = [] } = {}) {
+  const allowedAmounts = new Set();
+  for (const r of toolResults) for (const n of numbersIn(r)) allowedAmounts.add(n);
+  for (const r of earlierReplies) for (const n of amountsIn(r)) allowedAmounts.add(n);
+  for (const n of amountsIn(reply)) {
+    if (!allowedAmounts.has(n)) return { ok: false, problem: 'price', detail: `₹${n} did not come from the catalogue` };
+  }
+
+  const origin = storefrontOrigin();
+  const allowedLinks = new Set([...toolLinks].map(cleanLink));
+  for (const r of earlierReplies) for (const l of linksIn(r)) allowedLinks.add(l);
+  if (origin) {
+    allowedLinks.add(cleanLink(origin));
+    allowedLinks.add(cleanLink(origin.replace(/^https?:\/\//, '')));
+    allowedLinks.add(cleanLink(origin.replace(/^https?:\/\//, 'www.')));
+  }
+  for (const l of linksIn(reply)) {
+    if (!allowedLinks.has(l)) return { ok: false, problem: 'link', detail: 'a link that no lookup returned' };
+  }
+  return { ok: true };
+}
+
+/**
+ * WhatsApp text: no markdown, no ref markers, bounded length (cut at a sentence end,
+ * never through a link).
+ */
+export function tidyReply(raw) {
+  let text = String(raw ?? '')
+    .replace(/\[\[ref_\d+\]\]/g, '')
+    .replace(/\*\*(.+?)\*\*/g, '$1') // **bold** → plain
+    .replace(/^#{1,6}\s+/gm, '') // headings
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1: $2') // [text](url) → text: url
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  if (text.length > MAX_REPLY_CHARS) {
+    const cut = text.slice(0, MAX_REPLY_CHARS);
+    const end = Math.max(cut.lastIndexOf('\n'), cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! '));
+    text = (end > MAX_REPLY_CHARS * 0.5 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(' '))).trim();
+  }
+  return text;
+}
+
+export default { checkReply, tidyReply, amountsIn, numbersIn, linksIn };

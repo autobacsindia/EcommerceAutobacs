@@ -78,6 +78,9 @@ export async function runLoop({ system, messages, tools, runTool, onText = () =>
   let usage = {};
   let costUsd = 0;
   let text = '';
+  // The text of the LAST round only — what a channel that sends one message (WhatsApp)
+  // uses, so "let me check…" written before a tool call is never part of the reply.
+  let finalText = '';
   let model = config.model;
   let stopReason = 'end_turn';
   let outputLeft = config.maxTokens;
@@ -99,13 +102,15 @@ export async function runLoop({ system, messages, tools, runTool, onText = () =>
     };
     const options = { timeout: config.timeoutMs, signal };
     let message;
+    let roundText = '';
     try {
       const stream = fallback
         ? getClient().beta.messages.stream({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }, options)
         : getClient().messages.stream(params, options);
-      stream.on('text', (delta) => { text += delta; onText(delta); });
+      stream.on('text', (delta) => { text += delta; roundText += delta; onText(delta); });
       message = await stream.finalMessage();
       jsonRetries = 0;
+      finalText = roundText;
     } catch (err) {
       if (signal?.aborted) { stopReason = 'aborted'; break; }
       const mapped = mapApiError(err);
@@ -145,7 +150,7 @@ export async function runLoop({ system, messages, tools, runTool, onText = () =>
     convo.push({ role: 'user', content: results });
   }
 
-  return { text: text.trim(), usage, costUsd, stopReason, model, rounds };
+  return { text: text.trim(), finalText: finalText.trim(), usage, costUsd, stopReason, model, rounds };
 }
 
 /** Tests only. */

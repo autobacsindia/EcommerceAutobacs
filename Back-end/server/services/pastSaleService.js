@@ -427,7 +427,7 @@ export async function customerPastSales(phone) {
     id: idOf(s._id),
     saleDate: ymd(s.saleDate),
     invoiceNo: s.invoiceNo || '',
-    items: (s.items || []).map((i) => ({ name: i.name, quantity: i.quantity })),
+    items: (s.items || []).map((i) => ({ product: idOf(i.product), name: i.name, quantity: i.quantity })),
     totalAmount: s.totalAmount,
     paymentMethod: s.paymentMethod,
     channel: s.channel || null,

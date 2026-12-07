@@ -1,5 +1,5 @@
 import { fenceSign, fenceText, formatDistance, nearestSite, DEFAULT_MAX_ACCURACY_M } from '../src/lib/geofence';
-import { scriptJson, setMeScript, siteMapHtml } from '../src/lib/mapHtml';
+import { RECENTER_SCRIPT, VECTOR_STYLE_URL, scriptJson, setMeScript, siteMapFallbackHtml, siteMapHtml } from '../src/lib/mapHtml';
 import type { WorkSite } from '../src/api/types';
 
 // Kochi showroom. 0.001° latitude ≈ 111 m.
@@ -65,7 +65,7 @@ describe('live inside/outside sign (mirrors the server fence)', () => {
 
 describe('site map page', () => {
   test('pins Leaflet with integrity hashes and uses OpenStreetMap tiles (no key)', () => {
-    const html = siteMapHtml([office]);
+    const html = siteMapFallbackHtml([office]);
     expect(html).toMatch(/leaflet@1\.9\.4\/dist\/leaflet\.js" integrity="sha256-/);
     expect(html).toMatch(/leaflet@1\.9\.4\/dist\/leaflet\.css" integrity="sha256-/);
     expect(html).toContain('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
@@ -75,10 +75,11 @@ describe('site map page', () => {
 
   test('a site name cannot break out of the script or inject HTML', () => {
     const evil: WorkSite = { ...office, name: '</script><img src=x onerror=alert(1)> ' };
-    const html = siteMapHtml([evil]);
-    expect(html.match(/<\/script>/g)?.length).toBe(2); // only Leaflet's tag and ours
-    expect(html).not.toContain('<img');
-    expect(html).toContain('label.textContent = s.name');
+    for (const html of [siteMapHtml([evil]), siteMapFallbackHtml([evil])]) {
+      expect(html.match(/<\/script>/g)?.length).toBe(2); // only the library's tag and ours
+      expect(html).not.toContain('<img');
+      expect(html).toContain('label.textContent = s.name');
+    }
     expect(JSON.parse(scriptJson(evil.name))).toBe(evil.name); // same text once parsed
   });
 
@@ -86,5 +87,37 @@ describe('site map page', () => {
     expect(setMeScript(9.98, 76.3, 12)).toBe('window.setMe && window.setMe(9.98, 76.3, 12); true;');
     expect(setMeScript(9.98, 76.3, null)).toContain('(9.98, 76.3, 0)');
     expect(setMeScript(Number.NaN, 76.3, 5)).toContain('(0, 76.3, 5)');
+  });
+
+  test('the map page offers recentre, and stops the pulse under Reduce Motion', () => {
+    for (const html of [siteMapHtml([office]), siteMapFallbackHtml([office])]) {
+      expect(html).toContain('window.recenter = function');
+      expect(html).toMatch(/prefers-reduced-motion: reduce\) \{ \.me b \{ animation: none/);
+    }
+    expect(RECENTER_SCRIPT).toBe('window.recenter && window.recenter(); true;');
+  });
+
+  test('the page is plain script: no template leftovers, and it parses', () => {
+    const two = [office, { ...office, id: 'w2', name: "O'Brien & Sons" }];
+    for (const html of [siteMapHtml(two), siteMapFallbackHtml(two)]) {
+      expect(html).not.toContain('${');
+      expect(html).not.toContain('undefined');
+      const js = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'));
+      expect(() => new Function(js)).not.toThrow();
+    }
+  });
+
+  test('the branded map: pinned library with integrity, keyless tiles, one verdict', () => {
+    const html = siteMapHtml([office]);
+    expect(html).toMatch(/maplibre-gl@4\.7\.1\/dist\/maplibre-gl\.js" integrity="sha384-/);
+    expect(html).toMatch(/maplibre-gl@4\.7\.1\/dist\/maplibre-gl\.css" integrity="sha384-/);
+    expect(VECTOR_STYLE_URL).toBe('https://tiles.openfreemap.org/styles/positron');
+    expect(html).toContain(VECTOR_STYLE_URL);
+    expect(html).not.toMatch(/key=|apikey|access_token/i);
+    // Every way it can fail to start reports 'error', so SiteMap can switch to the backup map.
+    expect(html.match(/settle\('error'\)/g)?.length).toBeGreaterThanOrEqual(5);
+    expect(html.match(/settle\('ready'\)/g)?.length).toBe(1);
+    // It never sends where the person is: the position only goes into setMe.
+    expect(html).not.toMatch(/geolocation|sendBeacon|XMLHttpRequest/);
   });
 });

@@ -26,7 +26,7 @@ const lastQuery = (prefix: string) => {
 
 const ROW: ReturnRow = {
   id: 'r1', ref: 'AB12CD34', orderId: 'o1', orderNumber: '#48213', customer: 'Anil Thomas',
-  items: [{ name: 'Wiper blade', quantity: 1, reason: 'wrong_item', reasonLabel: 'Wrong item shipped', fault: 'ours' }],
+  items: [{ name: 'Wiper blade', productId: 'aaaaaaaaaaaaaaaaaaaaaaaa', quantity: 1, reason: 'wrong_item', reasonLabel: 'Wrong item shipped', fault: 'ours' }],
   status: 'pending', stage: 'Check 1 — evidence', origin: 'customer', destination: 'warehouse', supplierName: null, pickupMode: null,
   pickupAttempts: 0, refund: { status: 'pending', amount: 0 }, claims: [], createdAt: '2026-10-30T05:00:00Z', ageDays: 1,
 };
@@ -52,6 +52,14 @@ describe('a returns queue', () => {
     wrap(<ReturnsBoard {...OPS} />);
     expect(await screen.findByRole('status')).toHaveTextContent('1 return found');
     expect(lastQuery(LIST)).toEqual({ queue: 'review' });
+  });
+
+  it("a returned product's name opens its website page in a new tab", async () => {
+    wrap(<ReturnsBoard {...OPS} />);
+    const link = await screen.findByRole('link', { name: /Wiper blade/ });
+    expect(link).toHaveAttribute('href', '/team/product/aaaaaaaaaaaaaaaaaaaaaaaa');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   it('search, each filter and the sort go to the server and into the address', async () => {

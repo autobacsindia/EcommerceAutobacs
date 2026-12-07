@@ -14,6 +14,7 @@ export type LeadSourceType =
   | 'order_cancelled'
   | 'cart_abandoned'
   | 'backorder_waitlist'
+  | 'whatsapp_chat'
   | 'dormant_user';
 
 export interface LeadSource {
@@ -137,6 +138,7 @@ export const LEAD_SOURCE_LABELS: Record<LeadSourceType, string> = {
   order_cancelled: 'Order cancelled',
   cart_abandoned: 'Abandoned cart',
   backorder_waitlist: 'Backorder waitlist',
+  whatsapp_chat: 'WhatsApp chat',
   dormant_user: 'Never purchased',
 };
 
@@ -171,6 +173,7 @@ export const LEAD_SOURCE_COLORS: Record<LeadSourceType, string> = {
   order_cancelled: 'bg-red-200 text-red-900',
   cart_abandoned: 'bg-yellow-100 text-yellow-800',
   backorder_waitlist: 'bg-amber-100 text-amber-800',
+  whatsapp_chat: 'bg-emerald-100 text-emerald-800',
   dormant_user: 'bg-slate-100 text-slate-700',
 };
 
