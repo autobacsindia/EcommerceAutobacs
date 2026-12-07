@@ -86,7 +86,7 @@ export type CustomerPastSale = {
   id: string;
   saleDate: string;
   invoiceNo: string;
-  items: { name: string; quantity: number }[];
+  items: { product?: string | null; name: string; quantity: number }[];
   totalAmount: number;
   paymentMethod: PastSalePaymentMethod;
   channel: PastSaleChannel | null;

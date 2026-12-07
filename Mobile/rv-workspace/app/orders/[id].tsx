@@ -14,7 +14,7 @@
  * (src/orders/SupplierLine.tsx) — each only when the server allows it.
  */
 import { Linking, View } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, errorMessage, ordersApi, type OrderList, type WorkOrder } from '../../src/api';
 import { formatDay, formatWhen } from '../../src/lib/dates';
@@ -109,6 +109,9 @@ function WorkView({ o, supplierMoney }: { o: WorkOrder; supplierMoney: boolean }
       {o.canDispatchOwn ? <OwnStockForm key={`own-${stageKey(o)}`} order={o} /> : null}
       {o.canShip ? <ShipForm key={`ship-${stageKey(o)}`} order={o} /> : null}
       <Parcels order={o} />
+      {o.canRaiseReturn ? (
+        <Button label="Raise a return" icon="return-down-back-outline" onPress={() => router.push({ pathname: '/return/new', params: { orderId: o.id } })} />
+      ) : null}
       <OrderRefunds order={o} />
       {o.history.length ? (
         <Section title="History">
@@ -226,7 +229,7 @@ export default function OrderScreen() {
       {access.gstInvoices && workOrder ? <GstInvoiceCard orderId={o.id} /> : null}
 
       <T kind="small" style={{ textAlign: 'center' }}>
-        Made-to-order supplier deals, supplier refunds to us and uploading the GST invoice PDF are done on RV web.
+        Made-to-order supplier deals and supplier refunds to us are done on RV web.
       </T>
     </Screen>
   );

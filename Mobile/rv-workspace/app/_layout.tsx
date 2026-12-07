@@ -159,6 +159,9 @@ function Gate() {
         <Stack.Screen name="payments/supplier" options={{ title: 'Pay a supplier' }} />
         <Stack.Screen name="payments/fuel" options={{ title: 'Fuel / travel claim' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.bankTransfers}>
+        <Stack.Screen name="bank-transfers" options={{ title: 'Bank transfers' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.roavPoints}>
         <Stack.Screen name="roav-points" options={{ title: 'My Roav Points' }} />
       </Stack.Protected>
@@ -168,6 +171,7 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.returnQueues.length > 0}>
         <Stack.Screen name="returns" options={{ title: 'Returns' }} />
         <Stack.Screen name="return/[id]" options={{ title: 'Return' }} />
+        <Stack.Screen name="return/new" options={{ title: 'Raise a return' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.extraCharges}>
         <Stack.Screen name="extra-charges" options={{ title: 'Extra charges' }} />

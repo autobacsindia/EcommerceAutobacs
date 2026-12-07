@@ -6,6 +6,7 @@ import apiClient from '@/lib/api';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { ChevronDown, ChevronRight, Bell, PackageX, ClipboardList } from 'lucide-react';
 import Link from 'next/link';
+import ProductLink from '@/components/staff/ProductLink';
 import { LeadStatus, LEAD_STATUS_LABELS, LEAD_STATUS_COLORS } from '@/lib/leads';
 
 type Status = 'pending' | 'notified' | 'cancelled';
@@ -227,7 +228,7 @@ export default function AdminStockRequestsPage() {
                             ? <img src={r.product.image} alt="" className="h-10 w-10 rounded object-cover bg-gray-100" />
                             : <div className="h-10 w-10 rounded bg-gray-100" />}
                           <div>
-                            <div className="font-medium">{r.product.name}</div>
+                            <div className="font-medium"><ProductLink product={r.product} variantId={r.variantId}>{r.product.name}</ProductLink></div>
                             {r.product.slug && (
                               <Link
                                 href={`/products/${r.product.slug}`}

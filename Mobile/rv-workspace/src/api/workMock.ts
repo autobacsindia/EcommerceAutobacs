@@ -246,9 +246,10 @@ export function createMockWorkApi(): WorkApi {
       await wait(250);
       payments = payments.filter((p) => p.id !== r.id);
     },
-    async bankTransfers() {
+    async bankTransfers(_cursor, status = 'pending') {
       await wait();
-      return { transfers, nextCursor: null, summary: { count: transfers.length } };
+      const rows = status === 'all' ? transfers : transfers.filter((t) => t.status === status);
+      return { transfers: rows, nextCursor: null, summary: { count: rows.length } };
     },
     async confirmTransfer(id) {
       await wait(250);

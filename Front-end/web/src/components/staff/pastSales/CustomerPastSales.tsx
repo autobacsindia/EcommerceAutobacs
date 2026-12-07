@@ -1,5 +1,6 @@
 import { formatDateIST } from '@/lib/datetime';
 import { rupees } from '@/components/staff/sales/types';
+import ProductLink from '@/components/staff/ProductLink';
 import { paymentLabel, type CustomerPastSale } from './types';
 
 /**
@@ -22,7 +23,13 @@ export default function CustomerPastSales({ sales }: { sales: CustomerPastSale[]
               <span className="font-medium text-gray-900">{rupees(s.totalAmount)}</span>
             </p>
             <p className="text-xs text-gray-500">
-              {s.items.map((i) => `${i.name}${i.quantity > 1 ? ` × ${i.quantity}` : ''}`).join(', ')}
+              {s.items.map((i, n) => (
+                <span key={n}>
+                  {n > 0 && ', '}
+                  <ProductLink product={i.product}>{i.name}</ProductLink>
+                  {i.quantity > 1 ? ` × ${i.quantity}` : ''}
+                </span>
+              ))}
               {` · ${paymentLabel(s.paymentMethod)}`}{s.soldBy ? ` · sold by ${s.soldBy}` : ''}
             </p>
           </li>

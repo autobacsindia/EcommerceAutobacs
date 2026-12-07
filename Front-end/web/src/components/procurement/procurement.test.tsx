@@ -225,6 +225,21 @@ describe('an enquiry', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/supplier-enquiries/e1/suppliers/r1/sent', {}));
   });
 
+  it('a catalogue item name opens its website page in a new tab; a typed-only item stays plain text', async () => {
+    const PID = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+    get.mockImplementation(async () => ({ enquiry: { ...ENQ, items: [{ ...ENQ.items[0], productId: PID }, { ...ENQ.items[0], id: 'i2', name: 'Loose bolts' }] } }));
+    wrap(<EnquiryDetail id="e1" base="/team/supplier-enquiries" />);
+    const links = await screen.findAllByRole('link', { name: /Car wax/ });
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      expect(link).toHaveAttribute('href', `/team/product/${PID}`);
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    }
+    expect(screen.queryByRole('link', { name: /Loose bolts/ })).toBeNull();
+    expect(screen.getAllByText(/Loose bolts/).length).toBeGreaterThan(0);
+  });
+
   it('marks the cheapest incl. GST, and records a reply per item', async () => {
     put.mockResolvedValue({ enquiry: ENQ });
     wrap(<EnquiryDetail id="e1" base="/team/supplier-enquiries" />);

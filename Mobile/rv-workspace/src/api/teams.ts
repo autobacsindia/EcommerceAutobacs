@@ -11,6 +11,7 @@
  * refuses a different one (Back-end/server/services/customPayment.js).
  */
 import type { Http } from './http';
+import { withPhoto } from './tasks';
 import type { Frame } from './types';
 
 const enc = encodeURIComponent;
@@ -210,11 +211,7 @@ export function createTeamsApi({ http, isWeb }: { http: Http; isWeb: boolean }):
     async raiseExpense(input) {
       const form = new FormData();
       for (const [k, v] of expenseFields(input)) form.append(k, v);
-      for (const [i, b] of input.bills.entries()) {
-        const name = `bill-${Date.now()}-${i}.jpg`;
-        if (isWeb) form.append('bill', await (await fetch(b.uri)).blob(), name);
-        else form.append('bill', { uri: b.uri, name, type: b.mimeType || 'image/jpeg' } as unknown as Blob);
-      }
+      for (const [i, b] of input.bills.entries()) await withPhoto(form, b, isWeb, 'bill', i + 1);
       const r = await http.upload<{ request: { id: string; number: string } }>(`${PR}/expenses`, form);
       return { id: r.request.id, number: r.request.number };
     },

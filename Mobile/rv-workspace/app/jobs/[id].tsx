@@ -16,6 +16,7 @@ import { openPdf } from '../../src/lib/openPdf';
 import { dueLabel, isImage, jobFacts, photoNote } from '../../src/lib/tasks';
 import { AuthImage } from '../../src/tasks/AuthImage';
 import { PhotoTaker } from '../../src/tasks/PhotoTaker';
+import { ChoosePhotoButton } from '../../src/ui/Attachments';
 import { jobKey, jobTasksKey, jobUpdatesKey } from '../../src/tasks/keys';
 import { colors, font, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Li, Loading, Screen, Segmented, T } from '../../src/ui';
@@ -34,6 +35,7 @@ function Photos({ jobId, live }: { jobId: string; live: boolean }) {
   const [note, setNote] = useState('');
   const [photo, setPhoto] = useState<Frame | null>(null);
   const [camera, setCamera] = useState(false);
+  const [pickProblem, setPickProblem] = useState('');
   const [error, setError] = useState<string | null>(null);
   const clientId = useRef(newClientId());
 
@@ -82,9 +84,13 @@ function Photos({ jobId, live }: { jobId: string; live: boolean }) {
             accessibilityLabel="Photo note"
           />
           {error ? <T kind="small" style={{ color: colors.bad }}>{error}</T> : null}
+          {pickProblem ? <T kind="small" style={{ color: colors.bad }}>{pickProblem}</T> : null}
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             <View style={{ flex: 1 }}>
               <Button label={photo ? 'Retake' : 'Take photo'} onPress={() => setCamera(true)} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <ChoosePhotoButton label="Gallery" onPhoto={setPhoto} onProblem={setPickProblem} />
             </View>
             <View style={{ flex: 1 }}>
               <Button label="Save" variant="primary" disabled={!photo} loading={send.isPending} onPress={() => send.mutate()} />

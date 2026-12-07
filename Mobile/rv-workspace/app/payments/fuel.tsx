@@ -8,14 +8,12 @@
  * km × its own rate and ignores anything else. The figure shown while typing is
  * a preview, labelled so. `clientId` (one per open form) makes a retried send
  * safe: the server answers with the first request instead of raising a second.
- * Nothing shows as raised until the server says so. Bills are camera photos.
+ * Nothing shows as raised until the server says so. Bills are photos or PDFs.
  * Paying into a bank account (account number / IFSC) stays on RV web — here
  * the payee is a name, optionally with a UPI ID.
  */
 import { useRef, useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
 import { router } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { clientId as newClientId, errorMessage, teamsApi, type Frame, type ReimbursementOptions, type ReimbursementType } from '../../src/api';
 import { useMe } from '../../src/auth/session';
@@ -23,9 +21,9 @@ import { claimPayload, claimProblem, emptyClaim, fuelPreview, kmText, type Claim
 import { addDays, istDate } from '../../src/lib/dates';
 import { rupees } from '../../src/lib/format';
 import { Choice } from '../../src/returns/ReturnForms';
-import { PhotoTaker } from '../../src/tasks/PhotoTaker';
+import { AttachButtons, AttachedFiles } from '../../src/ui/Attachments';
 import { EXPENSE_OPTIONS_KEY, HOME_KEY, MY_PAYMENTS_KEY } from '../../src/work/keys';
-import { colors, radius, spacing } from '../../src/theme';
+import { colors, spacing } from '../../src/theme';
 import { Button, Card, ErrorState, Field, Screen, Segmented, T } from '../../src/ui';
 import { DateField } from '../../src/ui/DateField';
 import { DetailSkeleton, Empty } from '../../src/ui/kit';
@@ -57,7 +55,6 @@ function Form({ o }: { o: ReimbursementOptions }) {
   const [method, setMethod] = useState<'' | 'upi'>(lastUpi ? 'upi' : '');
   const [upiId, setUpiId] = useState(lastUpi);
   const [bills, setBills] = useState<Frame[]>([]);
-  const [camera, setCamera] = useState(false);
   const [problem, setProblem] = useState('');
 
   const fuel = claim.type === 'fuel';
@@ -125,23 +122,13 @@ function Form({ o }: { o: ReimbursementOptions }) {
       <Card style={{ gap: spacing.sm }}>
         <T kind="label">Bills ({bills.length}/{MAX_BILLS})</T>
         {!fuel ? <T kind="caption">Claims above {rupees(o.billRequiredAbove)} need the bill.</T> : null}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-          {bills.map((b, i) => (
-            <Pressable key={b.uri} onPress={() => setBills((x) => x.filter((_, j) => j !== i))} accessibilityRole="button" accessibilityLabel={`Remove bill ${i + 1}`}>
-              <Image source={{ uri: b.uri }} style={{ width: 72, height: 72, borderRadius: radius.sm, backgroundColor: colors.line }} />
-              <View style={{ position: 'absolute', top: 2, right: 2, backgroundColor: colors.card, borderRadius: 10 }}>
-                <Ionicons name="close-circle" size={20} color={colors.bad} />
-              </View>
-            </Pressable>
-          ))}
-        </View>
-        {bills.length < MAX_BILLS ? <Button label="Take a photo of the bill" icon="camera-outline" onPress={() => setCamera(true)} /> : null}
+        <AttachedFiles files={bills} onChange={setBills} />
+        <AttachButtons files={bills} onChange={setBills} max={MAX_BILLS} />
       </Card>
 
       {problem ? <T style={{ color: colors.bad }}>{problem}</T> : null}
       {send.error ? <T style={{ color: colors.bad }}>{errorMessage(send.error)}</T> : null}
       <Button label="Send to accounts" variant="primary" icon="send-outline" onPress={submit} loading={send.isPending} />
-      <PhotoTaker visible={camera} onClose={() => setCamera(false)} onPhoto={(f) => { setCamera(false); setBills((x) => [...x, f].slice(0, MAX_BILLS)); }} />
     </Screen>
   );
 }

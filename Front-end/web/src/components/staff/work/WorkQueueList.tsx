@@ -10,6 +10,7 @@ import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import PinButton from '@/components/staff/PinButton';
+import ProductLink from '@/components/staff/ProductLink';
 import CopyId from '@/components/ui/CopyId';
 import { errorMessage } from '@/components/staff/sales/types';
 import WorkOrderPanel from './WorkOrderPanel';
@@ -43,7 +44,13 @@ function Row({ order }: { order: WorkRow }) {
             Paid {formatDateTimeIST(order.paidAt || order.enteredAt || order.createdAt)} · {order.soldBy}{order.city ? ` · ${order.city}` : ''}
           </p>
           <p className="mt-1 truncate text-xs text-gray-600">
-            {order.lines.map((l) => `${l.name}${l.variantLabel ? ` (${l.variantLabel})` : ''} × ${l.quantity}`).join(', ')}
+            {order.lines.map((l, n) => (
+              <span key={n}>
+                {n > 0 && ', '}
+                <ProductLink product={l.productId} variantId={l.variantId}>{`${l.name}${l.variantLabel ? ` (${l.variantLabel})` : ''}`}</ProductLink>
+                {` × ${l.quantity}`}
+              </span>
+            ))}
           </p>
         </div>
         {order.summary && (

@@ -10,6 +10,7 @@
  * project's `job_card` slip.
  */
 import type { Http } from './http';
+import { uploadName, uploadType } from '../lib/attachments';
 import type { Frame } from './types';
 
 export type TaskStatus = 'todo' | 'in_progress' | 'waiting' | 'done';
@@ -185,14 +186,20 @@ type Deps = {
   downloadPdf: (url: string, headers: Record<string, string>, fileName: string) => Promise<string>;
 };
 
-/** Append one taken photo as a file part. `field` is the server's multer field ('files' for tasks, 'photo' for parcels). */
+/**
+ * Append one taken photo or chosen file as a file part. `field` is the server's
+ * multer field ('files' for tasks, 'photo' for parcels, 'bill' for payments).
+ * The name and type come from the file itself (a PDF stays a PDF).
+ */
 export async function withPhoto(form: FormData, photo: Frame | null | undefined, isWeb: boolean, field = 'files', index = 0): Promise<void> {
   if (!photo) return;
-  const name = `photo-${Date.now()}${index ? `-${index}` : ''}.jpg`;
+  const name = uploadName(photo, index);
+  const type = uploadType(photo);
   if (isWeb) {
-    form.append(field, await (await fetch(photo.uri)).blob(), name);
+    const blob = await (await fetch(photo.uri)).blob();
+    form.append(field, blob.type === type ? blob : blob.slice(0, blob.size, type), name);
   } else {
-    form.append(field, { uri: photo.uri, name, type: photo.mimeType || 'image/jpeg' } as unknown as Blob);
+    form.append(field, { uri: photo.uri, name, type } as unknown as Blob);
   }
 }
 

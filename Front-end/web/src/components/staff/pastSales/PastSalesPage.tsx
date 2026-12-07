@@ -13,6 +13,7 @@ import {
   ListAmountRange, ListClear, ListDateRange, ListResultLine, ListSearch, ListSelect, listField,
 } from '@/components/panel/ListControls';
 import PastSaleForm from './PastSaleForm';
+import ProductLink from '@/components/staff/ProductLink';
 import PastSaleUpload from './PastSaleUpload';
 import {
   CHANNELS, PAYMENT_METHODS, channelLabel, paymentLabel, viewerOf,
@@ -78,7 +79,13 @@ function SaleRow({ s, viewer, onEdit }: { s: PastSale; viewer: Viewer; onEdit: (
             {formatDateIST(s.saleDate)} · {s.customer.name} · {rupees(s.totalAmount)}
           </p>
           <p className="text-sm text-gray-600">
-            {s.items.map((i) => `${i.name}${i.quantity > 1 ? ` × ${i.quantity}` : ''}`).join(', ')}
+            {s.items.map((i, n) => (
+              <span key={n}>
+                {n > 0 && ', '}
+                <ProductLink product={i.product}>{i.name}</ProductLink>
+                {i.quantity > 1 ? ` × ${i.quantity}` : ''}
+              </span>
+            ))}
           </p>
           <p className="text-xs text-gray-500">
             {[s.invoiceNo && `Bill ${s.invoiceNo}`, paymentLabel(s.paymentMethod), channelLabel(s.channel),
@@ -103,7 +110,7 @@ function SaleRow({ s, viewer, onEdit }: { s: PastSale; viewer: Viewer; onEdit: (
             {s.deleted && <div className="flex gap-2 sm:col-span-2"><dt className="text-gray-500">Deleted</dt><dd>{s.deleted.by}{s.deleted.at ? `, ${formatDateTimeIST(s.deleted.at)}` : ''}</dd></div>}
           </dl>
           <ul className="text-sm text-gray-700">
-            {s.items.map((i, n) => <li key={n}>{i.name} — {i.quantity} × {rupees(i.price)}</li>)}
+            {s.items.map((i, n) => <li key={n}><ProductLink product={i.product}>{i.name}</ProductLink> — {i.quantity} × {rupees(i.price)}</li>)}
           </ul>
           {s.amountMismatch && <p className="text-xs text-amber-700">The items minus the discount do not add up to the total paid — saved as written on the bill.</p>}
           {s.notes && <p className="rounded-lg bg-gray-50 p-2 text-sm text-gray-700">{s.notes}</p>}

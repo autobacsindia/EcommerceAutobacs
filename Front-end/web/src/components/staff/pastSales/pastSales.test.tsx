@@ -252,11 +252,42 @@ describe('the page', () => {
   });
 });
 
+describe('product names open the website page', () => {
+  it('a line picked from the website is a new-tab link; a typed-only name stays plain text', async () => {
+    const PID = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+    const sales = [SALE({ items: [
+      { product: PID, name: '7D car mats', quantity: 2, price: 3000 },
+      { product: null, name: 'Fitting charge', quantity: 1, price: 500 },
+    ] })];
+    get.mockImplementation((url: string) => {
+      if (url.startsWith('/staff/past-sales/totals')) return Promise.resolve({ sellers: [], total: { sales: 1, value: 6500 } });
+      if (url.startsWith('/staff/past-sales/sellers')) return Promise.resolve({ sellers: [] });
+      return Promise.resolve({ sales, nextCursor: null });
+    });
+    wrap(<PastSalesPage />);
+    const link = await screen.findByRole('link', { name: /7D car mats/ });
+    expect(link).toHaveAttribute('href', `/team/product/${PID}`);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.getByText(/Fitting charge/).closest('a')).toBeNull();
+  });
+});
+
 describe('customer history on the lead page', () => {
   it('lists past purchases, and nothing when there are none', () => {
     const { container, rerender } = render(<CustomerPastSales sales={[]} />);
     expect(container).toBeEmptyDOMElement();
     rerender(<CustomerPastSales sales={[{ id: 'a', saleDate: '2023-05-01', invoiceNo: 'A1', items: [{ name: 'Mats', quantity: 2 }], totalAmount: 13000, paymentMethod: 'cash', channel: 'store', soldBy: 'Sam' }]} />);
     expect(screen.getByRole('region', { name: 'Bought before the website' })).toHaveTextContent('Mats × 2 · Cash · sold by Sam');
+  });
+
+  it('a past purchase picked from the website opens its product page in a new tab; a typed name stays plain', () => {
+    const PID = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+    render(<CustomerPastSales sales={[{ id: 'a', saleDate: '2023-05-01', invoiceNo: 'A1', items: [{ product: PID, name: '7D mats', quantity: 1 }, { product: null, name: 'Fitting', quantity: 1 }], totalAmount: 13000, paymentMethod: 'cash', channel: 'store', soldBy: 'Sam' }]} />);
+    const link = screen.getByRole('link', { name: /7D mats/ });
+    expect(link).toHaveAttribute('href', `/team/product/${PID}`);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.getAllByRole('link')).toHaveLength(1);
   });
 });

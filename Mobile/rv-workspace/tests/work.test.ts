@@ -37,6 +37,7 @@ describe('paths', () => {
     expect(paths.quotations({ tab: 'approval', cursor: 'c1' })).toBe('/staff/sales/quotations?status=approval&cursor=c1');
     expect(paths.payments()).toBe('/payment-requests?status=submitted');
     expect(paths.bankTransfers('n')).toBe('/staff/bank-transfers?status=pending&cursor=n');
+    expect(paths.bankTransfers(null, 'confirmed')).toBe('/staff/bank-transfers?status=confirmed');
     expect(paths.overview()).toBe('/staff/tasks/overview');
     expect(paths.overview('accounts')).toBe('/staff/tasks/overview?team=accounts');
   });
