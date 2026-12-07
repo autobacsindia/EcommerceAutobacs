@@ -3,7 +3,9 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { getClientIp, getProxiedClientIp } from '../middleware/rate-limit/clientIp.js';
-import { GLOBAL_SITE_MAX } from '../middleware/rate-limit/apiLimiters.js';
+import { GLOBAL_SITE_MAX, globalIdentity } from '../middleware/rate-limit/apiLimiters.js';
+import { signToken } from '../utils/jwtSecretManager.js';
+import jwt from 'jsonwebtoken';
 import * as limiters from '../middleware/rate-limit/index.js';
 import { applyLocalEmergencyLimit } from '../middleware/rate-limit/emergencyLimiter.js';
 import { paymentIdentityKey } from '../routes/razorpay.js';
@@ -139,9 +141,75 @@ describe('visitors behind the storefront (Vercel) proxy', () => {
     expect(keyGenerator(viaStorefront(VISITOR_A, { extra: { user: { id: 'u1' } } }))).toBe('rate_limit:checkout:u1');
   });
 
-  it('the site-wide backstop has room for one office on one connection', () => {
-    // Measured 2026-12-07: ~1,050 non-polling staff-panel requests per 15 minutes.
-    expect(GLOBAL_SITE_MAX).toBeGreaterThanOrEqual(2 * 1050);
+});
+
+/**
+ * Regression — 2026-12-07 "too many requests" across the staff panels
+ * (Careers, Accounts, GTM). The whole office shares one connection, and the
+ * site-wide limiter runs before auth, so every staff member spent the same
+ * 500-request bucket. Signed-in people now get a bucket each.
+ */
+describe('site-wide limiter: signed-in people each get their own bucket', () => {
+  const OFFICE_IP = '103.21.40.5';
+  const STAFF_A = '64a000000000000000000001';
+  const STAFF_B = '64a000000000000000000002';
+  const token = (id, opts = { expiresIn: '15m' }) => signToken({ id, sessionVersion: 0 }, opts);
+  const fromOffice = (extra = {}) => ({ ...viaCloudflare(OFFICE_IP), ...extra });
+  const { keyGenerator } = limiters.globalApiRateLimit;
+
+  it('two staff on the same office connection are counted separately (cookie sign-in)', () => {
+    const a = keyGenerator(fromOffice({ cookies: { accessToken: token(STAFF_A) } }));
+    const b = keyGenerator(fromOffice({ cookies: { accessToken: token(STAFF_B) } }));
+
+    expect(a).toBe(`rate_limit:global:user:${STAFF_A}`);
+    expect(b).toBe(`rate_limit:global:user:${STAFF_B}`);
+  });
+
+  it('works for the mobile apps too (Bearer token)', () => {
+    const req = fromOffice();
+    req.headers.authorization = `Bearer ${token(STAFF_A)}`;
+    expect(globalIdentity(req)).toBe(`user:${STAFF_A}`);
+  });
+
+  it('one person on two connections is still one bucket', () => {
+    const t = token(STAFF_A);
+    expect(keyGenerator({ ...viaCloudflare(VISITOR_A), cookies: { accessToken: t } }))
+      .toBe(keyGenerator({ ...viaCloudflare(VISITOR_B), cookies: { accessToken: t } }));
+  });
+
+  it('a signed-out visitor is still counted by address', () => {
+    expect(keyGenerator(fromOffice())).toBe(`rate_limit:global:${OFFICE_IP}`);
+  });
+
+  it.each([
+    ['a token signed with someone else\'s secret', () => jwt.sign({ id: STAFF_A }, 'not-our-secret-not-our-secret-xx')],
+    ['an unsigned (alg none) token', () => jwt.sign({ id: STAFF_A }, '', { algorithm: 'none' })],
+    ['an expired token', () => token(STAFF_A, { expiresIn: -10 })],
+    ['a token whose id is not a user id', () => token('rate_limit:login:x')],
+    ['garbage', () => 'abc.def.ghi'],
+    ['an oversized blob', () => 'a.'.repeat(4000)],
+    ['a non-string', () => ({ id: STAFF_A })],
+  ])('%s earns no bucket of its own — falls back to the address', (_name, make) => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    expect(keyGenerator(fromOffice({ cookies: { accessToken: make() } }))).toBe(`rate_limit:global:${OFFICE_IP}`);
+    console.error.mockRestore();
+  });
+
+  it('background polls use the same per-person identity', () => {
+    const req = fromOffice({ cookies: { accessToken: token(STAFF_A) } });
+    expect(globalIdentity(req)).toBe(`user:${STAFF_A}`);
+  });
+
+  it('the strict limiters are untouched: login is still keyed on address (+ email)', () => {
+    const body = { email: 'a@example.com' };
+    const withToken = limiters.loginRateLimit.keyGenerator(fromOffice({ body, cookies: { accessToken: token(STAFF_A) } }));
+    expect(withToken).toContain(OFFICE_IP);
+    expect(withToken).not.toContain(STAFF_A);
+  });
+
+  it('the backstop is not looser than the browsing limit it sits above', () => {
+    expect(GLOBAL_SITE_MAX).toBeGreaterThanOrEqual(1000);
+    expect(GLOBAL_SITE_MAX).toBeLessThanOrEqual(300 * 15); // publicBrowsing: 300/min
   });
 });
 

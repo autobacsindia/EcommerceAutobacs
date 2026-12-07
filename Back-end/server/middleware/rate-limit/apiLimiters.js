@@ -1,5 +1,6 @@
 import { rateLimit } from './core.js';
 import { getClientIp } from './clientIp.js';
+import { verifyTokenWithRotation } from '../../utils/jwtSecretManager.js';
 
 const logGlobalLimitExceeded = (req, res) => {
   console.warn(
@@ -16,20 +17,59 @@ const GLOBAL_WINDOW_MS = 15 * 60 * 1000;
 const isProduction = process.env.NODE_ENV === 'production';
 
 /**
- * Site-wide requests per client address per 15 minutes.
+ * Site-wide requests per 15 minutes, per signed-in person or (when nobody is
+ * signed in) per client address.
  *
  * This is a flood backstop, not the fairness limit: the per-route limiters
- * (300/min browsing, 60/min checkout, strict auth/coupon/search) do that work,
- * and a backstop tighter than them just refuses honest traffic.
+ * (300/min browsing, 60/min checkout, strict auth/coupon/search) do that work
+ * and are untouched.
  *
- * Sized from production on 2026-12-07: the staff panel made about 1,050
- * non-polling requests per 15 minutes, and one office shares one address — so
- * the old 500 would refuse the office all day now that an address means one
- * real connection rather than a shared Vercel proxy (see clientIp.js). 3,000
- * leaves roughly 3x headroom and is still only ~3 requests a second, which the
- * API serves in ~30 ms each. A shopper uses 10–20 requests per page.
+ * Sized from production on 2026-12-07. The old 500 was refused all day because
+ * (a) every browser arrived as one of three Vercel addresses (see clientIp.js)
+ * and (b) the whole staff panel — about 1,050 non-polling requests per 15
+ * minutes — sits behind one office connection. Signed-in people now each get
+ * their own bucket, so the address bucket only has to hold signed-out visitors:
+ * a page costs 10–20 requests, and Indian mobile networks put many phones
+ * behind one address. 1,500 is ~1.7 requests a second.
  */
-export const GLOBAL_SITE_MAX = 3000;
+export const GLOBAL_SITE_MAX = 1500;
+
+/**
+ * Who a site-wide counter belongs to: `user:<id>` for a valid sign-in, else the
+ * client address.
+ *
+ * This limiter runs before the auth middleware, so `req.user` is not set yet.
+ * The id is taken from the access token only after its signature and expiry
+ * verify — an unsigned, expired or made-up token earns nothing and falls back
+ * to the address, so nobody can mint themselves fresh buckets. No database
+ * lookup: a revoked session keeps its bucket until the token expires, which
+ * only affects counting, never access (auth still rejects it).
+ *
+ * @param {import('express').Request} req
+ * @returns {string}
+ */
+export const globalIdentity = (req) => {
+  const userId = verifiedUserId(req);
+  return userId ? `user:${userId}` : getClientIp(req);
+};
+
+const OBJECT_ID = /^[0-9a-f]{24}$/i;
+
+function verifiedUserId(req) {
+  const header = req.headers?.authorization;
+  const token =
+    req.cookies?.accessToken ||
+    (typeof header === 'string' && header.startsWith('Bearer ') ? header.slice(7) : null);
+  // Cheap shape check first: garbage must not cost a signature check or a log line.
+  if (typeof token !== 'string' || token.length > 4096 || token.split('.').length !== 3) return null;
+
+  try {
+    const id = String(verifyTokenWithRotation(token, { algorithms: ['HS256'] })?.id ?? '');
+    return OBJECT_ID.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Read-only endpoints the staff panel calls by timer, not because a person did
@@ -56,15 +96,16 @@ export const globalApiRateLimit = createGlobalApiRateLimit(
     windowMs: GLOBAL_WINDOW_MS,
     max: isProduction ? GLOBAL_SITE_MAX : 10000,
     message: 'Too many requests. Please slow down.',
-    keyGenerator: (req) => `rate_limit:global:${getClientIp(req)}`,
+    keyGenerator: (req) => `rate_limit:global:${globalIdentity(req)}`,
     handler: logGlobalLimitExceeded,
   }),
   rateLimit({
     windowMs: GLOBAL_WINDOW_MS,
-    // Room for about 40 open panel tabs behind one office connection.
+    // Background polls of one person's open panel tabs (or of one address when
+    // signed out).
     max: isProduction ? 3000 : 10000,
     message: 'Too many requests. Please slow down.',
-    keyGenerator: (req) => `rate_limit:global-poll:${getClientIp(req)}`,
+    keyGenerator: (req) => `rate_limit:global-poll:${globalIdentity(req)}`,
     handler: logGlobalLimitExceeded,
   }),
 );
