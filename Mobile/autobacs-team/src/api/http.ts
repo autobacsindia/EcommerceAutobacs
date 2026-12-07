@@ -50,6 +50,7 @@ export const OFFLINE_MESSAGE = 'No internet connection. Your phone will try agai
 export const TIMEOUT_MESSAGE = 'The server took too long to answer. Please try again.';
 export const NOT_AVAILABLE_MESSAGE = 'This part of the app is not switched on yet.';
 export const SIGNED_OUT_MESSAGE = 'Please sign in again.';
+export const BLOCKED_MESSAGE = 'This was stopped before it reached our server. Please show this screen to the office.';
 
 /**
  * `signedIn` is true for a cookie session too (no Bearer pair in the body), so
@@ -213,6 +214,12 @@ export function createHttp(deps: HttpDeps) {
     if (res.status === 501 || (res.status === 404 && (data === null || /^route not found/i.test(msg)))) {
       return new ApiError(NOT_AVAILABLE_MESSAGE, res.status, 'NOT_AVAILABLE');
     }
+    // No JSON body on a 403 means the answer did not come from our server:
+    // the network in front of it refused the request (our server always
+    // answers in JSON).
+    if (res.status === 403 && data === null) {
+      return new ApiError(BLOCKED_MESSAGE, 403, 'BLOCKED');
+    }
     const fallback =
       res.status >= 500
         ? 'Our server had a problem. Please try again in a minute.'
@@ -308,4 +315,13 @@ export function errorMessage(err: unknown): string {
   if (err instanceof ApiError) return err.message;
   if (err instanceof Error && err.message) return err.message;
   return 'Something went wrong. Please try again.';
+}
+
+/**
+ * A short reference for an error screen ("upload · 403 BLOCKED"), so a photo
+ * of the screen tells us WHERE it failed. Never contains personal data.
+ */
+export function errorRef(stage: string, err: unknown): string {
+  if (err instanceof ApiError) return [stage, [err.status || 'no-answer', err.code].filter(Boolean).join(' ')].join(' · ');
+  return `${stage} · phone`;
 }
