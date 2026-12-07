@@ -8,7 +8,6 @@ import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -94,7 +93,9 @@ export function Screen({
   const pull = usePullRefresh(onRefresh ?? noop);
   return (
     <SafeAreaView style={styles.screen} edges={edges}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* 'padding' on Android too: the app draws edge to edge, so Android no longer shrinks the
+          window for the keyboard and a box near the bottom (a late reason) sat hidden behind it. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         {scroll ? (
           <ScrollView
             contentContainerStyle={[styles.content, contentStyle]}
