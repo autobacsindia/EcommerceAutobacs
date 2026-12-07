@@ -28,6 +28,7 @@ import ProductCard from '../../src/components/ProductCard';
 import { Photo } from '../../src/components/ui';
 import { useReelFeed } from '../../src/reels/useReels';
 import { BackInStockButton } from '../../src/product/BackInStockButton';
+import { ProductReviews } from '../../src/reviews/ProductReviews';
 import { alpha, colors, elevation, font, inr, palette, radius, spacing, type } from '../../src/theme';
 import { useApp, type Garage } from '../../src/store';
 import {
@@ -457,6 +458,8 @@ export default function ProductScreen() {
               ))}
             </View>
           </View>
+
+          <ProductReviews productId={p.id} productName={p.name} slug={p.slug} />
 
           {related_.length > 0 && (
             <View style={s.section}>

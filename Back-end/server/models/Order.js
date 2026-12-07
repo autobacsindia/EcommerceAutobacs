@@ -1671,6 +1671,12 @@ OrderSchema.index({ 'refundDetails.transactionId': 1 }, { sparse: true });
 // A plain index is always planner-usable and is what production actually has.
 // Do not "fix the drift" by making this partial again.
 OrderSchema.index({ sessionId: 1 });
+// "Where is my order?" on WhatsApp (services/rexa/tools.js): the assistant may only
+// read orders whose delivery phone IS the number messaging us, so the lookup is an
+// exact match on a short list of spellings of that number — never a regex scan.
+// Plain, for the same planner reason as sessionId above. Build it with
+// `npm run create-whatsapp-assistant-indexes -- --apply` (prod runs autoIndex off).
+OrderSchema.index({ 'shippingAddress.phone': 1, createdAt: -1 }, { name: 'order_shipping_phone' });
 // Reconciliation of quotation-first payment parts (paymentReconciliationService
 // .reconcileSalesLinks): only orders with a WAITING part are indexed.
 OrderSchema.index(

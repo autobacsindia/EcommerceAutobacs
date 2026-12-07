@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { AlarmClock, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageSquareQuote, ThumbsUp, IndianRupee, ClipboardCheck, UserCog, Bug, Building2, Lightbulb, Flame } from 'lucide-react';
+import { AlarmClock, MessageCircle, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageSquareQuote, ThumbsUp, IndianRupee, ClipboardCheck, UserCog, Bug, Building2, Lightbulb, Flame } from 'lucide-react';
 import SprocketIcon from '@/components/sprocket/SprocketIcon';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -73,6 +73,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
   if (team === 'sales') nav.push({ href: '/team/leads', label: 'Website leads', icon: Contact });
   // Rows from the sales lead sheet: GTM and the Marketing head (the API decides who edits).
   if (team === 'sales' || (team === 'marketing' && isHead)) nav.push({ href: '/team/meta-leads', label: 'Meta leads', icon: Megaphone });
+  // Customer WhatsApp chats answered by the assistant: GTM only (the API decides).
+  if (team === 'sales') nav.push({ href: '/team/whatsapp-chats', label: 'WhatsApp chats', icon: MessageCircle });
   // GTM sellers (head, leads and — for now — executives; the server's canSell). Customer support has no other tools yet.
   if (team === 'sales' && canSell) {
     nav.push(

@@ -934,6 +934,40 @@ class OrderRepository extends BaseRepository {
   }
 
   /**
+   * The newest orders whose DELIVERY phone is exactly this number — the customer
+   * WhatsApp assistant's "where is my order?" (services/rexa/tools.js). The match is
+   * the whole point: an order is only ever read for the number that is messaging us.
+   *
+   * Exact match on the spellings a phone is stored in (10 digits, +91…, 91…, 0…),
+   * so it uses the `order_shipping_phone` index — no regex, no scan. A number saved
+   * with spaces or dashes is not found; the assistant then hands over to a person,
+   * which is the safe side to fail on.
+   *
+   * Only what a customer may be told comes back: no address, email, payment ids or
+   * amounts. Lean, bounded.
+   *
+   * @param {string} e164 - "+91XXXXXXXXXX"
+   * @param {number} [limit]
+   */
+  async findForDeliveryPhone(e164, limit = 3) {
+    const national = String(e164 ?? '').replace(/\D/g, '').slice(-10);
+    if (!/^[6-9]\d{9}$/.test(national)) return [];
+    const spellings = [national, `+91${national}`, `91${national}`, `0${national}`, `+91 ${national}`];
+    return Order.find({ 'shippingAddress.phone': { $in: spellings } })
+      .sort({ createdAt: -1 })
+      .limit(Math.min(Math.max(limit, 1), 5))
+      .select({
+        status: 1, paymentStatus: 1, createdAt: 1, estimatedDelivery: 1, deliveredAt: 1,
+        trackingNumber: 1, 'carrier.name': 1,
+        'items.name': 1, 'items.quantity': 1,
+        'shipments.sequence': 1, 'shipments.status': 1, 'shipments.trackingNumber': 1,
+        'shipments.carrier.name': 1, 'shipments.shippedAt': 1, 'shipments.deliveredAt': 1,
+        'shipments.estimatedDelivery': 1,
+      })
+      .lean();
+  }
+
+  /**
    * The line items of the given orders, for the GTM leads sheet ("which product
    * did they leave at checkout?"). One query by _id; lean; only what the card
    * shows. Map of order id → items.

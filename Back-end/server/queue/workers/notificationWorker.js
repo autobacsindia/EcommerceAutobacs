@@ -8,6 +8,8 @@
  *   send-order-whatsapp      { orderId, status, shipmentId?, occurrence?, amount?, detail? } — WhatsApp twin of the
  *                            two jobs above; its own job + stamp (Order.whatsappNotified), see
  *                            services/whatsapp/orderWhatsAppService.js
+ *   reply-customer-whatsapp  { phone, waId } — the customer assistant answers that number's unanswered
+ *                            WhatsApp messages (services/rexa/replyService.js); one job per inbound message id
  *   send-order-progress-email { orderId, kind, shipmentId?, stage? } — preparing / packed / courier booked /
  *                            "still on it" (services/orderProgressService.js), once per key
  *   send-delivery-update-email { orderId, shipmentId } — tracking/courier corrected after dispatch (once per change, ≤1 per parcel per 10 min)
@@ -57,6 +59,7 @@ import { emailOrderSummary, emailExtraChargeReceipt } from '../../services/invoi
 import { emailOrderStatusUpdate } from '../../services/orderStatusEmailService.js';
 import { deliver as deliverGstInvoice, GST_INVOICE_JOB } from '../../services/gstInvoiceService.js';
 import { sendOrderWhatsApp, WHATSAPP_JOB } from '../../services/whatsapp/orderWhatsAppService.js';
+import { processReply, REPLY_JOB } from '../../services/rexa/replyService.js';
 import { emailOrderProgress, PROGRESS_EMAIL_JOB } from '../../services/orderProgressService.js';
 import { emailDeliveryUpdate } from '../../services/deliveryUpdateEmailService.js';
 import { emailAffiliateApproved, emailAffiliatePayoutSent } from '../../services/affiliateEmailService.js';
@@ -158,6 +161,21 @@ const handlers = {
     });
     if (res.status !== 'sent' && res.status !== 'disabled') {
       console.log(`[Notifications] ${WHATSAPP_JOB} ${orderId} ${status}: ${res.status}`);
+    }
+    return res;
+  },
+
+  // The customer WhatsApp assistant: answer every unanswered message from one number.
+  // Idempotent (a second run finds nothing pending). Throws RetryLater when another
+  // job is replying to the same number or a provider is briefly down; on the last
+  // attempt it marks the chat "needs a person" instead of throwing.
+  [REPLY_JOB]: async (job) => {
+    const res = await processReply(
+      { phone: job.data.phone },
+      { finalAttempt: job.attemptsMade + 1 >= (job.opts?.attempts || 1) },
+    );
+    if (!['sent', 'shadow', 'nothing', 'off'].includes(res.status)) {
+      console.log(`[Notifications] ${REPLY_JOB}: ${res.status}`);
     }
     return res;
   },

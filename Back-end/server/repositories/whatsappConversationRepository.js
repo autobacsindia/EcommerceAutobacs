@@ -1,0 +1,146 @@
+import WhatsAppConversation from '../models/WhatsAppConversation.js';
+import { CONVERSATION_TTL_DAYS, MAX_STORED_MESSAGES, REPLY_LEASE_MS } from '../config/whatsappAssistant.js';
+
+/**
+ * Data access for customer WhatsApp chats (models/WhatsAppConversation.js). Every
+ * write is one atomic update keyed by the phone number, so a webhook retry, two
+ * workers or a burst of messages cannot double-count or double-reply.
+ */
+const DAY_MS = 24 * 60 * 60 * 1000;
+const expiryFrom = (at) => new Date(at.getTime() + CONVERSATION_TTL_DAYS * DAY_MS);
+const MAX_INBOUND_IDS = 200;
+const pushMessage = (message) => ({ $each: [message], $slice: -MAX_STORED_MESSAGES });
+
+const LIST_FIELDS = {
+  contactName: 1, paused: 1, needsHuman: 1, handoff: 1, lastInboundAt: 1, lastMessageAt: 1,
+  // The last message only — the list shows a one-line preview.
+  messages: { $slice: -1 },
+};
+
+const whatsappConversationRepository = {
+  model: WhatsAppConversation,
+
+  /**
+   * Store one inbound message, ONCE. A second call with the same Waplify message id
+   * (a webhook retry) changes nothing.
+   * @returns {Promise<'new'|'duplicate'>}
+   */
+  async recordInbound(phone, { waId, text, type = 'text', name = '', at = new Date() }) {
+    const message = {
+      dir: 'in', by: 'customer', text: String(text ?? '').slice(0, 4096), type, waId, state: 'pending', at,
+    };
+    try {
+      const res = await WhatsAppConversation.updateOne(
+        { _id: phone, inboundIds: { $ne: waId } },
+        {
+          $push: { messages: pushMessage(message), inboundIds: { $each: [waId], $slice: -MAX_INBOUND_IDS } },
+          $set: {
+            lastInboundAt: at, lastMessageAt: at, expiresAt: expiryFrom(at),
+            ...(name ? { contactName: String(name).slice(0, 100) } : {}),
+          },
+        },
+        { upsert: true },
+      );
+      return res.matchedCount || res.upsertedCount ? 'new' : 'duplicate';
+    } catch (err) {
+      // The chat exists and already holds this id: the filter did not match, the
+      // upsert tried to insert the same _id, and the primary key refused it.
+      if (err?.code === 11000) return 'duplicate';
+      throw err;
+    }
+  },
+
+  /** The whole chat (lean), or null. */
+  get: (phone) => WhatsAppConversation.findById(phone).lean(),
+
+  /**
+   * Take the "I am replying to this number" lease. Null when another job holds it
+   * (or the chat does not exist). The lease expires by itself, so a crashed worker
+   * cannot silence a customer for good.
+   */
+  acquireLease: (phone, now = new Date()) => WhatsAppConversation.findOneAndUpdate(
+    { _id: phone, $or: [{ replyLockUntil: null }, { replyLockUntil: { $lte: now } }] },
+    { $set: { replyLockUntil: new Date(now.getTime() + REPLY_LEASE_MS) } },
+    { new: true },
+  ).lean(),
+
+  releaseLease: (phone) => WhatsAppConversation.updateOne({ _id: phone }, { $set: { replyLockUntil: null } }),
+
+  /** Move inbound messages (by Waplify id) to a new state. */
+  markInbound: (phone, waIds, state, note) => (waIds.length
+    ? WhatsAppConversation.updateOne(
+      { _id: phone },
+      {
+        $set: {
+          'messages.$[m].state': state,
+          ...(note ? { 'messages.$[m].note': String(note).slice(0, 300) } : {}),
+        },
+      },
+      { arrayFilters: [{ 'm.dir': 'in', 'm.waId': { $in: waIds } }] },
+    )
+    : Promise.resolve(null)),
+
+  /** Append what we sent, drafted or blocked. */
+  appendOutbound(phone, { by = 'assistant', text, state, waId, note, tools }, at = new Date()) {
+    const message = {
+      dir: 'out', by, text: String(text ?? '').slice(0, 4096), type: 'text', state, at,
+      ...(waId ? { waId: String(waId).slice(0, 200) } : {}),
+      ...(note ? { note: String(note).slice(0, 300) } : {}),
+      ...(tools?.length ? { tools: tools.slice(0, 10) } : {}),
+    };
+    return WhatsAppConversation.updateOne(
+      { _id: phone },
+      { $push: { messages: pushMessage(message) }, $set: { lastMessageAt: at, expiresAt: expiryFrom(at) } },
+    );
+  },
+
+  /** Flag a chat for staff without pausing the assistant. */
+  flagNeedsHuman: (phone) => WhatsAppConversation.updateOne({ _id: phone }, { $set: { needsHuman: true } }),
+
+  /** Hand the chat to a person: the assistant goes quiet until staff resume it. */
+  pause: (phone, { reason, summary = '', lead = null, by = null }, at = new Date()) => WhatsAppConversation.findOneAndUpdate(
+    { _id: phone },
+    {
+      $set: {
+        paused: true,
+        needsHuman: true,
+        handoff: {
+          reason, summary: String(summary).slice(0, 400), at,
+          ...(lead ? { lead } : {}),
+          ...(by ? { by } : {}),
+        },
+      },
+    },
+    { new: true },
+  ).lean(),
+
+  /** Staff give the chat back to the assistant. */
+  resume: (phone, by = null) => WhatsAppConversation.findOneAndUpdate(
+    { _id: phone },
+    { $set: { paused: false, needsHuman: false, 'handoff.by': by } },
+    { new: true },
+  ).lean(),
+
+  /**
+   * The panel list, newest first. Keyset on (lastMessageAt, _id) — never skip.
+   * @param {{ needsHuman?: boolean, cursor?: {at: Date, id: string}|null, limit: number }} args
+   */
+  list({ needsHuman = false, cursor = null, limit }) {
+    const filter = {
+      ...(needsHuman ? { needsHuman: true } : {}),
+      ...(cursor
+        ? { $or: [{ lastMessageAt: { $lt: cursor.at } }, { lastMessageAt: cursor.at, _id: { $lt: cursor.id } }] }
+        : {}),
+    };
+    return WhatsAppConversation.find(filter)
+      .sort({ lastMessageAt: -1, _id: -1 })
+      .limit(limit + 1)
+      .select(LIST_FIELDS)
+      .lean();
+  },
+
+  /** How many chats are waiting for a person (the menu badge). Bounded count. */
+  countNeedsHuman: () => WhatsAppConversation.countDocuments({ needsHuman: true }).limit(100),
+};
+
+export default whatsappConversationRepository;
