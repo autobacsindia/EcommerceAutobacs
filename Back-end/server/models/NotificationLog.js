@@ -1,6 +1,12 @@
 /**
  * NotificationLog Model
- * Tracks all notification attempts for audit trail and debugging
+ * One row per message to a customer (email or WhatsApp): was it sent, did it fail,
+ * was it skipped on purpose — and why. Written by services/whatsapp/orderWhatsAppService.js
+ * (WhatsApp) and services/customerMessageLog.js (email, from emailHandler.sendEmail).
+ * Read by the staff order page and the "Messages sent to customers" page
+ * (services/customerMessageService.js).
+ *
+ * Never holds a message body, a link or a code — a subject or template name only.
  */
 
 import mongoose from 'mongoose';
@@ -14,13 +20,25 @@ const notificationLogSchema = new mongoose.Schema({
     index: true
   },
   
-  // Associated order ID
+  // Associated order ID. Not required: a welcome, password or back-in-stock email
+  // belongs to a customer, not to an order.
   orderId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Order',
-    required: true,
     index: true
   },
+
+  /*
+    Who it was for, copied onto the row when it is written so the history page can
+    search and show it without reading the order or the account (and still can after
+    either is edited). `orderRef` is the reference the customer sees (AB-1A2B3C4D).
+    All optional: rows written before 2026-12 have none (scripts/create-customer-message-indexes.js
+    fills what it can).
+  */
+  orderRef: { type: String, default: undefined },
+  customerName: { type: String, default: undefined, maxlength: 120 },
+  customerEmail: { type: String, default: undefined, lowercase: true, trim: true, maxlength: 254 },
+  customerPhone: { type: String, default: undefined, maxlength: 20 },
   
   // Recipient user ID. Not required: a WhatsApp message is logged against the ORDER,
   // and an order is not guaranteed a user (requiring it made the log throw for those).
@@ -69,7 +87,20 @@ const notificationLogSchema = new mongoose.Schema({
       'order_still_on_it',
       // After the order: extra payment receipt, GST invoice emailed
       'order_extra_payment_received',
-      'gst_invoice_sent'
+      'gst_invoice_sent',
+      // Email only (services/customerMessageLog.js)
+      'return_received',
+      'delivery_details_updated',
+      'review_request',
+      'spin_prize',
+      'back_in_stock',
+      'welcome',
+      'account_verification',
+      'password_reset',
+      'password_changed',
+      'order_claim_link',
+      'support_reply',
+      'other'
     ],
     required: true
   },
@@ -98,7 +129,7 @@ const notificationLogSchema = new mongoose.Schema({
   // Service provider (SendGrid or Twilio)
   provider: {
     type: String,
-    enum: ['sendgrid', 'twilio', 'mock', 'meta', 'waplify'],
+    enum: ['sendgrid', 'twilio', 'mock', 'meta', 'waplify', 'zeptomail'],
     required: true
   },
   
@@ -152,6 +183,20 @@ notificationLogSchema.index({ status: 1, createdAt: -1 });
 // never use it (proved in tests/whatsappWebhook.test.js). Built by
 // scripts/create-whatsapp-indexes.js (prod runs autoIndex off).
 notificationLogSchema.index({ providerId: 1 }, { name: 'notification_provider_id', sparse: true });
+
+/*
+  The "Messages sent to customers" page (services/customerMessageService.js). Built by
+  scripts/create-customer-message-indexes.js — prod runs autoIndex off.
+    notification_recent      the list itself: newest first, _id as the tie-breaker
+    notification_recipient   "everything sent to this email / this WhatsApp number"
+    notification_order_ref   "everything about order AB-1A2B3C4D"
+    notification_cust_phone  an email row found by the customer's phone number
+  The last two are sparse: rows without the field cost nothing.
+*/
+notificationLogSchema.index({ createdAt: -1, _id: -1 }, { name: 'notification_recent' });
+notificationLogSchema.index({ recipient: 1, createdAt: -1 }, { name: 'notification_recipient' });
+notificationLogSchema.index({ orderRef: 1, createdAt: -1 }, { name: 'notification_order_ref', sparse: true });
+notificationLogSchema.index({ customerPhone: 1, createdAt: -1 }, { name: 'notification_cust_phone', sparse: true });
 
 // TTL index for automatic cleanup after 90 days (7776000 seconds)
 notificationLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: 7776000 });

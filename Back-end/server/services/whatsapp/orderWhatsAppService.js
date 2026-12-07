@@ -45,6 +45,7 @@ import { isOptedOut } from './optOutService.js';
 import { takeDailySlot } from './dailyLimit.js';
 import { STILL_ON_IT_LINES } from '../../utils/orderProgressEmail.js';
 import { enqueueOrderPush } from '../appPush/orderPush.js';
+import { customerSnapshot } from '../customerMessageLog.js';
 import returnRequestRepository from '../../repositories/returnRequestRepository.js';
 import { OFFLINE_METHOD_WORDS } from '../../utils/returnEmailTemplates.js';
 
@@ -239,7 +240,7 @@ export async function sendOrderWhatsApp(orderId, status, opts = {}, deps = {}) {
   if (!cfg) return { status: 'disabled' };
   if (!WHATSAPP_EVENTS.has(status)) return { status: 'unsupported' };
 
-  const order = await orderRepository.findById(orderId, [{ path: 'user', select: 'name isGuest' }]);
+  const order = await orderRepository.findById(orderId, [{ path: 'user', select: 'name email isGuest' }]);
   if (!order) return { status: 'not-found' };
 
   const key = notificationKey(status, shipmentId, occurrence);
@@ -265,7 +266,10 @@ export async function sendOrderWhatsApp(orderId, status, opts = {}, deps = {}) {
   const user = order.user && typeof order.user === 'object' ? order.user : null;
   const notificationId = `wa:${order._id}:${key}`;
   const providerName = LOG_PROVIDER[cfg.provider] || 'waplify';
+  // Who it was for, copied onto the row for the "Messages sent to customers" page.
+  const who = Object.fromEntries(Object.entries(customerSnapshot({ order, user })).filter(([, v]) => v !== undefined));
   const logBase = (recipient, template) => ({
+    ...who,
     orderId: order._id,
     ...(user?._id ? { userId: user._id } : {}),
     type: 'whatsapp',

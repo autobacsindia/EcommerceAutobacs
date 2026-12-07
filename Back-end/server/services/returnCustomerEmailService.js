@@ -17,6 +17,7 @@ import returnRequestRepository from '../repositories/returnRequestRepository.js'
 import orderRepository from '../repositories/orderRepository.js';
 import paymentRepository from '../repositories/paymentRepository.js';
 import emailHandler from './emailHandler.js';
+import { emailTrack, RETURN_EVENT } from './customerMessageLog.js';
 import companyInfo from '../config/company.js';
 import { returnEmail } from '../utils/returnEmailTemplates.js';
 
@@ -32,6 +33,13 @@ const loadReturn = (returnId) =>
 
 const recipientEmail = (rr) =>
   (rr.user && typeof rr.user === 'object' ? rr.user.email : null) || null;
+
+/** The message-history row for a return email: one per return per once-only key. */
+const returnTrack = (rr, event, key) => emailTrack(RETURN_EVENT[event] || 'other', {
+  order: rr.order?._id ? { _id: rr.order._id } : null,
+  user: rr.user && typeof rr.user === 'object' ? rr.user : null,
+  key: `return:${rr._id}:${key}`,
+});
 
 /**
  * Load the order's Payment row so the refund email can state the EMI caveat.
@@ -71,7 +79,7 @@ export const emailReturnSubmitted = async (returnId) => {
   if (!to) return { status: 'no-recipient' };
 
   const { subject, text, html } = returnEmail({ event: 'submitted', rr, order: rr.order, company: companyInfo });
-  const result = await emailHandler.sendEmail({ to, subject, text, html });
+  const result = await emailHandler.sendEmail({ to, subject, text, html, track: returnTrack(rr, 'submitted', 'submitted') });
 
   if (result?.fallbackToConsole) return { status: 'skipped-disabled' };
   if (result?.success) {
@@ -131,7 +139,7 @@ export const emailReturnStatus = async (returnId, event) => {
 
   const payment = event === 'refunded' ? await loadPaymentForRefundEmail(rr) : null;
   const { subject, text, html } = returnEmail({ event, rr, order: rr.order, company: companyInfo, payment });
-  const result = await emailHandler.sendEmail({ to, subject, text, html });
+  const result = await emailHandler.sendEmail({ to, subject, text, html, track: returnTrack(rr, event, key) });
 
   if (result?.fallbackToConsole) return { status: 'skipped-disabled' };
   if (result?.success) {

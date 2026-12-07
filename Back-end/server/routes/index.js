@@ -87,6 +87,7 @@ import consultationRoutes from './consultation.js';
 import supportRoutes from './support.js';
 import careersRoutes from './careers.js';
 import clientErrorRoutes from './clientErrors.js';
+import customerMessageRoutes from './customerMessages.js';
 
 import rateLimitDashboardRoutes from './rateLimitDashboard.js';
 import adaptiveThrottlingRoutes from './adaptiveThrottling.js';
@@ -307,6 +308,8 @@ apiRouter.use('/careers', publicBrowsingRateLimit, careersRoutes);
 // Customer-facing website errors: public POST (own per-IP limiter, always 204) and the
 // staff/admin reads (protect + access check in-route). See routes/clientErrors.js.
 apiRouter.use('/client-errors', clientErrorRoutes);
+// Every email / WhatsApp message to a customer and whether it went: admin + marketing, read only.
+apiRouter.use('/customer-messages', customerMessageRoutes);
 
 // ============================================================================
 // SECURITY DOMAIN
