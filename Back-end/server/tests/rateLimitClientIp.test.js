@@ -2,7 +2,8 @@ import { jest } from '@jest/globals';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { getClientIp } from '../middleware/rate-limit/clientIp.js';
+import { getClientIp, getProxiedClientIp } from '../middleware/rate-limit/clientIp.js';
+import { GLOBAL_SITE_MAX } from '../middleware/rate-limit/apiLimiters.js';
 import * as limiters from '../middleware/rate-limit/index.js';
 import { applyLocalEmergencyLimit } from '../middleware/rate-limit/emergencyLimiter.js';
 import { paymentIdentityKey } from '../routes/razorpay.js';
@@ -46,6 +47,101 @@ describe('getClientIp', () => {
 
   it('tolerates a request with no headers object', () => {
     expect(getClientIp({ ip: VISITOR_A })).toBe(VISITOR_A);
+  });
+});
+
+/**
+ * Regression — 2026-12-07 "website keeps loading". Browsers reach this API
+ * through the storefront's Vercel proxy, so `cf-connecting-ip` is a Vercel
+ * egress address shared by every shopper and staff member. The global limiter
+ * counted them as one visitor and refused 193 requests in three minutes.
+ */
+describe('visitors behind the storefront (Vercel) proxy', () => {
+  const VERCEL_EGRESS = '76.76.21.9'; // what Cloudflare reports for everyone below
+  const SECRET = 'test-secret-that-is-long-enough-000';
+  const original = process.env.INTERNAL_API_KEY;
+
+  beforeEach(() => { process.env.INTERNAL_API_KEY = SECRET; });
+  afterAll(() => {
+    if (original === undefined) delete process.env.INTERNAL_API_KEY;
+    else process.env.INTERNAL_API_KEY = original;
+  });
+
+  const viaStorefront = (visitor, { key = SECRET, extra = {} } = {}) => ({
+    ip: EDGE_IP,
+    headers: {
+      'cf-connecting-ip': VERCEL_EGRESS,
+      ...(visitor === undefined ? {} : { 'x-storefront-client-ip': visitor }),
+      ...(key === null ? {} : { 'x-storefront-proxy-key': key }),
+    },
+    connection: { remoteAddress: EDGE_IP },
+    cookies: {},
+    body: {},
+    ...extra,
+  });
+
+  it('two shoppers on the same Vercel address land in different global buckets', () => {
+    const { keyGenerator } = limiters.globalApiRateLimit;
+    const a = keyGenerator(viaStorefront(VISITOR_A));
+    const b = keyGenerator(viaStorefront(VISITOR_B));
+
+    expect(a).toBe(`rate_limit:global:${VISITOR_A}`);
+    expect(b).toBe(`rate_limit:global:${VISITOR_B}`);
+    expect(a).not.toContain(VERCEL_EGRESS);
+  });
+
+  it('the browsing limiter separates them too', () => {
+    const { keyGenerator } = limiters.publicBrowsingRateLimit;
+    expect(keyGenerator(viaStorefront(VISITOR_A))).not.toBe(keyGenerator(viaStorefront(VISITOR_B)));
+  });
+
+  it('accepts a forwarded IPv6 address', () => {
+    expect(getClientIp(viaStorefront('2401:4900:1c5a::1'))).toBe('2401:4900:1c5a::1');
+  });
+
+  it.each([
+    ['no secret', { key: null }],
+    ['a wrong secret', { key: 'x'.repeat(SECRET.length) }],
+    ['a secret of the wrong length', { key: 'short' }],
+  ])('ignores a forwarded address sent with %s (anyone can type a header)', (_name, opts) => {
+    const req = viaStorefront('8.8.8.8', opts);
+    expect(getProxiedClientIp(req)).toBeUndefined();
+    expect(getClientIp(req)).toBe(VERCEL_EGRESS);
+  });
+
+  it('ignores it when INTERNAL_API_KEY is unset or too short to be a secret', () => {
+    delete process.env.INTERNAL_API_KEY;
+    expect(getClientIp(viaStorefront(VISITOR_A, { key: '' }))).toBe(VERCEL_EGRESS);
+    expect(getClientIp(viaStorefront(VISITOR_A))).toBe(VERCEL_EGRESS);
+
+    process.env.INTERNAL_API_KEY = 'short';
+    expect(getClientIp(viaStorefront(VISITOR_A, { key: 'short' }))).toBe(VERCEL_EGRESS);
+  });
+
+  it.each([
+    [''], ['unknown'], ['not-an-ip'], ['1.2.3.4:rate_limit:login'], ['1.2.3.4, 5.6.7.8'], ['x'.repeat(200)],
+  ])('falls back to cf-connecting-ip when the forwarded value is %j', (value) => {
+    expect(getClientIp(viaStorefront(value))).toBe(VERCEL_EGRESS);
+  });
+
+  it('a header array (sent twice) is not trusted', () => {
+    const req = viaStorefront(VISITOR_A);
+    req.headers['x-storefront-client-ip'] = [VISITOR_A, VISITOR_B];
+    expect(getClientIp(req)).toBe(VERCEL_EGRESS);
+  });
+
+  it('a direct caller without the proxy headers is unchanged', () => {
+    expect(getClientIp(viaCloudflare(VISITOR_B))).toBe(VISITOR_B);
+  });
+
+  it('a signed-in user is still keyed on their user id', () => {
+    const { keyGenerator } = limiters.checkoutRateLimit;
+    expect(keyGenerator(viaStorefront(VISITOR_A, { extra: { user: { id: 'u1' } } }))).toBe('rate_limit:checkout:u1');
+  });
+
+  it('the site-wide backstop has room for one office on one connection', () => {
+    // Measured 2026-12-07: ~1,050 non-polling staff-panel requests per 15 minutes.
+    expect(GLOBAL_SITE_MAX).toBeGreaterThanOrEqual(2 * 1050);
   });
 });
 

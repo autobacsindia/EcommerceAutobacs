@@ -16,6 +16,22 @@ const GLOBAL_WINDOW_MS = 15 * 60 * 1000;
 const isProduction = process.env.NODE_ENV === 'production';
 
 /**
+ * Site-wide requests per client address per 15 minutes.
+ *
+ * This is a flood backstop, not the fairness limit: the per-route limiters
+ * (300/min browsing, 60/min checkout, strict auth/coupon/search) do that work,
+ * and a backstop tighter than them just refuses honest traffic.
+ *
+ * Sized from production on 2026-12-07: the staff panel made about 1,050
+ * non-polling requests per 15 minutes, and one office shares one address — so
+ * the old 500 would refuse the office all day now that an address means one
+ * real connection rather than a shared Vercel proxy (see clientIp.js). 3,000
+ * leaves roughly 3x headroom and is still only ~3 requests a second, which the
+ * API serves in ~30 ms each. A shopper uses 10–20 requests per page.
+ */
+export const GLOBAL_SITE_MAX = 3000;
+
+/**
  * Read-only endpoints the staff panel calls by timer, not because a person did
  * anything. Paths are relative to the `/api/v1` mount.
  *
@@ -38,7 +54,7 @@ export const createGlobalApiRateLimit = (siteLimiter, pollLimiter) =>
 export const globalApiRateLimit = createGlobalApiRateLimit(
   rateLimit({
     windowMs: GLOBAL_WINDOW_MS,
-    max: isProduction ? 500 : 10000,
+    max: isProduction ? GLOBAL_SITE_MAX : 10000,
     message: 'Too many requests. Please slow down.',
     keyGenerator: (req) => `rate_limit:global:${getClientIp(req)}`,
     handler: logGlobalLimitExceeded,
