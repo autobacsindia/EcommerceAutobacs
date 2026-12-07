@@ -116,6 +116,62 @@ describe('Cart API', () => {
       expect(res.body.cart.items[0].product._id.toString()).toBe(productId.toString());
     });
 
+    /*
+      A line keeps the price it was added at; the total is re-priced from the live
+      catalogue. Without a flag the shopper saw ₹11,150 on the line under a total built
+      from ₹11,950 and was never told (live check 2026-12-08).
+    */
+    it('flags a line whose catalogue price changed since it was added', async () => {
+      await Cart.create({ user: userId, items: [{ product: productId, quantity: 2, price: 100 }] });
+      await Product.updateOne({ _id: productId }, { $set: { price: 130 } });
+
+      const res = await request(app)
+        .get('/api/v1/cart')
+        .set('Authorization', `Bearer ${userToken}`)
+        .expect(200);
+
+      expect(res.body.cart.items[0].priceChange).toEqual({ from: 100, to: 130 });
+    });
+
+    it('reports no price change when the price is what it was added at', async () => {
+      await Cart.create({ user: userId, items: [{ product: productId, quantity: 1, price: product.price }] });
+
+      const res = await request(app)
+        .get('/api/v1/cart')
+        .set('Authorization', `Bearer ${userToken}`)
+        .expect(200);
+
+      expect(res.body.cart.items[0].priceChange).toBeNull();
+    });
+
+    it('a sale that has ended is flagged up to the list price', async () => {
+      await Cart.create({ user: userId, items: [{ product: productId, quantity: 1, price: 100 }] });
+      await Product.updateOne(
+        { _id: productId },
+        { $set: { originalPrice: 150, saleEndsAt: new Date(Date.now() - 60000) } },
+      );
+
+      const res = await request(app)
+        .get('/api/v1/cart')
+        .set('Authorization', `Bearer ${userToken}`)
+        .expect(200);
+
+      expect(res.body.cart.items[0].priceChange).toEqual({ from: 100, to: 150 });
+    });
+
+    it('a product that went out of stock is removed and reported, not flagged as a price change', async () => {
+      await Cart.create({ user: userId, items: [{ product: productId, quantity: 1, price: 100 }] });
+      await Product.updateOne({ _id: productId }, { $set: { price: 130, stock: 'out' } });
+
+      const res = await request(app)
+        .get('/api/v1/cart')
+        .set('Authorization', `Bearer ${userToken}`)
+        .expect(200);
+
+      expect(res.body.cart.items).toHaveLength(0);
+      expect(res.body.recentChanges[0]).toMatchObject({ type: 'REMOVED_OUT_OF_STOCK' });
+    });
+
     // Reading a cart used to INSERT one, so every anonymous visitor who loaded a
     // page touching /cart created a row: 81,492 cart documents in production
     // against 478 that ever held an item, ~2,000/day and no TTL.
