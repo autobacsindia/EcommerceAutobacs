@@ -17,6 +17,7 @@ import {
 import { 
   registerRateLimit, 
   loginRateLimit, 
+  authenticationRateLimit,
   failedLoginRateLimit,
   forgotPasswordRateLimit,
   resetPasswordRateLimit,
@@ -39,6 +40,9 @@ import emailHandler from "../services/emailHandler.js";
 import { describeStaff } from "../services/staffService.js";
 import sessionStore from "../services/sessionStore.js";
 import { isTeamAppClient, tokenBody } from "../utils/teamAppClient.js";
+import {
+  AppSignInError, exchangeAppCode, finishAppCallback, isAppState, startAppSignIn,
+} from "../services/auth/appGoogleSignIn.js";
 import { 
   generateTokenPair as generateSessionTokenPair,
   storeRefreshToken,
@@ -1063,9 +1067,94 @@ router.get("/google", (req, res) => {
   res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
 });
 
+// ── Google sign-in for the staff phone app ─────────────────────────────────
+// See services/auth/appGoogleSignIn.js. Existing staff accounts only; it never
+// creates an account, and no token ever travels in a link.
+const appSignInFailure = (res, err) => {
+  if (err instanceof AppSignInError) {
+    return res.status(err.status).json({ success: false, code: err.code, message: err.message });
+  }
+  throw err;
+};
+
+// @route   GET /auth/google/app/start?challenge=…&client=autobacs-team
+// @desc    Step 1: send the phone's browser to Google
+// @access  Public (rate limited)
+router.get("/google/app/start", authenticationRateLimit, asyncHandler(async (req, res) => {
+  try {
+    res.redirect(await startAppSignIn({ client: req.query.client, challenge: req.query.challenge }));
+  } catch (err) {
+    appSignInFailure(res, err);
+  }
+}));
+
+// @route   POST /auth/google/app/exchange  { code, verifier }
+// @desc    Step 3: the app swaps its one-time code for a session
+// @access  Public (rate limited); only for a client that takes tokens in the body
+router.post("/google/app/exchange", loginRateLimit, asyncHandler(async (req, res) => {
+  if (!isTeamAppClient(req)) {
+    return res.status(400).json({ success: false, code: "BAD_CLIENT", message: "This app cannot use Google sign-in." });
+  }
+  let user;
+  try {
+    user = await exchangeAppCode({
+      code: req.body?.code,
+      verifier: req.body?.verifier,
+      client: req.headers["x-client"],
+    });
+  } catch (err) {
+    return appSignInFailure(res, err);
+  }
+
+  const ipAddress = req.headers['cf-connecting-ip'] || req.ip || req.connection?.remoteAddress;
+  const userAgent = req.headers['user-agent'];
+  const tokens = generateSessionTokenPair(user, ipAddress, userAgent);
+  await storeRefreshToken(user, tokens.refreshToken, tokens.refreshTokenExpiry, ipAddress, userAgent);
+
+  // Bind session context for admin accounts (mirrors the password-login flow)
+  if (user.role === 'admin') {
+    await User.updateOne(
+      { _id: user._id },
+      {
+        lastAdminIPHash: crypto.createHash('sha256').update(ipAddress || 'unknown').digest('hex'),
+        lastAdminUAHash: crypto.createHash('sha256').update(userAgent || 'unknown').digest('hex'),
+      }
+    );
+  }
+  await logLoginAttempt(user, true, ipAddress, userAgent);
+
+  res.json({
+    success: true,
+    message: "Login successful",
+    user: {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      isVerified: user.isVerified,
+      avatar: user.avatar?.url || '',
+      staff: describeStaff(user),
+      username: user.username || null,
+      ...shapeAccountType(user)
+    },
+    ...tokenBody(tokens)
+  });
+}));
+
 router.get(
   "/google/callback",
   asyncHandler(async (req, res) => {
+    // Step 2 of the phone app's sign-in comes back here too (same Google
+    // client, same callback address). Its `state` starts with "app."; a
+    // website `state` is a path. Handled apart so the website flow is untouched.
+    if (isAppState(req.query.state)) {
+      const back = await finishAppCallback({ state: req.query.state, code: req.query.code });
+      if (!back) {
+        return res.status(400).type("text/plain").send("This sign-in has expired. Go back to the app and try again.");
+      }
+      return res.redirect(back);
+    }
+
     console.log('========================================');
     console.log('[Google Callback] HIT! Route executed');
     console.log('[Google Callback] FRONTEND_URL:', process.env.FRONTEND_URL);

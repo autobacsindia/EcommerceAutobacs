@@ -130,6 +130,10 @@ export function createMockApi(): HrApi {
       await wait();
       return { user: { id: 'u1', name: 'Arjun Demo', email: identifier, role: 'staff', username: null } };
     },
+    async loginWithGoogle() {
+      await wait();
+      return { user: { id: 'u1', name: 'Arjun Demo', email: 'arjun@demo.test', role: 'staff', username: null } };
+    },
     logout: async () => {},
     async me() {
       await wait();
