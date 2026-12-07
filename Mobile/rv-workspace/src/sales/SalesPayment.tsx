@@ -4,29 +4,37 @@
  *
  * MONEY PATH — what this screen will and will not do:
  *   · every figure is the server's (`payment`, `collection`, each part's amount);
- *     the phone adds, subtracts and splits nothing;
- *   · "Create payment link" sends the server's own `amountToRequest` back as one
- *     part; splitting into several parts stays on RV web;
+ *   · a payment can be one link or split into parts: the seller types the parts,
+ *     the phone's sum is shown as a check only, and the server refuses any split
+ *     that does not add up to ITS amount still to request (RequestPayment);
+ *   · bank / GPay-QR / other pay details are checked and saved by the server, which
+ *     tells Accounts the exact details (PayDetailsForm);
+ *   · "Customer already paid" sends the receipt with the server's own order total;
+ *     it marks nothing paid — Accounts confirms it (BankTransferForm);
  *   · nothing here marks anything paid — only Razorpay's verified webhook or
  *     accounts do; the screen re-reads the order every 20 s while it is open;
- *   · a link goes to the customer only after a yes, and only the https link the
- *     server sent;
+ *   · a link or the pay details go to the customer only after a yes, and only the
+ *     https link the server sent;
  *   · after every answer (or refusal) the order is read again and shown as it is.
- * Bank / GPay-QR details and "customer already paid — attach receipt" are set on
- * RV web; details already saved are shown and can be sent.
  */
+import { useState } from 'react';
 import { Linking, Share, View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation } from '@tanstack/react-query';
 import { dealApi, errorMessage, type SalesOrder } from '../api';
 import { formatWhen } from '../lib/dates';
-import { PART_STATUS, partOrderNumber, payDetailsMessage, payState, paymentMessage, safePaymentUrl } from '../lib/deal';
+import { PART_STATUS, QR_LIMIT, QR_LIMIT_NOTE, partOrderNumber, payDetailsMessage, payState, paymentMessage, safePaymentUrl } from '../lib/deal';
 import { rupees, whatsappNumber } from '../lib/format';
+import { openPdf } from '../lib/openPdf';
+import { AuthImage } from '../tasks/AuthImage';
 import { colors, spacing } from '../theme';
 import { Button, Card, Chip, T } from '../ui';
 import { ConfirmButton } from '../ui/ConfirmButton';
 import { Section } from '../ui/kit';
+import { BankTransferForm } from './BankTransferForm';
 import { HoldControl } from './HoldControl';
+import { PayDetailsForm } from './PayDetailsForm';
+import { RequestPayment } from './RequestPayment';
 
 function Figure({ label, value }: { label: string; value: string }) {
   return (
@@ -43,10 +51,24 @@ export function SalesPayment({ order: o, onChanged }: { order: SalesOrder; onCha
   const parts = pay?.parts ?? [];
   const wa = whatsappNumber(o.customer.phone);
   const after = { onSuccess: onChanged, onError: onChanged };
-  const request = useMutation({ meta: { haptic: true }, mutationFn: () => dealApi.requestPayment(o.id, s.toRequest), ...after });
+  // How the customer is asked to pay: bank / GPay QR / other details, or a Razorpay link (RV web's `choice`).
+  const [choice, setChoice] = useState<null | 'details' | 'link'>(null);
+  // "Customer already paid": the receipt form.
+  const [recordPaid, setRecordPaid] = useState(false);
+  const done = () => { setChoice(null); setRecordPaid(false); onChanged(); };
+  const customerPaid = () => { setChoice(null); setRecordPaid(true); };
+  const pdf = useMutation({ mutationFn: async () => openPdf(await dealApi.paymentRequestPdf(o), `Payment request ${o.orderNumber}`) });
+  const pdfButton = (
+    <>
+      <Button label="Payment request PDF" icon="document-text-outline" loading={pdf.isPending} onPress={() => pdf.mutate()} />
+      {pdf.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(pdf.error)}</T> : null}
+    </>
+  );
+  const askHowToPay = s.nothingChosen && choice === null && !recordPaid;
   const cancelPart = useMutation({ meta: { haptic: true }, mutationFn: (partId: string) => dealApi.cancelPart(o.id, partId), ...after });
   const cancelOrder = useMutation({ meta: { haptic: true }, mutationFn: () => dealApi.cancelOrder(o.id), ...after });
   const c = o.collection;
+  const d = o.payDetails ?? null;
 
   const send = (text: string) => {
     if (wa) void Linking.openURL(`https://wa.me/${wa}?text=${encodeURIComponent(text)}`);
@@ -93,38 +115,62 @@ export function SalesPayment({ order: o, onChanged }: { order: SalesOrder; onCha
         <HoldControl hold={o.hold} what="order" onHold={(b) => dealApi.holdOrder(o.id, b)} onResume={() => dealApi.resumeOrder(o.id)} onDone={onChanged} />
       ) : null}
 
-      {o.payDetails && o.status !== 'cancelled' ? (
-        <Section title="How the customer pays">
-          {o.payDetails.method === 'bank' && o.payDetails.bank ? (
-            <T kind="small">Bank transfer · {o.payDetails.bank.accountName} · {o.payDetails.bank.accountNumber} · {o.payDetails.bank.ifsc}</T>
-          ) : o.payDetails.method === 'upi_qr' ? (
-            <T kind="small">GPay / UPI QR{o.payDetails.upiId ? ` · ${o.payDetails.upiId}` : ''} — send the QR image from RV web.</T>
-          ) : <T kind="small">{o.payDetails.note}</T>}
-          {o.payDetails.setBy ? <T kind="caption">Set by {o.payDetails.setBy}{o.payDetails.setAt ? ` · ${formatWhen(o.payDetails.setAt)}` : ''}</T> : null}
-          {s.canPay && o.payDetails.method !== 'upi_qr' ? (
-            <ConfirmButton
-              label="Send these details" icon="logo-whatsapp" variant="outline" confirmLabel={wa ? 'Open WhatsApp' : 'Share'}
-              question={`${wa ? 'WhatsApp opens' : 'The share sheet opens'} with the payment details for ${o.orderNumber} (${rupees(o.totalAmount)}) for ${o.customer.name || 'the customer'}. You press send there.`}
-              onConfirm={() => send(payDetailsMessage(o, o.payDetails!, rupees(o.totalAmount)))}
-            />
-          ) : null}
+      {/* How to pay: nothing chosen yet → ask; details saved → the card to share; Razorpay link → the request form. */}
+      {askHowToPay ? (
+        <Section title="How will the customer pay?">
+          <T kind="caption">You can change this until the payment is recorded.</T>
+          <Button label="Bank transfer / GPay QR / other" icon="cash-outline" variant="primary" onPress={() => setChoice('details')} />
+          <Button label="Razorpay payment link" icon="link-outline" onPress={() => setChoice('link')} />
+          <Button label="Customer already paid — attach receipt" icon="receipt-outline" onPress={customerPaid} />
         </Section>
       ) : null}
 
-      {s.canRequestLink ? (
-        <Section title="Razorpay payment link">
-          <T kind="small">One secure link for {rupees(s.toRequest)} — the amount the server says no link covers yet. To split it into parts, use RV web.</T>
-          <ConfirmButton
-            label={`Create payment link · ${rupees(s.toRequest)}`} icon="link-outline" confirmLabel="Yes, create the link"
-            question={`Create a Razorpay payment link for ${rupees(s.toRequest)} on order ${o.orderNumber}? It is valid for 48 hours. Nothing is sent to the customer yet.`}
-            loading={request.isPending} onConfirm={() => request.mutate()}
-          />
-          {request.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(request.error)}</T> : null}
+      {s.canPay && choice === 'details' ? (
+        <PayDetailsForm order={o} onDone={done} onRefused={onChanged} onCancel={() => setChoice(null)}
+          onCustomerPaid={s.canRecordTransfer ? customerPaid : undefined} />
+      ) : null}
+
+      {/* Not on a cancelled order: its share button would send the customer an amount nobody should pay. */}
+      {d && o.status !== 'cancelled' && choice !== 'details' ? (
+        <Section title={`${d.method === 'bank' ? 'Bank transfer' : d.method === 'upi_qr' ? 'GPay / UPI QR' : 'Other payment'} — how the customer pays`}>
+          {d.method === 'upi_qr' && d.hasQr ? <AuthImage key={d.setAt ?? ''} url={dealApi.payDetailsQrUrl(o.id)} style={{ width: 120, height: 120 }} /> : null}
+          {d.upiId ? <T kind="small">UPI ID: {d.upiId}</T> : null}
+          {d.bank ? <T kind="small">{d.bank.accountName} · A/c {d.bank.accountNumber} · IFSC {d.bank.ifsc}{d.bank.bankName ? ` · ${d.bank.bankName}` : ''}</T> : null}
+          {d.note ? <T kind="small">{d.note}</T> : null}
+          {d.method === 'upi_qr' && o.totalAmount > QR_LIMIT ? <T kind="small" style={{ color: colors.warn }}>Tells the customer: “{QR_LIMIT_NOTE}”</T> : null}
+          {d.setBy ? <T kind="caption">Set by {d.setBy}{d.setAt ? ` · ${formatWhen(d.setAt)}` : ''}</T> : null}
+          {pdfButton}
+          {s.canPay ? (
+            <ConfirmButton
+              label={wa ? 'Share on WhatsApp' : 'Share these details'} icon={wa ? 'logo-whatsapp' : 'share-outline'} variant="outline" confirmLabel={wa ? 'Open WhatsApp' : 'Share'}
+              question={`${wa ? 'WhatsApp opens' : 'The share sheet opens'} with the payment details for ${o.orderNumber} (${rupees(o.totalAmount)}) for ${o.customer.name || 'the customer'}. You press send there.`}
+              onConfirm={() => send(payDetailsMessage(o, d, rupees(o.totalAmount)))}
+            />
+          ) : null}
+          {d.method === 'upi_qr' ? <T kind="caption">Send the QR with the message — it is on the payment request PDF.</T> : null}
+          {s.canPay ? <Button label="Change" icon="create-outline" variant="ghost" onPress={() => { setRecordPaid(false); setChoice('details'); }} /> : null}
         </Section>
+      ) : null}
+
+      {s.canRequestLink && d && parts.length === 0 && choice === null ? (
+        <Button label="Also send a Razorpay payment link" icon="link-outline" variant="ghost" onPress={() => setChoice('link')} />
+      ) : null}
+
+      {s.canRequestLink && (choice === 'link' || parts.length > 0) ? (
+        // A new amount to request (a link was made or cancelled) starts the boxes again from the server's figure.
+        <RequestPayment key={s.toRequest} order={o} toRequest={s.toRequest} onDone={done} onRefused={onChanged} />
+      ) : null}
+
+      {s.canRecordTransfer && recordPaid ? (
+        <BankTransferForm order={o} onDone={done} onRefused={onChanged} onCancel={() => setRecordPaid(false)} />
+      ) : null}
+      {s.canRecordTransfer && !recordPaid && !askHowToPay ? (
+        <Button label="Customer already paid (bank transfer / GPay / UPI)" icon="business-outline" onPress={customerPaid} />
       ) : null}
 
       {parts.length ? (
         <Section title="Payment links">
+          {pdfButton}
           {parts.map((p, i) => {
             const st = PART_STATUS[p.status] ?? { label: p.status, tone: 'grey' as const };
             const url = p.status === 'pending' ? safePaymentUrl(p.url) : null;

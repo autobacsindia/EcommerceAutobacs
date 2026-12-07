@@ -68,15 +68,77 @@ export function createMockLearnApi(): LearnApi {
     return a;
   };
 
+  const find = (id: string) => {
+    const l = lessons.find((x) => x.id === id);
+    if (!l) throw new ApiError('This lesson isn’t available.', 404);
+    return l;
+  };
+  const editable = (id: string) => {
+    const l = find(id);
+    if (!l.can.edit) throw new ApiError('Only the lesson’s owner, the team head or an admin can change it.', 403);
+    return l;
+  };
+  const put = (next: Lesson) => { lessons = lessons.map((l) => (l.id === next.id ? next : l)); return next; };
+  const people = [
+    { id: 'u-me', name: me.name, team, isAdmin: false }, { id: 'u2', name: 'Asha Pillai', team, isAdmin: false },
+    { id: 'u3', name: 'Imran Sheikh', team, isAdmin: false }, { id: 'u8', name: 'Meera Nair', team: 'accounts', isAdmin: false },
+  ];
+  let fileSeq = 0;
+
   return {
+    async createLesson(body) {
+      await wait(400);
+      if (!head) throw new ApiError('Heads can post to their own team or the whole company.', 403);
+      if (!body.title.trim()) throw new ApiError('Give the lesson a title.', 400);
+      if (body.audience !== team) throw new ApiError('Heads can post to their own team or the whole company.', 403);
+      const owner = people.find((p) => p.id === body.ownerId) ?? { id: 'u-me', name: me.name };
+      const l: Lesson = {
+        ...base, id: `l-new-${lessons.length + 1}`, title: body.title.trim(), topic: body.topic.trim(), owner: { id: owner.id, name: owner.name },
+        createdByName: me.name, createdAt: ago(0), updatedAt: ago(0), lastCheckedAt: ago(0), lastCheckedByName: me.name,
+        stale: false, rev: 0, fileKinds: [], fileCount: 0, doneAt: null, body: body.body, files: [],
+      };
+      lessons = [l, ...lessons];
+      return l;
+    },
+    async updateLesson(id, c) {
+      await wait(400);
+      const l = editable(id);
+      if (c.rev !== l.rev) throw new ApiError('Someone else changed this lesson. Reload and try again.', 409);
+      if (!c.title.trim()) throw new ApiError('Give the lesson a title.', 400);
+      const owner = c.ownerId ? people.find((p) => p.id === c.ownerId) : null;
+      return put({
+        ...l, rev: l.rev + 1, title: c.title.trim(), topic: c.topic.trim(), updatedAt: ago(0),
+        ...(c.body !== undefined ? { body: c.body } : {}),
+        ...(owner ? { owner: { id: owner.id, name: owner.name } } : {}),
+      });
+    },
+    async lessonUploadTarget(id, file) {
+      await wait();
+      editable(id);
+      if (!file.contentType) throw new ApiError('Add a video (MP4, MOV, WebM), PDF, PowerPoint, Word, Excel or photo.', 400);
+      fileSeq += 1;
+      const ext = file.contentType === 'application/pdf' ? 'pdf' : file.contentType.startsWith('video/') ? 'mp4' : 'jpg';
+      return { uploadUrl: 'https://example.test/demo-upload', key: `demo/${id}/file-${fileSeq}.${ext}`, contentType: file.contentType, demo: true };
+    },
+    async attachLessonFile(id, file) {
+      await wait();
+      const l = editable(id);
+      const ext = file.key.split('.').pop() ?? '';
+      const kind = ext === 'pdf' ? 'pdf' as const : ext === 'mp4' ? 'video' as const : 'image' as const;
+      const files = [...(l.files ?? []), { name: file.name, kind, size: 250_000, mime: '', fileName: file.key.split('/').pop() ?? file.key, byName: me.name, at: ago(0) }];
+      return put({ ...l, files, fileCount: files.length, fileKinds: [...new Set(files.map((f) => f.kind))] });
+    },
+    async removeLessonFile(id, fileName) {
+      await wait();
+      const l = editable(id);
+      const files = (l.files ?? []).filter((f) => f.fileName !== fileName);
+      return put({ ...l, files, fileCount: files.length, fileKinds: [...new Set(files.map((f) => f.kind))] });
+    },
     async lessonMeta() {
       await wait();
       return {
         sections: [{ key: 'company', label: 'Whole company' }, { key: team, label: teamLabel }], postTo: head ? [{ key: team, label: teamLabel }] : [],
-        people: [
-          { id: 'u-me', name: me.name, team, isAdmin: false }, { id: 'u2', name: 'Asha Pillai', team, isAdmin: false },
-          { id: 'u3', name: 'Imran Sheikh', team, isAdmin: false }, { id: 'u8', name: 'Meera Nair', team: 'accounts', isAdmin: false },
-        ],
+        people,
         staleDays: 90,
       };
     },

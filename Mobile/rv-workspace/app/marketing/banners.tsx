@@ -5,17 +5,17 @@
  *   PATCH /promo-banners/admin/:id/toggle { isActive }   after a yes — the server purges its own caches
  * Nothing is optimistic and the phone never works out which banner is showing:
  * after the answer the list is read again and the server's `state` is printed.
- * New banners and artwork stay on RV web (file uploads); deleting is the admin's.
+ * "New banner" and "Edit" open the form (marketing/banner-edit); deleting is the admin's, on RV web.
  */
 import { View } from 'react-native';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, marketingApi, type PromoBanner } from '../../src/api';
 import { formatWhen } from '../../src/lib/dates';
 import { BANNER_STATE } from '../../src/lib/marketing';
 import { BANNERS_KEY } from '../../src/work/keys';
 import { colors, spacing } from '../../src/theme';
-import { Card, Chip, Screen, T } from '../../src/ui';
+import { Button, Card, Chip, Screen, T } from '../../src/ui';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { Empty, PagedList } from '../../src/ui/kit';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
@@ -49,6 +49,7 @@ function BannerCard({ b }: { b: PromoBanner }) {
         loading={toggle.isPending}
         onConfirm={() => toggle.mutate()}
       />
+      <Button label="Edit" icon="create-outline" disabled={toggle.isPending} onPress={() => router.push({ pathname: '/marketing/banner-edit', params: { id: b._id } })} />
     </Card>
   );
 }
@@ -65,11 +66,12 @@ export default function Banners() {
   return (
     <Screen {...pull}>
       <Stack.Screen options={{ title: 'Promo banners' }} />
+      <Button label="New banner" icon="add-circle-outline" variant="primary" onPress={() => router.push('/marketing/banner-edit')} />
       <PagedList
         query={query}
         what="Promo banners"
         rowsOf={(p) => p.banners}
-        empty={<Empty icon="image-outline" title="No banners yet" hint="Banners and their artwork are made on RV web." />}
+        empty={<Empty icon="image-outline" title="No banners yet" hint="Tap New banner to make one." />}
         render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((b) => <BannerCard key={b._id} b={b} />)}</View>}
       />
     </Screen>
