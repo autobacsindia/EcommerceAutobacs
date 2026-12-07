@@ -1,9 +1,12 @@
 import type { Metadata } from 'next';
 import ProductsClient from './ProductsClient';
 import { getServerApiBase } from '@/lib/server-api';
+import { notFound } from 'next/navigation';
 import {
   buildProductsQuery,
+  isPastLastPage,
   normalizeProductsResponse,
+  parsePageParam,
   type ProductsData,
 } from '@/lib/productQuery';
 import { SITE_URL } from '@/lib/siteUrl';
@@ -70,6 +73,19 @@ export default async function ProductsPage({
 }) {
   const params = flattenParams(await searchParams);
   const initialData = await getProductsPage(params);
+
+  /*
+    A page past the end is "not found", not an empty grid answering as a real page
+    (/products?page=999 used to show "No products match your filters"). `page=abc` and
+    `page=-1` never get here: parsePageParam reads them as page 1.
+
+    ⚠ HTTP status: this route has a loading.tsx (the listing skeleton), and a Suspense
+    boundary above a page makes Next commit 200 before notFound() can throw — see
+    src/app/soft404.test.ts. So the shopper gets the not-found page and Next marks it
+    noindex, but the status line stays 200 until that skeleton is given up or moved.
+    That is a deliberate, separate decision — not something to do in passing here.
+  */
+  if (isPastLastPage(parsePageParam(params.page), initialData)) notFound();
 
   return <ProductsClient initialData={initialData} initialParams={params} />;
 }
