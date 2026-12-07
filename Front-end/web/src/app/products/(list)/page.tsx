@@ -79,11 +79,11 @@ export default async function ProductsPage({
     (/products?page=999 used to show "No products match your filters"). `page=abc` and
     `page=-1` never get here: parsePageParam reads them as page 1.
 
-    ⚠ HTTP status: this route has a loading.tsx (the listing skeleton), and a Suspense
-    boundary above a page makes Next commit 200 before notFound() can throw — see
-    src/app/soft404.test.ts. So the shopper gets the not-found page and Next marks it
-    noindex, but the status line stays 200 until that skeleton is given up or moved.
-    That is a deliberate, separate decision — not something to do in passing here.
+    HTTP status: this page sits under loading.tsx (the listing skeleton), so by the
+    time it runs Next has committed 200 — see src/app/soft404.test.ts. The real 404
+    for a hard request comes from layout.tsx beside this file, which runs above that
+    boundary (lib/productsListGate.ts). This call is what covers a client-side
+    navigation, where the layout is not re-rendered.
   */
   if (isPastLastPage(parsePageParam(params.page), initialData)) notFound();
 
