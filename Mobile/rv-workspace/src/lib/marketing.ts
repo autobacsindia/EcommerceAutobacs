@@ -14,7 +14,7 @@ export type MarketingArea = {
   label: string;
   text: string;
   /** The app screen, or null when the area stays on RV web. */
-  href: '/products' | '/marketing/leads' | '/marketing/orders' | '/marketing/coupons' | '/marketing/banners' | '/marketing/festival' | '/marketing/consultations' | '/extra-received' | '/site-errors' | null;
+  href: '/marketing/leads' | '/marketing/orders' | '/marketing/coupons' | '/marketing/banners' | '/marketing/festival' | '/marketing/consultations' | '/extra-received' | '/site-errors' | null;
   /** Why it stays on RV web (shown under the row). */
   webOnly?: string;
 };
@@ -22,7 +22,7 @@ export type MarketingArea = {
 const FILES = 'It needs image and file uploads and long forms — open RV web.';
 
 export const MARKETING_AREAS: MarketingArea[] = [
-  { key: 'products', label: 'Products', text: 'Change a product’s price or stock. Names, photos, descriptions and new products stay on RV web.', href: '/products' },
+  { key: 'products', label: 'Products', text: 'Add and edit products — names, prices, images, stock and SEO.', href: null, webOnly: 'The product form saves every field and the image gallery together — open RV web.' },
   { key: 'brands', label: 'Brands', text: 'Brand pages, logos and which products belong to each brand.', href: null, webOnly: FILES },
   { key: 'categories', label: 'Categories', text: 'The category tree, featured categories and their pages.', href: null, webOnly: FILES },
   { key: 'vehicles', label: 'Vehicles', text: 'Car makes and models, and which products fit each one.', href: null, webOnly: FILES },

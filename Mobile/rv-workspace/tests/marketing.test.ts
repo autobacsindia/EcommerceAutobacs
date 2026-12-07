@@ -56,9 +56,8 @@ describe('marketing: what the screens print', () => {
     ]);
     // An area either opens a screen here or says why it stays on RV web.
     for (const a of MARKETING_AREAS) expect(Boolean(a.href) !== Boolean(a.webOnly)).toBe(true);
-    // Products opens the price + stock screen only; nothing that writes page content (blog, SEO…) is offered on the phone.
-    expect(MARKETING_AREAS.find((a) => a.key === 'products')?.href).toBe('/products');
-    for (const key of ['blog', 'seo', 'brands', 'categories', 'vehicles']) {
+    // Nothing that writes page content (products, blog, SEO) is offered on the phone.
+    for (const key of ['products', 'blog', 'seo', 'brands', 'categories', 'vehicles']) {
       expect(MARKETING_AREAS.find((a) => a.key === key)?.href).toBeNull();
     }
   });

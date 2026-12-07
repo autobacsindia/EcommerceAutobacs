@@ -38,8 +38,6 @@ import { createMarketingApi, type MarketingApi } from './marketing';
 import { createMockMarketingApi } from './marketingMock';
 import { createPartnersApi, type PartnersApi } from './partners';
 import { createMockPartnersApi } from './partnersMock';
-import { createProductsApi, type ProductsApi } from './products';
-import { createMockProductsApi } from './productsMock';
 import { createIncentivesApi, type IncentivesApi } from './incentives';
 import { createMockIncentivesApi } from './incentivesMock';
 import { downloadToCache } from '../files/download';
@@ -110,7 +108,6 @@ export const marketingApi: MarketingApi = IS_MOCK ? createMockMarketingApi() : c
 export const partnersApi: PartnersApi = IS_MOCK ? createMockPartnersApi() : createPartnersApi(real().http);
 
 /** Products: find one, change its price and stock (marketing + admin). */
-export const productsApi: ProductsApi = IS_MOCK ? createMockProductsApi() : createProductsApi(real().http);
 
 /** Everyone's Roav Points, read only (accounts + admin). */
 export const incentivesApi: IncentivesApi = IS_MOCK ? createMockIncentivesApi() : createIncentivesApi(real().http);
@@ -132,7 +129,6 @@ export type * from './tools';
 export type * from './sprocket';
 export type * from './marketing';
 export type * from './partners';
-export type * from './products';
 export type * from './incentives';
 export type { OrderList } from './orders';
 export type { LeadView, FollowUpInput } from './leads';
