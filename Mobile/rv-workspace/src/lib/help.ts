@@ -17,9 +17,10 @@ export type HelpTarget =
 
 export type HelpRoute =
   | '/payments' | '/quotations' | '/quotations/new' | '/work-queue' | '/approvals' | '/training' | '/tasks' | '/suppliers' | '/orders'
-  | '/refunds' | '/past-members' | '/password' | '/lessons' | '/leads' | '/handover' | '/extra-charges';
+  | '/refunds' | '/bank-transfers' | '/past-members' | '/password' | '/lessons' | '/leads' | '/handover' | '/extra-charges';
 
-type Rule = { route: HelpRoute; show: (a: Access, o: { companyLogin: boolean }) => boolean };
+/** `route` may depend on the person: one RV web page can be two app screens. */
+type Rule = { route: HelpRoute | ((a: Access) => HelpRoute); show: (a: Access, o: { companyLogin: boolean }) => boolean };
 
 const RULES: Record<string, Rule> = {
   '/team/payments': { route: '/payments', show: (a) => a.payments },
@@ -28,8 +29,8 @@ const RULES: Record<string, Rule> = {
   '/team/procurement': { route: '/work-queue', show: (a) => a.workQueues.includes('procurement') },
   '/team/deliveries': { route: '/work-queue', show: (a) => a.workQueues.includes('deliveries') },
   '/team/decisions': { route: '/work-queue', show: (a) => a.workQueues.includes('decisions') },
-  // The app has accounts' side of bank transfers (Waiting for approval); a seller follows theirs on RV web.
-  '/team/bank-transfers': { route: '/approvals', show: (a) => a.approvals },
+  // Accounts (and the admin) decide bank transfers under Approvals; a GTM seller follows their own on the Bank transfers list.
+  '/team/bank-transfers': { route: (a) => (a.approvals ? '/approvals' : '/bank-transfers'), show: (a) => a.approvals || a.bankTransfers },
   '/team/training': { route: '/training', show: (a) => a.learning },
   '/team/lessons': { route: '/lessons', show: (a) => a.learning },
   '/team/tasks': { route: '/tasks', show: (a) => a.tasks },
@@ -52,7 +53,8 @@ export function helpTarget(href: string, access: Access, o: { companyLogin: bool
   if (href === '/team/chat') return { kind: 'chat' };
   const rule = RULES[href];
   if (!rule) return HELP_WEB_ONLY.includes(href) ? { kind: 'web' } : null;
-  return rule.show(access, o) ? { kind: 'screen', route: rule.route } : null;
+  if (!rule.show(access, o)) return null;
+  return { kind: 'screen', route: typeof rule.route === 'function' ? rule.route(access) : rule.route };
 }
 
 /** Every RV web path the mapping knows (for the test that no Help link is left unmapped). */

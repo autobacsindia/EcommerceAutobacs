@@ -5,11 +5,9 @@
  * the website product it is tied to, and the supplier's own stock count.
  *   GET  /procurement/partners/listings/:id
  *   POST …/request-changes | reject { note }      only while "Waiting for review"
- * Approving (a new website product, or linking to one and setting its price)
- * stays on RV web: it needs the product form, categories and images, and it is
- * the step that carries the listing's `rev`. The phone works out no price or
- * margin; nothing changes before the server answers; a refusal shows the
- * server's words and re-reads.
+ *   approve-link / approve-new                     src/partners/ApproveListing (carries the listing's `rev`)
+ * The phone works out no price or margin; nothing changes before the server
+ * answers; a refusal shows the server's words and re-reads.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -18,6 +16,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, partnersApi } from '../../../src/api';
 import { rupees } from '../../../src/lib/format';
 import { AVAILABILITY_LABEL, LISTING_STATUS_LABEL, STOCK_LABEL, moveLabel, paiseText, pctText } from '../../../src/lib/partners';
+import { AuthImage } from '../../../src/tasks/AuthImage';
+import { ApproveListing } from '../../../src/partners/ApproveListing';
 import { PARTNERS_KEY, partnerListingKey } from '../../../src/work/keys';
 import { colors, spacing } from '../../../src/theme';
 import { Button, Card, Chip, ErrorState, Screen, T } from '../../../src/ui';
@@ -35,6 +35,8 @@ export default function PartnerListingScreen() {
   const qc = useQueryClient();
   const one = useQuery({ queryKey: partnerListingKey(id), queryFn: () => partnersApi.listing(id) });
   const [asking, setAsking] = useState<Step | null>(null);
+  // The server's answer to an approval, kept on screen after the listing is read again.
+  const [done, setDone] = useState('');
   const act = useMutation({
     meta: { haptic: true },
     mutationFn: ({ step, note }: { step: Step; note: string }) => partnersApi.listingAction(id, step, note),
@@ -64,7 +66,12 @@ export default function PartnerListingScreen() {
             {l.fits ? <T kind="small"><T kind="caption">Fits  </T>{l.fits}</T> : null}
             {l.categoryHint ? <T kind="small"><T kind="caption">Category hint  </T>{l.categoryHint}</T> : null}
             {(l.specs ?? []).map((s) => <T key={s.label} kind="small"><T kind="caption">{s.label}  </T>{s.value}</T>)}
-            <T kind="caption">{l.imageCount} photo{l.imageCount === 1 ? '' : 's'} (see them on RV web) · sends in {l.dispatchDays} day{l.dispatchDays === 1 ? '' : 's'}</T>
+            {(l.images ?? []).length ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {(l.images ?? []).map((img) => <AuthImage key={img.index} url={partnersApi.listingImageUrl(l.id, img.index)} style={{ width: 84, height: 84 }} />)}
+              </View>
+            ) : null}
+            <T kind="caption">{l.imageCount} photo{l.imageCount === 1 ? '' : 's'} · sends in {l.dispatchDays} day{l.dispatchDays === 1 ? '' : 's'}</T>
             {l.reviewNote ? <T kind="small"><T kind="caption">Our note  </T>{l.reviewNote}</T> : null}
           </Card>
 
@@ -107,6 +114,10 @@ export default function PartnerListingScreen() {
             </Card>
           </Section>
 
+          {done ? <Card><T kind="small" style={{ color: colors.green }}>{done}</T></Card> : null}
+          {/* Keyed on rev: a reload after the supplier edited starts the form from their new words. */}
+          {l.status === 'submitted' && !asking ? <ApproveListing key={`${l.id}:${l.rev}`} listing={l} onApproved={setDone} /> : null}
+
           {act.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(act.error)}</T> : null}
           {l.status === 'submitted' ? (
             asking ? (
@@ -119,13 +130,10 @@ export default function PartnerListingScreen() {
                 onConfirm={(note) => act.mutate({ step: asking, note })}
               />
             ) : (
-              <>
-                <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                  <Button label={STEP['request-changes'].label} style={{ flex: 1 }} onPress={() => { act.reset(); setAsking('request-changes'); }} />
-                  <Button label={STEP.reject.label} variant="danger" style={{ flex: 1 }} onPress={() => { act.reset(); setAsking('reject'); }} />
-                </View>
-                <T kind="caption">Approving — a new website product, or linking to one and its price — is on RV web.</T>
-              </>
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                <Button label={STEP['request-changes'].label} style={{ flex: 1 }} onPress={() => { act.reset(); setAsking('request-changes'); }} />
+                <Button label={STEP.reject.label} variant="danger" style={{ flex: 1 }} onPress={() => { act.reset(); setAsking('reject'); }} />
+              </View>
             )
           ) : null}
         </>

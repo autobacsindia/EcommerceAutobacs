@@ -7,24 +7,31 @@
  *   GET  /accounts?status=&after=         GET /accounts/:id
  *   POST /accounts/:id/approve            { mode:'new' } | { mode:'link', supplierId, copyBank }
  *   POST /accounts/:id/{request-changes,reject,suspend,unsuspend}   { note }
- *   GET  /listings?status=&after=         GET /listings/:id
+ *   GET  /listings?status=&after=         GET /listings/:id         GET /listings/:id/images/:index (private photo)
+ *   POST /listings/:id/quote              { categories, price }      the server's pricing figures for a typed price (read only)
+ *   POST /listings/:id/approve-new        { rev, product, price, keepHidden, imageIndexes, drivesStock, override?, overrideReason? }
+ *   POST /listings/:id/approve-link       { rev, productId, setPrice, price?, override?, overrideReason? }
  *   POST /listings/:id/{request-changes,reject}                      { note }
  *   GET  /stock?stock=&after=             (read only — never the website's in / low / out)
  *   GET  /price-reviews?status=&after=
  *   POST /price-reviews/:id/apply         { price, override?, overrideReason? }
  *   POST /price-reviews/:id/keep          { override?, overrideReason? }
- *   GET  /margin-rules                    (read only here)
+ *   GET  /margin-rules
+ *   PUT  /margin-rules                    { categoryId: null | id, targetPct, floorPct }   (percent as typed, e.g. "30" or "27.5")
+ *   DELETE /margin-rules/:categoryId      the category goes back to the default
+ *   GET  /categories[?page=]              the website's categories, for "new product" and a category rule
  *
  * MONEY PATH (apply changes the live website price). The phone works out no
  * price and no margin: it prints the server's suggestedPrice / margins and sends
  * the typed whole-rupee price for the server to check (BELOW_COST / BELOW_FLOOR
  * come back as its message). Nothing is optimistic.
  * Version / idempotency: RV web sends NONE on account actions, listing
- * ask-to-fix / reject, or price reviews — the server compares-and-sets on the
- * record's status, so a second press returns the same decision or a 409 with
- * its message. The only version field the web has is a listing's `rev`, on
- * approve-new / approve-link, which stay on RV web (they need the product form,
- * categories and images).
+ * ask-to-fix / reject, price reviews or margin rules — the server
+ * compares-and-sets on the record's status (a margin rule is a plain upsert), so
+ * a second press returns the same decision or a 409 with its message. Approving
+ * a listing carries the listing's `rev`: if the supplier edited it meanwhile the
+ * server answers 409 LISTING_CHANGED and nothing goes live; a repeat press after
+ * it went live returns the same product.
  */
 import type { Http } from './http';
 
@@ -50,6 +57,8 @@ export type PartnerAccount = PartnerAccountRow & {
 export type ApproveAccountInput = { mode: 'new' } | { mode: 'link'; supplierId: string; copyBank: boolean };
 export type PartnerAccountAction = 'request-changes' | 'reject' | 'suspend' | 'unsuspend';
 
+export type PriceOverride = { override?: boolean; overrideReason?: string };
+
 export type PartnerListingStatus = 'submitted' | 'changes_requested' | 'live' | 'rejected' | 'withdrawn';
 /** The coarse website enum — never a quantity. */
 export type PartnerAvailability = 'in' | 'low' | 'out';
@@ -71,7 +80,28 @@ export type PartnerStockMove = {
   id: string; listingId: string; variantId: string | null; title: string; variantName: string;
   reason: string; delta: number; qtyAfter: number; note: string; at: string | null;
 };
+/** The supplier's own record of the part (their codes, warranty, size, fitment, variants). */
+export type PartnerInventory = {
+  sku: string; barcode: string; hsnCode: string; mrpPaise: number | null; warrantyMonths: number | null; warrantyNote: string;
+  weightGrams: number | null; lengthMm: number | null; widthMm: number | null; heightMm: number | null;
+  fitment: { make: string; model: string; yearFrom: number | null; yearTo: number | null }[];
+  variants: { id: string; name: string; sku: string; barcode: string; costPaise: number | null; qty: number }[];
+};
+/** How the product will show on the website (approve-new). The server cleans and checks every field. */
+export type PartnerProductForm = {
+  name: string; description: string; shortDescription: string; categories: string[]; brand: string; sku: string;
+  specifications: { key: string; value: string }[];
+};
+export type ApproveNewInput = PriceOverride & {
+  rev: number; product: PartnerProductForm; price: number; keepHidden: boolean; imageIndexes: number[]; drivesStock: boolean;
+};
+export type ApproveLinkInput = PriceOverride & { rev: number; productId: string; setPrice: boolean; price?: number };
+export type ApproveListingResult = { listing: PartnerListingRow | null; product: PartnerProductCard | null; created: boolean };
+export type WebsiteCategory = { id: string; name: string };
+
 export type PartnerListing = PartnerListingRow & {
+  images?: { index: number; contentType: string }[];
+  inventory?: PartnerInventory;
   supplier: { id: string; companyName: string; status: string; city: string; phone: string } | null;
   description: string; fits: string; categoryHint: string; specs: { label: string; value: string }[];
   dispatchDays: number; reviewNote: string; reviewedByName: string; drivesStock: boolean;
@@ -91,7 +121,6 @@ export type PriceReview = {
   suggestedPrice: number; marginBp: number; currentMarginBp?: number; currentBelowFloor?: boolean; currentBelowCost?: boolean;
   floorBp?: number; decidedPrice: number | null; decidedByName: string; decidedAt: string | null; note: string; createdAt: string | null;
 };
-export type PriceOverride = { override?: boolean; overrideReason?: string };
 
 export type MarginRuleRow = { key: string; categoryId: string | null; categoryName: string; targetBp: number; floorBp: number; updatedByName: string; updatedAt: string | null };
 export type MarginRules = { builtIn: PartnerMarginRule; default: MarginRuleRow | null; categories: MarginRuleRow[] };
@@ -115,6 +144,13 @@ export const partnerPaths = {
   listings: (status: string, after = '') => list('listings', { status, after }),
   listing: (id: string) => `${BASE}/listings/${enc(id)}`,
   listingAction: (id: string, action: 'request-changes' | 'reject') => `${BASE}/listings/${enc(id)}/${action}`,
+  /** As the app's signed-in image loader names a file on the API host. */
+  listingImage: (id: string, index: number) => `/api/v1${BASE}/listings/${enc(id)}/images/${index}`,
+  quote: (id: string) => `${BASE}/listings/${enc(id)}/quote`,
+  approveNew: (id: string) => `${BASE}/listings/${enc(id)}/approve-new`,
+  approveLink: (id: string) => `${BASE}/listings/${enc(id)}/approve-link`,
+  marginRule: (categoryId: string) => `${BASE}/margin-rules/${enc(categoryId)}`,
+  categories: (page = 1) => (page > 1 ? `/categories?page=${page}` : '/categories'),
   stock: (stock: string, after = '') => list('stock', { stock, after }),
   priceReviews: (status: string, after = '') => list('price-reviews', { status, after }),
   applyPrice: (id: string) => `${BASE}/price-reviews/${enc(id)}/apply`,
@@ -137,7 +173,23 @@ export interface PartnersApi {
   applyPrice(id: string, body: PriceOverride & { price: number }): Promise<PriceReview>;
   keepPrice(id: string, body: PriceOverride): Promise<PriceReview>;
   marginRules(): Promise<MarginRules>;
+  /** The SERVER's figures for this listing at a typed price and category (margin, below floor / cost, suggested). Changes nothing. */
+  quoteListing(id: string, body: { categories: string[]; price: number | null }): Promise<PartnerPricing>;
+  approveNew(id: string, body: ApproveNewInput): Promise<ApproveListingResult>;
+  approveLink(id: string, body: ApproveLinkInput): Promise<ApproveListingResult>;
+  /** `targetPct` / `floorPct` exactly as typed ("30", "27.5"); `categoryId: null` is the default rule. Returns the server's rules. */
+  setMarginRule(body: { categoryId: string | null; targetPct: string; floorPct: string }): Promise<MarginRules>;
+  deleteMarginRule(categoryId: string): Promise<MarginRules>;
+  categories(): Promise<WebsiteCategory[]>;
+  /** Where one of the supplier's photos is read from (shown with the app's login). */
+  listingImageUrl(id: string, index: number): string;
 }
+
+/** RV web reads at most ten pages of categories (hooks/queries/useCategories). */
+const MAX_CATEGORY_PAGES = 10;
+type RawCategories = { categories?: { _id: string; name: string }[]; pagination?: { pages?: number } };
+type RawApprove = { listing?: PartnerListingRow; product?: PartnerProductCard | null; created?: boolean };
+const approved = (r: RawApprove): ApproveListingResult => ({ listing: r.listing ?? null, product: r.product ?? null, created: r.created === true });
 
 type RawPage<T> = { items?: T[]; nextCursor?: string | null };
 const page = <T,>(r: RawPage<T>): PartnerPage<T> => ({ items: r.items ?? [], nextCursor: r.nextCursor || null });
@@ -161,5 +213,18 @@ export function createPartnersApi(http: Http): PartnersApi {
     applyPrice: async (id, body) => (await http.post<{ review: PriceReview }>(partnerPaths.applyPrice(id), body)).review,
     keepPrice: async (id, body) => (await http.post<{ review: PriceReview }>(partnerPaths.keepPrice(id), body)).review,
     marginRules: async () => (await http.get<{ rules: MarginRules }>(partnerPaths.marginRules)).rules,
+    quoteListing: async (id, body) => (await http.post<{ pricing: PartnerPricing }>(partnerPaths.quote(id), body)).pricing,
+    approveNew: async (id, body) => approved(await http.post<RawApprove>(partnerPaths.approveNew(id), body)),
+    approveLink: async (id, body) => approved(await http.post<RawApprove>(partnerPaths.approveLink(id), body)),
+    setMarginRule: async (body) => (await http.put<{ rules: MarginRules }>(partnerPaths.marginRules, body)).rules,
+    deleteMarginRule: async (categoryId) => (await http.del<{ rules: MarginRules }>(partnerPaths.marginRule(categoryId))).rules,
+    listingImageUrl: (id, index) => partnerPaths.listingImage(id, index),
+    async categories() {
+      const first = await http.get<RawCategories>(partnerPaths.categories());
+      const all = [...(first.categories ?? [])];
+      const pages = Math.min(first.pagination?.pages ?? 1, MAX_CATEGORY_PAGES);
+      for (let p = 2; p <= pages; p++) all.push(...((await http.get<RawCategories>(partnerPaths.categories(p))).categories ?? []));
+      return all.map((c) => ({ id: String(c._id), name: c.name }));
+    },
   };
 }

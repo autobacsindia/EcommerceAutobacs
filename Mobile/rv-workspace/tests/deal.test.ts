@@ -1,7 +1,10 @@
 import { createDealApi, dealPaths } from '../src/api/deal';
 import { createMockDealApi, mockSellingOrder } from '../src/api/dealMock';
 import { createSalesApi, salesPaths } from '../src/api/sales';
-import { holdDays, holdProblem, partOrderNumber, payDetailsMessage, payState, paymentMessage, quotationActions, safePaymentUrl } from '../src/lib/deal';
+import {
+  cleanAmount, evenSplit, holdDays, holdProblem, partOrderNumber, payDetailsDraft, payDetailsFields, payDetailsMessage, payDetailsProblem, payState,
+  paymentMessage, quotationActions, safePaymentUrl, splitCheck, transferFields, transferProblem,
+} from '../src/lib/deal';
 import { formForCustomerOf } from '../src/lib/sales';
 import type { Http } from '../src/api/http';
 import type { OrderRow, PaymentPart } from '../src/api/types';
@@ -9,8 +12,12 @@ import type { OrderRow, PaymentPart } from '../src/api/types';
 function fakeHttp(answer: unknown = {}) {
   const calls: { method: string; path: string; body?: unknown }[] = [];
   const on = (method: string) => async (path: string, body?: unknown) => { calls.push({ method, path, body }); return answer; };
-  return { http: { get: on('GET'), post: on('POST'), put: on('PUT'), del: on('DELETE') } as unknown as Http, calls };
+  const upload = async (path: string, form: unknown) => { calls.push({ method: 'UPLOAD', path, body: (form as { parts: unknown[] }).parts }); return answer; };
+  return { http: { get: on('GET'), post: on('POST'), put: on('PUT'), del: on('DELETE'), upload, authHeader: async () => ({ Authorization: 'Bearer t' }) } as unknown as Http, calls };
 }
+/** Records what a multipart save carries (a phone file is `{ uri, name, type }`). */
+class FakeForm { parts: [string, unknown][] = []; append(k: string, v: unknown) { this.parts.push([k, v]); } }
+(globalThis as unknown as { FormData: unknown }).FormData = FakeForm;
 const part = (p: Partial<PaymentPart>): PaymentPart => ({ id: 'p1', n: 1, amount: 500, status: 'pending', url: 'https://rzp.io/i/x', expiresAt: null, paidAt: null, ...p });
 const row: OrderRow = {
   id: 'o9', orderNumber: 'AB-9', createdAt: '', status: 'awaiting_payment', paymentStatus: 'pending', totalAmount: 42900, items: [],
@@ -34,10 +41,10 @@ describe('after a quotation exists: the panel’s own requests', () => {
     expect(salesPaths.acceptQuotation('q1')).toBe('/staff/sales/quotations/q1/accept');
   });
 
-  test('a payment link carries only the server’s amount, as one part; nothing else is sent', async () => {
+  test('a payment link carries only its amounts; nothing else is sent', async () => {
     const { http, calls } = fakeHttp();
-    const api = createDealApi(http);
-    await api.requestPayment('o1', 42900);
+    const api = createDealApi({ http });
+    await api.requestPayment('o1', [42900]);
     await api.cancelPart('o1', 'p/1');
     await api.holdOrder('o1', { until: '2026-12-10', note: '' });
     await api.resumeOrder('o1');
@@ -126,15 +133,192 @@ describe('the demo server', () => {
   test('a second link for the same amount is refused; cancelling frees it', async () => {
     const api = createMockDealApi();
     expect(mockSellingOrder(row).payment).toMatchObject({ amountToRequest: 42900, parts: [] });
-    await api.requestPayment('o9', 42900);
+    await api.requestPayment('o9', [42900]);
     const after = mockSellingOrder(row).payment!;
     expect(after.amountToRequest).toBe(0);
     expect(payState({ ...row, payment: after }).canRequestLink).toBe(false);
-    await expect(api.requestPayment('o9', 42900)).rejects.toThrow(/add up/);
+    await expect(api.requestPayment('o9', [42900])).rejects.toThrow(/add up/);
     await api.cancelPart('o9', after.parts[0].id);
     expect(mockSellingOrder(row).payment!.amountToRequest).toBe(42900);
     await api.cancelOrder('o9');
     expect(mockSellingOrder(row).status).toBe('cancelled');
     await expect(api.cancelOrder('o9')).rejects.toThrow();
+  });
+});
+
+describe('splitting a payment into several links', () => {
+  test('"split evenly" is RV web’s: whole rupees, the last part takes the rest', () => {
+    expect(evenSplit(42900, 1)).toEqual([42900]);
+    expect(evenSplit(42900, 2)).toEqual([21450, 21450]);
+    expect(evenSplit(100000, 3)).toEqual([33333, 33333, 33334]);
+    expect(evenSplit(1000.5, 4)).toEqual([250, 250, 250, 250.5]);
+    for (const n of [2, 3, 4]) expect(splitCheck(99999.99, evenSplit(99999.99, n).map(String)).ok).toBe(true);
+  });
+
+  test('the phone’s sum is a check only: the button is on only when it comes to the server’s amount', () => {
+    expect(splitCheck(42900, ['42900'])).toEqual({ values: [42900], left: 0, invalid: false, ok: true });
+    expect(splitCheck(42900, ['20000', '22900'])).toMatchObject({ values: [20000, 22900], left: 0, ok: true });
+    expect(splitCheck(42900, ['20000', '20000'])).toMatchObject({ left: 2900, ok: false });
+    expect(splitCheck(42900, ['30000', '20000'])).toMatchObject({ left: -7100, ok: false });
+    // Paise are compared as whole numbers (0.1 + 0.2 is not 0.3 in floats).
+    expect(splitCheck(0.3 + 2, ['1.1', '1.2'])).toMatchObject({ left: 0, ok: true });
+    // An empty box, a part under ₹1, a non-number, or more than ten parts: nothing is sent.
+    expect(splitCheck(42900, ['42900', ''])).toMatchObject({ invalid: true, ok: false });
+    expect(splitCheck(42900, ['42899.5', '0.5'])).toMatchObject({ left: 0, invalid: true, ok: false });
+    expect(splitCheck(42900, ['1.2.3'])).toMatchObject({ invalid: true, ok: false });
+    expect(splitCheck(11, Array.from({ length: 11 }, () => '1'))).toMatchObject({ left: 0, invalid: true, ok: false });
+    expect(cleanAmount('₹ 1,20,000.50abc')).toBe('120000.50');
+  });
+
+  test('several parts go as one request, exactly RV web’s body', async () => {
+    const { http, calls } = fakeHttp();
+    await createDealApi({ http }).requestPayment('o1', [20000, 22900]);
+    expect(calls).toEqual([{ method: 'POST', path: '/staff/sales/orders/o1/payment-parts', body: { amounts: [20000, 22900] } }]);
+  });
+
+  test('the demo server adds the parts up itself and makes nothing when they do not match', async () => {
+    const api = createMockDealApi();
+    const r: OrderRow = { ...row, id: 'o-split' };
+    mockSellingOrder(r);
+    await expect(api.requestPayment('o-split', [20000, 20000])).rejects.toThrow(/add up/);
+    expect(mockSellingOrder(r).payment!.parts).toEqual([]);
+    await api.requestPayment('o-split', [20000, 22900]);
+    const p = mockSellingOrder(r).payment!;
+    expect(p.parts.map((x) => [x.n, x.amount, x.status])).toEqual([[1, 20000, 'pending'], [2, 22900, 'pending']]);
+    expect(p.amountToRequest).toBe(0);
+    // One link cancelled: only that amount can be asked again.
+    await api.cancelPart('o-split', p.parts[1].id);
+    expect(mockSellingOrder(r).payment!.amountToRequest).toBe(22900);
+    await expect(api.requestPayment('o-split', [42900])).rejects.toThrow(/add up/);
+  });
+});
+
+describe('bank / GPay QR / other pay details', () => {
+  const bank = { accountName: ' Roavion Automotive ', accountNumber: '1234 5678 9012', ifsc: ' hdfc0001234 ', bankName: '' };
+  const empty = { accountName: '', accountNumber: '', ifsc: '', bankName: '' };
+
+  test('the fields are exactly RV web’s, per method', () => {
+    expect(payDetailsFields({ method: 'bank', bank, upiId: 'x@ok', note: ' Mention the order ' })).toEqual([
+      ['method', 'bank'],
+      ['bank', JSON.stringify({ accountName: ' Roavion Automotive ', accountNumber: '123456789012', ifsc: 'HDFC0001234', bankName: '' })],
+      ['note', 'Mention the order'],
+    ]);
+    // QR: the UPI ID always goes (even empty); bank details only when something is typed.
+    expect(payDetailsFields({ method: 'upi_qr', bank: empty, upiId: ' autobacs@okhdfcbank ', note: '' })).toEqual([['method', 'upi_qr'], ['upiId', 'autobacs@okhdfcbank'], ['note', '']]);
+    expect(payDetailsFields({ method: 'upi_qr', bank, upiId: '', note: '' }).map(([k]) => k)).toEqual(['method', 'bank', 'upiId', 'note']);
+    // Other: only the note — never bank details left over from another choice.
+    expect(payDetailsFields({ method: 'other', bank, upiId: 'x@ok', note: 'Cash at our Kochi office' })).toEqual([['method', 'other'], ['note', 'Cash at our Kochi office']]);
+  });
+
+  test('nothing is sent with a required box empty', () => {
+    const noQr = { picked: false, saved: false };
+    expect(payDetailsProblem({ method: 'bank', bank, upiId: '', note: '' }, noQr)).toBe('');
+    expect(payDetailsProblem({ method: 'bank', bank: { ...bank, ifsc: ' ' }, upiId: '', note: '' }, noQr)).not.toBe('');
+    expect(payDetailsProblem({ method: 'upi_qr', bank: empty, upiId: '', note: '' }, noQr)).toBe('Attach the GPay / UPI QR image.');
+    expect(payDetailsProblem({ method: 'upi_qr', bank: empty, upiId: '', note: '' }, { picked: true, saved: false })).toBe('');
+    expect(payDetailsProblem({ method: 'upi_qr', bank: empty, upiId: '', note: '' }, { picked: false, saved: true })).toBe('');
+    expect(payDetailsProblem({ method: 'other', bank: empty, upiId: '', note: 'ok' }, noQr)).not.toBe('');
+    expect(payDetailsProblem({ method: 'other', bank: empty, upiId: '', note: 'Cash' }, noQr)).toBe('');
+  });
+
+  test('the form starts from what the server has saved', () => {
+    expect(payDetailsDraft(null)).toEqual({ method: 'bank', bank: empty, upiId: '', note: '' });
+    const saved = { method: 'upi_qr' as const, bank: null, upiId: 'a@ok', hasQr: true, note: 'n', setBy: 'A', setAt: null };
+    expect(payDetailsDraft(saved)).toEqual({ method: 'upi_qr', bank: empty, upiId: 'a@ok', note: 'n' });
+  });
+
+  test('the save is one multipart POST: the fields, and the QR picture as `qr` only when one was chosen', async () => {
+    const { http, calls } = fakeHttp();
+    const api = createDealApi({ http });
+    await api.savePayDetails('o/1', [['method', 'other'], ['note', 'Cash']], null);
+    await api.savePayDetails('o1', [['method', 'upi_qr'], ['upiId', ''], ['note', '']], { uri: 'file:///qr.jpg', mimeType: 'image/jpeg', name: 'our qr.jpg' });
+    expect(calls).toEqual([
+      { method: 'UPLOAD', path: '/staff/sales/orders/o%2F1/pay-details', body: [['method', 'other'], ['note', 'Cash']] },
+      { method: 'UPLOAD', path: '/staff/sales/orders/o1/pay-details', body: [['method', 'upi_qr'], ['upiId', ''], ['note', ''], ['qr', { uri: 'file:///qr.jpg', name: 'our-qr.jpg', type: 'image/jpeg' }]] },
+    ]);
+    expect(api.payDetailsQrUrl('o1')).toBe('/api/v1/staff/sales/orders/o1/pay-details/qr');
+  });
+
+  test('the payment request PDF is read with the app’s login', async () => {
+    const { http } = fakeHttp();
+    const downloadPdf = jest.fn(async () => 'file:///cache/x.pdf');
+    const api = createDealApi({ http, baseUrl: 'https://api.test/api/v1', downloadPdf });
+    await expect(api.paymentRequestPdf({ id: 'o1', orderNumber: 'AB/9' })).resolves.toBe('file:///cache/x.pdf');
+    expect(downloadPdf).toHaveBeenCalledWith('https://api.test/api/v1/staff/sales/orders/o1/payment-request', { Authorization: 'Bearer t' }, 'payment-request-AB-9.pdf');
+  });
+
+  test('the demo server checks the details and shows them only after saving', async () => {
+    const api = createMockDealApi();
+    const r: OrderRow = { ...row, id: 'o-details' };
+    expect(payState(mockSellingOrder(r))).toMatchObject({ nothingChosen: true, canRecordTransfer: true });
+    await expect(api.savePayDetails('o-details', payDetailsFields({ method: 'bank', bank: { ...bank, ifsc: 'BAD' }, upiId: '', note: '' }), null)).rejects.toThrow(/IFSC/);
+    await expect(api.savePayDetails('o-details', [['method', 'upi_qr'], ['upiId', ''], ['note', '']], null)).rejects.toThrow(/QR/);
+    expect(mockSellingOrder(r).payDetails).toBeNull();
+    await api.savePayDetails('o-details', payDetailsFields({ method: 'bank', bank, upiId: '', note: '' }), null);
+    expect(mockSellingOrder(r).payDetails).toMatchObject({ method: 'bank', bank: { accountNumber: '123456789012', ifsc: 'HDFC0001234' }, hasQr: false });
+    expect(payState(mockSellingOrder(r)).nothingChosen).toBe(false);
+  });
+});
+
+describe('customer already paid — attach the receipt', () => {
+  const now = new Date('2026-12-07T06:00:00Z');
+  const draft = { reference: ' HDFCN52026120712345 ', paidOn: '2026-12-06', note: '' };
+
+  test('the amount is the server’s order total, straight back; `note` only when typed; never `slipRead`', () => {
+    expect(transferFields(42900, draft)).toEqual([['amount', '42900'], ['reference', 'HDFCN52026120712345'], ['paidOn', '2026-12-06']]);
+    expect(transferFields(42900.5, { ...draft, note: ' company account ' })).toEqual([
+      ['amount', '42900.5'], ['reference', 'HDFCN52026120712345'], ['paidOn', '2026-12-06'], ['note', 'company account'],
+    ]);
+  });
+
+  test('a receipt, a reference and a date not in the future are needed before sending', () => {
+    expect(transferProblem(draft, 1, now)).toBe('');
+    expect(transferProblem(draft, 0, now)).toBe('Add the payment screenshot or receipt from the customer.');
+    expect(transferProblem({ ...draft, reference: '  ' }, 1, now)).not.toBe('');
+    expect(transferProblem({ ...draft, reference: 'x'.repeat(41) }, 1, now)).not.toBe('');
+    expect(transferProblem({ ...draft, paidOn: '' }, 1, now)).not.toBe('');
+    expect(transferProblem({ ...draft, paidOn: '2026-12-07' }, 1, now)).toBe('');
+    expect(transferProblem({ ...draft, paidOn: '2026-12-08' }, 1, now)).toMatch(/future/);
+  });
+
+  test('one multipart POST: the fields, then each receipt (photo or PDF) as `proof`', async () => {
+    const { http, calls } = fakeHttp();
+    await createDealApi({ http }).recordBankTransfer('o1', transferFields(42900, draft), [
+      { uri: 'file:///a.jpg', mimeType: 'image/jpeg', name: 'shot.jpg' }, { uri: 'file:///b.pdf', mimeType: 'application/pdf', name: 'receipt.pdf' },
+    ]);
+    expect(calls).toEqual([{
+      method: 'UPLOAD', path: '/staff/sales/orders/o1/bank-transfer',
+      body: [['amount', '42900'], ['reference', 'HDFCN52026120712345'], ['paidOn', '2026-12-06'],
+        ['proof', { uri: 'file:///a.jpg', name: 'shot.jpg', type: 'image/jpeg' }], ['proof', { uri: 'file:///b.pdf', name: 'receipt.pdf', type: 'application/pdf' }]],
+    }]);
+  });
+
+  test('only while unpaid and no link has been paid', () => {
+    const open = { status: 'awaiting_payment', paymentStatus: 'pending' };
+    const pay = (parts: PaymentPart[]) => ({ parts, amountPaid: 0, amountRequested: 0, amountToRequest: 0 });
+    expect(payState({ ...open, payment: pay([part({})]) }).canRecordTransfer).toBe(true);
+    expect(payState({ ...open, payment: pay([part({ status: 'paid' })]) }).canRecordTransfer).toBe(false);
+    expect(payState({ ...open, bankTransferPending: true, payment: pay([]) }).canRecordTransfer).toBe(false);
+    expect(payState({ status: 'processing', paymentStatus: 'paid' }).canRecordTransfer).toBe(false);
+    // "How will the customer pay?" is asked only when nothing is chosen yet.
+    expect(payState({ ...open, payment: pay([]) }).nothingChosen).toBe(true);
+    expect(payState({ ...open, payment: pay([part({ status: 'cancelled' })]) }).nothingChosen).toBe(false);
+  });
+
+  test('the demo server: wrong amount refused; recording stops the links and waits for accounts; no second record', async () => {
+    const api = createMockDealApi();
+    const r: OrderRow = { ...row, id: 'o-transfer' };
+    mockSellingOrder(r);
+    const file = [{ uri: 'file:///a.jpg', mimeType: 'image/jpeg' }];
+    await api.requestPayment('o-transfer', [42900]);
+    await expect(api.recordBankTransfer('o-transfer', transferFields(100, draft), file)).rejects.toThrow(/full order amount/);
+    await expect(api.recordBankTransfer('o-transfer', transferFields(42900, { ...draft, reference: 'abc' }), file)).rejects.toThrow(/UTR/);
+    expect(mockSellingOrder(r).bankTransferPending).toBe(false);
+    await api.recordBankTransfer('o-transfer', transferFields(42900, draft), file);
+    const o = mockSellingOrder(r);
+    expect(o.payment!.parts[0]).toMatchObject({ status: 'cancelled', url: null });
+    expect(payState(o)).toMatchObject({ transferWaiting: true, canPay: false, canRequestLink: false, canRecordTransfer: false, paid: false });
+    await expect(api.recordBankTransfer('o-transfer', transferFields(42900, draft), file)).rejects.toThrow(/already waiting/);
+    await expect(api.requestPayment('o-transfer', [42900])).rejects.toThrow(/paid or closed/);
   });
 });

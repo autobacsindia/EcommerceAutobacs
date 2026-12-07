@@ -25,7 +25,11 @@ describe('Help', () => {
     expect(helpTarget('/team/sales/new', accounts, own)).toBeNull();
     expect(helpTarget('/team/refunds', accounts, own)).toEqual({ kind: 'screen', route: '/refunds' });
     expect(helpTarget('/team/refunds', seller, own)).toBeNull();
-    expect(helpTarget('/team/bank-transfers', seller, own)).toBeNull();
+    // Bank transfers: accounts (and the admin) decide them under Approvals; a seller follows their own list; others have neither.
+    expect(helpTarget('/team/bank-transfers', accounts, own)).toEqual({ kind: 'screen', route: '/approvals' });
+    expect(helpTarget('/team/bank-transfers', accessFor({ role: 'admin', staff: null }), own)).toEqual({ kind: 'screen', route: '/approvals' });
+    expect(helpTarget('/team/bank-transfers', seller, own)).toEqual({ kind: 'screen', route: '/bank-transfers' });
+    expect(helpTarget('/team/bank-transfers', accessFor(staff({ team: 'operations' })), own)).toBeNull();
     expect(helpTarget('/team/procurement', accessFor(staff({ team: 'procurement' })), own)).toEqual({ kind: 'screen', route: '/work-queue' });
     expect(helpTarget('/team/lessons', seller, own)).toEqual({ kind: 'screen', route: '/lessons' });
   });

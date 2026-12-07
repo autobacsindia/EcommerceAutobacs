@@ -38,6 +38,8 @@ import { createMarketingApi, type MarketingApi } from './marketing';
 import { createMockMarketingApi } from './marketingMock';
 import { createPartnersApi, type PartnersApi } from './partners';
 import { createMockPartnersApi } from './partnersMock';
+import { createIncentivesApi, type IncentivesApi } from './incentives';
+import { createMockIncentivesApi } from './incentivesMock';
 import { downloadToCache } from '../files/download';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_WS_MOCK === '1';
@@ -82,7 +84,7 @@ export const moneyApi: MoneyApi = IS_MOCK ? createMockMoneyApi() : createMoneyAp
 export const salesApi: SalesApi = IS_MOCK ? createMockSalesApi(workApi) : createSalesApi(real().http);
 
 /** An unpaid order's payment links, hold and cancel (the seller's side). */
-export const dealApi: DealApi = IS_MOCK ? createMockDealApi() : createDealApi(real().http);
+export const dealApi: DealApi = IS_MOCK ? createMockDealApi() : createDealApi({ http: real().http, baseUrl: real().API_URL, downloadPdf: downloadToCache, isWeb: Platform.OS === 'web' });
 
 /** The steps on a return, the supplier directory's add/edit, and one supplier enquiry. */
 export const supplyApi: SupplyApi = IS_MOCK ? createMockSupplyApi() : createSupplyApi({ http: real().http, isWeb: Platform.OS === 'web' });
@@ -105,6 +107,11 @@ export const marketingApi: MarketingApi = IS_MOCK ? createMockMarketingApi() : c
 /** Supplier partners (Autobacs Partner review): accounts, listings, stock, price reviews, margin rules. */
 export const partnersApi: PartnersApi = IS_MOCK ? createMockPartnersApi() : createPartnersApi(real().http);
 
+/** Products: find one, change its price and stock (marketing + admin). */
+
+/** Everyone's Roav Points, read only (accounts + admin). */
+export const incentivesApi: IncentivesApi = IS_MOCK ? createMockIncentivesApi() : createIncentivesApi(real().http);
+
 export { ApiError, errorMessage } from './http';
 export type * from './types';
 export type * from './tasks';
@@ -122,6 +129,7 @@ export type * from './tools';
 export type * from './sprocket';
 export type * from './marketing';
 export type * from './partners';
+export type * from './incentives';
 export type { OrderList } from './orders';
 export type { LeadView, FollowUpInput } from './leads';
 export type {

@@ -2,7 +2,11 @@
  * Lessons and Training of the RV web staff panel, through its own endpoints
  * (nothing new on the server):
  *
- *   Lessons   GET /staff/lessons/meta, GET /staff/lessons?section&q&cursor, GET /staff/lessons/:id,
+ *   Lessons   POST /staff/lessons { title, body, topic, audience, ownerId }           post a lesson (heads, the admin)
+ *             PATCH /staff/lessons/:id { rev, title, topic, body?, audience?, ownerId? } edit it (owner, head, admin)
+ *             POST /staff/lessons/:id/upload-target { contentType, size } → a one-time private upload address,
+ *             POST /staff/lessons/:id/files { key, name } once the file is there, DELETE /staff/lessons/:id/files/:name
+ *             GET /staff/lessons/meta, GET /staff/lessons?section&q&cursor, GET /staff/lessons/:id,
  *             PUT /staff/lessons/:id/done { done }, POST /staff/lessons/:id/checked, DELETE /staff/lessons/:id,
  *             GET /staff/lessons/:id/progress, GET /staff/lessons/:id/files/:name (a short-lived private link)
  *   Training  GET /staff/training/meta, GET /staff/training/assignments?view&cursor, GET /staff/training/assignments/:id,
@@ -12,8 +16,9 @@
  *
  * The server decides who may (a lesson's `can`, an assignment's `can`, the
  * teams in training meta). Every write answers with the record as it now is.
- * A test hand-in names its `attemptId` (one attempt is handed in once); the
- * other writes carry no version field on RV web either.
+ * A test hand-in names its `attemptId` (one attempt is handed in once); a lesson
+ * edit carries the lesson's `rev` (409 "Someone else changed this lesson" when it
+ * is stale); the other writes carry no version field on RV web either.
  */
 import type { Http } from './http';
 
@@ -76,7 +81,18 @@ export type PathPage = { paths: PathSummary[]; nextCursor: string | null };
 export type TestAnswers = Record<string, number | string>;
 export type AssignmentAction = 'allow-retry' | 'sign-off' | 'cancel';
 
+export type NewLessonBody = { title: string; body: string; topic: string; audience: string; ownerId: string };
+export type LessonChanges = { rev: number; title: string; topic: string; body?: string; audience?: string; ownerId?: string };
+/** A one-time address in private storage. `demo`: the demo build, where nothing is sent. */
+export type LessonUploadTarget = { uploadUrl: string; key: string; contentType: string; demo?: boolean };
+
 export interface LearnApi {
+  createLesson(body: NewLessonBody): Promise<Lesson>;
+  updateLesson(id: string, changes: LessonChanges): Promise<Lesson>;
+  lessonUploadTarget(id: string, file: { contentType: string; size: number }): Promise<LessonUploadTarget>;
+  /** After the upload: the server reads the file back from storage and checks it before attaching. */
+  attachLessonFile(id: string, file: { key: string; name: string }): Promise<Lesson>;
+  removeLessonFile(id: string, fileName: string): Promise<Lesson>;
   lessonMeta(): Promise<LessonMeta>;
   lessons(f: { section?: string; q?: string; cursor?: string | null }): Promise<LessonPage>;
   lesson(id: string): Promise<Lesson>;
@@ -104,6 +120,14 @@ export function createLearnApi(http: Http): LearnApi {
   type One = { lesson: Lesson };
   type OneA = { assignment: Assignment };
   return {
+    createLesson: async (body) => (await http.post<One>(L, body)).lesson,
+    updateLesson: async (id, changes) => (await http.patch<One>(`${L}/${enc(id)}`, changes)).lesson,
+    lessonUploadTarget: async (id, file) => {
+      const t = await http.post<LessonUploadTarget>(`${L}/${enc(id)}/upload-target`, file);
+      return { uploadUrl: t.uploadUrl, key: t.key, contentType: t.contentType };
+    },
+    attachLessonFile: async (id, file) => (await http.post<One>(`${L}/${enc(id)}/files`, file)).lesson,
+    removeLessonFile: async (id, fileName) => (await http.del<One>(`${L}/${enc(id)}/files/${enc(fileName)}`)).lesson,
     lessonMeta: () => http.get<LessonMeta>(`${L}/meta`),
     lessons: ({ section, q, cursor }) => http.get<LessonPage>(withQuery(L, { section, q: q?.trim(), cursor })),
     lesson: async (id) => (await http.get<One>(`${L}/${enc(id)}`)).lesson,

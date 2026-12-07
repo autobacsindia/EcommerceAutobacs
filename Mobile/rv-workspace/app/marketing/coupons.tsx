@@ -5,12 +5,12 @@
  * A coupon is a discount customers can use at checkout, so the switch asks
  * first and nothing changes on screen until the server answered; the list is
  * then read again. The discount itself is always worked out by the server at
- * checkout — this screen only prints the saved code. Making and editing a code
- * stay on RV web; deleting is the admin's.
+ * checkout — this screen only prints the saved code. "New coupon" and "Edit"
+ * open the form (marketing/coupon-edit); deleting is the admin's, on RV web.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, marketingApi, type Coupon } from '../../src/api';
 import { nextPageOf } from '../../src/api/marketing';
@@ -19,7 +19,7 @@ import { rupees } from '../../src/lib/format';
 import { couponLine, couponUsage } from '../../src/lib/marketing';
 import { COUPONS_KEY } from '../../src/work/keys';
 import { colors, spacing } from '../../src/theme';
-import { Card, Chip, Field, Screen, T } from '../../src/ui';
+import { Button, Card, Chip, Field, Screen, T } from '../../src/ui';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { Empty, PagedList } from '../../src/ui/kit';
 import { useDebounced } from '../../src/ui/useDebounced';
@@ -55,6 +55,7 @@ function CouponCard({ c }: { c: Coupon }) {
         loading={toggle.isPending}
         onConfirm={() => toggle.mutate()}
       />
+      <Button label="Edit" icon="create-outline" disabled={toggle.isPending} onPress={() => router.push({ pathname: '/marketing/coupon-edit', params: { id: c._id } })} />
     </Card>
   );
 }
@@ -73,12 +74,13 @@ export default function Coupons() {
   return (
     <Screen {...pull}>
       <Stack.Screen options={{ title: 'Coupons' }} />
+      <Button label="New coupon" icon="add-circle-outline" variant="primary" onPress={() => router.push('/marketing/coupon-edit')} />
       <Field label="Search" placeholder="Coupon code" value={text} onChangeText={setText} autoCapitalize="characters" autoCorrect={false} returnKeyType="search" />
       <PagedList
         query={query}
         what="Coupons"
         rowsOf={(p) => p.coupons}
-        empty={<Empty icon="ticket-outline" title={search ? 'No coupon matches' : 'No coupons yet'} hint="New codes are made on RV web." />}
+        empty={<Empty icon="ticket-outline" title={search ? 'No coupon matches' : 'No coupons yet'} hint="Tap New coupon to make one." />}
         render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((c) => <CouponCard key={c._id} c={c} />)}</View>}
       />
     </Screen>
