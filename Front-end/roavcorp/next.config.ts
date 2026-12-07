@@ -1,8 +1,8 @@
 import type { NextConfig } from 'next';
 
 /**
- * Fully static site: `next build` writes plain HTML to ./out, which Vercel serves
- * from its CDN. No server, no database, nothing to go down at night.
+ * Fully static site: `next build` writes plain HTML to ./out, which Hostinger
+ * serves from public_html (see public/.htaccess). No server, no database.
  */
 const nextConfig: NextConfig = {
   output: 'export',
