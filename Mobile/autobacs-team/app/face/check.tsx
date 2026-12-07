@@ -17,7 +17,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, errorMessage, IS_MOCK, type AttendanceStatus, type BreakKind, type Challenge, type Frame, type PunchType } from '../../src/api';
+import { api, ApiError, errorMessage, errorRef, IS_MOCK, type AttendanceStatus, type BreakKind, type Challenge, type Frame, type PunchType } from '../../src/api';
 import { useEmployee } from '../../src/auth/session';
 import { readLocation, shrinkFrame, type Reading } from '../../src/punch/capture';
 import { challengePool, queue, usePunchQueue } from '../../src/punch/PunchProvider';
@@ -36,7 +36,7 @@ type Step =
   | { kind: 'sending' }
   | { kind: 'done'; title: string; detail: string }
   | { kind: 'refused'; message: string; help: string | null; canReview: boolean }
-  | { kind: 'error'; message: string; retry: boolean; settings?: boolean };
+  | { kind: 'error'; message: string; retry: boolean; settings?: boolean; ref?: string };
 
 const LOOK_MS = 1600;
 /** Demo preview only: a sample spot ~40 m from the demo showroom. */
@@ -103,6 +103,8 @@ export default function FaceCheck() {
     cancelled.current = false;
     setStep({ kind: 'preparing' });
     let frames: Frame[] = [];
+    // Which part was running when it failed; shown as a small reference on the error screen.
+    let stage: 'start' | 'camera' | 'upload' = 'start';
     try {
       // 1 + 2: challenge and location together.
       const [challengeResult, loc] = await Promise.all([
@@ -149,6 +151,7 @@ export default function FaceCheck() {
       setAction(challenge.action);
 
       // 3: the liveness frames.
+      stage = 'camera';
       setStep({ kind: 'look' });
       await sleep(LOOK_MS);
       if (cancelled.current) return;
@@ -158,6 +161,7 @@ export default function FaceCheck() {
       if (cancelled.current) return void deleteFrames(frames);
       frames.push(await snap());
       setStep({ kind: 'sending' });
+      stage = 'upload';
 
       const deviceId = await getDeviceId();
 
@@ -237,7 +241,7 @@ export default function FaceCheck() {
     } catch (err) {
       await deleteFrames(frames);
       if (cancelled.current) return;
-      setStep({ kind: 'error', message: errorMessage(err), retry: true });
+      setStep({ kind: 'error', message: errorMessage(err), retry: true, ref: errorRef(stage, err) });
     }
   }, [purpose, punchType, breakKind, employee.id, snap, describeGps, qc, reload, simulated]);
 
@@ -270,7 +274,7 @@ export default function FaceCheck() {
       void qc.invalidateQueries({ queryKey: ['status'] });
       setStep({ kind: 'done', title: 'Sent to HR', detail: 'HR will look at the photo and approve your punch if it is you.' });
     } catch (err) {
-      setStep({ kind: 'error', message: errorMessage(err), retry: false });
+      setStep({ kind: 'error', message: errorMessage(err), retry: false, ref: errorRef('review', err) });
     } finally {
       await deleteFrames([frame]);
       reviewFrame.current = null;
@@ -310,6 +314,11 @@ export default function FaceCheck() {
           {ok ? step.title : step.kind === 'refused' ? 'Not recorded' : 'Something went wrong'}
         </T>
         <T style={{ textAlign: 'center' }}>{ok ? step.detail : step.message}</T>
+        {step.kind === 'error' && step.ref ? (
+          <T kind="small" style={{ textAlign: 'center' }}>
+            Ref: {step.ref}
+          </T>
+        ) : null}
         {step.kind === 'refused' && step.help ? <T kind="small" style={{ textAlign: 'center' }}>{step.help}</T> : null}
         <View style={{ alignSelf: 'stretch', gap: spacing.sm, marginTop: spacing.md }}>
           {step.kind === 'refused' && step.canReview ? (

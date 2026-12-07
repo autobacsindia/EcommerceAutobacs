@@ -1,0 +1,62 @@
+# Roavcorp website - Hostinger (Apache / LiteSpeed) settings.
+# This file is copied into out/ by `next build` and must sit in public_html
+# next to index.html. Without it, /about works when clicked but breaks on refresh.
+
+Options -Indexes -MultiViews
+DirectoryIndex index.html
+ErrorDocument 404 /404.html
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # 1. One address only: https://roavcorp.com (no www, no http).
+  #    Limited to the real domain so a Hostinger preview address still works.
+  RewriteCond %{HTTP_HOST} ^www\.roavcorp\.com$ [NC]
+  RewriteRule ^ https://roavcorp.com%{REQUEST_URI} [L,R=301]
+
+  RewriteCond %{HTTP_HOST} ^roavcorp\.com$ [NC]
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteRule ^ https://roavcorp.com%{REQUEST_URI} [L,R=301]
+
+  # 2. Block hidden files such as .env or .git (but allow .well-known for SSL).
+  RewriteRule (^|/)\.(?!well-known/) - [F,L]
+
+  # 3. Built JS/CSS/fonts carry a unique hash in the file name: mark them for a 1-year cache.
+  RewriteRule ^_next/static/ - [E=IMMUTABLE:1]
+
+  # 4. Clean addresses: /about.html and /about/ both move to /about.
+  RewriteCond %{THE_REQUEST} \s/+index\.html[\s?] [NC]
+  RewriteRule ^index\.html$ / [L,R=301]
+  RewriteCond %{THE_REQUEST} \s/+(.+)\.html[\s?] [NC]
+  RewriteRule ^ /%1 [L,R=301]
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^(.+)/$ /$1 [L,R=301]
+
+  # 5. /about quietly serves about.html (works on direct load and refresh).
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{DOCUMENT_ROOT}/$1.html -f
+  RewriteRule ^(.+)$ $1.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set X-Frame-Options "DENY"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+
+  # Pages are never cached, so an upload shows up for visitors right away.
+  <FilesMatch "\.(html|txt|xml)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  # Photos and icons: one week.
+  <FilesMatch "\.(jpe?g|png|webp|avif|svg|ico)$">
+    Header set Cache-Control "public, max-age=604800"
+  </FilesMatch>
+  # Hashed build files: one year (see rule 3).
+  Header set Cache-Control "public, max-age=31536000, immutable" env=IMMUTABLE
+</IfModule>
+
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css text/plain application/javascript application/json image/svg+xml application/xml
+</IfModule>
