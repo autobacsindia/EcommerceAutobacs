@@ -177,7 +177,17 @@ export function orderMoment(order, progress, { returns = [], now = Date.now() } 
     return { key: MOMENT.REFUNDED, refund: amount > 0 ? { amount } : null };
   }
 
-  if (order.status === 'cancelled') return { key: MOMENT.CANCELLED, refundDue: pay === 'paid' };
+  if (order.status === 'cancelled') {
+    // Cancelled line by line: the money is on `cancellations[].refund`, and such an order
+    // never reaches paymentStatus 'refunded'. Once every refund it owes has completed, the
+    // customer is told so — not "your refund has started" for money already sent back.
+    const owed = (order.cancellations || []).map((c) => c.refund).filter((r) => r?.status && r.status !== 'not_applicable');
+    if (owed.length && owed.every((r) => r.status === 'completed')) {
+      const amount = owed.reduce((n, r) => n + (Number(r.amountPaise) || Number(r.productValuePaise) || 0), 0) / 100;
+      return { key: MOMENT.REFUNDED, refund: amount > 0 ? { amount } : null };
+    }
+    return { key: MOMENT.CANCELLED, refundDue: pay === 'paid' };
+  }
 
   const step = returnStep(order, returns);
   if (step != null) return { key: MOMENT.RETURNING, returnStep: step };

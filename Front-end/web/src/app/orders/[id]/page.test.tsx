@@ -534,7 +534,22 @@ describe('OrderDetailPage', () => {
       expect(screen.getByText(/refund failed/i)).toBeInTheDocument();
     });
 
-    it('says a refund is on its way before it settles', async () => {
+    it('says a refund is on its way only once it has been sent (processing)', async () => {
+      (orderService.getOrderById as jest.Mock).mockResolvedValue({
+        ...partlyCancelled,
+        cancellations: [{
+          ...partlyCancelled.cancellations[0],
+          refund: { productValuePaise: 8000, amountPaise: 8000, status: 'processing' },
+        }],
+      });
+      renderPage();
+      await waitFor(() => screen.getByText('Cancelled Items'));
+
+      expect(screen.getByText(/₹80 refund on its way/)).toBeInTheDocument();
+    });
+
+    // Approved but not sent (or Razorpay refused and nobody retried): nothing is moving yet.
+    it('does not claim a refund is on its way while it is still pending', async () => {
       (orderService.getOrderById as jest.Mock).mockResolvedValue({
         ...partlyCancelled,
         cancellations: [{
@@ -545,7 +560,9 @@ describe('OrderDetailPage', () => {
       renderPage();
       await waitFor(() => screen.getByText('Cancelled Items'));
 
-      expect(screen.getByText(/₹80 refund on its way/)).toBeInTheDocument();
+      expect(screen.queryByText(/refund on its way/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/refunded/i)).not.toBeInTheDocument();
+      expect(screen.getByText(/₹80 refund being arranged/)).toBeInTheDocument();
     });
 
     // "Not shipped yet" beside "Cancelled" reads as though something is still coming.
