@@ -52,7 +52,10 @@ export const STAGE_LABELS = Object.freeze({
   [STAGE.ACCOUNTS_APPROVAL]: 'Refund — waiting for accounts',
   [STAGE.SHIPPED]: 'Dispatched',
   [STAGE.DELIVERED]: 'Delivered',
-  [STAGE.CANCELLED]: 'Cancelled / refunded',
+  // Plain fallback for screens that do not read the refund (see cancelledLabel). It never
+  // says "refunded": a line is cancelled the moment Accounts approves, which is before
+  // any money has moved.
+  [STAGE.CANCELLED]: 'Cancelled',
   // Plain fallback for screens that do not read the return's refund (see returnedLabel).
   [STAGE.RETURNED]: 'Returned',
 });
@@ -74,6 +77,64 @@ const RETURNED_LABELS = Object.freeze({
 });
 
 export const returnedLabel = (refund) => RETURNED_LABELS[refund] || STAGE_LABELS[STAGE.RETURNED];
+
+/**
+ * Where the refund of a CANCELLED line stands. As with returns, only `refunded` may be
+ * shown as "refunded": Razorpay processed it, or an offline payout was recorded.
+ */
+export const CANCEL_REFUND = Object.freeze({
+  NONE: 'none',             // nothing was owed, or nothing is known about a refund
+  PENDING: 'pending',       // owed, not sent yet
+  PROCESSING: 'processing', // sent to Razorpay, not confirmed yet
+  FAILED: 'failed',         // the last attempt failed
+  REFUNDED: 'refunded',     // the money has gone back
+});
+
+const CANCELLED_LABELS = Object.freeze({
+  [CANCEL_REFUND.NONE]: STAGE_LABELS[STAGE.CANCELLED],
+  [CANCEL_REFUND.PENDING]: 'Cancelled — refund not sent yet',
+  [CANCEL_REFUND.PROCESSING]: 'Cancelled — refund on its way',
+  [CANCEL_REFUND.FAILED]: 'Cancelled — refund failed',
+  [CANCEL_REFUND.REFUNDED]: 'Cancelled — refunded',
+});
+
+export const cancelledLabel = (refund) => CANCELLED_LABELS[refund] || STAGE_LABELS[STAGE.CANCELLED];
+
+// Worst first: one unpaid refund among several is what the label must say.
+const CANCEL_REFUND_ORDER = [CANCEL_REFUND.FAILED, CANCEL_REFUND.PENDING, CANCEL_REFUND.PROCESSING, CANCEL_REFUND.REFUNDED];
+const REFUND_STATUS_STATE = Object.freeze({
+  failed: CANCEL_REFUND.FAILED,
+  pending: CANCEL_REFUND.PENDING,
+  processing: CANCEL_REFUND.PROCESSING,
+  completed: CANCEL_REFUND.REFUNDED,
+});
+
+/** The least-settled of several refund states (NONE when there are none). */
+export const worstCancelRefund = (states) =>
+  CANCEL_REFUND_ORDER.find((s) => (states || []).includes(s)) || CANCEL_REFUND.NONE;
+
+/**
+ * The refund state of one cancelled line (or, with no `itemId`, of the whole order),
+ * read from records that already exist — nothing is computed about money here.
+ *
+ * Per-line cancellation records (`cancellations[].refund`) win. A whole-order cancel
+ * has none, so it falls back to the order-level refund (`refundDetails`, and
+ * `paymentStatus` 'refunded'); a cancelled order that was paid and has no refund record
+ * at all still owes its refund. An order that was never paid owes nothing.
+ */
+export function cancelRefundState(order, itemId = null) {
+  const id = itemId == null ? null : idOf(itemId);
+  const records = (order?.cancellations || [])
+    .filter((c) => c.refund?.status && (id == null || (c.lines || []).some((l) => idOf(l.itemId) === id)));
+  // A record that says nothing was owed ('not_applicable') settles it: never "pending".
+  if (records.length) return worstCancelRefund(records.map((c) => REFUND_STATUS_STATE[c.refund.status]).filter(Boolean));
+
+  // `requestedAt` marks a real refund record; legacy orders carry a phantom status without it.
+  const whole = order?.refundDetails?.requestedAt ? order.refundDetails.status : null;
+  if (order?.paymentStatus === 'refunded' || whole === 'completed') return CANCEL_REFUND.REFUNDED;
+  if (REFUND_STATUS_STATE[whole]) return REFUND_STATUS_STATE[whole];
+  return order?.paymentStatus === 'paid' ? CANCEL_REFUND.PENDING : CANCEL_REFUND.NONE;
+}
 
 /** Return requests that never took the goods back: they carry no refund either way. */
 const DEAD_RETURN_STATUSES = new Set(['rejected', 'cancelled']);
@@ -202,7 +263,16 @@ export function workflowView(order, { returnRefund = RETURN_REFUND.UNKNOWN } = {
   };
   const finished = FINISHED_ORDER_STATUSES.has(order.status);
   const returned = order.status === 'returned';
-  const labelOf = (stage) => (stage === STAGE.RETURNED ? returnedLabel(returnRefund) : STAGE_LABELS[stage]);
+  // A cancelled line's label says where ITS refund stands; the order's one pill says the
+  // least-settled of them.
+  const cancelStates = [];
+  const labelOf = (stage, itemId) => {
+    if (stage === STAGE.RETURNED) return returnedLabel(returnRefund);
+    if (stage === STAGE.CANCELLED) {
+      return cancelledLabel(itemId === undefined ? worstCancelRefund(cancelStates) : cancelRefundState(order, itemId));
+    }
+    return STAGE_LABELS[stage];
+  };
 
   const lines = (wf.lines || []).map((l) => {
     let stage = lineStage(order, l, quantities);
@@ -216,6 +286,7 @@ export function workflowView(order, { returnRefund = RETURN_REFUND.UNKNOWN } = {
       if (order.status === 'cancelled') stage = STAGE.CANCELLED;
       else if (stage !== STAGE.CANCELLED) stage = returned ? STAGE.RETURNED : STAGE.DELIVERED;
     }
+    if (stage === STAGE.CANCELLED) cancelStates.push(cancelRefundState(order, l.itemId));
     const split = isSplit(l) && !finished;
     const parts = split ? partsState(l.parts) : null;
     // "Payment Pending (1 of 2 parts)": how far a split line's parts have got.
@@ -225,7 +296,7 @@ export function workflowView(order, { returnRefund = RETURN_REFUND.UNKNOWN } = {
       ...l,
       itemId: idOf(l.itemId),
       stage,
-      stageLabel: `${labelOf(stage)}${partsNote}`,
+      stageLabel: `${labelOf(stage, l.itemId)}${partsNote}`,
       split: isSplit(l),
       supplierParts: partsView(l),
       // A split line ships only once EVERY active part is paid: what it still waits for.

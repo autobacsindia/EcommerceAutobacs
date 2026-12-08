@@ -46,7 +46,9 @@ const LABEL: Record<StepKey, string> = {
   delivered: 'Delivered',
   customer_decision: 'Out of stock — ask customer',
   accounts_approval: 'Refund — waiting for accounts',
-  cancelled: 'Cancelled / refunded',
+  // The server sends the real label ("Cancelled — refund not sent yet" / "Cancelled — refunded"):
+  // a line is cancelled when Accounts approves, which is before any money has moved.
+  cancelled: 'Cancelled',
   // The server sends the real label ("Returned — refund pending" / "Returned — refunded").
   returned: 'Returned',
 };
@@ -171,6 +173,10 @@ export function buildJourney(order: Pick<WorkOrder, 'inWorkflow' | 'lines' | 'hi
 
     // Whether the refund has gone out is the server's call (Back-end teamWorkflow.returnedLabel).
     if (returned && line.stageLabel) steps[steps.length - 1] = { ...steps[steps.length - 1], label: line.stageLabel };
+    // Same for a cancelled line (teamWorkflow.cancelledLabel): never "refunded" from the client.
+    if (stage === 'cancelled' && line.stageLabel && branch?.length) {
+      branch[branch.length - 1] = { ...branch[branch.length - 1], label: line.stageLabel };
+    }
 
     return { itemId: line.itemId, name: line.name, quantity: line.quantity, steps, branch };
   });
