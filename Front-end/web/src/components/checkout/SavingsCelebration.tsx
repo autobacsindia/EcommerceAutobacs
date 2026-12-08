@@ -32,11 +32,17 @@ import { useFestivalOfferLabel } from '@/components/festival/FestivalThemeContex
 
 interface Props {
   quote: CheckoutQuote | null;
+  /**
+   * The customer has entered a valid PIN code and `quote` is the server's answer for
+   * it (lib/checkout/quoteForPin.ts). Until then nothing is celebrated; the popup
+   * fires on the first quote that is.
+   */
+  pinReady: boolean;
   /** Test seam — forces the no-motion rendering without a matchMedia stub. */
   reducedMotionOverride?: boolean;
 }
 
-export default function SavingsCelebration({ quote, reducedMotionOverride }: Props) {
+export default function SavingsCelebration({ quote, pinReady, reducedMotionOverride }: Props) {
   // The cart's own formatter, so a saving is written the same way as every other figure
   // on the page — a celebration that formatted money differently would read as a mock-up.
   const { formatPrice } = useCurrency();
@@ -58,6 +64,8 @@ export default function SavingsCelebration({ quote, reducedMotionOverride }: Pro
     if (!appliedCode) { celebrated.current = null; return; }
     // Applied but worth nothing: say nothing rather than congratulate someone on ₹0.
     if (total <= 0) return;
+    // PIN code first: not marked as celebrated, so it fires once the PIN's quote lands.
+    if (!pinReady) return;
     if (celebrated.current === appliedCode) return;
     celebrated.current = appliedCode;
     /*
@@ -67,7 +75,7 @@ export default function SavingsCelebration({ quote, reducedMotionOverride }: Pro
     */
     setFrozen(quote);
     setShown(true);
-  }, [appliedCode, total, quote]);
+  }, [appliedCode, total, quote, pinReady]);
 
   useEffect(() => {
     if (!shown) return;

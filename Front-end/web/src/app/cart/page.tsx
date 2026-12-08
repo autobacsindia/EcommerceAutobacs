@@ -9,6 +9,7 @@ import { useCart } from '@/context/CartContext';
 import { useCurrency } from '@/context/CurrencyContext';
 import SavingsCelebration from '@/components/checkout/SavingsCelebration';
 import { isValidPinCode } from '@/lib/utils';
+import { quoteIsForPin } from '@/lib/checkout/quoteForPin';
 import DeliveryFeeBreakdown, { PIN_REQUIRED_MESSAGE } from '@/components/checkout/DeliveryFeeBreakdown';
 import { useDeliveryFeeOffer, useDeliveryPin } from '@/hooks/useDeliveryFeeOffer';
 import EnhancedImage from '@/components/layout/EnhancedImage';
@@ -108,10 +109,12 @@ function CartPageContent() {
     campaign coupon has been auto-applied but before the re-quote lands. Both windows
     show a total that is about to change, and both are better spent saying so.
   */
-  // PIN code is mandatory before checkout. The PIN box only exists once the quote has
-  // loaded with delivery fees switched on, so the button is held back exactly while
-  // that box is on screen without a valid PIN — never when there is nowhere to type one.
-  const pinNeeded = Boolean(quote?.deliveryFees) && !isValidPinCode(deliveryPin);
+  // PIN code is mandatory before checkout. The PIN box is always in the summary (fees
+  // on, off, or the quote still loading), so the button simply follows the PIN.
+  const pinNeeded = !isValidPinCode(deliveryPin);
+  // PIN code first, offer popups after: a "you saved" popup may speak only once a valid
+  // PIN is in and the quote in hand is the server's answer for it.
+  const pinReady = quoteIsForPin(quote, deliveryPin);
   const awaitingPricing = quoteLoading || (!quote && (cart?.items?.length ?? 0) > 0);
   const { data: campaignStatus } = useCampaign(Math.round(cartSubtotal));
   const autoAppliedRef = useRef(false);
@@ -350,7 +353,7 @@ function CartPageContent() {
     <div className="min-h-screen bg-obsidian-deep py-8">
       {/* Fires once when a coupon lands, on its own state. Renders nothing the rest of
           the time, and never gates the checkout button behind being dismissed. */}
-      <SavingsCelebration quote={quote} />
+      <SavingsCelebration quote={quote} pinReady={pinReady} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <ChristmasPageBand />
         {/* Header */}
@@ -616,6 +619,7 @@ function CartPageContent() {
                   quotedCode={quote?.appliedCoupon?.code ?? null}
                   discount={quote?.couponDiscount ?? null}
                   loading={quoteLoading}
+                  pinReady={pinReady}
                   format={(n) => formatPrice(n, { exact: true })}
                 />
                 <DeliveryFeeBreakdown
