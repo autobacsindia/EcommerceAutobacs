@@ -159,6 +159,7 @@ function Gate() {
         <Stack.Screen name="payments/new" options={{ title: 'Raise an expense' }} />
         <Stack.Screen name="payments/supplier" options={{ title: 'Pay a supplier' }} />
         <Stack.Screen name="payments/fuel" options={{ title: 'Fuel / travel claim' }} />
+        <Stack.Screen name="payments/[id]" options={{ title: 'Payment' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.bankTransfers}>
         <Stack.Screen name="bank-transfers" options={{ title: 'Bank transfers' }} />

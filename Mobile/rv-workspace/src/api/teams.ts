@@ -59,8 +59,8 @@ export type MyPayment = {
   currency?: string;
   foreignAmount?: number | null;
   categoryLabel?: string;
-  description: string;
-  payee?: { name: string } | null;
+  description?: string;
+  payee?: { name?: string } | null;
   order?: { number: string } | null;
   createdAt: string;
   rev?: number;
@@ -70,7 +70,8 @@ export type MyPayment = {
   credit?: { amount: number } | null;
   bill?: number | null;
   paidByCredit?: boolean;
-  can?: { cancel?: boolean; hold?: boolean; release?: boolean };
+  /** What this person may do now — the server's answer (paymentRequestService shape). */
+  can?: { cancel?: boolean; hold?: boolean; release?: boolean; approve?: boolean; decline?: boolean; pay?: boolean };
 };
 export type MyPaymentPage = { requests: MyPayment[]; nextCursor: string | null; summary?: { count: number; total?: number; capped?: boolean } };
 

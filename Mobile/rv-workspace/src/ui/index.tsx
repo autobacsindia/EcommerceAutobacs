@@ -38,14 +38,17 @@ export function T({
   style,
   children,
   numberOfLines,
+  selectable,
 }: {
   kind?: keyof typeof type;
   style?: StyleProp<TextStyle>;
   children: ReactNode;
   numberOfLines?: number;
+  /** Long-press to copy (a bank account, a reference). */
+  selectable?: boolean;
 }) {
   return (
-    <Text style={[type[kind], style]} numberOfLines={numberOfLines}>
+    <Text style={[type[kind], style]} numberOfLines={numberOfLines} selectable={selectable}>
       {children}
     </Text>
   );
