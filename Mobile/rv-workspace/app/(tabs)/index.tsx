@@ -22,16 +22,19 @@ import { routeFor } from '../../src/push/routes';
 import { TaskCard } from '../../src/tasks/TaskCard';
 import { TASKS_ROOT, TODAY_KEY } from '../../src/tasks/keys';
 import { HOME_KEY, SUMMARY_KEY } from '../../src/work/keys';
-import { colors, font, radius, spacing } from '../../src/theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { colors, font, gradients, radius, shadow, spacing } from '../../src/theme';
 import { Card, Screen, T, type IconName } from '../../src/ui';
 import { Bone, NavRow } from '../../src/ui/kit';
+import { Hero, HERO_OVERLAP } from '../../src/ui/Hero';
 import { Fab, Illustrated, PressScale, ProgressRing, SectionTitle } from '../../src/ui/premium';
 import { Ionicons } from '@expo/vector-icons';
 
-function SeeAll({ label = 'See all', onPress }: { label?: string; onPress: () => void }) {
+function SeeAll({ label = 'View all', onPress }: { label?: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button">
-      <T kind="label" style={{ color: colors.green }}>{label}</T>
+    <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+      <T kind="label" style={{ color: colors.green, fontSize: 14 }}>{label}</T>
+      <Ionicons name="arrow-forward" size={15} color={colors.green} />
     </Pressable>
   );
 }
@@ -47,27 +50,40 @@ const QUEUE_HINT = {
   refunds: 'Cancelled orders whose refund is due',
 } as const;
 
-function Quick({ icon, label, count, onPress, tone = 'green' }: { icon: IconName; label: string; count?: number | null; onPress: () => void; tone?: 'green' | 'bad' }) {
+/** One of the four big shortcut tiles. `solid` is the dark green main action. */
+function Quick({ icon, label, count, onPress, tone = 'green', solid }: { icon: IconName; label: string; count?: number | null; onPress: () => void; tone?: 'green' | 'bad'; solid?: boolean }) {
+  const fg = solid ? colors.white : tone === 'bad' ? colors.bad : colors.green;
+  const inner = (
+    <>
+      <Ionicons name={icon} size={27} color={fg} />
+      <Text style={{ fontFamily: font.medium, fontSize: 12.5, color: solid ? colors.white : colors.ink2, textAlign: 'center' }} numberOfLines={1} maxFontSizeMultiplier={1.15}>{label}</Text>
+      {count ? (
+        <View style={{ position: 'absolute', top: 6, right: 6, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: colors.bad, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ fontFamily: font.bold, fontSize: 10, color: colors.white }} maxFontSizeMultiplier={1}>{count > 99 ? '99+' : count}</Text>
+        </View>
+      ) : null}
+    </>
+  );
+  const box = { height: 86, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 4 } as const;
   return (
-    <PressScale onPress={onPress} accessibilityLabel={count ? `${label}, ${count}` : label} style={{ alignItems: 'center', gap: 6, width: 72 }}>
-      <View style={{ width: 52, height: 52, borderRadius: 18, backgroundColor: tone === 'bad' ? colors.badSoft : colors.greenSoft, alignItems: 'center', justifyContent: 'center' }}>
-        <Ionicons name={icon} size={23} color={tone === 'bad' ? colors.bad : colors.green} />
-        {count ? (
-          <View style={{ position: 'absolute', top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: colors.bad, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.bg }}>
-            <Text style={{ fontFamily: font.bold, fontSize: 10, color: colors.white }} maxFontSizeMultiplier={1}>{count > 99 ? '99+' : count}</Text>
-          </View>
-        ) : null}
-      </View>
-      <T kind="caption" style={{ textAlign: 'center', color: colors.ink2 }} numberOfLines={1}>{label}</T>
-    </PressScale>
+    <View style={{ flex: 1 }}>
+      <PressScale onPress={onPress} accessibilityLabel={count ? `${label}, ${count}` : label} style={[{ borderRadius: radius.lg, backgroundColor: colors.card }, solid ? shadow.raised : shadow.card]}>
+        {solid ? (
+          <LinearGradient colors={gradients.primary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={box}>{inner}</LinearGradient>
+        ) : (
+          <View style={box}>{inner}</View>
+        )}
+      </PressScale>
+    </View>
   );
 }
 
-function Stat({ value, label, tone }: { value: number | undefined; label: string; tone: string }) {
+/** A tinted number box under "done today" (Late / Doing / This week). */
+function Stat({ value, label, tone, bg }: { value: number | undefined; label: string; tone: string; bg: string }) {
   return (
-    <View style={{ flex: 1 }}>
-      {value === undefined ? <Bone width={28} height={20} /> : <Text style={{ fontFamily: font.extrabold, fontSize: 19, color: tone }} maxFontSizeMultiplier={1.2}>{value}</Text>}
-      <T kind="caption" numberOfLines={1}>{label}</T>
+    <View style={{ flex: 1, backgroundColor: bg, borderRadius: radius.md, alignItems: 'center', paddingVertical: 8, paddingHorizontal: 2 }} accessible accessibilityLabel={`${label}: ${value ?? ''}`}>
+      {value === undefined ? <Bone width={24} height={22} /> : <Text style={{ fontFamily: font.extrabold, fontSize: 21, lineHeight: 26, color: tone }} maxFontSizeMultiplier={1.15}>{value}</Text>}
+      <Text style={{ fontFamily: font.medium, fontSize: 11.5, color: colors.ink2 }} numberOfLines={1} maxFontSizeMultiplier={1.15}>{label}</Text>
     </View>
   );
 }
@@ -175,37 +191,34 @@ export default function Home() {
           }
         }}
       >
-        <View style={{ gap: 2 }}>
-          <T kind="small">{formatDay(today)} · {roleLine(me)}</T>
-          <T kind="h1" style={{ fontSize: 24, lineHeight: 30 }}>{`${greeting()}, ${first}`}</T>
-        </View>
+        <Hero line={`${formatDay(today)}  •  ${roleLine(me)}`} greeting={greeting()} name={first} />
 
         {access.tasks ? (
-          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.lg, padding: 16 }}>
+          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: 16, marginTop: -HERO_OVERLAP - spacing.md, borderRadius: radius.xl }}>
             {ringReady ? (
-              <ProgressRing value={pct} label={total ? `${Math.round(pct * 100)}%` : '✓'} caption="today" />
+              <ProgressRing value={pct} label={total ? `${Math.round(pct * 100)}%` : '✓'} caption="Today" />
             ) : (
-              <View style={{ width: 104, height: 104, borderRadius: 52, borderWidth: 10, borderColor: colors.line }} />
+              <View style={{ width: 112, height: 112, borderRadius: 56, borderWidth: 11, borderColor: colors.greenSoft }} />
             )}
-            <View style={{ flex: 1, gap: 8 }}>
+            <View style={{ flex: 1, gap: 10 }}>
               <View>
                 <T kind="h2">{!ringReady ? 'Loading your day…' : total ? `${done} of ${total} done today` : 'Nothing due today'}</T>
-                <T kind="small">{!ringReady ? ' ' : late.length ? `${late.length} late — start there` : todayOpen.length ? 'Keep going' : 'You are all caught up'}</T>
+                <T kind="small">{!ringReady ? ' ' : late.length ? `${late.length} late — start there` : todayOpen.length ? 'Keep going' : 'You are all caught up 🎉'}</T>
               </View>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Stat value={s?.late} label="Late" tone={s?.late ? colors.bad : colors.ink} />
-                <Stat value={s?.inProgress} label="Doing" tone={colors.info} />
-                <Stat value={s?.doneWeek} label="This week" tone={colors.green} />
+              <View style={{ flexDirection: 'row', gap: 6 }}>
+                <Stat value={s?.late} label="Late" tone={colors.bad} bg={colors.badSoft} />
+                <Stat value={s?.inProgress} label="Doing" tone={colors.info} bg={colors.infoSoft} />
+                <Stat value={s?.doneWeek} label="This week" tone={colors.green} bg={colors.greenSoft} />
               </View>
             </View>
           </Card>
-        ) : null}
+        ) : <View style={{ marginTop: -HERO_OVERLAP }} />}
 
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Quick icon="add" label="New task" onPress={go('/tasks/new')} />
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Quick icon="add" label="New task" solid onPress={go('/tasks/new')} />
           <Quick icon="notifications-outline" label="Alerts" count={unread} onPress={go('/inbox')} />
           {access.hotSoup ? <Quick icon="flame-outline" label="Hot soup" tone={soupOpen ? 'bad' : 'green'} count={soupOpen || null} onPress={go('/hot-soup')} /> : <Quick icon="alarm-outline" label="Delays" onPress={go('/delays')} />}
-          <Quick icon="chatbubbles-outline" label="Chat" onPress={() => void openTeamChat()} />
+          <Quick icon="chatbubble-ellipses-outline" label="Chat" onPress={() => void openTeamChat()} />
         </View>
 
         {accept.length || s?.approvals || payCount || transferCount ? (
@@ -227,14 +240,14 @@ export default function Home() {
 
         {access.tasks ? (
           <View style={{ gap: spacing.sm }}>
-            <SectionTitle title="Due today" count={dueToday.data ? todayOpen.length : undefined} tone="warn" />
+            <SectionTitle title="Due today" count={dueToday.data ? todayOpen.length : undefined} tone={todayOpen.length ? 'warn' : 'ok'} right={<SeeAll onPress={go('/tasks')} />} />
             {!dueToday.data ? (
               <Card style={{ gap: 10 }}><Bone width="70%" height={14} /><Bone width="40%" /></Card>
             ) : todayOpen.length ? (
               todayOpen.slice(0, SHOW + 2).map((t) => <TaskCard key={t.id} t={t} />)
             ) : (
-              <Card style={{ padding: 0 }}>
-                <Illustrated icon="sunny-outline" tone="done" title={done ? 'Today’s list is done' : 'A clear day'} hint={done ? `You finished ${done} today. Nice work.` : 'Nothing is due today. Plan ahead from Tasks.'} />
+              <Card style={{ padding: 0, borderRadius: radius.xl, overflow: 'hidden' }}>
+                <Illustrated icon="sunny-outline" tone="done" title={done ? 'Today’s list is done' : 'A clear day'} hint={done ? `You finished ${done} today. Nice work. 🙌` : 'Nothing is due today. Plan ahead from Tasks.'} />
               </Card>
             )}
             {todayOpen.length > SHOW + 2 ? <SeeAll label={`+${todayOpen.length - SHOW - 2} more in Tasks`} onPress={go('/tasks')} /> : null}

@@ -11,7 +11,7 @@ export async function openTeamChat(open: (url: string) => Promise<unknown> = Lin
     await open(RV_CHATS_URL);
     return true;
   } catch {
-    Alert.alert('RV Chats is not on this phone', 'Team chat is in the RV Chats app. Ask your team head for the install link, or use chat on RV web.');
+    Alert.alert('RV Chats is not installed', 'Team chat opens in the RV Chats app, and it is not on this phone yet. Ask your team head for the install link, or use chat on RV web.');
     return false;
   }
 }
