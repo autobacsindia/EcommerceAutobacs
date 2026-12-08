@@ -1,0 +1,192 @@
+# Mobile test APKs — built on GitHub's computers instead of Expo's.
+#
+# WHY: Expo's free plan allows only a few Android builds a month. `eas build
+# --local` runs the very same build on this runner, so it uses none of that
+# allowance. The signing key and the Firebase file still come from the Expo
+# account (via EXPO_TOKEN), so the APK is the same one Expo would produce and
+# installs over the copy already on a phone.
+#
+# WHAT IT BUILDS: the `preview` profile (a test APK) of the four apps below.
+# Never `production`, never a store upload.
+#
+# HOW TO RUN: push to the branch `build/mobile-apks`. It is deliberately not
+# wired to pull requests: this repository is public, and a pull request from a
+# fork must never be able to reach EXPO_TOKEN.
+#
+#   git push origin <commit>:refs/heads/build/mobile-apks
+#
+# THE REPOSITORY IS PUBLIC, so run logs and artifacts can be seen by any
+# signed-in GitHub user. Artifacts are kept one day only — download them and
+# delete them from the run straight away. Nothing secret is printed.
+#
+# CHECKS, in order, per app:
+#   1. typecheck + unit tests                (the code is sound)
+#   2. the Firebase file is present          (no file = no pop-up notifications)
+#   3. build the APK
+#   4. the APK really contains the Firebase app id (the file was applied)
+#   5. install on an emulator, open it, and fail on a crash at start-up
+
+name: Mobile APKs (test builds)
+
+on:
+  push:
+    branches: [build/mobile-apks]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EAS_CLI_VERSION: "28.2.0"
+  EAS_PROFILE: preview
+
+jobs:
+  build:
+    name: Build ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [rv-chats, autobacs-team, rv-workspace, roavion]
+    defaults:
+      run:
+        working-directory: Mobile/${{ matrix.app }}
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      APK: ${{ github.workspace }}/out/${{ matrix.app }}.apk
+    steps:
+      - name: Stop early if the Expo token is missing
+        working-directory: .
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::The repository secret EXPO_TOKEN is not set. Add it under Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+          cache: npm
+          cache-dependency-path: Mobile/${{ matrix.app }}/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      # `eas env:pull` writes file-type variables to disk and puts their path in
+      # the .env file. Only the Firebase file is taken from it; every other
+      # setting comes from eas.json as usual.
+      - name: Fetch the Firebase file from the Expo account
+        run: |
+          npx --yes "eas-cli@${EAS_CLI_VERSION}" env:pull "$EAS_PROFILE" --non-interactive --path "$RUNNER_TEMP/eas.env" > /dev/null
+          file="$(grep -E '^GOOGLE_SERVICES_JSON=' "$RUNNER_TEMP/eas.env" | head -1 | cut -d= -f2- | tr -d '"')"
+          if [ -z "$file" ] || [ ! -s "$file" ]; then
+            echo "::error::${{ matrix.app }}: no GOOGLE_SERVICES_JSON file variable in the Expo '$EAS_PROFILE' environment. Without it the app gets no pop-up notifications, so the build is stopped."
+            exit 1
+          fi
+          package="$(node -e "console.log(require('./app.json').expo.android.package)")"
+          if ! grep -q "\"package_name\": *\"$package\"" "$file"; then
+            echo "::error::${{ matrix.app }}: the Firebase file is for a different app (expected package $package)."
+            exit 1
+          fi
+          echo "GOOGLE_SERVICES_JSON=$file" >> "$GITHUB_ENV"
+          echo "ANDROID_PACKAGE=$package" >> "$GITHUB_ENV"
+          echo "Firebase file found for $package"
+
+      - name: Build the APK
+        run: |
+          mkdir -p "$(dirname "$APK")"
+          npx --yes "eas-cli@${EAS_CLI_VERSION}" build --local --platform android \
+            --profile "$EAS_PROFILE" --non-interactive --output "$APK"
+          ls -lh "$APK"
+
+      - name: Check the APK contains the Firebase settings
+        run: |
+          if unzip -p "$APK" resources.arsc | grep -a -Eq '1:[0-9]+:android:[0-9a-f]+'; then
+            echo "Firebase app id is inside the APK"
+          else
+            echo "::error::${{ matrix.app }}: the APK has no Firebase app id, so pop-up notifications cannot work."
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ matrix.app }}
+          path: ${{ env.APK }}
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+
+  # Opens each APK on an emulator. No secrets here. It proves the app installs
+  # and starts without crashing; it does not sign in or tap through screens.
+  smoke:
+    name: Opens ${{ matrix.app }}
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: rv-chats, package: in.autobacs.rvchats }
+          - { app: autobacs-team, package: in.autobacs.team }
+          - { app: rv-workspace, package: in.autobacs.workspace }
+          - { app: roavion, package: com.roavion.shop }
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk-${{ matrix.app }}
+          path: apk
+
+      - name: Allow the emulator to use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install, open and watch for a crash
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APP_PACKAGE: ${{ matrix.package }}
+          APP_APK: apk/${{ matrix.app }}.apk
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            adb install -r "$APP_APK"
+            adb logcat -c
+            adb shell monkey -p "$APP_PACKAGE" -c android.intent.category.LAUNCHER 1
+            sleep 40
+            adb exec-out screencap -p > "screen-$APP_PACKAGE.png"
+            adb logcat -d > "logcat-$APP_PACKAGE.txt"
+            if grep -q "FATAL EXCEPTION" "logcat-$APP_PACKAGE.txt"; then echo "::error::$APP_PACKAGE crashed at start-up"; grep -A 25 "FATAL EXCEPTION" "logcat-$APP_PACKAGE.txt" | head -60; exit 1; fi
+            if ! adb shell pidof "$APP_PACKAGE" > /dev/null; then echo "::error::$APP_PACKAGE is not running 40 seconds after opening"; exit 1; fi
+            echo "$APP_PACKAGE opened and stayed open"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: first-screen-${{ matrix.app }}
+          path: screen-*.png
+          retention-days: 1
+          if-no-files-found: warn

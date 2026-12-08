@@ -146,4 +146,14 @@ describe('phone alarm settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
     await waitFor(() => expect(updateSettings).toHaveBeenCalledWith(4, { alarmLeftArea: false, breakMinutes: 45 }));
   });
+  test('clock-in movement check: off by default (one look); HR can turn it on', async () => {
+    getSettings.mockResolvedValue({ settings: base });
+    updateSettings.mockResolvedValue({ settings: { ...base, rev: 5, punchMovementCheck: true } });
+    wrap(<SitesAndSettings />);
+    const box = await screen.findByLabelText(/Ask for a head movement at clock-in/);
+    expect(box).not.toBeChecked();
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith(4, { punchMovementCheck: true }));
+  });
 });

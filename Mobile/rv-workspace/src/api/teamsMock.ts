@@ -3,28 +3,14 @@
  * payments, points and reviews, in memory. Nothing is sent anywhere. Amounts
  * are fixed demo figures, never worked out here.
  */
-import type { GoogleReview, MyPayment, TeamsApi } from './teams';
+import { createMockPayDeskApi, mockAddPayRow, mockPayRows } from './payDeskMock';
+import type { GoogleReview, TeamsApi } from './teams';
 
 const wait = (ms = 200) => new Promise((r) => setTimeout(r, ms));
 const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
 
 export function createMockTeamsApi(): TeamsApi {
-  let payments: MyPayment[] = [
-    {
-      id: 'pr1', number: 'PR-2026-0412', kind: 'expense', status: 'submitted', statusLabel: 'Waiting for accounts', requestedBy: 'Demo Staff',
-      amount: 1450, categoryLabel: 'Courier', description: 'DTDC pickup for AB-10421', payee: { name: 'DTDC Koramangala' }, createdAt: ago(3),
-      can: { cancel: true },
-    },
-    {
-      id: 'pr3', number: 'PR-2026-0405', kind: 'supplier', status: 'approved', statusLabel: 'Approved — with admin to pay', requestedBy: 'Demo Procurement',
-      amount: 8800, description: 'Stereo for AB-24117', payee: { name: 'Om Auto Parts' }, order: { number: 'AB-24117' }, createdAt: ago(20),
-      credit: { amount: 3200 }, bill: 12000, can: { cancel: false, hold: true },
-    },
-    {
-      id: 'pr2', number: 'PR-2026-0398', kind: 'expense', status: 'paid', statusLabel: 'Paid', requestedBy: 'Demo Staff',
-      amount: 820, categoryLabel: 'Fuel', description: 'Delivery run to Whitefield', payee: { name: 'Demo Staff' }, createdAt: ago(50),
-    },
-  ];
+  const payDesk = createMockPayDeskApi();
   let reviews: GoogleReview[] = [
     { id: 'g1', status: 'pending', submittedBy: { name: 'Rahul (GTM)' }, customerName: 'Karthik Rao', orderNumber: 'AB-10418', claimedStars: 5, createdAt: ago(5), version: 1 },
     { id: 'g2', status: 'verified', submittedBy: { name: 'Rahul (GTM)' }, customerName: 'Meera S', orderNumber: 'AB-10377', claimedStars: 5, stars: 5, points: 20, createdAt: ago(80), version: 2 },
@@ -46,9 +32,10 @@ export function createMockTeamsApi(): TeamsApi {
 
     async myPayments(tab) {
       await wait();
-      const rows = payments.filter((p) => tab === 'all'
+      const rows = mockPayRows().filter((p) => tab === 'all'
         || ((tab === 'open' || tab === 'to_approve') && p.status === 'submitted')
-        || (tab === 'to_pay' && p.status === 'approved')
+        || (tab === 'open' && (p.status === 'approved' || p.status === 'on_hold'))
+        || (tab === 'to_pay' && (p.status === 'approved' || p.status === 'on_hold'))
         || (tab === 'on_hold' && p.status === 'on_hold')
         || (tab === 'paid' && p.status === 'paid')
         || (tab === 'declined' && p.status === 'declined'));
@@ -56,7 +43,7 @@ export function createMockTeamsApi(): TeamsApi {
     },
     async cancelPayment(id) {
       await wait();
-      payments = payments.map((p) => (p.id === id ? { ...p, status: 'cancelled', statusLabel: 'Cancelled', can: { cancel: false } } : p));
+      await payDesk.act({ id }, 'cancel');
     },
     async expenseOptions() {
       await wait();
@@ -77,14 +64,17 @@ export function createMockTeamsApi(): TeamsApi {
     },
     async raiseExpense(input) {
       await wait(400);
-      const number = `PR-2026-0${420 + payments.length}`;
-      payments = [{
-        id: `pr${payments.length + 1}`, number, kind: 'expense', status: 'submitted', statusLabel: 'Waiting for accounts', requestedBy: 'Demo Staff',
+      const n = mockPayRows().length;
+      const number = `PR-2026-0${420 + n}`;
+      const id = `pr-new-${n + 1}`;
+      mockAddPayRow({
+        id, number, kind: 'expense', status: 'submitted', requestedBy: 'Demo Staff', teamLabel: 'Demo team',
         // Demo only: the real amount of a fuel claim is the server's (km × its rate).
-        amount: input.reimbursement?.type === 'fuel' ? Math.round(Number(input.reimbursement.km) * 450) / 100 : input.amount ? Number(input.amount) : 0, categoryLabel: input.reimbursement ? 'Reimbursement' : input.category, description: input.description, payee: { name: input.payee.name },
-        createdAt: new Date().toISOString(), can: { cancel: true },
-      }, ...payments];
-      return { id: payments[0].id, number };
+        amount: input.reimbursement?.type === 'fuel' ? Math.round(Number(input.reimbursement.km) * 450) / 100 : input.amount ? Number(input.amount) : 0,
+        categoryLabel: input.reimbursement ? 'Reimbursement' : input.category, description: input.description,
+        payee: { name: input.payee.name, method: input.payee.method, upiId: input.payee.upiId }, createdAt: new Date().toISOString(),
+      });
+      return { id, number };
     },
 
     async roavPoints() {

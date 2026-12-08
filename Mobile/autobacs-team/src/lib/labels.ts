@@ -68,6 +68,25 @@ export const ACTION_PROMPT: Record<ChallengeAction, string> = {
   move_closer: 'Now bring the phone closer to your face',
 };
 
+/** The three photos of face set-up, in the order the server expects them. */
+export const POSE_STEPS = [
+  {
+    title: 'Look straight at the camera',
+    detail: 'Hold the phone at eye level, in good light. Keep your whole face inside the oval. Take off a cap, mask or dark glasses.',
+    icon: 'happy-outline',
+  },
+  {
+    title: 'Turn your face to the right',
+    detail: 'Turn your head a little to your right, as if looking at your right shoulder. Keep your face inside the oval.',
+    icon: 'arrow-forward-circle-outline',
+  },
+  {
+    title: 'Turn your face to the left',
+    detail: 'Now turn your head a little to your left, as if looking at your left shoulder. Keep your face inside the oval.',
+    icon: 'arrow-back-circle-outline',
+  },
+] as const;
+
 /** What to do after a refused punch (server reason codes). */
 export function refusalHelp(code: string | undefined): string | null {
   switch (code) {

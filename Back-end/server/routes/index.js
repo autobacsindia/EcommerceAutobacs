@@ -100,6 +100,7 @@ import adminRevenueRoutes from './adminRevenue.js';
 import adminMarginRoutes from './adminMargins.js';
 import adminTeamActivityRoutes from './adminTeamActivity.js';
 import adminOverviewRoutes from './adminOverview.js';
+import adminToPayRoutes from './adminToPay.js';
 import adminSlipTemplateRoutes from './adminSlipTemplates.js';
 import adminLookupRoutes from './adminLookup.js';
 import paymentRequestRoutes from './paymentRequests.js';
@@ -264,6 +265,7 @@ apiRouter.use('/admin/adaptive-throttling', adaptiveThrottlingRoutes);
 apiRouter.use('/admin/redis', redisMonitorRoutes);
 apiRouter.use('/admin/team-activity', adminTeamActivityRoutes);
 apiRouter.use('/admin/overview', adminOverviewRoutes);
+apiRouter.use('/admin/to-pay', adminToPayRoutes);
 apiRouter.use('/admin/slip-templates', adminSlipTemplateRoutes);
 apiRouter.use('/admin/lookup', adminLookupRoutes);
 // Reels moderation + team upload: admins and active marketing staff (guarded in-route).

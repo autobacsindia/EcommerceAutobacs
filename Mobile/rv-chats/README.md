@@ -30,6 +30,11 @@ calls.
   SecureStore) and is sent as `Authorization: Bearer` — the same pattern as the
   Autobacs Team app. `protect` checks `sessionVersion`, so "sign out everywhere"
   on the web ends the app session too.
+- "Sign in with Google" (staff with an email login only; it never creates an
+  account) opens the phone's browser and comes back through
+  `rvchats://auth/google` — server `services/auth/appGoogleSignIn.js`, app
+  `src/auth/googleSignIn.ts`. It added a native module (`expo-web-browser`),
+  so the version went to `1.2.0` and phones need the new APK.
 - Live updates: `GET /chat/stream` (Server-Sent Events, read over XHR because React
   Native has no EventSource). Open only while the app is in the foreground;
   after every reconnect the app re-reads the chats list and open chats so nothing

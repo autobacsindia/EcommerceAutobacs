@@ -3,8 +3,9 @@ import { View } from 'react-native';
 import { IS_MOCK, errorMessage } from '../src/api';
 import { googleErrorMessage } from '../src/lib/googleSignIn';
 import { useSession } from '../src/auth/session';
-import { colors, spacing } from '../src/theme';
+import { colors, radius, spacing } from '../src/theme';
 import { Button, Card, Field, Logo, PasswordField, Screen, T } from '../src/ui';
+import { HeroShell, HERO_OVERLAP } from '../src/ui/Hero';
 
 export default function Login() {
   const { signIn, signInWithGoogle } = useSession();
@@ -56,13 +57,15 @@ export default function Login() {
   };
 
   return (
-    <Screen edges={['top', 'bottom']} contentStyle={{ paddingTop: spacing.xxl, gap: spacing.xl }}>
-      <Logo size={44} />
-      <View style={{ gap: 4 }}>
-        <T kind="h1">Sign in</T>
-        <T kind="small">Use the same staff login as RV web (the Autobacs staff panel).</T>
-      </View>
-      <Card style={{ gap: spacing.md }}>
+    <Screen edges={['bottom']}>
+      <HeroShell>
+        <Logo size={44} onDark />
+        <View style={{ gap: 4, marginTop: spacing.xl }}>
+          <T kind="h1" style={{ color: colors.white, fontSize: 28, lineHeight: 34 }}>Sign in</T>
+          <T kind="small" style={{ color: colors.white, opacity: 0.85 }}>Use the same staff login as RV web (the Autobacs staff panel).</T>
+        </View>
+      </HeroShell>
+      <Card style={{ gap: spacing.md, marginTop: -HERO_OVERLAP - spacing.md, borderRadius: radius.xl }}>
         <Field
           label="Email or username"
           value={id}
