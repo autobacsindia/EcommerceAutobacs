@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { errorMessage } from '../src/api';
+import { IS_MOCK, errorMessage } from '../src/api';
+import { googleErrorMessage } from '../src/lib/googleSignIn';
 import { useSession } from '../src/auth/session';
 import { colors, spacing } from '../src/theme';
 import { Button, Card, Field, Logo, Screen, T } from '../src/ui';
 
 export default function Login() {
-  const { signIn } = useSession();
+  const { signIn, signInWithGoogle } = useSession();
   const [id, setId] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
@@ -25,6 +27,31 @@ export default function Login() {
       setError(errorMessage(err));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const google = async () => {
+    if (busy || googleBusy) return;
+    setGoogleBusy(true);
+    setError(null);
+    try {
+      if (IS_MOCK) {
+        await signInWithGoogle('demo', 'demo');
+        return;
+      }
+      // Loaded on demand: the browser sheet is a native module the web preview does not have.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { askGoogle } = require('../src/auth/google') as typeof import('../src/auth/google');
+      const attempt = await askGoogle();
+      if (!attempt.ok) {
+        setError(googleErrorMessage(attempt.reason));
+        return;
+      }
+      await signInWithGoogle(attempt.code, attempt.verifier);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setGoogleBusy(false);
     }
   };
 
@@ -57,7 +84,12 @@ export default function Login() {
           onSubmitEditing={() => void submit()}
         />
         {error ? <T style={{ color: colors.bad }}>{error}</T> : null}
-        <Button label="Sign in" variant="primary" loading={busy} onPress={() => void submit()} />
+        <Button label="Sign in" variant="primary" loading={busy} disabled={googleBusy} onPress={() => void submit()} />
+        <T kind="small" style={{ textAlign: 'center' }}>or</T>
+        <Button label="Continue with Google" icon="logo-google" loading={googleBusy} disabled={busy} onPress={() => void google()} />
+        <T kind="small" style={{ textAlign: 'center' }}>
+          Works if you sign in to RV web with Google. Use the same Google account.
+        </T>
       </Card>
       <T kind="small" style={{ textAlign: 'center' }}>
         Forgot your password? Ask your team head or the admin to reset it.
