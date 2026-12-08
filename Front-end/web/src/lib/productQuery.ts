@@ -51,10 +51,60 @@ const PASSTHROUGH = [
 export const resolveTerm = (params: Record<string, string>): string =>
   params.q || params.search || '';
 
+/**
+ * The page number a listing URL asks for. Anything that is not a whole number of 1 or
+ * more — `abc`, `-1`, `0`, `1.5`, `2x`, empty — is page 1.
+ *
+ * Those used to go to the backend as typed, which answered 200 with an empty grid
+ * ("No products match your filters") for a URL that should simply be the first page.
+ * Strict on purpose: `parseInt('2x')` would quietly read as page 2.
+ */
+export function parsePageParam(raw: string | null | undefined): number {
+  if (!raw || !/^\d+$/.test(raw)) return 1;
+  const page = Number(raw);
+  return Number.isSafeInteger(page) && page >= 1 ? page : 1;
+}
+
+/**
+ * Is the requested page past the last one?
+ *
+ * Only when the page count is KNOWN: a failed or malformed fetch (`data` undefined, no
+ * `pages`) renders the listing as before and lets the client retry — a backend hiccup
+ * must never turn a real page into "not found". A filter that matches nothing has 0
+ * pages; its page 1 is still a valid (empty) listing, so the floor is 1.
+ *
+ * Lives here, not in the page file: Next allows a page module to export only its
+ * own fields (default, metadata, …) and fails the build on anything else.
+ */
+export function isPastLastPage(page: number, data: ProductsData | undefined): boolean {
+  const pages = data?.pagination?.pages;
+  if (typeof pages !== 'number' || !Number.isFinite(pages)) return false;
+  return page > Math.max(1, pages);
+}
+
+/**
+ * Did the backend refuse the PAGE NUMBER itself?
+ *
+ * The API caps pagination depth and answers a deep page (e.g. `?page=999`) with a 400
+ * whose `errors` name the `page` field, rather than an empty page with a page count.
+ * A page the backend will never serve is not a page — the same answer as one past
+ * the end. Any other 400 (a bad filter value) is NOT this: only an error on `page`.
+ */
+export function isPageRefused(status: number, body: unknown): boolean {
+  if (status !== 400 || !body || typeof body !== 'object') return false;
+  const errors = (body as { errors?: unknown }).errors;
+  return Array.isArray(errors) && errors.some((e) => (e as { field?: unknown } | null)?.field === 'page');
+}
+
 /** Turn the page's raw searchParams into the backend query string. */
 export function buildProductsQuery(params: Record<string, string>): string {
   const q = new URLSearchParams();
-  PASSTHROUGH.forEach((k) => { if (params[k]) q.append(k, params[k]); });
+  PASSTHROUGH.forEach((k) => {
+    if (!params[k]) return;
+    // Server render and client hook both come through here, so a junk `page` is
+    // page 1 on both — and the server-fetched first page still seeds the client.
+    q.append(k, k === 'page' ? String(parsePageParam(params[k])) : params[k]);
+  });
   const term = resolveTerm(params);
   if (term) q.append('search', term);
   if (params.showAll === 'true') q.append('limit', '500');
