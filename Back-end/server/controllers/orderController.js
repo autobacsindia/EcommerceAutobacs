@@ -18,7 +18,7 @@ import offlineRefundService from '../services/offlineRefundService.js';
 import { isAlreadyRefundedAtGateway, alreadyRefundedGuidance } from '../utils/gatewayRefundErrors.js';
 import { knownGatewayRefundIds } from '../utils/refundReconcile.js';
 import { reconcileOrderRefunds } from '../services/refundReconcileService.js';
-import { STAFF_TEAMS } from '../config/staff.js';
+import { mayCheckRazorpay } from '../utils/refundCheckAccess.js';
 import { remainingCancellable } from '../utils/orderCancellation.js';
 import { subtotalBeforeTax } from '../utils/money.js';
 import { refundRowsOf } from '../utils/refundRows.js';
@@ -948,15 +948,16 @@ export const refundAll = async (req, res) => {
 // @desc    "Check Razorpay": record refunds Razorpay holds that this order has no record of
 //          (typically refunded by hand in the Razorpay dashboard)
 // @route   POST /orders/:id/refunds/check-razorpay
-// @access  Admin, Accounts
+// @access  Admin, Accounts, Marketing head (utils/refundCheckAccess.js)
 //
 // Reads Razorpay and records only what it finds, matched by Razorpay refund id — it can
 // never send money, and a second press changes nothing.
 export const checkRazorpayRefunds = async (req, res) => {
-  const u = req.user;
-  const accounts = u?.role === 'staff' && u.staff?.active === true && u.staff?.team === STAFF_TEAMS.ACCOUNTS;
-  if (u?.role !== 'admin' && !accounts) {
-    return res.status(403).json({ success: false, message: 'Only Admin and Accounts can check refunds with Razorpay.' });
+  if (!mayCheckRazorpay(req.user)) {
+    return res.status(403).json({
+      success: false,
+      message: 'Only Admin, Accounts and the Marketing head can check refunds with Razorpay.',
+    });
   }
   const result = await reconcileOrderRefunds(req.params.id, { userId: req.user.id });
   const { statusCode, ...body } = result;

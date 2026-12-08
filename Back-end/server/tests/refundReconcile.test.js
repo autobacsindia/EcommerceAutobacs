@@ -73,6 +73,8 @@ const { default: cancellationService } = await import('../services/cancellationS
 const { default: razorpayService } = await import('../services/razorpayService.js');
 const { reconcileOrderRefunds } = await import('../services/refundReconcileService.js');
 const { checkRazorpayRefunds } = await import('../controllers/orderController.js');
+const { sweepOpenRefunds } = await import('../services/refundSweepService.js');
+const { mayCheckRazorpay, hasOpenRefund } = await import('../utils/refundCheckAccess.js');
 
 let payN = 0;
 /** Paid order: A ₹500, B ₹300 — total ₹800. */
@@ -351,10 +353,134 @@ describe('who may press Check Razorpay', () => {
     return res;
   };
 
-  it('admin and Accounts may; other staff may not', async () => {
+  it('admin, Accounts and the Marketing head may; other staff may not', async () => {
     expect((await call({ id: 'a', role: 'admin' })).statusCode).toBe(200);
     expect((await call({ id: 'b', role: 'staff', staff: { active: true, team: 'accounts' } })).statusCode).toBe(200);
+    expect((await call({ id: 'e', role: 'staff', staff: { active: true, team: 'marketing', isHead: true } })).statusCode).toBe(200);
     expect((await call({ id: 'c', role: 'staff', staff: { active: true, team: 'marketing' } })).statusCode).toBe(403);
     expect((await call({ id: 'd', role: 'staff', staff: { active: false, team: 'accounts' } })).statusCode).toBe(403);
+    expect((await call({ id: 'f', role: 'staff', staff: { active: false, team: 'marketing', isHead: true } })).statusCode).toBe(403);
+    expect((await call({ id: 'g', role: 'staff', staff: { active: true, team: 'sales', isHead: true } })).statusCode).toBe(403);
+    expect((await call({ id: 'h', role: 'user' })).statusCode).toBe(403);
+  });
+
+  it('a refused press changes nothing, even with a refund waiting on Razorpay', async () => {
+    const { order, paymentId } = await seed();
+    await cancelA(order);
+    dashboardRefund(paymentId, 50000);
+    const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json() { return this; } };
+    await checkRazorpayRefunds({ params: { id: String(order._id) }, user: { id: 'x', role: 'staff', staff: { active: true, team: 'sales' } } }, res);
+    expect(res.statusCode).toBe(403);
+    expect((await reload(order)).cancellations[0].refund.status).toBe('pending');
+  });
+
+  it('the button is offered only while a refund is unfinished', () => {
+    const head = { role: 'staff', staff: { active: true, team: 'marketing', isHead: true } };
+    expect(mayCheckRazorpay(head)).toBe(true);
+    expect(mayCheckRazorpay(null)).toBe(false);
+    expect(hasOpenRefund({ cancellations: [{ refund: { status: 'failed' } }] })).toBe(true);
+    expect(hasOpenRefund({ cancellations: [{ refund: { status: 'processing' } }] })).toBe(true);
+    expect(hasOpenRefund({ cancellations: [{ refund: { status: 'completed' } }, { refund: { status: 'not_applicable' } }] })).toBe(false);
+    expect(hasOpenRefund({ status: 'cancelled', paymentStatus: 'paid', refundDetails: { status: 'pending' } })).toBe(true);
+    expect(hasOpenRefund({ status: 'cancelled', paymentStatus: 'refunded', refundDetails: { status: 'completed' } })).toBe(false);
+    expect(hasOpenRefund({})).toBe(false);
+  });
+});
+
+describe('the website checks Razorpay by itself (scheduled sweep)', () => {
+  it('records a dashboard refund with nobody pressing anything', async () => {
+    const { order, payment, paymentId } = await seed();
+    await cancelA(order);
+    const r = dashboardRefund(paymentId, 50000);
+
+    const out = await sweepOpenRefunds();
+
+    expect(out).toMatchObject({ scanned: 1, recorded: 1, failed: 0, capped: false });
+    const c = (await reload(order)).cancellations[0];
+    expect(c.refund.status).toBe('completed');
+    expect(c.refund.razorpayRefundId).toBe(r.id);
+    expect((await Payment.findById(payment._id).lean()).refundAmount).toBe(500);
+    expect(gw.created).toHaveLength(0); // it never sends money
+  });
+
+  it('the same refund seen twice changes state once', async () => {
+    const { order, payment, paymentId } = await seed();
+    await cancelA(order);
+    dashboardRefund(paymentId, 50000);
+
+    await sweepOpenRefunds();
+    const second = await sweepOpenRefunds();
+
+    // Settled orders drop out of the candidate set altogether.
+    expect(second).toMatchObject({ scanned: 0, recorded: 0, settled: 0 });
+    expect((await Payment.findById(payment._id).lean()).refundAmount).toBe(500);
+    expect((await reload(order)).cancellations).toHaveLength(1);
+  });
+
+  it('a refund still settling at Razorpay is completed by a later run', async () => {
+    const { order, paymentId } = await seed();
+    await cancelA(order);
+    const r = dashboardRefund(paymentId, 50000, 'pending');
+
+    expect(await sweepOpenRefunds()).toMatchObject({ scanned: 1, recorded: 1 });
+    expect((await reload(order)).cancellations[0].refund.status).toBe('processing');
+
+    r.status = 'processed';
+    expect(await sweepOpenRefunds()).toMatchObject({ scanned: 1, settled: 1 });
+    expect((await reload(order)).cancellations[0].refund.status).toBe('completed');
+  });
+
+  it('with no refund at Razorpay the order stays owed and nothing is written', async () => {
+    const { order } = await seed();
+    await cancelA(order);
+    const before = await reload(order);
+
+    expect(await sweepOpenRefunds()).toMatchObject({ scanned: 1, recorded: 0, settled: 0, unmatched: 0 });
+    expect((await reload(order)).cancellations[0].refund).toEqual(before.cancellations[0].refund);
+  });
+
+  it('a partial dashboard refund is counted, never recorded as settled', async () => {
+    const { order, paymentId } = await seed();
+    await cancelA(order);
+    dashboardRefund(paymentId, 20000);
+
+    expect(await sweepOpenRefunds()).toMatchObject({ scanned: 1, recorded: 0, unmatched: 1 });
+    expect((await reload(order)).cancellations[0].refund.status).toBe('pending');
+  });
+
+  it('when Razorpay is down it changes nothing, does not throw, and stops asking', async () => {
+    const orders = [];
+    for (let i = 0; i < 5; i += 1) {
+      const s = await seed();
+      await cancelA(s.order);
+      orders.push(s.order);
+    }
+    gw.listForbidden = true;
+    gw.allFlaky = 1000;
+
+    const out = await sweepOpenRefunds();
+
+    expect(out.failed).toBe(3);
+    expect(out.scanned).toBe(3);
+    for (const o of orders) expect((await reload(o)).cancellations[0].refund.status).toBe('pending');
+  });
+
+  it('leaves alone orders with nothing unfinished, and orders older than the window', async () => {
+    await seed(); // paid, nothing cancelled
+    const old = await seed();
+    await cancelA(old.order);
+    dashboardRefund(old.paymentId, 50000);
+
+    const farFuture = Date.now() + 61 * 24 * 60 * 60 * 1000;
+    expect(await sweepOpenRefunds({ now: farFuture })).toMatchObject({ scanned: 0 });
+    expect((await reload(old.order)).cancellations[0].refund.status).toBe('pending');
+  });
+
+  it('an order with no Razorpay payment is skipped without asking Razorpay', async () => {
+    const { order, payment } = await seed();
+    await cancelA(order);
+    await Payment.updateOne({ _id: payment._id }, { $unset: { gatewayPaymentId: 1 } });
+
+    expect(await sweepOpenRefunds()).toMatchObject({ scanned: 1, skipped: 1, failed: 0 });
   });
 });
