@@ -1,7 +1,7 @@
 
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import LoginPage from '../login/page'; // Adjust path if needed
+import LoginPage from '../login/LoginClient';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 
