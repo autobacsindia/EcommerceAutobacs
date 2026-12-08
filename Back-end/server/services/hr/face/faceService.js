@@ -22,10 +22,10 @@ import { refuse, fail } from '../attendance/errors.js';
 import { getFaceEngine } from './engine.js';
 import {
   FACE_CONSENT_VERSION, CHALLENGE_ACTIONS, CHALLENGE_PURPOSES, CHALLENGE_TTL_SECONDS,
-  MIN_FRAMES, MAX_FRAMES, MAX_FRAME_BYTES, SCORE_ANCHOR, CONSISTENCY_MARGIN, FRAME_REPLAY_TTL_SECONDS,
+  MIN_FRAMES, MAX_FRAMES, MAX_FRAME_BYTES, SCORE_ANCHOR, CONSISTENCY_MARGIN, FRAME_REPLAY_TTL_SECONDS, ENROL_POSES,
 } from './constants.js';
 import {
-  motionMatches, cosine, scoreOf, yawOf, FRONTAL_MAX_YAW,
+  motionMatches, posesMatch, cosine, scoreOf, yawOf, FRONTAL_MAX_YAW,
 } from './liveness.js';
 
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
@@ -70,23 +70,50 @@ export async function faceStatus(employeeId) {
 
 // ── Challenges ───────────────────────────────────────────────────────────────
 /**
- * A random liveness challenge for this employee. `purpose` 'offline' lives as
- * long as an offline punch may be (the phone fetches one ahead while online).
+ * How the evidence for one challenge is checked. The SERVER picks it when the
+ * challenge is issued and keeps it with the challenge, so a phone cannot ask
+ * for the easier check afterwards.
+ *
+ *   look   — one photo, matched to the enrolled face. No movement. This is the
+ *            everyday clock-in (owner decision 2026-12-08). It does NOT prove a
+ *            live person; HrSettings.punchMovementCheck turns `motion` back on.
+ *   motion — 2–3 photos; the head must do the random `action`.
+ *   poses  — exactly 3 photos for enrolment: straight, then turned to one side,
+ *            then turned to the other.
  */
-export async function issueChallenge(employee, purpose = 'punch') {
-  if (!CHALLENGE_PURPOSES.includes(purpose)) throw fail('Unknown challenge purpose', 400);
-  const settings = purpose === 'offline' ? await getHrSettings() : null;
-  const ttl = purpose === 'offline' ? settings.offlineMaxHours * 3600 : CHALLENGE_TTL_SECONDS;
-  const challengeId = crypto.randomUUID();
-  const action = CHALLENGE_ACTIONS[crypto.randomInt(CHALLENGE_ACTIONS.length)];
-  const expiresAt = new Date(Date.now() + ttl * 1000);
-  await ephemeral.put(`ch:${challengeId}`, { employee: String(employee._id), purpose, action }, ttl);
-  return { challengeId, action, purpose, expiresAt };
+export function challengeMode(purpose, { poses = false, movementCheck = false } = {}) {
+  if (purpose === 'enrol') return poses ? 'poses' : 'motion';
+  return movementCheck ? 'motion' : 'look';
 }
 
-function checkFrames(frames) {
-  if (!Array.isArray(frames) || frames.length < MIN_FRAMES || frames.length > MAX_FRAMES) {
-    throw fail(`Send ${MIN_FRAMES}–${MAX_FRAMES} photos from the face check`, 400);
+/**
+ * A challenge for this employee. `purpose` 'offline' lives as long as an
+ * offline punch may be (the phone fetches one ahead while online). `poses` is
+ * sent by apps that know the three-photo enrolment; older apps get `motion`.
+ */
+export async function issueChallenge(employee, purpose = 'punch', { poses = false } = {}) {
+  if (!CHALLENGE_PURPOSES.includes(purpose)) throw fail('Unknown challenge purpose', 400);
+  const settings = await getHrSettings();
+  const ttl = purpose === 'offline' ? settings.offlineMaxHours * 3600 : CHALLENGE_TTL_SECONDS;
+  const challengeId = crypto.randomUUID();
+  // Always sent: an older app shows it and sends two photos, which `look` also accepts.
+  const action = CHALLENGE_ACTIONS[crypto.randomInt(CHALLENGE_ACTIONS.length)];
+  const mode = challengeMode(purpose, { poses: poses === true, movementCheck: settings.punchMovementCheck === true });
+  const expiresAt = new Date(Date.now() + ttl * 1000);
+  await ephemeral.put(`ch:${challengeId}`, { employee: String(employee._id), purpose, action, mode }, ttl);
+  return { challengeId, action, purpose, mode, steps: mode === 'poses' ? [...ENROL_POSES] : undefined, expiresAt };
+}
+
+const FRAME_COUNTS = Object.freeze({
+  look: [1, MAX_FRAMES],
+  motion: [MIN_FRAMES, MAX_FRAMES],
+  poses: [ENROL_POSES.length, ENROL_POSES.length],
+});
+
+function checkFrames(frames, mode) {
+  const [min, max] = FRAME_COUNTS[mode];
+  if (!Array.isArray(frames) || frames.length < min || frames.length > max) {
+    throw fail(min === max ? `Send ${min} photos from the face check` : `Send ${min}–${max} photos from the face check`, 400);
   }
   for (const f of frames) {
     if (!isImage(f) || f.length > MAX_FRAME_BYTES) throw fail('Face photos must be JPG or PNG, at most 1.5 MB each', 400);
@@ -94,15 +121,17 @@ function checkFrames(frames) {
 }
 
 /**
- * Consume the challenge and check the liveness evidence. Throws a refusal
- * (liveness_failed) or returns { engine, analyses, hashes, primary }.
+ * Consume the challenge and check the evidence. Throws a refusal
+ * (liveness_failed) or returns { engine, analyses, hashes, primary, mode }.
  */
 async function checkEvidence(employee, { challengeId, frames, mirrored = false }, purposes, settings) {
-  checkFrames(frames);
   const challenge = challengeId ? await ephemeral.take(`ch:${String(challengeId).slice(0, 64)}`) : null;
   if (!challenge || challenge.employee !== String(employee._id) || !purposes.includes(challenge.purpose)) {
     throw refuse('liveness_failed', 'The face check expired or was already used. Please start it again.');
   }
+  // A challenge issued before this release has no mode: it was a movement check.
+  const mode = FRAME_COUNTS[challenge.mode] ? challenge.mode : 'motion';
+  checkFrames(frames, mode);
   const hashes = frames.map(sha256);
   if (new Set(hashes).size !== hashes.length) {
     throw refuse('liveness_failed', 'The face check needs you to move as asked. Please try again.');
@@ -122,17 +151,20 @@ async function checkEvidence(employee, { challengeId, frames, mirrored = false }
   const first = analyses[0].face;
   const last = analyses[analyses.length - 1].face;
   if (Math.abs(yawOf(first.landmarks)) > FRONTAL_MAX_YAW) {
-    throw refuse('liveness_failed', 'Look straight at the camera at the start of the face check.');
+    throw refuse('liveness_failed', mode === 'look' ? 'Look straight at the camera.' : 'Look straight at the camera at the start of the face check.');
   }
-  if (!motionMatches(challenge.action, first, last, { mirrored: mirrored === true })) {
+  if (mode === 'motion' && !motionMatches(challenge.action, first, last, { mirrored: mirrored === true })) {
     throw refuse('liveness_failed', 'The face check needs you to move as asked. Please try again.');
+  }
+  if (mode === 'poses' && !posesMatch(first, analyses[1].face, analyses[2].face)) {
+    throw refuse('liveness_failed', 'Turn your face to the right for the second photo and to the left for the third. Please try again.');
   }
   const minConsistency = Math.max(0, settings.faceMatchThreshold - CONSISTENCY_MARGIN);
   for (let i = 1; i < analyses.length; i += 1) {
     const s = scoreOf(cosine(first.embedding, analyses[i].face.embedding), engine.cosineThreshold, SCORE_ANCHOR);
     if (s < minConsistency) throw refuse('liveness_failed', 'Keep your face in view for the whole check.');
   }
-  return { engine, analyses, hashes, primary: frames[0] };
+  return { engine, analyses, hashes, primary: frames[0], mode };
 }
 
 const rememberFrames = (employeeId, hashes) => Promise.all(
@@ -239,7 +271,7 @@ export async function verifyForPunch(employee, evidence, settings, { offline = f
   const template = decodeTemplate(templateRow.templateEnc);
 
   const purposes = offline ? ['offline', 'punch'] : ['punch'];
-  const { engine, analyses, hashes } = await checkEvidence(employee, evidence, purposes, settings);
+  const { engine, analyses, hashes, mode } = await checkEvidence(employee, evidence, purposes, settings);
   if (template.modelVersion !== engine.version) {
     throw refuse('not_enrolled', 'Face attendance was upgraded. Please enrol your face again in the app.');
   }
@@ -247,7 +279,8 @@ export async function verifyForPunch(employee, evidence, settings, { offline = f
   return {
     verdict: score >= settings.faceMatchThreshold ? 'match' : 'no_match',
     score,
-    livenessPassed: true,
+    // Only a movement check shows a live person; a one-look punch is a face match alone.
+    livenessPassed: mode === 'motion',
     modelVersion: engine.version,
     commit: () => rememberFrames(employee._id, hashes),
   };

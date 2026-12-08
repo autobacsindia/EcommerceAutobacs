@@ -21,6 +21,9 @@ const HrSettingsSchema = new mongoose.Schema({
 
   // Attendance
   faceMatchThreshold: { type: Number, default: 0.6, min: 0, max: 1 },
+  // Off (owner decision 2026-12-08): clock-in is one look at the camera, matched to the
+  // enrolled face. On: the phone also asks for a head movement, which a photo cannot do.
+  punchMovementCheck: { type: Boolean, default: false },
   gpsMaxAccuracyM: { type: Number, default: 100, min: 10, max: 1000 },
   offlineMaxHours: { type: Number, default: 24, min: 1, max: 168 },
   maxFaceAttempts: { type: Number, default: 3, min: 1, max: 10 },
