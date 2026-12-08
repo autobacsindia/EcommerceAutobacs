@@ -244,6 +244,8 @@ export const staffKeys = {
   /** Returns in the team panel — invalidate `returns()` after any return action. */
   returns: () => [...staffKeys.all, 'returns'] as const,
   returnList: (queue: string, params: Record<string, string> = {}) => [...staffKeys.returns(), 'list', queue, params] as const,
+  /** The admin's "customer refunds waiting for you to pay" notice (the `payout` queue's count). */
+  returnPayoutNotice: () => [...staffKeys.returns(), 'payout-notice'] as const,
   returnOne: (id: string) => [...staffKeys.returns(), 'one', id] as const,
   returnPreview: (id: string, choices: object = {}) => [...staffKeys.returns(), 'preview', id, choices] as const,
   suppliersOwe: (params: Record<string, string> = {}) => [...staffKeys.returns(), 'owed', params] as const,

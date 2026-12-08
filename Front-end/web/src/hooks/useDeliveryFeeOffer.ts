@@ -2,6 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from 'react';
 import { useDeliveryFeesPublic } from '@/hooks/queries/useDeliveryFeesPublic';
+import { isValidPinCode } from '@/lib/utils';
 
 /**
  * Whether to ask the server for the Black Friday delivery-fee waiver — INTENT only.
@@ -57,13 +58,11 @@ export function resetDeliveryFeeOfferIntent() {
   listeners.forEach((l) => l());
 }
 
-const VALID_PIN = /^[1-9]\d{5}$/;
-
 /** Pure decision, exported for tests: should this quote ask for the waiver? */
 export function shouldRequestOffer(choice: Choice, offerLive: boolean, pin: string | undefined): boolean {
   if (choice === 'on') return true;
   if (choice === 'off') return false;
-  return offerLive && VALID_PIN.test(pin ?? '');
+  return offerLive && isValidPinCode(pin);
 }
 
 /**
@@ -118,7 +117,7 @@ function readPin(): string {
   if (pinMemory !== null) return pinMemory;
   try {
     const v = typeof window !== 'undefined' ? window.sessionStorage.getItem(PIN_KEY) || '' : '';
-    pinMemory = /^[1-9]\d{5}$/.test(v) ? v : '';
+    pinMemory = isValidPinCode(v) ? v : '';
   } catch {
     pinMemory = '';
   }
@@ -132,7 +131,7 @@ export function useDeliveryPin(): [string, (pin: string) => void] {
     () => '',
   );
   const set = useCallback((next: string) => {
-    pinMemory = /^[1-9]\d{5}$/.test(next) ? next : '';
+    pinMemory = isValidPinCode(next) ? next : '';
     try {
       if (pinMemory) window.sessionStorage.setItem(PIN_KEY, pinMemory);
       else window.sessionStorage.removeItem(PIN_KEY);

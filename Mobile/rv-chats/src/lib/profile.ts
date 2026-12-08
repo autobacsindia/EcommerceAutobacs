@@ -4,7 +4,7 @@
  * these only let the screen say so before sending.
  */
 export const NAME_MAX = 80;
-export const STATUS_MAX = 200;
+export const STATUS_MAX = 80; // the server's limit (chatService STATUS_MAX_LENGTH)
 
 export type ClearAfter = 'never' | 'hour' | 'today' | 'week';
 

@@ -133,6 +133,36 @@ describe('Payment — create-order', () => {
     expect(res.body.data.amount).toBe(100000); // ₹1000 from DB → paise, NOT 999999
   });
 
+  // The PIN code is mandatory before any money moves. Order creation already refuses
+  // a bad one; this is the same rule held again at the payment door.
+  it.each(['12', '68201', 'ABC123', '012345'])('refuses (400) to open a Razorpay order when the delivery PIN is "%s"', async (pin) => {
+    testOrder = await createTestOrder({
+      shippingAddress: {
+        fullName: 'Test User', addressLine1: '123 Test St', city: 'Test City',
+        state: 'Test State', postalCode: pin, phone: '9876543210',
+      },
+    });
+    const res = await authed('post', `${BASE}/create-order`).send({
+      orderId: testOrder._id.toString(), currency: 'INR', receipt: testOrder.orderNumber,
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.body.code).toBe('PIN_CODE_REQUIRED');
+    expect(res.body.message).toMatch(/PIN code/);
+    const fresh = await Order.findById(testOrder._id).lean();
+    expect(fresh.razorpayOrderId ?? null).toBeNull();
+  });
+
+  it('refuses (400) to open a Razorpay order when the delivery PIN is missing altogether', async () => {
+    testOrder = await createTestOrder();
+    // The schema requires a PIN, so only an old or imported record can lack one.
+    await Order.collection.updateOne({ _id: testOrder._id }, { $unset: { 'shippingAddress.postalCode': '' } });
+    const res = await authed('post', `${BASE}/create-order`).send({
+      orderId: testOrder._id.toString(), currency: 'INR', receipt: testOrder.orderNumber,
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.body.code).toBe('PIN_CODE_REQUIRED');
+  });
+
   it('refuses (409) to open a second Razorpay order for an order that is already paid', async () => {
     testOrder = await createTestOrder({ status: 'processing', paymentStatus: 'paid' });
 

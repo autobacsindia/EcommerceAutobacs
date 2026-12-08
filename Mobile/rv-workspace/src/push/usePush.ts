@@ -31,6 +31,7 @@ import { routeFor } from './routes';
 import { classifyTokenError, pushStatus, type PushStatus } from './status';
 import { createTapHandler } from './tap';
 import { savedToken } from './token';
+import { createTokenGate } from './tokenGate';
 
 export type { PushStatus };
 
@@ -55,7 +56,14 @@ function projectId(): string | undefined {
  * without Firebase (or offline at launch) degrades to "the notification
  * centre still works" instead of an error.
  */
-export async function registerForPush({ ask }: { ask: boolean }): Promise<string | null> {
+/** The device token last seen — see ./tokenGate.ts for why the listener needs it. */
+const deviceTokens = createTokenGate();
+
+/**
+ * `rotated` is the device token the OS just handed the token listener. Passing
+ * it on means the token is NOT read again, so no further token event fires.
+ */
+export async function registerForPush({ ask, rotated }: { ask: boolean; rotated?: Notifications.DevicePushToken }): Promise<string | null> {
   if (!native || IS_MOCK || !Device.isDevice) { pushStatus.set('unsupported'); return null; }
   try {
     await ensureChannels();
@@ -70,7 +78,10 @@ export async function registerForPush({ ask }: { ask: boolean }): Promise<string
   if (!id) { pushStatus.set('no-service'); return null; } // no EAS project in this build
   let token: string;
   try {
-    token = (await Notifications.getExpoPushTokenAsync({ projectId: id })).data;
+    const device = rotated ?? (await Notifications.getDevicePushTokenAsync());
+    // Reading the token fires the token event: remember it first so the listener ignores that echo.
+    deviceTokens.note(device.data);
+    token = (await Notifications.getExpoPushTokenAsync({ projectId: id, devicePushToken: device })).data;
   } catch (err) {
     pushStatus.set(classifyTokenError(err));
     return null;
@@ -146,9 +157,11 @@ export function usePush(): void {
 
     const received = Notifications.addNotificationReceivedListener(refresh);
     const tapped = Notifications.addNotificationResponseReceivedListener(open);
-    const rotated = Notifications.addPushTokenListener(() => {
+    const rotated = Notifications.addPushTokenListener((t) => {
+      // Only for a token that really changed: the event also fires on every read of the
+      // same token, and registering reads it — unguarded, that never stops (./tokenGate.ts).
       // Expo's token is derived from the device token: ask Expo again and re-register.
-      void registerForPush({ ask: false });
+      if (deviceTokens.changed(t?.data)) void registerForPush({ ask: false, rotated: t });
     });
     // Back to the front: a registration that failed offline gets another go,
     // and the badge / lists catch up with anything that arrived meanwhile.

@@ -11,6 +11,7 @@ import { formatDateTimeIST, formatIsoDateIST } from '@/lib/datetime';
 import { duration } from '@/lib/teamActivity';
 import { foreignTotals } from '@/components/payments/api';
 import EntityLink from '@/components/ui/EntityLink';
+import RefundsToPayNotice from '@/components/staff/returns/RefundsToPayNotice';
 
 /**
  * Company overview — what every team is doing, on one page: today's numbers,
@@ -183,6 +184,8 @@ function CompanyOverview() {
 
           <section aria-labelledby="ov-money">
             <h2 id="ov-money" className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Money waiting</h2>
+            {/* Not a payment request, so not in the "to pay" tile: always today's queue. */}
+            {!past && <div className="mb-3"><RefundsToPayNotice /></div>}
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {/* Not the admin's queue any more: accounts decides these. Shown
                   without the warning tone, because nothing here is theirs to do. */}

@@ -11,6 +11,7 @@ import OfflineRefundDialog, { type OfflineRefundSubmission } from '@/components/
 import { offlineMethodLabel, promptRevertReason } from '@/lib/offlineRefund';
 import { useListParams } from '@/lib/hooks/useListParams';
 import ExtraChargesList from '@/components/payments/extras/ExtraChargesList';
+import RefundsToPayNotice from '@/components/staff/returns/RefundsToPayNotice';
 import { ListClear, ListDateRange, ListSearch, ListSelect } from '@/components/panel/ListControls';
 
 interface Refund {
@@ -258,6 +259,9 @@ function AdminRefunds() {
   return (
     <div className="p-8">
       <h1 className="text-3xl font-bold mb-8">Refunds Management</h1>
+
+      {/* Return refunds by bank transfer that Accounts sent to the admin are paid on /admin/approvals. */}
+      <div className="mb-6"><RefundsToPayNotice /></div>
 
       <section aria-label="Extra charges to refund" className="mb-6">
         <h2 className="mb-2 text-lg font-semibold">Extra charges to refund</h2>

@@ -58,6 +58,8 @@ export type CallAction =
   | { type: 'ended'; call: ServerCall; meId: string; notice?: string }
   | { type: 'error'; notice: string }
   | { type: 'minimise'; on: boolean }
+  /** What the server says is live for me right now (null = nothing), asked after a gap in the live feed. */
+  | { type: 'live'; callId: string | null }
   | { type: 'reset' };
 
 /** Words for the end of a call, from where I sit. */
@@ -102,6 +104,11 @@ export function callReducer(state: CallUiState, action: CallAction): CallUiState
       return { ...IDLE, phase: 'ended', notice: action.notice };
     case 'minimise':
       return { ...state, minimised: action.on };
+    case 'live':
+      // A ring or a "you're in a call" card whose call ended while the feed was closed: take it down.
+      // A call this phone is actually in is never touched here (its own events end it).
+      if (state.phase !== 'incoming' && state.phase !== 'rejoin') return state;
+      return state.call && state.call.id === action.callId ? state : IDLE;
     case 'reset':
       return IDLE;
     default:

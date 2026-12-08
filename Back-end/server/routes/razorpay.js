@@ -11,6 +11,7 @@ import csrfProtection from '../middleware/csrfMiddleware.js';
 import rateLimit from 'express-rate-limit';
 import { buildCookieOptions } from '../utils/cookieOptions.js';
 import { getClientIp } from '../middleware/rate-limit/clientIp.js';
+import { isIndianPinCode } from '../middleware/validators/order.js';
 
 const router = express.Router();
 
@@ -164,6 +165,18 @@ router.post("/create-order", optionalAuth, createOrderLimiter, validateRazorpayO
         success: false,
         code: 'ORDER_ALREADY_PAID',
         message: "This order is already paid. You don't need to pay again."
+      });
+    }
+
+    // No payment without a deliverable address. Order creation already refuses a
+    // missing or malformed PIN; this covers an order that reached the database some
+    // other way (an old record, an import), so money is never taken for a parcel no
+    // courier can route.
+    if (!isIndianPinCode(order.shippingAddress?.postalCode)) {
+      return res.status(400).json({
+        success: false,
+        code: 'PIN_CODE_REQUIRED',
+        message: 'This order has no valid delivery PIN code, so it cannot be paid yet. Please place the order again with a 6-digit PIN code, or contact us for help.'
       });
     }
 
