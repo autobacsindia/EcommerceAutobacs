@@ -229,15 +229,19 @@ export const csrfProtection = async (req, res, next) => {
   const actualToken   = req.headers['x-xsrf-token'];
 
   if (!actualToken || !expectedToken || expectedToken !== actualToken) {
+    // Bearer token exemption (a browser never sends this header cross-site).
+    // Checked BEFORE the failure is logged or counted: the staff phone apps send
+    // every write this way with no CSRF token, by design, so it is not a failure.
+    // Counting them got a whole office's address blocked for an hour (50 app
+    // writes in a minute) — every request from it, the website included.
+    if (req.headers.authorization?.startsWith('Bearer ')) {
+      return next();
+    }
+
     console.warn(`[SECURITY] CSRF token mismatch | IP: ${clientIP} | Path: ${req.method} ${req.path}`);
 
     // Fire-and-forget — don't await so response is not delayed
     trackCsrfFailure(clientIP).catch(() => {});
-
-    // Bearer token exemption (browser never sends these cross-site)
-    if (req.headers.authorization?.startsWith('Bearer ')) {
-      return next();
-    }
 
     const isUsingCookieAuth = req.cookies['accessToken'] || req.cookies['refreshToken'];
     if (isUsingCookieAuth) {

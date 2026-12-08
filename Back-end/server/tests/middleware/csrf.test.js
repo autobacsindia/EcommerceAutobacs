@@ -138,6 +138,44 @@ describe('Bearer-token exemption', () => {
     // CSRF exempted; request may fail with 401 (bad JWT) but NOT a CSRF 403
     expect(isCsrfRejection(res)).toBe(false);
   });
+
+  // Regression (2026-12-08): the staff phone apps send every write with a Bearer
+  // token and no CSRF token, by design. Those writes used to be COUNTED as CSRF
+  // failures before the exemption was applied, so 50 of them in a minute from one
+  // address (one busy phone, or an office behind one Wi-Fi) got that address
+  // blocked for an hour — every request from it, the website included.
+  it('does not count Bearer writes as CSRF failures (no warning, no block)', async () => {
+    const jestGlobals = await import('@jest/globals');
+    const warn = jestGlobals.jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const error = jestGlobals.jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      for (let i = 0; i < 60; i += 1) {
+        const res = await request(app)
+          .put('/api/v1/chat/push-token')
+          .set('Authorization', 'Bearer somefaketoken')
+          .set('X-Client', 'rv-chats')
+          .send({ token: 'ExponentPushToken[x]', platform: 'android' });
+        expect(isCsrfRejection(res)).toBe(false);
+      }
+      const security = [...warn.mock.calls, ...error.mock.calls].map((c) => String(c[0])).filter((m) => /CSRF/.test(m));
+      expect(security).toEqual([]);
+    } finally {
+      warn.mockRestore();
+      error.mockRestore();
+    }
+  });
+
+  it('still counts a write with neither a CSRF token nor a Bearer token', async () => {
+    const jestGlobals = await import('@jest/globals');
+    const warn = jestGlobals.jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const res = await request(app).post('/api/v1/cart').send({});
+      expect(isCsrfRejection(res)).toBe(true);
+      expect(warn.mock.calls.some((c) => /CSRF token mismatch/.test(String(c[0])))).toBe(true);
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
 
 // ── Excluded paths ────────────────────────────────────────────────────────────
