@@ -4,9 +4,10 @@
  * top bar on the other tabs. Drawn with a gradient and soft hill shapes, so it
  * needs no photo; pass `photo` to put a picture on the right when one is added.
  */
-import type { ReactNode } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import { Image, Pressable, Text, View, type ImageSourcePropType } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { setStatusBarStyle } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -83,6 +84,11 @@ function Hills() {
  */
 export function HeroShell({ children, photo, top = true }: { children: ReactNode; photo?: ImageSourcePropType; top?: boolean }) {
   const insets = useSafeAreaInsets();
+  // The clock and battery icons must be white over the green, and dark again on every other screen.
+  useFocusEffect(useCallback(() => {
+    setStatusBarStyle('light');
+    return () => setStatusBarStyle('dark');
+  }, []));
   return (
     <LinearGradient
       colors={gradients.hero}

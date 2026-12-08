@@ -1,5 +1,5 @@
 import { claimPayload, claimProblem, emptyClaim, fuelPreview, kmText } from '../src/lib/claims';
-import { expenseFields } from '../src/api/teams';
+import { expenseFields, teamPaths } from '../src/api/teams';
 
 const o = { maxKm: 500, billRequiredAbove: 500 };
 const today = '2026-12-07';
@@ -25,6 +25,17 @@ describe('fuel / travel claims', () => {
   test('an ordinary expense is unchanged', () => {
     const fields = expenseFields({ category: 'courier', description: 'x', payee: { name: 'A', method: '' }, amount: '100', clientId: 'c' });
     expect(fields.map(([k]) => k)).toEqual(['currency', 'amount', 'description', 'clientId', 'payee', 'category']);
+  });
+  test('the admin names the team; staff send none', () => {
+    // The server answers 400 "Choose the team the expense is for." to an admin
+    // who sends no team, on both the options read and the send.
+    const base = { category: 'courier', description: 'x', payee: { name: 'A', method: '' as const }, amount: '100', clientId: 'c' };
+    expect(expenseFields({ ...base, team: 'operations' })).toContainEqual(['team', 'operations']);
+    expect(expenseFields(base).find(([k]) => k === 'team')).toBeUndefined();
+    expect(expenseFields({ ...base, team: '' }).find(([k]) => k === 'team')).toBeUndefined();
+    expect(teamPaths.expenseOptions('accounts')).toBe('/payment-requests/expense-options?team=accounts');
+    expect(teamPaths.expenseOptions()).toBe('/payment-requests/expense-options');
+    expect(teamPaths.expenseOptions('')).toBe('/payment-requests/expense-options');
   });
   test('problems: date, km, limit', () => {
     expect(claimProblem({ ...emptyClaim(today), on: '' }, o, rest)).toMatch(/date/);

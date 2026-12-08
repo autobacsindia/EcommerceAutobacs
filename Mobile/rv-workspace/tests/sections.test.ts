@@ -1,0 +1,140 @@
+/**
+ * Home's menu rules (lib/sections.ts): it only ARRANGES what lib/roles.ts
+ * allows — never shows a section the role cannot open — and the shortcut data
+ * saved on the phone can never crash Home, whatever it holds.
+ */
+import { accessFor, NO_ACCESS } from '../src/lib/roles';
+import {
+  countOpen, GROUPS, groupSections, MAIN_MAX, mainSections, NO_USAGE, parseUsage, searchSections, sectionsFor, SHORTCUT_MAX, shortcutsFor, togglePin,
+} from '../src/lib/sections';
+
+const staff = (team: string, isHead = false, extra: Record<string, unknown> = {}) =>
+  ({ role: 'staff', staff: { team, isHead, teamLabel: team, ...extra } }) as unknown as Parameters<typeof accessFor>[0] & { role: string; staff: never };
+const admin = { role: 'admin', staff: null } as unknown as ReturnType<typeof staff>;
+const TEAMS = ['sales', 'accounts', 'procurement', 'operations', 'marketing', 'developer'];
+const everyone = [admin, ...TEAMS.flatMap((t) => [staff(t), staff(t, true)])];
+const menu = (me: ReturnType<typeof staff>) => sectionsFor(accessFor(me), me);
+
+describe('what is listed', () => {
+  it('lists nothing but Problems log for someone with no access', () => {
+    expect(sectionsFor(NO_ACCESS, admin).map((s) => s.id)).toEqual(['problems']);
+  });
+
+  it('gives every section a unique id, a known group and a route', () => {
+    const groups = GROUPS.map((g) => g.id);
+    for (const me of everyone) {
+      const list = menu(me);
+      expect(new Set(list.map((s) => s.id)).size).toBe(list.length);
+      for (const s of list) {
+        expect(groups).toContain(s.group);
+        expect(s.label.length).toBeGreaterThan(0);
+        expect(s.href).toBeTruthy();
+      }
+    }
+  });
+
+  it('follows the role rules: no approvals for sales, no new quotation for the admin', () => {
+    expect(menu(staff('sales')).map((s) => s.id)).not.toContain('approvals');
+    expect(menu(staff('accounts')).map((s) => s.id)).toContain('approvals');
+    expect(menu(admin).map((s) => s.id)).not.toContain('quotation-new');
+    expect(menu(admin).map((s) => s.id)).not.toContain('members');
+  });
+
+  it('puts the refunds work queue under Money and the others under Orders', () => {
+    const list = menu(admin);
+    expect(list.find((s) => s.id === 'queue-refunds')?.group).toBe('money');
+    expect(list.find((s) => s.id === 'queue-deliveries')?.group).toBe('orders');
+  });
+
+  it('groups keep every section exactly once and drop empty groups', () => {
+    for (const me of everyone) {
+      const list = menu(me);
+      const groups = groupSections(list);
+      expect(groups.flatMap((g) => g.items).length).toBe(list.length);
+      expect(groups.every((g) => g.items.length > 0)).toBe(true);
+    }
+  });
+});
+
+describe('main folders', () => {
+  it('are only sections the person can open, at most six, never repeated', () => {
+    for (const me of everyone) {
+      const list = menu(me);
+      const main = mainSections(list, me);
+      expect(main.length).toBeGreaterThan(0);
+      expect(main.length).toBeLessThanOrEqual(MAIN_MAX);
+      expect(new Set(main.map((s) => s.id)).size).toBe(main.length);
+      for (const s of main) expect(list).toContain(s);
+    }
+  });
+
+  it('start with what each team does most', () => {
+    expect(mainSections(menu(staff('accounts')), staff('accounts'))[0].id).toBe('approvals');
+    const seller = staff('sales', false, { canSell: true });
+    expect(mainSections(menu(seller), seller)[0].id).toBe('quotations');
+    // A sales member who cannot sell (support) starts with leads instead.
+    expect(mainSections(menu(staff('sales')), staff('sales'))[0].id).toBe('leads');
+    expect(mainSections(menu(staff('procurement')), staff('procurement'))[0].id).toBe('queue-procurement');
+    expect(mainSections(menu(staff('marketing')), staff('marketing'))[0].id).toBe('marketing');
+    expect(mainSections(menu(admin), admin)[0].id).toBe('approvals');
+  });
+
+  it('fall back to common sections for a team this file does not know', () => {
+    const me = staff('new-team');
+    expect(mainSections(menu(me), me).length).toBeGreaterThan(0);
+  });
+});
+
+describe('find', () => {
+  const list = menu(admin);
+  it('returns everything for an empty box', () => {
+    expect(searchSections(list, '   ')).toHaveLength(list.length);
+  });
+  it('matches the name or the description, any case, every word', () => {
+    expect(searchSections(list, 'REFUND').map((s) => s.id)).toEqual(expect.arrayContaining(['refunds', 'queue-refunds']));
+    expect(searchSections(list, 'gst invoice').map((s) => s.id)).toContain('gst-invoices');
+    expect(searchSections(list, 'courier').map((s) => s.id)).toContain('delivery-fees');
+  });
+  it('returns nothing for a word no section has', () => {
+    expect(searchSections(list, 'zzzz')).toEqual([]);
+  });
+});
+
+describe('shortcuts', () => {
+  const list = menu(admin);
+
+  it('reads saved data, and treats anything broken as empty', () => {
+    expect(parseUsage(null)).toEqual(NO_USAGE);
+    expect(parseUsage('not json')).toEqual(NO_USAGE);
+    expect(parseUsage('null')).toEqual(NO_USAGE);
+    expect(parseUsage('{"pinned":"x","opens":[1]}')).toEqual(NO_USAGE);
+    expect(parseUsage('{"pinned":["orders",5],"opens":{"orders":3,"bad":-1,"worse":"9"}}')).toEqual({ pinned: ['orders'], opens: { orders: 3 } });
+  });
+
+  it('pins, unpins, and stops at eight pins', () => {
+    let u = togglePin(NO_USAGE, 'orders');
+    expect(u.pinned).toEqual(['orders']);
+    expect(togglePin(u, 'orders').pinned).toEqual([]);
+    for (const id of ['a', 'b', 'c', 'd', 'e', 'f', 'g']) u = togglePin(u, id);
+    expect(u.pinned).toHaveLength(8);
+    expect(togglePin(u, 'ninth')).toBe(u);
+  });
+
+  it('shows pinned first, then the most opened; one open is not "most used"', () => {
+    let u = togglePin(NO_USAGE, 'suppliers');
+    u = countOpen(u, 'refunds');
+    for (let i = 0; i < 3; i += 1) u = countOpen(u, 'orders');
+    for (let i = 0; i < 2; i += 1) u = countOpen(u, 'returns');
+    expect(shortcutsFor(list, u).map((s) => s.id)).toEqual(['suppliers', 'orders', 'returns']);
+  });
+
+  it('leaves out main folders, unknown ids and sections the role lost', () => {
+    const u = { pinned: ['gone'], opens: { orders: 5, approvals: 9, members: 4 } };
+    expect(shortcutsFor(list, u, ['approvals']).map((s) => s.id)).toEqual(['orders']);
+  });
+
+  it('never shows more than eight', () => {
+    const opens = Object.fromEntries(list.map((s, i) => [s.id, i + 2]));
+    expect(shortcutsFor(list, { pinned: [], opens })).toHaveLength(SHORTCUT_MAX);
+  });
+});
