@@ -70,7 +70,7 @@ export async function emailOrderProgress(orderId, kind, { shipmentId = null, sta
   const to = user?.email || order.guestEmail;
   if (!to) return { status: 'no-recipient' };
 
-  const result = await emailHandler.sendOrderProgress({ to, order, user, kind, shipment, stage });
+  const result = await emailHandler.sendOrderProgress({ to, order, user, kind, shipment, stage, logKey: key });
   if (!result?.success) {
     throw new Error(`Progress email ${key} failed for order ${orderId}: ${result?.error || 'unknown error'}`);
   }

@@ -1,3 +1,9 @@
+// Before anything can open a server: a port-0 listen binds 127.0.0.1 (see the helper
+// for the measured collision this removes).
+import { installLoopbackListen } from './helpers/loopbackListen.js';
+
+installLoopbackListen();
+
 process.env.JWT_SECRET = 'test-secret-key-123';
 process.env.NODE_ENV = 'test';
 process.env.PORT = 5001;

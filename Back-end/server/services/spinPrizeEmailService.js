@@ -46,6 +46,8 @@ export const emailSpinPrize = async (orderId) => {
     name: user?.name || order.shippingAddress?.fullName || 'there',
     orderId: String(order._id),
     prize: result.prizeSnapshot,
+    order,
+    user,
   });
 
   await spinResultRepository.markPrizeEmailed(result._id);

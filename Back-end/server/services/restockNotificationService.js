@@ -109,6 +109,7 @@ export const emailBackInStock = async (requestId) => {
     product: { name: product.name, slug: product.slug, image },
     variantId: request.variantId ? request.variantId.toString() : null,
     variantLabel,
+    logKey: `restock:${requestId}`,
   });
 
   return { status: 'sent' };
