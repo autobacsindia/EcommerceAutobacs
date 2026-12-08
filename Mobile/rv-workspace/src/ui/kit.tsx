@@ -126,11 +126,12 @@ export function StatTile({
 
 /** A tappable menu line with an icon and an optional count badge. */
 export function NavRow({
-  icon, label, hint, count, onPress, last,
-}: { icon: IconName; label: string; hint?: string; count?: number | null; onPress: () => void; last?: boolean }) {
+  icon, label, hint, count, onPress, onLongPress, pinned, last,
+}: { icon: IconName; label: string; hint?: string; count?: number | null; onPress: () => void; onLongPress?: () => void; pinned?: boolean; last?: boolean }) {
   return (
     <Pressable
       onPress={onPress}
+      onLongPress={onLongPress}
       accessibilityRole="button"
       accessibilityLabel={count ? `${label}, ${count}` : label}
       style={({ pressed }) => [styles.nav, last && { borderBottomWidth: 0 }, pressed && { backgroundColor: colors.bg }]}
@@ -141,6 +142,7 @@ export function NavRow({
         {hint ? <T kind="caption">{hint}</T> : null}
       </View>
       {count ? <View style={styles.badge}><T style={styles.badgeText}>{count > 99 ? '99+' : count}</T></View> : null}
+      {pinned ? <Ionicons name="bookmark" size={14} color={colors.greenBright} /> : null}
       <Ionicons name="chevron-forward" size={18} color={colors.muted} />
     </Pressable>
   );

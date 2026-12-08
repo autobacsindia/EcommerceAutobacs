@@ -17,6 +17,8 @@ import { Pressable, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
+import { useMe } from '../../src/auth/session';
+import { TeamPicker } from '../../src/ui/TeamPicker';
 import { clientId as newClientId, errorMessage, teamsApi, type ExpenseCategory, type Frame } from '../../src/api';
 import {
   autoRoundOff, CUSTOM, customPayload, customProblem, emptyCustom, emptyRow, figures, rupeesInWords, rupeesText,
@@ -88,7 +90,16 @@ function RowEditor({
 
 export default function RaiseExpense() {
   const qc = useQueryClient();
-  const options = useQuery({ queryKey: EXPENSE_OPTIONS_KEY, queryFn: () => teamsApi.expenseOptions(), staleTime: 10 * 60_000 });
+  // The admin has no team of their own: they name the team the expense is for,
+  // and the server will not answer (400) until they do.
+  const admin = useMe().role === 'admin';
+  const [team, setTeam] = useState('');
+  const options = useQuery({
+    queryKey: [...EXPENSE_OPTIONS_KEY, admin ? team : 'own'],
+    queryFn: () => teamsApi.expenseOptions(admin ? team : undefined),
+    staleTime: 10 * 60_000,
+    enabled: !admin || !!team,
+  });
   const cid = useRef(newClientId());
 
   const [category, setCategory] = useState('');
@@ -120,6 +131,7 @@ export default function RaiseExpense() {
       custom: isCustom ? customPayload(draft, figs) : undefined,
       bills,
       clientId: cid.current,
+      team: admin ? team : undefined,
     }),
     onSuccess: async () => {
       await Promise.all([qc.invalidateQueries({ queryKey: MY_PAYMENTS_KEY }), qc.invalidateQueries({ queryKey: HOME_KEY })]);
@@ -142,6 +154,14 @@ export default function RaiseExpense() {
     return null;
   }
 
+  const teamCard = admin ? (
+    <Card style={{ gap: spacing.sm }}>
+      <T kind="label">Which team is this expense for?</T>
+      <TeamPicker value={team} onChange={(v) => { setTeam(v); setCategory(''); setProblem(null); send.reset(); }} />
+      {team ? null : <T kind="small">Choose a team to see what it can raise.</T>}
+    </Card>
+  ) : null;
+  if (admin && !team) return <Screen><Stack.Screen options={{ title: 'Raise an expense' }} />{teamCard}</Screen>;
   if (options.isPending) return <DetailSkeleton />;
   if (options.error) return <ErrorState message={errorMessage(options.error)} onRetry={() => void options.refetch()} />;
 
@@ -150,6 +170,7 @@ export default function RaiseExpense() {
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Raise an expense' }} />
+      {teamCard}
       <Card style={{ gap: spacing.sm }}>
         <T kind="label">What is it for?</T>
         {categories.length ? (
@@ -157,7 +178,7 @@ export default function RaiseExpense() {
         ) : (
           <T kind="small">Your team has no expense types to raise here. Use RV web.</T>
         )}
-        {opts?.reimbursement ? <Button label="Fuel or travel claim instead" icon="car-outline" onPress={() => router.replace('/payments/fuel')} /> : null}
+        {opts?.reimbursement ? <Button label="Fuel or travel claim instead" icon="car-outline" onPress={() => router.replace(admin ? { pathname: '/payments/fuel', params: { team } } : '/payments/fuel')} /> : null}
       </Card>
 
       {isCustom && custom ? (

@@ -49,6 +49,17 @@ export function createChatApi(http: Http) {
       });
       await http.setTokens({ accessToken: data.accessToken ?? null, refreshToken: data.refreshToken ?? null, signedIn: true });
     },
+    /** Finishes "Sign in with Google": the one-time code plus the secret this phone started with. */
+    loginWithGoogle: async (code: string, verifier: string): Promise<void> => {
+      const data = await http.request<{ accessToken?: string; refreshToken?: string }>('/auth/google/app/exchange', {
+        method: 'POST',
+        body: { code, verifier },
+        noAuthRetry: true,
+      });
+      // No Bearer pair means no session: never mark the phone signed in on a half answer.
+      if (!data.accessToken || !data.refreshToken) throw new Error('Google sign-in did not finish. Please try again.');
+      await http.setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken, signedIn: true });
+    },
     logout: () => http.logout(),
 
     me: () => http.get<Me>('/chat/me'),

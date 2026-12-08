@@ -400,6 +400,14 @@ class CancellationService {
     let order = await orderRepository.findById(orderId);
     if (!order) return { success: false, message: 'Order not found', statusCode: 404 };
 
+    // Fully refunded already (the payment axis follows completed refunds —
+    // orderPaymentStatusService). A second press is a no-op, not an error.
+    if (order.paymentStatus === 'refunded') {
+      return {
+        success: true, message: 'Nothing left to refund on this order.', repaired: false, results: [], refundedRupees: 0,
+      };
+    }
+
     if (order.paymentStatus !== 'paid') {
       return {
         success: false,

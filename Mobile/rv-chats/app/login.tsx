@@ -3,15 +3,17 @@ import { View } from 'react-native';
 import { errorMessage } from '../src/api';
 import { useSession } from '../src/auth/session';
 import { hasParked, type SavedAccount } from '../src/auth/accounts';
+import { askGoogle, GoogleSignInCancelled } from '../src/auth/googleSignIn';
 import { Avatar } from '../src/ui/chat';
 import { colors, spacing } from '../src/theme';
 import { Button, Card, Field, Logo, PasswordField, Screen, T } from '../src/ui';
 
 export default function Login() {
-  const { signIn } = useSession();
+  const { signIn, signInWithGoogle } = useSession();
   const [id, setId] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
@@ -27,6 +29,21 @@ export default function Login() {
       setError(errorMessage(err));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const google = async () => {
+    if (busy || googleBusy) return;
+    setGoogleBusy(true);
+    setError(null);
+    try {
+      const { code, verifier } = await askGoogle();
+      await signInWithGoogle(code, verifier);
+    } catch (err) {
+      // Closing the Google page is a choice, not a failure: say nothing.
+      if (!(err instanceof GoogleSignInCancelled)) setError(errorMessage(err));
+    } finally {
+      setGoogleBusy(false);
     }
   };
 
@@ -58,7 +75,11 @@ export default function Login() {
           onSubmitEditing={() => void submit()}
         />
         {error ? <T style={{ color: colors.bad }}>{error}</T> : null}
-        <Button label="Sign in" variant="primary" loading={busy} onPress={() => void submit()} />
+        <Button label="Sign in" variant="primary" loading={busy} disabled={googleBusy} onPress={() => void submit()} />
+        <Button label="Sign in with Google" variant="outline" icon="logo-google" loading={googleBusy} disabled={busy} onPress={() => void google()} />
+        <T kind="small" style={{ textAlign: 'center' }}>
+          Google works for staff with an email login. It opens Google, then brings you back here.
+        </T>
       </Card>
       <T kind="small" style={{ textAlign: 'center' }}>
         Forgot your password? Ask HR or your team head to reset it.

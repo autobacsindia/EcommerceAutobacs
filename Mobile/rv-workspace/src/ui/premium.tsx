@@ -31,15 +31,20 @@ export function ProgressRing({ value, size = 112, label, caption }: { value: num
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} accessible accessibilityLabel={`${label} ${caption ?? ''}`}>
       {Array.from({ length: TICKS }, (_, i) => (
-        <Animated.View
+        // The turn sits on a plain wrapper: an entry animation replaces the
+        // `transform` of the view it is on, which would drop every tick in the middle.
+        <View
           key={i}
-          entering={ZoomIn.delay(i * 7).duration(180)}
           style={{
-            position: 'absolute', width: tickW, height: thick, borderRadius: 1.5,
-            backgroundColor: i < filled ? colors.greenBright : colors.greenSoft,
+            position: 'absolute', width: tickW, height: thick,
             transform: [{ rotate: `${(360 / TICKS) * i}deg` }, { translateY: -(size / 2 - thick / 2) }],
           }}
-        />
+        >
+          <Animated.View
+            entering={ZoomIn.delay(i * 7).duration(180)}
+            style={{ flex: 1, borderRadius: 1.5, backgroundColor: i < filled ? colors.greenBright : colors.greenSoft }}
+          />
+        </View>
       ))}
       <Text style={{ fontFamily: font.extrabold, fontSize: size * 0.23, color: colors.ink }} maxFontSizeMultiplier={1.2}>{label}</Text>
       {caption ? <Text style={{ fontFamily: font.medium, fontSize: 12, color: colors.muted }} maxFontSizeMultiplier={1.2}>{caption}</Text> : null}

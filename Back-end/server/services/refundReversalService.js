@@ -34,6 +34,7 @@ import userRepository from '../repositories/userRepository.js';
 import orderRepository from '../repositories/orderRepository.js';
 import affiliateCommissionService from './affiliateCommissionService.js';
 import { notificationKey } from './orderStatusEmailService.js';
+import { syncOrderPaymentStatus } from './orderPaymentStatusService.js';
 import { fromPaise } from '../utils/money.js';
 import * as Sentry from '@sentry/node';
 
@@ -133,6 +134,15 @@ export const reverseRefundSideEffects = async ({
     await bestEffort(warnings, 'order payment status', context, () =>
       orderRepository.restorePaidAfterRevert(orderId));
   }
+
+  /*
+    …and for every surface, including the ones that never moved it themselves: an order
+    refunded piece by piece reaches `refunded` through orderPaymentStatusService once the
+    pieces cover the capture, so withdrawing ANY one of them must be able to bring it
+    back. Recomputed from the records that remain; a no-op when they still cover it.
+  */
+  await bestEffort(warnings, 'order payment status', context, () =>
+    syncOrderPaymentStatus(orderId, { allowDemote: true }));
 
   /*
     Drop the 'refunded' email stamp.

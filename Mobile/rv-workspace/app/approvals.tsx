@@ -13,7 +13,7 @@
  */
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, moneyApi, workApi, type BankTransfer, type CreditEntry, type PaymentRequest, type SupplierChange } from '../src/api';
 import { formatDay, formatWhen } from '../src/lib/dates';
@@ -82,6 +82,9 @@ function PaymentCard({ r }: { r: PaymentRequest }) {
           loading={credit.isPending}
           disabled={act.isPending}
         />
+      ) : null}
+      {step === null ? (
+        <Button label="See the bill and bank details" variant="ghost" icon="open-outline" onPress={() => router.push({ pathname: '/payments/[id]', params: { id: r.id } })} />
       ) : null}
       {credit.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(credit.error)}</T> : null}
       {act.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(act.error)}</T> : null}

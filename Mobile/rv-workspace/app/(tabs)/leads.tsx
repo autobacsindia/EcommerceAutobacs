@@ -11,7 +11,7 @@ import { router } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { errorMessage, leadsApi, type LeadView, type MetaLead, type WebsiteLead } from '../../src/api';
-import { useAccess } from '../../src/auth/session';
+import { useMe, useAccess } from '../../src/auth/session';
 import { formatWhen } from '../../src/lib/dates';
 import { rupees } from '../../src/lib/format';
 import { deadlineLine } from '../../src/lib/leads';
@@ -121,7 +121,8 @@ export default function LeadsTab() {
   const access = useAccess();
   const kinds: Kind[] = [...(access.websiteLeads ? ['website' as const] : []), ...(access.metaLeads ? ['meta' as const] : [])];
   const [kind, setKind] = useState<Kind>(kinds[0] ?? 'website');
-  const [view, setView] = useState<MetaView>('mine');
+  // The admin follows up no leads, so “Mine” is always empty for them: open on All.
+  const [view, setView] = useState<MetaView>(useMe().role === 'admin' ? 'all' : 'mine');
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   const [refreshing, setRefreshing] = useState(false);

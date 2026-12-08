@@ -8,8 +8,9 @@
  * link cannot open them. Which TABS a person sees is lib/roles.ts.
  */
 import { useEffect } from 'react';
-import { Text, View } from 'react-native';
+import { LogBox, Text, View } from 'react-native';
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
+import { isRunningInExpoGo } from 'expo';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -134,7 +135,7 @@ function Gate() {
   const signedIn = phase === 'signedIn' && !!me && access.allowed;
   return (
     <>
-    {signedIn ? <PushHost /> : null}
+    {signedIn && !IN_EXPO_GO ? <PushHost /> : null}
     <Stack screenOptions={header}>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="login" options={{ headerShown: false }} />
@@ -158,6 +159,7 @@ function Gate() {
         <Stack.Screen name="payments/new" options={{ title: 'Raise an expense' }} />
         <Stack.Screen name="payments/supplier" options={{ title: 'Pay a supplier' }} />
         <Stack.Screen name="payments/fuel" options={{ title: 'Fuel / travel claim' }} />
+        <Stack.Screen name="payments/[id]" options={{ title: 'Payment' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.bankTransfers}>
         <Stack.Screen name="bank-transfers" options={{ title: 'Bank transfers' }} />
@@ -301,6 +303,18 @@ function Gate() {
     </>
   );
 }
+
+/**
+ * Expo Go (the test app opened from a QR code) has no phone notifications on
+ * Android and throws when asked for them, so they are left off there. The
+ * installed app is never Expo Go.
+ */
+const IN_EXPO_GO = isRunningInExpoGo();
+
+// Test mode only: when the sign-in state flips, the navigator reports its new
+// screen list as an "unhandled action". Nothing is wrong and the installed app
+// never shows it; keep it out of the tester's way.
+if (__DEV__) LogBox.ignoreLogs(["The action 'ROUTE_NAMES_CHANGED'"]);
 
 /** Phone notifications for whoever is signed in (registers the token, handles taps). */
 function PushHost() {

@@ -27,6 +27,7 @@ import { enqueueOrderWhatsApp } from './whatsapp/orderWhatsAppService.js';
 import { describeGatewayRefundError, gatewayDescription } from '../utils/gatewayRefundErrors.js';
 import { unrecordedGatewayRefunds, sumPaise } from '../utils/refundReconcile.js';
 import { fromPaise } from '../utils/money.js';
+import { syncOrderPaymentStatus } from './orderPaymentStatusService.js';
 
 // Bounds on the refund listings below. A payment has a handful of refunds at most; the
 // account-wide fallback scans every refund created since the payment, which for this
@@ -1980,6 +1981,9 @@ class RazorpayService {
         order.refundDetails.failureReason = refundEntity.error?.description || 'Refund failed at gateway';
       }
       await orderRepository.save(order);
+      // One return rarely covers the whole order, but several refunds together can
+      // (a cancelled line + a returned line). Recomputed from every completed refund.
+      if (finalStatus === 'completed') await syncOrderPaymentStatus(order._id);
 
       // Notifications. The customer "refund initiated" email is already sent at
       // initiation; here we only alert support on a terminal FAILURE (money still
