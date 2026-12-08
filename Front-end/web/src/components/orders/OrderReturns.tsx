@@ -40,8 +40,18 @@ const CONSUMING: CustomerReturnStatus[] = ['pending', 'approved', 'courier_booke
 
 const STEPS = ['Raised', 'Approved', 'Picked up', 'Checked', 'Refunded'] as const;
 
+/**
+ * A return turns `refunded` when the refund is SENT; the money has arrived only when
+ * the refund itself is `completed`. Until then the last step stays unticked and the
+ * heading says it is on its way. A row with no refund status (older returns) counts as done.
+ */
+const REFUND_NOT_DONE = new Set(['pending', 'processing', 'failed']);
+export const refundArrived = (r: Pick<CustomerReturn, 'status' | 'refund'>): boolean =>
+  r.refund.status === 'completed' || (r.status === 'refunded' && !REFUND_NOT_DONE.has(r.refund.status));
+
 function stepReached(r: CustomerReturn): number {
-  if (r.status === 'refunded' || r.refund.status === 'completed') return 5;
+  if (refundArrived(r)) return 5;
+  if (r.status === 'refunded') return 4;
   if (r.inspection?.passed) return 4;
   if (r.status === 'received') return 3;
   if (r.status === 'approved' || r.status === 'courier_booked') return 2;
@@ -108,7 +118,7 @@ export default function OrderReturns({ requests, itemName }: {
                 <p className="font-display font-bold text-ink text-sm">
                   Return #{r._id.slice(-8).toUpperCase()} <span className="font-normal text-ink-muted">· raised {formatDateIST(r.createdAt)}</span>
                 </p>
-                <p className={`text-sm font-display font-bold ${closed ? 'text-red-600' : 'text-orange-700'}`}>{STATUS_TEXT[r.status] || r.status}</p>
+                <p className={`text-sm font-display font-bold ${closed ? 'text-red-600' : 'text-orange-700'}`}>{r.status === 'refunded' && !refundArrived(r) ? 'Refund on its way' : STATUS_TEXT[r.status] || r.status}</p>
               </div>
               <ul className="mt-2 space-y-0.5 text-sm text-ink/80">
                 {r.items.map((i, k) => {
