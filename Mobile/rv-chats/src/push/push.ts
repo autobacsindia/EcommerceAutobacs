@@ -26,6 +26,7 @@ import { api } from '../api';
 import { hasNativeModule, IS_EXPO_GO } from '../lib/nativeModule';
 import { getOpenChannel } from '../state/keys';
 import { isCallPush, pushChannel, pushTarget, shouldDropOld } from './routes';
+import { createTokenGate } from './tokenGate';
 
 type NotificationsModule = typeof import('expo-notifications');
 let loaded: NotificationsModule | null | undefined;
@@ -79,7 +80,14 @@ function projectId(): string | undefined {
 
 export type PushResult = 'registered' | 'unsupported' | 'denied' | 'failed';
 
-export async function registerForPush(): Promise<PushResult> {
+/** The device token last seen — see ./tokenGate.ts for why the listener needs it. */
+const deviceTokens = createTokenGate();
+
+/**
+ * `rotated` is the device token the OS just handed the token listener. Passing
+ * it on means the token is NOT read again, so no further token event fires.
+ */
+export async function registerForPush(rotated?: import('expo-notifications').DevicePushToken): Promise<PushResult> {
   const Notifications = notifications();
   if (!Notifications || !Device.isDevice) return 'unsupported';
   try {
@@ -116,7 +124,10 @@ export async function registerForPush(): Promise<PushResult> {
     if (status !== 'granted') return 'denied';
     const id = projectId();
     if (!id) return 'failed'; // no EAS project yet (see app.config.js)
-    const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: id });
+    const device = rotated ?? (await Notifications.getDevicePushTokenAsync());
+    // Reading the token fires the token event: remember it first so the listener ignores that echo.
+    deviceTokens.note(device.data);
+    const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: id, devicePushToken: device });
     await api.registerPush(token, Platform.OS === 'ios' ? 'ios' : 'android');
     // The token changed (reinstall, OS rotation): drop the old one at once, or
     // this phone would buzz twice per message until Expo reports it gone.
@@ -182,7 +193,11 @@ export function usePushTokenRefresh(enabled: boolean): void {
     if (!enabled || !Notifications) return undefined;
     // The listener hands over the raw FCM/APNs token; registerForPush turns it into
     // the Expo token the server stores (and drops the old one).
-    const sub = Notifications.addPushTokenListener(() => void registerForPush());
+    // Only for a token that really changed: the event also fires on every read of the
+    // same token, and registering reads it — unguarded, that never stops (./tokenGate.ts).
+    const sub = Notifications.addPushTokenListener((t) => {
+      if (deviceTokens.changed(t?.data)) void registerForPush(t);
+    });
     return () => sub.remove();
   }, [enabled]);
 }
