@@ -23,7 +23,7 @@ import { formatWhen } from '../src/lib/dates';
 import { canRemoveMember, filterMembers, isEmail, isIndianMobile, isUsername } from '../src/lib/people';
 import { MEMBERS_KEY } from '../src/work/keys';
 import { colors, spacing } from '../src/theme';
-import { Button, Card, Chip, ErrorState, Field, Screen, Segmented, T } from '../src/ui';
+import { Button, Card, Chip, ErrorState, Field, PasswordField, Screen, Segmented, T } from '../src/ui';
 import { ConfirmButton } from '../src/ui/ConfirmButton';
 import { Empty, ListSkeleton, Section } from '../src/ui/kit';
 import { usePullRefresh } from '../src/ui/usePullRefresh';
@@ -33,7 +33,7 @@ const GTM_ROLES = [
   { value: 'executive', label: 'GTM executive' },
   { value: 'support', label: 'Support' },
 ];
-const secure = { secureTextEntry: true, autoCapitalize: 'none', autoCorrect: false, maxLength: 72 } as const;
+const secure = { maxLength: 72 } as const;
 
 function useChange<V, R>(fn: (v: V) => Promise<R>, after?: () => void) {
   const qc = useQueryClient();
@@ -86,7 +86,7 @@ function AddPerson({ team }: { team: TeamList }) {
         <>
           <Field label="Username" value={f.username} onChangeText={(v) => set('username')(v.toLowerCase())} maxLength={30} autoCapitalize="none" autoCorrect={false}
             error={f.username && !isUsername(f.username) ? '3–30 of a–z, 0–9, dot, dash or underscore' : undefined} />
-          <Field label="Password (8 or more characters)" value={f.password} onChangeText={set('password')} {...secure} textContentType="newPassword" />
+          <PasswordField label="Password (8 or more characters)" value={f.password} onChangeText={set('password')} {...secure} textContentType="newPassword" />
           {team.team === 'sales' ? <Segmented value={f.subRole} onChange={set('subRole')} options={GTM_ROLES} /> : null}
           <ConfirmButton label="Make the login" confirmLabel="Yes, make it" disabled={!accountOk} loading={account.isPending}
             question={`Make a ${team.teamLabel} login for ${f.name.trim()} (${f.username.trim().toLowerCase()})? They can sign in at once.`}
@@ -136,7 +136,7 @@ function MemberCard({ m, team, myId, isAdmin }: { m: Member; team: TeamList; myI
       </View>
       {resettable && changing ? (
         <>
-          <Field label={`New password for ${m.name} (8 or more characters)`} value={password} onChangeText={(v) => { reset.reset(); setPassword(v); }} {...secure} textContentType="newPassword" />
+          <PasswordField label={`New password for ${m.name} (8 or more characters)`} value={password} onChangeText={(v) => { reset.reset(); setPassword(v); }} {...secure} textContentType="newPassword" />
           <ConfirmButton label="Save new password" confirmLabel="Yes, change it" disabled={password.length < 8} loading={reset.isPending}
             question={`Change ${m.name}'s password? They will be signed out everywhere and must sign in with the new one.`}
             onConfirm={() => { const p = password; setPassword(''); reset.mutate(p); }} />
