@@ -31,7 +31,7 @@ import fetch from 'node-fetch';
 import userRepository from '../../repositories/userRepository.js';
 import employeeRepository from '../../repositories/hr/employeeRepository.js';
 import { getRedisClient } from '../redisClient.js';
-import { TEAM_APP_CLIENT } from '../../utils/teamAppClient.js';
+import { TEAM_APP_CLIENT, WORKSPACE_APP_CLIENT } from '../../utils/teamAppClient.js';
 
 /** `state` values that belong to an app sign-in. A website `state` is a path and starts with '/'. */
 export const APP_STATE_PREFIX = 'app.';
@@ -46,6 +46,8 @@ const VERIFIER_RE = /^[A-Za-z0-9\-._~]{43,128}$/;
 /** Where each app is sent back to. Only apps listed here can use this sign-in. */
 const APP_RETURN = Object.freeze({
   [TEAM_APP_CLIENT]: 'autobacsteam://auth/google',
+  // RV Workspace: must match `scheme` in Mobile/rv-workspace/app.json.
+  [WORKSPACE_APP_CLIENT]: 'rvworkspace://auth/google',
 });
 
 export class AppSignInError extends Error {

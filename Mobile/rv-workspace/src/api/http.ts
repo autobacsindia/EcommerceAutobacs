@@ -97,7 +97,7 @@ export type StreamOptions = {
   signal?: AbortSignal;
 };
 
-const AUTH_FREE = ['/auth/login', '/auth/refresh', '/csrf-token'];
+const AUTH_FREE = ['/auth/login', '/auth/google/app/exchange', '/auth/refresh', '/csrf-token'];
 
 /** Tells the server this is the app: tokens in the body, not cookies. */
 export const CLIENT_HEADERS = { 'X-Client': 'rv-workspace' } as const;
