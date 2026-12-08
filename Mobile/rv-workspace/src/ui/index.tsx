@@ -1,6 +1,6 @@
 /**
  * Building blocks every screen uses — the approved mockup's look: light page,
- * white cards with hairline borders, green primary actions, soft status chips.
+ * soft floating white cards, rounded green primary actions, soft status chips.
  */
 import { useState, type ReactNode } from 'react';
 import {
@@ -22,7 +22,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
-import { colors, font, radius, spacing, type } from '../theme';
+import { colors, font, radius, shadow, spacing, type } from '../theme';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -56,14 +56,14 @@ export function T({
 const badge = require('../../assets/badge.png');
 
 /** Logo A + "AUTOBACS / RV WORKSPACE" lockup (the owner-approved Autobacs mark). Never plain text. */
-export function Logo({ size = 30, wordmark = true }: { size?: number; wordmark?: boolean }) {
+export function Logo({ size = 30, wordmark = true, onDark }: { size?: number; wordmark?: boolean; onDark?: boolean }) {
   return (
     <View style={styles.row} accessible accessibilityRole="image" accessibilityLabel="Autobacs RV Workspace">
       <Image source={badge} style={{ width: size, height: size }} resizeMode="contain" />
       {wordmark ? (
         <View style={{ marginLeft: 8 }}>
-          <Text style={[styles.wm, { fontSize: size * 0.5, lineHeight: size * 0.56 }]}>AUTOBACS</Text>
-          <Text style={[styles.wmSub, { fontSize: size * 0.33, letterSpacing: size * 0.03 }]}>RV WORKSPACE</Text>
+          <Text style={[styles.wm, { fontSize: size * 0.5, lineHeight: size * 0.56 }, onDark && { color: colors.white }]}>AUTOBACS</Text>
+          <Text style={[styles.wmSub, { fontSize: size * 0.33, letterSpacing: size * 0.03 }, onDark && { color: colors.greenLime }]}>RV WORKSPACE</Text>
         </View>
       ) : null}
     </View>
@@ -317,7 +317,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   // Tablets: one readable column, centred (phones are narrower than this anyway).
   content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl, width: '100%', maxWidth: 760, alignSelf: 'center' },
-  card: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, padding: 14 },
+  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, ...shadow.card },
   li: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -331,7 +331,7 @@ const styles = StyleSheet.create({
   chipGrey: { borderWidth: 1, borderColor: colors.line },
   chipText: { fontFamily: font.bold, fontSize: 11.5 },
   btn: {
-    minHeight: 46,
+    minHeight: 50,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.line,
@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 14,
   },
-  btnPrimary: { backgroundColor: colors.green, borderColor: colors.green },
+  btnPrimary: { backgroundColor: colors.green, borderColor: colors.green, ...shadow.raised, shadowOpacity: 0.18, elevation: 4 },
   btnGhost: { backgroundColor: 'transparent', borderColor: 'transparent' },
   btnText: { fontFamily: font.bold, fontSize: 15 },
   seg: { flexDirection: 'row', gap: 6 },
@@ -349,8 +349,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
     borderColor: colors.line,
-    borderRadius: 10,
-    paddingVertical: 9,
+    borderRadius: radius.md,
+    paddingVertical: 10,
     backgroundColor: colors.card,
   },
   segOn: { borderColor: colors.green, backgroundColor: colors.greenSoft },
@@ -359,9 +359,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.card,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
+    borderRadius: radius.md,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
     fontFamily: font.regular,
     fontSize: 15,
     color: colors.ink,

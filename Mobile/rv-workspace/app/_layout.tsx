@@ -93,9 +93,9 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
 }
 
 const header = {
-  headerStyle: { backgroundColor: colors.card },
+  headerStyle: { backgroundColor: colors.bg },
   headerTintColor: colors.ink,
-  headerTitleStyle: { fontFamily: font.heading, fontSize: 17, color: colors.ink },
+  headerTitleStyle: { fontFamily: font.heading, fontSize: 18, color: colors.ink },
   headerBackButtonDisplayMode: 'minimal' as const,
   headerShadowVisible: false,
   contentStyle: { backgroundColor: colors.bg },
