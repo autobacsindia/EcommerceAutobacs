@@ -73,3 +73,31 @@ test('star / pin / mark unread / starred use the web chat routes, ids encoded', 
     { method: 'GET', path: '/chat/starred?before=s9&limit=25' },
   ]);
 });
+
+test('a long thread is read page by page until the newest reply, within a fixed bound', async () => {
+  const paths: string[] = [];
+  const page = (from: number, more: boolean) => ({
+    root: { id: 'root' },
+    replies: Array.from({ length: 100 }, (_, i) => ({ id: `r${from + i}`, seq: from + i })),
+    nextAfter: more ? from + 99 : null,
+  });
+  const http = {
+    get: (path: string) => {
+      paths.push(path);
+      const after = Number(/after=(\d+)/.exec(path)?.[1] ?? 0);
+      return Promise.resolve(after === 0 ? page(1, true) : after === 100 ? page(101, true) : { root: { id: 'root' }, replies: [{ id: 'r201', seq: 201 }], nextAfter: null });
+    },
+  } as unknown as Http;
+  const t = await createChatApi(http).thread('root');
+  expect(t.replies).toHaveLength(201);
+  expect(t.replies[200]).toMatchObject({ id: 'r201' });
+  expect(paths).toEqual(['/chat/messages/root/thread?limit=100', '/chat/messages/root/thread?after=100&limit=100', '/chat/messages/root/thread?after=200&limit=100']);
+});
+
+test('a thread that never ends stops at the page bound', async () => {
+  let n = 0;
+  const http = { get: () => Promise.resolve({ root: {}, replies: [{ id: `r${(n += 1)}` }], nextAfter: n }) } as unknown as Http;
+  const t = await createChatApi(http).thread('root');
+  expect(n).toBe(10);
+  expect(t.replies).toHaveLength(10);
+});

@@ -64,9 +64,35 @@ export function applyToTimeline(list: Message[], ev: ChatEvent): Message[] {
     }
     case 'message_reactions':
       return ev.threadRoot ? list : setReactions(list, ev.messageId, ev.reactions);
+    case 'message_preview':
+      return ev.threadRoot ? list : patch(list, ev.messageId, (m) => ({ ...m, preview: ev.preview }));
     default:
       return list;
   }
+}
+
+/**
+ * The timeline after re-reading the newest page (app reopened, live feed
+ * reconnected, a pin changed).
+ *
+ * Older pages the person already scrolled up to are KEPT when the fresh page
+ * joins on to them (it shares a message with what is on screen, or it is the
+ * whole chat) — otherwise the list would snap back to the newest messages
+ * while they are reading. If the fresh page does not reach what was loaded
+ * (more than a page arrived while away) the old list is dropped, so there is
+ * never a hidden hole in the middle of a conversation. Sends still on their
+ * way (or failed) always stay.
+ */
+export function mergeRefetch(
+  prev: { messages: Message[]; nextBefore: number | null } | undefined,
+  page: { messages: Message[]; nextBefore: number | null },
+): { messages: Message[]; nextBefore: number | null } {
+  const pending = prev?.messages.filter((m) => m.pending) ?? [];
+  const kept = prev?.messages.filter((m) => !m.pending) ?? [];
+  const fresh = new Set(page.messages.map((m) => m.id));
+  const joins = page.nextBefore !== null && kept.some((m) => fresh.has(m.id));
+  if (!prev || !joins) return { messages: pending.reduce(upsert, page.messages), nextBefore: page.nextBefore };
+  return { messages: [...page.messages, ...pending].reduce(upsert, kept), nextBefore: prev.nextBefore };
 }
 
 /** Apply a live event to one thread's replies (root handled separately). */
@@ -81,6 +107,8 @@ export function applyToThread(rootId: string, replies: Message[], ev: ChatEvent)
       return markDeleted(replies, ev.messageId);
     case 'message_reactions':
       return ev.threadRoot === rootId ? setReactions(replies, ev.messageId, ev.reactions) : replies;
+    case 'message_preview':
+      return ev.threadRoot === rootId ? patch(replies, ev.messageId, (m) => ({ ...m, preview: ev.preview })) : replies;
     default:
       return replies;
   }

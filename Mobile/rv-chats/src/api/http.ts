@@ -6,9 +6,12 @@
  * Rules it enforces:
  * - Every failure is an ApiError with ONE person-readable sentence.
  *   status 0 = offline / timed out (code OFFLINE).
- * - 401 → one silent refresh (POST /auth/refresh), then one replay. If that
- *   fails the session is over: `onSignedOut` fires (the app goes to Login) and
- *   the error carries code SIGNED_OUT. Auth failure is never treated as success.
+ * - 401 → one silent refresh (POST /auth/refresh), then one replay. If the
+ *   server REFUSES the refresh (401) the session is over: `onSignedOut` fires
+ *   (the app goes to Login) and the error carries code SIGNED_OUT. A refresh
+ *   that merely could not be made (no network, server busy, 429, 5xx) keeps
+ *   the session and fails this one call, so a deploy or a weak signal never
+ *   signs anyone out. Auth failure is never treated as success.
  * - Auth is a Bearer pair: every call sends `X-Client: rv-chats`, so
  *   login/refresh answer with the tokens in the body (kept in SecureStore) and
  *   set no cookies. With a token the request goes out `credentials: 'omit'`
@@ -69,7 +72,12 @@ export type HttpDeps = {
   onSignedOut?: () => void;
   timeoutMs?: number;
   uploadTimeoutMs?: number;
+  /** The clock (tests). */
+  now?: () => number;
 };
+
+/** 'dead' = the server refused it (sign out); an ApiError = it could not be made (keep the session). */
+type RefreshResult = 'ok' | 'dead' | ApiError;
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export type RequestOptions = {
@@ -78,6 +86,8 @@ export type RequestOptions = {
   form?: FormData;
   /** Skip the refresh-and-replay step (login and refresh themselves). */
   noAuthRetry?: boolean;
+  /** Give up after this long instead of the default (big uploads need longer). */
+  timeoutMs?: number;
 };
 
 const AUTH_FREE = ['/auth/login', '/auth/refresh', '/csrf-token'];
@@ -91,7 +101,9 @@ export function createHttp(deps: HttpDeps) {
   let pair: TokenPair = EMPTY;
   let loaded = false;
   let csrf: string | null = null;
-  let refreshing: Promise<boolean> | null = null;
+  let refreshing: Promise<RefreshResult> | null = null;
+  const now = deps.now ?? Date.now;
+  let refreshFailedAt = -Infinity;
 
   async function tokens(): Promise<TokenPair> {
     if (!loaded) {
@@ -147,8 +159,11 @@ export function createHttp(deps: HttpDeps) {
     return csrf;
   }
 
-  /** One refresh at a time; concurrent 401s share it. */
-  function refresh(): Promise<boolean> {
+  /**
+   * One refresh at a time; concurrent 401s share it. 'dead' only when the
+   * server says so (401); anything else is an error worth retrying later.
+   */
+  function refresh(): Promise<RefreshResult> {
     if (!refreshing) {
       refreshing = (async () => {
         const { refreshToken } = await tokens();
@@ -163,14 +178,15 @@ export function createHttp(deps: HttpDeps) {
             timeoutMs,
             !refreshToken,
           );
-          if (!res.ok) return false;
+          if (res.status === 401) return 'dead';
+          if (!res.ok) return toError(res, await parse(res));
           const data = (await parse(res)) as { accessToken?: string; refreshToken?: string } | null;
           if (data?.accessToken) {
             await setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken ?? refreshToken, signedIn: true });
           }
-          return true;
-        } catch {
-          return false;
+          return 'ok';
+        } catch (err) {
+          return err instanceof ApiError ? err : new ApiError(OFFLINE_MESSAGE, 0, 'OFFLINE');
         }
       })().finally(() => {
         refreshing = null;
@@ -221,7 +237,7 @@ export function createHttp(deps: HttpDeps) {
     const res = await raw(
       path,
       { method, headers, body: form ?? (body !== undefined ? JSON.stringify(body) : undefined) },
-      form ? uploadTimeoutMs : timeoutMs,
+      options.timeoutMs ?? (form ? uploadTimeoutMs : timeoutMs),
       !accessToken,
     );
     const data = await parse(res);
@@ -232,8 +248,11 @@ export function createHttp(deps: HttpDeps) {
     }
 
     if (res.status === 401 && !options.noAuthRetry && !AUTH_FREE.includes(path)) {
-      if (!attempt.auth && (await refresh())) {
-        return request<T>(path, options, { ...attempt, auth: true });
+      if (!attempt.auth) {
+        const refreshed = await refresh();
+        if (refreshed === 'ok') return request<T>(path, options, { ...attempt, auth: true });
+        // Could not ask (offline, busy): the session may still be good. Keep it.
+        if (refreshed !== 'dead') throw refreshed;
       }
       await setTokens(EMPTY);
       deps.onSignedOut?.();
@@ -265,6 +284,14 @@ export function createHttp(deps: HttpDeps) {
     },
     /** For file downloads that need the same auth header. */
     authHeader: async (): Promise<Record<string, string>> => {
+      // These requests (photos, voice notes, the live feed) do not go through
+      // `request`, so nothing would renew a token that ran out while the app sat open.
+      const exp = tokenExpiry((await tokens()).accessToken);
+      // After a refresh that could not be made, wait before asking again: a screen full of photos
+      // would otherwise each ask, and the server limits refreshes per office address.
+      if (exp !== null && exp - now() < 60_000 && now() - refreshFailedAt > 30_000) {
+        if ((await refresh()) !== 'ok') refreshFailedAt = now();
+      }
       const { accessToken } = await tokens();
       return accessToken ? { ...CLIENT_HEADERS, Authorization: `Bearer ${accessToken}` } : { ...CLIENT_HEADERS };
     },
@@ -273,11 +300,27 @@ export function createHttp(deps: HttpDeps) {
     put: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PUT', body }),
     patch: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH', body }),
     del: <T>(path: string, body?: unknown) => request<T>(path, { method: 'DELETE', body }),
-    upload: <T>(path: string, form: FormData) => request<T>(path, { method: 'POST', form }),
+    upload: <T>(path: string, form: FormData, timeoutMs?: number) => request<T>(path, { method: 'POST', form, timeoutMs }),
   };
 }
 
 export type Http = ReturnType<typeof createHttp>;
+
+/**
+ * When a signed token runs out (ms since 1970), read from its middle part.
+ * null when it is not that kind of token or cannot be read — then nothing is assumed.
+ */
+export function tokenExpiry(token: string | null | undefined): number | null {
+  const part = token?.split('.')[1];
+  if (!part || typeof globalThis.atob !== 'function') return null;
+  try {
+    const b64 = part.replace(/-/g, '+').replace(/_/g, '/');
+    const claims = JSON.parse(globalThis.atob(b64.padEnd(Math.ceil(b64.length / 4) * 4, '='))) as { exp?: unknown };
+    return typeof claims.exp === 'number' && Number.isFinite(claims.exp) ? claims.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
 
 /** One plain sentence for any thrown thing. */
 export function errorMessage(err: unknown): string {

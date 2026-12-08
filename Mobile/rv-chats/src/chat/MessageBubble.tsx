@@ -30,6 +30,8 @@ type Props = {
   onOpenThread?: (m: Message) => void;
   onReact: (m: Message, emoji: string, on: boolean) => void;
   onRetry?: (m: Message) => void;
+  /** Remove a message that could not be sent. */
+  onDiscard?: (m: Message) => void;
   /** Tap the quoted message to jump to the original. */
   onOpenQuote?: (q: NonNullable<Message['quote']>) => void;
   /** Briefly tinted after a jump, so the eye finds it. */
@@ -39,7 +41,7 @@ type Props = {
 };
 
 function Bubble({
-  m, mine, showName, first = true, maxWidth, names, meId, onLongPress, onOpenThread, onReact, onRetry, onOpenQuote, highlight, othersReadSeq,
+  m, mine, showName, first = true, maxWidth, names, meId, onLongPress, onOpenThread, onReact, onRetry, onDiscard, onOpenQuote, highlight, othersReadSeq,
 }: Props) {
   if (m.kind === 'system') {
     return (
@@ -131,10 +133,20 @@ function Bubble({
           <Text style={styles.time}>{m.pending === 'sending' ? 'Sending…' : m.pending === 'failed' ? 'Not sent' : clock(m.createdAt)}</Text>
           {mine && m.pending !== 'failed' ? <ReadTick tick={tickFor(m, othersReadSeq)} /> : null}
         </View>
-        {m.pending === 'failed' && onRetry ? (
-          <Text onPress={() => onRetry(m)} style={styles.retry} accessibilityRole="button">
-            Tap to try again
-          </Text>
+        {m.pending === 'failed' && m.failReason ? <Text style={styles.failReason}>{m.failReason}</Text> : null}
+        {m.pending === 'failed' && (onRetry || onDiscard) ? (
+          <View style={styles.failRow}>
+            {onRetry ? (
+              <Text onPress={() => onRetry(m)} style={styles.retry} accessibilityRole="button" suppressHighlighting>
+                Tap to try again
+              </Text>
+            ) : null}
+            {onDiscard ? (
+              <Text onPress={() => onDiscard(m)} style={styles.retry} accessibilityRole="button" accessibilityLabel="Delete this unsent message" suppressHighlighting>
+                Delete
+              </Text>
+            ) : null}
+          </View>
         ) : null}
       </Pressable>
       {m.reactions.length ? (
@@ -241,7 +253,9 @@ const styles = StyleSheet.create({
   meta: { fontFamily: font.medium, fontSize: 11.5, color: colors.muted, marginBottom: 2 },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 2 },
   time: { fontFamily: font.regular, fontSize: 11, color: colors.muted },
-  retry: { fontFamily: font.bold, fontSize: 12.5, color: colors.bad, marginTop: 2 },
+  retry: { fontFamily: font.bold, fontSize: 12.5, color: colors.bad, marginTop: 2, paddingVertical: 4 },
+  failRow: { flexDirection: 'row', gap: 18, alignItems: 'center' },
+  failReason: { fontFamily: font.regular, fontSize: 12.5, color: colors.bad, marginTop: 2 },
   quote: { borderLeftWidth: 3, borderLeftColor: colors.green, backgroundColor: 'rgba(10,92,51,0.06)', borderRadius: 6, padding: 6, marginBottom: 4 },
   quoteBy: { fontFamily: font.bold, fontSize: 12, color: colors.green },
   file: {

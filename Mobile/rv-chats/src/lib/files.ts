@@ -27,6 +27,46 @@ export function prettySize(bytes: number | undefined): string {
 export const MAX_FILES = 10;
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 40 * 1024 * 1024;
+/** One message's files together (the server refuses a bigger request outright: config/attachments.js). */
+export const MAX_TOTAL_BYTES = 40 * 1024 * 1024;
+
+/**
+ * Which of the picked files still fit in one message, given what is already
+ * attached: at most MAX_FILES files and MAX_TOTAL_BYTES together. Files are
+ * taken in the order picked; one that does not fit is left out and the next
+ * smaller one may still go in.
+ */
+export function fitInMessage<F extends { size?: number }>(attached: F[], picked: F[]): { fit: F[]; tooMany: boolean; tooBig: boolean } {
+  let count = attached.length;
+  let bytes = attached.reduce((n, f) => n + (f.size ?? 0), 0);
+  const fit: F[] = [];
+  let tooMany = false;
+  let tooBig = false;
+  for (const f of picked) {
+    if (count >= MAX_FILES) {
+      tooMany = true;
+      continue;
+    }
+    if (bytes + (f.size ?? 0) > MAX_TOTAL_BYTES) {
+      tooBig = true;
+      continue;
+    }
+    fit.push(f);
+    count += 1;
+    bytes += f.size ?? 0;
+  }
+  return { fit, tooMany, tooBig };
+}
+
+/**
+ * How long to wait for an upload before calling it failed: a minute, plus
+ * time for the bytes at a slow mobile-data speed (about 100 KB a second),
+ * never more than seven minutes. A 40 MB video gets the full seven.
+ */
+export function uploadTimeoutMs(bytes: number): number {
+  const extra = Math.ceil(Math.max(0, bytes) / (100 * 1024)) * 1000;
+  return Math.min(7 * 60_000, 60_000 + extra);
+}
 
 /** What the server accepts (services/chatAttachmentService.js). */
 const ACCEPTED = /^(image\/(jpeg|jpg|png|webp|gif)|video\/(mp4|quicktime|x-m4v|webm)|audio\/(mp4|m4a|x-m4a|aac)|application\/pdf|text\/(csv|plain)|application\/vnd\.openxmlformats-officedocument\.(spreadsheetml\.sheet|wordprocessingml\.document))$/i;

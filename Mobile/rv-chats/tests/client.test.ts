@@ -1,4 +1,4 @@
-import { ApiError, createHttp, errorMessage, type TokenPair, type TokenStore } from '../src/api/http';
+import { ApiError, createHttp, errorMessage, tokenExpiry, type TokenPair, type TokenStore } from '../src/api/http';
 
 /** The ApiError a call rejected with (fails the test if it resolved). */
 const failure = (p: Promise<unknown>): Promise<ApiError> =>
@@ -11,7 +11,7 @@ const failure = (p: Promise<unknown>): Promise<ApiError> =>
 
 type Reply = { status: number; body?: unknown; raw?: string } | 'network';
 
-function harness(replies: Record<string, Reply[]>, start: Partial<TokenPair> = {}) {
+function harness(replies: Record<string, Reply[]>, start: Partial<TokenPair> = {}, now?: () => number) {
   let saved: TokenPair = { accessToken: null, refreshToken: null, signedIn: false, ...start };
   const tokens: TokenStore = { load: async () => saved, save: async (p) => void (saved = p) };
   const calls: { path: string; method: string; headers: Record<string, string>; credentials?: string; body?: string }[] = [];
@@ -32,7 +32,7 @@ function harness(replies: Record<string, Reply[]>, start: Partial<TokenPair> = {
     return { ok: r.status >= 200 && r.status < 300, status: r.status, text: async () => text, json: async () => JSON.parse(text) } as Response;
   }) as unknown as typeof fetch;
   const signedOut = jest.fn();
-  const http = createHttp({ baseUrl: 'https://api.test/api/v1', fetch: fetchFn, tokens, onSignedOut: signedOut });
+  const http = createHttp({ baseUrl: 'https://api.test/api/v1', fetch: fetchFn, tokens, onSignedOut: signedOut, now });
   return { http, calls, signedOut, saved: () => saved };
 }
 
@@ -49,6 +49,25 @@ describe('API client', () => {
     expect(h.signedOut).toHaveBeenCalledTimes(1);
     expect(h.saved()).toEqual({ accessToken: null, refreshToken: null, signedIn: false });
     expect(await h.http.isSignedIn()).toBe(false);
+  });
+
+  test.each([
+    ['the network drops', 'network' as const, 0],
+    ['the server is restarting (502)', { status: 502, body: {} }, 502],
+    ['the office is rate limited (429)', { status: 429, body: { message: 'Too many requests' } }, 429],
+    ['the office address is blocked (403)', { status: 403, body: { message: 'Forbidden' } }, 403],
+  ])('401 → refresh cannot be made because %s → still signed in, tokens kept', async (_why, reply, status) => {
+    const h = harness(
+      { '/hr/me': [{ status: 401, body: {} }], '/auth/refresh': [reply] },
+      { accessToken: 'old', refreshToken: 'r1', signedIn: true },
+    );
+    const err = await failure(h.http.get('/hr/me'));
+    expect(err.status).toBe(status);
+    expect(err.code).not.toBe('SIGNED_OUT');
+    expect(err.transient || status === 403).toBe(true);
+    expect(h.signedOut).not.toHaveBeenCalled();
+    expect(h.saved()).toEqual({ accessToken: 'old', refreshToken: 'r1', signedIn: true });
+    expect(await h.http.isSignedIn()).toBe(true);
   });
 
   test('401 → refresh succeeds → request replayed once with the new token', async () => {
@@ -196,5 +215,48 @@ describe('API client', () => {
       expect(w.credentials).toBe('include');
       expect(w.headers['X-XSRF-TOKEN']).toBe('c');
     });
+  });
+});
+
+describe('the header for photos, voice notes and the live feed', () => {
+  /** A signed-token look-alike that runs out at `expSec` (seconds since 1970). */
+  const jwt = (expSec: number) => `h.${globalThis.btoa(JSON.stringify({ exp: expSec })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.s`;
+  const T0 = 1_800_000_000_000;
+
+  test('tokenExpiry reads the time, and gives null for anything it cannot read', () => {
+    expect(tokenExpiry(jwt(1_800_000_600))).toBe(1_800_000_600_000);
+    expect(tokenExpiry('not-a-token')).toBeNull();
+    expect(tokenExpiry('a.%%%.c')).toBeNull();
+    expect(tokenExpiry(null)).toBeNull();
+  });
+
+  test('a token about to run out is renewed first, so the photo request carries a good one', async () => {
+    const fresh = jwt(T0 / 1000 + 1800);
+    const h = harness(
+      { '/auth/refresh': [{ status: 200, body: { accessToken: fresh, refreshToken: 'r2' } }] },
+      { accessToken: jwt(T0 / 1000 + 20), refreshToken: 'r1', signedIn: true },
+      () => T0,
+    );
+    expect((await h.http.authHeader()).Authorization).toBe(`Bearer ${fresh}`);
+    expect(h.calls.filter((c) => c.path === '/auth/refresh')).toHaveLength(1);
+  });
+
+  test('a token with plenty of time left is used as it is (no extra request)', async () => {
+    const good = jwt(T0 / 1000 + 900);
+    const h = harness({}, { accessToken: good, refreshToken: 'r1', signedIn: true }, () => T0);
+    expect((await h.http.authHeader()).Authorization).toBe(`Bearer ${good}`);
+    expect(h.calls).toHaveLength(0);
+  });
+
+  test('a renewal that cannot be made is not asked again for every photo on the screen', async () => {
+    const old = jwt(T0 / 1000 - 5);
+    let t = T0;
+    const h = harness({ '/auth/refresh': ['network'] }, { accessToken: old, refreshToken: 'r1', signedIn: true }, () => t);
+    for (let i = 0; i < 12; i += 1) expect((await h.http.authHeader()).Authorization).toBe(`Bearer ${old}`);
+    expect(h.calls.filter((c) => c.path === '/auth/refresh')).toHaveLength(1);
+    expect(h.signedOut).not.toHaveBeenCalled();
+    t += 31_000;
+    await h.http.authHeader();
+    expect(h.calls.filter((c) => c.path === '/auth/refresh')).toHaveLength(2);
   });
 });
