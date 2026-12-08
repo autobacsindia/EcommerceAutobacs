@@ -1,12 +1,11 @@
 /**
  * Sign-in, the signed-in customer, and their orders.
  *
- * The API sets httpOnly cookies on login, which React Native's networking layer
- * stores per app install — so after logging in, later calls are authenticated
- * without the app ever handling a token. If the backend also returns a token in
- * the body (its documented mobile path), we keep it as a belt-and-braces header.
+ * Login, sign-up and Google sign-in answer with a token pair, which the app
+ * keeps in secure storage (see ./client.ts and ../auth/session.ts).
  */
-import { api, resetGuestSession, setAccessToken } from './client';
+import { api, getRefreshToken, resetGuestSession, setSession } from './client';
+import { readTokenPair } from '../auth/session';
 import type { OrderMomentData } from '../orders/momentCopy';
 import { parseMoment } from '../orders/momentParse';
 import { customerOrderRef } from '../orders/orderRef';
@@ -37,8 +36,19 @@ const toCustomer = (u: AuthResponse['user']): Customer => ({
 });
 
 async function keepToken(res: AuthResponse) {
-  const token = res.accessToken ?? res.token;
-  if (token) await setAccessToken(token);
+  const pair = readTokenPair(res);
+  if (pair) await setSession(pair);
+}
+
+/** Finish "Continue with Google": swap the one-time code + secret for a session. */
+export async function loginWithGoogle(code: string, verifier: string): Promise<Customer> {
+  const res = await api.post<AuthResponse>('/auth/google/app/exchange', { code, verifier });
+  const pair = readTokenPair(res);
+  const customer = toCustomer(res.user);
+  // No token pair means no session: never show someone as signed in on a half answer.
+  if (!pair || !customer.id) throw new Error('Google sign-in did not finish. Please try again.');
+  await setSession(pair);
+  return customer;
 }
 
 export async function login(email: string, password: string): Promise<Customer> {
@@ -71,11 +81,13 @@ export async function fetchMe(signal?: AbortSignal): Promise<Customer | null> {
 
 export async function logout(): Promise<void> {
   try {
-    await api.post('/auth/logout', {});
+    // Hand the refresh token back so the server ends this session for good.
+    const refreshToken = await getRefreshToken();
+    await api.post('/auth/logout', refreshToken ? { refreshToken } : {});
   } catch {
     // Signing out locally must succeed even if the call fails.
   }
-  await setAccessToken(null);
+  await setSession(null);
   // A fresh guest id, so the next person on this phone starts with an empty cart.
   await resetGuestSession();
 }
