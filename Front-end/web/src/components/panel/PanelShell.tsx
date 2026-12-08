@@ -298,7 +298,10 @@ export default function PanelShell({
                       {section.onToggle && <ChevronRight className={`mt-1 h-3.5 w-3.5 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />}
                     </button>
                   );
-                })() : (
+                })() : !section.onToggle ? (
+                  // A plain heading: the group cannot fold, so it is not a button.
+                  <p className="pn-section px-3 py-1.5">{section.title}</p>
+                ) : (
                   <button
                     type="button"
                     onClick={section.onToggle}
