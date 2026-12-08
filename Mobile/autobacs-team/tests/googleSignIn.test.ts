@@ -63,7 +63,7 @@ describe('Google sign-in: finishing with the server', () => {
       return { ok: r.status < 300, status: r.status, text: async () => text, json: async () => JSON.parse(text) } as Response;
     }) as unknown as typeof fetch;
     const http = createHttp({ baseUrl: 'https://api.test/api/v1', fetch: fetchFn, tokens });
-    const api = createHrApi({ http, isWeb: false, downloadPdf: async () => '', baseUrl: 'https://api.test/api/v1' });
+    const api = createHrApi({ http, isWeb: false, readFile: async () => new Uint8Array([1, 2, 3]), downloadPdf: async () => '', baseUrl: 'https://api.test/api/v1' });
     return { api, calls, saved: () => saved };
   }
 
