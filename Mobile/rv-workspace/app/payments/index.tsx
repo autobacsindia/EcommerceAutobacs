@@ -5,8 +5,11 @@
  * get the panel's own filters (To approve · With admin to pay · On hold · …)
  * and, on an approved payment, Put on hold / Release hold when the server's
  * can.hold / can.release say so (POST /payment-requests/:id/hold|release).
- * Approving and declining are on "Waiting for approval". A request still
- * waiting for accounts can be cancelled when the server says so (can.cancel).
+ * Tap a payment to open it (payments/[id]): the bank details, the bills, the
+ * history, and Approve / Decline / Record payment when the server's `can`
+ * allows — accounts approves, then the admin pays, as on RV web. The admin
+ * opens on "To pay", like RV web's /admin/payments.
+ * A request still waiting for accounts can be cancelled when the server says so (can.cancel).
  * Every amount is the server's; nothing changes on screen until it answered.
  */
 import { useState } from 'react';
@@ -14,7 +17,7 @@ import { View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, moneyApi, teamsApi, type MyPayment, type MyPaymentTab } from '../../src/api';
-import { useAccess } from '../../src/auth/session';
+import { useAccess, useMe } from '../../src/auth/session';
 import { formatWhen } from '../../src/lib/dates';
 import { rupees } from '../../src/lib/format';
 import { HOME_KEY, MY_PAYMENTS_KEY } from '../../src/work/keys';
@@ -25,8 +28,15 @@ import { Empty, PagedList, ReasonBox } from '../../src/ui/kit';
 const tone = (status: string): Tone =>
   status === 'paid' ? 'ok' : status === 'declined' || status === 'cancelled' ? 'bad' : status === 'on_hold' ? 'warn' : 'info';
 
-/** Accounts' first row of filters; the rest sit under "More". */
-const ACCOUNTS_TOP: MyPaymentTab[] = ['to_approve', 'to_pay', 'on_hold'];
+/** The desk's first row of filters; the rest sit under "More". */
+const DESK_TOP: MyPaymentTab[] = ['to_approve', 'to_pay', 'on_hold'];
+/** What the main button on a card says: the next step this person owes it (the server's `can`). */
+export function nextStep(can: MyPayment['can']): { label: string; primary: boolean } {
+  if (can?.approve && can?.pay) return { label: 'Open — approve or pay', primary: true };
+  if (can?.approve) return { label: 'Open — approve or decline', primary: true };
+  if (can?.pay) return { label: 'Open — record payment', primary: true };
+  return { label: 'Open details', primary: false };
+}
 
 function amountText(p: MyPayment): string {
   if (p.rupeesPending && p.foreignAmount != null) return `${p.currency ?? ''} ${p.foreignAmount.toLocaleString('en-IN')}`.trim();
@@ -50,6 +60,7 @@ function PaymentCard({ p }: { p: MyPayment }) {
     mutationFn: (v: { action: 'hold'; note: string } | { action: 'release' }) => (v.action === 'hold' ? moneyApi.holdPayment(p.id, v.note) : moneyApi.releasePayment(p.id)),
     onSettled: () => { setHoldStep(null); return reread(); },
   });
+  const step = nextStep(p.can);
   return (
     <Card style={{ gap: spacing.sm }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm }}>
@@ -63,7 +74,7 @@ function PaymentCard({ p }: { p: MyPayment }) {
       {p.description ? <T kind="small" numberOfLines={3}>{p.description}</T> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
         <Chip label={p.statusLabel} tone={tone(p.status)} />
-        {p.requestedBy ? <T kind="caption">Raised by {p.requestedBy}</T> : null}
+        {p.requestedBy ? <T kind="caption">Raised by {p.requestedBy}{p.teamLabel ? ` (${p.teamLabel})` : ''}</T> : null}
       </View>
       {p.credit ? (
         <T kind="small">
@@ -73,6 +84,12 @@ function PaymentCard({ p }: { p: MyPayment }) {
       {p.decisionNote && (p.status === 'declined' || p.status === 'on_hold') ? (
         <T kind="small" style={{ color: p.status === 'declined' ? colors.bad : colors.warn }}>{p.status === 'declined' ? 'Reason' : 'On hold'}: {p.decisionNote}</T>
       ) : null}
+      <Button
+        label={step.label}
+        variant={step.primary ? 'primary' : 'outline'}
+        icon={step.primary ? 'shield-checkmark-outline' : 'open-outline'}
+        onPress={() => router.push({ pathname: '/payments/[id]', params: { id: p.id } })}
+      />
       {cancel.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(cancel.error)}</T> : null}
       {hold.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(hold.error)}</T> : null}
       {holdStep === 'hold' ? (
@@ -117,8 +134,10 @@ function PaymentCard({ p }: { p: MyPayment }) {
 export default function Payments() {
   const qc = useQueryClient();
   const access = useAccess();
-  // Accounts opens on its own job — the requests waiting for a decision (RV web /team/payments).
-  const [tab, setTab] = useState<MyPaymentTab>(access.paymentsDesk ? 'to_approve' : 'open');
+  const admin = useMe().role === 'admin';
+  // Accounts opens on its own job — the requests waiting for a decision (RV web /team/payments);
+  // the admin on what is approved and waiting to be paid (RV web /admin/payments).
+  const [tab, setTab] = useState<MyPaymentTab>(admin ? 'to_pay' : access.paymentsDesk ? 'to_approve' : 'open');
   const [refreshing, setRefreshing] = useState(false);
   const query = useInfiniteQuery({
     queryKey: [...MY_PAYMENTS_KEY, tab],
@@ -144,14 +163,20 @@ export default function Payments() {
       {access.paymentsDesk ? (
         <>
           <Segmented
-            value={ACCOUNTS_TOP.includes(tab) ? tab : 'all'}
+            value={DESK_TOP.includes(tab) ? tab : 'all'}
             onChange={setTab}
-            options={[{ value: 'to_approve', label: 'To approve' }, { value: 'to_pay', label: 'With admin' }, { value: 'on_hold', label: 'On hold' }, { value: 'all', label: 'More' }]}
+            options={admin
+              ? [{ value: 'to_pay', label: 'To pay' }, { value: 'to_approve', label: 'To approve' }, { value: 'on_hold', label: 'On hold' }, { value: 'all', label: 'More' }]
+              : [{ value: 'to_approve', label: 'To approve' }, { value: 'to_pay', label: 'With admin' }, { value: 'on_hold', label: 'On hold' }, { value: 'all', label: 'More' }]}
           />
-          {ACCOUNTS_TOP.includes(tab) ? null : (
+          {DESK_TOP.includes(tab) ? null : (
             <Segmented value={tab} onChange={setTab} options={[{ value: 'all', label: 'All' }, { value: 'paid', label: 'Paid' }, { value: 'declined', label: 'Declined' }]} />
           )}
-          {tab === 'to_approve' ? <Button label="Approve or decline on “Waiting for approval”" variant="ghost" icon="shield-checkmark-outline" onPress={() => router.push('/approvals')} /> : null}
+          <T kind="caption">
+            {tab === 'to_pay' ? (admin ? 'Approved by accounts — pay from the bank, then open it and record the payment.' : 'Approved — waiting for the admin to pay.')
+              : tab === 'to_approve' ? 'Waiting for a decision. Open one to see the bill and bank details, then approve or decline.'
+              : tab === 'on_hold' ? 'On hold — cannot be paid until the hold is released.' : 'Tap a payment to open it.'}
+          </T>
         </>
       ) : (
         <Segmented
@@ -164,10 +189,10 @@ export default function Payments() {
         query={query}
         what="Payments"
         rowsOf={(p) => p.requests}
-        empty={<Empty icon="wallet-outline" title={tab === 'open' || tab === 'to_approve' ? 'Nothing waiting' : 'No payments here'} hint="Fuel, courier or a tool for work? Raise it as an expense." />}
+        empty={<Empty icon="wallet-outline" title={tab === 'open' || tab === 'to_approve' || tab === 'to_pay' ? 'Nothing waiting' : 'No payments here'} hint="Fuel, courier or a tool for work? Raise it as an expense." />}
         render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((p) => <PaymentCard key={p.id} p={p} />)}</View>}
       />
-      <T kind="caption" style={{ textAlign: 'center' }}>Fuel claims, foreign bills and paying a supplier not saved yet are raised on RV web.</T>
+      <T kind="caption" style={{ textAlign: 'center' }}>Raising a foreign bill, paying many supplier bills in one transfer and editing a request are on RV web.</T>
     </Screen>
   );
 }

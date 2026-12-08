@@ -32,6 +32,7 @@ import { RETURN_CHAT_JOB } from './chatBusinessUpdates.js';
 import { OFFLINE_METHODS, offlineMethodLabel } from '../config/offlineRefund.js';
 import { suggestedRestockingRupees, effectiveFault } from '../config/returnPolicy.js';
 import { isSplitPaid, SPLIT_REFUND_MESSAGE } from '../utils/splitPayment.js';
+import { syncOrderPaymentStatus } from './orderPaymentStatusService.js';
 
 /** Round rupees to 2dp so refund math never carries float dust. */
 export const money = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -348,6 +349,9 @@ const recordOfflineRefund = async (req, { rr, order, payment, finalAmount, offli
       }
     });
   }
+  // This refund together with earlier ones (a cancelled line, another return) may now
+  // cover the whole order. Idempotent; never throws.
+  await syncOrderPaymentStatus(rr.order);
   // reverseReturnLtvOnce swallows its own errors, but wrap it anyway so a future
   // change there cannot reach back into this path.
   await bestEffort('LTV reversal', () => reverseReturnLtvOnce(rr._id.toString()));
@@ -666,6 +670,8 @@ export async function initiateRefund(req, { authorize = null, payout = false } =
     if (completed && await returnRequestRepository.claimPaymentRecord(rr._id)) {
       await paymentRepository.recordRefund(payment._id, finalAmount, 'return_refund');
     }
+    // Together with earlier refunds this one may now cover the whole order.
+    if (completed) await syncOrderPaymentStatus(order._id);
 
     // Net-LTV reversal only when the money has actually left (instant/optimum refunds
     // come back `processed`). For a normal-speed refund it stays `processing` here and

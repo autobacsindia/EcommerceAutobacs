@@ -289,7 +289,15 @@ export type MonthView = { month: string; days: AttendanceDay[]; summary: MonthSu
 
 export type ChallengeAction = 'turn_left' | 'turn_right' | 'move_closer';
 export type ChallengePurpose = 'punch' | 'enrol' | 'offline';
-export type Challenge = { challengeId: string; action: ChallengeAction; purpose: ChallengePurpose; expiresAt: string };
+/**
+ * How the server will check this face check (it decides, not the phone):
+ *   look   — one photo matched to the enrolled face (the everyday clock-in);
+ *   motion — two photos and the random `action`;
+ *   poses  — three photos for set-up: straight, right, left.
+ * A server from before 2026-12 sends no mode: that is `motion`.
+ */
+export type ChallengeMode = 'look' | 'motion' | 'poses';
+export type Challenge = { challengeId: string; action: ChallengeAction; purpose: ChallengePurpose; mode?: ChallengeMode; expiresAt: string };
 
 /** A captured camera frame on disk (deleted right after upload). */
 export type Frame = { uri: string; mimeType: 'image/jpeg' };

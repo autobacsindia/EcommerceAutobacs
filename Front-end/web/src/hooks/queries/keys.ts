@@ -416,6 +416,11 @@ export const attributionKeys = {
 
 /** `/admin/overview` — the admin's Company overview (teams, money waiting, activity). */
 export const overviewKeys = { all: ['admin-overview'] as const };
+/** Admin → Payments → "To pay": everything the admin has to pay (GET /admin/to-pay). */
+export const toPayKeys = {
+  all: ['admin-to-pay'] as const,
+  list: (type: string = '') => ['admin-to-pay', 'list', type] as const,
+};
 
 // A customer's own returns, per order (the tracker on the order page).
 export const customerReturnKeys = {

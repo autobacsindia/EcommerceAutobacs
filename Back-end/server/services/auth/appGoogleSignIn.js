@@ -36,7 +36,7 @@ import fetch from 'node-fetch';
 import userRepository from '../../repositories/userRepository.js';
 import employeeRepository from '../../repositories/hr/employeeRepository.js';
 import { getRedisClient } from '../redisClient.js';
-import { TEAM_APP_CLIENT, WORKSPACE_APP_CLIENT, ROAVION_APP_CLIENT } from '../../utils/teamAppClient.js';
+import { TEAM_APP_CLIENT, RV_CHATS_CLIENT, WORKSPACE_APP_CLIENT, ROAVION_APP_CLIENT } from '../../utils/teamAppClient.js';
 
 /** `state` values that belong to an app sign-in. A website `state` is a path and starts with '/'. */
 export const APP_STATE_PREFIX = 'app.';
@@ -55,6 +55,8 @@ const VERIFIER_RE = /^[A-Za-z0-9\-._~]{43,128}$/;
  */
 const APPS = Object.freeze({
   [TEAM_APP_CLIENT]: Object.freeze({ back: 'autobacsteam://auth/google', who: 'staff' }),
+  // RV Chats: must match `scheme` in Mobile/rv-chats/app.json.
+  [RV_CHATS_CLIENT]: Object.freeze({ back: 'rvchats://auth/google', who: 'staff' }),
   // RV Workspace: must match `scheme` in Mobile/rv-workspace/app.json.
   [WORKSPACE_APP_CLIENT]: Object.freeze({ back: 'rvworkspace://auth/google', who: 'staff' }),
   [ROAVION_APP_CLIENT]: Object.freeze({ back: 'roavion://auth/google', who: 'customer' }),

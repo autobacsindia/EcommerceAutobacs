@@ -41,6 +41,8 @@ import { createMockPartnersApi } from './partnersMock';
 import { createIncentivesApi, type IncentivesApi } from './incentives';
 import { createMockIncentivesApi } from './incentivesMock';
 import { downloadToCache } from '../files/download';
+import { createPayDeskApi, type PayDeskApi } from './payDesk';
+import { createMockPayDeskApi } from './payDeskMock';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_WS_MOCK === '1';
 
@@ -62,6 +64,9 @@ export const tasksApi: TasksApi = IS_MOCK
 
 /** Every team's own pages: delays, payments, Roav Points, Google reviews (+ the work queues). */
 export const teamsApi: TeamsApi = IS_MOCK ? createMockTeamsApi() : createTeamsApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
+/** One payment request opened: approve, decline, hold, record the payment (accounts and the admin). */
+export const payDeskApi: PayDeskApi = IS_MOCK ? createMockPayDeskApi() : createPayDeskApi({ http: real().http, isWeb: Platform.OS === 'web' });
 
 /** Notification centre, unread badge, mute settings and this phone's push token (/staff/workspace). */
 export const notifyApi: NotifyApi = IS_MOCK ? createMockNotifyApi() : createNotifyApi(real().http);
@@ -116,6 +121,7 @@ export { ApiError, errorMessage } from './http';
 export type * from './types';
 export type * from './tasks';
 export type * from './teams';
+export type * from './payDesk';
 export type * from './queues';
 export type * from './notify';
 export type * from './soup';

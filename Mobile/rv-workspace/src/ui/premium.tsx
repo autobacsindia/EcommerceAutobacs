@@ -9,37 +9,50 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StylePro
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming, ZoomIn } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, font, radius, spacing } from '../theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { colors, font, gradients, radius, shadow, spacing } from '../theme';
 import { CHROME_FONT_SCALE, T, type IconName } from './index';
 import { haptic } from './haptics';
 
 // ── progress ring ────────────────────────────────────────────────────────────
 
-const TICKS = 36;
+const TICKS = 60;
 
 /**
- * A ring of ticks that fill clockwise (Apple-Activity / Linear style) — no SVG
- * needed. `value` 0..1. The middle shows `label` (e.g. "60%") and `caption`.
+ * A smooth ring that fills clockwise — many overlapping rounded ticks, so no SVG
+ * is needed. `value` 0..1. The middle shows `label` (e.g. "60%") and `caption`.
+ * A full ring gets a small tick badge.
  */
-export function ProgressRing({ value, size = 104, label, caption }: { value: number; size?: number; label: string; caption?: string }) {
-  const filled = Math.round(Math.max(0, Math.min(1, value)) * TICKS);
-  const tickW = Math.max(3, size * 0.035);
-  const tickH = size * 0.12;
+export function ProgressRing({ value, size = 112, label, caption }: { value: number; size?: number; label: string; caption?: string }) {
+  const v = Math.max(0, Math.min(1, value));
+  const filled = Math.round(v * TICKS);
+  const thick = size * 0.1;
+  const tickW = (Math.PI * (size - thick)) / TICKS + 1.5;
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} accessible accessibilityLabel={`${label} ${caption ?? ''}`}>
       {Array.from({ length: TICKS }, (_, i) => (
-        <Animated.View
+        // The turn sits on a plain wrapper: an entry animation replaces the
+        // `transform` of the view it is on, which would drop every tick in the middle.
+        <View
           key={i}
-          entering={ZoomIn.delay(i * 12).duration(220)}
           style={{
-            position: 'absolute', width: tickW, height: tickH, borderRadius: tickW,
-            backgroundColor: i < filled ? colors.green : colors.line,
-            transform: [{ rotate: `${(360 / TICKS) * i}deg` }, { translateY: -(size / 2 - tickH / 2) }],
+            position: 'absolute', width: tickW, height: thick,
+            transform: [{ rotate: `${(360 / TICKS) * i}deg` }, { translateY: -(size / 2 - thick / 2) }],
           }}
-        />
+        >
+          <Animated.View
+            entering={ZoomIn.delay(i * 7).duration(180)}
+            style={{ flex: 1, borderRadius: 1.5, backgroundColor: i < filled ? colors.greenBright : colors.greenSoft }}
+          />
+        </View>
       ))}
-      <Text style={{ fontFamily: font.extrabold, fontSize: size * 0.22, color: colors.ink }} maxFontSizeMultiplier={1.2}>{label}</Text>
-      {caption ? <Text style={{ fontFamily: font.medium, fontSize: 11, color: colors.muted }} maxFontSizeMultiplier={1.2}>{caption}</Text> : null}
+      <Text style={{ fontFamily: font.extrabold, fontSize: size * 0.23, color: colors.ink }} maxFontSizeMultiplier={1.2}>{label}</Text>
+      {caption ? <Text style={{ fontFamily: font.medium, fontSize: 12, color: colors.muted }} maxFontSizeMultiplier={1.2}>{caption}</Text> : null}
+      {v >= 1 ? (
+        <View style={styles.ringDone}>
+          <Ionicons name="checkmark" size={13} color={colors.white} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -176,8 +189,10 @@ export function Fab({ onPress, label = 'New task', icon = 'add' }: { onPress: ()
   const insets = useSafeAreaInsets();
   return (
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', alignItems: 'flex-end', padding: 18, paddingBottom: 18 + Math.min(insets.bottom, 0) }]}>
-      <PressScale onPress={() => { haptic.light(); onPress(); }} accessibilityLabel={label} style={styles.fab}>
-        <Ionicons name={icon} size={28} color={colors.onPrimary} />
+      <PressScale onPress={() => { haptic.light(); onPress(); }} accessibilityLabel={label} style={styles.fabWrap}>
+        <LinearGradient colors={gradients.primary} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fab}>
+          <Ionicons name={icon} size={28} color={colors.onPrimary} />
+        </LinearGradient>
       </PressScale>
     </View>
   );
@@ -188,10 +203,10 @@ export function Fab({ onPress, label = 'New task', icon = 'add' }: { onPress: ()
 export function SectionTitle({ title, count, tone = 'ink', right }: { title: string; count?: number; tone?: 'ink' | 'bad' | 'warn' | 'ok'; right?: ReactNode }) {
   const fg = tone === 'ink' ? colors.ink : tone === 'ok' ? colors.green : colors[tone];
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
-      <Text style={{ fontFamily: font.heading, fontSize: 15, color: fg }} maxFontSizeMultiplier={1.3}>{title}</Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 }}>
+      <Text style={{ fontFamily: font.heading, fontSize: 18, color: fg }} maxFontSizeMultiplier={1.3}>{title}</Text>
       {count !== undefined ? (
-        <View style={[styles.count, { backgroundColor: tone === 'ink' ? colors.line : tone === 'ok' ? colors.greenSoft : tone === 'bad' ? colors.badSoft : colors.warnSoft }]}>
+        <View style={[styles.count, { backgroundColor: tone === 'ink' ? colors.greenSoft : tone === 'ok' ? colors.greenSoft : tone === 'bad' ? colors.badSoft : colors.warnSoft }]}>
           <Text style={{ fontFamily: font.bold, fontSize: 11, color: fg }} maxFontSizeMultiplier={1}>{count}</Text>
         </View>
       ) : null}
@@ -210,9 +225,15 @@ export function Illustrated({ icon, title, hint, tone = 'calm', action }: { icon
   return (
     <View style={styles.illo}>
       <Animated.View entering={ZoomIn.springify().damping(14)} style={styles.illoOuter}>
-        <View style={styles.illoInner}>
-          <Ionicons name={icon} size={30} color={colors.green} />
-        </View>
+        {done ? (
+          <LinearGradient colors={gradients.ring} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={[styles.illoInner, { backgroundColor: colors.greenBright }]}>
+            <Ionicons name="checkmark" size={34} color={colors.white} />
+          </LinearGradient>
+        ) : (
+          <View style={styles.illoInner}>
+            <Ionicons name={icon} size={30} color={colors.green} />
+          </View>
+        )}
         <Ionicons name="sparkles" size={14} color={done ? colors.warn : colors.greenOnDark} style={{ position: 'absolute', top: 6, right: 8 }} />
         <View style={[styles.dot, { top: 18, left: 4 }]} />
         <View style={[styles.dot, { bottom: 10, right: 2, width: 6, height: 6 }]} />
@@ -229,25 +250,27 @@ const styles = StyleSheet.create({
   barFill: { height: 5, borderRadius: 3 },
   fchip: {
     flexDirection: 'row', alignItems: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line,
-    backgroundColor: colors.card, paddingHorizontal: 12, paddingVertical: 7,
+    backgroundColor: colors.card, paddingHorizontal: 14, paddingVertical: 8,
   },
   fchipOn: { backgroundColor: colors.green, borderColor: colors.green },
   fchipText: { fontFamily: font.medium, fontSize: 13, color: colors.ink2 },
   fchipCount: { fontFamily: font.bold, fontSize: 12, color: colors.muted, marginLeft: 6 },
   search: {
-    flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line,
-    borderRadius: radius.md, paddingHorizontal: 12, height: 44,
+    flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.card,
+    borderRadius: radius.md, paddingHorizontal: 14, height: 48, ...shadow.card,
   },
   searchInput: { flex: 1, fontFamily: font.regular, fontSize: 15, color: colors.ink, paddingVertical: 0 },
-  fab: {
-    width: 58, height: 58, borderRadius: 29, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center',
-    shadowColor: colors.greenDeep, shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 6,
+  fabWrap: { borderRadius: 30, ...shadow.raised },
+  fab: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
+  ringDone: {
+    position: 'absolute', top: 2, right: 8, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.greenBright,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: colors.card,
   },
   count: { minWidth: 22, height: 20, borderRadius: 10, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
   illo: { alignItems: 'center', gap: 8, paddingVertical: spacing.xl, paddingHorizontal: spacing.lg },
-  illoOuter: { width: 96, height: 96, borderRadius: 48, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  illoOuter: { width: 108, height: 108, borderRadius: 54, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
   illoInner: {
-    width: 62, height: 62, borderRadius: 31, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center',
+    width: 68, height: 68, borderRadius: 34, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center',
     shadowColor: colors.green, shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 2,
   },
   dot: { position: 'absolute', width: 8, height: 8, borderRadius: 4, backgroundColor: colors.greenOnDark, opacity: 0.6 },

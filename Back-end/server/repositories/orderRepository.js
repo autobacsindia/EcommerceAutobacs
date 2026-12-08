@@ -669,6 +669,26 @@ class OrderRepository extends BaseRepository {
   }
 
   /**
+   * The fields that say how much of an order's money has gone back — and nothing else.
+   * Read by orderPaymentStatusService.
+   */
+  async findRefundPictureById(orderId) {
+    return Order.findById(orderId)
+      .select('paymentStatus totalAmount gatewayOffer cancellations._id cancellations.refund refundDetails priceCorrections')
+      .lean();
+  }
+
+  /**
+   * Move the payment axis between `paid` and `refunded`, compare-and-set on the status
+   * the caller read. A racing caller (a webhook beside an admin press) loses cleanly.
+   */
+  async movePaymentStatus(orderId, from, to) {
+    if (!['paid', 'refunded'].includes(from) || !['paid', 'refunded'].includes(to) || from === to) return false;
+    const res = await Order.updateOne({ _id: orderId, paymentStatus: from }, { $set: { paymentStatus: to } });
+    return res.modifiedCount === 1;
+  }
+
+  /**
    * Move the payment axis back to `paid` after an offline refund record is withdrawn.
    * Conditional on it currently being `refunded` so this can never resurrect an order
    * that was moved on by something else.
