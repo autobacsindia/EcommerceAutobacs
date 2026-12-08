@@ -24,6 +24,7 @@ import mongoose from 'mongoose';
 import AppError from '../utils/AppError.js';
 import auditLogger from './auditLogger.js';
 import emailHandler from './emailHandler.js';
+import { emailTrack } from './customerMessageLog.js';
 import gstInvoiceRepository from '../repositories/gstInvoiceRepository.js';
 import { putPrivateAsset, deletePrivateAsset, readPrivateAsset } from './storage/privateUploads.js';
 import { detectKind, KIND } from './storage/contentSniff.js';
@@ -420,6 +421,8 @@ export async function deliver(orderId, sendNo, { finalAttempt = true } = {}) {
   const result = await emailHandler.sendEmail({
     to, subject, text, html,
     attachments: [{ Name: gi.file.name || `GST-invoice-${orderRef(order)}.pdf`, Content: buffer.toString('base64'), ContentType: 'application/pdf' }],
+    // One history row per send (Accounts may send a corrected invoice again).
+    track: emailTrack('gst_invoice_sent', { order, user: typeof order.user === 'object' ? order.user : null, key: `gst:${sendNo}` }),
   });
   if (!result?.success) {
     const code = result?.providerErrorCode ? String(result.providerErrorCode) : '';

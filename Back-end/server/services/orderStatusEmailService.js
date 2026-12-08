@@ -124,7 +124,7 @@ export const emailOrderStatusUpdate = async (orderId, status, opts = {}) => {
   }
 
   const result = await emailHandler.sendOrderStatusUpdate({
-    to, order, status, user, attachments, payment, shipment, refund, note,
+    to, order, status, user, attachments, payment, shipment, refund, note, logKey: key,
   });
 
   // Only mark as notified when the provider actually accepted it, so a transient

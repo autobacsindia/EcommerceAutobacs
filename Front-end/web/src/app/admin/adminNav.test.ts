@@ -26,6 +26,8 @@ const OLD_MENU = [
   '/admin/staff-survey',
   // Added Dec 2026: customer WhatsApp chats answered by the assistant.
   '/admin/whatsapp-chats',
+  // Added Dec 2026: every email / WhatsApp message to a customer, and whether it went.
+  '/admin/customer-messages',
 ];
 
 const hrefs = allAdminNavItems().map((i) => i.href);
