@@ -7,6 +7,7 @@ import { API_ENDPOINTS, RETURN_REASON_OPTIONS, RETURN_FAULT_LABELS, returnReason
 import { Eye, RefreshCw, Package, Video, FileText, ExternalLink, X, Truck, ClipboardCheck, Store, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { ReturnRequest, ReturnRequestItem, AdminReturnRequestsPage, ReturnRefundPreview, Order, OrderItem, OfflineRefundMethod } from '@/lib/types';
+import AdminReturnPayout from '@/components/staff/returns/AdminReturnPayout';
 import { OFFLINE_REFUND_METHODS, offlineMethodLabel, promptRevertReason } from '@/lib/offlineRefund';
 import { formatDateIST, formatDateTimeIST } from '@/lib/datetime';
 import { useListParams } from '@/lib/hooks/useListParams';
@@ -879,6 +880,8 @@ function DetailModal({ request, loading, onClose, onActioned }: {
                   && confirmRefund.amount === payout && confirmRefund.offline === isOffline && !sendDisabled;
 
                 return (
+                  <AdminReturnPayout id={request._id} onChanged={() => onActioned(request._id)}
+                    onRoute={(route) => { if (route === 'offline') setRefundMethod('offline'); }}>
                   <div className="space-y-3">
                     <p className="font-semibold">{isOffline ? 'Record a refund paid outside the gateway' : 'Initiate refund to original payment'}</p>
 
@@ -1108,6 +1111,7 @@ function DetailModal({ request, loading, onClose, onActioned }: {
                     {preview != null && !previewError && payout <= 0 && <p className="text-xs text-red-600">Nothing is left to refund.</p>}
                     {preview?.note && <p className="text-xs text-gray-500">{preview.note}</p>}
                   </div>
+                  </AdminReturnPayout>
                 );
               })()}
             </div>
