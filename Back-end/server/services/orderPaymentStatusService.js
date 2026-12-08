@@ -25,6 +25,7 @@ import orderRepository from '../repositories/orderRepository.js';
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
 import { remainingRefundable } from './refundMathService.js';
 import { toPaise } from '../utils/money.js';
+import { CORRECTION_STATUS } from '../config/priceCorrection.js';
 import * as Sentry from '@sentry/node';
 
 const COMPLETED = 'completed';
@@ -32,7 +33,8 @@ const COMPLETED = 'completed';
 /**
  * Has every captured rupee gone back, by completed refunds only? Pure.
  *
- * @param {object} order - needs totalAmount, gatewayOffer, cancellations, refundDetails
+ * @param {object} order - needs totalAmount, gatewayOffer, cancellations, refundDetails,
+ *   priceCorrections
  * @param {Array} returns - the order's ReturnRequests (`refund.status`, `refund.finalAmount`)
  * @returns {{ capturedPaise: number, settledPaise: number, fullyRefunded: boolean }}
  */
@@ -42,6 +44,9 @@ export function settledRefundState(order, returns = []) {
     ...order,
     cancellations: (order?.cancellations || []).filter((c) => c?.refund?.status === COMPLETED),
     refundDetails: rd?.status === COMPLETED ? rd : undefined,
+    // A price correction counts once its payout is RECORDED. `approved` is money still
+    // owed: remainingRefundable counts it (right for headroom), so it is dropped here.
+    priceCorrections: (order?.priceCorrections || []).filter((c) => c?.status === CORRECTION_STATUS.PAID),
   };
   const done = (returns || []).filter((r) => r?.refund?.status === COMPLETED);
   // No Payment row passed: its `refundAmount` is a floor that also counts refunds still

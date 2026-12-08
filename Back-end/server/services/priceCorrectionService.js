@@ -44,6 +44,7 @@ import orderRepository from '../repositories/orderRepository.js';
 import paymentRepository from '../repositories/paymentRepository.js';
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
 import auditLogger from './auditLogger.js';
+import { syncOrderPaymentStatus } from './orderPaymentStatusService.js';
 import AppError from '../utils/AppError.js';
 import { matchOrderLine, refundableForLines, remainingRefundable } from './refundMathService.js';
 import { liveQuantityByItem } from '../utils/orderCancellation.js';
@@ -538,6 +539,9 @@ export async function pay(actor, orderId, correctionId, body = {}, req) {
     throw fail(RACE, 409);
   }
 
+  // A paid correction can be the last rupee of the order going back (the rest already
+  // refunded): the order's payment status follows the money. Idempotent, never throws.
+  await syncOrderPaymentStatus(orderId);
   audit(req, orderId, 'price_correction_paid', {
     correctionId: String(correctionId), amount: fromPaise(c.amountPaise), method: body.method, reference, paidAt,
   });

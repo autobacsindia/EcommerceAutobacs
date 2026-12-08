@@ -425,3 +425,24 @@ it('an order paid in several Razorpay payments: the correction is recorded, and 
   // The order's own records still count it against every other refund.
   expect((await view(admin, o.id)).body.summary).toEqual({ orderTotal: 11950, sentBack: 2500, toSend: 0, stillRefundable: 9450 });
 });
+
+it('payment status follows the money: approved corrections never make an order "refunded", the last recorded payout does', async () => {
+  const o = await paidOrder();
+  const admin = await login('admin');
+  const status = async () => (await Order.findById(o.id).lean()).paymentStatus;
+  // Both products corrected by their full price: ₹5,000 + ₹6,950 = the whole ₹11,950.
+  const a = (await raise(admin, o.id, form(o.lineA, 5000)).expect(201)).body.correction.id;
+  const b = (await raise(admin, o.id, form(o.lineB, 6950)).expect(201)).body.correction.id;
+  await act(admin, o.id, a, 'approve').expect(200);
+  await act(admin, o.id, b, 'approve').expect(200);
+  // Everything is promised, nothing has been sent.
+  expect(await status()).toBe('paid');
+
+  await act(admin, o.id, a, 'pay', utr).expect(200);
+  expect(await status()).toBe('paid');
+  await act(admin, o.id, b, 'pay', { method: 'upi', reference: 'UPI998877' }).expect(200);
+  expect(await status()).toBe('refunded');
+  // Sent again: nothing moves twice.
+  await act(admin, o.id, b, 'pay', { method: 'upi', reference: 'UPI998877' }).expect(200);
+  expect((await Payment.findById(o.paymentId).lean()).refundAmount).toBe(11950);
+});
