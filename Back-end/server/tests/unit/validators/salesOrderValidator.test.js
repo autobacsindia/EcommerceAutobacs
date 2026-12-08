@@ -12,7 +12,7 @@ const run = async (body) => {
 };
 const base = (over = {}) => ({
   customer: { name: 'Ravi Kumar', email: 'ravi@example.com', phone: '9876543210' },
-  shippingAddress: { addressLine1: '12 MG Road', city: 'Pune', state: 'Maharashtra', postalCode: '411001' },
+  shippingAddress: { houseNumber: 'Flat 4B, Rose Villa', addressLine1: 'MG Road, Camp', landmark: 'Opp. City Mall', city: 'Pune', state: 'Maharashtra', postalCode: '411001' },
   items: [{ product: '64b7f0c2a1b2c3d4e5f60718', quantity: 1 }],
   ...over,
 });
@@ -58,6 +58,15 @@ describe('validateSalesOrder', () => {
     expect((await run(base({ customer: { name: 'Ravi', phone: '9876543210' } }))).errors).toEqual([]);
     const { errors } = await run(base({ customer: { name: 'Ravi', email: 'not-an-email', phone: '9876543210' } }));
     expect(errors.join()).toMatch(/customer.email/);
+  });
+
+  // Staff-entered orders follow the same delivery-address rule as the storefront
+  // (utils/deliveryAddress.js): house required since #647, landmark since #815.
+  it('refuses an address without a house number or a landmark', async () => {
+    const { houseNumber, landmark, ...street } = base().shippingAddress;
+    const errors = (await run(base({ shippingAddress: street }))).errors.join();
+    expect(errors).toMatch(/shippingAddress\.houseNumber/);
+    expect(errors).toMatch(/shippingAddress\.landmark/);
   });
 
   it('a catalogue line still needs a real product id', async () => {

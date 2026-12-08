@@ -19,6 +19,8 @@ type SessionValue = {
   employeeError: unknown;
   retry: () => void;
   signIn: (identifier: string, password: string) => Promise<void>;
+  /** Finishes Google sign-in with the code and secret from src/auth/googleSignIn.ts. */
+  signInWithGoogle: (code: string, verifier: string) => Promise<void>;
   /** Local + server sign-out. `beforeClear` lets the caller drop queued punches. */
   signOut: (beforeClear?: () => Promise<void>) => Promise<void>;
 };
@@ -74,6 +76,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [qc],
   );
 
+  const signInWithGoogle = useCallback(
+    async (code: string, verifier: string) => {
+      await api.loginWithGoogle(code, verifier);
+      qc.removeQueries();
+      setSignedIn(true);
+    },
+    [qc],
+  );
+
   const signOut = useCallback(
     async (beforeClear?: () => Promise<void>) => {
       try {
@@ -101,9 +112,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       employeeError: me.data ? null : me.error,
       retry: () => void me.refetch(),
       signIn,
+      signInWithGoogle,
       signOut,
     }),
-    [phase, me, signIn, signOut],
+    [phase, me, signIn, signInWithGoogle, signOut],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

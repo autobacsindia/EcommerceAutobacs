@@ -46,6 +46,8 @@ import type {
 
 export interface HrApi {
   login(identifier: string, password: string): Promise<LoginResult>;
+  /** Finishes "Sign in with Google": the one-time code plus the secret this phone started with. */
+  loginWithGoogle(code: string, verifier: string): Promise<LoginResult>;
   logout(): Promise<void>;
   me(): Promise<Employee>;
   status(): Promise<AttendanceStatus>;
@@ -246,6 +248,17 @@ export function createHrApi({ http, isWeb, downloadPdf, baseUrl }: Deps): HrApi 
         refreshToken: r.refreshToken ?? null,
         signedIn: true,
       });
+      return r;
+    },
+    async loginWithGoogle(code, verifier) {
+      const r = await http.request<LoginResult & { accessToken?: string; refreshToken?: string }>('/auth/google/app/exchange', {
+        method: 'POST',
+        body: { code, verifier },
+        noAuthRetry: true,
+      });
+      // No Bearer pair means no session: never mark the phone signed in on a half answer.
+      if (!r.accessToken || !r.refreshToken) throw new Error('Google sign-in did not finish. Please try again.');
+      await http.setTokens({ accessToken: r.accessToken, refreshToken: r.refreshToken, signedIn: true });
       return r;
     },
     logout: () => http.logout(),

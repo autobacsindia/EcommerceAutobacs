@@ -1,6 +1,7 @@
 import { jest } from '@jest/globals';
 
 const mockOrderRepo = { findById: jest.fn(), save: jest.fn().mockResolvedValue(true) };
+const mockExtraRepo = { findByOrder: jest.fn().mockResolvedValue([]) };
 const mockInvoiceSvc = {
   generateInvoicePdf: jest.fn(),
   summaryFileName: jest.fn((o) => `order-summary-AB-${String(o._id).slice(-8).toUpperCase()}.pdf`),
@@ -10,6 +11,9 @@ const mockInvoiceSvc = {
 
 jest.unstable_mockModule('../../../services/orderExtraChargeService.js', () => ({ forCustomer: async () => ({ extras: [], totals: { extrasPaid: 0, finalAmount: 0 } }), customerReceipt: async () => null }));
 jest.unstable_mockModule('../../../repositories/orderRepository.js', () => ({ default: mockOrderRepo }));
+// The summary shows a price change the customer paid outside the website (#832), so the
+// controller reads the order's extra charges. No database here: stub the lookup.
+jest.unstable_mockModule('../../../repositories/orderExtraChargeRepository.js', () => ({ default: mockExtraRepo }));
 jest.unstable_mockModule('../../../services/invoiceService.js', () => ({
   generateInvoicePdf: mockInvoiceSvc.generateInvoicePdf,
   summaryFileName: mockInvoiceSvc.summaryFileName,
@@ -62,6 +66,7 @@ describe('orderController.downloadInvoice', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockInvoiceSvc.generateInvoicePdf.mockResolvedValue(Buffer.from('%PDF-1.3 test'));
+    mockExtraRepo.findByOrder.mockResolvedValue([]);
     mockInvoiceSvc.summaryFileName.mockImplementation((o) => `order-summary-AB-${String(o._id).slice(-8).toUpperCase()}.pdf`);
   });
 
@@ -95,6 +100,9 @@ describe('orderController.downloadInvoice', () => {
     await downloadInvoice({ params: { id: 'x' }, user: { id: 'user-1', role: 'user' } }, res);
     expect(res.headers['Content-Type']).toBe('application/pdf');
     expect(mockInvoiceSvc.assignInvoiceNumber).not.toHaveBeenCalled();
+    // No price change on the order → the summary is drawn from the order exactly as stored.
+    expect(mockExtraRepo.findByOrder).toHaveBeenCalledWith('abcdef1234567890');
+    expect(mockInvoiceSvc.generateInvoicePdf.mock.calls[0][0]).toMatchObject({ _id: 'abcdef1234567890', paymentStatus: 'paid' });
     expect(mockOrderRepo.save).not.toHaveBeenCalled();
     expect(res.headers['Content-Disposition']).toContain('order-summary-AB-34567890.pdf');
     expect(Buffer.isBuffer(res.sent)).toBe(true);
