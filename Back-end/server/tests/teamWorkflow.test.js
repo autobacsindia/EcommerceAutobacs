@@ -1110,11 +1110,12 @@ describe('a returned order on the staff panel (regression: #10B90E07 read "Cance
     expect(refunded.lines[0].stageLabel).toBe('Returned — refunded');
   });
 
-  it('a cancelled order still reads "Cancelled / refunded"', async () => {
+  it('a cancelled, paid order says its refund has not been sent — never "refunded" before the money moved', async () => {
     const a = await admin();
     const order = await paidOrder();
     await Order.updateOne({ _id: order._id }, { $set: { status: 'cancelled' } });
     const view = await wf.getOrder(a, String(order._id));
-    expect(view).toMatchObject({ summary: 'Cancelled / refunded', summaryStage: STAGE.CANCELLED });
+    expect(view).toMatchObject({ summary: 'Cancelled — refund not sent yet', summaryStage: STAGE.CANCELLED });
+    expect(JSON.stringify(view.lines.map((l) => l.stageLabel))).not.toMatch(/refunded/i);
   });
 });

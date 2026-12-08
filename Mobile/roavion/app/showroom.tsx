@@ -75,7 +75,7 @@ export default function ShowroomScreen() {
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const reduce = useReduceMotion();
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
   const params = useLocalSearchParams<{ car?: string }>();
   const { cart, addItem, refreshCart, garage } = useApp();
   // The car asked for, else the customer's own vehicle when it has a 3D garage, else the sample car.
@@ -577,7 +577,7 @@ export default function ShowroomScreen() {
               <Text style={s.buildBtnText}>My build · {fitted.length}</Text>
             </PressScale>
             <PremiumButton
-              label="Buy this build"
+              label={width < 350 ? "Buy build" : "Buy this build"}
               icon="bag-check-outline"
               variant="green"
               loading={adding}
