@@ -93,6 +93,7 @@ const { reconcileOrderRefunds } = await import('../services/refundReconcileServi
 const { checkRazorpayRefunds } = await import('../controllers/orderController.js');
 const { sweepOpenRefunds, createSweepState, MAX_PER_RUN } = await import('../services/refundSweepService.js');
 const { mayCheckRazorpay, hasOpenRefund } = await import('../utils/refundCheckAccess.js');
+const { markRefunded, markNotRefunded } = await import('../services/teamRefundStatusService.js');
 
 let payN = 0;
 /** Paid order: A ₹500, B ₹300 — total ₹800. */
@@ -718,3 +719,153 @@ describe('the sweep settles return refunds whose webhook never came', () => {
     expect((await ReturnRequest.findById(rr._id).lean()).refund.status).toBe('failed');
   });
 });
+
+describe('setting a refund\'s status by hand (admin, Accounts, Marketing head)', () => {
+  const uid = () => new mongoose.Types.ObjectId();
+  const staff = (team, isHead = false, active = true) => ({ _id: uid(), name: `${team} person`, role: 'staff', staff: { active, team, isHead } });
+  const admin = () => ({ _id: uid(), name: 'Owner', role: 'admin' });
+  const reqOf = (user) => ({ user, ip: '127.0.0.1', headers: {}, get: () => '' });
+  const paid = { offlineMethod: 'bank_transfer', reference: 'UTR123456' };
+
+  /** A workflow order with line A cancelled and its ₹500 refund owed. */
+  const owed = async (over = {}) => {
+    const s = await seed(over);
+    await Order.updateOne({ _id: s.order._id }, { $set: { 'workflow.enteredAt': new Date(), 'workflow.open': true } });
+    const c = await cancelA(s.order);
+    return { ...s, c };
+  };
+  const refundOf = async (order) => (await reload(order)).cancellations[0].refund;
+
+  it.each([
+    ['admin', () => admin()],
+    ['an Accounts member', () => staff('accounts')],
+    ['the Marketing head', () => staff('marketing', true)],
+  ])('%s can mark a refund as paid, with how and a reference', async (_who, make) => {
+    const { order, payment, c } = await owed();
+    const actor = make();
+
+    const view = await markRefunded(actor, String(order._id), String(c._id), paid, reqOf(actor));
+
+    const refund = await refundOf(order);
+    expect(refund.status).toBe('completed');
+    expect(refund.offlineMethod).toBe('bank_transfer');
+    expect(refund.offlineReference).toBe('UTR123456');
+    expect(refund.razorpayRefundId).toBeFalsy();
+    expect((await Payment.findById(payment._id).lean()).refundAmount).toBe(500);
+    expect(gw.created).toHaveLength(0); // nothing is sent to Razorpay
+    // The panel then offers no refund button on it — only "not refunded".
+    const row = view.cancellations[0];
+    expect(row).toMatchObject({ refundStatus: 'completed', canSendRefund: false, canMarkRefunded: false, canMarkNotRefunded: true });
+    const log = (await reload(order)).workflow.history.at(-1);
+    expect(log).toMatchObject({ action: 'refund_marked_paid', byName: actor.name });
+    expect(log.note).toContain('UTR123456');
+  });
+
+  it.each([
+    ['a Marketing member', () => staff('marketing')],
+    ['a Sales head', () => staff('sales', true)],
+    ['Operations', () => staff('operations')],
+    ['Procurement', () => staff('procurement', true)],
+    ['a deactivated Accounts member', () => staff('accounts', false, false)],
+    ['a customer', () => ({ _id: uid(), name: 'C', role: 'user' })],
+  ])('%s is refused (403) and nothing changes', async (_who, make) => {
+    const { order, payment, c } = await owed();
+    const actor = make();
+
+    await expect(markRefunded(actor, String(order._id), String(c._id), paid, reqOf(actor))).rejects.toMatchObject({ statusCode: 403 });
+    await expect(markNotRefunded(actor, String(order._id), String(c._id), { reason: 'entered by mistake' }, reqOf(actor))).rejects.toMatchObject({ statusCode: 403 });
+
+    expect((await refundOf(order)).status).toBe('pending');
+    expect((await Payment.findById(payment._id).lean()).refundAmount || 0).toBe(0);
+  });
+
+  it('pressed twice records one refund', async () => {
+    const { order, payment, c } = await owed();
+    const actor = admin();
+    const press = () => markRefunded(actor, String(order._id), String(c._id), paid, reqOf(actor));
+
+    const results = await Promise.allSettled([press(), press()]);
+
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(results.find((r) => r.status === 'rejected').reason).toMatchObject({ statusCode: 409 });
+    expect((await Payment.findById(payment._id).lean()).refundAmount).toBe(500);
+  });
+
+  it('needs a method and a reference', async () => {
+    const { order, c } = await owed();
+    const actor = admin();
+    await expect(markRefunded(actor, String(order._id), String(c._id), { offlineMethod: 'bank_transfer', reference: ' ' }, reqOf(actor))).rejects.toMatchObject({ statusCode: 400 });
+    await expect(markRefunded(actor, String(order._id), String(c._id), { offlineMethod: 'wire', reference: 'UTR123456' }, reqOf(actor))).rejects.toMatchObject({ statusCode: 400 });
+    expect((await refundOf(order)).status).toBe('pending');
+  });
+
+  it('an Accounts member cannot mark a refund above ₹25,000; the Accounts head can', async () => {
+    const { order, c } = await owed();
+    await Order.updateOne({ _id: order._id, 'cancellations._id': c._id }, { $set: { 'cancellations.$.refund.productValuePaise': 2_600_000 } });
+    const member = staff('accounts');
+    await expect(markRefunded(member, String(order._id), String(c._id), paid, reqOf(member))).rejects.toMatchObject({ statusCode: 403 });
+    expect((await refundOf(order)).status).toBe('pending');
+  });
+
+  it('"not refunded" withdraws a refund recorded by hand, with a reason, and it is owed again', async () => {
+    const { order, payment, c } = await owed();
+    const actor = staff('marketing', true);
+    await markRefunded(actor, String(order._id), String(c._id), paid, reqOf(actor));
+
+    await expect(markNotRefunded(actor, String(order._id), String(c._id), { reason: '' }, reqOf(actor))).rejects.toMatchObject({ statusCode: 400 });
+    const view = await markNotRefunded(actor, String(order._id), String(c._id), { reason: 'The bank returned the transfer' }, reqOf(actor));
+
+    expect((await refundOf(order)).status).toBe('pending');
+    expect((await Payment.findById(payment._id).lean()).refundAmount || 0).toBe(0);
+    expect(view.cancellations[0]).toMatchObject({ refundStatus: 'pending', canMarkRefunded: true, canMarkNotRefunded: false });
+    const log = (await reload(order)).workflow.history.at(-1);
+    expect(log).toMatchObject({ action: 'refund_marked_unpaid', byName: actor.name });
+    expect(log.note).toContain('The bank returned the transfer');
+  });
+
+  it('a refund Razorpay itself reports can never be marked "not refunded"', async () => {
+    const { order, payment, paymentId, c } = await owed();
+    dashboardRefund(paymentId, 50000);
+    await reconcileOrderRefunds(String(order._id));
+    expect((await refundOf(order)).status).toBe('completed');
+    const actor = admin();
+
+    await expect(markNotRefunded(actor, String(order._id), String(c._id), { reason: 'customer says not received' }, reqOf(actor)))
+      .rejects.toMatchObject({ statusCode: 409 });
+
+    expect((await refundOf(order)).status).toBe('completed');
+    expect((await Payment.findById(payment._id).lean()).refundAmount).toBe(500);
+    expect((await markRefundedView(actor, order)).canMarkNotRefunded).toBe(false);
+  });
+
+  it('a refund still with Razorpay that Razorpay then fails becomes owed again', async () => {
+    const { order, paymentId, c } = await owed();
+    const r = dashboardRefund(paymentId, 50000, 'pending');
+    await reconcileOrderRefunds(String(order._id));
+    expect((await refundOf(order)).status).toBe('processing');
+    r.status = 'failed';
+    const actor = staff('accounts', true);
+
+    await markNotRefunded(actor, String(order._id), String(c._id), { reason: 'Razorpay shows it failed' }, reqOf(actor));
+
+    expect((await refundOf(order)).status).toBe('failed');
+  });
+
+  it('a refund not recorded as paid has nothing to undo', async () => {
+    const { order, c } = await owed();
+    const actor = admin();
+    await expect(markNotRefunded(actor, String(order._id), String(c._id), { reason: 'just checking' }, reqOf(actor))).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it('an unknown order or refund is 404, never a silent success', async () => {
+    const { order } = await owed();
+    const actor = admin();
+    await expect(markRefunded(actor, String(uid()), String(uid()), paid, reqOf(actor))).rejects.toMatchObject({ statusCode: 404 });
+    await expect(markRefunded(actor, String(order._id), String(uid()), paid, reqOf(actor))).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+const { getOrder: teamOrderView } = await import('../services/teamWorkflowService.js');
+async function markRefundedView(actor, order) {
+  return (await teamOrderView(actor, String(order._id))).cancellations[0];
+}

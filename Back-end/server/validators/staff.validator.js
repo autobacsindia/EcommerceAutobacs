@@ -5,6 +5,7 @@
  * lives in staffService, which sees the acting user.
  */
 
+import { OFFLINE_METHODS } from '../config/offlineRefund.js';
 import { body, param, query } from 'express-validator';
 import mongoose from 'mongoose';
 import { STAFF_TEAM_VALUES, STAFF_USERNAME_PATTERN, STAFF_USERNAME_HINT, GTM_SUB_ROLE_VALUES } from '../config/staff.js';
@@ -516,6 +517,19 @@ export const validateRefundReview = [
 export const validateRefundRetry = [
   ...validateWorkOrder,
   param('cancellationId').custom(isObjectId).withMessage('Invalid refund'),
+];
+
+export const validateRefundMarkPaid = [
+  ...validateRefundRetry,
+  body('offlineMethod').isIn(OFFLINE_METHODS).withMessage('Choose how the refund was paid'),
+  body('reference').isString().trim().isLength({ min: 3, max: 120 }).withMessage('Enter the payment reference'),
+  body('paidAt').optional({ values: 'falsy' }).isISO8601().withMessage('Invalid payment date'),
+  body('amount').optional({ values: 'null' }).isFloat({ gt: 0 }).withMessage('Invalid amount'),
+];
+
+export const validateRefundMarkUnpaid = [
+  ...validateRefundRetry,
+  body('reason').isString().trim().isLength({ min: 5, max: 500 }).withMessage('Say why this refund is being marked as not refunded'),
 ];
 
 export const validateMarkDelivered = [

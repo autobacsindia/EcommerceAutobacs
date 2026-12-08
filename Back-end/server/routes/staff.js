@@ -71,12 +71,15 @@ import {
   validateCustomerDecision,
   validateRefundReview,
   validateRefundRetry,
+  validateRefundMarkPaid,
+  validateRefundMarkUnpaid,
   validateCustomerBankRead,
   validateCustomerBankSave,
   validateCustomerBankRemove,
   validateMarkDelivered,
   validateUndoDelivered,
 } from '../validators/staff.validator.js';
+import { markRefunded, markNotRefunded } from '../services/teamRefundStatusService.js';
 import staffTaskRoutes from './staffTasks.js';
 import staffLessonRoutes from './staffLessons.js';
 import staffProblemRoutes from './staffProblems.js';
@@ -895,6 +898,19 @@ router.post('/work/orders/:id/lines/:itemId/refund', validateRefundReview, valid
 // @route  POST /staff/work/orders/:id/refunds/:cancellationId/send — accounts: retry a refund that failed
 router.post('/work/orders/:id/refunds/:cancellationId/send', validateRefundRetry, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, order: await retryRefund(req.user, req.params.id, req.params.cancellationId, req) });
+}));
+
+// @route  POST /staff/work/orders/:id/refunds/:cancellationId/mark-refunded  { offlineMethod, reference, paidAt?, amount? }
+//         admin, accounts, marketing head: the money went back outside the website
+router.post('/work/orders/:id/refunds/:cancellationId/mark-refunded', validateRefundMarkPaid, validateRequest, asyncHandler(async (req, res) => {
+  const { offlineMethod, reference, paidAt, amount } = req.body;
+  res.json({ success: true, order: await markRefunded(req.user, req.params.id, req.params.cancellationId, { offlineMethod, reference, paidAt, amount }, req) });
+}));
+
+// @route  POST /staff/work/orders/:id/refunds/:cancellationId/mark-not-refunded  { reason }
+//         admin, accounts, marketing head: a refund recorded by hand was a mistake
+router.post('/work/orders/:id/refunds/:cancellationId/mark-not-refunded', validateRefundMarkUnpaid, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, order: await markNotRefunded(req.user, req.params.id, req.params.cancellationId, { reason: req.body.reason }, req) });
 }));
 
 // @route  POST /staff/work/orders/:id/delivered  { shipmentId? } — operations

@@ -39,7 +39,7 @@
  * ₹25,000 Accounts limit (`can.refund`).
  */
 
-import { mayCheckRazorpay, hasOpenRefund } from '../utils/refundCheckAccess.js';
+import { mayCheckRazorpay, hasOpenRefund, canMarkRefunded, canMarkNotRefunded } from '../utils/refundCheckAccess.js';
 import crypto from 'crypto';
 import mongoose from 'mongoose';
 import AppError from '../utils/AppError.js';
@@ -278,6 +278,8 @@ export const HISTORY_LABELS = {
   refund_approval_failed: 'Refund approval could not be recorded',
   refund_sent: 'Refund sent to the customer',
   refund_send_failed: 'Refund could not be sent — retry it',
+  refund_marked_paid: 'Refund recorded as paid outside the website',
+  refund_marked_unpaid: 'Refund record withdrawn — not refunded',
   shipped: 'Supplier proof uploaded — shipped',
   shipped_own: 'Dispatched from our warehouse',
   delivered: 'Marked delivered',
@@ -467,6 +469,11 @@ function detail(u, o, refunds = null) {
       refundAmount: c.refund?.productValuePaise != null ? c.refund.productValuePaise / 100 : null,
       refundFailure: c.refund?.status === 'failed' ? c.refund.failureReason || '' : '',
       canSendRefund: canSendRefund(u, o, c),
+      // Set the status by hand: admin, Accounts, Marketing head (teamRefundStatusService).
+      canMarkRefunded: canMarkRefunded(u, o, c),
+      canMarkNotRefunded: canMarkNotRefunded(u, c),
+      refundPaidBy: c.refund?.status === 'completed' && c.refund?.offlineMethod
+        ? { method: c.refund.offlineMethod, reference: c.refund.offlineReference || '' } : null,
     })),
     history: (o.workflow?.history || []).slice().reverse().map((h) => ({
       at: h.at,
@@ -714,6 +721,7 @@ async function loadLine(orderId, itemId) {
 const RACE = 'Someone else just updated this item. Refresh and try again.';
 
 // For services/supplierPartsService.js, which works on the same lines.
+export { canView as canViewWorkflowOrder };
 export { loadLine as loadWorkflowLine, refreshOpen as refreshWorkflowOpen, event as workflowEvent, can as workflowCan, RACE as WORKFLOW_RACE };
 
 /**
