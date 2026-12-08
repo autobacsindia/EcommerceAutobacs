@@ -197,7 +197,7 @@ describe('checkout: Christmas offer (server-confirmed)', () => {
 describe('cart: coupon gift (server-confirmed)', () => {
   const fmt = (n: number) => `₹${n}`;
   const ui = (p: Partial<React.ComponentProps<typeof CouponGiftCelebration>>, t: PublicFestivalTheme | null = theme('christmas')) =>
-    wrap(t, <CouponGiftCelebration armedCode="XMAS10" onDisarm={jest.fn()} quotedCode={null} discount={null} loading={false} format={fmt} {...p} />);
+    wrap(t, <CouponGiftCelebration armedCode="XMAS10" onDisarm={jest.fn()} quotedCode={null} discount={null} loading={false} pinReady format={fmt} {...p} />);
 
   it('waits for the quote with that code, then shows the server discount', () => {
     const onDisarm = jest.fn();
@@ -208,6 +208,17 @@ describe('cart: coupon gift (server-confirmed)', () => {
     rerender(ui({ onDisarm, loading: false, quotedCode: 'XMAS10', discount: 450 }));
     expect(onDisarm).toHaveBeenCalled();
     expect(screen.getByTestId('santa-gift')).toHaveTextContent(/You saved\s*₹450/);
+  });
+
+  it('PIN code first: stays armed and silent until the PIN is in, then shows once', () => {
+    const onDisarm = jest.fn();
+    const { rerender } = render(ui({ onDisarm, pinReady: false, quotedCode: 'XMAS10', discount: 450 }));
+    expect(screen.queryByTestId('santa-gift')).toBeNull();
+    expect(onDisarm).not.toHaveBeenCalled();
+    // The quote for the PIN lands (its own server figure).
+    rerender(ui({ onDisarm, pinReady: true, quotedCode: 'XMAS10', discount: 500 }));
+    expect(onDisarm).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('santa-gift')).toHaveTextContent(/You saved\s*₹500/);
   });
 
   it('a coupon that saves nothing → no gift', () => {

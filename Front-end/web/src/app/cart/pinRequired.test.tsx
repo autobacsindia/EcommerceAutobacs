@@ -88,10 +88,92 @@ describe('cart — PIN code is required before checkout', () => {
     expect(screen.queryByTestId('cart-pin-required')).not.toBeInTheDocument();
   });
 
-  it('is not blocked when there is no PIN box to type into (delivery fees switched off)', () => {
-    (useCheckoutQuote as jest.Mock).mockReturnValue({ quote: quoteWith(null), quotedCouponCode: null, loading: false, error: null });
+  it.each([
+    ['delivery fees switched off', quoteWith(null)],
+    ['the quote not loaded yet', null],
+  ])('with %s the PIN box is still there and the button follows it', (_label, quote) => {
+    (useCheckoutQuote as jest.Mock).mockReturnValue({ quote, quotedCouponCode: null, loading: false, error: null });
     render(<CartPage />);
-    expect(screen.queryByLabelText('Delivery PIN code')).not.toBeInTheDocument();
+    expect(proceed()).toBeDisabled();
+    typePin('012345');
+    expect(proceed()).toBeDisabled();
+    typePin('682016');
     expect(proceed()).toHaveAttribute('href', '/checkout');
+  });
+});
+
+/*
+  PIN code first, offer popup after (owner, 2026-12-08): "first he need to enter the
+  pincode, then only he see the santa christmas offer popup with saved money details".
+  The mocked server prices the quote for the PIN it is asked with, as the real one does.
+*/
+describe('cart — the savings popup waits for a valid PIN code', () => {
+  const COUPON = { appliedCoupon: { code: 'FESTIVE', type: 'percentage', value: 10 }, couponDiscount: 100 };
+  const feesFor = (pin: string) => ({ ...FEES_NEED_PIN, needsPin: false, pin, remote: false, mode: 'courier', chargedKg: 1 });
+  const serverQuote = (feesOn: boolean, savedForPin = 300) =>
+    (useCheckoutQuote as jest.Mock).mockImplementation((_items, _coupon, _karma, opts) => {
+      const pin = /^[1-9]\d{5}$/.test(opts?.deliveryPin ?? '') ? opts.deliveryPin : null;
+      return {
+        quote: {
+          ...quoteWith(feesOn ? (pin ? feesFor(pin) : FEES_NEED_PIN) : null), ...COUPON,
+          savings: { catalog: 0, coupon: 100, karma: 0, total: pin ? savedForPin : 100 },
+        },
+        quotedCouponCode: 'FESTIVE', loading: false, error: null,
+      };
+    });
+
+  beforeEach(() => {
+    const { result } = renderHook(() => useDeliveryPin());
+    act(() => result.current[1](''));
+    window.sessionStorage.clear();
+    (useCart as jest.Mock).mockReturnValue({
+      cart: { items: [{ product: { _id: 'p1', name: 'Wiper', price: 1000, images: [], slug: 'wiper', stock: 'in' }, quantity: 1 }], total: 1000, couponCode: 'FESTIVE' },
+      isLoading: false, removeFromCart: jest.fn(), updateQuantity: jest.fn(), clearCart: jest.fn(),
+      applyCoupon: jest.fn(), removeCoupon: jest.fn(),
+    });
+  });
+
+  describe.each([['delivery fees on', true], ['delivery fees off', false]])('%s', (_name, feesOn) => {
+    it('no PIN → no popup; the PIN box is what the customer sees', () => {
+      serverQuote(feesOn);
+      render(<CartPage />);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Delivery PIN code')).toBeInTheDocument();
+      expect(screen.getByTestId('cart-pin-required')).toBeInTheDocument();
+    });
+
+    it.each([['5 digits', '68201'], ['letters', 'ABCDEF'], ['a leading 0', '012345']])('%s → still no popup', (_label, pin) => {
+      serverQuote(feesOn);
+      render(<CartPage />);
+      typePin(pin);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('good PIN → the popup appears once, with the server figure for that PIN', async () => {
+      serverQuote(feesOn);
+      render(<CartPage />);
+      typePin('682016');
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent('₹300');
+      expect(screen.getAllByRole('dialog')).toHaveLength(1);
+
+      // Dismissed, then the same PIN typed again: the same coupon stays quiet.
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      typePin('68201');
+      typePin('682016');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('a quote still priced for the previous PIN does not speak for the new one', () => {
+    // The server has not answered for 682016 yet: the quote in hand is for 110001.
+    (useCheckoutQuote as jest.Mock).mockReturnValue({
+      quote: { ...quoteWith(feesFor('110001')), ...COUPON, savings: { catalog: 0, coupon: 100, karma: 0, total: 999 } },
+      quotedCouponCode: 'FESTIVE', loading: true, error: null,
+    });
+    render(<CartPage />);
+    typePin('682016');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

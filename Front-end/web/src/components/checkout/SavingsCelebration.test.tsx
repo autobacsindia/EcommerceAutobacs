@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import SavingsCelebration from './SavingsCelebration';
 import type { CheckoutQuote } from '@/hooks/useCheckoutQuote';
 
@@ -32,7 +32,7 @@ const line = (over = {}) => ({
 });
 
 const renderIt = (q: CheckoutQuote | null) =>
-  render(<SavingsCelebration quote={q} reducedMotionOverride />);
+  render(<SavingsCelebration quote={q} pinReady reducedMotionOverride />);
 
 describe('SavingsCelebration', () => {
   it('shows the server’s totals, itemised, when a coupon lands', async () => {
@@ -70,7 +70,7 @@ describe('SavingsCelebration', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
-    rerender(<SavingsCelebration quote={quote({ subtotal: 30000, savings: { catalog: 2000, coupon: 1500, karma: 0, total: 3500 } })} reducedMotionOverride />);
+    rerender(<SavingsCelebration quote={quote({ subtotal: 30000, savings: { catalog: 2000, coupon: 1500, karma: 0, total: 3500 } })} pinReady reducedMotionOverride />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -79,8 +79,8 @@ describe('SavingsCelebration', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
-    rerender(<SavingsCelebration quote={quote({ appliedCoupon: null })} reducedMotionOverride />);
-    rerender(<SavingsCelebration quote={quote()} reducedMotionOverride />);
+    rerender(<SavingsCelebration quote={quote({ appliedCoupon: null })} pinReady reducedMotionOverride />);
+    rerender(<SavingsCelebration quote={quote()} pinReady reducedMotionOverride />);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
@@ -91,7 +91,7 @@ describe('SavingsCelebration', () => {
 
     rerender(<SavingsCelebration
       quote={quote({ appliedCoupon: { code: 'OTHER', type: 'percentage', value: 5 } })}
-      reducedMotionOverride
+      pinReady reducedMotionOverride
     />);
     expect(await screen.findByText('Coupon OTHER')).toBeInTheDocument();
   });
@@ -104,7 +104,7 @@ describe('SavingsCelebration', () => {
     // must not change under the reader.
     rerender(<SavingsCelebration
       quote={quote({ savings: { catalog: 2000, coupon: 9999, karma: 0, total: 11999 } })}
-      reducedMotionOverride
+      pinReady reducedMotionOverride
     />);
     expect(screen.getByText(/saving ₹3,000/)).toBeInTheDocument();
     expect(screen.queryByText(/₹11,999/)).not.toBeInTheDocument();
@@ -151,5 +151,34 @@ describe('SavingsCelebration', () => {
     await screen.findByRole('dialog');
     expect(screen.queryByText('Already off list price')).not.toBeInTheDocument();
     expect(screen.queryByText('Karma points')).not.toBeInTheDocument();
+  });
+
+  /*
+    PIN code first (owner, 2026-12-08): the popup with the saved-money details may
+    only appear once a valid PIN code is in and the quote is the server's for it.
+  */
+  describe('PIN code first', () => {
+    it('says nothing while there is no valid PIN, however good the coupon', async () => {
+      render(<SavingsCelebration quote={quote()} pinReady={false} reducedMotionOverride />);
+      await act(async () => {});
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('fires once the PIN is in — with the figures of THAT quote — and not again', async () => {
+      const { rerender } = render(<SavingsCelebration quote={quote()} pinReady={false} reducedMotionOverride />);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+      const forPin = quote({ savings: { catalog: 2000, coupon: 1500, karma: 0, total: 3500 } });
+      rerender(<SavingsCelebration quote={forPin} pinReady reducedMotionOverride />);
+      expect(await screen.findByText(/saving ₹3,500/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+      // PIN cleared and typed again, or a plain re-render: the same coupon stays quiet.
+      rerender(<SavingsCelebration quote={forPin} pinReady={false} reducedMotionOverride />);
+      rerender(<SavingsCelebration quote={forPin} pinReady reducedMotionOverride />);
+      rerender(<SavingsCelebration quote={forPin} pinReady reducedMotionOverride />);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
   });
 });
