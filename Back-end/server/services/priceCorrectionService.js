@@ -1,0 +1,490 @@
+/**
+ * Price corrections — money sent back on a LIVE order because one product was charged
+ * too much (the offer was not applied, the price was wrong). The customer keeps the
+ * product; only what they finally paid for it goes down.
+ *
+ * Example: order ₹11,950, the offer on one product was missed by ₹800. Staff raise a
+ * correction of ₹800 on that line, Accounts approve it, the money is sent by bank/UPI
+ * and the reference is recorded. The order still says it was charged ₹11,950; the
+ * correction says ₹800 went back; every "final amount" is derived from the two.
+ *
+ * ── THE RULES ───────────────────────────────────────────────────────────────────────
+ *  - The order is never rewritten (Order.priceCorrections has the reasons).
+ *  - The amount is the client's REQUEST. The ceiling is computed here, from the order:
+ *    what the customer paid for the units of that line they still have, less earlier
+ *    corrections on it, and never more than the order still has left to refund.
+ *  - Three steps, each one compare-and-set, so a double click or two people at once
+ *    change a record only once:
+ *      raise    waiting for approval — commits no money
+ *      approve  MONEY: from here it counts against every other refund on the order
+ *               (refundMathService), claimed on the refund fence like any refund
+ *      pay      records how the money went back (method + reference). Nothing is sent
+ *               to the gateway from here.
+ *  - Paid by bank/UPI/cash only for now. The Razorpay path, and undoing a payout
+ *    recorded by mistake, are separate changes.
+ *
+ * Side effects on `pay`, best-effort AFTER the record is safely written (the money has
+ * already moved; a failed follow-up must never un-record it): the Payment row's
+ * refunded total (once, behind a claim) and the audit log. Customer messages, Roav
+ * Points, lifetime spend and reports read the record in later changes.
+ */
+import mongoose from 'mongoose';
+import * as Sentry from '@sentry/node';
+import orderRepository from '../repositories/orderRepository.js';
+import paymentRepository from '../repositories/paymentRepository.js';
+import returnRequestRepository from '../repositories/returnRequestRepository.js';
+import auditLogger from './auditLogger.js';
+import AppError from '../utils/AppError.js';
+import { matchOrderLine, refundableForLines, remainingRefundable } from './refundMathService.js';
+import { liveQuantityByItem } from '../utils/orderCancellation.js';
+import { committedCorrectionsPaise } from '../utils/priceCorrection.js';
+import { gstSplitPaise } from '../utils/extraCharge.js';
+import { toPaise, fromPaise } from '../utils/money.js';
+import { STAFF_TEAMS } from '../config/staff.js';
+import { ACCOUNTS_REFUND_LIMIT_RUPEES } from '../config/returnPolicy.js';
+import { OFFLINE_METHODS, offlineMethodLabel } from '../config/offlineRefund.js';
+import {
+  CLIENT_KEY_PATTERN, CORRECTION_ELIGIBLE_ORDER_STATUSES, CORRECTION_GST_RATE, CORRECTION_REASONS,
+  CORRECTION_REASON_VALUES, CORRECTION_STATUS as S, MAX_CORRECTIONS_PER_ORDER, MAX_CORRECTION_NOTE_CHARS,
+  MAX_CORRECTION_REFERENCE_CHARS, MAX_CREDIT_NOTE_CHARS, MIN_CORRECTION_NOTE_CHARS,
+} from '../config/priceCorrection.js';
+
+const fail = (message, status) => new AppError(message, status, { expose: true });
+const rupees = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+const idOf = (v) => (v == null ? '' : String(v._id ?? v));
+const clean = (v, max) => String(v ?? '').trim().slice(0, max);
+
+const RACE = 'This changed while you were looking at it. Reload the order and try again.';
+const REFUND_RACE = 'Another refund on this order just went through. Reload the order and check the amount again.';
+const QUEUE_PAGE = 25;
+/** Refund states of a return that have already drawn on the order (as refundMathService counts them). */
+const RETURN_COMMITTED = ['processing', 'completed'];
+
+// ── Who ──────────────────────────────────────────────────────────────────────────────
+const isAdmin = (u) => u?.role === 'admin';
+const onTeam = (u, team) => u?.role === 'staff' && u.staff?.active === true && u.staff.team === team;
+const isHeadOf = (u, team) => onTeam(u, team) && u.staff.isHead === true;
+
+export const can = {
+  /** Sees corrections on an order: the people who raise or decide them, and the sales head. */
+  view: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS)
+    || isHeadOf(u, STAFF_TEAMS.MARKETING) || isHeadOf(u, STAFF_TEAMS.SALES),
+  /** Asks for one: admin, Accounts, the Marketing head. */
+  raise: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS) || isHeadOf(u, STAFF_TEAMS.MARKETING),
+  accounts: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS),
+  /**
+   * May send the customer `amountRupees` back: an Accounts member up to ₹25,000, the
+   * Accounts head or an admin above it — the limit every other refund uses.
+   */
+  send: (u, amountRupees) => isAdmin(u) || isHeadOf(u, STAFF_TEAMS.ACCOUNTS)
+    || (onTeam(u, STAFF_TEAMS.ACCOUNTS) && Number(amountRupees) <= ACCOUNTS_REFUND_LIMIT_RUPEES),
+};
+const LIMIT_MESSAGE = (amountRupees) => `This is ${rupees(amountRupees)}. Amounts above `
+  + `${rupees(ACCOUNTS_REFUND_LIMIT_RUPEES)} need the accounts head or an admin.`;
+
+// ── Reading ──────────────────────────────────────────────────────────────────────────
+const findCorrection = (order, correctionId) => (order?.priceCorrections || [])
+  .find((c) => idOf(c._id) === String(correctionId));
+
+async function loadOrder(orderId) {
+  const order = await orderRepository.findById(orderId);
+  if (!order) throw fail('Order not found.', 404);
+  return order;
+}
+
+/** The returns and the payment row every ceiling on this order is computed against. */
+async function loadMoneyContext(order) {
+  const [returns, payment] = await Promise.all([
+    returnRequestRepository.find({ order: order._id }).select('refund items').lean(),
+    order.payment ? paymentRepository.findById(order.payment) : null,
+  ]);
+  return { returns, payment };
+}
+
+/** Units of each line already returned AND refunded (or being refunded): they are no longer the customer's. */
+function refundedReturnUnits(order, returns) {
+  const gone = new Map();
+  for (const rr of returns || []) {
+    if (!RETURN_COMMITTED.includes(rr?.refund?.status)) continue;
+    for (const it of rr.items || []) {
+      const line = matchOrderLine(order.items || [], { itemId: it.orderItemId, product: it.product, variantId: it.variantId });
+      if (!line?._id) continue;
+      const key = idOf(line._id);
+      gone.set(key, (gone.get(key) || 0) + (Number(it.quantity) || 0));
+    }
+  }
+  return gone;
+}
+
+/**
+ * MONEY: what each line can still be corrected by, in paise.
+ *
+ *   units    = ordered − cancelled − returned-and-refunded   (what the customer still has)
+ *   paid     = what they paid for those units, after the order's discounts and after
+ *              earlier approved/paid corrections on the line (refundMathService)
+ *   ceiling  = min(paid, what the whole order still has left to refund)
+ *
+ * @returns {{ lines: Array, remainingPaise: number }}
+ */
+function lineCeilings(order, { returns, payment }) {
+  const headroom = remainingRefundable(order, returns, null, payment);
+  const remainingPaise = toPaise(headroom.remainingRupees);
+  const live = liveQuantityByItem(order);
+  const returned = refundedReturnUnits(order, returns);
+  const lines = (order.items || []).map((item) => {
+    const id = idOf(item._id);
+    const units = Math.max(0, (live.get(id) || 0) - (returned.get(id) || 0));
+    const paidPaise = units > 0
+      ? toPaise(refundableForLines(order, [{ itemId: item._id, quantity: units }]).netRupees)
+      : 0;
+    return {
+      lineId: id, name: item.name || '', units, paidPaise, ceilingPaise: Math.min(paidPaise, remainingPaise),
+    };
+  });
+  return { lines, remainingPaise };
+}
+
+const assertOpenOrder = (order) => {
+  if (order.paymentStatus !== 'paid') {
+    throw fail(`This order is not paid (payment status "${order.paymentStatus || 'pending'}"), so there is nothing to send back.`, 422);
+  }
+  if (!CORRECTION_ELIGIBLE_ORDER_STATUSES.includes(order.status)) {
+    throw fail(`A price correction is for an order the customer is keeping. This order is "${order.status}" — use its refund instead.`, 409);
+  }
+};
+
+/** Throws unless `amountPaise` fits on the line right now. */
+function assertFits(order, context, lineId, amountPaise) {
+  const { lines, remainingPaise } = lineCeilings(order, context);
+  const line = lines.find((l) => l.lineId === String(lineId));
+  if (!line) throw fail('That product is not on this order.', 400);
+  if (line.units <= 0) throw fail(`"${line.name}" was cancelled or returned — there is nothing left on it to correct.`, 409);
+  if (amountPaise > line.ceilingPaise) {
+    // Say WHICH limit was hit: the product's own value, or what the order has left.
+    throw fail(
+      amountPaise > line.paidPaise
+        ? `${rupees(fromPaise(amountPaise))} is more than the ${rupees(fromPaise(line.paidPaise))} the customer paid for "${line.name}".`
+        : `${rupees(fromPaise(amountPaise))} is more than the ${rupees(fromPaise(remainingPaise))} still refundable on this order.`,
+      422,
+    );
+  }
+  return line;
+}
+
+// ── Shaping ──────────────────────────────────────────────────────────────────────────
+function shape(c, actor) {
+  const amount = fromPaise(c.amountPaise);
+  const waiting = c.status === S.AWAITING_APPROVAL;
+  const approved = c.status === S.APPROVED;
+  return {
+    id: idOf(c._id),
+    sequence: c.sequence,
+    lineId: idOf(c.lineId),
+    lineName: c.lineName || '',
+    amount,
+    taxable: fromPaise(c.taxablePaise || 0),
+    gst: fromPaise(c.gstPaise || 0),
+    gstRate: c.gstRate || 0,
+    reason: c.reason,
+    reasonLabel: CORRECTION_REASONS[c.reason] || c.reason,
+    note: c.note || '',
+    status: c.status,
+    raisedByName: c.raisedByName || '',
+    raisedAt: c.raisedAt || null,
+    decidedByName: c.decidedByName || '',
+    decidedAt: c.decidedAt || null,
+    decisionNote: c.decisionNote || '',
+    payout: c.status === S.PAID ? {
+      method: c.payoutMethod, methodLabel: offlineMethodLabel(c.payoutMethod), reference: c.payoutReference || '',
+      paidAt: c.paidAt || null, recordedByName: c.payoutRecordedByName || '', recordedAt: c.payoutRecordedAt || null,
+    } : null,
+    creditNoteNo: c.creditNoteNo || '',
+    cancelledByName: c.cancelledByName || '',
+    cancelledAt: c.cancelledAt || null,
+    cancelReason: c.cancelReason || '',
+    can: {
+      approve: waiting && can.send(actor, amount),
+      reject: waiting && can.accounts(actor),
+      pay: approved && can.send(actor, amount),
+      cancel: (waiting && (can.accounts(actor) || idOf(c.raisedBy) === idOf(actor?._id ?? actor?.id)))
+        || (approved && can.accounts(actor)),
+    },
+  };
+}
+
+/** The order's corrections plus the server's figures for the form. */
+function view(order, context, actor) {
+  const { lines, remainingPaise } = lineCeilings(order, context);
+  const corrections = (order.priceCorrections || []).map((c) => shape(c, actor));
+  const paidPaise = (order.priceCorrections || []).filter((c) => c.status === S.PAID)
+    .reduce((sum, c) => sum + c.amountPaise, 0);
+  const committedPaise = committedCorrectionsPaise(order);
+  const open = CORRECTION_ELIGIBLE_ORDER_STATUSES.includes(order.status) && order.paymentStatus === 'paid';
+  return {
+    corrections,
+    lines: lines.map((l) => ({
+      lineId: l.lineId, name: l.name, units: l.units, paid: fromPaise(l.paidPaise), maxCorrection: fromPaise(l.ceilingPaise),
+    })),
+    summary: {
+      orderTotal: Number(order.totalAmount) || 0,
+      sentBack: fromPaise(paidPaise),
+      toSend: fromPaise(committedPaise - paidPaise),
+      stillRefundable: fromPaise(remainingPaise),
+    },
+    reasons: CORRECTION_REASON_VALUES.map((value) => ({ value, label: CORRECTION_REASONS[value] })),
+    canRaise: can.raise(actor) && open && (order.priceCorrections || []).length < MAX_CORRECTIONS_PER_ORDER,
+  };
+}
+
+const audit = (req, orderId, change, details) => auditLogger
+  .logAction(req, 'UPDATE', 'Order', orderId, { change, ...details })
+  .catch((err) => console.error(`[PriceCorrection] audit ${change} failed: ${err.message}`));
+
+// ── Actions ──────────────────────────────────────────────────────────────────────────
+
+/** GET: the corrections on one order and what each line can still take. */
+export async function listForOrder(actor, orderId) {
+  if (!can.view(actor)) throw fail('You do not have access to price corrections.', 403);
+  const order = await loadOrder(orderId);
+  return view(order, await loadMoneyContext(order), actor);
+}
+
+/**
+ * Ask for a correction. Idempotent on `clientKey`: the same form sent twice gives the
+ * same record back (`created: false`).
+ *
+ * @returns {Promise<{ correction: object, created: boolean }>}
+ */
+export async function raise(actor, orderId, body = {}, req) {
+  if (!can.raise(actor)) throw fail('Only the admin, Accounts or the Marketing head can ask for a price correction.', 403);
+
+  const clientKey = String(body.clientKey ?? '');
+  if (!CLIENT_KEY_PATTERN.test(clientKey)) throw fail('The form key is missing. Reload the page and try again.', 400);
+  const lineId = String(body.lineId ?? '');
+  if (!mongoose.Types.ObjectId.isValid(lineId)) throw fail('Choose the product this correction is for.', 400);
+  if (!CORRECTION_REASON_VALUES.includes(body.reason)) throw fail('Choose a reason.', 400);
+  const note = clean(body.note, MAX_CORRECTION_NOTE_CHARS);
+  if (note.length < MIN_CORRECTION_NOTE_CHARS) throw fail('Add a short note saying what went wrong.', 400);
+  const amountPaise = toPaise(body.amount);
+  if (!Number.isFinite(amountPaise) || amountPaise < 100) throw fail('The amount must be at least ₹1.', 400);
+
+  // Two attempts: the second only after someone else changed the list under us.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const order = await loadOrder(orderId);
+    const existing = (order.priceCorrections || []).find((c) => c.clientKey === clientKey);
+    if (existing) return { correction: shape(existing, actor), created: false };
+
+    assertOpenOrder(order);
+    const count = (order.priceCorrections || []).length;
+    if (count >= MAX_CORRECTIONS_PER_ORDER) {
+      throw fail(`An order can have at most ${MAX_CORRECTIONS_PER_ORDER} price corrections.`, 409);
+    }
+    const line = assertFits(order, await loadMoneyContext(order), lineId, amountPaise);
+    const split = gstSplitPaise(amountPaise, CORRECTION_GST_RATE);
+    const record = {
+      _id: new mongoose.Types.ObjectId(),
+      sequence: count + 1,
+      clientKey,
+      lineId: new mongoose.Types.ObjectId(lineId),
+      lineName: line.name,
+      units: line.units,
+      amountPaise,
+      gstRate: CORRECTION_GST_RATE,
+      taxablePaise: split.taxable,
+      gstPaise: split.gst,
+      reason: body.reason,
+      note,
+      status: S.AWAITING_APPROVAL,
+      raisedBy: actor._id ?? actor.id,
+      raisedByName: actor.name || '',
+      raisedAt: new Date(),
+    };
+    const updated = await orderRepository.pushPriceCorrection(order._id, record, count);
+    if (updated) {
+      audit(req, order._id, 'price_correction_raised', {
+        correctionId: String(record._id), lineId, amount: fromPaise(amountPaise), reason: body.reason,
+      });
+      return { correction: shape(findCorrection(updated, record._id), actor), created: true };
+    }
+  }
+  throw fail(RACE, 409);
+}
+
+/** Accounts / admin: approve. From here the money is owed and counts against every other refund. */
+export async function approve(actor, orderId, correctionId, body = {}, req) {
+  if (!can.accounts(actor)) throw fail('Only Accounts or the admin can approve a price correction.', 403);
+  const order = await loadOrder(orderId);
+  const c = findCorrection(order, correctionId);
+  if (!c) throw fail('Price correction not found.', 404);
+  if (c.status === S.APPROVED || c.status === S.PAID) return { correction: shape(c, actor), changed: false };
+  if (c.status !== S.AWAITING_APPROVAL) throw fail(`This correction was ${c.status} — it can no longer be approved.`, 409);
+  if (!can.send(actor, fromPaise(c.amountPaise))) throw fail(LIMIT_MESSAGE(fromPaise(c.amountPaise)), 403);
+
+  assertOpenOrder(order);
+  // Recomputed NOW: a cancellation, a return or another correction may have used the room since it was raised.
+  assertFits(order, await loadMoneyContext(order), c.lineId, c.amountPaise);
+
+  const updated = await orderRepository.approvePriceCorrection(order._id, c._id, {
+    refundSeq: order.refundSeq,
+    userId: actor._id ?? actor.id,
+    userName: actor.name || '',
+    note: clean(body.note, MAX_CORRECTION_NOTE_CHARS),
+  });
+  if (!updated) {
+    const fresh = findCorrection(await loadOrder(orderId), correctionId);
+    if (fresh && (fresh.status === S.APPROVED || fresh.status === S.PAID)) return { correction: shape(fresh, actor), changed: false };
+    throw fail(fresh?.status === S.AWAITING_APPROVAL ? REFUND_RACE : RACE, 409);
+  }
+  audit(req, order._id, 'price_correction_approved', { correctionId: String(c._id), amount: fromPaise(c.amountPaise) });
+  return { correction: shape(findCorrection(updated, c._id), actor), changed: true };
+}
+
+/** Accounts / admin: send it back to whoever raised it, with a note. */
+export async function reject(actor, orderId, correctionId, body = {}, req) {
+  if (!can.accounts(actor)) throw fail('Only Accounts or the admin can reject a price correction.', 403);
+  const note = clean(body.note, MAX_CORRECTION_NOTE_CHARS);
+  if (note.length < MIN_CORRECTION_NOTE_CHARS) throw fail('Add a note saying why it is rejected.', 400);
+  const updated = await orderRepository.movePriceCorrection(orderId, correctionId, [S.AWAITING_APPROVAL], {
+    status: S.REJECTED,
+    decidedBy: actor._id ?? actor.id,
+    decidedByName: actor.name || '',
+    decidedAt: new Date(),
+    decisionNote: note,
+  });
+  if (!updated) throw await gone(orderId, correctionId, 'rejected');
+  audit(req, orderId, 'price_correction_rejected', { correctionId: String(correctionId) });
+  return { correction: shape(findCorrection(updated, correctionId), actor) };
+}
+
+/**
+ * Withdraw a correction before any money moves: whoever raised it while it waits, and
+ * Accounts / admin until it is paid. Frees the amount for other refunds again.
+ */
+export async function cancel(actor, orderId, correctionId, body = {}, req) {
+  const order = await loadOrder(orderId);
+  const c = findCorrection(order, correctionId);
+  if (!c) throw fail('Price correction not found.', 404);
+  if (c.status === S.PAID) throw fail('The money has already been sent — this correction can no longer be cancelled.', 409);
+  if (c.status === S.CANCELLED || c.status === S.REJECTED) throw fail(`This correction is already ${c.status}.`, 409);
+  if (!shape(c, actor).can.cancel) throw fail('You cannot cancel this price correction.', 403);
+  const reason = clean(body.reason, MAX_CORRECTION_NOTE_CHARS);
+  if (reason.length < MIN_CORRECTION_NOTE_CHARS) throw fail('Add a note saying why it is cancelled.', 400);
+  // Leave only the state this person was allowed to cancel from.
+  const updated = await orderRepository.movePriceCorrection(orderId, correctionId, [c.status], {
+    status: S.CANCELLED,
+    cancelledBy: actor._id ?? actor.id,
+    cancelledByName: actor.name || '',
+    cancelledAt: new Date(),
+    cancelReason: reason,
+  });
+  if (!updated) throw await gone(orderId, correctionId, 'cancelled');
+  audit(req, orderId, 'price_correction_cancelled', { correctionId: String(correctionId), from: c.status });
+  return { correction: shape(findCorrection(updated, correctionId), actor) };
+}
+
+/**
+ * Record that the money went back (bank transfer, UPI, cash, cheque) with its
+ * reference. Sends nothing anywhere. Idempotent: the same reference recorded twice
+ * gives the same record back (`changed: false`); a different one is refused.
+ */
+export async function pay(actor, orderId, correctionId, body = {}, req) {
+  if (!can.accounts(actor)) throw fail('Only Accounts or the admin can record this payout.', 403);
+  if (!OFFLINE_METHODS.includes(body.method)) throw fail(`Choose how the money was sent (${OFFLINE_METHODS.join(', ')}).`, 400);
+  const reference = clean(body.reference, MAX_CORRECTION_REFERENCE_CHARS);
+  if (!reference) throw fail('A reference (UTR, cheque or receipt number) is required.', 400);
+  const paidAt = body.paidAt ? new Date(body.paidAt) : new Date();
+  if (Number.isNaN(paidAt.getTime()) || paidAt.getTime() > Date.now()) throw fail('The payout date is not valid, or is in the future.', 400);
+  const creditNoteNo = clean(body.creditNoteNo, MAX_CREDIT_NOTE_CHARS);
+
+  const order = await loadOrder(orderId);
+  const c = findCorrection(order, correctionId);
+  if (!c) throw fail('Price correction not found.', 404);
+  const sameAgain = (rec) => rec.status === S.PAID && rec.payoutReference === reference && rec.payoutMethod === body.method;
+  if (sameAgain(c)) return { correction: shape(c, actor), changed: false, warnings: [] };
+  if (c.status !== S.APPROVED) {
+    throw fail(c.status === S.PAID
+      ? `This correction is already recorded as paid (reference ${c.payoutReference}).`
+      : c.status === S.AWAITING_APPROVAL ? 'Approve this correction before recording the payout.'
+        : `This correction was ${c.status} — there is nothing to pay.`, 409);
+  }
+  if (!can.send(actor, fromPaise(c.amountPaise))) throw fail(LIMIT_MESSAGE(fromPaise(c.amountPaise)), 403);
+  // One payout, one record: the same reference on another correction of this order is a second entry of the same money.
+  const reused = (order.priceCorrections || []).find((o) => idOf(o._id) !== idOf(c._id)
+    && o.status === S.PAID && String(o.payoutReference || '').toLowerCase() === reference.toLowerCase());
+  if (reused) throw fail(`Reference ${reference} is already on correction ${reused.sequence} of this order.`, 409);
+
+  const updated = await orderRepository.movePriceCorrection(orderId, correctionId, [S.APPROVED], {
+    status: S.PAID,
+    payoutMethod: body.method,
+    payoutReference: reference,
+    paidAt,
+    payoutRecordedBy: actor._id ?? actor.id,
+    payoutRecordedByName: actor.name || '',
+    payoutRecordedAt: new Date(),
+    ...(creditNoteNo ? { creditNoteNo } : {}),
+  });
+  if (!updated) {
+    const fresh = findCorrection(await loadOrder(orderId), correctionId);
+    if (fresh && sameAgain(fresh)) return { correction: shape(fresh, actor), changed: false, warnings: [] };
+    throw fail(RACE, 409);
+  }
+
+  // ── After the record: best-effort, never walks the record back ─────────────────────
+  const warnings = [];
+  if (order.payment) {
+    try {
+      if (await orderRepository.claimPriceCorrectionPaymentRecord(orderId, correctionId)) {
+        await paymentRepository.recordRefund(order.payment, fromPaise(c.amountPaise), 'price_correction_offline');
+      }
+    } catch (err) {
+      warnings.push('payment record');
+      console.error(`[PriceCorrection] order ${orderId} correction ${correctionId}: payment record failed — ${err.message}`);
+      if (process.env.SENTRY_DSN) {
+        Sentry.withScope((scope) => {
+          scope.setContext('price_correction', { orderId: String(orderId), correctionId: String(correctionId), step: 'payment record' });
+          scope.setTag('payment_action', 'price_correction');
+          scope.setTag('severity', 'high');
+          Sentry.captureException(err);
+        });
+      }
+    }
+  }
+  audit(req, orderId, 'price_correction_paid', {
+    correctionId: String(correctionId), amount: fromPaise(c.amountPaise), method: body.method, reference, paidAt,
+  });
+  return { correction: shape(findCorrection(updated, correctionId), actor), changed: true, warnings };
+}
+
+/** Why a compare-and-set found nothing: the record is missing, or it moved on. */
+async function gone(orderId, correctionId, verb) {
+  const order = await orderRepository.findById(orderId);
+  if (!order) return fail('Order not found.', 404);
+  const c = findCorrection(order, correctionId);
+  if (!c) return fail('Price correction not found.', 404);
+  return fail(`This correction is already ${c.status.replace('_', ' ')} — it cannot be ${verb}.`, 409);
+}
+
+/**
+ * The Accounts queue: orders with a correction waiting for approval (`tab=approval`)
+ * or approved and waiting for the money to be sent (`tab=to_pay`). Keyset on the order
+ * id, newest first, bounded.
+ */
+export async function listQueue(actor, { tab = 'approval', cursor = null } = {}) {
+  if (!can.accounts(actor)) throw fail('Only Accounts or the admin can see this list.', 403);
+  const status = tab === 'to_pay' ? S.APPROVED : S.AWAITING_APPROVAL;
+  const after = cursor && mongoose.Types.ObjectId.isValid(cursor) ? cursor : null;
+  const orders = await orderRepository.findWithPriceCorrections([status], { after, limit: QUEUE_PAGE + 1 });
+  const page = orders.slice(0, QUEUE_PAGE);
+  return {
+    rows: page.map((o) => ({
+      orderId: String(o._id),
+      orderTotal: Number(o.totalAmount) || 0,
+      orderStatus: o.status,
+      customerName: o.shippingAddress?.fullName || '',
+      corrections: (o.priceCorrections || []).filter((c) => c.status === status).map((c) => shape(c, actor)),
+    })),
+    nextCursor: orders.length > QUEUE_PAGE ? String(page[page.length - 1]._id) : null,
+  };
+}
+
+export default { can, listForOrder, raise, approve, reject, cancel, pay, listQueue };
