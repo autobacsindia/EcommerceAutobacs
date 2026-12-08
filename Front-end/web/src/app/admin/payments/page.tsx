@@ -11,6 +11,7 @@ import SupplierBillsTab from '@/components/payments/SupplierBills';
 import { ImportList } from '@/components/payments/ImportShipment';
 import { STAFF_TEAM_OPTIONS } from '@/lib/staffTeams';
 import { useListParams } from '@/lib/hooks/useListParams';
+import RefundsToPayNotice from '@/components/staff/returns/RefundsToPayNotice';
 
 /**
  * Admin: every payment request from every team. Approve or decline what is
@@ -24,6 +25,8 @@ export default function AdminPaymentsPage() {
         <h1 className="text-2xl font-bold text-gray-900">Payments</h1>
         <p className="text-sm text-gray-600">Supplier payments and team expenses, from every team. Accounts approves them; you pay and record the reference and screenshot.</p>
       </div>
+      {/* A customer's bank-transfer refund is not a payment request: it is paid on /admin/approvals. */}
+      <RefundsToPayNotice />
       {/* The view and the list's search / filters live in the address (useSearchParams). */}
       <Suspense fallback={null}>
         <PaymentsViews />
