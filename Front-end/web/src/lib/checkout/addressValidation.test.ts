@@ -52,5 +52,9 @@ describe('isValidIndianMobile (mirrors the server)', () => {
 
 describe('isValidPinCode', () => {
   it.each(['682016', ' 682016 '])('accepts "%s"', (p) => expect(isValidPinCode(p)).toBe(true));
-  it.each(['12', '6820167', 'ABC123', '682 016', ''])('rejects "%s"', (p) => expect(isValidPinCode(p)).toBe(false));
+  it.each(['12', '68201', '6820167', 'ABC123', 'ABCDEF', '682 016', '', '012345', '000000'])('rejects "%s"', (p) => expect(isValidPinCode(p)).toBe(false));
+  it('rejects a missing value', () => {
+    expect(isValidPinCode(undefined)).toBe(false);
+    expect(isValidPinCode(null)).toBe(false);
+  });
 });
