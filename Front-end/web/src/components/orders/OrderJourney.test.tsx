@@ -95,6 +95,19 @@ describe('buildJourney', () => {
     expect(j.branch![1]).toMatchObject({ by: 'Sam', team: 'GTM' });
   });
 
+  it('a cancelled line shows the server\'s refund label and never says "refunded" by itself (owner rule, 2026-12-08)', () => {
+    const cancelled = (stageLabel?: string) => buildJourney(order(
+      [line({ stage: 'cancelled', stock: 'out_of_stock', ...(stageLabel ? { stageLabel } : {}) })],
+      [ENTERED, h('stock_out_of_stock', '2026-10-01T06:00:00Z'), h('refund_requested', '2026-10-01T07:00:00Z'), h('refund_approved', '2026-10-01T08:00:00Z')],
+    ))[0].branch!.map((s) => s.label);
+    // Approved, Razorpay refused: the last step must not read "refunded".
+    expect(cancelled('Cancelled — refund failed').at(-1)).toBe('Cancelled — refund failed');
+    expect(cancelled('Cancelled — refunded').at(-1)).toBe('Cancelled — refunded');
+    // An older server sends no label: the fallback claims nothing about money.
+    expect(cancelled().at(-1)).toBe('Cancelled');
+    expect(cancelled().join(' ')).not.toMatch(/refunded/i);
+  });
+
   it('an admin cancellation that never went out of stock is just "Cancelled"', () => {
     const [j] = buildJourney(order([line({ stage: 'cancelled' })], [ENTERED]));
     expect(j.branch!.map((s) => `${s.key}:${s.state}`)).toEqual(['cancelled:done']);

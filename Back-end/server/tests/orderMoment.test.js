@@ -43,6 +43,19 @@ describe('orderMoment — the scene for each order state', () => {
     expect(orderMoment(order, null)).toEqual({ key: MOMENT.CANCELLED, refundDue: true });
   });
 
+  test('cancelled line by line (paymentStatus stays paid): refunded only once every line refund completed', () => {
+    const line = (status, extra = {}) => ({ lines: [], refund: { status, productValuePaise: 2429000, amountPaise: 2429000, ...extra } });
+    const order = (cancellations) => ({ status: 'cancelled', paymentStatus: 'paid', cancellations });
+    expect(orderMoment(order([line('completed')]), null)).toEqual({ key: MOMENT.REFUNDED, refund: { amount: 24290 } });
+    for (const status of ['pending', 'processing', 'failed']) {
+      expect(orderMoment(order([line(status)]), null)).toEqual({ key: MOMENT.CANCELLED, refundDue: true });
+      expect(orderMoment(order([line('completed'), line(status)]), null)).toEqual({ key: MOMENT.CANCELLED, refundDue: true });
+    }
+    // Nothing was owed on an unpaid order: never "refunded".
+    expect(orderMoment({ status: 'cancelled', paymentStatus: 'pending', cancellations: [line('not_applicable')] }, null))
+      .toEqual({ key: MOMENT.CANCELLED, refundDue: false });
+  });
+
   test('phantom refundDetails (no requestedAt) are ignored', () => {
     const order = { status: 'cancelled', paymentStatus: 'pending', refundDetails: { status: 'completed' } };
     expect(orderMoment(order, null)).toEqual({ key: MOMENT.CANCELLED, refundDue: false });
