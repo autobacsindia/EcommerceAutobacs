@@ -10,6 +10,9 @@ export const CHALLENGE_PURPOSES = Object.freeze(['punch', 'enrol', 'offline']);
 /** Online challenges live 2 minutes; an "offline" one is fetched ahead and lives as long as an offline punch may be. */
 export const CHALLENGE_TTL_SECONDS = 120;
 
+/** The three enrolment photos, in the order the app takes them. */
+export const ENROL_POSES = Object.freeze(['front', 'right', 'left']);
+
 export const MIN_FRAMES = 2;
 export const MAX_FRAMES = 3;
 export const MAX_FRAME_BYTES = 1.5 * 1024 * 1024;

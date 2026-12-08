@@ -283,7 +283,8 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
     status: () => http.get<AttendanceStatus>('/hr/me/attendance/status'),
     month: (month) => http.get<MonthView>(`/hr/me/attendance?month=${encodeURIComponent(month)}`),
     challenge: async (purpose) =>
-      (await http.post<{ challenge: Challenge }>('/hr/me/face/challenge', { purpose })).challenge,
+      // `poses`: this app knows the three-photo set-up (an older server ignores it).
+      (await http.post<{ challenge: Challenge }>('/hr/me/face/challenge', { purpose, poses: purpose === 'enrol' })).challenge,
     consent: async (version, deviceId) =>
       (await http.post<{ face: FaceStatus }>('/hr/me/face/consent', { version, deviceId })).face,
     async enrol(challengeId, frames, deviceId) {

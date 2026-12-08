@@ -223,6 +223,7 @@ export function createMockApi(): HrApi {
         challengeId: `demo-${Math.random().toString(36).slice(2)}`,
         action: actions[Math.floor(Math.random() * actions.length)],
         purpose,
+        mode: purpose === 'enrol' ? 'poses' : 'look',
         expiresAt: new Date(Date.now() + (purpose === 'offline' ? 24 * 3600e3 : 120e3)).toISOString(),
       };
     },
