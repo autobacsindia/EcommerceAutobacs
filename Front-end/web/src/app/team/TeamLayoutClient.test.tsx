@@ -210,7 +210,7 @@ it('the other teams\' menus are exactly as before the Refunds change, with the l
   expect(parts('operations')).toEqual(['Team chat', 'Sprocket', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Deliveries', 'Order processing', 'Delivered', 'Returns', 'Payments']);
   // Developer (DevOps) and marketing gained "Website errors" (customer-facing errors).
   expect(parts('developer')).toEqual(['Team chat', 'Sprocket', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Website errors', 'Payments']);
-  expect(parts('marketing')).toEqual(['Team chat', 'Sprocket', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Extra payments received', 'Blog & media', 'Page SEO', 'Coupons', 'Campaigns', 'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Website errors', 'Payments']);
+  expect(parts('marketing')).toEqual(['Team chat', 'Sprocket', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Extra payments received', 'Blog & media', 'Page SEO', 'Coupons', 'Campaigns', 'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Messages sent to customers', 'Website errors', 'Payments']);
 });
 
 it('"Payment due" (ship before payment) shows for accounts and the GTM head only', () => {

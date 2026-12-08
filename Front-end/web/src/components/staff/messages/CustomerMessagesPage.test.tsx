@@ -31,7 +31,7 @@ const failed = {
   reason: 'The message template was refused (not approved, or its name is wrong).', detail: 'Template not approved',
 };
 const skipped = {
-  ...sent, id: 'm3', channel: 'whatsapp', status: 'skipped', typeLabel: 'Order confirmed', order: null,
+  ...sent, id: 'm3', channel: 'whatsapp', status: 'skipped', typeLabel: 'Order confirmed', about: 'order_confirmed_v1', order: null,
   reason: 'Customer did not agree to WhatsApp updates for this order', customer: { id: null, name: null, email: null, phone: null },
 };
 const firstPage = {
@@ -73,7 +73,7 @@ it('shows the counts and says from when history exists', async () => {
   renderPage();
   await screen.findByText('Your order has shipped');
   for (const label of ['Sent', 'Failed', 'Not sent', 'All messages']) {
-    expect(screen.getByRole('button', { name: new RegExp(`^${label}`) })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: new RegExp(`^${label}\\s*\\d`) })).toBeInTheDocument();
   }
   const note = screen.getByRole('note');
   expect(note).toHaveTextContent('Email history starts on');
