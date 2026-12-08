@@ -25,7 +25,7 @@ export default function ThreadScreen() {
   const meAsPerson = useMemo(() => people.find((p) => p.id === me.userId) ?? null, [people, me.userId]);
   const q = useThread(id);
   const channelId = q.data?.root.channelId ?? channel;
-  const { send, retry } = useSend(channelId, meAsPerson, id);
+  const { send, retry, discard } = useSend(channelId, meAsPerson, id);
   const react = useReact();
   const typing = useTyping(channelId, id);
   const names = useMemo(() => people.map((p) => p.name), [people]);
@@ -46,6 +46,8 @@ export default function ThreadScreen() {
     );
   }
   const { root, replies } = q.data;
+  // The server's count covers a very long thread whose oldest replies are not all loaded.
+  const replyTotal = Math.max(replies.filter((m) => !m.pending).length, root.replyCount ?? 0);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.chatBg }}>
@@ -57,11 +59,12 @@ export default function ThreadScreen() {
           groupChat
           onReact={react}
           onRetry={retry}
+          onDiscard={discard}
           header={
             <View style={styles.root}>
               <MessageBubble m={root} mine={root.sender?.id === me.userId} showName names={names} meId={me.userId} onLongPress={() => {}} onReact={react} />
               <Text style={styles.count}>
-                {replies.length ? `${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}` : 'No replies yet'}
+                {replyTotal ? `${replyTotal} ${replyTotal === 1 ? 'reply' : 'replies'}` : 'No replies yet'}
               </Text>
             </View>
           }

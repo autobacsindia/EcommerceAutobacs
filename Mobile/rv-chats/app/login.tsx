@@ -5,7 +5,7 @@ import { useSession } from '../src/auth/session';
 import { hasParked, type SavedAccount } from '../src/auth/accounts';
 import { Avatar } from '../src/ui/chat';
 import { colors, spacing } from '../src/theme';
-import { Button, Card, Field, Logo, Screen, T } from '../src/ui';
+import { Button, Card, Field, Logo, PasswordField, Screen, T } from '../src/ui';
 
 export default function Login() {
   const { signIn } = useSession();
@@ -48,11 +48,10 @@ export default function Login() {
           textContentType="username"
           returnKeyType="next"
         />
-        <Field
+        <PasswordField
           label="Password"
           value={password}
           onChangeText={setPassword}
-          secureTextEntry
           autoComplete="password"
           textContentType="password"
           returnKeyType="go"

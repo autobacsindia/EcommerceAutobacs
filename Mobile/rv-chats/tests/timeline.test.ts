@@ -1,5 +1,5 @@
 import { sortChannels } from '../src/lib/channels';
-import { applySeen, applyToThread, applyToTimeline, bumpChannel, sortTimeline, tickFor, totalUnread, upsert } from '../src/lib/timeline';
+import { applySeen, applyToThread, applyToTimeline, bumpChannel, mergeRefetch, sortTimeline, tickFor, totalUnread, upsert } from '../src/lib/timeline';
 import { chan, msg, person } from './fixtures';
 
 describe('timeline', () => {
@@ -118,5 +118,59 @@ describe('read ticks', () => {
     expect(applySeen(list, { channelId: 'd1', userId: 'me', seq: 9 }, 'me')).toBe(list);
     expect(applySeen(list, { channelId: 's1', userId: 'u-other', seq: 9 }, 'me')).toBe(list);
     expect(applySeen(list, { channelId: 'g1', userId: 'u-other', seq: 9 }, 'me')).toBeNull();
+  });
+});
+
+describe('re-reading the newest page', () => {
+  const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => msg({ id: `m${from + i}`, seq: from + i }));
+
+  test('older pages already scrolled to are kept when the fresh page joins on to them', () => {
+    const prev = { messages: range(1, 80), nextBefore: null };
+    const page = { messages: [...range(42, 80), msg({ id: 'm81', seq: 81 })], nextBefore: 42 };
+    const out = mergeRefetch(prev, page);
+    expect(out.messages.map((m) => m.seq)).toEqual(range(1, 81).map((m) => m.seq));
+    expect(out.nextBefore).toBeNull(); // still at the very start of the chat
+  });
+
+  test('a fresh copy of a message replaces the old one (an edit made while away)', () => {
+    const prev = { messages: range(1, 60), nextBefore: 1 };
+    const page = { messages: range(21, 60).map((m) => (m.id === 'm50' ? { ...m, text: 'edited', edited: true } : m)), nextBefore: 21 };
+    const out = mergeRefetch(prev, page);
+    expect(out.messages).toHaveLength(60);
+    expect(out.messages.find((m) => m.id === 'm50')).toMatchObject({ text: 'edited' });
+    expect(out.nextBefore).toBe(1);
+  });
+
+  test('more than a page arrived while away: the old list is dropped, never a hole in the middle', () => {
+    const prev = { messages: range(1, 40), nextBefore: null };
+    const page = { messages: range(101, 140), nextBefore: 101 };
+    const out = mergeRefetch(prev, page);
+    expect(out.messages.map((m) => m.seq)).toEqual(range(101, 140).map((m) => m.seq));
+    expect(out.nextBefore).toBe(101);
+  });
+
+  test('a send still on its way (or failed) survives either way, at the bottom', () => {
+    const failed = msg({ id: 'local-a', clientId: 'cid-aaaaaaaa', seq: 0, activitySeq: null, pending: 'failed' });
+    const joined = mergeRefetch({ messages: [...range(1, 50), failed], nextBefore: null }, { messages: range(11, 50), nextBefore: 11 });
+    expect(joined.messages[joined.messages.length - 1].id).toBe('local-a');
+    const dropped = mergeRefetch({ messages: [...range(1, 5), failed], nextBefore: null }, { messages: range(101, 140), nextBefore: 101 });
+    expect(dropped.messages[dropped.messages.length - 1].id).toBe('local-a');
+    expect(dropped.messages).toHaveLength(41);
+  });
+
+  test('first load: just the page', () => {
+    const page = { messages: range(1, 3), nextBefore: null };
+    expect(mergeRefetch(undefined, page)).toEqual(page);
+  });
+
+  test('a link card arriving live is put on its message, in the timeline or its thread', () => {
+    const card = { url: 'https://example.com', title: 'Example', description: '', site: 'example.com' };
+    const list = [msg({ id: 'a', seq: 1 }), msg({ id: 'b', seq: 2 })];
+    const out = applyToTimeline(list, { type: 'message_preview', channelId: 'c1', messageId: 'b', threadRoot: null, preview: card });
+    expect(out.find((m) => m.id === 'b')?.preview).toEqual(card);
+    expect(out.find((m) => m.id === 'a')?.preview).toBeUndefined();
+    const replies = [msg({ id: 'r1', seq: 3, threadRoot: 'a' })];
+    expect(applyToTimeline(list, { type: 'message_preview', channelId: 'c1', messageId: 'r1', threadRoot: 'a', preview: card })).toBe(list);
+    expect(applyToThread('a', replies, { type: 'message_preview', channelId: 'c1', messageId: 'r1', threadRoot: 'a', preview: card })[0].preview).toEqual(card);
   });
 });

@@ -431,6 +431,43 @@ export function CallProvider({ meId: me, children }: { meId: string | null; chil
     [supported, meId, peerFor],
   );
 
+  /**
+   * Is the call on this ring / "you're in a call" card still going? Asked after
+   * a gap in the live feed (its "ended" event may have been missed) and when a
+   * ring has run past its time. If it is over the card comes down — otherwise it
+   * would sit there, block every call button, and "Rejoin" would ring afresh.
+   */
+  const recheckLive = useCallback(() => {
+    const shown = stateRef.current;
+    if (shown.phase !== 'incoming' && shown.phase !== 'rejoin') return;
+    http
+      .get<LiveResponse>('/chat/calls/live')
+      .then((res) => {
+        const now = stateRef.current;
+        if ((now.phase !== 'incoming' && now.phase !== 'rejoin') || now.call?.id !== shown.call?.id) return;
+        const liveId = res.call?.id ?? null;
+        // A ring that was answered on another device is no longer a ring here.
+        const stillRinging = now.phase !== 'incoming' || res.call?.status === 'ringing';
+        if (liveId === now.call?.id && stillRinging) return;
+        if (now.phase === 'incoming') media.stopIncomingRing();
+        dispatch({ type: 'live', callId: stillRinging ? liveId : null });
+        refreshHistory();
+        pickUpLiveCall();
+      })
+      .catch(() => {}); // offline: the next reconnect asks again
+  }, [pickUpLiveCall, refreshHistory]);
+
+  // A ring never outlives its time, even if the "ended" event never arrives.
+  const ringingId = state.phase === 'incoming' ? state.call?.id : null;
+  const ringUntil = state.phase === 'incoming' ? state.call?.ringUntil : null;
+  useEffect(() => {
+    if (!ringingId || !ringUntil) return undefined;
+    const left = new Date(ringUntil).getTime() - Date.now();
+    // The server decides (phone clocks drift): ask a little after the ring should be over.
+    const t = setTimeout(recheckLive, Math.min(Math.max(left, 0) + 4000, 120_000));
+    return () => clearTimeout(t);
+  }, [ringingId, ringUntil, recheckLive]);
+
   useEffect(() => onCallEvent(onEvent), [onEvent]);
 
   // Every stream (re)connect: idle → look for a ring we missed (this is also how
@@ -441,10 +478,11 @@ export function CallProvider({ meId: me, children }: { meId: string | null; chil
       onStreamConnect(() => {
         const phase = stateRef.current.phase;
         if (phase === 'idle') pickUpLiveCall();
+        else if (phase === 'incoming' || phase === 'rejoin') recheckLive();
         else if (phase === 'connecting' || phase === 'reconnecting') engineRef.current?.restartIce();
         refreshHistory();
       }),
-    [pickUpLiveCall, refreshHistory],
+    [pickUpLiveCall, recheckLive, refreshHistory],
   );
 
   useEffect(() => {

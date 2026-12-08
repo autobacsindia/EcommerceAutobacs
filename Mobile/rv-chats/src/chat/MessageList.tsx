@@ -48,6 +48,7 @@ export function MessageList({
   onOpenThread,
   onReact,
   onRetry,
+  onDiscard,
   onQuote,
   oneToOne = false,
   header,
@@ -65,6 +66,7 @@ export function MessageList({
   onOpenThread?: (m: Message) => void;
   onReact: (m: Message, emoji: string, on: boolean) => void;
   onRetry?: (m: Message) => void;
+  onDiscard?: (m: Message) => void;
   /** Reply to a message (swipe right, or long-press → Reply): quote it in the box below. */
   onQuote?: (m: Message) => void;
   /** A direct message with one other person ("Seen" rather than "Seen by 1 of 1"). */
@@ -259,6 +261,7 @@ export function MessageList({
                 onOpenThread={onOpenThread}
                 onReact={onReact}
                 onRetry={onRetry}
+                onDiscard={onDiscard}
                 onOpenQuote={openQuote}
                 highlight={highlightId === item.m.id}
                 othersReadSeq={othersReadSeq}
@@ -380,6 +383,8 @@ function EditModal({ message, onClose }: { message: Message | null; onClose: () 
     setShownFor(message.id);
     setText(message.text);
   }
+  // Closed: forget it, so opening the same message again starts from its real text, not abandoned typing.
+  if (!message && shownFor !== null) setShownFor(null);
   const save = async () => {
     if (!message || !text.trim()) return;
     setBusy(true);

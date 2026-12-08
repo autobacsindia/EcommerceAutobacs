@@ -1,7 +1,7 @@
 /**
  * Chat building blocks: avatar, unread badge, a signed-in image.
  */
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Image, Pressable, Text, View, type ImageStyle, type StyleProp } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
@@ -57,6 +57,7 @@ export function Badge({ count, muted }: { count: number; muted?: boolean }) {
 export function ChatImage({ url, style, onPress }: { url: string; style?: StyleProp<ImageStyle>; onPress?: () => void }) {
   const q = useQuery({ queryKey: ['file-src', url], queryFn: () => fileSource(url), staleTime: 10 * 60_000 });
   const [failed, setFailed] = useState(false);
+  const retried = useRef(false);
   const box: StyleProp<ImageStyle> = [{ width: 220, height: 220, borderRadius: radius.md, backgroundColor: colors.line }, style];
   if (!q.data || failed) {
     return (
@@ -65,7 +66,22 @@ export function ChatImage({ url, style, onPress }: { url: string; style?: StyleP
       </View>
     );
   }
-  const img = <Image source={q.data} style={box} resizeMode="cover" onError={() => setFailed(true)} accessibilityIgnoresInvertColors />;
+  const img = (
+    <Image
+      source={q.data}
+      style={box}
+      resizeMode="cover"
+      onError={() => {
+        // Usually a sign-in token that ran out while the photo's address was remembered: ask once more with a fresh one.
+        if (retried.current) setFailed(true);
+        else {
+          retried.current = true;
+          void q.refetch();
+        }
+      }}
+      accessibilityIgnoresInvertColors
+    />
+  );
   return onPress ? (
     <Pressable onPress={onPress} accessibilityRole="imagebutton" accessibilityLabel="Open photo">
       {img}
