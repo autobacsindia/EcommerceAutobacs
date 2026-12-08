@@ -152,9 +152,13 @@ router.post("/register", registerRateLimit, validateRegister, asyncHandler(async
     userAgent
   );
   
-  // Set BOTH tokens as httpOnly cookies (SECURE - XSS protected)
-  setAccessTokenCookie(res, tokens.accessToken, tokens.accessTokenExpiry);
-  setRefreshTokenCookie(res, tokens.refreshToken, tokens.refreshTokenExpiry);
+  // A phone app gets the pair in the body instead (utils/teamAppClient.js);
+  // everyone else: BOTH tokens as httpOnly cookies (SECURE - XSS protected).
+  const appClient = isTeamAppClient(req);
+  if (!appClient) {
+    setAccessTokenCookie(res, tokens.accessToken, tokens.accessTokenExpiry);
+    setRefreshTokenCookie(res, tokens.refreshToken, tokens.refreshTokenExpiry);
+  }
 
   // Log successful registration
   await logLoginAttempt(newUser, true, ipAddress, userAgent);
@@ -209,7 +213,8 @@ router.post("/register", registerRateLimit, validateRegister, asyncHandler(async
       isVerified: newUser.isVerified,
       avatar: newUser.avatar?.url || '',
       ...shapeAccountType(newUser)
-    }
+    },
+    ...(appClient ? tokenBody(tokens) : {})
   });
 }));
 
@@ -1077,9 +1082,10 @@ router.get("/google", (req, res) => {
   res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
 });
 
-// ── Google sign-in for the staff phone app ─────────────────────────────────
-// See services/auth/appGoogleSignIn.js. Existing staff accounts only; it never
-// creates an account, and no token ever travels in a link.
+// ── Google sign-in for the phone apps ──────────────────────────────────────
+// See services/auth/appGoogleSignIn.js. Staff apps: existing staff accounts
+// only, never creates an account. Customer app (roavion): same rule as the
+// website's Google button. No token ever travels in a link.
 const appSignInFailure = (res, err) => {
   if (err instanceof AppSignInError) {
     return res.status(err.status).json({ success: false, code: err.code, message: err.message });
@@ -1158,7 +1164,11 @@ router.get(
     // client, same callback address). Its `state` starts with "app."; a
     // website `state` is a path. Handled apart so the website flow is untouched.
     if (isAppState(req.query.state)) {
-      const back = await finishAppCallback({ state: req.query.state, code: req.query.code });
+      const back = await finishAppCallback({
+        state: req.query.state,
+        code: req.query.code,
+        findOrCreateCustomer: findOrCreateSocialUser,
+      });
       if (!back) {
         return res.status(400).type("text/plain").send("This sign-in has expired. Go back to the app and try again.");
       }
