@@ -5,7 +5,7 @@
 import { Platform } from 'react-native';
 import { createHrApi, type HrApi } from './hr';
 import { createMockApi } from './mock';
-import { downloadToCache } from '../punch/storage';
+import { downloadToCache, readFileBytes } from '../punch/storage';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_TEAM_MOCK === '1';
 
@@ -13,7 +13,7 @@ function realApi(): HrApi {
   // Imported lazily so the demo build needs no API URL.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { http, API_URL } = require('./client') as typeof import('./client');
-  return createHrApi({ http, isWeb: Platform.OS === 'web', downloadPdf: downloadToCache, baseUrl: API_URL });
+  return createHrApi({ http, isWeb: Platform.OS === 'web', readFile: readFileBytes, downloadPdf: downloadToCache, baseUrl: API_URL });
 }
 
 export const api: HrApi = IS_MOCK ? createMockApi() : realApi();
