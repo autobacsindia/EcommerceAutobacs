@@ -6,11 +6,13 @@
  * here: the app sends what the customer chose, and the server returns what it
  * costs.
  *
- * Auth: the API accepts either an httpOnly cookie (the website) or a Bearer
- * token (documented as "mobile/API clients"). React Native's networking layer
- * keeps cookies per app install, so a normal login works unchanged — and if a
- * token is ever handed to us we send it too, which costs nothing and makes the
- * app work either way.
+ * Auth: every call says `X-Client: roavion`, so login, sign-up and refresh
+ * answer with a token pair in the body (server: utils/teamAppClient.js). Both
+ * tokens live in secure storage. The access token lasts about 30 minutes; when
+ * the server answers 401 the app swaps the refresh token for a new pair once
+ * and repeats the request (rules: src/auth/session.ts), so the customer stays
+ * signed in. With a token the request needs no CSRF token (the server exempts
+ * Bearer); a guest has no token and still uses the cookie + CSRF path.
  *
  * Guest cart: the backend identifies an anonymous cart by the `x-session-id`
  * header, so we generate one id per install and keep it in secure storage.
@@ -19,6 +21,8 @@ import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import { reportNetworkFailure, reportNetworkSuccess } from '../net/connectivity';
 import { fetchWithTimeout, TimeoutError } from '../net/timeout';
+import { APP_CLIENT } from '../auth/googleLink';
+import { readTokenPair, refreshOutcome, shouldRefresh, singleFlight, type TokenPair } from '../auth/session';
 
 /**
  * Live API by default. `EXPO_PUBLIC_API_URL` overrides it, which is how a
@@ -39,6 +43,9 @@ const WRITE_TIMEOUT_MS = 35_000;
 
 const SESSION_KEY = 'roavion.sessionId';
 const TOKEN_KEY = 'roavion.accessToken';
+const REFRESH_KEY = 'roavion.refreshToken';
+/** Tells the server this is the app: tokens in the body, not cookies. */
+const CLIENT_HEADERS = { 'X-Client': APP_CLIENT } as const;
 
 /** Thrown for any non-2xx response, carrying the server's own message. */
 export class ApiError extends Error {
@@ -56,7 +63,14 @@ export class ApiError extends Error {
 
 let sessionId: string | null = null;
 let accessToken: string | null = null;
+let refreshToken: string | null = null;
 let loaded = false;
+let onSessionEnded: (() => void) | null = null;
+
+/** Called once when the server says the session is over (the refresh was refused). */
+export function setSessionEndedListener(listener: (() => void) | null): void {
+  onSessionEnded = listener;
+}
 
 const randomId = () =>
   `app-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}${Math.random()
@@ -69,6 +83,7 @@ async function ready(): Promise<void> {
   try {
     sessionId = await SecureStore.getItemAsync(SESSION_KEY);
     accessToken = await SecureStore.getItemAsync(TOKEN_KEY);
+    refreshToken = await SecureStore.getItemAsync(REFRESH_KEY);
   } catch {
     // Secure storage unavailable (rare). Fall back to an in-memory id: the cart
     // then lasts for this launch instead of failing outright.
@@ -85,15 +100,66 @@ export async function getSessionId(): Promise<string> {
   return sessionId!;
 }
 
-export async function setAccessToken(token: string | null): Promise<void> {
-  accessToken = token;
+/** Keep (or, with null, forget) the signed-in session. */
+export async function setSession(pair: TokenPair | null): Promise<void> {
+  accessToken = pair?.accessToken ?? null;
+  refreshToken = pair?.refreshToken ?? null;
+  // A new identity: the guest's CSRF token does not belong to it.
+  csrfToken = null;
   try {
-    if (token) await SecureStore.setItemAsync(TOKEN_KEY, token);
+    if (accessToken) await SecureStore.setItemAsync(TOKEN_KEY, accessToken);
     else await SecureStore.deleteItemAsync(TOKEN_KEY);
+    if (refreshToken) await SecureStore.setItemAsync(REFRESH_KEY, refreshToken);
+    else await SecureStore.deleteItemAsync(REFRESH_KEY);
   } catch {
-    // Not fatal: cookies still authenticate the session for this launch.
+    // Not fatal: the in-memory copy still works for this launch.
   }
 }
+
+/** The refresh token to hand back on sign-out, so the server can end the session. */
+export async function getRefreshToken(): Promise<string | null> {
+  await ready();
+  return refreshToken;
+}
+
+/**
+ * Swap the refresh token for a new pair. One at a time: the server rotates the
+ * token on use, so parallel 401s must share this single call.
+ * true = renewed, replay the request. false = could not (session over, or no
+ * connection right now).
+ */
+const renewSession = singleFlight(async (): Promise<boolean> => {
+  const presented = refreshToken;
+  if (!presented) return false;
+  let status = 0;
+  let pair: TokenPair | null = null;
+  try {
+    const res = await fetchWithTimeout(
+      `${API_URL}/auth/refresh`,
+      {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...CLIENT_HEADERS },
+        credentials: 'omit',
+        body: JSON.stringify({ refreshToken: presented }),
+      },
+      READ_TIMEOUT_MS,
+    );
+    status = res.status;
+    pair = readTokenPair(await res.json().catch(() => null));
+  } catch {
+    status = 0;
+  }
+  const outcome = refreshOutcome(status, pair);
+  if (outcome === 'renewed' && pair) {
+    await setSession({ accessToken: pair.accessToken, refreshToken: pair.refreshToken ?? presented });
+    return true;
+  }
+  if (outcome === 'ended') {
+    await setSession(null);
+    onSessionEnded?.();
+  }
+  return false;
+});
 
 /**
  * A brand-new guest identity. Used after sign-out so the next guest on this
@@ -146,7 +212,7 @@ type Options = {
   signal?: AbortSignal;
 };
 
-async function request<T>(path: string, options: Options = {}, retried = false): Promise<T> {
+async function request<T>(path: string, options: Options = {}, retried = false, replayed = false): Promise<T> {
   await ready();
   const { method = 'GET', body, signal } = options;
   const writes = method !== 'GET';
@@ -154,10 +220,13 @@ async function request<T>(path: string, options: Options = {}, retried = false):
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'x-session-id': sessionId!,
+    ...CLIENT_HEADERS,
   };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
-  if (writes) {
+  const sentToken = accessToken;
+  if (sentToken) headers.Authorization = `Bearer ${sentToken}`;
+  // With a Bearer token the server needs no CSRF token; a guest write does.
+  if (writes && !sentToken) {
     const token = await getCsrf(retried);
     if (token) headers['X-XSRF-TOKEN'] = token;
   }
@@ -169,6 +238,9 @@ async function request<T>(path: string, options: Options = {}, retried = false):
       {
         method,
         headers,
+        // Cookies stay on even when signed in: the server sets no sign-in cookie
+        // for this app, but the reel referral cookie (api/reels.ts) must still
+        // travel with cart and checkout calls.
         credentials: 'include',
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
         signal,
@@ -200,8 +272,16 @@ async function request<T>(path: string, options: Options = {}, retried = false):
 
   // A stale CSRF token is the one failure worth retrying automatically: fetch a
   // fresh one and replay the write exactly once.
-  if (res.status === 403 && writes && !retried) {
-    return request<T>(path, options, true);
+  if (res.status === 403 && writes && !retried && !sentToken) {
+    return request<T>(path, options, true, replayed);
+  }
+
+  // The 30-minute access token ran out: renew it once and repeat the request.
+  if (shouldRefresh({ status: res.status, path, hasRefreshToken: !!refreshToken, replayed })) {
+    // Another request may have renewed it while this one was in the air.
+    if (accessToken !== sentToken || (await renewSession())) {
+      return request<T>(path, options, retried, true);
+    }
   }
 
   if (!res.ok) {

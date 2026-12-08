@@ -10,6 +10,7 @@ import { colors, font, spacing, type } from '../src/theme';
 import { PremiumButton, PressScale } from '../src/ui';
 import { AuthShell, Field, FormMessage } from '../src/account/AuthShell';
 import { useApp } from '../src/store';
+import { GoogleButton } from '../src/auth/GoogleButton';
 import { requestPasswordReset } from '../src/api/account';
 
 export default function LoginScreen() {
@@ -89,6 +90,13 @@ export default function LoginScreen() {
       <FormMessage text={notice} tone="notice" />
 
       <PremiumButton label="Sign in" variant="green" onPress={submit} loading={busy} iconRight="arrow-forward" full style={{ marginTop: spacing.sm }} />
+      <GoogleButton
+        onDone={() => {
+          if (next) router.replace(next as never);
+          else router.back();
+        }}
+        onError={setError}
+      />
 
       <View style={s.footer}>
         <Text style={s.footText}>New to Autobacs?</Text>
