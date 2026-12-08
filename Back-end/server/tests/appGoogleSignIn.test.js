@@ -81,10 +81,10 @@ async function callback(state, code = 'google-code') {
   return { res, back: res.headers.location ? new URL(res.headers.location) : null };
 }
 /** Steps 1+2 for `email` → { verifier, code }. */
-async function reachCode(email) {
+async function reachCode(email, client = 'autobacs-team') {
   google = { email, emailVerified: true };
   const verifier = newVerifier();
-  const { res, back } = await callback(await start(verifier));
+  const { res, back } = await callback(await start(verifier, client));
   expect(res.status).toBe(302);
   return { verifier, code: back.searchParams.get('code'), back };
 }
@@ -242,6 +242,36 @@ describe('the one-time code', () => {
     expect(other.body.accessToken).toBeUndefined();
   });
 
+  // RV Chats uses the same staff-only sign-in, through its own link scheme.
+  test.each([
+    ['rv-chats', 'rvchats://auth/google'],
+  ])('%s: staff sign in and come back to that app only', async (client, back) => {
+    const u = await makeUser('staff', { staff: { team: 'sales', active: true } });
+    const { verifier, code, back: link } = await reachCode(u.email, client);
+    expect(`${link.protocol}//${link.host}${link.pathname}`).toBe(back);
+
+    // Another staff app cannot spend it, and that wrong try burns the code.
+    const { verifier: v2, code: c2 } = await reachCode(u.email, client);
+    expect((await exchange(c2, v2, APP)).status).toBe(400);
+    expect((await exchange(c2, v2, { 'X-Client': client })).status).toBe(400);
+
+    const ok = await exchange(code, verifier, { 'X-Client': client });
+    expect(ok.status).toBe(200);
+    expect(ok.body.accessToken).toBeTruthy();
+    expect(ok.body.refreshToken).toBeTruthy();
+    // Tokens travel in the body only: no sign-in cookie is set for an app.
+    expect((ok.headers['set-cookie'] || []).filter((c) => /token/i.test(c) && !/^XSRF-TOKEN=/.test(c))).toEqual([]);
+    expect(String(ok.body.user.id)).toBe(u.id);
+  });
+
+  test.each(['rv-chats'])('%s: a customer is refused and no account is created', async (client) => {
+    google = { email: 'stranger@gmail.com', emailVerified: true };
+    const { back } = await callback(await start(newVerifier(), client));
+    expect(back.searchParams.get('error')).toBe('not_staff');
+    expect(back.searchParams.get('code')).toBeNull();
+    expect(await User.countDocuments({})).toBe(0);
+  });
+
   test('access removed between the callback and the exchange → 403, no session', async () => {
     const u = await makeUser('staff', { staff: { team: 'sales', active: true } });
     const { verifier, code } = await reachCode(u.email);
@@ -290,7 +320,7 @@ describe('starting', () => {
 
   test('an unknown app or a bad challenge → 400, no trip to Google', async () => {
     const good = challengeOf(newVerifier());
-    for (const q of [{ client: 'evil', challenge: good }, { challenge: good }, { client: 'autobacs-team' }, { client: 'autobacs-team', challenge: 'short' }, { client: 'rv-chats', challenge: good }]) {
+    for (const q of [{ client: 'evil', challenge: good }, { challenge: good }, { client: 'autobacs-team' }, { client: 'autobacs-team', challenge: 'short' }, { client: 'autobacs-partner', challenge: good }]) {
       const res = await request(server).get(START).query(q);
       expect(res.status).toBe(400);
       expect(res.headers.location).toBeUndefined();
