@@ -374,8 +374,12 @@ describe('Customer app push', () => {
   describe('queueing beside WhatsApp', () => {
     it('every WhatsApp enqueue also queues the push — even with WhatsApp off — with one job id per event', async () => {
       process.env.QUEUE_REDIS_URL = 'redis://queue.test:6379';
+      // "Off" is WHATSAPP_MODE=off since #835: with the mode unset the channel runs in
+      // shadow and queues its job even without credentials.
       const savedWa = process.env.WHATSAPP_ACCESS_TOKEN;
+      const savedMode = process.env.WHATSAPP_MODE;
       delete process.env.WHATSAPP_ACCESS_TOKEN;
+      process.env.WHATSAPP_MODE = 'off';
       try {
         const id = new mongoose.Types.ObjectId();
         enqueueOrderWhatsApp(id, 'shipped', { shipmentId: 'p1' });
@@ -390,6 +394,8 @@ describe('Customer app push', () => {
       } finally {
         delete process.env.QUEUE_REDIS_URL;
         if (savedWa !== undefined) process.env.WHATSAPP_ACCESS_TOKEN = savedWa;
+        if (savedMode === undefined) delete process.env.WHATSAPP_MODE;
+        else process.env.WHATSAPP_MODE = savedMode;
       }
     });
 

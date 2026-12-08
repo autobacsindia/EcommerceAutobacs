@@ -132,7 +132,8 @@ function resolveTeamScope(actor, requestedTeam) {
 export async function listTeam(actor, requestedTeam) {
   const team = resolveTeamScope(actor, requestedTeam);
   const [members, invites] = await Promise.all([
-    userRepository.findActiveStaff(team),
+    // Past their last day but access not yet removed: still listed, so it can be removed here.
+    userRepository.findActiveStaff(team, { includeLeft: true }),
     staffInviteRepository.findPendingByTeam(team),
   ]);
   const now = Date.now();

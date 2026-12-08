@@ -172,7 +172,12 @@ describe('Formatted task notes and comments', () => {
 
   describe('comments', () => {
     let taskId;
-    beforeEach(async () => { taskId = (await create('')).body.task.id; pushes.length = 0; });
+    beforeEach(async () => {
+      taskId = (await create('')).body.task.id;
+      // The "new task" pop-up is sent after the reply: wait for it before clearing.
+      for (let i = 0; i < 200 && !pushes.length; i += 1) await new Promise((r) => setTimeout(r, 10));
+      pushes.length = 0;
+    });
 
     it('a formatted comment is stored cleaned and its pop-up reads as plain words', async () => {
       const res = await head.session.post(`/staff/tasks/${taskId}/comments`, {
