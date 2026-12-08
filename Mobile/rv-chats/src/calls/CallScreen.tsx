@@ -13,7 +13,7 @@
  *  - Rejoin (app reopened during a call) and the short "Call ended" card.
  */
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { selectionHaptic } from '../chat/haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -98,6 +98,18 @@ export function CallScreen() {
   const phase = state?.phase ?? 'idle';
   const connected = phase === 'connected' || phase === 'reconnecting';
   const seconds = useElapsed(state?.call?.answeredAt, connected);
+  // Android back while a call fills the screen: tuck the call into its bar
+  // (the call carries on) instead of acting on the screen hidden underneath.
+  const fills = !state?.minimised && ['outgoing', 'connecting', 'connected', 'reconnecting'].includes(phase);
+  const minimise = calls?.minimise;
+  useEffect(() => {
+    if (!fills || !minimise) return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      minimise(true);
+      return true;
+    });
+    return () => sub.remove();
+  }, [fills, minimise]);
   if (!calls || !state || phase === 'idle') return null;
 
   const peer = state.peer;
@@ -131,6 +143,9 @@ export function CallScreen() {
           <Text style={styles.toastText} numberOfLines={2}>{`You're in a ${kind} with ${name}`}</Text>
           <Pressable onPress={() => void calls.rejoin()} style={styles.pill} accessibilityRole="button" accessibilityLabel="Rejoin the call">
             <Text style={styles.pillText}>Rejoin</Text>
+          </Pressable>
+          <Pressable onPress={calls.dismiss} hitSlop={10} accessibilityRole="button" accessibilityLabel="Hide this">
+            <Ionicons name="close" size={18} color={colors.muted} />
           </Pressable>
         </View>
       </View>

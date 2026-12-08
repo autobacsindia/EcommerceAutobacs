@@ -195,14 +195,15 @@ export default function CartScreen() {
       {/* Sticky summary — the subtotal the server returned, never a local sum. */}
       <View style={s.bar}>
         <View style={s.barRow}>
-          <View>
+          {/* The words give way, never the amount: the total must always be fully on screen. */}
+          <View style={s.barWords}>
             <Text style={s.barLabel}>Subtotal</Text>
             <View style={s.barHintRow}>
               <Ionicons name="shield-checkmark-outline" size={12} color={colors.green} />
-              <Text style={s.barHint}>Calculated by Autobacs · delivery at checkout</Text>
+              <Text style={[s.barHint, { flexShrink: 1 }]}>Calculated by Autobacs · delivery at checkout</Text>
             </View>
           </View>
-          <Text style={s.barTotal}>{inr(cart.totalPrice)}</Text>
+          <Text style={[s.barTotal, { flexShrink: 0 }]}>{inr(cart.totalPrice)}</Text>
         </View>
         {soldOut && (
           <View style={s.warnRow}>
@@ -266,7 +267,8 @@ const s = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line,
     padding: spacing.lg, gap: spacing.md,
   },
-  barRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  barRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+  barWords: { flex: 1, minWidth: 0 },
   barLabel: { fontFamily: font.semibold, fontSize: 15, color: colors.ink },
   barHint: { ...type.caption, color: colors.muted },
   barHintRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },

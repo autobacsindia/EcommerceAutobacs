@@ -56,6 +56,13 @@ export function applyEvent(qc: QueryClient, ev: ChatEvent, meId: string): void {
       if (ev.type === 'message_deleted') void qc.invalidateQueries({ queryKey: keys.channels });
       return;
     }
+    case 'message_preview':
+      qc.setQueryData<Timeline>(keys.timeline(ev.channelId), (t) => (t ? { ...t, messages: applyToTimeline(t.messages, ev) } : t));
+      if (ev.threadRoot) {
+        const root = ev.threadRoot;
+        qc.setQueryData<{ root: Message; replies: Message[] }>(keys.thread(root), (t) => (t ? { ...t, replies: applyToThread(root, t.replies, ev) } : t));
+      }
+      return;
     case 'message_pinned':
       void qc.invalidateQueries({ queryKey: keys.pins(ev.channelId) });
       void qc.invalidateQueries({ queryKey: keys.timeline(ev.channelId) });

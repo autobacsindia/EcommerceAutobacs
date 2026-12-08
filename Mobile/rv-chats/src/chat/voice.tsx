@@ -138,6 +138,9 @@ export function VoiceRecorder({ onSend, onCancel }: { onSend: (f: LocalFile) => 
 /** A fixed, gentle "waveform" (the file has no level data): bars of varied height that fill as it plays. */
 const BARS = [6, 11, 16, 9, 20, 14, 7, 18, 12, 22, 10, 15, 8, 19, 13, 17, 9, 21, 11, 6, 14, 18, 10, 16, 7, 12];
 
+/** The voice message playing right now (any bubble), so a second one does not talk over it. */
+let nowPlaying: { pause: () => void } | null = null;
+
 /** Play / pause, progress and length inside a message bubble. */
 export function VoicePlayer({ a, mine }: { a: Attachment; mine: boolean }) {
   const [source, setSource] = useState<{ uri: string; headers: Record<string, string> } | null>(null);
@@ -163,6 +166,15 @@ export function VoicePlayer({ a, mine }: { a: Attachment; mine: boolean }) {
     }
     if (ended) void player.seekTo(0);
     void playbackMode();
+    // One voice message at a time: starting this one stops whichever was playing.
+    if (nowPlaying && nowPlaying !== player) {
+      try {
+        nowPlaying.pause();
+      } catch {
+        /* that bubble has left the screen and its player is gone */
+      }
+    }
+    nowPlaying = player;
     player.play();
   };
 

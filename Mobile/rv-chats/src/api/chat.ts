@@ -6,6 +6,7 @@
  * Pure over an injected Http, so tests drive it with a fake (tests/chatApi.test.ts).
  */
 import type { Http } from './http';
+import { uploadTimeoutMs } from '../lib/files';
 import type {
   CallHistoryItem,
   Channel, CrossPage, LocalFile, Me, Message, MessagePage, NotifyLevel, Person, SeenBy, SendInput, ThreadPage,
@@ -18,6 +19,9 @@ const qs = (params: Record<string, string | number | null | undefined>): string 
     .map(([k, v]) => `${k}=${enc(String(v))}`);
   return parts.length ? `?${parts.join('&')}` : '';
 };
+
+/** A thread loads at most this many pages of 100 replies (a cheap phone must not pull thousands). */
+export const THREAD_MAX_PAGES = 10;
 
 /** Multipart body for a message with files (the server's one send route takes both). */
 export function messageForm(input: SendInput): FormData {
@@ -70,11 +74,30 @@ export function createChatApi(http: Http) {
 
     messages: (channelId: string, before?: number | null) =>
       http.get<MessagePage>(`/chat/channels/${enc(channelId)}/messages${qs({ before, limit: 40 })}`),
-    thread: (rootId: string) => http.get<ThreadPage>(`/chat/messages/${enc(rootId)}/thread${qs({ limit: 100 })}`),
+    /**
+     * A thread, oldest reply first. The server hands out 100 replies a page;
+     * the rest are fetched page by page (bounded), so a long thread still shows
+     * its newest replies.
+     */
+    thread: async (rootId: string): Promise<ThreadPage> => {
+      const path = `/chat/messages/${enc(rootId)}/thread`;
+      const first = await http.get<ThreadPage & { nextAfter?: number | null }>(`${path}${qs({ limit: 100 })}`);
+      const replies = [...(first.replies ?? [])];
+      let after = first.nextAfter ?? null;
+      for (let page = 1; after != null && page < THREAD_MAX_PAGES; page += 1) {
+        const next = await http.get<ThreadPage & { nextAfter?: number | null }>(`${path}${qs({ after, limit: 100 })}`);
+        replies.push(...(next.replies ?? []));
+        after = next.nextAfter ?? null;
+      }
+      return { root: first.root, replies };
+    },
 
     send: async (channelId: string, input: SendInput): Promise<{ message: Message; thread: Message | null }> => {
       const path = `/chat/channels/${enc(channelId)}/messages`;
-      if (input.files?.length) return http.upload(path, messageForm(input));
+      if (input.files?.length) {
+        const bytes = input.files.reduce((n, f) => n + (f.size ?? 0), 0);
+        return http.upload(path, messageForm(input), uploadTimeoutMs(bytes));
+      }
       return http.post(path, {
         text: input.text,
         clientId: input.clientId,

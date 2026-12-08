@@ -15,7 +15,7 @@ import { errorMessage, peopleApi } from '../src/api';
 import { useSession } from '../src/auth/session';
 import { passwordProblem } from '../src/lib/people';
 import { colors, spacing } from '../src/theme';
-import { Button, Card, Field, Screen, T } from '../src/ui';
+import { Button, Card, PasswordField, Screen, T } from '../src/ui';
 
 const EMPTY = { current: '', next: '', confirm: '' };
 
@@ -34,7 +34,7 @@ export default function Password() {
     setProblem(p);
     if (!p) change.mutate(form);
   };
-  const secure = { secureTextEntry: true, autoCapitalize: 'none', autoCorrect: false, maxLength: 72 } as const;
+  const secure = { maxLength: 72 } as const;
 
   if (change.isSuccess) {
     return (
@@ -51,9 +51,9 @@ export default function Password() {
     <Screen>
       <Card style={{ gap: spacing.sm }}>
         <T kind="small">Use one only you know — at least 8 characters. Every device is signed out, and you sign in again on this phone with the new password.</T>
-        <Field label="Current password" value={form.current} onChangeText={set('current')} {...secure} autoComplete="current-password" textContentType="password" />
-        <Field label="New password" value={form.next} onChangeText={set('next')} {...secure} autoComplete="new-password" textContentType="newPassword" />
-        <Field label="New password again" value={form.confirm} onChangeText={set('confirm')} {...secure} autoComplete="new-password" textContentType="newPassword" />
+        <PasswordField label="Current password" value={form.current} onChangeText={set('current')} {...secure} autoComplete="current-password" textContentType="password" />
+        <PasswordField label="New password" value={form.next} onChangeText={set('next')} {...secure} autoComplete="new-password" textContentType="newPassword" />
+        <PasswordField label="New password again" value={form.confirm} onChangeText={set('confirm')} {...secure} autoComplete="new-password" textContentType="newPassword" />
         {problem ? <T style={{ color: colors.bad }}>{problem}</T> : null}
         {change.error ? <T style={{ color: colors.bad }}>{errorMessage(change.error)}</T> : null}
         <Button label="Save password" variant="primary" onPress={submit} loading={change.isPending} />

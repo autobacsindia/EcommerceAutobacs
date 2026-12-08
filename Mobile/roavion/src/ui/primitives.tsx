@@ -116,7 +116,15 @@ export function PremiumButton({
       ) : (
         <>
           {icon && <Ionicons name={icon} size={z.icon} color={p.fg} />}
-          <Text style={[s.btnLabel, { color: p.fg, fontSize: z.fs }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
+          {/* A label that does not fit gets smaller before it is cut to "Add to ca…":
+              narrow phones and large system text both squeeze two-button rows. */}
+          <Text
+            style={[s.btnLabel, { color: p.fg, fontSize: z.fs }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            maxFontSizeMultiplier={CHROME_FONT_SCALE}
+          >
             {label}
           </Text>
           {iconRight && <Ionicons name={iconRight} size={z.icon} color={p.fg} />}
@@ -483,7 +491,7 @@ const s = StyleSheet.create({
     borderRadius: radius.pill,
     borderWidth: 1.5,
   },
-  btnLabel: { fontFamily: font.semibold, letterSpacing: 0.1 },
+  btnLabel: { fontFamily: font.semibold, letterSpacing: 0.1, flexShrink: 1 },
 
   bubble: {
     minWidth: 18,

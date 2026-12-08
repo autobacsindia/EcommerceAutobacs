@@ -6,7 +6,7 @@
  * straight on to that thread.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { api, errorMessage } from '../../src/api';
@@ -40,7 +40,7 @@ export default function ChatScreen() {
   const people = usePeople().data ?? NO_PEOPLE;
   const meAsPerson = useMemo(() => people.find((p) => p.id === me.userId) ?? null, [people, me.userId]);
   const timeline = useTimeline(id);
-  const { send, retry } = useSend(id, meAsPerson);
+  const { send, retry, discard } = useSend(id, meAsPerson);
   const react = useReact();
   const typing = useTyping(id, null);
   const [quote, setQuote] = useState<Message | null>(null);
@@ -51,14 +51,27 @@ export default function ChatScreen() {
   if (unreadAfterSeq === undefined && channel) setUnreadAfterSeq(channel.unread > 0 ? channel.lastReadSeq : null);
 
   // While this chat is on screen its messages are read and its banners are quiet.
+  // A call filling the screen hides the chat just as another screen would.
+  const callOnTop = !!calls && !calls.state.minimised && !['idle', 'ended', 'rejoin'].includes(calls.state.phase);
+  const [focused, setFocused] = useState(false);
   useFocusEffect(
     useCallback(() => {
       setOpenChannel(id);
+      setFocused(true);
       // Reading it: its notifications leave the shade (WhatsApp does the same).
       void clearChatNotifications(id);
-      return () => setOpenChannel(null);
+      return () => {
+        setOpenChannel(null);
+        setFocused(false);
+      };
     }, [id]),
   );
+  // The app itself must be in front too (a message arriving behind the lock screen is not read).
+  const [appActive, setAppActive] = useState(AppState.currentState === 'active');
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => setAppActive(s === 'active'));
+    return () => sub.remove();
+  }, []);
 
   // A thread notification: open the chat, then the thread on top of it.
   useEffect(() => {
@@ -67,7 +80,7 @@ export default function ChatScreen() {
 
   const messages = timeline.data?.messages ?? NO_MESSAGES;
   const newestSeq = useMemo(() => messages.reduce((n, m) => Math.max(n, m.pending ? 0 : m.seq), 0) || null, [messages]);
-  useMarkRead(id, Math.max(newestSeq ?? 0, channel?.lastMessageSeq ?? 0) || null);
+  useMarkRead(id, Math.max(newestSeq ?? 0, channel?.lastMessageSeq ?? 0) || null, focused && appActive && !callOnTop);
 
   const names = useMemo(() => people.map((p) => p.name), [people]);
   const groupChat = !channel || channel.kind === 'space' || !!channel.group;
@@ -147,6 +160,7 @@ export default function ChatScreen() {
             onOpenThread={openThread}
             onReact={react}
             onRetry={retry}
+            onDiscard={discard}
             onQuote={setQuote}
             oneToOne={!!channel && channel.kind === 'dm' && !channel.group}
             unreadAfterSeq={unreadAfterSeq ?? null}

@@ -14,10 +14,11 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { api } from '../api';
 import type { Channel, Message, Person, SendInput } from '../api/types';
 import { newClientId } from '../lib/ids';
-import { upsert, upsertReply } from '../lib/timeline';
+import { mergeRefetch, upsert, upsertReply } from '../lib/timeline';
 import { keys, type Timeline } from '../state/keys';
 import type { Outgoing } from './Composer';
 import { quoteOf } from '../lib/quote';
+import { refusalReason } from '../lib/sending';
 
 /** Stable empty lists, so `?? NONE` does not change identity every render. */
 export const NO_PEOPLE: Person[] = [];
@@ -47,10 +48,8 @@ export function useTimeline(channelId: string) {
     queryKey: keys.timeline(channelId),
     queryFn: async (): Promise<Timeline> => {
       const page = await api.messages(channelId);
-      // Keep anything still sending (or failed) across a refetch.
-      const prev = qc.getQueryData<Timeline>(keys.timeline(channelId));
-      const pending = prev?.messages.filter((m) => m.pending) ?? [];
-      return { messages: pending.reduce(upsert, page.messages), nextBefore: page.nextBefore };
+      // Keep older pages already on screen, and anything still sending (or failed).
+      return mergeRefetch(qc.getQueryData<Timeline>(keys.timeline(channelId)), page);
     },
   });
   const loadingOlder = useRef(false);
@@ -93,6 +92,13 @@ export const MAX_JUMP_PAGES = 10;
 
 export const useThread = (rootId: string) => useQuery({ queryKey: keys.thread(rootId), queryFn: () => api.thread(rootId) });
 
+/**
+ * What each unsent message needs to be sent again, by clientId. Kept for the
+ * life of the app (not per screen), so "Tap to try again" still works after
+ * leaving the chat and coming back.
+ */
+const inputs = new Map<string, SendInput>();
+
 /** Shown at once, replaced by the server's copy; failures stay with "Tap to try again". */
 export function useSend(channelId: string, me: Person | null, threadRoot: string | null = null) {
   const qc = useQueryClient();
@@ -116,20 +122,19 @@ export function useSend(channelId: string, me: Person | null, threadRoot: string
         put(message);
         if (thread) qc.setQueryData<Timeline>(keys.timeline(channelId), (t) => (t ? { ...t, messages: upsert(t.messages, thread) } : t));
         void qc.invalidateQueries({ queryKey: keys.channels });
-      } catch {
-        put({ ...draft, pending: 'failed' });
+        inputs.delete(input.clientId);
+      } catch (err) {
+        put({ ...draft, pending: 'failed', failReason: refusalReason(err) ?? undefined });
       }
     },
     [put, qc, channelId],
   );
 
-  const inputs = useRef(new Map<string, SendInput>());
-
   const send = useCallback(
     (out: Outgoing) => {
       const clientId = newClientId();
       const input: SendInput = { text: out.text, clientId, mentions: out.mentions, threadRoot, quoteId: out.quote?.id ?? null, files: out.files };
-      inputs.current.set(clientId, input);
+      inputs.set(clientId, input);
       const draft: Message = {
         id: `local-${clientId}`, channelId, seq: 0, kind: 'user', text: out.text, deleted: false, sender: me, clientId,
         // Local photos show as files until the server's copy (with real URLs) arrives.
@@ -144,10 +149,25 @@ export function useSend(channelId: string, me: Person | null, threadRoot: string
 
   const retry = useCallback(
     (m: Message) => {
-      const input = m.clientId ? inputs.current.get(m.clientId) : undefined;
+      const input = m.clientId ? inputs.get(m.clientId) : undefined;
       if (input) void deliver(m, input);
     },
     [deliver],
+  );
+
+  /** Take a message that could not be sent off the screen for good. */
+  const discard = useCallback(
+    (m: Message) => {
+      if (!m.pending) return;
+      if (m.clientId) inputs.delete(m.clientId);
+      const without = (list: Message[]) => list.filter((x) => x.id !== m.id);
+      if (threadRoot) {
+        qc.setQueryData<{ root: Message; replies: Message[] }>(keys.thread(threadRoot), (t) => (t ? { ...t, replies: without(t.replies) } : t));
+      } else {
+        qc.setQueryData<Timeline>(keys.timeline(channelId), (t) => (t ? { ...t, messages: without(t.messages) } : t));
+      }
+    },
+    [qc, channelId, threadRoot],
   );
 
   // Back online (the live feed reconnected): resend what failed, like WhatsApp.
@@ -158,21 +178,23 @@ export function useSend(channelId: string, me: Person | null, threadRoot: string
     const list = threadRoot
       ? qc.getQueryData<{ root: Message; replies: Message[] }>(keys.thread(threadRoot))?.replies
       : qc.getQueryData<Timeline>(keys.timeline(channelId))?.messages;
-    for (const m of list ?? []) if (m.pending === 'failed') retry(m);
+    // Not the ones the server refused: the same answer would come back every time.
+    for (const m of list ?? []) if (m.pending === 'failed' && !m.failReason) retry(m);
   }, [live, qc, channelId, threadRoot, retry]);
 
-  return { send, retry };
+  return { send, retry, discard };
 }
 
 /**
  * Marks the chat read up to the newest message on screen — once per new
  * message, not per render — and clears its badge in the list straight away.
  */
-export function useMarkRead(channelId: string, newestSeq: number | null) {
+export function useMarkRead(channelId: string, newestSeq: number | null, looking = true) {
   const qc = useQueryClient();
   const sent = useRef(0);
   useEffect(() => {
-    if (!newestSeq || newestSeq <= sent.current) return;
+    // Only while the person can actually see the chat (not under a thread, a call or another screen).
+    if (!looking || !newestSeq || newestSeq <= sent.current) return;
     sent.current = newestSeq;
     qc.setQueryData<Channel[]>(keys.channels, (list) =>
       list?.map((c) => (c.id === channelId ? { ...c, unread: 0, unreadMentions: 0, lastReadSeq: Math.max(c.lastReadSeq, newestSeq) } : c)),
@@ -180,7 +202,7 @@ export function useMarkRead(channelId: string, newestSeq: number | null) {
     api.markRead(channelId, newestSeq).catch(() => {
       sent.current = 0; // try again on the next message or visit
     });
-  }, [qc, channelId, newestSeq]);
+  }, [qc, channelId, newestSeq, looking]);
 }
 
 export function useReact() {
