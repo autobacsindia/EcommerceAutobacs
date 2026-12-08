@@ -37,6 +37,7 @@ import {
   resendMagicLink
 } from "../controllers/magicLinkController.js";
 import emailHandler from "../services/emailHandler.js";
+import { emailTrack } from '../services/customerMessageLog.js';
 import { describeStaff } from "../services/staffService.js";
 import sessionStore from "../services/sessionStore.js";
 import { isTeamAppClient, tokenBody } from "../utils/teamAppClient.js";
@@ -67,6 +68,11 @@ const oauthRedis = getRedisClient();
 // double-clicked verify link) never send two. Best-effort and fire-and-forget:
 // never blocks or fails the caller. A failed send does not retry (welcome is
 // non-critical; the user still got their verification/login flow).
+// Account emails are recorded in the customer message history for CUSTOMERS only:
+// staff and admins reset passwords too, and those are not customer messages.
+const customerOnly = (user) => (user && (!user.role || user.role === 'customer') ? user : null);
+const accountTrack = (event, user) => (customerOnly(user) ? emailTrack(event, { user }) : undefined);
+
 const sendWelcomeOnce = async (user) => {
   try {
     const claim = await User.updateOne(
@@ -75,7 +81,7 @@ const sendWelcomeOnce = async (user) => {
     );
     if (claim.modifiedCount !== 1) return; // already sent or claimed elsewhere
 
-    const result = await emailHandler.sendWelcomeEmail(user.email, { name: user.name });
+    const result = await emailHandler.sendWelcomeEmail(user.email, { name: user.name, user: customerOnly(user), record: !!customerOnly(user) });
     if (process.env.NODE_ENV !== 'test' && !result?.success) {
       console.error(`[Auth] Welcome email NOT sent to ${user.email}: ${result?.error || 'email service unavailable'}`);
     }
@@ -167,6 +173,7 @@ router.post("/register", registerRateLimit, validateRegister, asyncHandler(async
   try {
     const result = await emailHandler.sendEmail({
       to: newUser.email,
+      track: accountTrack('account_verification', newUser),
       subject: emailTemplate.subject,
       text: emailTemplate.text,
       html: emailTemplate.html
@@ -571,6 +578,7 @@ router.post("/forgot-password", forgotPasswordRateLimit, validateForgotPassword,
   try {
     const result = await emailHandler.sendEmail({
       to: user.email,
+      track: accountTrack('password_reset', user),
       subject: emailTemplate.subject,
       text: emailTemplate.text,
       html: emailTemplate.html
@@ -683,6 +691,7 @@ router.post("/reset-password", resetPasswordRateLimit, validateResetPassword, as
   try {
     const result = await emailHandler.sendEmail({
       to: user.email,
+      track: accountTrack('password_changed', user),
       subject: emailTemplate.subject,
       text: emailTemplate.text,
       html: emailTemplate.html
@@ -848,6 +857,7 @@ router.post("/resend-verification", resendVerificationRateLimit, optionalAuth, v
   try {
     const result = await emailHandler.sendEmail({
       to: user.email,
+      track: accountTrack('account_verification', user),
       subject: emailTemplate.subject,
       text: emailTemplate.text,
       html: emailTemplate.html

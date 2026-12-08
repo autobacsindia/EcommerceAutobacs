@@ -484,6 +484,11 @@ class UserRepository extends BaseRepository {
       { new: true, ...(session && { session }) }
     );
   }
+
+  /** Name and contact for the message-history page (services/customerMessageService.js). */
+  findForMessageHistory(userIds) {
+    return User.find({ _id: { $in: userIds } }).select('name email phone').lean();
+  }
 }
 
 export default new UserRepository();

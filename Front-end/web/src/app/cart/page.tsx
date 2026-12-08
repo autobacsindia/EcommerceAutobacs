@@ -25,6 +25,8 @@ import { useCheckoutQuote } from '@/hooks/useCheckoutQuote';
 import CouponGiftCelebration from '@/components/festival/CouponGiftCelebration';
 import { usePendingCouponAutoApply } from '@/hooks/usePendingCouponAutoApply';
 import { findFestivalOfferLine } from '@/lib/festival/festivalOfferQuote';
+import { resolveLinePrice } from '@/lib/checkout/quoteLines';
+import PriceChangeNotice from '@/components/checkout/PriceChangeNotice';
 import FestivalOfferTag from '@/components/festival/FestivalOfferTag';
 import { useFestivalOfferLabel } from '@/components/festival/FestivalThemeContext';
 import { useCampaign } from '@/hooks/queries/useCampaign';
@@ -400,7 +402,13 @@ function CartPageContent() {
                     lands, the cart's catalogue price shows, as it always has.
                   */
                   const offerLine = findFestivalOfferLine(quote, item.product._id, item.variantId);
-                  const unitPrice = offerLine ? offerLine.finalPrice : item.price ?? item.product.price;
+                  /*
+                    The unit price and line total are the SERVER's (quote.lines) — the
+                    same figures the total is the sum of. The price stored on the cart
+                    line is only what it cost when it was added: after a price edit it
+                    showed ₹11,150 under a total built from ₹11,950.
+                  */
+                  const { unitPrice, lineTotal } = resolveLinePrice(quote, item);
                   const uid = lineKey(item.product._id, item.variantId);
                   return (
                   <div key={`${uid}-${index}`} className="p-4 sm:p-6">
@@ -436,6 +444,11 @@ function CartPageContent() {
                             <p className="text-sm text-ink-muted font-display mt-1">
                               {formatPrice(unitPrice, { exact: true })} each
                             </p>
+                            <PriceChangeNotice
+                              change={item.priceChange}
+                              formatMoney={(n) => formatPrice(n, { exact: true })}
+                              className="mt-1.5"
+                            />
                             <FestivalOfferTag
                               offer={offerLine}
                               formatMoney={(n) => formatPrice(n, { exact: true })}
@@ -481,7 +494,7 @@ function CartPageContent() {
                             </button>
                           </div>
                           <p className="text-lg font-display font-bold text-gold whitespace-nowrap">
-                            {formatPrice(unitPrice * item.quantity)}
+                            {formatPrice(lineTotal, { exact: true })}
                           </p>
                         </div>
 

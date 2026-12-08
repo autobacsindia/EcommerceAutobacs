@@ -179,7 +179,7 @@ export async function emailDeliveryUpdate(orderId, shipmentId = null, { now = Da
 
   let result;
   try {
-    result = await emailHandler.sendDeliveryUpdate({ to, order, user, shipment: shipmentId ? src : null, details });
+    result = await emailHandler.sendDeliveryUpdate({ to, order, user, shipment: shipmentId ? src : null, details, logKey: `${shipmentId || 'order'}:${hash}` });
   } catch (err) {
     await release();
     throw err;

@@ -86,3 +86,10 @@ export async function downloadToCache(url: string, headers: Record<string, strin
   const out = await File.downloadFileAsync(url, dest, { headers });
   return out.uri;
 }
+
+/** A file on the phone's disk as bytes, for an upload (see `filePart` in the API). */
+export async function readFileBytes(uri: string): Promise<Uint8Array> {
+  const file = new File(uri);
+  if (!file.exists) throw new Error('The file to send is no longer on this phone. Please try again.');
+  return file.bytes();
+}

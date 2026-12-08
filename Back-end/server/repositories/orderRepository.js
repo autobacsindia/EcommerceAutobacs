@@ -124,6 +124,13 @@ class OrderRepository extends BaseRepository {
     return this.model.findById(orderId).select('whatsappOptIn shippingAddress.phone').lean();
   }
 
+  /** Who each order is for — fills message-history rows written before that was stored on the row. */
+  findForMessageHistory(orderIds) {
+    return this.model.find({ _id: { $in: orderIds } })
+      .select('user guestEmail shippingAddress.fullName shippingAddress.phone')
+      .lean();
+  }
+
   /** Just what the customer service rating needs (services/orderRatingService.js). */
   async findForRating(orderId) {
     return this.model.findById(orderId).select('status user salesUser source shippingAddress.phone shippingAddress.fullName').lean();

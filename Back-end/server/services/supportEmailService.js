@@ -23,6 +23,7 @@
 
 import crypto from 'crypto';
 import emailHandler from './emailHandler.js';
+import { emailTrack } from './customerMessageLog.js';
 import companyInfo from '../config/company.js';
 import ticketService from './ticketService.js';
 import ticketRepository from '../repositories/supportTicketRepository.js';
@@ -193,6 +194,13 @@ const send = async ({
 
   const result = await emailHandler.sendEmail({
     to: ticket.requester.email,
+    // The history row is keyed by this send's own Message-ID: a queue retry that
+    // reaches here again is a new attempt at a new message.
+    track: emailTrack('support_reply', {
+      user: ticket.requester.user ? { _id: ticket.requester.user } : null,
+      name: ticket.requester.name,
+      phone: ticket.requester.phone,
+    }),
     subject,
     text,
     html,

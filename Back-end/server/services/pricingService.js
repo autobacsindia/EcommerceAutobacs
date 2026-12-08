@@ -833,6 +833,20 @@ class PricingService {
         total: fromPaise(catalogSavingsPaise + festivalSavingsPaise + goodsCouponPaise + karmaDiscountPaise + shippingWaivePaise),
       },
       /*
+        Every line as the server priced it: the unit price and the line total that
+        `subtotal` is the sum of. The cart and checkout print THESE, not the price a
+        line was stored with when it was added — that stored figure goes stale the
+        moment the catalogue price is edited, which left lines that did not add up to
+        the total. Display only; `orderItems` remains what an order is built from.
+      */
+      lines: orderItems.map((i) => ({
+        product: String(i.product),
+        variantId: i.variantId ? String(i.variantId) : null,
+        quantity: i.quantity,
+        unitPrice: i.price,
+        lineTotal: fromPaise(toPaise(i.price) * i.quantity),
+      })),
+      /*
         Per-line festival offer, for the cart/checkout to render (original price, %,
         saving, offer price) — server-computed, never derived in the browser. Empty when
         the offer is off or no line qualified.
