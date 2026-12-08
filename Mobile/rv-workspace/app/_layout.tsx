@@ -10,7 +10,7 @@
 import { useEffect } from 'react';
 import { LogBox, Text, View } from 'react-native';
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
-import Constants, { ExecutionEnvironment } from 'expo-constants';
+import { isRunningInExpoGo } from 'expo';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -308,7 +308,7 @@ function Gate() {
  * Android and throws when asked for them, so they are left off there. The
  * installed app is never Expo Go.
  */
-const IN_EXPO_GO = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+const IN_EXPO_GO = isRunningInExpoGo();
 
 // Test mode only: when the sign-in state flips, the navigator reports its new
 // screen list as an "unhandled action". Nothing is wrong and the installed app
