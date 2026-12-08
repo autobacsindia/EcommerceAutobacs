@@ -27,6 +27,8 @@ const PROFILES: Record<string, StaffProfile> = {
 
 export function mockMe(): Me {
   const team = process.env.EXPO_PUBLIC_WS_MOCK_TEAM || 'sales';
+  // The admin (CEO) belongs to no team: `staff` is null, as on the real login.
+  if (team === 'admin') return { id: 'u-me', name: 'Demo Admin', email: 'demo@example.test', role: 'admin', staff: null };
   return { id: 'u-me', name: 'Demo Staff', email: 'demo@example.test', role: 'staff', staff: PROFILES[team] ?? PROFILES.sales };
 }
 

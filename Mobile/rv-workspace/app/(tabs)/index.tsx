@@ -15,7 +15,7 @@ import { notifyApi, soupApi, tasksApi, workApi } from '../../src/api';
 import { useAccess, useMe } from '../../src/auth/session';
 import { openTeamChat } from '../../src/lib/chatLink';
 import { formatDay, formatWhen, greeting, istDate } from '../../src/lib/dates';
-import { roleLine, WORK_QUEUE_LABELS } from '../../src/lib/roles';
+import { roleLine } from '../../src/lib/roles';
 import { NOTICES_KEY } from '../../src/push/keys';
 import { useUnread } from '../../src/push/useUnread';
 import { routeFor } from '../../src/push/routes';
@@ -25,7 +25,8 @@ import { HOME_KEY, SUMMARY_KEY } from '../../src/work/keys';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, font, gradients, radius, shadow, spacing } from '../../src/theme';
 import { Card, Screen, T, type IconName } from '../../src/ui';
-import { Bone, NavRow } from '../../src/ui/kit';
+import { Bone } from '../../src/ui/kit';
+import { SectionMenu } from '../../src/ui/SectionMenu';
 import { Hero, HERO_OVERLAP } from '../../src/ui/Hero';
 import { Fab, Illustrated, PressScale, ProgressRing, SectionTitle } from '../../src/ui/premium';
 import { Ionicons } from '@expo/vector-icons';
@@ -41,14 +42,6 @@ function SeeAll({ label = 'View all', onPress }: { label?: string; onPress: () =
 
 const go = (href: Href) => () => router.push(href);
 const SHOW = 4;
-
-const QUEUE_ICON = { procurement: 'cube-outline', deliveries: 'car-outline', decisions: 'call-outline', refunds: 'wallet-outline' } as const;
-const QUEUE_HINT = {
-  procurement: 'Stock checks, suppliers and shipping',
-  deliveries: 'Parcels in transit, overdue first',
-  decisions: 'Out-of-stock items waiting for the customer',
-  refunds: 'Cancelled orders whose refund is due',
-} as const;
 
 /** One of the four big shortcut tiles. `solid` is the dark green main action. */
 function Quick({ icon, label, count, onPress, tone = 'green', solid }: { icon: IconName; label: string; count?: number | null; onPress: () => void; tone?: 'green' | 'bad'; solid?: boolean }) {
@@ -129,50 +122,8 @@ export default function Home() {
   const payCount = payments.data ? (payments.data.summary?.count ?? payments.data.requests.length) : 0;
   const transferCount = transfers.data ? (transfers.data.summary?.count ?? transfers.data.transfers.length) : 0;
 
-  const rows: { icon: Parameters<typeof NavRow>[0]['icon']; label: string; hint: string; href: Href; show: boolean }[] = [
-    { icon: 'sparkles-outline', label: 'Sprocket', hint: 'Your work assistant: today’s briefing and quick look-ups', href: '/sprocket', show: access.sprocket },
-    { icon: 'shield-checkmark-outline', label: 'Waiting for approval', hint: 'Supplier payments, expenses, bank transfers, supplier credit and changes', href: '/approvals', show: access.approvals },
-    { icon: 'arrow-undo-circle-outline', label: 'Refunds', hint: 'Cancelled orders and returned items — money going back to customers', href: '/refunds', show: access.refunds },
-    { icon: 'document-text-outline', label: 'Quotations', hint: me.staff?.isHead ? 'Your team’s quotes and discount requests' : 'Your quotes, on hold and accepted', href: '/quotations', show: access.quotations },
-    { icon: 'add-circle-outline', label: 'New quotation', hint: 'For a customer who called or messaged', href: '/quotations/new', show: access.newQuotation },
-    { icon: 'cash-outline', label: 'Payment first', hint: 'A customer ready to pay now — order first, then how to pay', href: '/quotations/pay-first', show: access.newQuotation },
-    ...access.workQueues.map((wq) => ({
-      icon: QUEUE_ICON[wq], label: WORK_QUEUE_LABELS[wq], hint: QUEUE_HINT[wq],
-      href: { pathname: '/work-queue', params: { queue: wq } } as Href, show: true,
-    })),
-    { icon: 'receipt-outline', label: 'Orders', hint: 'Status, parcels and tracking', href: '/orders', show: access.orderLists.length > 0 },
-    { icon: 'return-down-back-outline', label: 'Returns', hint: 'Check, pick up, inspect and chase the supplier', href: '/returns', show: access.returnQueues.length > 0 },
-    { icon: 'document-attach-outline', label: 'GST invoices', hint: 'Dispatched orders waiting for their GST invoice', href: '/gst-invoices', show: access.gstInvoices },
-    { icon: 'cash-outline', label: 'Extra charges', hint: 'Extra amounts on paid orders', href: '/extra-charges', show: access.extraCharges },
-    { icon: 'wallet-outline', label: 'Extra payments received', hint: 'Money customers paid outside the website', href: '/extra-received', show: access.extraReceived },
-    { icon: 'hourglass-outline', label: 'B2B / B2C · Pay later', hint: 'Shipped before payment — what is owed', href: '/pay-later', show: access.payLater },
-    { icon: 'people-outline', label: 'Customers · B2B / B2C', hint: 'Website customers: business or personal, GST details', href: '/customers', show: access.customers },
-    { icon: 'time-outline', label: 'Past sales', hint: 'Offline sales entered from bills', href: '/past-sales', show: access.pastSales },
-    { icon: 'star-outline', label: 'Service ratings', hint: 'How customers rated each salesperson, by month', href: '/sales-ratings', show: access.salesRatings },
-    { icon: 'business-outline', label: 'Suppliers', hint: access.supplierEdit ? 'Add, edit and how we pay them' : 'Contacts and how we pay them', href: '/suppliers', show: access.suppliers },
-    { icon: 'chatbox-ellipses-outline', label: 'Supplier enquiries', hint: 'Ask suppliers for prices, see replies, close', href: '/enquiries', show: access.enquiries },
-    { icon: 'people-circle-outline', label: 'Supplier partners', hint: 'Partner sign-ups, their products, stock and price changes', href: '/partners', show: access.partners },
-    { icon: 'megaphone-outline', label: 'Marketing', hint: 'Products, coupons, banners, festival look, leads, orders', href: '/marketing', show: access.marketing },
-    { icon: 'pricetag-outline', label: 'Delivery fees', hint: 'The courier rates customers are charged at checkout', href: '/delivery-fees', show: access.deliveryFees },
-    { icon: 'bug-outline', label: 'Website errors', hint: 'Problems customers hit on the website', href: '/site-errors', show: access.siteErrors },
-    { icon: 'call-outline', label: 'Leads', hint: 'Follow-ups and next dates', href: '/leads', show: access.websiteLeads || access.metaLeads },
-    { icon: 'stats-chart-outline', label: 'Team summary', hint: 'Open, late and done this week, by person', href: '/team', show: access.teamSummary },
-    { icon: 'alarm-outline', label: 'My delays', hint: 'What you own that is late, due today or coming up', href: '/delays', show: access.delays },
-    { icon: 'wallet-outline', label: 'Payments', hint: access.paymentsDesk ? 'Every team’s requests, hold or release, supplier credit' : 'Pay a supplier, raise an expense, follow what you raised', href: '/payments', show: access.payments },
-    { icon: 'business-outline', label: 'Bank transfers', hint: 'Customers who paid by bank transfer, and what Accounts decided', href: '/bank-transfers', show: access.bankTransfers },
-    { icon: 'trophy-outline', label: 'My Roav Points', hint: 'This month’s points, slab and payout', href: '/roav-points', show: access.roavPoints },
-    { icon: 'trophy-outline', label: 'Roav Points', hint: 'Everyone’s points, each entry and the month totals — view only', href: '/roav-points-all', show: access.roavPointsAll },
-    { icon: 'star-outline', label: 'Google reviews', hint: me.staff?.team === 'sales' ? 'Review screenshots you sent and their points' : 'Check review screenshots from GTM', href: '/google-reviews', show: access.googleReviews },
-    { icon: 'bulb-outline', label: 'Problems log', hint: 'Report a problem, record what you tried', href: '/problems', show: true },
-    { icon: 'calculator-outline', label: 'Price calculator', hint: 'Landed cost, selling price, GST and profit (estimate)', href: '/price-calculator', show: access.priceTools },
-    { icon: 'cube-outline', label: 'Shipping calculator', hint: 'Estimated delivery charge to a pincode', href: '/shipping-calculator', show: access.priceTools },
-    { icon: 'school-outline', label: 'Lessons', hint: 'How the work is done here: notes, videos, PDFs', href: '/lessons', show: access.learning },
-    { icon: 'ribbon-outline', label: 'Training', hint: 'Lessons in order, a test, then sign-off', href: '/training', show: access.learning },
-    { icon: 'people-outline', label: 'My team', hint: me.staff?.isHead ? 'Members and invites; add or remove people' : 'Who is on your team', href: '/members', show: access.myTeam },
-    { icon: 'person-remove-outline', label: 'Past members', hint: 'People who left, their work and handover note', href: '/past-members', show: access.myTeam },
-    { icon: 'swap-horizontal-outline', label: 'Handover', hint: 'Someone leaving: last day, note and open work', href: '/handover', show: access.handover },
-  ];
-  const shown = rows.filter((r) => r.show);
+  // What is waiting, by section id (lib/sections.ts) — only numbers Home already loads.
+  const counts = { approvals: payCount + transferCount || undefined };
 
   return (
     <View style={{ flex: 1 }}>
@@ -226,8 +177,8 @@ export default function Home() {
             <SectionTitle title="Needs you" />
             {accept.length ? <NeedsRow icon="hand-right-outline" text={`${accept.length} new task${accept.length > 1 ? 's' : ''} to accept`} onPress={() => router.push({ pathname: '/tasks/[id]', params: { id: accept[0].id } })} tone="info" /> : null}
             {s?.approvals ? <NeedsRow icon="calendar-outline" text={`${s.approvals} due date${s.approvals > 1 ? 's' : ''} to decide`} onPress={go('/tasks')} /> : null}
-            {payCount ? <NeedsRow icon="wallet-outline" text={`${payCount}${payments.data?.nextCursor && !payments.data.summary ? '+' : ''} payments to approve`} onPress={go('/approvals')} /> : null}
-            {transferCount ? <NeedsRow icon="business-outline" text={`${transferCount} bank transfers to check`} onPress={go({ pathname: '/approvals', params: { tab: 'transfers' } })} /> : null}
+            {payCount ? <NeedsRow icon="wallet-outline" text={`${payCount}${payments.data?.nextCursor && !payments.data.summary ? '+' : ''} payment${payCount === 1 ? '' : 's'} to approve`} onPress={go('/approvals')} /> : null}
+            {transferCount ? <NeedsRow icon="business-outline" text={`${transferCount} bank transfer${transferCount === 1 ? '' : 's'} to check`} onPress={go({ pathname: '/approvals', params: { tab: 'transfers' } })} /> : null}
           </View>
         ) : null}
 
@@ -280,12 +231,7 @@ export default function Home() {
           </View>
         ) : null}
 
-        <SectionTitle title="Everything else" />
-        <Card style={{ paddingVertical: 2 }}>
-          {shown.map((r, i) => (
-            <NavRow key={r.label} icon={r.icon} label={r.label} hint={r.hint} onPress={go(r.href)} last={i === shown.length - 1} />
-          ))}
-        </Card>
+        <SectionMenu access={access} me={me} counts={counts} />
         <T kind="caption" style={{ textAlign: 'center' }}>
           Product editing, reports and HR (leave, attendance, salary — RV Team app) stay elsewhere.
         </T>

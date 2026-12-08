@@ -12,8 +12,8 @@
  * Paying into a bank account (account number / IFSC) stays on RV web — here
  * the payee is a name, optionally with a UPI ID.
  */
-import { useRef, useState } from 'react';
-import { router } from 'expo-router';
+import { useRef, useState, type ReactNode } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { clientId as newClientId, errorMessage, teamsApi, type Frame, type ReimbursementOptions, type ReimbursementType } from '../../src/api';
 import { useMe } from '../../src/auth/session';
@@ -27,20 +27,38 @@ import { colors, spacing } from '../../src/theme';
 import { Button, Card, ErrorState, Field, Screen, Segmented, T } from '../../src/ui';
 import { DateField } from '../../src/ui/DateField';
 import { DetailSkeleton, Empty } from '../../src/ui/kit';
+import { TEAMS, TeamPicker } from '../../src/ui/TeamPicker';
 
 const REIMBURSEMENT = 'reimbursement';
 const MAX_BILLS = 5;
 
 export default function FuelClaim() {
-  const options = useQuery({ queryKey: EXPENSE_OPTIONS_KEY, queryFn: () => teamsApi.expenseOptions(), staleTime: 10 * 60_000 });
+  // The admin names the team the claim is for (the server needs one from them).
+  const admin = useMe().role === 'admin';
+  const params = useLocalSearchParams<{ team?: string }>();
+  const [team, setTeam] = useState(typeof params.team === 'string' && TEAMS.some((t) => t.value === params.team) ? params.team : '');
+  const options = useQuery({
+    queryKey: [...EXPENSE_OPTIONS_KEY, admin ? team : 'own'],
+    queryFn: () => teamsApi.expenseOptions(admin ? team : undefined),
+    staleTime: 10 * 60_000,
+    enabled: !admin || !!team,
+  });
+  const teamCard = admin ? (
+    <Card style={{ gap: spacing.sm }}>
+      <T kind="label">Which team is this claim for?</T>
+      <TeamPicker value={team} onChange={setTeam} />
+      {team ? null : <T kind="small">Choose a team to open the form.</T>}
+    </Card>
+  ) : null;
+  if (admin && !team) return <Screen>{teamCard}</Screen>;
   if (options.isPending) return <DetailSkeleton />;
   if (options.error) return <ErrorState message={errorMessage(options.error)} onRetry={() => void options.refetch()} />;
   const o = options.data?.reimbursement ?? null;
   if (!o) return <Screen><Empty icon="car-outline" title="No fuel or travel claims for your team" hint="The server does not offer this form to you. Ask accounts if that looks wrong." /></Screen>;
-  return <Form o={o} />;
+  return <Form key={team} o={o} team={admin ? team : undefined} top={teamCard} />;
 }
 
-function Form({ o }: { o: ReimbursementOptions }) {
+function Form({ o, team, top }: { o: ReimbursementOptions; team?: string; top?: ReactNode }) {
   const me = useMe();
   const qc = useQueryClient();
   const cid = useRef(newClientId());
@@ -69,6 +87,7 @@ function Form({ o }: { o: ReimbursementOptions }) {
       reimbursement: claimPayload(claim),
       bills,
       clientId: cid.current,
+      team,
     }),
     onSuccess: async () => {
       await Promise.all([qc.invalidateQueries({ queryKey: MY_PAYMENTS_KEY }), qc.invalidateQueries({ queryKey: HOME_KEY })]);
@@ -89,6 +108,7 @@ function Form({ o }: { o: ReimbursementOptions }) {
 
   return (
     <Screen>
+      {top}
       <Card style={{ gap: spacing.sm }}>
         <T kind="label">What kind?</T>
         <Choice<ReimbursementType> value={claim.type} onChange={set('type')} options={o.types} />

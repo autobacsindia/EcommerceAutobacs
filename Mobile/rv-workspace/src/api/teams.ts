@@ -110,6 +110,8 @@ export type ExpenseInput = {
   reimbursement?: ReimbursementPayload;
   bills: Frame[];
   clientId: string;
+  /** Admin only: the team the expense is raised for. Staff send none — the server reads their own team. */
+  team?: string;
 };
 
 // ── Roav Points ──────────────────────────────────────────────────────────────
@@ -153,6 +155,7 @@ export type ReviewPage = { reviews: GoogleReview[]; nextCursor: string | null; p
 
 export const teamPaths = {
   delays: (cursor?: string | null) => withQuery('/staff/delays/me', { cursor }),
+  expenseOptions: (team?: string) => withQuery('/payment-requests/expense-options', { team: team || null }),
   payments: (tab: MyPaymentTab, cursor?: string | null) => withQuery('/payment-requests', { status: tab === 'all' ? null : tab, cursor }),
   roavPoints: (month?: string) => withQuery('/incentives/me', { month }),
   roavOrders: (month?: string, cursor?: string | null) => withQuery('/incentives/me/orders', { month, cursor }),
@@ -176,6 +179,7 @@ export function expenseFields(input: Omit<ExpenseInput, 'bills'>): [string, stri
     ? { name: p.name.trim(), method: 'upi', upiId: (p.upiId ?? '').trim(), phone: (p.phone ?? '').trim() }
     : { name: p.name.trim(), method: '' })]);
   f.push(['category', input.category]);
+  if (input.team) f.push(['team', input.team]);
   return f;
 }
 
@@ -186,7 +190,7 @@ export interface TeamsApi {
 
   myPayments(tab: MyPaymentTab, cursor?: string | null): Promise<MyPaymentPage>;
   cancelPayment(id: string): Promise<void>;
-  expenseOptions(): Promise<ExpenseOptions>;
+  expenseOptions(team?: string): Promise<ExpenseOptions>;
   raiseExpense(input: ExpenseInput): Promise<{ id: string; number: string }>;
 
   roavPoints(month?: string): Promise<RoavPoints>;
@@ -207,7 +211,7 @@ export function createTeamsApi({ http, isWeb }: { http: Http; isWeb: boolean }):
     cancelPayment: async (id) => {
       await http.post(`${PR}/${enc(id)}/cancel`, {});
     },
-    expenseOptions: async () => (await http.get<{ options: ExpenseOptions }>(`${PR}/expense-options`)).options,
+    expenseOptions: async (team) => (await http.get<{ options: ExpenseOptions }>(teamPaths.expenseOptions(team))).options,
     async raiseExpense(input) {
       const form = new FormData();
       for (const [k, v] of expenseFields(input)) form.append(k, v);

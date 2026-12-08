@@ -5,51 +5,17 @@
  * admin picks one. Nothing is counted on the phone.
  */
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, workApi } from '../src/api';
 import { useMe } from '../src/auth/session';
 import { formatDay } from '../src/lib/dates';
 import { TEAM_KEY } from '../src/work/keys';
-import { colors, radius, spacing } from '../src/theme';
+import { colors, spacing } from '../src/theme';
 import { Card, ErrorState, Li, Screen, T } from '../src/ui';
 import { DetailSkeleton, Empty, Section, StatTile } from '../src/ui/kit';
-
-/** The teams the admin can pick (labels as on RV web). */
-const TEAMS: { value: string; label: string }[] = [
-  { value: 'sales', label: 'GTM' },
-  { value: 'accounts', label: 'Accounts' },
-  { value: 'procurement', label: 'Procurement' },
-  { value: 'operations', label: 'Operations' },
-  { value: 'marketing', label: 'Marketing' },
-  { value: 'hr', label: 'HR' },
-  { value: 'developer', label: 'Developer' },
-];
-
-function TeamPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-      {TEAMS.map((t) => {
-        const on = t.value === value;
-        return (
-          <Pressable
-            key={t.value}
-            onPress={() => onChange(t.value)}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: on }}
-            style={{
-              paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, borderWidth: 1,
-              borderColor: on ? colors.green : colors.line, backgroundColor: on ? colors.greenSoft : colors.card,
-            }}
-          >
-            <T kind="label" style={{ color: on ? colors.green : colors.ink2 }}>{t.label}</T>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
-  );
-}
+import { TEAMS, TeamPicker } from '../src/ui/TeamPicker';
 
 export default function TeamSummary() {
   const me = useMe();
