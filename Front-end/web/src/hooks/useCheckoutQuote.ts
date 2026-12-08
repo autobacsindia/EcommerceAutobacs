@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import apiClient from '@/lib/api';
 import { API_ENDPOINTS } from '@/lib/constants';
+import { isValidPinCode } from '@/lib/utils';
 
 export interface CheckoutQuote {
   /** GST-inclusive goods subtotal (what the line prices add up to). */
@@ -243,7 +244,7 @@ export function useCheckoutQuote(
             couponCode: couponCode || undefined,
             redeemKarmaPoints,
             // Shipping is never sent: the server computes every delivery fee itself.
-            ...(deliveryPin && /^[1-9]\d{5}$/.test(deliveryPin) ? { deliveryPin } : {}),
+            ...(isValidPinCode(deliveryPin) ? { deliveryPin } : {}),
             applyDeliveryFeeOffer,
             ...(buyerType ? { buyer: { type: buyerType } } : {}),
           },

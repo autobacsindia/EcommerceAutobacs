@@ -240,3 +240,56 @@ describe('savings breakdown', () => {
     expect(screen.getByTestId('savings-breakdown')).not.toHaveTextContent('Discount');
   });
 });
+
+/*
+  PIN code first, offer popup after (owner, 2026-12-08). The server gives no saving
+  without a PIN; the popup must not lean on that alone.
+*/
+describe('offer popup only after a valid PIN code', () => {
+  const applied = { requested: true, applied: true, saving: 1140 };
+
+  it.each([
+    ['no PIN', { needsPin: true, pin: null }],
+    ['5 digits', { pin: '50000' }],
+    ['letters', { pin: 'ABCDEF' }],
+    ['a leading 0', { pin: '012345' }],
+  ])('%s → no popup, even if a quote claimed the offer applied', (_label, over) => {
+    const { rerender } = render(<DeliveryFeeBreakdown {...props} requested loading fees={fees(over as Partial<DeliveryFeesQuote>, { requested: true })} />);
+    rerender(<DeliveryFeeBreakdown {...props} requested fees={fees(over as Partial<DeliveryFeesQuote>, applied)} />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('good PIN → popup once, with the server figure for that PIN; re-renders stay quiet', () => {
+    const { rerender } = render(<DeliveryFeeBreakdown {...props} requested fees={fees({ needsPin: true, pin: null, lines: [], total: 0 }, { requested: true })} />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    rerender(<DeliveryFeeBreakdown {...props} requested fees={fees({ pin: '682016' }, applied)} />);
+    expect(screen.getByRole('dialog')).toHaveTextContent('₹1,140');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    rerender(<DeliveryFeeBreakdown {...props} requested fees={fees({ pin: '682016' }, applied)} />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('the PIN box is always there when the page asks for a PIN', () => {
+  const pinInput = { value: '', onChange: jest.fn() };
+
+  it('fees switched off → PIN box above the "paid on delivery" row', () => {
+    render(<DeliveryFeeBreakdown {...props} fees={null} pinInput={pinInput} />);
+    expect(screen.getByLabelText('Delivery PIN code')).toBeInTheDocument();
+    expect(screen.getByText('Extra — paid on delivery')).toBeInTheDocument();
+  });
+
+  it('before the first quote → PIN box already there', () => {
+    render(<DeliveryFeeBreakdown {...props} fees={undefined} pinInput={pinInput} />);
+    expect(screen.getByLabelText('Delivery PIN code')).toBeInTheDocument();
+  });
+
+  it('a half-typed PIN survives the quote arriving', () => {
+    const { rerender } = render(<DeliveryFeeBreakdown {...props} fees={undefined} pinInput={pinInput} />);
+    fireEvent.change(screen.getByLabelText('Delivery PIN code'), { target: { value: '6820' } });
+    rerender(<DeliveryFeeBreakdown {...props} fees={fees({ needsPin: true, pin: null, lines: [], total: 0 })} pinInput={pinInput} />);
+    expect(screen.getByLabelText('Delivery PIN code')).toHaveValue('6820');
+    rerender(<DeliveryFeeBreakdown {...props} fees={null} pinInput={pinInput} />);
+    expect(screen.getByLabelText('Delivery PIN code')).toHaveValue('6820');
+  });
+});

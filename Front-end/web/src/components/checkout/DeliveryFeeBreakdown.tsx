@@ -92,12 +92,20 @@ export default function DeliveryFeeBreakdown({
   const scratchOn = christmasScratch && festival?.tokens.style === 'christmas';
   const [scratched, setScratched] = useState(() => (typeof window === 'undefined' ? false : hasOnce(SCRATCH_REVEALED_KEY)));
   const onScratched = useCallback(() => { markOnce(SCRATCH_REVEALED_KEY); setScratched(true); }, []);
-  if (fees === undefined) return null; // no quote yet
+  // The PIN box is always there when the page asks for a PIN (cart / first checkout
+  // step) — also before the quote loads and while fees are switched off, because the
+  // PIN code is mandatory either way. Same keyed child of the same wrapper in every
+  // branch, so a half-typed PIN survives the quote arriving.
+  const pinBox = pinInput ? <PinBox key="pin" value={pinInput.value} onChange={pinInput.onChange} /> : null;
+  if (fees === undefined) return pinBox ? <div className="space-y-2">{pinBox}</div> : null; // no quote yet
   if (fees === null) {
     return (
-      <div className="flex justify-between text-sm">
-        <span className="text-ink-muted font-display">Shipping</span>
-        <span className="text-ink-muted font-display text-xs">Extra — paid on delivery</span>
+      <div className="space-y-2">
+        {pinBox}
+        <div className="flex justify-between text-sm">
+          <span className="text-ink-muted font-display">Shipping</span>
+          <span className="text-ink-muted font-display text-xs">Extra — paid on delivery</span>
+        </div>
       </div>
     );
   }
@@ -118,7 +126,7 @@ export default function DeliveryFeeBreakdown({
       <p className="text-[12px] font-display font-bold text-ink-muted uppercase tracking-[0.12em] pt-1">
         Delivery fees
       </p>
-      {pinInput && <PinBox value={pinInput.value} onChange={pinInput.onChange} />}
+      {pinBox}
       {fees.needsPin ? (
         <p className="text-sm text-ink-muted font-display" data-testid="delivery-fees-need-pin">
           {pinInput ? 'PIN code is required. Enter it to see delivery charges and continue.' : 'Enter your PIN code to see delivery charges.'}
@@ -210,7 +218,9 @@ export default function DeliveryFeeBreakdown({
       )}
 
       <FeeOfferCelebration
-        applied={waived}
+        // PIN code first, explicitly: only a quote the server priced for a valid PIN
+        // may congratulate (a saving is 0 without one anyway — this does not rely on it).
+        applied={waived && !fees.needsPin && isValidPinCode(fees.pin)}
         saving={offer.saving}
         rows={savingsRows(savings, offer.saving)}
         format={format}
