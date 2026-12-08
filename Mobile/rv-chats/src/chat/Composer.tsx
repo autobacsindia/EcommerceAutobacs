@@ -10,7 +10,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import type { LocalFile, Message, Person } from '../api/types';
 import { quoteOf } from '../lib/quote';
-import { fileIcon, fileProblem, MAX_FILES } from '../lib/files';
+import { fileIcon, fileProblem, MAX_FILES, fitInMessage } from '../lib/files';
 import { insertMention, mentionIds, mentionMatches, mentionQuery } from '../lib/mentions';
 import { toggleList, wrapSelection } from '../lib/richText';
 import { clearDraft, getDraft, setDraft, useDrafts, type DraftMention } from '../lib/drafts';
@@ -106,10 +106,11 @@ function ComposerBox({
     sentRef.current = false;
     const bad = picked.map(fileProblem).filter(Boolean) as string[];
     const ok = picked.filter((f) => !fileProblem(f));
-    const room = MAX_FILES - files.length;
-    if (ok.length > room) bad.push(`You can send up to ${MAX_FILES} files at once.`);
+    const { fit, tooMany, tooBig } = fitInMessage(files, ok);
+    if (tooMany) bad.push(`You can send up to ${MAX_FILES} files at once.`);
+    if (tooBig) bad.push('One message can carry up to 40 MB of files together. Send the rest in another message.');
     if (bad.length) Alert.alert('Some files were left out', bad.join('\n'));
-    setFiles((prev) => [...prev, ...ok.slice(0, Math.max(0, room))]);
+    setFiles((prev) => [...prev, ...fit]);
   };
 
   const fromCamera = async () => {

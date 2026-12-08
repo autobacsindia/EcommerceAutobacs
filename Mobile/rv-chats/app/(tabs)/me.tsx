@@ -59,10 +59,14 @@ export default function MeScreen() {
   // Re-checked when the app comes back from the phone's settings.
   const [permission, setPermission] = useState<PushPermission>('unsupported');
   useEffect(() => {
+    // The app's start already registers this phone (app/_layout). Here it is only
+    // needed when the person has just switched notifications ON in the phone's settings.
+    let last: PushPermission | null = null;
     const check = () =>
       void pushPermission().then((p) => {
         setPermission(p);
-        if (p === 'granted') void registerForPush();
+        if (p === 'granted' && last !== null && last !== 'granted') void registerForPush();
+        last = p;
       });
     check();
     const sub = AppState.addEventListener('change', (s) => s === 'active' && check());

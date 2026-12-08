@@ -79,6 +79,8 @@ export type Message = {
   preview?: { url: string; title: string; description: string; site: string } | null;
   /** Client-only: still being sent / failed to send (never from the server). */
   pending?: 'sending' | 'failed';
+  /** Client-only: why the server refused it (trying again will not help until something changes). */
+  failReason?: string;
 };
 
 export type MessagePage = { messages: Message[]; nextBefore: number | null };
@@ -107,7 +109,8 @@ export type SeenBy = { messageId: string; seen: Person[]; notSeen: Person[] };
 export type ChatEvent =
   | { type: 'connected' | 'heartbeat' }
   | { type: 'message'; channelId: string; message: Message; thread?: Message }
-  | { type: 'message_preview'; channelId: string; message?: Message }
+  /** The link card for a message, worked out by the server a moment after it was sent. */
+  | { type: 'message_preview'; channelId: string; messageId: string; threadRoot: string | null; preview: Message['preview'] }
   | { type: 'message_edited'; channelId: string; message: Message; thread?: Message }
   | { type: 'message_deleted'; channelId: string; messageId: string; thread?: Message }
   | { type: 'message_reactions'; channelId: string; messageId: string; threadRoot: string | null; reactions: Reaction[] }
