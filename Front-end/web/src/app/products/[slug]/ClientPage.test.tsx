@@ -220,6 +220,85 @@ describe('ClientPage', () => {
     });
   });
 
+  /*
+    One model = nothing to choose. The page still said "Choose a model…" and greyed out
+    Add to cart until the single option was picked, which reads as out of stock.
+  */
+  describe('variable product: which model is preselected', () => {
+    const variable = (variants: Record<string, unknown>[]) => ({
+      ...mockProduct, productType: 'variable', priceMin: 20999, priceMax: 20999, variants,
+    });
+    const one = { _id: 'v1', label: 'with Black and Amber covers', price: 20999, stock: 'in' };
+    const two = { _id: 'v2', label: 'with Clear covers', price: 21999, stock: 'in' };
+    const ready = () => waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Test Product' })).toBeInTheDocument();
+    });
+
+    it('exactly one model → preselected, and Add to cart works straight away', async () => {
+      (apiClient.get as jest.Mock).mockResolvedValue({ product: variable([one]) });
+      renderPDP(<ClientPage slug="p1" />);
+      await ready();
+
+      expect(screen.getByLabelText('Select model')).toHaveValue('v1');
+      expect(screen.queryByText('Select a model to continue')).not.toBeInTheDocument();
+
+      const add = screen.getByRole('button', { name: /add to cart/i });
+      expect(add).toBeEnabled();
+      fireEvent.click(add);
+      await waitFor(() => {
+        expect(mockAddToCart).toHaveBeenCalledWith(
+          'p1', 1, expect.objectContaining({ variantLabel: 'with Black and Amber covers', price: 20999 }), 'v1',
+        );
+      });
+    });
+
+    it('several models → still asks, and nothing can be added until one is chosen', async () => {
+      (apiClient.get as jest.Mock).mockResolvedValue({ product: variable([one, two]) });
+      renderPDP(<ClientPage slug="p1" />);
+      await ready();
+
+      expect(screen.getByLabelText('Select model')).toHaveValue('');
+      expect(screen.getByText('Select a model to continue')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /add to cart/i })).toBeDisabled();
+
+      fireEvent.change(screen.getByLabelText('Select model'), { target: { value: 'v2' } });
+      await waitFor(() => expect(screen.getByRole('button', { name: /add to cart/i })).toBeEnabled());
+      fireEvent.click(screen.getByRole('button', { name: /add to cart/i }));
+      await waitFor(() => {
+        expect(mockAddToCart).toHaveBeenCalledWith('p1', 1, expect.anything(), 'v2');
+      });
+    });
+
+    it('several models with only ONE in stock → still asks (never guess the fitment)', async () => {
+      (apiClient.get as jest.Mock).mockResolvedValue({ product: variable([one, { ...two, stock: 'out' }]) });
+      renderPDP(<ClientPage slug="p1" />);
+      await ready();
+
+      expect(screen.getByLabelText('Select model')).toHaveValue('');
+      expect(screen.getByText('Select a model to continue')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /add to cart/i })).toBeDisabled();
+    });
+
+    it('a ?variant= deep link still wins when there are several', async () => {
+      (useSearchParams as jest.Mock).mockReturnValue(new URLSearchParams('variant=v2'));
+      (apiClient.get as jest.Mock).mockResolvedValue({ product: variable([one, two]) });
+      renderPDP(<ClientPage slug="p1" />);
+      await ready();
+
+      await waitFor(() => expect(screen.getByLabelText('Select model')).toHaveValue('v2'));
+    });
+
+    it('one model that is sold out → preselected onto its sold-out state, not addable', async () => {
+      (apiClient.get as jest.Mock).mockResolvedValue({ product: variable([{ ...one, stock: 'out' }]) });
+      renderPDP(<ClientPage slug="p1" />);
+      await ready();
+
+      expect(screen.getByLabelText('Select model')).toHaveValue('v1');
+      expect(screen.queryByText('Select a model to continue')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^add to cart$/i })).not.toBeInTheDocument();
+    });
+  });
+
   // ── A failed refresh must never pass for "this product does not exist" ──
   it('keeps the product on screen when a background refresh fails (dropped connection)', async () => {
     // Server already rendered the product; its client refresh hits a network error.

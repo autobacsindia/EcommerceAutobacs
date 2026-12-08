@@ -41,6 +41,8 @@ import DeliveryFeeBreakdown from '@/components/checkout/DeliveryFeeBreakdown';
 import { useDeliveryFeeOffer, useDeliveryPin } from '@/hooks/useDeliveryFeeOffer';
 import { useCheckoutQuote, type CheckoutQuote } from '@/hooks/useCheckoutQuote';
 import { findFestivalOfferLine } from '@/lib/festival/festivalOfferQuote';
+import { resolveLinePrice } from '@/lib/checkout/quoteLines';
+import PriceChangeNotice from '@/components/checkout/PriceChangeNotice';
 import FestivalOfferTag from '@/components/festival/FestivalOfferTag';
 import { useFestivalOfferLabel } from '@/components/festival/FestivalThemeContext';
 import { saleEventName } from '@/lib/festival/themes';
@@ -940,6 +942,12 @@ function CheckoutPageContent() {
                       <p className="text-[12px] uppercase tracking-[0.12em] text-gold mt-0.5 font-semibold">{item.variantLabel}</p>
                     )}
                     <p className="text-ink-muted font-display text-xs mt-0.5">Qty: {item.quantity}</p>
+                    {/* Server-decided: the catalogue price moved since this was added. */}
+                    <PriceChangeNotice
+                      change={item.priceChange}
+                      formatMoney={(n) => formatRupees(n, { exact: true })}
+                      className="mt-1"
+                    />
                     {/* Server-priced Diwali offer for this line (never computed here). */}
                     <FestivalOfferTag
                       offer={findFestivalOfferLine(reviewQuote, item.product._id, item.variantId)}
@@ -950,10 +958,11 @@ function CheckoutPageContent() {
                   </div>
                   {(() => {
                     const offerLine = findFestivalOfferLine(reviewQuote, item.product._id, item.variantId);
-                    const unit = offerLine ? offerLine.finalPrice : (item.price ?? item.product.price);
+                    // The server's line total (quote.lines) — what the total below is the sum of.
+                    const { lineTotal } = resolveLinePrice(reviewQuote, item);
                     return (
                       <div className="text-right">
-                        <p className="font-display font-bold text-gold">{formatRupees(unit * item.quantity, { exact: true })}</p>
+                        <p className="font-display font-bold text-gold">{formatRupees(lineTotal, { exact: true })}</p>
                         {offerLine && (
                           <p className="text-xs text-ink-muted line-through">{formatRupees(offerLine.basePrice * item.quantity, { exact: true })}</p>
                         )}

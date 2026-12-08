@@ -86,6 +86,12 @@ function repriceLine(item) {
 
 const router = express.Router();
 
+// What a cart line's product is populated with. `originalPrice` + `saleEndsAt` are
+// here for effectivePrice(): without them a sale that has ENDED still read as the
+// live price, so the cart's "price changed" check (utils/cartSerializer.js) would
+// miss exactly the change the pricing service is about to charge.
+const CART_PRODUCT_FIELDS = 'name price originalPrice saleEndsAt images stock isActive productType variants wpId';
+
 /**
  * The response shape for a visitor who has no cart document yet.
  *
@@ -123,7 +129,7 @@ router.get("/", asyncHandler(async (req, res) => {
     if (isAuthenticated) {
       // Authenticated user - find by user ID
       cart = await Cart.findOne(userCartFilter(req.user.id))
-        .populate('items.product', 'name price images stock isActive productType variants wpId');
+        .populate('items.product', CART_PRODUCT_FIELDS);
     } else {
       // Guest user - find by session ID
       if (!sessionId) {
@@ -134,7 +140,7 @@ router.get("/", asyncHandler(async (req, res) => {
       }
 
       cart = await Cart.findOne(sessionCartFilter(sessionId))
-        .populate('items.product', 'name price images stock isActive productType variants wpId');
+        .populate('items.product', CART_PRODUCT_FIELDS);
     }
 
     // No cart yet — hand back an empty one without writing to the database.
@@ -251,7 +257,7 @@ router.post("/add", validateCartItem, asyncHandler(async (req, res) => {
   if (isAuthenticated) {
     // Authenticated user - find by user ID
     cart = await Cart.findOne(userCartFilter(req.user.id))
-      .populate('items.product', 'name price images stock isActive productType variants wpId');
+      .populate('items.product', CART_PRODUCT_FIELDS);
     
     if (!cart) {
       cart = new Cart({ user: req.user.id, items: [], isGuest: false });
@@ -266,7 +272,7 @@ router.post("/add", validateCartItem, asyncHandler(async (req, res) => {
     }
     
     cart = await Cart.findOne(sessionCartFilter(sessionId))
-      .populate('items.product', 'name price images stock isActive productType variants wpId');
+      .populate('items.product', CART_PRODUCT_FIELDS);
     
     if (!cart) {
       cart = new Cart({ sessionId, items: [], isGuest: true });
@@ -327,7 +333,7 @@ router.post("/add", validateCartItem, asyncHandler(async (req, res) => {
     cart = winner;
   }
 
-  await cart.populate('items.product', 'name price images stock isActive productType variants wpId');
+  await cart.populate('items.product', CART_PRODUCT_FIELDS);
 
   res.json({
     success: true,
@@ -399,7 +405,7 @@ router.post("/merge", asyncHandler(async (req, res) => {
     await Cart.deleteOne({ _id: guestCart._id });
   }
 
-  await userCart.populate('items.product', 'name price images stock isActive productType variants wpId');
+  await userCart.populate('items.product', CART_PRODUCT_FIELDS);
 
   res.json({
     success: true,
@@ -472,7 +478,7 @@ router.put("/update/:productId", validateCartUpdate, asyncHandler(async (req, re
   cart.items[itemIndex].price = resolved.price; // Update price to current (variant) price
 
   await cart.save();
-  await cart.populate('items.product', 'name price images stock isActive productType variants wpId');
+  await cart.populate('items.product', CART_PRODUCT_FIELDS);
 
   res.json({
     success: true,
@@ -520,7 +526,7 @@ router.delete("/remove/:productId", validateCartProductIdParam, asyncHandler(asy
   );
 
   await cart.save();
-  await cart.populate('items.product', 'name price images stock isActive productType variants wpId');
+  await cart.populate('items.product', CART_PRODUCT_FIELDS);
 
   res.json({
     success: true,
@@ -747,7 +753,7 @@ router.post("/validate-checkout", asyncHandler(async (req, res) => {
   let cart;
   if (isAuthenticated) {
     cart = await Cart.findOne(userCartFilter(req.user.id))
-      .populate('items.product', 'name price images stock isActive productType variants wpId');
+      .populate('items.product', CART_PRODUCT_FIELDS);
   } else {
     if (!sessionId) {
       return res.status(400).json({
@@ -757,7 +763,7 @@ router.post("/validate-checkout", asyncHandler(async (req, res) => {
     }
     
     cart = await Cart.findOne(sessionCartFilter(sessionId))
-      .populate('items.product', 'name price images stock isActive productType variants wpId');
+      .populate('items.product', CART_PRODUCT_FIELDS);
   }
 
   if (!cart || cart.items.length === 0) {
