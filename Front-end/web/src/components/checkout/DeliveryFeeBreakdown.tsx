@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, PartyPopper, Tag, X } from 'lucide-react';
 import { formatRupees } from '@/lib/formatRupees';
+import { isValidPinCode } from '@/lib/utils';
 import type { DeliveryFeesQuote } from '@/hooks/useCheckoutQuote';
 import { hasCelebratedOffer, markOfferCelebrated } from '@/hooks/useDeliveryFeeOffer';
 import { saleEventName } from '@/lib/festival/themes';
@@ -48,6 +49,8 @@ const defaultFormat = (n: number) => formatRupees(n ?? 0, { exact: true });
 
 export interface SavingsBreakdown { discount?: number; deliveryFees?: number; total: number }
 
+/** Shown beside a blocked Proceed / Pay button: the PIN code is mandatory. */
+export const PIN_REQUIRED_MESSAGE = 'Enter your 6-digit delivery PIN code to continue.';
 export const PIN_FIRST_MESSAGE = 'Enter your PIN code first to see your delivery fees and savings';
 
 /**
@@ -118,7 +121,7 @@ export default function DeliveryFeeBreakdown({
       {pinInput && <PinBox value={pinInput.value} onChange={pinInput.onChange} />}
       {fees.needsPin ? (
         <p className="text-sm text-ink-muted font-display" data-testid="delivery-fees-need-pin">
-          Enter your PIN code to see delivery charges.
+          {pinInput ? 'PIN code is required. Enter it to see delivery charges and continue.' : 'Enter your PIN code to see delivery charges.'}
         </p>
       ) : (
         <>
@@ -338,7 +341,7 @@ function PinBox({ value, onChange }: { value: string; onChange: (pin: string) =>
   useEffect(() => {
     if (value !== reported.current) { reported.current = value; setDraft(value); }
   }, [value]);
-  const invalid = draft.length === 6 && !/^[1-9]\d{5}$/.test(draft);
+  const invalid = draft.length === 6 && !isValidPinCode(draft);
   return (
     <div>
       <label htmlFor="delivery-pin" className="sr-only">Delivery PIN code</label>
@@ -352,7 +355,7 @@ function PinBox({ value, onChange }: { value: string; onChange: (pin: string) =>
         onChange={(e) => {
           const next = e.target.value.replace(/\D/g, '').slice(0, 6);
           setDraft(next);
-          const pin = /^[1-9]\d{5}$/.test(next) ? next : '';
+          const pin = isValidPinCode(next) ? next : '';
           reported.current = pin;
           onChange(pin);
         }}

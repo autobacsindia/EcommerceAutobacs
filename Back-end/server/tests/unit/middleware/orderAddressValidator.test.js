@@ -30,10 +30,27 @@ describe('validateOrder — PIN code', () => {
     expect((await place({ postalCode: ' 682016 ' })).status).toBe(200);
   });
 
-  it.each(['12', '68201', '6820167', 'ABC123', '682 016'])('rejects "%s" with a plain message', async (pin) => {
+  it.each(['12', '68201', '6820167', 'ABC123', '682 016', '012345', '000000'])('rejects "%s" with a plain message', async (pin) => {
     const res = await place({ postalCode: pin });
     expect(res.status).toBe(400);
     expect(messages(res)).toContain('Enter a valid 6-digit PIN code');
+  });
+
+  it('refuses an order with no PIN field at all, or a blank one', async () => {
+    for (const pin of [undefined, null, '   ']) {
+      const res = await place({ postalCode: pin });
+      expect(res.status).toBe(400);
+      expect(messages(res)).toMatch(/Postal code is required|6-digit PIN code/);
+    }
+  });
+
+  // One validator guards both doors, whatever the customer pays with.
+  it.each(['razorpay', 'cod', 'bank_transfer', 'pay_later'])('refuses a bad PIN for paymentMethod "%s" and accepts a good one', async (paymentMethod) => {
+    const send = (postalCode) => request(app).post('/orders')
+      .send({ paymentMethod, items: [{ product: '507f1f77bcf86cd799439011', quantity: 1 }], shippingAddress: address({ postalCode }) });
+    expect((await send('012345')).status).toBe(400);
+    expect((await send('')).status).toBe(400);
+    expect((await send('682016')).status).toBe(200);
   });
 
   it('still says "required" for an empty PIN, not "invalid"', async () => {
@@ -63,6 +80,7 @@ describe('validateOrder — phone', () => {
 describe('helpers', () => {
   it('isIndianPinCode handles non-strings', () => {
     expect(isIndianPinCode(682016)).toBe(true);
+    expect(isIndianPinCode('082016')).toBe(false);
     expect(isIndianPinCode(null)).toBe(false);
     expect(isIndianPinCode(undefined)).toBe(false);
   });

@@ -141,12 +141,15 @@ export function createHttp(deps: HttpDeps) {
       });
       deps.onReachability?.(true);
       return res;
-    } catch {
+    } catch (err) {
       // Both mean "try again later" (status 0, transient), but only a request
       // that could not connect at all means the phone is offline.
       if (timedOut) throw new ApiError(TIMEOUT_MESSAGE, 0, 'TIMEOUT');
       deps.onReachability?.(false);
-      throw new ApiError(OFFLINE_MESSAGE, 0, 'OFFLINE');
+      // `fetch` also throws when it cannot BUILD the request (a file part it
+      // does not accept), which looks the same from here. Keep its own words
+      // for the reference line, so that case is not mistaken for bad signal again.
+      throw new ApiError(OFFLINE_MESSAGE, 0, 'OFFLINE', { why: failureWords(err) });
     } finally {
       clearTimeout(timer);
     }
@@ -322,6 +325,15 @@ export function errorMessage(err: unknown): string {
  * of the screen tells us WHERE it failed. Never contains personal data.
  */
 export function errorRef(stage: string, err: unknown): string {
-  if (err instanceof ApiError) return [stage, [err.status || 'no-answer', err.code].filter(Boolean).join(' ')].join(' · ');
+  if (err instanceof ApiError) {
+    const why = err.status === 0 && typeof err.extra.why === 'string' ? err.extra.why : '';
+    return [stage, [err.status || 'no-answer', err.code].filter(Boolean).join(' '), why].filter(Boolean).join(' · ');
+  }
   return `${stage} · phone`;
+}
+
+/** The first few plain words of a thrown error (letters only, so no address, token or name). */
+export function failureWords(err: unknown): string {
+  const text = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  return text.replace(/^fetch failed:\s*/i, '').replace(/[^A-Za-z ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40).trim();
 }

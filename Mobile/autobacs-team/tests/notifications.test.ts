@@ -106,7 +106,7 @@ describe('notification API routes', () => {
       return reply;
     };
     const http = { get: rec('GET'), post: rec('POST'), put: rec('PUT'), del: rec('DELETE') } as unknown as Http;
-    return { api: createHrApi({ http, isWeb: false, downloadPdf: async () => '', baseUrl: 'https://x/api/v1' }), calls };
+    return { api: createHrApi({ http, isWeb: false, readFile: async () => new Uint8Array([1, 2, 3]), downloadPdf: async () => '', baseUrl: 'https://x/api/v1' }), calls };
   }
   test('list is bounded and the cursor is URL-encoded', async () => {
     const { api, calls } = make({ items: [], nextCursor: null, unread: 0 });

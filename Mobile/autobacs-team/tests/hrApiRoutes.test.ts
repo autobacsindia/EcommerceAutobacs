@@ -17,7 +17,7 @@ function fakeHttp(reply: unknown = {}) {
 
 const make = (reply?: unknown) => {
   const f = fakeHttp(reply);
-  return { api: createHrApi({ http: f.http, isWeb: false, downloadPdf: async () => '', baseUrl: 'https://x/api/v1' }), calls: f.calls };
+  return { api: createHrApi({ http: f.http, isWeb: false, readFile: async () => new Uint8Array([1, 2, 3]), downloadPdf: async () => '', baseUrl: 'https://x/api/v1' }), calls: f.calls };
 };
 
 describe('face-check queue (HR)', () => {

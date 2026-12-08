@@ -23,6 +23,11 @@
  *                 started the sign-in knows the verifier, so another app that
  *                 grabbed the link cannot use the code.
  *
+ * The customer app (Mobile/roavion, client `roavion`) uses the same three steps
+ * with ONE difference, the same rule as the website's Google button: a Google
+ * email that has no account yet gets a customer account. The staff rule above
+ * is untouched; which rule applies comes from the app's name in APPS.
+ *
  * State and codes are single-use and live in Redis. Without Redis this is
  * switched off in production (503); dev and tests use a small in-memory store.
  */
@@ -31,7 +36,7 @@ import fetch from 'node-fetch';
 import userRepository from '../../repositories/userRepository.js';
 import employeeRepository from '../../repositories/hr/employeeRepository.js';
 import { getRedisClient } from '../redisClient.js';
-import { TEAM_APP_CLIENT, WORKSPACE_APP_CLIENT } from '../../utils/teamAppClient.js';
+import { TEAM_APP_CLIENT, WORKSPACE_APP_CLIENT, ROAVION_APP_CLIENT } from '../../utils/teamAppClient.js';
 
 /** `state` values that belong to an app sign-in. A website `state` is a path and starts with '/'. */
 export const APP_STATE_PREFIX = 'app.';
@@ -43,11 +48,16 @@ const CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/;
 /** RFC 7636: 43–128 characters from this set. */
 const VERIFIER_RE = /^[A-Za-z0-9\-._~]{43,128}$/;
 
-/** Where each app is sent back to. Only apps listed here can use this sign-in. */
-const APP_RETURN = Object.freeze({
-  [TEAM_APP_CLIENT]: 'autobacsteam://auth/google',
+/**
+ * Only apps listed here can use this sign-in. `back` is where the app is sent
+ * back to; `who` is the rule for who gets in: 'staff' = existing staff accounts
+ * only, 'customer' = any shopper (an account is made on first sign-in).
+ */
+const APPS = Object.freeze({
+  [TEAM_APP_CLIENT]: Object.freeze({ back: 'autobacsteam://auth/google', who: 'staff' }),
   // RV Workspace: must match `scheme` in Mobile/rv-workspace/app.json.
-  [WORKSPACE_APP_CLIENT]: 'rvworkspace://auth/google',
+  [WORKSPACE_APP_CLIENT]: Object.freeze({ back: 'rvworkspace://auth/google', who: 'staff' }),
+  [ROAVION_APP_CLIENT]: Object.freeze({ back: 'roavion://auth/google', who: 'customer' }),
 });
 
 export class AppSignInError extends Error {
@@ -116,7 +126,11 @@ async function googleProfile(code) {
   const info = await infoRes.json().catch(() => null);
   // `aud` must be OUR Google client: a token made for another app is not ours to accept.
   if (!infoRes.ok || !info?.email || info.aud !== clientId) return null;
-  return { email: String(info.email), emailVerified: info.email_verified === true || info.email_verified === 'true' };
+  return {
+    email: String(info.email),
+    emailVerified: info.email_verified === true || info.email_verified === 'true',
+    name: typeof info.name === 'string' ? info.name : '',
+  };
 }
 
 let memory = null;
@@ -157,6 +171,9 @@ export async function findStaffUser(email) {
   return employee && employee.status !== 'exited' ? user : null;
 }
 
+/** A shopper may use the customer app unless it is a company username login (those have no Google account). */
+const mayUseCustomerApp = (user) => !!user && !user.companyAccount;
+
 // ── the three steps ─────────────────────────────────────────────────────────
 
 export const isAppState = (state) => typeof state === 'string' && state.startsWith(APP_STATE_PREFIX);
@@ -172,7 +189,7 @@ function sameText(a, b) {
 /** Step 1 → the Google address to send the phone's browser to. */
 export async function startAppSignIn({ client, challenge }) {
   const name = typeof client === 'string' ? client.trim().toLowerCase() : '';
-  if (!APP_RETURN[name]) throw new AppSignInError(400, 'BAD_CLIENT', 'This app cannot use Google sign-in.');
+  if (!APPS[name]) throw new AppSignInError(400, 'BAD_CLIENT', 'This app cannot use Google sign-in.');
   if (typeof challenge !== 'string' || !CHALLENGE_RE.test(challenge)) {
     throw new AppSignInError(400, 'BAD_CHALLENGE', 'The sign-in request was not valid. Please try again.');
   }
@@ -202,12 +219,13 @@ export async function startAppSignIn({ client, challenge }) {
  * a one-time code or an `error`. Null when the `state` is unknown, used or
  * expired: then there is no app we can safely send anyone to.
  */
-export async function finishAppCallback({ state, code }) {
+export async function finishAppCallback({ state, code, findOrCreateCustomer }) {
   const id = isAppState(state) ? state.slice(APP_STATE_PREFIX.length) : '';
   if (!HEX_64.test(id)) return null;
   const saved = await store().take(`oauth:appstate:${id}`);
-  const back = saved && APP_RETURN[saved.client];
-  if (!back) return null;
+  const appRule = saved && APPS[saved.client];
+  if (!appRule) return null;
+  const { back, who } = appRule;
 
   const fail = (error) => `${back}?error=${error}`;
   if (typeof code !== 'string' || !code) return fail('cancelled');
@@ -221,10 +239,24 @@ export async function finishAppCallback({ state, code }) {
   if (!profile) return fail('google_failed');
   if (!profile.emailVerified) return fail('not_verified');
 
-  const user = await findStaffUser(profile.email);
-  if (!user) {
-    console.warn('[Auth] app Google sign-in refused: not a staff account');
-    return fail('not_staff');
+  let user = null;
+  if (who === 'staff') {
+    user = await findStaffUser(profile.email);
+    if (!user) {
+      console.warn('[Auth] app Google sign-in refused: not a staff account');
+      return fail('not_staff');
+    }
+  } else {
+    // Same rule as the website's Google button. The caller owns account
+    // creation (and the welcome email), so there is one place that does it.
+    if (typeof findOrCreateCustomer !== 'function') return fail('google_failed');
+    try {
+      user = await findOrCreateCustomer({ name: profile.name, email: profile.email, isVerified: true });
+    } catch (err) {
+      console.error('[Auth] app Google sign-in: could not open the customer account:', err?.message);
+      return fail('google_failed');
+    }
+    if (!mayUseCustomerApp(user)) return fail('not_allowed');
   }
 
   const oneTime = crypto.randomBytes(32).toString('hex');
@@ -250,6 +282,12 @@ export async function exchangeAppCode({ code, verifier, client }) {
   if (!sameText(sha256Base64Url(verifier), saved.challenge)) throw refused();
 
   const found = await userRepository.findById(saved.userId);
+  if (APPS[name]?.who === 'customer') {
+    if (!mayUseCustomerApp(found)) {
+      throw new AppSignInError(403, 'NOT_ALLOWED', 'This account cannot sign in here. Please contact us.');
+    }
+    return found;
+  }
   const user = found ? await findStaffUser(found.email) : null;
   if (!user || String(user._id) !== saved.userId) {
     throw new AppSignInError(403, 'NOT_STAFF', 'This Google account is not a staff account. Ask HR.');
