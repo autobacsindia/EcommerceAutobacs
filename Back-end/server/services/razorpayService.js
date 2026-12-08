@@ -1959,6 +1959,11 @@ class RazorpayService {
       order.refundDetails = order.refundDetails || {};
       order.refundDetails.status = finalStatus;
       order.refundDetails.transactionId = refundId;
+      // This write makes the summary THIS return's mirror, so it carries the mirror's
+      // stamp like every other mirror write (returnRefundService). Without it a summary
+      // that had lost or never had the note was counted beside the return's own record:
+      // refund headroom shrank twice, and a half-refunded order could read "refunded".
+      order.refundDetails.notes = `Return ${rr._id}`;
       if (finalStatus === 'completed') {
         order.refundDetails.amount = rr.refund.finalAmount;
         order.refundDetails.processedAt = order.refundDetails.processedAt || new Date();
