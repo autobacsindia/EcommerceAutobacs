@@ -22,6 +22,7 @@
 import { getServerApiBase } from '@/lib/server-api';
 import {
   buildProductsQuery,
+  isPageRefused,
   isPastLastPage,
   normalizeProductsResponse,
   parsePageParam,
@@ -47,6 +48,7 @@ export function forwardedProductsQuery(pathname: string, search: string): string
 /**
  * Is this forwarded query asking for a page beyond the last one?
  *
+ * True as well when the backend refuses the page number itself (its depth cap).
  * False whenever it cannot be known — no header, page 1, a failed or malformed
  * fetch — so a backend hiccup never turns a real page into a 404.
  */
@@ -65,7 +67,8 @@ export async function requestsPagePastEnd(forwardedQuery: string | null | undefi
     const res = await fetch(`${getServerApiBase()}/products?${buildProductsQuery(params)}`, {
       next: { revalidate: 300, tags: ['product:list'] },
     });
-    if (!res.ok) return false;
+    // The depth cap: the backend refuses the page number outright (400 on `page`).
+    if (!res.ok) return isPageRefused(res.status, await res.json().catch(() => null));
     return isPastLastPage(page, normalizeProductsResponse(await res.json()));
   } catch {
     return false;

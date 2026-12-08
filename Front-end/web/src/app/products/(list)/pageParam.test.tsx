@@ -23,8 +23,8 @@ const PAGE = (n: number, pages = 50, count = 20) => ({
   products: Array.from({ length: count }, (_, i) => ({ _id: `p${n}-${i}`, name: 'P' })),
   total: 990, pages, currentPage: n, hasNext: n < pages, hasPrev: n > 1, count,
 });
-const backend = (body: unknown, ok = true) => {
-  const fetchMock = jest.fn().mockResolvedValue({ ok, json: async () => body });
+const backend = (body: unknown, ok = true, status = ok ? 200 : 500) => {
+  const fetchMock = jest.fn().mockResolvedValue({ ok, status, json: async () => body });
   global.fetch = fetchMock as unknown as typeof fetch;
   return fetchMock;
 };
@@ -118,6 +118,17 @@ describe('/products page', () => {
     const fetchMock = backend(PAGE(3, 2, 0));
     await expect(render({ page: '3', category: 'interior' })).rejects.toThrow('NEXT_NOT_FOUND');
     expect(requestedUrl(fetchMock).searchParams.get('category')).toBe('interior');
+  });
+
+  it('a page so deep the backend refuses it (?page=999, depth cap) is not found', async () => {
+    backend({ success: false, message: 'Pagination depth is capped', errors: [{ field: 'page', message: 'capped', value: '999' }] }, false, 400);
+    await expect(render({ page: '999' })).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+
+  it('a 400 about another field is not a 404 — the client grid shows the error', async () => {
+    backend({ success: false, errors: [{ field: 'minPrice', message: 'bad' }] }, false, 400);
+    await render({ page: '2', minPrice: 'abc' });
+    expect(notFound).not.toHaveBeenCalled();
   });
 
   it('no page param, and an empty filter result on page 1, render normally', async () => {

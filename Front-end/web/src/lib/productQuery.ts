@@ -82,6 +82,20 @@ export function isPastLastPage(page: number, data: ProductsData | undefined): bo
   return page > Math.max(1, pages);
 }
 
+/**
+ * Did the backend refuse the PAGE NUMBER itself?
+ *
+ * The API caps pagination depth and answers a deep page (e.g. `?page=999`) with a 400
+ * whose `errors` name the `page` field, rather than an empty page with a page count.
+ * A page the backend will never serve is not a page — the same answer as one past
+ * the end. Any other 400 (a bad filter value) is NOT this: only an error on `page`.
+ */
+export function isPageRefused(status: number, body: unknown): boolean {
+  if (status !== 400 || !body || typeof body !== 'object') return false;
+  const errors = (body as { errors?: unknown }).errors;
+  return Array.isArray(errors) && errors.some((e) => (e as { field?: unknown } | null)?.field === 'page');
+}
+
 /** Turn the page's raw searchParams into the backend query string. */
 export function buildProductsQuery(params: Record<string, string>): string {
   const q = new URLSearchParams();

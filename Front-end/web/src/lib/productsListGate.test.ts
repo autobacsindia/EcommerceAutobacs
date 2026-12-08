@@ -30,8 +30,8 @@ const body = (pages: number, count = 0) => ({
   products: Array.from({ length: count }, (_, i) => ({ _id: `p${i}` })),
   total: 990, pages, currentPage: 1, hasNext: false, hasPrev: false, count,
 });
-const backend = (json: unknown, ok = true) => {
-  const fetchMock = jest.fn().mockResolvedValue({ ok, json: async () => json });
+const backend = (json: unknown, ok = true, status = ok ? 200 : 500) => {
+  const fetchMock = jest.fn().mockResolvedValue({ ok, status, json: async () => json });
   global.fetch = fetchMock as unknown as typeof fetch;
   return fetchMock;
 };
@@ -110,6 +110,23 @@ describe('requestsPagePastEnd', () => {
     expect(await requestsPagePastEnd('page=999')).toBe(false);
     global.fetch = jest.fn().mockRejectedValue(new Error('ECONNRESET')) as unknown as typeof fetch;
     expect(await requestsPagePastEnd('page=999')).toBe(false);
+  });
+
+  /*
+    Found on the production build: ?page=51 answered 404 but ?page=999 still 200,
+    because the API refuses a very deep page with a 400 on `page` instead of
+    returning an empty page with a count.
+  */
+  it('a page the backend refuses outright (depth cap) is past the end', async () => {
+    backend({ success: false, message: 'Pagination depth is capped', errors: [{ field: 'page', message: 'capped', value: '999' }] }, false, 400);
+    expect(await requestsPagePastEnd('page=999')).toBe(true);
+  });
+
+  it('a 400 about some OTHER field is not a missing page', async () => {
+    backend({ success: false, errors: [{ field: 'minPrice', message: 'must be a number' }] }, false, 400);
+    expect(await requestsPagePastEnd('minPrice=abc&page=2')).toBe(false);
+    backend({ success: false, message: 'Bad request' }, false, 400);
+    expect(await requestsPagePastEnd('page=2')).toBe(false);
   });
 
   it('keeps filters: page 3 of a 2-page category is past the end', async () => {
