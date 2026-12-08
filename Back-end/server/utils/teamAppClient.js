@@ -19,7 +19,13 @@ export const TEAM_APP_CLIENT = 'autobacs-team';
 export const RV_CHATS_CLIENT = 'rv-chats';
 /** RV Workspace (Mobile/rv-workspace): the same staff login, the same Bearer handling. */
 export const WORKSPACE_APP_CLIENT = 'rv-workspace';
-const BEARER_APP_CLIENTS = new Set([TEAM_APP_CLIENT, RV_CHATS_CLIENT, WORKSPACE_APP_CLIENT]);
+/**
+ * Roavion, the customer shopping app (Mobile/roavion). Same reason, same
+ * handling: without it the app held no token at all and the customer was
+ * signed out when the 30-minute cookie ran out.
+ */
+export const ROAVION_APP_CLIENT = 'roavion';
+const BEARER_APP_CLIENTS = new Set([TEAM_APP_CLIENT, RV_CHATS_CLIENT, WORKSPACE_APP_CLIENT, ROAVION_APP_CLIENT]);
 
 export function isTeamAppClient(req) {
   const v = req?.headers?.['x-client'];

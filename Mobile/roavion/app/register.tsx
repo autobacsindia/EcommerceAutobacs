@@ -9,6 +9,7 @@ import { colors, font, spacing, type } from '../src/theme';
 import { PremiumButton, PressScale } from '../src/ui';
 import { AuthShell, Field, FormMessage } from '../src/account/AuthShell';
 import { useApp } from '../src/store';
+import { GoogleButton } from '../src/auth/GoogleButton';
 
 export default function RegisterScreen() {
   const router = useRouter();
@@ -58,6 +59,10 @@ export default function RegisterScreen() {
       <FormMessage text={error} tone="error" />
 
       <PremiumButton label="Create account" variant="green" onPress={submit} loading={busy} iconRight="arrow-forward" full style={{ marginTop: spacing.sm }} />
+      <GoogleButton
+        onDone={() => router.replace((next || '/(tabs)') as never)}
+        onError={setError}
+      />
 
       <Text style={s.legal}>By continuing you agree to our Terms and Privacy Policy.</Text>
 
