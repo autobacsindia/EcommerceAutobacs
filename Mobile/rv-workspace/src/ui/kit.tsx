@@ -9,7 +9,7 @@ import { Animated, Pressable, StyleSheet, View, type DimensionValue } from 'reac
 import { Ionicons } from '@expo/vector-icons';
 import type { UseInfiniteQueryResult, InfiniteData } from '@tanstack/react-query';
 import { ApiError, errorMessage } from '../api/http';
-import { colors, font, radius, spacing } from '../theme';
+import { colors, font, radius, shadow, spacing } from '../theme';
 import { Button, Card, ComingSoon, ErrorState, Field, T, type IconName } from './index';
 
 // ── skeletons ────────────────────────────────────────────────────────────────
@@ -74,7 +74,7 @@ export function DetailSkeleton() {
 export function Empty({ icon = 'checkmark-done-outline', title, hint }: { icon?: IconName; title: string; hint?: string }) {
   return (
     <Card style={{ alignItems: 'center', gap: 6, paddingVertical: spacing.xl }}>
-      <View style={styles.emptyIcon}><Ionicons name={icon} size={22} color={colors.green} /></View>
+      <View style={styles.emptyIcon}><Ionicons name={icon} size={26} color={colors.green} /></View>
       <T kind="bodyBold" style={{ textAlign: 'center' }}>{title}</T>
       {hint ? <T kind="small" style={{ textAlign: 'center' }}>{hint}</T> : null}
     </Card>
@@ -208,14 +208,14 @@ export function PagedList<P, R>({
 
 const styles = StyleSheet.create({
   skRow: { gap: 8, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
-  emptyIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
-  tile: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, padding: 12, gap: 4, minHeight: 96 },
+  emptyIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
+  tile: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 14, gap: 4, minHeight: 100, ...shadow.card },
   tileValue: { fontFamily: font.extrabold, fontSize: 24, lineHeight: 28 },
   nav: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 12, paddingHorizontal: 4,
     borderBottomWidth: 1, borderBottomColor: colors.line,
   },
-  navIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
+  navIcon: { width: 38, height: 38, borderRadius: 13, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
   badge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: colors.bad, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: font.bold, fontSize: 11.5, color: colors.onPrimary, lineHeight: 14 },
 });
