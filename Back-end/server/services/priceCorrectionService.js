@@ -23,10 +23,20 @@
  *  - Paid by bank/UPI/cash only for now. The Razorpay path, and undoing a payout
  *    recorded by mistake, are separate changes.
  *
- * Side effects on `pay`, best-effort AFTER the record is safely written (the money has
- * already moved; a failed follow-up must never un-record it): the Payment row's
- * refunded total (once, behind a claim) and the audit log. Customer messages, Roav
- * Points, lifetime spend and reports read the record in later changes.
+ *  - Maker-checker: a staff member never approves a correction they raised themselves.
+ *    The admin (the owner's login) is the one exception.
+ *
+ * `pay` and the Payment row. The correction turning `paid` and the Payment row's refunded
+ * total going up are ONE transaction (the record, its `paymentIncremented` mark and the
+ * $inc), so a crash can never leave one without the other. If that transaction itself
+ * cannot run, the record is still written alone — the money has already moved and must
+ * never go unrecorded — the failure is reported, and `settlePaymentRecord` (mark + $inc,
+ * again one transaction) puts the Payment row right when the same payout is sent again.
+ * An order paid in several Razorpay payments has no single Payment row the money belongs
+ * to, so its row is left alone; the order's own records carry the correction.
+ *
+ * Customer messages, Roav Points, lifetime spend and reports read the record in later
+ * changes.
  */
 import mongoose from 'mongoose';
 import * as Sentry from '@sentry/node';
@@ -39,6 +49,7 @@ import { matchOrderLine, refundableForLines, remainingRefundable } from './refun
 import { liveQuantityByItem } from '../utils/orderCancellation.js';
 import { committedCorrectionsPaise } from '../utils/priceCorrection.js';
 import { gstSplitPaise } from '../utils/extraCharge.js';
+import { isSplitPaid } from '../utils/splitPayment.js';
 import { toPaise, fromPaise } from '../utils/money.js';
 import { STAFF_TEAMS } from '../config/staff.js';
 import { ACCOUNTS_REFUND_LIMIT_RUPEES } from '../config/returnPolicy.js';
@@ -56,6 +67,8 @@ const clean = (v, max) => String(v ?? '').trim().slice(0, max);
 
 const RACE = 'This changed while you were looking at it. Reload the order and try again.';
 const REFUND_RACE = 'Another refund on this order just went through. Reload the order and check the amount again.';
+const SELF_APPROVAL = 'You raised this correction, so someone else in Accounts or the admin has to approve it.';
+const PAYMENT_REASON = 'price_correction_offline';
 const QUEUE_PAGE = 25;
 /** Refund states of a return that have already drawn on the order (as refundMathService counts them). */
 const RETURN_COMMITTED = ['processing', 'completed'];
@@ -79,6 +92,9 @@ export const can = {
   send: (u, amountRupees) => isAdmin(u) || isHeadOf(u, STAFF_TEAMS.ACCOUNTS)
     || (onTeam(u, STAFF_TEAMS.ACCOUNTS) && Number(amountRupees) <= ACCOUNTS_REFUND_LIMIT_RUPEES),
 };
+const actorId = (u) => idOf(u?._id ?? u?.id);
+/** Maker-checker: whoever raised a correction does not approve it. The admin is exempt. */
+const raisedBySelf = (c, u) => !isAdmin(u) && Boolean(actorId(u)) && idOf(c?.raisedBy) === actorId(u);
 const LIMIT_MESSAGE = (amountRupees) => `This is ${rupees(amountRupees)}. Amounts above `
   + `${rupees(ACCOUNTS_REFUND_LIMIT_RUPEES)} need the accounts head or an admin.`;
 
@@ -203,10 +219,10 @@ function shape(c, actor) {
     cancelledAt: c.cancelledAt || null,
     cancelReason: c.cancelReason || '',
     can: {
-      approve: waiting && can.send(actor, amount),
+      approve: waiting && can.send(actor, amount) && !raisedBySelf(c, actor),
       reject: waiting && can.accounts(actor),
       pay: approved && can.send(actor, amount),
-      cancel: (waiting && (can.accounts(actor) || idOf(c.raisedBy) === idOf(actor?._id ?? actor?.id)))
+      cancel: (waiting && (can.accounts(actor) || idOf(c.raisedBy) === actorId(actor)))
         || (approved && can.accounts(actor)),
     },
   };
@@ -239,6 +255,68 @@ function view(order, context, actor) {
 const audit = (req, orderId, change, details) => auditLogger
   .logAction(req, 'UPDATE', 'Order', orderId, { change, ...details })
   .catch((err) => console.error(`[PriceCorrection] audit ${change} failed: ${err.message}`));
+
+// ── The Payment row ──────────────────────────────────────────────────────────────────
+async function inTransaction(work) {
+  const session = await mongoose.startSession();
+  try {
+    let out;
+    // withTransaction re-runs the callback on a write conflict, so `out` is set per attempt.
+    await session.withTransaction(async () => { out = await work(session); });
+    return out;
+  } finally {
+    await session.endSession();
+  }
+}
+
+/** The Payment row a correction on this order is counted on — none for an order paid in parts. */
+const paymentRowOf = (order) => (order?.payment && !isSplitPaid(order) ? order.payment : null);
+
+async function addToPaymentRow(paymentId, amountPaise, session) {
+  const row = await paymentRepository.recordRefund(paymentId, fromPaise(amountPaise), PAYMENT_REASON, session);
+  // Throwing aborts the transaction, so the mark is never left on without the $inc.
+  if (!row) throw new Error(`Payment row ${paymentId} not found`);
+}
+
+/**
+ * MONEY: count a PAID correction on the Payment row exactly once. The once-only mark and
+ * the $inc are one transaction, so they land together or not at all, and calling this
+ * again is always safe: the mark decides.
+ *
+ * @returns {Promise<boolean>} true when THIS call did the $inc
+ */
+async function settlePaymentRecord(order, correctionId, amountPaise) {
+  const paymentId = paymentRowOf(order);
+  if (!paymentId) return false;
+  return inTransaction(async (session) => {
+    if (!(await orderRepository.claimPriceCorrectionPaymentRecord(order._id, correctionId, session))) return false;
+    await addToPaymentRow(paymentId, amountPaise, session);
+    return true;
+  });
+}
+
+function reportPaymentRecordFailure(orderId, correctionId, err) {
+  console.error(`[PriceCorrection] order ${orderId} correction ${correctionId}: payment record failed — ${err.message}`);
+  if (!process.env.SENTRY_DSN) return;
+  Sentry.withScope((scope) => {
+    scope.setContext('price_correction', { orderId: String(orderId), correctionId: String(correctionId), step: 'payment record' });
+    scope.setTag('payment_action', 'price_correction');
+    scope.setTag('severity', 'high');
+    Sentry.captureException(err);
+  });
+}
+
+/** A payout sent again: finish the Payment row if an earlier attempt could not. */
+async function healPaymentRecord(order, c) {
+  if (c.paymentIncremented === true || !paymentRowOf(order)) return [];
+  try {
+    await settlePaymentRecord(order, c._id, c.amountPaise);
+    return [];
+  } catch (err) {
+    reportPaymentRecordFailure(order._id, c._id, err);
+    return ['payment record'];
+  }
+}
 
 // ── Actions ──────────────────────────────────────────────────────────────────────────
 
@@ -318,6 +396,7 @@ export async function approve(actor, orderId, correctionId, body = {}, req) {
   if (!c) throw fail('Price correction not found.', 404);
   if (c.status === S.APPROVED || c.status === S.PAID) return { correction: shape(c, actor), changed: false };
   if (c.status !== S.AWAITING_APPROVAL) throw fail(`This correction was ${c.status} — it can no longer be approved.`, 409);
+  if (raisedBySelf(c, actor)) throw fail(SELF_APPROVAL, 403);
   if (!can.send(actor, fromPaise(c.amountPaise))) throw fail(LIMIT_MESSAGE(fromPaise(c.amountPaise)), 403);
 
   assertOpenOrder(order);
@@ -400,7 +479,7 @@ export async function pay(actor, orderId, correctionId, body = {}, req) {
   const c = findCorrection(order, correctionId);
   if (!c) throw fail('Price correction not found.', 404);
   const sameAgain = (rec) => rec.status === S.PAID && rec.payoutReference === reference && rec.payoutMethod === body.method;
-  if (sameAgain(c)) return { correction: shape(c, actor), changed: false, warnings: [] };
+  if (sameAgain(c)) return { correction: shape(c, actor), changed: false, warnings: await healPaymentRecord(order, c) };
   if (c.status !== S.APPROVED) {
     throw fail(c.status === S.PAID
       ? `This correction is already recorded as paid (reference ${c.payoutReference}).`
@@ -408,12 +487,16 @@ export async function pay(actor, orderId, correctionId, body = {}, req) {
         : `This correction was ${c.status} — there is nothing to pay.`, 409);
   }
   if (!can.send(actor, fromPaise(c.amountPaise))) throw fail(LIMIT_MESSAGE(fromPaise(c.amountPaise)), 403);
+  // Money cannot have gone back before the order existed: a date before it is a typing mistake.
+  if (order.createdAt && paidAt.getTime() < new Date(order.createdAt).getTime()) {
+    throw fail('The payout date is before this order was placed. Check the date.', 400);
+  }
   // One payout, one record: the same reference on another correction of this order is a second entry of the same money.
   const reused = (order.priceCorrections || []).find((o) => idOf(o._id) !== idOf(c._id)
     && o.status === S.PAID && String(o.payoutReference || '').toLowerCase() === reference.toLowerCase());
   if (reused) throw fail(`Reference ${reference} is already on correction ${reused.sequence} of this order.`, 409);
 
-  const updated = await orderRepository.movePriceCorrection(orderId, correctionId, [S.APPROVED], {
+  const paidFields = {
     status: S.PAID,
     payoutMethod: body.method,
     payoutReference: reference,
@@ -422,33 +505,39 @@ export async function pay(actor, orderId, correctionId, body = {}, req) {
     payoutRecordedByName: actor.name || '',
     payoutRecordedAt: new Date(),
     ...(creditNoteNo ? { creditNoteNo } : {}),
-  });
+  };
+  const warnings = [];
+  const paymentId = paymentRowOf(order);
+  let updated = null;
+  let recordAlone = !paymentId;
+  if (paymentId) {
+    try {
+      // MONEY: the record, its once-only mark and the Payment row — together or not at all.
+      updated = await inTransaction(async (session) => {
+        const moved = await orderRepository.movePriceCorrection(
+          orderId, correctionId, [S.APPROVED], { ...paidFields, paymentIncremented: true }, session,
+        );
+        if (moved) await addToPaymentRow(paymentId, c.amountPaise, session);
+        return moved;
+      });
+    } catch (err) {
+      // The money has already left the bank: record it regardless, and say the Payment
+      // row is behind. Sending the same payout again finishes it (healPaymentRecord).
+      reportPaymentRecordFailure(orderId, correctionId, err);
+      warnings.push('payment record');
+      recordAlone = true;
+    }
+  }
+  if (recordAlone) updated = await orderRepository.movePriceCorrection(orderId, correctionId, [S.APPROVED], paidFields);
   if (!updated) {
-    const fresh = findCorrection(await loadOrder(orderId), correctionId);
-    if (fresh && sameAgain(fresh)) return { correction: shape(fresh, actor), changed: false, warnings: [] };
+    const freshOrder = await loadOrder(orderId);
+    const fresh = findCorrection(freshOrder, correctionId);
+    if (fresh && sameAgain(fresh)) {
+      return { correction: shape(fresh, actor), changed: false, warnings: await healPaymentRecord(freshOrder, fresh) };
+    }
     throw fail(RACE, 409);
   }
 
-  // ── After the record: best-effort, never walks the record back ─────────────────────
-  const warnings = [];
-  if (order.payment) {
-    try {
-      if (await orderRepository.claimPriceCorrectionPaymentRecord(orderId, correctionId)) {
-        await paymentRepository.recordRefund(order.payment, fromPaise(c.amountPaise), 'price_correction_offline');
-      }
-    } catch (err) {
-      warnings.push('payment record');
-      console.error(`[PriceCorrection] order ${orderId} correction ${correctionId}: payment record failed — ${err.message}`);
-      if (process.env.SENTRY_DSN) {
-        Sentry.withScope((scope) => {
-          scope.setContext('price_correction', { orderId: String(orderId), correctionId: String(correctionId), step: 'payment record' });
-          scope.setTag('payment_action', 'price_correction');
-          scope.setTag('severity', 'high');
-          Sentry.captureException(err);
-        });
-      }
-    }
-  }
   audit(req, orderId, 'price_correction_paid', {
     correctionId: String(correctionId), amount: fromPaise(c.amountPaise), method: body.method, reference, paidAt,
   });

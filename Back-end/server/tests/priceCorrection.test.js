@@ -18,6 +18,7 @@ const { default: User } = await import('../models/User.js');
 const { default: Order } = await import('../models/Order.js');
 const { default: Payment } = await import('../models/Payment.js');
 const { default: razorpayService } = await import('../services/razorpayService.js');
+const { default: paymentRepository } = await import('../repositories/paymentRepository.js');
 
 const BASE = '/api/v1';
 
@@ -202,7 +203,8 @@ it('an Accounts member can send up to ₹25,000; above that needs the head or th
   const o = await paidOrder({ priceA: 60000, withPayment: false });
   const accounts = await login('staff', { team: 'accounts' });
   const head = await login('staff', { team: 'accounts', isHead: true });
-  const id = (await raise(accounts, o.id, form(o.lineA, 30000))).body.correction.id;
+  const marketingHead = await login('staff', { team: 'marketing', isHead: true });
+  const id = (await raise(marketingHead, o.id, form(o.lineA, 30000))).body.correction.id;
 
   const refused = await act(accounts, o.id, id, 'approve');
   expect(refused.status).toBe(403);
@@ -386,4 +388,121 @@ it('cancelling the whole order later: recording the rest as sent back completes 
 
   const detail = await request(app).get(`${BASE}/orders/${o.id}`).set(as(o.customerToken));
   expect(detail.body.order.net).toMatchObject({ corrections: 800, refunded: 11150, sentBack: 11950, finalAmount: 0, fullyRefunded: true });
+});
+
+// ── Review of #949 ───────────────────────────────────────────────────────────────────
+
+it('maker-checker: a staff member cannot approve a correction they raised themselves', async () => {
+  const o = await paidOrder({ withPayment: false });
+  const maker = await login('staff', { team: 'accounts' });
+  const checker = await login('staff', { team: 'accounts' });
+  const id = (await raise(maker, o.id, form(o.lineA, 800)).expect(201)).body.correction.id;
+
+  const own = await act(maker, o.id, id, 'approve');
+  expect(own.status).toBe(403);
+  expect(own.body.message).toMatch(/someone else in Accounts or the admin has to approve/);
+  expect((await Order.findById(o.id).lean()).priceCorrections[0].status).toBe('awaiting_approval');
+  // The screen is told the same thing the server enforces.
+  expect((await view(maker, o.id)).body.corrections[0].can.approve).toBe(false);
+  expect((await view(checker, o.id)).body.corrections[0].can.approve).toBe(true);
+
+  await act(checker, o.id, id, 'approve').expect(200);
+  // Once someone else has approved it, the person who raised it may record the payout.
+  expect((await act(maker, o.id, id, 'pay', utr)).body.correction.status).toBe('paid');
+
+  // The admin (the owner's login) is the one exception.
+  const admin = await login('admin');
+  const mine = (await raise(admin, o.id, form(o.lineB, 100)).expect(201)).body.correction.id;
+  await act(admin, o.id, mine, 'approve').expect(200);
+});
+
+it('pay: the record and the Payment row land together; a failed Payment write is repaired by sending the payout again, once', async () => {
+  const o = await paidOrder();
+  const admin = await login('admin');
+  const id = (await raise(admin, o.id, form(o.lineA, 800)).expect(201)).body.correction.id;
+  await act(admin, o.id, id, 'approve').expect(200);
+
+  // The Payment write fails inside the transaction.
+  const broken = jest.spyOn(paymentRepository, 'recordRefund').mockRejectedValue(new Error('payments unavailable'));
+  const first = await act(admin, o.id, id, 'pay', utr);
+  // The money already left the bank, so the payout is recorded regardless…
+  expect(first.status).toBe(200);
+  expect(first.body).toMatchObject({ changed: true, warnings: ['payment record'] });
+  let stored = (await Order.findById(o.id).lean()).priceCorrections[0];
+  expect(stored.status).toBe('paid');
+  // …and the once-only mark is NOT left on without the increment (it rolled back with it).
+  expect(stored.paymentIncremented).toBe(false);
+  expect((await Payment.findById(o.paymentId).lean()).refundAmount || 0).toBe(0);
+
+  // Still failing: sending the same payout again says so, and changes nothing.
+  const stillBroken = await act(admin, o.id, id, 'pay', utr);
+  expect(stillBroken.body).toMatchObject({ changed: false, warnings: ['payment record'] });
+  expect((await Order.findById(o.id).lean()).priceCorrections[0].paymentIncremented).toBe(false);
+
+  // Payments are back: the same payout sent again finishes the Payment row…
+  broken.mockRestore();
+  const healed = await act(admin, o.id, id, 'pay', utr);
+  expect(healed.body).toMatchObject({ changed: false, warnings: [] });
+  stored = (await Order.findById(o.id).lean()).priceCorrections[0];
+  expect(stored.paymentIncremented).toBe(true);
+  expect((await Payment.findById(o.paymentId).lean()).refundAmount).toBe(800);
+
+  // …and only once, however many times it is sent.
+  await act(admin, o.id, id, 'pay', utr).expect(200);
+  await act(admin, o.id, id, 'pay', utr).expect(200);
+  expect((await Payment.findById(o.paymentId).lean()).refundAmount).toBe(800);
+});
+
+it('pay: two people recording the same payout at once count it on the Payment row once', async () => {
+  const o = await paidOrder();
+  const admin = await login('admin');
+  const id = (await raise(admin, o.id, form(o.lineA, 800)).expect(201)).body.correction.id;
+  await act(admin, o.id, id, 'approve').expect(200);
+
+  const results = await Promise.all([1, 2, 3].map(() => act(admin, o.id, id, 'pay', utr)));
+  expect(results.map((r) => r.status)).toEqual([200, 200, 200]);
+  expect(results.filter((r) => r.body.changed).length).toBe(1);
+  expect((await Payment.findById(o.paymentId).lean()).refundAmount).toBe(800);
+  expect((await Order.findById(o.id).lean()).priceCorrections[0]).toMatchObject({ status: 'paid', paymentIncremented: true });
+});
+
+it('pay: the payout date cannot be before the order was placed, and must be a real date', async () => {
+  const o = await paidOrder({ withPayment: false });
+  const admin = await login('admin');
+  const id = (await raise(admin, o.id, form(o.lineA, 800)).expect(201)).body.correction.id;
+  await act(admin, o.id, id, 'approve').expect(200);
+
+  const early = await act(admin, o.id, id, 'pay', { ...utr, paidAt: '2001-01-01T00:00:00.000Z' });
+  expect(early.status).toBe(400);
+  expect(early.body.message).toMatch(/before this order was placed/);
+  expect((await act(admin, o.id, id, 'pay', { ...utr, paidAt: 'last tuesday' })).status).toBe(400);
+  expect((await act(admin, o.id, id, 'pay', { ...utr, paidAt: 1 })).status).toBe(400);
+  expect((await act(admin, o.id, id, 'pay', { method: 'bank_transfer' })).status).toBe(400);
+  expect((await Order.findById(o.id).lean()).priceCorrections[0].status).toBe('approved');
+
+  // Today is fine.
+  const ok = await act(admin, o.id, id, 'pay', { ...utr, paidAt: new Date().toISOString() });
+  expect(ok.body.correction.status).toBe('paid');
+});
+
+it('an order paid in several Razorpay payments: the correction is recorded, and no single Payment row is touched', async () => {
+  const part = (amount, k) => ({
+    amount, linkId: `plink_${k}`, linkUrl: `https://rzp.io/i/${k}`, expiresAt: new Date(Date.now() + 86400000), status: 'paid',
+    gatewayPaymentId: `pay_part_${k}`, paidAt: new Date(),
+  });
+  const o = await paidOrder({ paymentParts: [part(2000, 'a'), part(9950, 'b')] });
+  const gateway = jest.spyOn(razorpayService, 'refundPayment');
+  const admin = await login('admin');
+  // ₹2,500 is more than the ₹2,000 first payment: counted on that row it would read "refunded".
+  const id = (await raise(admin, o.id, form(o.lineA, 2500)).expect(201)).body.correction.id;
+  await act(admin, o.id, id, 'approve').expect(200);
+  const paid = await act(admin, o.id, id, 'pay', utr);
+  expect(paid.body).toMatchObject({ changed: true, warnings: [] });
+
+  const row = await Payment.findById(o.paymentId).lean();
+  expect(row.refundAmount || 0).toBe(0);
+  expect(row.status).toBe('completed');
+  expect(gateway).not.toHaveBeenCalled();
+  // The order's own records still count it against every other refund.
+  expect((await view(admin, o.id)).body.summary).toEqual({ orderTotal: 11950, sentBack: 2500, toSend: 0, stillRefundable: 9450 });
 });

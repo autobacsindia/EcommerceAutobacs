@@ -86,9 +86,10 @@ class PaymentRepository extends BaseRepository {
    * @param {string|ObjectId} paymentId
    * @param {number} amountRupees - the amount settled by THIS refund
    * @param {string} reason
+   * @param {ClientSession|null} [session] - when the caller's claim and this $inc are one transaction
    * @returns {Promise<Object|null>} the updated payment
    */
-  async recordRefund(paymentId, amountRupees, reason) {
+  async recordRefund(paymentId, amountRupees, reason, session = null) {
     const amount = fromPaise(toPaise(amountRupees));
     if (amount <= 0) return null;
 
@@ -98,7 +99,7 @@ class PaymentRepository extends BaseRepository {
         $inc: { refundAmount: amount },
         $set: { refundReason: reason, refundedAt: new Date() },
       },
-      { new: true }
+      { new: true, ...(session && { session }) }
     );
     if (!updated) return null;
 
@@ -110,7 +111,7 @@ class PaymentRepository extends BaseRepository {
       return Payment.findOneAndUpdate(
         { _id: paymentId, status: { $ne: 'refunded' } },
         { $set: { status: 'refunded', refundAmount: fromPaise(refundedPaise) } },
-        { new: true }
+        { new: true, ...(session && { session }) }
       );
     }
     return updated;
