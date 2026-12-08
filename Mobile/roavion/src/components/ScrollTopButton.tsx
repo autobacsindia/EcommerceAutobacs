@@ -15,7 +15,7 @@
 import { useEffect, useState } from 'react';
 import { Animated, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, elevation, radius } from '../theme';
+import { colors, elevation } from '../theme';
 import { PressScale } from '../ui';
 
 export default function ScrollTopButton({ visible, onPress }: { visible: boolean; onPress: () => void }) {
@@ -44,7 +44,7 @@ export default function ScrollTopButton({ visible, onPress }: { visible: boolean
       ]}
     >
       <PressScale onPress={onPress} haptic="selection" scaleTo={0.9} hitSlop={8} style={s.btn} accessibilityLabel="Back to top">
-        <Ionicons name="arrow-up" size={20} color={colors.white} />
+        <Ionicons name="arrow-up" size={20} color={colors.green} />
       </PressScale>
     </Animated.View>
   );
@@ -53,11 +53,15 @@ export default function ScrollTopButton({ visible, onPress }: { visible: boolean
 const s = StyleSheet.create({
   wrap: { position: 'absolute', right: 16, bottom: 16 },
   btn: {
-    // WhatsApp-style FAB: brand-green rounded square.
-    width: 52,
-    height: 52,
-    borderRadius: radius.lg,
-    backgroundColor: colors.green,
+    // Small, white and round on purpose: every product card has a green "+" in
+    // its own bottom-right corner, and a large green square floating over the
+    // list read as one button sitting on top of another.
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: colors.white,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
     alignItems: 'center',
     justifyContent: 'center',
     ...elevation.e2,
