@@ -38,6 +38,19 @@ export function motionMatches(action, first, last, { mirrored = false } = {}) {
   return false;
 }
 
+/**
+ * Enrolment poses: after the straight photo, the head turned clearly to one
+ * side and then clearly to the OTHER side. Which side comes first is not
+ * enforced: phone front cameras differ on whether the saved picture is
+ * mirrored, and a flat photo of a face cannot turn either way.
+ */
+export function posesMatch(front, second, third) {
+  const base = yawOf(front.landmarks);
+  const d1 = yawOf(second.landmarks) - base;
+  const d2 = yawOf(third.landmarks) - base;
+  return Math.abs(d1) >= TURN_MIN_DELTA && Math.abs(d2) >= TURN_MIN_DELTA && Math.sign(d1) !== Math.sign(d2);
+}
+
 export const cosine = (a, b) => {
   let dot = 0; let na = 0; let nb = 0;
   for (let i = 0; i < a.length; i += 1) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }

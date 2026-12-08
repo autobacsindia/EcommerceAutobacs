@@ -85,6 +85,8 @@ export type EmployeeInput = {
 // ── Settings (foundation, built) ─────────────────────────────────────────────
 export type HrSettings = {
   faceMatchThreshold: number;
+  /** Off = clock-in is one look at the camera. On = the app also asks for a head movement. */
+  punchMovementCheck?: boolean;
   gpsMaxAccuracyM: number;
   offlineMaxHours: number;
   maxFaceAttempts: number;
@@ -130,7 +132,7 @@ export type PolicySettingsInput = Partial<Pick<HrSettings,
 /** The settings HR edits from the panel (the statutory rates stay with the owner/CA). */
 export type HrSettingsInput = Partial<Pick<HrSettings,
   'maxFaceAttempts' | 'offlineMaxHours' | 'gpsMaxAccuracyM' | 'leaveHeadStep' | 'payday' | 'includeIncentives'
-  | 'clockInReminder' | 'clockOutReminder'
+  | 'punchMovementCheck' | 'clockInReminder' | 'clockOutReminder'
   | 'alarmClockIn' | 'alarmClockOut' | 'alarmLeftArea' | 'alarmBreakOver' | 'alarmRepeatMinutes' | 'alarmRepeatTimes'
   | 'breaksPerDay' | 'breakMinutes'>>;
 
