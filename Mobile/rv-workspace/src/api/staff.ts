@@ -9,6 +9,8 @@ import type { Me } from './types';
 
 export interface StaffApi {
   login(identifier: string, password: string): Promise<void>;
+  /** Last step of Google sign-in: the one-time code + the secret this app made (auth/google.ts). */
+  loginWithGoogle(code: string, verifier: string): Promise<void>;
   logout(): Promise<void>;
   me(): Promise<Me>;
 }
@@ -23,6 +25,16 @@ export function createStaffApi(http: Http): StaffApi {
         noAuthRetry: true,
       });
       await http.setTokens({ accessToken: r.accessToken ?? null, refreshToken: r.refreshToken ?? null, signedIn: true });
+    },
+    async loginWithGoogle(code, verifier) {
+      const r = await http.request<{ accessToken?: string; refreshToken?: string }>('/auth/google/app/exchange', {
+        method: 'POST',
+        body: { code, verifier },
+        noAuthRetry: true,
+      });
+      // A 200 without a token pair is not a sign-in.
+      if (!r.accessToken || !r.refreshToken) throw new Error('Google sign-in did not finish. Please try again.');
+      await http.setTokens({ accessToken: r.accessToken, refreshToken: r.refreshToken, signedIn: true });
     },
     logout: () => http.logout(),
     me: async () => {

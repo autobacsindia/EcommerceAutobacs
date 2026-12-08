@@ -19,6 +19,8 @@ type SessionValue = {
   meError: unknown;
   retry: () => void;
   signIn: (identifier: string, password: string) => Promise<void>;
+  /** After the Google sheet came back with a code (auth/google.ts). */
+  signInWithGoogle: (code: string, verifier: string) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -77,6 +79,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [qc],
   );
 
+  const signInWithGoogle = useCallback(
+    async (code: string, verifier: string) => {
+      await staffApi.loginWithGoogle(code, verifier);
+      qc.removeQueries();
+      setSignedIn(true);
+    },
+    [qc],
+  );
+
   const signOut = useCallback(async () => {
     try {
       // Before the logout revokes the session: tell the server to forget this phone's push token.
@@ -103,9 +114,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       meError: meQ.data ? null : meQ.error,
       retry: () => void meQ.refetch(),
       signIn,
+      signInWithGoogle,
       signOut,
     }),
-    [phase, meQ, signIn, signOut],
+    [phase, meQ, signIn, signInWithGoogle, signOut],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

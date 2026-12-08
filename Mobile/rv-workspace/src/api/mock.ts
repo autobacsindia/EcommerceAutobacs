@@ -56,6 +56,11 @@ export function createMockStaffApi(): StaffApi & { signedIn: () => boolean } {
       signed = true;
       mockSession.set(true);
     },
+    async loginWithGoogle() {
+      await wait();
+      signed = true;
+      mockSession.set(true);
+    },
     async logout() {
       signed = false;
       mockSession.set(false);

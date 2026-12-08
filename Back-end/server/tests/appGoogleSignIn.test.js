@@ -309,3 +309,63 @@ describe('starting', () => {
     await expect(exchangeAppCode({ code: 'x', verifier: 'y', client: 'autobacs-team' })).rejects.toBeInstanceOf(AppSignInError);
   });
 });
+
+describe('RV Workspace uses the same sign-in', () => {
+  const WS = { 'X-Client': 'rv-workspace' };
+  const WS_BACK = 'rvworkspace://auth/google';
+
+  /** Steps 1+2 started by `client` for `email`. */
+  async function reachCodeFrom(client, email) {
+    google = { email, emailVerified: true };
+    const verifier = newVerifier();
+    const { back } = await callback(await start(verifier, client));
+    return { verifier, back, code: back.searchParams.get('code') };
+  }
+
+  test('a staff member lands back in RV Workspace and gets a session that works', async () => {
+    const u = await makeUser('staff', { staff: { team: 'sales', active: true } });
+    const { verifier, code, back } = await reachCodeFrom('rv-workspace', u.email);
+    expect(`${back.protocol}//${back.host}${back.pathname}`).toBe(WS_BACK);
+    expect([...back.searchParams.keys()]).toEqual(['code']);
+
+    const res = await exchange(code, verifier, WS);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ tokenType: 'Bearer', accessToken: expect.any(String), refreshToken: expect.any(String) });
+    expect((res.headers['set-cookie'] || []).join(';')).not.toMatch(/accessToken|refreshToken/);
+
+    const me = await request(server).get('/api/v1/auth/me').set({ ...WS, Authorization: `Bearer ${res.body.accessToken}` });
+    expect(me.status).toBe(200);
+    expect(me.body.user.email).toBe(u.email);
+  });
+
+  test('an unknown Google email goes back to RV Workspace with not_staff and creates nobody', async () => {
+    const { back, code } = await reachCodeFrom('rv-workspace', 'stranger@autobacs.test');
+    expect(`${back.protocol}//${back.host}${back.pathname}`).toBe(WS_BACK);
+    expect(back.searchParams.get('error')).toBe('not_staff');
+    expect(code).toBeNull();
+    expect(await User.countDocuments({ email: 'stranger@autobacs.test' })).toBe(0);
+  });
+
+  test('a code belongs to the app that started it: neither app can spend the other one\'s', async () => {
+    const u = await makeUser('admin');
+
+    const fromWorkspace = await reachCodeFrom('rv-workspace', u.email);
+    const asTeam = await exchange(fromWorkspace.code, fromWorkspace.verifier, APP);
+    expect(asTeam.status).toBe(400);
+    expect(asTeam.body.accessToken).toBeUndefined();
+    // …and the attempt burnt it.
+    expect((await exchange(fromWorkspace.code, fromWorkspace.verifier, WS)).status).toBe(400);
+
+    const fromTeam = await reachCodeFrom('autobacs-team', u.email);
+    const asWorkspace = await exchange(fromTeam.code, fromTeam.verifier, WS);
+    expect(asWorkspace.status).toBe(400);
+    expect(asWorkspace.body.accessToken).toBeUndefined();
+  });
+
+  test('cancelling at Google goes back to RV Workspace, not the website', async () => {
+    const { res, back } = await callback(await start(newVerifier(), 'rv-workspace'), null);
+    expect(res.status).toBe(302);
+    expect(`${back.protocol}//${back.host}${back.pathname}`).toBe(WS_BACK);
+    expect(back.searchParams.get('error')).toBe('cancelled');
+  });
+});
