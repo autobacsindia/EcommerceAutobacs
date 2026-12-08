@@ -47,6 +47,7 @@ import orderRepository from '../repositories/orderRepository.js';
 import productRepository from '../repositories/productRepository.js';
 import orderExtraChargeRepository from '../repositories/orderExtraChargeRepository.js';
 import { groupByOrder, orderCollection, rowExtras } from '../utils/extraCharge.js';
+import { orderNet } from '../utils/orderNet.js';
 import shipmentService from './shipmentService.js';
 import cancellationService from './cancellationService.js';
 import { putPrivateAsset, deletePrivateAsset, readPrivateAsset } from './storage/privateUploads.js';
@@ -586,7 +587,8 @@ export async function listQueue(actor, queue, { cursor, ...filters } = {}) {
 
   // Extra charges on top of each total: one read for the whole page.
   const byOrder = groupByOrder(await orderExtraChargeRepository.findMoneyForOrders([...sources.values()].map((o) => o._id)));
-  const withExtras = (r) => ({ ...r, extras: rowExtras(sources.get(r.id), byOrder.get(r.id) || []) });
+  // …and what the order comes to after money sent back (null when none).
+  const withExtras = (r) => ({ ...r, extras: rowExtras(sources.get(r.id), byOrder.get(r.id) || []), net: orderNet(sources.get(r.id)) });
   return { orders: [...inPinOrder(pinned, pins), ...orders].map(withExtras), nextCursor };
 }
 
@@ -599,7 +601,9 @@ export async function getOrder(actor, orderId) {
     returnRefundByOrder([o]), // a returned order: has its refund gone out?
   ]);
   // Original + extras = total to collect, paid so far, balance due (same formula as every screen).
-  return withSkus({ ...detail(actor, o, refunds), extras: rowExtras(o, extras), collection: orderCollection(o, extras) });
+  return withSkus({
+    ...detail(actor, o, refunds), extras: rowExtras(o, extras), collection: orderCollection(o, extras), net: orderNet(o),
+  });
 }
 
 /**
