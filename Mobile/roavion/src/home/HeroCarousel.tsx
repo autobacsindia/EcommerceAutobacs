@@ -65,12 +65,18 @@ export type HeroSlide =
 
 const AUTO_ADVANCE_MS = 6000;
 const GUTTER = spacing.lg;
+/** Room kept under the photos for the page dots. */
+const PLATES_BOTTOM = spacing.lg + 6;
+/** The middle photo sits this much higher than the outer two. */
+const PLATE_STAGGER = spacing.sm;
+/** Enough height on a narrow phone for the words, the button and a row of photos. */
+const MIN_HERO_H = 290;
 
 /** Hero size from the window: wide card, capped so small phones still see the next row. */
 export function useHeroSize() {
   const { width, height } = useWindowDimensions();
   const w = width - GUTTER * 2;
-  const h = Math.round(Math.min(w * 0.86, height * 0.42, 360));
+  const h = Math.round(Math.min(Math.max(w * 0.86, MIN_HERO_H), height * 0.46, 360));
   return { w, h };
 }
 
@@ -95,7 +101,10 @@ const ToneSlide = memo(function ToneSlide({ slide, w, h }: { slide: Extract<Hero
   const t = slideTones[slide.tone];
   const onDark = slide.tone === 'green';
   const photos = slide.photos.slice(0, 3);
-  const plate = Math.round(Math.min(w * 0.25, h * 0.3));
+  // The photos take whatever height the words leave: the row fills the free
+  // space under the copy and each photo is a square of that height. Nothing is
+  // positioned by a fixed number, so on a short phone, or with large system
+  // text, the photos get smaller instead of sitting on top of the button.
   return (
     <View style={{ width: w, height: h }}>
       <LinearGradient colors={[t.from, t.to]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
@@ -109,22 +118,24 @@ const ToneSlide = memo(function ToneSlide({ slide, w, h }: { slide: Extract<Hero
           <CtaPill label={slide.cta} onDark={onDark} onPress={() => router.push(slide.route as never)} />
         </View>
       </View>
-      {photos.length > 0 && (
-        <View style={[s.plates, { height: plate + spacing.sm }]}>
-          {photos.map((p, i) => (
-            <PressScale
-              key={`${p.route}-${i}`}
-              onPress={() => router.push(p.route as never)}
-              haptic="selection"
-              scaleTo={0.95}
-              style={[s.plate, { width: plate, height: plate, marginTop: i === 1 ? 0 : spacing.sm }]}
-              accessibilityLabel={p.name}
-            >
-              <Image source={{ uri: p.uri }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" transition={200} />
-            </PressScale>
-          ))}
-        </View>
-      )}
+      <View style={s.platesArea}>
+        {photos.length > 0 && (
+          <View style={[s.plates, { maxHeight: Math.round(w * 0.25) }]}>
+            {photos.map((p, i) => (
+              <PressScale
+                key={`${p.route}-${i}`}
+                onPress={() => router.push(p.route as never)}
+                haptic="selection"
+                scaleTo={0.95}
+                style={[s.plate, i === 1 && s.plateRaised]}
+                accessibilityLabel={p.name}
+              >
+                <Image source={{ uri: p.uri }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" transition={200} />
+              </PressScale>
+            ))}
+          </View>
+        )}
+      </View>
     </View>
   );
 });
@@ -302,20 +313,28 @@ const s = StyleSheet.create({
   ctaOnDark: { backgroundColor: colors.white },
   ctaText: { fontFamily: font.bold, fontSize: 13.5 },
 
-  plates: {
-    position: 'absolute',
-    right: spacing.md,
-    bottom: spacing.lg + 6,
-    flexDirection: 'row',
-    gap: spacing.sm,
-    alignItems: 'flex-start',
+  // Fills the space under the words; the photos sit at its bottom-right. The
+  // top padding is the room the raised middle photo needs.
+  platesArea: {
+    flex: 1,
+    minHeight: 0,
+    justifyContent: 'flex-end',
+    alignItems: 'flex-end',
+    paddingRight: spacing.md,
+    paddingBottom: PLATES_BOTTOM,
+    paddingTop: spacing.sm + PLATE_STAGGER,
   },
+  plates: { flexDirection: 'row', gap: spacing.sm, height: '100%' },
   plate: {
+    height: '100%',
+    aspectRatio: 1,
     borderRadius: radius.md,
     backgroundColor: colors.white,
     overflow: 'hidden',
     ...elevation.e2,
   },
+  // A transform, not a margin: it must not change the row's height.
+  plateRaised: { transform: [{ translateY: -PLATE_STAGGER }] },
 
   bannerCta: {
     position: 'absolute',

@@ -177,7 +177,7 @@ const s = StyleSheet.create({
     paddingTop: spacing.sm,
     paddingBottom: spacing.md,
   },
-  tilePrices: { flex: 1 },
+  tilePrices: { flex: 1, minWidth: 0 },
 
   badge: { position: 'absolute', top: spacing.sm, left: spacing.sm },
 

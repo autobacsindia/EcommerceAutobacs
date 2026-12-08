@@ -230,8 +230,19 @@ export default function TaskForm({ onDone, onCancel, listTeam, defaultListId, de
   // A new task starts in To Do, so the date is optional (DuePrompt.tsx asks for one when it moves on);
   // a repeating task needs one. A date picked must be within its priority's limit (the server checks again).
   const rules = useTaskRules().data ?? DEFAULT_TASK_RULES;
-  const dueProblem = (!form.dueOn && !!repeat) || !!dueCheck(form.dueOn, form.priority, rules).tooLate;
   const manager = managesDue(me, chosen.map((id) => choices.find((p) => p.id === id)));
+  // The form scrolls and the buttons do not, so the field at fault may be out of sight:
+  // the one thing still missing is always said beside Create, never left to be guessed.
+  const peopleProblem = personal ? ''
+    : people.isPending ? 'Loading the list of people…'
+      : people.isError ? 'Could not load the list of people.'
+        : !choices.length ? 'There is nobody you can give a task to. Ask the admin to check your staff access.'
+          : !chosen.length ? 'Pick who does it (Assignees) to continue.' : '';
+  const blockedBecause = !form.title.trim() ? 'Add a title to continue.'
+    : peopleProblem ? peopleProblem
+      : datesBackwards ? 'The start date is after the due date.'
+        : !form.dueOn && repeat ? 'A repeating task needs a due date.'
+          : dueCheck(form.dueOn, form.priority, rules).tooLate || (estimateError ? `Time estimate: ${estimateError}` : '');
 
   const create = useMutation({
     mutationFn: () => apiClient.post<{ task: Task; tasks: Task[] }>('/staff/tasks', {
@@ -263,7 +274,7 @@ export default function TaskForm({ onDone, onCancel, listTeam, defaultListId, de
 
   return (
     <form
-      onSubmit={(e) => { e.preventDefault(); setError(''); if (form.title.trim() && (personal || chosen.length) && !datesBackwards && !dueProblem && !estimateError) create.mutate(); }}
+      onSubmit={(e) => { e.preventDefault(); setError(''); if (!blockedBecause) create.mutate(); }}
       className="flex max-h-[85vh] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
     >
       <div className="flex items-center justify-between border-b border-gray-100 px-5 py-3">
@@ -328,9 +339,9 @@ export default function TaskForm({ onDone, onCancel, listTeam, defaultListId, de
         {personal && (
           <p className="flex items-center gap-1.5 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600"><Lock aria-hidden className="h-3.5 w-3.5" /> Only you will see this task.</p>
         )}
-        {!personal && choices.length > 1 && <PeopleField people={choices} selected={chosen} onChange={pickPeople} copies={copies} onCopies={setCopies} />}
+        {!personal && (choices.length > 1 || (choices.length === 1 && !me)) && <PeopleField people={choices} selected={chosen} onChange={pickPeople} copies={copies} onCopies={setCopies} />}
         {!personal && choices.length > 1 && <FollowersPicker people={choices} assigned={chosen} selected={followers} onChange={setFollowerPick} />}
-        {!personal && choices.length === 1 && (
+        {!personal && choices.length === 1 && !!me && (
           <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">This task is for you.</p>
         )}
         <label className="block text-xs font-medium text-gray-500">
@@ -359,11 +370,19 @@ export default function TaskForm({ onDone, onCancel, listTeam, defaultListId, de
         )}
         {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       </div>
-      <div className="flex items-center justify-end gap-2 border-t border-gray-100 bg-gray-50 px-5 py-3">
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-gray-100 bg-gray-50 px-5 py-3">
+        {blockedBecause && !create.isPending && (
+          <p role="status" className="mr-auto text-xs text-gray-500">
+            {blockedBecause}
+            {people.isError && blockedBecause === peopleProblem && (
+              <button type="button" onClick={() => people.refetch()} className="ml-1 font-semibold text-blue-700 underline">Try again</button>
+            )}
+          </p>
+        )}
         <button type="button" onClick={onCancel} className="rounded-lg px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100">Cancel</button>
         <button
           type="submit"
-          disabled={create.isPending || !form.title.trim() || (!personal && chosen.length === 0) || datesBackwards || dueProblem || !!estimateError}
+          disabled={create.isPending || !!blockedBecause}
           className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
         >
           {create.isPending && <Loader2 className="h-4 w-4 animate-spin" />}

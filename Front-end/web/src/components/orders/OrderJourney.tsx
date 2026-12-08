@@ -112,7 +112,7 @@ export default function OrderJourney({ order, showFacts = true }: { order: WorkO
     .map((p) => p.eta!.date)
     .sort()[0];
   if (nextEta) facts.push(['Expected delivery', formatEtaDay(nextEta)]);
-  if (order.cancellations.length) facts.push(['Cancelled / refunded', `${order.cancellations.length}`]);
+  if (order.cancellations.length) facts.push(['Cancellations', `${order.cancellations.length}`]);
 
   return (
     <section aria-labelledby="order-journey" className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">

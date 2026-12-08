@@ -3,11 +3,11 @@
  * where the order is. Display only — the steps come from the server's status
  * (./tracker.ts). The fill animates once on open; reduce-motion shows it static.
  */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
-import { colors, font, spacing } from '../theme';
+import { CHROME_FONT_SCALE, colors, font, spacing } from '../theme';
 import { trackerProgress, trackerSteps } from './tracker';
 
 const DOT = 18;
@@ -24,6 +24,17 @@ export function OrderTracker({ status }: { status: string }) {
   }, [target, reduce, fill]);
 
   const fillStyle = useAnimatedStyle(() => ({ width: `${fill.value * 100}%` }));
+
+  // Label boxes are sized from the measured row so no two can share space:
+  // a middle label gets most of the gap between dots, an end label gets what
+  // is left before its neighbour starts.
+  const [rowW, setRowW] = useState(0);
+  const step = rowW > 0 && steps && steps.length > 1 ? (rowW - DOT) / (steps.length - 1) : 0;
+  const midW = step > 0 ? Math.floor(Math.min(LABEL_W, step * 0.82)) : LABEL_W;
+  const endW = step > 0 ? Math.floor(Math.min(LABEL_W, step + DOT / 2 - midW / 2 - 4)) : LABEL_W;
+
+  /** Narrow card: four words at full size do not fit on one line. */
+  const tight = step > 0 && step < 86;
 
   if (!steps) return null;
   const current = steps.find((s) => s.state === 'current') ?? steps[steps.length - 1];
@@ -50,13 +61,22 @@ export function OrderTracker({ status }: { status: string }) {
           ))}
         </View>
       </View>
-      <View style={s.labels}>
+      <View style={s.labels} onLayout={(e) => setRowW(e.nativeEvent.layout.width)}>
         {steps.map((st, i) => {
           const edge = i === 0 ? s.labelFirst : i === steps.length - 1 ? s.labelLast : null;
+          const isEnd = i === 0 || i === steps.length - 1;
+          const w = isEnd ? endW : midW;
+          const fit = { width: w, maxWidth: w, left: i === 0 ? 0 : i === steps.length - 1 ? DOT - w : (DOT - w) / 2 };
           return (
             // Each label sits in a dot-wide slot (same spacing as the dots), so it centres under its dot.
             <View key={st.key} style={s.labelSlot}>
-              <Text style={[s.label, edge, st.state !== 'upcoming' && s.labelOn]}>
+              <Text
+                style={[s.label, edge, fit, tight && s.labelTight, st.state !== 'upcoming' && s.labelOn]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+                maxFontSizeMultiplier={CHROME_FONT_SCALE}
+              >
                 {st.label}
               </Text>
             </View>
@@ -86,6 +106,7 @@ const s = StyleSheet.create({
     position: 'absolute', top: 0, width: LABEL_W, maxWidth: LABEL_W, left: (DOT - LABEL_W) / 2,
     textAlign: 'center', fontFamily: font.regular, fontSize: 11.5, lineHeight: 16, color: colors.muted,
   },
+  labelTight: { fontSize: 10.5, letterSpacing: -0.1 },
   labelFirst: { left: 0, textAlign: 'left' },
   labelLast: { left: DOT - LABEL_W, textAlign: 'right' },
   labelOn: { fontFamily: font.semibold, color: colors.ink },
