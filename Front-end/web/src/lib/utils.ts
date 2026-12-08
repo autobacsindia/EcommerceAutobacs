@@ -145,9 +145,13 @@ export function isValidIndianMobile(phone: string): boolean {
   return /^(?:91|0)?[6-9]\d{9}$/.test(digits);
 }
 
-/** An Indian PIN code: exactly 6 digits. Mirrors the backend order validator. */
-export function isValidPinCode(pin: string): boolean {
-  return /^\d{6}$/.test(String(pin || '').trim());
+/**
+ * An Indian PIN code: exactly 6 digits, the first one 1–9 (no PIN starts with 0).
+ * THE one PIN rule for the storefront — cart, checkout address and the pay buttons
+ * all use it. Mirrors isIndianPinCode in the backend order validator.
+ */
+export function isValidPinCode(pin: string | null | undefined): boolean {
+  return /^[1-9]\d{5}$/.test(String(pin ?? '').trim());
 }
 
 /**

@@ -22,9 +22,12 @@ export function isDialableIndianMobile(value) {
   return /^(?:91|0)?[6-9]\d{9}$/.test(digits);
 }
 
-/** An Indian PIN code: exactly 6 digits (surrounding spaces ignored). */
+/**
+ * An Indian PIN code: exactly 6 digits, the first one 1–9 (no PIN starts with 0),
+ * surrounding spaces ignored. Mirrors isValidPinCode in the storefront's lib/utils.ts.
+ */
 export function isIndianPinCode(value) {
-  return /^\d{6}$/.test(String(value ?? '').trim());
+  return /^[1-9]\d{5}$/.test(String(value ?? '').trim());
 }
 
 /*
@@ -79,7 +82,7 @@ export const validateOrder = [
     .withMessage('Postal code is required')
     .bail()
     // Any text used to pass ("12" reached the order), leaving an address no
-    // courier can serve. Same rule as staff and offline orders.
+    // courier can serve. Every payment method comes through this one rule.
     .custom((value) => isIndianPinCode(value))
     .withMessage('Enter a valid 6-digit PIN code'),
   // Strict boolean: only a deliberate tap on "Apply Black Friday offer" sends true.
