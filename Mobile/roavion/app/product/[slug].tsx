@@ -81,6 +81,9 @@ function TrustChip({ icon, label, tone = 'plain', onPress }: { icon: keyof typeo
   );
 }
 
+/** Round buttons (40) with their top and bottom gap. */
+const TOP_BAR_H = spacing.sm + 40 + spacing.sm;
+
 export default function ProductScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
@@ -93,6 +96,10 @@ export default function ProductScreen() {
   const { addItem, cartBusy, cart, customer, garage } = useApp();
   const [photo, setPhoto] = useState(0);
   const [zoomOpen, setZoomOpen] = useState(false);
+  /** True once the page is scrolled past the photos; brings in the solid top bar. */
+  const [pastGallery, setPastGallery] = useState(false);
+  /** Two labelled buttons with icons do not fit side by side under this width. */
+  const narrow = width < 380;
   const [added, setAdded] = useState(false);
   const [buying, setBuying] = useState(false);
   /** Chosen option of a `variable` product. Never pre-picked: the customer chooses. */
@@ -234,6 +241,12 @@ export default function ProductScreen() {
           ref={scrollRef}
           contentContainerStyle={{ paddingBottom: insets.bottom + 110 }}
           showsVerticalScrollIndicator={false}
+          scrollEventThrottle={32}
+          onScroll={(e) => {
+            // State changes only when the threshold is crossed, so this costs two renders per visit.
+            const past = e.nativeEvent.contentOffset.y > galleryH - TOP_BAR_H;
+            if (past !== pastGallery) setPastGallery(past);
+          }}
           refreshControl={<RefreshControl refreshing={pulling} onRefresh={onPull} tintColor={colors.green} colors={[colors.green]} />}
         >
           {/* Immersive gallery — tap any photo for full-screen pinch-zoom. */}
@@ -471,6 +484,10 @@ export default function ProductScreen() {
           )}
         </ScrollView>
 
+        {/* Past the photos the round buttons would float over the description and
+            cover its words, so a solid bar comes in behind them. */}
+        {pastGallery && <View pointerEvents="none" style={[s.topBar, { height: insets.top + TOP_BAR_H }]} />}
+
         {/* Floating chrome over the gallery */}
         <IconButton icon="chevron-back" label="Go back" onPress={back} style={[s.floatLeft, { top: insets.top + spacing.sm }]} />
         <View style={[s.floatRight, { top: insets.top + spacing.sm }]}>
@@ -509,23 +526,23 @@ export default function ProductScreen() {
             <>
               <PremiumButton
                 label={added ? 'Added' : needsOption && !variant ? `Choose ${optionName}` : 'Add to cart'}
-                icon={added ? 'checkmark' : needsOption && !variant ? 'options-outline' : 'bag-add-outline'}
+                icon={narrow ? undefined : added ? 'checkmark' : needsOption && !variant ? 'options-outline' : 'bag-add-outline'}
                 variant="outline"
                 onPress={onAdd}
                 disabled={buying}
                 loading={cartBusy && !buying}
                 haptic={false}
-                style={{ flex: 1 }}
+                style={[{ flex: 1 }, narrow && { paddingHorizontal: spacing.md }]}
               />
               <PremiumButton
                 label="Buy now"
-                icon="flash"
+                icon={narrow ? undefined : 'flash'}
                 variant="green"
                 onPress={onBuy}
                 disabled={cartBusy}
                 loading={buying}
                 haptic={false}
-                style={{ flex: 1 }}
+                style={[{ flex: 1 }, narrow && { paddingHorizontal: spacing.md }]}
               />
             </>
           )}
@@ -549,6 +566,11 @@ const s = StyleSheet.create({
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.chrome },
   dotOn: { backgroundColor: colors.ink, width: 18 },
 
+  topBar: {
+    position: 'absolute', top: 0, left: 0, right: 0,
+    backgroundColor: colors.white,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line,
+  },
   floatLeft: { position: 'absolute', left: spacing.lg },
   floatRight: { position: 'absolute', right: spacing.lg, flexDirection: 'row', gap: spacing.sm },
 
