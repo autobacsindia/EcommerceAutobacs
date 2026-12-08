@@ -88,7 +88,7 @@ eas build -p android --profile production         # once; share the APK link on 
 eas update --channel production -m "what changed"  # every later JS fix — phones pick it up on next launch
 ```
 
-`runtimeVersion` follows the app version (now `1.1.0` — the alarms added native modules, so 1.0.0 phones need the new APK and do not get 1.1.0 updates). A JS/screen change → `eas
+`runtimeVersion` follows the app version (now `1.2.0` — Google sign-in added a native module, so 1.1.0 phones need the new APK and do not get 1.2.0 updates). A JS/screen change → `eas
 update`. A **native** change (a new Expo module, a permission, app.json plugins)
 → bump `version` in `app.json` and build a new APK; old installs keep getting
 updates made for their own version only, so nothing breaks.

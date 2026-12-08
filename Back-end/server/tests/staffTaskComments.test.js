@@ -119,7 +119,9 @@ describe('Task comments: mentions, edit/delete, reactions, files, pop-ups', () =
     const res = await head.session.post('/staff/tasks', { dueOn: DUE, title: 'Call Bosch', assigneeId: member.id });
     expect(res.status).toBe(201);
     taskId = res.body.task.id;
-    pushes.length = 0; // the "new task" pop-up is not what these tests are about
+    // The "new task" pop-up is sent after the reply, so wait for it before clearing: it is not what these tests are about.
+    for (let i = 0; i < 200 && !pushes.length; i += 1) await new Promise((r) => setTimeout(r, 10));
+    pushes.length = 0;
   });
   const comments = (who) => who.session.get(`/staff/tasks/${taskId}/comments`).then((r) => r.body.comments);
 
