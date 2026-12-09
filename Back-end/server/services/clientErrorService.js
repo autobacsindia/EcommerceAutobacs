@@ -141,11 +141,18 @@ export async function recordClientError(report, { userId = null, now = new Date(
     if (res.upsertedCount) recordCount.value += 1;
     if (noise) return 'stored';
 
-    // A resolved error that happens again was not fixed: reopen it. Matches nothing
-    // (and writes nothing) for an open error.
+    // A resolved error that happens again was not fixed: reopen it, count it, and keep
+    // the resolve note so the page says WHICH fix did not hold. Matches nothing (and
+    // writes nothing) for an open error, or for a report from the build that was live
+    // when it was resolved (a tab opened before the fix shipped).
     await ClientError.updateOne(
-      { signature: report.signature, status: CLIENT_ERROR_STATUSES.RESOLVED, resolvedAt: { $lt: now } },
-      { $set: { status: CLIENT_ERROR_STATUSES.OPEN, reopenedAt: now } },
+      {
+        signature: report.signature,
+        status: CLIENT_ERROR_STATUSES.RESOLVED,
+        resolvedAt: { $lt: now },
+        ...(report.release ? { resolvedRelease: { $ne: report.release } } : {}),
+      },
+      { $set: { status: CLIENT_ERROR_STATUSES.OPEN, reopenedAt: now }, $inc: { reopenCount: 1 } },
     );
     return 'stored';
   } catch (err) {
@@ -218,6 +225,12 @@ export async function setClientErrorStatus(id, { status, note }, user) {
   // Staff choose open/resolved only; `noise` is set by the classifier, never by hand.
   if (!toId(id) || ![CLIENT_ERROR_STATUSES.OPEN, CLIENT_ERROR_STATUSES.RESOLVED].includes(status)) return null;
   const resolved = status === CLIENT_ERROR_STATUSES.RESOLVED;
+  const fixNote = String(note || '').trim().slice(0, 500);
+  // Resolving says what fixed it, so a reopened row can show which fix did not hold.
+  if (resolved && !fixNote) return null;
+  // The build the error was last seen on: reports from it are stale tabs, not a relapse.
+  const current = resolved ? await ClientError.findOne({ _id: id }, { lastRelease: 1 }).lean() : null;
+  if (resolved && !current) return null;
   return ClientError.findOneAndUpdate(
     { _id: id },
     {
@@ -225,7 +238,8 @@ export async function setClientErrorStatus(id, { status, note }, user) {
         status,
         resolvedAt: resolved ? new Date() : null,
         resolvedBy: resolved ? user._id : null,
-        resolvedNote: resolved ? String(note || '').trim().slice(0, 500) : '',
+        resolvedNote: resolved ? fixNote : '',
+        resolvedRelease: resolved ? current.lastRelease || '' : '',
         ...(resolved ? {} : { reopenedAt: null }),
       },
     },

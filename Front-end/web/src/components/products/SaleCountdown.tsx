@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 /**
  * Ticking clock for a time-boxed product sale.
@@ -30,6 +30,16 @@ export function useSaleCountdown(saleEndsAt?: string | null) {
   return { live: valid && remaining > 0, remaining };
 }
 
+const subscribeNever = () => () => {};
+/**
+ * False on the server AND during the browser's first (hydrating) render, true after.
+ * The seconds left differ between the two clocks, so printing them before this is
+ * true made React's hydration check fail on every product page with a running sale.
+ */
+function useHydrated(): boolean {
+  return useSyncExternalStore(subscribeNever, () => true, () => false);
+}
+
 const pad = (n: number) => String(n).padStart(2, '0');
 
 interface SaleCountdownProps {
@@ -42,6 +52,7 @@ interface SaleCountdownProps {
  */
 export default function SaleCountdown({ saleEndsAt, className = '' }: SaleCountdownProps) {
   const { live, remaining } = useSaleCountdown(saleEndsAt);
+  const hydrated = useHydrated();
   if (!live) return null;
 
   const totalSec = Math.floor(remaining / 1000);
@@ -63,8 +74,15 @@ export default function SaleCountdown({ saleEndsAt, className = '' }: SaleCountd
       <span>
         Sale ends in{' '}
         <span className="tabular-nums">
-          {days > 0 && `${days}d `}
-          {pad(hours)}h {pad(minutes)}m {pad(seconds)}s
+          {hydrated ? (
+            <>
+              {days > 0 && `${days}d `}
+              {pad(hours)}h {pad(minutes)}m {pad(seconds)}s
+            </>
+          ) : (
+            // Same width, same on server and browser; the real time replaces it at once.
+            '--h --m --s'
+          )}
         </span>
       </span>
     </div>

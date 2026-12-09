@@ -55,6 +55,8 @@ export interface ClientErrorRow {
   resolvedNote?: string;
   resolvedBy?: { name?: string } | null;
   reopenedAt?: string | null;
+  /** Times it came back after being marked resolved. */
+  reopenCount?: number;
   samples?: Sample[];
 }
 
@@ -229,7 +231,11 @@ function WebsiteErrors({ intro }: { intro?: string }) {
                 <td className="px-3 py-2">
                   <FeatureBadge feature={r.feature} level={r.level} />
                   {r.status === 'resolved' && <span className="ml-1 rounded bg-green-100 px-1.5 py-0.5 text-xs text-green-800">Resolved</span>}
-                  {r.reopenedAt && r.status === 'open' && <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-800">Back again</span>}
+                  {r.reopenedAt && r.status === 'open' && (
+                    <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 text-xs text-red-800">
+                      Came back after fix{(r.reopenCount ?? 0) > 1 ? ` ×${r.reopenCount}` : ''}
+                    </span>
+                  )}
                   {r.status === 'noise' && <span className="mt-1 block text-xs text-gray-500">Not our code: {noiseLabel(r.noiseRule)}</span>}
                 </td>
                 <td className="max-w-md px-3 py-2">
@@ -340,7 +346,9 @@ function ErrorDetail({ id, canResolve, onClose, onChanged }: {
                   ? `Filtered automatically — thrown by: ${noiseLabel(row.noiseRule)}. Not our code; counted, not shown under Open.`
                   : row.status === 'resolved'
                   ? `Resolved ${formatDateTimeIST(row.resolvedAt)}${row.resolvedBy?.name ? ` by ${row.resolvedBy.name}` : ''}${row.resolvedNote ? ` — ${row.resolvedNote}` : ''}`
-                  : row.reopenedAt ? `Open — came back ${formatDateTimeIST(row.reopenedAt)} after being resolved` : 'Open'}
+                  : row.reopenedAt
+                  ? `Open — came back ${formatDateTimeIST(row.reopenedAt)} after being resolved${(row.reopenCount ?? 0) > 1 ? ` (${row.reopenCount} times)` : ''}${row.resolvedNote ? `. The fix that did not hold: ${row.resolvedNote}` : ''}`
+                  : 'Open'}
               </dd>
             </dl>
 
@@ -348,14 +356,17 @@ function ErrorDetail({ id, canResolve, onClose, onChanged }: {
               <div className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3">
                 {row.status === 'open' ? (
                   <>
-                    <label className="block text-xs font-medium text-gray-700" htmlFor="resolve-note">Note (optional) — what fixed it, e.g. a PR number</label>
+                    <label className="block text-xs font-medium text-gray-700" htmlFor="resolve-note">What fixed it (required) — e.g. a PR number</label>
                     <input id="resolve-note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)}
                       className="w-full rounded border border-gray-300 px-2 py-1.5 text-sm" />
-                    <button type="button" disabled={busy} onClick={() => setStatus('resolved')}
+                    <button type="button" disabled={busy || !note.trim()} onClick={() => setStatus('resolved')}
                       className="rounded-lg bg-green-700 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
                       {busy ? 'Saving…' : 'Mark resolved'}
                     </button>
-                    <p className="text-xs text-gray-500">If it happens again it reopens by itself.</p>
+                    <p className="text-xs text-gray-500">
+                      Mark it resolved only once the fix is live. If it happens again on a newer version of the
+                      site it reopens by itself as &ldquo;Came back after fix&rdquo;, showing this note.
+                    </p>
                   </>
                 ) : (
                   <button type="button" disabled={busy} onClick={() => setStatus('open')}

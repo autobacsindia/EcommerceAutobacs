@@ -37,3 +37,15 @@ export const chatSendRateLimit = rateLimit({
   message: 'You are sending messages too quickly. Please wait a moment.',
   keyGenerator: (req) => `rate_limit:chat-send:${req.user?.id || getClientIp(req)}`,
 });
+
+// Replying to a customer on WhatsApp from the sales panel (routes/whatsappChats.js).
+// Keyed on the real client IP (cf-connecting-ip, via getClientIp) AND the person, so
+// one salesperson's stuck client cannot use up the office's shared IP for the rest.
+// A person types a reply every few seconds at most; Waplify allows 100 sends/min per key.
+export const whatsappReplyRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  burst: 5,
+  message: 'You are sending WhatsApp replies too quickly. Please wait a moment.',
+  keyGenerator: (req) => `rate_limit:wa-reply:${getClientIp(req)}:${req.user?.id || '-'}`,
+});

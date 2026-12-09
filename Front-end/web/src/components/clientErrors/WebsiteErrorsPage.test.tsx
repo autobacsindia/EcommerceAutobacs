@@ -55,7 +55,9 @@ it('detail shows samples, context and stack; developer can mark resolved (server
   // Developer panel has no order screen: the id is shown, not linked.
   expect(screen.queryByRole('link', { name: /293a4b/ })).toBeNull();
   api.patch.mockResolvedValue({});
-  fireEvent.change(screen.getByLabelText(/Note/), { target: { value: 'PR 700' } });
+  // A fix note is required: the button stays off until one is typed.
+  expect(screen.getByRole('button', { name: 'Mark resolved' })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText(/What fixed it/), { target: { value: 'PR 700' } });
   fireEvent.click(screen.getByRole('button', { name: 'Mark resolved' }));
   await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/client-errors/e1/status', { status: 'resolved', note: 'PR 700' }));
   // Re-read after saving, never flipped locally.

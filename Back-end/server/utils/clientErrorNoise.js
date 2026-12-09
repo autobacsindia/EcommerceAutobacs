@@ -22,6 +22,7 @@ export const NOISE_RULES = Object.freeze({
   'android-in-app-browser': 'An Android app\'s built-in browser (Instagram, Facebook …)',
   'safari-extension': 'A Safari extension on the shopper\'s device',
   'link-scanner': 'An email link scanner (Outlook / Bing safe-links)',
+  'customer-choice': 'The customer closed the payment window (counted in the payment funnel, not an error)',
 });
 export const NOISE_RULE_IDS = Object.freeze(Object.keys(NOISE_RULES));
 
@@ -56,11 +57,20 @@ export function stackHasOurCode(stack) {
 }
 
 /**
+ * Reports of something the CUSTOMER chose, matched by feature + step exactly. They
+ * are kept for the funnel numbers but are not website errors. Only `dismissed` is
+ * here: a failed, declined or unverified payment (`payment-failed`, `verify`, `open`,
+ * `gateway-load` …) is a real problem and always stays open.
+ */
+const CUSTOMER_CHOICE_STEPS = Object.freeze({ payment: ['dismissed'] });
+
+/**
  * The noise rule this report matches, or null for an ordinary error.
- * @param {{ message?: string, stack?: string }} report
+ * @param {{ message?: string, stack?: string, feature?: string, step?: string }} report
  * @returns {string|null}
  */
-export function classifyNoise({ message, stack } = {}) {
+export function classifyNoise({ message, stack, feature, step } = {}) {
+  if (feature && CUSTOMER_CHOICE_STEPS[feature]?.includes(step)) return 'customer-choice';
   const msg = String(message || '');
   const stk = String(stack || '');
   if (stackHasOurCode(stk)) return null;

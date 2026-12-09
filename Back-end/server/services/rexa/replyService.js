@@ -67,11 +67,10 @@ const tail = (phone) => `…${String(phone).slice(-4)}`;
  * it answered. The job itself is the once-only gate.
  *
  * @param {object} msg - Waplify's `message` object
- * @returns {Promise<'off'|'ignored'|'new'|'duplicate'>}
+ * @returns {Promise<'ignored'|'new'|'duplicate'>}
  */
 export async function acceptInbound(msg, now = new Date()) {
   const config = assistantConfig(toE164India);
-  if (config.mode === 'off') return 'off';
   const phone = toE164India(msg?.contact_phone);
   const waId = String(msg?.message_id || '').slice(0, 200);
   if (!phone || !waId) return 'ignored';
@@ -83,7 +82,9 @@ export async function acceptInbound(msg, now = new Date()) {
     name: typeof msg.contact_name === 'string' ? msg.contact_name : '',
     at: now,
   });
-  enqueueReply(phone, waId, config.debounceMs);
+  // Stored whatever the assistant's mode: the sales panel is where people read and
+  // answer these chats. Only the automatic reply waits on AI_REPLY_MODE.
+  if (config.mode !== 'off') enqueueReply(phone, waId, config.debounceMs);
   return outcome;
 }
 
@@ -202,6 +203,13 @@ async function deliver(phone, conv, ids, { text, by, handoff, tools }, plan, { f
     return { status: 'shadow', handoff: handoff?.reason || null };
   }
 
+  // A person may have replied from the panel while the model was writing: the
+  // assistant never talks over them (staffReplyService pauses the chat first).
+  const fresh = await conversations.get(phone);
+  if (fresh?.paused) {
+    await conversations.markInbound(phone, ids, 'skipped', 'A person replied from the panel. No automatic reply.');
+    return { status: 'paused' };
+  }
   await conversations.markInbound(phone, ids, 'answered');
   try {
     const { messageId } = await sendText({ to: phone, text, contactName: conv.contactName }, plan.channel, fetchImpl);
