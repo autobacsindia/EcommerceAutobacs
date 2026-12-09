@@ -68,15 +68,16 @@ test('pinned chats sort first in pin order, the rest by newest activity', () => 
   expect(sortChannels(list, ['gone']).map((c) => c.id)).toEqual(['new', 'old', 'p2', 'p1']);
 });
 
-test('filter chip counts: unread respects mute / @-only, groups include spaces and group DMs', () => {
+test('filter chip counts: unread respects mute / @-only, Spaces include spaces and group DMs, Between teams the team pairs', () => {
   const list = [
     chan({ id: 'a', unread: 3 }),
     chan({ id: 'b', unread: 3, notify: 'off' }),
     chan({ id: 'c', unread: 3, notify: 'mentions', unreadMentions: 0 }),
     chan({ id: 'd', kind: 'space' }),
     chan({ id: 'e', group: true }),
+    chan({ id: 'f', kind: 'space', audience: 'teams', key: 'pair:accounts:sales' }),
   ];
-  expect(filterCounts(list)).toEqual({ unread: 1, groups: 2 });
+  expect(filterCounts(list)).toEqual({ unread: 1, spaces: 2, teams: 1 });
 });
 
 test('the online dot is only for 1-to-1 chats', () => {

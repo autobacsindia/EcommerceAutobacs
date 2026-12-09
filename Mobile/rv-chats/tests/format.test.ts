@@ -33,7 +33,8 @@ test('initials, badges, unread labels, edit window', () => {
 test('chat filters and subtitles', () => {
   const list = [chan({ id: 'a', unread: 2 }), chan({ id: 'b', kind: 'space', name: 'Sales team' }), chan({ id: 'c', group: true, name: 'Anu and Ravi' })];
   expect(filterChannels(list, 'unread', '').map((c) => c.id)).toEqual(['a']);
-  expect(filterChannels(list, 'groups', '').map((c) => c.id)).toEqual(['b', 'c']);
+  expect(filterChannels(list, 'spaces', '').map((c) => c.id)).toEqual(['b', 'c']);
+  expect(filterChannels(list, 'teams', '').map((c) => c.id)).toEqual([]);
   expect(filterChannels(list, 'all', 'sales').map((c) => c.id)).toEqual(['b']);
   expect(channelSubtitle(chan({ partner: person('u2', 'P', { teamLabel: 'Sales' }) }))).toBe('Sales');
   expect(channelSubtitle(chan({ group: true, memberIds: ['1', '2', '3'] }))).toBe('3 people');
