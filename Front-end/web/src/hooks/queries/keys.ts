@@ -268,6 +268,7 @@ export const staffKeys = {
   whatsappChat: (phone: string) => [...staffKeys.whatsappChats(), 'one', phone] as const,
   whatsappChatSummary: () => [...staffKeys.whatsappChats(), 'summary'] as const,
   whatsappTemplates: () => [...staffKeys.whatsappChats(), 'templates'] as const,
+  whatsappPeople: () => [...staffKeys.whatsappChats(), 'people'] as const,
   customerBanks: () => [...staffKeys.all, 'customer-bank'] as const,
   customerBank: (kind: string, id: string) => [...staffKeys.customerBanks(), kind, id] as const,
 };

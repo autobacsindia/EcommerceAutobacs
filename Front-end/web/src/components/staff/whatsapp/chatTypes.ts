@@ -51,12 +51,18 @@ export function leadHref(lead: ChatLead, phone: string, inAdmin: boolean): strin
   return `/team/leads?${qs}`;
 }
 
+export interface ChatPerson { userId: string; name: string; head: boolean }
+
 export interface ReplyTemplate { name: string; body: string; variables: number }
 export interface TemplateList { templates: ReplyTemplate[]; reason: string | null }
+
+/** The salesperson who owns a chat (only they, the GTM head and the admin reply). */
+export interface ChatOwner { id: string; name: string }
 
 export interface ChatRow {
   phone: string;
   name: string;
+  owner?: ChatOwner | null;
   paused: boolean;
   needsHuman: boolean;
   handoff: ChatHandoff | null;
@@ -69,6 +75,8 @@ export interface ChatPage { chats: ChatRow[]; nextCursor: string | null }
 export interface ChatDetail extends Omit<ChatRow, 'preview' | 'lastInboundAt'> {
   lastInboundAt?: string | null;
   lead?: ChatLead | null;
+  /** The GTM head / admin may move the chat to someone else. */
+  canMove?: boolean;
   reply?: ChatReplyState;
   messages: ChatMessage[];
 }

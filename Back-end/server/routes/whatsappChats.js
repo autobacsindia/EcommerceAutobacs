@@ -6,6 +6,7 @@ import {
   canSeeChats, summary, listChats, getChat, pauseChat, resumeChat,
 } from '../services/rexa/chatPanelService.js';
 import { sendStaffReply, listReplyTemplates } from '../services/rexa/staffReplyService.js';
+import { moveChat, chatPeople } from '../services/rexa/chatOwnerService.js';
 
 /**
  * Customer WhatsApp chats for staff (/api/v1/staff/whatsapp-chats): what customers
@@ -34,15 +35,22 @@ router.get('/summary', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await summary()) });
 }));
 
-// GET /staff/whatsapp-chats?filter=needs_human&cursor=… — newest first, cursor-paginated
+// GET /staff/whatsapp-chats?filter=needs_human|mine&cursor=… — newest first, cursor-paginated
 router.get('/', asyncHandler(async (req, res) => {
-  res.json({ success: true, ...(await listChats({ filter: req.query.filter, cursor: req.query.cursor, limit: req.query.limit })) });
+  res.json({ success: true, ...(await listChats({
+    filter: req.query.filter, cursor: req.query.cursor, limit: req.query.limit, user: req.user,
+  })) });
 }));
 
 // GET /staff/whatsapp-chats/templates — approved templates for a chat past 24 hours
 // (before /:phone, which would otherwise take "templates" for a number)
 router.get('/templates', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await listReplyTemplates()) });
+}));
+
+// GET /staff/whatsapp-chats/people — who the GTM head / admin can move a chat to
+router.get('/people', asyncHandler(async (req, res) => {
+  res.json({ success: true, people: await chatPeople(req.user) });
 }));
 
 // GET /staff/whatsapp-chats/:phone — one conversation
@@ -75,6 +83,12 @@ router.post('/:phone/reply', whatsappReplyRateLimit, asyncHandler(async (req, re
     return res.status(502).json({ success: false, message: result.reason, outcome: result.outcome, chat: result.chat });
   }
   return res.json({ success: true, outcome: result.outcome, chat: result.chat });
+}));
+
+// POST /staff/whatsapp-chats/:phone/owner { userId } — the GTM head or admin moves a chat
+router.post('/:phone/owner', asyncHandler(async (req, res) => {
+  const chat = await moveChat(req.params.phone, req.user, req.body?.userId);
+  return res.json({ success: true, chat });
 }));
 
 export default router;

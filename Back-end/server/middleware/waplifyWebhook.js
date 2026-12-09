@@ -35,6 +35,7 @@ import { isValidSignature } from './whatsappWebhook.js';
 import { handleReply } from '../services/whatsapp/optOutService.js';
 import { acceptInbound } from '../services/rexa/replyService.js';
 import { syncEnquiryLead } from '../services/rexa/enquiryLeadService.js';
+import { assignOwnerIfNone } from '../services/rexa/chatOwnerService.js';
 
 const STATUS_EVENTS = Object.freeze({
   'message.sent': 'sent',
@@ -91,7 +92,11 @@ export default async function waplifyWebhook(req, res, next) {
         if (optOut === 'ignored') {
           // Stored once per message_id; only a first sighting touches the sales lead.
           const stored = await acceptInbound(msg);
-          if (stored === 'new') await syncEnquiryLead(msg);
+          if (stored === 'new') {
+            await syncEnquiryLead(msg);
+            // After the lead, so a lead that already has an owner gives the chat to them.
+            await assignOwnerIfNone(msg.contact_phone);
+          }
         }
       }
     } catch (err) {
