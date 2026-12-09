@@ -3,14 +3,20 @@ import mongoose from 'mongoose';
 /**
  * Guards the shared test mongod's configuration (tests/globalSetup.js).
  *
- * FTDC, mongod's self-diagnostics thread, aborted the whole server mid-run on this
- * project's full suite (13 identical SIGABRT crash reports, 2026-12-03..09), after
- * which every remaining suite failed with ECONNREFUSED. If FTDC is ever switched back
- * on — e.g. the args get dropped while editing globalSetup — this fails at once
+ * mongod used to run out of file descriptors mid-run (open WiredTiger files were
+ * never closed), abort, and leave every remaining suite failing with ECONNREFUSED.
+ * If these flags are ever dropped while editing globalSetup, this fails at once
  * instead of the next full run dying an hour in.
  */
 describe('test mongod (globalSetup)', () => {
   const admin = () => mongoose.connection.db.admin();
+
+  it('closes idle WiredTiger file handles quickly, so a long run cannot exhaust descriptors', async () => {
+    // Without this a full run leaked ~670 open files per test file until mongod hit
+    // "Too many open files" and aborted (see TEST_MONGOD_ARGS in globalSetup.js).
+    const opts = await admin().command({ getCmdLineOpts: 1 });
+    expect(opts.parsed.storage.wiredTiger.engineConfig.configString).toMatch(/file_manager=\(close_idle_time=15\b/);
+  });
 
   it('has FTDC (diagnostic data collection) turned off', async () => {
     const res = await admin().command({ getParameter: 1, diagnosticDataCollectionEnabled: 1 });

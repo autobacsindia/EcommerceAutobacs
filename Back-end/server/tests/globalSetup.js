@@ -29,23 +29,33 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
  * Extra `mongod` flags for the test server. Each one is here because of a measured
  * failure, not as tuning.
  *
+ * ROOT CAUSE of the mid-run "mass ECONNREFUSED" crashes: mongod ran out of FILE
+ * DESCRIPTORS. WiredTiger keeps one file per collection and per index, and every
+ * suite builds a fresh database of ~100 models — about 670 `.wt` files per test
+ * file. mongod's default only closes an idle file handle after 600 s, so a run never
+ * gave any back: measured locally, 8 test files left 5,400 descriptors open, growing
+ * linearly. A full run (~480 files, ~300k handles) passes the Mac's per-process cap
+ * (kern.maxfilesperproc 122,880); a 165-file CI shard passes the runner's 65,536.
+ * The first CI full-suite run proved it: 944 x "Too many open files" in mongod's log,
+ * then an fassert in WiredTigerIndex::create (2026-12-09, shard 1).
+ *
+ * `file_manager=(close_idle_time=15,...)` — close a handle 15 s after its last use
+ * (dropped test databases are never touched again). The same 8 files now hold a flat
+ * ~1,000–1,400 descriptors however long the run is, at the same speed.
+ *
  * `diagnosticDataCollectionEnabled=false` — turns off FTDC, mongod's once-a-second
- * self-diagnostics thread. Every one of the 13 mongod crash reports macOS recorded
- * between 2026-12-03 and 2026-12-09 (~/Library/Logs/DiagnosticReports/mongod-*.ips)
- * is the same SIGABRT: std::terminate() called from the FTDCController thread. In
- * mongod 7.0 that loop is `noexcept` and documented as "all exceptions thrown in
- * this loop are considered process fatal", so any error while it samples
- * serverStatus/oplog stats or writes `diagnostic.data` under a run's heavy catalog
- * churn (~480 suites each creating and dropping a database of ~100 collections)
- * kills the whole server. Every suite after that point failed with ECONNREFUSED,
- * wasting about an hour per crash. FTDC only feeds MongoDB support tooling; a
- * throwaway test server has no use for it.
+ * self-diagnostics thread. On the Mac it was the first victim of the exhaustion: all
+ * 13 macOS crash reports (2026-12-03..09, ~/Library/Logs/DiagnosticReports/mongod-*.ips)
+ * are std::terminate() from the FTDCController thread, which mongod 7.0 treats as
+ * process-fatal on any error (here: failing to open its diagnostic.data file). It only
+ * feeds MongoDB support tooling; a throwaway test server has no use for it.
  *
  * `wiredTigerCacheSizeGB=1` — mongod otherwise reserves 50% of (RAM - 1 GB) for its
  * cache: ~15.5 GB on the 32 GB dev Mac, per run. Test data is a few MB, and several
  * sessions' runs used to overlap; one GB is ample and keeps a run's footprint small.
  */
 export const TEST_MONGOD_ARGS = Object.freeze([
+  '--wiredTigerEngineConfigString', 'file_manager=(close_idle_time=15,close_scan_interval=5,close_handle_minimum=250)',
   '--setParameter', 'diagnosticDataCollectionEnabled=false',
   '--wiredTigerCacheSizeGB', '1',
 ]);
