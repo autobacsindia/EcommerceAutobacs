@@ -16,7 +16,7 @@ import { storageProvider } from "../config/storage.js";
 import { enqueueVariantGeneration } from "../queue/queues.js";
 import { buildR2UploadTargets } from "../services/storage/uploadTargets.js";
 import { deleteObjects } from "../services/storage/r2Provider.js";
-import { isSharedLegacyKey } from "../services/storage/publicImageDeletes.js";
+import { isSharedLegacyKey } from "../services/storage/sharedLegacyKeys.js";
 
 const router = express.Router();
 

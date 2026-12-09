@@ -27,6 +27,9 @@ import { deleteObject, deleteObjects, listKeys } from './r2Provider.js';
 import { variantPrefixFor } from './variants.js';
 import { isHostedImageUrl } from '../../models/Product.js';
 import { deleteManyFromCloudinary } from '../../utils/cloudinaryHelpers.js';
+import { isSharedLegacyKey } from './sharedLegacyKeys.js';
+
+export { SHARED_LEGACY_PREFIX, isSharedLegacyKey } from './sharedLegacyKeys.js';
 
 /**
  * Does this ref live in R2?
@@ -36,10 +39,6 @@ import { deleteManyFromCloudinary } from '../../utils/cloudinaryHelpers.js';
  * R2_PUBLIC_BASE_URL, and a URL we do not recognise at all is treated as
  * Cloudinary, which is the pre-migration default everywhere else.
  */
-/** Keys written by the wp-content migration; shared across documents. */
-export const SHARED_LEGACY_PREFIX = 'autobacs/wp-legacy/';
-export const isSharedLegacyKey = (key) => typeof key === 'string' && key.startsWith(SHARED_LEGACY_PREFIX);
-
 export const isR2Image = (url) => {
   const base = process.env.R2_PUBLIC_BASE_URL || '';
   if (!base || typeof url !== 'string' || !url) return false;

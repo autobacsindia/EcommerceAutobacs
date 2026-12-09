@@ -87,6 +87,12 @@ are left in place (shared, harmless).
   holds one from before can be edited normally.
 - `deleteHostedImages` and `POST /uploads/cleanup` never delete `autobacs/wp-legacy/*`
   keys: those files are shared by many documents.
+- **WordPress sync (`services/wordpressSyncService.js`, off unless `WP_SYNC_ENABLED=true`,
+  or `scripts/run-wordpress-sync.js` by hand):** any product or category write that would
+  add a WooCommerce image on `autobacsindia.com/wp-content/` is now refused and counted as
+  `failed` in the sync stats; writes that keep the images a row already has go through. This is intended: the link would
+  not load. If the sync is ever needed again, point it at a WordPress host that still
+  serves files and let its image step rehost them before saving.
 
 ## Later, separate step (after the migration is verified)
 
