@@ -1402,7 +1402,9 @@ const STAGE = {
   'completed'). Until then the stage must not say "Refunded". A record with no refund
   status (older rows) keeps the plain label.
 */
-const REFUND_IN_FLIGHT = { pending: 'Refund sent — on its way', processing: 'Refund sent — on its way', failed: 'Refund failed — send again' };
+// A FAILED return refund cannot be resent from the return (that press gets a 403), so
+// staff are told to pay it by hand.
+const REFUND_IN_FLIGHT = { pending: 'Refund sent — on its way', processing: 'Refund sent — on its way', failed: 'Refund failed — pay by hand' };
 export const stageOf = (rr) => {
   if (rr.status === 'refunded' && REFUND_IN_FLIGHT[rr.refund?.status]) return REFUND_IN_FLIGHT[rr.refund.status];
   if (rr.status === 'received' && rr.inspection?.passed === true) {
