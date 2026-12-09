@@ -25,6 +25,7 @@ import { usePush } from '../src/push/usePush';
 import { colors, font, spacing } from '../src/theme';
 import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
 import { ToastHost } from '../src/ui/toast';
+import { MenuButton } from '../src/ui/MenuDrawer';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -100,6 +101,8 @@ const header = {
   headerBackButtonDisplayMode: 'minimal' as const,
   headerShadowVisible: false,
   contentStyle: { backgroundColor: colors.bg },
+  // The ☰ menu on every inner screen, so any folder is one tap away (screens with their own button keep it).
+  headerRight: () => <MenuButton />,
 };
 
 function Gate() {
@@ -190,6 +193,9 @@ function Gate() {
         <Stack.Screen name="enquiry/[id]" options={{ title: 'Supplier enquiry' }} />
         <Stack.Screen name="enquiry/edit/[id]" options={{ title: 'Enquiry' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.salesPlaybook}>
+        <Stack.Screen name="sales-playbook" options={{ title: 'Sales playbook' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.marketing}>
         <Stack.Screen name="marketing/index" options={{ title: 'Marketing' }} />
         <Stack.Screen name="marketing/coupons" options={{ title: 'Coupons' }} />
@@ -200,6 +206,7 @@ function Gate() {
         <Stack.Screen name="marketing/orders" options={{ title: 'Orders' }} />
         <Stack.Screen name="marketing/festival" options={{ title: 'Festival theme' }} />
         <Stack.Screen name="marketing/consultations" options={{ title: 'Consultations' }} />
+        <Stack.Screen name="customer-messages" options={{ title: 'Messages to customers' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.roavPointsAll}>
         <Stack.Screen name="roav-points-all" options={{ title: 'Roav Points' }} />

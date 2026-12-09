@@ -52,7 +52,7 @@ describe('marketing: what the screens print', () => {
   test('every RV web marketing area is listed once, in the web’s order', () => {
     expect(MARKETING_AREAS.map((a) => a.label)).toEqual([
       'Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Extra payments received', 'Blog & media', 'Page SEO', 'Coupons', 'Campaigns',
-      'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Website errors',
+      'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Messages sent to customers', 'Website errors',
     ]);
     // An area either opens a screen here or says why it stays on RV web.
     for (const a of MARKETING_AREAS) expect(Boolean(a.href) !== Boolean(a.webOnly)).toBe(true);

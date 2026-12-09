@@ -1,0 +1,95 @@
+/**
+ * Messages sent to customers (RV web /admin/customer-messages) — admin and the
+ * marketing team, READ ONLY: every email and WhatsApp message to a customer,
+ * whether it went, and why not. Check the failed ones each day.
+ * GET /customer-messages (src/api/customerMessages.ts). Counts are the server's,
+ * for the period and channel picked (they do not narrow when a status is picked).
+ */
+import { useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { router, Stack } from 'expo-router';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { customerMessagesApi, type CustomerMessage } from '../src/api';
+import { MESSAGE_STATE, NO_MESSAGE_FILTERS, type MessageFilters } from '../src/api/customerMessages';
+import { formatWhen } from '../src/lib/dates';
+import { colors, spacing } from '../src/theme';
+import { Card, Chip, Screen, Segmented, T } from '../src/ui';
+import { Empty, PagedList } from '../src/ui/kit';
+import { SearchBar } from '../src/ui/premium';
+import { usePullRefresh } from '../src/ui/usePullRefresh';
+
+const KEY = ['customer-messages'] as const;
+
+function Row({ m }: { m: CustomerMessage }) {
+  const [more, setMore] = useState(false);
+  const st = MESSAGE_STATE[m.status];
+  return (
+    <Card style={{ gap: 6 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+        <Chip label={st.label} tone={st.tone} />
+        <Chip label={m.channel === 'email' ? 'Email' : 'WhatsApp'} tone="grey" />
+        {m.delivery && m.channel === 'whatsapp' ? <T kind="caption">({m.delivery})</T> : null}
+        <T kind="caption" style={{ marginLeft: 'auto' }}>{formatWhen(m.at)}</T>
+      </View>
+      <T kind="bodyBold">{m.typeLabel}</T>
+      <T kind="small" selectable>{m.customer.name || 'Customer'}{m.to ? ` · ${m.to}` : ''}</T>
+      {m.about ? <T kind="caption" numberOfLines={2}>{m.about}</T> : null}
+      {m.order ? (
+        <Pressable onPress={() => router.push({ pathname: '/orders/[id]', params: { id: m.order!.id } })} accessibilityRole="link" hitSlop={6}>
+          <T kind="label" style={{ color: colors.green }}>Order {m.order.ref} ›</T>
+        </Pressable>
+      ) : null}
+      {m.reason ? (
+        <Pressable onPress={() => setMore(!more)} disabled={!m.detail} accessibilityRole={m.detail ? 'button' : undefined}>
+          <T kind="small" style={{ color: m.status === 'failed' ? colors.bad : colors.warn }}>
+            {m.reason}{m.attempts > 1 ? ` (tried ${m.attempts} times)` : ''}{m.detail && !more ? '  · show details' : ''}
+          </T>
+          {more && m.detail ? <T kind="caption" selectable>{m.detail}</T> : null}
+        </Pressable>
+      ) : null}
+    </Card>
+  );
+}
+
+export default function CustomerMessages() {
+  const [f, setF] = useState<MessageFilters>({ ...NO_MESSAGE_FILTERS, period: 'today' });
+  const [typed, setTyped] = useState('');
+  const set = (patch: Partial<MessageFilters>) => setF((x) => ({ ...x, ...patch }));
+  const query = useInfiniteQuery({
+    queryKey: [...KEY, f],
+    queryFn: ({ pageParam }) => customerMessagesApi.list(f, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+  const { refreshing, onRefresh } = usePullRefresh(() => query.refetch());
+  const c = query.data?.pages[0]?.counts;
+  return (
+    <Screen refreshing={refreshing} onRefresh={onRefresh}>
+      <Stack.Screen options={{ title: 'Messages to customers' }} />
+      <T kind="caption">Every email and WhatsApp message to a customer — sent, failed or not sent, and why. Check the failed ones each day. Kept for 90 days. Nothing here sends a message.</T>
+      <Segmented value={f.period} onChange={(period) => set({ period })} options={[{ value: 'today', label: 'Today' }, { value: 'month', label: 'This month' }, { value: '', label: '90 days' }]} />
+      <Segmented value={f.channel} onChange={(channel) => set({ channel })} options={[{ value: '', label: 'Email + WhatsApp' }, { value: 'email', label: 'Email' }, { value: 'whatsapp', label: 'WhatsApp' }]} />
+      <SearchBar value={typed} onChange={(v) => { setTyped(v); if (!v.trim()) set({ q: '' }); }} placeholder="Customer email, phone or name" />
+      {typed.trim() && typed.trim() !== f.q ? (
+        <Pressable onPress={() => set({ q: typed.trim() })} accessibilityRole="button"><T kind="label" style={{ color: colors.green }}>Search “{typed.trim()}”</T></Pressable>
+      ) : null}
+      <Segmented
+        value={f.status}
+        onChange={(status) => set({ status })}
+        options={[
+          { value: '', label: c ? `All ${c.total}` : 'All' },
+          { value: 'failed', label: c ? `Failed ${c.failed}` : 'Failed' },
+          { value: 'skipped', label: c ? `Not sent ${c.skipped}` : 'Not sent' },
+          { value: 'sent', label: c ? `Sent ${c.sent}` : 'Sent' },
+        ]}
+      />
+      <PagedList
+        query={query}
+        what="Messages sent to customers"
+        rowsOf={(p) => p.messages}
+        empty={<Empty icon="mail-open-outline" title="No messages here" hint="Try a longer period or clear the search." />}
+        render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((m) => <Row key={m.id} m={m} />)}</View>}
+      />
+    </Screen>
+  );
+}
