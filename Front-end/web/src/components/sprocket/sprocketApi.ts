@@ -36,6 +36,8 @@ export type SprocketMessage = {
   text: string;
   refs?: SprocketRef[];
   feedback?: 'up' | 'down' | null;
+  /** When the server saved it (ISO). */
+  at?: string;
 };
 
 export type SprocketConversation = { conversationId: string | null; messages: SprocketMessage[] };

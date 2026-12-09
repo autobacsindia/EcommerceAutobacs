@@ -15,6 +15,8 @@ jest.mock('@/lib/api-client', () => ({
 jest.mock('@/lib/http/tokenManager', () => ({
   tokenManager: { ensureCsrfToken: jest.fn().mockResolvedValue(undefined), getHeaders: () => ({}) },
 }));
+const captureMessage = jest.fn();
+jest.mock('@sentry/nextjs', () => ({ captureMessage: (...a: unknown[]) => captureMessage(...a) }));
 jest.mock('next/link', () => ({ __esModule: true, default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 const mockUser = { role: 'staff', staff: { team: 'sales', isHead: false, active: true } };
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: mockUser }) }));
@@ -41,6 +43,7 @@ const ev = (name: string, data: unknown) => `event: ${name}\ndata: ${JSON.string
 beforeEach(() => {
   get.mockReset();
   post.mockReset();
+  captureMessage.mockReset();
   (global as unknown as { fetch: jest.Mock }).fetch = jest.fn();
 });
 
@@ -152,5 +155,74 @@ describe('SprocketChat', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'My day' }));
     expect(await screen.findByText('Half an ans')).toBeTruthy();
     await waitFor(() => expect(screen.queryByText(/Writing…|Thinking…/)).toBeNull());
+    expect(await screen.findByText(/connection dropped before Sprocket finished/)).toBeTruthy();
+  });
+
+  /** A Response whose body sends `text`, then the read rejects like a reset connection. */
+  function brokenResponse(text: string) {
+    const enc = new TextEncoder();
+    let sent = false;
+    return {
+      ok: true,
+      status: 200,
+      body: { getReader: () => ({ read: async () => {
+        if (!sent) { sent = true; return { done: false, value: enc.encode(text) }; }
+        throw new TypeError('network error');
+      } }) },
+    };
+  }
+
+  // Regression (2026-12-09): the server finished and saved the answer, but the browser lost
+  // the stream mid-answer. The read threw, and the page showed a bare "could not answer".
+  it('a stream that breaks mid-answer shows the answer the server saved', async () => {
+    const question = QUICK_ACTIONS[0].prompt;
+    let saved = false;
+    route();
+    get.mockImplementation((url: string) => {
+      if (url.endsWith('/conversation')) {
+        return Promise.resolve(saved
+          ? { conversationId: 'c'.repeat(24), messages: [
+            { id: 'u'.repeat(24), role: 'user', text: question, at: new Date().toISOString() },
+            { id: 'm'.repeat(24), role: 'assistant', text: 'Start with the Thar order.', refs: [], at: new Date().toISOString() },
+          ] }
+          : { conversationId: null, messages: [] });
+      }
+      if (url.endsWith('/status')) return Promise.resolve({ enabled: true, greeting: 'Hi', usage: { used: 3, cap: 100, remaining: 97 } });
+      if (url.endsWith('/briefing')) return Promise.resolve({ enabled: true, text: 'Briefing.', refs: [], generatedAt: '2026-12-04T03:00:00Z', cached: true });
+      return Promise.reject(new Error(url));
+    });
+    (global.fetch as jest.Mock).mockImplementation(async () => { saved = true; return brokenResponse(ev('delta', { text: 'Start with' })); });
+    wrap(<SprocketChat />);
+    fireEvent.click(await screen.findByRole('button', { name: 'My day' }));
+    expect(await screen.findByText('Start with the Thar order.')).toBeTruthy();
+    expect(screen.queryByText(/could not answer|connection dropped/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Helpful' })).toBeTruthy();
+    expect(captureMessage).toHaveBeenCalledWith('Sprocket chat stream dropped', expect.objectContaining({
+      tags: { feature: 'sprocket', cause: 'threw' },
+      extra: expect.objectContaining({ deltas: 1, error: 'TypeError' }),
+    }));
+    // Counts only: the question and the answer never reach the report.
+    expect(JSON.stringify(captureMessage.mock.calls)).not.toMatch(/Thar|What should I do/);
+  });
+
+  it('a broken stream with nothing saved keeps the partial text and says the connection dropped', async () => {
+    route();
+    (global.fetch as jest.Mock).mockResolvedValue(brokenResponse(ev('delta', { text: 'Half an ans' })));
+    wrap(<SprocketChat />);
+    fireEvent.click(await screen.findByRole('button', { name: 'My day' }));
+    expect(await screen.findByText(/connection dropped before Sprocket finished/)).toBeTruthy();
+    expect(screen.getByText(/Half an ans/)).toBeTruthy();
+  });
+
+  it('an old saved answer to the same question is not mistaken for this one', async () => {
+    const question = QUICK_ACTIONS[0].prompt;
+    route({ '/staff/sprocket/conversation': { conversationId: 'c'.repeat(24), messages: [
+      { id: 'u'.repeat(24), role: 'user', text: question, at: '2026-12-01T03:00:00Z' },
+      { id: 'm'.repeat(24), role: 'assistant', text: 'Last week\'s answer.', refs: [], at: '2026-12-01T03:00:05Z' },
+    ] } });
+    (global.fetch as jest.Mock).mockResolvedValue(brokenResponse(ev('status', { phase: 'thinking' })));
+    wrap(<SprocketChat />);
+    fireEvent.click(await screen.findByRole('button', { name: 'My day' }));
+    expect(await screen.findByText(/connection dropped before Sprocket finished/)).toBeTruthy();
   });
 });

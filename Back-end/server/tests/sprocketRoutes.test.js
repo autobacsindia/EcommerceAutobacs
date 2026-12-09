@@ -132,6 +132,23 @@ describe('Sprocket routes', () => {
     expect(history.body.messages.map((m) => m.text)).toEqual(['Hi Sprocket', 'Hello from Sprocket']);
   });
 
+  it('logs one line per chat turn with counts only, never the question or answer', async () => {
+    const seller = await signedIn('staff', { team: 'sales', active: true });
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      await seller.post('/chat/stream', { message: 'Secret question 42' }).buffer(true).parse((r, cb) => {
+        r.on('data', () => {});
+        r.on('end', () => cb(null, ''));
+      });
+      const lines = log.mock.calls.map((c) => c.join(' ')).filter((l) => l.startsWith('[Sprocket] chat'));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatch(/^\[Sprocket\] chat done in \d+ms: 1 text parts, 0 tool steps$/);
+      expect(lines.join(' ')).not.toMatch(/Secret question|Hello from Sprocket/);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it('refuses a POST without the CSRF token, and bad input before any API call', async () => {
     const seller = await signedIn('staff', { team: 'sales', active: true });
     expect((await seller.post('/chat/stream', { message: 'hi' }, false)).status).toBe(403);

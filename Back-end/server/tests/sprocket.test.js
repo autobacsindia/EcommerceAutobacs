@@ -513,3 +513,14 @@ describe('a chat turn', () => {
     expect(ttl[1].partialFilterExpression).toEqual({ expiresAt: { $type: 'date' } });
   });
 });
+
+describe('chatSummary (the per-turn log line)', () => {
+  it('names how the turn ended', async () => {
+    const { chatSummary } = await import('../routes/sprocket.js');
+    const sent = (o) => ({ delta: 0, tool: 0, done: 0, error: 0, ...o });
+    expect(chatSummary({ sent: sent({ delta: 3, tool: 1, done: 1 }), ms: 3863 })).toBe('[Sprocket] chat done in 3863ms: 3 text parts, 1 tool steps');
+    expect(chatSummary({ sent: sent({ error: 1 }), ms: 10 })).toMatch(/chat error in 10ms/);
+    expect(chatSummary({ sent: sent({ delta: 2 }), ms: 900, clientGoneMs: 850 })).toBe('[Sprocket] chat client_gone in 900ms: 2 text parts, 0 tool steps client_gone_after=850ms');
+    expect(chatSummary({ sent: sent(), ms: 5 })).toMatch(/chat no_end in 5ms/);
+  });
+});
