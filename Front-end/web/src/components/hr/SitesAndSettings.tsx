@@ -182,6 +182,7 @@ function SettingsForm({ settings }: { settings: HrSettings }) {
   const [initial] = useState<Required<HrSettingsInput>>(() => ({
     maxFaceAttempts: settings.maxFaceAttempts, offlineMaxHours: settings.offlineMaxHours, gpsMaxAccuracyM: settings.gpsMaxAccuracyM,
     payday: settings.payday, leaveHeadStep: settings.leaveHeadStep, includeIncentives: settings.includeIncentives,
+    punchMovementCheck: settings.punchMovementCheck === true,
     // Older servers send nothing → the server default.
     clockInReminder: settings.clockInReminder !== false, clockOutReminder: settings.clockOutReminder !== false,
     alarmClockIn: settings.alarmClockIn !== false, alarmClockOut: settings.alarmClockOut !== false,
@@ -218,6 +219,15 @@ function SettingsForm({ settings }: { settings: HrSettings }) {
           />
         </label>
       ))}
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={f.punchMovementCheck} onChange={(e) => setF((p) => ({ ...p, punchMovementCheck: e.target.checked }))} />
+        <span>
+          Ask for a head movement at clock-in
+          <span className="block text-xs text-gray-500">
+            Off: one quick look at the camera. On: staff also turn their head or move closer, which a photo of a face cannot do.
+          </span>
+        </span>
+      </label>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={f.leaveHeadStep} onChange={(e) => setF((p) => ({ ...p, leaveHeadStep: e.target.checked }))} />
         Team head approves leave before HR

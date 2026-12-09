@@ -100,7 +100,36 @@ export function decodeDetections(outputs, { width, height }) {
   const kept = [];
   for (const f of faces) if (kept.every((k) => iou(k.box, f.box) < NMS_IOU)) kept.push(f);
   // Inside the real image (the letterbox padding has no faces).
-  return kept.filter((f) => f.box.x + f.box.w / 2 < width && f.box.y + f.box.h / 2 < height);
+  return dropEchoes(kept.filter((f) => f.box.x + f.box.w / 2 < width && f.box.y + f.box.h / 2 < height));
+}
+
+// A second box that sits mostly inside a bigger one is the same face seen twice
+// (YuNet does this on a turned head: a full-face box plus a smaller box on the
+// near cheek). IoU-NMS misses it because the small box's IoU with the big one is
+// low. Owner report 2026-12-09: the right/left set-up photos were refused with
+// "Only you should be in the picture." while one person was in front of the camera.
+const NESTED_MIN = 0.6;          // share of the smaller box inside the bigger
+// A face this much smaller than the main one is far in the background: too small
+// to be matched to anyone, so it is not "another person in the picture".
+const BACKGROUND_AREA = 0.04;
+
+const area = (b) => b.w * b.h;
+const insideShare = (small, big) => {
+  const x1 = Math.max(small.x, big.x); const y1 = Math.max(small.y, big.y);
+  const x2 = Math.min(small.x + small.w, big.x + big.w); const y2 = Math.min(small.y + small.h, big.y + big.h);
+  return (Math.max(0, x2 - x1) * Math.max(0, y2 - y1)) / (area(small) || 1);
+};
+
+/** Faces that are separate people near the camera (largest first). */
+export function dropEchoes(faces) {
+  const bySize = [...faces].sort((a, b) => area(b.box) - area(a.box));
+  const kept = [];
+  for (const f of bySize) {
+    if (kept.length && area(f.box) < BACKGROUND_AREA * area(kept[0].box)) continue;
+    if (kept.some((k) => insideShare(f.box, k.box) >= NESTED_MIN)) continue;
+    kept.push(f);
+  }
+  return kept;
 }
 
 /**

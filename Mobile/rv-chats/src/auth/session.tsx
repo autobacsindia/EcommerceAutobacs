@@ -29,6 +29,8 @@ type SessionValue = {
   meError: unknown;
   retry: () => void;
   signIn: (identifier: string, password: string) => Promise<void>;
+  /** Finishes Google sign-in with the code and secret from src/auth/googleSignIn.ts. */
+  signInWithGoogle: (code: string, verifier: string) => Promise<void>;
   signOut: () => Promise<void>;
   /** Every account saved on this phone (the one in use included). */
   accounts: SavedAccount[];
@@ -157,6 +159,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [qc],
   );
 
+  const signInWithGoogle = useCallback(
+    async (code: string, verifier: string) => {
+      await api.loginWithGoogle(code, verifier);
+      qc.removeQueries();
+      setSignedIn(true);
+    },
+    [qc],
+  );
+
   const signOut = useCallback(async () => {
     const cur = meIdRef.current;
     try {
@@ -180,10 +191,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<SessionValue>(
     () => ({
-      phase, me: me.data ?? null, meError: me.data ? null : me.error, retry: () => void me.refetch(), signIn, signOut,
+      phase, me: me.data ?? null, meError: me.data ? null : me.error, retry: () => void me.refetch(), signIn, signInWithGoogle, signOut,
       accounts, switchTo, addAccount, continueAs, describeMe,
     }),
-    [phase, me, signIn, signOut, accounts, switchTo, addAccount, continueAs, describeMe],
+    [phase, me, signIn, signInWithGoogle, signOut, accounts, switchTo, addAccount, continueAs, describeMe],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

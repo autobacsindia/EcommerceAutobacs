@@ -120,7 +120,7 @@ router.get('/me/face', loadSelfEmployee, handle(async (req, res) => {
   res.json({ success: true, face: await faceStatus(req.employee._id) });
 }));
 router.post('/me/face/challenge', hrPunchRateLimit, loadSelfEmployee, handle(async (req, res) => {
-  res.status(201).json({ success: true, challenge: await issueChallenge(req.employee, req.body?.purpose || 'punch') });
+  res.status(201).json({ success: true, challenge: await issueChallenge(req.employee, req.body?.purpose || 'punch', { poses: req.body?.poses === true }) });
 }));
 router.post('/me/face/consent', hrPunchRateLimit, loadSelfEmployee, handle(async (req, res) => {
   const face = await giveConsent(req.employee, {

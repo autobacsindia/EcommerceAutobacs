@@ -224,6 +224,18 @@ const paymentRequestRepository = {
     .lean(),
 
   /**
+   * EVERY request waiting for the admin to pay (approved or on hold) — supplier and
+   * expense, rupee and foreign — oldest first, for the admin's "To pay" list
+   * (services/adminToPayService.js). Bounded by `limit`; index payment_request_status.
+   * Only what a list row shows: no payee bank details, files or history.
+   */
+  findToPay: (limit) => PaymentRequest.find({ status: { $in: ['approved', 'on_hold'] } })
+    .sort({ createdAt: 1, _id: 1 })
+    .limit(limit)
+    .select('number kind status team category amount currency foreignAmount payee.name orderNumber customer.name requestedByName approvedAt createdAt credit reimbursement.type subscription.name subscription.number')
+    .lean(),
+
+  /**
    * Supplier requests waiting for the admin to pay (approved or on hold), oldest
    * first, for the "To pay, by supplier" view. Bounded: the open queue is small,
    * and `limit` caps it (index payment_request_status).

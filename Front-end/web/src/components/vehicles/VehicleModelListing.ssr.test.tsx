@@ -53,7 +53,9 @@ jest.mock('@/components/products/redesign/StoreProductCard', () => {
   const { productUrl: url } = jest.requireActual('@/lib/types');
   return {
     __esModule: true,
-    default: ({ product }: { product: { name: string } }) => <a href={url(product)}>{product.name}</a>,
+    default: ({ product, priority }: { product: { name: string }; priority?: boolean }) => (
+      <a href={url(product)} data-priority={priority ? 'yes' : 'no'}>{product.name}</a>
+    ),
   };
 });
 
@@ -72,6 +74,25 @@ function productHrefs(html: string): string[] {
 
 beforeEach(() => {
   suspendSearchParams = false;
+});
+
+describe('/model/<slug> first-row photos', () => {
+  /**
+   * A card without `priority` gets a lazy photo that EnhancedImage keeps at
+   * opacity-0 until React has hydrated. On the first row that meant a slow phone
+   * showed the grid with no pictures until every script had run (4.1–5.0 s on the
+   * live site, 2026-12-08). /products and ProductGrid mark their first
+   * GRID_PRIORITY_IMAGES cards; this listing builds its own grid and did not.
+   */
+  it('marks only the first row of cards as priority', () => {
+    const html = renderToString(
+      <VehicleModelListing slug="toyota-hilux-travo" pageNumber={1} initialData={seed as never} initialVehicle={{ make: 'Toyota' }} />,
+    );
+    const flags = [...html.matchAll(/data-priority="(yes|no)"/g)].map((m) => m[1]);
+    expect(flags).toHaveLength(12);
+    expect(flags.slice(0, 4)).toEqual(['yes', 'yes', 'yes', 'yes']);
+    expect(flags.slice(4).every((f) => f === 'no')).toBe(true);
+  });
 });
 
 describe('/model/<slug> server HTML', () => {

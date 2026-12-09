@@ -1,7 +1,7 @@
 
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import RegisterPage from '../register/page';
+import RegisterPage from '../register/RegisterClient';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 

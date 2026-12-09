@@ -53,8 +53,24 @@ jobs:
           cache: "npm"
           cache-dependency-path: Back-end/server/package-lock.json
       - run: npm ci
+      # Same rule as `npm audit --omit=dev --audit-level=critical`: any CRITICAL
+      # advisory on a production dependency fails this job.
+      #
+      # TEMPORARY EXCEPTION — exactly one advisory, owner-approved 2026-12-09,
+      # EXPIRES 2026-12-23: GHSA-qmhq-mh7j-xr7c (mongodb driver SRV validation).
+      # Its only patched version is driver 7.8.0 and every mongoose 8 release pins
+      # driver ~6.20.0, so it cannot be cleared without the mongoose 9 upgrade.
+      # Remove when mongoose 9 / driver >=7.8.0 lands.
+      #
+      # The list and its expiry live in Back-end/server/scripts/ci/auditGate.mjs
+      # (tests: tests/auditGate.test.js). The gate fails closed: empty or unreadable
+      # audit output, any other critical, or this exception past its expiry = red.
       - name: npm audit (prod deps, fail on critical)
-        run: npm audit --omit=dev --audit-level=critical
+        run: |
+          # npm audit exits non-zero whenever it finds anything, so the verdict is
+          # taken from the report by auditGate.mjs, never from this exit code.
+          npm audit --omit=dev --json > "$RUNNER_TEMP/npm-audit.json" || true
+          node scripts/ci/auditGate.mjs "$RUNNER_TEMP/npm-audit.json"
 
   audit-frontend:
     name: Dependency audit (frontend)

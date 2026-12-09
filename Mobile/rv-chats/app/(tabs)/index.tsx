@@ -96,7 +96,8 @@ export default function Chats() {
   const chips: { value: Filter; label: string; count?: number }[] = [
     { value: 'all', label: 'All' },
     { value: 'unread', label: 'Unread', count: counts.unread },
-    { value: 'groups', label: 'Groups & teams', count: counts.groups },
+    { value: 'spaces', label: 'Spaces', count: counts.spaces },
+    { value: 'teams', label: 'Between teams', count: counts.teams },
   ];
 
   return (
@@ -174,6 +175,10 @@ export default function Chats() {
         ListEmptyComponent={
           filter === 'unread' ? (
             <EmptyState icon="checkmark-done" title="All caught up" text="Nothing unread right now." />
+          ) : filter === 'teams' && !term ? (
+            <EmptyState icon="swap-horizontal" title="No chats between teams" text="Chats between your team and another team show here." />
+          ) : filter === 'spaces' && !term ? (
+            <EmptyState icon="people" title="No spaces yet" text="Team spaces and group chats show here." action={{ label: 'New chat', onPress: () => router.push('/new') }} />
           ) : term ? (
             <EmptyState icon="search" title="No chats match" text={`No chat or person called “${term}”. Start a new chat to find anyone on the team.`} action={{ label: 'New chat', onPress: () => router.push('/new') }} />
           ) : (
