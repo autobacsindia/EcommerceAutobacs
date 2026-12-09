@@ -13,11 +13,11 @@ import { plainText } from '../lib/richText';
 import { colors, font, spacing } from '../theme';
 import { Avatar, Badge, ReadTick } from '../ui/chat';
 import { tickFor } from '../lib/timeline';
+import { chatLook, type ChatLook } from '../lib/chatLook';
 
-export function channelIcon(c: Channel): 'people' | 'megaphone' | 'chatbubbles' | undefined {
-  if (c.kind === 'dm' && !c.group) return undefined;
-  if (c.key === 'company') return 'megaphone';
-  return c.group || c.kind === 'space' ? 'people' : 'chatbubbles';
+/** The chat's own icon and colour (groups, spaces, between teams); null for a person. */
+export function channelIcon(c: Channel): ChatLook | null {
+  return chatLook(c);
 }
 
 type Props = {

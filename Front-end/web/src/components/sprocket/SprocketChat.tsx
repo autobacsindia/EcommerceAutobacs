@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import * as Sentry from '@sentry/nextjs';
 import { Loader2, RefreshCw, Send, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { viewerOf } from '@/lib/entityLinks';
@@ -28,6 +29,10 @@ export const QUICK_ACTIONS = [
 ] as const;
 
 type Turn = SprocketMessage & { pending?: boolean; activity?: string; failed?: boolean };
+
+const DROPPED_MESSAGE = 'The connection dropped before Sprocket finished. Please try again.';
+// The saved answer's time comes from the server clock; allow for drift.
+const RECOVER_SKEW_MS = 60_000;
 
 function BriefingCard({ viewer }: { viewer: ReturnType<typeof viewerOf> }) {
   const qc = useQueryClient();
@@ -116,6 +121,40 @@ export default function SprocketChat() {
     return next;
   });
 
+  /**
+   * The stream broke before done/error. The server usually finished and saved the
+   * answer anyway, so read it back from the saved conversation rather than show a
+   * failure. Reports only counts and the error's name — never the question or answer.
+   */
+  async function recoverDropped(
+    message: string,
+    startedAt: number,
+    info: { deltas: number; cause: 'closed' | 'threw'; error?: unknown },
+  ) {
+    Sentry.captureMessage('Sprocket chat stream dropped', {
+      level: 'warning',
+      tags: { feature: 'sprocket', cause: info.cause },
+      extra: { deltas: info.deltas, ms: Date.now() - startedAt, error: info.error instanceof Error ? info.error.name : typeof info.error },
+    });
+    // The day's count moved on the server whatever happened here.
+    qc.invalidateQueries({ queryKey: sprocketKeys.status() });
+    try {
+      const saved = await getConversation();
+      const last = saved.messages[saved.messages.length - 1];
+      const asked = saved.messages[saved.messages.length - 2];
+      const fresh = last?.role === 'assistant' && asked?.role === 'user' && asked.text === message
+        && (!last.at || new Date(last.at).getTime() >= startedAt - RECOVER_SKEW_MS);
+      if (fresh) {
+        setConversationId(saved.conversationId);
+        patchLast((t) => ({ ...t, pending: false, failed: false, activity: undefined, id: last.id, refs: last.refs, text: last.text }));
+        return;
+      }
+    } catch {
+      /* fall through to the failure message */
+    }
+    patchLast((t) => ({ ...t, pending: false, failed: true, activity: undefined, text: t.text ? `${t.text}\n\n${DROPPED_MESSAGE}` : DROPPED_MESSAGE }));
+  }
+
   async function send(text: string) {
     const message = text.trim();
     if (!message || sending) return;
@@ -124,8 +163,13 @@ export default function SprocketChat() {
     setTurns((ts) => [...ts, { role: 'user', text: message }, { role: 'assistant', text: '', pending: true, activity: 'Thinking' }]);
     const ctrl = new AbortController();
     abort.current = ctrl;
+    const startedAt = Date.now();
+    let ended = false; // a done or error event arrived
+    let deltas = 0;
     try {
       await streamChat({ message, conversationId }, (e) => {
+        if (e.event === 'done' || e.event === 'error') ended = true;
+        if (e.event === 'delta') deltas += 1;
         if (e.event === 'delta') patchLast((t) => ({ ...t, text: t.text + e.data.text, activity: undefined }));
         else if (e.event === 'tool') patchLast((t) => ({ ...t, activity: e.data.label }));
         else if (e.event === 'done') {
@@ -140,11 +184,16 @@ export default function SprocketChat() {
           if (e.data.off) qc.invalidateQueries({ queryKey: sprocketKeys.status() });
         }
       }, ctrl.signal);
-      // A stream that ended without done/error (dropped connection).
-      patchLast((t) => (t.pending ? { ...t, pending: false, failed: true, activity: undefined, text: t.text || 'The connection dropped. Please try again.' } : t));
+      // A stream that closed without done/error: the connection dropped.
+      if (!ended && !ctrl.signal.aborted) await recoverDropped(message, startedAt, { deltas, cause: 'closed' });
     } catch (err) {
-      if (!ctrl.signal.aborted) {
-        patchLast((t) => ({ ...t, pending: false, failed: true, activity: undefined, text: errorMessage(err, 'Sprocket could not answer just now. Please try again.') }));
+      if (ctrl.signal.aborted) return;
+      if (ended) {
+        // The answer already arrived; only reading the tail failed.
+        patchLast((t) => (t.pending ? { ...t, pending: false, activity: undefined } : t));
+      } else {
+        // The browser lost the stream mid-answer (a network or proxy reset throws here).
+        await recoverDropped(message, startedAt, { deltas, cause: 'threw', error: err });
       }
     } finally {
       setSending(false);

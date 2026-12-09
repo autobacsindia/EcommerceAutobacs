@@ -160,6 +160,8 @@ const TOOL_LABELS = {
   search_products: 'Searching the catalogue',
   vehicle_fitment: 'Checking what fits',
   team_issues: 'Checking the team',
+  orders_summary: 'Counting the orders',
+  my_approvals: 'Checking payment requests',
 };
 
 /** Clean a typed message: text only, bounded, never empty. */
