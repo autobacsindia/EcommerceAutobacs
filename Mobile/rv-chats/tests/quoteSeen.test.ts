@@ -31,7 +31,7 @@ describe('quote-reply', () => {
       upload: (path: string, form: FormData) => (calls.push({ path, form }), Promise.resolve({ message: {}, thread: null })),
       get: (path: string) => (calls.push({ path }), Promise.resolve({ messageId: 'm1', seen: [], notSeen: [] })),
     } as unknown as Http;
-    const api = createChatApi(http);
+    const api = createChatApi(http, async () => new Blob());
     await api.send('c1', { text: 'yes', clientId: 'cid-12345678', quoteId: 'm1' });
     await api.send('c1', { text: 'no quote', clientId: 'cid-12345679', quoteId: null });
     await api.send('c1', { text: '', clientId: 'cid-12345670', quoteId: 'm1', files: [{ uri: 'file:///a.jpg', name: 'a.jpg', mime: 'image/jpeg' }] });

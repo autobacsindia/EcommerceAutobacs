@@ -23,8 +23,27 @@ const qs = (params: Record<string, string | number | null | undefined>): string 
 /** A thread loads at most this many pages of 100 replies (a cheap phone must not pull thousands). */
 export const THREAD_MAX_PAGES = 10;
 
+/** Turns a file on the phone (or a web blob: URI) into a multipart part. Injected so tests can drive it. */
+export type ToPart = (f: { uri: string; name: string; mime: string }) => Promise<Blob>;
+
+/** Reads a file on the phone's disk into memory. */
+export type ReadFile = (uri: string) => Promise<Uint8Array>;
+
+/**
+ * One file as a multipart part, for the phone.
+ *
+ * Expo's `fetch` (the global one since SDK 52) does NOT accept React Native's
+ * old `{ uri, name, type }` part: it throws before anything is sent, which the
+ * app then showed as "No internet". It accepts a part that carries its own
+ * bytes, so that is what this builds. `bytes` is read only when the request is
+ * sent. Same fix as the staff app (PR #931).
+ */
+export function filePart(uri: string, name: string, type: string, readFile: ReadFile): Blob {
+  return { name, type, bytes: () => readFile(uri) } as unknown as Blob;
+}
+
 /** Multipart body for a message with files (the server's one send route takes both). */
-export function messageForm(input: SendInput): FormData {
+export async function messageForm(input: SendInput, toPart: ToPart): Promise<FormData> {
   const form = new FormData();
   form.append('text', input.text);
   form.append('clientId', input.clientId);
@@ -32,13 +51,12 @@ export function messageForm(input: SendInput): FormData {
   if (input.threadRoot) form.append('threadRoot', input.threadRoot);
   if (input.quoteId) form.append('quoteId', input.quoteId);
   for (const f of input.files ?? []) {
-    // React Native's FormData takes { uri, name, type } for a file on the phone.
-    form.append('files', { uri: f.uri, name: f.name, type: f.mime } as unknown as Blob);
+    form.append('files', await toPart(f), f.name);
   }
   return form;
 }
 
-export function createChatApi(http: Http) {
+export function createChatApi(http: Http, toPart: ToPart) {
   return {
     login: async (identifier: string, password: string): Promise<void> => {
       // Same staff login as the panel: email, or a company-account username, in `email`.
@@ -71,9 +89,9 @@ export function createChatApi(http: Http) {
     //    only lets a person change their own name, photo and status — never role or team) ──
     setName: (name: string) => http.put<{ user: { name: string } }>('/profile', { name }),
     /** A photo from the phone ({ uri, name, mime }); replaces the old one only after the new one is stored. */
-    uploadAvatar: (f: { uri: string; name: string; mime: string }) => {
+    uploadAvatar: async (f: { uri: string; name: string; mime: string }) => {
       const form = new FormData();
-      form.append('avatar', { uri: f.uri, name: f.name, type: f.mime } as unknown as Blob);
+      form.append('avatar', await toPart(f), f.name);
       return http.upload<{ avatar: { url: string } }>('/profile/avatar', form);
     },
     removeAvatar: () => http.del('/profile/avatar'),
@@ -107,7 +125,7 @@ export function createChatApi(http: Http) {
       const path = `/chat/channels/${enc(channelId)}/messages`;
       if (input.files?.length) {
         const bytes = input.files.reduce((n, f) => n + (f.size ?? 0), 0);
-        return http.upload(path, messageForm(input), uploadTimeoutMs(bytes));
+        return http.upload(path, await messageForm(input, toPart), uploadTimeoutMs(bytes));
       }
       return http.post(path, {
         text: input.text,
