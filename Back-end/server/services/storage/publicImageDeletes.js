@@ -36,6 +36,10 @@ import { deleteManyFromCloudinary } from '../../utils/cloudinaryHelpers.js';
  * R2_PUBLIC_BASE_URL, and a URL we do not recognise at all is treated as
  * Cloudinary, which is the pre-migration default everywhere else.
  */
+/** Keys written by the wp-content migration; shared across documents. */
+export const SHARED_LEGACY_PREFIX = 'autobacs/wp-legacy/';
+export const isSharedLegacyKey = (key) => typeof key === 'string' && key.startsWith(SHARED_LEGACY_PREFIX);
+
 export const isR2Image = (url) => {
   const base = process.env.R2_PUBLIC_BASE_URL || '';
   if (!base || typeof url !== 'string' || !url) return false;
@@ -64,6 +68,16 @@ export const deleteHostedImages = async (refs = []) => {
   for (const ref of list) {
     const id = ref.public_id || ref.publicId;
     if (!id) continue;
+    /*
+      Rehosted WordPress images are SHARED: the migration
+      (scripts/migrate-wp-content-images.js) uploads each legacy file once and
+      points every product, article and banner that used it at the same key.
+      Removing the image from one product must not delete it from the other
+      forty-nine, so these keys are never deleted from a single document's
+      edit. A few orphaned legacy files cost cents; a deleted shared one breaks
+      pages with no error anywhere.
+    */
+    if (isSharedLegacyKey(id)) continue;
     (isR2Image(ref.url) ? r2Keys : cloudinaryIds).push(id);
   }
 

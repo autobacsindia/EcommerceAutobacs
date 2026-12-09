@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import SeoSchema from "./shared/seoSchema.js";
+import noLegacyWpUrlsPlugin from './plugins/noLegacyWpUrls.js';
 
 /**
  * Per-route SEO for static, entity-less pages (careers, contact, about, legal,
@@ -28,5 +29,7 @@ const PageSeoSchema = new mongoose.Schema(
 );
 
 // Note: the unique index on `path` is declared inline via `unique: true` above.
+
+PageSeoSchema.plugin(noLegacyWpUrlsPlugin);
 
 export default mongoose.model("PageSeo", PageSeoSchema);

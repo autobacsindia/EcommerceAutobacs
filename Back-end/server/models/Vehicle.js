@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import noLegacyWpUrlsPlugin from './plugins/noLegacyWpUrls.js';
 
 const VehicleSchema = new mongoose.Schema({
   make: {
@@ -34,5 +35,7 @@ const VehicleSchema = new mongoose.Schema({
 
 // Compound index for vehicle queries
 VehicleSchema.index({ make: 1, model: 1 });
+
+VehicleSchema.plugin(noLegacyWpUrlsPlugin);
 
 export default mongoose.model("Vehicle", VehicleSchema);

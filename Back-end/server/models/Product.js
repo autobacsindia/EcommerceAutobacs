@@ -8,6 +8,7 @@ import { SHIPPING_SIZE_LIMITS as SZ, LISTED_SIZE_SOURCE_MAX } from '../utils/shi
 import { SHIPPING_CLASSES, SHIPPING_CLASS_SOURCES } from '../utils/shippingClass.js';
 import { FESTIVAL_SETTING_MODE, FESTIVAL_CUSTOM_PERCENT_MIN, FESTIVAL_CUSTOM_PERCENT_MAX, VARIANT_SETTING_MODES } from '../utils/festivalOffer.js';
 import slugHistoryPlugin from './plugins/slugHistory.js';
+import noLegacyWpUrlsPlugin from './plugins/noLegacyWpUrls.js';
 
 // One selectable model of a `variable` product (e.g. the car model a filter fits).
 // Each variant carries its OWN price + stock status, independent of its siblings —
@@ -704,5 +705,7 @@ ProductSchema.pre(['findOneAndUpdate', 'updateOne', 'updateMany'], function () {
 
 // Old slugs are kept so a renamed URL 301s instead of 404ing — see the plugin.
 ProductSchema.plugin(slugHistoryPlugin);
+
+ProductSchema.plugin(noLegacyWpUrlsPlugin);
 
 export default mongoose.model("Product", ProductSchema);
