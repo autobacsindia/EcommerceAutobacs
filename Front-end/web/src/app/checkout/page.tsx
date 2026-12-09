@@ -24,6 +24,7 @@ import {
   type PaymentChoice,
 } from '@/lib/paymentChoices';
 import { streetLines, isAddressComplete, savedAddressStreet, ADDRESS_FIELD_TEXT, ADDRESS_LIMITS } from '@/lib/deliveryAddress';
+import { isValidPinCode } from '@/lib/utils';
 import { validateCheckoutAddress, firstAddressError, type AddressErrors, type AddressField } from '@/lib/checkout/addressValidation';
 import { BUYER_TYPES, checkGstin, normalizeGstin, type BuyerType } from '@/lib/legal/buyerTypes';
 import { enterpriseBlockError } from '@/lib/legal/checkoutBuyer';
@@ -41,6 +42,8 @@ import DeliveryFeeBreakdown from '@/components/checkout/DeliveryFeeBreakdown';
 import { useDeliveryFeeOffer, useDeliveryPin } from '@/hooks/useDeliveryFeeOffer';
 import { useCheckoutQuote, type CheckoutQuote } from '@/hooks/useCheckoutQuote';
 import { findFestivalOfferLine } from '@/lib/festival/festivalOfferQuote';
+import { resolveLinePrice } from '@/lib/checkout/quoteLines';
+import PriceChangeNotice from '@/components/checkout/PriceChangeNotice';
 import FestivalOfferTag from '@/components/festival/FestivalOfferTag';
 import { useFestivalOfferLabel } from '@/components/festival/FestivalThemeContext';
 import { saleEventName } from '@/lib/festival/themes';
@@ -104,6 +107,9 @@ const fromSaved = (addr: SavedAddress): Address => {
     city: addr.city, state: addr.state, postalCode: addr.postalCode, country: addr.country, phone: addr.phone,
   };
 };
+
+/** Review step, beside the address and on a blocked pay button. */
+const PIN_MISSING_AT_PAY = 'Your delivery address needs a valid 6-digit PIN code before you can pay.';
 
 const EMPTY_ADDRESS: Omit<Address, 'fullName'> = {
   houseNumber: '', street: '', landmark: '', city: '', state: '', postalCode: '', country: 'India', phone: '',
@@ -548,8 +554,17 @@ function CheckoutPageContent() {
     setCurrentStep('payment');
   };
 
+  // The delivery PIN code is mandatory to pay (owner, 2026-12-08). The address step
+  // already checks it; this is what the pay buttons themselves hang on, so no path
+  // to the review step can pay without one.
+  const hasValidPin = isValidPinCode(address.postalCode);
+
   // Step 1: validate prices server-side, then either proceed or pause for confirmation.
   const handlePlaceOrder = async () => {
+    if (!hasValidPin) {
+      toast.error(PIN_MISSING_AT_PAY);
+      return;
+    }
     if (isGuest && !guestEmail && !guestPhone) {
       toast.error('Please enter email or phone number for guest checkout');
       return;
@@ -617,6 +632,12 @@ function CheckoutPageContent() {
     // unaccepted order anyway; this keeps the buyer from a pointless round-trip.)
     if (!acceptedTerms) {
       toast.error('Please accept the Terms and Conditions to place your order');
+      return;
+    }
+    // Same funnel, same reason: no order (and so no payment) without a valid
+    // delivery PIN code. The buttons are disabled too; the server is the authority.
+    if (!hasValidPin) {
+      toast.error(PIN_MISSING_AT_PAY);
       return;
     }
     setLoading(true);
@@ -940,6 +961,12 @@ function CheckoutPageContent() {
                       <p className="text-[12px] uppercase tracking-[0.12em] text-gold mt-0.5 font-semibold">{item.variantLabel}</p>
                     )}
                     <p className="text-ink-muted font-display text-xs mt-0.5">Qty: {item.quantity}</p>
+                    {/* Server-decided: the catalogue price moved since this was added. */}
+                    <PriceChangeNotice
+                      change={item.priceChange}
+                      formatMoney={(n) => formatRupees(n, { exact: true })}
+                      className="mt-1"
+                    />
                     {/* Server-priced Diwali offer for this line (never computed here). */}
                     <FestivalOfferTag
                       offer={findFestivalOfferLine(reviewQuote, item.product._id, item.variantId)}
@@ -950,10 +977,11 @@ function CheckoutPageContent() {
                   </div>
                   {(() => {
                     const offerLine = findFestivalOfferLine(reviewQuote, item.product._id, item.variantId);
-                    const unit = offerLine ? offerLine.finalPrice : (item.price ?? item.product.price);
+                    // The server's line total (quote.lines) — what the total below is the sum of.
+                    const { lineTotal } = resolveLinePrice(reviewQuote, item);
                     return (
                       <div className="text-right">
-                        <p className="font-display font-bold text-gold">{formatRupees(unit * item.quantity, { exact: true })}</p>
+                        <p className="font-display font-bold text-gold">{formatRupees(lineTotal, { exact: true })}</p>
                         {offerLine && (
                           <p className="text-xs text-ink-muted line-through">{formatRupees(offerLine.basePrice * item.quantity, { exact: true })}</p>
                         )}
@@ -1025,7 +1053,12 @@ function CheckoutPageContent() {
             </div>
 
             <button
-              onClick={() => setCurrentStep('address')}
+              onClick={() => {
+                // The PIN typed on the cart carries into a blank address form, so the
+                // customer is not asked for it twice. A saved address keeps its own.
+                if (deliveryPin) setAddress((prev) => (prev.postalCode.trim() ? prev : { ...prev, postalCode: deliveryPin }));
+                setCurrentStep('address');
+              }}
               disabled={stockValidationErrors.length > 0}
               className="w-full bg-gold hover:opacity-90 text-white font-display font-bold py-3 rounded-full disabled:bg-obsidian-deep disabled:text-ink-muted disabled:cursor-not-allowed transition-colors"
             >
@@ -1360,7 +1393,7 @@ function CheckoutPageContent() {
                     <div className="flex gap-3">
                       <button
                         onClick={() => placeOrderWithValidation(serverValidation)}
-                        disabled={loading || isRazorpayProcessing || !acceptedTerms}
+                        disabled={loading || isRazorpayProcessing || !acceptedTerms || !hasValidPin}
                         className="flex-1 bg-green-600 hover:bg-green-700 text-white font-display font-bold uppercase tracking-[0.12em] py-2.5 rounded-lg disabled:bg-obsidian-deep disabled:text-ink-muted disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-colors text-sm"
                       >
                         {loading || isRazorpayProcessing ? (
@@ -1390,6 +1423,14 @@ function CheckoutPageContent() {
                 ))}
                 <p className="text-ink/70 font-display text-sm">{address.city}, {address.state} {address.postalCode}</p>
                 <p className="text-ink-muted font-display text-sm">{address.phone}</p>
+                {!hasValidPin && (
+                  <p role="alert" data-testid="review-pin-required" className="mt-2 text-sm font-display text-red-600">
+                    {PIN_MISSING_AT_PAY}{' '}
+                    <button type="button" onClick={() => { setShowAddressForm(true); setCompletingIndex(selectedAddressIndex); setCurrentStep('address'); }} className="underline font-semibold">
+                      Edit address
+                    </button>
+                  </p>
+                )}
               </div>
               <div className="border-t border-hairline pt-4">
                 <h3 className="text-[12px] font-display font-bold text-ink-muted uppercase tracking-[0.12em] mb-2">Payment Method</h3>
@@ -1509,7 +1550,7 @@ function CheckoutPageContent() {
             {!priceConfirmationPending && (
               <button
                 onClick={handlePlaceOrder}
-                disabled={loading || isRazorpayProcessing || !acceptedTerms}
+                disabled={loading || isRazorpayProcessing || !acceptedTerms || !hasValidPin}
                 className="w-full bg-green-600 hover:bg-green-700 text-white font-display font-bold uppercase tracking-[0.12em] py-3 rounded-lg disabled:bg-obsidian-deep disabled:text-ink-muted disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-colors"
               >
                 {loading || isRazorpayProcessing ? (

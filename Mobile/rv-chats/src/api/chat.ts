@@ -6,6 +6,7 @@
  * Pure over an injected Http, so tests drive it with a fake (tests/chatApi.test.ts).
  */
 import type { Http } from './http';
+import { uploadTimeoutMs } from '../lib/files';
 import type {
   CallHistoryItem,
   Channel, CrossPage, LocalFile, Me, Message, MessagePage, NotifyLevel, Person, SeenBy, SendInput, ThreadPage,
@@ -19,8 +20,30 @@ const qs = (params: Record<string, string | number | null | undefined>): string 
   return parts.length ? `?${parts.join('&')}` : '';
 };
 
+/** A thread loads at most this many pages of 100 replies (a cheap phone must not pull thousands). */
+export const THREAD_MAX_PAGES = 10;
+
+/** Turns a file on the phone (or a web blob: URI) into a multipart part. Injected so tests can drive it. */
+export type ToPart = (f: { uri: string; name: string; mime: string }) => Promise<Blob>;
+
+/** Reads a file on the phone's disk into memory. */
+export type ReadFile = (uri: string) => Promise<Uint8Array>;
+
+/**
+ * One file as a multipart part, for the phone.
+ *
+ * Expo's `fetch` (the global one since SDK 52) does NOT accept React Native's
+ * old `{ uri, name, type }` part: it throws before anything is sent, which the
+ * app then showed as "No internet". It accepts a part that carries its own
+ * bytes, so that is what this builds. `bytes` is read only when the request is
+ * sent. Same fix as the staff app (PR #931).
+ */
+export function filePart(uri: string, name: string, type: string, readFile: ReadFile): Blob {
+  return { name, type, bytes: () => readFile(uri) } as unknown as Blob;
+}
+
 /** Multipart body for a message with files (the server's one send route takes both). */
-export function messageForm(input: SendInput): FormData {
+export async function messageForm(input: SendInput, toPart: ToPart): Promise<FormData> {
   const form = new FormData();
   form.append('text', input.text);
   form.append('clientId', input.clientId);
@@ -28,13 +51,12 @@ export function messageForm(input: SendInput): FormData {
   if (input.threadRoot) form.append('threadRoot', input.threadRoot);
   if (input.quoteId) form.append('quoteId', input.quoteId);
   for (const f of input.files ?? []) {
-    // React Native's FormData takes { uri, name, type } for a file on the phone.
-    form.append('files', { uri: f.uri, name: f.name, type: f.mime } as unknown as Blob);
+    form.append('files', await toPart(f), f.name);
   }
   return form;
 }
 
-export function createChatApi(http: Http) {
+export function createChatApi(http: Http, toPart: ToPart) {
   return {
     login: async (identifier: string, password: string): Promise<void> => {
       // Same staff login as the panel: email, or a company-account username, in `email`.
@@ -44,6 +66,17 @@ export function createChatApi(http: Http) {
         noAuthRetry: true,
       });
       await http.setTokens({ accessToken: data.accessToken ?? null, refreshToken: data.refreshToken ?? null, signedIn: true });
+    },
+    /** Finishes "Sign in with Google": the one-time code plus the secret this phone started with. */
+    loginWithGoogle: async (code: string, verifier: string): Promise<void> => {
+      const data = await http.request<{ accessToken?: string; refreshToken?: string }>('/auth/google/app/exchange', {
+        method: 'POST',
+        body: { code, verifier },
+        noAuthRetry: true,
+      });
+      // No Bearer pair means no session: never mark the phone signed in on a half answer.
+      if (!data.accessToken || !data.refreshToken) throw new Error('Google sign-in did not finish. Please try again.');
+      await http.setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken, signedIn: true });
     },
     logout: () => http.logout(),
 
@@ -56,9 +89,9 @@ export function createChatApi(http: Http) {
     //    only lets a person change their own name, photo and status — never role or team) ──
     setName: (name: string) => http.put<{ user: { name: string } }>('/profile', { name }),
     /** A photo from the phone ({ uri, name, mime }); replaces the old one only after the new one is stored. */
-    uploadAvatar: (f: { uri: string; name: string; mime: string }) => {
+    uploadAvatar: async (f: { uri: string; name: string; mime: string }) => {
       const form = new FormData();
-      form.append('avatar', { uri: f.uri, name: f.name, type: f.mime } as unknown as Blob);
+      form.append('avatar', await toPart(f), f.name);
       return http.upload<{ avatar: { url: string } }>('/profile/avatar', form);
     },
     removeAvatar: () => http.del('/profile/avatar'),
@@ -70,11 +103,30 @@ export function createChatApi(http: Http) {
 
     messages: (channelId: string, before?: number | null) =>
       http.get<MessagePage>(`/chat/channels/${enc(channelId)}/messages${qs({ before, limit: 40 })}`),
-    thread: (rootId: string) => http.get<ThreadPage>(`/chat/messages/${enc(rootId)}/thread${qs({ limit: 100 })}`),
+    /**
+     * A thread, oldest reply first. The server hands out 100 replies a page;
+     * the rest are fetched page by page (bounded), so a long thread still shows
+     * its newest replies.
+     */
+    thread: async (rootId: string): Promise<ThreadPage> => {
+      const path = `/chat/messages/${enc(rootId)}/thread`;
+      const first = await http.get<ThreadPage & { nextAfter?: number | null }>(`${path}${qs({ limit: 100 })}`);
+      const replies = [...(first.replies ?? [])];
+      let after = first.nextAfter ?? null;
+      for (let page = 1; after != null && page < THREAD_MAX_PAGES; page += 1) {
+        const next = await http.get<ThreadPage & { nextAfter?: number | null }>(`${path}${qs({ after, limit: 100 })}`);
+        replies.push(...(next.replies ?? []));
+        after = next.nextAfter ?? null;
+      }
+      return { root: first.root, replies };
+    },
 
     send: async (channelId: string, input: SendInput): Promise<{ message: Message; thread: Message | null }> => {
       const path = `/chat/channels/${enc(channelId)}/messages`;
-      if (input.files?.length) return http.upload(path, messageForm(input));
+      if (input.files?.length) {
+        const bytes = input.files.reduce((n, f) => n + (f.size ?? 0), 0);
+        return http.upload(path, await messageForm(input, toPart), uploadTimeoutMs(bytes));
+      }
       return http.post(path, {
         text: input.text,
         clientId: input.clientId,

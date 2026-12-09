@@ -12,8 +12,8 @@
  * to the backend.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps, type ScrollViewInstance } from 'react-native';
-import { useQueryClient } from '@tanstack/react-query';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps, type ScrollViewInstance } from 'react-native';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
@@ -26,6 +26,10 @@ import { Card, EmptyState, Overline, PremiumButton, haptic } from '../src/ui';
 import { useApp } from '../src/store';
 import { ADDRESS_FIELD_TEXT, ADDRESS_LIMITS, firstAddressProblem } from '../src/deliveryAddress';
 import { PushPrompt } from '../src/notifications/PushPrompt';
+import { fetchKarma } from '../src/api/loyalty';
+import { KarmaBox, PromoBox, QuoteRows } from '../src/checkout/CheckoutExtras';
+import { rupeesExact } from '../src/checkout/summary';
+import { useCheckoutQuote } from '../src/checkout/useCheckoutQuote';
 
 interface Address {
   fullName: string;
@@ -101,6 +105,31 @@ export default function CheckoutScreen() {
     fullName: customer?.name ?? '',
     phone: customer?.phone ?? '',
   });
+  /** "Use my Karma Points": intent only. The server decides how many, and their worth. */
+  const [useKarma, setUseKarma] = useState(false);
+  const karma = useQuery({
+    queryKey: ['karma'],
+    queryFn: ({ signal }) => fetchKarma(signal),
+    enabled: !!customer,
+    staleTime: 60_000,
+  });
+  /**
+   * The server's price for exactly what is on screen: cart, the coupon on the cart,
+   * points and the delivery PIN. Shown as it comes; the order is priced again by
+   * the server when it is placed.
+   */
+  const pricing = useCheckoutQuote({
+    items: cart.items,
+    couponCode: cart.couponCode,
+    useKarma,
+    pin: address.postalCode,
+  });
+  const quote = pricing.quote;
+  const offersAllowed = quote?.offersAllowed !== false;
+  const showKarma = offersAllowed && !!karma.data?.enabled && karma.data.balance > 0;
+  /** A coupon on the cart that the server refuses would fail the order: fix it first. */
+  const couponBlocked = offersAllowed && !!cart.couponCode && pricing.settled && !!quote?.couponError;
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [pay, setPay] = useState<{ html: string; orderId: string } | null>(null);
@@ -111,6 +140,10 @@ export default function CheckoutScreen() {
    * instead of creating a duplicate order (src/checkout/pendingOrder.ts).
    */
   const pendingRef = useRef<PendingOrder | null>(null);
+  // Points were spent (or not) by the order just placed: re-read the balance next time.
+  useEffect(() => {
+    if (done) queryClient.invalidateQueries({ queryKey: ['karma'] });
+  }, [done, queryClient]);
   /** Purely visual: which address field has focus (green outline). */
   const [focused, setFocused] = useState<keyof Address | null>(null);
 
@@ -143,8 +176,17 @@ export default function CheckoutScreen() {
       return setError('Enter a valid 10-digit mobile number.');
     }
 
+    if (couponBlocked) return setError(quote?.couponError || 'This promo code cannot be used on this order. Remove it to continue.');
+    // Pay only against numbers the server has confirmed for the current selection.
+    if (pricing.loading) return setError('Still working out your total. Please try again in a moment.');
+
+    // Intent only: which coupon, how many points. The server prices the order again
+    // from scratch and refuses a coupon that no longer applies.
+    const couponCode = offersAllowed ? cart.couponCode : null;
+    const redeemKarmaPoints = offersAllowed && useKarma && pricing.settled ? quote?.karmaPointsUsed ?? 0 : 0;
+
     setBusy(true);
-    const fingerprint = checkoutFingerprint(cart.items, address as unknown as Record<string, string>);
+    const fingerprint = checkoutFingerprint(cart.items, address as unknown as Record<string, string>, { couponCode, redeemKarmaPoints });
     try {
       let orderId = reusableOrderId(pendingRef.current, fingerprint);
       if (!orderId) {
@@ -161,6 +203,8 @@ export default function CheckoutScreen() {
             postalCode: address.postalCode.trim(),
             country: 'India',
           },
+          ...(couponCode ? { couponCode } : {}),
+          ...(redeemKarmaPoints > 0 ? { redeemKarmaPoints } : {}),
           acceptTerms: true,
         });
 
@@ -367,14 +411,39 @@ export default function CheckoutScreen() {
                 <Text style={s.sumValue}>{inr(i.price * i.quantity)}</Text>
               </View>
             ))}
-            <View style={s.sumTotal}>
-              <Text style={s.sumTotalLabel}>Subtotal</Text>
-              <Text style={s.sumTotalValue}>{inr(cart.totalPrice)}</Text>
-            </View>
+            {offersAllowed && <PromoBox serverError={pricing.settled ? quote?.couponError ?? null : null} />}
+            {showKarma && karma.data && (
+              <KarmaBox
+                karma={karma.data}
+                maxRedeemable={pricing.maxRedeemablePoints}
+                used={quote?.karmaPointsUsed ?? 0}
+                discount={quote?.karmaDiscount ?? 0}
+                value={useKarma}
+                onChange={setUseKarma}
+              />
+            )}
+            {!offersAllowed && (
+              <Text style={s.b2bNote}>Business account: you pay the regular price and get a GST invoice. Promo codes and points do not apply.</Text>
+            )}
+
+            {quote ? (
+              <QuoteRows quote={quote} loading={pricing.loading} />
+            ) : (
+              <View style={s.sumTotal}>
+                <Text style={s.sumTotalLabel}>Subtotal</Text>
+                <Text style={s.sumTotalValue}>{inr(cart.totalPrice)}</Text>
+              </View>
+            )}
+            {!!pricing.error && !quote && (
+              <Pressable onPress={pricing.refetch} accessibilityRole="button" style={s.quoteRetry}>
+                <Ionicons name="refresh" size={14} color={colors.green} />
+                <Text style={s.quoteRetryText}>Could not load the price details. Tap to try again.</Text>
+              </Pressable>
+            )}
             <View style={s.secure}>
               <Ionicons name="lock-closed" size={13} color={colors.green} />
               <Text style={s.secureText}>
-                Our server works out the final amount, including any delivery charge. You always pay exactly the amount Razorpay shows.
+                Our server works out every amount, including delivery. You always pay exactly the amount Razorpay shows.
               </Text>
             </View>
           </Card>
@@ -389,11 +458,17 @@ export default function CheckoutScreen() {
 
         <View style={[s.bar, { paddingBottom: insets.bottom + spacing.md }]}>
           <View style={s.barRow}>
-            <View>
-              <Text style={s.barLabel}>Subtotal</Text>
-              <Text style={s.barHint}>Final amount confirmed on the payment screen</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={s.barLabel}>{quote ? 'Total to pay' : 'Subtotal'}</Text>
+              <Text style={s.barHint}>
+                {!quote
+                  ? 'Final amount confirmed on the payment screen'
+                  : quote.deliveryNeedsPin
+                    ? 'Delivery is added once you enter your PIN code'
+                    : 'Includes GST and delivery'}
+              </Text>
             </View>
-            <Text style={s.barTotal}>{inr(cart.totalPrice)}</Text>
+            <Text style={[s.barTotal, pricing.loading && { opacity: 0.5 }]}>{quote ? rupeesExact(quote.totalAmount) : inr(cart.totalPrice)}</Text>
           </View>
           {missing.length > 0 && (
             <Text style={s.barMissing} accessibilityLiveRegion="polite">
@@ -404,7 +479,7 @@ export default function CheckoutScreen() {
             label={busy ? 'Please wait…' : 'Place order and pay'}
             onPress={placeOrder}
             loading={busy}
-            disabled={missing.length > 0}
+            disabled={missing.length > 0 || couponBlocked}
             icon="lock-closed"
             variant="green"
             full
@@ -485,6 +560,9 @@ const s = StyleSheet.create({
     padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.greenFaint,
   },
   secureText: { ...type.caption, color: colors.ink2, flex: 1 },
+  b2bNote: { ...type.caption, color: colors.muted, marginTop: spacing.lg },
+  quoteRetry: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
+  quoteRetryText: { fontFamily: font.medium, fontSize: 12.5, color: colors.green, flex: 1 },
 
   errorBox: {
     flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start', marginTop: spacing.lg,

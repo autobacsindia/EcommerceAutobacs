@@ -37,6 +37,12 @@ interface CartItem {
    * matches no offer while looking like it should.
    */
   metaContentId?: string | null;
+  /**
+   * Set by the server (utils/cartSerializer.js) when this line's catalogue price has
+   * changed since it was added: `from` the stored price, `to` the current one. The
+   * cart and checkout print it as a notice; the browser never works it out itself.
+   */
+  priceChange?: { from: number; to: number } | null;
 }
 
 // Two cart lines are the same only when product AND variant match.
@@ -64,6 +70,7 @@ const mapServerCart = (serverCart: any): Cart => ({
     // downstream ad event that needs a catalogue id (checkout's begin_checkout
     // reads cart.items[].metaContentId, and add_to_cart is fired below).
     metaContentId: item.metaContentId ?? null,
+    priceChange: item.priceChange ?? null,
   })),
   total: serverCart.totalPrice || serverCart.total || 0,
   couponCode: serverCart.couponCode ?? null,

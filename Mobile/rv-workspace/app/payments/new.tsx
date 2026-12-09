@@ -8,22 +8,24 @@
  *                    + GST %), round-off, extra/deduction. The figures shown are a
  *                    preview (lib/customPayment, identical to RV web's); the server
  *                    works the total out itself and refuses a different one.
- *   Fuel / travel claims (reimbursement) stay on RV web.
+ *   Fuel / travel claims (reimbursement) have their own form: app/payments/fuel.tsx.
  * One clientId per form: a retried send is stored once. The button is off while
  * sending, so a double tap cannot raise two.
  */
 import { useMemo, useRef, useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
+import { useMe } from '../../src/auth/session';
+import { TeamPicker } from '../../src/ui/TeamPicker';
 import { clientId as newClientId, errorMessage, teamsApi, type ExpenseCategory, type Frame } from '../../src/api';
 import {
   autoRoundOff, CUSTOM, customPayload, customProblem, emptyCustom, emptyRow, figures, rupeesInWords, rupeesText,
   type CustomDraft, type CustomRowDraft,
 } from '../../src/lib/customPayment';
 import { DateField } from '../../src/ui/DateField';
-import { PhotoTaker } from '../../src/tasks/PhotoTaker';
+import { AttachButtons, AttachedFiles } from '../../src/ui/Attachments';
 import { EXPENSE_OPTIONS_KEY, HOME_KEY, MY_PAYMENTS_KEY } from '../../src/work/keys';
 import { colors, radius, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Screen, Segmented, T } from '../../src/ui';
@@ -88,7 +90,16 @@ function RowEditor({
 
 export default function RaiseExpense() {
   const qc = useQueryClient();
-  const options = useQuery({ queryKey: EXPENSE_OPTIONS_KEY, queryFn: () => teamsApi.expenseOptions(), staleTime: 10 * 60_000 });
+  // The admin has no team of their own: they name the team the expense is for,
+  // and the server will not answer (400) until they do.
+  const admin = useMe().role === 'admin';
+  const [team, setTeam] = useState('');
+  const options = useQuery({
+    queryKey: [...EXPENSE_OPTIONS_KEY, admin ? team : 'own'],
+    queryFn: () => teamsApi.expenseOptions(admin ? team : undefined),
+    staleTime: 10 * 60_000,
+    enabled: !admin || !!team,
+  });
   const cid = useRef(newClientId());
 
   const [category, setCategory] = useState('');
@@ -99,7 +110,6 @@ export default function RaiseExpense() {
   const [upiId, setUpiId] = useState('');
   const [phone, setPhone] = useState('');
   const [bills, setBills] = useState<Frame[]>([]);
-  const [camera, setCamera] = useState(false);
   const [draft, setDraft] = useState<CustomDraft>(() => emptyCustom());
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -121,6 +131,7 @@ export default function RaiseExpense() {
       custom: isCustom ? customPayload(draft, figs) : undefined,
       bills,
       clientId: cid.current,
+      team: admin ? team : undefined,
     }),
     onSuccess: async () => {
       await Promise.all([qc.invalidateQueries({ queryKey: MY_PAYMENTS_KEY }), qc.invalidateQueries({ queryKey: HOME_KEY })]);
@@ -143,6 +154,14 @@ export default function RaiseExpense() {
     return null;
   }
 
+  const teamCard = admin ? (
+    <Card style={{ gap: spacing.sm }}>
+      <T kind="label">Which team is this expense for?</T>
+      <TeamPicker value={team} onChange={(v) => { setTeam(v); setCategory(''); setProblem(null); send.reset(); }} />
+      {team ? null : <T kind="small">Choose a team to see what it can raise.</T>}
+    </Card>
+  ) : null;
+  if (admin && !team) return <Screen><Stack.Screen options={{ title: 'Raise an expense' }} />{teamCard}</Screen>;
   if (options.isPending) return <DetailSkeleton />;
   if (options.error) return <ErrorState message={errorMessage(options.error)} onRetry={() => void options.refetch()} />;
 
@@ -151,6 +170,7 @@ export default function RaiseExpense() {
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Raise an expense' }} />
+      {teamCard}
       <Card style={{ gap: spacing.sm }}>
         <T kind="label">What is it for?</T>
         {categories.length ? (
@@ -158,7 +178,7 @@ export default function RaiseExpense() {
         ) : (
           <T kind="small">Your team has no expense types to raise here. Use RV web.</T>
         )}
-        {opts?.reimbursement ? <T kind="caption">Fuel and travel claims (km, bills): raise them on RV web.</T> : null}
+        {opts?.reimbursement ? <Button label="Fuel or travel claim instead" icon="car-outline" onPress={() => router.replace(admin ? { pathname: '/payments/fuel', params: { team } } : '/payments/fuel')} /> : null}
       </Card>
 
       {isCustom && custom ? (
@@ -248,17 +268,8 @@ export default function RaiseExpense() {
 
           <Card style={{ gap: spacing.sm }}>
             <T kind="label">Bills ({bills.length}/{MAX_BILLS})</T>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-              {bills.map((b, i) => (
-                <Pressable key={b.uri} onPress={() => setBills((x) => x.filter((_, j) => j !== i))} accessibilityRole="button" accessibilityLabel={`Remove bill ${i + 1}`}>
-                  <Image source={{ uri: b.uri }} style={{ width: 72, height: 72, borderRadius: radius.sm, backgroundColor: colors.line }} />
-                  <View style={{ position: 'absolute', top: 2, right: 2, backgroundColor: colors.card, borderRadius: 10 }}>
-                    <Ionicons name="close-circle" size={20} color={colors.bad} />
-                  </View>
-                </Pressable>
-              ))}
-            </View>
-            {bills.length < MAX_BILLS ? <Button label="Take a photo of the bill" icon="camera-outline" onPress={() => setCamera(true)} /> : null}
+            <AttachedFiles files={bills} onChange={setBills} />
+            <AttachButtons files={bills} onChange={setBills} max={MAX_BILLS} />
           </Card>
 
           {problem || send.error ? (
@@ -277,7 +288,6 @@ export default function RaiseExpense() {
           />
         </>
       ) : null}
-      <PhotoTaker visible={camera} onClose={() => setCamera(false)} onPhoto={(f) => { setCamera(false); setBills((x) => [...x, f].slice(0, MAX_BILLS)); }} />
     </Screen>
   );
 }

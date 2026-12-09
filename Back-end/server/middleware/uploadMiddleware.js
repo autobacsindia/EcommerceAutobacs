@@ -459,6 +459,8 @@ export const uploadSlipToRead = staffUpload().single('slip');
 export const uploadProofPhotos = staffUpload().array('photo', MAX_ATTACHMENTS);
 /** Reason for an overdue parcel: at most ONE photo or PDF (field `file`). */
 export const uploadOverdueReasonFile = staffUpload().single('file');
+/** An import shipment's stage move: at most ONE photo or PDF (customs paper, AWB / BL; field `file`). */
+export const uploadImportStageFile = staffUpload().single('file');
 
 const PROOF_DOCUMENTS = new Set(['docx', 'xlsx', 'txt', 'csv']);
 /**

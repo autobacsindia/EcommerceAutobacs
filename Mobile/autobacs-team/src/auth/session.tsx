@@ -8,6 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, IS_MOCK, type Employee } from '../api';
 import { unregisterPush } from '../push/push';
+import { stopAlarms } from '../alarms/stop';
 
 type Phase = 'loading' | 'signedOut' | 'signedIn';
 
@@ -18,6 +19,8 @@ type SessionValue = {
   employeeError: unknown;
   retry: () => void;
   signIn: (identifier: string, password: string) => Promise<void>;
+  /** Finishes Google sign-in with the code and secret from src/auth/googleSignIn.ts. */
+  signInWithGoogle: (code: string, verifier: string) => Promise<void>;
   /** Local + server sign-out. `beforeClear` lets the caller drop queued punches. */
   signOut: (beforeClear?: () => Promise<void>) => Promise<void>;
 };
@@ -73,6 +76,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [qc],
   );
 
+  const signInWithGoogle = useCallback(
+    async (code: string, verifier: string) => {
+      await api.loginWithGoogle(code, verifier);
+      qc.removeQueries();
+      setSignedIn(true);
+    },
+    [qc],
+  );
+
   const signOut = useCallback(
     async (beforeClear?: () => Promise<void>) => {
       try {
@@ -80,6 +92,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // Stop this phone's notifications BEFORE the token is revoked (the
         // call needs the session). A shared phone must not get your payslip push.
         if (!IS_MOCK) await unregisterPush();
+        // No alarms and no work-site watch for the next person on this phone.
+        await stopAlarms();
         await api.logout();
       } catch {
         // Offline sign-out still forgets the session on this phone.
@@ -98,9 +112,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       employeeError: me.data ? null : me.error,
       retry: () => void me.refetch(),
       signIn,
+      signInWithGoogle,
       signOut,
     }),
-    [phase, me, signIn, signOut],
+    [phase, me, signIn, signInWithGoogle, signOut],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

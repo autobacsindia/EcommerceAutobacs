@@ -22,6 +22,14 @@ export type Access = {
   metaLeads: boolean;
   /** Quotations: sellers (GTM head, leads, executives — the server's canSell) and the admin. */
   quotations: boolean;
+  /** Making and editing quotations: sellers only (navFor: sales && canSell). The admin reads and decides. */
+  newQuotation: boolean;
+  /** Customers · B2B / B2C: accounts and the admin (the server's customerTypeService refuses everyone else). */
+  customers: boolean;
+  /** Past (offline) sales: accounts and sellers; the admin. The server scopes the list and sends `can.*`. */
+  pastSales: boolean;
+  /** Service ratings per salesperson: the GTM head and the admin (read only). */
+  salesRatings: boolean;
   /** Accounts approvals (supplier payments & expenses, customer bank transfers): accounts and the admin. */
   approvals: boolean;
   /** Team summary (the team's task numbers): team heads and the admin. */
@@ -32,6 +40,8 @@ export type Access = {
   payments: boolean;
   /** My Roav Points (own incentive points, read only): GTM. */
   roavPoints: boolean;
+  /** Bank transfers list, read only (navFor: accounts, or a GTM seller — who sees only their own; the server scopes it). */
+  bankTransfers: boolean;
   /** Google reviews: GTM sends screenshots, the marketing head (and admin) checks them. */
   googleReviews: boolean;
   /** Order work queues (GET /staff/work?queue=): procurement To do, Deliveries, Customer decisions, Refunds. */
@@ -44,18 +54,61 @@ export type Access = {
   payLater: boolean;
   /** Suppliers directory: procurement and accounts. */
   suppliers: boolean;
+  /** "Add supplier": procurement and the admin (team/suppliers canEdit; the server's mayEditSuppliers). Per-row Edit follows the server's `can.edit`. */
+  supplierEdit: boolean;
   /** Supplier enquiries: procurement. */
   enquiries: boolean;
-  /** Website errors: the developer team. */
+  /** Website errors: the developer team (fix + mark resolved) and the marketing team (read only; the server scopes the list and decides canResolve). */
   siteErrors: boolean;
   /** My hot soup (what I hold that is late, GET /staff/hot-soup/me): staff only — the admin never holds soup. */
   hotSoup: boolean;
+  /** Handover (someone leaving: last day, note, open work — /staff/departures): every team; the server scopes the list. */
+  handover: boolean;
+  /** Extra payments received outside the website (read only): accounts, the marketing team, admin (server seesReceived). */
+  extraReceived: boolean;
+  /** GST invoices (Zoho) — the pending list and the card on an order: accounts and the admin (server mayManage). */
+  gstInvoices: boolean;
+  /** Delivery fees rate card (rates only; the switches stay admin-only): procurement and the admin. */
+  deliveryFees: boolean;
+  /** Refunds (RV web /team/refunds): cancelled orders + returned items — accounts and the admin (server can.accounts). */
+  refunds: boolean;
+  /** "Pay a supplier" (goods bought, not for one order): every team that raises expenses, and the admin. */
+  paySupplier: boolean;
+  /** Supplier credit — what suppliers owe us (Payments → Supplier credit): accounts and procurement (server maySeeCredit). */
+  supplierCredit: boolean;
+  /** Accounts' wider Payments list (To approve / With admin to pay / On hold…): accounts and the admin. */
+  paymentsDesk: boolean;
+  /** My profile (photo, name, phone…) — everyone who uses the panel. Change password is hidden for a company login (Me tab). */
+  profile: boolean;
+  /** My team + Past members (navFor: every team). The admin's Staff screen (any team, change team / head) stays on RV web. */
+  myTeam: boolean;
+  /** Lessons and Training (navFor: every team). The admin's own library is /admin on RV web. */
+  learning: boolean;
+  /** Price calculator + Shipping fee calculator: procurement (navFor) and the admin (/admin on RV web; the server allows both). */
+  priceTools: boolean;
+  /** Help — how to use the panel: every team. */
+  help: boolean;
+  /** Sprocket, the read-only assistant (navFor: every team; /admin/sprocket for the admin — the server allows staff and admin). */
+  sprocket: boolean;
+  /** Marketing panel (RV web /team/marketing, marketingAreas): the marketing team; the admin has the same screens under /admin (server adminOrMarketing). */
+  marketing: boolean;
+  /** Supplier partners (Autobacs Partner review, RV web /team/partners): procurement and the admin (server mayReviewPartners). */
+  partners: boolean;
+  /** Everyone's Roav Points, view only (navFor: accounts → /team/roav-points/all; the server's everyoneViewer = accounts + admin). */
+  roavPointsAll: boolean;
+  /** Sales playbook (RV web /team/sales-playbook, #957): how GTM talks to customers. Static reference; GTM (+ admin to read). */
+  salesPlaybook: boolean;
 };
 
 export const NO_ACCESS: Access = {
   allowed: false, tasks: false, orderLists: [], websiteLeads: false, metaLeads: false, quotations: false, approvals: false, teamSummary: false,
-  delays: false, payments: false, roavPoints: false, googleReviews: false,
+  delays: false, payments: false, roavPoints: false, bankTransfers: false, googleReviews: false,
   workQueues: [], returnQueues: [], extraCharges: false, payLater: false, suppliers: false, enquiries: false, siteErrors: false, hotSoup: false,
+  handover: false, extraReceived: false, gstInvoices: false, deliveryFees: false,
+  refunds: false, paySupplier: false, supplierCredit: false, paymentsDesk: false,
+  newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
+  profile: false, myTeam: false, learning: false, priceTools: false, help: false,
+  sprocket: false, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -64,11 +117,17 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     return {
       allowed: true, tasks: true, orderLists: ['processing', 'delivered'], websiteLeads: true, metaLeads: true,
       quotations: true, approvals: true, teamSummary: true,
-      delays: true, payments: true, roavPoints: false, googleReviews: true,
+      delays: true, payments: true, roavPoints: false, bankTransfers: true, googleReviews: true,
       workQueues: ['procurement', 'deliveries', 'decisions', 'refunds'], returnQueues: ['all'],
       extraCharges: true, payLater: true, suppliers: true, enquiries: true, siteErrors: true,
       // Owner's rule (2026-12): admin oversees and never holds hot soup.
       hotSoup: false,
+      handover: true, extraReceived: true, gstInvoices: true, deliveryFees: true,
+      refunds: true, paySupplier: true, supplierCredit: true, paymentsDesk: true,
+      newQuotation: false, customers: true, pastSales: true, salesRatings: true, supplierEdit: true,
+      // The admin has no team of their own: My team, Past members, Lessons and Training are /admin pages on RV web.
+      profile: true, myTeam: false, learning: false, priceTools: true, help: true,
+      sprocket: true, marketing: true, partners: true, roavPointsAll: true, salesPlaybook: true,
     };
   }
   const s = me.staff;
@@ -92,6 +151,10 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
   if (team === 'procurement') returnQueues.push('supplier_pickup', 'supplier');
   if (team === 'accounts') returnQueues.push('refund');
   if (seller) returnQueues.push('mine');
+  // The marketing head follows website-order returns (no seller) to call the customer (tabsFor 'website').
+  if (team === 'marketing' && s.isHead) returnQueues.push('website');
+  // "All returns": the three working teams and the GTM head (tabsFor 'all').
+  if (paidTeams || salesHead) returnQueues.push('all');
 
   const orderLists: OrderList[] = [];
   // Sellers (the server's canSell): their own orders, and those on hold.
@@ -111,6 +174,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     delays: true,
     payments: true,
     roavPoints: sales,
+    bankTransfers: s.team === 'accounts' || seller,
     googleReviews: sales || (s.team === 'marketing' && s.isHead),
     workQueues,
     returnQueues,
@@ -118,8 +182,36 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     payLater: team === 'accounts' || salesHead,
     suppliers: team === 'procurement' || team === 'accounts',
     enquiries: team === 'procurement',
-    siteErrors: team === 'developer',
+    // Developer: every website error, to fix. Marketing: its panel's read-only list (payments / checkout / careers — the server scopes it and sends canResolve: false).
+    siteErrors: team === 'developer' || team === 'marketing',
     hotSoup: true,
+    handover: true,
+    // RV web: accounts in the team menu, the marketing team in its own panel (marketingAreas).
+    extraReceived: team === 'accounts' || team === 'marketing',
+    gstInvoices: team === 'accounts',
+    deliveryFees: team === 'procurement',
+    // RV web: the Refunds menu item is accounts' (navFor); the server's can.accounts decides.
+    refunds: team === 'accounts',
+    // team/payments: paysSuppliers = raisesExpenses = every team (owner, 2026-11-25).
+    paySupplier: true,
+    // team/payments: seesCredit.
+    supplierCredit: team === 'accounts' || team === 'procurement',
+    paymentsDesk: team === 'accounts',
+    newQuotation: seller,
+    customers: team === 'accounts',
+    pastSales: team === 'accounts' || seller,
+    salesRatings: salesHead === true,
+    supplierEdit: team === 'procurement',
+    profile: true,
+    myTeam: true,
+    learning: true,
+    priceTools: team === 'procurement',
+    help: true,
+    sprocket: true,
+    marketing: team === 'marketing',
+    partners: team === 'procurement',
+    roavPointsAll: team === 'accounts',
+    salesPlaybook: sales,
   };
 }
 
@@ -159,5 +251,6 @@ export const RETURN_QUEUE_LABELS: Record<ReturnQueue, string> = {
   refund: 'Refund due',
   supplier: 'Supplier claims',
   mine: 'Mine',
+  website: 'Website orders',
   all: 'All',
 };

@@ -1,6 +1,7 @@
 'use client';
 
 import type { StockStatus } from '@/lib/stock';
+import { soleVariantId } from '@/lib/products/soleVariant';
 import { safeLocal } from '@/lib/safeStorage';
 import { Fragment, Suspense, useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -88,7 +89,15 @@ export function ProductDetailPageClient({ product }: { product: Product | null }
 
   // Selected variant is lifted here so BuyBox and the mobile StickyCartBar stay in
   // sync (both must add the SAME chosen model). Simple products never set it.
-  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
+  const [chosenVariantId, setSelectedVariantId] = useState<string | null>(null);
+  /*
+    A product with exactly ONE model has nothing to choose: preselect it, so Add to
+    cart is live straight away instead of greyed out behind "Choose a model…".
+    Derived, not set in an effect — it is right on the first render (no flash of a
+    disabled button) and can never overwrite a ?variant= deep link or the shopper's
+    own pick, which always win. Several models still require a choice.
+  */
+  const selectedVariantId = chosenVariantId ?? soleVariantId(product);
   /*
     A counter, not a boolean: the customer may close the form and ask for it
     again, and a boolean that is already `true` would fire no effect the second

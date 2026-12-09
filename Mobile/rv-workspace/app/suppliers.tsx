@@ -1,19 +1,29 @@
 /**
- * Suppliers (GET /suppliers?status=active) — procurement and accounts, read
- * only: who they are and how to reach them (call / WhatsApp from the phone).
- * Bank account numbers stay masked as the server sends them; adding, editing
- * and revealing an account number stay on RV web.
+ * Suppliers — RV web's SupplierDirectory (team/suppliers): procurement keeps
+ * the list, accounts reads it; the server enforces both.
+ *   GET  /suppliers?status=active|inactive|all&q=&after=
+ *   POST /suppliers/:id/active { active }            procurement (the row's server `can.edit`)
+ *   POST /suppliers/:id/account-number               accounts (`can.revealAccount`): the full number, audit-logged
+ * Adding and editing open app/supplier/[id].tsx.
+ *
+ * Bank details: rows show the masked number only — the list never keeps the
+ * full one (api/queues listRow). Accounts' "Show account number" fetches it
+ * once (the server records who looked), holds it in this card only, and it is
+ * gone on Hide or when the screen closes. Nothing here is logged or stored.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Stack } from 'expo-router';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { queuesApi, type SupplierRow } from '../src/api';
+import { router, Stack } from 'expo-router';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { errorMessage, queuesApi, supplyApi, type SupplierRow, type SupplierStatus } from '../src/api';
+import { useAccess } from '../src/auth/session';
+import { formatWhen } from '../src/lib/dates';
 import { SUPPLIERS_KEY } from '../src/work/keys';
-import { spacing } from '../src/theme';
-import { Card, Chip, Field, Screen, T } from '../src/ui';
+import { colors, spacing } from '../src/theme';
+import { Button, Card, Chip, Field, Screen, Segmented, T } from '../src/ui';
 import { ContactButtons } from '../src/ui/Contact';
 import { Empty, PagedList } from '../src/ui/kit';
+import { usePullRefresh } from '../src/ui/usePullRefresh';
 
 function payLine(p: SupplierRow['payment']): string {
   if (!p?.method || p.method === 'none') return 'No payment details yet';
@@ -21,29 +31,85 @@ function payLine(p: SupplierRow['payment']): string {
   return ['Bank', p.bankName, p.accountMasked].filter(Boolean).join(' · ');
 }
 
+/** Accounts: the full number, on request, in this component's state only. */
+function RevealAccount({ supplierId }: { supplierId: string }) {
+  const [number, setNumber] = useState('');
+  const show = useMutation({ mutationFn: () => supplyApi.revealAccount(supplierId), onSuccess: setNumber, gcTime: 0 });
+  if (number) {
+    return (
+      <View style={{ gap: 4 }}>
+        <T kind="bodyBold" style={{ letterSpacing: 1 }}>{number}</T>
+        <Button label="Hide" variant="ghost" onPress={() => { setNumber(''); show.reset(); }} />
+      </View>
+    );
+  }
+  return (
+    <View style={{ gap: 4 }}>
+      <Button label="Show account number" icon="eye-outline" loading={show.isPending} onPress={() => show.mutate()} />
+      <T kind="caption">Your name is recorded each time you view it.</T>
+      {show.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(show.error)}</T> : null}
+    </View>
+  );
+}
+
+function SupplierCard({ s }: { s: SupplierRow }) {
+  const qc = useQueryClient();
+  // Not optimistic: the list is read again after the server answered.
+  const toggle = useMutation({
+    meta: { haptic: true },
+    mutationFn: () => supplyApi.setSupplierActive(s.id, !s.active),
+    onSettled: () => qc.invalidateQueries({ queryKey: SUPPLIERS_KEY }),
+  });
+  const hasPay = !!s.payment?.method && s.payment.method !== 'none';
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <View style={{ gap: 2 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+          <T kind="bodyBold">{s.name}</T>
+          {!s.active ? <Chip label="Inactive" tone="grey" /> : null}
+        </View>
+        <T kind="caption">{[s.contactPerson, s.email, s.gstin ? `GST ${s.gstin}` : null].filter(Boolean).join(' · ')}</T>
+      </View>
+      <Chip label={payLine(s.payment)} tone={hasPay ? 'grey' : 'warn'} />
+      {s.can?.revealAccount ? <RevealAccount supplierId={s.id} /> : null}
+      {s.bankChangedAt ? <T kind="small" style={{ color: colors.warn }}>Bank details changed {formatWhen(s.bankChangedAt)}{s.bankChangedBy ? ` by ${s.bankChangedBy}` : ''}</T> : null}
+      <ContactButtons phone={s.phone} email={s.email} />
+      {s.can?.edit ? (
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button label="Edit" icon="create-outline" style={{ flex: 1 }} onPress={() => router.push({ pathname: '/supplier/[id]', params: { id: s.id } })} />
+          <Button label={s.active ? 'Mark inactive' : 'Reactivate'} style={{ flex: 1 }} loading={toggle.isPending} onPress={() => toggle.mutate()} />
+        </View>
+      ) : null}
+      {toggle.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(toggle.error)}</T> : null}
+    </Card>
+  );
+}
+
+const STATUSES: { value: SupplierStatus; label: string }[] = [{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'all', label: 'All' }];
+
 export default function Suppliers() {
   const qc = useQueryClient();
+  const access = useAccess();
+  const [status, setStatus] = useState<SupplierStatus>('active');
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
-  const [refreshing, setRefreshing] = useState(false);
   const query = useInfiniteQuery({
-    queryKey: [...SUPPLIERS_KEY, q],
-    queryFn: ({ pageParam }) => queuesApi.suppliers({ q, after: pageParam }),
+    queryKey: [...SUPPLIERS_KEY, status, q],
+    queryFn: ({ pageParam }) => queuesApi.suppliers({ q, after: pageParam, status }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextAfter,
   });
+  const pull = usePullRefresh(() => qc.invalidateQueries({ queryKey: SUPPLIERS_KEY }));
   return (
-    <Screen
-      refreshing={refreshing}
-      onRefresh={async () => {
-        setRefreshing(true);
-        try { await qc.invalidateQueries({ queryKey: SUPPLIERS_KEY }); } finally { setRefreshing(false); }
-      }}
-    >
+    <Screen {...pull}>
       <Stack.Screen options={{ title: 'Suppliers' }} />
+      <Segmented value={status} onChange={setStatus} options={STATUSES} />
+      {access.supplierEdit ? (
+        <Button label="Add supplier" icon="add" variant="primary" onPress={() => router.push({ pathname: '/supplier/[id]', params: { id: 'new' } })} />
+      ) : null}
       <Field
         label="Search"
-        placeholder="Name, person or phone"
+        placeholder="Name, person, phone, GSTIN, UPI ID, bank"
         value={text}
         onChangeText={(v) => { setText(v); if (!v.trim()) setQ(''); }}
         onSubmitEditing={() => setQ(text.trim())}
@@ -53,21 +119,8 @@ export default function Suppliers() {
         query={query}
         what="Suppliers"
         rowsOf={(p) => p.suppliers}
-        empty={<Empty icon="business-outline" title={q ? 'Nothing matches' : 'No suppliers yet'} />}
-        render={(rows) => (
-          <View style={{ gap: spacing.sm }}>
-            {rows.map((s) => (
-              <Card key={s.id} style={{ gap: spacing.sm }}>
-                <View style={{ gap: 2 }}>
-                  <T kind="bodyBold">{s.name}</T>
-                  <T kind="caption">{[s.contactPerson, s.gstin ? `GSTIN ${s.gstin}` : null].filter(Boolean).join(' · ')}</T>
-                </View>
-                <Chip label={payLine(s.payment)} tone={s.payment?.method && s.payment.method !== 'none' ? 'grey' : 'warn'} />
-                <ContactButtons phone={s.phone} />
-              </Card>
-            ))}
-          </View>
-        )}
+        empty={<Empty icon="business-outline" title={q ? 'No supplier matches' : status === 'inactive' ? 'No inactive suppliers' : 'No suppliers saved yet'} />}
+        render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((s) => <SupplierCard key={s.id} s={s} />)}</View>}
       />
     </Screen>
   );

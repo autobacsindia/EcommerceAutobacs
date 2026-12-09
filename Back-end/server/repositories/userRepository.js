@@ -1,5 +1,7 @@
 import BaseRepository from './baseRepository.js';
 import User from '../models/User.js';
+import StaffDeparture from '../models/StaffDeparture.js';
+import { formatIsoDateIST } from '../utils/datetime.js';
 import { escapeRegex as escapeRegexForSearch } from '../utils/listQuery.js';
 
 class UserRepository extends BaseRepository {
@@ -188,9 +190,32 @@ class UserRepository extends BaseRepository {
     return rows.map((u) => u._id);
   }
 
-  async findActiveStaff(team = null) {
-    const query = { role: 'staff', 'staff.active': true };
+  /**
+   * People whose recorded last day has passed but whose staff access was never
+   * removed. A resignation changes nothing on the account, so `staff.active`
+   * alone still calls them staff: this is the other half of "no longer works
+   * here". The last day itself is still a working day. Cancelled and closed
+   * records have no `active` flag, so they never match. Rides staff_departure_due.
+   */
+  async findLeftStaffIds(today = formatIsoDateIST(new Date())) {
+    const rows = await StaffDeparture.find({ active: true, lastDay: { $lt: today } }).select('user').limit(1000).lean();
+    return rows.map((d) => d.user);
+  }
+
+  /** `filter`, minus the people findLeftStaffIds names (no-op when nobody has left). */
+  async withoutLeft(filter) {
+    const left = await this.findLeftStaffIds();
+    return left.length ? { $and: [filter, { _id: { $nin: left } }] } : filter;
+  }
+
+  /**
+   * `includeLeft` keeps people past their last day: only for the screen where
+   * their access is removed, which must still list them.
+   */
+  async findActiveStaff(team = null, { includeLeft = false } = {}) {
+    let query = { role: 'staff', 'staff.active': true };
     if (team) query['staff.team'] = team;
+    if (!includeLeft) query = await this.withoutLeft(query);
     return User.find(query)
       .select('name email phone role staff createdAt username companyAccount')
       .sort({ 'staff.isHead': -1, name: 1 })
@@ -209,18 +234,18 @@ class UserRepository extends BaseRepository {
     return User.find({ role: 'admin' }).select('_id name role').lean();
   }
 
-  /** Who can use team chat: admins and active staff. */
+  /** Who can use team chat: admins and active staff. The finders below also drop staff past their last day. */
   static CHAT_USER_FILTER = { $or: [{ role: 'admin' }, { role: 'staff', 'staff.active': true }] };
 
   /** Everyone who can chat, by name. A handful of rows (rides the role index). */
   async findChatUsers() {
-    return User.find(UserRepository.CHAT_USER_FILTER).select('name role staff avatar.url').sort({ name: 1 }).lean();
+    return User.find(await this.withoutLeft(UserRepository.CHAT_USER_FILTER)).select('name role staff avatar.url').sort({ name: 1 }).lean();
   }
 
   /** The chat-eligible subset of `ids`. */
   async findChatUsersByIds(ids) {
     if (!ids?.length) return [];
-    return User.find({ _id: { $in: ids }, ...UserRepository.CHAT_USER_FILTER }).select('name role staff avatar.url').lean();
+    return User.find(await this.withoutLeft({ _id: { $in: ids }, ...UserRepository.CHAT_USER_FILTER })).select('name role staff avatar.url').lean();
   }
 
   /** Names/roles for display (any account — e.g. a DM partner who has since left). */
@@ -245,12 +270,13 @@ class UserRepository extends BaseRepository {
    * matches. Bounded; `role` is indexed and staff are a few hundred at most.
    */
   async searchStaffLogins(q, limit) {
-    const filter = { $or: [{ role: 'admin' }, { role: 'staff', 'staff.active': true }] };
+    // Each rule is its own clause: withoutLeft may itself return an $and, so nothing is assigned over one.
+    const clauses = [{ $or: [{ role: 'admin' }, { role: 'staff', 'staff.active': true }] }];
     if (q) {
       const re = new RegExp(escapeRegexForSearch(q), 'i');
-      filter.$and = [{ $or: [{ name: re }, { email: re }, { username: re }] }];
+      clauses.push({ $or: [{ name: re }, { email: re }, { username: re }] });
     }
-    return User.find(filter).select('name email username role staff.team').sort({ name: 1, _id: 1 }).limit(limit).lean();
+    return User.find(await this.withoutLeft({ $and: clauses })).select('name email username role staff.team').sort({ name: 1, _id: 1 }).limit(limit).lean();
   }
 
   /** The login linked to an HR profile, for display (no secrets). */
@@ -457,6 +483,11 @@ class UserRepository extends BaseRepository {
       { $inc: { totalSpentPaise: inc } },
       { new: true, ...(session && { session }) }
     );
+  }
+
+  /** Name and contact for the message-history page (services/customerMessageService.js). */
+  findForMessageHistory(userIds) {
+    return User.find({ _id: { $in: userIds } }).select('name email phone').lean();
   }
 }
 

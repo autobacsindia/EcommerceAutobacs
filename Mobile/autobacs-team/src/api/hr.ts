@@ -40,10 +40,14 @@ import type {
   PayslipLine,
   PunchInput,
   PunchResult,
+  AlarmAnswer,
+  AlarmAnswerInput,
 } from './types';
 
 export interface HrApi {
   login(identifier: string, password: string): Promise<LoginResult>;
+  /** Finishes "Sign in with Google": the one-time code plus the secret this phone started with. */
+  loginWithGoogle(code: string, verifier: string): Promise<LoginResult>;
   logout(): Promise<void>;
   me(): Promise<Employee>;
   status(): Promise<AttendanceStatus>;
@@ -55,6 +59,8 @@ export interface HrApi {
   withdrawFace(): Promise<FaceStatus>;
   punch(input: PunchInput): Promise<PunchResult>;
   requestReview(clientPunchId: string, frame: Frame): Promise<PunchResult>;
+  /** Answer an attendance alarm (idempotent on clientId). */
+  submitAlarmAnswer(input: AlarmAnswerInput): Promise<{ reason: AlarmAnswer; replay: boolean }>;
   corrections(): Promise<Page<Correction>>;
   createCorrection(input: CorrectionInput): Promise<{ correction: Correction; replay: boolean }>;
   /** Withdraw my own fix-day request while it is still pending (409 once HR decided). */
@@ -183,8 +189,24 @@ export function toOvertimePage(raw: RawOvertimePage): Page<OvertimeItem> {
   };
 }
 
+/** Reads a file on the phone's disk into memory. Injected so the logic stays testable. */
+export type ReadFile = (uri: string) => Promise<Uint8Array>;
+
+/**
+ * One file as a multipart part, for the phone.
+ *
+ * Expo's `fetch` (the global one since SDK 52) does NOT accept React Native's
+ * old `{ uri, name, type }` part: it throws before anything is sent, which the
+ * app then showed as "No internet". It accepts a part that carries its own
+ * bytes, so that is what this builds. `bytes` is read only when the request is
+ * sent.
+ */
+export function filePart(uri: string, name: string, type: string, readFile: ReadFile): Blob {
+  return { name, type, bytes: () => readFile(uri) } as unknown as Blob;
+}
+
 /** Turn local frames into multipart parts (React Native and web). */
-export async function appendFrames(form: FormData, frames: Frame[], isWeb: boolean): Promise<void> {
+export async function appendFrames(form: FormData, frames: Frame[], isWeb: boolean, readFile: ReadFile): Promise<void> {
   let i = 0;
   for (const f of frames) {
     i += 1;
@@ -193,8 +215,7 @@ export async function appendFrames(form: FormData, frames: Frame[], isWeb: boole
       const blob = await (await fetch(f.uri)).blob();
       form.append('frames', blob, name);
     } else {
-      // React Native's FormData takes this shape for a file on disk.
-      form.append('frames', { uri: f.uri, name, type: f.mimeType } as unknown as Blob);
+      form.append('frames', filePart(f.uri, name, f.mimeType, readFile));
     }
   }
 }
@@ -215,6 +236,7 @@ export function punchForm(input: PunchInput): FormData {
   put('offline', input.offline);
   if (input.offline) put('at', input.at);
   put('challengeId', input.challengeId);
+  if (input.type === 'break_start') put('breakKind', input.breakKind);
   // expo-camera returns un-mirrored pictures; say so explicitly.
   put('mirrored', false);
   return form;
@@ -223,11 +245,13 @@ export function punchForm(input: PunchInput): FormData {
 type Deps = {
   http: Http;
   isWeb: boolean;
+  /** Reads a local file for an upload (phone only; the web build uses blobs). */
+  readFile: ReadFile;
   downloadPdf: (url: string, headers: Record<string, string>, fileName: string) => Promise<string>;
   baseUrl: string;
 };
 
-export function createHrApi({ http, isWeb, downloadPdf, baseUrl }: Deps): HrApi {
+export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Deps): HrApi {
   return {
     async login(identifier, password) {
       // Same staff login as the panel: email, or a company-account username.
@@ -243,12 +267,24 @@ export function createHrApi({ http, isWeb, downloadPdf, baseUrl }: Deps): HrApi 
       });
       return r;
     },
+    async loginWithGoogle(code, verifier) {
+      const r = await http.request<LoginResult & { accessToken?: string; refreshToken?: string }>('/auth/google/app/exchange', {
+        method: 'POST',
+        body: { code, verifier },
+        noAuthRetry: true,
+      });
+      // No Bearer pair means no session: never mark the phone signed in on a half answer.
+      if (!r.accessToken || !r.refreshToken) throw new Error('Google sign-in did not finish. Please try again.');
+      await http.setTokens({ accessToken: r.accessToken, refreshToken: r.refreshToken, signedIn: true });
+      return r;
+    },
     logout: () => http.logout(),
     me: async () => (await http.get<{ employee: Employee }>('/hr/me')).employee,
     status: () => http.get<AttendanceStatus>('/hr/me/attendance/status'),
     month: (month) => http.get<MonthView>(`/hr/me/attendance?month=${encodeURIComponent(month)}`),
     challenge: async (purpose) =>
-      (await http.post<{ challenge: Challenge }>('/hr/me/face/challenge', { purpose })).challenge,
+      // `poses`: this app knows the three-photo set-up (an older server ignores it).
+      (await http.post<{ challenge: Challenge }>('/hr/me/face/challenge', { purpose, poses: purpose === 'enrol' })).challenge,
     consent: async (version, deviceId) =>
       (await http.post<{ face: FaceStatus }>('/hr/me/face/consent', { version, deviceId })).face,
     async enrol(challengeId, frames, deviceId) {
@@ -256,20 +292,21 @@ export function createHrApi({ http, isWeb, downloadPdf, baseUrl }: Deps): HrApi 
       form.append('challengeId', challengeId);
       form.append('deviceId', deviceId);
       form.append('mirrored', 'false');
-      await appendFrames(form, frames, isWeb);
+      await appendFrames(form, frames, isWeb, readFile);
       return (await http.upload<{ face: FaceStatus }>('/hr/me/face/enrol', form)).face;
     },
     withdrawFace: async () => (await http.del<{ face: FaceStatus }>('/hr/me/face')).face,
     async punch(input) {
       const form = punchForm(input);
-      await appendFrames(form, input.frames, isWeb);
+      await appendFrames(form, input.frames, isWeb, readFile);
       return http.upload<PunchResult>('/hr/me/punches', form);
     },
     async requestReview(clientPunchId, frame) {
       const form = new FormData();
-      await appendFrames(form, [frame], isWeb);
+      await appendFrames(form, [frame], isWeb, readFile);
       return http.upload<PunchResult>(`/hr/me/punches/${encodeURIComponent(clientPunchId)}/review`, form);
     },
+    submitAlarmAnswer: (input) => http.post<{ reason: AlarmAnswer; replay: boolean }>('/hr/me/attendance-reasons', input),
     corrections: () => http.get<Page<Correction>>('/hr/me/corrections'),
     cancelCorrection: async (id) =>
       (await http.post<{ correction: Correction }>(`/hr/me/corrections/${enc(id)}/cancel`)).correction,
@@ -291,8 +328,7 @@ export function createHrApi({ http, isWeb, downloadPdf, baseUrl }: Deps): HrApi 
       if (isWeb) {
         form.append('file', await (await fetch(file.uri)).blob(), file.name);
       } else {
-        // React Native's FormData takes this shape for a file on disk.
-        form.append('file', { uri: file.uri, name: file.name, type: file.mimeType } as unknown as Blob);
+        form.append('file', filePart(file.uri, file.name, file.mimeType, readFile));
       }
       return (await http.upload<{ request: LeaveRequest }>(`/hr/me/leave/${encodeURIComponent(id)}/certificate`, form)).request;
     },

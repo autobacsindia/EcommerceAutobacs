@@ -11,13 +11,17 @@ import { shouldClearCustomerCache } from './account/sessionCache';
 import * as SecureStore from 'expo-secure-store';
 import {
   addToCart as apiAdd,
+  applyCoupon as apiApplyCoupon,
+  removeCoupon as apiRemoveCoupon,
   fetchCart,
   mergeGuestCart,
   removeFromCart as apiRemove,
   updateQuantity as apiUpdate,
   type Cart,
 } from './api/cart';
-import { fetchMe, login as apiLogin, logout as apiLogout, register as apiRegister, type Customer } from './api/account';
+import { fetchMe, login as apiLogin, loginWithGoogle as apiLoginWithGoogle, logout as apiLogout, register as apiRegister, type Customer } from './api/account';
+import { setSessionEndedListener } from './api/client';
+import { askGoogle } from './auth/googleSignIn';
 import { disablePushForThisPhone, ensurePushRegistered } from './notifications/push';
 
 import {
@@ -36,6 +40,8 @@ interface AppState {
   customer: Customer | null | undefined;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string, phone?: string) => Promise<void>;
+  /** Opens Google in the phone's browser. Rejects with GoogleSignInCancelled when the customer backs out. */
+  signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
   /** After the server saved a profile edit: show the new name/phone everywhere. */
   patchCustomer: (patch: Partial<Pick<Customer, 'name' | 'phone'>>) => void;
@@ -48,6 +54,12 @@ interface AppState {
   addItem: (productId: string, quantity?: number, variantId?: string | null) => Promise<void>;
   setQuantity: (productId: string, quantity: number, variantId?: string | null) => Promise<void>;
   removeItem: (productId: string, variantId?: string | null) => Promise<void>;
+  /**
+   * Coupon on the cart. The server decides; a refused code rejects with its reason.
+   * `discountApplied: false` = saved, but no money off this cart (see `message`).
+   */
+  applyCoupon: (code: string) => Promise<{ discountApplied: boolean; message: string }>;
+  removeCoupon: () => Promise<void>;
 
   /** The current vehicle: "fits my car" everywhere, and the one the 3D garage opens. */
   garage: Garage | null;
@@ -121,6 +133,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await refreshCart();
   }, [refreshCart]);
 
+  const signInWithGoogle = useCallback(async () => {
+    const { code, verifier } = await askGoogle();
+    const me = await apiLoginWithGoogle(code, verifier);
+    setCustomer(me);
+    await mergeGuestCart().catch(() => {});
+    await refreshCart();
+  }, [refreshCart]);
+
+  // The server ended the session (signed out everywhere, password changed…):
+  // show the customer as signed out instead of a screen full of errors.
+  useEffect(() => {
+    setSessionEndedListener(() => {
+      setCustomer(null);
+      void refreshCart();
+    });
+    return () => setSessionEndedListener(null);
+  }, [refreshCart]);
+
   const signOut = useCallback(async () => {
     // While still signed in: this phone stops getting this customer's updates.
     await disablePushForThisPhone();
@@ -178,6 +208,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [run],
   );
 
+  const applyCoupon = useCallback(async (code: string) => {
+    setCartBusy(true);
+    try {
+      const res = await apiApplyCoupon(code);
+      setCart(res.cart);
+      return { discountApplied: res.discountApplied, message: res.message };
+    } finally {
+      setCartBusy(false);
+    }
+  }, []);
+
+  const removeCoupon = useCallback(() => run(() => apiRemoveCoupon()), [run]);
+
   // Every change is written once the saved list has been read. Remembering the
   // car is a convenience, never a blocker: a failed write is ignored.
   useEffect(() => {
@@ -194,11 +237,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<AppState>(
     () => ({
-      customer, signIn, signUp, signOut, patchCustomer,
-      cart, cartBusy, cartError, refreshCart, addItem, setQuantity, removeItem,
+      customer, signIn, signUp, signInWithGoogle, signOut, patchCustomer,
+      cart, cartBusy, cartError, refreshCart, addItem, setQuantity, removeItem, applyCoupon, removeCoupon,
       garage, garages: vehicles.list, saveGarage, selectGarage, removeGarage,
     }),
-    [customer, signIn, signUp, signOut, patchCustomer, cart, cartBusy, cartError, refreshCart, addItem, setQuantity, removeItem, garage, vehicles.list, saveGarage, selectGarage, removeGarage],
+    [customer, signIn, signUp, signInWithGoogle, signOut, patchCustomer, cart, cartBusy, cartError, refreshCart, addItem, setQuantity, removeItem, applyCoupon, removeCoupon, garage, vehicles.list, saveGarage, selectGarage, removeGarage],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

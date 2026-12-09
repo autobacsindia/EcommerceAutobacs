@@ -11,7 +11,7 @@ import apiClient from '@/lib/api-client';
 import { ApiError } from '@/lib/api-types';
 import type {
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
-  LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
+  AttendanceReason, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
   SalaryInput, SalaryStructure, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
 } from './types';
 
@@ -90,6 +90,10 @@ export const hrApi = {
   /** One employee's month: days + the counts they are paid on (all server-computed). */
   employeeMonth: (id: string, month: string) =>
     apiClient.get<EmployeeMonth>(`/hr/employees/${seg(id)}/attendance${qs({ month })}`),
+
+  /** Answers to the phone's attendance alarms for one IST day, newest first (HR: everyone; head: own team). */
+  attendanceReasons: ({ date, team, cursor }: { date: string; team?: string; cursor?: string | null }) =>
+    apiClient.get<Page<AttendanceReason>>(`/hr/attendance-reasons${qs({ date, team, cursor, limit: HR_PAGE_SIZE })}`),
 
   // ── Overtime ──
   overtimePending: (cursor?: string | null) =>

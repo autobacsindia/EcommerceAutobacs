@@ -2,7 +2,7 @@ import orderRepository from '../repositories/orderRepository.js';
 import { canViewAllOrders } from '../middleware/authMiddleware.js';
 import { CUSTOMER_LIST_FIELDS, ADMIN_LIST_FIELDS } from '../repositories/orderProjections.js';
 import orderExtraChargeRepository from '../repositories/orderExtraChargeRepository.js';
-import { groupByOrder, orderAtCurrentPrice, priceUpdateOf, rowExtras } from '../utils/extraCharge.js';
+import { groupByOrder, priceUpdateOf, rowExtras } from '../utils/extraCharge.js';
 import { shipmentsForViewer } from '../utils/shipmentView.js';
 import paymentRepository from '../repositories/paymentRepository.js';
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
@@ -20,7 +20,8 @@ import { knownGatewayRefundIds } from '../utils/refundReconcile.js';
 import { reconcileOrderRefunds } from '../services/refundReconcileService.js';
 import { STAFF_TEAMS } from '../config/staff.js';
 import { remainingCancellable } from '../utils/orderCancellation.js';
-import { fromPaise, subtotalBeforeTax } from '../utils/money.js';
+import { subtotalBeforeTax } from '../utils/money.js';
+import { refundRowsOf } from '../utils/refundRows.js';
 import AppError from '../utils/AppError.js';
 import orderTrackingService, { OTHER_CARRIER_CODE } from '../services/orderTrackingService.js';
 import leadSyncService from '../services/leadSyncService.js';
@@ -36,7 +37,7 @@ import { customerOrderProgress } from '../utils/customerOrderProgress.js';
 import { orderMoment } from '../utils/orderMoment.js';
 import { IN_FLIGHT_RETURN_STATUSES } from '../config/returnPolicy.js';
 import { STORE_TZ_OFFSET } from '../utils/storeTime.js';
-import { generateInvoicePdf, summaryFileName } from '../services/invoiceService.js';
+import { buildOrderSummaryDownload, summaryAvailable, SUMMARY_NOT_READY_MESSAGE } from '../services/orderSummaryDownload.js';
 import { getNotificationsQueue } from '../queue/queues.js';
 import { describeEmiPlan, supportsPartialRefund } from '../utils/paymentMethodDetails.js';
 import crypto from 'crypto';
@@ -56,6 +57,7 @@ const withSubtotal = (update, subtotal) => ({
 import { pinnedIds, withoutPinned, inPinOrder } from '../services/orderPinService.js';
 import { isAddressEditable, updateShippingAddress } from '../services/orderAddressService.js';
 import { customerSummary } from '../services/gstInvoiceService.js';
+import { customerNote as importNote } from '../services/importShipmentService.js';
 
 /**
  * Project a populated Payment document down to what a client may see.
@@ -194,104 +196,8 @@ export const getRefunds = async (req, res) => {
       : null,
   });
 
-  const wants = (status) => !req.query.status || req.query.status === 'all' || req.query.status === status;
-
-  /*
-    One order can produce several rows:
-      - the order-level refund (refundDetails, or a legacy cancelled+paid order) — one row
-      - an order cancelled LINE BY LINE — one row per cancellation, each with its own
-        Process Refund (POST /orders/:id/cancellations/:cid/refund)
-      - an order the old whole-order cancel left with unrecorded lines — one "repair"
-        row, processed through POST /orders/:id/refund-all
-    Rows are filtered to the requested status here because the query matches ORDERS.
-  */
-  const orderRow = (order) => {
-    // Legacy cancelled+paid orders surface here with no refundDetails subdoc — present
-    // them as a pending, full refund of the order total.
-    const rd = order.refundDetails || {};
-    return {
-      _id: order._id,
-      order: {
-        _id: order._id,
-        /*
-          Orders carry NO `orderNumber` field — this was `order.orderNumber || order._id`,
-          whose left side is permanently undefined, so it has always sent the `_id`. Kept
-          under the same key, and sent unchanged, because the refunds screen renders it
-          verbatim as "#<full id>". (The admin ORDERS table shortens to the last 8 hex
-          chars; this one does not, and the search lane accepts either.)
-        */
-        orderNumber: order._id
-      },
-      user: {
-        name: order.user ? order.user.name : 'Unknown'
-      },
-      amount: rd.amount ?? order.totalAmount ?? 0,
-      refundType: rd.refundType || 'full',
-      refundMethod: rd.refundMethod || 'original_payment',
-      // Offline detail, so the queue can tell a payout settled by hand from a gateway
-      // one at a glance — and so a reverted record is visible without opening the order.
-      offlineMethod: rd.offlineMethod || null,
-      offlineReference: rd.offlineReference || null,
-      revertedAt: rd.revertedAt || null,
-      status: rd.status || 'pending',
-      requestedAt: rd.requestedAt || order.updatedAt
-    };
-  };
-
-  const nameOf = (order, itemId) => {
-    const item = (order.items || []).find((i) => String(i._id) === String(itemId));
-    if (!item) return 'Item';
-    return item.variantLabel ? `${item.name} (${item.variantLabel})` : (item.name || 'Item');
-  };
-
-  const refunds = [];
-  for (const order of orders) {
-    const hasLines = (order.cancellations || []).length > 0;
-    const orderLevel = order.refundDetails?.requestedAt || !hasLines;
-    if (orderLevel) {
-      const row = orderRow(order);
-      if (wants(row.status)) refunds.push({ ...row, kind: 'order' });
-    }
-
-    for (const c of order.cancellations || []) {
-      const r = c.refund || {};
-      if (!r.status || r.status === 'not_applicable' || !wants(r.status)) continue;
-      refunds.push({
-        _id: `${order._id}-${c._id}`,
-        kind: 'cancellation',
-        cancellationId: c._id,
-        order: { _id: order._id, orderNumber: order._id },
-        user: { name: order.user ? order.user.name : 'Unknown' },
-        // What was actually sent once claimed (the headroom cap can lower it); before
-        // that, the server-priced value of the cancelled lines.
-        amount: fromPaise(r.amountPaise > 0 ? r.amountPaise : (r.productValuePaise || 0)),
-        refundType: 'cancelled_items',
-        items: (c.lines || []).map((l) => `${nameOf(order, l.itemId)} × ${l.quantity}`),
-        refundMethod: r.offlineMethod ? 'offline' : 'original_payment',
-        offlineMethod: r.offlineMethod || null,
-        offlineReference: r.offlineReference || null,
-        revertedAt: r.revertedAt || null,
-        failureReason: r.failureReason || null,
-        status: r.status,
-        requestedAt: c.cancelledAt || order.updatedAt,
-      });
-    }
-
-    if (wants('pending') && needsRefundRepair(order)) {
-      refunds.push({
-        _id: `${order._id}-repair`,
-        kind: 'repair',
-        order: { _id: order._id, orderNumber: order._id },
-        user: { name: order.user ? order.user.name : 'Unknown' },
-        amount: null, // priced by the server when Refund records the lines
-        refundType: 'cancelled_items',
-        items: remainingCancellable(order).map((l) => `${nameOf(order, l.itemId)} × ${l.quantity}`),
-        refundMethod: 'original_payment',
-        status: 'pending',
-        requestedAt: order.cancelledAt || order.updatedAt,
-      });
-    }
-  }
+  // The rows themselves: utils/refundRows.js (shared with the admin's "To pay" list).
+  const refunds = refundRowsOf(orders, req.query.status);
 
   res.json({
     success: true,
@@ -367,7 +273,7 @@ export const getOrderById = async (req, res) => {
     Signing only the order-level one would work today (the admin page renders
     just that) and break silently the moment the parcel list grows a slip link.
   */
-  const [signedSlip, signedShipments, movingReturns] = await Promise.all([
+  const [signedSlip, signedShipments, movingReturns, fromAbroad] = await Promise.all([
     withSignedSlip(order.shippingSlip),
     Array.isArray(order.shipments)
       ? Promise.all(shipmentsForViewer(order.shipments, { orderId: order._id, isAdmin }).map(async (sh) => ({
@@ -384,8 +290,18 @@ export const getOrderById = async (req, res) => {
         console.error(`[Order] order moment: could not load returns for ${order._id}: ${err?.message}`);
         return [];
       }),
+    // An imported item still on its way to India / in customs: one friendly line on the
+    // progress card ('abroad' | 'customs' | null). Never the supplier, cost or stages.
+    // Only before anything has shipped; decoration only — a failure shows nothing.
+    ['processing', 'awaiting_payment'].includes(order.status)
+      ? importNote(order._id).catch((err) => {
+        console.error(`[Order] import note for ${order._id}: ${err?.message}`);
+        return null;
+      })
+      : null,
   ]);
   const progress = customerOrderProgress(order);
+  if (progress && fromAbroad) progress.fromAbroad = fromAbroad;
 
   // Staff-only parts of the order — the team workflow (staff names, suppliers,
   // internal notes), who sold it and who credited it, and who confirmed a bank
@@ -512,22 +428,13 @@ export const downloadInvoice = async (req, res) => {
 
   // A summary of what was paid only exists once money has changed hands — gate on the PAYMENT axis,
   // not fulfillment (an order can be paid but not yet shipped).
-  if (order.paymentStatus !== 'paid' && order.paymentStatus !== 'refunded') {
-    return res.status(409).json({
-      success: false,
-      message: 'The order summary is available once payment is confirmed'
-    });
+  if (!summaryAvailable(order)) {
+    return res.status(409).json({ success: false, message: SUMMARY_NOT_READY_MESSAGE });
   }
 
-  const user = order.user && typeof order.user === 'object' ? order.user : null;
-
   // The ORDER SUMMARY (the website issues no invoices; Accounts send the GST invoice
-  // after dispatch). No invoice number is assigned here any more.
-  // A price change the customer paid outside the website shows on its line and in the
-  // totals (a display copy — the order record itself is never rewritten).
-  const extras = await orderExtraChargeRepository.findByOrder(order._id);
-  const pdf = await generateInvoicePdf(orderAtCurrentPrice(order, extras), user);
-  const filename = summaryFileName(order);
+  // after dispatch). Same builder as the staff panel's download (services/orderSummaryDownload.js).
+  const { pdf, filename } = await buildOrderSummaryDownload(order);
 
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);

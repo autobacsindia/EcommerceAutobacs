@@ -69,9 +69,18 @@ describe('_enqueueStatusNotification', () => {
 
   test('delivered does NOT enqueue a review request while review emails are off (the default)', () => {
     delete process.env.REVIEW_REQUEST_EMAILS;
+    const savedMode = process.env.WHATSAPP_MODE;
+    delete process.env.WHATSAPP_MODE; // unset = shadow: the WhatsApp twin is queued, nothing is sent
     service._enqueueStatusNotification('order123', 'delivered');
+    if (savedMode !== undefined) process.env.WHATSAPP_MODE = savedMode;
 
-    expect(mockNotificationsAdd).toHaveBeenCalledTimes(1);
+    // Exactly the status email and its two twins — the app notification (#720) and the
+    // WhatsApp message (#835) — and nothing else: no review request.
+    expect(mockNotificationsAdd.mock.calls.map((c) => c[0]).sort()).toEqual([
+      'send-order-push',
+      'send-order-status-email',
+      'send-order-whatsapp',
+    ]);
     expect(mockNotificationsAdd).toHaveBeenCalledWith('send-order-status-email', {
       orderId: 'order123',
       status: 'delivered',

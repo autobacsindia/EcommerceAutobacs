@@ -36,7 +36,7 @@ const createUser = async (name, email, extra) => User.create({
 
 const body = (percent) => ({
   customer: { name: 'Rohit Shah', phone: '9820917286' },
-  shippingAddress: { addressLine1: 'Suman Heights', city: 'Navi Mumbai', state: 'Maharashtra', postalCode: '400706' },
+  shippingAddress: { houseNumber: 'Flat 12, Suman Heights', addressLine1: 'Sector 19, Nerul', landmark: 'Near Nerul Station', city: 'Navi Mumbai', state: 'Maharashtra', postalCode: '400706' },
   items: [{ custom: true, name: 'Installation', quantity: 1, price: 10000 }],
   discount: { percent, reason: 'Fleet customer' },
 });

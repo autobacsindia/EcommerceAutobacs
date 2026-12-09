@@ -201,12 +201,9 @@ export const paymentRequestSource = source({
     if (p.status === 'approved') {
       return [soupStep(cfg, { ...common, stage: 'admin_pay', enteredAt: p.approvedAt || p.createdAt, team: ADMINS_TEAM })];
     }
-    // Accounts' own request: they may not approve it (paymentRequestService ownRequest),
-    // so it waits on the admin, not on the person who raised it.
-    const own = p.team === 'accounts';
-    return [soupStep(cfg, {
-      ...common, stage: 'accounts_check', enteredAt: latest([p.createdAt, p.editedAt]), team: own ? ADMINS_TEAM : 'accounts',
-    })];
+    // Accounts' own request waits on Accounts like any other: they may approve what
+    // they raised themselves (owner, 2026-12-07).
+    return [soupStep(cfg, { ...common, stage: 'accounts_check', enteredAt: latest([p.createdAt, p.editedAt]), team: 'accounts' })];
   },
 });
 

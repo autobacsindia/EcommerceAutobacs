@@ -67,6 +67,7 @@ import staffRoutes from './staff.js';
 import followUpRoutes from './followUps.js';
 import hotSoupRoutes from './hotSoup.js';
 import sprocketRoutes from './sprocket.js';
+import whatsappChatsRoutes from './whatsappChats.js';
 import hrRoutes from './hr/index.js';
 import chatRoutes from './chat.js';
 import warehouseRoutes from './warehouses.js';
@@ -86,6 +87,7 @@ import consultationRoutes from './consultation.js';
 import supportRoutes from './support.js';
 import careersRoutes from './careers.js';
 import clientErrorRoutes from './clientErrors.js';
+import customerMessageRoutes from './customerMessages.js';
 
 import rateLimitDashboardRoutes from './rateLimitDashboard.js';
 import adaptiveThrottlingRoutes from './adaptiveThrottling.js';
@@ -98,9 +100,11 @@ import adminRevenueRoutes from './adminRevenue.js';
 import adminMarginRoutes from './adminMargins.js';
 import adminTeamActivityRoutes from './adminTeamActivity.js';
 import adminOverviewRoutes from './adminOverview.js';
+import adminToPayRoutes from './adminToPay.js';
 import adminSlipTemplateRoutes from './adminSlipTemplates.js';
 import adminLookupRoutes from './adminLookup.js';
 import paymentRequestRoutes from './paymentRequests.js';
+import importShipmentRoutes from './importShipments.js';
 import slipReaderRoutes from './slipReader.js';
 import subscriptionDueRoutes from './subscriptionDues.js';
 import supplierBillRoutes from './supplierBills.js';
@@ -219,6 +223,8 @@ apiRouter.use('/staff/delays', followUpRoutes);
 apiRouter.use('/staff/hot-soup', hotSoupRoutes);
 // Sprocket, the staff AI assistant: its own gate, before the /staff router.
 apiRouter.use('/staff/sprocket', sprocketRoutes);
+// Customer WhatsApp chats (the assistant's conversations): own gate, GTM + admin only.
+apiRouter.use('/staff/whatsapp-chats', whatsappChatsRoutes);
 apiRouter.use('/staff', staffRoutes);
 // HR system (docs/ADR-hr-system.md): employee profiles, attendance, leave, payroll.
 // protect + per-user limiter inside; role checks on every route (middleware/hrAuth.js).
@@ -259,11 +265,14 @@ apiRouter.use('/admin/adaptive-throttling', adaptiveThrottlingRoutes);
 apiRouter.use('/admin/redis', redisMonitorRoutes);
 apiRouter.use('/admin/team-activity', adminTeamActivityRoutes);
 apiRouter.use('/admin/overview', adminOverviewRoutes);
+apiRouter.use('/admin/to-pay', adminToPayRoutes);
 apiRouter.use('/admin/slip-templates', adminSlipTemplateRoutes);
 apiRouter.use('/admin/lookup', adminLookupRoutes);
 // Reels moderation + team upload: admins and active marketing staff (guarded in-route).
 apiRouter.use('/admin/reels', adminRouteRateLimit, adminReelRoutes);
 apiRouter.use('/payment-requests', paymentRequestRoutes);
+// Import tracker for overseas purchases (services/importShipmentService.js).
+apiRouter.use('/import-shipments', importShipmentRoutes);
 apiRouter.use('/subscription-dues', subscriptionDueRoutes);
 apiRouter.use('/supplier-bills', supplierBillRoutes);
 // The real GST invoice Accounts uploads for a dispatched order (services/gstInvoiceService.js).
@@ -301,6 +310,8 @@ apiRouter.use('/careers', publicBrowsingRateLimit, careersRoutes);
 // Customer-facing website errors: public POST (own per-IP limiter, always 204) and the
 // staff/admin reads (protect + access check in-route). See routes/clientErrors.js.
 apiRouter.use('/client-errors', clientErrorRoutes);
+// Every email / WhatsApp message to a customer and whether it went: admin + marketing, read only.
+apiRouter.use('/customer-messages', customerMessageRoutes);
 
 // ============================================================================
 // SECURITY DOMAIN

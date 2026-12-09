@@ -27,6 +27,7 @@ import { enqueueOrderWhatsApp } from './whatsapp/orderWhatsAppService.js';
 import { describeGatewayRefundError, gatewayDescription } from '../utils/gatewayRefundErrors.js';
 import { unrecordedGatewayRefunds, sumPaise } from '../utils/refundReconcile.js';
 import { fromPaise } from '../utils/money.js';
+import { syncOrderPaymentStatus } from './orderPaymentStatusService.js';
 
 // Bounds on the refund listings below. A payment has a handful of refunds at most; the
 // account-wide fallback scans every refund created since the payment, which for this
@@ -1958,6 +1959,11 @@ class RazorpayService {
       order.refundDetails = order.refundDetails || {};
       order.refundDetails.status = finalStatus;
       order.refundDetails.transactionId = refundId;
+      // This write makes the summary THIS return's mirror, so it carries the mirror's
+      // stamp like every other mirror write (returnRefundService). Without it a summary
+      // that had lost or never had the note was counted beside the return's own record:
+      // refund headroom shrank twice, and a half-refunded order could read "refunded".
+      order.refundDetails.notes = `Return ${rr._id}`;
       if (finalStatus === 'completed') {
         order.refundDetails.amount = rr.refund.finalAmount;
         order.refundDetails.processedAt = order.refundDetails.processedAt || new Date();
@@ -1980,6 +1986,9 @@ class RazorpayService {
         order.refundDetails.failureReason = refundEntity.error?.description || 'Refund failed at gateway';
       }
       await orderRepository.save(order);
+      // One return rarely covers the whole order, but several refunds together can
+      // (a cancelled line + a returned line). Recomputed from every completed refund.
+      if (finalStatus === 'completed') await syncOrderPaymentStatus(order._id);
 
       // Notifications. The customer "refund initiated" email is already sent at
       // initiation; here we only alert support on a terminal FAILURE (money still

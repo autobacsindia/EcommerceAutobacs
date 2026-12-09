@@ -11,6 +11,7 @@
  * refuses a different one (Back-end/server/services/customPayment.js).
  */
 import type { Http } from './http';
+import { withPhoto } from './tasks';
 import type { Frame } from './types';
 
 const enc = encodeURIComponent;
@@ -43,7 +44,8 @@ export type DelayPage = { summary: DelaySummary; items: DelayItem[]; nextCursor:
 
 // ── Payments ─────────────────────────────────────────────────────────────────
 
-export type MyPaymentTab = 'open' | 'paid' | 'declined' | 'all';
+/** 'to_approve' / 'to_pay' / 'on_hold' are accounts' filters (RV web /team/payments); the server scopes the list. */
+export type MyPaymentTab = 'open' | 'paid' | 'declined' | 'all' | 'to_approve' | 'to_pay' | 'on_hold';
 export type MyPayment = {
   id: string;
   number: string;
@@ -57,12 +59,19 @@ export type MyPayment = {
   currency?: string;
   foreignAmount?: number | null;
   categoryLabel?: string;
-  description: string;
-  payee?: { name: string } | null;
+  description?: string;
+  payee?: { name?: string } | null;
   order?: { number: string } | null;
   createdAt: string;
   rev?: number;
-  can?: { cancel?: boolean };
+  /** Why it was declined or put on hold. */
+  decisionNote?: string;
+  /** Supplier credit used on it, and the bill before credit (the server's figures). */
+  credit?: { amount: number } | null;
+  bill?: number | null;
+  paidByCredit?: boolean;
+  /** What this person may do now — the server's answer (paymentRequestService shape). */
+  can?: { cancel?: boolean; hold?: boolean; release?: boolean; approve?: boolean; decline?: boolean; pay?: boolean };
 };
 export type MyPaymentPage = { requests: MyPayment[]; nextCursor: string | null; summary?: { count: number; total?: number; capped?: boolean } };
 
@@ -72,10 +81,22 @@ export type ExpenseOptions = {
   team?: string;
   categories: ExpenseCategory[];
   baseCurrency?: string;
-  /** Present when a fuel / travel claim is allowed — that form stays on RV web. */
-  reimbursement?: unknown;
+  /** Present when a fuel / travel claim is allowed: its kinds, today's per-km fuel rate and the limits. */
+  reimbursement?: ReimbursementOptions | null;
   custom?: CustomOptions | null;
 };
+
+export type ReimbursementType = 'fuel' | 'food' | 'transport' | 'other';
+export type ReimbursementOptions = {
+  types: { value: ReimbursementType; label: string }[];
+  fuelRatePerKm: number;
+  maxKm: number;
+  billRequiredAbove: number;
+  maxAgeDays: number;
+  lastPayee: { name: string; method?: string; upiId?: string; phone?: string } | null;
+};
+/** lib/claims claimPayload: never an amount for Fuel (the server works it out as km × its rate). */
+export type ReimbursementPayload = { type: ReimbursementType; on: string; km?: string; from: string; to: string };
 
 export type PayeeInput = { name: string; method: '' | 'upi'; upiId?: string; phone?: string };
 export type ExpenseInput = {
@@ -86,8 +107,12 @@ export type ExpenseInput = {
   amount?: string;
   /** customPayload() of lib/customPayment (custom category). */
   custom?: unknown;
+  /** A fuel / travel claim (category 'reimbursement'). */
+  reimbursement?: ReimbursementPayload;
   bills: Frame[];
   clientId: string;
+  /** Admin only: the team the expense is raised for. Staff send none — the server reads their own team. */
+  team?: string;
 };
 
 // ── Roav Points ──────────────────────────────────────────────────────────────
@@ -131,6 +156,7 @@ export type ReviewPage = { reviews: GoogleReview[]; nextCursor: string | null; p
 
 export const teamPaths = {
   delays: (cursor?: string | null) => withQuery('/staff/delays/me', { cursor }),
+  expenseOptions: (team?: string) => withQuery('/payment-requests/expense-options', { team: team || null }),
   payments: (tab: MyPaymentTab, cursor?: string | null) => withQuery('/payment-requests', { status: tab === 'all' ? null : tab, cursor }),
   roavPoints: (month?: string) => withQuery('/incentives/me', { month }),
   roavOrders: (month?: string, cursor?: string | null) => withQuery('/incentives/me/orders', { month, cursor }),
@@ -141,7 +167,11 @@ export const teamPaths = {
 /** The form fields POST /payment-requests/expenses takes (same as RV web's form). Pure, tested. */
 export function expenseFields(input: Omit<ExpenseInput, 'bills'>): [string, string][] {
   const f: [string, string][] = [['currency', 'INR']];
-  if (input.custom) f.push(['custom', JSON.stringify(input.custom)]);
+  if (input.reimbursement) {
+    // Fuel sends km only: the server works out the amount. The others send what was typed.
+    f.push(['reimbursement', JSON.stringify(input.reimbursement)]);
+    if (input.reimbursement.type !== 'fuel') f.push(['amount', (input.amount ?? '').trim()]);
+  } else if (input.custom) f.push(['custom', JSON.stringify(input.custom)]);
   else f.push(['amount', (input.amount ?? '').trim()]);
   f.push(['description', input.description.trim()]);
   f.push(['clientId', input.clientId]);
@@ -150,6 +180,7 @@ export function expenseFields(input: Omit<ExpenseInput, 'bills'>): [string, stri
     ? { name: p.name.trim(), method: 'upi', upiId: (p.upiId ?? '').trim(), phone: (p.phone ?? '').trim() }
     : { name: p.name.trim(), method: '' })]);
   f.push(['category', input.category]);
+  if (input.team) f.push(['team', input.team]);
   return f;
 }
 
@@ -160,7 +191,7 @@ export interface TeamsApi {
 
   myPayments(tab: MyPaymentTab, cursor?: string | null): Promise<MyPaymentPage>;
   cancelPayment(id: string): Promise<void>;
-  expenseOptions(): Promise<ExpenseOptions>;
+  expenseOptions(team?: string): Promise<ExpenseOptions>;
   raiseExpense(input: ExpenseInput): Promise<{ id: string; number: string }>;
 
   roavPoints(month?: string): Promise<RoavPoints>;
@@ -181,15 +212,11 @@ export function createTeamsApi({ http, isWeb }: { http: Http; isWeb: boolean }):
     cancelPayment: async (id) => {
       await http.post(`${PR}/${enc(id)}/cancel`, {});
     },
-    expenseOptions: async () => (await http.get<{ options: ExpenseOptions }>(`${PR}/expense-options`)).options,
+    expenseOptions: async (team) => (await http.get<{ options: ExpenseOptions }>(teamPaths.expenseOptions(team))).options,
     async raiseExpense(input) {
       const form = new FormData();
       for (const [k, v] of expenseFields(input)) form.append(k, v);
-      for (const [i, b] of input.bills.entries()) {
-        const name = `bill-${Date.now()}-${i}.jpg`;
-        if (isWeb) form.append('bill', await (await fetch(b.uri)).blob(), name);
-        else form.append('bill', { uri: b.uri, name, type: b.mimeType || 'image/jpeg' } as unknown as Blob);
-      }
+      for (const [i, b] of input.bills.entries()) await withPhoto(form, b, isWeb, 'bill', i + 1);
       const r = await http.upload<{ request: { id: string; number: string } }>(`${PR}/expenses`, form);
       return { id: r.request.id, number: r.request.number };
     },

@@ -244,6 +244,8 @@ export const staffKeys = {
   /** Returns in the team panel — invalidate `returns()` after any return action. */
   returns: () => [...staffKeys.all, 'returns'] as const,
   returnList: (queue: string, params: Record<string, string> = {}) => [...staffKeys.returns(), 'list', queue, params] as const,
+  /** The admin's "customer refunds waiting for you to pay" notice (the `payout` queue's count). */
+  returnPayoutNotice: () => [...staffKeys.returns(), 'payout-notice'] as const,
   returnOne: (id: string) => [...staffKeys.returns(), 'one', id] as const,
   returnPreview: (id: string, choices: object = {}) => [...staffKeys.returns(), 'preview', id, choices] as const,
   suppliersOwe: (params: Record<string, string> = {}) => [...staffKeys.returns(), 'owed', params] as const,
@@ -260,6 +262,11 @@ export const staffKeys = {
   metaLeadOne: (id: string) => [...staffKeys.metaLeads(), 'one', id] as const,
   metaLeadPeople: () => [...staffKeys.metaLeads(), 'people'] as const,
   metaLeadActivity: (days: number) => [...staffKeys.metaLeads(), 'activity', days] as const,
+  /** Customer WhatsApp chats (the assistant's conversations) — invalidate after Pause / Resume. */
+  whatsappChats: () => [...staffKeys.all, 'whatsapp-chats'] as const,
+  whatsappChatList: (filter: string) => [...staffKeys.whatsappChats(), 'list', filter] as const,
+  whatsappChat: (phone: string) => [...staffKeys.whatsappChats(), 'one', phone] as const,
+  whatsappChatSummary: () => [...staffKeys.whatsappChats(), 'summary'] as const,
   customerBanks: () => [...staffKeys.all, 'customer-bank'] as const,
   customerBank: (kind: string, id: string) => [...staffKeys.customerBanks(), kind, id] as const,
 };
@@ -409,6 +416,11 @@ export const attributionKeys = {
 
 /** `/admin/overview` — the admin's Company overview (teams, money waiting, activity). */
 export const overviewKeys = { all: ['admin-overview'] as const };
+/** Admin → Payments → "To pay": everything the admin has to pay (GET /admin/to-pay). */
+export const toPayKeys = {
+  all: ['admin-to-pay'] as const,
+  list: (type: string = '') => ['admin-to-pay', 'list', type] as const,
+};
 
 // A customer's own returns, per order (the tracker on the order page).
 export const customerReturnKeys = {

@@ -75,8 +75,14 @@ router.post('/chat/stream', burstLimit, [
   body('conversationId').optional({ values: 'null' }).custom(isObjectId).withMessage('Invalid conversation'),
 ], validateRequest, async (req, res) => {
   const controller = new AbortController();
+  const startedAt = Date.now();
+  // What this turn sent — counts only, for the one log line at the end.
+  const sent = { delta: 0, tool: 0, done: 0, error: 0 };
+  let clientGoneAt = 0;
   // `close` on the response fires when the client goes away before we end it.
-  res.on('close', () => { if (!res.writableEnded) controller.abort(); });
+  res.on('close', () => {
+    if (!res.writableEnded) { clientGoneAt = Date.now(); controller.abort(); }
+  });
 
   // writeHead() drops headers set by cors(), so repeat the credentialed CORS pair.
   res.writeHead(200, {
@@ -89,6 +95,7 @@ router.post('/chat/stream', burstLimit, [
       : {}),
   });
   const emit = (event, data) => {
+    if (event in sent) sent[event] += 1;
     if (!res.writableEnded && !controller.signal.aborted) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   };
   // Keep proxies from closing a quiet stream while a tool runs.
@@ -102,7 +109,18 @@ router.post('/chat/stream', burstLimit, [
   } finally {
     clearInterval(beat);
     if (!res.writableEnded) res.end();
+    console.log(chatSummary({ sent, ms: Date.now() - startedAt, clientGoneMs: clientGoneAt ? clientGoneAt - startedAt : 0 }));
   }
 });
+
+/**
+ * One line per chat turn, so a failure the browser shows can be matched to what the
+ * server did. Counts and timings only — never the question, the answer or a tool result.
+ */
+export function chatSummary({ sent, ms, clientGoneMs = 0 }) {
+  const outcome = sent.done ? 'done' : sent.error ? 'error' : clientGoneMs ? 'client_gone' : 'no_end';
+  const gone = clientGoneMs ? ` client_gone_after=${clientGoneMs}ms` : '';
+  return `[Sprocket] chat ${outcome} in ${ms}ms: ${sent.delta} text parts, ${sent.tool} tool steps${gone}`;
+}
 
 export default router;

@@ -14,7 +14,8 @@
       "supportsTablet": false,
       "bundleIdentifier": "in.autobacs.workspace",
       "infoPlist": {
-        "NSCameraUsageDescription": "RV Workspace uses the camera for before and after photos on jobs and tasks. Photos go only to Autobacs."
+        "NSCameraUsageDescription": "RV Workspace uses the camera for before and after photos on jobs and tasks. Photos go only to Autobacs.",
+        "NSPhotoLibraryUsageDescription": "RV Workspace opens your photos only when you choose one to attach to an order, a bill, a return or a task. Only the photos you pick go to Autobacs."
       }
     },
     "android": {
@@ -63,6 +64,15 @@
         }
       ],
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "RV Workspace opens your photos only when you choose one to attach to an order, a bill, a return or a task. Only the photos you pick go to Autobacs.",
+          "cameraPermission": "RV Workspace uses the camera for before and after photos on jobs and tasks. Photos go only to Autobacs.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-document-picker",
+      [
         "expo-notifications",
         {
           "color": "#0a5c33",
@@ -70,7 +80,8 @@
         }
       ],
       "expo-updates",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true

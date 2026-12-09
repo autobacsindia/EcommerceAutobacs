@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Briefcase, CalendarCheck, CalendarDays, CalendarRange, ClipboardList, Hourglass, IndianRupee, MapPin, Scale, Users } from 'lucide-react';
+import { AlarmClock, ArrowLeft, Briefcase, CalendarCheck, CalendarDays, CalendarRange, ClipboardList, Hourglass, IndianRupee, MapPin, Scale, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import PanelShell from '@/components/panel/PanelShell';
@@ -14,18 +14,42 @@ import { hrKeys } from '@/lib/hr/keys';
 
 type NavItem = { href: string; label: string; icon: LucideIcon };
 
-export const HR_NAV: readonly NavItem[] = [
-  { href: '/hr', label: "Today's attendance", icon: CalendarCheck },
-  { href: '/hr/employees', label: 'Employees', icon: Users },
-  { href: '/hr/leave', label: 'Leave requests', icon: CalendarDays },
-  { href: '/hr/leave-types', label: 'Leave types', icon: CalendarRange },
-  { href: '/hr/overtime', label: 'Overtime approvals', icon: Hourglass },
-  { href: '/hr/late-early', label: 'Late & early report', icon: ClipboardList },
-  { href: '/hr/payroll', label: 'Payroll', icon: IndianRupee },
-  { href: '/hr/rules', label: 'Attendance rules', icon: Scale },
-  { href: '/hr/settings', label: 'Work sites & settings', icon: MapPin },
-  { href: '/hr/careers', label: 'Careers', icon: Briefcase },
+/**
+ * The HR screens, grouped by how often they are opened (owner-approved 2026-12-09):
+ * what HR checks and decides every day, then people and pay, then set-up screens
+ * that change rarely. Ordering and headings only — the HR API decides access.
+ */
+export const HR_NAV_GROUPS: readonly { title: string; items: readonly NavItem[] }[] = [
+  {
+    title: 'Every day',
+    items: [
+      { href: '/hr', label: "Today's attendance", icon: CalendarCheck },
+      { href: '/hr/leave', label: 'Leave requests', icon: CalendarDays },
+      { href: '/hr/overtime', label: 'Overtime approvals', icon: Hourglass },
+      { href: '/hr/reasons', label: 'Alarm reasons', icon: AlarmClock },
+      { href: '/hr/late-early', label: 'Late & early report', icon: ClipboardList },
+    ],
+  },
+  {
+    title: 'People & pay',
+    items: [
+      { href: '/hr/employees', label: 'Employees', icon: Users },
+      { href: '/hr/payroll', label: 'Payroll', icon: IndianRupee },
+      { href: '/hr/careers', label: 'Careers', icon: Briefcase },
+    ],
+  },
+  {
+    title: 'Setup',
+    items: [
+      { href: '/hr/leave-types', label: 'Leave types', icon: CalendarRange },
+      { href: '/hr/rules', label: 'Attendance rules', icon: Scale },
+      { href: '/hr/settings', label: 'Work sites & settings', icon: MapPin },
+    ],
+  },
 ];
+
+/** Every HR screen, in menu order. */
+export const HR_NAV: readonly NavItem[] = HR_NAV_GROUPS.flatMap((group) => group.items);
 
 const isActive = (pathname: string, href: string) =>
   href === '/hr' ? pathname === '/hr' : pathname === href || pathname.startsWith(`${href}/`);
@@ -43,19 +67,22 @@ export default function HrLayoutClient({
   const inbox = useQuery({ queryKey: hrKeys.leaveBadge(), queryFn: () => hrApi.leaveInbox(), retry: false });
   const waiting = inbox.data ? inbox.data.items.length : undefined;
 
-  const items = HR_NAV.map(({ href, label, icon }) => ({
-    href, label, icon,
-    active: isActive(pathname, href),
-    count: href === '/hr/leave' && waiting ? waiting : undefined,
+  const sections = HR_NAV_GROUPS.map(({ title, items }) => ({
+    title,
+    items: items.map(({ href, label, icon }) => ({
+      href, label, icon,
+      active: isActive(pathname, href),
+      count: href === '/hr/leave' && waiting ? waiting : undefined,
+    })),
   }));
-  const current = items.find((i) => i.active);
+  const current = sections.flatMap((section) => section.items).find((i) => i.active);
   const backHref = isAdmin ? '/admin' : '/team';
 
   return (
     <PanelShell
       homeHref="/hr"
       subtitle="HR panel"
-      sections={[{ items }]}
+      sections={sections}
       user={{ name: user?.name || userName, photoUrl: user?.avatarUrl, role: isAdmin ? 'Admin' : 'HR team' }}
       footer={(
         <Link href={backHref} className="pn-side-link inline-flex items-center gap-1.5 text-xs">

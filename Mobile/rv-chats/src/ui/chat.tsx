@@ -1,13 +1,14 @@
 /**
  * Chat building blocks: avatar, unread badge, a signed-in image.
  */
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Image, Pressable, Text, View, type ImageStyle, type StyleProp } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { fileSource } from '../api';
 import { avatarColor, initials, unreadLabel } from '../lib/format';
 import type { Tick } from '../lib/timeline';
+import type { ChatLook } from '../lib/chatLook';
 import { colors, font, radius } from '../theme';
 
 export function Avatar({
@@ -19,18 +20,20 @@ export function Avatar({
   name: string;
   url?: string | null;
   size?: number;
-  icon?: 'people' | 'megaphone' | 'chatbubbles';
+  /** A group/space icon: a plain name (green), or its own icon and colours (src/lib/chatLook). */
+  icon?: 'people' | 'megaphone' | 'chatbubbles' | ChatLook | null;
 }) {
   const [failed, setFailed] = useState(false);
-  const bg = icon ? colors.greenSoft : avatarColor(name);
+  const look: ChatLook | null = !icon ? null : typeof icon === 'string' ? { icon, bg: colors.greenSoft, fg: colors.green } : icon;
+  const bg = look ? look.bg : avatarColor(name);
   const box = { width: size, height: size, borderRadius: size / 2 };
   if (url && !failed && /^https:\/\//.test(url)) {
     return <Image source={{ uri: url }} style={box} onError={() => setFailed(true)} accessibilityIgnoresInvertColors />;
   }
   return (
     <View style={[box, { backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }]} accessibilityElementsHidden>
-      {icon ? (
-        <Ionicons name={icon} size={size * 0.46} color={colors.green} />
+      {look ? (
+        <Ionicons name={look.icon} size={size * 0.46} color={look.fg} />
       ) : (
         <Text style={{ color: colors.white, fontFamily: font.bold, fontSize: size * 0.38 }}>{initials(name)}</Text>
       )}
@@ -57,6 +60,7 @@ export function Badge({ count, muted }: { count: number; muted?: boolean }) {
 export function ChatImage({ url, style, onPress }: { url: string; style?: StyleProp<ImageStyle>; onPress?: () => void }) {
   const q = useQuery({ queryKey: ['file-src', url], queryFn: () => fileSource(url), staleTime: 10 * 60_000 });
   const [failed, setFailed] = useState(false);
+  const retried = useRef(false);
   const box: StyleProp<ImageStyle> = [{ width: 220, height: 220, borderRadius: radius.md, backgroundColor: colors.line }, style];
   if (!q.data || failed) {
     return (
@@ -65,7 +69,22 @@ export function ChatImage({ url, style, onPress }: { url: string; style?: StyleP
       </View>
     );
   }
-  const img = <Image source={q.data} style={box} resizeMode="cover" onError={() => setFailed(true)} accessibilityIgnoresInvertColors />;
+  const img = (
+    <Image
+      source={q.data}
+      style={box}
+      resizeMode="cover"
+      onError={() => {
+        // Usually a sign-in token that ran out while the photo's address was remembered: ask once more with a fresh one.
+        if (retried.current) setFailed(true);
+        else {
+          retried.current = true;
+          void q.refetch();
+        }
+      }}
+      accessibilityIgnoresInvertColors
+    />
+  );
   return onPress ? (
     <Pressable onPress={onPress} accessibilityRole="imagebutton" accessibilityLabel="Open photo">
       {img}

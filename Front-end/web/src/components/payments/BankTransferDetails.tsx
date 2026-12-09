@@ -12,6 +12,7 @@ import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateIST, formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage, quotationHref, quotationPdfHref, rupees } from '@/components/staff/sales/types';
+import ProductLink from '@/components/staff/ProductLink';
 
 export type BankTransferStatus = 'pending' | 'confirmed' | 'rejected' | 'withdrawn';
 
@@ -56,7 +57,7 @@ type Details = {
     shippingAddress: Address;
     billingAddress: Address;
     buyer: { legalName: string; gstin: string };
-    items: { name: string; variantLabel: string; quantity: number; price: number; lineTotal: number; image: string }[];
+    items: { name: string; productId?: string | null; variantId?: string | null; variantLabel: string; quantity: number; price: number; lineTotal: number; image: string }[];
     totals: { subtotal: number | null; shipping: number; tax: number; discount: number; couponCode: string; total: number | null };
     statusHistory: { status: string; at: string | null; by: string; reason: string }[];
   } | null;
@@ -201,7 +202,7 @@ function Body({ d }: { d: Details }) {
                       : <Package className="h-5 w-5 text-gray-400" aria-hidden />}
                   </div>
                   <div className="min-w-0 flex-1 text-sm">
-                    <p className="break-words font-medium text-gray-900">{item.name}</p>
+                    <p className="break-words font-medium text-gray-900"><ProductLink product={item.productId} variantId={item.variantId}>{item.name}</ProductLink></p>
                     {item.variantLabel && <p className="text-gray-500">{item.variantLabel}</p>}
                     <p className="text-gray-500">{item.quantity} × {rupees(item.price)}</p>
                   </div>

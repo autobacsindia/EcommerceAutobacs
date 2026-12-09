@@ -14,7 +14,7 @@ import {
   AlarmClock, BellRing, BookOpenCheck, Briefcase, Bug, Building2, Calculator, Car, ChartLine, Clapperboard,
   ClipboardCheck, Coins, CreditCard, Factory, FerrisWheel, Flame, FolderTree, Gift, Globe, GraduationCap, HandCoins,
   Handshake, History, Home, Hourglass, IdCard, Images, Inbox, Landmark, LayoutDashboard, Lightbulb, ListTodo,
-  Megaphone, MessageSquareQuote, MessagesSquare, Package, Percent, Printer, ReceiptText, ScanSearch, Settings, ShieldCheck,
+  MailCheck, Megaphone, MessageSquareQuote, MessagesSquare, Package, Percent, Printer, ReceiptText, ScanSearch, Settings, ShieldCheck,
   ShoppingBag, Sparkles, SquarePen, Star, Tag, Target, ThumbsUp, TicketPercent, Timer, Trophy, Truck, Undo2,
   UserMinus, UserRoundCog, Users, Wallet, Zap,
 } from 'lucide-react';
@@ -63,6 +63,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/returns-workflow', label: 'Return steps by team', icon: Undo2, keywords: 'returns workflow' },
       { href: '/admin/refunds', label: 'Refunds', icon: HandCoins, keywords: 'money back' },
       { href: '/admin/support', label: 'Customer messages', icon: Inbox, keywords: 'inbox support tickets' },
+      // Every email / WhatsApp message to a customer, and whether it went.
+      { href: '/admin/customer-messages', label: 'Messages sent (email & WhatsApp)', icon: MailCheck, keywords: 'history log order updates failed notifications waplify zeptomail' },
       { href: '/admin/users', label: 'Customer accounts', icon: Users, keywords: 'users people' },
       { href: '/admin/customer-types', label: 'Customer types · B2B / B2C', icon: Building2, keywords: 'business' },
       { href: '/admin/reviews', label: 'Product reviews', icon: Star, keywords: 'ratings' },
@@ -138,6 +140,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       { href: '/admin/leads', label: 'Leads', icon: Briefcase, keywords: 'crm enquiries' },
       { href: '/admin/meta-leads', label: 'Leads from Meta ads', icon: Briefcase, keywords: 'meta leads facebook instagram' },
+      { href: '/admin/whatsapp-chats', label: 'WhatsApp chats', icon: MessagesSquare, keywords: 'rexa assistant bot customer chat waplify' },
       { href: '/admin/sales-reps', label: 'Sales reps', icon: UserRoundCog },
       { href: '/admin/incentives', label: 'Roav Points (staff rewards)', icon: Trophy, keywords: 'incentives' },
       { href: '/admin/google-reviews', label: 'Google reviews', icon: ThumbsUp },

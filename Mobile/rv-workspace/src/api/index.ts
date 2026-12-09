@@ -17,7 +17,33 @@ import { createWorkApi, type WorkApi } from './work';
 import { createMockNotifyApi, createNotifyApi, type NotifyApi } from './notify';
 import { createMockSoupApi, createSoupApi, type SoupApi } from './soup';
 import { createMockWorkApi } from './workMock';
+import { createDeskApi, type DeskApi } from './desk';
+import { createMockDeskApi } from './deskMock';
+import { createMoneyApi, type MoneyApi } from './money';
+import { createMockMoneyApi } from './moneyMock';
+import { createSalesApi, type SalesApi } from './sales';
+import { createMockSalesApi } from './salesMock';
+import { createDealApi, type DealApi } from './deal';
+import { createMockDealApi } from './dealMock';
+import { createSupplyApi, type SupplyApi } from './supply';
+import { createMockSupplyApi } from './supplyMock';
+import { createPeopleApi, type PeopleApi } from './people';
+import { createMockPeopleApi } from './peopleMock';
+import { createLearnApi, type LearnApi } from './learn';
+import { createMockLearnApi } from './learnMock';
+import { createMockToolsApi, createToolsApi, type ToolsApi } from './tools';
+import { createSprocketApi, type SprocketApi } from './sprocket';
+import { createMockSprocketApi } from './sprocketMock';
+import { createMarketingApi, type MarketingApi } from './marketing';
+import { createCustomerMessagesApi, createMockCustomerMessagesApi, type CustomerMessagesApi } from './customerMessages';
+import { createMockMarketingApi } from './marketingMock';
+import { createPartnersApi, type PartnersApi } from './partners';
+import { createMockPartnersApi } from './partnersMock';
+import { createIncentivesApi, type IncentivesApi } from './incentives';
+import { createMockIncentivesApi } from './incentivesMock';
 import { downloadToCache } from '../files/download';
+import { createPayDeskApi, type PayDeskApi } from './payDesk';
+import { createMockPayDeskApi } from './payDeskMock';
 
 export const IS_MOCK = process.env.EXPO_PUBLIC_WS_MOCK === '1';
 
@@ -40,6 +66,9 @@ export const tasksApi: TasksApi = IS_MOCK
 /** Every team's own pages: delays, payments, Roav Points, Google reviews (+ the work queues). */
 export const teamsApi: TeamsApi = IS_MOCK ? createMockTeamsApi() : createTeamsApi({ http: real().http, isWeb: Platform.OS === 'web' });
 
+/** One payment request opened: approve, decline, hold, record the payment (accounts and the admin). */
+export const payDeskApi: PayDeskApi = IS_MOCK ? createMockPayDeskApi() : createPayDeskApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
 /** Notification centre, unread badge, mute settings and this phone's push token (/staff/workspace). */
 export const notifyApi: NotifyApi = IS_MOCK ? createMockNotifyApi() : createNotifyApi(real().http);
 
@@ -49,13 +78,69 @@ export const soupApi: SoupApi = IS_MOCK ? createMockSoupApi() : createSoupApi(re
 /** The team queues: work queues + line buttons, returns, extra charges, pay later, suppliers, enquiries, website errors. */
 export const queuesApi: QueuesApi = IS_MOCK ? createMockQueuesApi() : createQueuesApi(real().http);
 
+/** Packing & dispatch, GST invoices, handover, extra payments received, delivery fees. */
+export const deskApi: DeskApi = IS_MOCK
+  ? createMockDeskApi()
+  : createDeskApi({ http: real().http, baseUrl: real().API_URL, downloadPdf: downloadToCache, isWeb: Platform.OS === 'web' });
+
+/** Refunds, return refunds, supplier payments, supplier credit and supplier parts. */
+export const moneyApi: MoneyApi = IS_MOCK ? createMockMoneyApi() : createMoneyApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
+/** The quotation form, customers (B2B / B2C), past sales and sales ratings. */
+export const salesApi: SalesApi = IS_MOCK ? createMockSalesApi(workApi) : createSalesApi(real().http);
+
+/** An unpaid order's payment links, hold and cancel (the seller's side). */
+export const dealApi: DealApi = IS_MOCK ? createMockDealApi() : createDealApi({ http: real().http, baseUrl: real().API_URL, downloadPdf: downloadToCache, isWeb: Platform.OS === 'web' });
+
+/** The steps on a return, the supplier directory's add/edit, and one supplier enquiry. */
+export const supplyApi: SupplyApi = IS_MOCK ? createMockSupplyApi() : createSupplyApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
+/** My profile, change password, my team, past members. */
+export const peopleApi: PeopleApi = IS_MOCK ? createMockPeopleApi() : createPeopleApi({ http: real().http, isWeb: Platform.OS === 'web' });
+
+/** Lessons and training. */
+export const learnApi: LearnApi = IS_MOCK ? createMockLearnApi() : createLearnApi(real().http);
+
+/** Procurement's shipping fee estimate. */
+export const toolsApi: ToolsApi = IS_MOCK ? createMockToolsApi() : createToolsApi(real().http);
+
+/** Sprocket, the read-only staff assistant. */
+export const sprocketApi: SprocketApi = IS_MOCK ? createMockSprocketApi() : createSprocketApi(real().http);
+
+/** The marketing panel's phone parts: coupons, promo banners, festival theme, consultations. */
+export const marketingApi: MarketingApi = IS_MOCK ? createMockMarketingApi() : createMarketingApi(real().http);
+
+/** Messages sent to customers (admin + marketing), read only. */
+export const customerMessagesApi: CustomerMessagesApi = IS_MOCK ? createMockCustomerMessagesApi() : createCustomerMessagesApi(real().http);
+
+/** Supplier partners (Autobacs Partner review): accounts, listings, stock, price reviews, margin rules. */
+export const partnersApi: PartnersApi = IS_MOCK ? createMockPartnersApi() : createPartnersApi(real().http);
+
+/** Products: find one, change its price and stock (marketing + admin). */
+
+/** Everyone's Roav Points, read only (accounts + admin). */
+export const incentivesApi: IncentivesApi = IS_MOCK ? createMockIncentivesApi() : createIncentivesApi(real().http);
+
 export { ApiError, errorMessage } from './http';
 export type * from './types';
 export type * from './tasks';
 export type * from './teams';
+export type * from './payDesk';
+export type * from './customerMessages';
 export type * from './queues';
 export type * from './notify';
 export type * from './soup';
+export type * from './desk';
+export type * from './money';
+export type * from './sales';
+export type * from './supply';
+export type * from './people';
+export type * from './learn';
+export type * from './tools';
+export type * from './sprocket';
+export type * from './marketing';
+export type * from './partners';
+export type * from './incentives';
 export type { OrderList } from './orders';
 export type { LeadView, FollowUpInput } from './leads';
 export type {

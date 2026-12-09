@@ -24,6 +24,10 @@ const OLD_MENU = [
   '/admin/extra-charges', '/admin/extra-received', '/admin/gst-invoices', '/admin/pay-later', '/admin/customer-types', '/admin/discount-approvals', '/admin/workflows', '/admin/sprocket',
   // Added Dec 2026: results of the anonymous year-end staff survey.
   '/admin/staff-survey',
+  // Added Dec 2026: customer WhatsApp chats answered by the assistant.
+  '/admin/whatsapp-chats',
+  // Added Dec 2026: every email / WhatsApp message to a customer, and whether it went.
+  '/admin/customer-messages',
 ];
 
 const hrefs = allAdminNavItems().map((i) => i.href);

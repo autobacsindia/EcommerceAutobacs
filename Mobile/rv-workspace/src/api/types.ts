@@ -26,11 +26,16 @@ export type Me = {
   email: string;
   role: 'customer' | 'staff' | 'admin' | string;
   avatar?: string;
+  /** A company-owned login (no email of its own): its password is the admin's / head's to change. */
+  username?: string | null;
   staff: StaffProfile | null;
 };
 
-/** A photo taken in the app, ready to upload. */
-export type Frame = { uri: string; mimeType: 'image/jpeg' };
+/**
+ * A photo taken in the app, or a photo / PDF chosen from the phone, ready to
+ * upload. `name` and `size` are there for a chosen file (src/lib/attachments.ts).
+ */
+export type Frame = { uri: string; mimeType: string; name?: string; size?: number };
 
 // ── orders ───────────────────────────────────────────────────────────────────
 
@@ -70,6 +75,9 @@ export type OrderRow = {
 export type ListSummary = { count: number; total: number | null; capped: boolean };
 export type OrderPage = { orders: OrderRow[]; nextCursor: string | null; scope?: 'mine' | 'team'; summary?: ListSummary };
 
+/** One dispatch proof of a parcel (photo or PDF). */
+export type ParcelProof = { id: string; url: string; contentType: string; name: string };
+
 export type ParcelStep = { status: string; label: string; note: string; at: string; by: string };
 
 /** GET /staff/work/orders/:id (teamWorkflowService getOrder) — the parts the app shows. */
@@ -98,14 +106,23 @@ export type WorkOrder = {
     stage: LineStage | null;
     stageLabel: string | null;
     supplierName?: string;
-    /** What the server lets this person do to the line now (stock check, customer decision…). */
+    /** What the server lets this person do to the line now (stock check, customer decision, ship…). */
     actions?: string[];
+    /** Quantity not in a parcel yet (the dispatch forms offer only these). */
+    unshipped?: number;
+    /** Bought from several suppliers and some parts are still unpaid: it ships once all are (server text). */
+    partsWaiting?: string;
+    /** Bought from several suppliers / the supplier was changed (supplierPartsService). */
+    split?: boolean;
+    supplierParts?: SupplierPart[];
   }[];
   parcels: {
     id: string;
     sequence: number;
     status: 'packed' | 'shipped' | 'delivered' | 'lost';
     courier: string;
+    /** The delivery partner's code (GET /orders/tracking/carriers); absent on older parcels. */
+    courierCode?: string;
     courierUrl?: string | null;
     trackingNumber: string;
     shippedAt: string | null;
@@ -120,14 +137,84 @@ export type WorkOrder = {
     canAddStep?: boolean;
     canSetEta?: boolean;
     canMarkDelivered?: boolean;
+    /** Dispatch details (partner, tracking, photos) may still be corrected (procurement, in transit). */
+    canEdit?: boolean;
+    /** The first proof (older servers send only this). */
+    photoUrl?: string | null;
+    /** Every dispatch proof, oldest first, through the staff-only proxy (Bearer header needed). */
+    photos?: ParcelProof[];
   }[];
+  /** A GTM seller, operations or the admin may raise a return on this order (something was delivered). */
+  canRaiseReturn?: boolean;
+  /** Procurement (or admin) may ship items from the supplier with a proof photo. */
+  canShip?: boolean;
+  /** Procurement (or admin) may dispatch "Our warehouse" items (partner + tracking). */
+  canDispatchOwn?: boolean;
+  /** Seller, sales head or admin: the "Send to customer" WhatsApp button. */
+  canContactCustomer?: boolean;
+  /** A free gift is owed on this order (it rides in our own warehouse box). */
+  owesGoodie?: boolean;
   history: { at: string; by: string; team: string; action: string; item: string; note: string }[];
+  /** Out-of-stock cancellations and their refunds (the server's amounts; `canSendRefund`: accounts / admin may send or retry). */
+  cancellations?: OrderCancellation[];
+};
+
+/** One supplier part of an order line (backend utils/supplierParts.js partsView). A line never split has at most one. */
+export type SupplierPart = {
+  id: string;
+  what: string;
+  supplierName: string;
+  status: 'active' | 'replaced' | 'removed';
+  state: 'to_order' | 'payment_pending' | 'ordered' | 'replaced' | 'removed';
+  replacedAt?: string | null;
+  replacedByName?: string;
+  /** The part that took over from this one (supplier changed). */
+  replacedWith?: string | null;
+  reason?: string;
+  /** Accounts' review of this change (null: not a change, or made before reviews existed). */
+  review?: { status: 'pending' | 'approved' | 'rejected'; byName: string; at: string | null; note: string } | null;
+};
+
+export type OrderCancellation = {
+  id: string;
+  items: { name: string; quantity: number }[];
+  reason: string;
+  cancelledAt: string | null;
+  refundStatus: string | null;
+  refundAmount: number | null;
+  /** Why the last send failed (the server's words). */
+  refundFailure: string;
+  canSendRefund: boolean;
 };
 
 /** GET /staff/sales/orders/:id — an order still being sold (unpaid, on hold). */
 export type SalesOrder = OrderRow & {
   quotation?: { id: string; number: string } | null;
   paymentLinkUrl?: string | null;
+  /** 'parts': a quotation-first order, paid through payment links the seller requests. */
+  paymentFlow?: 'link' | 'parts';
+  /** The server's payment figures: what is paid, what a link covers, what no link covers yet. */
+  payment?: PaymentSummary;
+  /** Original + extra charges = total to collect, paid, balance — every figure the server's. */
+  collection?: OrderCollection | null;
+  offlinePayment?: { method: 'bank_transfer'; reference: string; confirmedBy: string } | null;
+  /** Bank / GPay QR / other details the customer was given (lib/deal payDetailsFields → POST …/pay-details). */
+  payDetails?: PayDetails | null;
+};
+
+/** One payment link of an order (salesPaymentService). `url` only while it can be paid. */
+export type PaymentPart = {
+  id: string; n: number; amount: number; status: 'pending' | 'paid' | 'expired' | 'cancelled';
+  url: string | null; expiresAt: string | null; paidAt: string | null;
+};
+export type PaymentSummary = { parts: PaymentPart[]; amountPaid: number; amountRequested: number; amountToRequest: number };
+export type PayDetails = {
+  method: 'bank' | 'upi_qr' | 'other';
+  bank: { accountName: string; accountNumber: string; ifsc: string; bankName: string } | null;
+  upiId: string; hasQr: boolean; note: string; setBy: string; setAt: string | null;
+};
+export type OrderCollection = {
+  orderTotal: number; extrasAdded: number; totalToCollect: number; paidSoFar: number; balanceDue: number;
 };
 
 // ── leads ────────────────────────────────────────────────────────────────────

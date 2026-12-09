@@ -65,10 +65,16 @@ async function read(key) {
   return memGet(key);
 }
 
-const capKey = (userId, day) => `sprocket:msgs:${day}:${userId}`;
-const spendKey = (month) => `sprocket:spend:${month}`;
-const usageKey = (day, field) => `sprocket:usage:${day}:${field}`;
-const alertKey = (month) => `sprocket:budget-alert:${month}`;
+/*
+  Every counter is namespaced by `config.budgetScope` (default 'sprocket'), so the
+  customer WhatsApp assistant (config/whatsappAssistant.js, scope 'rexa') keeps its own
+  message caps and its own monthly budget: neither can use up the other's.
+*/
+const scopeOf = (config) => config?.budgetScope || 'sprocket';
+const capKey = (scope, userId, day) => `${scope}:msgs:${day}:${userId}`;
+const spendKey = (scope, month) => `${scope}:spend:${month}`;
+const usageKey = (scope, day, field) => `${scope}:usage:${day}:${field}`;
+const alertKey = (scope, month) => `${scope}:budget-alert:${month}`;
 
 /** The cap that applies to this person. */
 export const dailyCapFor = (user, config) => (user?.role === 'admin' ? config.adminDailyMessages : config.dailyMessages);
@@ -80,25 +86,25 @@ export const dailyCapFor = (user, config) => (user?.role === 'admin' ? config.ad
  */
 export async function takeDailyMessage(user, config, now = new Date()) {
   const cap = dailyCapFor(user, config);
-  const used = await incr(capKey(String(user._id), istDay(now)), 1, DAY_SECONDS + 3600);
+  const used = await incr(capKey(scopeOf(config), String(user._id), istDay(now)), 1, DAY_SECONDS + 3600);
   return { allowed: used <= cap, used: Math.min(used, cap), cap, remaining: Math.max(0, cap - used) };
 }
 
 /** Today's count without taking one (for the page header). */
 export async function dailyUsage(user, config, now = new Date()) {
   const cap = dailyCapFor(user, config);
-  const used = Math.min(await read(capKey(String(user._id), istDay(now))), cap);
+  const used = Math.min(await read(capKey(scopeOf(config), String(user._id), istDay(now))), cap);
   return { used, cap, remaining: Math.max(0, cap - used) };
 }
 
 /** Estimated spend so far this month, in USD. */
-export async function monthSpendUsd(now = new Date()) {
-  return (await read(spendKey(istMonth(now)))) / MICRO;
+export async function monthSpendUsd(now = new Date(), config = undefined) {
+  return (await read(spendKey(scopeOf(config), istMonth(now)))) / MICRO;
 }
 
 /** Is the month's budget already used up? Checked before every API call. */
 export async function budgetExhausted(config, now = new Date()) {
-  return (await monthSpendUsd(now)) >= config.monthlyBudgetUsd;
+  return (await monthSpendUsd(now, config)) >= config.monthlyBudgetUsd;
 }
 
 /**
@@ -108,14 +114,15 @@ export async function budgetExhausted(config, now = new Date()) {
 export async function recordUsage({ costUsd, usage = {}, kind = 'chat' }, config, now = new Date()) {
   const month = istMonth(now);
   const day = istDay(now);
+  const scope = scopeOf(config);
   const micro = Math.max(0, Math.round(costUsd * MICRO));
-  const total = (await incr(spendKey(month), micro, 40 * DAY_SECONDS)) / MICRO;
+  const total = (await incr(spendKey(scope, month), micro, 40 * DAY_SECONDS)) / MICRO;
   const ttl = 35 * DAY_SECONDS;
   await Promise.all([
-    incr(usageKey(day, `calls:${kind}`), 1, ttl),
-    incr(usageKey(day, 'input_tokens'), Number(usage.input_tokens) || 0, ttl),
-    incr(usageKey(day, 'output_tokens'), Number(usage.output_tokens) || 0, ttl),
-    incr(usageKey(day, 'cache_read_tokens'), Number(usage.cache_read_input_tokens) || 0, ttl),
+    incr(usageKey(scope, day, `calls:${kind}`), 1, ttl),
+    incr(usageKey(scope, day, 'input_tokens'), Number(usage.input_tokens) || 0, ttl),
+    incr(usageKey(scope, day, 'output_tokens'), Number(usage.output_tokens) || 0, ttl),
+    incr(usageKey(scope, day, 'cache_read_tokens'), Number(usage.cache_read_input_tokens) || 0, ttl),
   ]);
   if (total >= config.monthlyBudgetUsd * BUDGET_ALERT_SHARE) await alertOnce(month, total, config);
   return total;
@@ -123,24 +130,25 @@ export async function recordUsage({ costUsd, usage = {}, kind = 'chat' }, config
 
 async function alertOnce(month, total, config) {
   const redis = getRedisClient();
+  const key = alertKey(scopeOf(config), month);
   let first = true;
   if (redis) {
     try {
-      first = (await redis.set(alertKey(month), '1', 'EX', 40 * DAY_SECONDS, 'NX')) === 'OK';
-    } catch { first = memIncr(alertKey(month), 1, 40 * DAY_SECONDS) === 1; }
+      first = (await redis.set(key, '1', 'EX', 40 * DAY_SECONDS, 'NX')) === 'OK';
+    } catch { first = memIncr(key, 1, 40 * DAY_SECONDS) === 1; }
   } else {
-    first = memIncr(alertKey(month), 1, 40 * DAY_SECONDS) === 1;
+    first = memIncr(key, 1, 40 * DAY_SECONDS) === 1;
   }
   if (!first) return;
-  const message = `Sprocket spend for ${month} is about $${total.toFixed(2)} of the $${config.monthlyBudgetUsd} budget`;
+  const message = `${config.budgetLabel || 'Sprocket'} spend for ${month} is about $${total.toFixed(2)} of the $${config.monthlyBudgetUsd} budget`;
   console.error(`[Sprocket] ${message}`);
-  Sentry.captureMessage(message, { level: 'warning', tags: { component: 'sprocket', alert: 'budget' } });
+  Sentry.captureMessage(message, { level: 'warning', tags: { component: scopeOf(config), alert: 'budget' } });
 }
 
 /** Today's usage totals, for the admin. */
 export async function usageToday(now = new Date()) {
   const day = istDay(now);
   const fields = ['calls:chat', 'calls:briefing', 'input_tokens', 'output_tokens', 'cache_read_tokens'];
-  const values = await Promise.all(fields.map((f) => read(usageKey(day, f))));
+  const values = await Promise.all(fields.map((f) => read(usageKey('sprocket', day, f))));
   return Object.fromEntries(fields.map((f, i) => [f, values[i]]));
 }

@@ -8,12 +8,14 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useAccess, useMe, useSession } from '../../src/auth/session';
 import { confirmSignOut } from '../../src/auth/confirmSignOut';
+import { canChangeOwnPassword } from '../../src/lib/people';
 import { orderListLabel, roleLine } from '../../src/lib/roles';
 import { versionLabel } from '../../src/updates/useOtaUpdate';
 import { useUnread } from '../../src/push/useUnread';
 import { describePush } from '../../src/push/status';
 import { usePushStatus } from '../../src/push/usePush';
-import { spacing } from '../../src/theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { colors, gradients, radius, shadow, spacing } from '../../src/theme';
 import { Button, Card, Li, Screen, T } from '../../src/ui';
 import { NavRow } from '../../src/ui/kit';
 import { Avatar } from '../../src/ui/premium';
@@ -42,13 +44,20 @@ export default function Me() {
 
   return (
     <Screen>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-        <Avatar name={me.name} size={56} ring />
+      <LinearGradient colors={gradients.hero} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, borderRadius: radius.xl, padding: 18, ...shadow.card }}>
+        <Avatar name={me.name} size={60} ring />
         <View style={{ flex: 1, gap: 2 }}>
-          <T kind="h1" numberOfLines={1}>{me.name}</T>
-          <T kind="small">{roleLine(me)}</T>
+          <T kind="h1" numberOfLines={1} style={{ color: colors.white }}>{me.name}</T>
+          <T kind="small" style={{ color: colors.greenLime }}>{roleLine(me)}</T>
         </View>
-      </View>
+      </LinearGradient>
+
+      <Card style={{ paddingVertical: 4 }}>
+        {access.profile ? <NavRow icon="person-circle-outline" label="My profile" hint="Photo, name, phone, emergency contact" onPress={() => router.push('/profile')} /> : null}
+        {/* A company login's password is its head's / the admin's to change (RV web hides the link too). */}
+        {access.profile && canChangeOwnPassword(me) ? <NavRow icon="key-outline" label="Change password" hint="Signs every device out" onPress={() => router.push('/password')} /> : null}
+        {access.help ? <NavRow icon="help-buoy-outline" label="Help" hint="How to use the panel" onPress={() => router.push('/help')} last /> : null}
+      </Card>
 
       <Card style={{ paddingVertical: 4 }}>
         <NavRow icon="notifications-outline" label="Notifications" hint="Everything sent to you, newest first" count={unread} onPress={() => router.push('/inbox')} />
@@ -70,7 +79,7 @@ export default function Me() {
         <T kind="label">In this app for you</T>
         {shows.map((s) => <T key={s}>• {s}</T>)}
         <T kind="small">
-          The same as your RV web menu. Everything else (product editing, price tools, reports) stays on RV web.
+          The same as your RV web menu. Everything else (product editing, marketing, reports) stays on RV web.
           Attendance, leave and pay are in the RV Team app.
         </T>
       </Card>

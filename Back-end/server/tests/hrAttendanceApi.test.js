@@ -260,6 +260,23 @@ describe('sites and shifts', () => {
     expect(r.body.sites[0]).toMatchObject({ lat: SITE.lat + 0.001, lng: SITE.lng - 0.001, radiusM: 300 });
   });
 
+  test('no site linked by HR → every active company site (owner, 2026-12-06); inactive sites stay out', async () => {
+    await EmployeeProfile.updateOne({ _id: aliceP._id }, { $set: { workSites: [] } });
+    const second = await hr.agent.post(`${API}/sites`).send({ name: 'Workshop', lat: SITE.lat + 0.01, lng: SITE.lng, radiusM: 100 });
+    expect(second.status).toBe(201);
+    const closed = await hr.agent.post(`${API}/sites`).send({ name: 'Old godown', lat: SITE.lat + 0.02, lng: SITE.lng, radiusM: 100 });
+    expect((await hr.agent.patch(`${API}/sites/${closed.body.site.id}`).send({ rev: 0, active: false })).status).toBe(200);
+    const r = await alice.agent.get(`${API}/me/attendance/status`);
+    expect(r.status).toBe(200);
+    expect(r.body.sites.map((s) => s.name).sort()).toEqual(['Bengaluru HQ', 'Workshop']);
+  });
+
+  test('a site HR linked still limits that person to it', async () => {
+    await hr.agent.post(`${API}/sites`).send({ name: 'Workshop', lat: SITE.lat + 0.01, lng: SITE.lng, radiusM: 100 });
+    const r = await alice.agent.get(`${API}/me/attendance/status`);
+    expect(r.body.sites.map((s) => s.name)).toEqual(['Bengaluru HQ']);
+  });
+
   test('one default shift at a time', async () => {
     const a = await hr.agent.post(`${API}/shifts`).send({ name: 'Day', start: '10:00', end: '19:00', isDefault: true });
     expect(a.status).toBe(201);
@@ -295,6 +312,7 @@ describe('face consent and enrolment', () => {
   });
 
   test('liveness: challenge single-use, replayed frames, identical frames, wrong motion, swapped face', async () => {
+    await HrSettings.create({ key: 'default', punchMovementCheck: true }); // the movement check is an HR switch now
     await enrolFace(alice.agent, ALICE_FACE);
     const first = await punchReq(alice.agent);
     expect(first.res.status).toBe(201);
@@ -337,6 +355,106 @@ describe('face consent and enrolment', () => {
     const r = await punchReq(alice.agent);
     expect(r.res.status).toBe(422);
     expect(r.res.body.code).toBe('not_enrolled');
+  });
+});
+
+describe('one-look clock-in and three-photo enrolment (owner, 2026-12-08)', () => {
+  const one = (emb, x = {}) => [fakeFrame({ emb, yaw: 0, size: 200, ...x })];
+  const poses = (emb, { second = -0.3, third = 0.3, thirdEmb = null } = {}) => [
+    fakeFrame({ emb, yaw: 0 }), fakeFrame({ emb, yaw: second }), fakeFrame({ emb: thirdEmb || emb, yaw: third }),
+  ];
+  async function enrolWith(agent, frames, body = { purpose: 'enrol', poses: true }) {
+    await agent.post(`${API}/me/face/consent`).send({ version: FACE_CONSENT_VERSION, deviceId: 'dev-a' });
+    const ch = (await agent.post(`${API}/me/face/challenge`).send(body)).body.challenge;
+    const req = agent.post(`${API}/me/face/enrol`).field('challengeId', ch.challengeId);
+    frames.forEach((f, i) => req.attach('frames', f, { filename: `f${i}.jpg`, contentType: 'image/jpeg' }));
+    return { ch, res: await req };
+  }
+
+  test('one photo of the right face clocks in; it is recorded as a match WITHOUT a liveness pass', async () => {
+    await enrolFace(alice.agent, ALICE_FACE);
+    const ch = await challenge(alice.agent);
+    expect(ch.mode).toBe('look');
+    const r = await punchReq(alice.agent, { ch, framesOverride: one(ALICE_FACE) });
+    expect(r.res.status).toBe(201);
+    expect(r.res.body.punch.face).toMatchObject({ verdict: 'match', livenessPassed: false });
+    expect(await AttendancePunch.countDocuments({ employee: aliceP._id })).toBe(1);
+  });
+
+  test("one photo of someone else's face does not clock in, and nothing is stored", async () => {
+    await enrolFace(alice.agent, ALICE_FACE);
+    const r = await punchReq(alice.agent, { framesOverride: one(BOB_FACE) });
+    expect(r.res.status).toBe(422);
+    expect(r.res.body.code).toBe('face_no_match');
+    expect(await AttendancePunch.countDocuments({})).toBe(0);
+  });
+
+  test('one look still refuses: the same photo again, a used challenge, a turned-away face, two faces, no photo', async () => {
+    await enrolFace(alice.agent, ALICE_FACE);
+    const photo = one(ALICE_FACE);
+    const first = await punchReq(alice.agent, { framesOverride: photo });
+    expect(first.res.status).toBe(201);
+    const again = await punchReq(alice.agent, { type: 'break_start', framesOverride: photo });
+    expect(again.res.body.code).toBe('liveness_failed'); // the very same picture
+    const reuse = await punchReq(alice.agent, { type: 'break_start', ch: first.ch, framesOverride: one(ALICE_FACE) });
+    expect(reuse.res.body.code).toBe('liveness_failed'); // challenge is single-use
+    const away = await punchReq(alice.agent, { type: 'break_start', framesOverride: one(ALICE_FACE, { yaw: 0.5 }) });
+    expect(away.res.body.code).toBe('liveness_failed');
+    const two = await punchReq(alice.agent, { type: 'break_start', framesOverride: one(ALICE_FACE, { faces: 2 }) });
+    expect(two.res.body.code).toBe('liveness_failed');
+    const none = await punchReq(alice.agent, { type: 'break_start', framesOverride: [] });
+    expect(none.res.status).toBe(400);
+    expect(await AttendancePunch.countDocuments({ employee: aliceP._id })).toBe(1);
+  });
+
+  test('an older app that still sends two photos keeps working under one-look', async () => {
+    await enrolFace(alice.agent, ALICE_FACE);
+    const r = await punchReq(alice.agent, { framesOverride: [fakeFrame({ emb: ALICE_FACE }), fakeFrame({ emb: ALICE_FACE })] });
+    expect(r.res.status).toBe(201);
+  });
+
+  test('HR turns the movement check on: one photo is no longer enough, and the mode cannot be chosen by the phone', async () => {
+    await enrolFace(alice.agent, ALICE_FACE);
+    const set = await hr.agent.patch(`${API}/settings`).send({ punchMovementCheck: true });
+    expect(set.status).toBe(200);
+    expect(set.body.settings.punchMovementCheck).toBe(true);
+    const ch = (await alice.agent.post(`${API}/me/face/challenge`).send({ purpose: 'punch', mode: 'look', poses: true })).body.challenge;
+    expect(ch.mode).toBe('motion');
+    const r = await punchReq(alice.agent, { ch, framesOverride: one(ALICE_FACE) });
+    expect(r.res.status).toBe(400);
+    const ok = await punchReq(alice.agent);
+    expect(ok.res.status).toBe(201);
+    expect(ok.res.body.punch.face.livenessPassed).toBe(true);
+  });
+
+  test('enrolment: straight, then one side, then the other → enrolled; the challenge lists the three steps', async () => {
+    const { ch, res } = await enrolWith(alice.agent, poses(ALICE_FACE));
+    expect(ch).toMatchObject({ mode: 'poses', steps: ['front', 'right', 'left'] });
+    expect(res.status).toBe(200);
+    expect(res.body.face.status).toBe('enrolled');
+    // The straight photo is the template: a one-look punch then matches.
+    expect((await punchReq(alice.agent, { framesOverride: one(ALICE_FACE) })).res.status).toBe(201);
+  });
+
+  test('enrolment accepts either side first (phone cameras differ on mirroring)', async () => {
+    expect((await enrolWith(alice.agent, poses(ALICE_FACE, { second: 0.3, third: -0.3 }))).res.status).toBe(200);
+  });
+
+  test('enrolment is refused and nothing is saved: two photos, no turn, both turns to one side, another person in a photo', async () => {
+    const two = await enrolWith(alice.agent, poses(ALICE_FACE).slice(0, 2));
+    expect(two.res.status).toBe(400);
+    const still = await enrolWith(alice.agent, poses(ALICE_FACE, { second: 0, third: 0 }));
+    expect(still.res.body.code).toBe('liveness_failed');
+    const oneSide = await enrolWith(alice.agent, poses(ALICE_FACE, { second: 0.3, third: 0.4 }));
+    expect(oneSide.res.body.code).toBe('liveness_failed');
+    const other = await enrolWith(alice.agent, poses(ALICE_FACE, { thirdEmb: BOB_FACE }));
+    expect(other.res.body.code).toBe('liveness_failed');
+    expect((await alice.agent.get(`${API}/me/face`)).body.face.status).not.toBe('enrolled');
+  });
+
+  test('an older app (no poses flag) still enrols with the two-photo movement check', async () => {
+    const face = await enrolFace(alice.agent, ALICE_FACE);
+    expect(face.status).toBe('enrolled');
   });
 });
 
@@ -390,6 +508,16 @@ describe('punch', () => {
     // The app's retry of the loser is a replay.
     const retry = await punchReq(alice.agent, { clientPunchId });
     expect(retry.res.status).toBe(200);
+  });
+
+  test('no site linked by HR: clocking in at the office is inside, far away is still refused', async () => {
+    await EmployeeProfile.updateOne({ _id: aliceP._id }, { $set: { workSites: [] } });
+    const far = await punchReq(alice.agent, { lat: 12.9816 });
+    expect(far.res.status).toBe(422);
+    expect(far.res.body.code).toBe('outside_fence');
+    const ok = await punchReq(alice.agent);
+    expect(ok.res.status).toBe(201);
+    expect(ok.res.body.punch.geo).toMatchObject({ verdict: 'inside' });
   });
 
   test('refusals are 422 with a code and store nothing', async () => {

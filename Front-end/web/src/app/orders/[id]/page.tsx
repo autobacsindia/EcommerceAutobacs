@@ -965,10 +965,11 @@ export default function OrderDetailPage() {
                             </span>
                           );
                         }
-                        // pending / processing — genuinely on its way.
+                        // processing — sent to the bank, genuinely on its way. pending — approved
+                        // but not sent yet, so it must not claim to be moving.
                         return (
                           <span className="text-gold font-bold">
-                            {formatRupees((paise / 100), { exact: true })} refund on its way
+                            {formatRupees((paise / 100), { exact: true })} {status === 'processing' ? 'refund on its way' : 'refund being arranged'}
                           </span>
                         );
                       })()}

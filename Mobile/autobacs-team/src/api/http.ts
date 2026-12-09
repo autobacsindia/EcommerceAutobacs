@@ -50,6 +50,7 @@ export const OFFLINE_MESSAGE = 'No internet connection. Your phone will try agai
 export const TIMEOUT_MESSAGE = 'The server took too long to answer. Please try again.';
 export const NOT_AVAILABLE_MESSAGE = 'This part of the app is not switched on yet.';
 export const SIGNED_OUT_MESSAGE = 'Please sign in again.';
+export const BLOCKED_MESSAGE = 'This was stopped before it reached our server. Please show this screen to the office.';
 
 /**
  * `signedIn` is true for a cookie session too (no Bearer pair in the body), so
@@ -140,12 +141,15 @@ export function createHttp(deps: HttpDeps) {
       });
       deps.onReachability?.(true);
       return res;
-    } catch {
+    } catch (err) {
       // Both mean "try again later" (status 0, transient), but only a request
       // that could not connect at all means the phone is offline.
       if (timedOut) throw new ApiError(TIMEOUT_MESSAGE, 0, 'TIMEOUT');
       deps.onReachability?.(false);
-      throw new ApiError(OFFLINE_MESSAGE, 0, 'OFFLINE');
+      // `fetch` also throws when it cannot BUILD the request (a file part it
+      // does not accept), which looks the same from here. Keep its own words
+      // for the reference line, so that case is not mistaken for bad signal again.
+      throw new ApiError(OFFLINE_MESSAGE, 0, 'OFFLINE', { why: failureWords(err) });
     } finally {
       clearTimeout(timer);
     }
@@ -212,6 +216,12 @@ export function createHttp(deps: HttpDeps) {
     const msg = typeof message === 'string' ? message : '';
     if (res.status === 501 || (res.status === 404 && (data === null || /^route not found/i.test(msg)))) {
       return new ApiError(NOT_AVAILABLE_MESSAGE, res.status, 'NOT_AVAILABLE');
+    }
+    // No JSON body on a 403 means the answer did not come from our server:
+    // the network in front of it refused the request (our server always
+    // answers in JSON).
+    if (res.status === 403 && data === null) {
+      return new ApiError(BLOCKED_MESSAGE, 403, 'BLOCKED');
     }
     const fallback =
       res.status >= 500
@@ -308,4 +318,22 @@ export function errorMessage(err: unknown): string {
   if (err instanceof ApiError) return err.message;
   if (err instanceof Error && err.message) return err.message;
   return 'Something went wrong. Please try again.';
+}
+
+/**
+ * A short reference for an error screen ("upload · 403 BLOCKED"), so a photo
+ * of the screen tells us WHERE it failed. Never contains personal data.
+ */
+export function errorRef(stage: string, err: unknown): string {
+  if (err instanceof ApiError) {
+    const why = err.status === 0 && typeof err.extra.why === 'string' ? err.extra.why : '';
+    return [stage, [err.status || 'no-answer', err.code].filter(Boolean).join(' '), why].filter(Boolean).join(' · ');
+  }
+  return `${stage} · phone`;
+}
+
+/** The first few plain words of a thrown error (letters only, so no address, token or name). */
+export function failureWords(err: unknown): string {
+  const text = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  return text.replace(/^fetch failed:\s*/i, '').replace(/[^A-Za-z ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40).trim();
 }

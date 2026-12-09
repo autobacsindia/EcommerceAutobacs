@@ -364,28 +364,60 @@ describe('Payment requests', () => {
       expect((await ops.session.get(`/payment-requests/${id}`)).body.request.status).toBe('paid');
     });
 
-    it('nobody approves their own request: Accounts\' own expense goes to another Accounts person or the admin', async () => {
+    it('Accounts may approve a request they raised themselves; it then goes to the admin to pay', async () => {
+      // Owner, 2026-12-07: Accounts sometimes raises the request itself, approves it, and the admin pays.
       const own = (await expense(accounts.session, { payee: BANK })).body.request.id;
       const view = (await accounts.session.get(`/payment-requests/${own}`)).body.request;
-      expect(view.can.approve).toBe(false);
-      expect(view.ownRequestNote).toMatch(/someone else approves it/);
-      const refused = await accounts.session.post(`/payment-requests/${own}/approve`);
-      expect(refused.status).toBe(403);
-      expect(refused.body.message).toMatch(/You raised this yourself/);
-      expect((await PaymentRequest.findById(own).lean()).status).toBe('submitted');
+      expect(view).toMatchObject({ status: 'submitted', can: { approve: true, pay: false }, ownRequestNote: null });
+      expect((await accounts.session.get('/payment-requests?status=to_approve')).body.requests.map((r) => r.id)).toContain(own);
+      // Not the admin's to pay until it is approved.
+      expect((await admin.session.get('/payment-requests?status=to_pay')).body.requests.map((r) => r.id)).not.toContain(own);
 
-      // Another Accounts person may; so may the admin.
-      const other = await makeUser('Asha', 'staff', staff('accounts'));
-      const otherView = (await other.session.get(`/payment-requests/${own}`)).body.request;
-      expect(otherView).toMatchObject({ can: { approve: true }, ownRequestNote: null });
-      expect((await admin.session.post(`/payment-requests/${own}/approve`)).status).toBe(200);
+      const approved = await accounts.session.post(`/payment-requests/${own}/approve`, { note: 'Checked the bill' });
+      expect(approved.status).toBe(200);
+      expect(approved.body.request).toMatchObject({ status: 'approved', can: { approve: false, pay: false } });
+      // A second click does not approve it twice.
+      expect((await accounts.session.post(`/payment-requests/${own}/approve`)).status).toBe(409);
+      // Approving their own request is still not paying it.
+      expect((await accounts.session.form(`/payment-requests/${own}/pay`, { method: 'bank', reference: 'UTR11223344' })).status).toBe(403);
+
+      const toPay = (await admin.session.get('/payment-requests?status=to_pay')).body.requests;
+      expect(toPay.map((r) => r.id)).toContain(own);
+      expect(toPay.find((r) => r.id === own).can.pay).toBe(true);
+
+      const paid = await admin.session.form(`/payment-requests/${own}/pay`, { method: 'bank', reference: 'UTR11223344' },
+        [{ field: 'proof', buffer: JPEG, name: 'paid.jpg', type: 'image/jpeg' }]);
+      expect(paid.status).toBe(200);
+      expect(paid.body.request).toMatchObject({ status: 'paid', amount: 1250.5, payment: { method: 'bank', reference: 'UTR11223344', paidByName: 'Owner' } });
+      expect(paid.body.request.payment.paidAt).toBeTruthy();
+      expect((await admin.session.get('/payment-requests?status=to_pay')).body.requests.map((r) => r.id)).not.toContain(own);
+
+      // The record names who raised it and who approved it: the same person, and visible as such.
+      const saved = await PaymentRequest.findById(own).lean();
+      expect(saved.history.map((h) => [h.action, h.byName])).toEqual([['submitted', 'Anu'], ['approved', 'Anu'], ['paid', 'Owner']]);
+      expect(String(saved.approvedBy)).toBe(String(saved.requestedBy));
+      // Accounts sees the paid details on their own request.
+      const after = (await accounts.session.get(`/payment-requests/${own}`)).body.request;
+      expect(after).toMatchObject({ status: 'paid', payment: { reference: 'UTR11223344' } });
+      expect(after.history.map((h) => [h.action, h.byName])).toEqual([['submitted', 'Anu'], ['approved', 'Anu'], ['paid', 'Owner']]);
     });
 
-    it('an Accounts head\'s own expense is refused too; the admin approves it', async () => {
+    it('an Accounts head may approve their own expense too; another Accounts person or the admin still can', async () => {
       const head = await makeUser('Hari', 'staff', staff('accounts', true));
       const own = (await expense(head.session, { payee: BANK })).body.request.id;
-      expect((await head.session.post(`/payment-requests/${own}/approve`)).status).toBe(403);
-      expect((await admin.session.post(`/payment-requests/${own}/approve`)).body.request.status).toBe('approved');
+      expect((await head.session.post(`/payment-requests/${own}/approve`)).body.request.status).toBe('approved');
+
+      const second = (await expense(head.session, { payee: BANK, description: 'Printer ink' })).body.request.id;
+      expect((await accounts.session.get(`/payment-requests/${second}`)).body.request.can.approve).toBe(true);
+      expect((await admin.session.post(`/payment-requests/${second}/approve`)).body.request.status).toBe('approved');
+    });
+
+    it('a team outside Accounts still cannot approve its own request, head or not', async () => {
+      const opsHead = await makeUser('Olga', 'staff', staff('operations', true));
+      const own = (await expense(opsHead.session, { payee: BANK })).body.request.id;
+      expect((await opsHead.session.get(`/payment-requests/${own}`)).body.request.can.approve).toBe(false);
+      expect((await opsHead.session.post(`/payment-requests/${own}/approve`)).status).toBe(403);
+      expect((await PaymentRequest.findById(own).lean()).status).toBe('submitted');
     });
 
     it('the admin can attach up to twenty payment screenshots; a twenty-first is refused', async () => {

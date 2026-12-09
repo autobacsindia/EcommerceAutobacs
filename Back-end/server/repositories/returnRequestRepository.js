@@ -112,6 +112,25 @@ class ReturnRequestRepository {
       .lean();
   }
 
+  /**
+   * Bank-transfer refunds waiting for the admin (the `payout` queue's query), oldest
+   * first, with ONLY the amount and who sent it when from the payout request — never
+   * the bank details (those are served by services/returnPayoutView.js alone).
+   */
+  async findPayoutsToPay(query, limit) {
+    const rows = await ReturnRequest.find(query)
+      .sort({ createdAt: 1, _id: 1 })
+      .limit(limit)
+      .populate('order', 'orderNumber wpId shippingAddress.fullName')
+      .select('order createdAt refund.finalAmount payoutStatus +payout')
+      .lean();
+    // The account number, IFSC and UPI ID stop here.
+    return rows.map(({ payout, ...r }) => ({
+      ...r,
+      payout: payout ? { amount: payout.amount, requestedAt: payout.requestedAt, requestedByName: payout.requestedByName || '' } : null,
+    }));
+  }
+
   /** How many returns match (capped): the "N found" line. */
   async summary(query, cap) {
     const [row] = await ReturnRequest.aggregate(summaryPipeline(query, cap)).option({ maxTimeMS: 5000 });

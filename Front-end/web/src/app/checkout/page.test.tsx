@@ -30,6 +30,14 @@ const acceptTerms = () => {
 };
 
 const mockPush = jest.fn();
+// Lets one test switch the address-step checks off, to prove the pay buttons hold
+// their own PIN gate even if a bad address ever reached the review step.
+let mockSkipAddressChecks = false;
+jest.mock('@/lib/checkout/addressValidation', () => {
+  const actual = jest.requireActual('@/lib/checkout/addressValidation');
+  return { ...actual, validateCheckoutAddress: (a: any) => (mockSkipAddressChecks ? {} : actual.validateCheckoutAddress(a)) };
+});
+
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
 }));
@@ -646,5 +654,119 @@ describe('CheckoutPage — purchase attribution', () => {
     const props = (trackPurchase as jest.Mock).mock.calls[0][0];
     expect(props.couponCode).toBe('WELCOME10');
     expect(props.campaignSlug).toBeNull();
+  });
+});
+
+/*
+  The delivery PIN code is mandatory (owner, 2026-12-08): no valid Indian PIN
+  (6 digits, first digit 1–9) → no way to press Pay. Two gates, both tested:
+  the address step will not move on, and the pay buttons themselves stay disabled.
+*/
+describe('CheckoutPage — PIN code is required to pay', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockRazorpayCallbacks = {};
+    mockQuote = null;
+    mockSkipAddressChecks = false;
+    mockGetByEndpoint();
+  });
+  afterEach(() => { mockSkipAddressChecks = false; });
+
+  const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const fillAddress = async (pin: string) => {
+    render(<CheckoutPage />);
+    fireEvent.click(screen.getByText(/continue to shipping/i));
+    await waitFor(() => expect(screen.getByLabelText('Full name')).toBeInTheDocument());
+    fill('Full name', 'Rahul Menon');
+    fill('House name / flat / building no.', 'Flat 4B');
+    fill('Street / Area', '12 MG Road');
+    fill('Landmark', 'Opp. Lulu Mall');
+    fill('City', 'Kochi');
+    fill('State', 'Kerala');
+    fill('PIN code', pin);
+    fill('Mobile number', '9876543210');
+    fireEvent.click(screen.getByText(/continue to payment/i));
+  };
+  const goToReview = async () => {
+    await waitFor(() => expect(screen.getByTestId('payment-method-selector')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('Select EMI'));
+    fireEvent.click(screen.getByText(/continue to review/i));
+    await waitFor(() => expect(screen.getByText('Review Your Order')).toBeInTheDocument());
+  };
+
+  it.each([
+    ['no PIN', '', 'Enter the PIN code'],
+    ['5 digits', '68201', 'Enter a valid 6-digit PIN code'],
+    ['letters', 'ABCDEF', 'Enter a valid 6-digit PIN code'],
+    ['a leading 0', '012345', 'Enter a valid 6-digit PIN code'],
+  ])('with %s the address step says so next to the box and never reaches Pay', async (_label, pin, message) => {
+    await fillAddress(pin);
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByLabelText('PIN code')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByTestId('payment-method-selector')).not.toBeInTheDocument();
+    expect(screen.queryByText(/place order/i)).not.toBeInTheDocument();
+    // The stock re-check may post; nothing that creates an order or a payment does.
+    const orderPosts = (apiClient.post as jest.Mock).mock.calls.filter(([url]) => /order|razorpay/i.test(String(url)));
+    expect(orderPosts).toEqual([]);
+  });
+
+  it.each([
+    ['no PIN', ''],
+    ['5 digits', '68201'],
+    ['letters', 'ABCDEF'],
+    ['a leading 0', '012345'],
+  ])('Place Order is disabled with %s even if the address step were bypassed, and a click orders nothing', async (_label, pin) => {
+    mockSkipAddressChecks = true;
+    await fillAddress(pin);
+    await goToReview();
+    acceptTerms();
+
+    const placeOrderBtn = screen.getByText(/place order/i).closest('button')!;
+    expect(placeOrderBtn).toBeDisabled();
+    expect(screen.getByTestId('review-pin-required')).toHaveTextContent(/needs a valid 6-digit PIN code/i);
+
+    (apiClient.post as jest.Mock).mockClear();
+    (apiClient.get as jest.Mock).mockClear();
+    await act(async () => { fireEvent.click(placeOrderBtn); });
+    expect(apiClient.post).not.toHaveBeenCalled();
+    expect(apiClient.get).not.toHaveBeenCalled();
+  });
+
+  it('Place Order is enabled with a good PIN (once the Terms are accepted)', async () => {
+    await fillAddress('682016');
+    await goToReview();
+    expect(screen.queryByTestId('review-pin-required')).not.toBeInTheDocument();
+    acceptTerms();
+    expect(screen.getByText(/place order/i).closest('button')).toBeEnabled();
+  });
+
+  it('a saved address with a good PIN counts — no retyping', async () => {
+    (apiClient.get as jest.Mock).mockResolvedValue({
+      success: true,
+      user: { addresses: [{ fullName: 'Home Address', houseNumber: 'Flat 4B', addressLine1: '12 MG Road', landmark: 'Opp. Lulu Mall', city: 'Kochi', state: 'Kerala', postalCode: '682016', country: 'India', phone: '9876543210', isDefault: true }] },
+    });
+    render(<CheckoutPage />);
+    fireEvent.click(screen.getByText(/continue to shipping/i));
+    await waitFor(() => expect(screen.getByText('Home Address')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('Home Address'));
+    fireEvent.click(screen.getByText(/deliver to this address/i));
+    await goToReview();
+    acceptTerms();
+    expect(screen.getByText(/place order/i).closest('button')).toBeEnabled();
+  });
+
+  it('a saved address with a leading-0 PIN must be fixed first', async () => {
+    (apiClient.get as jest.Mock).mockResolvedValue({
+      success: true,
+      user: { addresses: [{ fullName: 'Old Address', houseNumber: 'Flat 4B', addressLine1: '12 MG Road', landmark: 'Opp. Lulu Mall', city: 'Kochi', state: 'Kerala', postalCode: '012345', country: 'India', phone: '9876543210', isDefault: true }] },
+    });
+    render(<CheckoutPage />);
+    fireEvent.click(screen.getByText(/continue to shipping/i));
+    await waitFor(() => expect(screen.getByText('Old Address')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('Old Address'));
+    fireEvent.click(screen.getByText(/deliver to this address/i));
+    expect(await screen.findByText('Enter a valid 6-digit PIN code')).toBeInTheDocument();
+    expect(screen.getByLabelText('PIN code')).toHaveValue('012345');
+    expect(screen.queryByTestId('payment-method-selector')).not.toBeInTheDocument();
   });
 });

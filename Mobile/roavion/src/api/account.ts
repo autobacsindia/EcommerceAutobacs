@@ -1,15 +1,15 @@
 /**
  * Sign-in, the signed-in customer, and their orders.
  *
- * The API sets httpOnly cookies on login, which React Native's networking layer
- * stores per app install — so after logging in, later calls are authenticated
- * without the app ever handling a token. If the backend also returns a token in
- * the body (its documented mobile path), we keep it as a belt-and-braces header.
+ * Login, sign-up and Google sign-in answer with a token pair, which the app
+ * keeps in secure storage (see ./client.ts and ../auth/session.ts).
  */
-import { api, resetGuestSession, setAccessToken } from './client';
+import { api, getRefreshToken, resetGuestSession, setSession } from './client';
+import { readTokenPair } from '../auth/session';
 import type { OrderMomentData } from '../orders/momentCopy';
 import { parseMoment } from '../orders/momentParse';
 import { customerOrderRef } from '../orders/orderRef';
+import { toParcelsView, type ParcelsView } from '../orders/parcels';
 
 export interface Customer {
   id: string;
@@ -36,8 +36,19 @@ const toCustomer = (u: AuthResponse['user']): Customer => ({
 });
 
 async function keepToken(res: AuthResponse) {
-  const token = res.accessToken ?? res.token;
-  if (token) await setAccessToken(token);
+  const pair = readTokenPair(res);
+  if (pair) await setSession(pair);
+}
+
+/** Finish "Continue with Google": swap the one-time code + secret for a session. */
+export async function loginWithGoogle(code: string, verifier: string): Promise<Customer> {
+  const res = await api.post<AuthResponse>('/auth/google/app/exchange', { code, verifier });
+  const pair = readTokenPair(res);
+  const customer = toCustomer(res.user);
+  // No token pair means no session: never show someone as signed in on a half answer.
+  if (!pair || !customer.id) throw new Error('Google sign-in did not finish. Please try again.');
+  await setSession(pair);
+  return customer;
 }
 
 export async function login(email: string, password: string): Promise<Customer> {
@@ -70,11 +81,13 @@ export async function fetchMe(signal?: AbortSignal): Promise<Customer | null> {
 
 export async function logout(): Promise<void> {
   try {
-    await api.post('/auth/logout', {});
+    // Hand the refresh token back so the server ends this session for good.
+    const refreshToken = await getRefreshToken();
+    await api.post('/auth/logout', refreshToken ? { refreshToken } : {});
   } catch {
     // Signing out locally must succeed even if the call fails.
   }
-  await setAccessToken(null);
+  await setSession(null);
   // A fresh guest id, so the next person on this phone starts with an empty cart.
   await resetGuestSession();
 }
@@ -90,6 +103,14 @@ export interface OrderLine {
   quantity: number;
   price: number;
   image: string;
+  /** For "Buy again". null when the product has since been removed from the shop. */
+  productId: string | null;
+  /** The exact option that was bought (the server needs it to re-add the line). */
+  variantId: string | null;
+  /** The order line's own id (a return names the line, not just the product). */
+  itemId: string | null;
+  /** A service line such as installation: never returned on its own. */
+  custom: boolean;
 }
 
 export interface Order {
@@ -109,8 +130,8 @@ interface RawOrder {
   paymentStatus?: string;
   totalAmount?: number;
   createdAt?: string;
-  items?: { name?: string; quantity?: number; price?: number; image?: string;
-    product?: { images?: { url?: string; isPrimary?: boolean }[] } }[];
+  items?: { _id?: string; custom?: boolean; name?: string; quantity?: number; price?: number; image?: string; variantId?: string | null;
+    product?: { _id?: string | null; images?: { url?: string; isPrimary?: boolean }[] } | string | null }[];
 }
 
 /**
@@ -126,12 +147,20 @@ const toOrder = (o: RawOrder): Order => ({
   paymentStatus: o.paymentStatus ?? 'pending',
   total: o.totalAmount ?? 0,
   placedAt: o.createdAt ?? '',
-  items: (o.items ?? []).map((i) => ({
-    name: i.name ?? 'Item',
-    quantity: i.quantity ?? 1,
-    price: i.price ?? 0,
-    image: i.image || (i.product?.images?.find((x) => x.isPrimary) ?? i.product?.images?.[0])?.url || '',
-  })),
+  items: (o.items ?? []).map((i) => {
+    const product = typeof i.product === 'object' && i.product ? i.product : null;
+    return {
+      name: i.name ?? 'Item',
+      quantity: i.quantity ?? 1,
+      price: i.price ?? 0,
+      image: i.image || (product?.images?.find((x) => x.isPrimary) ?? product?.images?.[0])?.url || '',
+      // A product removed from the shop comes back as a stub with no id: not re-buyable.
+      productId: product?._id ? String(product._id) : null,
+      variantId: i.variantId ?? null,
+      itemId: i._id ? String(i._id) : null,
+      custom: i.custom === true,
+    };
+  }),
 });
 
 export async function fetchOrders(signal?: AbortSignal): Promise<Order[]> {
@@ -147,12 +176,29 @@ export interface OrderDetail extends Order {
   shipped: boolean;
   /** The GST invoice Accounts uploaded after dispatch (number + YYYY-MM-DD), else null. */
   gstInvoice: { number: string; date: string } | null;
+  /** Order-level delivery date (orders sent as one parcel). */
+  deliveredAt: string | null;
+  /** The parcels, when the order was sent in more than one. Drives each line's return window. */
+  shipments: { status: string; deliveredAt: string | null; lines: { itemId: string; quantity: number }[] }[];
+  /** Debit-card EMI: the bank refunds all or nothing, so every item must come back. */
+  fullRefundOnly: boolean;
+  /** e.g. "Debit Card EMI · HDFC", to name that constraint. */
+  paidByLabel: string | null;
+  /** The order's own tracking fields (orders from before parcels were recorded one by one). */
+  tracking: { trackingNumber: string; courier: string; trackingUrl: string; estimatedDelivery: string };
 }
 
 type RawOrderDetail = RawOrder & {
   moment?: unknown;
   progress?: { parcels?: { shipped?: number } };
   gstInvoice?: { number?: string; date?: string } | null;
+  deliveredAt?: string | null;
+  fulfillmentMetrics?: { deliveredAt?: string | null };
+  shipments?: { status?: string; deliveredAt?: string | null; lines?: { itemId?: string; quantity?: number }[] }[];
+  payment?: { fullRefundOnly?: boolean; emiPlanLabel?: string } | string | null;
+  trackingNumber?: string | null;
+  carrier?: { name?: string; trackingUrl?: string } | null;
+  estimatedDelivery?: string | null;
 };
 
 export async function fetchOrder(id: string, signal?: AbortSignal): Promise<OrderDetail> {
@@ -163,7 +209,26 @@ export async function fetchOrder(id: string, signal?: AbortSignal): Promise<Orde
     moment: parseMoment(raw.moment),
     shipped: (raw.progress?.parcels?.shipped ?? 0) > 0,
     gstInvoice: raw.gstInvoice?.number ? { number: raw.gstInvoice.number, date: raw.gstInvoice.date ?? '' } : null,
+    deliveredAt: raw.deliveredAt ?? raw.fulfillmentMetrics?.deliveredAt ?? null,
+    shipments: (raw.shipments ?? []).map((sh) => ({
+      status: sh.status ?? '',
+      deliveredAt: sh.deliveredAt ?? null,
+      lines: (sh.lines ?? []).map((l) => ({ itemId: String(l.itemId ?? ''), quantity: l.quantity ?? 0 })),
+    })),
+    fullRefundOnly: typeof raw.payment === 'object' && raw.payment?.fullRefundOnly === true,
+    paidByLabel: (typeof raw.payment === 'object' && raw.payment?.emiPlanLabel) || null,
+    tracking: {
+      trackingNumber: raw.trackingNumber ?? '',
+      courier: raw.carrier?.name ?? '',
+      trackingUrl: raw.carrier?.trackingUrl ?? '',
+      estimatedDelivery: raw.estimatedDelivery ?? '',
+    },
   };
+}
+
+/** The order's parcels: what is in each, the courier, its tracking number and steps. */
+export async function fetchOrderParcels(orderId: string, signal?: AbortSignal): Promise<ParcelsView> {
+  return toParcelsView(await api.get<Record<string, unknown>>(`/orders/${encodeURIComponent(orderId)}/shipments`, signal));
 }
 
 /**
@@ -174,4 +239,25 @@ export async function fetchGstInvoiceLink(orderId: string): Promise<string> {
   const res = await api.get<{ url?: string }>(`/gst-invoices/mine/${encodeURIComponent(orderId)}/link`);
   if (!res.url) throw new Error('Could not prepare the download. Please try again.');
   return res.url;
+}
+
+/**
+ * Cancel the customer's own order. The server decides whether it still can be
+ * cancelled and records any refund; the app only passes the reason on.
+ */
+export async function cancelOrder(
+  orderId: string,
+  reason: string,
+  notes: string,
+): Promise<{ refundInitiated: boolean; refundAmount: number; refundTimeline: string | null; message: string }> {
+  const res = await api.put<{ refundInitiated?: boolean; refundAmount?: number; refundTimeline?: string | null; message?: string }>(
+    `/orders/${encodeURIComponent(orderId)}/cancel`,
+    { reason, ...(notes.trim() ? { notes: notes.trim() } : {}) },
+  );
+  return {
+    refundInitiated: res.refundInitiated === true,
+    refundAmount: res.refundAmount ?? 0,
+    refundTimeline: res.refundTimeline ?? null,
+    message: res.message ?? '',
+  };
 }

@@ -20,6 +20,7 @@ export default function CouponGiftCelebration({
   quotedCode,
   discount,
   loading,
+  pinReady,
   format,
 }: {
   /** The code the customer just applied (null = nothing to celebrate). */
@@ -30,17 +31,20 @@ export default function CouponGiftCelebration({
   /** The quote's coupon discount (server). */
   discount: number | null | undefined;
   loading: boolean;
+  /** A valid PIN code is entered and the quote is the server's answer for it. */
+  pinReady: boolean;
   format: (n: number) => string;
 }) {
   const christmas = useFestivalWindowTokens()?.style === 'christmas';
   const [shown, setShown] = useState<{ code: string; amount: number } | null>(null);
 
   useEffect(() => {
-    if (!armedCode || loading) return;
+    // PIN code first: stay armed, and play once the quote for the PIN lands.
+    if (!armedCode || loading || !pinReady) return;
     if (quotedCode !== armedCode) return; // the quote for this code has not landed yet
     onDisarm();
     if (christmas && typeof discount === 'number' && discount > 0) setShown({ code: armedCode, amount: discount });
-  }, [armedCode, quotedCode, discount, loading, christmas, onDisarm]);
+  }, [armedCode, quotedCode, discount, loading, pinReady, christmas, onDisarm]);
 
   const close = useCallback(() => setShown(null), []);
   if (!shown) return null;

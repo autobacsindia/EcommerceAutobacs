@@ -7,15 +7,19 @@
  *   Me      everyone (profile, sign out, version)
  * A hidden tab also blocks navigating to it (href null).
  */
-import { Platform, Pressable, Text, View } from 'react-native';
-import { router, Tabs } from 'expo-router';
+import type { ComponentProps } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAccess, useMe } from '../../src/auth/session';
-import { useUnread } from '../../src/push/useUnread';
-import { colors, font } from '../../src/theme';
+import { useAccess } from '../../src/auth/session';
+import { colors, font, shadow } from '../../src/theme';
 import { Logo, type IconName } from '../../src/ui';
+import { Bell, MeButton } from '../../src/ui/Hero';
+import { MenuButton } from '../../src/ui/MenuDrawer';
+import { haptic } from '../../src/ui/haptics';
 
+type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 type TabName = 'index' | 'tasks' | 'orders' | 'leads' | 'me';
 const TABS: { name: TabName; title: string; icon: IconName }[] = [
   { name: 'index', title: 'Home', icon: 'home-outline' },
@@ -25,55 +29,60 @@ const TABS: { name: TabName; title: string; icon: IconName }[] = [
   { name: 'me', title: 'Me', icon: 'person-circle-outline' },
 ];
 
-/** Notifications bell with the server's unread count (also the app icon badge). */
-function Bell() {
-  const n = useUnread() ?? 0;
-  return (
-    <Pressable
-      onPress={() => router.push('/inbox')}
-      accessibilityRole="button"
-      accessibilityLabel={n ? `Notifications, ${n} unread` : 'Notifications'}
-      hitSlop={8}
-      style={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center' }}
-    >
-      <Ionicons name="notifications-outline" size={22} color={colors.ink} />
-      {n ? (
-        <View style={{ position: 'absolute', top: 2, right: 0, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 3, backgroundColor: colors.bad, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ fontFamily: font.bold, fontSize: 9.5, color: colors.onPrimary }}>{n > 99 ? '99+' : n}</Text>
-        </View>
-      ) : null}
-    </Pressable>
-  );
-}
-
+/** The plain top bar on every tab except Home (Home has the green hero instead). */
 function Header() {
   const insets = useSafeAreaInsets();
-  const me = useMe();
-  const initials = me.name
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
   return (
     <View
       style={{
-        paddingTop: insets.top + 6, paddingHorizontal: 18, paddingBottom: 10, backgroundColor: colors.bg,
+        paddingTop: insets.top + 8, paddingHorizontal: 18, paddingBottom: 10, backgroundColor: colors.bg,
         flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
       }}
     >
-      <Logo />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-      <Bell />
-      <Pressable
-        onPress={() => router.navigate('/me')}
-        accessibilityRole="button"
-        accessibilityLabel={`${me.name}. My profile`}
-        style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' }}
-      >
-        <Text style={{ fontFamily: font.bold, fontSize: 12, color: colors.green }}>{initials || '•'}</Text>
-      </Pressable>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <MenuButton />
+        <Logo size={34} />
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Bell />
+        <MeButton />
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The floating pill tab bar. It sits in the normal layout (not over the page),
+ * so no screen has to leave room for it; the page colour around it makes it
+ * look afloat. The active tab is a soft green pill.
+ */
+function PillTabBar({ state, navigateToTab, shown }: BottomTabBarProps & { shown: Record<TabName, boolean> }) {
+  const insets = useSafeAreaInsets();
+  const routes = state.routes.filter((r) => shown[r.name as TabName]);
+  return (
+    <View style={{ backgroundColor: colors.bg, paddingHorizontal: 14, paddingTop: 6, paddingBottom: Math.max(insets.bottom, 10) }}>
+      <View style={{ flexDirection: 'row', backgroundColor: colors.card, borderRadius: 26, padding: 6, ...shadow.card, shadowOpacity: 0.12 }} accessibilityRole="tablist">
+        {routes.map((route) => {
+          const tab = TABS.find((t) => t.name === route.name);
+          if (!tab) return null;
+          const on = state.routes[state.index]?.key === route.key;
+          return (
+            <Pressable
+              key={route.key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={tab.title}
+              onPress={() => {
+                if (!on) haptic.light();
+                navigateToTab(route.key);
+              }}
+              style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 8, borderRadius: 20, backgroundColor: on ? colors.greenSoft : 'transparent' }}
+            >
+              <Ionicons name={on ? (tab.icon.replace('-outline', '') as IconName) : tab.icon} size={23} color={on ? colors.green : colors.muted} />
+              <Text style={{ fontFamily: on ? font.bold : font.medium, fontSize: 11.5, color: on ? colors.green : colors.muted }} maxFontSizeMultiplier={1} numberOfLines={1}>{tab.title}</Text>
+            </Pressable>
+          );
+        })}
       </View>
     </View>
   );
@@ -90,18 +99,9 @@ export default function TabsLayout() {
   };
   return (
     <Tabs
+      tabBar={(props) => <PillTabBar {...props} shown={shown} />}
       screenOptions={{
         header: () => <Header />,
-        tabBarActiveTintColor: colors.green,
-        tabBarInactiveTintColor: colors.muted,
-        tabBarStyle: {
-          backgroundColor: colors.card,
-          borderTopColor: colors.line,
-          ...(Platform.OS === 'web' ? { height: 62, paddingBottom: 8 } : null),
-        },
-        tabBarLabelStyle: { fontFamily: font.medium, fontSize: 11 },
-        // Scaled labels truncate on 320-pt phones; the icons carry the meaning.
-        tabBarAllowFontScaling: false,
         sceneStyle: { backgroundColor: colors.bg },
       }}
     >
@@ -112,7 +112,8 @@ export default function TabsLayout() {
           options={{
             title: t.title,
             ...(shown[t.name] ? null : { href: null }),
-            tabBarIcon: ({ color, size }) => <Ionicons name={t.icon} size={size - 2} color={color as string} />,
+            // Home draws its own green hero (logo, bell, avatar) instead of the plain bar.
+            ...(t.name === 'index' ? { headerShown: false } : null),
           }}
         />
       ))}

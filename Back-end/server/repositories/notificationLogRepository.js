@@ -39,6 +39,53 @@ class NotificationLogRepository {
   }
 
   /**
+   * Record one attempt at a message, keeping ONE row per notificationId however many
+   * times the job behind it runs: the first attempt inserts, a later one updates the
+   * same row (failed → sent) and counts the attempt.
+   *
+   * A row that already says `success` is never touched again, so a late retry or a
+   * second run can neither add a second "sent" row nor turn a sent one into a failure.
+   * (The filter then matches nothing, the upsert tries to insert, and the unique
+   * notificationId refuses it — that E11000 is the "already recorded" answer.)
+   *
+   * @returns {Promise<boolean>} false when the row was already a success
+   */
+  async recordAttempt(notificationId, fields) {
+    const { notificationId: _ignored, attemptCount: _count, ...rest } = fields;
+    try {
+      await NotificationLog.updateOne(
+        { notificationId, status: { $ne: 'success' } },
+        { $set: rest, $setOnInsert: { notificationId }, $inc: { attemptCount: 1 } },
+        { upsert: true, runValidators: true, setDefaultsOnInsert: false },
+      );
+      return true;
+    } catch (err) {
+      if (err?.code === 11000) return false;
+      throw err;
+    }
+  }
+
+  /** One keyset page for the history list. `q` and `sort` come from utils/listQuery. */
+  listPage(q, { sort, limit }) {
+    return NotificationLog.find(q)
+      .sort(sort)
+      .limit(limit)
+      .select('orderId userId type event recipient status attemptCount provider deliveryStatus deliveryStatusAt errorMessage metadata.template metadata.subject orderRef customerName customerEmail customerPhone createdAt updatedAt')
+      .lean();
+  }
+
+  /** How many rows match, by status. Bounded by the caller's date range. */
+  countByStatus(query) {
+    return NotificationLog.aggregate([{ $match: query }, { $group: { _id: '$status', count: { $sum: 1 } } }]);
+  }
+
+  /** When the oldest row of a channel was written (null: none yet). */
+  async oldestAt(type) {
+    const row = await NotificationLog.findOne({ type }).sort({ createdAt: 1 }).select('createdAt').lean();
+    return row?.createdAt || null;
+  }
+
+  /**
    * Apply a WhatsApp delivery status — only if it moves the message FORWARD.
    *
    * Meta delivers statuses out of order and more than once (a `read` can land before

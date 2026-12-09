@@ -55,8 +55,8 @@ function Body({ d }: { d: Dashboard }) {
   const todo: { icon: IconName; text: string; href: Href; tone: string }[] = [];
   if (d.enquiriesWaiting > 0) todo.push({ icon: 'chatbubbles-outline', text: `${d.enquiriesWaiting}${d.enquiriesWaitingMore ? '+' : ''} enquir${d.enquiriesWaiting === 1 ? 'y' : 'ies'} waiting for your price`, href: '/enquiries', tone: colors.green });
   if (d.products.needsFix > 0) todo.push({ icon: 'construct-outline', text: d.products.needsFix === 1 ? '1 product needs a fix' : `${d.products.needsFix} products need a fix`, href: '/products', tone: colors.gold });
-  if (d.stock.out > 0) todo.push({ icon: 'alert-circle-outline', text: `${d.stock.out} out of stock`, href: '/products', tone: colors.red });
-  if (d.stock.low > 0) todo.push({ icon: 'trending-down-outline', text: `${d.stock.low} running low`, href: '/products', tone: colors.gold });
+  if (d.stock.out > 0) todo.push({ icon: 'alert-circle-outline', text: `${d.stock.out} out of stock`, href: '/reorder', tone: colors.red });
+  if (d.stock.low > 0) todo.push({ icon: 'trending-down-outline', text: `${d.stock.low} running low`, href: '/reorder', tone: colors.gold });
 
   return (
     <View style={{ gap: spacing.md }}>
@@ -103,7 +103,12 @@ function Body({ d }: { d: Dashboard }) {
 
       {d.lowStock.length ? (
         <Card style={{ gap: 2 }}>
-          <T kind="label">Running low</T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <T kind="label">Running low</T>
+            <Pressable onPress={() => router.push('/reorder')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Open the reorder list">
+              <T kind="caption" style={{ color: colors.green }}>Reorder list ›</T>
+            </Pressable>
+          </View>
           {d.lowStock.map((l) => (
             <Pressable key={l.id} onPress={() => router.push({ pathname: '/listing/[id]', params: { id: l.id } })} style={styles.lowRow} accessibilityRole="button" accessibilityLabel={`${l.title}, ${l.qty} left`}>
               <View style={{ flex: 1 }}>

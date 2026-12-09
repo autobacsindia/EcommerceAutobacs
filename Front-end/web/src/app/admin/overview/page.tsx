@@ -11,6 +11,7 @@ import { formatDateTimeIST, formatIsoDateIST } from '@/lib/datetime';
 import { duration } from '@/lib/teamActivity';
 import { foreignTotals } from '@/components/payments/api';
 import EntityLink from '@/components/ui/EntityLink';
+import RefundsToPayNotice from '@/components/staff/returns/RefundsToPayNotice';
 
 /**
  * Company overview — what every team is doing, on one page: today's numbers,
@@ -183,11 +184,13 @@ function CompanyOverview() {
 
           <section aria-labelledby="ov-money">
             <h2 id="ov-money" className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Money waiting</h2>
+            {/* Not a payment request, so not in the "to pay" tile: always today's queue. */}
+            {!past && <div className="mb-3"><RefundsToPayNotice /></div>}
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {/* Not the admin's queue any more: accounts decides these. Shown
                   without the warning tone, because nothing here is theirs to do. */}
               <Tile label="Waiting for accounts to approve" value={data.money.awaitingApproval.n} sub={`${rupees(data.money.awaitingApproval.amount)}${foreignNote(data.money.awaitingApproval.pending)}`} href="/admin/payments?view=all&status=to_approve" live={past} />
-              <Tile label="Approved — for you to pay" value={data.money.toPay.n} sub={`${rupees(data.money.toPay.amount)}${foreignNote(data.money.toPay.pending)}${data.money.toPay.onHold ? ` · ${data.money.toPay.onHold} on hold${data.money.toPay.onHoldAmount ? ` (${rupees(data.money.toPay.onHoldAmount)}, not counted)` : ''}` : ''}`} href="/admin/payments?view=all&status=to_pay" live={past} />
+              <Tile label="Approved — for you to pay" value={data.money.toPay.n} sub={`${rupees(data.money.toPay.amount)}${foreignNote(data.money.toPay.pending)}${data.money.toPay.onHold ? ` · ${data.money.toPay.onHold} on hold${data.money.toPay.onHoldAmount ? ` (${rupees(data.money.toPay.onHoldAmount)}, not counted)` : ''}` : ''}`} href="/admin/payments" live={past} />
               <Tile label="Item refunds to pay" value={data.money.itemRefundsToPay} sub="Approved by accounts, waiting for you" href="/admin/refunds" tone={data.money.itemRefundsToPay ? 'warn' : 'default'} live={past} />
               {/* A past day: the 1st of its month up to the end of that day ("Paid 1–5 Nov"). */}
               <Tile label={past ? `Paid ${dayLabel(data.day.monthFrom).split(' ')[0]}–${dayLabel(shown)}` : 'Paid this month'} value={rupees(data.money.paidThisMonth.amount)}

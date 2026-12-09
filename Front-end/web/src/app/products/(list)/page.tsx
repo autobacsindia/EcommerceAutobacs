@@ -1,9 +1,13 @@
 import type { Metadata } from 'next';
 import ProductsClient from './ProductsClient';
 import { getServerApiBase } from '@/lib/server-api';
+import { notFound } from 'next/navigation';
 import {
   buildProductsQuery,
+  isPageRefused,
+  isPastLastPage,
   normalizeProductsResponse,
+  parsePageParam,
   type ProductsData,
 } from '@/lib/productQuery';
 import { SITE_URL } from '@/lib/siteUrl';
@@ -49,12 +53,19 @@ function flattenParams(sp: Record<string, string | string[] | undefined>): Recor
 // client grid falls back to its own fetch + ProductFetchError UI. There is a
 // single caller and no generateMetadata sharing this fetch, so no React cache()
 // wrapper is needed.
-async function getProductsPage(params: Record<string, string>): Promise<ProductsData | undefined> {
+/** The backend refused the page number itself (its pagination depth cap). */
+const NO_SUCH_PAGE = 'no-such-page' as const;
+
+async function getProductsPage(
+  params: Record<string, string>,
+): Promise<ProductsData | typeof NO_SUCH_PAGE | undefined> {
   try {
     const res = await fetch(`${getServerApiBase()}/products?${buildProductsQuery(params)}`, {
       next: { revalidate: 300, tags: ['product:list'] },
     });
-    if (!res.ok) return undefined;
+    if (!res.ok) {
+      return isPageRefused(res.status, await res.json().catch(() => null)) ? NO_SUCH_PAGE : undefined;
+    }
     return normalizeProductsResponse(await res.json());
   } catch (error) {
     // Backend hiccup on SSR: fall back to a client fetch (initialData undefined).
@@ -69,7 +80,23 @@ export default async function ProductsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = flattenParams(await searchParams);
-  const initialData = await getProductsPage(params);
+  const fetched = await getProductsPage(params);
+  // A page so deep the backend will not serve it (e.g. ?page=999) is not a page.
+  if (fetched === NO_SUCH_PAGE) notFound();
+  const initialData = fetched;
+
+  /*
+    A page past the end is "not found", not an empty grid answering as a real page
+    (/products?page=999 used to show "No products match your filters"). `page=abc` and
+    `page=-1` never get here: parsePageParam reads them as page 1.
+
+    HTTP status: this page sits under loading.tsx (the listing skeleton), so by the
+    time it runs Next has committed 200 — see src/app/soft404.test.ts. The real 404
+    for a hard request comes from layout.tsx beside this file, which runs above that
+    boundary (lib/productsListGate.ts). This call is what covers a client-side
+    navigation, where the layout is not re-rendered.
+  */
+  if (isPastLastPage(parsePageParam(params.page), initialData)) notFound();
 
   return <ProductsClient initialData={initialData} initialParams={params} />;
 }

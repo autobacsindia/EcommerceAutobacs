@@ -8,7 +8,9 @@ import { Trash2, Plus, Minus, ShoppingBag, ArrowRight, AlertTriangle } from 'luc
 import { useCart } from '@/context/CartContext';
 import { useCurrency } from '@/context/CurrencyContext';
 import SavingsCelebration from '@/components/checkout/SavingsCelebration';
-import DeliveryFeeBreakdown from '@/components/checkout/DeliveryFeeBreakdown';
+import { isValidPinCode } from '@/lib/utils';
+import { quoteIsForPin } from '@/lib/checkout/quoteForPin';
+import DeliveryFeeBreakdown, { PIN_REQUIRED_MESSAGE } from '@/components/checkout/DeliveryFeeBreakdown';
 import { useDeliveryFeeOffer, useDeliveryPin } from '@/hooks/useDeliveryFeeOffer';
 import EnhancedImage from '@/components/layout/EnhancedImage';
 import { firstImageUrl } from '@/lib/firstImageUrl';
@@ -25,6 +27,8 @@ import { useCheckoutQuote } from '@/hooks/useCheckoutQuote';
 import CouponGiftCelebration from '@/components/festival/CouponGiftCelebration';
 import { usePendingCouponAutoApply } from '@/hooks/usePendingCouponAutoApply';
 import { findFestivalOfferLine } from '@/lib/festival/festivalOfferQuote';
+import { resolveLinePrice } from '@/lib/checkout/quoteLines';
+import PriceChangeNotice from '@/components/checkout/PriceChangeNotice';
 import FestivalOfferTag from '@/components/festival/FestivalOfferTag';
 import { useFestivalOfferLabel } from '@/components/festival/FestivalThemeContext';
 import { useCampaign } from '@/hooks/queries/useCampaign';
@@ -105,6 +109,12 @@ function CartPageContent() {
     campaign coupon has been auto-applied but before the re-quote lands. Both windows
     show a total that is about to change, and both are better spent saying so.
   */
+  // PIN code is mandatory before checkout. The PIN box is always in the summary (fees
+  // on, off, or the quote still loading), so the button simply follows the PIN.
+  const pinNeeded = !isValidPinCode(deliveryPin);
+  // PIN code first, offer popups after: a "you saved" popup may speak only once a valid
+  // PIN is in and the quote in hand is the server's answer for it.
+  const pinReady = quoteIsForPin(quote, deliveryPin);
   const awaitingPricing = quoteLoading || (!quote && (cart?.items?.length ?? 0) > 0);
   const { data: campaignStatus } = useCampaign(Math.round(cartSubtotal));
   const autoAppliedRef = useRef(false);
@@ -343,7 +353,7 @@ function CartPageContent() {
     <div className="min-h-screen bg-obsidian-deep py-8">
       {/* Fires once when a coupon lands, on its own state. Renders nothing the rest of
           the time, and never gates the checkout button behind being dismissed. */}
-      <SavingsCelebration quote={quote} />
+      <SavingsCelebration quote={quote} pinReady={pinReady} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <ChristmasPageBand />
         {/* Header */}
@@ -400,7 +410,13 @@ function CartPageContent() {
                     lands, the cart's catalogue price shows, as it always has.
                   */
                   const offerLine = findFestivalOfferLine(quote, item.product._id, item.variantId);
-                  const unitPrice = offerLine ? offerLine.finalPrice : item.price ?? item.product.price;
+                  /*
+                    The unit price and line total are the SERVER's (quote.lines) — the
+                    same figures the total is the sum of. The price stored on the cart
+                    line is only what it cost when it was added: after a price edit it
+                    showed ₹11,150 under a total built from ₹11,950.
+                  */
+                  const { unitPrice, lineTotal } = resolveLinePrice(quote, item);
                   const uid = lineKey(item.product._id, item.variantId);
                   return (
                   <div key={`${uid}-${index}`} className="p-4 sm:p-6">
@@ -436,6 +452,11 @@ function CartPageContent() {
                             <p className="text-sm text-ink-muted font-display mt-1">
                               {formatPrice(unitPrice, { exact: true })} each
                             </p>
+                            <PriceChangeNotice
+                              change={item.priceChange}
+                              formatMoney={(n) => formatPrice(n, { exact: true })}
+                              className="mt-1.5"
+                            />
                             <FestivalOfferTag
                               offer={offerLine}
                               formatMoney={(n) => formatPrice(n, { exact: true })}
@@ -481,7 +502,7 @@ function CartPageContent() {
                             </button>
                           </div>
                           <p className="text-lg font-display font-bold text-gold whitespace-nowrap">
-                            {formatPrice(unitPrice * item.quantity)}
+                            {formatPrice(lineTotal, { exact: true })}
                           </p>
                         </div>
 
@@ -598,6 +619,7 @@ function CartPageContent() {
                   quotedCode={quote?.appliedCoupon?.code ?? null}
                   discount={quote?.couponDiscount ?? null}
                   loading={quoteLoading}
+                  pinReady={pinReady}
                   format={(n) => formatPrice(n, { exact: true })}
                 />
                 <DeliveryFeeBreakdown
@@ -629,13 +651,34 @@ function CartPageContent() {
                 </div>
               </div>
 
-              <Link
-                href="/checkout"
-                className="w-full bg-gold text-white font-display text-[15px] font-semibold py-4 transition-opacity hover:opacity-90 flex items-center justify-center gap-2.5 rounded-full"
-              >
-                Proceed to Checkout
-                <ArrowRight className="h-4 w-4" />
-              </Link>
+              {/* The PIN code is mandatory (owner, 2026-12-08). While the PIN box above is
+                  showing and holds no valid PIN, this is a disabled button with the reason
+                  in words — not a link that can still be followed. Checkout re-checks the
+                  address's own PIN, and the server refuses the order without one. */}
+              {pinNeeded ? (
+                <>
+                  <button
+                    type="button"
+                    disabled
+                    aria-describedby="cart-pin-required"
+                    className="w-full bg-obsidian-deep text-ink-muted font-display text-[15px] font-semibold py-4 flex items-center justify-center gap-2.5 rounded-full cursor-not-allowed"
+                  >
+                    Proceed to Checkout
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                  <p id="cart-pin-required" role="status" data-testid="cart-pin-required" className="mt-2 text-center text-sm font-display text-red-600">
+                    {PIN_REQUIRED_MESSAGE}
+                  </p>
+                </>
+              ) : (
+                <Link
+                  href="/checkout"
+                  className="w-full bg-gold text-white font-display text-[15px] font-semibold py-4 transition-opacity hover:opacity-90 flex items-center justify-center gap-2.5 rounded-full"
+                >
+                  Proceed to Checkout
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              )}
 
               <div className="mt-4 text-center">
                 <p className="text-xs text-ink-muted font-display">🔒 Secure Checkout · Safe Payment</p>

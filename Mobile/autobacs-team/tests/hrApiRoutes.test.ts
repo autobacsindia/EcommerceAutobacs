@@ -17,8 +17,22 @@ function fakeHttp(reply: unknown = {}) {
 
 const make = (reply?: unknown) => {
   const f = fakeHttp(reply);
-  return { api: createHrApi({ http: f.http, isWeb: false, downloadPdf: async () => '', baseUrl: 'https://x/api/v1' }), calls: f.calls };
+  return { api: createHrApi({ http: f.http, isWeb: false, readFile: async () => new Uint8Array([1, 2, 3]), downloadPdf: async () => '', baseUrl: 'https://x/api/v1' }), calls: f.calls };
 };
+
+describe('face check challenge', () => {
+  test('set-up asks for the three-photo check; a punch does not', async () => {
+    const { api, calls } = make({ challenge: { challengeId: 'c', action: 'turn_left', purpose: 'enrol', mode: 'poses', expiresAt: 'x' } });
+    expect((await api.challenge('enrol')).mode).toBe('poses');
+    await api.challenge('punch');
+    await api.challenge('offline');
+    expect(calls).toEqual([
+      { method: 'POST', path: '/hr/me/face/challenge', body: { purpose: 'enrol', poses: true } },
+      { method: 'POST', path: '/hr/me/face/challenge', body: { purpose: 'punch', poses: false } },
+      { method: 'POST', path: '/hr/me/face/challenge', body: { purpose: 'offline', poses: false } },
+    ]);
+  });
+});
 
 describe('face-check queue (HR)', () => {
   test('approve → accept, reject → reject, id is URL-encoded', async () => {

@@ -17,6 +17,7 @@ import {
 import { 
   registerRateLimit, 
   loginRateLimit, 
+  authenticationRateLimit,
   failedLoginRateLimit,
   forgotPasswordRateLimit,
   resetPasswordRateLimit,
@@ -36,9 +37,13 @@ import {
   resendMagicLink
 } from "../controllers/magicLinkController.js";
 import emailHandler from "../services/emailHandler.js";
+import { emailTrack } from '../services/customerMessageLog.js';
 import { describeStaff } from "../services/staffService.js";
 import sessionStore from "../services/sessionStore.js";
 import { isTeamAppClient, tokenBody } from "../utils/teamAppClient.js";
+import {
+  AppSignInError, exchangeAppCode, finishAppCallback, isAppState, startAppSignIn,
+} from "../services/auth/appGoogleSignIn.js";
 import { 
   generateTokenPair as generateSessionTokenPair,
   storeRefreshToken,
@@ -63,6 +68,11 @@ const oauthRedis = getRedisClient();
 // double-clicked verify link) never send two. Best-effort and fire-and-forget:
 // never blocks or fails the caller. A failed send does not retry (welcome is
 // non-critical; the user still got their verification/login flow).
+// Account emails are recorded in the customer message history for CUSTOMERS only:
+// staff and admins reset passwords too, and those are not customer messages.
+const customerOnly = (user) => (user && (!user.role || user.role === 'customer') ? user : null);
+const accountTrack = (event, user) => (customerOnly(user) ? emailTrack(event, { user }) : undefined);
+
 const sendWelcomeOnce = async (user) => {
   try {
     const claim = await User.updateOne(
@@ -71,7 +81,7 @@ const sendWelcomeOnce = async (user) => {
     );
     if (claim.modifiedCount !== 1) return; // already sent or claimed elsewhere
 
-    const result = await emailHandler.sendWelcomeEmail(user.email, { name: user.name });
+    const result = await emailHandler.sendWelcomeEmail(user.email, { name: user.name, user: customerOnly(user), record: !!customerOnly(user) });
     if (process.env.NODE_ENV !== 'test' && !result?.success) {
       console.error(`[Auth] Welcome email NOT sent to ${user.email}: ${result?.error || 'email service unavailable'}`);
     }
@@ -142,9 +152,13 @@ router.post("/register", registerRateLimit, validateRegister, asyncHandler(async
     userAgent
   );
   
-  // Set BOTH tokens as httpOnly cookies (SECURE - XSS protected)
-  setAccessTokenCookie(res, tokens.accessToken, tokens.accessTokenExpiry);
-  setRefreshTokenCookie(res, tokens.refreshToken, tokens.refreshTokenExpiry);
+  // A phone app gets the pair in the body instead (utils/teamAppClient.js);
+  // everyone else: BOTH tokens as httpOnly cookies (SECURE - XSS protected).
+  const appClient = isTeamAppClient(req);
+  if (!appClient) {
+    setAccessTokenCookie(res, tokens.accessToken, tokens.accessTokenExpiry);
+    setRefreshTokenCookie(res, tokens.refreshToken, tokens.refreshTokenExpiry);
+  }
 
   // Log successful registration
   await logLoginAttempt(newUser, true, ipAddress, userAgent);
@@ -163,6 +177,7 @@ router.post("/register", registerRateLimit, validateRegister, asyncHandler(async
   try {
     const result = await emailHandler.sendEmail({
       to: newUser.email,
+      track: accountTrack('account_verification', newUser),
       subject: emailTemplate.subject,
       text: emailTemplate.text,
       html: emailTemplate.html
@@ -198,7 +213,8 @@ router.post("/register", registerRateLimit, validateRegister, asyncHandler(async
       isVerified: newUser.isVerified,
       avatar: newUser.avatar?.url || '',
       ...shapeAccountType(newUser)
-    }
+    },
+    ...(appClient ? tokenBody(tokens) : {})
   });
 }));
 
@@ -567,6 +583,7 @@ router.post("/forgot-password", forgotPasswordRateLimit, validateForgotPassword,
   try {
     const result = await emailHandler.sendEmail({
       to: user.email,
+      track: accountTrack('password_reset', user),
       subject: emailTemplate.subject,
       text: emailTemplate.text,
       html: emailTemplate.html
@@ -679,6 +696,7 @@ router.post("/reset-password", resetPasswordRateLimit, validateResetPassword, as
   try {
     const result = await emailHandler.sendEmail({
       to: user.email,
+      track: accountTrack('password_changed', user),
       subject: emailTemplate.subject,
       text: emailTemplate.text,
       html: emailTemplate.html
@@ -844,6 +862,7 @@ router.post("/resend-verification", resendVerificationRateLimit, optionalAuth, v
   try {
     const result = await emailHandler.sendEmail({
       to: user.email,
+      track: accountTrack('account_verification', user),
       subject: emailTemplate.subject,
       text: emailTemplate.text,
       html: emailTemplate.html
@@ -1063,9 +1082,99 @@ router.get("/google", (req, res) => {
   res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
 });
 
+// ── Google sign-in for the phone apps ──────────────────────────────────────
+// See services/auth/appGoogleSignIn.js. Staff apps: existing staff accounts
+// only, never creates an account. Customer app (roavion): same rule as the
+// website's Google button. No token ever travels in a link.
+const appSignInFailure = (res, err) => {
+  if (err instanceof AppSignInError) {
+    return res.status(err.status).json({ success: false, code: err.code, message: err.message });
+  }
+  throw err;
+};
+
+// @route   GET /auth/google/app/start?challenge=…&client=autobacs-team
+// @desc    Step 1: send the phone's browser to Google
+// @access  Public (rate limited)
+router.get("/google/app/start", authenticationRateLimit, asyncHandler(async (req, res) => {
+  try {
+    res.redirect(await startAppSignIn({ client: req.query.client, challenge: req.query.challenge }));
+  } catch (err) {
+    appSignInFailure(res, err);
+  }
+}));
+
+// @route   POST /auth/google/app/exchange  { code, verifier }
+// @desc    Step 3: the app swaps its one-time code for a session
+// @access  Public (rate limited); only for a client that takes tokens in the body
+router.post("/google/app/exchange", loginRateLimit, asyncHandler(async (req, res) => {
+  if (!isTeamAppClient(req)) {
+    return res.status(400).json({ success: false, code: "BAD_CLIENT", message: "This app cannot use Google sign-in." });
+  }
+  let user;
+  try {
+    user = await exchangeAppCode({
+      code: req.body?.code,
+      verifier: req.body?.verifier,
+      client: req.headers["x-client"],
+    });
+  } catch (err) {
+    return appSignInFailure(res, err);
+  }
+
+  const ipAddress = req.headers['cf-connecting-ip'] || req.ip || req.connection?.remoteAddress;
+  const userAgent = req.headers['user-agent'];
+  const tokens = generateSessionTokenPair(user, ipAddress, userAgent);
+  await storeRefreshToken(user, tokens.refreshToken, tokens.refreshTokenExpiry, ipAddress, userAgent);
+
+  // Bind session context for admin accounts (mirrors the password-login flow)
+  if (user.role === 'admin') {
+    await User.updateOne(
+      { _id: user._id },
+      {
+        lastAdminIPHash: crypto.createHash('sha256').update(ipAddress || 'unknown').digest('hex'),
+        lastAdminUAHash: crypto.createHash('sha256').update(userAgent || 'unknown').digest('hex'),
+      }
+    );
+  }
+  await logLoginAttempt(user, true, ipAddress, userAgent);
+
+  res.json({
+    success: true,
+    message: "Login successful",
+    user: {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      isVerified: user.isVerified,
+      avatar: user.avatar?.url || '',
+      staff: describeStaff(user),
+      username: user.username || null,
+      ...shapeAccountType(user)
+    },
+    ...tokenBody(tokens)
+  });
+}));
+
 router.get(
   "/google/callback",
   asyncHandler(async (req, res) => {
+    // Step 2 of the phone app's sign-in comes back here too (same Google
+    // client, same callback address). Its `state` starts with "app."; a
+    // website `state` is a path. Handled apart so the website flow is untouched.
+    if (isAppState(req.query.state)) {
+      const back = await finishAppCallback({
+        state: req.query.state,
+        code: req.query.code,
+        findOrCreateCustomer: findOrCreateSocialUser,
+      });
+      if (!back) {
+        return res.status(400).type("text/plain").send("This sign-in has expired. Go back to the app and try again.");
+      }
+      return res.redirect(back);
+    }
+
     console.log('========================================');
     console.log('[Google Callback] HIT! Route executed');
     console.log('[Google Callback] FRONTEND_URL:', process.env.FRONTEND_URL);

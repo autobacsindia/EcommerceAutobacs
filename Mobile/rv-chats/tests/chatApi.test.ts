@@ -20,7 +20,7 @@ function fakeHttp() {
 
 test('uses the existing web chat endpoints', async () => {
   const { http, calls } = fakeHttp();
-  const api = createChatApi(http);
+  const api = createChatApi(http, async () => new Blob());
   await api.channels();
   await api.messages('c1', 40);
   await api.send('c1', { text: 'hi @Priya', clientId: 'cid-12345678', mentions: ['u2'] });
@@ -47,7 +47,7 @@ test('uses the existing web chat endpoints', async () => {
 
 test('files go as one multipart upload; login keeps the token pair', async () => {
   const { http, calls } = fakeHttp();
-  const api = createChatApi(http);
+  const api = createChatApi(http, async () => new Blob());
   await api.send('c1', { text: '', clientId: 'cid-12345678', files: [{ uri: 'file:///a.jpg', name: 'a.jpg', mime: 'image/jpeg' }] });
   expect(calls[0]).toEqual({ method: 'POST', path: '/chat/channels/c1/messages', form: true });
   await api.login(' priya@autobacs.test ', 'pw');
@@ -57,7 +57,7 @@ test('files go as one multipart upload; login keeps the token pair', async () =>
 
 test('star / pin / mark unread / starred use the web chat routes, ids encoded', async () => {
   const { http, calls } = fakeHttp();
-  const api = createChatApi(http);
+  const api = createChatApi(http, async () => new Blob());
   await api.star('m/1', true);
   await api.star('m1', false);
   await api.pin('m1', true);
@@ -72,4 +72,32 @@ test('star / pin / mark unread / starred use the web chat routes, ids encoded', 
     { method: 'GET', path: '/chat/starred?limit=25' },
     { method: 'GET', path: '/chat/starred?before=s9&limit=25' },
   ]);
+});
+
+test('a long thread is read page by page until the newest reply, within a fixed bound', async () => {
+  const paths: string[] = [];
+  const page = (from: number, more: boolean) => ({
+    root: { id: 'root' },
+    replies: Array.from({ length: 100 }, (_, i) => ({ id: `r${from + i}`, seq: from + i })),
+    nextAfter: more ? from + 99 : null,
+  });
+  const http = {
+    get: (path: string) => {
+      paths.push(path);
+      const after = Number(/after=(\d+)/.exec(path)?.[1] ?? 0);
+      return Promise.resolve(after === 0 ? page(1, true) : after === 100 ? page(101, true) : { root: { id: 'root' }, replies: [{ id: 'r201', seq: 201 }], nextAfter: null });
+    },
+  } as unknown as Http;
+  const t = await createChatApi(http, async () => new Blob()).thread('root');
+  expect(t.replies).toHaveLength(201);
+  expect(t.replies[200]).toMatchObject({ id: 'r201' });
+  expect(paths).toEqual(['/chat/messages/root/thread?limit=100', '/chat/messages/root/thread?after=100&limit=100', '/chat/messages/root/thread?after=200&limit=100']);
+});
+
+test('a thread that never ends stops at the page bound', async () => {
+  let n = 0;
+  const http = { get: () => Promise.resolve({ root: {}, replies: [{ id: `r${(n += 1)}` }], nextAfter: n }) } as unknown as Http;
+  const t = await createChatApi(http, async () => new Blob()).thread('root');
+  expect(n).toBe(10);
+  expect(t.replies).toHaveLength(10);
 });

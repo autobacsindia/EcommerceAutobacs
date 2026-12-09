@@ -124,6 +124,13 @@ class OrderRepository extends BaseRepository {
     return this.model.findById(orderId).select('whatsappOptIn shippingAddress.phone').lean();
   }
 
+  /** Who each order is for — fills message-history rows written before that was stored on the row. */
+  findForMessageHistory(orderIds) {
+    return this.model.find({ _id: { $in: orderIds } })
+      .select('user guestEmail shippingAddress.fullName shippingAddress.phone')
+      .lean();
+  }
+
   /** Just what the customer service rating needs (services/orderRatingService.js). */
   async findForRating(orderId) {
     return this.model.findById(orderId).select('status user salesUser source shippingAddress.phone shippingAddress.fullName').lean();
@@ -661,6 +668,26 @@ class OrderRepository extends BaseRepository {
   }
 
   /**
+   * The fields that say how much of an order's money has gone back — and nothing else.
+   * Read by orderPaymentStatusService.
+   */
+  async findRefundPictureById(orderId) {
+    return Order.findById(orderId)
+      .select('paymentStatus totalAmount gatewayOffer cancellations._id cancellations.refund refundDetails priceCorrections')
+      .lean();
+  }
+
+  /**
+   * Move the payment axis between `paid` and `refunded`, compare-and-set on the status
+   * the caller read. A racing caller (a webhook beside an admin press) loses cleanly.
+   */
+  async movePaymentStatus(orderId, from, to) {
+    if (!['paid', 'refunded'].includes(from) || !['paid', 'refunded'].includes(to) || from === to) return false;
+    const res = await Order.updateOne({ _id: orderId, paymentStatus: from }, { $set: { paymentStatus: to } });
+    return res.modifiedCount === 1;
+  }
+
+  /**
    * Move the payment axis back to `paid` after an offline refund record is withdrawn.
    * Conditional on it currently being `refunded` so this can never resurrect an order
    * that was moved on by something else.
@@ -931,6 +958,40 @@ class OrderRepository extends BaseRepository {
     else return [];
     const rows = await Order.find(filter).sort({ createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 5)).select({ _id: 1 }).lean();
     return rows.map((r) => r._id);
+  }
+
+  /**
+   * The newest orders whose DELIVERY phone is exactly this number — the customer
+   * WhatsApp assistant's "where is my order?" (services/rexa/tools.js). The match is
+   * the whole point: an order is only ever read for the number that is messaging us.
+   *
+   * Exact match on the spellings a phone is stored in (10 digits, +91…, 91…, 0…),
+   * so it uses the `order_shipping_phone` index — no regex, no scan. A number saved
+   * with spaces or dashes is not found; the assistant then hands over to a person,
+   * which is the safe side to fail on.
+   *
+   * Only what a customer may be told comes back: no address, email, payment ids or
+   * amounts. Lean, bounded.
+   *
+   * @param {string} e164 - "+91XXXXXXXXXX"
+   * @param {number} [limit]
+   */
+  async findForDeliveryPhone(e164, limit = 3) {
+    const national = String(e164 ?? '').replace(/\D/g, '').slice(-10);
+    if (!/^[6-9]\d{9}$/.test(national)) return [];
+    const spellings = [national, `+91${national}`, `91${national}`, `0${national}`, `+91 ${national}`];
+    return Order.find({ 'shippingAddress.phone': { $in: spellings } })
+      .sort({ createdAt: -1 })
+      .limit(Math.min(Math.max(limit, 1), 5))
+      .select({
+        status: 1, paymentStatus: 1, createdAt: 1, estimatedDelivery: 1, deliveredAt: 1,
+        trackingNumber: 1, 'carrier.name': 1,
+        'items.name': 1, 'items.quantity': 1,
+        'shipments.sequence': 1, 'shipments.status': 1, 'shipments.trackingNumber': 1,
+        'shipments.carrier.name': 1, 'shipments.shippedAt': 1, 'shipments.deliveredAt': 1,
+        'shipments.estimatedDelivery': 1,
+      })
+      .lean();
   }
 
   /**
@@ -1878,15 +1939,15 @@ class OrderRepository extends BaseRepository {
   }
 
   /**
-   * Paid orders since `since` (today, for the admin overview): source and value.
-   * Served by team_workflow_paid; bounded.
+   * Paid orders since `since` (today, for the admin overview and Sprocket's
+   * orders_summary): source, value and status. Served by team_workflow_paid; bounded.
    */
   async findPaidWorkflowOrdersSince(since, limit, until = null) {
     return Order.find({
       paymentStatus: { $in: ['paid', 'refunded'] },
       'workflow.enteredAt': { $type: 'date' },
       createdAt: { $gte: since, ...(until ? { $lt: until } : {}) },
-    }).select('totalAmount salesUser createdAt').limit(limit).lean();
+    }).select('totalAmount salesUser createdAt status').limit(limit).lean();
   }
 
   /** Sales-panel orders still waiting for the customer to pay (index staff_sales_by_payment). */

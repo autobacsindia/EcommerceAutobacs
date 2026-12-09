@@ -21,6 +21,9 @@ const HrSettingsSchema = new mongoose.Schema({
 
   // Attendance
   faceMatchThreshold: { type: Number, default: 0.6, min: 0, max: 1 },
+  // Off (owner decision 2026-12-08): clock-in is one look at the camera, matched to the
+  // enrolled face. On: the phone also asks for a head movement, which a photo cannot do.
+  punchMovementCheck: { type: Boolean, default: false },
   gpsMaxAccuracyM: { type: Number, default: 100, min: 10, max: 1000 },
   offlineMaxHours: { type: Number, default: 24, min: 1, max: 168 },
   maxFaceAttempts: { type: Number, default: 3, min: 1, max: 10 },
@@ -44,6 +47,24 @@ const HrSettingsSchema = new mongoose.Schema({
   // shift start + grace; "Forgot to clock out?" ~1 h after shift end. Working days only.
   clockInReminder: { type: Boolean, default: true },
   clockOutReminder: { type: Boolean, default: true },
+
+  // Attendance alarms in the app (owner decisions 2026-12-06). The PHONE rings
+  // (10 s+ alarm tone + vibration) and asks for a reason; the server stores the
+  // reason (AttendanceReason) and tells the team head when nobody answers.
+  //   alarmClockIn    not clocked in by shift start + grace ("I'm late" → arrival time)
+  //   alarmClockOut   still clocked in at shift end ("overtime" → how long)
+  //   alarmLeftArea   left the work-site circle while clocked in, not on a break
+  //   alarmBreakOver  a break ran past breakMinutes
+  alarmClockIn: { type: Boolean, default: true },
+  alarmClockOut: { type: Boolean, default: true },
+  alarmLeftArea: { type: Boolean, default: true },
+  alarmBreakOver: { type: Boolean, default: true },
+  // An unanswered alarm rings again every alarmRepeatMinutes, alarmRepeatTimes in all.
+  alarmRepeatMinutes: { type: Number, default: 5, min: 1, max: 30 },
+  alarmRepeatTimes: { type: Number, default: 3, min: 1, max: 10 },
+  // Breaks: at most breaksPerDay a day (0 = no limit), each breakMinutes long.
+  breaksPerDay: { type: Number, default: 2, min: 0, max: 6 },
+  breakMinutes: { type: Number, default: 30, min: 5, max: 180 },
 
   // Leave approval chain: head then HR (headStep false = HR only).
   leaveHeadStep: { type: Boolean, default: true },

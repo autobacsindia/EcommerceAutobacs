@@ -12,12 +12,29 @@
 export const PUSH_PATHS = ['/', '/history', '/leave', '/payslips', '/marks', '/approvals', '/holidays', '/documents', '/team-calendar', '/today'] as const;
 /** Home, showing the "this task is in RV Workspace" note. */
 export type MovedTaskPath = `/?moved=tasks` | `/?moved=tasks&task=${string}`;
-export type PushPath = (typeof PUSH_PATHS)[number] | MovedTaskPath;
+/** The attendance alarm screen (src/alarms). Built only from checked parts. */
+export type AlarmPath = `/alarm?kind=${string}` | `/alarm?kind=${string}&cid=${string}`;
+export type PushPath = (typeof PUSH_PATHS)[number] | MovedTaskPath | AlarmPath;
+
+const ALARM_KINDS = ['clock_in', 'clock_out', 'left_area', 'break_over'];
+const CLIENT_ID = /^[A-Za-z0-9_-]{8,64}$/;
+
+/**
+ * A local attendance alarm's screen, from its notification data
+ * ({ alarm: 'true', kind, cid? }). Anything else → null.
+ */
+export function alarmTarget(data: unknown): AlarmPath | null {
+  const d = data as { alarm?: unknown; kind?: unknown; cid?: unknown; test?: unknown } | null | undefined;
+  if (d?.alarm !== 'true' || d.test === 'true' || typeof d.kind !== 'string' || !ALARM_KINDS.includes(d.kind)) return null;
+  return typeof d.cid === 'string' && CLIENT_ID.test(d.cid) ? `/alarm?kind=${d.kind}&cid=${d.cid}` : `/alarm?kind=${d.kind}`;
+}
 
 const TASK_ID = /^[a-f\d]{24}$/i;
 const TASK_PATH = /^\/tasks\/([a-f\d]{24})$/i;
 
 export function pushTarget(data: unknown): PushPath | null {
+  const alarm = alarmTarget(data);
+  if (alarm) return alarm;
   const path = (data as { path?: unknown } | null | undefined)?.path;
   if (typeof path !== 'string') return null;
   if ((PUSH_PATHS as readonly string[]).includes(path)) return path as PushPath;

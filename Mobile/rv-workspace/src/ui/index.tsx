@@ -1,8 +1,8 @@
 /**
  * Building blocks every screen uses — the approved mockup's look: light page,
- * white cards with hairline borders, green primary actions, soft status chips.
+ * soft floating white cards, rounded green primary actions, soft status chips.
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -22,7 +22,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
-import { colors, font, radius, spacing, type } from '../theme';
+import { colors, font, radius, shadow, spacing, type } from '../theme';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -38,14 +38,17 @@ export function T({
   style,
   children,
   numberOfLines,
+  selectable,
 }: {
   kind?: keyof typeof type;
   style?: StyleProp<TextStyle>;
   children: ReactNode;
   numberOfLines?: number;
+  /** Long-press to copy (a bank account, a reference). */
+  selectable?: boolean;
 }) {
   return (
-    <Text style={[type[kind], style]} numberOfLines={numberOfLines}>
+    <Text style={[type[kind], style]} numberOfLines={numberOfLines} selectable={selectable}>
       {children}
     </Text>
   );
@@ -56,14 +59,14 @@ export function T({
 const badge = require('../../assets/badge.png');
 
 /** Logo A + "AUTOBACS / RV WORKSPACE" lockup (the owner-approved Autobacs mark). Never plain text. */
-export function Logo({ size = 30, wordmark = true }: { size?: number; wordmark?: boolean }) {
+export function Logo({ size = 30, wordmark = true, onDark }: { size?: number; wordmark?: boolean; onDark?: boolean }) {
   return (
     <View style={styles.row} accessible accessibilityRole="image" accessibilityLabel="Autobacs RV Workspace">
       <Image source={badge} style={{ width: size, height: size }} resizeMode="contain" />
       {wordmark ? (
         <View style={{ marginLeft: 8 }}>
-          <Text style={[styles.wm, { fontSize: size * 0.5, lineHeight: size * 0.56 }]}>AUTOBACS</Text>
-          <Text style={[styles.wmSub, { fontSize: size * 0.33, letterSpacing: size * 0.03 }]}>RV WORKSPACE</Text>
+          <Text style={[styles.wm, { fontSize: size * 0.5, lineHeight: size * 0.56 }, onDark && { color: colors.white }]}>AUTOBACS</Text>
+          <Text style={[styles.wmSub, { fontSize: size * 0.33, letterSpacing: size * 0.03 }, onDark && { color: colors.greenLime }]}>RV WORKSPACE</Text>
         </View>
       ) : null}
     </View>
@@ -209,7 +212,7 @@ export function Segmented<V extends string>({
             accessibilityState={{ selected: on, disabled: o.disabled }}
             disabled={o.disabled}
             onPress={() => onChange(o.value)}
-            style={[styles.segItem, on && styles.segOn, o.disabled && { opacity: 0.4 }]}
+            style={[styles.segItem, value == null && styles.segIdle, on && styles.segOn, o.disabled && { opacity: 0.4 }]}
           >
             <Text style={[styles.segText, on && { color: colors.green, fontFamily: font.bold }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
               {o.label}
@@ -221,16 +224,61 @@ export function Segmented<V extends string>({
   );
 }
 
-export function Field({ label, error, ...input }: { label: string; error?: string } & TextInputProps) {
+export function Field({ label, error, onFocus, onBlur, ...input }: { label: string; error?: string } & TextInputProps) {
+  const [focused, setFocused] = useState(false);
   return (
-    <View style={{ gap: 4 }}>
-      <Text style={type.small}>{label}</Text>
+    <View style={{ gap: 6 }}>
+      <Text style={styles.label}>{label}</Text>
       <TextInput
         placeholderTextColor={colors.muted}
         maxFontSizeMultiplier={CHROME_FONT_SCALE}
         {...input}
-        style={[styles.input, error ? { borderColor: colors.bad } : null, input.multiline && { minHeight: 72, textAlignVertical: 'top' }]}
+        onFocus={(e) => { setFocused(true); onFocus?.(e); }}
+        onBlur={(e) => { setFocused(false); onBlur?.(e); }}
+        style={[styles.input, focused && styles.inputFocus, error ? { borderColor: colors.bad } : null, input.multiline && { minHeight: 72, textAlignVertical: 'top' }]}
       />
+      {error ? <Text style={[type.small, { color: colors.bad }]}>{error}</Text> : null}
+    </View>
+  );
+}
+
+/**
+ * A password box with an eye button to show what was typed. Hidden again each
+ * time the box loses focus or the screen opens, so a password is never left on
+ * show. Not for one-time codes or anything that is not a password.
+ */
+export function PasswordField({ label, error, onBlur, onFocus, ...input }: { label: string; error?: string } & Omit<TextInputProps, 'secureTextEntry' | 'multiline'>) {
+  const [shown, setShown] = useState(false);
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={styles.label}>{label}</Text>
+      <View style={{ justifyContent: 'center' }}>
+        <TextInput
+          placeholderTextColor={colors.muted}
+          maxFontSizeMultiplier={CHROME_FONT_SCALE}
+          autoCapitalize="none"
+          autoCorrect={false}
+          {...input}
+          secureTextEntry={!shown}
+          onFocus={(e) => { setFocused(true); onFocus?.(e); }}
+          onBlur={(e) => {
+            setShown(false);
+            setFocused(false);
+            onBlur?.(e);
+          }}
+          style={[styles.input, { paddingRight: 48 }, focused && styles.inputFocus, error ? { borderColor: colors.bad } : null]}
+        />
+        <Pressable
+          onPress={() => setShown((v) => !v)}
+          accessibilityRole="button"
+          accessibilityLabel={shown ? 'Hide password' : 'Show password'}
+          hitSlop={10}
+          style={{ position: 'absolute', right: 4, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Ionicons name={shown ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.muted} />
+        </Pressable>
+      </View>
       {error ? <Text style={[type.small, { color: colors.bad }]}>{error}</Text> : null}
     </View>
   );
@@ -249,10 +297,12 @@ export function Loading({ label }: { label?: string }) {
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <Card style={{ alignItems: 'center', gap: spacing.md }}>
-      <Ionicons name="cloud-offline-outline" size={28} color={colors.muted} />
+    <Card style={{ alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xl }}>
+      <View style={[styles.stateIcon, { backgroundColor: colors.warnSoft }]}>
+        <Ionicons name="cloud-offline-outline" size={26} color={colors.warn} />
+      </View>
       <T style={{ textAlign: 'center' }}>{message}</T>
-      {onRetry ? <Button label="Try again" onPress={onRetry} /> : null}
+      {onRetry ? <Button label="Try again" icon="refresh-outline" onPress={onRetry} /> : null}
     </Card>
   );
 }
@@ -260,8 +310,10 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 /** The endpoint is not deployed yet. Calm, not an error. */
 export function ComingSoon({ what }: { what: string }) {
   return (
-    <Card style={{ alignItems: 'center', gap: spacing.sm }}>
-      <Ionicons name="time-outline" size={28} color={colors.green} />
+    <Card style={{ alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl }}>
+      <View style={[styles.stateIcon, { backgroundColor: colors.greenSoft }]}>
+        <Ionicons name="time-outline" size={26} color={colors.green} />
+      </View>
       <T kind="h2">Coming soon</T>
       <T kind="small" style={{ textAlign: 'center' }}>
         {what} will show here once it is switched on. Nothing is wrong with your phone.
@@ -278,21 +330,21 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   // Tablets: one readable column, centred (phones are narrower than this anyway).
   content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl, width: '100%', maxWidth: 760, alignSelf: 'center' },
-  card: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, padding: 14 },
+  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, ...shadow.card },
   li: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.sm,
     paddingVertical: 10,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.line,
   },
   chip: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 3, alignSelf: 'flex-start' },
   chipGrey: { borderWidth: 1, borderColor: colors.line },
   chipText: { fontFamily: font.bold, fontSize: 11.5 },
   btn: {
-    minHeight: 46,
+    minHeight: 50,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.line,
@@ -301,28 +353,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 14,
   },
-  btnPrimary: { backgroundColor: colors.green, borderColor: colors.green },
+  btnPrimary: { backgroundColor: colors.green, borderColor: colors.green, ...shadow.raised, shadowOpacity: 0.18, elevation: 4 },
   btnGhost: { backgroundColor: 'transparent', borderColor: 'transparent' },
   btnText: { fontFamily: font.bold, fontSize: 15 },
-  seg: { flexDirection: 'row', gap: 6 },
-  segItem: {
-    flex: 1,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 10,
-    paddingVertical: 9,
-    backgroundColor: colors.card,
-  },
-  segOn: { borderColor: colors.green, backgroundColor: colors.greenSoft },
-  segText: { fontFamily: font.regular, fontSize: 13, color: colors.ink2 },
+  seg: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: radius.md, backgroundColor: colors.line },
+  segItem: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, paddingVertical: 9, paddingHorizontal: 4, minHeight: 40 },
+  segOn: { backgroundColor: colors.card, ...shadow.card, shadowOpacity: 0.12, elevation: 2 },
+  /** Nothing chosen yet: every option looks tappable, not switched off. */
+  segIdle: { backgroundColor: colors.card },
+  segText: { fontFamily: font.medium, fontSize: 13, color: colors.muted },
+  label: { fontFamily: font.medium, fontSize: 13, lineHeight: 18, color: colors.ink2 },
+  inputFocus: { borderColor: colors.green, borderWidth: 1.5 },
+  stateIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   input: {
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.card,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
+    borderRadius: radius.md,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
     fontFamily: font.regular,
     fontSize: 15,
     color: colors.ink,

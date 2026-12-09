@@ -8,8 +8,9 @@
  * link cannot open them. Which TABS a person sees is lib/roles.ts.
  */
 import { useEffect } from 'react';
-import { Text, View } from 'react-native';
+import { LogBox, Text, View } from 'react-native';
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
+import { isRunningInExpoGo } from 'expo';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -24,6 +25,7 @@ import { usePush } from '../src/push/usePush';
 import { colors, font, spacing } from '../src/theme';
 import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
 import { ToastHost } from '../src/ui/toast';
+import { MenuButton } from '../src/ui/MenuDrawer';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -93,12 +95,14 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
 }
 
 const header = {
-  headerStyle: { backgroundColor: colors.card },
+  headerStyle: { backgroundColor: colors.bg },
   headerTintColor: colors.ink,
-  headerTitleStyle: { fontFamily: font.heading, fontSize: 17, color: colors.ink },
+  headerTitleStyle: { fontFamily: font.heading, fontSize: 18, color: colors.ink },
   headerBackButtonDisplayMode: 'minimal' as const,
   headerShadowVisible: false,
   contentStyle: { backgroundColor: colors.bg },
+  // The ☰ menu on every inner screen, so any folder is one tap away (screens with their own button keep it).
+  headerRight: () => <MenuButton />,
 };
 
 function Gate() {
@@ -134,7 +138,7 @@ function Gate() {
   const signedIn = phase === 'signedIn' && !!me && access.allowed;
   return (
     <>
-    {signedIn ? <PushHost /> : null}
+    {signedIn && !IN_EXPO_GO ? <PushHost /> : null}
     <Stack screenOptions={header}>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="login" options={{ headerShown: false }} />
@@ -156,6 +160,12 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.payments}>
         <Stack.Screen name="payments/index" options={{ title: 'Payments' }} />
         <Stack.Screen name="payments/new" options={{ title: 'Raise an expense' }} />
+        <Stack.Screen name="payments/supplier" options={{ title: 'Pay a supplier' }} />
+        <Stack.Screen name="payments/fuel" options={{ title: 'Fuel / travel claim' }} />
+        <Stack.Screen name="payments/[id]" options={{ title: 'Payment' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.bankTransfers}>
+        <Stack.Screen name="bank-transfers" options={{ title: 'Bank transfers' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.roavPoints}>
         <Stack.Screen name="roav-points" options={{ title: 'My Roav Points' }} />
@@ -165,6 +175,8 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.returnQueues.length > 0}>
         <Stack.Screen name="returns" options={{ title: 'Returns' }} />
+        <Stack.Screen name="return/[id]" options={{ title: 'Return' }} />
+        <Stack.Screen name="return/new" options={{ title: 'Raise a return' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.extraCharges}>
         <Stack.Screen name="extra-charges" options={{ title: 'Extra charges' }} />
@@ -174,9 +186,35 @@ function Gate() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.suppliers}>
         <Stack.Screen name="suppliers" options={{ title: 'Suppliers' }} />
+        <Stack.Screen name="supplier/[id]" options={{ title: 'Supplier' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.enquiries}>
         <Stack.Screen name="enquiries" options={{ title: 'Supplier enquiries' }} />
+        <Stack.Screen name="enquiry/[id]" options={{ title: 'Supplier enquiry' }} />
+        <Stack.Screen name="enquiry/edit/[id]" options={{ title: 'Enquiry' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.salesPlaybook}>
+        <Stack.Screen name="sales-playbook" options={{ title: 'Sales playbook' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.marketing}>
+        <Stack.Screen name="marketing/index" options={{ title: 'Marketing' }} />
+        <Stack.Screen name="marketing/coupons" options={{ title: 'Coupons' }} />
+        <Stack.Screen name="marketing/coupon-edit" options={{ title: 'Coupon' }} />
+        <Stack.Screen name="marketing/banner-edit" options={{ title: 'Promo banner' }} />
+        <Stack.Screen name="marketing/banners" options={{ title: 'Promo banners' }} />
+        <Stack.Screen name="marketing/leads" options={{ title: 'Leads' }} />
+        <Stack.Screen name="marketing/orders" options={{ title: 'Orders' }} />
+        <Stack.Screen name="marketing/festival" options={{ title: 'Festival theme' }} />
+        <Stack.Screen name="marketing/consultations" options={{ title: 'Consultations' }} />
+        <Stack.Screen name="customer-messages" options={{ title: 'Messages to customers' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.roavPointsAll}>
+        <Stack.Screen name="roav-points-all" options={{ title: 'Roav Points' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.partners}>
+        <Stack.Screen name="partners/index" options={{ title: 'Supplier partners' }} />
+        <Stack.Screen name="partners/account/[id]" options={{ title: 'Supplier partner' }} />
+        <Stack.Screen name="partners/listing/[id]" options={{ title: 'Supplier product' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.siteErrors}>
         <Stack.Screen name="site-errors" options={{ title: 'Website errors' }} />
@@ -187,6 +225,21 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.quotations}>
         <Stack.Screen name="quotations/index" options={{ title: 'Quotations' }} />
         <Stack.Screen name="quotations/[id]" options={{ title: 'Quotation' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.newQuotation}>
+        <Stack.Screen name="quotations/new" options={{ title: 'New quotation' }} />
+        <Stack.Screen name="quotations/pay-first" options={{ title: 'Payment first' }} />
+        <Stack.Screen name="quotations/edit/[id]" options={{ title: 'Edit quotation' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.customers}>
+        <Stack.Screen name="customers" options={{ title: 'Customers · B2B / B2C' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.pastSales}>
+        <Stack.Screen name="past-sales" options={{ title: 'Past sales' }} />
+        <Stack.Screen name="past-sale" options={{ title: 'Past sale' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.salesRatings}>
+        <Stack.Screen name="sales-ratings" options={{ title: 'Service ratings' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && access.approvals}>
         <Stack.Screen name="approvals" options={{ title: 'Waiting for approval' }} />
@@ -206,10 +259,69 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.hotSoup}>
         <Stack.Screen name="hot-soup" options={{ title: 'My hot soup' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.handover}>
+        <Stack.Screen name="handover/index" options={{ title: 'Handover' }} />
+        <Stack.Screen name="handover/[id]" options={{ title: 'Handover' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.extraReceived}>
+        <Stack.Screen name="extra-received" options={{ title: 'Extra payments received' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.gstInvoices}>
+        <Stack.Screen name="gst-invoices" options={{ title: 'GST invoices' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.refunds}>
+        <Stack.Screen name="refunds" options={{ title: 'Refunds' }} />
+        <Stack.Screen name="return-refund/[id]" options={{ title: 'Return refund' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.supplierCredit}>
+        <Stack.Screen name="supplier-credit" options={{ title: 'Supplier credit' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.profile}>
+        <Stack.Screen name="profile" options={{ title: 'My profile' }} />
+        <Stack.Screen name="password" options={{ title: 'Change password' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.myTeam}>
+        <Stack.Screen name="members" options={{ title: 'My team' }} />
+        <Stack.Screen name="past-members/index" options={{ title: 'Past members' }} />
+        <Stack.Screen name="past-members/[id]" options={{ title: 'Past member' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.learning}>
+        <Stack.Screen name="lessons/index" options={{ title: 'Lessons' }} />
+        <Stack.Screen name="lessons/new" options={{ title: 'Post a lesson' }} />
+        <Stack.Screen name="lessons/[id]" options={{ title: 'Lesson' }} />
+        <Stack.Screen name="training/index" options={{ title: 'Training' }} />
+        <Stack.Screen name="training/[id]" options={{ title: 'Training' }} />
+        <Stack.Screen name="training/assign" options={{ title: 'Assign a training' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.priceTools}>
+        <Stack.Screen name="price-calculator" options={{ title: 'Price calculator' }} />
+        <Stack.Screen name="shipping-calculator" options={{ title: 'Shipping fee calculator' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.help}>
+        <Stack.Screen name="help" options={{ title: 'Help' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.sprocket}>
+        <Stack.Screen name="sprocket" options={{ title: 'Sprocket' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.deliveryFees}>
+        <Stack.Screen name="delivery-fees" options={{ title: 'Delivery fees' }} />
+      </Stack.Protected>
     </Stack>
     </>
   );
 }
+
+/**
+ * Expo Go (the test app opened from a QR code) has no phone notifications on
+ * Android and throws when asked for them, so they are left off there. The
+ * installed app is never Expo Go.
+ */
+const IN_EXPO_GO = isRunningInExpoGo();
+
+// Test mode only: when the sign-in state flips, the navigator reports its new
+// screen list as an "unhandled action". Nothing is wrong and the installed app
+// never shows it; keep it out of the tester's way.
+if (__DEV__) LogBox.ignoreLogs(["The action 'ROUTE_NAMES_CHANGED'"]);
 
 /** Phone notifications for whoever is signed in (registers the token, handles taps). */
 function PushHost() {

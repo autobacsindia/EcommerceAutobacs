@@ -21,6 +21,7 @@ import EditPaidPayment from './EditPaidPayment';
 import OrderTypeTag from '@/components/orders/OrderTypeTag';
 import OrderPicker from './OrderPicker';
 import DealSummaryBox from './DealSummary';
+import { ImportSection } from './ImportShipment';
 import { SupplierRefundLine } from './SupplierCredit';
 import { CreditControl, CreditSum } from './RequestCredit';
 import RichText from '@/components/ui/RichText';
@@ -366,7 +367,7 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
               })}
             </div>
 
-            {/* Nobody approves their own request: say who does, instead of a missing button. */}
+            {/* A subscription marked paid is approved by someone else: say so, instead of a missing button. */}
             {r.ownRequestNote && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{r.ownRequestNote}</p>}
             {/* Actions — only what the server says this person may do now. */}
             {(r.can.approve || r.can.decline || r.can.pay || r.can.hold || r.can.release || r.can.cancel || r.can.edit || r.can.editPayment) && (
@@ -492,6 +493,11 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
                 )}
                 {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
               </div>
+            )}
+
+            {/* Overseas purchase: where the goods are (never money — the payment above is unchanged by it). */}
+            {(r.importShipment || ((r.kind === 'supplier' || r.team === 'procurement') && r.status !== 'cancelled' && r.status !== 'declined')) && (
+              <ImportSection title="Import shipment" requestId={r.id} summary={r.importShipment} importable={r.kind === 'supplier' || r.team === 'procurement'} />
             )}
 
             <div>

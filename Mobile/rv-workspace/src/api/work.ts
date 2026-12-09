@@ -141,7 +141,11 @@ export type PaymentRequest = {
   margin?: { below: boolean; pct: number | null; minPct: number; reason?: string } | null;
   rev?: number;
   createdAt: string;
-  can: { approve: boolean; decline: boolean };
+  /** Supplier credit used on it, the bill before credit, and whether credit pays all of it (the server's figures). */
+  credit?: { amount: number } | null;
+  bill?: number | null;
+  paidByCredit?: boolean;
+  can: { approve: boolean; decline: boolean; credit?: boolean };
 };
 export type PaymentPage = { requests: PaymentRequest[]; nextCursor: string | null; summary?: { count: number; capped: boolean } };
 
@@ -162,6 +166,7 @@ export type BankTransfer = {
   files: { id: string; name: string }[];
   can: { confirm: boolean; reject: boolean };
 };
+export type TransferStatus = 'pending' | 'confirmed' | 'rejected' | 'all';
 export type BankTransferPage = { transfers: BankTransfer[]; nextCursor: string | null; summary?: { count: number } };
 
 // ── parcels (operations / procurement) ───────────────────────────────────────
@@ -192,7 +197,7 @@ export const paths = {
   quotations: (o: { tab: QuotationTab; cursor?: string | null; q?: string }) =>
     withQuery('/staff/sales/quotations', { status: o.tab, q: word(o.q), cursor: o.cursor }),
   payments: (cursor?: string | null) => withQuery('/payment-requests', { status: 'submitted', cursor }),
-  bankTransfers: (cursor?: string | null) => withQuery('/staff/bank-transfers', { status: 'pending', cursor }),
+  bankTransfers: (cursor?: string | null, status: TransferStatus = 'pending') => withQuery('/staff/bank-transfers', { status, cursor }),
   overview: (team?: string) => withQuery('/staff/tasks/overview', { team }),
   parcel: (orderId: string, shipmentId: string) => `/staff/work/orders/${enc(orderId)}/parcels/${enc(shipmentId)}`,
 };
@@ -234,7 +239,8 @@ export interface WorkApi {
 
   payments(cursor?: string | null): Promise<PaymentPage>;
   decidePayment(r: Pick<PaymentRequest, 'id' | 'rev'>, input: { action: 'approve' | 'decline'; note: string; acceptBelowMargin?: boolean }): Promise<void>;
-  bankTransfers(cursor?: string | null): Promise<BankTransferPage>;
+  /** Waiting ones by default (Approvals); the Bank transfers screen asks for the other statuses. The server scopes the list. */
+  bankTransfers(cursor?: string | null, status?: TransferStatus): Promise<BankTransferPage>;
   confirmTransfer(id: string): Promise<void>;
   rejectTransfer(id: string, note: string): Promise<void>;
 
@@ -303,7 +309,7 @@ export function createWorkApi({ http, baseUrl, downloadPdf, isWeb = false }: Wor
         ...(action === 'approve' && acceptBelowMargin ? { acceptBelowMargin: true } : {}),
       });
     },
-    bankTransfers: (cursor) => http.get<BankTransferPage>(paths.bankTransfers(cursor)),
+    bankTransfers: (cursor, status) => http.get<BankTransferPage>(paths.bankTransfers(cursor, status)),
     confirmTransfer: async (id) => {
       await http.post(`/staff/bank-transfers/${enc(id)}/confirm`, {});
     },

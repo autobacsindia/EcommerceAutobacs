@@ -10,6 +10,7 @@
  * project's `job_card` slip.
  */
 import type { Http } from './http';
+import { uploadName, uploadType } from '../lib/attachments';
 import type { Frame } from './types';
 
 export type TaskStatus = 'todo' | 'in_progress' | 'waiting' | 'done';
@@ -185,14 +186,53 @@ type Deps = {
   downloadPdf: (url: string, headers: Record<string, string>, fileName: string) => Promise<string>;
 };
 
-export async function withPhoto(form: FormData, photo: Frame | null | undefined, isWeb: boolean): Promise<void> {
+/**
+ * Append one taken photo or chosen file as a file part. `field` is the server's
+ * multer field ('files' for tasks, 'photo' for parcels, 'bill' for payments).
+ * The name and type come from the file itself (a PDF stays a PDF).
+ */
+export async function withPhoto(
+  form: FormData,
+  photo: Frame | null | undefined,
+  isWeb: boolean,
+  field = 'files',
+  index = 0,
+  readFile: ReadFile = readFileBytes,
+): Promise<void> {
   if (!photo) return;
-  const name = `photo-${Date.now()}.jpg`;
+  const name = uploadName(photo, index);
+  const type = uploadType(photo);
   if (isWeb) {
-    form.append('files', await (await fetch(photo.uri)).blob(), name);
+    const blob = await (await fetch(photo.uri)).blob();
+    form.append(field, blob.type === type ? blob : blob.slice(0, blob.size, type), name);
   } else {
-    form.append('files', { uri: photo.uri, name, type: photo.mimeType || 'image/jpeg' } as unknown as Blob);
+    form.append(field, filePart(photo.uri, name, type, readFile));
   }
+}
+
+/** Reads a file on the phone's disk into memory. Injectable so tests need no device. */
+export type ReadFile = (uri: string) => Promise<Uint8Array>;
+
+/**
+ * One file as a multipart part, for the phone.
+ *
+ * Expo's `fetch` (the global one since SDK 52) does NOT accept React Native's
+ * old `{ uri, name, type }` part: it throws before anything is sent, and the
+ * app showed that as "No internet". It accepts a part that carries its own
+ * bytes, so that is what this builds. The bytes are read only when the request
+ * is sent. Same fix as the RV Team app (PR #931).
+ */
+export function filePart(uri: string, name: string, type: string, readFile: ReadFile): Blob {
+  return { name, type, bytes: () => readFile(uri) } as unknown as Blob;
+}
+
+/** The phone's reader (expo-file-system), loaded lazily so web and tests never need it. */
+export async function readFileBytes(uri: string): Promise<Uint8Array> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { File } = require('expo-file-system') as typeof import('expo-file-system');
+  const file = new File(uri);
+  if (!file.exists) throw new Error('The file to send is no longer on this phone. Please try again.');
+  return file.bytes();
 }
 
 /** `&state=open&due=today&q=…` — only the filters that are set; open tasks by default. */

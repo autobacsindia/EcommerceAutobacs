@@ -6,6 +6,9 @@ import { API_ENDPOINTS } from '@/lib/constants';
 import { addressBar } from '@/test-utils/addressBarMock';
 
 jest.mock('@/lib/api');
+// How the refund is paid (bank transfer sent to the admin, or Razorpay) has its own tests
+// (AdminReturnPayout.test.tsx); here the admin's own form is what is under test.
+jest.mock('@/components/staff/returns/AdminReturnPayout', () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 jest.mock('next/navigation', () => jest.requireActual('@/test-utils/addressBarMock').nextNavigation);
 
 // Generic lucide-react mock — every icon renders a stub span, so the test never

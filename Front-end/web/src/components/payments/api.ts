@@ -1,3 +1,4 @@
+import type { ImportSummary } from './imports';
 /**
  * Payment requests (Back-end routes/paymentRequests.js): supplier payments and
  * team expenses, approved by admin and paid by accounts.
@@ -26,6 +27,8 @@ export type PaymentEdit = {
 
 export type PaymentRequest = {
   id: string;
+  /** An overseas purchase's import tracker badge (null / absent: not an import, or not shown to this viewer). */
+  importShipment?: ImportSummary | null;
   number: string;
   kind: 'supplier' | 'expense';
   status: PaymentStatus;
@@ -99,7 +102,7 @@ export type PaymentRequest = {
   /** Each edit's reason and old → new values (on the single request only, not in lists). */
   edits?: PaymentEdit[];
   createdAt: string;
-  /** Why an Accounts person sees no Approve on their own request (null otherwise). */
+  /** Why whoever marked a subscription paid sees no Approve on it (null otherwise). */
   ownRequestNote?: string | null;
   can: {
     approve: boolean; decline: boolean; pay: boolean; hold: boolean; release?: boolean; cancel: boolean; edit?: boolean; editPayment?: boolean;
@@ -141,6 +144,8 @@ export type PaymentRequest = {
 
 export type OrderPayment = {
   id: string; number: string; status: PaymentStatus; statusLabel: string;
+  /** An overseas purchase's import tracker badge (null / absent: not an import). */
+  importShipment?: ImportSummary | null;
   /** Why it was declined or put on hold ('' otherwise). */
   decisionNote?: string;
   hold?: PaymentHold | null;

@@ -14,6 +14,7 @@
 
 import { MAIL_PURPOSE, isCareersMailbox } from '../utils/careersMailbox.js';
 import { ZeptoMailClient } from './email/zeptomailClient.js';
+import { recordEmail, emailTrack, ORDER_STATUS_EVENT, PROGRESS_EVENT } from './customerMessageLog.js';
 
 const PROVIDER = 'zeptomail';
 
@@ -131,9 +132,20 @@ class EmailHandler {
    *        to our automated mail. Empty values are dropped.
    * @param {string} options.purpose - What the email is for. Only `careers`
    *        (MAIL_PURPOSE.CAREERS) may reach the careers mailbox — see utils/careersMailbox.js.
+   * @param {Object} options.track - Set (services/customerMessageLog.js emailTrack) when
+   *        this email is going to a CUSTOMER: the outcome — sent, failed or skipped, and
+   *        why — is then written to the message history staff read. Staff, supplier and
+   *        careers mail leaves it out. Recording never changes or fails the send.
    * @returns {Promise<Object>} - Result with success status and details
    */
-  async sendEmail({ to, subject, text, html, attachments, fromEmail, fromName, replyTo, headers, purpose }) {
+  async sendEmail({ track, ...options }) {
+    const result = await this.deliver(options);
+    await recordEmail(track, { to: options.to, subject: options.subject, result });
+    return result;
+  }
+
+  /** The send itself — every early return and the retry loop. Only sendEmail calls it. */
+  async deliver({ to, subject, text, html, attachments, fromEmail, fromName, replyTo, headers, purpose }) {
     const provider = PROVIDER;
 
     // Check if service is enabled
@@ -476,7 +488,8 @@ class EmailHandler {
       to,
       subject: '🎉 Claim Your Autobacs Order - Magic Link Inside',
       text,
-      html
+      html,
+      track: emailTrack('order_claim_link', orderId ? { order: { _id: orderId } } : {}),
     });
   }
 
@@ -493,11 +506,12 @@ class EmailHandler {
    * @returns {Promise<Object>} - Result with success status
    */
   async sendOrderConfirmation({ to, order, user = null, attachments, paymentLabel = '' }) {
+    const track = emailTrack('order_confirmed', { order, user, key: 'summary' });
     const { orderConfirmationEmail } = await import('../utils/emailTemplates.js');
     const { companyInfo } = await import('../config/company.js');
     const { subject, text, html } = orderConfirmationEmail({ order, user, company: companyInfo, paymentLabel });
 
-    return this.sendEmail({ to, subject, text, html, attachments });
+    return this.sendEmail({ to, subject, text, html, attachments, track });
   }
 
   /** The receipt for one paid extra charge. Provider-only: the caller loaded everything. */
@@ -505,7 +519,8 @@ class EmailHandler {
     const { extraChargeReceiptEmail } = await import('../utils/emailTemplates.js');
     const { companyInfo } = await import('../config/company.js');
     const { subject, text, html } = extraChargeReceiptEmail({ extra, order, user, company: companyInfo });
-    return this.sendEmail({ to, subject, text, html, attachments });
+    const track = emailTrack('order_extra_payment_received', { order, user, key: extra?._id ? `extra:${extra._id}` : '' });
+    return this.sendEmail({ to, subject, text, html, attachments, track });
   }
 
   /**
@@ -520,14 +535,17 @@ class EmailHandler {
    * @param {Array<Object>} [params.attachments] - attachments (e.g. shipping slip PDF)
    * @returns {Promise<Object>} - Result with success status
    */
-  async sendOrderStatusUpdate({ to, order, status, user = null, attachments, payment = null, shipment = null, refund = null, note = '' }) {
+  async sendOrderStatusUpdate({ to, order, status, user = null, attachments, payment = null, shipment = null, refund = null, note = '', logKey = '' }) {
     const { orderStatusEmail } = await import('../utils/emailTemplates.js');
     const { companyInfo } = await import('../config/company.js');
     // `shipment` present = this email is about ONE parcel of a multi-parcel order, so
     // the template lists that box's contents and what is still to come.
     const { subject, text, html } = orderStatusEmail({ order, user, status, company: companyInfo, payment, shipment, refund, note });
 
-    return this.sendEmail({ to, subject, text, html, attachments });
+    // `logKey` is the caller's once-only key for this event, so a retried job updates
+    // one history row instead of adding another.
+    const track = emailTrack(ORDER_STATUS_EVENT[status] || 'other', { order, user, key: logKey });
+    return this.sendEmail({ to, subject, text, html, attachments, track });
   }
 
   /**
@@ -535,22 +553,24 @@ class EmailHandler {
    * and the "still on it" note — provider-only; the idempotency and relevance checks
    * live in orderProgressService.
    */
-  async sendOrderProgress({ to, order, user = null, kind, shipment = null, stage = null }) {
+  async sendOrderProgress({ to, order, user = null, kind, shipment = null, stage = null, logKey = '' }) {
     const { orderProgressEmail } = await import('../utils/orderProgressEmail.js');
     const { companyInfo } = await import('../config/company.js');
     const { subject, text, html } = orderProgressEmail({ order, user, kind, shipment, stage, company: companyInfo });
-    return this.sendEmail({ to, subject, text, html });
+    const track = emailTrack(PROGRESS_EVENT[kind] || 'other', { order, user, key: logKey });
+    return this.sendEmail({ to, subject, text, html, track });
   }
 
   /**
    * "Your delivery details were updated" — provider-only; the change detection,
    * idempotency and rate guard live in deliveryUpdateEmailService.
    */
-  async sendDeliveryUpdate({ to, order, user = null, shipment = null, details }) {
+  async sendDeliveryUpdate({ to, order, user = null, shipment = null, details, logKey = '' }) {
     const { deliveryUpdateEmail } = await import('../utils/emailTemplates.js');
     const { companyInfo } = await import('../config/company.js');
     const { subject, text, html } = deliveryUpdateEmail({ order, user, shipment, details, company: companyInfo });
-    return this.sendEmail({ to, subject, text, html });
+    const track = emailTrack('delivery_details_updated', { order, user, key: logKey });
+    return this.sendEmail({ to, subject, text, html, track });
   }
 
   /**
@@ -571,12 +591,13 @@ class EmailHandler {
    * screen is transient and the customer may have closed the tab. Provider-only, like
    * every other send here; idempotency lives in spinPrizeEmailService.
    */
-  async sendSpinPrizeEmail({ email, name, orderId, prize }) {
+  async sendSpinPrizeEmail({ email, name, orderId, prize, order = null, user = null }) {
     const { spinPrizeEmail } = await import('../utils/emailTemplates.js');
     const { companyInfo } = await import('../config/company.js');
     const { subject, text, html } = spinPrizeEmail({ name, orderId, prize, company: companyInfo });
 
-    return this.sendEmail({ to: email, subject, text, html });
+    const track = emailTrack('spin_prize', { order: order || (orderId ? { _id: orderId } : null), user, name, key: 'spin' });
+    return this.sendEmail({ to: email, subject, text, html, track });
   }
 
   async sendReviewRequest({ to, order, user = null, products, ratingUrl = null }) {
@@ -584,7 +605,8 @@ class EmailHandler {
     const { companyInfo } = await import('../config/company.js');
     const { subject, text, html } = reviewRequestEmail({ order, user, products, company: companyInfo, ratingUrl });
 
-    return this.sendEmail({ to, subject, text, html });
+    const track = emailTrack('review_request', { order, user, key: 'review' });
+    return this.sendEmail({ to, subject, text, html, track });
   }
 
   /**
@@ -667,7 +689,7 @@ class EmailHandler {
    * @param {string|null} [params.variantLabel] - Variant model name (variable products)
    * @returns {Promise<Object>} - Result with success status
    */
-  async sendBackInStockEmail({ to, user = null, product, variantId = null, variantLabel = null }) {
+  async sendBackInStockEmail({ to, user = null, product, variantId = null, variantLabel = null, logKey = '' }) {
     const { backInStockEmail } = await import('../utils/emailTemplates.js');
     const { companyInfo } = await import('../config/company.js');
     const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
@@ -675,7 +697,8 @@ class EmailHandler {
 
     const { subject, text, html } = backInStockEmail({ product, user, variantLabel, url, company: companyInfo });
 
-    return this.sendEmail({ to, subject, text, html });
+    const track = emailTrack('back_in_stock', { user, key: logKey });
+    return this.sendEmail({ to, subject, text, html, track });
   }
 
   /**
@@ -688,7 +711,7 @@ class EmailHandler {
    * @param {string} params.name - User's name
    * @returns {Promise<Object>} - Result with success status
    */
-  async sendWelcomeEmail(to, { name } = {}) {
+  async sendWelcomeEmail(to, { name, user = null, record = true } = {}) {
     const { welcomeEmail } = await import('../utils/emailTemplates.js');
     const { subject, text, html } = welcomeEmail({ name });
 
@@ -699,6 +722,8 @@ class EmailHandler {
       html,
       fromEmail: process.env.EMAIL_WELCOME_FROM_ADDRESS || undefined,
       fromName: process.env.EMAIL_WELCOME_FROM_NAME || undefined,
+      // `record: false` for a staff or admin account — not a customer message.
+      track: record ? emailTrack('welcome', { user, name, key: user?._id ? 'welcome' : '' }) : undefined,
     });
   }
 }

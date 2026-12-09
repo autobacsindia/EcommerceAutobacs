@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { jwtVerify } from 'jose'; // Lightweight JWT verification (edge-compatible)
+import { PRODUCTS_QUERY_HEADER, forwardedProductsQuery } from '@/lib/productsListGate';
 import { isGonePath } from '@/lib/legacyPaths';
 import {
   isInternalSearch, legacyProductSearch, removeLegacyParams, SEARCH_ROBOTS_HEADER,
@@ -8,6 +9,7 @@ import { needsLegacyMap, resolveLegacyRoute } from '@/lib/legacyRoutes';
 import { buildPublicCsp, buildStrictCsp } from '@/lib/csp';
 import { getSlugRedirectMap, isSlugRedirectCandidate, resolveSlugRedirect } from '@/lib/slugRedirects';
 import { isStrictCspPath } from '@/lib/cspRoutes';
+import { applyProxyClientIp } from '@/lib/proxyClientIp';
 
 /**
  * Next.js Middleware — single edge entrypoint for the whole app.
@@ -243,6 +245,9 @@ export async function middleware(req: NextRequest) {
   if (pathname.startsWith('/api/v1/')) {
     const apiHeaders = new Headers(req.headers);
     apiHeaders.delete('origin');
+    // Pass the visitor's own address on, so the backend rate-limits each
+    // visitor separately instead of everyone sharing Vercel's address.
+    applyProxyClientIp(apiHeaders);
     return NextResponse.next({ request: { headers: apiHeaders } });
   }
 
@@ -329,6 +334,12 @@ export async function middleware(req: NextRequest) {
     // would bake ONE request's nonce into HTML served to everyone — worse than
     // having none, because it looks like it works.
     if (nonce) pageHeaders.set('x-nonce', nonce);
+    // /products?page=N: hand the query to the listing layout, which can still answer
+    // a real 404 for a page past the end (lib/productsListGate.ts). Deleted first so
+    // a value sent by a client is never what the layout reads.
+    pageHeaders.delete(PRODUCTS_QUERY_HEADER);
+    const listQuery = forwardedProductsQuery(pathname, req.nextUrl.search);
+    if (listQuery) pageHeaders.set(PRODUCTS_QUERY_HEADER, listQuery);
     const res = NextResponse.next({ request: { headers: pageHeaders } });
     res.headers.set('Content-Security-Policy', csp);
     // Internal search results: crawlable (robots.txt allows them) but never indexed.

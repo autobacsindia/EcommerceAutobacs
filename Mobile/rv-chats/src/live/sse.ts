@@ -51,6 +51,9 @@ export function backoffMs(attempt: number, random: () => number = Math.random): 
 
 export type StreamHandle = { close: () => void };
 
+/** No bytes at all for this long (the server's heartbeat is every 25 s) = the connection is dead. */
+export const SILENCE_MS = 70_000;
+
 /**
  * XHR keeps the whole response in memory, and the stream never ends by itself,
  * so after this much text the stream is closed and reopened (status 200 →
@@ -68,19 +71,35 @@ export function openStream(
   headers: Record<string, string>,
   onEvent: (e: unknown) => void,
   onEnd: (status: number) => void,
+  silenceMs: number = SILENCE_MS,
 ): StreamHandle {
   const xhr = new XMLHttpRequest();
   const parser = new SseParser();
   let ended = false;
+  let watchdog: ReturnType<typeof setTimeout> | null = null;
   const end = (status: number) => {
+    if (watchdog) clearTimeout(watchdog);
+    watchdog = null;
     if (ended) return;
     ended = true;
     onEnd(status);
+  };
+  // A connection can die without telling the phone (Wi-Fi → mobile data, a
+  // router dropping it). The server sends a heartbeat every 25 s, so this much
+  // silence means it is dead: end it as a network drop and let the caller reconnect.
+  const heard = () => {
+    if (ended) return;
+    if (watchdog) clearTimeout(watchdog);
+    watchdog = setTimeout(() => {
+      end(0);
+      xhr.abort();
+    }, silenceMs);
   };
   xhr.open('GET', url);
   // Only headers the API's CORS list allows (a browser preview would block anything else).
   for (const [k, v] of Object.entries({ ...headers, Accept: 'text/event-stream' })) xhr.setRequestHeader(k, v);
   xhr.onprogress = () => {
+    heard();
     if (xhr.status && xhr.status !== 200) return;
     const text = xhr.responseText || '';
     for (const e of parser.push(text)) onEvent(e);
@@ -94,9 +113,12 @@ export function openStream(
   };
   xhr.onerror = () => end(0);
   xhr.send();
+  heard();
   return {
     close: () => {
       ended = true;
+      if (watchdog) clearTimeout(watchdog);
+      watchdog = null;
       xhr.abort();
     },
   };

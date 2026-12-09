@@ -17,6 +17,12 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Orders: Processing, Delivered | Accounts, Procurement, Operations, GTM head, admin | `/staff/orders/paid`, `/staff/work/orders/:id` |
 | Parcel: tracking step / expected date / delivered | when the server's `canAddStep` / `canSetEta` / `canMarkDelivered` say so | `/staff/work/orders/:id/parcels/:shipmentId/{steps,eta}`, `…/delivered` |
 | Quotations (+ PDF, discount approve/reject) | sellers, admin; deciding only when the server's `canDecide` | `/staff/sales/quotations` |
+| New / edit quotation (customer, B2B or B2C, address, catalogue or custom items, offer price, % discount + reason, notes) · Request approval · Share on WhatsApp (after a yes) | sellers (the server's `canSell`); edit while open / expired, or accepted with nothing paid (`editAfterAccept`) | `/staff/sales/products?q=`, `POST /staff/sales/quotations`, `PUT /staff/sales/quotations/:id`, `POST …/approval/request` |
+| After a quotation exists: Client accepted — create order · Cancel · On hold / Resume · Payment first · New quotation for this customer (each after a yes where it creates or cancels) | sellers; buttons follow RV web's rules on the server's status and approval state | `POST /staff/sales/quotations/:id/{accept,cancel,hold,resume}` |
+| A seller's unpaid order: the server's payment figures, create one Razorpay link for the server's `amountToRequest`, send a link / saved bank details on WhatsApp (after a yes), cancel a link, hold / resume, cancel the order. Nothing is ever marked paid from the phone. | sellers (My orders / On hold) | `/staff/sales/orders/:id`, `POST …/payment-parts { amounts }`, `…/payment-parts/:partId/cancel`, `…/hold`, `…/resume`, `…/cancel` |
+| Customers · B2B / B2C (search, switch type, GST details, reason, history) | Accounts, admin | `/staff/customers`, `/staff/customers/:id`, `PUT …/account-type` (`expectedType`) |
+| Past sales (search, dates, details + history; Add a past sale; Correct one with the server's `version`; Delete / Restore after a yes) | Accounts, sellers, admin (the server scopes the list; buttons only when the sale's `can.delete` / `can.restore`) | `/staff/past-sales`, `/staff/past-sales/:id`, `POST /staff/past-sales`, `PUT …/:id`, `/staff/past-sales/sellers`, `DELETE …/:id`, `POST …/:id/restore` |
+| Service ratings (read only, by month) | GTM head, admin | `/order-ratings/panel/monthly?month=` |
 | Waiting for approval: payments, bank transfers | Accounts, admin | `/payment-requests?status=submitted`, `/staff/bank-transfers?status=pending` |
 | Team summary | team heads, admin (picks a team) | `/staff/tasks/overview` |
 | Leads: Website / Meta | GTM, admin / + marketing head | `/staff/leads`, `/staff/meta-leads` |
@@ -26,20 +32,50 @@ this app gets the phone-friendly parts. Light theme matched to the website.
 | Google reviews: mine / check (verify, reject) | GTM / marketing head, admin | `/google-reviews/policy`, `/google-reviews[/mine]`, `POST /google-reviews/:id/verify\|reject` |
 | Order work queues: To do · Deliveries · Customer decisions · Refunds (cancelled orders) | procurement · operations (+procurement) · GTM sellers · accounts | `/staff/work?queue=…` |
 | Order line buttons: In stock / Our warehouse / Out of stock / Undo; Customer will wait / wants refund / Undo | only when the line's server `actions` list them | `POST /staff/work/orders/:id/lines/:itemId/{stock,decision,undo-stock,undo-decision}` |
-| Returns (read only) | operations, procurement, accounts, GTM sellers | `/staff/returns?queue=…` |
+| Packing & dispatch: from the supplier (proof photos required) · from our warehouse (partner + tracking) | on the order, only when the server's `canShip` / `canDispatchOwn` (procurement, admin) and the line's `ship` / `dispatch_own` action | `POST /staff/work/orders/:id/ship`, `…/dispatch-own` (multipart `photo[]`), `/orders/tracking/carriers`, `/payment-requests/order/:id` (read: supplier balance holds) |
+| Parcel dispatch photos · Edit dispatch details · Send to customer (WhatsApp) | everyone who opens the order · when the parcel's `canEdit` · when `canContactCustomer` | proofs via `/staff/work/orders/:id/parcels/:sid/photo(s)`, `PUT /staff/work/orders/:id/parcels/:sid` |
+| GST invoices: waiting list, the card on an order (view PDF, send / send again; upload the PDF, or replace / correct it after a yes) | Accounts, admin | `/gst-invoices/pending?show=missing\|unsent`, `/gst-invoices/orders/:id` (+`/file`), `POST …/send`, `POST /gst-invoices/orders/:id` (multipart `invoice` + number, date, replace, `version`, note) |
+| Raise a return for a customer: items + reason, problem, customer photos (required), unboxing video file (up to 100 MB, uploaded straight to private storage with progress and Cancel) or a Drive / YouTube link — after a yes (the customer is emailed) | on the order when the server's `canRaiseReturn` (GTM sellers, operations, admin) | `/staff/returns/orders/:orderId/options`, `POST /staff/returns/upload-targets`, `POST /staff/returns` |
+| Bank transfers (read only: Waiting / Confirmed / Rejected / All) | Accounts, GTM sellers (their own; the server scopes), admin | `/staff/bank-transfers?status=&cursor=` |
+| Handover: yours + people leaving your team; note and responsibilities; Start handover; They are staying | everyone (list scoped by the server); writing when `can.writeNote`; moving work when `can.handover` (admin); cancelling when `can.manage` | `/staff/departures` (+`/mine`, `/:id`, `/:id/work`), `PATCH /:id`, `POST /:id/handover\|cancel` |
+| Extra payments received (read only, date filter, screenshots) | Accounts, Marketing, admin | `/staff/extra-received`, `/staff/extra-charges/:id/proof/:fileId` |
+| Delivery fees (rates only; switches shown, admin-only) | Procurement, admin | `GET/PUT /staff/delivery-fees` |
+| Refunds: cancelled orders (Approve refund / Send back on the line; Send or Retry refund on the cancellation) · returned items (send to the original payment, ask the admin to pay by bank/UPI, record one already paid) | Accounts, admin | `/staff/work?queue=refunds`, `POST /staff/work/orders/:id/lines/:itemId/refund`, `POST …/refunds/:cancellationId/send`, `/staff/returns?queue=refund`, `/staff/returns/:id`, `POST …/refund-preview`, `…/refund` (`expectedAmount`), `…/payout` (`formKey`, `expectedAmount`, `rev`), `…/payout/cancel` (`rev`) |
+| Supplier payments: on an order line or a supplier part (procurement), "Pay a supplier" not for an order (every team), accounts' filters + hold / release, use supplier credit on approval | on the order when the server's `canShip`; Payments for all staff; filters and approval for accounts, admin | `/payment-requests/order/:id`, `POST /payment-requests/supplier` (multipart `bill`), `/suppliers?status=active&prefix=`, `POST /payment-requests/:id/{hold,release,credit}` |
+| Supplier credit: who owes us (read only) · credit entries and supplier changes waiting for accounts (in Approvals) | accounts + procurement · accounts, admin | `/suppliers/credit/owing`, `/suppliers/credit/pending`, `POST /suppliers/credit/:id/{approve,decline}` (`rev`), `/staff/work/supplier-changes/pending` |
+| Supplier parts on an order line: add, edit, change supplier (reason), remove; accounts approve / reject a change | the line's `supplier_parts` action (procurement, admin); review for accounts | `POST /staff/work/orders/:id/lines/:itemId/parts`, `PATCH …/parts/:partId`, `POST …/parts/:partId/{change,remove,review}` |
+| Returns: tabs per team (To review · Pickup · Inspect · To supplier · Supplier claims · Refund due · Mine · Website orders · All) | operations, procurement, accounts, GTM sellers (+ All for the GTM head), the marketing head (website orders) | `/staff/returns?queue=…` |
+| One return: Check 1 (approve / reject, whose fault, where it goes) · pickup (save, dropped at store, received, failed) · the supplier's check · Check 2 (inspection with camera photos, real pickup cost) · supplier claim (open, answer, sent back, promised, received) · link to the refund | only the forms the return's server `can` flags allow (operations: checks and pickups; procurement: supplier side; accounts: supplier money received, refund link) | `/staff/returns/:id`, `POST …/review`, `…/pickup`, `…/dropped-at-store`, `…/pickup-failed`, `…/received`, `…/inspection` + `…/supplier-check` (multipart `photo[]`), `…/claims`, `…/claims/:claimId/{answer,ship-back,settlement,received}` |
 | Extra charges (+ approve / send back when `can.decide`) | accounts, GTM sellers | `/staff/extra-charges`, `POST /:id/approve\|reject` |
 | B2B / B2C · Pay later (read only) | accounts, GTM head | `/staff/pay-later` |
-| Suppliers (read only, accounts masked) · Supplier enquiries (read only) | procurement + accounts · procurement | `/suppliers`, `/supplier-enquiries` |
-| Website errors (+ mark fixed / open again) | developer team | `/client-errors`, `PATCH /client-errors/:id/status` |
+| Suppliers: Active / Inactive / All, search; Add, Edit, Mark inactive / Reactivate; accounts: Show account number (audit-logged) | list: procurement + accounts; add/edit: procurement, admin (the row's server `can.edit`); reveal: accounts (`can.revealAccount`) | `/suppliers?status=&q=&after=`, `/suppliers/:id`, `POST /suppliers`, `PUT /suppliers/:id`, `POST /suppliers/:id/active`, `POST /suppliers/:id/account-number` |
+| Supplier enquiries: list, one enquiry (items, quotes, best price), Open WhatsApp (marks sent), Type in / change a supplier's quote, Close / Reopen | procurement, admin | `/supplier-enquiries`, `/supplier-enquiries/:id`, `POST …/suppliers/:rowId/sent`, `PUT …/suppliers/:rowId/quote`, `POST …/close`, `POST …/reopen` |
+| New / edit a supplier enquiry: items (catalogue search or any typed item), needed by, deliver to, remarks, show target price, which suppliers | procurement, admin | `/supplier-enquiries/products?q=`, `/suppliers?status=active&q=` (or `&sort=name`), `POST /supplier-enquiries` (`formKey`), `PUT /supplier-enquiries/:id` (`updatedAt`) |
+| Edit a raised return: the problem text, items (quantity down, take one off, the reason before approval), which customer photos stay, a new video link, the pickup cost (operations) — after a yes | whoever the return's server `can.edit` allows (`editReason`, `editRemoveLine`, `editPickupCost`); `editLock` says why not | `PATCH /staff/returns/:id` (`updatedAt`) |
+| Sprocket: today's briefing (+ refresh), four quick questions, chat, thumbs up / down, links to the order / task / lead screens this person has. Read only | everyone (staff and admin) | `/staff/sprocket/status`, `/briefing`, `POST /briefing/refresh`, `/conversation`, `POST /feedback`, `POST /chat/stream` |
+| My profile (camera photo, name, phone, job title, date of birth, emergency contact, bio) · Change password | everyone (Me tab); Change password only for staff with their own email login — after a change every device, this phone included, signs in again | `GET/PUT /profile`, `POST/DELETE /profile/avatar`, `POST /staff/password` |
+| My team: members and invites, search; heads: add a company login, invite by email, withdraw an invite, change a company login's password, remove from the team (each after a yes) | every team; the buttons only when the server's `canManage` (never on yourself; a head never on another head) | `/staff/team`, `POST /staff/accounts`, `POST/DELETE /staff/invites`, `POST /staff/members/:id/password`, `…/deactivate` |
+| Past members: list, their work, handover note, tasks / orders, team notes (add, edit with `rev`, delete) | every team (the server scopes to your team; note buttons from `canWrite` / `can.edit` / `can.delete`) | `/staff/past-members` (+`/:id`, `/tasks`, `/orders`, `/notes`) |
+| Lessons: search, sections, read, open files, finished / not finished; owner: mark as checked, who has finished, remove | every team; owner buttons from the lesson's `can` | `/staff/lessons` (+`/meta`, `/:id`, `/done`, `/checked`, `/progress`, `/files/:name`) |
+| Training: mine / buddy / team; the plan, start the test, hand in, results; heads: mark written answers, allow another attempt, sign off, cancel, assign a training | every team; head buttons from the assignment's `can` and training meta `teams` | `/staff/training/assignments` (+`/:id`, `/test`, `/test/submit`, `/test/mark`, `/allow-retry`, `/sign-off`, `/cancel`), `/staff/training/paths`, `POST …/paths/:id/assign` |
+| Price calculator (an estimate worked out on the phone, same function and tests as RV web) · Shipping fee calculator (the server's estimate) | procurement, admin | `POST /supplier-enquiries/shipping-estimate` |
+| Fuel / travel claim (Fuel sends km only — the server works out the amount) | whoever the server's expense options offer it to | `/payment-requests/expense-options`, `POST /payment-requests/expenses` (`reimbursement`, `clientId`) |
+| Help (the same questions as RV web; links open the app screen when your menu has it) | everyone (Me tab) | none (static) |
+| Website errors (+ mark fixed / open again when the server's `canResolve`) | developer team; the marketing team reads its own scoped list (payments, checkout, careers) | `/client-errors`, `PATCH /client-errors/:id/status` |
+| Marketing: every RV web marketing area listed (what opens here, what stays on RV web and why) · Coupons (search, switch on / off) · Promo banners (the server's `state`, switch on / off) · Festival theme (see it, switch on / off — theme and dates sent back untouched) · Consultations (tabs with the server's counts, search, change status). Each switch that changes the live website asks first | the marketing team, admin (server `adminOrMarketing`) | `/coupons?page=&limit=20&search=`, `PUT /coupons/:id { isActive }`, `/promo-banners/admin?before=`, `PATCH /promo-banners/admin/:id/toggle`, `GET/PUT /festival-theme/admin`, `/consultation/admin?page=&limit=15&status=&search=`, `PATCH /consultation/admin/:id/status` |
+| Supplier partners: Suppliers (by status; approve as new / link to a supplier the server suggests; ask to fix, reject, disable / enable login) · Products (read, the server's pricing figures; ask to fix, reject) · Stock (read only) · Price reviews (set the website price — the typed price is checked by the server — or keep it; below-floor needs the server's reason rule) · Margin rules (read only). Every decision after a yes | procurement, admin (server `mayReviewPartners`) | `/procurement/partners/{counts,accounts,listings,stock,price-reviews,margin-rules}`, `POST …/accounts/:id/{approve,request-changes,reject,suspend,unsuspend}`, `POST …/listings/:id/{request-changes,reject}`, `POST …/price-reviews/:id/{apply,keep}` |
 | Team chat | everyone | opens the RV Chats app (`rvchats://`) |
 | Me | everyone | `/auth/me` |
 
 The screens only decide what is **shown**. Every request is checked by the
 server on its own; if they ever disagree the server wins and the screen shows
-its answer. Stays on RV web: making/editing quotations, packing and dispatch
-with photos, approving refunds (sends money), supplier payments and supplier
-parts, return pickups/inspections, editing suppliers and enquiries, fuel claims,
-product editing, price tools, reports. HR (leave, attendance, salary) is the
+its answer. Stays on RV web: splitting a payment into several links, setting bank / GPay-QR pay details and recording a customer's bank transfer, the past-sales spreadsheet upload and linking a past-sale item to a website product, a supplier enquiry's item photos and the in-form price calculator, the admin's
+bank/UPI refund payout, made-to-order supplier deals, a new (unsaved) supplier or a
+foreign-currency bill on a payment, adding/correcting supplier credit, return pickups/inspections,
+product editing (the web form saves every field and the image gallery in one request, with no version field), the rest of marketing (products, brands, categories, vehicles, orders, blog, page SEO, campaigns, spin, the leads sheet; making or editing a coupon or a banner; the festival theme's choice and dates), approving a supplier partner's product (new website product or link + price — the step that carries the listing's `rev`), a partner's login / password reset / uploaded documents, margin-rule editing, everyone's Roav Points (accounts); writing or editing a lesson or a training,
+the admin's Staff screen (change team / head, show a password), a claim paid into a bank account; recording a resignation and
+changing its dates / successor; adding, correcting or voiding an extra payment;
+the remote-area PIN list and the delivery-fee on/off switches (admin). HR (leave, attendance, salary) is the
 RV Team app.
 
 Phone push notifications are not switched on yet: the bell re-reads the unread
@@ -49,13 +85,58 @@ dependency, so turning push on later needs no new native build).
 Every list: skeleton while loading, pull to refresh, cursor pages ("Show more"),
 an empty state, and the server's error (or "No internet") with Try again.
 
+## Attaching files
+
+One helper everywhere (`src/ui/Attachments.tsx`, `src/files/pick.ts`, limits in
+`src/lib/attachments.ts`): **Take photo**, **Choose photo**, **Choose file (PDF)**.
+Photos are shrunk to a 1280 px JPEG; a PDF goes as it is. The phone refuses a
+wrong type or a file over 10 MB (40 MB / 20 files in one save — the server's
+numbers) before sending, and still shows the server's message if it refuses.
+Task, job, problem and profile photos stay photo-only. A return's evidence
+uploads straight to private storage (`src/files/returnUpload.ts`); the video is
+streamed from its file, never read into memory. Needs the native build that
+includes `expo-image-picker` and `expo-document-picker`.
+
+## Supplier bank details on the phone
+
+Same rule as RV web (`supplierService`): the full account number reaches only
+people who edit suppliers (procurement, admin); accounts sees the masked number
+and may ask for the full one, which the server writes to the audit log. On the
+phone the directory list drops the full number as it arrives (`listRow`), the
+edit form reads its one supplier fresh and that read is not kept after the
+screen closes, and a revealed number lives in its card until Hide. Nothing is
+logged or written to storage.
+
+Still on RV web for these areas: "Suppliers owe
+us", the per-supplier credit panel and list filters, and enquiry item photos.
+A supplier partner's bank account shows as its last four digits only on the
+phone, and that read is not kept after the screen closes.
+
+## Sprocket on the phone
+
+The same endpoints as RV web. The chat turn is a Server-Sent Events POST:
+where the runtime can read a response as a stream (the web preview) the answer
+appears as it is written; React Native's own `fetch` cannot, so on the phone
+the answer appears whole once the server has finished (the "Thinking…" line
+shows meanwhile). A question is sent once and never retried on its own — a
+retry is a second paid call — and leaving the screen stops it. The conversation
+lives in the screen's memory and on the server only: nothing is logged, written
+to storage, or kept in the query cache after the screen closes. Product links
+in an answer open the website only when its address is configured
+(`EXPO_PUBLIC_WEB_URL` or `expo.extra.webUrl`, https); without it they are not drawn.
+
 ## Money rules
 
-The phone never computes a price, total, discount or due. It prints the server's
+The phone never computes a price, total, discount or due. The quotation form shows no total at all: it sends product ids, quantities, the offered price per item and the discount percent, the server prices it, and the quotation screen then shows the server's saved figures. It prints the server's
 numbers (`src/lib/format.ts rupees`) and every change goes through the same
 server endpoint as RV web. Lead and task writes are never optimistic: the screen
 changes after the server answered; a 409 (someone else got there first) shows
-the server's message and re-reads.
+the server's message and re-reads. Dispatch is the same: the order on screen
+is replaced only by the server's answer, and a second press cannot make a
+second parcel (the server's compare-and-set refuses it). Delivery fees are the
+one place the phone edits money *settings*: it sends the rates as typed, the
+server validates them, and the card is re-read just before saving so someone
+else's change is never silently overwritten.
 
 ## Run
 
@@ -93,3 +174,5 @@ update channel. Once, on the owner's account: `eas init` (adds
 | Lead follow-up rules | `src/lib/leads.ts`, `src/leads/*`, `tests/leads.test.ts` |
 | Screens | `app/(tabs)/*`, `app/{inbox,approvals,team}.tsx`, `app/{problems,quotations}/*`, `app/{tasks,jobs,orders,leads,meta-leads}/[id].tsx` |
 | Work calls (paths, bodies, stale-version guards) | `src/api/work.ts`, `tests/work.test.ts` |
+| Dispatch, GST invoices, handover, extra received, delivery fees | `src/api/desk.ts` (+ `deskMock.ts`), `src/lib/{dispatch,gstInvoice,handover,deliveryFees,richText}.ts`, `src/orders/{DispatchForms,ParcelDispatch,GstInvoiceCard,dispatchParts}.tsx`, `app/{handover/*,extra-received,gst-invoices,delivery-fees}.tsx`, `tests/{dispatch,desk}.test.ts` |
+| Refunds, return refunds, supplier payments, supplier credit, supplier parts | `src/api/money.ts` (+ `moneyMock.ts`), `src/lib/money.ts`, `src/orders/{RefundParts,SupplierLine}.tsx`, `app/{refunds,supplier-credit}.tsx`, `app/return-refund/[id].tsx`, `app/payments/supplier.tsx`, `tests/money.test.ts` |

@@ -6,6 +6,7 @@ import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import DiscountApprovalPanel from '@/components/staff/sales/DiscountApprovalPanel';
 import QuoteDiscountSummary from '@/components/staff/sales/QuoteDiscountSummary';
+import ProductLink from '@/components/staff/ProductLink';
 import { errorMessage, rupees, type QuotationPage } from '@/components/staff/sales/types';
 
 const PARAMS = { status: 'approval' };
@@ -50,7 +51,7 @@ export default function AdminDiscountApprovalsPage() {
               {r.items.map((l, i) => (
                 <li key={i} className="flex justify-between gap-3 py-1.5">
                   <span className="min-w-0 text-gray-800">
-                    {l.variantLabel ? `${l.name} — ${l.variantLabel}` : l.name}
+                    <ProductLink product={l.product} variantId={l.variantId}>{l.variantLabel ? `${l.name} — ${l.variantLabel}` : l.name}</ProductLink>
                     <span className="ml-1 text-xs text-gray-500">
                       {l.quantity} × {rupees(l.price)}{l.listPrice ? <span className="ml-1 line-through">{rupees(l.listPrice)}</span> : null}
                     </span>

@@ -6,7 +6,7 @@
  */
 import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import HrLayoutClient, { HR_NAV } from './HrLayoutClient';
+import HrLayoutClient, { HR_NAV, HR_NAV_GROUPS } from './HrLayoutClient';
 import LeaveInbox from './LeaveInbox';
 
 const leaveInbox = jest.fn();
@@ -19,7 +19,7 @@ jest.mock('@/components/panel/PanelShell', () => ({
   __esModule: true,
   default: ({ sections, children }: { sections: { items: { href: string; label: string; count?: number; active: boolean }[] }[]; children: React.ReactNode }) => (
     <div>
-      <nav>{sections[0].items.map((i) => <a key={i.href} href={i.href} aria-current={i.active ? 'page' : undefined}>{i.label}{i.count ? ` (${i.count})` : ''}</a>)}</nav>
+      <nav>{sections.flatMap((section) => section.items).map((i) => <a key={i.href} href={i.href} aria-current={i.active ? 'page' : undefined}>{i.label}{i.count ? ` (${i.count})` : ''}</a>)}</nav>
       {children}
     </div>
   ),
@@ -41,10 +41,20 @@ it('renders the leave page inside the panel with the waiting badge, without cras
   expect(await screen.findByRole('link', { name: 'Leave requests (1)' })).toHaveAttribute('aria-current', 'page');
 });
 
-it('lists the HR screens', () => {
-  expect(HR_NAV.map((n) => n.href)).toEqual([
-    '/hr', '/hr/employees', '/hr/leave', '/hr/leave-types', '/hr/overtime', '/hr/late-early', '/hr/payroll', '/hr/rules', '/hr/settings', '/hr/careers',
+it('lists the HR screens by how often they are opened: daily work, people and pay, set-up', () => {
+  expect(HR_NAV_GROUPS.map((g) => [g.title, g.items.map((n) => n.href)])).toEqual([
+    ['Every day', ['/hr', '/hr/leave', '/hr/overtime', '/hr/reasons', '/hr/late-early']],
+    ['People & pay', ['/hr/employees', '/hr/payroll', '/hr/careers']],
+    ['Setup', ['/hr/leave-types', '/hr/rules', '/hr/settings']],
   ]);
+});
+
+it('grouping the HR menu loses and adds no screen', () => {
+  // The flat menu before the grouping.
+  const before = ['/hr', '/hr/employees', '/hr/leave', '/hr/leave-types', '/hr/overtime', '/hr/late-early', '/hr/reasons', '/hr/payroll', '/hr/rules', '/hr/settings', '/hr/careers'];
+  const now = HR_NAV.map((n) => n.href);
+  expect([...now].sort()).toEqual([...before].sort());
+  expect(new Set(now).size).toBe(now.length);
 });
 
 it('marks Careers active on the applications sub-page', async () => {

@@ -25,7 +25,12 @@ export interface PendingOrder {
 }
 
 /** Stable key for "this exact cart to this exact address". Order of lines is irrelevant. */
-export function checkoutFingerprint(items: PendingLine[], address: Record<string, string>): string {
+export function checkoutFingerprint(
+  items: PendingLine[],
+  address: Record<string, string>,
+  /** What changes the PRICE besides the cart: the coupon and the points asked for. */
+  pricing: { couponCode?: string | null; redeemKarmaPoints?: number } = {},
+): string {
   const lines = items
     .map((i) => `${i.productId}:${i.variantId ?? ''}:${i.quantity}`)
     .sort()
@@ -34,7 +39,12 @@ export function checkoutFingerprint(items: PendingLine[], address: Record<string
     .sort()
     .map((k) => `${k}=${(address[k] ?? '').trim().toLowerCase()}`)
     .join('|');
-  return `${lines}#${addr}`;
+  // A coupon added or removed, or points switched on or off, means the unpaid order
+  // from an earlier tap was priced differently, so it must not be paid as it stands.
+  const coupon = (pricing.couponCode ?? '').trim().toUpperCase();
+  const points = Math.max(0, Math.floor(pricing.redeemKarmaPoints || 0));
+  const extra = coupon || points ? `#c=${coupon}#k=${points}` : '';
+  return `${lines}#${addr}${extra}`;
 }
 
 /** The pending order to reuse, or null when a new order must be created. */

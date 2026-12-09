@@ -18,6 +18,7 @@ import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-googl
 import { SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage, IS_MOCK } from '../src/api';
 import { PunchProvider } from '../src/punch/PunchProvider';
+import { AlarmProvider } from '../src/alarms/AlarmProvider';
 import { registerForPush, setForegroundHandler, usePushTaps } from '../src/push/push';
 import { useMarkRead } from '../src/notifications/useInbox';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
@@ -131,10 +132,15 @@ function Gate() {
         <Stack.Screen name="team-calendar" options={{ title: 'Team calendar' }} />
         <Stack.Screen name="today" options={{ title: 'Today at work' }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+        <Stack.Screen name="alarm" options={{ title: 'Attendance alarm', presentation: 'modal' }} />
       </Stack.Protected>
     </Stack>
   );
-  return signedIn ? <PunchProvider employeeId={employee!.id}>{stack}</PunchProvider> : stack;
+  return signedIn ? (
+    <PunchProvider employeeId={employee!.id}>
+      <AlarmProvider employeeId={employee!.id}>{stack}</AlarmProvider>
+    </PunchProvider>
+  ) : stack;
 }
 
 /**

@@ -163,14 +163,34 @@ const NUMBER_FIELDS: { key: 'maxFaceAttempts' | 'offlineMaxHours' | 'gpsMaxAccur
   { key: 'payday', label: 'Payday (day of month)', min: 1, max: 28 },
 ];
 
+const ALARM_SWITCHES: { key: 'alarmClockIn' | 'alarmClockOut' | 'alarmLeftArea' | 'alarmBreakOver'; label: string }[] = [
+  { key: 'alarmClockIn', label: 'Alarm: not clocked in by shift start + grace' },
+  { key: 'alarmClockOut', label: 'Alarm: still clocked in at shift end' },
+  { key: 'alarmLeftArea', label: 'Alarm: left the work site while clocked in (not on a break)' },
+  { key: 'alarmBreakOver', label: 'Alarm: break time is over' },
+];
+
+const ALARM_NUMBERS: { key: 'alarmRepeatMinutes' | 'alarmRepeatTimes' | 'breaksPerDay' | 'breakMinutes'; label: string; min: number; max: number }[] = [
+  { key: 'alarmRepeatMinutes', label: 'Unanswered alarm rings again every (minutes)', min: 1, max: 30 },
+  { key: 'alarmRepeatTimes', label: 'Rings in all, then the team head is told', min: 1, max: 10 },
+  { key: 'breaksPerDay', label: 'Breaks a day (0 = no limit)', min: 0, max: 6 },
+  { key: 'breakMinutes', label: 'Each break (minutes)', min: 5, max: 180 },
+];
+
 function SettingsForm({ settings }: { settings: HrSettings }) {
   const qc = useQueryClient();
-  const [f, setF] = useState<Required<HrSettingsInput>>({
+  const [initial] = useState<Required<HrSettingsInput>>(() => ({
     maxFaceAttempts: settings.maxFaceAttempts, offlineMaxHours: settings.offlineMaxHours, gpsMaxAccuracyM: settings.gpsMaxAccuracyM,
     payday: settings.payday, leaveHeadStep: settings.leaveHeadStep, includeIncentives: settings.includeIncentives,
-    // Older servers send nothing → on (the server default).
+    punchMovementCheck: settings.punchMovementCheck === true,
+    // Older servers send nothing → the server default.
     clockInReminder: settings.clockInReminder !== false, clockOutReminder: settings.clockOutReminder !== false,
-  });
+    alarmClockIn: settings.alarmClockIn !== false, alarmClockOut: settings.alarmClockOut !== false,
+    alarmLeftArea: settings.alarmLeftArea !== false, alarmBreakOver: settings.alarmBreakOver !== false,
+    alarmRepeatMinutes: settings.alarmRepeatMinutes ?? 5, alarmRepeatTimes: settings.alarmRepeatTimes ?? 3,
+    breaksPerDay: settings.breaksPerDay ?? 2, breakMinutes: settings.breakMinutes ?? 30,
+  }));
+  const [f, setF] = useState(initial);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const save = useMutation({
     mutationFn: (input: HrSettingsInput) => hrApi.updateSettings(settings.rev, input),
@@ -184,7 +204,7 @@ function SettingsForm({ settings }: { settings: HrSettings }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const changed: HrSettingsInput = {};
-    (Object.keys(f) as (keyof typeof f)[]).forEach((k) => { if (f[k] !== settings[k]) (changed as Record<string, unknown>)[k] = f[k]; });
+    (Object.keys(f) as (keyof typeof f)[]).forEach((k) => { if (f[k] !== initial[k]) (changed as Record<string, unknown>)[k] = f[k]; });
     if (!Object.keys(changed).length) { setMsg({ ok: true, text: 'Nothing has changed.' }); return; }
     save.mutate(changed);
   };
@@ -199,6 +219,15 @@ function SettingsForm({ settings }: { settings: HrSettings }) {
           />
         </label>
       ))}
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={f.punchMovementCheck} onChange={(e) => setF((p) => ({ ...p, punchMovementCheck: e.target.checked }))} />
+        <span>
+          Ask for a head movement at clock-in
+          <span className="block text-xs text-gray-500">
+            Off: one quick look at the camera. On: staff also turn their head or move closer, which a photo of a face cannot do.
+          </span>
+        </span>
+      </label>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={f.leaveHeadStep} onChange={(e) => setF((p) => ({ ...p, leaveHeadStep: e.target.checked }))} />
         Team head approves leave before HR
@@ -215,6 +244,25 @@ function SettingsForm({ settings }: { settings: HrSettings }) {
         <input type="checkbox" checked={f.clockOutReminder} onChange={(e) => setF((p) => ({ ...p, clockOutReminder: e.target.checked }))} />
         Phone reminder: &ldquo;Forgot to clock out?&rdquo; (1 hour after shift end)
       </label>
+      <fieldset className="grid gap-3 border-t border-gray-100 pt-3 sm:col-span-2 sm:grid-cols-2">
+        <legend className="mb-1 text-sm font-bold text-gray-900">Phone alarms (RV Team app)</legend>
+        <p className="text-xs text-gray-500 sm:col-span-2">The phone rings for at least 10 seconds with vibration, even on silent, and asks for a reason. The answers are on Alarm reasons.</p>
+        {ALARM_SWITCHES.map((a) => (
+          <label key={a.key} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={f[a.key]} onChange={(e) => setF((p) => ({ ...p, [a.key]: e.target.checked }))} />
+            {a.label}
+          </label>
+        ))}
+        {ALARM_NUMBERS.map((n) => (
+          <label key={n.key} className="block text-sm">
+            <span className="mb-1 block font-medium text-gray-700">{n.label}</span>
+            <input
+              type="number" min={n.min} max={n.max} value={f[n.key]} className={hrInput}
+              onChange={(e) => setF((p) => ({ ...p, [n.key]: Number(e.target.value) }))}
+            />
+          </label>
+        ))}
+      </fieldset>
       <div className="flex items-center gap-3 sm:col-span-2">
         <button type="submit" className={hrBtnPrimary} disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save settings'}</button>
         {msg && <p role={msg.ok ? 'status' : 'alert'} className={`text-sm ${msg.ok ? 'text-emerald-700' : 'text-red-700'}`}>{msg.text}</p>}

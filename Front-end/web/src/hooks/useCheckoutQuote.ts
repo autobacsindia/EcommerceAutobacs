@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import apiClient from '@/lib/api';
 import { API_ENDPOINTS } from '@/lib/constants';
+import { isValidPinCode } from '@/lib/utils';
 
 export interface CheckoutQuote {
   /** GST-inclusive goods subtotal (what the line prices add up to). */
@@ -84,6 +85,13 @@ export interface CheckoutQuote {
    * the offer is off. Prices are per unit, rupees; `finalPrice` is what is charged.
    */
   festivalOfferLines?: FestivalOfferQuoteLine[];
+  /**
+   * Every line as the server priced it — the unit price and line total `subtotal` is
+   * the sum of. The cart and checkout print these rather than the price stored on the
+   * cart line, which goes stale when the catalogue price is edited. Optional only so a
+   * page served while the API is mid-deploy still type-checks the old shape.
+   */
+  lines?: QuoteLine[];
   couponError: string | null;
   /**
    * Machine key for the CLASS of coupon refusal — 'campaign' when the applied code
@@ -110,6 +118,16 @@ export interface CheckoutQuote {
   karmaPointsUsed: number;
   karmaPointValue: number;
   maxRedeemablePoints: number;
+}
+
+export interface QuoteLine {
+  product: string;
+  variantId: string | null;
+  quantity: number;
+  /** Current price per unit, rupees — including any festival offer. */
+  unitPrice: number;
+  /** unitPrice × quantity, computed by the server. */
+  lineTotal: number;
 }
 
 export interface FestivalOfferQuoteLine {
@@ -226,7 +244,7 @@ export function useCheckoutQuote(
             couponCode: couponCode || undefined,
             redeemKarmaPoints,
             // Shipping is never sent: the server computes every delivery fee itself.
-            ...(deliveryPin && /^[1-9]\d{5}$/.test(deliveryPin) ? { deliveryPin } : {}),
+            ...(isValidPinCode(deliveryPin) ? { deliveryPin } : {}),
             applyDeliveryFeeOffer,
             ...(buyerType ? { buyer: { type: buyerType } } : {}),
           },

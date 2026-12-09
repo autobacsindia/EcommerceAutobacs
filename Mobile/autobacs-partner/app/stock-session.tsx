@@ -12,7 +12,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../src/api';
-import { dashboardKey, stockReportRoot, storeListing } from '../src/features/listingCache';
+import { dashboardKey, reorderKey, stockReportRoot, storeListing } from '../src/features/listingCache';
 import {
   currentQty, deltaLabel, matchCode, MODE, moveFor, parseMode, parseQty, summarize,
   type Hit, type SessionLine,
@@ -69,6 +69,7 @@ export default function StockSession() {
       void qc.invalidateQueries({ queryKey: ['stock-moves'] });
       void qc.invalidateQueries({ queryKey: dashboardKey });
       void qc.invalidateQueries({ queryKey: stockReportRoot });
+      void qc.invalidateQueries({ queryKey: reorderKey });
       void qc.invalidateQueries({ queryKey: ['listings'] });
       setLines((old) => [{ key, title: r.move.title, variantName: r.move.variantName, delta: r.move.delta, qtyAfter: r.move.qtyAfter }, ...old.filter((l) => l.key !== key)]);
       reset();

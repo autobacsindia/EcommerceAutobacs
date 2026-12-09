@@ -143,6 +143,10 @@ it('runs one return from raise to refund, with the inspection photo uploaded and
     items: [{ itemId, quantity: 1, reason: 'wrong_item' }],
   }).expect(201);
   const id = raised.body.return.id;
+  // The line names its product by id, so the panel can link it to the website page
+  // (null when the product is gone — this order's product was never in the catalogue).
+  expect(raised.body.return.lines[0]).toHaveProperty('productId', null);
+  expect(raised.body.return.lines[0]).toHaveProperty('variantId', null);
 
   // Edit (PATCH): bad shapes are refused before anything runs; accounts may not edit;
   // the raiser may. The edit lands in History.

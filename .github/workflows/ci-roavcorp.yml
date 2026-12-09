@@ -1,0 +1,30 @@
+# CI — Roavcorp corporate site (Front-end/roavcorp). Not a required check, so a
+# paths filter is safe here (unlike ci-frontend.yml).
+name: CI — Roavcorp
+
+on:
+  push:
+    paths: ['Front-end/roavcorp/**', '.github/workflows/ci-roavcorp.yml']
+  pull_request:
+    paths: ['Front-end/roavcorp/**', '.github/workflows/ci-roavcorp.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Front-end/roavcorp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: Front-end/roavcorp/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build

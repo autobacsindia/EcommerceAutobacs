@@ -155,6 +155,7 @@ function Gate() {
           <Stack.Screen name="listing/[id]/index" options={{ title: 'Product' }} />
           <Stack.Screen name="listing/[id]/edit" options={{ title: 'Edit product', presentation: 'modal' }} />
           <Stack.Screen name="listing/[id]/stock" options={{ title: 'Stock changes' }} />
+          <Stack.Screen name="reorder" options={{ title: 'Reorder list' }} />
           <Stack.Screen name="enquiry/[id]" options={{ title: 'Enquiry' }} />
           <Stack.Screen name="expenses/index" options={{ title: 'My expenses' }} />
           <Stack.Screen name="import" options={{ title: 'Add or update from CSV', presentation: 'modal' }} />

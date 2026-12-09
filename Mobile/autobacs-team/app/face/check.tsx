@@ -4,8 +4,12 @@
  *  1. Get a liveness challenge from OUR server (online), or — for a punch with
  *     no connection — take one saved earlier for offline use.
  *  2. Read the location (punch only). The phone shows what it read; the server decides.
- *  3. Frame 1 looking straight, then the server's random action (turn left /
- *     turn right / move closer), frame 2 after it.
+ *  3. The photos, as the SERVER's challenge says (`mode`):
+ *       look   — clock-in: one photo as soon as the camera is steady. No steps.
+ *       poses  — set-up: three photos (straight, right, left). The person
+ *                presses "Take photo" for each, so nothing rushes past.
+ *       motion — one photo straight, then the server's random action, then a
+ *                second photo (HR's stricter setting, and older servers).
  *  4. Online: upload to our backend (never an outside face API). Offline: keep
  *     the punch in the queue, frames in the app's private folder until sent.
  *  Frames are deleted from the phone as soon as the server has answered.
@@ -17,7 +21,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, errorMessage, IS_MOCK, type AttendanceStatus, type Challenge, type Frame, type PunchType } from '../../src/api';
+import { api, ApiError, errorMessage, errorRef, IS_MOCK, type AttendanceStatus, type BreakKind, type Challenge, type ChallengeMode, type Frame, type PunchType } from '../../src/api';
 import { useEmployee } from '../../src/auth/session';
 import { readLocation, shrinkFrame, type Reading } from '../../src/punch/capture';
 import { challengePool, queue, usePunchQueue } from '../../src/punch/PunchProvider';
@@ -25,7 +29,7 @@ import { deleteFrames, keepFramesForQueue } from '../../src/punch/storage';
 import { formatTime } from '../../src/lib/dates';
 import { getDeviceId, newClientId, platform } from '../../src/lib/device';
 import { distanceM } from '../../src/lib/format';
-import { ACTION_PROMPT, PUNCH_DONE, refusalHelp } from '../../src/lib/labels';
+import { ACTION_PROMPT, POSE_STEPS, PUNCH_DONE, refusalHelp } from '../../src/lib/labels';
 import { colors, font, spacing } from '../../src/theme';
 import { Button, haptic, T } from '../../src/ui';
 
@@ -33,12 +37,15 @@ type Step =
   | { kind: 'preparing' }
   | { kind: 'look' }
   | { kind: 'action' }
+  | { kind: 'pose'; index: number }
   | { kind: 'sending' }
   | { kind: 'done'; title: string; detail: string }
   | { kind: 'refused'; message: string; help: string | null; canReview: boolean }
-  | { kind: 'error'; message: string; retry: boolean; settings?: boolean };
+  | { kind: 'error'; message: string; retry: boolean; settings?: boolean; ref?: string };
 
 const LOOK_MS = 1600;
+/** One-look clock-in: just long enough for the camera to focus and set its brightness. */
+const ONE_LOOK_MS = 600;
 /** Demo preview only: a sample spot ~40 m from the demo showroom. */
 const DEMO_READING: Reading = { lat: 9.9819, lng: 76.2999, accuracyM: 12, mocked: false };
 const ACTION_MS = 2600;
@@ -46,7 +53,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export default function FaceCheck() {
   const { height: winH } = useWindowDimensions();
-  const params = useLocalSearchParams<{ purpose: 'enrol' | 'punch'; type?: PunchType }>();
+  const params = useLocalSearchParams<{ purpose: 'enrol' | 'punch'; type?: PunchType; breakKind?: string }>();
+  const breakKind: BreakKind | undefined = params.type === 'break_start' && (params.breakKind === 'lunch' || params.breakKind === 'tea') ? params.breakKind : undefined;
   const purpose = params.purpose === 'enrol' ? 'enrol' : 'punch';
   const punchType = (params.type ?? 'in') as PunchType;
   const employee = useEmployee();
@@ -58,6 +66,10 @@ export default function FaceCheck() {
   const [step, setStep] = useState<Step>({ kind: 'preparing' });
   const [action, setAction] = useState<Challenge['action'] | null>(null);
   const [gps, setGps] = useState<string | null>(null);
+  const [mode, setMode] = useState<ChallengeMode | null>(null);
+  // Set while a set-up step waits for the person to press "Take photo".
+  const shutter = useRef<(() => void) | null>(null);
+  const [snapping, setSnapping] = useState(false);
   const cancelled = useRef(false);
   // Reused on every retry of THIS punch, so a retry after a lost reply is one punch.
   const clientPunchId = useRef(newClientId());
@@ -69,6 +81,7 @@ export default function FaceCheck() {
 
   const close = useCallback(() => {
     cancelled.current = true;
+    shutter.current?.(); // let a waiting set-up step finish and clean up
     if (reviewFrame.current) void deleteFrames([reviewFrame.current]);
     reviewFrame.current = null;
     router.back();
@@ -102,6 +115,8 @@ export default function FaceCheck() {
     cancelled.current = false;
     setStep({ kind: 'preparing' });
     let frames: Frame[] = [];
+    // Which part was running when it failed; shown as a small reference on the error screen.
+    let stage: 'start' | 'camera' | 'upload' = 'start';
     try {
       // 1 + 2: challenge and location together.
       const [challengeResult, loc] = await Promise.all([
@@ -147,26 +162,57 @@ export default function FaceCheck() {
       const { c: challenge, offline } = challengeResult;
       setAction(challenge.action);
 
-      // 3: the liveness frames.
-      setStep({ kind: 'look' });
-      await sleep(LOOK_MS);
-      if (cancelled.current) return;
-      frames.push(await snap());
-      setStep({ kind: 'action' });
-      await sleep(ACTION_MS);
+      // 3: the photos. The server chose the mode; one from before 2026-12 sends none.
+      const checkMode: ChallengeMode = challenge.mode ?? 'motion';
+      setMode(checkMode);
+      stage = 'camera';
+      if (checkMode === 'poses') {
+        for (let i = 0; i < POSE_STEPS.length; i += 1) {
+          setStep({ kind: 'pose', index: i });
+          await new Promise<void>((resolve) => {
+            shutter.current = resolve;
+          });
+          shutter.current = null;
+          if (cancelled.current) return void deleteFrames(frames);
+          setSnapping(true);
+          try {
+            frames.push(await snap());
+          } finally {
+            setSnapping(false);
+          }
+          haptic.success();
+        }
+      } else if (checkMode === 'look') {
+        setStep({ kind: 'look' });
+        await sleep(ONE_LOOK_MS);
+        if (cancelled.current) return;
+        frames.push(await snap());
+      } else {
+        setStep({ kind: 'look' });
+        await sleep(LOOK_MS);
+        if (cancelled.current) return;
+        frames.push(await snap());
+        setStep({ kind: 'action' });
+        await sleep(ACTION_MS);
+        if (cancelled.current) return void deleteFrames(frames);
+        frames.push(await snap());
+      }
       if (cancelled.current) return void deleteFrames(frames);
-      frames.push(await snap());
       setStep({ kind: 'sending' });
+      stage = 'upload';
 
       const deviceId = await getDeviceId();
 
       // 4a: enrolment.
       if (purpose === 'enrol') {
-        await api.enrol(challenge.challengeId, frames, deviceId);
+        // The person sets the pace of the three photos, so the first challenge
+        // (2 minutes) may have run out: send them with a fresh one.
+        const sendWith = checkMode === 'poses' ? await api.challenge('enrol') : challenge;
+        await api.enrol(sendWith.challengeId, frames, deviceId);
         await deleteFrames(frames);
         frames = [];
         void qc.invalidateQueries({ queryKey: ['status'] });
-        setStep({ kind: 'done', title: 'Face check is set up', detail: 'From now on you clock in with a quick look at the camera.' });
+        setStep({ kind: 'done', title: 'Your face is added', detail: 'All three photos were accepted. From now on you clock in with one quick look at the camera.' });
         return;
       }
 
@@ -182,6 +228,7 @@ export default function FaceCheck() {
         offline,
         challengeId: challenge.challengeId,
         frames,
+        ...(breakKind ? { breakKind } : {}),
       };
 
       // 4b: no connection → keep it in the queue.
@@ -235,9 +282,9 @@ export default function FaceCheck() {
     } catch (err) {
       await deleteFrames(frames);
       if (cancelled.current) return;
-      setStep({ kind: 'error', message: errorMessage(err), retry: true });
+      setStep({ kind: 'error', message: errorMessage(err), retry: true, ref: errorRef(stage, err) });
     }
-  }, [purpose, punchType, employee.id, snap, describeGps, qc, reload, simulated]);
+  }, [purpose, punchType, breakKind, employee.id, snap, describeGps, qc, reload, simulated]);
 
   // Feel the answer as well as see it: a tick when the server recorded it, a buzz when not.
   useEffect(() => {
@@ -268,7 +315,7 @@ export default function FaceCheck() {
       void qc.invalidateQueries({ queryKey: ['status'] });
       setStep({ kind: 'done', title: 'Sent to HR', detail: 'HR will look at the photo and approve your punch if it is you.' });
     } catch (err) {
-      setStep({ kind: 'error', message: errorMessage(err), retry: false });
+      setStep({ kind: 'error', message: errorMessage(err), retry: false, ref: errorRef('review', err) });
     } finally {
       await deleteFrames([frame]);
       reviewFrame.current = null;
@@ -308,6 +355,11 @@ export default function FaceCheck() {
           {ok ? step.title : step.kind === 'refused' ? 'Not recorded' : 'Something went wrong'}
         </T>
         <T style={{ textAlign: 'center' }}>{ok ? step.detail : step.message}</T>
+        {step.kind === 'error' && step.ref ? (
+          <T kind="small" style={{ textAlign: 'center' }}>
+            Ref: {step.ref}
+          </T>
+        ) : null}
         {step.kind === 'refused' && step.help ? <T kind="small" style={{ textAlign: 'center' }}>{step.help}</T> : null}
         <View style={{ alignSelf: 'stretch', gap: spacing.sm, marginTop: spacing.md }}>
           {step.kind === 'refused' && step.canReview ? (
@@ -336,25 +388,41 @@ export default function FaceCheck() {
   // ── camera ──
   // The oval shrinks on short screens (small Android phones, iPhone SE with
   // large text) so Cancel never falls below the fold; same 230:296 shape.
-  const ovalH = Math.round(Math.min(296, winH * 0.42));
-  const stepIndex = step.kind === 'look' ? 1 : step.kind === 'action' ? 2 : step.kind === 'sending' ? 3 : 0;
+  // Set-up shows more words and a button under the oval, so it gets a smaller one.
+  const ovalH = Math.round(Math.min(296, winH * (mode === 'poses' ? 0.34 : 0.42)));
+  const poseIndex = step.kind === 'pose' ? step.index : -1;
+  const pose = poseIndex >= 0 ? POSE_STEPS[poseIndex] : null;
+  const posesMode = mode === 'poses';
+  // Bars: one per photo in set-up; look → action → check in a movement check; none for one look.
+  const bars = posesMode ? POSE_STEPS.length : mode === 'motion' ? 3 : 0;
+  const stepIndex = posesMode
+    ? poseIndex >= 0 ? poseIndex + (snapping ? 1 : 0) : step.kind === 'sending' ? POSE_STEPS.length : 0
+    : step.kind === 'look' ? 1 : step.kind === 'action' ? 2 : step.kind === 'sending' ? 3 : 0;
   const message =
     step.kind === 'preparing'
       ? 'Getting ready…'
-      : step.kind === 'look'
-        ? 'Look straight at the camera'
-        : step.kind === 'action' && action
-          ? ACTION_PROMPT[action]
-          : 'Checking it is you…';
+      : pose
+        ? pose.title
+        : step.kind === 'look'
+          ? 'Look straight at the camera'
+          : step.kind === 'action' && action
+            ? ACTION_PROMPT[action]
+            : posesMode
+              ? 'Saving your face…'
+              : 'Checking it is you…';
 
   return (
     <SafeAreaView style={styles.cam}>
-      <Text style={styles.h}>{purpose === 'enrol' ? 'Set up face check' : 'Look at the camera'}</Text>
-      <View style={styles.steps}>
-        {[1, 2, 3].map((i) => (
-          <View key={i} style={[styles.stepBar, i <= stepIndex && { backgroundColor: colors.greenOnDark }]} />
-        ))}
-      </View>
+      <Text style={styles.h}>
+        {pose ? `Add your face · Step ${poseIndex + 1} of ${POSE_STEPS.length}` : purpose === 'enrol' ? 'Add your face' : 'Look at the camera'}
+      </Text>
+      {bars ? (
+        <View style={styles.steps}>
+          {Array.from({ length: bars }, (_, i) => i + 1).map((i) => (
+            <View key={i} style={[styles.stepBar, i <= stepIndex && { backgroundColor: colors.greenOnDark }]} />
+          ))}
+        </View>
+      ) : null}
       <View style={[styles.oval, { height: ovalH, width: Math.round(ovalH * (230 / 296)) }]}>
         {simulated ? (
           <Ionicons name="person-outline" size={96} color={colors.camText} style={{ opacity: 0.5 }} />
@@ -367,10 +435,24 @@ export default function FaceCheck() {
           </View>
         ) : null}
       </View>
-      <Text style={[styles.p, { fontFamily: font.bold, color: colors.white, fontSize: 16 }]} accessibilityLiveRegion="polite">
-        {message}
-      </Text>
-      {purpose === 'punch' ? (
+      <View style={styles.prompt}>
+        {pose ? <Ionicons name={pose.icon} size={26} color={colors.greenOnDark} /> : null}
+        <Text style={[styles.p, { fontFamily: font.bold, color: colors.white, fontSize: 17 }]} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      </View>
+      {pose ? <Text style={styles.p}>{pose.detail}</Text> : null}
+      {pose ? (
+        <Button
+          label={snapping ? 'Taking photo…' : `Take photo ${poseIndex + 1} of ${POSE_STEPS.length}`}
+          variant="primary"
+          icon="camera-outline"
+          disabled={snapping}
+          onPress={() => shutter.current?.()}
+          style={{ alignSelf: 'stretch' }}
+        />
+      ) : null}
+      {pose ? null : purpose === 'punch' ? (
         <View style={styles.gps}>
           <Ionicons name="location" size={13} color={colors.greenOnDark} />
           <Text style={styles.gpsText}>{gps ? `Location checked · ${gps}` : 'Checking location…'}</Text>
@@ -390,6 +472,7 @@ const styles = StyleSheet.create({
   h: { fontFamily: font.heading, fontSize: 18, color: colors.white, textAlign: 'center' },
   p: { fontFamily: font.regular, fontSize: 13.5, color: colors.camText, textAlign: 'center' },
   steps: { flexDirection: 'row', gap: 6 },
+  prompt: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   stepBar: { width: 30, height: 5, borderRadius: 3, backgroundColor: '#3b4643' },
   oval: {
     width: 230,

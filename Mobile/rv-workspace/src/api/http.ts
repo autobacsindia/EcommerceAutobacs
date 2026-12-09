@@ -86,9 +86,18 @@ export type RequestOptions = {
   form?: FormData;
   /** Skip the refresh-and-replay step (login and refresh themselves). */
   noAuthRetry?: boolean;
+  /** A slower read (an AI briefing takes a model call). Default: the client's timeout. */
+  timeoutMs?: number;
 };
 
-const AUTH_FREE = ['/auth/login', '/auth/refresh', '/csrf-token'];
+export type StreamOptions = {
+  /** The whole answer must arrive within this (default 120 s). */
+  timeoutMs?: number;
+  /** The screen closed: stop reading, so nobody pays for an answer no one sees. */
+  signal?: AbortSignal;
+};
+
+const AUTH_FREE = ['/auth/login', '/auth/google/app/exchange', '/auth/refresh', '/csrf-token'];
 
 /** Tells the server this is the app: tokens in the body, not cookies. */
 export const CLIENT_HEADERS = { 'X-Client': 'rv-workspace' } as const;
@@ -238,7 +247,7 @@ export function createHttp(deps: HttpDeps) {
     const res = await raw(
       path,
       { method, headers, body: form ?? (body !== undefined ? JSON.stringify(body) : undefined) },
-      form ? uploadTimeoutMs : timeoutMs,
+      options.timeoutMs ?? (form ? uploadTimeoutMs : timeoutMs),
       !accessToken,
     );
     const data = await parse(res);
@@ -261,8 +270,77 @@ export function createHttp(deps: HttpDeps) {
     return (data ?? {}) as T;
   }
 
+  /**
+   * A streamed POST (Server-Sent Events). `onText` gets the body as it arrives
+   * where the runtime can read a response as a stream (Expo web, expo/fetch);
+   * React Native's own fetch cannot, so there it gets the whole body once the
+   * server has finished. Same auth as `request`; a 401 is refreshed and replayed
+   * once — safe, because a 401 means the server did nothing.
+   */
+  async function stream(path: string, body: unknown, onText: (chunk: string) => void, opts: StreamOptions = {}, replayed = false): Promise<void> {
+    const { accessToken } = await tokens();
+    const headers: Record<string, string> = { ...CLIENT_HEADERS, Accept: 'text/event-stream', 'Content-Type': 'application/json' };
+    if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+    else {
+      const t = await getCsrf(false);
+      if (t) headers['X-XSRF-TOKEN'] = t;
+    }
+    const ctrl = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, opts.timeoutMs ?? 120_000);
+    const stop = () => ctrl.abort();
+    if (opts.signal?.aborted) stop();
+    opts.signal?.addEventListener('abort', stop);
+    const broken = (): ApiError => {
+      if (opts.signal?.aborted) return new ApiError('Stopped.', 0, 'ABORTED');
+      if (timedOut) return new ApiError(TIMEOUT_MESSAGE, 0, 'TIMEOUT');
+      return new ApiError(OFFLINE_MESSAGE, 0, 'OFFLINE');
+    };
+    try {
+      let res: Response;
+      try {
+        res = await deps.fetch(`${deps.baseUrl}${path}`, {
+          method: 'POST', headers, body: JSON.stringify(body), credentials: accessToken ? 'omit' : 'include', signal: ctrl.signal,
+        });
+        deps.onReachability?.(true);
+      } catch {
+        const err = broken();
+        if (err.code === 'OFFLINE') deps.onReachability?.(false);
+        throw err;
+      }
+      if (res.status === 401) {
+        if (!replayed && (await refresh())) return await stream(path, body, onText, opts, true);
+        await setTokens(EMPTY);
+        deps.onSignedOut?.();
+        throw new ApiError(SIGNED_OUT_MESSAGE, 401, 'SIGNED_OUT');
+      }
+      if (!res.ok) throw toError(res, await parse(res));
+      try {
+        const reader = typeof TextDecoder === 'undefined' ? undefined : res.body?.getReader?.();
+        if (!reader) {
+          onText(await res.text());
+          return;
+        }
+        const decoder = new TextDecoder();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          onText(decoder.decode(value, { stream: true }));
+        }
+      } catch {
+        // The connection broke part-way: what arrived was delivered; the caller sees no `done`.
+        const err = broken();
+        throw err.code === 'OFFLINE' ? new ApiError('The connection dropped. Please try again.', 0, 'DROPPED') : err;
+      }
+    } finally {
+      clearTimeout(timer);
+      opts.signal?.removeEventListener('abort', stop);
+    }
+  }
+
   return {
     request,
+    stream,
     setTokens,
     clearTokens: () => setTokens(EMPTY),
     /** Ends the session on the server (revokes the refresh token), then forgets it here. */
@@ -297,7 +375,8 @@ export function createHttp(deps: HttpDeps) {
     put: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PUT', body }),
     patch: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH', body }),
     del: <T>(path: string, body?: unknown) => request<T>(path, { method: 'DELETE', body }),
-    upload: <T>(path: string, form: FormData) => request<T>(path, { method: 'POST', form }),
+    /** Multipart write (POST, or PUT to correct a record). */
+    upload: <T>(path: string, form: FormData, method: 'POST' | 'PUT' = 'POST') => request<T>(path, { method, form }),
   };
 }
 
