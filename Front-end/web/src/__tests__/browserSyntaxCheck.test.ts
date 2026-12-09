@@ -6,7 +6,6 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const { findProblems, syntaxProblem, ECMA_VERSION } = require('../../scripts/check-browser-syntax.js');
 
 describe('check-browser-syntax', () => {
