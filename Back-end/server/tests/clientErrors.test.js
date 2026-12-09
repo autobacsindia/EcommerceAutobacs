@@ -277,6 +277,35 @@ describe('storage stays bounded', () => {
     expect(doc.reopenedAt).toEqual(new Date('2026-11-26T12:00:00Z'));
   });
 
+  test('reopening counts each relapse and keeps the note of the fix that did not hold', async () => {
+    const r = clean();
+    await recordClientError(r, { now: new Date('2026-11-26T10:00:00Z') });
+    await ClientError.updateOne({}, { status: 'resolved', resolvedAt: new Date('2026-11-26T11:00:00Z'), resolvedNote: 'Fixed in #700', resolvedRelease: 'oldbuild' });
+    await recordClientError(r, { now: new Date('2026-11-26T12:00:00Z') });
+    const doc = await ClientError.findOne().lean();
+    expect(doc).toMatchObject({ status: 'open', reopenCount: 1, resolvedNote: 'Fixed in #700' });
+  });
+
+  test('a stale tab still on the pre-fix build does NOT reopen the error; a newer build does', async () => {
+    const r = clean({ release: 'prefix' });
+    await recordClientError(r, { now: new Date('2026-11-26T10:00:00Z') });
+    await ClientError.updateOne({}, { status: 'resolved', resolvedAt: new Date('2026-11-26T11:00:00Z'), resolvedRelease: 'prefix' });
+    await recordClientError(r, { now: new Date('2026-11-26T12:00:00Z') });
+    expect(await ClientError.findOne().lean()).toMatchObject({ status: 'resolved', reopenCount: 0 });
+    resetClientErrorThrottle();
+    await recordClientError(clean({ release: 'postfix' }), { now: new Date('2026-11-26T13:00:00Z') });
+    expect(await ClientError.findOne().lean()).toMatchObject({ status: 'open', reopenCount: 1 });
+  });
+
+  test('a failed download is ONE error across deploys (the file hash in the URL is ignored)', () => {
+    const chunk = (hash) => signatureOf({
+      feature: 'page-crash', step: 'root-chunk-load', name: 'ChunkLoadError',
+      message: `Loading chunk 20595 failed.\n(missing: https://www.autobacsindia.com/_next/static/chunks/20595-${hash}.js?[query])`,
+      stack: '',
+    });
+    expect(chunk('ba57c09e6d5074b2')).toBe(chunk('cc5433f4fa1056cd'));
+  });
+
   test('the TTL index is a scalar date with a $type partial filter (never $ne)', () => {
     const ttl = ClientError.schema.indexes().find(([, o]) => o.expireAfterSeconds != null);
     expect(ttl[0]).toEqual({ expireAt: 1 });
@@ -351,7 +380,7 @@ describe('POST /client-errors', () => {
     });
     // Cookie auth without a CSRF token is refused.
     const res = await request(app).patch(`${BASE}/client-errors/${doc._id}/status`)
-      .set('Cookie', `accessToken=${token}`).send({ status: 'resolved' });
+      .set('Cookie', `accessToken=${token}`).send({ status: 'resolved', note: 'Fixed in #1' });
     expect(res.status).toBe(403);
   });
 });
@@ -498,7 +527,7 @@ describe('panel access and list', () => {
     expect(asked.body.errors.map((e) => e.feature).sort()).toEqual(['careers', 'payment']);
     expect((await auth(request(app).get(`${BASE}/client-errors/${script._id}`), token)).status).toBe(404);
     expect((await auth(request(app).get(`${BASE}/client-errors/${pay._id}`), token)).status).toBe(200);
-    const patch = await withCsrf(auth(request(app).patch(`${BASE}/client-errors/${pay._id}/status`), token)).send({ status: 'resolved' });
+    const patch = await withCsrf(auth(request(app).patch(`${BASE}/client-errors/${pay._id}/status`), token)).send({ status: 'resolved', note: 'Fixed in #1' });
     expect(patch.status).toBe(403);
   });
 
@@ -512,6 +541,9 @@ describe('panel access and list', () => {
     expect(detail.status).toBe(200);
     expect(detail.body.error.samples[0].user).toMatchObject({ name: customer.name, email: customer.email });
 
+    const resolveNoNote = await withCsrf(auth(request(app).patch(`${BASE}/client-errors/${doc._id}/status`), token))
+      .send({ status: 'resolved', note: '   ' });
+    expect(resolveNoNote.status).toBe(400);
     const resolve = await withCsrf(auth(request(app).patch(`${BASE}/client-errors/${doc._id}/status`), token))
       .send({ status: 'resolved', note: 'Fixed in #700' });
     expect(resolve.status).toBe(200);
@@ -525,5 +557,36 @@ describe('panel access and list', () => {
     const missing = await withCsrf(auth(request(app).patch(`${BASE}/client-errors/${new mongoose.Types.ObjectId()}/status`), token)).send({ status: 'open' });
     expect(missing.status).toBe(404);
     expect((await auth(request(app).get(`${BASE}/client-errors/not-an-id`), token)).status).toBe(404);
+  });
+});
+
+// ── One-time re-run of the noise rules over stored rows ───────────────────────
+describe('scripts/reclassify-client-errors', () => {
+  const row = (o) => ClientError.create({
+    signature: o.signature, feature: o.feature, step: o.step || '', message: o.message,
+    status: o.status || 'open', samples: o.samples || [],
+    firstSeenAt: new Date(), lastSeenAt: new Date(), expireAt: new Date(Date.now() + 86400000),
+  });
+
+  test('moves old noise and customer choices out of Open; leaves our errors and resolved rows alone', async () => {
+    const { reclassifyClientErrors } = await import('../scripts/reclassify-client-errors.js');
+    const wallet = await row({ signature: 'w', feature: 'script', message: "undefined is not an object (evaluating 'window.ethereum.selectedAddress = undefined')", samples: [{ at: new Date(), stack: 'global code@https://www.autobacsindia.com/vehicles:1:16' }] });
+    const closed = await row({ signature: 'd', feature: 'payment', step: 'dismissed', message: 'Customer closed the payment window before paying' });
+    const failed = await row({ signature: 'f', feature: 'payment', step: 'payment-failed', message: 'Payment failed: debit_instrument_blocked' });
+    const ours = await row({ signature: 'o', feature: 'script', message: "window.ethereum x", samples: [{ at: new Date(), stack: 'at f (https://www.autobacsindia.com/_next/static/chunks/1.js:1:1)' }] });
+    const resolved = await row({ signature: 'r', feature: 'payment', step: 'dismissed', message: 'm', status: 'resolved' });
+    const log = () => {};
+
+    const dry = await reclassifyClientErrors({ apply: false, log });
+    expect(dry.map((m) => m._id).sort()).toEqual([String(wallet._id), String(closed._id)].sort());
+    expect((await ClientError.findById(wallet._id).lean()).status).toBe('open'); // dry run writes nothing
+
+    await reclassifyClientErrors({ apply: true, log });
+    const after = Object.fromEntries((await ClientError.find().lean()).map((d) => [String(d._id), d]));
+    expect(after[wallet._id]).toMatchObject({ status: 'noise', noiseRule: 'crypto-wallet' });
+    expect(after[closed._id]).toMatchObject({ status: 'noise', noiseRule: 'customer-choice' });
+    expect(after[failed._id].status).toBe('open');
+    expect(after[ours._id].status).toBe('open');
+    expect(after[resolved._id].status).toBe('resolved');
   });
 });

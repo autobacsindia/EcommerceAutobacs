@@ -196,11 +196,11 @@ describe('useRazorpay funnel analytics', () => {
     expect(JSON.stringify(reporter.reportClientError.mock.calls)).not.toMatch(/4242|asha|9000000000/i);
   });
 
-  it('reports a dismissed window as a warning, once', async () => {
+  it('a closed payment window is a funnel event, never a website error', async () => {
     const opts = await pay();
     await act(async () => { await opts.modal.ondismiss(); await opts.modal.ondismiss(); });
-    expect(reporter.reportClientError).toHaveBeenCalledTimes(1);
-    expect(reporter.reportClientError.mock.calls[0][0]).toMatchObject({ feature: 'payment', step: 'dismissed', level: 'warning', orderId: 'ord_1' });
+    // Counted once in analytics (razorpay_dismissed test above); not reported to Website errors.
+    expect(reporter.reportClientError).not.toHaveBeenCalled();
   });
 
   it('reports a failed create-order with its HTTP status, and still fails the payment as before', async () => {
