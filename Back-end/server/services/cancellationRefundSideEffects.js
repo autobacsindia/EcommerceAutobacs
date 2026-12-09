@@ -34,6 +34,7 @@ import userRepository from '../repositories/userRepository.js';
 import affiliateCommissionService from './affiliateCommissionService.js';
 import { fromPaise } from '../utils/money.js';
 import * as Sentry from '@sentry/node';
+import { syncOrderPaymentStatus } from './orderPaymentStatusService.js';
 
 /**
  * @param {string} orderId
@@ -54,6 +55,21 @@ import * as Sentry from '@sentry/node';
  *   `Math.max(...)` floor remainingRefundable trusts.
  */
 export const applyCancellationRefundSideEffectsOnce = async (
+  orderId, cancellationId, paymentId, amountPaise,
+) => {
+  const result = await applyOnce(orderId, cancellationId, paymentId, amountPaise);
+  /*
+    NOT behind the claim, on purpose. Every caller reaches here only after a cancellation
+    refund COMPLETED, and this step is idempotent (it recomputes from the refund records
+    and writes with a compare-and-set), so the loser of the claim race running it again
+    is harmless — whereas skipping it would leave an order "paid" if the winner died
+    between its claim and this line.
+  */
+  await syncOrderPaymentStatus(orderId);
+  return result;
+};
+
+const applyOnce = async (
   orderId, cancellationId, paymentId, amountPaise,
 ) => {
   const NOTHING = { affiliateClawbackPaise: 0, paymentRecordedPaise: 0, ltvDecrementedPaise: 0 };
