@@ -5,6 +5,7 @@
  * whatsappconversations (new collection, starts empty — instant):
  *   wa_conversation_recent        the panel list, newest first
  *   wa_conversation_needs_human   the "Needs a person" list
+ *   wa_conversation_owner         a salesperson's own chats ("Mine")
  *   wa_conversation_ttl           deletes a chat 90 days after its last message.
  *                                 WITHOUT IT old chats are never removed.
  * orders (existing collection — built in the background, the site stays up):
