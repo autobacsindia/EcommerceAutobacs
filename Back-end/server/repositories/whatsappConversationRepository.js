@@ -146,6 +146,24 @@ const whatsappConversationRepository = {
     return c?.messages?.[0] || null;
   },
 
+  /**
+   * Take the "refresh this number's sales lead" turn: true for exactly one caller per
+   * `everyMs` (an atomic compare-and-set on leadSyncedAt), so a burst of messages or a
+   * webhook retry touches the lead once.
+   */
+  async claimLeadSync(phone, everyMs, now = new Date()) {
+    const res = await WhatsAppConversation.updateOne(
+      { _id: phone, $or: [{ leadSyncedAt: null }, { leadSyncedAt: { $lte: new Date(now.getTime() - everyMs) } }] },
+      { $set: { leadSyncedAt: now } },
+    );
+    return res.modifiedCount === 1;
+  },
+
+  /** The refresh failed: give the turn back so the next message tries again. */
+  releaseLeadSync: (phone) => WhatsAppConversation.updateOne({ _id: phone }, { $set: { leadSyncedAt: null } }),
+
+  setLead: (phone, leadId) => WhatsAppConversation.updateOne({ _id: phone }, { $set: { lead: leadId } }),
+
   /** Flag a chat for staff without pausing the assistant. */
   flagNeedsHuman: (phone) => WhatsAppConversation.updateOne({ _id: phone }, { $set: { needsHuman: true } }),
 

@@ -87,6 +87,11 @@ const WhatsAppConversationSchema = new mongoose.Schema(
       by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     },
 
+    // The sales lead for this number (services/rexa/enquiryLeadService.js), and when it
+    // was last refreshed from an inbound message — at most once per LEAD_SYNC_EVERY_MS.
+    lead: { type: mongoose.Schema.Types.ObjectId, ref: 'Lead', default: null },
+    leadSyncedAt: { type: Date, default: null },
+
     // One reply at a time per number: a job holds this lease while it writes.
     replyLockUntil: { type: Date, default: null },
 
