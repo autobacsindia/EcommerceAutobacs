@@ -6,6 +6,7 @@ import * as supplierParts from '../services/supplierPartsService.js';
 import express from 'express';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
+import priceCorrections from '../services/priceCorrectionService.js';
 import { validateRequest } from '../middleware/validateRequest.js';
 import {
   authenticatedUserRateLimit,
@@ -31,6 +32,9 @@ import {
   validateBankTransferFile,
   validateBankTransferReject,
   validateExtraChargeId,
+  validatePriceCorrectionId,
+  validatePriceCorrectionRaise,
+  validatePriceCorrectionQueue,
   validateExtraChargeList,
   validateExtraChargeFile,
   validateExtraReceivedList,
@@ -724,6 +728,51 @@ router.post('/orders/:id/extra-received', concurrentUploadGuard, attachmentSizeG
     const { extra, created } = await extraReceived.recordReceived(req.user, req.params.id, { amount, purpose, item, reason, receivedOn, reference, clientKey }, req.files || [], req);
     res.status(created ? 201 : 200).json({ success: true, extra });
   }));
+
+// ── Price corrections: money sent back on a live order for one product (a missed offer,
+//    a wrong price). The order is never rewritten; services/priceCorrectionService.js has
+//    the rules. Only the named fields are read from each body.
+
+// @route  GET /staff/price-corrections?tab=approval|to_pay&cursor= — Accounts / admin queue
+router.get('/price-corrections', validatePriceCorrectionQueue, validateRequest, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ success: true, ...(await priceCorrections.listQueue(req.user, { tab: req.query.tab, cursor: req.query.cursor })) });
+}));
+
+// @route  GET /staff/orders/:id/price-corrections — the order's corrections + what each line can still take
+router.get('/orders/:id/price-corrections', validateOrderIdParam, validateRequest, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ success: true, ...(await priceCorrections.listForOrder(req.user, req.params.id)) });
+}));
+
+// @route  POST /staff/orders/:id/price-corrections { amount, lineId, reason, note, clientKey } — admin / Accounts / Marketing head
+router.post('/orders/:id/price-corrections', validatePriceCorrectionRaise, validateRequest, asyncHandler(async (req, res) => {
+  const { amount, lineId, reason, note, clientKey } = req.body;
+  const { correction, created } = await priceCorrections.raise(req.user, req.params.id, { amount, lineId, reason, note, clientKey }, req);
+  res.status(created ? 201 : 200).json({ success: true, correction });
+}));
+
+// @route  POST /staff/orders/:id/price-corrections/:correctionId/approve { note? } — Accounts (₹25k limit) / admin
+router.post('/orders/:id/price-corrections/:correctionId/approve', validatePriceCorrectionId, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await priceCorrections.approve(req.user, req.params.id, req.params.correctionId, { note: req.body.note }, req)) });
+}));
+
+// @route  POST /staff/orders/:id/price-corrections/:correctionId/reject { note } — Accounts / admin
+router.post('/orders/:id/price-corrections/:correctionId/reject', validatePriceCorrectionId, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await priceCorrections.reject(req.user, req.params.id, req.params.correctionId, { note: req.body.note }, req)) });
+}));
+
+// @route  POST /staff/orders/:id/price-corrections/:correctionId/cancel { reason } — the raiser while it waits; Accounts / admin until paid
+router.post('/orders/:id/price-corrections/:correctionId/cancel', validatePriceCorrectionId, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await priceCorrections.cancel(req.user, req.params.id, req.params.correctionId, { reason: req.body.reason }, req)) });
+}));
+
+// @route  POST /staff/orders/:id/price-corrections/:correctionId/pay { method, reference, paidAt?, creditNoteNo? }
+//         — Accounts (₹25k limit) / admin: record how the money went back. Sends nothing to the gateway.
+router.post('/orders/:id/price-corrections/:correctionId/pay', validatePriceCorrectionId, validateRequest, asyncHandler(async (req, res) => {
+  const { method, reference, paidAt, creditNoteNo } = req.body;
+  res.json({ success: true, ...(await priceCorrections.pay(req.user, req.params.id, req.params.correctionId, { method, reference, paidAt, creditNoteNo }, req)) });
+}));
 
 // @route  GET /staff/extra-received?from=YYYY-MM-DD&to=YYYY-MM-DD&cursor= — the summary (admin, accounts, marketing)
 router.get('/extra-received', validateExtraReceivedList, validateRequest, asyncHandler(async (req, res) => {
