@@ -243,6 +243,13 @@ describe('the daily cap', () => {
     expect(estimateCostUsd('claude-opus-5-5', { cache_read_input_tokens: 1_000_000 })).toBeCloseTo(0.2);
     expect(estimateCostUsd('some-new-model', { output_tokens: 1_000_000 })).toBeCloseTo(20); // unknown → Opus price
   });
+
+  it('prices cache writes by TTL: 1.25x for 5 minutes, 2x for 1 hour, 2x when unknown', () => {
+    const w = (split) => estimateCostUsd('claude-opus-5-5', { cache_creation_input_tokens: 1_000_000, cache_creation: split });
+    expect(w({ ephemeral_5m_input_tokens: 1_000_000, ephemeral_1h_input_tokens: 0 })).toBeCloseTo(5);
+    expect(w({ ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 1_000_000 })).toBeCloseTo(8);
+    expect(w(undefined)).toBeCloseTo(8);
+  });
 });
 
 // ── briefing ────────────────────────────────────────────────────────────────
@@ -283,7 +290,7 @@ describe('the daily briefing', () => {
     await svc.briefing(lead);
     const { params } = api.calls[0];
     expect(params.tools).toBeUndefined();
-    expect(params.system[0].cache_control).toEqual({ type: 'ephemeral' });
+    expect(params.system[0].cache_control).toEqual({ type: 'ephemeral', ttl: '1h' });
     const prompt = params.messages[0].content;
     expect(prompt).toContain('"tasks"');
     expect(prompt).toContain('"teamIssues"'); // a head gets the team view
@@ -581,6 +588,30 @@ describe('a chat turn', () => {
     const sent = api.calls[1].params.messages;
     expect(sent.map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
     expect(sent[1].content).toBe('First answer');
+  });
+
+  it('replays only a short, recent, clipped history (each replayed token is billed again)', () => {
+    const now = new Date('2026-12-09T10:00:00Z');
+    const at = (minAgo) => new Date(now.getTime() - minAgo * 60_000);
+    const turns = [];
+    for (let i = 0; i < 10; i += 1) {
+      turns.push({ role: 'user', text: `q${i}`, at: at(100 - i) });
+      turns.push({ role: 'assistant', text: `a${i} [[ref_1]]`, at: at(100 - i) });
+    }
+    const h = svc.promptHistory(turns, now);
+    expect(h.map((m) => m.content)).toEqual(['q6', 'a6', 'q7', 'a7', 'q8', 'a8', 'q9', 'a9']); // last 4 pairs, no markers
+    expect(h[0].role).toBe('user');
+
+    // Older than two hours: a new topic, nothing replayed.
+    expect(svc.promptHistory([{ role: 'user', text: 'old', at: at(200) }, { role: 'assistant', text: 'x', at: at(200) }], now)).toEqual([]);
+
+    // A long answer is cut short in the prompt.
+    const long = svc.promptHistory([{ role: 'user', text: 'q', at: at(1) }, { role: 'assistant', text: 'y'.repeat(5000), at: at(1) }], now);
+    expect(long[1].content.length).toBe(1501);
+    expect(long[1].content.endsWith('…')).toBe(true);
+
+    // Never starts on an assistant turn.
+    expect(svc.promptHistory([{ role: 'assistant', text: 'a', at: at(1) }, { role: 'user', text: 'q', at: at(1) }], now)[0].role).toBe('user');
   });
 
   it('someone else\'s conversation id starts a new conversation instead', async () => {

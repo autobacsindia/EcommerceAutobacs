@@ -1,5 +1,7 @@
 import { getRedisClient } from '../redisClient.js';
-import { sprocketConfig, MAX_MESSAGE_CHARS, HISTORY_TURNS_IN_PROMPT } from '../../config/sprocket.js';
+import {
+  sprocketConfig, MAX_MESSAGE_CHARS, HISTORY_TURNS_IN_PROMPT, HISTORY_CHARS_PER_MESSAGE, HISTORY_MAX_AGE_MINUTES,
+} from '../../config/sprocket.js';
 import { staffRoleLabel, STAFF_TEAM_LABELS } from '../../config/staff.js';
 import conversations from '../../repositories/sprocketConversationRepository.js';
 import { runLoop, SprocketError } from './claudeLoop.js';
@@ -42,6 +44,22 @@ export function roleLabelOf(user) {
 
 /** Old [[ref_n]] markers point into an earlier answer's refs; never resend them. */
 const stripMarkers = (text) => String(text || '').replace(/\s*\[\[ref_\d+\]\]/g, '');
+
+/**
+ * The earlier turns worth paying for: the last few, from the last couple of
+ * hours, each cut short. Starts on a user turn. Exported for tests.
+ */
+export function promptHistory(messages, now = new Date()) {
+  const since = now.getTime() - HISTORY_MAX_AGE_MINUTES * 60_000;
+  const recent = (messages || []).slice(-HISTORY_TURNS_IN_PROMPT * 2)
+    .filter((m) => !m.at || new Date(m.at).getTime() >= since);
+  while (recent.length && recent[0].role !== 'user') recent.shift();
+  return recent.map((m) => {
+    const text = stripMarkers(m.text);
+    const clipped = text.length > HISTORY_CHARS_PER_MESSAGE ? `${text.slice(0, HISTORY_CHARS_PER_MESSAGE)}…` : text;
+    return { role: m.role, content: clipped || '…' };
+  });
+}
 
 // ── status ──────────────────────────────────────────────────────────────────
 
@@ -189,9 +207,7 @@ export async function chat(user, { message, conversationId }, emit, { signal, no
 
   let convo = conversationId ? await conversations.findOwned(conversationId, user._id) : null;
   if (!convo) convo = await conversations.create(user._id, now);
-  const history = (convo.messages || []).slice(-HISTORY_TURNS_IN_PROMPT * 2);
-  // The window must start on a user turn.
-  while (history.length && history[0].role !== 'user') history.shift();
+  const history = promptHistory(convo.messages, now);
 
   const refs = new RefBook();
   let out;
@@ -199,7 +215,7 @@ export async function chat(user, { message, conversationId }, emit, { signal, no
     out = await runLoop({
       system: systemBlocks(user, roleLabelOf(user), now),
       messages: [
-        ...history.map((m) => ({ role: m.role, content: stripMarkers(m.text) || '…' })),
+        ...history,
         { role: 'user', content: text },
       ],
       tools: TOOL_DEFS,

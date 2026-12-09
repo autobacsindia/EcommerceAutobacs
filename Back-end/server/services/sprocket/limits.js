@@ -123,6 +123,8 @@ export async function recordUsage({ costUsd, usage = {}, kind = 'chat' }, config
     incr(usageKey(scope, day, 'input_tokens'), Number(usage.input_tokens) || 0, ttl),
     incr(usageKey(scope, day, 'output_tokens'), Number(usage.output_tokens) || 0, ttl),
     incr(usageKey(scope, day, 'cache_read_tokens'), Number(usage.cache_read_input_tokens) || 0, ttl),
+    // Cache writes cost more than plain input: counted so a cold cache shows up in the numbers.
+    incr(usageKey(scope, day, 'cache_write_tokens'), Number(usage.cache_creation_input_tokens) || 0, ttl),
   ]);
   if (total >= config.monthlyBudgetUsd * BUDGET_ALERT_SHARE) await alertOnce(month, total, config);
   return total;
@@ -148,7 +150,7 @@ async function alertOnce(month, total, config) {
 /** Today's usage totals, for the admin. */
 export async function usageToday(now = new Date()) {
   const day = istDay(now);
-  const fields = ['calls:chat', 'calls:briefing', 'input_tokens', 'output_tokens', 'cache_read_tokens'];
+  const fields = ['calls:chat', 'calls:briefing', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens'];
   const values = await Promise.all(fields.map((f) => read(usageKey('sprocket', day, f))));
   return Object.fromEntries(fields.map((f, i) => [f, values[i]]));
 }

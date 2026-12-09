@@ -34,8 +34,20 @@ export const BUDGET_ALERT_SHARE = 0.8;
 /** Characters of one message from a person. Long pastes are not what this is for. */
 export const MAX_MESSAGE_CHARS = 2000;
 
-/** Earlier turns sent back with each message (user + assistant pairs). Older ones stay in history only. */
-export const HISTORY_TURNS_IN_PROMPT = 8;
+/**
+ * Earlier turns sent back with each message (user + assistant pairs). Older ones
+ * stay in the saved history only. Staff questions are mostly self-contained
+ * ("my day", "find order X"); a follow-up needs the last turn or two, not eight.
+ * Every replayed token is billed again on each message — at the full write price
+ * when the person's last message was more than 5 minutes ago (the cache expired).
+ */
+export const HISTORY_TURNS_IN_PROMPT = 4;
+
+/** A replayed earlier message is cut to this many characters (the full text stays saved). */
+export const HISTORY_CHARS_PER_MESSAGE = 1500;
+
+/** Earlier turns older than this are not sent: a question hours later is a new topic. */
+export const HISTORY_MAX_AGE_MINUTES = 120;
 
 /** How long a conversation is kept after its last message. */
 export const CONVERSATION_TTL_DAYS = 30;
@@ -83,6 +95,21 @@ export const sprocketConfig = () => {
   };
 };
 
+/**
+ * Cache writes: 1.25x input for the 5-minute cache, 2x for the 1-hour one. The
+ * response breaks the total down by TTL when it can; without the breakdown,
+ * every write is priced at the 1-hour rate so the guard errs on the high side.
+ */
+function cacheWriteUsd(usage, p, n) {
+  const total = n(usage.cache_creation_input_tokens);
+  const split = usage.cache_creation;
+  if (!split) return total * p.input * 2;
+  const oneHour = n(split.ephemeral_1h_input_tokens);
+  const fiveMin = n(split.ephemeral_5m_input_tokens);
+  const unknown = Math.max(0, total - oneHour - fiveMin);
+  return fiveMin * p.cacheWrite + (oneHour + unknown) * p.input * 2;
+}
+
 /** Estimated USD for one API response's usage. */
 export function estimateCostUsd(model, usage = {}) {
   const key = Object.keys(PRICE_PER_MTOK).find((m) => String(model || '').startsWith(m));
@@ -92,7 +119,7 @@ export function estimateCostUsd(model, usage = {}) {
     n(usage.input_tokens) * p.input
     + n(usage.output_tokens) * p.output
     + n(usage.cache_read_input_tokens) * p.cacheRead
-    + n(usage.cache_creation_input_tokens) * p.cacheWrite
+    + cacheWriteUsd(usage, p, n)
   ) / 1_000_000;
 }
 

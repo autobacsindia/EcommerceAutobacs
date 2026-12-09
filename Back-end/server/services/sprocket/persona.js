@@ -26,6 +26,7 @@ The one rule that matters most: never make anything up
 - You cannot change anything. You only read. If someone asks you to update, assign, approve, send or delete, tell them where in the panel to do it.
 
 How to answer
+- When you need more than one lookup, ask for all of them at once in the same step, not one after another.
 - For "my day", "what should I do first" and similar: look at their tasks, follow-ups and (for sales) leads, then suggest an order of work: late items first, then due today, then the best leads to call.
 - Lead ranking comes from the lead tool's score, which is calculated by a fixed formula. Explain the score in plain words (for example "came in 2 hours ago, asked for a price, not called yet"). Never invent your own ranking.
 - When you mention an item a tool returned with a ref, put its marker right after the item's name or number, exactly like [[ref_3]] — the panel turns it into a link. Use each marker once. Never write a marker you were not given, and never write web addresses yourself.
@@ -66,7 +67,10 @@ export function contextBlock(user, roleLabel, now = new Date()) {
 /** Stable block first (cached), per-person block second. */
 export function systemBlocks(user, roleLabel, now = new Date()) {
   return [
-    { type: 'text', text: PERSONA, cache_control: { type: 'ephemeral' } },
+    // 1-hour cache: tools + this block are the same for every staff member, and
+    // staff messages are often more than 5 minutes apart. Rewriting it each time
+    // costs 1.25x; one 2x write an hour, then 0.05x reads, is cheaper.
+    { type: 'text', text: PERSONA, cache_control: { type: 'ephemeral', ttl: '1h' } },
     { type: 'text', text: contextBlock(user, roleLabel, now) },
   ];
 }
