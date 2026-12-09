@@ -29,6 +29,8 @@ import CategoryMultiSelect, { type CategoryOption } from '@/components/admin/Cat
 import { generateSlug } from '@/lib/utils';
 import { usePanel } from '@/lib/usePanel';
 import ShippingSizeFields from '@/components/admin/ShippingSizeFields';
+import VehicleFitYearsEditor from '@/components/admin/VehicleFitYearsEditor';
+import { fitYearInputError, toFitYearInputs, toFitYearPayload, type FitYearInput, type VehicleFitYear } from '@/lib/vehicleFitYears';
 import { EMPTY_SHIPPING_SIZE, firstShippingSizeError, shippingSizeToForm, shippingSizeToPayload, type ShippingSize, type ShippingSizeForm } from '@/lib/shippingSize';
 import { EMPTY_LISTED_SIZE, firstListedSizeError, listedSizeToForm, listedSizeToPayload, shippingClassToChoice, type ListedSize, type ListedSizeForm, type ShippingClass, type ShippingClassChoice, type ShippingClassSource } from '@/lib/shippingClass';
 
@@ -76,6 +78,7 @@ interface Product {
   packageContents?: string[];
   specifications?: Array<{ key: string; value: string }>;
   compatibleVehicles?: Vehicle[];
+  vehicleFitYears?: VehicleFitYear[];
   tags?: string[];
   seo?: Partial<SeoFormValue>;
   returnPolicy?: {
@@ -175,6 +178,7 @@ export default function EditProductPage() {
   const [packageContents, setPackageContents] = useState<string[]>([]);
   const [specifications, setSpecifications] = useState<{ key: string; value: string }[]>([]);
   const [selectedVehicles, setSelectedVehicles] = useState<string[]>([]);
+  const [fitYears, setFitYears] = useState<Record<string, FitYearInput>>({});
   const [seo, setSeo] = useState<SeoFormValue>(EMPTY_SEO);
   // Variable-product authoring (hydrated from the product below).
   const [productType, setProductType] = useState<'simple' | 'variable'>('simple');
@@ -323,6 +327,7 @@ export default function EditProductPage() {
         );
         setSelectedVehicles(vehicleIds);
       }
+      setFitYears(toFitYearInputs(productData.vehicleFitYears));
           
       // Populate form with product data
       setFormData({
@@ -482,6 +487,15 @@ export default function EditProductPage() {
       setSubmitting(false);
       return;
     }
+    const fitYearError = fitYearInputError(selectedVehicles, fitYears, (id) => {
+      const v = vehicles.find((x) => x._id === id);
+      return v ? `${v.make} ${v.model}` : 'Vehicle';
+    });
+    if (fitYearError) {
+      alert(`Model years — ${fitYearError}`);
+      setSubmitting(false);
+      return;
+    }
     const listedError = firstListedSizeError(listedSize);
     if (listedError) {
       alert(`Parcel size — ${listedError}`);
@@ -569,6 +583,7 @@ export default function EditProductPage() {
       fd.append('categories',      JSON.stringify(selectedCategories));
       fd.append('tags',            JSON.stringify(tagsInput.split(',').map(t => t.trim()).filter(Boolean)));
       fd.append('compatibleVehicles', JSON.stringify(selectedVehicles));
+      fd.append('vehicleFitYears', JSON.stringify(toFitYearPayload(selectedVehicles, fitYears)));
       const validFeatures = features.filter(f => f.trim());
       fd.append('features', JSON.stringify(validFeatures));
       const validWhyChoose = whyChoose.filter(w => w.trim());
@@ -1354,6 +1369,12 @@ export default function EditProductPage() {
                   ))}
                 </div>
                 </div>
+                <VehicleFitYearsEditor
+                  selected={selectedVehicles}
+                  vehicles={vehicles}
+                  value={fitYears}
+                  onChange={setFitYears}
+                />
               </>
               )}
           </div>

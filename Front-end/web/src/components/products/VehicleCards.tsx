@@ -6,6 +6,7 @@ import { motion } from 'framer-motion';
 import { Check } from 'lucide-react';
 
 interface Vehicle {
+  _id?: string;
   make: string;
   model: string;
   slug?: string;
@@ -22,10 +23,12 @@ const vehicleHref = (vehicle: Vehicle) =>
 
 interface VehicleCardsProps {
   vehicles?: Vehicle[];
+  /** vehicle id → "2016–2023" / "2020 onwards". Missing = years not known: shown without. */
+  yearLabels?: Map<string, string>;
   isDark?: boolean;
 }
 
-export default function VehicleCards({ vehicles, isDark = true }: VehicleCardsProps) {
+export default function VehicleCards({ vehicles, yearLabels, isDark = true }: VehicleCardsProps) {
   if (!vehicles || vehicles.length === 0) {
     return (
       <section className="py-16">
@@ -39,7 +42,9 @@ export default function VehicleCards({ vehicles, isDark = true }: VehicleCardsPr
   return (
     <section className="py-16">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-        {vehicles.map((vehicle, index) => (
+        {vehicles.map((vehicle, index) => {
+          const years = vehicle._id ? yearLabels?.get(String(vehicle._id)) : undefined;
+          return (
           <motion.div
             key={index}
             initial={{ opacity: 0, y: 20 }}
@@ -72,6 +77,11 @@ export default function VehicleCards({ vehicles, isDark = true }: VehicleCardsPr
               <h4 className={`font-bold text-lg ${isDark ? 'text-ink' : 'text-ink'}`}>
                 {vehicle.make} {vehicle.model}
               </h4>
+              {years && (
+                <p className="text-sm text-ink-muted" data-testid="vehicle-fit-years">
+                  Model years: <span className="font-semibold text-ink">{years}</span>
+                </p>
+              )}
 
               <Link
                 href={vehicleHref(vehicle)}
@@ -81,7 +91,8 @@ export default function VehicleCards({ vehicles, isDark = true }: VehicleCardsPr
               </Link>
             </div>
           </motion.div>
-        ))}
+          );
+        })}
       </div>
     </section>
   );

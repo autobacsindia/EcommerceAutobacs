@@ -699,6 +699,12 @@ router.delete("/:id/products/:productId", protect, adminOrMarketing, validateIdP
   product.compatibleVehicles = product.compatibleVehicles.filter(
     vehicleId => vehicleId.toString() !== vehicle._id.toString()
   );
+  // Drop that vehicle's model years too, so no year row outlives its fit.
+  if (Array.isArray(product.vehicleFitYears)) {
+    product.vehicleFitYears = product.vehicleFitYears.filter(
+      row => row.vehicle.toString() !== vehicle._id.toString()
+    );
+  }
   await product.save();
 
   res.json({
