@@ -12,9 +12,10 @@ import { jest } from '@jest/globals';
 
 jest.setTimeout(120000);
 
-const api = { calls: 0 };
-const stream = () => {
+const api = { calls: 0, models: [] };
+const stream = (params) => {
   api.calls += 1;
+  api.models.push(params?.model);
   const handlers = [];
   return {
     on(event, fn) { if (event === 'text') handlers.push(fn); return this; },
@@ -71,6 +72,8 @@ async function signedIn(role, staff) {
       const r = agent.post(`${BASE}${url}`);
       return (withCsrf ? r.set('X-XSRF-TOKEN', csrf) : r).send(body);
     },
+    put: (url, body = {}) => agent.put(`${BASE}${url}`).set('X-XSRF-TOKEN', csrf).send(body),
+    del: (url) => agent.delete(`${BASE}${url}`).set('X-XSRF-TOKEN', csrf),
   };
 }
 
@@ -86,6 +89,7 @@ describe('Sprocket routes', () => {
     process.env.ANTHROPIC_API_KEY = 'sk-test-not-real';
     delete process.env.SPROCKET_ENABLED;
     api.calls = 0;
+    api.models.length = 0;
     limits._resetMemoryCounters();
     _resetBriefs();
   });
@@ -142,11 +146,61 @@ describe('Sprocket routes', () => {
       });
       const lines = log.mock.calls.map((c) => c.join(' ')).filter((l) => l.startsWith('[Sprocket] chat'));
       expect(lines).toHaveLength(1);
-      expect(lines[0]).toMatch(/^\[Sprocket\] chat done in \d+ms: 1 text parts, 0 tool steps$/);
+      expect(lines[0]).toMatch(/^\[Sprocket\] chat done in \d+ms: 1 text parts, 0 tool steps ttft=\d+ms rounds=1$/);
       expect(lines.join(' ')).not.toMatch(/Secret question|Hello from Sprocket/);
     } finally {
       log.mockRestore();
     }
+  });
+
+  it('Call mode: streams on the Call-mode model and logs a "call" line with time to first token', async () => {
+    const seller = await signedIn('staff', { team: 'sales', active: true });
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const res = await seller.post('/chat/stream', { message: 'cod available?', mode: 'call' }).buffer(true).parse((r, cb) => {
+        let data = '';
+        r.on('data', (c) => { data += c; });
+        r.on('end', () => cb(null, data));
+      });
+      expect(res.body).toContain('"mode":"call"');
+      expect(api.models).toEqual(['claude-haiku-5-5']);
+      const lines = log.mock.calls.map((c) => c.join(' ')).filter((l) => l.startsWith('[Sprocket] call'));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatch(/^\[Sprocket\] call done in \d+ms: 1 text parts, 0 tool steps ttft=\d+ms rounds=1$/);
+      expect(lines[0]).not.toMatch(/cod available/);
+    } finally {
+      log.mockRestore();
+    }
+    // Same daily cap as any message.
+    expect((await seller.get('/status')).body.usage.used).toBe(1);
+    expect((await seller.post('/chat/stream', { message: 'hi', mode: 'shout' })).status).toBe(400);
+  });
+
+  it('facts sheet: only the admin manages it; a staff member is refused', async () => {
+    const seller = await signedIn('staff', { team: 'sales', active: true });
+    expect((await seller.get('/facts')).status).toBe(403);
+    expect((await seller.post('/facts', { topic: 'cod', question: 'q', answer: 'a', ownerTeam: 'sales' })).status).toBe(403);
+
+    const boss = await signedIn('admin');
+    const bad = await boss.post('/facts', { topic: 'nope', question: 'q', answer: 'a', ownerTeam: 'sales' });
+    expect(bad.status).toBe(400);
+    const made = await boss.post('/facts', {
+      topic: 'cod', question: 'Is cash on delivery available?', answer: 'Yes, up to ₹10,000 in Kerala.', ownerTeam: 'operations',
+    });
+    expect(made.status).toBe(201);
+    const { id } = made.body.fact;
+    expect(made.body.fact).toMatchObject({ topic: 'cod', ownerTeam: 'operations', active: true });
+
+    const edited = await boss.put(`/facts/${id}`, { answer: 'Yes, up to ₹5,000 anywhere in India.' });
+    expect(edited.body.fact.answer).toBe('Yes, up to ₹5,000 anywhere in India.');
+    expect((await boss.post(`/facts/${id}/checked`)).status).toBe(200);
+    const list = await boss.get('/facts');
+    expect(list.body.facts).toHaveLength(1);
+    expect(list.body.topics.map((t) => t.value)).toContain('warranty');
+
+    expect((await boss.put('/facts/not-an-id', { answer: 'x' })).status).toBe(400);
+    expect((await boss.del(`/facts/${id}`)).status).toBe(200);
+    expect((await boss.del(`/facts/${id}`)).status).toBe(404);
   });
 
   it('refuses a POST without the CSRF token, and bad input before any API call', async () => {

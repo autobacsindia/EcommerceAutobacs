@@ -154,10 +154,10 @@ describe('problem photos', () => {
     expect(calls[0].method).toBe('UPLOAD');
     expect(calls[0].path).toBe('/staff/problems/p%2F1/files');
     expect(append).toHaveBeenCalledTimes(1);
-    const [field, part] = append.mock.calls[0] as unknown as [string, { uri: string; type: string; name: string }];
+    const [field, part] = append.mock.calls[0] as unknown as [string, { bytes: unknown; type: string; name: string }];
     append.mockRestore();
     expect(field).toBe('files');
-    expect(part).toMatchObject({ uri: 'file:///shot.jpg', type: 'image/jpeg' });
+    expect(part).toMatchObject({ type: 'image/jpeg', bytes: expect.any(Function) });
     expect(part.name).toMatch(/^photo-\d+\.jpg$/);
   });
 });

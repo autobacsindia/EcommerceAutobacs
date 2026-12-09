@@ -5,7 +5,7 @@
  * `can` follows the server's rule for the demo viewer (EXPO_PUBLIC_WS_MOCK_TEAM):
  * accounts and the admin approve / decline / hold; only the admin pays.
  */
-import type { PayCan, PayDeskApi, PayDetail, PayStatus } from './payDesk';
+import type { PayCan, PayDeskApi, PayDetail, PayStatus, ToPayPage, ToPayRow, ToPayTotals, ToPayType } from './payDesk';
 
 const wait = (ms = 200) => new Promise((r) => setTimeout(r, ms));
 const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
@@ -73,8 +73,50 @@ function move(id: string, status: PayStatus, action: string, note = '', patch: P
   return next;
 }
 
+const TO_PAY_LABELS: Record<ToPayType, string> = {
+  supplier: 'Supplier payment', expense: 'Expense', reimbursement: 'Reimbursement', subscription: 'Subscription / due',
+  refund_bank: 'Customer refund — bank transfer', refund_order: 'Customer refund — order / cancelled item',
+  refund_extra: 'Customer refund — extra charge', affiliate: 'Affiliate payout',
+};
+/** The demo admin's "To pay": the approved / held requests above plus a few refunds (fixed demo figures). */
+function toPayRows(): ToPayRow[] {
+  const fromRequests: ToPayRow[] = rows.filter((r) => r.status === 'approved' || r.status === 'on_hold').map((r) => ({
+    key: `request:${r.id}`, type: r.kind === 'supplier' ? 'supplier' : 'expense', typeLabel: '', id: r.id, ref: r.number,
+    who: r.payee?.name || r.requestedBy || '', detail: r.requestedBy ? `Raised by ${r.requestedBy}` : '',
+    amount: r.amount, amountNote: '', status: r.status === 'on_hold' ? 'on_hold' : 'to_pay', statusLabel: '', waitingSince: r.createdAt,
+  }));
+  const extra: ToPayRow[] = [
+    { key: 'return:rr2', type: 'refund_bank', typeLabel: '', id: 'rr2', ref: 'RT-0094', who: 'Shree Motors', detail: 'AB-10391 · Sent by Demo Accounts', amount: 19100, amountNote: '', status: 'to_pay', statusLabel: '', waitingSince: ago(1) },
+    { key: 'refund:o5:c1', type: 'refund_order', typeLabel: '', id: 'o5', ref: '#AB-24098', who: 'Anil K', detail: 'Door visor', amount: 2500, amountNote: 'The bank did not answer. Try again.', status: 'failed', statusLabel: '', waitingSince: ago(20) },
+    { key: 'affiliate:a1', type: 'affiliate', typeLabel: '', id: 'a1', ref: 'AF-1A2B', who: 'Drive Kerala', detail: 'Code DRIVEKL', amount: 3200, amountNote: '', status: 'to_pay', statusLabel: '', waitingSince: ago(70) },
+  ];
+  const STATUS = { to_pay: 'To pay', on_hold: 'On hold', failed: 'Failed — needs action' } as const;
+  return [...fromRequests, ...extra]
+    .map((r) => ({ ...r, typeLabel: TO_PAY_LABELS[r.type], statusLabel: STATUS[r.status] }))
+    .sort((a, b) => (a.waitingSince || '').localeCompare(b.waitingSince || ''));
+}
+function totals(list: ToPayRow[]): ToPayTotals {
+  const t: ToPayTotals = { count: 0, total: 0, onHold: 0, onHoldTotal: 0, failed: 0, unpriced: 0 };
+  for (const r of list) {
+    t.count += 1;
+    if (r.status === 'failed') t.failed += 1;
+    if (r.status === 'on_hold') { t.onHold += 1; t.onHoldTotal += r.amount ?? 0; } else if (r.amount == null) t.unpriced += 1; else t.total += r.amount;
+  }
+  return t;
+}
+
 export function createMockPayDeskApi(): PayDeskApi {
   return {
+    async toPay(type): Promise<ToPayPage> {
+      await wait(300);
+      if (VIEWER !== 'admin') throw new Error('Not authorized.');
+      const all = toPayRows();
+      const kinds = [...new Set(all.map((r) => r.type))];
+      return {
+        items: type ? all.filter((r) => r.type === type) : all, nextCursor: null, type, truncated: false,
+        summary: { ...totals(all), byType: kinds.map((k) => ({ type: k, label: TO_PAY_LABELS[k], ...totals(all.filter((r) => r.type === k)) })) },
+      };
+    },
     async get(id) {
       await wait();
       const r = rows.find((x) => x.id === id);

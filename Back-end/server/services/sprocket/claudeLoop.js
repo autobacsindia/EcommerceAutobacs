@@ -68,12 +68,23 @@ function mapApiError(err) {
  * @param {(name: string, input: unknown) => Promise<{ content: string, isError?: boolean }>} args.runTool
  * @param {(text: string) => void} [args.onText]
  * @param {(name: string) => void} [args.onTool]
- * @param {{ model: string, effort: string, maxTokens: number, maxToolRounds: number, timeoutMs: number }} args.config
+ * @param {{ model: string, effort: string, maxTokens: number, maxToolRounds: number, timeoutMs: number, budgetPerRound?: boolean }} args.config
+ *   budgetPerRound: maxTokens caps each round instead of the whole reply (Call mode:
+ *   a small cap, and a lookup round must not starve the answer round)
  * @param {AbortSignal} [args.signal]  the browser went away: stop spending
- * @returns {Promise<{ text: string, usage: object, costUsd: number, stopReason: string, model: string, rounds: number }>}
+ * @param {() => number} [args.clock]  tests only
+ * @returns {Promise<{ text: string, usage: object, costUsd: number, stopReason: string, model: string, rounds: number, firstTokenMs: number|null }>}
  */
-export async function runLoop({ system, messages, tools, runTool, onText = () => {}, onTool = () => {}, config, signal }) {
+export async function runLoop({
+  system, messages, tools, runTool, onText = () => {}, onTool = () => {}, config, signal, clock = Date.now,
+}) {
   const convo = [...messages];
+  const startedAt = clock();
+  // Time to the first visible word, the number a person on a call feels. Counts only.
+  let firstTokenMs = null;
+  const perRound = config.budgetPerRound === true;
+  // Never below what a tool call needs; a small per-round cap is used as is.
+  const floor = perRound ? 1 : 256;
   const fallback = SUPPORTS_FALLBACK.test(config.model);
   let usage = {};
   let costUsd = 0;
@@ -92,7 +103,7 @@ export async function runLoop({ system, messages, tools, runTool, onText = () =>
     const params = {
       model: config.model,
       // The whole reply shares one output budget across tool rounds.
-      max_tokens: Math.max(256, outputLeft),
+      max_tokens: perRound ? config.maxTokens : Math.max(256, outputLeft),
       output_config: { effort: config.effort },
       // Auto-caches the last cacheable block, so tool rounds reuse the turn so far.
       cache_control: { type: 'ephemeral' },
@@ -107,7 +118,10 @@ export async function runLoop({ system, messages, tools, runTool, onText = () =>
       const stream = fallback
         ? getClient().beta.messages.stream({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }, options)
         : getClient().messages.stream(params, options);
-      stream.on('text', (delta) => { text += delta; roundText += delta; onText(delta); });
+      stream.on('text', (delta) => {
+        if (firstTokenMs === null && delta) firstTokenMs = clock() - startedAt;
+        text += delta; roundText += delta; onText(delta);
+      });
       message = await stream.finalMessage();
       jsonRetries = 0;
       finalText = roundText;
@@ -125,13 +139,13 @@ export async function runLoop({ system, messages, tools, runTool, onText = () =>
     model = message.model || model;
     usage = sumUsage(usage, message.usage);
     costUsd += estimateCostUsd(model, message.usage);
-    outputLeft -= message.usage?.output_tokens || 0;
+    if (!perRound) outputLeft -= message.usage?.output_tokens || 0;
     stopReason = message.stop_reason;
 
     if (message.stop_reason === 'refusal') break;
     const toolUses = (message.content || []).filter((b) => b.type === 'tool_use');
     if (message.stop_reason !== 'tool_use' || toolUses.length === 0) break; // end_turn, max_tokens on text, pause…
-    if (rounds > config.maxToolRounds || outputLeft < 256) { stopReason = 'max_rounds'; break; }
+    if (rounds > config.maxToolRounds || outputLeft < floor) { stopReason = 'max_rounds'; break; }
 
     convo.push({ role: 'assistant', content: message.content });
     onText('\n\n');
@@ -150,7 +164,7 @@ export async function runLoop({ system, messages, tools, runTool, onText = () =>
     convo.push({ role: 'user', content: results });
   }
 
-  return { text: text.trim(), finalText: finalText.trim(), usage, costUsd, stopReason, model, rounds };
+  return { text: text.trim(), finalText: finalText.trim(), usage, costUsd, stopReason, model, rounds, firstTokenMs };
 }
 
 /** Tests only. */
