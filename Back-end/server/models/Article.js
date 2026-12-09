@@ -44,11 +44,10 @@ ArticleSchema.index({ title: 'text', content: 'text', excerpt: 'text', tags: 'te
 });
 
 // Auto-set publishedAt when status changes to published
-ArticleSchema.pre("save", function (next) {
+ArticleSchema.pre("save", function () {
   if (this.isModified("status") && this.status === "published" && !this.publishedAt) {
     this.publishedAt = new Date();
   }
-  next();
 });
 
 // Old slugs are kept so a renamed URL 301s instead of 404ing — see the plugin.

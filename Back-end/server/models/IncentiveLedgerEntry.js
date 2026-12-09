@@ -72,13 +72,12 @@ IncentiveLedgerEntrySchema.index({ earnerKey: 1, eventAt: -1, _id: -1 }, { name:
 
 // Ledger rows are append-only. Block the obvious mutation paths so a future
 // caller gets an error rather than silently rewriting a payroll record.
-const immutable = function (next) { next(new Error('IncentiveLedgerEntry is append-only')); };
+const immutable = function () { throw new Error('IncentiveLedgerEntry is append-only'); };
 for (const op of ['updateOne', 'updateMany', 'findOneAndUpdate', 'replaceOne', 'deleteOne', 'deleteMany', 'findOneAndDelete']) {
   IncentiveLedgerEntrySchema.pre(op, immutable);
 }
-IncentiveLedgerEntrySchema.pre('save', function (next) {
-  if (!this.isNew) return next(new Error('IncentiveLedgerEntry is append-only'));
-  next();
+IncentiveLedgerEntrySchema.pre('save', function () {
+  if (!this.isNew) throw new Error('IncentiveLedgerEntry is append-only');
 });
 
 export default mongoose.model('IncentiveLedgerEntry', IncentiveLedgerEntrySchema);
