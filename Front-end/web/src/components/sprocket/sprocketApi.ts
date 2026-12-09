@@ -38,7 +38,12 @@ export type SprocketMessage = {
   feedback?: 'up' | 'down' | null;
   /** When the server saved it (ISO). */
   at?: string;
+  /** 'call' when it was asked in Call mode (absent for a normal chat answer). */
+  mode?: 'call';
 };
+
+/** 'call' = the executive is on a live customer call: a short read-out answer. */
+export type SprocketMode = 'chat' | 'call';
 
 export type SprocketConversation = { conversationId: string | null; messages: SprocketMessage[] };
 
@@ -55,7 +60,7 @@ export type StreamEvent =
   | { event: 'status'; data: { phase: string } }
   | { event: 'delta'; data: { text: string } }
   | { event: 'tool'; data: { label: string } }
-  | { event: 'done'; data: { conversationId: string; messageId: string | null; refs: SprocketRef[]; replaceText?: string; usage: SprocketUsage } }
+  | { event: 'done'; data: { conversationId: string; messageId: string | null; refs: SprocketRef[]; replaceText?: string; usage: SprocketUsage; mode?: SprocketMode } }
   | { event: 'error'; data: { message: string; off?: boolean; cap?: boolean } };
 
 /**
@@ -85,7 +90,7 @@ export function parseSse(buffer: string): { events: StreamEvent[]; rest: string 
 
 /** Sends one message and calls `onEvent` for each streamed event. Resolves when the stream ends. */
 export async function streamChat(
-  body: { message: string; conversationId?: string | null },
+  body: { message: string; conversationId?: string | null; mode?: SprocketMode },
   onEvent: (e: StreamEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
@@ -115,3 +120,37 @@ export async function streamChat(
   }
   if (buffer.trim()) parseSse(`${buffer}\n\n`).events.forEach(onEvent);
 }
+
+// ── business facts sheet (admin only) ─────────────────────────────────────────
+
+export type FactTopic = 'delivery' | 'cod' | 'returns' | 'warranty' | 'fitting' | 'store' | 'payment' | 'gst' | 'other';
+
+export type SprocketFact = {
+  id: string;
+  topic: FactTopic;
+  question: string;
+  answer: string;
+  ownerTeam: string;
+  lastCheckedAt: string;
+  active: boolean;
+  updatedAt?: string;
+};
+
+export type SprocketFactInput = Pick<SprocketFact, 'topic' | 'question' | 'answer' | 'ownerTeam'> & { active?: boolean };
+
+export type SprocketFactsSheet = {
+  facts: SprocketFact[];
+  topics: { value: FactTopic; label: string }[];
+  max: number;
+  staleDays: number;
+};
+
+export const getFacts = () => apiClient.get<SprocketFactsSheet>('/staff/sprocket/facts');
+export const createFact = (body: SprocketFactInput) =>
+  apiClient.post<{ fact: SprocketFact }>('/staff/sprocket/facts', body, { retries: 0 });
+export const updateFact = (id: string, body: Partial<SprocketFactInput>) =>
+  apiClient.put<{ fact: SprocketFact }>(`/staff/sprocket/facts/${encodeURIComponent(id)}`, body, { retries: 0 });
+export const markFactChecked = (id: string) =>
+  apiClient.post<{ fact: SprocketFact }>(`/staff/sprocket/facts/${encodeURIComponent(id)}/checked`, {}, { retries: 0 });
+export const deleteFact = (id: string) =>
+  apiClient.delete<{ success: boolean }>(`/staff/sprocket/facts/${encodeURIComponent(id)}`, { retries: 0 });

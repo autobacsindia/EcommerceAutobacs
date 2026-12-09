@@ -14,6 +14,8 @@ import * as paymentRequests from '../paymentRequestService.js';
 import { BASE_CURRENCY } from '../../config/expenseCategories.js';
 import { STAFF_TEAM_LABELS } from '../../config/staff.js';
 import { rankLeads } from './leadRank.js';
+import { lookupFacts } from './facts.js';
+import { FACT_TOPIC_VALUES } from '../../config/sprocket.js';
 
 /**
  * Sprocket's tools. READ ONLY, and every one runs as the signed-in person:
@@ -525,7 +527,20 @@ export const TOOL_DEFS = Object.freeze([
     description: 'Payment and expense requests waiting for the signed-in person, oldest first (up to 10), with the count and rupee total. Accounts: requests waiting for approval. The admin: those plus approved ones waiting to be paid. Anyone else: their own requests not finished yet. Use for "any payment requests", "what is waiting for my approval".',
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
+  {
+    name: 'business_facts',
+    description: 'The admin-kept facts sheet about the business: delivery time and charges, cash on delivery, returns and refunds, warranty, fitting service, store address and hours, payment options, GST bill. Optional topic narrows it; optional query ranks by words. Each fact has the owner team and the date it was last checked. The ONLY source for these answers — if it has nothing, say you are not sure and name the team to ask.',
+    input_schema: {
+      type: 'object',
+      properties: { topic: { type: 'string', enum: [...FACT_TOPIC_VALUES] }, query: str(100) },
+      additionalProperties: false,
+    },
+  },
 ].map((t) => ({ ...t, eager_input_streaming: true })));
+
+/** The tools a person on a live call needs: facts, stock and fitment, one order. Fewer tools, faster answer. */
+export const CALL_TOOL_NAMES = Object.freeze(['business_facts', 'search_products', 'vehicle_fitment', 'find_order']);
+export const CALL_TOOL_DEFS = Object.freeze(TOOL_DEFS.filter((t) => CALL_TOOL_NAMES.includes(t.name)));
 
 const RUNNERS = {
   my_tasks: myTasks,
@@ -537,6 +552,7 @@ const RUNNERS = {
   team_issues: teamIssues,
   orders_summary: ordersSummary,
   my_approvals: myApprovals,
+  business_facts: lookupFacts,
 };
 
 /**
