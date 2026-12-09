@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Sentry from '@sentry/nextjs';
-import { Loader2, RefreshCw, Send, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { Loader2, Phone, RefreshCw, Send, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { viewerOf } from '@/lib/entityLinks';
 import { sprocketKeys } from '@/hooks/queries/keys';
@@ -12,7 +12,7 @@ import SprocketIcon from './SprocketIcon';
 import SprocketText, { streamingText } from './SprocketText';
 import {
   getBriefing, getConversation, getStatus, refreshBriefing, sendFeedback, streamChat,
-  type SprocketBriefing, type SprocketMessage, type SprocketUsage,
+  type SprocketBriefing, type SprocketMessage, type SprocketMode, type SprocketUsage,
 } from './sprocketApi';
 
 /**
@@ -27,6 +27,28 @@ export const QUICK_ACTIONS = [
   { label: 'Late follow-ups', prompt: 'Show my late follow-ups and what to do about each.' },
   { label: 'Find a product', prompt: 'Help me find a product. What fits a 2022 Mahindra Thar?' },
 ] as const;
+
+/**
+ * Call mode: a GTM executive is on the phone and reads the answer out. One tap
+ * for the questions customers ask most; each is one of the day's messages.
+ */
+export const CALL_ACTIONS = [
+  { label: 'Delivery time', prompt: 'How long does delivery take, and what does it cost?' },
+  { label: 'Cash on delivery', prompt: 'Is cash on delivery available?' },
+  { label: 'Returns & refunds', prompt: 'What is the return and refund policy?' },
+  { label: 'Warranty', prompt: 'What warranty do we give?' },
+  { label: 'Fitting', prompt: 'Do you fit the accessories, and how does a customer book fitting?' },
+  { label: 'Store & hours', prompt: 'Where is the store and what are the opening hours?' },
+] as const;
+
+/** Per-browser convenience only: the toggle remembers itself across reloads. */
+export const ON_CALL_STORAGE_KEY = 'sprocket:onCall';
+const readOnCall = () => {
+  try { return window.localStorage.getItem(ON_CALL_STORAGE_KEY) === '1'; } catch { return false; }
+};
+const writeOnCall = (on: boolean) => {
+  try { window.localStorage.setItem(ON_CALL_STORAGE_KEY, on ? '1' : '0'); } catch { /* private mode: not remembered */ }
+};
 
 type Turn = SprocketMessage & { pending?: boolean; activity?: string; failed?: boolean };
 
@@ -97,7 +119,9 @@ export default function SprocketChat() {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [usage, setUsage] = useState<SprocketUsage | null>(null);
+  const [onCall, setOnCall] = useState(false);
   const seeded = useRef(false);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const abort = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
 
@@ -110,6 +134,16 @@ export default function SprocketChat() {
   }, [history.data]);
 
   useEffect(() => () => abort.current?.abort(), []);
+  // Read after mount: localStorage is not there during the server render.
+  useEffect(() => { setOnCall(readOnCall()); }, []);
+
+  const toggleCall = () => {
+    const next = !onCall;
+    setOnCall(next);
+    writeOnCall(next);
+    // On a call, typing starts at once.
+    if (next) inputRef.current?.focus();
+  };
   useEffect(() => { endRef.current?.scrollIntoView?.({ block: 'end' }); }, [turns]);
 
   const off = status.data && !status.data.enabled ? status.data.message : null;
@@ -158,16 +192,18 @@ export default function SprocketChat() {
   async function send(text: string) {
     const message = text.trim();
     if (!message || sending) return;
+    const mode: SprocketMode = onCall ? 'call' : 'chat';
+    const callTag = mode === 'call' ? { mode: 'call' as const } : {};
     setInput('');
     setSending(true);
-    setTurns((ts) => [...ts, { role: 'user', text: message }, { role: 'assistant', text: '', pending: true, activity: 'Thinking' }]);
+    setTurns((ts) => [...ts, { role: 'user', text: message, ...callTag }, { role: 'assistant', text: '', pending: true, activity: 'Thinking', ...callTag }]);
     const ctrl = new AbortController();
     abort.current = ctrl;
     const startedAt = Date.now();
     let ended = false; // a done or error event arrived
     let deltas = 0;
     try {
-      await streamChat({ message, conversationId }, (e) => {
+      await streamChat({ message, conversationId, ...(mode === 'call' ? { mode } : {}) }, (e) => {
         if (e.event === 'done' || e.event === 'error') ended = true;
         if (e.event === 'delta') deltas += 1;
         if (e.event === 'delta') patchLast((t) => ({ ...t, text: t.text + e.data.text, activity: undefined }));
@@ -235,16 +271,38 @@ export default function SprocketChat() {
         <p role="status" className="rounded-xl border border-gray-200 bg-white p-6 text-center text-sm text-gray-600">{off}</p>
       ) : (
         <>
-          <BriefingCard viewer={viewer} />
+          <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 ${onCall ? 'border-emerald-300 bg-emerald-50' : 'border-gray-200 bg-white'}`}>
+            <div className="min-w-0">
+              <p className={`text-sm font-medium ${onCall ? 'text-emerald-900' : 'text-gray-800'}`}>
+                {onCall ? 'Call mode is on' : 'On a customer call?'}
+              </p>
+              <p className="text-xs text-gray-500">
+                {onCall
+                  ? 'Short answers to read out: one line, a few points and where it came from.'
+                  : 'Turn this on for quick, read-out answers while you talk.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={onCall}
+              onClick={toggleCall}
+              className={`inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium ${onCall ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`}
+            >
+              <Phone className="h-4 w-4" aria-hidden="true" /> On a call
+            </button>
+          </div>
 
-          <div className="flex flex-wrap gap-2" aria-label="Quick questions">
-            {QUICK_ACTIONS.map((a) => (
+          {!onCall && <BriefingCard viewer={viewer} />}
+
+          <div className="flex flex-wrap gap-2" aria-label={onCall ? 'Common customer questions' : 'Quick questions'}>
+            {(onCall ? CALL_ACTIONS : QUICK_ACTIONS).map((a) => (
               <button
                 key={a.label}
                 type="button"
                 disabled={sending}
                 onClick={() => void send(a.prompt)}
-                className="rounded-full border border-sky-200 bg-white px-3 py-1 text-sm text-sky-800 hover:bg-sky-50 disabled:opacity-50"
+                className={`rounded-full border bg-white px-3 py-1 text-sm disabled:opacity-50 ${onCall ? 'border-emerald-200 text-emerald-800 hover:bg-emerald-50' : 'border-sky-200 text-sky-800 hover:bg-sky-50'}`}
               >
                 {a.label}
               </button>
@@ -262,7 +320,7 @@ export default function SprocketChat() {
                 </div>
               ) : (
                 <div key={t.id ?? `a${i}`} className="max-w-[90%]">
-                  <div className={`rounded-2xl rounded-bl-sm px-3 py-2 text-sm leading-relaxed ${t.failed ? 'bg-amber-50 text-amber-900' : 'bg-gray-50 text-gray-800'}`}>
+                  <div className={`rounded-2xl rounded-bl-sm px-3 py-2 leading-relaxed ${t.mode === 'call' ? 'text-base' : 'text-sm'} ${t.failed ? 'bg-amber-50 text-amber-900' : t.mode === 'call' ? 'border border-emerald-100 bg-emerald-50/60 text-gray-900' : 'bg-gray-50 text-gray-800'}`}>
                     {t.text && (
                       <SprocketText text={t.pending ? streamingText(t.text) : t.text} refs={t.pending ? [] : t.refs} viewer={viewer} />
                     )}
@@ -294,12 +352,13 @@ export default function SprocketChat() {
             <label htmlFor="sprocket-input" className="sr-only">Ask Sprocket</label>
             <textarea
               id="sprocket-input"
-              rows={2}
+              ref={inputRef}
+              rows={onCall ? 1 : 2}
               maxLength={2000}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input); } }}
-              placeholder="Ask Sprocket… e.g. status of order 12345"
+              placeholder={onCall ? 'What did the customer ask? e.g. creta 2023 roof rail stock' : 'Ask Sprocket… e.g. status of order 12345'}
               className="flex-1 resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
             />
             <button
