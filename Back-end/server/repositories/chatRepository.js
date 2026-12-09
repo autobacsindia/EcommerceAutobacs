@@ -195,7 +195,7 @@ const chatRepository = {
   setReaction: (id, userId, emoji, on, max) => ChatMessage.findOneAndUpdate(
     { _id: id, deletedAt: null },
     [reactionStage(userId, emoji, on, max)],
-    { new: true, projection: { channel: 1, threadRoot: 1, reactions: 1 } },
+    { new: true, updatePipeline: true, projection: { channel: 1, threadRoot: 1, reactions: 1 } },
   ).lean(),
   /** Soft-delete. Returns the message as it now stands, or null. */
   deleteOwnMessage: (id, sender, { notBefore, at = new Date() }) =>
@@ -436,7 +436,7 @@ const chatRepository = {
           lastReadSeq: part === 'updates' ? chat : { $max: [chat, seq] },
         },
       },
-    ], { upsert: true });
+    ], { upsert: true, updatePipeline: true });
   },
 
   /**
@@ -455,7 +455,7 @@ const chatRepository = {
           lastReadSeq: part === 'chat' ? { $min: [chat, seq] } : chat,
         },
       },
-    ], { upsert: true, new: true }).select('lastReadSeq lastReadUpdatesSeq').lean();
+    ], { upsert: true, new: true, updatePipeline: true }).select('lastReadSeq lastReadUpdatesSeq').lean();
   },
 
   /**

@@ -50,7 +50,7 @@ class CampaignMemberRepository extends BaseRepository {
           },
         },
       ],
-      { new: true, session }
+      { new: true, session, updatePipeline: true }
     );
   }
 

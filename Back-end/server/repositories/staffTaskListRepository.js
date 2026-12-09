@@ -31,6 +31,7 @@ const staffTaskListRepository = {
   archive: (ids, at) => StaffTaskList.updateMany(
     { _id: { $in: ids }, archivedAt: null },
     [{ $set: { archivedAt: at, nameKey: { $concat: ['$nameKey', '#', { $toString: '$_id' }] }, rev: { $add: ['$rev', 1] } } }],
+    { updatePipeline: true },
   ),
 };
 

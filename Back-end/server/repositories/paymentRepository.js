@@ -156,7 +156,7 @@ class PaymentRepository extends BaseRepository {
           },
         },
       ],
-      { new: true }
+      { new: true, updatePipeline: true }
     );
     if (!updated) return null;
 

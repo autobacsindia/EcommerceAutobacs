@@ -107,7 +107,7 @@ WarehouseInventorySchema.methods.decrementStock = async function(quantity) {
         reservedQuantity: { $max: [0, { $subtract: ['$reservedQuantity', quantity] }] }
       }
     }],
-    { new: true }
+    { new: true, updatePipeline: true }
   );
   if (!updated) throw new Error('Insufficient stock to decrement');
   Object.assign(this, updated.toObject());

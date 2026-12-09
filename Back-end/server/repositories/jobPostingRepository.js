@@ -28,8 +28,8 @@ const PUBLIC_FIELDS =
  */
 const capOf = (field) => {
   const path = JobPosting.schema.path(field);
-  // Array-of-String paths carry maxlength on the caster, not the path itself.
-  const cap = path?.options?.maxlength ?? path?.caster?.options?.maxlength;
+  // Array-of-String paths carry maxlength on the element type (embeddedSchemaType), not the path itself.
+  const cap = path?.options?.maxlength ?? path?.embeddedSchemaType?.options?.maxlength;
   if (typeof cap !== 'number') {
     // A renamed/removed path would otherwise silently disable the guard and
     // hand the over-long value straight to the validator.
