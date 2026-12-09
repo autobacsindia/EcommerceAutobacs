@@ -194,6 +194,8 @@ export type WorkOrder = Omit<WorkRow, 'lines'> & {
   canDispatchOwn: boolean;
   /** Seller, sales head or admin — shows the "Send to customer" WhatsApp button. */
   canContactCustomer: boolean;
+  /** Admin, Accounts or the Marketing head, while a refund is unfinished — shows "Check Razorpay". */
+  canCheckRazorpay?: boolean;
   /** Accounts or admin — the customer's saved bank account for refunds / NEFT. */
   canSeeCustomerBank?: boolean;
   /**

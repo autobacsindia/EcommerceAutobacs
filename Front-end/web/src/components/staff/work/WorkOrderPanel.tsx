@@ -36,6 +36,7 @@ import OrderExtraCharges from '@/components/payments/extras/OrderExtraCharges';
 import OrderJourney from '@/components/orders/OrderJourney';
 import RaiseReturnButton from '@/components/staff/returns/RaiseReturnDialog';
 import PanelOrderRating from '@/components/orderRating/PanelOrderRating';
+import CheckRazorpayButton from '@/components/admin/CheckRazorpayButton';
 import FilePicker from '@/components/payments/FilePicker';
 import { money } from '@/components/payments/api';
 import { MAX_ATTACHMENTS, MAX_ATTACHMENTS_PER_RECORD, PHOTO_OR_PDF } from '@/lib/attachments';
@@ -158,6 +159,8 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
       predicate: (query) => JSON.stringify(query.queryKey) !== JSON.stringify(self),
     });
   };
+  /** "Check Razorpay" changed this order's refunds: reload it and the lists it sits in. */
+  const refreshAfterCheck = () => { queryClient.invalidateQueries({ queryKey: staffKeys.orders() }); };
   const act = useMutation({
     mutationFn: ({ path, body }: { path: string; body: unknown }) =>
       apiClient.post<OrderResponse>(`/staff/work/orders/${orderId}${path}`, body),
@@ -566,6 +569,16 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
               </li>
             ))}
           </ul>
+          {/*
+            Asks Razorpay what has really gone back and records it — for a refund made by
+            hand in the Razorpay dashboard. It never sends money. The website also runs
+            this check by itself every 30 minutes; the button is for "I just refunded it".
+          */}
+          {o.canCheckRazorpay && (
+            <div className="mt-2 max-w-xs">
+              <CheckRazorpayButton orderId={o.id} disabled={busy} onChanged={refreshAfterCheck} />
+            </div>
+          )}
         </div>
       )}
 

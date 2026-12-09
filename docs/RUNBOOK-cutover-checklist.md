@@ -142,10 +142,14 @@ frontend Razorpay key: checkout and the EMI widget read Railway's `RAZORPAY_KEY_
 
 ## Step 4 — Legacy WordPress images
 
-`autobacsindia.com/wp-content/**` images die when the apex leaves WordPress. **Migrate any
-remaining logos/images to Cloudinary first**, then set `NEXT_PUBLIC_ALLOW_WP_IMAGES=false`
-on Vercel and redeploy. (The allowlist is env-gated in `next.config.ts`, so this needs no
-code edit.)
+The apex already serves the new storefront, which answers **410** for every
+`/wp-content/` path, so any `wp-content` URL left in the database is a broken image.
+The catalog is clean; what remains (2026-12-09 audit) is old WooCommerce order lines
+and two blog lightbox links. Steps, counts and rollback:
+**[RUNBOOK-wp-content-images.md](RUNBOOK-wp-content-images.md)**.
+
+There is no image allowlist to remove any more: `next.config.ts` uses a custom loader
+(no `remotePatterns`), and the CSP `img-src` never listed the apex.
 
 ---
 

@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import noLegacyWpUrlsPlugin from './plugins/noLegacyWpUrls.js';
 
 // External press / media coverage cards rendered on the public /media page.
 // Each card links OUT to a third-party publication (Business Standard, ThePrint, …),
@@ -25,5 +26,7 @@ const PressCoverageSchema = new mongoose.Schema(
 
 // Public listing order: featured first, then manual order, then newest.
 PressCoverageSchema.index({ status: 1, featured: -1, order: 1, createdAt: -1 });
+
+PressCoverageSchema.plugin(noLegacyWpUrlsPlugin);
 
 export default mongoose.model("PressCoverage", PressCoverageSchema);

@@ -283,3 +283,62 @@ describe('remainingRefundable — partial cancellations', () => {
     expect(remainingRefundable({ totalAmount: 1000 }).remainingRupees).toBe(1000);
   });
 });
+
+/**
+ * Price corrections (Order.priceCorrections): money already sent back on a line the
+ * customer kept. Every later refund of that line, and the order's headroom, must see it —
+ * otherwise the same money goes back twice.
+ */
+describe('price corrections', () => {
+  const twoLines = (priceCorrections) => order({
+    subtotal: 11950, discount: 0, shippingCost: 0, totalAmount: 11950,
+    items: [
+      { _id: 'lineA', product: 'p1', quantity: 2, price: 2500 },
+      { _id: 'lineB', product: 'p2', quantity: 1, price: 6950 },
+    ],
+    priceCorrections,
+  });
+  const fix = (o = {}) => ({ _id: 'c1', lineId: 'lineA', units: 2, amountPaise: 80000, status: 'paid', ...o });
+
+  it('takes an approved or paid correction off the line it was made on, and only that line', () => {
+    for (const status of ['approved', 'paid']) {
+      const o = twoLines([fix({ status })]);
+      expect(refundableForLines(o, [{ itemId: 'lineA', quantity: 2 }]).netRupees).toBe(4200);
+      expect(refundableForLines(o, [{ itemId: 'lineB', quantity: 1 }]).netRupees).toBe(6950);
+    }
+  });
+
+  it('ignores a correction that never committed money', () => {
+    for (const status of ['awaiting_approval', 'rejected', 'cancelled']) {
+      expect(refundableForLines(twoLines([fix({ status })]), [{ itemId: 'lineA', quantity: 2 }]).netRupees).toBe(5000);
+    }
+  });
+
+  it('spreads it over the units it was raised on, rounding against the refund', () => {
+    // ₹800 over 2 units → ₹400 each.
+    expect(refundableForLines(twoLines([fix()]), [{ itemId: 'lineA', quantity: 1 }]).netRupees).toBe(2100);
+    // ₹100.01 over 2 units: 5000.5 paise each → 5001 taken off, never 5000.
+    expect(refundableForLines(twoLines([fix({ amountPaise: 10001 })]), [{ itemId: 'lineA', quantity: 1 }]).netRupees).toBe(2449.99);
+  });
+
+  it('puts the whole correction on the one unit left when the other was already cancelled', () => {
+    const o = twoLines([fix({ units: 1 })]);
+    expect(refundableForLines(o, [{ itemId: 'lineA', quantity: 1 }]).netRupees).toBe(1700);
+  });
+
+  it('adds up several corrections on one line and never goes below zero', () => {
+    const o = twoLines([fix(), fix({ _id: 'c2', amountPaise: 20000, status: 'approved' })]);
+    expect(refundableForLines(o, [{ itemId: 'lineA', quantity: 2 }]).netRupees).toBe(4000);
+    const over = twoLines([fix({ amountPaise: 900000 })]);
+    expect(refundableForLines(over, [{ itemId: 'lineA', quantity: 2 }]).netRupees).toBe(0);
+  });
+
+  it('counts committed corrections against what the order can still refund', () => {
+    const o = twoLines([fix(), fix({ _id: 'c2', amountPaise: 20000, status: 'approved' }), fix({ _id: 'c3', status: 'awaiting_approval' })]);
+    expect(remainingRefundable(o, [])).toEqual({ capturedRupees: 11950, alreadyRefundedRupees: 1000, remainingRupees: 10950 });
+    // On top of a return refund, not instead of it.
+    expect(remainingRefundable(o, [{ _id: 'r', refund: { status: 'completed', finalAmount: 6950 } }]).remainingRupees).toBe(4000);
+    // The Payment row is a floor: a paid correction already added to it is not counted twice.
+    expect(remainingRefundable(o, [], null, { refundAmount: 800 }).remainingRupees).toBe(10950);
+  });
+});

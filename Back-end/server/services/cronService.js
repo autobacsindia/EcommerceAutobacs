@@ -9,6 +9,7 @@ import { runScheduledSheetWrite } from './metaLeadSheetWriter.js';
 import { runDeadlineSweep } from './metaLeadDeadlineService.js';
 import { reconcileStuckPayments, reconcileSalesLinks } from './paymentReconciliationService.js';
 import { sweepPayLater } from './payLaterService.js';
+import { sweepOpenRefunds } from './refundSweepService.js';
 import { recomputeSalesScores } from './salesScoreService.js';
 import { checkInboundLiveness, sweepSlaBreaches, requeueStuckInbound } from './supportHealthService.js';
 import { getNotificationsQueue, enqueueVariantGeneration, variantJobId } from '../queue/queues.js';
@@ -81,6 +82,7 @@ class CronService {
     this.scheduleLeadSweeps();
     this.scheduleMetaLeadSync();
     this.schedulePaymentReconciliation();
+    this.scheduleRefundCheck();
     this.scheduleSalesScoreRefresh();
     this.scheduleSupportHealth();
     this.scheduleCareersMediaRetention();
@@ -920,6 +922,49 @@ class CronService {
 
     if (process.env.NODE_ENV !== 'test') {
       console.log(`[CronService] Sales-score refresh scheduled: "${schedule}"`);
+    }
+  }
+
+  /**
+   * Refunds: ask Razorpay about every unfinished refund, so a refund made by hand in the
+   * Razorpay dashboard (or one whose webhook never came) is recorded without anyone
+   * pressing "Check Razorpay". Read-only at Razorpay — see refundSweepService.
+   */
+  scheduleRefundCheck() {
+    if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
+      if (process.env.NODE_ENV !== 'test') {
+        console.log('[CronService] Razorpay not configured — refund check NOT scheduled');
+      }
+      return;
+    }
+
+    const schedule = process.env.REFUND_CHECK_CRON || '7,37 * * * *'; // every 30 min, off the hour
+
+    if (!cron.validate(schedule)) {
+      console.error(`[CronService] Invalid REFUND_CHECK_CRON "${schedule}" — refund check NOT scheduled`);
+      return;
+    }
+
+    const task = cron.schedule(schedule, () =>
+      this.withDistributedLock('cron:lock:refundCheck', 20 * 60, () =>
+        sweepOpenRefunds()
+          .then((r) => {
+            if (r.recorded || r.settled || r.unmatched || r.failed) {
+              console.log('[CronService] Refund check:', JSON.stringify(r));
+            }
+          })
+          .catch(err => console.error('[CronService] Refund check failed:', err.message))
+      )
+    );
+    this.scheduledTasks.push({
+      name: 'refundCheck',
+      task,
+      schedule,
+      description: 'Refunds: record what Razorpay shows for unfinished refunds',
+    });
+
+    if (process.env.NODE_ENV !== 'test') {
+      console.log(`[CronService] Refund check scheduled: "${schedule}"`);
     }
   }
 

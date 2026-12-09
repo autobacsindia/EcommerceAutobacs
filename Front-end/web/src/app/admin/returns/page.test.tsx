@@ -114,6 +114,29 @@ describe('AdminReturnsPage (new flow)', () => {
     expect(screen.queryByRole('button', { name: /mark returned \(offline\)/i })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['processing', 'REFUND SENT', 'Refund sent — on its way'],
+    ['failed', 'REFUND FAILED', 'Refund failed'],
+    ['completed', 'REFUNDED', 'Refunded'],
+  ])('a return whose refund is %s reads "%s", not always "Refunded"', async (refundStatus, badge, line) => {
+    const sent = {
+      ...listResponse.requests[0], status: 'refunded', problemDescription: 'rattles',
+      refund: { ...(listResponse.requests[0] as { refund?: object }).refund, status: refundStatus, finalAmount: 900 },
+    };
+    mockApi.get.mockImplementation((endpoint: string) => {
+      if (endpoint.startsWith(API_ENDPOINTS.ADMIN_RETURNS)) return Promise.resolve({ ...listResponse, requests: [sent] } as never);
+      return Promise.resolve({ request: sent } as never);
+    });
+
+    render(<AdminReturnsPage />);
+    await screen.findByText('#AB-1001');
+    expect(screen.getAllByText(badge).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByTitle('View'));
+    await screen.findByText('rattles');
+    expect(screen.getByText(line)).toBeInTheDocument();
+    if (refundStatus !== 'completed') expect(screen.queryByText('REFUNDED', { selector: 'span' })).not.toBeInTheDocument();
+  });
+
   it('does not read an offline return as missing its evidence', async () => {
     const offline = { ...listResponse.requests[0], origin: 'admin_offline', problemDescription: 'walk-in' };
     mockApi.get.mockImplementation((endpoint: string) => {

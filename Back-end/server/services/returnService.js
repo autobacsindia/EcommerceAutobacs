@@ -1396,7 +1396,15 @@ const STAGE = {
   rejected: 'Rejected',
   cancelled: 'Cancelled',
 };
-const stageOf = (rr) => {
+/*
+  A return is marked `refunded` the moment the refund is SENT to Razorpay; the money
+  reaches the customer only when Razorpay reports it processed (refund.status
+  'completed'). Until then the stage must not say "Refunded". A record with no refund
+  status (older rows) keeps the plain label.
+*/
+const REFUND_IN_FLIGHT = { pending: 'Refund sent — on its way', processing: 'Refund sent — on its way', failed: 'Refund failed — send again' };
+export const stageOf = (rr) => {
+  if (rr.status === 'refunded' && REFUND_IN_FLIGHT[rr.refund?.status]) return REFUND_IN_FLIGHT[rr.refund.status];
   if (rr.status === 'received' && rr.inspection?.passed === true) {
     if (['processing', 'completed'].includes(rr.refund?.status)) return 'Refund sent';
     return rr.payoutStatus === 'waiting_admin' ? 'Waiting for admin payment' : 'Refund to send';

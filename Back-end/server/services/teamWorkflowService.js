@@ -39,6 +39,7 @@
  * ₹25,000 Accounts limit (`can.refund`).
  */
 
+import { mayCheckRazorpay, hasOpenRefund } from '../utils/refundCheckAccess.js';
 import crypto from 'crypto';
 import mongoose from 'mongoose';
 import AppError from '../utils/AppError.js';
@@ -483,6 +484,8 @@ function detail(u, o, refunds = null) {
     canDispatchOwn: can.procurement(u) && (view?.lines || []).some((l) => l.stage === STAGE.OWN_STOCK),
     // Talking to the customer is the sales side's job: the seller, a sales head, or admin.
     canContactCustomer: can.decide(u, o),
+    // "Check Razorpay" beside an unfinished refund: admin, Accounts, Marketing head.
+    canCheckRazorpay: mayCheckRazorpay(u) && hasOpenRefund(o),
     // The customer's saved bank account (refunds / NEFT): accounts and admin.
     canSeeCustomerBank: can.accounts(u),
     // "Raise return" on a paid order that has reached the customer: GTM sellers,

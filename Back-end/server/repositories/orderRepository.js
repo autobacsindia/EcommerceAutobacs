@@ -1,3 +1,4 @@
+import { CORRECTION_ELIGIBLE_ORDER_STATUSES, CORRECTION_STATUS } from '../config/priceCorrection.js';
 import mongoose from 'mongoose';
 import BaseRepository from './baseRepository.js';
 import Order from '../models/Order.js';
@@ -1046,6 +1047,36 @@ class OrderRepository extends BaseRepository {
    * Returns full docs (not lean) — reconcileOrder mutates + saves them.
    * @param {{ minCutoff: Date, maxCutoff: Date, limit?: number }} args
    */
+  /**
+   * Orders with a refund that has not finished (owed, sent-but-unconfirmed, failed) —
+   * the automatic Razorpay refund check's candidate set. Ids only, keyset-paged on _id,
+   * bounded by `since` so an order nobody will ever settle is not asked about for ever.
+   * @param {{ since: Date, afterId?: any, limit?: number }} args
+   */
+  async findOpenRefundOrderIds({ since, afterId = null, limit = 20 }) {
+    return Order.find(this.openRefundOrderFilter({ since, afterId }))
+      .select('_id').sort({ _id: 1 }).limit(limit).lean();
+  }
+
+  /** The filter behind findOpenRefundOrderIds — exposed so a test can explain() it. */
+  openRefundOrderFilter({ since, afterId = null }) {
+    const open = ['pending', 'processing', 'failed'];
+    const q = {
+      createdAt: { $gte: since },
+      payment: { $ne: null },
+      $or: [
+        // index: cancellation_refund_status. Its partialFilterExpression is
+        // `cancellations.0 exists`, and the planner only uses a partial index when the
+        // query itself implies that filter — so it is repeated here on purpose.
+        { 'cancellations.0': { $exists: true }, 'cancellations.refund.status': { $in: open } },
+        // index: refundDetails.status
+        { 'refundDetails.status': { $in: open }, status: 'cancelled', paymentStatus: 'paid' },
+      ],
+    };
+    if (afterId) q._id = { $gt: afterId };
+    return q;
+  }
+
   async findStuckAwaitingPayment({ minCutoff, maxCutoff, limit = 50 }) {
     return Order.find({
       status: 'awaiting_payment',
@@ -1610,6 +1641,121 @@ class OrderRepository extends BaseRepository {
       },
       { new: false }
     );
+  }
+
+  // ── Price corrections (Order.priceCorrections) ─────────────────────────────────────
+  // Every write is ONE compare-and-set on the order document, so a double click, a
+  // retried request or two people acting at once can change a record only once.
+
+  /**
+   * Add a correction, waiting for approval. Raising commits no money, so it does not
+   * touch the refund fence — approving does.
+   *
+   * Matches only while the array is exactly as the caller read it (`expectedCount`) and
+   * the form key is new, so the sequence number and the per-order limit computed from
+   * that read still hold. Null means the caller must re-read: either this key already
+   * made a record (return it) or someone else added one meanwhile.
+   *
+   * @returns {Promise<object|null>} the updated order (lean), or null
+   */
+  async pushPriceCorrection(orderId, record, expectedCount) {
+    return Order.findOneAndUpdate(
+      {
+        _id: orderId,
+        status: { $in: CORRECTION_ELIGIBLE_ORDER_STATUSES },
+        paymentStatus: 'paid',
+        'priceCorrections.clientKey': { $ne: record.clientKey },
+        ...arrayUnchanged('priceCorrections', expectedCount),
+      },
+      { $push: { priceCorrections: record } },
+      { new: true },
+    ).lean();
+  }
+
+  /**
+   * MONEY: approve a correction. From here the amount counts against what the order
+   * can still refund (refundMathService), so this is a claim on the capture like any
+   * refund: fenced on `refundSeq` as read with the order the ceiling was computed
+   * from, and advancing it in the same write.
+   *
+   * @returns {Promise<object|null>} the updated order (lean), or null if the record was
+   *   no longer waiting, the order closed, or another refund committed meanwhile
+   */
+  async approvePriceCorrection(orderId, correctionId, { refundSeq, userId, userName, note }) {
+    return Order.findOneAndUpdate(
+      {
+        _id: orderId,
+        status: { $in: CORRECTION_ELIGIBLE_ORDER_STATUSES },
+        paymentStatus: 'paid',
+        ...refundFence(refundSeq),
+        priceCorrections: { $elemMatch: { _id: correctionId, status: CORRECTION_STATUS.AWAITING_APPROVAL } },
+      },
+      {
+        $set: {
+          'priceCorrections.$.status': CORRECTION_STATUS.APPROVED,
+          'priceCorrections.$.decidedBy': userId,
+          'priceCorrections.$.decidedByName': userName,
+          'priceCorrections.$.decidedAt': new Date(),
+          'priceCorrections.$.decisionNote': note || '',
+        },
+        $inc: { refundSeq: 1 },
+      },
+      { new: true },
+    ).lean();
+  }
+
+  /**
+   * Move a correction between states that do NOT claim money: reject, cancel, paid.
+   * Compare-and-set on the state(s) it may leave; `set` is the fields of the record to
+   * write (already prefixed by the caller with nothing — keys are record field names).
+   *
+   * @param {string[]} from - states the record may be in
+   * @param {object} set - record fields to write, e.g. { status, cancelledAt }
+   * @returns {Promise<object|null>} the updated order (lean), or null if it had moved on
+   */
+  async movePriceCorrection(orderId, correctionId, from, set) {
+    const $set = {};
+    for (const [field, value] of Object.entries(set)) $set[`priceCorrections.$.${field}`] = value;
+    return Order.findOneAndUpdate(
+      { _id: orderId, priceCorrections: { $elemMatch: { _id: correctionId, status: { $in: from } } } },
+      { $set },
+      { new: true },
+    ).lean();
+  }
+
+  /**
+   * Once-only claim for adding a paid correction to Payment.refundAmount (an $inc, so
+   * not idempotent by itself). True only for the caller that may do the write.
+   */
+  async claimPriceCorrectionPaymentRecord(orderId, correctionId) {
+    const res = await Order.updateOne(
+      {
+        _id: orderId,
+        priceCorrections: {
+          $elemMatch: { _id: correctionId, status: CORRECTION_STATUS.PAID, paymentIncremented: { $ne: true } },
+        },
+      },
+      { $set: { 'priceCorrections.$.paymentIncremented': true } },
+    );
+    return res.modifiedCount === 1;
+  }
+
+  /**
+   * Orders with a correction in one of `statuses`, newest order first — the Accounts
+   * queue. Keyset on `_id`, bounded; walks the partial index price_correction_status.
+   *
+   * @param {string[]} statuses
+   * @param {{ after?: string|null, limit: number }} page
+   */
+  async findWithPriceCorrections(statuses, { after = null, limit }) {
+    return Order.find({
+      'priceCorrections.status': { $in: statuses },
+      ...(after ? { _id: { $lt: after } } : {}),
+    })
+      .sort({ _id: -1 })
+      .limit(limit)
+      .select('orderNumber totalAmount status paymentStatus createdAt shippingAddress.fullName priceCorrections')
+      .lean();
   }
 
   /**

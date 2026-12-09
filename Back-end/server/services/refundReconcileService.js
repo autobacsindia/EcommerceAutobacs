@@ -69,12 +69,14 @@ const stillOwedPaise = (order, orderOwedPaise) => {
  * @param {string} orderId
  * @param {object} [opts]
  * @param {string} [opts.userId] - who pressed Check Razorpay (null for automatic runs)
+ * @param {boolean} [opts.automatic] - the scheduled sweep: it re-checks the same order every
+ *   run, so an unmatched refund is counted by the sweep instead of alerting each time
  * @returns {Promise<{ success: boolean, statusCode?: number, message: string,
  *   recorded: Array, settled: Array, unmatched: Array,
  *   gateway?: { capturedRupees: number, refundedRupees: number },
  *   stillOwedRupees?: number }>}
  */
-export async function reconcileOrderRefunds(orderId, { userId = null } = {}) {
+export async function reconcileOrderRefunds(orderId, { userId = null, automatic = false } = {}) {
   const empty = { recorded: [], settled: [], unmatched: [] };
 
   const order = await orderRepository.findById(orderId);
@@ -160,7 +162,7 @@ export async function reconcileOrderRefunds(orderId, { userId = null } = {}) {
   }
 
   const unmatched = plan.unmatched.map(describeRefund);
-  if (unmatched.length) {
+  if (unmatched.length && !automatic) {
     // Money Razorpay sent that we cannot place. Not an error on our side, but someone
     // has to look: the Refund button stays blocked until it is sorted.
     Sentry.captureMessage(
