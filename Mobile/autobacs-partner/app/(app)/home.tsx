@@ -133,6 +133,8 @@ function Body({ d }: { d: Dashboard }) {
           <Button small label="Stock count" icon="calculator-outline" variant="outline" style={{ flex: 1 }}
             onPress={() => router.push({ pathname: '/stock-session', params: { mode: 'count' } })} />
         </View>
+        <Button small label="Stock report" icon="bar-chart-outline" variant="ghost"
+          onPress={() => router.push('/stock-report')} />
       </Card>
 
       <Button label="Add a product" icon="add" onPress={() => router.push('/listing/new')} />

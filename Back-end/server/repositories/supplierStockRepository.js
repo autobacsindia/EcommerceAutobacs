@@ -113,6 +113,32 @@ const supplierStockRepository = {
     ...keysetAfter(after),
   }).sort({ createdAt: -1, _id: -1 }).limit(limit).lean(),
 
+  /**
+   * Stock report: what moved in [from, to) for one supplier, in ONE aggregation on
+   * `stock_move_owner` (owner + createdAt range). Returns the sum of increases and
+   * decreases per reason, and the `top` products that went out as "sold".
+   */
+  async moveTotals(ownerId, { from, to, top = 10 }) {
+    const [r] = await SupplierStockMove.aggregate([
+      // aggregate() does not cast: make sure the owner is an ObjectId.
+      { $match: { supplierAccount: new mongoose.Types.ObjectId(String(ownerId)), createdAt: { $gte: from, $lt: to } } },
+      { $facet: {
+        byReason: [{ $group: {
+          _id: '$reason',
+          up: { $sum: { $cond: [{ $gt: ['$delta', 0] }, '$delta', 0] } },
+          down: { $sum: { $cond: [{ $lt: ['$delta', 0] }, { $multiply: ['$delta', -1] }, 0] } },
+        } }],
+        topSold: [
+          { $match: { reason: 'sold' } },
+          { $group: { _id: '$listing', title: { $last: '$title' }, qty: { $sum: { $multiply: ['$delta', -1] } } } },
+          { $sort: { qty: -1, _id: 1 } },
+          { $limit: top },
+        ],
+      } },
+    ]);
+    return r || { byReason: [], topSold: [] };
+  },
+
   /** Is this SKU used by another of this supplier's products? */
   findSkuOwner: (ownerId, skuKey, exceptId = null) => SupplierListing.findOne({
     supplierAccount: ownerId, skuKey, ...(exceptId ? { _id: { $ne: exceptId } } : {}),

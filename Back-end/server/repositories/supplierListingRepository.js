@@ -69,6 +69,17 @@ const supplierListingRepository = {
     return r;
   },
 
+  /**
+   * Stock report: the owner's counted (tracked, not withdrawn) products with what
+   * each holds, oldest-created first. Owner-prefix scan of one supplier's own rows,
+   * capped by `limit` (the caller asks for one more than it shows, to say "more").
+   */
+  stockRows: (ownerId, limit) => SupplierListing.find({ supplierAccount: ownerId, trackStock: true, status: { $in: STOCK_LIST_STATUSES } })
+    .select('title sku costPaise qty lowStockAt variants._id variants.name variants.sku variants.qty variants.costPaise')
+    .sort({ _id: 1 })
+    .limit(limit)
+    .lean(),
+
   /** Updates feed: products whose stock crossed into low / out since `since`. */
   stockAlertsSince: (ownerId, since, limit) => SupplierListing.find({ supplierAccount: ownerId, stockAlertAt: { $gte: since } })
     .select('title qty variants.qty lowStockAt trackStock stockAlertAt stockAlertState status')

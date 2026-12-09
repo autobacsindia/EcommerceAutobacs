@@ -26,6 +26,7 @@ import type {
   Expense,
   ImportResult,
   ExpenseReport,
+  StockReport,
   ListingInput,
   ListingStatus,
   LocalFile,
@@ -157,6 +158,10 @@ export const partnerApi: PartnerApi = {
   },
   async expenseReport({ to, months }) {
     return (await http.get<Envelope>(`${P}/expenses/report?to=${encodeURIComponent(to)}&months=${months}`)) as unknown as ExpenseReport;
+  },
+  async stockReport({ from, to }) {
+    const q = new URLSearchParams({ from, to });
+    return (await http.get<Envelope>(`${P}/reports/stock?${q.toString()}`)) as unknown as StockReport;
   },
   async createExpense(input, key) {
     return pick<Expense>(await http.post<Envelope>(`${P}/expenses`, { ...input, key }), 'expense');

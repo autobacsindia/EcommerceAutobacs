@@ -113,6 +113,18 @@ export type ExpenseReport = {
   byCategory: { category: ExpenseCategory; totalPaise: number }[];
 };
 
+/** Your stock report. Every number is the server's; dates are India days (YYYY-MM-DD). */
+export type StockReportRow = {
+  listingId: string; title: string; variant: string; sku: string; qty: number; lowAt: number;
+  costPaise: number; valuePaise: number; state: 'ok' | 'low' | 'out';
+};
+export type StockReport = {
+  from: string; to: string;
+  onHand: { rows: StockReportRow[]; more: boolean; products: number; units: number; valuePaise: number; low: number; out: number };
+  moved: { received: number; sold: number; returned: number; damaged: number; found: number; missing: number };
+  topSold: { listingId: string; title: string; qty: number }[];
+};
+
 /** CSV bulk add / edit: one row of the preview or the result. */
 export type ImportRow = {
   line: number; sku: string; title: string; action: 'create' | 'update' | null; listingId: string | null;
@@ -352,6 +364,8 @@ export interface PartnerApi {
   listExpenses(params: { month?: string; category?: ExpenseCategory | null; cursor?: string | null; limit?: number }): Promise<Page<Expense>>;
   /** Totals for `months` months ending with `to` (YYYY-MM). */
   expenseReport(params: { to: string; months: number }): Promise<ExpenseReport>;
+  /** What you hold now, and what moved between `from` and `to` (India days, inclusive). */
+  stockReport(params: { from: string; to: string }): Promise<StockReport>;
   /** `key` makes a retried save add ONE line. */
   createExpense(input: ExpenseInput, key: string): Promise<Expense>;
   updateExpense(id: string, input: Partial<ExpenseInput>): Promise<Expense>;

@@ -10,7 +10,7 @@
  * be reached.
  */
 import { ApiError, loadToken } from './client';
-import type { AccountStatus, Enquiry, Expense, ExpenseCategory, Listing, ListingInput, PartnerApi, StockMove, SupplierAccount } from './types';
+import type { AccountStatus, Enquiry, Expense, ExpenseCategory, Listing, ListingInput, PartnerApi, StockMove, StockReport, StockReportRow, SupplierAccount } from './types';
 
 const CODE = '123456';
 const wait = (ms = 350) => new Promise((r) => setTimeout(r, ms));
@@ -376,6 +376,46 @@ export const mockApi: PartnerApi = {
     const start = cursor ? Number(cursor) : 0;
     const page = rows.slice(start, start + limit);
     return { items: page, nextCursor: start + limit < rows.length ? String(start + limit) : null };
+  },
+  async stockReport({ from, to }) {
+    await wait();
+    const state = (qty: number, lowAt: number): StockReportRow['state'] => (qty <= 0 ? 'out' : lowAt > 0 && qty <= lowAt ? 'low' : 'ok');
+    const rows: StockReportRow[] = [];
+    for (const l of listings.values()) {
+      if (!l.stock.tracked || l.status === 'withdrawn') continue;
+      const cost = l.costPaise ?? 0;
+      if (l.variants.length) {
+        l.variants.forEach((v) => rows.push({ listingId: l.id, title: l.title, variant: v.name, sku: v.sku || l.sku, qty: v.qty, lowAt: l.stock.lowAt, costPaise: v.costPaise ?? cost, valuePaise: v.qty * (v.costPaise ?? cost), state: state(l.stock.qty, l.stock.lowAt) }));
+      } else {
+        rows.push({ listingId: l.id, title: l.title, variant: '', sku: l.sku, qty: l.stock.qty, lowAt: l.stock.lowAt, costPaise: cost, valuePaise: l.stock.qty * cost, state: state(l.stock.qty, l.stock.lowAt) });
+      }
+    }
+    const inRange = stockMoves.filter((m) => m.at.slice(0, 10) >= from && m.at.slice(0, 10) <= to);
+    const sum = (f: (m: StockMove) => number) => inRange.reduce((n, m) => n + f(m), 0);
+    const sold = new Map<string, { listingId: string; title: string; qty: number }>();
+    inRange.filter((m) => m.reason === 'sold').forEach((m) => {
+      const t = sold.get(m.listingId) ?? { listingId: m.listingId, title: m.title, qty: 0 };
+      t.qty -= m.delta;
+      sold.set(m.listingId, t);
+    });
+    const report: StockReport = {
+      from, to,
+      onHand: {
+        rows, more: false, products: new Set(rows.map((r) => r.listingId)).size,
+        units: rows.reduce((n, r) => n + r.qty, 0), valuePaise: rows.reduce((n, r) => n + r.valuePaise, 0),
+        low: rows.filter((r) => r.state === 'low').length, out: rows.filter((r) => r.state === 'out').length,
+      },
+      moved: {
+        received: sum((m) => (m.reason === 'received' || m.reason === 'opening' ? m.delta : 0)),
+        sold: sum((m) => (m.reason === 'sold' ? -m.delta : 0)),
+        returned: sum((m) => (m.reason === 'returned' ? m.delta : 0)),
+        damaged: sum((m) => (m.reason === 'damaged' ? -m.delta : 0)),
+        found: sum((m) => ((m.reason === 'count' || m.reason === 'adjust') && m.delta > 0 ? m.delta : 0)),
+        missing: sum((m) => ((m.reason === 'count' || m.reason === 'adjust') && m.delta < 0 ? -m.delta : 0)),
+      },
+      topSold: [...sold.values()].sort((a, b) => b.qty - a.qty).slice(0, 10),
+    };
+    return report;
   },
   async expenseReport({ to, months }) {
     await wait();

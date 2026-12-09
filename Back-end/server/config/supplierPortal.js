@@ -42,6 +42,12 @@ export const EXPENSE_CATEGORIES = Object.freeze(['purchase', 'rent', 'salaries',
 export const EXPENSE_METHODS = Object.freeze(['cash', 'upi', 'bank', 'card', 'cheque', 'other']);
 export const MAX_EXPENSE_PAISE = 10_000_000_00; // ₹1 crore — one expense line
 export const EXPENSE_REPORT_MAX_MONTHS = 12;
+
+// ── The supplier's stock report (owner, 2026-12-09: suppliers run their own stock) ──
+// Rows shown in "what you have now"; past this the report says there are more.
+export const STOCK_REPORT_MAX_ROWS = 2000;
+// Longest date range for "what moved" (one aggregation over the owner's moves).
+export const STOCK_REPORT_MAX_DAYS = 366;
 export const EXPENSES_PAGE_MAX = 50;
 
 // ── CSV bulk add / edit ───────────────────────────────────────────────────────

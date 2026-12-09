@@ -33,6 +33,7 @@ import * as push from '../services/supplierPortal/push.js';
 import * as stock from '../services/supplierPortal/stock.js';
 import * as dashboard from '../services/supplierPortal/dashboard.js';
 import * as expenses from '../services/supplierPortal/expenses.js';
+import * as reports from '../services/supplierPortal/reports.js';
 import { importCsv } from '../services/supplierPortal/csvImport.js';
 
 const router = express.Router();
@@ -144,6 +145,8 @@ router.post('/expenses', me, approved, asyncHandler(async (req, res) => {
 router.patch('/expenses/:id', me, approved, asyncHandler(async (req, res) => ok(res, await expenses.update(sid(req), req.params.id, req.body || {}))));
 router.delete('/expenses/:id', me, approved, asyncHandler(async (req, res) => ok(res, await expenses.remove(sid(req), req.params.id))));
 
+// The supplier's own stock report (read-only, their rows only).
+router.get('/reports/stock', me, canRead, asyncHandler(async (req, res) => ok(res, await reports.stock(sid(req), { from: req.query.from, to: req.query.to }))));
 router.get('/dashboard', me, canRead, asyncHandler(async (req, res) => ok(res, await dashboard.get(req.supplier))));
 router.get('/notifications', me, canRead, asyncHandler(async (req, res) => ok(res, await notifications.feed(req.supplier))));
 router.post('/notifications/seen', me, canRead, asyncHandler(async (req, res) => ok(res, await notifications.markSeen(req.supplier))));
