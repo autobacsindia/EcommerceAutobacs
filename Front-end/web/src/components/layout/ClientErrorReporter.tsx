@@ -55,7 +55,7 @@ const SEARCH_AT_LOAD = typeof window !== 'undefined' ? window.location.search : 
  */
 const DETECTOR_SELECTOR = 'a[x-apple-data-detectors], chrome_annotation';
 let browserAddedNodes = 0;
-export function startDetectorWatch(win: Window | undefined = typeof window !== 'undefined' ? window : undefined): void {
+export function startDetectorWatch(win: (Window & typeof globalThis) | undefined = typeof window !== 'undefined' ? window : undefined): void {
   try {
     if (!win || typeof win.MutationObserver !== 'function' || !win.document?.documentElement) return;
     const observer = new win.MutationObserver((records) => {
