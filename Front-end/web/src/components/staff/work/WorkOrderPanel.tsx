@@ -7,6 +7,7 @@ import { Camera, CheckCircle2, Eye, FileText, Gift, Loader2, MessageCircle, Penc
 import AuthContext from '@/context/AuthContext';
 import apiClient from '@/lib/api-client';
 import { tokenManager } from '@/lib/http/tokenManager';
+import DownloadSummaryButton from '@/components/staff/DownloadSummaryButton';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import CustomerBankCard from '@/components/staff/sales/CustomerBankCard';
@@ -245,9 +246,13 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
       )}
 
       {/* The order number, to quote to a supplier or paste into search. */}
-      <p className="flex items-center gap-1 text-gray-700">
-        Order <EntityLink type="order" id={orderId} value={o.orderNumber} label="Order number" linkClassName="font-mono font-medium" />
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="flex items-center gap-1 text-gray-700">
+          Order <EntityLink type="order" id={orderId} value={o.orderNumber} label="Order number" linkClassName="font-mono font-medium" />
+        </p>
+        {/* The summary the customer was emailed, to forward on WhatsApp (paid orders only). */}
+        {(o.paymentStatus === 'paid' || o.paymentStatus === 'refunded') && <DownloadSummaryButton orderId={orderId} orderNumber={o.orderNumber} />}
+      </div>
 
       {/* Customer + delivery */}
       <div className="grid gap-4 sm:grid-cols-3">
