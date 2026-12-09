@@ -51,3 +51,11 @@ it('every link comes back exactly once, even if it was given twice', () => {
     expect(hrefs.sort()).toEqual([...new Set(given)].sort());
   }
 });
+
+it('GTM: the sales playbook sits with the leads, for sellers and customer support alike', () => {
+  const { sections } = layoutTeamNav(links('/team/sales-playbook', '/team/leads', '/team/sales/new'), 'sales');
+  expect(sections).toEqual([
+    { title: 'Leads', items: links('/team/leads', '/team/sales-playbook') },
+    { title: 'Selling', items: links('/team/sales/new') },
+  ]);
+});
