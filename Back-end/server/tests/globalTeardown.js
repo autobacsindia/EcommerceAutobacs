@@ -9,6 +9,8 @@ export default async function globalTeardown() {
   const replSet = globalThis.__MONGO_REPLSET__;
 
   if (replSet) {
+    // An exit from here on is the planned stop, not a crash (see globalSetup.js).
+    if (globalThis.__MONGO_REPLSET_STATE__) globalThis.__MONGO_REPLSET_STATE__.stopping = true;
     await replSet.stop();
     globalThis.__MONGO_REPLSET__ = undefined;
   }
