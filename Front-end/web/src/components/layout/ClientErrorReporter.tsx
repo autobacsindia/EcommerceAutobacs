@@ -45,6 +45,40 @@ export function isHydrationError(message: string | undefined | null): boolean {
 const SEARCH_AT_LOAD = typeof window !== 'undefined' ? window.location.search : '';
 
 /**
+ * Links and annotations the BROWSER added while the page loaded (iPhone data
+ * detectors, Chrome-on-iPhone annotations).
+ *
+ * Counting them when #418 fires is too late: by then React has thrown away the
+ * server HTML and re-rendered, so they are gone — which is why the earlier
+ * `annotations`/`detectorLinks` clues always read 0. This watches from the moment
+ * this chunk loads (before hydration) for the first 15 seconds, then stops.
+ */
+const DETECTOR_SELECTOR = 'a[x-apple-data-detectors], chrome_annotation';
+let browserAddedNodes = 0;
+export function startDetectorWatch(win: (Window & typeof globalThis) | undefined = typeof window !== 'undefined' ? window : undefined): void {
+  try {
+    if (!win || typeof win.MutationObserver !== 'function' || !win.document?.documentElement) return;
+    const observer = new win.MutationObserver((records) => {
+      for (const record of records) {
+        record.addedNodes.forEach((node) => {
+          if (node.nodeType !== 1) return;
+          const el = node as Element;
+          if (el.matches?.(DETECTOR_SELECTOR)) browserAddedNodes += 1;
+          browserAddedNodes += el.querySelectorAll?.(DETECTOR_SELECTOR).length ?? 0;
+        });
+      }
+    });
+    observer.observe(win.document.documentElement, { childList: true, subtree: true });
+    win.setTimeout(() => observer.disconnect(), 15_000);
+  } catch {
+    /* diagnostics only */
+  }
+}
+/** Test seam. */
+export const detectorNodesSeen = (): number => browserAddedNodes;
+startDetectorWatch();
+
+/**
  * What the BROWSER had changed on the page when a hydration error fired.
  *
  * #418 on /products is the most-reported error on the Website errors page, almost
@@ -60,6 +94,8 @@ const SEARCH_AT_LOAD = typeof window !== 'undefined' ? window.location.search : 
  *  - `queryChanged`   the ?query changed between page load and the error, which
  *                     makes /products discard its server-rendered first page.
  *  - `msSinceLoad`    early (during first hydration) vs late (after a navigation).
+ *  - `detectorsSeen`  the same links/annotations, counted as they were ADDED since
+ *                     load — the counts above are taken after React re-rendered.
  *
  * Counts and yes/no only, never page text or the query itself. Keys avoid every
  * word the backend scrubber drops (see BLOCKED_CONTEXT_KEY in clientErrorScrub.js).
@@ -74,6 +110,7 @@ export function hydrationClues(doc: Document = document, win: Window = window): 
   return {
     annotations: count('chrome_annotation'),
     detectorLinks: count('a[x-apple-data-detectors]'),
+    detectorsSeen: browserAddedNodes,
     translated: translated ? 'yes' : 'no',
     queryChanged: win.location.search !== SEARCH_AT_LOAD ? 'yes' : 'no',
     msSinceLoad: Math.round(win.performance?.now?.() ?? 0),
