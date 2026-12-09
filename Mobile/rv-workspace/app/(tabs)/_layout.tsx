@@ -16,6 +16,7 @@ import { useAccess } from '../../src/auth/session';
 import { colors, font, shadow } from '../../src/theme';
 import { Logo, type IconName } from '../../src/ui';
 import { Bell, MeButton } from '../../src/ui/Hero';
+import { MenuButton } from '../../src/ui/MenuDrawer';
 import { haptic } from '../../src/ui/haptics';
 
 type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
@@ -38,7 +39,10 @@ function Header() {
         flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
       }}
     >
-      <Logo size={34} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <MenuButton />
+        <Logo size={34} />
+      </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Bell />
         <MeButton />

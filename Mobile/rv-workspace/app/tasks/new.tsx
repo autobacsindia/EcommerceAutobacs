@@ -187,6 +187,10 @@ export default function NewTask() {
       </Card>
 
       {create.error ? <Card style={{ borderColor: colors.bad }}><T style={{ color: colors.bad }}>{errorMessage(create.error)}</T></Card> : null}
+      {title.length < 2 && !create.isPending ? (
+        // As on RV web (#950): the one thing still missing is said beside Create, never left to guess.
+        <T kind="small" style={{ color: colors.muted, textAlign: 'center' }}>{title.trim() ? 'The title needs at least 2 letters.' : 'Add a title to continue.'}</T>
+      ) : null}
       <Button label={people.length ? `Create and send to ${people.length === 1 ? people[0].name.split(' ')[0] : `${people.length} people`}` : 'Create task'} variant="primary" icon="checkmark" onPress={() => create.mutate()} disabled={!ok} loading={create.isPending} />
     </Screen>
   );

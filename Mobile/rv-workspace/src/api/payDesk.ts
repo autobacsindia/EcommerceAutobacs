@@ -222,6 +222,68 @@ export const payPaths = {
   file: (id: string, fileId: string) => `/api/v1${PR}/${enc(id)}/files/${enc(fileId)}`,
 };
 
+// ── Admin "To pay": everything only the admin pays (GET /admin/to-pay) ────────
+
+export type ToPayType = 'supplier' | 'expense' | 'reimbursement' | 'subscription' | 'refund_bank' | 'refund_order' | 'refund_extra' | 'affiliate';
+export type ToPayRow = {
+  key: string;
+  type: ToPayType;
+  typeLabel: string;
+  /** The record to open: a payment request, a return, an order, or an affiliate payout. */
+  id: string;
+  ref: string;
+  who: string;
+  detail: string;
+  /** null = no rupee figure yet (a foreign bill; a refund priced when it is recorded). */
+  amount: number | null;
+  amountNote: string;
+  status: 'to_pay' | 'on_hold' | 'failed';
+  statusLabel: string;
+  waitingSince: string | null;
+};
+export type ToPayTotals = { count: number; total: number; onHold: number; onHoldTotal: number; failed: number; unpriced: number };
+export type ToPayPage = {
+  items: ToPayRow[];
+  nextCursor: string | null;
+  type: string;
+  truncated: boolean;
+  /** First page only: counts and totals over every kind, worked out by the server. */
+  summary?: ToPayTotals & { byType: (ToPayTotals & { type: ToPayType; label: string })[] };
+};
+
+/**
+ * Where each kind is paid in this app — the list only opens it, it never pays.
+ * Affiliate payouts have no app screen: null (paid on RV web).
+ */
+export function toPayTarget(r: Pick<ToPayRow, 'type' | 'id'>): { pathname: string; params?: Record<string, string> } | null {
+  switch (r.type) {
+    case 'refund_bank': return { pathname: '/return-refund/[id]', params: { id: r.id } };
+    case 'refund_order': return { pathname: '/refunds' };
+    case 'refund_extra': return { pathname: '/extra-charges' };
+    case 'affiliate': return null;
+    default: return { pathname: '/payments/[id]', params: { id: r.id } };
+  }
+}
+
+export const TO_PAY_ACTION: Record<ToPayType, string> = {
+  supplier: 'Open to pay', expense: 'Open to pay', reimbursement: 'Open to pay', subscription: 'Open to pay',
+  refund_bank: 'Pay by bank', refund_order: 'Open refunds', refund_extra: 'Open extra charges', affiliate: 'Paid on RV web',
+};
+
+/** "3 on hold (₹4,000, not counted) · 1 with no rupee amount yet · 2 failed" — the server's counts, in words. */
+export function toPayExtras(t: ToPayTotals, money: (n: number) => string): string {
+  return [
+    t.onHold ? `${t.onHold} on hold (${money(t.onHoldTotal)}, not counted)` : '',
+    t.unpriced ? `${t.unpriced} with no rupee amount yet` : '',
+    t.failed ? `${t.failed} failed` : '',
+  ].filter(Boolean).join(' · ');
+}
+
+export const toPayPath = (type: string, cursor: string | null): string => {
+  const q = [type ? `type=${encodeURIComponent(type)}` : '', cursor ? `cursor=${encodeURIComponent(cursor)}` : ''].filter(Boolean).join('&');
+  return `/admin/to-pay${q ? `?${q}` : ''}`;
+};
+
 // ── API ──────────────────────────────────────────────────────────────────────
 
 export interface PayDeskApi {
@@ -229,6 +291,8 @@ export interface PayDeskApi {
   act(r: Pick<PayDetail, 'id' | 'rev'>, action: PayAction, note?: string, acceptBelowMargin?: boolean): Promise<PayDetail>;
   /** The admin records a payment already made from the bank. Moves no money. */
   pay(r: Pick<PayDetail, 'id' | 'currency' | 'foreignAmount' | 'payVersion'>, input: PayInput): Promise<PayDetail>;
+  /** Admin only: one page of everything waiting for the admin to pay. Read-only. */
+  toPay(type: string, cursor: string | null): Promise<ToPayPage>;
 }
 
 export function createPayDeskApi({ http, isWeb }: { http: Http; isWeb: boolean }): PayDeskApi {
@@ -242,5 +306,6 @@ export function createPayDeskApi({ http, isWeb }: { http: Http; isWeb: boolean }
       for (let i = 0; i < input.proof.length; i++) await withPhoto(form, input.proof[i], isWeb, 'proof', i + 1);
       return (await http.upload<{ request: PayDetail }>(payPaths.act(r.id, 'pay'), form)).request;
     },
+    toPay: (type, cursor) => http.get<ToPayPage>(toPayPath(type, cursor)),
   };
 }

@@ -14,14 +14,21 @@
  * so a second press, a retry or two people cannot refund twice. Changing a tick
  * drops the confirmation, so the amount confirmed is the amount on screen.
  * Nothing changes here until the server answered; a refusal re-reads everything.
- * The admin's side (paying a bank refund, recording its UTR) stays in the admin panel.
+ * The admin's side, as on RV web's RefundPayoutBox:
+ *   POST /staff/returns/:id/payout/reveal                       the full account number (audit-logged)
+ *   POST /staff/returns/:id/payout/pay { reference, paidAt, via, rev }   paid from the bank — record the UTR
+ *   POST /staff/returns/:id/payout/reject { reason, rev }       send it back to accounts
+ * "Record it" asks once more with the amount, name and account on screen; the
+ * server refuses a second pay (409), and a changed request (rev) is refused too.
+ * The full account number lives only in this screen's state.
  */
 import { useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { clientId, errorMessage, moneyApi, type Payout, type RefundPreview, type ReturnDetail } from '../../src/api';
+import { clientId, errorMessage, moneyApi, type Payout, type PayoutVia, type RefundPreview, type ReturnDetail } from '../../src/api';
+import { PAYOUT_VIA, payoutPaidProblem } from '../../src/api/money';
 import { formatWhen } from '../../src/lib/dates';
 import { rupees } from '../../src/lib/format';
 import { bankProblem, digitsOnly, OFFLINE_REFUND_METHODS, refundBlock, type Bank, type OfflineRefundMethod } from '../../src/lib/money';
@@ -29,7 +36,7 @@ import { HOME_KEY, REFUNDS_KEY, RETURNS_KEY, returnRefundKey } from '../../src/w
 import { colors, radius, spacing } from '../../src/theme';
 import { Button, Card, Chip, ErrorState, Field, Screen, T } from '../../src/ui';
 import { DateField } from '../../src/ui/DateField';
-import { DetailSkeleton } from '../../src/ui/kit';
+import { DetailSkeleton, ReasonBox } from '../../src/ui/kit';
 import { showToast } from '../../src/ui/toast';
 import { usePullRefresh } from '../../src/ui/usePullRefresh';
 
@@ -159,8 +166,8 @@ function PayoutWaiting({ r, payout, amount, services, creditNoteNo }: { r: Retur
       <Line k="Bank" v={payout.bankName} />
       {payout.upiId ? <Line k="UPI ID" v={payout.upiId} /> : null}
       <T kind="caption">Sent by {payout.requestedByName || '—'}{payout.requestedAt ? ` · ${formatWhen(payout.requestedAt)}` : ''}</T>
-      <T kind="small">The admin pays this from the bank and records the UTR — the refund then completes here.</T>
-      {payout.revealedAt ? (
+      {payout.can.pay || payout.can.reject ? <AdminPayout r={r} payout={payout} /> : <T kind="small">The admin pays this from the bank and records the UTR — the refund then completes here.</T>}
+      {!payout.can.pay && payout.revealedAt ? (
         <T kind="small" style={{ color: colors.warn }}>
           Admin is paying this{payout.revealedByName ? ` (${payout.revealedByName})` : ''} — it can no longer be edited or cancelled here.
         </T>
@@ -180,6 +187,80 @@ function PayoutWaiting({ r, payout, amount, services, creditNoteNo }: { r: Retur
           {payout.can.cancel ? <Button label="Cancel request" variant="danger" onPress={() => setMode('cancel')} style={{ flex: 1 }} /> : null}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/** The admin: see the full number, pay from the bank and record the UTR — or send it back. */
+function AdminPayout({ r, payout }: { r: ReturnDetail; payout: Payout }) {
+  const after = useAfter(r.id);
+  const [full, setFull] = useState<string | null>(null);
+  const [via, setVia] = useState<PayoutVia>('bank_transfer');
+  const [reference, setReference] = useState('');
+  const [paidAt, setPaidAt] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const reveal = useMutation({ mutationFn: () => moneyApi.revealPayout(r.id), onSuccess: setFull });
+  const pay = useMutation({
+    meta: { haptic: true },
+    mutationFn: () => moneyApi.payPayout(r.id, { reference, paidAt, via, rev: payout.rev }),
+    onSuccess: () => showToast({ text: `${rupees(payout.amount)} recorded as paid`, icon: 'checkmark-circle-outline', tone: 'ok' }),
+    onSettled: () => { setConfirming(false); return after(); },
+  });
+  const reject = useMutation({
+    meta: { haptic: true },
+    mutationFn: (reason: string) => moneyApi.rejectPayout(r.id, reason, payout.rev),
+    onSuccess: () => { setRejecting(false); showToast({ text: 'Sent back to Accounts', icon: 'arrow-undo-outline' }); },
+    onSettled: after,
+  });
+  const busy = pay.isPending || reject.isPending;
+  const problem = payoutPaidProblem({ reference });
+  return (
+    <View style={{ gap: spacing.sm }}>
+      {full ? <Line k="Full account number" v={full} strong /> : (
+        <Button label="Show full account number" icon="eye-outline" onPress={() => reveal.mutate()} loading={reveal.isPending} />
+      )}
+      {reveal.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(reveal.error)}</T> : null}
+      {payout.can.pay ? (
+        <View style={{ gap: spacing.sm, backgroundColor: colors.bg, borderRadius: radius.md, padding: 10 }}>
+          <T kind="bodyBold">Paid it from the bank? Record it.</T>
+          <T kind="label">How you paid</T>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {PAYOUT_VIA.map((m) => (
+              <Pressable key={m.value} onPress={() => { setConfirming(false); setVia(m.value); }} accessibilityRole="radio" accessibilityState={{ selected: via === m.value }}>
+                <Chip label={m.label} tone={via === m.value ? 'ok' : 'grey'} />
+              </Pressable>
+            ))}
+          </View>
+          <Field label="UTR / reference (required)" placeholder="e.g. UTR 412345678901" value={reference} onChangeText={(v) => { setConfirming(false); setReference(v); }} maxLength={120} autoCapitalize="characters" />
+          <DateField label="Date paid (optional)" value={paidAt} onChange={setPaidAt} />
+          {pay.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(pay.error)}</T> : null}
+          {confirming ? (
+            <View style={{ gap: spacing.sm }}>
+              <T kind="bodyBold" style={{ color: colors.warn }}>
+                Record {rupees(payout.amount)} as paid to {payout.accountName} ({full ?? payout.accountNumber}), ref {reference.trim()}? Only once the money has left the bank.
+              </T>
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                <Button label="Back" onPress={() => setConfirming(false)} disabled={busy} style={{ flex: 1 }} />
+                <Button label="Yes, record it" variant="primary" onPress={() => pay.mutate()} loading={pay.isPending} style={{ flex: 1 }} />
+              </View>
+            </View>
+          ) : (
+            <>
+              {problem && reference ? <T kind="caption" style={{ color: colors.warn }}>{problem}</T> : null}
+              <Button label={`I’ve paid ${rupees(payout.amount)} — record it`} variant="primary" icon="checkmark-done-outline" disabled={!!problem || busy} onPress={() => setConfirming(true)} />
+            </>
+          )}
+        </View>
+      ) : null}
+      {payout.can.reject ? (
+        rejecting ? (
+          <ReasonBox label="Why are you sending it back? (Accounts sees this)" confirmLabel="Send back to Accounts" busy={reject.isPending} onCancel={() => setRejecting(false)} onConfirm={(reason) => reject.mutate(reason)} />
+        ) : (
+          <Button label="Send back to Accounts" variant="danger" icon="arrow-undo-outline" disabled={busy} onPress={() => setRejecting(true)} />
+        )
+      ) : null}
+      {reject.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(reject.error)}</T> : null}
     </View>
   );
 }
