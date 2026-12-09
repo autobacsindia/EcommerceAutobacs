@@ -2004,15 +2004,15 @@ class OrderRepository extends BaseRepository {
   }
 
   /**
-   * Paid orders since `since` (today, for the admin overview): source and value.
-   * Served by team_workflow_paid; bounded.
+   * Paid orders since `since` (today, for the admin overview and Sprocket's
+   * orders_summary): source, value and status. Served by team_workflow_paid; bounded.
    */
   async findPaidWorkflowOrdersSince(since, limit, until = null) {
     return Order.find({
       paymentStatus: { $in: ['paid', 'refunded'] },
       'workflow.enteredAt': { $type: 'date' },
       createdAt: { $gte: since, ...(until ? { $lt: until } : {}) },
-    }).select('totalAmount salesUser createdAt').limit(limit).lean();
+    }).select('totalAmount salesUser createdAt status').limit(limit).lean();
   }
 
   /** Sales-panel orders still waiting for the customer to pay (index staff_sales_by_payment). */

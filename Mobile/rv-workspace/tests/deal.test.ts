@@ -234,7 +234,7 @@ describe('bank / GPay QR / other pay details', () => {
     await api.savePayDetails('o1', [['method', 'upi_qr'], ['upiId', ''], ['note', '']], { uri: 'file:///qr.jpg', mimeType: 'image/jpeg', name: 'our qr.jpg' });
     expect(calls).toEqual([
       { method: 'UPLOAD', path: '/staff/sales/orders/o%2F1/pay-details', body: [['method', 'other'], ['note', 'Cash']] },
-      { method: 'UPLOAD', path: '/staff/sales/orders/o1/pay-details', body: [['method', 'upi_qr'], ['upiId', ''], ['note', ''], ['qr', { uri: 'file:///qr.jpg', name: 'our-qr.jpg', type: 'image/jpeg' }]] },
+      { method: 'UPLOAD', path: '/staff/sales/orders/o1/pay-details', body: [['method', 'upi_qr'], ['upiId', ''], ['note', ''], ['qr', { name: 'our-qr.jpg', type: 'image/jpeg', bytes: expect.any(Function) }]] },
     ]);
     expect(api.payDetailsQrUrl('o1')).toBe('/api/v1/staff/sales/orders/o1/pay-details/qr');
   });
@@ -289,7 +289,7 @@ describe('customer already paid — attach the receipt', () => {
     expect(calls).toEqual([{
       method: 'UPLOAD', path: '/staff/sales/orders/o1/bank-transfer',
       body: [['amount', '42900'], ['reference', 'HDFCN52026120712345'], ['paidOn', '2026-12-06'],
-        ['proof', { uri: 'file:///a.jpg', name: 'shot.jpg', type: 'image/jpeg' }], ['proof', { uri: 'file:///b.pdf', name: 'receipt.pdf', type: 'application/pdf' }]],
+        ['proof', { name: 'shot.jpg', type: 'image/jpeg', bytes: expect.any(Function) }], ['proof', { name: 'receipt.pdf', type: 'application/pdf', bytes: expect.any(Function) }]],
     }]);
   });
 

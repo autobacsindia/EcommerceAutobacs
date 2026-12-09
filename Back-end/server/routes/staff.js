@@ -148,6 +148,7 @@ import {
   getSalesOrder,
 } from '../services/salesOrderService.js';
 import { getQuotationPdf } from '../services/quotationService.js';
+import { staffOrderSummary } from '../services/staffOrderSummary.js';
 import deliveryFeeService from '../services/deliveryFeeService.js';
 import { getBankAccount, saveBankAccount, removeBankAccount } from '../services/customerBankService.js';
 import {
@@ -438,6 +439,21 @@ router.get('/sales/orders/:id/quotation', validateOrderIdParam, validateRequest,
     'Content-Length': buffer.length,
   });
   res.send(buffer);
+}));
+
+// @route  GET /staff/orders/:id/order-summary — the paid order's summary PDF (the one the
+//         customer was emailed), for staff who can open this order, to forward on WhatsApp.
+//         Not a tax invoice. Read-only: sends no email, writes nothing.
+router.get('/orders/:id/order-summary', validateOrderIdParam, validateRequest, asyncHandler(async (req, res) => {
+  const { pdf, filename } = await staffOrderSummary(req.user, req.params.id);
+  res.set({
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `attachment; filename="${filename}"`,
+    // Customer name, address and prices: never cached by a browser or a proxy.
+    'Cache-Control': 'private, no-store',
+    'Content-Length': pdf.length,
+  });
+  res.send(pdf);
 }));
 
 router.post('/sales/orders/:id/payment-link', validateOrderIdParam, validateRequest, asyncHandler(async (req, res) => {

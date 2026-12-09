@@ -142,3 +142,19 @@ describe('deleteHostedImages', () => {
       expect(deleteManyFromCloudinary).not.toHaveBeenCalled();
     });
 });
+
+/*
+  Rehosted WordPress files (scripts/migrate-wp-content-images.js) are uploaded
+  ONCE and shared by every document that used them. Removing the image from one
+  product must never delete it for the others.
+*/
+describe('shared wp-legacy keys', () => {
+  const shared = { public_id: 'autobacs/wp-legacy/2024/04/abc123-thar.jpg', url: `${R2_BASE}/autobacs/wp-legacy/2024/04/abc123-thar.jpg` };
+
+  test('are never deleted from a single document edit', async () => {
+    await deleteHostedImages([shared, r2Ref]);
+    expect(deleteObject).toHaveBeenCalledTimes(1);
+    expect(deleteObject).toHaveBeenCalledWith({ key: r2Ref.public_id, scope: 'public' });
+    expect(listKeys).not.toHaveBeenCalledWith(expect.objectContaining({ prefix: expect.stringContaining('wp-legacy') }));
+  });
+});

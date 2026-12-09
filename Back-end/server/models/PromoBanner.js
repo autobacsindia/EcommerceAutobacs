@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import noLegacyWpUrlsPlugin from './plugins/noLegacyWpUrls.js';
 
 /**
  * PromoBanner — the site-wide occasion strip (Onam, Diwali, New Year sale).
@@ -99,5 +100,7 @@ const PromoBannerSchema = new mongoose.Schema({
  * wanted next year. Expiry means "stop rendering", never "destroy the record".
  */
 PromoBannerSchema.index({ isActive: 1, startsAt: 1, endsAt: 1, priority: -1, createdAt: -1 });
+
+PromoBannerSchema.plugin(noLegacyWpUrlsPlugin);
 
 export default mongoose.model("PromoBanner", PromoBannerSchema);

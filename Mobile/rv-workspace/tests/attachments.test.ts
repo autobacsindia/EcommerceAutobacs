@@ -69,8 +69,8 @@ describe('the upload part', () => {
     const form = { append: (k: string, v: unknown) => parts.push([k, v]) } as unknown as FormData;
     await withPhoto(form, { uri: 'file:///b.pdf', mimeType: 'application/pdf', name: 'Bill 7.pdf', size: 10 }, false, 'bill', 1);
     await withPhoto(form, { uri: 'file:///p.jpg', mimeType: 'image/jpeg' }, false, 'bill', 2);
-    expect(parts[0]).toEqual(['bill', { uri: 'file:///b.pdf', name: 'Bill-7.pdf', type: 'application/pdf' }]);
-    expect(parts[1][1]).toMatchObject({ uri: 'file:///p.jpg', type: 'image/jpeg' });
+    expect(parts[0]).toEqual(['bill', { name: 'Bill-7.pdf', type: 'application/pdf', bytes: expect.any(Function) }]);
+    expect(parts[1][1]).toMatchObject({ type: 'image/jpeg', bytes: expect.any(Function) });
     expect((parts[1][1] as { name: string }).name).toMatch(/^photo-\d+-2\.jpg$/);
   });
 });

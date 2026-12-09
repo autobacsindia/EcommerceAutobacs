@@ -11,6 +11,9 @@
  *                                    offlineMethod, reference, paidAt?) }
  *                               POST /staff/returns/:id/payout { bank…, serviceLines, creditNoteNo?, expectedAmount, formKey, rev? }
  *                               POST /staff/returns/:id/payout/cancel { rev }
+ *                               POST /staff/returns/:id/payout/reveal                     admin/accounts: the full account number (audit-logged)
+ *                               POST /staff/returns/:id/payout/pay { reference, paidAt?, via, rev }   admin: paid from the bank
+ *                               POST /staff/returns/:id/payout/reject { reason, rev }     admin: send back to accounts
  *   Supplier payments           GET  /payment-requests/order/:orderId                                    an order's payments + deals
  *                               GET  /suppliers?prefix=                                                  the saved-supplier picker
  *                               POST /payment-requests/supplier (multipart)                              raise one
@@ -130,6 +133,24 @@ export type PayoutInput = {
   /** Editing the request that waits: the version on screen. */
   rev?: number;
 };
+
+/** How the admin paid a bank-transfer return refund (server PAYOUT_VIA). */
+export const PAYOUT_VIA = [
+  { value: 'bank_transfer', label: 'Bank transfer / NEFT / IMPS' },
+  { value: 'upi', label: 'UPI' },
+] as const;
+export type PayoutVia = (typeof PAYOUT_VIA)[number]['value'];
+export type PayoutPaidInput = { reference: string; paidAt: string; via: PayoutVia; rev: number };
+
+/** The body RV web's PayoutWaiting sends on "I've paid — record it". Pure, tested. */
+export function payoutPaidBody(i: PayoutPaidInput): Record<string, unknown> {
+  return { reference: i.reference.trim(), paidAt: i.paidAt || undefined, via: i.via, rev: i.rev };
+}
+
+/** What stops "record it": the server wants a UTR / reference of at least 4 characters. */
+export function payoutPaidProblem(i: Pick<PayoutPaidInput, 'reference'>): string {
+  return i.reference.trim().length < 4 ? 'Enter the UTR / reference of the transfer — it is the proof the money moved.' : '';
+}
 
 /** The body RV web's PayoutForm sends. Pure, tested. */
 export function payoutBody(i: PayoutInput): Record<string, unknown> {
@@ -321,6 +342,12 @@ export interface MoneyApi {
   sendReturnRefund(id: string, input: ReturnRefundInput): Promise<void>;
   requestPayout(id: string, input: PayoutInput): Promise<void>;
   cancelPayout(id: string, rev: number): Promise<void>;
+  /** Admin / accounts: the full account number (the server logs who asked). */
+  revealPayout(id: string): Promise<string>;
+  /** Admin: the refund was paid from the bank — record its UTR (rev = the version looked at). */
+  payPayout(id: string, input: PayoutPaidInput): Promise<void>;
+  /** Admin: send it back to accounts with a reason. */
+  rejectPayout(id: string, reason: string, rev: number): Promise<void>;
 
   orderPayments(orderId: string): Promise<OrderPayments>;
   pickSuppliers(prefix: string): Promise<PickedSupplier[]>;
@@ -355,6 +382,9 @@ export function createMoneyApi({ http, isWeb = false }: { http: Http; isWeb?: bo
     sendReturnRefund: async (id, input) => { await http.post(`${moneyPaths.ret(id)}/refund`, returnRefundBody(input)); },
     requestPayout: async (id, input) => { await http.post(`${moneyPaths.ret(id)}/payout`, payoutBody(input)); },
     cancelPayout: async (id, rev) => { await http.post(`${moneyPaths.ret(id)}/payout/cancel`, { rev }); },
+    revealPayout: async (id) => (await http.post<{ bank: { accountNumber: string } }>(`${moneyPaths.ret(id)}/payout/reveal`, {})).bank.accountNumber,
+    payPayout: async (id, input) => { await http.post(`${moneyPaths.ret(id)}/payout/pay`, payoutPaidBody(input)); },
+    rejectPayout: async (id, reason, rev) => { await http.post(`${moneyPaths.ret(id)}/payout/reject`, { reason: reason.trim(), rev }); },
 
     orderPayments: async (orderId) => {
       const r = await http.get<Partial<OrderPayments>>(moneyPaths.orderPayments(orderId));

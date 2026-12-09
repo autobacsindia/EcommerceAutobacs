@@ -96,6 +96,8 @@ export type Access = {
   partners: boolean;
   /** Everyone's Roav Points, view only (navFor: accounts → /team/roav-points/all; the server's everyoneViewer = accounts + admin). */
   roavPointsAll: boolean;
+  /** Sales playbook (RV web /team/sales-playbook, #957): how GTM talks to customers. Static reference; GTM (+ admin to read). */
+  salesPlaybook: boolean;
 };
 
 export const NO_ACCESS: Access = {
@@ -106,7 +108,7 @@ export const NO_ACCESS: Access = {
   refunds: false, paySupplier: false, supplierCredit: false, paymentsDesk: false,
   newQuotation: false, customers: false, pastSales: false, salesRatings: false, supplierEdit: false,
   profile: false, myTeam: false, learning: false, priceTools: false, help: false,
-  sprocket: false, marketing: false, partners: false, roavPointsAll: false,
+  sprocket: false, marketing: false, partners: false, roavPointsAll: false, salesPlaybook: false,
 };
 
 export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Access {
@@ -125,7 +127,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
       newQuotation: false, customers: true, pastSales: true, salesRatings: true, supplierEdit: true,
       // The admin has no team of their own: My team, Past members, Lessons and Training are /admin pages on RV web.
       profile: true, myTeam: false, learning: false, priceTools: true, help: true,
-      sprocket: true, marketing: true, partners: true, roavPointsAll: true,
+      sprocket: true, marketing: true, partners: true, roavPointsAll: true, salesPlaybook: true,
     };
   }
   const s = me.staff;
@@ -209,6 +211,7 @@ export function accessFor(me: Pick<Me, 'role' | 'staff'> | null | undefined): Ac
     marketing: team === 'marketing',
     partners: team === 'procurement',
     roavPointsAll: team === 'accounts',
+    salesPlaybook: sales,
   };
 }
 

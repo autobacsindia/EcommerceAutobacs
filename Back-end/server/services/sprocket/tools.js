@@ -9,8 +9,13 @@ import { waitingBoard } from '../teamActivityService.js';
 import SearchService from '../searchService.js';
 import orderRepository from '../../repositories/orderRepository.js';
 import { effectivePrice } from '../../utils/productPrice.js';
+import { istStartOfDay, formatIsoDateIST } from '../../utils/datetime.js';
+import * as paymentRequests from '../paymentRequestService.js';
+import { BASE_CURRENCY } from '../../config/expenseCategories.js';
 import { STAFF_TEAM_LABELS } from '../../config/staff.js';
 import { rankLeads } from './leadRank.js';
+import { lookupFacts } from './facts.js';
+import { FACT_TOPIC_VALUES } from '../../config/sprocket.js';
 
 /**
  * Sprocket's tools. READ ONLY, and every one runs as the signed-in person:
@@ -327,6 +332,123 @@ async function teamIssues(user, _input, { refs }) {
   return result;
 }
 
+// ── orders summary ──────────────────────────────────────────────────────────
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** The admin overview's own read (same index, same meaning of "an order came in"). */
+export const ORDERS_CAP = 1000;
+const round2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
+
+/**
+ * How many paid orders came in today (IST) or over the last few days, by
+ * status and by where they came from. The same read and the same meaning as
+ * the admin overview's "Today" card: a paid order that entered the team
+ * workflow. The admin also gets the rupee value; team heads get counts only
+ * (company money is the admin's screen). Everyone else is refused.
+ */
+async function ordersSummary(user, input, { now }) {
+  if (!isAdmin(user) && !isHead(user)) {
+    return { notAllowed: true, message: 'Company order totals are for team heads and the admin. You can look up one order with find_order.' };
+  }
+  const days = input.days || 1;
+  const today = formatIsoDateIST(now);
+  const since = new Date(istStartOfDay(today).getTime() - (days - 1) * DAY_MS);
+  const orders = await orderRepository.findPaidWorkflowOrdersSince(since, ORDERS_CAP + 1, now);
+  const capped = orders.length > ORDERS_CAP;
+  const rows = orders.slice(0, ORDERS_CAP);
+
+  const byStatus = {};
+  const byDay = {};
+  let fromSalesTeam = 0;
+  for (const o of rows) {
+    const status = o.status || 'unknown';
+    byStatus[status] = (byStatus[status] || 0) + 1;
+    const day = formatIsoDateIST(o.createdAt);
+    byDay[day] = (byDay[day] || 0) + 1;
+    if (o.salesUser) fromSalesTeam += 1;
+  }
+  return {
+    period: days === 1 ? `today (${today}, India time)` : `the last ${days} days (${formatIsoDateIST(since)} to ${today}, India time)`,
+    counts: 'Paid orders that came in (website and sales team), the same count as the admin overview. Unpaid checkouts are not orders.',
+    orders: rows.length,
+    ...(capped ? { atLeast: true } : {}),
+    fromWebsite: rows.length - fromSalesTeam,
+    fromSalesTeam,
+    byStatus,
+    ...(days > 1 ? { byDay: Object.entries(byDay).sort(([a], [b]) => a.localeCompare(b)).map(([date, n]) => ({ date, orders: n })) } : {}),
+    ...(isAdmin(user)
+      ? { valueRupees: capped ? null : round2(rows.reduce((s, o) => s + (o.totalAmount || 0), 0)) }
+      : { value: 'Order value is on the admin\'s screen only.' }),
+  };
+}
+
+// ── payment requests waiting ────────────────────────────────────────────────
+
+const APPROVALS_CAP = 10;
+
+/** One request, as counts and names only — no bank details, payee contact or customer. */
+const requestRow = (r, refs) => ({
+  ref: refs.add({ type: 'payment', id: r.id, label: r.number }),
+  number: r.number,
+  status: r.statusLabel || r.status,
+  team: r.teamLabel || r.team,
+  what: scrub(r.categoryLabel, 60) || null,
+  raisedBy: firstNameOnly(r.requestedBy) || null,
+  amountRupees: r.rupeesPending ? null : (r.amount ?? null),
+  ...(r.currency && r.currency !== BASE_CURRENCY && r.foreignAmount != null ? { foreign: `${r.currency} ${r.foreignAmount}` } : {}),
+  ...(r.order?.number ? { forOrder: r.order.number } : {}),
+  raisedAt: iso(r.createdAt),
+});
+
+/** One queue of the Payments page, read exactly as the page reads it (same roles, same scope). */
+async function queue(user, params, refs) {
+  const page = await tryRead(() => paymentRequests.list(user, { ...params, sort: 'oldest' }));
+  if (page?.notAllowed || page?.notFound) return { notAllowed: true };
+  const summary = page?.summary || { count: 0, total: 0, capped: false };
+  return {
+    count: summary.count,
+    ...(summary.capped ? { atLeast: true } : {}),
+    totalRupees: summary.total ?? null,
+    oldestFirst: (page?.requests || []).slice(0, APPROVALS_CAP).map((r) => requestRow(r, refs)),
+  };
+}
+
+const isAccountsStaff = (u) => isActiveStaff(u) && u.staff.team === 'accounts';
+
+/**
+ * Payment and expense requests waiting for this person. Accounts: the ones
+ * waiting for approval. The admin: those, plus the approved ones waiting to be
+ * paid. Anyone else: their own requests that are not finished yet. The
+ * Payments page's list decides the scope, so Sprocket sees no more than it.
+ */
+async function myApprovals(user, _input, { refs }) {
+  const me = String(user?._id || '');
+  if (isAdmin(user)) {
+    const [toApprove, toPay] = await Promise.all([
+      queue(user, { status: 'to_approve' }, refs),
+      queue(user, { status: 'to_pay' }, refs),
+    ]);
+    return {
+      scope: 'whole company',
+      note: 'Amounts are in rupees. A foreign bill not yet paid has no rupee amount yet and is not in the total.',
+      waitingForAccountsApproval: toApprove,
+      approvedWaitingForYouToPay: toPay,
+    };
+  }
+  if (isAccountsStaff(user)) {
+    return {
+      scope: 'every team (accounts approves)',
+      waitingForYourApproval: await queue(user, { status: 'to_approve' }, refs),
+    };
+  }
+  if (!isActiveStaff(user)) return { notAllowed: true, message: 'This is outside your access in the panel.' };
+  return {
+    scope: 'requests you raised',
+    note: 'Accounts approves payment requests and the admin pays them; nothing is waiting for your approval.',
+    yourOpenRequests: await queue(user, { status: 'open', by: me }, refs),
+  };
+}
+
 const pickCounts = (h) => Object.fromEntries(
   Object.entries(h || {}).filter(([k, v]) => typeof v === 'number' && k !== 'id'),
 );
@@ -391,7 +513,34 @@ export const TOOL_DEFS = Object.freeze([
     description: 'For team heads (their own team) and the admin (whole company): who is most late, hot soup totals and the hottest held items, unassigned work, and for the admin the orders waiting too long at each team.',
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
+  {
+    name: 'orders_summary',
+    description: 'For team heads and the admin: how many paid orders came in today (India time) or over the last few days (days 1-7, default 1 = today), split by status and by website vs sales team. The admin also gets the total rupee value. Use for "how many orders today", "orders this week".',
+    input_schema: {
+      type: 'object',
+      properties: { days: { type: 'integer', minimum: 1, maximum: 7 } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'my_approvals',
+    description: 'Payment and expense requests waiting for the signed-in person, oldest first (up to 10), with the count and rupee total. Accounts: requests waiting for approval. The admin: those plus approved ones waiting to be paid. Anyone else: their own requests not finished yet. Use for "any payment requests", "what is waiting for my approval".',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'business_facts',
+    description: 'The admin-kept facts sheet about the business: delivery time and charges, cash on delivery, returns and refunds, warranty, fitting service, store address and hours, payment options, GST bill. Optional topic narrows it; optional query ranks by words. Each fact has the owner team and the date it was last checked. The ONLY source for these answers — if it has nothing, say you are not sure and name the team to ask.',
+    input_schema: {
+      type: 'object',
+      properties: { topic: { type: 'string', enum: [...FACT_TOPIC_VALUES] }, query: str(100) },
+      additionalProperties: false,
+    },
+  },
 ].map((t) => ({ ...t, eager_input_streaming: true })));
+
+/** The tools a person on a live call needs: facts, stock and fitment, one order. Fewer tools, faster answer. */
+export const CALL_TOOL_NAMES = Object.freeze(['business_facts', 'search_products', 'vehicle_fitment', 'find_order']);
+export const CALL_TOOL_DEFS = Object.freeze(TOOL_DEFS.filter((t) => CALL_TOOL_NAMES.includes(t.name)));
 
 const RUNNERS = {
   my_tasks: myTasks,
@@ -401,6 +550,9 @@ const RUNNERS = {
   search_products: searchProducts,
   vehicle_fitment: vehicleFitment,
   team_issues: teamIssues,
+  orders_summary: ordersSummary,
+  my_approvals: myApprovals,
+  business_facts: lookupFacts,
 };
 
 /**

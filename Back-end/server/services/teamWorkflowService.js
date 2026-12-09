@@ -132,7 +132,7 @@ const can = {
 };
 
 /** May this person see this order in the team panel at all? */
-function canView(u, order) {
+export function canView(u, order) {
   if (isAdmin(u)) return true;
   if (!isActiveStaff(u)) return false;
   const inWorkflow = !!order.workflow?.enteredAt;

@@ -81,6 +81,17 @@ describe('WorkOrderPanel', () => {
     expect(screen.getByRole('button', { name: 'Copy SKU SNK-HLX-01' })).toBeInTheDocument();
   });
 
+  it('offers "Download summary" on a paid order only', async () => {
+    get.mockResolvedValue({ success: true, order: base });
+    const { unmount } = renderPanel();
+    expect(await screen.findByRole('button', { name: 'Download summary' })).toBeInTheDocument();
+    unmount();
+    get.mockResolvedValue({ success: true, order: { ...base, paymentStatus: 'pending' } });
+    renderPanel();
+    await screen.findByRole('button', { name: 'Copy order number ORD1' });
+    expect(screen.queryByRole('button', { name: 'Download summary' })).not.toBeInTheDocument();
+  });
+
   it('no SKU row when the product has none', async () => {
     get.mockResolvedValue({ success: true, order: base });
     renderPanel();

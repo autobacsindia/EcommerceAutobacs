@@ -27,6 +27,9 @@ import { deleteObject, deleteObjects, listKeys } from './r2Provider.js';
 import { variantPrefixFor } from './variants.js';
 import { isHostedImageUrl } from '../../models/Product.js';
 import { deleteManyFromCloudinary } from '../../utils/cloudinaryHelpers.js';
+import { isSharedLegacyKey } from './sharedLegacyKeys.js';
+
+export { SHARED_LEGACY_PREFIX, isSharedLegacyKey } from './sharedLegacyKeys.js';
 
 /**
  * Does this ref live in R2?
@@ -64,6 +67,16 @@ export const deleteHostedImages = async (refs = []) => {
   for (const ref of list) {
     const id = ref.public_id || ref.publicId;
     if (!id) continue;
+    /*
+      Rehosted WordPress images are SHARED: the migration
+      (scripts/migrate-wp-content-images.js) uploads each legacy file once and
+      points every product, article and banner that used it at the same key.
+      Removing the image from one product must not delete it from the other
+      forty-nine, so these keys are never deleted from a single document's
+      edit. A few orphaned legacy files cost cents; a deleted shared one breaks
+      pages with no error anywhere.
+    */
+    if (isSharedLegacyKey(id)) continue;
     (isR2Image(ref.url) ? r2Keys : cloudinaryIds).push(id);
   }
 

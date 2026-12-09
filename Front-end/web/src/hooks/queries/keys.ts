@@ -526,4 +526,5 @@ export const sprocketKeys = {
   status: () => ['sprocket', 'status'] as const,
   briefing: () => ['sprocket', 'briefing'] as const,
   conversation: () => ['sprocket', 'conversation'] as const,
+  facts: () => ['sprocket', 'facts'] as const,
 };

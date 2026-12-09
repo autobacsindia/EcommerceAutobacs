@@ -24,6 +24,7 @@ import { HOME_KEY, MY_PAYMENTS_KEY } from '../../src/work/keys';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, Screen, Segmented, T, type Tone } from '../../src/ui';
 import { Empty, PagedList, ReasonBox } from '../../src/ui/kit';
+import { ToPayList } from '../../src/ui/ToPayList';
 
 const tone = (status: string): Tone =>
   status === 'paid' ? 'ok' : status === 'declined' || status === 'cancelled' ? 'bad' : status === 'on_hold' ? 'warn' : 'info';
@@ -142,6 +143,8 @@ export default function Payments() {
   const query = useInfiniteQuery({
     queryKey: [...MY_PAYMENTS_KEY, tab],
     queryFn: ({ pageParam }) => teamsApi.myPayments(tab, pageParam),
+    // The admin's "To pay" is the one list of everything to pay (ToPayList), not this one.
+    enabled: !(admin && tab === 'to_pay'),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
@@ -172,11 +175,11 @@ export default function Payments() {
           {DESK_TOP.includes(tab) ? null : (
             <Segmented value={tab} onChange={setTab} options={[{ value: 'all', label: 'All' }, { value: 'paid', label: 'Paid' }, { value: 'declined', label: 'Declined' }]} />
           )}
-          <T kind="caption">
-            {tab === 'to_pay' ? (admin ? 'Approved by accounts — pay from the bank, then open it and record the payment.' : 'Approved — waiting for the admin to pay.')
+          {admin && tab === 'to_pay' ? null : <T kind="caption">
+            {tab === 'to_pay' ? 'Approved — waiting for the admin to pay.'
               : tab === 'to_approve' ? 'Waiting for a decision. Open one to see the bill and bank details, then approve or decline.'
               : tab === 'on_hold' ? 'On hold — cannot be paid until the hold is released.' : 'Tap a payment to open it.'}
-          </T>
+          </T>}
         </>
       ) : (
         <Segmented
@@ -185,13 +188,13 @@ export default function Payments() {
           options={[{ value: 'open', label: 'Open' }, { value: 'paid', label: 'Paid' }, { value: 'declined', label: 'Declined' }, { value: 'all', label: 'All' }]}
         />
       )}
-      <PagedList
+      {admin && tab === 'to_pay' ? <ToPayList /> : <PagedList
         query={query}
         what="Payments"
         rowsOf={(p) => p.requests}
         empty={<Empty icon="wallet-outline" title={tab === 'open' || tab === 'to_approve' || tab === 'to_pay' ? 'Nothing waiting' : 'No payments here'} hint="Fuel, courier or a tool for work? Raise it as an expense." />}
         render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((p) => <PaymentCard key={p.id} p={p} />)}</View>}
-      />
+      />}
       <T kind="caption" style={{ textAlign: 'center' }}>Raising a foreign bill, paying many supplier bills in one transfer and editing a request are on RV web.</T>
     </Screen>
   );
