@@ -148,3 +148,48 @@ describe('GET /partner/reports/stock', () => {
     expect(res.body.code).toBe('INVALID_FIELD');
   });
 });
+
+describe('cost (measured with explain)', () => {
+  // The report must read only this supplier's moves in the range, through the
+  // stock_move_owner index — never a collection scan across every supplier.
+  test('what-moved reads one supplier\'s in-range moves through the index', async () => {
+    await SupplierStockMove.syncIndexes();
+    await SupplierListing.syncIndexes();
+    const me = await makeSupplier();
+    const other = await makeSupplier();
+    const pads = await listing(me.account, { title: 'Brake pads' });
+    const old = new Date('2025-01-01T00:00:00Z');
+    const now = new Date();
+    const doc = (account, l, createdAt, i) => ({ supplierAccount: account._id, listing: l._id, variantId: null, title: 'x', variantName: '', reason: 'sold', delta: -1, qtyAfter: 0, note: '', key: `seed-${String(account._id).slice(-6)}-${i}`, createdAt });
+    await SupplierStockMove.collection.insertMany([
+      ...Array.from({ length: 40 }, (_, i) => doc(me.account, pads, now, i)),
+      ...Array.from({ length: 200 }, (_, i) => doc(me.account, pads, old, 1000 + i)),
+      ...Array.from({ length: 400 }, (_, i) => doc(other.account, pads, now, 2000 + i)),
+    ]);
+    const { parseRange: range } = await import('../services/supplierPortal/reports.js');
+    const r = range({});
+    const plan = await SupplierStockMove.aggregate([
+      { $match: { supplierAccount: me.account._id, createdAt: { $gte: r.start, $lt: r.end } } },
+      { $group: { _id: '$reason', n: { $sum: 1 } } },
+    ]).explain('executionStats');
+    const text = JSON.stringify(plan);
+    expect(text).toContain('stock_move_owner');
+    expect(text).not.toContain('COLLSCAN');
+    const examined = [...text.matchAll(/"totalDocsExamined":(\d+)/g)].map((m) => Number(m[1]));
+    expect(Math.max(...examined)).toBeLessThanOrEqual(40);
+  });
+
+  test('what-you-have reads only this supplier\'s products', async () => {
+    await SupplierListing.syncIndexes();
+    const me = await makeSupplier();
+    const other = await makeSupplier();
+    await SupplierListing.insertMany(Array.from({ length: 30 }, (_, i) => ({ supplierAccount: other.account._id, title: `t${i}`, costPaise: 100, gstPct: 18, availability: 'in', trackStock: true, qty: 1 })));
+    await SupplierListing.insertMany(Array.from({ length: 5 }, (_, i) => ({ supplierAccount: me.account._id, title: `m${i}`, costPaise: 100, gstPct: 18, availability: 'in', trackStock: true, qty: 1 })));
+    const { default: repo } = await import('../repositories/supplierListingRepository.js');
+    const plan = await repo.model.find({ supplierAccount: me.account._id, trackStock: true, status: { $in: ['draft', 'submitted', 'changes_requested', 'live', 'rejected'] } })
+      .sort({ _id: 1 }).limit(2001).explain('executionStats');
+    const stats = plan.executionStats ?? plan[0]?.executionStats;
+    expect(JSON.stringify(plan)).not.toContain('COLLSCAN');
+    expect(stats.totalDocsExamined).toBeLessThanOrEqual(5);
+  });
+});
