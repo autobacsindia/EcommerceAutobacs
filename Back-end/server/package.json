@@ -144,7 +144,7 @@
     "create-supplier-bill-indexes": "node scripts/create-supplier-bill-indexes.js"
   },
   "engines": {
-    "node": ">=20.9.0"
+    "node": ">=20.19.0"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.6.0",
@@ -173,7 +173,7 @@
     "helmet": "^8.1.0",
     "ioredis": "^5.10.1",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.24.13",
+    "mongoose": "^9.13.3",
     "multer": "^2.2.0",
     "node-cron": "^4.2.1",
     "node-fetch": "^3.3.2",
