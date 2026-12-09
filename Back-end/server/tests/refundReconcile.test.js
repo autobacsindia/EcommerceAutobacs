@@ -57,6 +57,11 @@ jest.unstable_mockModule('razorpay', () => ({
         },
       };
       this.refunds = {
+        fetch: async (id) => {
+          const r = gw.refunds.find((x) => x.id === id);
+          if (!r) throw { statusCode: 400, error: { code: 'BAD_REQUEST_ERROR', description: 'The id provided does not exist' } };
+          return r;
+        },
         all: async ({ from = 0, count = 10, skip = 0 } = {}) => {
           if (gw.allFlaky > 0) { gw.allFlaky -= 1; throw forbidden(); }
           const items = gw.refunds.filter((r) => r.created_at >= from).slice(skip, skip + count);
@@ -67,13 +72,24 @@ jest.unstable_mockModule('razorpay', () => ({
   },
 }));
 
+// Sentry: the real module, with the two calls the sweep makes recorded.
+const sentryMessages = [];
+const realSentry = await import('@sentry/node');
+jest.unstable_mockModule('@sentry/node', () => ({
+  ...realSentry,
+  captureMessage: (...args) => { sentryMessages.push(args); },
+  captureException: () => {},
+}));
+
 const { default: Order } = await import('../models/Order.js');
+const { default: ReturnRequest } = await import('../models/ReturnRequest.js');
+const { default: orderRepository } = await import('../repositories/orderRepository.js');
 const { default: Payment } = await import('../models/Payment.js');
 const { default: cancellationService } = await import('../services/cancellationService.js');
 const { default: razorpayService } = await import('../services/razorpayService.js');
 const { reconcileOrderRefunds } = await import('../services/refundReconcileService.js');
 const { checkRazorpayRefunds } = await import('../controllers/orderController.js');
-const { sweepOpenRefunds } = await import('../services/refundSweepService.js');
+const { sweepOpenRefunds, createSweepState, MAX_PER_RUN } = await import('../services/refundSweepService.js');
 const { mayCheckRazorpay, hasOpenRefund } = await import('../utils/refundCheckAccess.js');
 
 let payN = 0;
@@ -124,6 +140,8 @@ beforeEach(() => {
 afterEach(async () => {
   await Order.deleteMany({});
   await Payment.deleteMany({});
+  await ReturnRequest.deleteMany({});
+  sentryMessages.length = 0;
 });
 
 describe('Check Razorpay', () => {
@@ -482,5 +500,101 @@ describe('the website checks Razorpay by itself (scheduled sweep)', () => {
     await Payment.updateOne({ _id: payment._id }, { $unset: { gatewayPaymentId: 1 } });
 
     expect(await sweepOpenRefunds()).toMatchObject({ scanned: 1, skipped: 1, failed: 0 });
+  });
+});
+
+describe('the sweep reaches every open refund, not just the oldest 60', () => {
+  const seedOpen = async (n) => {
+    const out = [];
+    for (let i = 0; i < n; i += 1) {
+      const s = await seed();
+      await cancelA(s.order);
+      out.push(s);
+    }
+    return out;
+  };
+
+  it('with more than one run\'s worth open, the next run starts where the last stopped', async () => {
+    const state = createSweepState(null);
+    const all = await seedOpen(MAX_PER_RUN + 5);
+    const newest = all.slice(-5).map((s) => String(s.order._id));
+    // Only the newest five were refunded in the dashboard.
+    for (const s of all.slice(-5)) dashboardRefund(s.paymentId, 50000);
+
+    const first = await sweepOpenRefunds({ state });
+    expect(first).toMatchObject({ scanned: MAX_PER_RUN, recorded: 0, capped: true });
+
+    const second = await sweepOpenRefunds({ state });
+    expect(second.recorded).toBe(5);
+    for (const id of newest) {
+      expect((await Order.findById(id).lean()).cancellations[0].refund.status).toBe('completed');
+    }
+    // ...and then it wraps round to the oldest instead of stopping.
+    expect(second.scanned).toBe(MAX_PER_RUN);
+  }, 120000);
+
+  it('the backlog warning goes to Sentry once, not every run', async () => {
+    const state = createSweepState(null);
+    await seedOpen(MAX_PER_RUN + 1);
+
+    await sweepOpenRefunds({ state });
+    await sweepOpenRefunds({ state });
+    await sweepOpenRefunds({ state });
+
+    expect(sentryMessages.filter(([m]) => /unfinished refund/.test(m))).toHaveLength(1);
+  }, 120000);
+
+  it('the open-refund query can use the cancellation_refund_status partial index', async () => {
+    await Order.createIndexes();
+    const q = orderRepository.openRefundOrderFilter({ since: new Date(0) });
+    const plan = await Order.find(q).sort({ _id: 1 }).explain('allPlansExecution');
+    expect(JSON.stringify(plan)).toContain('cancellation_refund_status');
+  });
+});
+
+describe('the sweep settles return refunds whose webhook never came', () => {
+  const seedReturn = async (status = 'processed') => {
+    const { order, payment, paymentId } = await seed();
+    const refund = { id: `rfnd_ret${gw.refunds.length + 1}`, payment_id: paymentId, amount: 50000, status,
+      notes: { orderId: String(order._id) }, created_at: ++clock };
+    gw.refunds.push(refund);
+    const rr = await ReturnRequest.create({
+      order: order._id,
+      user: order.user,
+      items: [{ product: order.items[0].product, quantity: 1, unitPrice: 500, reason: 'transit_damage' }],
+      problemDescription: 'Lid cracked.',
+      status: 'refunded',
+      refund: { finalAmount: 500, status: 'processing', method: 'original_payment', razorpayRefundId: refund.id },
+    });
+    refund.notes.returnId = String(rr._id);
+    return { order, payment, rr, refund };
+  };
+
+  it('a return refund Razorpay has processed is marked completed, once', async () => {
+    const { payment, rr } = await seedReturn('processed');
+
+    const first = await sweepOpenRefunds({ state: createSweepState(null) });
+    expect(first).toMatchObject({ returnsScanned: 1, returnsSettled: 1 });
+    expect((await ReturnRequest.findById(rr._id).lean()).refund.status).toBe('completed');
+    // (That this ₹500-of-₹800 return leaves the order `paid` is #961's fix and its test —
+    // develop still counts the return's refundDetails copy twice until #961 is merged.)
+    expect((await Payment.findById(payment._id).lean()).refundAmount).toBe(500);
+
+    const second = await sweepOpenRefunds({ state: createSweepState(null) });
+    expect(second).toMatchObject({ returnsScanned: 0, returnsSettled: 0 });
+    expect((await Payment.findById(payment._id).lean()).refundAmount).toBe(500);
+    expect(gw.created).toHaveLength(0); // it never sends money
+  });
+
+  it('a return refund still settling at Razorpay is left as it is', async () => {
+    const { rr } = await seedReturn('pending');
+    expect(await sweepOpenRefunds({ state: createSweepState(null) })).toMatchObject({ returnsScanned: 1, returnsSettled: 0 });
+    expect((await ReturnRequest.findById(rr._id).lean()).refund.status).toBe('processing');
+  });
+
+  it('a return refund Razorpay failed is marked failed, so it shows as owed again', async () => {
+    const { rr } = await seedReturn('failed');
+    expect(await sweepOpenRefunds({ state: createSweepState(null) })).toMatchObject({ returnsSettled: 1 });
+    expect((await ReturnRequest.findById(rr._id).lean()).refund.status).toBe('failed');
   });
 });

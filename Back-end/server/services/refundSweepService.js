@@ -7,27 +7,55 @@
  * — retry it" until a person opened the admin order page. A dashboard refund's webhook
  * carries no order note, so it cannot be relied on to clear that by itself.
  *
- * Every 30 minutes (cronService) this walks the orders that still have a refund
- * pending / processing / failed and runs the SAME routine the button runs
- * (refundReconcileService.reconcileOrderRefunds). So it inherits its guarantees:
+ * Every 30 minutes (cronService) this walks two sets:
+ *   1. ORDERS with a cancellation/order refund still pending / processing / failed, and
+ *      runs the SAME routine the button runs (refundReconcileService.reconcileOrderRefunds);
+ *   2. RETURNS whose Razorpay refund was sent but has not settled (`processing` with a
+ *      refund id). It reads that one refund from Razorpay and, once Razorpay says it is
+ *      processed or failed, applies the SAME routine the refund webhook runs — so a lost
+ *      webhook no longer leaves the customer reading "Refund sent — on its way" for ever.
+ *      A return refund that FAILED at Razorpay is left to a person: it is owed again, and
+ *      only a person can decide to resend it or pay it another way.
+ *
+ * Guarantees it inherits from those routines:
  *   • it only READS Razorpay — it can never send money;
- *   • exact-amount matches only, keyed on the Razorpay refund id — a second run, or the
- *     webhook arriving as well, changes nothing more;
+ *   • keyed on the Razorpay refund id — a second run, or the webhook arriving as well,
+ *     changes nothing more;
  *   • it sends the customer nothing.
  *
- * BOUNDED: orders from the last REFUND_SWEEP_MAX_AGE_DAYS only, at most MAX_PER_RUN per
- * run, and it stops early when Razorpay is not answering instead of hammering it.
+ * BOUNDED: records from the last REFUND_SWEEP_MAX_AGE_DAYS only, at most MAX_PER_RUN
+ * orders and MAX_RETURNS_PER_RUN returns per run, and it stops early when Razorpay is
+ * not answering instead of hammering it.
+ *
+ * FAIR: each walk keeps its place (a cursor in Redis). A run that hits the cap carries on
+ * from where the last one stopped and wraps round to the oldest, so with a backlog
+ * bigger than one run every open refund is still reached within a few runs — instead of
+ * the oldest 60 being asked about for ever while newer ones are never looked at.
  */
 
 import orderRepository from '../repositories/orderRepository.js';
+import returnRequestRepository from '../repositories/returnRequestRepository.js';
+import razorpayService from './razorpayService.js';
 import { reconcileOrderRefunds } from './refundReconcileService.js';
+import { getRedisClient } from './redisClient.js';
+import { gatewayDescription } from '../utils/gatewayRefundErrors.js';
 import * as Sentry from '@sentry/node';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PAGE = 20;
-const MAX_PER_RUN = 60;
+export const MAX_PER_RUN = 60;
+export const MAX_RETURNS_PER_RUN = 40;
 const MAX_GATEWAY_FAILURES = 3;
 const DEFAULT_MAX_AGE_DAYS = 60;
+// The "too many open refunds" warning goes to Sentry at most once a day, not every
+// 30-minute run for the same backlog.
+const BACKLOG_WARNING_TTL_SECONDS = 24 * 60 * 60;
+
+const KEYS = {
+  orderCursor: 'refundSweep:cursor:orders',
+  returnCursor: 'refundSweep:cursor:returns',
+  backlogWarned: 'refundSweep:backlogWarned',
+};
 
 const maxAgeDays = () => {
   const n = Number(process.env.REFUND_SWEEP_MAX_AGE_DAYS);
@@ -35,23 +63,123 @@ const maxAgeDays = () => {
 };
 
 /**
- * @returns {Promise<{ scanned: number, recorded: number, settled: number, unmatched: number,
- *   skipped: number, failed: number, capped: boolean }>}
+ * Where each walk stopped, and the once-a-day warning claim. In Redis so every
+ * instance shares it (the cron already holds a distributed lock, so only one runs at a
+ * time). Without Redis it falls back to this process's memory — still fair inside one
+ * process; a restart simply starts from the oldest again.
  */
-export async function sweepOpenRefunds({ now = Date.now() } = {}) {
+export function createSweepState(redis = getRedisClient()) {
+  const memory = new Map();
+  const usable = () => redis && typeof redis.get === 'function';
+
+  return {
+    async getCursor(key) {
+      if (usable()) {
+        try { return (await redis.get(key)) || null; } catch { /* fall through */ }
+      }
+      return memory.get(key) || null;
+    },
+    async setCursor(key, id) {
+      const value = id ? String(id) : null;
+      if (value) memory.set(key, value); else memory.delete(key);
+      if (!usable()) return;
+      try {
+        if (value) await redis.set(key, value, 'EX', 7 * 24 * 60 * 60);
+        else await redis.del(key);
+      } catch { /* the memory copy stands */ }
+    },
+    /** true the first time in `ttlSeconds`, false after that. */
+    async claimWarning(key, ttlSeconds) {
+      if (usable()) {
+        try { return Boolean(await redis.set(key, '1', 'NX', 'EX', ttlSeconds)); } catch { /* fall through */ }
+      }
+      const until = memory.get(key);
+      if (until && Number(until) > Date.now()) return false;
+      memory.set(key, String(Date.now() + ttlSeconds * 1000));
+      return true;
+    },
+  };
+}
+
+let defaultState = null;
+const sharedState = () => {
+  if (!defaultState) defaultState = createSweepState();
+  return defaultState;
+};
+
+/**
+ * Walk one candidate set from its saved cursor, wrapping round to the oldest once.
+ * `visit` returns 'stop' to end the walk early (Razorpay not answering); the cursor is
+ * then left where it was so the next run asks about the same records again.
+ * @returns {Promise<{ visited: number, capped: boolean, stopped: boolean }>}
+ */
+async function walk({ state, key, max, fetchPage, visit }) {
+  const start = await state.getCursor(key);
+  let afterId = start;
+  let wrapped = !start;
+  let visited = 0;
+
+  while (visited < max) {
+    const page = await fetchPage({ afterId, limit: Math.min(PAGE, max - visited) });
+    if (!page.length) {
+      if (wrapped) break;
+      wrapped = true;
+      afterId = null;
+      continue;
+    }
+    for (const row of page) {
+      // Full circle: back at where this run started — everything has been seen once.
+      if (wrapped && start && String(row._id) > start) {
+        await state.setCursor(key, null);
+        return { visited, capped: false, stopped: false };
+      }
+      afterId = row._id;
+      visited += 1;
+      if (await visit(row) === 'stop') return { visited, capped: false, stopped: true };
+      if (wrapped && start && String(row._id) === start) {
+        await state.setCursor(key, null);
+        return { visited, capped: false, stopped: false };
+      }
+    }
+  }
+
+  const capped = visited >= max;
+  await state.setCursor(key, capped ? afterId : null);
+  return { visited, capped, stopped: false };
+}
+
+/**
+ * @param {object} [opts]
+ * @param {number} [opts.now]
+ * @param {ReturnType<typeof createSweepState>} [opts.state] - cursor + warning store
+ * @returns {Promise<{ scanned: number, recorded: number, settled: number, unmatched: number,
+ *   skipped: number, failed: number, capped: boolean,
+ *   returnsScanned: number, returnsSettled: number, returnsCapped: boolean }>}
+ */
+export async function sweepOpenRefunds({ now = Date.now(), state = sharedState() } = {}) {
   const since = new Date(now - maxAgeDays() * DAY_MS);
-  const out = { scanned: 0, recorded: 0, settled: 0, unmatched: 0, skipped: 0, failed: 0, capped: false };
-  let afterId = null;
+  const out = {
+    scanned: 0, recorded: 0, settled: 0, unmatched: 0, skipped: 0, failed: 0, capped: false,
+    returnsScanned: 0, returnsSettled: 0, returnsCapped: false,
+  };
   let gatewayFailures = 0;
+  const gatewayFailed = () => {
+    out.failed += 1;
+    gatewayFailures += 1;
+    if (gatewayFailures >= MAX_GATEWAY_FAILURES) {
+      console.error('[RefundSweep] Razorpay is not answering — stopping this run, nothing was changed for the rest.');
+      return 'stop';
+    }
+    return undefined;
+  };
 
-  while (out.scanned < MAX_PER_RUN) {
-    const page = await orderRepository.findOpenRefundOrderIds({
-      since, afterId, limit: Math.min(PAGE, MAX_PER_RUN - out.scanned),
-    });
-    if (!page.length) return out;
-
-    for (const { _id } of page) {
-      afterId = _id;
+  // ── 1. Orders: cancellation and whole-order refunds ──────────────────────────
+  const orders = await walk({
+    state,
+    key: KEYS.orderCursor,
+    max: MAX_PER_RUN,
+    fetchPage: ({ afterId, limit }) => orderRepository.findOpenRefundOrderIds({ since, afterId, limit }),
+    visit: async ({ _id }) => {
       out.scanned += 1;
       let result;
       try {
@@ -61,21 +189,13 @@ export async function sweepOpenRefunds({ now = Date.now() } = {}) {
         out.failed += 1;
         console.error(`[RefundSweep] order ${_id} failed:`, err.message);
         Sentry.captureException(err, { tags: { area: 'refund_sweep' }, extra: { orderId: String(_id) } });
-        continue;
+        return undefined;
       }
       if (!result.success) {
         // 422 = nothing to ask Razorpay about (bank transfer, split payment). Not an error.
-        if (result.statusCode === 502) {
-          out.failed += 1;
-          gatewayFailures += 1;
-          if (gatewayFailures >= MAX_GATEWAY_FAILURES) {
-            console.error('[RefundSweep] Razorpay is not answering — stopping this run, nothing was changed for the rest.');
-            return out;
-          }
-        } else {
-          out.skipped += 1;
-        }
-        continue;
+        if (result.statusCode === 502) return gatewayFailed();
+        out.skipped += 1;
+        return undefined;
       }
       out.recorded += result.recorded.length;
       out.settled += result.settled.length;
@@ -83,14 +203,55 @@ export async function sweepOpenRefunds({ now = Date.now() } = {}) {
       if (result.recorded.length || result.settled.length) {
         console.warn(`[RefundSweep] order ${_id}: ${result.message}`);
       }
-    }
-    if (page.length < PAGE) return out;
-  }
+      return undefined;
+    },
+  });
+  out.capped = orders.capped;
+  if (orders.stopped) return out;
 
-  out.capped = true;
-  // More unfinished refunds than one run looks at. They are not lost — the next run
-  // starts from the oldest again — but that many open refunds needs a person.
-  Sentry.captureMessage(`[RefundSweep] more than ${MAX_PER_RUN} orders have an unfinished refund`, 'warning');
+  // ── 2. Returns: Razorpay refunds sent but not yet settled ────────────────────
+  const returns = await walk({
+    state,
+    key: KEYS.returnCursor,
+    max: MAX_RETURNS_PER_RUN,
+    fetchPage: ({ afterId, limit }) => returnRequestRepository.findUnsettledGatewayRefunds({ since, afterId, limit }),
+    visit: async (rr) => {
+      out.returnsScanned += 1;
+      const refundId = rr.refund?.razorpayRefundId;
+      let entity;
+      try {
+        entity = await razorpayService.fetchRefund(refundId);
+      } catch (err) {
+        console.error(`[RefundSweep] return ${rr._id}: could not read refund ${refundId} —`, gatewayDescription(err));
+        return gatewayFailed();
+      }
+      const finalStatus = entity?.status === 'processed' ? 'completed'
+        : entity?.status === 'failed' ? 'failed' : null;
+      if (!finalStatus) return undefined; // still settling at Razorpay
+      try {
+        // The webhook's own routine: keyed on the refund id, a no-op if the webhook
+        // already did it, and it refuses a refund id that is not this return's.
+        await razorpayService.applyReturnRefundWebhook(refundId, String(rr._id), entity, finalStatus);
+        out.returnsSettled += 1;
+        console.warn(`[RefundSweep] return ${rr._id}: refund ${refundId} is ${finalStatus} at Razorpay — recorded`);
+      } catch (err) {
+        out.failed += 1;
+        console.error(`[RefundSweep] return ${rr._id} failed:`, err.message);
+        Sentry.captureException(err, { tags: { area: 'refund_sweep' }, extra: { returnId: String(rr._id) } });
+      }
+      return undefined;
+    },
+  });
+  out.returnsCapped = returns.capped;
+
+  if ((out.capped || out.returnsCapped) && await state.claimWarning(KEYS.backlogWarned, BACKLOG_WARNING_TTL_SECONDS)) {
+    // More unfinished refunds than one run looks at. None is lost — the next run carries
+    // on from here — but a backlog that size needs a person. Once a day, not every run.
+    Sentry.captureMessage(
+      `[RefundSweep] more than ${out.capped ? `${MAX_PER_RUN} orders` : `${MAX_RETURNS_PER_RUN} returns`} have an unfinished refund`,
+      'warning',
+    );
+  }
   return out;
 }
 

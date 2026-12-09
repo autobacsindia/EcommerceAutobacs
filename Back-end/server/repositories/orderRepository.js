@@ -1053,19 +1053,27 @@ class OrderRepository extends BaseRepository {
    * @param {{ since: Date, afterId?: any, limit?: number }} args
    */
   async findOpenRefundOrderIds({ since, afterId = null, limit = 20 }) {
+    return Order.find(this.openRefundOrderFilter({ since, afterId }))
+      .select('_id').sort({ _id: 1 }).limit(limit).lean();
+  }
+
+  /** The filter behind findOpenRefundOrderIds — exposed so a test can explain() it. */
+  openRefundOrderFilter({ since, afterId = null }) {
     const open = ['pending', 'processing', 'failed'];
     const q = {
       createdAt: { $gte: since },
       payment: { $ne: null },
       $or: [
-        // index: cancellation_refund_status
-        { 'cancellations.refund.status': { $in: open } },
+        // index: cancellation_refund_status. Its partialFilterExpression is
+        // `cancellations.0 exists`, and the planner only uses a partial index when the
+        // query itself implies that filter — so it is repeated here on purpose.
+        { 'cancellations.0': { $exists: true }, 'cancellations.refund.status': { $in: open } },
         // index: refundDetails.status
         { 'refundDetails.status': { $in: open }, status: 'cancelled', paymentStatus: 'paid' },
       ],
     };
     if (afterId) q._id = { $gt: afterId };
-    return Order.find(q).select('_id').sort({ _id: 1 }).limit(limit).lean();
+    return q;
   }
 
   async findStuckAwaitingPayment({ minCutoff, maxCutoff, limit = 50 }) {
