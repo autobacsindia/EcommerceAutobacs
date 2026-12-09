@@ -20,6 +20,7 @@ const gw = {
   listForbidden: false,  // GET /payments/:id/refunds → 403 (what our live key gets)
   createError: null,     // POST /payments/:id/refund throws this
   allFlaky: 0,           // the next N GET /refunds calls → 403 (seen live, ~1 in 3)
+  badPayments: new Set(), // GET /payments/:id → 400 for these ids, every time (permanent)
 };
 process.env.RAZORPAY_READ_RETRY_MS = '0';
 let clock = 1_764_000_000;
@@ -38,6 +39,7 @@ jest.unstable_mockModule('razorpay', () => ({
     constructor() {
       this.payments = {
         fetch: async (id) => {
+          if (gw.badPayments.has(id)) throw { statusCode: 400, error: { code: 'BAD_REQUEST_ERROR', description: 'The id provided does not exist' } };
           const p = gw.payments.get(id);
           const refunded = gw.refunds.filter((r) => r.payment_id === id && r.status !== 'failed')
             .reduce((n, r) => n + r.amount, 0);
@@ -135,6 +137,7 @@ beforeEach(() => {
   gw.listForbidden = false;
   gw.createError = null;
   gw.allFlaky = 0;
+  gw.badPayments.clear();
 });
 
 afterEach(async () => {
@@ -476,10 +479,11 @@ describe('the website checks Razorpay by itself (scheduled sweep)', () => {
     gw.listForbidden = true;
     gw.allFlaky = 1000;
 
-    const out = await sweepOpenRefunds();
+    const out = await sweepOpenRefunds({ state: createSweepState(null) });
 
     expect(out.failed).toBe(3);
     expect(out.scanned).toBe(3);
+    expect(out).toMatchObject({ stopped: true, permanentFailures: 0 });
     for (const o of orders) expect((await reload(o)).cancellations[0].refund.status).toBe('pending');
   });
 
@@ -546,9 +550,96 @@ describe('the sweep reaches every open refund, not just the oldest 60', () => {
 
   it('the open-refund query can use the cancellation_refund_status partial index', async () => {
     await Order.createIndexes();
+    // Production shape: thousands of settled orders, a handful with a refund still open.
+    // On an empty collection every plan ties and the _id scan wins for its free sort,
+    // which says nothing about the real cluster.
+    const pay = new mongoose.Types.ObjectId();
+    const docs = [];
+    for (let i = 0; i < 2000; i += 1) {
+      docs.push({ createdAt: new Date(), payment: pay, status: 'delivered', paymentStatus: 'paid' });
+    }
+    for (let i = 0; i < 5; i += 1) {
+      docs.push({ createdAt: new Date(), payment: pay, status: 'confirmed', paymentStatus: 'paid',
+        cancellations: [{ refund: { status: 'pending' } }] });
+      docs.push({ createdAt: new Date(), payment: pay, status: 'cancelled', paymentStatus: 'paid',
+        refundDetails: { status: 'failed' } });
+    }
+    await Order.collection.insertMany(docs);
     const q = orderRepository.openRefundOrderFilter({ since: new Date(0) });
-    const plan = await Order.find(q).sort({ _id: 1 }).explain('allPlansExecution');
-    expect(JSON.stringify(plan)).toContain('cancellation_refund_status');
+    const plan = await Order.find(q).sort({ _id: 1 }).explain('queryPlanner');
+    // The plan MongoDB actually picked, not merely one it considered.
+    const winning = JSON.stringify(plan.queryPlanner?.winningPlan ?? plan[0]?.queryPlanner?.winningPlan);
+    expect(winning).toContain('cancellation_refund_status');
+    expect(winning).toContain('refundDetails.status');
+    expect(winning).not.toContain('"indexName":"_id_"');
+  });
+});
+
+describe('records Razorpay refuses for good never block the rest of the sweep', () => {
+  const seedOpen = async (n) => {
+    const out = [];
+    for (let i = 0; i < n; i += 1) {
+      const s = await seed();
+      await cancelA(s.order);
+      out.push(s);
+    }
+    return out;
+  };
+
+  it('three orders Razorpay always rejects are skipped, and the good orders after them are still checked', async () => {
+    const state = createSweepState(null);
+    const bad = await seedOpen(3);
+    const good = await seedOpen(2);
+    for (const s of bad) gw.badPayments.add(s.paymentId);
+    for (const s of good) dashboardRefund(s.paymentId, 50000);
+
+    const out = await sweepOpenRefunds({ state });
+
+    expect(out).toMatchObject({ scanned: 5, failed: 3, permanentFailures: 3, stopped: false, recorded: 2 });
+    for (const s of good) expect((await reload(s.order)).cancellations[0].refund.status).toBe('completed');
+    for (const s of bad) expect((await reload(s.order)).cancellations[0].refund.status).toBe('pending');
+
+    // ...and every run after that does the same — the bad three never wall it off.
+    const again = await sweepOpenRefunds({ state });
+    expect(again).toMatchObject({ scanned: 3, permanentFailures: 3, stopped: false });
+  });
+
+  it('only failures IN A ROW stop a run: one Razorpay answer in between resets the count', async () => {
+    const state = createSweepState(null);
+    const all = await seedOpen(5);
+    // flaky, flaky, answered, flaky, flaky → never three in a row.
+    let calls = 0;
+    const real = razorpayService.fetchPaymentRefundState.bind(razorpayService);
+    const spy = jest.spyOn(razorpayService, 'fetchPaymentRefundState').mockImplementation(async (id) => {
+      calls += 1;
+      if (calls === 3) return real(id);
+      throw { statusCode: 503, error: { description: 'Service unavailable' } };
+    });
+    try {
+      const out = await sweepOpenRefunds({ state });
+      expect(out).toMatchObject({ scanned: 5, failed: 4, stopped: false });
+    } finally {
+      spy.mockRestore();
+    }
+    for (const s of all) expect((await reload(s.order)).cancellations[0].refund.status).toBe('pending');
+  });
+
+  it('a stopped run still saves its place, so the next run starts after what it already asked about', async () => {
+    const state = createSweepState(null);
+    const all = await seedOpen(5);
+    gw.listForbidden = true;
+    gw.allFlaky = 1000;
+
+    const stopped = await sweepOpenRefunds({ state });
+    expect(stopped).toMatchObject({ scanned: 3, stopped: true });
+    expect(await state.getCursor('refundSweep:cursor:orders')).toBe(String(all[2].order._id));
+
+    gw.listForbidden = false;
+    gw.allFlaky = 0;
+    for (const s of all) dashboardRefund(s.paymentId, 50000);
+    const next = await sweepOpenRefunds({ state });
+    // Orders 4 and 5 first, then it wraps round to 1–3.
+    expect(next).toMatchObject({ scanned: 5, recorded: 5, stopped: false });
   });
 });
 
@@ -590,6 +681,35 @@ describe('the sweep settles return refunds whose webhook never came', () => {
     const { rr } = await seedReturn('pending');
     expect(await sweepOpenRefunds({ state: createSweepState(null) })).toMatchObject({ returnsScanned: 1, returnsSettled: 0 });
     expect((await ReturnRequest.findById(rr._id).lean()).refund.status).toBe('processing');
+  });
+
+  it('the returns are still checked when the order walk stopped because Razorpay was not answering', async () => {
+    const { rr } = await seedReturn('processed');
+    for (let i = 0; i < 3; i += 1) {
+      const s = await seed();
+      await cancelA(s.order);
+    }
+    gw.listForbidden = true; // the order check fails; reading one refund by id still works
+    gw.allFlaky = 1000;
+
+    const out = await sweepOpenRefunds({ state: createSweepState(null) });
+
+    expect(out).toMatchObject({ stopped: true, returnsScanned: 1, returnsSettled: 1 });
+    expect((await ReturnRequest.findById(rr._id).lean()).refund.status).toBe('completed');
+  });
+
+  it('a return whose refund id Razorpay does not know is skipped, not counted as Razorpay down', async () => {
+    const a = await seedReturn('processed');
+    const b = await seedReturn('processed');
+    const c = await seedReturn('processed');
+    const d = await seedReturn('processed');
+    // Three refund ids Razorpay has never heard of (permanent 400), then a good one.
+    for (const x of [a, b, c]) gw.refunds.splice(gw.refunds.indexOf(x.refund), 1);
+
+    const out = await sweepOpenRefunds({ state: createSweepState(null) });
+
+    expect(out).toMatchObject({ returnsScanned: 4, returnsSettled: 1, permanentFailures: 3, stopped: false });
+    expect((await ReturnRequest.findById(d.rr._id).lean()).refund.status).toBe('completed');
   });
 
   it('a return refund Razorpay failed is marked failed, so it shows as owed again', async () => {

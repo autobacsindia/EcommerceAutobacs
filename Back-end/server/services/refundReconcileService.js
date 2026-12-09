@@ -38,7 +38,7 @@ import {
   DUE_STATUSES,
   cancellationOwedPaise,
 } from '../utils/refundReconcile.js';
-import { gatewayDescription } from '../utils/gatewayRefundErrors.js';
+import { gatewayDescription, isTransientGatewayError } from '../utils/gatewayRefundErrors.js';
 import { isSplitPaid, SPLIT_REFUND_MESSAGE } from '../utils/splitPayment.js';
 import { toPaise, fromPaise } from '../utils/money.js';
 import * as Sentry from '@sentry/node';
@@ -105,6 +105,9 @@ export async function reconcileOrderRefunds(orderId, { userId = null, automatic 
       success: false,
       statusCode: 502,
       message: `Could not reach Razorpay — nothing was changed. Try again in a minute. (${desc})`,
+      // false = Razorpay answered with a permanent refusal (e.g. an unknown payment id):
+      // trying again will not help, so the scheduled sweep skips this order, not the run.
+      transient: isTransientGatewayError(error),
       ...empty,
     };
   }
