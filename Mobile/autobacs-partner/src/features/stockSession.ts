@@ -1,0 +1,92 @@
+/**
+ * Scan-and-go stock sessions: "Receive stock" (goods came in) and "Stock count"
+ * (walk the shelves and record what is there). Plain logic only, so it can be
+ * tested without a phone: which product a scanned code is, what move to send,
+ * and the running tally shown under the scanner.
+ *
+ * Every save is an ordinary stock move through the server (one key per save, so a
+ * retry after a lost reply is not counted twice). Nothing here is optimistic.
+ */
+import type { Listing, StockMoveInput } from '../api/types';
+
+export type SessionMode = 'receive' | 'count';
+
+export const MODE: Record<SessionMode, { title: string; qtyLabel: string; save: string; hint: string }> = {
+  receive: {
+    title: 'Receive stock',
+    qtyLabel: 'How many came in',
+    save: 'Add to stock',
+    hint: 'Scan each product as it comes in. The number is added to what you have.',
+  },
+  count: {
+    title: 'Stock count',
+    qtyLabel: 'How many you have now',
+    save: 'Save count',
+    hint: 'Scan each product on the shelf and enter how many are there. It replaces the old number.',
+  },
+};
+
+export const parseMode = (v: unknown): SessionMode => (v === 'count' ? 'count' : 'receive');
+
+/** A product the code points at, and the variant when the code is a variant's own. */
+export type Hit = { listing: Listing; variantId: string | null };
+
+const same = (a: string, b: string) => !!a && a.toLowerCase() === b.toLowerCase();
+
+/**
+ * Exact barcode / SKU matches among search results (the search also matches parts
+ * of names, so only exact codes count). A variant's own code picks that variant.
+ */
+export function matchCode(items: Listing[], code: string): Hit[] {
+  const c = code.trim();
+  if (!c) return [];
+  const hits: Hit[] = [];
+  for (const l of items) {
+    const v = l.variants.find((x) => same(x.barcode, c) || same(x.sku, c));
+    if (v) hits.push({ listing: l, variantId: v.id });
+    else if (same(l.barcode, c) || same(l.sku, c)) hits.push({ listing: l, variantId: null });
+  }
+  return hits;
+}
+
+/** What the shelf holds now for this product / variant (0 when never counted). */
+export function currentQty(listing: Listing, variantId: string | null): number {
+  if (variantId) return listing.variants.find((v) => v.id === variantId)?.qty ?? 0;
+  return listing.stock.qty;
+}
+
+/** Whole number from the box; null when not a valid amount for this mode. */
+export function parseQty(mode: SessionMode, text: string): number | null {
+  if (!/^\d{1,7}$/.test(text.trim())) return null;
+  const n = Number(text.trim());
+  return mode === 'receive' && n < 1 ? null : n;
+}
+
+export function moveFor(mode: SessionMode, qty: number, variantId: string | null, key: string): StockMoveInput {
+  return {
+    type: mode === 'receive' ? 'in' : 'count',
+    qty,
+    key,
+    ...(variantId ? { variantId } : {}),
+    ...(mode === 'receive' ? { reason: 'received' as const } : {}),
+  };
+}
+
+/** One saved line in the session tally. */
+export type SessionLine = { key: string; title: string; variantName: string; delta: number; qtyAfter: number };
+
+export function summarize(lines: SessionLine[]): { products: number; added: number; removed: number } {
+  let added = 0;
+  let removed = 0;
+  for (const l of lines) {
+    if (l.delta > 0) added += l.delta;
+    else removed -= l.delta;
+  }
+  return { products: lines.length, added, removed };
+}
+
+/** "+5" / "−2" / "no change", for the tally rows. */
+export function deltaLabel(delta: number): string {
+  if (delta === 0) return 'no change';
+  return delta > 0 ? `+${delta}` : `−${Math.abs(delta)}`;
+}

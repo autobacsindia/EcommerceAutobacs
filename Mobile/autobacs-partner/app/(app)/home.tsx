@@ -125,6 +125,16 @@ function Body({ d }: { d: Dashboard }) {
         </Card>
       ) : null}
 
+      <Card style={{ gap: spacing.sm }}>
+        <T kind="label">Update your stock</T>
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button small label="Receive stock" icon="download-outline" variant="outline" style={{ flex: 1 }}
+            onPress={() => router.push({ pathname: '/stock-session', params: { mode: 'receive' } })} />
+          <Button small label="Stock count" icon="calculator-outline" variant="outline" style={{ flex: 1 }}
+            onPress={() => router.push({ pathname: '/stock-session', params: { mode: 'count' } })} />
+        </View>
+      </Card>
+
       <Button label="Add a product" icon="add" onPress={() => router.push('/listing/new')} />
       <Button label="My expenses" icon="receipt-outline" variant="ghost" onPress={() => router.push('/expenses')} />
     </View>
