@@ -2,7 +2,7 @@
  * The chat list must never make a draft look like something the customer received.
  */
 import {
-  MODE_TEXT, previewText, senderLabel, fillTemplate, newSendKey, type ChatRow,
+  MODE_TEXT, previewText, senderLabel, fillTemplate, newSendKey, leadHref, type ChatRow,
 } from './chatTypes';
 
 const row = (preview: ChatRow['preview']): ChatRow => ({
@@ -55,5 +55,15 @@ describe('panel replies', () => {
     const k = newSendKey();
     expect(k).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
     expect(newSendKey()).not.toBe(k);
+  });
+});
+
+describe('leadHref', () => {
+  const lead = { id: 'abc123', name: 'Ravi', status: 'new', owner: null };
+  it('opens the admin lead page in the admin panel', () => {
+    expect(leadHref(lead, '+919876543210', true)).toBe('/admin/leads/abc123');
+  });
+  it('searches the GTM sheet by number (every status) in the team panel', () => {
+    expect(leadHref(lead, '+919876543210', false)).toBe('/team/leads?q=9876543210&status=all');
   });
 });

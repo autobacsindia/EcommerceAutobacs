@@ -36,6 +36,21 @@ export interface ChatReplyState {
   optedOut: boolean;
 }
 
+/** The sales lead for the chat's number (matched by phone). */
+export interface ChatLead {
+  id: string;
+  name: string;
+  status: string;
+  owner: { repId: string; name: string; userId: string | null } | null;
+}
+
+/** Where a chat's lead opens: the admin's own lead page, else the GTM leads sheet searched by number. */
+export function leadHref(lead: ChatLead, phone: string, inAdmin: boolean): string {
+  if (inAdmin) return `/admin/leads/${encodeURIComponent(lead.id)}`;
+  const qs = new URLSearchParams({ q: phone.replace(/^\+91/, ''), status: 'all' });
+  return `/team/leads?${qs}`;
+}
+
 export interface ReplyTemplate { name: string; body: string; variables: number }
 export interface TemplateList { templates: ReplyTemplate[]; reason: string | null }
 
@@ -53,6 +68,7 @@ export interface ChatRow {
 export interface ChatPage { chats: ChatRow[]; nextCursor: string | null }
 export interface ChatDetail extends Omit<ChatRow, 'preview' | 'lastInboundAt'> {
   lastInboundAt?: string | null;
+  lead?: ChatLead | null;
   reply?: ChatReplyState;
   messages: ChatMessage[];
 }

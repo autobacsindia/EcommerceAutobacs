@@ -51,6 +51,9 @@ const whatsappConversationRepository = {
     }
   },
 
+  /** The list-row fields only (last message, no history), or null. */
+  summaryOf: (phone) => WhatsAppConversation.findById(phone).select(LIST_FIELDS).lean(),
+
   /** The whole chat (lean), or null. */
   get: (phone) => WhatsAppConversation.findById(phone).lean(),
 

@@ -1,15 +1,16 @@
 'use client';
 
 import { useState } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Loader2, Pause, Play } from 'lucide-react';
+import { AlertTriangle, Loader2, Pause, Play, UserRound } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import ReplyBox from './ReplyBox';
 import {
-  MODE_TEXT, STATE_LABEL, previewText, senderLabel,
+  MODE_TEXT, STATE_LABEL, previewText, senderLabel, leadHref,
   type ChatDetail, type ChatPage, type ChatRow, type ChatSummary, type ChatMessage,
 } from './chatTypes';
 
@@ -45,6 +46,7 @@ function Bubble({ m, assistantName }: { m: ChatMessage; assistantName: string })
 
 function ChatView({ phone, assistantName }: { phone: string; assistantName: string }) {
   const queryClient = useQueryClient();
+  const inAdmin = usePathname()?.startsWith('/admin') ?? false;
   const [error, setError] = useState('');
   const path = `/staff/whatsapp-chats/${encodeURIComponent(phone)}`;
   const q = useQuery({
@@ -71,6 +73,13 @@ function ChatView({ phone, assistantName }: { phone: string; assistantName: stri
         <div>
           <h2 className="font-semibold text-gray-900">{chat.name || 'Customer'}</h2>
           <a href={`tel:${chat.phone}`} className="text-sm text-blue-700 underline">{chat.phone}</a>
+          {chat.lead ? (
+            <a href={leadHref(chat.lead, chat.phone, inAdmin)} className="mt-1 flex items-center gap-1.5 text-sm text-gray-700 hover:underline">
+              <UserRound className="h-4 w-4 text-gray-500" aria-hidden />
+              Lead: {chat.lead.name || 'no name'} · {chat.lead.status}
+              {chat.lead.owner ? ` · ${chat.lead.owner.name}` : ' · nobody following up'}
+            </a>
+          ) : <p className="mt-1 text-sm text-gray-500">No sales lead for this number yet.</p>}
         </div>
         <button
           type="button"
@@ -105,7 +114,8 @@ function ChatView({ phone, assistantName }: { phone: string; assistantName: stri
 /** Customer WhatsApp chats: what customers wrote, what the assistant sent or only drafted, and Pause / Resume. One screen for the team panel and the admin panel. */
 export default function WhatsAppChatsPage() {
   const [filter, setFilter] = useState<'all' | 'needs_human'>('all');
-  const [open, setOpen] = useState<string | null>(null);
+  // ?phone=… (from a lead's "Open chat") opens that chat straight away.
+  const [open, setOpen] = useState<string | null>(useSearchParams()?.get('phone') || null);
 
   const summary = useQuery({
     queryKey: staffKeys.whatsappChatSummary(),
