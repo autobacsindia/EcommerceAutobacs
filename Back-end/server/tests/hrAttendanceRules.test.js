@@ -211,4 +211,33 @@ describe('ONNX engine helpers (synthetic numbers, no model)', () => {
     expect([x, y, w, h].map(Math.round)).toEqual([112, 112, 128, 128]);
     expect(faces[0].landmarks).toHaveLength(5);
   });
+
+  // Owner report 2026-12-09: turned-head set-up photos refused with
+  // "Only you should be in the picture." with one person in front of the camera.
+  describe('one person turned sideways is one face', () => {
+    const box = (x, y, w, h) => ({ score: 0.9, box: { x, y, w, h }, landmarks: [] });
+
+    test('a smaller box sitting inside the face is the same face, not a second person', () => {
+      const faces = eng.dropEchoes([box(100, 100, 200, 240), box(200, 150, 70, 80)]);
+      expect(faces).toHaveLength(1);
+      expect(faces[0].box.w).toBe(200);
+    });
+
+    test('a tiny far-away face in the background is ignored', () => {
+      expect(eng.dropEchoes([box(100, 100, 200, 240), box(500, 20, 30, 34)])).toHaveLength(1);
+    });
+
+    test('a second real person beside you is still counted', () => {
+      expect(eng.dropEchoes([box(100, 100, 200, 240), box(340, 110, 160, 190)])).toHaveLength(2);
+    });
+
+    test('a second person half behind you is still counted', () => {
+      // overlaps the main face a little, mostly outside it
+      expect(eng.dropEchoes([box(100, 100, 200, 240), box(260, 120, 150, 180)])).toHaveLength(2);
+    });
+
+    test('no faces stays no faces', () => {
+      expect(eng.dropEchoes([])).toEqual([]);
+    });
+  });
 });
