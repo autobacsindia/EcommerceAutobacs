@@ -302,7 +302,7 @@ const staffTaskRepository = {
           history: { $slice: [{ $concatArrays: [{ $ifNull: ['$history', []] }, { $literal: entries }] }, -HISTORY_CAP] },
         },
       }],
-      { new: true },
+      { new: true, updatePipeline: true },
     ).lean();
   },
 
