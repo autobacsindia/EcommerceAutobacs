@@ -13,7 +13,7 @@ const MAX_OUTBOUND_KEYS = 200;
 const pushMessage = (message) => ({ $each: [message], $slice: -MAX_STORED_MESSAGES });
 
 const LIST_FIELDS = {
-  contactName: 1, paused: 1, needsHuman: 1, handoff: 1, lastInboundAt: 1, lastMessageAt: 1,
+  contactName: 1, paused: 1, needsHuman: 1, handoff: 1, lastInboundAt: 1, lastMessageAt: 1, owner: 1, ownerName: 1,
   // The last message only — the list shows a one-line preview.
   messages: { $slice: -1 },
 };
@@ -146,6 +146,43 @@ const whatsappConversationRepository = {
     return c?.messages?.[0] || null;
   },
 
+  /**
+   * Take the "refresh this number's sales lead" turn: true for exactly one caller per
+   * `everyMs` (an atomic compare-and-set on leadSyncedAt), so a burst of messages or a
+   * webhook retry touches the lead once.
+   */
+  async claimLeadSync(phone, everyMs, now = new Date()) {
+    const res = await WhatsAppConversation.updateOne(
+      { _id: phone, $or: [{ leadSyncedAt: null }, { leadSyncedAt: { $lte: new Date(now.getTime() - everyMs) } }] },
+      { $set: { leadSyncedAt: now } },
+    );
+    return res.modifiedCount === 1;
+  },
+
+  /** The refresh failed: give the turn back so the next message tries again. */
+  releaseLeadSync: (phone) => WhatsAppConversation.updateOne({ _id: phone }, { $set: { leadSyncedAt: null } }),
+
+  setLead: (phone, leadId) => WhatsAppConversation.updateOne({ _id: phone }, { $set: { lead: leadId } }),
+
+  /**
+   * Give an UNOWNED chat to `user`. Compare-and-set on `owner: null`: of two
+   * simultaneous assignments exactly one wins. @returns true when this call set it.
+   */
+  async setOwnerIfNone(phone, user, at = new Date()) {
+    const res = await WhatsAppConversation.updateOne(
+      { _id: phone, owner: null },
+      { $set: { owner: user._id, ownerName: String(user.name || '').slice(0, 100), ownerAssignedAt: at } },
+    );
+    return res.modifiedCount === 1;
+  },
+
+  /** Move a chat to `user` (the GTM head or the admin decided). */
+  setOwner: (phone, user, at = new Date()) => WhatsAppConversation.findOneAndUpdate(
+    { _id: phone },
+    { $set: { owner: user._id, ownerName: String(user.name || '').slice(0, 100), ownerAssignedAt: at } },
+    { new: true },
+  ).lean(),
+
   /** Flag a chat for staff without pausing the assistant. */
   flagNeedsHuman: (phone) => WhatsAppConversation.updateOne({ _id: phone }, { $set: { needsHuman: true } }),
 
@@ -175,11 +212,12 @@ const whatsappConversationRepository = {
 
   /**
    * The panel list, newest first. Keyset on (lastMessageAt, _id) — never skip.
-   * @param {{ needsHuman?: boolean, cursor?: {at: Date, id: string}|null, limit: number }} args
+   * @param {{ needsHuman?: boolean, owner?: ObjectId|null, cursor?: {at: Date, id: string}|null, limit: number }} args
    */
-  list({ needsHuman = false, cursor = null, limit }) {
+  list({ needsHuman = false, owner = null, cursor = null, limit }) {
     const filter = {
       ...(needsHuman ? { needsHuman: true } : {}),
+      ...(owner ? { owner } : {}),
       ...(cursor
         ? { $or: [{ lastMessageAt: { $lt: cursor.at } }, { lastMessageAt: cursor.at, _id: { $lt: cursor.id } }] }
         : {}),

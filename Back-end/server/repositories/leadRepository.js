@@ -46,7 +46,7 @@ class LeadRepository extends BaseRepository {
   async findForPhone(digits, openStatuses) {
     if (!digits) return null;
     const rows = await Lead.find({ phone: digits })
-      .select('name status assignedRep identityKey updatedAt')
+      .select('name email status assignedRep identityKey updatedAt sources.type')
       .sort({ updatedAt: -1 })
       .limit(5)
       .populate('assignedRep', 'name user')

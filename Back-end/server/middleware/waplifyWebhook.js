@@ -18,9 +18,11 @@
  *     (never backwards; notificationLogRepository.advanceDeliveryStatus). An unknown
  *     id is ignored.
  *   message.received — a customer message. A bare STOP / START is the opt-out
- *     (services/whatsapp/optOutService.js). Anything else is handed to the customer
- *     assistant (services/rexa/replyService.js), which does nothing while
- *     AI_REPLY_MODE is off. Message content is never logged.
+ *     (services/whatsapp/optOutService.js). Anything else is stored for the sales
+ *     panel and handed to the customer assistant (services/rexa/replyService.js),
+ *     which does not answer while AI_REPLY_MODE is off; a first sighting also creates
+ *     or refreshes the sales lead (services/rexa/enquiryLeadService.js, never fails
+ *     the webhook). Message content is never logged.
  * Anything else → 200 and ignored, so Waplify does not retry it.
  *
  * Waplify retries on 429/5xx/timeouts, so a database blip answers 500. Re-applying is
@@ -32,6 +34,8 @@ import notificationLogRepository from '../repositories/notificationLogRepository
 import { isValidSignature } from './whatsappWebhook.js';
 import { handleReply } from '../services/whatsapp/optOutService.js';
 import { acceptInbound } from '../services/rexa/replyService.js';
+import { syncEnquiryLead } from '../services/rexa/enquiryLeadService.js';
+import { assignOwnerIfNone } from '../services/rexa/chatOwnerService.js';
 
 const STATUS_EVENTS = Object.freeze({
   'message.sent': 'sent',
@@ -85,7 +89,15 @@ export default async function waplifyWebhook(req, res, next) {
         const optOut = typeof msg.content === 'string'
           ? await handleReply(msg.contact_phone, msg.content, 'waplify')
           : 'ignored';
-        if (optOut === 'ignored') await acceptInbound(msg);
+        if (optOut === 'ignored') {
+          // Stored once per message_id; only a first sighting touches the sales lead.
+          const stored = await acceptInbound(msg);
+          if (stored === 'new') {
+            await syncEnquiryLead(msg);
+            // After the lead, so a lead that already has an owner gives the chat to them.
+            await assignOwnerIfNone(msg.contact_phone);
+          }
+        }
       }
     } catch (err) {
       console.error(`[WaplifyWebhook] Failed to apply ${event}:`, err.message);

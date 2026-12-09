@@ -87,6 +87,18 @@ const WhatsAppConversationSchema = new mongoose.Schema(
       by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     },
 
+    // The sales lead for this number (services/rexa/enquiryLeadService.js), and when it
+    // was last refreshed from an inbound message — at most once per LEAD_SYNC_EVERY_MS.
+    lead: { type: mongoose.Schema.Types.ObjectId, ref: 'Lead', default: null },
+    leadSyncedAt: { type: Date, default: null },
+
+    // The salesperson who owns this chat (services/rexa/chatOwnerService.js): the lead's
+    // owner when it has one, else round-robin across the GTM team. Only they, the GTM
+    // head or the admin may reply. The name is a snapshot for the list.
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    ownerName: { type: String, default: '', maxlength: 100 },
+    ownerAssignedAt: { type: Date, default: null },
+
     // One reply at a time per number: a job holds this lease while it writes.
     replyLockUntil: { type: Date, default: null },
 
@@ -102,6 +114,11 @@ WhatsAppConversationSchema.index({ lastMessageAt: -1, _id: -1 }, { name: 'wa_con
 WhatsAppConversationSchema.index(
   { needsHuman: 1, lastMessageAt: -1, _id: -1 },
   { name: 'wa_conversation_needs_human' },
+);
+// "My chats" — one salesperson's chats, newest first.
+WhatsAppConversationSchema.index(
+  { owner: 1, lastMessageAt: -1, _id: -1 },
+  { name: 'wa_conversation_owner' },
 );
 WhatsAppConversationSchema.index(
   { expiresAt: 1 },
