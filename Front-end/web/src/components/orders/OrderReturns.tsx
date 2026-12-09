@@ -49,6 +49,14 @@ const REFUND_NOT_DONE = new Set(['pending', 'processing', 'failed']);
 export const refundArrived = (r: Pick<CustomerReturn, 'status' | 'refund'>): boolean =>
   r.refund.status === 'completed' || (r.status === 'refunded' && !REFUND_NOT_DONE.has(r.refund.status));
 
+/** The heading for a return. A refund that failed is never "on its way". */
+export function returnHeading(r: Pick<CustomerReturn, 'status' | 'refund'>, fallback: string): string {
+  if (r.status !== 'refunded' || refundArrived(r)) return fallback;
+  if (r.refund.status === 'failed') return 'Refund delayed — our team will contact you';
+  if (r.refund.status === 'pending') return 'Refund being arranged';
+  return 'Refund on its way';
+}
+
 function stepReached(r: CustomerReturn): number {
   if (refundArrived(r)) return 5;
   if (r.status === 'refunded') return 4;
@@ -118,7 +126,7 @@ export default function OrderReturns({ requests, itemName }: {
                 <p className="font-display font-bold text-ink text-sm">
                   Return #{r._id.slice(-8).toUpperCase()} <span className="font-normal text-ink-muted">· raised {formatDateIST(r.createdAt)}</span>
                 </p>
-                <p className={`text-sm font-display font-bold ${closed ? 'text-red-600' : 'text-orange-700'}`}>{r.status === 'refunded' && !refundArrived(r) ? 'Refund on its way' : STATUS_TEXT[r.status] || r.status}</p>
+                <p className={`text-sm font-display font-bold ${closed ? 'text-red-600' : 'text-orange-700'}`}>{returnHeading(r, STATUS_TEXT[r.status] || r.status)}</p>
               </div>
               <ul className="mt-2 space-y-0.5 text-sm text-ink/80">
                 {r.items.map((i, k) => {
@@ -152,6 +160,8 @@ export default function OrderReturns({ requests, itemName }: {
                   Refund: <strong>₹{r.refund.finalAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</strong>
                   {r.refund.status === 'processing' && r.refund.method !== 'offline'
                     ? ' — on its way to your original payment method (usually 5–9 business days)' : ''}
+                  {r.refund.status === 'failed' && r.refund.method !== 'offline'
+                    ? ' — the refund did not go through; our team will contact you to send it again' : ''}
                   {r.refund.method === 'offline' ? ' — paid by bank transfer' : ''}
                 </p>
               )}

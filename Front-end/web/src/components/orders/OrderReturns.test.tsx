@@ -19,9 +19,13 @@ describe('a return says "Refunded" only once the money has gone back', () => {
     expect(lastStep()).toBe('○ Refunded');
   });
 
-  it('refund failed at Razorpay: not shown as refunded', () => {
+  it('refund failed at Razorpay: not shown as refunded, and never "on its way"', () => {
     show({ ...base, refund: { ...base.refund, status: 'failed' } });
     expect(lastStep()).toBe('○ Refunded');
+    expect(screen.getByText('Refund delayed — our team will contact you')).toBeInTheDocument();
+    expect(screen.queryByText('Refund on its way')).not.toBeInTheDocument();
+    expect(screen.queryByText(/on its way to your original payment method/)).not.toBeInTheDocument();
+    expect(screen.getByText(/did not go through/)).toBeInTheDocument();
     expect(refundArrived({ ...base, refund: { ...base.refund, status: 'failed' } })).toBe(false);
   });
 
