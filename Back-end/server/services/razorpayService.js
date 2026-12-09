@@ -1145,6 +1145,16 @@ class RazorpayService {
   }
 
   /**
+   * One refund, by its Razorpay id. Read-only.
+   * @param {string} refundId - rfnd_...
+   * @returns {Promise<object>} the Razorpay refund entity
+   */
+  async fetchRefund(refundId) {
+    const instance = await this._instance();
+    return readWithRetry(() => instance.refunds.fetch(refundId));
+  }
+
+  /**
    * What Razorpay says has gone back on one payment: the payment's captured and
    * refunded totals, plus every refund on it. Read-only.
    *

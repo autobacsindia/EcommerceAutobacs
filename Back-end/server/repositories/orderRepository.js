@@ -1046,6 +1046,36 @@ class OrderRepository extends BaseRepository {
    * Returns full docs (not lean) — reconcileOrder mutates + saves them.
    * @param {{ minCutoff: Date, maxCutoff: Date, limit?: number }} args
    */
+  /**
+   * Orders with a refund that has not finished (owed, sent-but-unconfirmed, failed) —
+   * the automatic Razorpay refund check's candidate set. Ids only, keyset-paged on _id,
+   * bounded by `since` so an order nobody will ever settle is not asked about for ever.
+   * @param {{ since: Date, afterId?: any, limit?: number }} args
+   */
+  async findOpenRefundOrderIds({ since, afterId = null, limit = 20 }) {
+    return Order.find(this.openRefundOrderFilter({ since, afterId }))
+      .select('_id').sort({ _id: 1 }).limit(limit).lean();
+  }
+
+  /** The filter behind findOpenRefundOrderIds — exposed so a test can explain() it. */
+  openRefundOrderFilter({ since, afterId = null }) {
+    const open = ['pending', 'processing', 'failed'];
+    const q = {
+      createdAt: { $gte: since },
+      payment: { $ne: null },
+      $or: [
+        // index: cancellation_refund_status. Its partialFilterExpression is
+        // `cancellations.0 exists`, and the planner only uses a partial index when the
+        // query itself implies that filter — so it is repeated here on purpose.
+        { 'cancellations.0': { $exists: true }, 'cancellations.refund.status': { $in: open } },
+        // index: refundDetails.status
+        { 'refundDetails.status': { $in: open }, status: 'cancelled', paymentStatus: 'paid' },
+      ],
+    };
+    if (afterId) q._id = { $gt: afterId };
+    return q;
+  }
+
   async findStuckAwaitingPayment({ minCutoff, maxCutoff, limit = 50 }) {
     return Order.find({
       status: 'awaiting_payment',
