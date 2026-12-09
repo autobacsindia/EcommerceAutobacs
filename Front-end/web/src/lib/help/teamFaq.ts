@@ -37,7 +37,7 @@ export const TEAM_HELP: TeamHelpSection[] = [
     items: [
       {
         question: 'What is on my menu?',
-        answer: 'Each team sees its own tools. Everyone has the Dashboard, Team chat, Tasks and Payments (for expenses). Lessons, Training, Handover, Past members, My team and this Help page are under "More" — tap it to open them. GTM sees the selling tools, procurement sees Orders and Suppliers, accounts sees Refunds and Bank transfers, and operations sees Deliveries.',
+        answer: 'Each team sees its own tools, in the order of its daily work. The top is the same for everyone: Dashboard, Hot soup, Tasks, My delays, Team chat and Sprocket. Below that come your team\'s own pages under small headings — for example GTM has Leads, Selling and After the sale; accounts has To do today; procurement and operations have Orders. Problems and Payments (for expenses) are near the bottom under "Other". Lessons, Training, Handover, Past members, My team and this Help page are under "More" — tap it to open them.',
       },
       {
         question: 'How do I check something on the website?',
