@@ -9,6 +9,7 @@ import { WhatsAppSendError } from '../whatsapp/whatsappClient.js';
 import {
   canReplyToChat, getChat, windowOpen, windowClosesAt, WINDOW_MS,
 } from './chatPanelService.js';
+import { claimIfUnowned } from './chatOwnerService.js';
 
 /**
  * A salesperson replies to a customer's WhatsApp chat from the panel
@@ -115,7 +116,9 @@ export async function sendStaffReply(rawPhone, user, input, { fetchImpl, now = n
   const want = readInput(input || {});
   const conv = await conversations.get(phone);
   if (!conv) throw fail('Chat not found', 404);
-  if (!canReplyToChat(user, conv)) throw fail('You cannot reply on this chat.', 403);
+  if (!canReplyToChat(user, conv)) {
+    throw fail(`This chat is ${conv.ownerName || 'someone else'}'s. Ask them, or the GTM head to move it to you.`, 403);
+  }
 
   // A repeat of a send we already took: report it, never send again.
   if (await conversations.findStaffSend(phone, want.key)) return { outcome: 'duplicate', chat: await getChat(phone, { user, now }) };
@@ -148,6 +151,8 @@ export async function sendStaffReply(rawPhone, user, input, { fetchImpl, now = n
     phone, want.key, { text: body, template: template?.name, staff: user._id, staffName: user.name }, now,
   );
   if (claim === 'duplicate') return { outcome: 'duplicate', chat: await getChat(phone, { user, now }) };
+  // Replying on a chat nobody owns makes it yours.
+  if (!conv.owner) await claimIfUnowned(phone, user, now).catch((err) => console.warn(`[SalesChat] Could not claim ${tail(phone)}: ${err.message}`));
 
   const testOnly = cfg.testRecipients && !cfg.testRecipients.has(phone);
   if (cfg.mode !== 'live' || testOnly) {

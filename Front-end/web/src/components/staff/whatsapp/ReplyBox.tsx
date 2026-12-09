@@ -72,7 +72,7 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
     return <p className="border-t border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">This customer replied STOP, so WhatsApp messages to them are off. They can turn them back on by sending START.</p>;
   }
   if (!reply.allowed) {
-    return <p className="border-t border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">You can read this chat but not reply on it.</p>;
+    return <p className="border-t border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">This chat is {chat.owner?.name || 'someone else'}&apos;s. Only they, the GTM head or the admin can reply. Ask the GTM head to move it to you.</p>;
   }
 
   const canSendTemplate = !!picked && params.length === picked.variables && params.every((p) => p.trim());

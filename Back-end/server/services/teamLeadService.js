@@ -40,6 +40,7 @@ import {
 import { and, keysetPage, plainQuery, searchWords, searchClauses, isObjectId } from '../utils/listQuery.js';
 import { phoneSearchPattern, normalizePhone, normalizeEmail } from '../utils/identity.js';
 import { cleanRichTextWithin, richTextToPlain } from '../utils/richText.js';
+import { canSeeChats, chatForLeadPhone } from './rexa/chatPanelService.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const DAY = 24 * 60 * 60 * 1000;
@@ -335,7 +336,9 @@ export async function getTeamLead(actor, leadId) {
   }
   history.sort((a, b) => new Date(b.at) - new Date(a.at));
   const signals = (lead.sources || []).map((s) => ({ type: s.type, at: s.capturedAt }));
-  return { lead: { ...(await rowWithItems(lead, actor)), history, signals } };
+  // Their WhatsApp chat with us, for the people who can open the chats page.
+  const whatsapp = canSeeChats(actor) && lead.phone ? await chatForLeadPhone(lead.phone) : null;
+  return { lead: { ...(await rowWithItems(lead, actor)), history, signals, whatsapp } };
 }
 
 // ── Writes ────────────────────────────────────────────────────────────────────

@@ -1,16 +1,17 @@
 'use client';
 
 import { useState } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Loader2, Pause, Play } from 'lucide-react';
+import { AlertTriangle, Loader2, Pause, Play, UserRound } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import ReplyBox from './ReplyBox';
 import {
-  MODE_TEXT, STATE_LABEL, previewText, senderLabel,
-  type ChatDetail, type ChatPage, type ChatRow, type ChatSummary, type ChatMessage,
+  MODE_TEXT, STATE_LABEL, previewText, senderLabel, leadHref,
+  type ChatDetail, type ChatPage, type ChatPerson, type ChatRow, type ChatSummary, type ChatMessage,
 } from './chatTypes';
 
 const pill = (on: boolean) => `rounded-full px-3 py-1.5 text-sm font-medium ${on ? 'bg-gray-900 text-white' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`;
@@ -43,8 +44,51 @@ function Bubble({ m, assistantName }: { m: ChatMessage; assistantName: string })
   );
 }
 
+/** Whose chat this is; the GTM head / admin can move it. */
+function OwnerLine({ chat, onError }: { chat: ChatDetail; onError: (msg: string) => void }) {
+  const queryClient = useQueryClient();
+  const people = useQuery({
+    queryKey: staffKeys.whatsappPeople(),
+    queryFn: () => apiClient.get<{ people: ChatPerson[] }>('/staff/whatsapp-chats/people'),
+    enabled: !!chat.canMove,
+    staleTime: 5 * 60_000,
+  });
+  const move = useMutation({
+    mutationFn: (userId: string) => apiClient.post<{ chat: ChatDetail }>(`/staff/whatsapp-chats/${encodeURIComponent(chat.phone)}/owner`, { userId }),
+    onSuccess: (res) => {
+      onError('');
+      queryClient.setQueryData(staffKeys.whatsappChat(chat.phone), { chat: res.chat });
+      queryClient.invalidateQueries({ queryKey: staffKeys.whatsappChats() });
+    },
+    onError: (e: unknown) => onError(errorMessage(e, 'Could not move this chat.')),
+  });
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-gray-700">
+      <span>Owner: <strong>{chat.owner?.name || 'nobody yet'}</strong></span>
+      {chat.canMove && !!people.data?.people.length && (
+        <>
+          <label htmlFor="wa-owner" className="sr-only">Move this chat to</label>
+          <select
+            id="wa-owner"
+            value=""
+            disabled={move.isPending}
+            onChange={(e) => { if (e.target.value) move.mutate(e.target.value); }}
+            className="rounded-lg border border-gray-300 px-2 py-1 text-sm"
+          >
+            <option value="">Move to…</option>
+            {people.data.people.filter((p) => p.userId !== chat.owner?.id).map((p) => (
+              <option key={p.userId} value={p.userId}>{p.name}{p.head ? ' (head)' : ''}</option>
+            ))}
+          </select>
+        </>
+      )}
+    </div>
+  );
+}
+
 function ChatView({ phone, assistantName }: { phone: string; assistantName: string }) {
   const queryClient = useQueryClient();
+  const inAdmin = usePathname()?.startsWith('/admin') ?? false;
   const [error, setError] = useState('');
   const path = `/staff/whatsapp-chats/${encodeURIComponent(phone)}`;
   const q = useQuery({
@@ -71,6 +115,14 @@ function ChatView({ phone, assistantName }: { phone: string; assistantName: stri
         <div>
           <h2 className="font-semibold text-gray-900">{chat.name || 'Customer'}</h2>
           <a href={`tel:${chat.phone}`} className="text-sm text-blue-700 underline">{chat.phone}</a>
+          {chat.lead ? (
+            <a href={leadHref(chat.lead, chat.phone, inAdmin)} className="mt-1 flex items-center gap-1.5 text-sm text-gray-700 hover:underline">
+              <UserRound className="h-4 w-4 text-gray-500" aria-hidden />
+              Lead: {chat.lead.name || 'no name'} · {chat.lead.status}
+              {chat.lead.owner ? ` · ${chat.lead.owner.name}` : ' · nobody following up'}
+            </a>
+          ) : <p className="mt-1 text-sm text-gray-500">No sales lead for this number yet.</p>}
+          <OwnerLine chat={chat} onError={setError} />
         </div>
         <button
           type="button"
@@ -104,8 +156,9 @@ function ChatView({ phone, assistantName }: { phone: string; assistantName: stri
 
 /** Customer WhatsApp chats: what customers wrote, what the assistant sent or only drafted, and Pause / Resume. One screen for the team panel and the admin panel. */
 export default function WhatsAppChatsPage() {
-  const [filter, setFilter] = useState<'all' | 'needs_human'>('all');
-  const [open, setOpen] = useState<string | null>(null);
+  const [filter, setFilter] = useState<'all' | 'mine' | 'needs_human'>('all');
+  // ?phone=… (from a lead's "Open chat") opens that chat straight away.
+  const [open, setOpen] = useState<string | null>(useSearchParams()?.get('phone') || null);
 
   const summary = useQuery({
     queryKey: staffKeys.whatsappChatSummary(),
@@ -115,7 +168,7 @@ export default function WhatsAppChatsPage() {
   const q = useInfiniteQuery({
     queryKey: staffKeys.whatsappChatList(filter),
     queryFn: ({ pageParam }) => {
-      const qs = new URLSearchParams({ ...(filter === 'needs_human' ? { filter } : {}), ...(pageParam ? { cursor: pageParam } : {}) });
+      const qs = new URLSearchParams({ ...(filter !== 'all' ? { filter } : {}), ...(pageParam ? { cursor: pageParam } : {}) });
       return apiClient.get<ChatPage>(`/staff/whatsapp-chats?${qs}`);
     },
     initialPageParam: '' as string,
@@ -143,6 +196,7 @@ export default function WhatsAppChatsPage() {
 
       <div role="tablist" aria-label="Which chats" className="mb-4 flex flex-wrap gap-2">
         <button type="button" role="tab" aria-selected={filter === 'all'} onClick={() => setFilter('all')} className={pill(filter === 'all')}>All chats</button>
+        <button type="button" role="tab" aria-selected={filter === 'mine'} onClick={() => setFilter('mine')} className={pill(filter === 'mine')}>My chats</button>
         <button type="button" role="tab" aria-selected={filter === 'needs_human'} onClick={() => setFilter('needs_human')} className={pill(filter === 'needs_human')}>
           Needs a person{waiting > 0 ? ` (${waiting})` : ''}
         </button>
@@ -155,7 +209,7 @@ export default function WhatsAppChatsPage() {
           {q.isLoading && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading…</p>}
           {!q.isLoading && !q.isError && rows.length === 0 && (
             <p className="rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
-              {filter === 'needs_human' ? 'No chat is waiting for a person.' : 'No customer chats yet.'}
+              {filter === 'needs_human' ? 'No chat is waiting for a person.' : filter === 'mine' ? 'No chats are yours yet.' : 'No customer chats yet.'}
             </p>
           )}
           <ul className="space-y-2">
@@ -172,6 +226,7 @@ export default function WhatsAppChatsPage() {
                     <span className="shrink-0 text-xs text-gray-400">{formatDateTimeIST(c.lastMessageAt)}</span>
                   </span>
                   <span className="mt-0.5 block truncate text-sm text-gray-600">{previewText(c)}</span>
+                  <span className="mt-0.5 block truncate text-xs text-gray-500">{c.owner ? `Owner: ${c.owner.name}` : 'No owner yet'}</span>
                   {c.needsHuman && (
                     <span className="mt-1 inline-block rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">
                       Needs a person{c.handoff ? `: ${c.handoff.label}` : ''}

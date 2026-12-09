@@ -1,7 +1,9 @@
 import conversations from '../../repositories/whatsappConversationRepository.js';
-import { toE164India } from '../../utils/identity.js';
+import leadRepository from '../../repositories/leadRepository.js';
+import { toE164India, normalizePhone } from '../../utils/identity.js';
+import { OPEN_LEAD_STATUSES } from '../../config/leadConstants.js';
 import { assistantConfig, HANDOFF_LABELS } from '../../config/whatsappAssistant.js';
-import { STAFF_TEAMS } from '../../config/staff.js';
+import { STAFF_TEAMS, gtmRoleOf } from '../../config/staff.js';
 import { isOptedOut } from '../whatsapp/optOutService.js';
 
 /**
@@ -24,8 +26,19 @@ const SHOWN_MESSAGES = 80;
 export const canSeeChats = (user) => user?.role === 'admin'
   || (user?.role === 'staff' && user.staff?.active === true && user.staff.team === STAFF_TEAMS.SALES);
 
-/** Who may reply on this chat. (Ownership tightens this — see chat owners.) */
-export const canReplyToChat = (user /* , conv */) => canSeeChats(user);
+const idOf = (v) => (v == null ? '' : String(v._id ?? v));
+
+/**
+ * Who may reply on this chat: its owner, the GTM head and the admin. An unowned chat
+ * is open to anyone in GTM (replying makes it theirs — chatOwnerService.claimIfUnowned).
+ */
+export const canReplyToChat = (user, conv) => {
+  if (!canSeeChats(user)) return false;
+  if (user.role === 'admin' || gtmRoleOf(user) === 'head') return true;
+  return !conv?.owner || idOf(conv.owner) === idOf(user._id);
+};
+const canMove = (user) => user?.role === 'admin' || gtmRoleOf(user) === 'head';
+const ownerOf = (c) => (c.owner ? { id: idOf(c.owner), name: c.ownerName || '' } : null);
 
 /** Meta's customer-service window: free text only within 24 h of the customer's last message. */
 export const WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -39,6 +52,37 @@ export function windowOpen(conv, now = new Date()) {
 export function windowClosesAt(conv, now = new Date()) {
   if (!windowOpen(conv, now)) return null;
   return new Date(new Date(conv.lastInboundAt).getTime() + WINDOW_MS).toISOString();
+}
+
+/** The sales lead for this number, as the chat shows it (or null). */
+export async function leadForPhone(phone) {
+  const lead = await leadRepository.findForPhone(normalizePhone(phone), OPEN_LEAD_STATUSES);
+  if (!lead) return null;
+  return {
+    id: String(lead._id),
+    name: lead.name || '',
+    status: lead.status,
+    owner: lead.assignedRep ? { repId: String(lead.assignedRep._id), name: lead.assignedRep.name || '', userId: lead.assignedRep.user ? String(lead.assignedRep.user) : null } : null,
+  };
+}
+
+/**
+ * The WhatsApp chat for a lead's phone, as the lead page shows it (or null): enough
+ * to say "they wrote to us on WhatsApp" and open the chat.
+ */
+export async function chatForLeadPhone(rawPhone) {
+  const phone = toE164India(rawPhone);
+  if (!phone) return null;
+  const c = await conversations.summaryOf(phone);
+  if (!c) return null;
+  const last = c.messages?.[c.messages.length - 1] || null;
+  return {
+    phone,
+    lastMessageAt: c.lastMessageAt,
+    lastInboundAt: c.lastInboundAt || null,
+    needsHuman: !!c.needsHuman,
+    preview: last ? { dir: last.dir, text: String(last.text || '').slice(0, 140), type: last.type } : null,
+  };
 }
 
 const encodeCursor = (row) => Buffer.from(`${new Date(row.lastMessageAt).getTime()}|${row._id}`).toString('base64url');
@@ -87,6 +131,7 @@ const rowOf = (c) => {
     handoff: handoffOf(c),
     lastMessageAt: c.lastMessageAt,
     lastInboundAt: c.lastInboundAt,
+    owner: ownerOf(c),
     preview: last ? { dir: last.dir, state: last.state, text: String(last.text || '').slice(0, 140), type: last.type } : null,
   };
 };
@@ -101,11 +146,12 @@ export async function summary() {
   };
 }
 
-/** One page of chats, newest first. */
-export async function listChats({ filter, cursor, limit } = {}) {
+/** One page of chats, newest first. filter: needs_human | mine (needs `user`). */
+export async function listChats({ filter, cursor, limit, user = null } = {}) {
   const size = Math.min(Math.max(Number(limit) || PAGE, 1), MAX_PAGE);
   const rows = await conversations.list({
     needsHuman: filter === 'needs_human',
+    owner: filter === 'mine' && user?._id ? user._id : null,
     cursor: decodeCursor(cursor),
     limit: size,
   });
@@ -133,6 +179,9 @@ export async function getChat(rawPhone, { user = null, now = new Date() } = {}) 
     handoff: handoffOf(c),
     lastMessageAt: c.lastMessageAt,
     lastInboundAt: c.lastInboundAt || null,
+    lead: await leadForPhone(phone),
+    owner: ownerOf(c),
+    canMove: !!user && canMove(user),
     reply: {
       allowed: !!user && canReplyToChat(user, c),
       windowOpen: windowOpen(c, now),
@@ -160,5 +209,5 @@ export async function resumeChat(rawPhone, user) {
 }
 
 export default {
-  canSeeChats, canReplyToChat, windowOpen, windowClosesAt, summary, listChats, getChat, pauseChat, resumeChat,
+  canSeeChats, canReplyToChat, leadForPhone, chatForLeadPhone, windowOpen, windowClosesAt, summary, listChats, getChat, pauseChat, resumeChat,
 };

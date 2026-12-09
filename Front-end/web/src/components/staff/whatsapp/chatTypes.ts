@@ -36,12 +36,33 @@ export interface ChatReplyState {
   optedOut: boolean;
 }
 
+/** The sales lead for the chat's number (matched by phone). */
+export interface ChatLead {
+  id: string;
+  name: string;
+  status: string;
+  owner: { repId: string; name: string; userId: string | null } | null;
+}
+
+/** Where a chat's lead opens: the admin's own lead page, else the GTM leads sheet searched by number. */
+export function leadHref(lead: ChatLead, phone: string, inAdmin: boolean): string {
+  if (inAdmin) return `/admin/leads/${encodeURIComponent(lead.id)}`;
+  const qs = new URLSearchParams({ q: phone.replace(/^\+91/, ''), status: 'all' });
+  return `/team/leads?${qs}`;
+}
+
+export interface ChatPerson { userId: string; name: string; head: boolean }
+
 export interface ReplyTemplate { name: string; body: string; variables: number }
 export interface TemplateList { templates: ReplyTemplate[]; reason: string | null }
+
+/** The salesperson who owns a chat (only they, the GTM head and the admin reply). */
+export interface ChatOwner { id: string; name: string }
 
 export interface ChatRow {
   phone: string;
   name: string;
+  owner?: ChatOwner | null;
   paused: boolean;
   needsHuman: boolean;
   handoff: ChatHandoff | null;
@@ -53,6 +74,9 @@ export interface ChatRow {
 export interface ChatPage { chats: ChatRow[]; nextCursor: string | null }
 export interface ChatDetail extends Omit<ChatRow, 'preview' | 'lastInboundAt'> {
   lastInboundAt?: string | null;
+  lead?: ChatLead | null;
+  /** The GTM head / admin may move the chat to someone else. */
+  canMove?: boolean;
   reply?: ChatReplyState;
   messages: ChatMessage[];
 }
