@@ -890,6 +890,31 @@ describe('marking by hand cannot pin a Razorpay refund on the wrong line', () =>
     return { ...s, a, b };
   };
 
+  it('a line already refunded or being sent BEFORE the press is refused in its own words, without asking Razorpay', async () => {
+    const { order, a, b } = await twoEqualLines();
+    await Order.updateOne({ _id: order._id, 'cancellations._id': a._id }, { $set: { 'cancellations.$.refund.status': 'completed' } });
+    await Order.updateOne({ _id: order._id, 'cancellations._id': b._id }, { $set: { 'cancellations.$.refund.status': 'processing', 'cancellations.$.refund.razorpayRefundId': 'rfnd_inflight1' } });
+    const spy = jest.spyOn(razorpayService, 'fetchPaymentRefundState');
+    const actor = admin();
+    try {
+      const doneErr = await markRefunded(actor, String(order._id), String(a._id), { offlineMethod: 'upi', reference: 'UTR12345' }, reqOf(actor)).catch((e) => e);
+      expect(doneErr).toMatchObject({ statusCode: 409 });
+      expect(doneErr.message).toMatch(/already marked refunded/);
+      expect(doneErr.message).not.toMatch(/Razorpay already shows/);
+
+      const sendingErr = await markRefunded(actor, String(order._id), String(b._id), { offlineMethod: 'upi', reference: 'UTR12345' }, reqOf(actor)).catch((e) => e);
+      expect(sendingErr).toMatchObject({ statusCode: 409 });
+      expect(sendingErr.message).toMatch(/already being sent \(rfnd_inflight1\)/);
+      expect(sendingErr.message).not.toMatch(/Razorpay already shows/);
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+    const [ra, rb] = (await reload(order)).cancellations;
+    expect(ra.refund.offlineReference).toBeFalsy();
+    expect(rb.refund.offlineReference).toBeFalsy();
+  });
+
   it('A refunded in the dashboard, then marked by hand with "4321": A takes the Razorpay refund, B stays owed', async () => {
     const { order, payment, paymentId, a, b } = await twoEqualLines();
     const r = dashboardRefund(paymentId, 50000);

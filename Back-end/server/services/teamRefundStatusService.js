@@ -76,6 +76,23 @@ const itemOf = (order, cancellationId) =>
 export async function markRefunded(actor, orderId, cancellationId, input = {}, req) {
   const { order, record } = await load(actor, orderId, cancellationId);
 
+  // Only a refund still owed can be marked. A line already being sent or already
+  // refunded BEFORE this press says so in its own words — not "Razorpay already shows…",
+  // which is only true when the check below has just found and recorded it.
+  const before = record.refund?.status;
+  if (before === 'completed') {
+    throw fail('This refund is already marked refunded — nothing was recorded. Reload to see it.', 409);
+  }
+  if (before === 'processing') {
+    throw fail('This refund is already being sent'
+      + `${record.refund?.razorpayRefundId ? ` (${record.refund.razorpayRefundId})` : ''}, so nothing was recorded. `
+      + 'Press Check Razorpay to see where it is. If it is stuck with no Razorpay refund id, use '
+      + '"Not refunded" to free it first.', 409);
+  }
+  if (!['pending', 'failed'].includes(before)) {
+    throw fail('This line has no refund owed, so nothing was recorded.', 409);
+  }
+
   const offlineMethod = String(input.offlineMethod || '');
   const reference = String(input.reference || '').trim();
   if (!OFFLINE_METHODS.includes(offlineMethod)) throw fail('Choose how the refund was paid.', 400);
@@ -103,8 +120,9 @@ export async function markRefunded(actor, orderId, cancellationId, input = {}, r
     const fresh = await orderRepository.findById(order._id);
     const now = recordOf(fresh, cancellationId)?.refund;
     if (['processing', 'completed'].includes(now?.status)) {
-      // Razorpay already held a refund for exactly this amount, and the check has just
-      // recorded it on this line. Say so plainly instead of recording a second payout.
+      // The line was owed when the press started (checked above), so this change is the
+      // check's own doing: Razorpay already held a refund for exactly this amount, and
+      // the check has just recorded it on this line. Say so plainly instead of recording a second payout.
       throw fail(`Razorpay already shows ₹${fromPaise(now.amountPaise || owedPaise)} refunded`
         + `${now.razorpayRefundId ? ` (${now.razorpayRefundId})` : ''} — it has now been recorded on this line, `
         + 'so nothing was recorded by hand. Reload to see it. If your payment was for a different line, mark that one.', 409);
