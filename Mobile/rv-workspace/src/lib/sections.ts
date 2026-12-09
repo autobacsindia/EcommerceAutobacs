@@ -49,11 +49,13 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'quotations', group: 'sales', icon: 'document-text-outline', label: 'Quotations', hint: head ? 'Your team’s quotes and discount requests' : 'Your quotes, on hold and accepted', href: '/quotations', show: access.quotations },
     { id: 'quotation-new', group: 'sales', icon: 'add-circle-outline', label: 'New quotation', hint: 'For a customer who called or messaged', href: '/quotations/new', show: access.newQuotation },
     { id: 'pay-first', group: 'sales', icon: 'cash-outline', label: 'Payment first', hint: 'A customer ready to pay now — order first, then how to pay', href: '/quotations/pay-first', show: access.newQuotation },
+    { id: 'sales-playbook', group: 'sales', icon: 'book-outline', label: 'Sales playbook', hint: 'How we talk to customers and close a sale: steps, answers, example chats', href: '/sales-playbook', show: access.salesPlaybook },
     { id: 'leads', group: 'sales', icon: 'call-outline', label: 'Leads', hint: 'Follow-ups and next dates', href: '/leads', show: access.websiteLeads || access.metaLeads },
     { id: 'customers', group: 'sales', icon: 'people-outline', label: 'Customers · B2B / B2C', hint: 'Website customers: business or personal, GST details', href: '/customers', show: access.customers },
     { id: 'past-sales', group: 'sales', icon: 'time-outline', label: 'Past sales', hint: 'Offline sales entered from bills', href: '/past-sales', show: access.pastSales },
     { id: 'sales-ratings', group: 'sales', icon: 'star-outline', label: 'Service ratings', hint: 'How customers rated each salesperson, by month', href: '/sales-ratings', show: access.salesRatings },
     { id: 'google-reviews', group: 'sales', icon: 'star-half-outline', label: 'Google reviews', hint: team === 'sales' ? 'Review screenshots you sent and their points' : 'Check review screenshots from GTM', href: '/google-reviews', show: access.googleReviews },
+    { id: 'customer-messages', group: 'sales', icon: 'mail-open-outline', label: 'Messages to customers', hint: 'Every email and WhatsApp to a customer — sent, failed or not sent, and why', href: '/customer-messages', show: access.marketing },
     { id: 'marketing', group: 'sales', icon: 'megaphone-outline', label: 'Marketing', hint: 'Products, coupons, banners, festival look, leads, orders', href: '/marketing', show: access.marketing },
     // ── orders and delivery ──
     { id: 'orders', group: 'orders', icon: 'receipt-outline', label: 'Orders', hint: 'Status, parcels and tracking', href: '/orders', show: access.orderLists.length > 0 },
@@ -106,11 +108,11 @@ export function sectionsFor(access: Access, me: Who): Section[] {
  */
 const MAIN: Record<string, string[]> = {
   admin: ['approvals', 'orders', 'refunds', 'payments', 'team-summary', 'quotations', 'roav-points-all', 'returns'],
-  sales: ['quotations', 'quotation-new', 'leads', 'pay-first', 'orders', 'roav-points', 'queue-decisions', 'past-sales'],
+  sales: ['quotations', 'quotation-new', 'leads', 'pay-first', 'orders', 'sales-playbook', 'roav-points', 'queue-decisions', 'past-sales'],
   accounts: ['approvals', 'refunds', 'payments', 'bank-transfers', 'gst-invoices', 'pay-later', 'extra-charges', 'orders'],
   procurement: ['queue-procurement', 'enquiries', 'suppliers', 'queue-deliveries', 'partners', 'returns', 'payments', 'price-calculator'],
   operations: ['queue-deliveries', 'returns', 'orders', 'payments', 'delays', 'problems'],
-  marketing: ['marketing', 'leads', 'site-errors', 'extra-received', 'google-reviews', 'returns', 'payments', 'orders'],
+  marketing: ['marketing', 'leads', 'customer-messages', 'site-errors', 'extra-received', 'google-reviews', 'returns', 'payments', 'orders'],
   developer: ['site-errors', 'problems', 'payments', 'delays', 'sprocket'],
 };
 const MAIN_FALLBACK = ['orders', 'payments', 'delays', 'team-summary', 'problems', 'sprocket'];
