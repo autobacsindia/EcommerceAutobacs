@@ -865,6 +865,153 @@ describe('setting a refund\'s status by hand (admin, Accounts, Marketing head)',
   });
 });
 
+describe('marking by hand cannot pin a Razorpay refund on the wrong line', () => {
+  const uid = () => new mongoose.Types.ObjectId();
+  const admin = () => ({ _id: uid(), name: 'Owner', role: 'admin' });
+  const reqOf = (user) => ({ user, ip: '127.0.0.1', headers: {}, get: () => '' });
+
+  /** Two equal ₹500 lines, A and B, both cancelled, both refunds owed. */
+  const twoEqualLines = async () => {
+    const s = await seed({
+      items: [
+        { product: uid(), name: 'A', price: 500, quantity: 1 },
+        { product: uid(), name: 'B', price: 500, quantity: 1 },
+      ],
+      subtotal: 1000, totalAmount: 1000,
+    });
+    await Payment.updateOne({ _id: s.payment._id }, { $set: { amount: 1000 } });
+    gw.payments.set(s.paymentId, { amount: 100000, created_at: ++clock });
+    await Order.updateOne({ _id: s.order._id }, { $set: { 'workflow.enteredAt': new Date(), 'workflow.open': true } });
+    for (const item of s.order.items) {
+      const res = await cancellationService.cancelLines(String(s.order._id), { lines: [{ itemId: String(item._id), quantity: 1 }] }, {});
+      expect(res.success).toBe(true);
+    }
+    const [a, b] = (await reload(s.order)).cancellations;
+    return { ...s, a, b };
+  };
+
+  it('A refunded in the dashboard, then marked by hand with "4321": A takes the Razorpay refund, B stays owed', async () => {
+    const { order, payment, paymentId, a, b } = await twoEqualLines();
+    const r = dashboardRefund(paymentId, 50000);
+    const actor = admin();
+
+    await expect(markRefunded(actor, String(order._id), String(a._id), { offlineMethod: 'other', reference: '4321' }, reqOf(actor)))
+      .rejects.toMatchObject({ statusCode: 409 });
+
+    let [ra, rb] = (await reload(order)).cancellations;
+    expect(ra.refund).toMatchObject({ status: 'completed', razorpayRefundId: r.id });
+    expect(ra.refund.offlineReference).toBeFalsy(); // nothing recorded by hand
+    expect(rb.refund.status).toBe('pending');
+
+    // The automatic check afterwards has nothing left to place — B is NOT marked refunded.
+    expect(await sweepOpenRefunds({ state: createSweepState(null) })).toMatchObject({ recorded: 0, unmatched: 0 });
+    [ra, rb] = (await reload(order)).cancellations;
+    expect(rb.refund.status).toBe('pending');
+    expect(rb.refund.razorpayRefundId).toBeFalsy();
+    expect((await Payment.findById(payment._id).lean()).refundAmount).toBe(500);
+    expect(String(rb._id)).toBe(String(b._id));
+  });
+
+  it('with a Razorpay refund nobody can place, a hand mark is refused unless its reference is that rfnd_ id', async () => {
+    const { order, paymentId, a } = await twoEqualLines();
+    const odd = dashboardRefund(paymentId, 20000); // ₹200: matches no line
+    const actor = admin();
+
+    await expect(markRefunded(actor, String(order._id), String(a._id), { offlineMethod: 'bank_transfer', reference: 'UTR998877' }, reqOf(actor)))
+      .rejects.toMatchObject({ statusCode: 409 });
+    // Its id is not this line's amount either, so it is refused as evidence too.
+    await expect(markRefunded(actor, String(order._id), String(a._id), { offlineMethod: 'other', reference: odd.id }, reqOf(actor)))
+      .rejects.toMatchObject({ statusCode: 409 });
+    expect((await reload(order)).cancellations.map((c) => c.refund.status)).toEqual(['pending', 'pending']);
+  });
+
+  it('an rfnd_ reference Razorpay does not hold is refused', async () => {
+    const { order, a } = await twoEqualLines();
+    const actor = admin();
+    await expect(markRefunded(actor, String(order._id), String(a._id), { offlineMethod: 'other', reference: 'rfnd_madeup123' }, reqOf(actor)))
+      .rejects.toMatchObject({ statusCode: 400 });
+    expect((await reload(order)).cancellations[0].refund.status).toBe('pending');
+  });
+
+  it('a dashboard refund described in words needs its rfnd_ id', async () => {
+    const { order, a } = await twoEqualLines();
+    const actor = admin();
+    await expect(markRefunded(actor, String(order._id), String(a._id), { offlineMethod: 'other', reference: 'Razorpay dashboard' }, reqOf(actor)))
+      .rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('records the full amount owed only — a smaller amount is refused, never "refunded" with money still due', async () => {
+    const { order, payment, a } = await twoEqualLines();
+    const actor = admin();
+    await expect(markRefunded(actor, String(order._id), String(a._id), { offlineMethod: 'upi', reference: 'UPI12345', amount: 300 }, reqOf(actor)))
+      .rejects.toMatchObject({ statusCode: 400 });
+    expect((await reload(order)).cancellations[0].refund.status).toBe('pending');
+
+    await markRefunded(actor, String(order._id), String(a._id), { offlineMethod: 'upi', reference: 'UPI12345', amount: 500 }, reqOf(actor));
+    expect((await reload(order)).cancellations[0].refund).toMatchObject({ status: 'completed', amountPaise: 50000 });
+    expect((await Payment.findById(payment._id).lean()).refundAmount).toBe(500);
+  });
+
+  it('when Razorpay cannot be asked, nothing is recorded by hand', async () => {
+    const { order, a } = await twoEqualLines();
+    gw.listForbidden = true;
+    gw.allFlaky = 1000;
+    const actor = admin();
+    await expect(markRefunded(actor, String(order._id), String(a._id), { offlineMethod: 'upi', reference: 'UPI12345' }, reqOf(actor)))
+      .rejects.toMatchObject({ statusCode: 502 });
+    expect((await reload(order)).cancellations[0].refund.status).toBe('pending');
+  });
+});
+
+describe('a refund stuck "being sent" with no Razorpay id has a way out', () => {
+  const uid = () => new mongoose.Types.ObjectId();
+  const admin = () => ({ _id: uid(), name: 'Owner', role: 'admin' });
+  const reqOf = (user) => ({ user, ip: '127.0.0.1', headers: {}, get: () => '' });
+
+  const stuck = async (minutesAgo) => {
+    const s = await seed();
+    await Order.updateOne({ _id: s.order._id }, { $set: { 'workflow.enteredAt': new Date(), 'workflow.open': true } });
+    const c = await cancelA(s.order);
+    await Order.updateOne({ _id: s.order._id, 'cancellations._id': c._id }, { $set: {
+      'cancellations.$.refund.status': 'processing',
+      'cancellations.$.refund.amountPaise': 50000,
+      'cancellations.$.refund.initiatedAt': new Date(Date.now() - minutesAgo * 60_000),
+    } });
+    return { ...s, c };
+  };
+
+  it('Razorpay has nothing for it: "not refunded" makes it owed again, and the panel offers it', async () => {
+    const { order, c } = await stuck(60);
+    const actor = admin();
+    expect((await markRefundedView(actor, order)).canMarkNotRefunded).toBe(true);
+
+    const view = await markNotRefunded(actor, String(order._id), String(c._id), { reason: 'server restarted mid-refund' }, reqOf(actor));
+
+    expect((await reload(order)).cancellations[0].refund.status).toBe('failed');
+    expect(view.cancellations[0]).toMatchObject({ canMarkRefunded: true });
+    expect(gw.created).toHaveLength(0);
+  });
+
+  it('a press from moments ago is left alone — it may still be on its way', async () => {
+    const { order, c } = await stuck(1);
+    const actor = admin();
+    await expect(markNotRefunded(actor, String(order._id), String(c._id), { reason: 'looks stuck to me' }, reqOf(actor)))
+      .rejects.toMatchObject({ statusCode: 409 });
+    expect((await reload(order)).cancellations[0].refund.status).toBe('processing');
+  });
+
+  it('if Razorpay did get it, the check records it and it is never freed', async () => {
+    const { order, paymentId, c } = await stuck(60);
+    gw.refunds.push({ id: 'rfnd_lostreply1', payment_id: paymentId, amount: 50000, status: 'processed',
+      notes: { orderId: String(order._id), cancellationId: String(c._id) }, created_at: ++clock });
+    const actor = admin();
+
+    await expect(markNotRefunded(actor, String(order._id), String(c._id), { reason: 'looks stuck to me' }, reqOf(actor)))
+      .rejects.toMatchObject({ statusCode: 409 });
+    expect((await reload(order)).cancellations[0].refund).toMatchObject({ status: 'completed', razorpayRefundId: 'rfnd_lostreply1' });
+  });
+});
+
 const { getOrder: teamOrderView } = await import('../services/teamWorkflowService.js');
 async function markRefundedView(actor, order) {
   return (await teamOrderView(actor, String(order._id))).cancellations[0];

@@ -8,8 +8,17 @@
  *   markRefunded     — the money went back outside the website (bank transfer, UPI,
  *                      cash, or a Razorpay dashboard refund the check could not match).
  *                      Needs HOW and a REFERENCE: that string is the only evidence.
+ *                      Always the FULL amount owed on the line — a line is either
+ *                      refunded or still owed, never "refunded" with money still due.
+ *                      Asks Razorpay FIRST (read-only): a dashboard refund nobody has
+ *                      recorded yet must not be left for the automatic check to pin on
+ *                      a different line of the same amount later. So when Razorpay shows
+ *                      a refund this order has no record of, a hand mark is refused
+ *                      unless its reference IS that refund's id (rfnd_…).
  *   markNotRefunded  — a refund recorded as paid by hand was a mistake; put it back to
- *                      "refund due". Needs a reason.
+ *                      "refund due". Needs a reason. Also the way out for a refund stuck
+ *                      "being sent" with no Razorpay refund id: once Razorpay confirms it
+ *                      holds nothing for it, it is owed again.
  *
  * WHAT A PERSON CANNOT DO: overrule Razorpay. A refund Razorpay itself reports is never
  * un-marked here — the money has genuinely left the account. For those, this asks
@@ -28,6 +37,7 @@ import { reconcileOrderRefunds } from './refundReconcileService.js';
 import { getOrder, workflowEvent, canViewWorkflowOrder } from './teamWorkflowService.js';
 import { maySetRefundStatus, refundOwedRupees as owedRupees } from '../utils/refundCheckAccess.js';
 import { OFFLINE_METHODS, offlineMethodLabel } from '../config/offlineRefund.js';
+import { toPaise, fromPaise } from '../utils/money.js';
 import { ACCOUNTS_REFUND_LIMIT_RUPEES } from '../config/returnPolicy.js';
 import AppError from '../utils/AppError.js';
 
@@ -47,6 +57,13 @@ async function load(actor, orderId, cancellationId) {
   if (!maySetRefundStatus(actor, owedRupees(record))) throw fail(limitMessage(owedRupees(record)), 403);
   return { order, record };
 }
+
+const RAZORPAY_REFUND_ID = /^rfnd_[A-Za-z0-9]+$/;
+// A refund press holds its claim for the length of one Razorpay call. Older than this
+// with no refund id, it is not in flight any more.
+const STUCK_AFTER_MS = 15 * 60 * 1000;
+const recordOf = (order, cancellationId) =>
+  (order?.cancellations || []).find((c) => idOf(c._id) === String(cancellationId));
 
 const itemOf = (order, cancellationId) =>
   (order.workflow?.lines || []).find((l) => idOf(l.cancellationId) === String(cancellationId))?.itemId;
@@ -68,11 +85,62 @@ export async function markRefunded(actor, orderId, cancellationId, input = {}, r
     throw fail('The payment date cannot be in the future.', 400);
   }
 
+  // The full amount owed on this line, or nothing. A smaller figure would mark the line
+  // "Refunded" while part of its money is still owed, and nothing would chase the rest.
+  const owedPaise = toPaise(owedRupees(record));
+  if (input.amount != null && input.amount !== '' && toPaise(Number(input.amount)) !== owedPaise) {
+    throw fail(`Mark as refunded records the full ₹${fromPaise(owedPaise)} owed on this line. `
+      + 'If less went back, leave it owed until the rest is paid.', 400);
+  }
+
+  // Ask Razorpay first — read-only, the same check the "Check Razorpay" button runs.
+  const check = await reconcileOrderRefunds(String(order._id), { userId: idOf(actor._id) });
+  if (!check.success && check.statusCode !== 422) {
+    // 422 = no Razorpay payment on this order (bank transfer, split payment): nothing to ask.
+    throw fail(`Could not check Razorpay first, so nothing was recorded. ${check.message}`, check.statusCode || 502);
+  }
+  if (check.success) {
+    const fresh = await orderRepository.findById(order._id);
+    const now = recordOf(fresh, cancellationId)?.refund;
+    if (['processing', 'completed'].includes(now?.status)) {
+      // Razorpay already held a refund for exactly this amount, and the check has just
+      // recorded it on this line. Say so plainly instead of recording a second payout.
+      throw fail(`Razorpay already shows ₹${fromPaise(now.amountPaise || owedPaise)} refunded`
+        + `${now.razorpayRefundId ? ` (${now.razorpayRefundId})` : ''} — it has now been recorded on this line, `
+        + 'so nothing was recorded by hand. Reload to see it. If your payment was for a different line, mark that one.', 409);
+    }
+    const unknown = check.unmatched || [];
+    if (unknown.length && !unknown.some((u) => u.refundId === reference)) {
+      throw fail(
+        `Razorpay shows ${unknown.map((u) => `₹${u.amountRupees} (${u.refundId})`).join(', ')} refunded on this `
+        + 'order that is not recorded anywhere. If that is this refund, enter its rfnd_ id as the reference; '
+        + 'otherwise sort it out in the Razorpay dashboard first, so it is never counted against the wrong line.',
+        409,
+      );
+    }
+  }
+  if (RAZORPAY_REFUND_ID.test(reference)) {
+    // A Razorpay refund id is only evidence if Razorpay holds it, unrecorded, for this
+    // exact amount. Recording it here also takes it out of the automatic check's reach.
+    const r = (check.unmatched || []).find((u) => u.refundId === reference);
+    if (!r) {
+      throw fail(`Razorpay shows no unrecorded refund ${reference} on this order's payment.`, 400);
+    }
+    if (toPaise(r.amountRupees) !== owedPaise) {
+      throw fail(`Razorpay refund ${reference} is ₹${r.amountRupees}, but ₹${fromPaise(owedPaise)} is owed on this line.`, 409);
+    }
+  } else if (offlineMethod === 'other' && /razorpay|rfnd|dashboard/i.test(reference)) {
+    throw fail('For a refund made in the Razorpay dashboard, enter its Razorpay refund id (rfnd_…) as the reference.', 400);
+  }
+
   const payment = order.payment ? await paymentRepository.findById(order.payment) : null;
   // The claim inside is the idempotency — a second press finds the record already
   // completed and gets a 409. The amount is bounded there too, never trusted.
+  // Re-read: the check above may have changed the order (and its refund fence).
+  const latest = (await orderRepository.findById(order._id)) || order;
   const result = await offlineRefundService.markCancellationRefundOffline(req, {
-    order, record, payment, amount: input.amount ?? null, offlineMethod, reference, paidAt,
+    order: latest, record: recordOf(latest, cancellationId) || record,
+    payment, amount: null, offlineMethod, reference, paidAt,
   });
 
   await orderRepository.pushWorkflowEvent(order._id, workflowEvent(actor, 'refund_marked_paid', {
@@ -100,8 +168,29 @@ export async function markNotRefunded(actor, orderId, cancellationId, input = {}
   if (record.refund?.razorpayRefundId || status === 'processing') {
     const check = await reconcileOrderRefunds(String(order._id), { userId: idOf(actor._id) });
     const after = await orderRepository.findById(order._id);
-    const now = (after?.cancellations || []).find((c) => idOf(c._id) === String(cancellationId))?.refund?.status;
+    const nowRefund = recordOf(after, cancellationId)?.refund;
+    const now = nowRefund?.status;
     if (check.success && now === 'failed') return getOrder(actor, orderId); // Razorpay itself says it failed
+
+    // Stuck "being sent" with no Razorpay refund id, and Razorpay holds nothing we cannot
+    // place: the request never reached Razorpay. Owed again — never left at 409 for ever.
+    if (check.success && now === 'processing' && !nowRefund?.razorpayRefundId && !(check.unmatched || []).length) {
+      const initiatedAt = nowRefund?.initiatedAt ? new Date(nowRefund.initiatedAt).getTime() : 0;
+      if (Date.now() - initiatedAt < STUCK_AFTER_MS) {
+        throw fail('This refund was sent moments ago and may still be on its way to Razorpay. Try again in 15 minutes.', 409);
+      }
+      const released = await orderRepository.releaseStuckCancellationRefund(order._id, cancellationId, {
+        olderThan: new Date(Date.now() - STUCK_AFTER_MS),
+        reason: `Razorpay has no refund for this — marked as not refunded by ${actor.name || 'staff'}: ${reason}`,
+      });
+      if (released) {
+        await orderRepository.pushWorkflowEvent(order._id, workflowEvent(actor, 'refund_marked_unpaid', {
+          itemId: itemOf(order, cancellationId),
+          note: `Stuck refund freed (Razorpay has none) — ${reason}`,
+        }));
+        return getOrder(actor, orderId);
+      }
+    }
     throw fail(
       check.success
         ? `Razorpay shows this refund ${now === 'processing' ? 'is still being processed' : 'went through'}`

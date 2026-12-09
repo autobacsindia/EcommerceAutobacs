@@ -41,10 +41,12 @@ export const canMarkRefunded = (u, order, c) => maySetRefundStatus(u, refundOwed
 
 /**
  * Panel flag: may this person withdraw this cancellation's refund record? Only a record
- * made by hand — a refund Razorpay reported is never overruled by a person.
+ * Razorpay has not reported: one made by hand, or one stuck "being sent" with no
+ * Razorpay refund id (the server asks Razorpay first, and frees it only if Razorpay has
+ * nothing). A refund Razorpay reported is never overruled by a person.
  */
 export const canMarkNotRefunded = (u, c) => maySetRefundStatus(u, refundOwedRupees(c))
-  && c?.refund?.status === 'completed'
+  && ['completed', 'processing'].includes(c?.refund?.status)
   && !c.refund.razorpayRefundId;
 
 /** Does this order carry a refund whose outcome Razorpay could still settle? */

@@ -101,15 +101,32 @@ export function planReconcile(order, refunds, knownIds, { orderOwedPaise = 0 } =
 
   // 1. Refunds we already hold as `processing` that Razorpay has since finished. The
   //    webhook normally does this; a note-less (dashboard) refund has no webhook route.
+  //    Also a Refund press whose REPLY was lost: the record is `processing` with no
+  //    refund id, and Razorpay holds a refund whose notes name this cancellation.
+  const claimedIds = new Set();
   for (const c of cancellations) {
-    if (c?.refund?.status !== 'processing' || !c.refund.razorpayRefundId) continue;
-    const r = (refunds || []).find((x) => x?.id === c.refund.razorpayRefundId);
+    if (c?.refund?.status !== 'processing') continue;
+    let r;
+    if (c.refund.razorpayRefundId) {
+      r = (refunds || []).find((x) => x?.id === c.refund.razorpayRefundId);
+    } else {
+      r = unrecordedGatewayRefunds(refunds, knownIds)
+        .find((x) => !claimedIds.has(x.id) && String(x?.notes?.cancellationId || '') === str(c._id));
+      if (!r) continue;
+      claimedIds.add(r.id);
+      if (r.status !== 'processed' && r.status !== 'failed') {
+        // Still settling at Razorpay: record its id now, so it is never matched elsewhere.
+        settle.push({ cancellationId: str(c._id), refund: r, status: 'processing' });
+        continue;
+      }
+    }
     if (r?.status === 'processed') settle.push({ cancellationId: str(c._id), refund: r, status: 'completed' });
     else if (r?.status === 'failed') settle.push({ cancellationId: str(c._id), refund: r, status: 'failed' });
   }
 
   // 2. Refunds with no record here, oldest first so the earliest settles the earliest.
   const fresh = unrecordedGatewayRefunds(refunds, knownIds)
+    .filter((r) => !claimedIds.has(r.id))
     .sort((a, b) => (Number(a.created_at) || 0) - (Number(b.created_at) || 0));
 
   const taken = new Set();
