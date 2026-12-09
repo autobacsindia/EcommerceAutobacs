@@ -163,4 +163,43 @@ export async function sendWaplifyText({ to, text, contactName }, cfg, fetchImpl 
   throw error;
 }
 
-export default { sendWaplifyTemplate, sendWaplifyText };
+/**
+ * The account's WhatsApp templates (read-only).
+ *
+ *   GET {baseUrl}/api/v1/templates/
+ *   → templates with { name, status: APPROVED|PENDING|REJECTED, body, variable_count,
+ *     requires_media, header_format, parameter_format }
+ *
+ * The docs show the fields, not the envelope, so a bare array and the usual
+ * `{ templates | data | results: [...] }` wrappers are all read.
+ *
+ * @param {{apiKey: string, baseUrl: string}} cfg
+ * @param {typeof fetch} [fetchImpl]
+ * @returns {Promise<object[]>}
+ * @throws {WhatsAppSendError}
+ */
+export async function listWaplifyTemplates(cfg, fetchImpl = fetch) {
+  let res;
+  try {
+    res = await fetchImpl(`${cfg.baseUrl}/api/v1/templates/`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${cfg.apiKey}` },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new WhatsAppSendError(`Waplify templates request failed: ${err.message}`, { transient: true });
+  }
+  let json = null;
+  try { json = await res.json(); } catch { json = null; }
+  if (!res.ok) {
+    const authRefused = res.status === 401 || res.status === 403;
+    throw new WhatsAppSendError(
+      `Waplify templates refused (HTTP ${res.status}): ${authRefused ? AUTH_REASON : reasonOf(json, res.status)}`,
+      { transient: res.status === 429 || res.status >= 500, code: null, httpStatus: res.status },
+    );
+  }
+  const list = Array.isArray(json) ? json : (json?.templates ?? json?.data ?? json?.results ?? []);
+  return Array.isArray(list) ? list : [];
+}
+
+export default { sendWaplifyTemplate, sendWaplifyText, listWaplifyTemplates };

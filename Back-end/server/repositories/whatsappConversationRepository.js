@@ -9,6 +9,7 @@ import { CONVERSATION_TTL_DAYS, MAX_STORED_MESSAGES, REPLY_LEASE_MS } from '../c
 const DAY_MS = 24 * 60 * 60 * 1000;
 const expiryFrom = (at) => new Date(at.getTime() + CONVERSATION_TTL_DAYS * DAY_MS);
 const MAX_INBOUND_IDS = 200;
+const MAX_OUTBOUND_KEYS = 200;
 const pushMessage = (message) => ({ $each: [message], $slice: -MAX_STORED_MESSAGES });
 
 const LIST_FIELDS = {
@@ -92,6 +93,54 @@ const whatsappConversationRepository = {
       { _id: phone },
       { $push: { messages: pushMessage(message) }, $set: { lastMessageAt: at, expiresAt: expiryFrom(at) } },
     );
+  },
+
+  /**
+   * Claim one staff send, ONCE per panel key: the message is stored as `sending`
+   * and the chat is taken over by a person (the assistant goes quiet; "needs a
+   * person" clears — someone is answering). Only an existing chat.
+   * @returns {Promise<'new'|'duplicate'>}
+   */
+  async claimStaffSend(phone, key, { text, template, staff, staffName }, at = new Date()) {
+    const message = {
+      dir: 'out', by: 'staff', text: String(text ?? '').slice(0, 4096), type: 'text', state: 'sending', at, key,
+      ...(template ? { template: String(template).slice(0, 200) } : {}),
+      ...(staff ? { staff } : {}),
+      ...(staffName ? { staffName: String(staffName).slice(0, 100) } : {}),
+    };
+    const res = await WhatsAppConversation.updateOne(
+      { _id: phone, outboundKeys: { $ne: key } },
+      {
+        $push: { messages: pushMessage(message), outboundKeys: { $each: [key], $slice: -MAX_OUTBOUND_KEYS } },
+        $set: { lastMessageAt: at, expiresAt: expiryFrom(at), needsHuman: false },
+      },
+    );
+    if (!res.matchedCount) return 'duplicate';
+    // The assistant must not talk over a person. Keep an earlier hand-over's reason.
+    await WhatsAppConversation.updateOne(
+      { _id: phone, paused: { $ne: true } },
+      { $set: { paused: true, handoff: { reason: 'staff', summary: `${staffName || 'Staff'} replied from the panel`, at, ...(staff ? { by: staff } : {}) } } },
+    );
+    return 'new';
+  },
+
+  /** Record how a claimed staff send ended: sent (with the wamid), shadow or failed. */
+  settleStaffSend: (phone, key, { state, waId, note }) => WhatsAppConversation.updateOne(
+    { _id: phone },
+    {
+      $set: {
+        'messages.$[m].state': state,
+        ...(waId ? { 'messages.$[m].waId': String(waId).slice(0, 200) } : {}),
+        ...(note ? { 'messages.$[m].note': String(note).slice(0, 300) } : {}),
+      },
+    },
+    { arrayFilters: [{ 'm.by': 'staff', 'm.key': key }] },
+  ),
+
+  /** The stored staff message for a panel key, or null. */
+  async findStaffSend(phone, key) {
+    const c = await WhatsAppConversation.findOne({ _id: phone }, { messages: { $elemMatch: { by: 'staff', key } } }).lean();
+    return c?.messages?.[0] || null;
   },
 
   /** Flag a chat for staff without pausing the assistant. */

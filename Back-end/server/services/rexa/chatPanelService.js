@@ -2,6 +2,7 @@ import conversations from '../../repositories/whatsappConversationRepository.js'
 import { toE164India } from '../../utils/identity.js';
 import { assistantConfig, HANDOFF_LABELS } from '../../config/whatsappAssistant.js';
 import { STAFF_TEAMS } from '../../config/staff.js';
+import { isOptedOut } from '../whatsapp/optOutService.js';
 
 /**
  * The staff view of customer WhatsApp chats (the panel's "WhatsApp chats" page):
@@ -10,9 +11,10 @@ import { STAFF_TEAMS } from '../../config/staff.js';
  * Who: the admin and the GTM (sales) team — the people who already hold customers'
  * numbers on the leads sheet. Everyone else gets a 403 from the route.
  *
- * Staff do not reply from here: they answer in the Waplify inbox as they do today.
- * This page shows what the customer wrote, what the assistant sent or only drafted,
- * and why a chat was handed over.
+ * Salespeople read AND answer here (services/rexa/staffReplyService.js), so they do
+ * not switch to the Waplify app — which stays only for WhatsApp calls. The page shows
+ * what the customer wrote, what the assistant or a person sent (or only drafted), and
+ * why a chat was handed over.
  */
 
 const PAGE = 30;
@@ -21,6 +23,23 @@ const SHOWN_MESSAGES = 80;
 
 export const canSeeChats = (user) => user?.role === 'admin'
   || (user?.role === 'staff' && user.staff?.active === true && user.staff.team === STAFF_TEAMS.SALES);
+
+/** Who may reply on this chat. (Ownership tightens this — see chat owners.) */
+export const canReplyToChat = (user /* , conv */) => canSeeChats(user);
+
+/** Meta's customer-service window: free text only within 24 h of the customer's last message. */
+export const WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export function windowOpen(conv, now = new Date()) {
+  const last = conv?.lastInboundAt ? new Date(conv.lastInboundAt).getTime() : NaN;
+  return Number.isFinite(last) && now.getTime() - last < WINDOW_MS;
+}
+
+/** When the window closes (ISO), or null when it is already closed. */
+export function windowClosesAt(conv, now = new Date()) {
+  if (!windowOpen(conv, now)) return null;
+  return new Date(new Date(conv.lastInboundAt).getTime() + WINDOW_MS).toISOString();
+}
 
 const encodeCursor = (row) => Buffer.from(`${new Date(row.lastMessageAt).getTime()}|${row._id}`).toString('base64url');
 function decodeCursor(raw) {
@@ -53,6 +72,8 @@ const messageOf = (m) => ({
   state: m.state,
   note: m.note || null,
   tools: m.tools || [],
+  staffName: m.staffName || null,
+  template: m.template || null,
   at: m.at,
 });
 
@@ -95,8 +116,11 @@ export async function listChats({ filter, cursor, limit } = {}) {
   };
 }
 
-/** One conversation (its latest messages), or null. */
-export async function getChat(rawPhone) {
+/**
+ * One conversation (its latest messages), or null. With `user`, also what that person
+ * may do on it: reply, and whether only a template is allowed (24-hour window closed).
+ */
+export async function getChat(rawPhone, { user = null, now = new Date() } = {}) {
   const phone = toE164India(rawPhone);
   if (!phone) return null;
   const c = await conversations.get(phone);
@@ -108,6 +132,13 @@ export async function getChat(rawPhone) {
     needsHuman: !!c.needsHuman,
     handoff: handoffOf(c),
     lastMessageAt: c.lastMessageAt,
+    lastInboundAt: c.lastInboundAt || null,
+    reply: {
+      allowed: !!user && canReplyToChat(user, c),
+      windowOpen: windowOpen(c, now),
+      windowClosesAt: windowClosesAt(c, now),
+      optedOut: await isOptedOut(phone),
+    },
     messages: (c.messages || []).slice(-SHOWN_MESSAGES).map(messageOf),
   };
 }
@@ -117,7 +148,7 @@ export async function pauseChat(rawPhone, user) {
   const phone = toE164India(rawPhone);
   if (!phone) return null;
   const c = await conversations.pause(phone, { reason: 'staff', summary: `Paused by ${user?.name || 'staff'}`, by: user?._id || null });
-  return c ? getChat(phone) : null;
+  return c ? getChat(phone, { user }) : null;
 }
 
 /** Give the chat back to the assistant and clear "needs a person". */
@@ -125,7 +156,9 @@ export async function resumeChat(rawPhone, user) {
   const phone = toE164India(rawPhone);
   if (!phone) return null;
   const c = await conversations.resume(phone, user?._id || null);
-  return c ? getChat(phone) : null;
+  return c ? getChat(phone, { user }) : null;
 }
 
-export default { canSeeChats, summary, listChats, getChat, pauseChat, resumeChat };
+export default {
+  canSeeChats, canReplyToChat, windowOpen, windowClosesAt, summary, listChats, getChat, pauseChat, resumeChat,
+};

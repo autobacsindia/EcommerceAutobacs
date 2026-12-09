@@ -29,7 +29,15 @@ const MessageSchema = new mongoose.Schema(
   {
     dir: { type: String, enum: ['in', 'out'], required: true },
     // customer | assistant (written by the model) | system (a fixed line, no model)
-    by: { type: String, enum: ['customer', 'assistant', 'system'], required: true },
+    // | staff (a salesperson replied from the panel — see services/rexa/staffReplyService.js)
+    by: { type: String, enum: ['customer', 'assistant', 'system', 'staff'], required: true },
+    // by: 'staff' — who wrote it. The name is a snapshot (a later rename does not rewrite it).
+    staff: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: undefined },
+    staffName: { type: String, default: undefined, maxlength: 100 },
+    // by: 'staff' — the panel's per-send key (the once-only claim, see `outboundKeys`).
+    key: { type: String, default: undefined, maxlength: 64 },
+    // An approved template sent outside the 24-hour window: its name.
+    template: { type: String, default: undefined, maxlength: 200 },
     text: { type: String, default: '', maxlength: 4096 },
     // Inbound: Waplify's message_type (text, image, audio…).
     type: { type: String, default: 'text', maxlength: 20 },
@@ -39,10 +47,12 @@ const MessageSchema = new mongoose.Schema(
       Inbound:  pending (not answered yet) → answered | skipped | failed
       Outbound: sent | shadow (drafted for staff, NOT sent) | blocked (a draft that
                 failed a safety check and was not sent) | failed (the provider refused)
+                | sending (a staff reply claimed, the provider call not finished yet —
+                  left like this only if the server died mid-send: it MAY have gone out)
     */
     state: {
       type: String,
-      enum: ['pending', 'answered', 'skipped', 'failed', 'sent', 'shadow', 'blocked'],
+      enum: ['pending', 'answered', 'skipped', 'failed', 'sent', 'shadow', 'blocked', 'sending'],
       required: true,
     },
     // Why it was skipped / blocked / failed, in a few words for staff.
@@ -61,6 +71,8 @@ const WhatsAppConversationSchema = new mongoose.Schema(
     messages: { type: [MessageSchema], default: [] },
     // The last inbound message ids seen — the once-only claim. Bounded.
     inboundIds: { type: [String], default: [] },
+    // The last panel send keys seen — a double-click or a retried request sends once. Bounded.
+    outboundKeys: { type: [String], default: [] },
 
     // The assistant stays quiet on this chat while true (a person is handling it).
     paused: { type: Boolean, default: false },

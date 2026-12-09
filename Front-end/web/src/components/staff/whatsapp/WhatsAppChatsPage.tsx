@@ -7,8 +7,9 @@ import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
+import ReplyBox from './ReplyBox';
 import {
-  MODE_TEXT, STATE_LABEL, previewText,
+  MODE_TEXT, STATE_LABEL, previewText, senderLabel,
   type ChatDetail, type ChatPage, type ChatRow, type ChatSummary, type ChatMessage,
 } from './chatTypes';
 
@@ -28,7 +29,7 @@ function Bubble({ m, assistantName }: { m: ChatMessage; assistantName: string })
     <li className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
       <div className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${tone}`}>
         <p className="mb-1 text-xs font-medium text-gray-500">
-          {mine ? (m.by === 'system' ? 'Automatic line' : assistantName) : 'Customer'}
+          {senderLabel(m, assistantName)}{m.template ? ' · template' : ''}
           {notSent && <span className="ml-2 rounded bg-white/70 px-1.5 py-0.5 font-semibold">{STATE_LABEL[m.state] ?? m.state}</span>}
           {!mine && m.state !== 'answered' && m.state !== 'pending' && (
             <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 font-semibold">{STATE_LABEL[m.state] ?? m.state}</span>
@@ -87,7 +88,7 @@ function ChatView({ phone, assistantName }: { phone: string; assistantName: stri
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>
             {assistantName} is paused on this chat{chat.handoff ? `: ${chat.handoff.label}.` : '.'}
-            {chat.handoff?.summary ? ` ${chat.handoff.summary}` : ''} Reply to the customer from the Waplify inbox, then give the chat back.
+            {chat.handoff?.summary ? ` ${chat.handoff.summary}` : ''} Reply below. Give the chat back when you are done.
           </span>
         </p>
       )}
@@ -96,6 +97,7 @@ function ChatView({ phone, assistantName }: { phone: string; assistantName: stri
       <ol className="flex-1 space-y-2 overflow-y-auto bg-gray-50 p-4">
         {chat.messages.map((m) => <Bubble key={m.id} m={m} assistantName={assistantName} />)}
       </ol>
+      <ReplyBox phone={chat.phone} chat={chat} />
     </section>
   );
 }
@@ -130,7 +132,7 @@ export default function WhatsAppChatsPage() {
     <div>
       <h1 className="text-2xl font-bold text-gray-900">WhatsApp chats</h1>
       <p className="mb-4 text-sm text-gray-500">
-        What customers wrote on WhatsApp and what {name}, the assistant, answered. To reply yourself, use the Waplify inbox.
+        Customers&apos; WhatsApp chats. Read and reply here; use the Waplify app only for WhatsApp calls. When you reply, {name} (the assistant) stays quiet on that chat.
       </p>
 
       {mode && (
