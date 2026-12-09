@@ -309,7 +309,7 @@ export default function PanelShell({
                     className="pn-section flex w-full items-center justify-between rounded-md px-3 py-1.5"
                   >
                     <span>{section.title}</span>
-                    {section.onToggle && <ChevronRight className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-90' : ''}`} />}
+                    <ChevronRight className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-90' : ''}`} />
                   </button>
                 ))}
                 {open && (
