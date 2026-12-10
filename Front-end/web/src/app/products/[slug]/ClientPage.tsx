@@ -303,7 +303,7 @@ export function ProductDetailPageClient({ product }: { product: Product | null }
         {product.compatibleVehicles && product.compatibleVehicles.length > 0 && (
           <section className={sectionCls}>
             <Eyebrow className="mb-1">Fitment</Eyebrow>
-            <h2 className={`${headingCls} mb-8`}>Vehicle Compatibility</h2>
+            <h2 className={`${headingCls} mb-6`}>Vehicle Compatibility</h2>
             <VehicleCards
               vehicles={product.compatibleVehicles}
               yearLabels={fitYearLabels(product.vehicleFitYears)}
