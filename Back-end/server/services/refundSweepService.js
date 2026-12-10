@@ -24,8 +24,11 @@
  *   • it sends the customer nothing.
  *
  * BOUNDED: records from the last REFUND_SWEEP_MAX_AGE_DAYS only, at most MAX_PER_RUN
- * orders and MAX_RETURNS_PER_RUN returns per run, and it stops early when Razorpay is
- * not answering instead of hammering it.
+ * orders and MAX_RETURNS_PER_RUN returns per run, and a walk stops early after
+ * MAX_GATEWAY_FAILURES "Razorpay is not answering" errors IN A ROW instead of hammering
+ * it. A permanent refusal (a 4xx such as an unknown payment id) is not "not answering":
+ * that one record is logged and skipped, and the walk carries on — otherwise three bad
+ * records would end every run before anything after them was ever checked.
  *
  * FAIR: each walk keeps its place (a cursor in Redis). A run that hits the cap carries on
  * from where the last one stopped and wraps round to the oldest, so with a backlog
@@ -38,7 +41,7 @@ import returnRequestRepository from '../repositories/returnRequestRepository.js'
 import razorpayService from './razorpayService.js';
 import { reconcileOrderRefunds } from './refundReconcileService.js';
 import { getRedisClient } from './redisClient.js';
-import { gatewayDescription } from '../utils/gatewayRefundErrors.js';
+import { gatewayDescription, isTransientGatewayError } from '../utils/gatewayRefundErrors.js';
 import * as Sentry from '@sentry/node';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -109,8 +112,10 @@ const sharedState = () => {
 
 /**
  * Walk one candidate set from its saved cursor, wrapping round to the oldest once.
- * `visit` returns 'stop' to end the walk early (Razorpay not answering); the cursor is
- * then left where it was so the next run asks about the same records again.
+ * `visit` returns 'stop' to end the walk early (Razorpay not answering). The cursor is
+ * still moved past the records already visited, so the next run carries on from there
+ * rather than re-asking the same ones first; the records that failed are reached again
+ * on the next lap.
  * @returns {Promise<{ visited: number, capped: boolean, stopped: boolean }>}
  */
 async function walk({ state, key, max, fetchPage, visit }) {
@@ -135,7 +140,10 @@ async function walk({ state, key, max, fetchPage, visit }) {
       }
       afterId = row._id;
       visited += 1;
-      if (await visit(row) === 'stop') return { visited, capped: false, stopped: true };
+      if (await visit(row) === 'stop') {
+        await state.setCursor(key, afterId);
+        return { visited, capped: false, stopped: true };
+      }
       if (wrapped && start && String(row._id) === start) {
         await state.setCursor(key, null);
         return { visited, capped: false, stopped: false };
@@ -153,21 +161,34 @@ async function walk({ state, key, max, fetchPage, visit }) {
  * @param {number} [opts.now]
  * @param {ReturnType<typeof createSweepState>} [opts.state] - cursor + warning store
  * @returns {Promise<{ scanned: number, recorded: number, settled: number, unmatched: number,
- *   skipped: number, failed: number, capped: boolean,
+ *   skipped: number, failed: number, permanentFailures: number, stopped: boolean, capped: boolean,
  *   returnsScanned: number, returnsSettled: number, returnsCapped: boolean }>}
  */
 export async function sweepOpenRefunds({ now = Date.now(), state = sharedState() } = {}) {
   const since = new Date(now - maxAgeDays() * DAY_MS);
   const out = {
-    scanned: 0, recorded: 0, settled: 0, unmatched: 0, skipped: 0, failed: 0, capped: false,
+    scanned: 0, recorded: 0, settled: 0, unmatched: 0, skipped: 0, failed: 0,
+    permanentFailures: 0, stopped: false, capped: false,
     returnsScanned: 0, returnsSettled: 0, returnsCapped: false,
   };
-  let gatewayFailures = 0;
-  const gatewayFailed = () => {
+  // Consecutive "not answering" errors in the current walk. Any record Razorpay DID
+  // answer for — a result, or a permanent refusal — resets it.
+  let inARow = 0;
+  const answered = () => { inARow = 0; };
+  const gatewayFailed = (transient, what, desc) => {
     out.failed += 1;
-    gatewayFailures += 1;
-    if (gatewayFailures >= MAX_GATEWAY_FAILURES) {
-      console.error('[RefundSweep] Razorpay is not answering — stopping this run, nothing was changed for the rest.');
+    if (!transient) {
+      // Razorpay answered and said no (e.g. unknown id). Asking again will not help, and
+      // it says nothing about the other records: skip this one, keep going.
+      out.permanentFailures += 1;
+      inARow = 0;
+      console.error(`[RefundSweep] ${what}: Razorpay refused (permanent, skipped) — ${desc}`);
+      return undefined;
+    }
+    inARow += 1;
+    if (inARow >= MAX_GATEWAY_FAILURES) {
+      out.stopped = true;
+      console.error(`[RefundSweep] Razorpay is not answering (${inARow} in a row) — stopping this walk; nothing was changed for the rest.`);
       return 'stop';
     }
     return undefined;
@@ -192,11 +213,15 @@ export async function sweepOpenRefunds({ now = Date.now(), state = sharedState()
         return undefined;
       }
       if (!result.success) {
-        // 422 = nothing to ask Razorpay about (bank transfer, split payment). Not an error.
-        if (result.statusCode === 502) return gatewayFailed();
+        if (result.statusCode === 502) {
+          return gatewayFailed(result.transient !== false, `order ${_id}`, result.message);
+        }
+        // 422 = nothing to ask Razorpay about (bank transfer, split payment). Not an error,
+        // and Razorpay was not asked, so it neither adds to nor clears the streak.
         out.skipped += 1;
         return undefined;
       }
+      answered();
       out.recorded += result.recorded.length;
       out.settled += result.settled.length;
       out.unmatched += result.unmatched.length;
@@ -207,7 +232,10 @@ export async function sweepOpenRefunds({ now = Date.now(), state = sharedState()
     },
   });
   out.capped = orders.capped;
-  if (orders.stopped) return out;
+  // Even if the order walk stopped, the returns walk still runs: it makes its own,
+  // separately bounded calls (and stops itself after three in a row if Razorpay is
+  // really down), and the backlog warning below must not be skipped either.
+  inARow = 0;
 
   // ── 2. Returns: Razorpay refunds sent but not yet settled ────────────────────
   const returns = await walk({
@@ -222,9 +250,9 @@ export async function sweepOpenRefunds({ now = Date.now(), state = sharedState()
       try {
         entity = await razorpayService.fetchRefund(refundId);
       } catch (err) {
-        console.error(`[RefundSweep] return ${rr._id}: could not read refund ${refundId} —`, gatewayDescription(err));
-        return gatewayFailed();
+        return gatewayFailed(isTransientGatewayError(err), `return ${rr._id} refund ${refundId}`, gatewayDescription(err));
       }
+      answered();
       const finalStatus = entity?.status === 'processed' ? 'completed'
         : entity?.status === 'failed' ? 'failed' : null;
       if (!finalStatus) return undefined; // still settling at Razorpay

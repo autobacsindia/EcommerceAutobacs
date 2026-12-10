@@ -190,6 +190,66 @@ describe('WorkOrderPanel', () => {
     });
   });
 
+  describe('refund status by hand', () => {
+    const owed = {
+      id: 'c1', items: [{ name: 'Snorkel', quantity: 1 }], reason: 'out_of_stock', cancelledAt: null,
+      refundStatus: 'failed', refundAmount: 6000, refundFailure: 'Access is forbidden', canSendRefund: false, canMarkRefunded: true,
+    };
+    const paidByHand = {
+      ...owed, refundStatus: 'completed', refundFailure: '', canMarkRefunded: false, canMarkNotRefunded: true,
+      refundPaidBy: { method: 'bank_transfer', reference: 'UTR-991' },
+    };
+
+    it('"Mark as refunded" asks how it was paid and the reference, then sends them', async () => {
+      get.mockResolvedValue({ success: true, order: { ...base, cancellations: [owed] } });
+      post.mockResolvedValue({ success: true, order: { ...base, cancellations: [paidByHand] } });
+      renderPanel();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Mark as refunded' }));
+      expect(screen.getByRole('button', { name: /Record refund/ })).toBeDisabled(); // no reference yet
+      fireEvent.change(screen.getByLabelText(/Reference/), { target: { value: 'UTR-991' } });
+      fireEvent.click(screen.getByRole('button', { name: /Record refund/ }));
+
+      await waitFor(() => expect(post).toHaveBeenCalledWith(
+        '/staff/work/orders/o1/refunds/c1/mark-refunded',
+        expect.objectContaining({ offlineMethod: 'bank_transfer', reference: 'UTR-991', amount: 6000 }),
+      ));
+      // Now it reads Refunded, shows how it was paid, and offers no refund button.
+      expect(await screen.findByText(/ref UTR-991/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Mark as refunded' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /retry refund|send refund/i })).not.toBeInTheDocument();
+    });
+
+    it('"Mark as not refunded" needs a reason', async () => {
+      get.mockResolvedValue({ success: true, order: { ...base, cancellations: [paidByHand] } });
+      post.mockResolvedValue({ success: true, order: { ...base, cancellations: [{ ...owed, refundStatus: 'pending', refundFailure: '' }] } });
+      const ask = jest.spyOn(window, 'prompt');
+      renderPanel();
+      const button = await screen.findByRole('button', { name: 'Mark as not refunded' });
+
+      ask.mockReturnValueOnce('no');
+      fireEvent.click(button);
+      expect(post).not.toHaveBeenCalled();
+
+      ask.mockReturnValueOnce(null); // pressed Cancel
+      fireEvent.click(button);
+      expect(post).not.toHaveBeenCalled();
+
+      ask.mockReturnValueOnce('The bank returned the transfer');
+      fireEvent.click(button);
+      await waitFor(() => expect(post).toHaveBeenCalledWith(
+        '/staff/work/orders/o1/refunds/c1/mark-not-refunded', { reason: 'The bank returned the transfer' }));
+      ask.mockRestore();
+    });
+
+    it('shows neither button unless the server allows it', async () => {
+      get.mockResolvedValue({ success: true, order: { ...base, cancellations: [{ ...owed, canMarkRefunded: false }] } });
+      renderPanel();
+      await screen.findByText('Access is forbidden');
+      expect(screen.queryByRole('button', { name: /mark as (not )?refunded/i })).not.toBeInTheDocument();
+    });
+  });
+
   it('offers no refund button when the server does not allow it', async () => {
     get.mockResolvedValue({ success: true, order: { ...base, cancellations: [{
       id: 'c1', items: [{ name: 'Snorkel', quantity: 1 }], reason: 'out_of_stock', cancelledAt: null,

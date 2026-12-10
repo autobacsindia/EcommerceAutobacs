@@ -6,6 +6,7 @@
  * a racing hang-up writing ONE call line, the ring timing out exactly once,
  * signals reaching only the call's own two tabs, and abandoned calls swept.
  */
+import { jest } from '@jest/globals';
 import request from 'supertest';
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
@@ -13,6 +14,7 @@ import { app, cronService, adaptiveThrottlingService } from '../app.js';
 import * as dbHandler from './db-handler.js';
 import User from '../models/User.js';
 import ChatCall from '../models/ChatCall.js';
+import chatCallRepository from '../repositories/chatCallRepository.js';
 import ChatMessage from '../models/ChatMessage.js';
 import { onChatEvent } from '../services/chatEvents.js';
 import { canAccess } from '../services/chatService.js';
@@ -134,6 +136,39 @@ describe('Team chat calls (one-to-one)', () => {
       expect(a.status).toBe(200);
       expect(b.status).toBe(200);
       expect(a.body.call.id).toBe(b.body.call.id);
+      expect(await ChatCall.countDocuments()).toBe(1);
+    });
+
+    it('a double-click whose second press read "no call" just before the first one created it still joins it (no 409)', async () => {
+      // Pins the interleaving the Promise.all test above only hits by chance (CI run
+      // 48459215000): press B reads the channel as empty, press A's call lands, then B's
+      // own busy check sees that very call. B must get the same call, not SELF_BUSY.
+      const first = await ring();
+      expect(first.status).toBe(200);
+      const staleRead = jest.spyOn(chatCallRepository, 'findLiveInChannel').mockResolvedValueOnce(null);
+      let second;
+      try {
+        second = await ring();
+      } finally {
+        staleRead.mockRestore();
+      }
+      expect(second.status).toBe(200);
+      expect(second.body.call.id).toBe(first.body.call.id);
+      expect(await ChatCall.countDocuments()).toBe(1);
+    });
+
+    it('both calling each other with a stale "no call" read still lands in ONE call, answered', async () => {
+      const first = await ring();
+      const staleRead = jest.spyOn(chatCallRepository, 'findLiveInChannel').mockResolvedValueOnce(null);
+      let second;
+      try {
+        second = await mkt.post(`/chat/channels/${dm}/calls`, { media: 'video', deviceId: DEV_B });
+      } finally {
+        staleRead.mockRestore();
+      }
+      expect(second.status).toBe(200);
+      expect(second.body.call.id).toBe(first.body.call.id);
+      expect(second.body.call.status).toBe('active');
       expect(await ChatCall.countDocuments()).toBe(1);
     });
 
