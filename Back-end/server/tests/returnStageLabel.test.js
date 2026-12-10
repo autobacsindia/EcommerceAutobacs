@@ -15,7 +15,7 @@ describe('return stage label', () => {
     expect(stageOf(rr(s))).toBe('Refund sent — on its way');
   });
   it('a refund Razorpay failed is not "Refunded"', () => {
-    expect(stageOf(rr('failed'))).toBe('Refund failed — send again');
+    expect(stageOf(rr('failed'))).toBe('Refund failed — pay by hand');
   });
   it('an older row with no refund status keeps the plain label', () => {
     expect(stageOf({ status: 'refunded' })).toBe('Refunded');

@@ -149,6 +149,43 @@ export function ringsFor(s: AttendanceStatus, now: number, local: LocalAnswer[] 
   return out.sort((x, y) => x.at - y.at).slice(0, MAX_RINGS);
 }
 
+/** A punch saved on the phone and not sent yet (no connection). */
+export type QueuedPunchLite = { type: 'in' | 'out' | 'break_start' | 'break_end'; at: string; state: string };
+
+const AFTER: Record<QueuedPunchLite['type'], AttendanceStatus['today']['state']> = {
+  in: 'in',
+  out: 'out',
+  break_start: 'break',
+  break_end: 'in',
+};
+
+/**
+ * The status as it will be once the waiting punches reach the server. A break
+ * started with no connection must still ring when it is over: the server does
+ * not know about it yet, so its status alone would schedule nothing.
+ */
+export function withQueuedPunches(s: AttendanceStatus, queued: QueuedPunchLite[]): AttendanceStatus {
+  const today = queued
+    .filter((q) => q.state === 'pending' && istDay(Date.parse(q.at)) === s.date)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  if (!today.length) return s;
+  let state = s.today.state;
+  let startedAt = s.alarms?.breaks.startedAt ?? null;
+  let used = s.alarms?.breaks.used ?? 0;
+  for (const q of today) {
+    state = AFTER[q.type];
+    if (q.type === 'break_start') {
+      startedAt = q.at;
+      used += 1;
+    } else startedAt = null;
+  }
+  return {
+    ...s,
+    today: { ...s.today, state },
+    alarms: s.alarms ? { ...s.alarms, breaks: { ...s.alarms.breaks, startedAt, used } } : s.alarms,
+  };
+}
+
 /** "1 of 2 breaks used" / null when there is no limit. */
 export function breaksLeft(plan: AlarmPlan | undefined): { used: number; perDay: number; left: number } | null {
   if (!plan || !(plan.breaks.perDay > 0)) return null;

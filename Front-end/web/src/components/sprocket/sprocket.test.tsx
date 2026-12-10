@@ -92,6 +92,17 @@ describe('SprocketText links', () => {
     expect(refHref({ key: 'r', label: 'x', href: 'javascript:alert(1)' }, sales)).toBeNull();
   });
 
+  it('renders a Markdown table with a header, right-aligned money and linked first cells', () => {
+    const text = '**₹2,000 paid in November.**\n\n| Team | Payments | Total |\n|---|---|---|\n| Procurement [[ref_1]] | 1 | ₹1,200 |\n| Marketing | 1 | ₹800 |';
+    render(<SprocketText text={text} refs={[{ key: 'ref_1', label: 'lead Ravi', type: 'lead', id: 'a'.repeat(24), query: 'Ravi' }]} viewer={sales} />);
+    expect(screen.getByRole('table')).toBeTruthy();
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Team', 'Payments', 'Total']);
+    expect(screen.getAllByRole('row')).toHaveLength(3);
+    expect(screen.getByText('₹1,200').className).toContain('text-right');
+    expect(screen.getByRole('link', { name: 'Open lead Ravi' })).toBeTruthy();
+    expect(screen.getByText('₹2,000 paid in November.').tagName).toBe('STRONG');
+  });
+
   it('hides a half-typed marker while streaming', () => {
     expect(streamingText('Order ready [[ref_')).toBe('Order ready ');
     expect(streamingText('Done [[ref_1]]')).toBe('Done [[ref_1]]');
@@ -144,6 +155,23 @@ describe('SprocketChat', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Helpful' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/sprocket/feedback', { conversationId: 'c'.repeat(24), messageId: 'm'.repeat(24), feedback: 'up' }));
+  });
+
+  it('leaving for a linked page and coming back keeps the answers given since', async () => {
+    route();
+    (global.fetch as jest.Mock).mockResolvedValue(sseResponse(
+      ev('delta', { text: 'Call Ravi first.' })
+      + ev('done', { conversationId: 'c'.repeat(24), messageId: 'm'.repeat(24), refs: [], usage: { used: 4, cap: 100, remaining: 96 } }),
+    ));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = <QueryClientProvider client={client}><SprocketChat /></QueryClientProvider>;
+    const first = render(tree);
+    fireEvent.click(await screen.findByRole('button', { name: 'Hot leads' }));
+    expect(await screen.findByText('Call Ravi first.')).toBeTruthy();
+    first.unmount(); // the person clicked a link and left
+    render(tree); // ...and pressed Back
+    expect(await screen.findByText('Call Ravi first.')).toBeTruthy();
+    expect(screen.getByText(QUICK_ACTIONS[1].prompt)).toBeTruthy();
   });
 
   it('shows the server\'s friendly message when the day\'s cap is used up', async () => {

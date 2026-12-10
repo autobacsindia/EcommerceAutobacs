@@ -39,15 +39,15 @@ export const sumPaise = (refunds) =>
  * @param {Array<object>} [siblingReturns] - ReturnRequests on the order (`refund` selected)
  * @returns {Set<string>}
  */
-// TODO(#949): once #949 merges, also add every `priceCorrections[].payoutReference` here —
-// a price-correction payout sent through Razorpay is a refund this order already accounts
-// for, and missing it would let the sweep record it a second time on a cancellation line.
 export function knownGatewayRefundIds(order, siblingReturns = []) {
   const ids = new Set();
   const add = (v) => { if (v && /^rfnd_/.test(String(v).trim())) ids.add(String(v).trim()); };
 
   add(order?.refundDetails?.transactionId);
   add(order?.refundDetails?.offlineReference);
+  // A price-correction payout (#949) made as a Razorpay refund is money this order already
+  // accounts for. Without this the check could place it on an owed cancellation line too.
+  for (const pc of order?.priceCorrections || []) add(pc?.payoutReference);
   for (const c of order?.cancellations || []) {
     add(c?.refund?.razorpayRefundId);
     add(c?.refund?.offlineReference);

@@ -5,13 +5,16 @@ import { getServerApiBase, internalApiHeaders } from '@/lib/server-api';
 import { VEHICLE_PAGE_SIZE } from '@/lib/vehiclePaging';
 import { vehicleProductsParams, type VehicleListingSeed } from '@/lib/vehicleListing';
 import { toCardProduct } from '@/lib/categoryProducts';
+import { resolveSeo } from '@/lib/seo';
+import { hasVehiclePath, vehiclePath } from '@/lib/vehicleUrl';
 
 /**
- * Shared SEO metadata for the `/model/[slug]` routes (page 1 and paginated).
- * Kept in one place so both route files stay thin and can't drift apart.
+ * Shared SEO metadata and data for a vehicle's listing pages
+ * (/vehicles/<make>/<model> and its /page/<n>). Kept in one place so the route
+ * files stay thin and can't drift apart.
  */
 
-interface VehicleMeta {
+export interface VehicleMeta {
   name?: string;
   slug?: string;
   make?: string;
@@ -148,8 +151,20 @@ export const fetchVehicle = cache(async function fetchVehicle(slug: string): Pro
   return result.status === 'found' ? result.vehicle : null;
 });
 
-export async function buildVehicleMetadata(slug: string, page = 1): Promise<Metadata> {
-  const vehicle = await fetchVehicle(slug);
+/**
+ * Metadata for a vehicle's accessories listing (/vehicles/<make>/<model>, page n).
+ *
+ * Config-driven, like every entity page: resolveSeo(admin override → computed
+ * default → site default). Vehicles carry no admin `seo` subdoc yet, so the
+ * override is null and the computed default below is what ships; adding one
+ * later is a model + SeoPanel change, not an edit here.
+ *
+ * The canonical is the /vehicles URL (lib/vehicleUrl.ts) — since 2026-12-10 the
+ * address we index; /model/<slug> permanently redirects there. Pass `known` when
+ * the caller already holds the vehicle, to skip the slug lookup.
+ */
+export async function buildVehicleMetadata(slug: string, page = 1, known?: VehicleMeta | null): Promise<Metadata> {
+  const vehicle = known ?? (await fetchVehicle(slug));
 
   const vehicleName = vehicle
     ? vehicle.name || `${vehicle.make ?? ''} ${vehicle.model ?? ''}`.trim()
@@ -158,33 +173,40 @@ export async function buildVehicleMetadata(slug: string, page = 1): Promise<Meta
   // The root layout applies a `%s | Autobacs India` title template, so the
   // brand suffix is intentionally omitted here to avoid doubling it.
   const pageSuffix = page > 1 ? ` – Page ${page}` : '';
-  const title = `${vehicleName} Accessories${pageSuffix}`;
-  const description = `Shop premium accessories, body kits, and parts for ${vehicleName} at Autobacs India. Best prices and wide selection.`;
+  const computedTitle = `${vehicleName} Accessories${pageSuffix}`;
+  const computedDescription = `Shop premium accessories, body kits, and parts for ${vehicleName} at Autobacs India. Best prices and wide selection.`;
 
-  const images: string[] = [];
-  if (vehicle?.image) {
-    images.push(typeof vehicle.image === 'string' ? vehicle.image : vehicle.image.url ?? '');
-  }
-  if (images.filter(Boolean).length === 0) {
-    images.length = 0;
+  const vehicleImage = vehicle?.image
+    ? (typeof vehicle.image === 'string' ? vehicle.image : vehicle.image.url ?? '') || null
+    : null;
+
+  // Each paginated URL self-canonicalises so deep pages are indexable without
+  // duplicating page 1 (rel=next/prev is deprecated by Google). Without a make
+  // and model there is no /vehicles URL to name — keep such a page out of the
+  // index rather than point its canonical at the index page.
+  const canonical = hasVehiclePath(vehicle) ? vehiclePath(vehicle, page) : null;
+
+  const seo = resolveSeo(null, {
+    title: computedTitle,
+    description: computedDescription,
+    url: canonical ?? '',
     // Only a photo that exists — a guessed path gave 49 vehicles a broken share
     // image. With none, the site's default share image (same as the root layout's);
     // an empty list would drop it, since openGraph replaces the parent object.
-    images.push(getVehicleImageUrl(slug) ?? '/og-image.jpg');
-  }
+    image: vehicleImage || getVehicleImageUrl(slug) || '/og-image.jpg',
+  });
 
-  // Each paginated URL self-canonicalises so deep pages are indexable without
-  // duplicating page 1 (rel=next/prev is deprecated by Google).
-  const canonical = page > 1 ? `/model/${slug}/page/${page}` : `/model/${slug}`;
-
+  const title = typeof seo.title === 'string' ? seo.title : seo.title.absolute;
   // OG/Twitter titles bypass the layout template, so add the brand explicitly.
-  const socialTitle = `${title} | Autobacs India`;
+  const socialTitle = typeof seo.title === 'string' ? `${title} | Autobacs India` : title;
+  const images = seo.ogImage ? [seo.ogImage] : [];
 
   return {
-    title,
-    description,
-    alternates: { canonical },
-    openGraph: { title: socialTitle, description, images, type: 'website' },
-    twitter: { card: 'summary_large_image', title: socialTitle, description, images },
+    title: seo.title,
+    description: seo.description,
+    ...(canonical ? { alternates: { canonical } } : { robots: { index: false, follow: true } }),
+    ...(seo.robots && { robots: seo.robots }),
+    openGraph: { title: socialTitle, description: seo.description, images, type: 'website', ...(canonical && { url: canonical }) },
+    twitter: { card: 'summary_large_image', title: socialTitle, description: seo.description, images },
   };
 }

@@ -166,6 +166,7 @@ const TOOL_LABELS = {
   vehicle_fitment: 'Checking what fits',
   team_issues: 'Checking the team',
   orders_summary: 'Counting the orders',
+  payments_summary: 'Adding up the payments',
   my_approvals: 'Checking payment requests',
   business_facts: 'Checking the facts sheet',
 };

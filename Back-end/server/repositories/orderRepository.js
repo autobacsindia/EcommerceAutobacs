@@ -2136,6 +2136,72 @@ class OrderRepository extends BaseRepository {
     }).select('totalAmount salesUser createdAt status').limit(limit).lean();
   }
 
+  /**
+   * Sprocket's sales report: paid orders that entered the team workflow with
+   * createdAt in [from, to), in ONE aggregation on team_workflow_paid. Counts by
+   * status, source and day/month; with `money`, rupee gross and refunds too.
+   *
+   * Refunds per order follow the order money box (orderOverviewService): the
+   * larger of the order-side completed refunds (item cancellations + the
+   * order's refundDetails) and its payments' cumulative refundAmount.
+   */
+  async salesReport({ from, to, money = false, bucket = 'day' }) {
+    const SOURCE = { $cond: [{ $eq: [{ $type: '$salesUser' }, 'objectId'] }, 'sales', 'website'] };
+    const fmt = bucket === 'month' ? '%Y-%m' : '%Y-%m-%d';
+    const refundOf = money ? [
+      { $lookup: { from: 'payments', localField: '_id', foreignField: 'order', as: 'pays', pipeline: [{ $project: { _id: 0, refundAmount: 1 } }] } },
+      {
+        $addFields: {
+          refunded: {
+            $max: [
+              {
+                $add: [
+                  {
+                    $divide: [{
+                      $sum: {
+                        $map: {
+                          input: { $filter: { input: { $ifNull: ['$cancellations', []] }, as: 'c', cond: { $eq: ['$$c.refund.status', 'completed'] } } },
+                          as: 'c',
+                          in: { $ifNull: ['$$c.refund.amountPaise', 0] },
+                        },
+                      },
+                    }, 100],
+                  },
+                  { $cond: [{ $eq: ['$refundDetails.status', 'completed'] }, { $ifNull: ['$refundDetails.amount', 0] }, 0] },
+                ],
+              },
+              { $sum: '$pays.refundAmount' },
+            ],
+          },
+        },
+      },
+    ] : [];
+    const value = money ? { gross: { $sum: '$totalAmount' }, refunds: { $sum: '$refunded' } } : {};
+    const [out] = await Order.aggregate([
+      {
+        $match: {
+          paymentStatus: { $in: ['paid', 'refunded'] },
+          'workflow.enteredAt': { $type: 'date' },
+          createdAt: { $gte: from, $lt: to },
+        },
+      },
+      { $project: { status: 1, totalAmount: 1, salesUser: 1, createdAt: 1, cancellations: 1, refundDetails: 1 } },
+      ...refundOf,
+      {
+        $facet: {
+          totals: [{ $group: { _id: null, orders: { $sum: 1 }, ...value } }],
+          byStatus: [{ $group: { _id: '$status', orders: { $sum: 1 }, ...value } }, { $sort: { orders: -1 } }],
+          bySource: [{ $group: { _id: SOURCE, orders: { $sum: 1 }, ...value } }],
+          byPeriod: [
+            { $group: { _id: { $dateToString: { date: '$createdAt', format: fmt, timezone: 'Asia/Kolkata' } }, orders: { $sum: 1 }, ...value } },
+            { $sort: { _id: 1 } },
+          ],
+        },
+      },
+    ]).option({ maxTimeMS: 15_000 });
+    return out;
+  }
+
   /** Sales-panel orders still waiting for the customer to pay (index staff_sales_by_payment). */
   async findUnpaidSalesOrders(limit) {
     return Order.find({ paymentStatus: 'pending', salesUser: { $type: 'objectId' } })

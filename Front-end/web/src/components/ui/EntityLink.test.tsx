@@ -114,7 +114,7 @@ describe('entityHref — other types', () => {
   it('leads and customers', () => {
     expect(entityHref('lead', { id: ID }, admin)).toBe(`/admin/leads/${ID}`);
     expect(entityHref('lead', { id: ID }, marketing)).toBe(`/team/marketing/leads/${ID}`);
-    expect(entityHref('lead', { id: ID, query: 'Ravi' }, gtmSupport)).toBe('/team/leads?q=Ravi');
+    expect(entityHref('lead', { id: ID, query: 'Ravi' }, gtmSupport)).toBe(`/team/leads?q=Ravi&status=all&open=${ID}`);
     expect(entityHref('lead', { id: ID }, accounts)).toBeNull();
     expect(entityHref('customer', { query: 'ravi@example.com' }, admin)).toBe('/admin/users?search=ravi%40example.com');
     expect(entityHref('customer', { query: 'ravi@example.com' }, accounts)).toBeNull();

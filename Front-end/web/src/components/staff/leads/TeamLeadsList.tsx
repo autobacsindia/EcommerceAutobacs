@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { InfiniteData } from '@tanstack/react-query';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp, Hand, Loader2, Mail, Phone, UserRoundX, Clock, MessageSquarePlus, Pencil, MessageCircle } from 'lucide-react';
@@ -144,9 +144,14 @@ function LeadWhatsAppLink({ chat }: { chat: NonNullable<LeadWhatsApp> }) {
   );
 }
 
-function LeadCard({ lead, you, sellers }: { lead: TeamLead; you: You; sellers: People['sellers'] }) {
+function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead; you: You; sellers: People['sellers']; focus?: boolean }) {
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
+  // focus: a link (e.g. from Sprocket) named this lead — open it and bring it into view.
+  const [open, setOpen] = useState(focus);
+  const cardRef = useRef<HTMLLIElement | null>(null);
+  useEffect(() => {
+    if (focus) cardRef.current?.scrollIntoView?.({ block: 'center' });
+  }, [focus]);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [moveTo, setMoveTo] = useState('');
@@ -214,7 +219,7 @@ function LeadCard({ lead, you, sellers }: { lead: TeamLead; you: You; sellers: P
   };
 
   return (
-    <li className="rounded-xl border border-gray-200 bg-white p-4" data-testid="lead-card">
+    <li ref={cardRef} className={`rounded-xl border bg-white p-4 ${focus ? 'border-sky-400 ring-2 ring-sky-200' : 'border-gray-200'}`} data-testid="lead-card">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -370,7 +375,7 @@ function LeadCard({ lead, you, sellers }: { lead: TeamLead; you: You; sellers: P
  * wrap this in <Suspense>.
  */
 export default function TeamLeadsList() {
-  const { values: v, set, clear } = useListParams({ view: 'all', rep: '', status: 'open', sort: 'score', q: '', followUp: '' });
+  const { values: v, set, clear } = useListParams({ view: 'all', rep: '', status: 'open', sort: 'score', q: '', followUp: '', open: '' });
   const view = v.rep ? 'person' : (VIEWS.some((x) => x.value === v.view) ? v.view : 'all');
   const params: Record<string, string> = {
     view,
@@ -439,7 +444,7 @@ export default function TeamLeadsList() {
       )}
 
       <ul className={`space-y-3 ${q.isPlaceholderData ? 'opacity-60' : ''}`}>
-        {rows.map((l) => <LeadCard key={l.id} lead={l} you={you} sellers={people.data?.sellers} />)}
+        {rows.map((l) => <LeadCard key={l.id} lead={l} you={you} sellers={people.data?.sellers} focus={v.open === l.id} />)}
       </ul>
 
       {q.hasNextPage && (
