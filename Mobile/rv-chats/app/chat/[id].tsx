@@ -15,7 +15,8 @@ import { useMe } from '../../src/auth/session';
 import { channelIcon } from '../../src/chat/ChannelRow';
 import { Composer } from '../../src/chat/Composer';
 import { KeyboardSpacer } from '../../src/chat/KeyboardSpacer';
-import { useChannel, useMarkRead, NO_MESSAGES, NO_PEOPLE, usePeople, useReact, useSend, useTimeline } from '../../src/chat/hooks';
+import { useChannel, useCreatePoll, useMarkRead, NO_MESSAGES, NO_PEOPLE, usePeople, useReact, useSend, useTimeline } from '../../src/chat/hooks';
+import { PollSheet } from '../../src/chat/Poll';
 import { MessageList } from '../../src/chat/MessageList';
 import { draftKey } from '../../src/lib/drafts';
 import { typingLine, useTyping } from '../../src/live/typing';
@@ -42,6 +43,8 @@ export default function ChatScreen() {
   const timeline = useTimeline(id);
   const { send, retry, discard } = useSend(id, meAsPerson);
   const react = useReact();
+  const createPoll = useCreatePoll(id);
+  const [pollOpen, setPollOpen] = useState(false);
   const typing = useTyping(id, null);
   const [quote, setQuote] = useState<Message | null>(null);
   const online = useOnline();
@@ -188,7 +191,9 @@ export default function ChatScreen() {
         onTyping={() => void api.typing(id).catch(() => {})}
         quote={quote}
         onClearQuote={() => setQuote(null)}
+        onCreatePoll={() => setPollOpen(true)}
       />
+      {pollOpen ? <PollSheet onCreate={createPoll} onClose={() => setPollOpen(false)} /> : null}
       <KeyboardSpacer color={colors.chatBg} />
     </View>
   );

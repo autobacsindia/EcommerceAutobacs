@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import {
-  Bold, Code, Italic, Link2, List, ListOrdered, Package, Palette, Paperclip, Plus, Quote, SendHorizontal, Smile, SquareCode,
+  BarChart3, Bold, Code, Italic, Link2, List, ListOrdered, Package, Palette, Paperclip, Plus, Quote, SendHorizontal, Smile, SquareCode,
   Strikethrough, TextQuote, Type, Underline, X,
 } from 'lucide-react';
 import { modKeyLabel } from '@/components/panel/shortcuts';
@@ -193,7 +193,10 @@ export default function Composer({
   onTyping,
   handle,
   draftKey = '',
+  onCreatePoll,
 }: {
+  /** Open the "Create poll" dialog. Absent = no polls here (e.g. a thread reply). */
+  onCreatePoll?: () => void;
   /** Where this box's unsent words are kept ("" = not kept) — see chatDrafts.ts. */
   draftKey?: string;
   /** Lets the conversation's drop zone add files the same way the attach button does. */
@@ -685,6 +688,7 @@ export default function Composer({
                   {([
                     ['Attach a file', `Photo, video (up to ${mb(MAX_VIDEO_ATTACHMENT_BYTES)}) or document`, Paperclip, () => fileInput.current?.click()],
                     ['Link an order', 'Link an order', Package, () => setShowOrders(true)],
+                    ...(onCreatePoll ? [['Create a poll', 'Poll', BarChart3, onCreatePoll] as const] : []),
                     ['Formatting', showFormat ? 'Hide formatting' : 'Bold, colour, list…', Type, () => setShowFormat((v) => !v)],
                   ] as const).map(([label, text, Icon, run], i) => (
                     <button

@@ -7,6 +7,7 @@ import type { ChatAttachment, ChatMessage, ChatPerson } from '@/hooks/queries/us
 import { meetLinkIn } from './meet';
 import { Avatar, TeamBadge, chatDownloadUrl, dayLabel, fileSize, timeOf, useOpenUpwardIfCut } from './chatUi';
 import EmojiPicker from './EmojiPicker';
+import { PollCard } from './Poll';
 import { formatMessage } from './chatFormat';
 import { CallLine } from '@/components/calls/DmCallButtons';
 import { isOverLimit } from '@/lib/textLimit';
@@ -535,6 +536,7 @@ export default function MessageItem({
   onEdit,
   onDelete,
   onReact,
+  onVote,
   onMarkUnread,
   onStar,
   onForward,
@@ -562,6 +564,8 @@ export default function MessageItem({
   onDelete?: (m: ChatMessage) => Promise<unknown>;
   /** Put your emoji on this message (`on`) or take it off. */
   onReact?: (m: ChatMessage, emoji: string, on: boolean) => void;
+  /** Set my whole choice on this message's poll ([] = take my vote back). */
+  onVote?: (m: ChatMessage, optionIds: string[]) => void;
   /** Mark this message, and what follows it, unread for me. */
   onMarkUnread?: (m: ChatMessage) => void;
   /** Star it for me (`on`) or take the star off. */
@@ -781,6 +785,13 @@ export default function MessageItem({
                 <span className="text-[11px] text-gray-400">Esc to cancel · Ctrl+Enter to save</span>
               </div>
             </div>
+          ) : m.poll && !m.deleted ? (
+            <PollCard
+              poll={m.poll}
+              meId={meId}
+              peopleById={peopleById}
+              onVote={onVote && live ? (ids) => onVote(m, ids) : undefined}
+            />
           ) : m.kind === 'call' && m.call ? (
             <CallLine m={m} meId={meId} />
           ) : (
@@ -910,7 +921,7 @@ export default function MessageItem({
                 <MessageSquareReply className="h-4 w-4" />
               </button>
             )}
-            {canChange && !editing && onEdit && (
+            {canChange && !editing && onEdit && !m.poll && (
               <button
                 type="button"
                 onClick={startEdit}

@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { chatKeys } from '@/hooks/queries/keys';
-import { upsertReply, useDeleteMessage, useEditMessage, useReactToMessage, useSendMessage, useStarMessage, useThread, useTypingSignal } from '@/hooks/queries/useTeamChat';
+import { upsertReply, useDeleteMessage, useEditMessage, useReactToMessage, useSendMessage, useVotePoll, useStarMessage, useThread, useTypingSignal } from '@/hooks/queries/useTeamChat';
 import { useTypingLine } from '@/lib/chatTyping';
 import type { ChatChannel, ChatMessage, ChatPerson, SendVars, ThreadData } from '@/hooks/queries/useTeamChat';
 import { useResendStore } from './resend';
@@ -58,6 +58,7 @@ export default function ThreadPanel({
   const edit = useEditMessage(channel.id);
   const remove = useDeleteMessage(channel.id);
   const react = useReactToMessage(channel.id, meId);
+  const vote = useVotePoll(channel.id, meId);
   const star = useStarMessage();
   const [quote, setQuote] = useState<ChatMessage | null>(null);
   // Files dropped on the thread go to the thread's composer (and not the conversation's).
@@ -126,6 +127,7 @@ export default function ThreadPanel({
       onEdit={(msg, text) => edit.mutateAsync({ id: msg.id, text })}
       onDelete={(msg) => remove.mutateAsync(msg.id)}
       onReact={(msg, emoji, on) => react.mutate({ message: msg, emoji, on })}
+      onVote={(msg, optionIds) => vote.mutate({ message: msg, optionIds })}
       onStar={(msg, on) => star.mutate({ id: msg.id, on })}
       // A reply never counts on the chat (it lives in its thread), so marking one
       // unread would change nothing you can see: only the thread's first message offers it.

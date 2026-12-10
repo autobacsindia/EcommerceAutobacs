@@ -9,7 +9,7 @@ import type { Http } from './http';
 import { uploadTimeoutMs } from '../lib/files';
 import type {
   CallHistoryItem,
-  Channel, CrossPage, LocalFile, Me, Message, MessagePage, NotifyLevel, Person, SeenBy, SendInput, ThreadPage,
+  Channel, CrossPage, LocalFile, Me, Message, MessagePage, NotifyLevel, Person, Poll, SeenBy, SendInput, ThreadPage,
 } from './types';
 
 const enc = encodeURIComponent;
@@ -149,6 +149,12 @@ export function createChatApi(http: Http, toPart: ToPart) {
     /** My starred messages across every chat I can still open, newest star first. */
     starred: (before?: string | null) => http.get<CrossPage<string>>(`/chat/starred${qs({ before, limit: 25 })}`),
     react: (messageId: string, emoji: string, on: boolean) => http.post(`/chat/messages/${enc(messageId)}/reactions`, { emoji, on }),
+    /** Send a poll. The same clientId on a retry = the same poll (the server makes it one). */
+    createPoll: (channelId: string, input: { question: string; options: string[]; multiple: boolean; clientId: string }) =>
+      http.post<{ message: Message }>(`/chat/channels/${enc(channelId)}/polls`, input),
+    /** My whole choice on a poll ([] = take my vote back). Returns the server's tally. */
+    vote: (messageId: string, optionIds: string[]) =>
+      http.put<{ messageId: string; poll: Poll }>(`/chat/messages/${enc(messageId)}/vote`, { optionIds }),
     typing: (channelId: string, threadRoot?: string | null) =>
       http.post(`/chat/channels/${enc(channelId)}/typing`, threadRoot ? { threadRoot } : {}),
     setNotify: (channelId: string, notify: NotifyLevel) => http.put(`/chat/channels/${enc(channelId)}/notify`, { notify }),
