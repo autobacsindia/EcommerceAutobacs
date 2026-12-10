@@ -115,6 +115,33 @@ async function checkSkuFree(ownerId, sku, exceptId = null) {
   if (other) throw skuTaken(other.title);
 }
 
+// ── barcodes: one product (or variant) per code, per supplier ───────────────
+const exact = (code) => new RegExp(`^${code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
+const codesOf = (barcode, variants) => [barcode, ...(variants || []).map((v) => v.barcode)].filter(Boolean);
+
+/**
+ * Refuse a barcode used twice in this product, or already on another of the
+ * supplier's products. Pre-check only (no unique index: product and variant
+ * codes live in different fields and older rows may already repeat one), so two
+ * saves racing with the same new code can both pass — the lookup then lists both.
+ */
+async function checkBarcodesFree(ownerId, barcode, variants, exceptId = null) {
+  const codes = codesOf(barcode, variants);
+  if (!codes.length) return;
+  const seen = new Set();
+  for (const c of codes) {
+    const k = c.toLowerCase();
+    if (seen.has(k)) throw fail(409, 'BARCODE_TAKEN', `Barcode ${c} is used twice on this product. Each size/colour needs its own.`, { field: 'barcode', barcode: c });
+    seen.add(k);
+  }
+  const other = await stockRepo.findBarcodeOwner(ownerId, codes.map(exact), exceptId);
+  if (other) {
+    const theirs = codesOf(other.barcode, other.variants).map((c) => c.toLowerCase());
+    const c = codes.find((x) => theirs.includes(x.toLowerCase())) || codes[0];
+    throw fail(409, 'BARCODE_TAKEN', `You already use barcode ${c} on "${other.title}". Each product needs its own barcode.`, { field: 'barcode', barcode: c });
+  }
+}
+
 /** The unique index (listing_owner_sku) caught a race the pre-check missed. */
 const isSkuDup = (err) => err?.code === 11000 && /skuKey|listing_owner_sku/.test(String(err.message));
 
@@ -143,6 +170,23 @@ export async function list(ownerId, { cursor, status, limit, q, stock } = {}) {
   };
 }
 
+/**
+ * Scan lookup: the supplier's products whose barcode or SKU is exactly `code`
+ * (case ignored), each with the variant it matched (null = the product itself).
+ */
+export async function lookupCode(ownerId, code) {
+  const c = str(String(code ?? ''), 'code', { max: 60 }).replace(/\s/g, '');
+  if (!c) throw fail(400, 'INVALID_FIELD', 'code is required.', { field: 'code' });
+  const rows = await listings.findByCode(ownerId, exact(c));
+  const k = c.toLowerCase();
+  const hit = (x) => [x.barcode, x.sku].some((v) => v && v.toLowerCase() === k);
+  const views = await viewsOf(rows);
+  return {
+    code: c,
+    matches: rows.map((r, i) => ({ listing: views[i], variantId: hit(r) ? null : String((r.variants || []).find(hit)?._id ?? '') || null })),
+  };
+}
+
 async function loadOwned(ownerId, id) {
   if (!isId(id)) throw notFound();
   const row = await listings.findOwned(ownerId, id);
@@ -163,6 +207,7 @@ export async function create(supplier, body) {
     throw fail(400, 'INVALID_FIELD', 'With variants, add stock to each variant after saving.', { field: 'openingQty' });
   }
   await checkSkuFree(supplier._id, fields.sku);
+  await checkBarcodesFree(supplier._id, fields.barcode, variants);
   const doc = {
     ...fields,
     ...(fields.sku ? { skuKey: skuKeyOf(fields.sku) } : {}),
@@ -218,6 +263,9 @@ export async function update(ownerId, id, body) {
       }
       // never write back a stale variant qty (older rows have no stockRev yet)
       where.stockRev = before.stockRev === undefined ? { $exists: false } : before.stockRev;
+    }
+    if ('barcode' in $set || 'variants' in $set) {
+      await checkBarcodesFree(ownerId, 'barcode' in $set ? $set.barcode : before.barcode, 'variants' in $set ? $set.variants : before.variants, id);
     }
     if ('sku' in $set) {
       await checkSkuFree(ownerId, $set.sku, id);

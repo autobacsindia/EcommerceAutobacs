@@ -59,6 +59,18 @@ const NO_INVENTORY = {
 };
 
 /** ListingInput's inventory fields → the stored view shape (keeps variant stock by id). */
+/** Same rule as the server: one product (or variant) per barcode, per supplier. */
+function checkBarcodes(input: ListingInput, exceptId: string | null) {
+  const codes = [input.barcode, ...(input.variants ?? []).map((v) => v.barcode)].filter((c): c is string => !!c).map((c) => c.toLowerCase());
+  if (new Set(codes).size < codes.length) fail('A barcode is used twice on this product. Each size/colour needs its own.', 409, 'BARCODE_TAKEN');
+  for (const l of listings.values()) {
+    if (l.id === exceptId || l.status === 'withdrawn') continue;
+    const theirs = [l.barcode, ...l.variants.map((v) => v.barcode)].filter(Boolean).map((c) => c.toLowerCase());
+    const c = codes.find((x) => theirs.includes(x));
+    if (c) fail(`You already use barcode ${c.toUpperCase()} on "${l.title}". Each product needs its own barcode.`, 409, 'BARCODE_TAKEN');
+  }
+}
+
 function applyInventory(l: Listing, input: ListingInput) {
   const { lengthMm, widthMm, heightMm, lowStockAt, variants, openingQty: _o, ...rest } = input;
   Object.assign(l, rest);
@@ -67,7 +79,7 @@ function applyInventory(l: Listing, input: ListingInput) {
   }
   if (variants) {
     const old = new Map(l.variants.map((v) => [v.id, v]));
-    l.variants = variants.map((v) => ({ id: v.id ?? nextId(), name: v.name, sku: v.sku, barcode: '', costPaise: v.costPaise, qty: old.get(v.id ?? '')?.qty ?? 0 }));
+    l.variants = variants.map((v) => ({ id: v.id ?? nextId(), name: v.name, sku: v.sku, barcode: v.barcode ?? old.get(v.id ?? '')?.barcode ?? '', costPaise: v.costPaise, qty: old.get(v.id ?? '')?.qty ?? 0 }));
   }
   if (lowStockAt !== undefined) l.stock = { ...l.stock, lowAt: lowStockAt };
   restock(l, l.stock.qty);
@@ -285,6 +297,7 @@ export const mockApi: PartnerApi = {
   async createListing(input) {
     await wait();
     if (me().status !== 'approved') fail('Your account cannot do this yet', 403, 'SUPPLIER_STATUS');
+    checkBarcodes(input, null);
     const l = { ...NO_INVENTORY, title: input.title, id: nextId(), status: 'draft', rev: 1, images: [], reviewNote: '', submittedAt: null, liveAt: null, availabilityAt: now(), updatedAt: now() } as unknown as Listing;
     applyInventory(l, input);
     if (input.openingQty != null) {
@@ -301,6 +314,7 @@ export const mockApi: PartnerApi = {
     const l = own(id);
     if (l.rev !== rev) throw new ApiError('This product changed on another device. Reload it and try again.', 409, 'STALE', { rev: l.rev });
     if (!EDITABLE.includes(l.status)) fail('This product is with procurement. Withdraw it to make changes.', 409, 'LISTING_LOCKED');
+    checkBarcodes({ ...input, barcode: input.barcode ?? l.barcode, variants: input.variants ?? l.variants }, l.id);
     applyInventory(l, input);
     Object.assign(l, { rev: l.rev + 1, updatedAt: now(), status: l.status === 'rejected' ? 'draft' : l.status });
     return { ...l };
@@ -570,6 +584,16 @@ export const mockApi: PartnerApi = {
     };
     stockMoves.unshift(move);
     return { listing: { ...l }, move, replayed: false };
+  },
+  async lookupCode(code) {
+    await wait(150);
+    me();
+    const k = code.replace(/\s/g, '').toLowerCase();
+    const is = (x?: string) => !!x && x.toLowerCase() === k;
+    const matches = [...listings.values()]
+      .filter((l) => l.status !== 'withdrawn' && [l.barcode, l.sku, ...l.variants.flatMap((v) => [v.barcode, v.sku])].some(is))
+      .map((l) => ({ listing: { ...l }, variantId: is(l.barcode) || is(l.sku) ? null : l.variants.find((v) => is(v.barcode) || is(v.sku))?.id ?? null }));
+    return { code: code.replace(/\s/g, ''), matches };
   },
   async listGodowns() {
     await wait(150);

@@ -10,6 +10,7 @@
 import { API_URL, ApiError, fileForm, http } from './client';
 import type {
   Availability,
+  CodeLookup,
   Godown,
   SerialDetail,
   SerialUnit,
@@ -165,6 +166,9 @@ export const partnerApi: PartnerApi = {
   async stockReport({ from, to }) {
     const q = new URLSearchParams({ from, to });
     return (await http.get<Envelope>(`${P}/reports/stock?${q.toString()}`)) as unknown as StockReport;
+  },
+  async lookupCode(code) {
+    return (await http.get<Envelope>(`${P}/lookup?${new URLSearchParams({ code }).toString()}`)) as unknown as CodeLookup;
   },
   async listGodowns() {
     return pick<Godown[]>(await http.get<Envelope>(`${P}/godowns`), 'godowns');

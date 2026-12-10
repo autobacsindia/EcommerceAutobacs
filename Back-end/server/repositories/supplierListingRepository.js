@@ -115,6 +115,16 @@ const supplierListingRepository = {
     { $set: { serialTracked: on }, $inc: { stockRev: 1 } },
     { new: true },
   ).lean(),
+  /**
+   * Scan lookup: the owner's products whose barcode or SKU (product or variant)
+   * is exactly `pattern` (an anchored, case-insensitive RegExp). Withdrawn ones
+   * are left out. Bounded: a code belongs to one product, so 10 is plenty.
+   */
+  findByCode: (ownerId, pattern) => SupplierListing.find({
+    supplierAccount: ownerId,
+    status: { $ne: LISTING_STATUS.WITHDRAWN },
+    $or: [{ barcode: pattern }, { sku: pattern }, { 'variants.barcode': pattern }, { 'variants.sku': pattern }],
+  }).sort({ updatedAt: -1, _id: -1 }).limit(10).lean(),
   /** Printed labels: just the fields a label shows, of the owner's own listings (≤ 50 ids). */
   labelRows: (ownerId, ids) => SupplierListing.find({ supplierAccount: ownerId, _id: { $in: ids } })
     .select('title sku barcode mrpPaise variants._id variants.name variants.sku variants.barcode')

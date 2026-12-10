@@ -160,7 +160,7 @@ function Gate() {
           <Stack.Screen name="enquiry/[id]" options={{ title: 'Enquiry' }} />
           <Stack.Screen name="expenses/index" options={{ title: 'My expenses' }} />
           <Stack.Screen name="import" options={{ title: 'Add or update from CSV', presentation: 'modal' }} />
-          <Stack.Screen name="scan" options={{ title: 'Scan a barcode', presentation: 'modal' }} />
+          <Stack.Screen name="scan" options={{ title: 'Scan to check', presentation: 'modal' }} />
           <Stack.Screen name="stock-session" options={{ title: 'Stock', presentation: 'modal' }} />
           <Stack.Screen name="stock-report" options={{ title: 'Stock report' }} />
           <Stack.Screen name="labels" options={{ title: 'Print labels' }} />

@@ -132,6 +132,7 @@ function Body({ d }: { d: Dashboard }) {
 
       <Card style={{ gap: spacing.sm }}>
         <T kind="label">Update your stock</T>
+        <Button label="Scan to check a product" icon="scan-outline" onPress={() => router.push('/scan')} />
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           <Button small label="Receive stock" icon="download-outline" variant="outline" style={{ flex: 1 }}
             onPress={() => router.push({ pathname: '/stock-session', params: { mode: 'receive' } })} />

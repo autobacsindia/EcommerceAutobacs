@@ -112,6 +112,8 @@ export type StockMoveInput = {
   key: string;
 };
 
+export type CodeLookup = { code: string; matches: { listing: Listing; variantId: string | null }[] };
+
 /** A place the supplier keeps stock. The main godown's id is 'main'. */
 export type Godown = { id: string; name: string; main: boolean; active: boolean; units?: number };
 /** Units at one godown of one product (variantId null) or variant. */
@@ -240,7 +242,7 @@ export type ListingInput = {
   heightMm?: number | null;
   lowStockAt?: number;
   fitment?: Fitment[];
-  variants?: { id?: string; name: string; sku: string; costPaise: number | null }[];
+  variants?: { id?: string; name: string; sku: string; barcode?: string; costPaise: number | null }[];
   /** New product only, without variants: how many you have now. */
   openingQty?: number | null;
 };
@@ -407,6 +409,11 @@ export interface PartnerApi {
   expenseReport(params: { to: string; months: number }): Promise<ExpenseReport>;
   /** What you hold now, and what moved between `from` and `to` (India days, inclusive). */
   stockReport(params: { from: string; to: string }): Promise<StockReport>;
+  /**
+   * Scan lookup: your products whose barcode or SKU is exactly `code` (case and
+   * spaces ignored), each with the variant it matched (null = the product).
+   */
+  lookupCode(code: string): Promise<CodeLookup>;
   /** Godowns, main first, with the units in each. */
   listGodowns(): Promise<Godown[]>;
   addGodown(name: string): Promise<Godown[]>;

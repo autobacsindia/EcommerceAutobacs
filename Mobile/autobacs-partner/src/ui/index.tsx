@@ -2,7 +2,7 @@
  * The building blocks every screen uses. Light, website-matched look:
  * white surfaces on a #f6f7f6 page, hairline borders, green pill buttons.
  */
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -195,6 +195,9 @@ export function LinkButton({ label, onPress, style }: { label: string; onPress: 
 
 // ── inputs ───────────────────────────────────────────────────────────────────
 
+/** What a Field's `ref` points at (for .focus()). */
+export type InputHandle = ComponentRef<typeof TextInput>;
+
 export function Field({
   label,
   error,
@@ -204,7 +207,7 @@ export function Field({
   style,
   secureTextEntry,
   ...input
-}: TextInputProps & { label: string; error?: string; hint?: string; prefix?: string; containerStyle?: StyleProp<ViewStyle> }) {
+}: TextInputProps & { label: string; error?: string; hint?: string; prefix?: string; containerStyle?: StyleProp<ViewStyle>; ref?: Ref<InputHandle> }) {
   // Every hidden field gets a "show" eye. It starts hidden each time the
   // screen opens, because the choice lives only in this mounted field.
   const [shown, setShown] = useState(false);

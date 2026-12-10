@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import SupplierListing from '../models/SupplierListing.js';
+import SupplierListing, { LISTING_STATUS } from '../models/SupplierListing.js';
 import SupplierStockMove from '../models/SupplierStockMove.js';
 import SupplierSerial from '../models/SupplierSerial.js';
 
@@ -178,6 +178,17 @@ const supplierStockRepository = {
   findSkuOwner: (ownerId, skuKey, exceptId = null) => SupplierListing.findOne({
     supplierAccount: ownerId, skuKey, ...(exceptId ? { _id: { $ne: exceptId } } : {}),
   }).select('_id title').lean(),
+  /**
+   * Another of the owner's products already using one of these barcodes (product
+   * or variant). `patterns` are anchored, case-insensitive RegExps. Owner prefix
+   * of the listing indexes; one supplier's own rows only.
+   */
+  findBarcodeOwner: (ownerId, patterns, exceptId = null) => SupplierListing.findOne({
+    supplierAccount: ownerId,
+    ...(exceptId ? { _id: { $ne: exceptId } } : {}),
+    status: { $ne: LISTING_STATUS.WITHDRAWN }, // re-adding a withdrawn product keeps its barcode
+    $or: [{ barcode: { $in: patterns } }, { 'variants.barcode': { $in: patterns } }],
+  }).select('_id title barcode variants.barcode').lean(),
 };
 
 export default supplierStockRepository;

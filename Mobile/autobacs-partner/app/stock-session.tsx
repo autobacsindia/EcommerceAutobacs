@@ -7,21 +7,21 @@
  * a lost reply is not counted twice. The number shown is always the server's.
  */
 import { useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../src/api';
-import { dashboardKey, reorderKey, stockReportRoot, storeListing } from '../src/features/listingCache';
+import { afterStockMove, storeListing } from '../src/features/listingCache';
 import { itemsParam } from '../src/features/labels';
+import { cleanScan as clean, scannerGun } from '../src/features/barcodes';
 import {
   currentQty, deltaLabel, matchCode, MODE, moveFor, parseMode, parseQty, receivedLabelItems, summarize,
   type Hit, type SessionLine,
 } from '../src/features/stockSession';
 import { colors, radius, spacing } from '../src/theme';
-import { Banner, Button, Card, Chips, ErrorState, Field, haptic, Loading, T } from '../src/ui';
+import { Banner, Button, Card, Chips, ErrorState, Field, haptic, Loading, T, type InputHandle } from '../src/ui';
 
-const clean = (v: string) => v.replace(/[^0-9A-Za-z-]/g, '').slice(0, 60);
 const newKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 export default function StockSession() {
@@ -36,13 +36,17 @@ export default function StockSession() {
   const [key, setKey] = useState(newKey);
   const [lines, setLines] = useState<SessionLine[]>([]);
   const lock = useRef(false); // the camera reports the same code many times a second
+  // Scanner gun (USB / Bluetooth): it types the code + Enter into the focused box.
+  const [gun, setGun] = useState(scannerGun.get() || Platform.OS === 'web');
+  const codeBox = useRef<InputHandle>(null);
 
   const found = useQuery({
-    queryKey: ['scan', code],
-    queryFn: () => api.listListings({ q: code, limit: 10 }),
+    queryKey: ['scan', code.toLowerCase()],
+    queryFn: () => api.lookupCode(code),
     enabled: !!code,
   });
-  const hits = matchCode(found.data?.items ?? [], code);
+  // The server matches exactly; matchCode picks the variant whose own code it is.
+  const hits = matchCode((found.data?.matches ?? []).map((x) => x.listing), code);
   // One match is chosen for the supplier; several (same code on two products) ask.
   const hit = pick ?? (hits.length === 1 ? hits[0] : null);
   const listing = hit?.listing ?? null;
@@ -56,6 +60,7 @@ export default function StockSession() {
     setQty(mode === 'receive' ? '1' : '');
     setKey(newKey());
     save.reset();
+    if (gun) setTimeout(() => codeBox.current?.focus(), 0);
   };
 
   const save = useMutation({
@@ -67,11 +72,7 @@ export default function StockSession() {
     meta: { haptic: true },
     onSuccess: (r) => {
       storeListing(qc, r.listing);
-      void qc.invalidateQueries({ queryKey: ['stock-moves'] });
-      void qc.invalidateQueries({ queryKey: dashboardKey });
-      void qc.invalidateQueries({ queryKey: stockReportRoot });
-      void qc.invalidateQueries({ queryKey: reorderKey });
-      void qc.invalidateQueries({ queryKey: ['listings'] });
+      afterStockMove(qc);
       setLines((old) => [{ key, listingId: r.move.listingId, variantId: r.move.variantId, title: r.move.title, variantName: r.move.variantName, delta: r.move.delta, qtyAfter: r.move.qtyAfter }, ...old.filter((l) => l.key !== key)]);
       reset();
     },
@@ -86,7 +87,7 @@ export default function StockSession() {
     setCode(v);
   };
 
-  const cameraOk = Platform.OS !== 'web' && permission?.granted;
+  const cameraOk = Platform.OS !== 'web' && permission?.granted && !gun;
   const total = summarize(lines);
   const n = parseQty(mode, qty);
 
@@ -106,7 +107,7 @@ export default function StockSession() {
               />
               <View style={styles.frame} pointerEvents="none" />
             </View>
-          ) : Platform.OS !== 'web' ? (
+          ) : Platform.OS !== 'web' && !gun ? (
             <Card style={{ gap: spacing.sm }}>
               <T kind="body">Allow the camera to scan barcodes.</T>
               {permission?.canAskAgain === false
@@ -114,7 +115,14 @@ export default function StockSession() {
                 : <Button label="Allow camera" icon="camera-outline" onPress={() => void requestPermission()} />}
             </Card>
           ) : null}
-          <Field label="Or type the barcode / SKU" value={typed} onChangeText={setTyped} autoCapitalize="characters" autoCorrect={false}
+          {Platform.OS !== 'web' ? (
+            <View style={styles.gun}>
+              <T style={{ flex: 1 }}>I use a scanner gun</T>
+              <Switch value={gun} onValueChange={(on) => { scannerGun.set(on); setGun(on); }} accessibilityLabel="I use a scanner gun" />
+            </View>
+          ) : null}
+          <Field ref={codeBox} label={gun ? 'Scan now (or type the code and press Enter)' : 'Or type the barcode / SKU'} value={typed} onChangeText={setTyped} autoCapitalize="characters" autoCorrect={false}
+            autoFocus={gun} blurOnSubmit={false} showSoftInputOnFocus={!gun || Platform.OS === 'web'}
             returnKeyType="search" onSubmitEditing={() => clean(typed) && setCode(clean(typed))} />
           <Button label="Find" variant="outline" disabled={!clean(typed)} onPress={() => setCode(clean(typed))} />
         </>
@@ -185,6 +193,7 @@ export default function StockSession() {
 }
 
 const styles = StyleSheet.create({
+  gun: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   camera: { height: 320, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.ink },
   frame: { position: 'absolute', left: '12%', right: '12%', top: '35%', height: '30%', borderWidth: 2, borderColor: colors.white, borderRadius: radius.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 4 },

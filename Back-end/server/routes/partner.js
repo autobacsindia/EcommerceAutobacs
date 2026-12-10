@@ -108,6 +108,7 @@ router.get('/listings', me, canRead, asyncHandler(async (req, res) => ok(res, aw
 // POST /listings/import { csv, apply? }  preview (default) or apply a CSV of products (SKU = identity)
 router.post('/listings/import', limits.upload, me, approved,
   asyncHandler(async (req, res) => ok(res, await importCsv(req.supplier, req.body || {}))));
+router.get('/lookup', me, canRead, asyncHandler(async (req, res) => ok(res, await listings.lookupCode(sid(req), req.query.code))));
 router.get('/listings/:id', me, canRead, asyncHandler(async (req, res) => ok(res, { listing: await listings.get(sid(req), req.params.id) })));
 router.post('/listings', me, approved, asyncHandler(async (req, res) => ok(res, { listing: await listings.create(req.supplier, req.body || {}) }, 201)));
 router.patch('/listings/:id', me, approved, asyncHandler(async (req, res) => ok(res, { listing: await listings.update(sid(req), req.params.id, req.body || {}) })));
