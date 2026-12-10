@@ -90,6 +90,31 @@ const supplierListingRepository = {
   create: (data) => SupplierListing.create(data),
 
   findOwned: (ownerId, id) => SupplierListing.findOne({ supplierAccount: ownerId, _id: id }).lean(),
+  /** Does any of the owner's products still hold stock at this godown? (rows of 0 are dropped) */
+  godownHasStock: (ownerId, godownId) => SupplierListing.exists({ supplierAccount: ownerId, 'godownStock.godown': godownId }),
+  /**
+   * Units per godown in ONE owner-scoped aggregation: counted, not-withdrawn products'
+   * total, and the units at each OTHER godown (main = total − the others).
+   */
+  async godownUnits(ownerId) {
+    const [r] = await SupplierListing.aggregate([
+      { $match: { supplierAccount: new mongoose.Types.ObjectId(String(ownerId)), trackStock: true, status: { $ne: LISTING_STATUS.WITHDRAWN } } },
+      { $facet: {
+        total: [{ $group: { _id: null, units: { $sum: TOTAL_QTY } } }],
+        others: [
+          { $unwind: '$godownStock' },
+          { $group: { _id: '$godownStock.godown', units: { $sum: '$godownStock.qty' } } },
+        ],
+      } },
+    ]);
+    return { total: r?.total?.[0]?.units || 0, others: r?.others || [] };
+  },
+  /** Turn serial numbers on/off — only while the product holds no stock (atomic). */
+  setSerialTracked: (ownerId, id, on) => SupplierListing.findOneAndUpdate(
+    { supplierAccount: ownerId, _id: id, $expr: { $lte: [TOTAL_QTY, 0] } },
+    { $set: { serialTracked: on }, $inc: { stockRev: 1 } },
+    { new: true },
+  ).lean(),
   /** Printed labels: just the fields a label shows, of the owner's own listings (≤ 50 ids). */
   labelRows: (ownerId, ids) => SupplierListing.find({ supplierAccount: ownerId, _id: { $in: ids } })
     .select('title sku barcode mrpPaise variants._id variants.name variants.sku variants.barcode')

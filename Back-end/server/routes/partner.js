@@ -21,7 +21,7 @@ import { protectSupplier, requireSupplierStatus } from '../middleware/supplierAu
 import { attachmentSizeGuard } from '../middleware/uploadMiddleware.js';
 import { MAX_ATTACHMENT_BYTES, mb } from '../config/attachments.js';
 import { MAX_LISTING_IMAGES } from '../config/supplierPortal.js';
-import { SUPPLIER_ACCOUNT_STATUS as S } from '../repositories/supplierAccountRepository.js';
+import supplierAccounts, { SUPPLIER_ACCOUNT_STATUS as S } from '../repositories/supplierAccountRepository.js';
 import { PartnerError } from '../services/supplierPortal/errors.js';
 import * as auth from '../services/supplierPortal/auth.js';
 import * as profile from '../services/supplierPortal/profile.js';
@@ -35,6 +35,8 @@ import * as dashboard from '../services/supplierPortal/dashboard.js';
 import * as expenses from '../services/supplierPortal/expenses.js';
 import * as reports from '../services/supplierPortal/reports.js';
 import * as labels from '../services/supplierPortal/labels.js';
+import * as godowns from '../services/supplierPortal/godowns.js';
+import * as serials from '../services/supplierPortal/serials.js';
 import { importCsv } from '../services/supplierPortal/csvImport.js';
 
 const router = express.Router();
@@ -79,6 +81,8 @@ const approved = requireSupplierStatus(S.APPROVED);
 // Suspended suppliers can still SEE their listings; only approved ones change them.
 const canRead = requireSupplierStatus(S.APPROVED, S.SUSPENDED);
 const sid = (req) => req.supplier._id;
+// The full account (godown names) — req.supplier holds only the auth fields.
+const profileAccount = async (req) => (await supplierAccounts.findById(sid(req))) || { godowns: [] };
 
 // ── auth ─────────────────────────────────────────────────────────────────────
 router.post('/auth/signup', limits.signup, asyncHandler(async (req, res) => ok(res, await auth.signup(req.body || {}), 201)));
@@ -112,6 +116,23 @@ router.post('/listings/:id/stock', me, approved, asyncHandler(async (req, res) =
 router.get('/listings/:id/stock-moves', me, canRead, asyncHandler(async (req, res) => ok(res, await stock.moves(sid(req), {
   listingId: req.params.id, cursor: req.query.cursor, limit: req.query.limit,
 }))));
+// Serial numbers: switch on/off (only with no stock), a product's serials, look one up.
+router.post('/listings/:id/serial-tracking', me, approved, asyncHandler(async (req, res) => {
+  const [listing] = await listings.viewsOf([await serials.setTracking(sid(req), req.params.id, req.body || {})]);
+  ok(res, { listing });
+}));
+router.get('/listings/:id/serials', me, canRead, asyncHandler(async (req, res) => {
+  const acct = await profileAccount(req);
+  ok(res, await serials.forListing(sid(req), req.params.id, { status: req.query.status, cursor: req.query.cursor, limit: req.query.limit }, (g) => godowns.godownName(acct, g)));
+}));
+router.get('/serials', me, canRead, asyncHandler(async (req, res) => {
+  const acct = await profileAccount(req);
+  ok(res, await serials.lookup(sid(req), req.query.q, (g) => godowns.godownName(acct, g)));
+}));
+// Godowns (stock locations).
+router.get('/godowns', me, canRead, asyncHandler(async (req, res) => ok(res, await godowns.list(sid(req)))));
+router.post('/godowns', me, approved, asyncHandler(async (req, res) => ok(res, await godowns.add(sid(req), req.body || {}), 201)));
+router.patch('/godowns/:id', me, approved, asyncHandler(async (req, res) => ok(res, await godowns.update(sid(req), req.params.id, req.body || {}))));
 router.get('/stock-moves', me, canRead, asyncHandler(async (req, res) => ok(res, await stock.moves(sid(req), { cursor: req.query.cursor, limit: req.query.limit }))));
 router.patch('/listings/:id/availability', me, approved, asyncHandler(async (req, res) => ok(res, { listing: await listings.setAvailability(sid(req), req.params.id, req.body || {}) })));
 router.post('/listings/:id/submit', me, approved, asyncHandler(async (req, res) => ok(res, { listing: await listings.submit(sid(req), req.params.id) })));

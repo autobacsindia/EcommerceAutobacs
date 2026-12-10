@@ -33,9 +33,26 @@ export const MAX_STOCK_QTY = 1_000_000;
 export const MAX_VARIANTS = 20;
 export const MAX_FITMENT_ROWS = 50;
 // Why stock moved. `count` = "I counted, there are N" (sets the number).
-export const STOCK_REASONS = Object.freeze(['opening', 'received', 'sold', 'returned', 'damaged', 'count', 'adjust']);
+// `transfer` = moved between two of the supplier's godowns (the total does not change).
+export const STOCK_REASONS = Object.freeze(['opening', 'received', 'sold', 'returned', 'damaged', 'count', 'adjust', 'transfer']);
 export const STOCK_IN_REASONS = Object.freeze(['received', 'returned', 'adjust']);
 export const STOCK_OUT_REASONS = Object.freeze(['sold', 'damaged', 'adjust']);
+
+// ── Godowns (owner, 2026-12-10) ─────────────────────────────────────────────
+// Every supplier has a main godown; these are the extra places they keep stock.
+// A product's stock at the main godown is its total minus what the others hold,
+// so stock counted before godowns existed simply sits in the main godown.
+export const MAX_GODOWNS = 10;
+export const GODOWN_NAME_MAX = 40;
+export const MAIN_GODOWN_DEFAULT_NAME = 'Main godown';
+
+// ── Serial numbers (owner, 2026-12-10) — e.g. dash cams, batteries under warranty ──
+// A serial-tracked product changes stock only with the serials that moved, so
+// its count and its in-stock serials always match.
+export const SERIAL_STATUSES = Object.freeze(['in_stock', 'sold', 'damaged', 'missing']);
+export const SERIAL_MAX_LEN = 40;
+export const SERIALS_PER_MOVE_MAX = 500;
+export const SERIALS_PAGE_MAX = 100;
 
 // ── The supplier's private expenses ledger (owner, 2026-11-29) ────────────────
 export const EXPENSE_CATEGORIES = Object.freeze(['purchase', 'rent', 'salaries', 'transport', 'utilities', 'repairs', 'marketing', 'tax', 'other']);
