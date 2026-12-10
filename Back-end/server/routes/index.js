@@ -67,6 +67,7 @@ import staffRoutes from './staff.js';
 import followUpRoutes from './followUps.js';
 import hotSoupRoutes from './hotSoup.js';
 import sprocketRoutes from './sprocket.js';
+import rexaWebRoutes from './rexaWeb.js';
 import whatsappChatsRoutes from './whatsappChats.js';
 import hrRoutes from './hr/index.js';
 import chatRoutes from './chat.js';
@@ -202,6 +203,8 @@ apiRouter.use('/affiliates', publicBrowsingRateLimit, optionalAuth, affiliateRou
 // Shoppable reels: the feed is public (optionalAuth personalises `viewerLiked`);
 // upload/like/report need an account and carry their own limiters in-route.
 apiRouter.use('/reels', publicBrowsingRateLimit, optionalAuth, reelRoutes);
+// Rexa, the customer chat on the website (guests + shoppers): own limiters and optionalAuth inside.
+apiRouter.use('/rexa', rexaWebRoutes);
 
 // ============================================================================
 // ADMIN DOMAIN
