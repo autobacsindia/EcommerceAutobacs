@@ -72,9 +72,8 @@ describe('ContactFab', () => {
         expect(el).not.toHaveClass('hidden');
         expect(el).toHaveClass('flex', 'h-11', 'w-11'); // 44px tap target
       }
-      // Stacked top-to-bottom in this order at the bottom-right (the desktop-
-      // only Need help button above them is hidden on phones).
-      expect([...stack().children].filter((el) => !el.classList.contains('max-md:hidden'))).toEqual(buttons);
+      // Stacked top-to-bottom in this order at the bottom-right.
+      expect([...stack().children]).toEqual(buttons);
       expect(stack()).toHaveClass('fixed', 'flex-col');
       expect(screen.queryByRole('button', { name: /contact us/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { expanded: false })).not.toBeInTheDocument();
@@ -162,45 +161,20 @@ describe('ContactFab', () => {
 });
 
 /**
- * "Need help?" was a tab pinned to the right edge (HelpWidget). Product rows and
- * carousels run to that edge at every width, so it sat on a product card at
- * 768/1024px and on the carousel arrows at 1280/1440px. It now lives in this
- * stack, on tablet/desktop only.
+ * Owner, 2026-12-10: "Need help?" belongs on the right edge as the tab it used
+ * to be (HelpWidget), not as a round icon in this stack.
  */
-describe('ContactFab — Need help button', () => {
-  const needHelp = () => screen.queryByRole('link', { name: /need help/i });
-
-  it('is the top button of the stack and opens /contact', () => {
-    pathname = '/';
-    render(<ContactFab />);
-    expect(needHelp()).toHaveAttribute('href', '/contact');
-    expect(stack().firstElementChild).toBe(needHelp());
-  });
-
-  it('is tablet/desktop only — phones keep the WhatsApp / Call / Chat trio', () => {
-    pathname = '/';
-    render(<ContactFab />);
-    expect(needHelp()).toHaveClass('max-md:hidden');
-  });
-
-  it('a click counts one Need-help contact', () => {
-    pathname = '/products/some-part';
-    render(<ContactFab />);
-    fireEvent.click(needHelp()!);
-    expect(capture).toHaveBeenCalledTimes(1);
-    expect(capture).toHaveBeenCalledWith('contact_click', { channel: 'need_help', path: '/products/some-part' });
-  });
-
-  it.each(['/contact', '/login', '/register'])('is left out on %s', (path) => {
+describe('ContactFab — no Need help icon in the stack', () => {
+  it.each(['/', '/products/some-part'])('has no Need help button on %s', (path) => {
     pathname = path;
     render(<ContactFab />);
-    expect(needHelp()).toBeNull();
-    expect(screen.getByLabelText(/whatsapp/i)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /need help/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /need help/i })).toBeNull();
   });
 
-  it('is no longer a fixed tab of its own (nothing pinned to the right edge)', () => {
+  it('the right-edge tab exists again', () => {
     const fs = jest.requireActual<typeof import('fs')>('fs');
     const path = jest.requireActual<typeof import('path')>('path');
-    expect(fs.existsSync(path.join(__dirname, 'HelpWidget.tsx'))).toBe(false);
+    expect(fs.existsSync(path.join(__dirname, 'HelpWidget.tsx'))).toBe(true);
   });
 });
