@@ -52,7 +52,8 @@ it('queues read the status index and examine only the page', async () => {
     supplierAccount: acc._id, status: i < 40 ? 'submitted' : 'live', title: `Part ${i}`, costPaise: 1000, gstPct: 18,
     submittedAt: new Date(t - i * 1000),
   })));
-  const sort = { field: 'submittedAt', dir: 1, type: 'date' };
+  // Newest first, as the queues read now (2026-12-10): the same indexes, walked backwards.
+  const sort = { field: 'submittedAt', dir: -1, type: 'date' };
   const ex = await repo.listingPage(and({ status: 'submitted', submittedAt: { $type: 'date' } }), { sort: sortSpec(sort), limit: 31 }).explain('executionStats');
   expect(indexOf(ex)).toBe('listing_status_submitted');
   expect(ex.executionStats.totalDocsExamined).toBe(31);
@@ -66,8 +67,9 @@ it('queues read the status index and examine only the page', async () => {
   expect(indexOf(ax)).toBe('supplier_account_status_submitted');
   expect(ax.executionStats.totalDocsExamined).toBe(10);
 
-  const rx = await repo.reviewPage({ status: 'pending' }, { sort: { createdAt: 1, _id: 1 }, limit: 31 }).explain('executionStats');
+  const rx = await repo.reviewPage({ status: 'pending' }, { sort: { createdAt: -1, _id: -1 }, limit: 31 }).explain('executionStats');
   expect(indexOf(rx)).toBe('price_review_status_created');
+  expect(plan(rx)).not.toContain('"SORT"');
 });
 
 it('a page of price reviews reads the margin rules once, whatever the categories', async () => {

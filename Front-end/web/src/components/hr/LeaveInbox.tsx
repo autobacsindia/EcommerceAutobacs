@@ -182,7 +182,7 @@ export default function LeaveInbox() {
 
   return (
     <div className="max-w-6xl">
-      <HrPageHeader title="Leave requests" sub="Waiting for HR. Oldest first." />
+      <HrPageHeader title="Leave requests" sub="Waiting for HR. Newest first." />
       {list.isError ? <HrErrorState error={list.error} onRetry={() => list.refetch()} /> : list.isPending ? <HrLoading /> : !list.rows.length ? (
         <HrEmpty title="Nothing waiting">New leave requests from the Autobacs Team app arrive here.</HrEmpty>
       ) : (

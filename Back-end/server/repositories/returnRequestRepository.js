@@ -132,13 +132,13 @@ class ReturnRequestRepository {
   }
 
   /**
-   * Bank-transfer refunds waiting for the admin (the `payout` queue's query), oldest
+   * Bank-transfer refunds waiting for the admin (the `payout` queue's query), newest
    * first, with ONLY the amount and who sent it when from the payout request — never
    * the bank details (those are served by services/returnPayoutView.js alone).
    */
   async findPayoutsToPay(query, limit) {
     const rows = await ReturnRequest.find(query)
-      .sort({ createdAt: 1, _id: 1 })
+      .sort({ createdAt: -1, _id: -1 })
       .limit(limit)
       .populate('order', 'orderNumber wpId shippingAddress.fullName')
       .select('order createdAt refund.finalAmount payoutStatus +payout')

@@ -53,7 +53,7 @@ const AttendanceDaySchema = new mongoose.Schema({
 AttendanceDaySchema.index({ employee: 1, date: 1 }, { name: 'hr_day_employee_date', unique: true });
 AttendanceDaySchema.index({ month: 1, employee: 1 }, { name: 'hr_day_month_employee' });
 AttendanceDaySchema.index({ date: 1, status: 1 }, { name: 'hr_day_date_status' });
-// The overtime approval queue (GET /hr/overtime/pending): oldest first, only pending rows indexed.
+// The overtime approval queue (GET /hr/overtime/pending): newest first (read backwards), only pending rows indexed.
 AttendanceDaySchema.index(
   { overtimeStatus: 1, date: 1, _id: 1 },
   { name: 'hr_day_ot_pending', partialFilterExpression: { overtimeStatus: 'pending' } },

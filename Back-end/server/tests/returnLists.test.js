@@ -206,11 +206,11 @@ describe('Suppliers owe us', () => {
   });
   const amounts = (res) => res.items.map((i) => i.amount);
 
-  it('oldest promise first, with the whole totals and a summary of what matches', async () => {
+  it('newest promise first, with the whole totals and a summary of what matches', async () => {
     const res = await svc.suppliersOweUs(accounts, {});
-    expect(amounts(res)).toEqual([7000, 3000, 500]);
+    expect(amounts(res)).toEqual([500, 3000, 7000]);
     expect(res.summary).toEqual({ count: 3, total: 10500, capped: false });
-    expect(res.items[0]).toMatchObject({ returnId: String(rA._id), returnRef: String(rA._id).slice(-8).toUpperCase(), supplierName: 'Ram Traders' });
+    expect(res.items[2]).toMatchObject({ returnId: String(rA._id), returnRef: String(rA._id).slice(-8).toUpperCase(), supplierName: 'Ram Traders' });
   });
 
   it.each([
@@ -230,18 +230,19 @@ describe('Suppliers owe us', () => {
 
   it('filter by supplier and kind; totals stay whole', async () => {
     const one = await svc.suppliersOweUs(accounts, { supplier: 'Ram Traders' });
-    expect(amounts(one)).toEqual([7000, 500]);
+    expect(amounts(one)).toEqual([500, 7000]);
     expect(one.summary).toEqual({ count: 2, total: 7500, capped: false });
     expect(one.totals.map((t) => t.supplierName).sort()).toEqual(['Bosch Distributor', 'Ram Traders']);
     expect(amounts(await svc.suppliersOweUs(accounts, { kind: 'refund' }))).toEqual([500]);
-    expect(amounts(await svc.suppliersOweUs(accounts, { supplier: { $ne: '' } }))).toEqual([7000, 3000, 500]);
+    expect(amounts(await svc.suppliersOweUs(accounts, { supplier: { $ne: '' } }))).toEqual([500, 3000, 7000]);
   });
 
   it.each([
     ['newest', [500, 3000, 7000]],
+    ['oldest', [7000, 3000, 500]],
     ['amount_desc', [7000, 3000, 500]],
     ['amount_asc', [500, 3000, 7000]],
-    ['random', [7000, 3000, 500]],
+    ['random', [500, 3000, 7000]], // unknown → newest
   ])('sort %s', async (sort, expected) => {
     expect(amounts(await svc.suppliersOweUs(accounts, { sort }))).toEqual(expected);
   });
