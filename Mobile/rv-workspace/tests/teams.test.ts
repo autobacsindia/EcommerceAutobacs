@@ -86,4 +86,40 @@ describe('team chat link-out', () => {
     await expect(openTeamChat(jest.fn().mockRejectedValue(new Error('no app')))).resolves.toBe(false);
     expect(Alert.alert).toHaveBeenCalled();
   });
+  test('Android: launches the installed app by package, no link needed', async () => {
+    const launchPackage = jest.fn();
+    const openUrl = jest.fn();
+    await expect(openTeamChat({ launchPackage, openUrl })).resolves.toBe(true);
+    expect(launchPackage).toHaveBeenCalledWith('in.autobacs.rvchats');
+    expect(openUrl).not.toHaveBeenCalled();
+  });
+  test('Android: the package launch fails → the rvchats:// link is tried', async () => {
+    const openUrl = jest.fn().mockResolvedValue(undefined);
+    const launchPackage = jest.fn(() => { throw new Error('NameNotFound'); });
+    await expect(openTeamChat({ launchPackage, openUrl })).resolves.toBe(true);
+    expect(openUrl).toHaveBeenCalledWith(RV_CHATS_URL);
+  });
+  test('both fail: the alert carries the phone’s own reason, letters only', async () => {
+    const { Alert } = jest.requireMock('react-native') as { Alert: { alert: jest.Mock } };
+    Alert.alert.mockClear();
+    const launchPackage = jest.fn(() => { throw new Error('x'); });
+    const openUrl = jest.fn().mockRejectedValue(new Error("Could not open URL 'rvchats://': No Activity found to handle Intent"));
+    await expect(openTeamChat({ launchPackage, openUrl })).resolves.toBe(false);
+    const body = Alert.alert.mock.calls[0][1] as string;
+    expect(body).toContain('Ref: chat · Could not open URL rvchats No Activity found to handle');
+    expect(body).not.toContain('://');
+  });
+});
+
+describe('Android can see RV Chats (manifest <queries>)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { addPackageQueries } = require('../plugins/withPackageQueries') as {
+    addPackageQueries: (m: { manifest: Record<string, unknown> }, p: string[]) => { manifest: { queries: { package: { $: Record<string, string> }[] }[] } };
+  };
+  test('adds the package once, keeping queries already there', () => {
+    const m = { manifest: { queries: [{ intent: [{}] }] } };
+    const out = addPackageQueries(addPackageQueries(m, ['in.autobacs.rvchats']), ['in.autobacs.rvchats']);
+    expect(out.manifest.queries[0].package).toEqual([{ $: { 'android:name': 'in.autobacs.rvchats' } }]);
+    expect((out.manifest.queries[0] as unknown as { intent: unknown[] }).intent).toHaveLength(1);
+  });
 });
