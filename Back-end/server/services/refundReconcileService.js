@@ -38,7 +38,7 @@ import {
   DUE_STATUSES,
   cancellationOwedPaise,
 } from '../utils/refundReconcile.js';
-import { gatewayDescription } from '../utils/gatewayRefundErrors.js';
+import { gatewayDescription, isTransientGatewayError } from '../utils/gatewayRefundErrors.js';
 import { isSplitPaid, SPLIT_REFUND_MESSAGE } from '../utils/splitPayment.js';
 import { toPaise, fromPaise } from '../utils/money.js';
 import * as Sentry from '@sentry/node';
@@ -105,6 +105,9 @@ export async function reconcileOrderRefunds(orderId, { userId = null, automatic 
       success: false,
       statusCode: 502,
       message: `Could not reach Razorpay — nothing was changed. Try again in a minute. (${desc})`,
+      // false = Razorpay answered with a permanent refusal (e.g. an unknown payment id):
+      // trying again will not help, so the scheduled sweep skips this order, not the run.
+      transient: isTransientGatewayError(error),
       ...empty,
     };
   }
@@ -122,9 +125,9 @@ export async function reconcileOrderRefunds(orderId, { userId = null, automatic 
   for (const s of plan.settle) {
     const done = await orderRepository.settleCancellationRefund(
       order._id, s.cancellationId, s.status,
-      s.status === 'completed'
-        ? { razorpayRefundId: s.refund.id }
-        : { razorpayRefundId: s.refund.id, failureReason: 'Razorpay marked this refund as failed. Press Refund to try again.' },
+      s.status === 'failed'
+        ? { razorpayRefundId: s.refund.id, failureReason: 'Razorpay marked this refund as failed. Press Refund to try again.' }
+        : { razorpayRefundId: s.refund.id },
     );
     if (!done) continue;
     if (s.status === 'completed') {
@@ -199,7 +202,9 @@ function summarise({ recorded, settled, unmatched, owedPaise }) {
   for (const s of settled) {
     parts.push(s.status === 'completed'
       ? `Refund ${s.refundId} (₹${s.amountRupees}) has now completed.`
-      : `Refund ${s.refundId} (₹${s.amountRupees}) failed at Razorpay — it is owed again.`);
+      : s.status === 'processing'
+        ? `Refund ${s.refundId} (₹${s.amountRupees}) reached Razorpay and is still settling there — recorded.`
+        : `Refund ${s.refundId} (₹${s.amountRupees}) failed at Razorpay — it is owed again.`);
   }
   if (unmatched.length) {
     const total = unmatched.reduce((n, u) => n + toPaise(u.amountRupees), 0);

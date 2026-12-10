@@ -32,6 +32,8 @@ import { SPIN_STATUS, SPIN_RESULT_STATUS, VOID_REASON } from '../config/spin.js'
 import cacheService from '../services/cacheService.js';
 import spinCampaignRepository from '../repositories/spinCampaignRepository.js';
 import { SPIN_LIVE_CAMPAIGN_CACHE_KEY } from '../config/spin.js';
+import spinResultRepository from '../repositories/spinResultRepository.js';
+import { holdReadsUntil } from './helpers/readBarrier.js';
 
 jest.setTimeout(120000);
 
@@ -661,10 +663,19 @@ describe('order-value and user gates', () => {
     await seedPrize(campaign, { stockTotal: 20, stockRemaining: 20 });
 
     const orders = await Promise.all(Array.from({ length: 4 }, () => seedOrder()));
-    await Promise.all(orders.map((o) => spinService.spin(o._id, { userId: user._id })));
+    // Pin the interleaving: every caller reads the per-user count before any spin
+    // commits. Left to chance, a quiet runner can serialise the spins and the leak never
+    // shows — the same flake that blocked release #991 in affiliateReinstate.test.js.
+    const capRead = holdReadsUntil(spinResultRepository, 'countGrantedForUser', orders.length);
+    try {
+      await Promise.all(orders.map((o) => spinService.spin(o._id, { userId: user._id })));
+    } finally {
+      capRead.mockRestore();
+    }
 
     const granted = await SpinResult.countDocuments({ user: user._id });
-    expect(granted).toBeGreaterThan(1); // ← the leak, asserted rather than assumed
+    // ← the leak, asserted rather than assumed: all four read 0, all four spun.
+    expect(granted).toBe(orders.length);
 
     // The guarantee that actually matters still holds: never more stock than exists.
     const prize = await SpinPrize.findOne({ campaign: campaign._id, isFloorPrize: false });

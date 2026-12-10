@@ -35,6 +35,7 @@ import { pruneDanglingPointers, planVariantOwnedCleanup } from '../utils/variant
 import { normalizeShippingSize, normalizeListedSize } from '../utils/shippingSize.js';
 import { normalizePackingFee } from '../utils/deliveryFees.js';
 import { parseShippingClassInput, resolveShippingClass } from '../utils/shippingClass.js';
+import { normalizeVehicleFitYears, FitYearsError } from '../utils/vehicleFitYears.js';
 
 /** Lightweight HTTP error — carries a statusCode for the Express error handler */
 class AppError extends Error {
@@ -216,6 +217,27 @@ const applyShippingClass = (fields, current) => {
   Object.assign(fields, resolveShippingClass({ requested, current, sizes }));
 };
 
+/**
+ * Validate `vehicleFitYears` (model years per fitted vehicle) and keep it in
+ * step with `compatibleVehicles`. Runs when either is sent: unticking a vehicle
+ * drops its years even if the client did not resend them, so a removed fit can
+ * never leave a year row behind. Rules: utils/vehicleFitYears.js.
+ */
+const applyVehicleFitYears = (fields, current) => {
+  const sentYears = 'vehicleFitYears' in fields;
+  if (!sentYears && !('compatibleVehicles' in fields)) return;
+  const vehicles = Array.isArray(fields.compatibleVehicles)
+    ? fields.compatibleVehicles
+    : (current?.compatibleVehicles || []);
+  const raw = sentYears ? fields.vehicleFitYears : (current?.vehicleFitYears || []);
+  try {
+    fields.vehicleFitYears = normalizeVehicleFitYears(raw, vehicles);
+  } catch (err) {
+    if (err instanceof FitYearsError) throw new CentralAppError(err.message, 400, { expose: true });
+    throw err;
+  }
+};
+
 // ────────────────────────────────────────────────────────────────────────────
 // Helper: parse non-file fields from multipart body
 // ────────────────────────────────────────────────────────────────────────────
@@ -230,7 +252,7 @@ const parseProductFields = (body) => {
   delete fields.festivalOfferVariantSettings;
 
   ['categories', 'features', 'whyChoose', 'packageContents', 'tags',
-   'specifications', 'compatibleVehicles', 'seo', 'variants', 'uploadedImages',
+   'specifications', 'compatibleVehicles', 'vehicleFitYears', 'seo', 'variants', 'uploadedImages',
    'imageOrder', 'adoptImages', 'returnPolicy', 'shippingSize', 'listedSize'].forEach((key) => {
     if (typeof fields[key] === 'string') {
       try { fields[key] = JSON.parse(fields[key]); } catch { /* leave as string */ }
@@ -405,6 +427,7 @@ const assertValidProduct = (fields, { partial = false } = {}) => {
 export const createProductWithImages = async (req, res) => {
   const fields = parseProductFields(req.body);
   applyShippingClass(fields, null);
+  applyVehicleFitYears(fields, null);
   // Images the browser already uploaded straight to Cloudinary (direct upload).
   const preUploaded = normalizePreUploaded(fields.uploadedImages);
   delete fields.uploadedImages;
@@ -518,6 +541,7 @@ export const updateProductWithImages = async (req, res, next) => {
 
   const fields = parseProductFields(req.body);
   applyShippingClass(fields, product);
+  applyVehicleFitYears(fields, product);
   // Images the browser already uploaded straight to Cloudinary (direct upload).
   const preUploaded = normalizePreUploaded(fields.uploadedImages);
   delete fields.uploadedImages;

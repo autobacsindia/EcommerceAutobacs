@@ -37,6 +37,7 @@ import OrderJourney from '@/components/orders/OrderJourney';
 import RaiseReturnButton from '@/components/staff/returns/RaiseReturnDialog';
 import PanelOrderRating from '@/components/orderRating/PanelOrderRating';
 import CheckRazorpayButton from '@/components/admin/CheckRazorpayButton';
+import OfflineRefundDialog from '@/components/admin/OfflineRefundDialog';
 import FilePicker from '@/components/payments/FilePicker';
 import { money } from '@/components/payments/api';
 import { MAX_ATTACHMENTS, MAX_ATTACHMENTS_PER_RECORD, PHOTO_OR_PDF } from '@/lib/attachments';
@@ -142,6 +143,8 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
   const [stepFor, setStepFor] = useState<{ parcelId: string; status: ParcelStepStatus | ''; note: string } | null>(null);
   const [noteFor, setNoteFor] = useState<{ itemId: string; kind: 'reject' } | null>(null);
   const [note, setNote] = useState('');
+  /** The refund being recorded as "paid outside the website". */
+  const [markPaid, setMarkPaid] = useState<{ id: string; amount: number; subject: string } | null>(null);
 
   const q = useQuery({
     queryKey: staffKeys.workOrder(orderId),
@@ -566,6 +569,29 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
                     {c.refundStatus === 'failed' ? 'Retry refund' : 'Send refund'}
                   </button>
                 )}
+                {c.refundPaidBy && (
+                  <p className="w-full text-xs text-gray-600">
+                    Paid outside the website — {c.refundPaidBy.method.replace(/_/g, ' ')}{c.refundPaidBy.reference ? `, ref ${c.refundPaidBy.reference}` : ''}
+                  </p>
+                )}
+                {/* Status by hand: only while money is still owed. Never beside "Refunded". */}
+                {c.canMarkRefunded && (
+                  <button type="button" className={secondary} disabled={busy}
+                    onClick={() => setMarkPaid({ id: c.id, amount: c.refundAmount ?? 0, subject: c.items.map((i) => `${i.name} × ${i.quantity}`).join(', ') })}>
+                    Mark as refunded
+                  </button>
+                )}
+                {c.canMarkNotRefunded && (
+                  <button type="button" className={secondary} disabled={busy}
+                    onClick={() => {
+                      const reason = window.prompt('Why was this not refunded after all? (it goes back to "refund not sent yet")')?.trim();
+                      if (reason === undefined) return;
+                      if (reason.length < 5) { setError('Write a short reason to mark this as not refunded.'); return; }
+                      act.mutate({ path: `/refunds/${c.id}/mark-not-refunded`, body: { reason } });
+                    }}>
+                    Mark as not refunded
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -574,6 +600,22 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
             hand in the Razorpay dashboard. It never sends money. The website also runs
             this check by itself every 30 minutes; the button is for "I just refunded it".
           */}
+          {markPaid && (
+            <OfflineRefundDialog
+              open
+              allowNotify={false}
+              subject={markPaid.subject}
+              maxAmount={markPaid.amount}
+              onClose={() => setMarkPaid(null)}
+              onSubmit={async ({ offlineMethod, reference, paidAt, amount }) => {
+                done(await apiClient.post<OrderResponse>(
+                  `/staff/work/orders/${orderId}/refunds/${markPaid.id}/mark-refunded`,
+                  { offlineMethod, reference, paidAt, amount },
+                ));
+                setMarkPaid(null);
+              }}
+            />
+          )}
           {o.canCheckRazorpay && (
             <div className="mt-2 max-w-xs">
               <CheckRazorpayButton orderId={o.id} disabled={busy} onChanged={refreshAfterCheck} />

@@ -1479,6 +1479,41 @@ class OrderRepository extends BaseRepository {
   }
 
   /**
+   * Free a cancellation refund stuck in `processing` with NO Razorpay refund id — a
+   * Refund press whose request never reached Razorpay (the server died mid-call). Moves
+   * it to `failed`, i.e. owed again, so it can be retried or paid another way.
+   *
+   * The caller must already have asked Razorpay and found nothing for it. Matched only
+   * on a claim older than `olderThan`, so a refund press still in flight is never freed
+   * under it, and only while no Razorpay refund id is recorded. Bumps `refundSeq` like
+   * every refund write, so a Refund press that read the order before this is fenced out.
+   * @returns {Promise<object|null>} the updated order, or null when nothing matched
+   */
+  async releaseStuckCancellationRefund(orderId, cancellationId, { olderThan, reason }) {
+    return Order.findOneAndUpdate(
+      {
+        _id: orderId,
+        cancellations: {
+          $elemMatch: {
+            _id: cancellationId,
+            'refund.status': 'processing',
+            'refund.razorpayRefundId': { $in: [null, ''] },
+            'refund.initiatedAt': { $lt: olderThan },
+          },
+        },
+      },
+      {
+        $set: {
+          'cancellations.$.refund.status': 'failed',
+          'cancellations.$.refund.failureReason': reason,
+        },
+        $inc: { refundSeq: 1 },
+      },
+      { new: true },
+    );
+  }
+
+  /**
    * Record a refund FOUND on Razorpay (Check Razorpay) against one owed cancellation.
    *
    * One compare-and-set, keyed on the Razorpay refund id: matches only while the record
