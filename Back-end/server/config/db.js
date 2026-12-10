@@ -658,6 +658,13 @@ export async function ensureCriticalIndexes() {
       { 'buyerTypeCheck.status': 1, createdAt: -1, _id: -1 },
       { name: 'order_sales_type_check', partialFilterExpression: { 'buyerTypeCheck.status': { $exists: true } }, background: true }
     );
+    // Price corrections on live orders (models/Order.js priceCorrections): the Accounts
+    // queue of corrections waiting for approval or payout. Partial on $exists (never
+    // $ne), so only the few orders that ever had a correction are indexed.
+    await db.collection('orders').createIndex(
+      { 'priceCorrections.status': 1, _id: -1 },
+      { name: 'price_correction_status', partialFilterExpression: { 'priceCorrections.status': { $exists: true } }, background: true }
+    );
 
     // Extra charges on paid orders (models/OrderExtraCharge.js has the reasons).
     const extraCharges = db.collection('order_extra_charges');

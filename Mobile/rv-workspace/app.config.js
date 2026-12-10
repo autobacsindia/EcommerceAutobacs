@@ -34,10 +34,12 @@ module.exports = ({ config }) => {
   // pushes, and Settings → Notifications says so (src/push/status.ts).
   const fcmFile = process.env.GOOGLE_SERVICES_JSON || path.join(__dirname, 'google-services.json');
   const android = fs.existsSync(fcmFile) ? { ...config.android, googleServicesFile: fcmFile } : config.android;
-  const out = { ...config, android, extra: { ...config.extra, allowHttp } };
+  // Let the app see (and open) RV Chats on Android 11+ (src/lib/chatLink.ts).
+  const plugins = [...(config.plugins ?? []), ['./plugins/withPackageQueries', ['in.autobacs.rvchats']]];
+  const out = { ...config, android, plugins, extra: { ...config.extra, allowHttp } };
   if (!allowHttp) return out;
   return {
     ...out,
-    plugins: [...(config.plugins ?? []), ['expo-build-properties', { android: { usesCleartextTraffic: true } }]],
+    plugins: [...out.plugins, ['expo-build-properties', { android: { usesCleartextTraffic: true } }]],
   };
 };

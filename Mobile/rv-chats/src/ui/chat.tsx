@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { fileSource } from '../api';
 import { avatarColor, initials, unreadLabel } from '../lib/format';
 import type { Tick } from '../lib/timeline';
+import type { ChatLook } from '../lib/chatLook';
 import { colors, font, radius } from '../theme';
 
 export function Avatar({
@@ -19,18 +20,20 @@ export function Avatar({
   name: string;
   url?: string | null;
   size?: number;
-  icon?: 'people' | 'megaphone' | 'chatbubbles';
+  /** A group/space icon: a plain name (green), or its own icon and colours (src/lib/chatLook). */
+  icon?: 'people' | 'megaphone' | 'chatbubbles' | ChatLook | null;
 }) {
   const [failed, setFailed] = useState(false);
-  const bg = icon ? colors.greenSoft : avatarColor(name);
+  const look: ChatLook | null = !icon ? null : typeof icon === 'string' ? { icon, bg: colors.greenSoft, fg: colors.green } : icon;
+  const bg = look ? look.bg : avatarColor(name);
   const box = { width: size, height: size, borderRadius: size / 2 };
   if (url && !failed && /^https:\/\//.test(url)) {
     return <Image source={{ uri: url }} style={box} onError={() => setFailed(true)} accessibilityIgnoresInvertColors />;
   }
   return (
     <View style={[box, { backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }]} accessibilityElementsHidden>
-      {icon ? (
-        <Ionicons name={icon} size={size * 0.46} color={colors.green} />
+      {look ? (
+        <Ionicons name={look.icon} size={size * 0.46} color={look.fg} />
       ) : (
         <Text style={{ color: colors.white, fontFamily: font.bold, fontSize: size * 0.38 }}>{initials(name)}</Text>
       )}

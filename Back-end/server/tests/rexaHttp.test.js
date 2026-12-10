@@ -2,7 +2,7 @@
  * Rexa over HTTP, through the REAL app:
  *   - POST /api/v1/webhooks/waplify — a customer message is stored once however many
  *     times Waplify delivers it; a bad signature stores nothing; STOP stays an opt-out
- *     and never reaches the assistant; with AI_REPLY_MODE off nothing is stored at all.
+ *     and never reaches the assistant; with AI_REPLY_MODE off it is still stored (the sales panel reads it) but never answered.
  *   - /api/v1/staff/whatsapp-chats — closed to the public, to customers and to staff
  *     outside the GTM team; cursor-paginated; Pause / Resume.
  * No Claude call and no WhatsApp send happens here (no queue in tests → no job runs).
@@ -81,10 +81,12 @@ describe('Waplify webhook → the assistant', () => {
     expect(await WhatsAppConversation.countDocuments()).toBe(0);
   });
 
-  it('AI_REPLY_MODE off (the default): nothing is stored', async () => {
+  it('AI_REPLY_MODE off (the default): the message is still stored for the sales panel, just not answered', async () => {
     delete process.env.AI_REPLY_MODE;
     expect((await hook(received('hi'))).status).toBe(200);
-    expect(await WhatsAppConversation.countDocuments()).toBe(0);
+    const c = await WhatsAppConversation.findById(RAVI).lean();
+    expect(c.messages).toHaveLength(1);
+    expect(c.messages[0]).toMatchObject({ dir: 'in', text: 'hi', state: 'pending' });
   });
 
   it('STOP is the opt-out only; it is not handed to the assistant', async () => {

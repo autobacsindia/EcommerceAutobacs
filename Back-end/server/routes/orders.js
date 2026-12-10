@@ -146,7 +146,7 @@ router.post("/:id/refund-all", protect, admin, validateIdParam, asyncHandler(ref
 
 // @route   POST /orders/:id/refunds/check-razorpay
 // @desc    Record refunds Razorpay holds that this order has no record of (read-only at Razorpay)
-// @access  Admin, Accounts (checked in the handler)
+// @access  Admin, Accounts, Marketing head (checked in the handler)
 router.post("/:id/refunds/check-razorpay", protect, staffOrAdmin, validateIdParam, asyncHandler(checkRazorpayRefunds));
 
 // @route   POST /orders/:id/refund/revert

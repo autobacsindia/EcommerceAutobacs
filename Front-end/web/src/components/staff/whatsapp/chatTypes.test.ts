@@ -1,7 +1,9 @@
 /**
  * The chat list must never make a draft look like something the customer received.
  */
-import { MODE_TEXT, previewText, type ChatRow } from './chatTypes';
+import {
+  MODE_TEXT, previewText, senderLabel, fillTemplate, newSendKey, leadHref, type ChatRow,
+} from './chatTypes';
 
 const row = (preview: ChatRow['preview']): ChatRow => ({
   phone: '+919876543210', name: 'Ravi', paused: false, needsHuman: false, handoff: null,
@@ -34,5 +36,34 @@ describe('MODE_TEXT', () => {
     expect(Object.keys(MODE_TEXT).sort()).toEqual(['allowlist', 'live', 'off', 'shadow']);
     expect(MODE_TEXT.shadow).toMatch(/Nothing is sent/);
     expect(MODE_TEXT.off).toMatch(/no automatic reply/);
+  });
+});
+
+describe('panel replies', () => {
+  const base = { id: '1', dir: 'out' as const, text: 'hi', type: 'text', state: 'sent' as const, note: null, tools: [], at: '2026-12-09T06:00:00Z' };
+  it('labels who wrote a message', () => {
+    expect(senderLabel({ ...base, by: 'staff', staffName: 'Anu' }, 'Rexa')).toBe('Anu');
+    expect(senderLabel({ ...base, by: 'staff' }, 'Rexa')).toBe('Team');
+    expect(senderLabel({ ...base, by: 'assistant' }, 'Rexa')).toBe('Rexa');
+    expect(senderLabel({ ...base, by: 'system' }, 'Rexa')).toBe('Automatic line');
+    expect(senderLabel({ ...base, dir: 'in', by: 'customer' }, 'Rexa')).toBe('Customer');
+  });
+  it('fills a template preview and leaves blanks visible', () => {
+    expect(fillTemplate('Hi {{1}}, {{2}} here', ['Ravi', ' '])).toBe('Hi Ravi, {{2}} here');
+  });
+  it('makes a send key the server accepts', () => {
+    const k = newSendKey();
+    expect(k).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+    expect(newSendKey()).not.toBe(k);
+  });
+});
+
+describe('leadHref', () => {
+  const lead = { id: 'abc123', name: 'Ravi', status: 'new', owner: null };
+  it('opens the admin lead page in the admin panel', () => {
+    expect(leadHref(lead, '+919876543210', true)).toBe('/admin/leads/abc123');
+  });
+  it('searches the GTM sheet by number (every status) in the team panel', () => {
+    expect(leadHref(lead, '+919876543210', false)).toBe('/team/leads?q=9876543210&status=all');
   });
 });

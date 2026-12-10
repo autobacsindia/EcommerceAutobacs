@@ -5,6 +5,7 @@
  * lives in staffService, which sees the acting user.
  */
 
+import { OFFLINE_METHODS } from '../config/offlineRefund.js';
 import { body, param, query } from 'express-validator';
 import mongoose from 'mongoose';
 import { STAFF_TEAM_VALUES, STAFF_USERNAME_PATTERN, STAFF_USERNAME_HINT, GTM_SUB_ROLE_VALUES } from '../config/staff.js';
@@ -184,6 +185,34 @@ export const validateBankTransferReject = [
 
 export const validateExtraChargeId = [
   param('id').custom(isObjectId).withMessage('Invalid extra charge id'),
+];
+
+/**
+ * Price corrections (services/priceCorrectionService.js). Shape only: the amount is a
+ * request — the service computes the ceiling from the order and refuses anything over it.
+ */
+export const validatePriceCorrectionId = [
+  param('id').custom(isObjectId).withMessage('Invalid order id'),
+  param('correctionId').custom(isObjectId).withMessage('Invalid price correction id'),
+];
+export const validatePriceCorrectionRaise = [
+  param('id').custom(isObjectId).withMessage('Invalid order id'),
+  body('amount').isFloat({ gt: 0 }).withMessage('The amount must be greater than ₹0'),
+  body('lineId').custom(isObjectId).withMessage('Choose the product this correction is for'),
+  body('reason').isString().isLength({ max: 40 }).withMessage('Choose a reason'),
+  body('note').isString().isLength({ max: 500 }).withMessage('The note cannot exceed 500 characters'),
+  body('clientKey').isString().isLength({ min: 8, max: 64 }).withMessage('The form key is missing'),
+];
+export const validatePriceCorrectionPay = [
+  ...validatePriceCorrectionId,
+  body('method').isString().isLength({ max: 40 }).withMessage('Choose how the money was sent'),
+  body('reference').isString().trim().isLength({ min: 1, max: 120 }).withMessage('A reference (UTR, cheque or receipt number) is required'),
+  body('paidAt').optional({ values: 'falsy' }).isISO8601().withMessage('The payout date is not valid'),
+  body('creditNoteNo').optional({ values: 'falsy' }).isString().isLength({ max: 60 }).withMessage('The credit note number cannot exceed 60 characters'),
+];
+export const validatePriceCorrectionQueue = [
+  query('tab').optional().isIn(['approval', 'to_pay']),
+  query('cursor').optional().custom(isObjectId).withMessage('Invalid cursor'),
 ];
 
 export const validateExtraChargeFile = [
@@ -516,6 +545,19 @@ export const validateRefundReview = [
 export const validateRefundRetry = [
   ...validateWorkOrder,
   param('cancellationId').custom(isObjectId).withMessage('Invalid refund'),
+];
+
+export const validateRefundMarkPaid = [
+  ...validateRefundRetry,
+  body('offlineMethod').isIn(OFFLINE_METHODS).withMessage('Choose how the refund was paid'),
+  body('reference').isString().trim().isLength({ min: 3, max: 120 }).withMessage('Enter the payment reference'),
+  body('paidAt').optional({ values: 'falsy' }).isISO8601().withMessage('Invalid payment date'),
+  body('amount').optional({ values: 'null' }).isFloat({ gt: 0 }).withMessage('Invalid amount'),
+];
+
+export const validateRefundMarkUnpaid = [
+  ...validateRefundRetry,
+  body('reason').isString().trim().isLength({ min: 5, max: 500 }).withMessage('Say why this refund is being marked as not refunded'),
 ];
 
 export const validateMarkDelivered = [

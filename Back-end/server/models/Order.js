@@ -1,5 +1,10 @@
 import mongoose from "mongoose";
 import { offlineRefundFields } from "./shared/offlineRefundFields.js";
+import { OFFLINE_METHODS } from "../config/offlineRefund.js";
+import {
+  CORRECTION_REASON_VALUES, CORRECTION_STATUS_VALUES, MAX_CORRECTION_NOTE_CHARS,
+  MAX_CORRECTION_REFERENCE_CHARS, MAX_CREDIT_NOTE_CHARS,
+} from "../config/priceCorrection.js";
 import { PARCEL_STEP_VALUES, MAX_STEP_NOTE } from "../utils/parcelSteps.js";
 import { stampListDate } from "../utils/orderListDate.js";
 
@@ -1378,6 +1383,66 @@ const OrderSchema = new mongoose.Schema({
     }
   }],
 
+  /**
+   * Price corrections: money sent back on a LIVE order because one product was charged
+   * too much (a missed offer, a wrong price). The line stays sold; only its price drops.
+   *
+   * Same shape of decision as `cancellations[]` above, for the same reasons: each is an
+   * EVENT with an author, a reason and a sum of money, and `totalAmount` / `subtotal` /
+   * `discount` are NEVER rewritten — the order is what was charged, the correction is
+   * the adjustment, and every "final amount" figure is derived from the two.
+   *
+   * Kept ON the order (not in its own collection) because every refund on this order
+   * must see it: refundMathService reads committed corrections straight off the order
+   * it is already holding, and approving one advances `refundSeq` in the SAME write as
+   * the status change — no second document, so no window between them.
+   *
+   * Amounts are integer paise, GST included. Written only by
+   * services/priceCorrectionService.js through orderRepository's compare-and-set
+   * methods; `MAX_CORRECTIONS_PER_ORDER` bounds the array.
+   */
+  priceCorrections: [{
+    sequence: { type: Number, required: true }, // "Correction 2" within the order
+    // The form's one-time key: a double click or a retried request returns this record.
+    clientKey: { type: String, required: true },
+    // Which product line (Order.items[]._id), with its name as it was.
+    lineId: { type: mongoose.Schema.Types.ObjectId, required: true },
+    lineName: { type: String, default: '' },
+    // Units of that line still with the customer when this was raised — the units the
+    // amount is spread over if one of them is later cancelled or returned.
+    units: { type: Number, required: true, min: 1 },
+    amountPaise: { type: Number, required: true, min: 1 },
+    // Snapshot of the GST inside the amount: amountPaise = taxablePaise + gstPaise.
+    gstRate: { type: Number, default: 0 },
+    taxablePaise: { type: Number, default: 0 },
+    gstPaise: { type: Number, default: 0 },
+    reason: { type: String, enum: CORRECTION_REASON_VALUES, required: true },
+    note: { type: String, default: '', maxlength: MAX_CORRECTION_NOTE_CHARS },
+    status: { type: String, enum: CORRECTION_STATUS_VALUES, required: true },
+    raisedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    raisedByName: String,
+    raisedAt: Date,
+    // Approve or reject.
+    decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    decidedByName: String,
+    decidedAt: Date,
+    decisionNote: { type: String, maxlength: MAX_CORRECTION_NOTE_CHARS },
+    // How the money went back. Filled once, when it is recorded as paid.
+    payoutMethod: { type: String, enum: OFFLINE_METHODS },
+    payoutReference: { type: String, maxlength: MAX_CORRECTION_REFERENCE_CHARS },
+    paidAt: Date, // the day the money left; reports count the correction under it
+    payoutRecordedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    payoutRecordedByName: String,
+    payoutRecordedAt: Date,
+    // The credit note Accounts raised for it in the books, when there is one.
+    creditNoteNo: { type: String, maxlength: MAX_CREDIT_NOTE_CHARS },
+    cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    cancelledByName: String,
+    cancelledAt: Date,
+    cancelReason: { type: String, maxlength: MAX_CORRECTION_NOTE_CHARS },
+    // Once-only guard for the Payment.refundAmount $inc (not idempotent by nature).
+    paymentIncremented: { type: Boolean, default: false },
+  }],
 
   trackingNumber: String,
   carrier: {
@@ -1601,6 +1666,12 @@ OrderSchema.index(
 OrderSchema.index(
   { 'cancellations.refund.status': 1 },
   { partialFilterExpression: { 'cancellations.0': { $exists: true } }, name: 'cancellation_refund_status' }
+);
+// Price corrections waiting for approval or for the money to be sent — the Accounts
+// queue. Partial: only the few orders that ever had a correction are in it.
+OrderSchema.index(
+  { 'priceCorrections.status': 1, _id: -1 },
+  { partialFilterExpression: { 'priceCorrections.status': { $exists: true } }, name: 'price_correction_status' }
 );
 // Team "Paid orders": every order in the team workflow, newest first.
 OrderSchema.index(

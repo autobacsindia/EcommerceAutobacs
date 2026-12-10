@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { InfiniteData } from '@tanstack/react-query';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronUp, Hand, Loader2, Mail, Phone, UserRoundX, Clock, MessageSquarePlus, Pencil } from 'lucide-react';
+import { ChevronDown, ChevronUp, Hand, Loader2, Mail, Phone, UserRoundX, Clock, MessageSquarePlus, Pencil, MessageCircle } from 'lucide-react';
 import EditLeadDetails from './EditLeadDetails';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
@@ -56,6 +56,13 @@ export type TeamLead = {
   /** Only for people who may see (and edit) it. `name` is the stored name, '' when unknown. */
   contact: { phone: string | null; email: string | null; name?: string } | null;
 };
+/** The lead's WhatsApp chat with us (GET /staff/leads/:id), for people who can open the chats page. */
+type LeadWhatsApp = {
+  phone: string;
+  lastMessageAt: string;
+  needsHuman: boolean;
+  preview: { dir: 'in' | 'out'; text: string; type: string } | null;
+} | null;
 type HistoryLine = {
   id: string; type: string; label: string; at: string; who: string | null; notes: string;
   followUpStatus?: FollowUpStatus | null;
@@ -118,9 +125,33 @@ function patchRow(queryClient: ReturnType<typeof useQueryClient>, lead: TeamLead
   }));
 }
 
-function LeadCard({ lead, you, sellers }: { lead: TeamLead; you: You; sellers: People['sellers'] }) {
+/** "They wrote to us on WhatsApp" — the last message and a link that opens the chat. */
+function LeadWhatsAppLink({ chat }: { chat: NonNullable<LeadWhatsApp> }) {
+  const p = chat.preview;
+  return (
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-white p-3">
+      <div className="min-w-0 text-sm">
+        <p className="font-medium text-gray-900">
+          WhatsApp chat · {formatDateTimeIST(chat.lastMessageAt)}
+          {chat.needsHuman && <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Needs a person</span>}
+        </p>
+        {p && <p className="truncate text-gray-600">{p.dir === 'in' ? 'Customer: ' : 'Us: '}{p.text || (p.type !== 'text' ? 'Photo, voice note or file' : '')}</p>}
+      </div>
+      <a href={`/team/whatsapp-chats?phone=${encodeURIComponent(chat.phone)}`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50">
+        <MessageCircle className="h-4 w-4 text-emerald-700" aria-hidden /> Open chat
+      </a>
+    </div>
+  );
+}
+
+function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead; you: You; sellers: People['sellers']; focus?: boolean }) {
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
+  // focus: a link (e.g. from Sprocket) named this lead — open it and bring it into view.
+  const [open, setOpen] = useState(focus);
+  const cardRef = useRef<HTMLLIElement | null>(null);
+  useEffect(() => {
+    if (focus) cardRef.current?.scrollIntoView?.({ block: 'center' });
+  }, [focus]);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [moveTo, setMoveTo] = useState('');
@@ -129,7 +160,7 @@ function LeadCard({ lead, you, sellers }: { lead: TeamLead; you: You; sellers: P
 
   const detail = useQuery({
     queryKey: staffKeys.leadOne(lead.id),
-    queryFn: () => apiClient.get<{ lead: TeamLead & { history: HistoryLine[] } }>(`/staff/leads/${encodeURIComponent(lead.id)}`),
+    queryFn: () => apiClient.get<{ lead: TeamLead & { history: HistoryLine[]; whatsapp?: LeadWhatsApp } }>(`/staff/leads/${encodeURIComponent(lead.id)}`),
     enabled: open,
   });
 
@@ -188,7 +219,7 @@ function LeadCard({ lead, you, sellers }: { lead: TeamLead; you: You; sellers: P
   };
 
   return (
-    <li className="rounded-xl border border-gray-200 bg-white p-4" data-testid="lead-card">
+    <li ref={cardRef} className={`rounded-xl border bg-white p-4 ${focus ? 'border-sky-400 ring-2 ring-sky-200' : 'border-gray-200'}`} data-testid="lead-card">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -316,6 +347,7 @@ function LeadCard({ lead, you, sellers }: { lead: TeamLead; you: You; sellers: P
         <div className="mt-3 rounded-lg bg-gray-50 p-3">
           {detail.isPending && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>}
           {detail.isError && <p role="alert" className="text-sm text-red-700">{errorMessage(detail.error, 'Could not load the history.')}</p>}
+          {detail.data?.lead.whatsapp && <LeadWhatsAppLink chat={detail.data.lead.whatsapp} />}
           {detail.data && (detail.data.lead.history.length === 0
             ? <p className="text-sm text-gray-500">Nothing logged yet.</p>
             : (
@@ -343,7 +375,7 @@ function LeadCard({ lead, you, sellers }: { lead: TeamLead; you: You; sellers: P
  * wrap this in <Suspense>.
  */
 export default function TeamLeadsList() {
-  const { values: v, set, clear } = useListParams({ view: 'all', rep: '', status: 'open', sort: 'score', q: '', followUp: '' });
+  const { values: v, set, clear } = useListParams({ view: 'all', rep: '', status: 'open', sort: 'score', q: '', followUp: '', open: '' });
   const view = v.rep ? 'person' : (VIEWS.some((x) => x.value === v.view) ? v.view : 'all');
   const params: Record<string, string> = {
     view,
@@ -412,7 +444,7 @@ export default function TeamLeadsList() {
       )}
 
       <ul className={`space-y-3 ${q.isPlaceholderData ? 'opacity-60' : ''}`}>
-        {rows.map((l) => <LeadCard key={l.id} lead={l} you={you} sellers={people.data?.sellers} />)}
+        {rows.map((l) => <LeadCard key={l.id} lead={l} you={you} sellers={people.data?.sellers} focus={v.open === l.id} />)}
       </ul>
 
       {q.hasNextPage && (

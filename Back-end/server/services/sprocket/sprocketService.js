@@ -1,10 +1,15 @@
 import { getRedisClient } from '../redisClient.js';
-import { sprocketConfig, MAX_MESSAGE_CHARS, HISTORY_TURNS_IN_PROMPT } from '../../config/sprocket.js';
+import {
+  sprocketConfig, callModeConfig, MAX_MESSAGE_CHARS, HISTORY_TURNS_IN_PROMPT, CALL_HISTORY_TURNS_IN_PROMPT,
+} from '../../config/sprocket.js';
 import { staffRoleLabel, STAFF_TEAM_LABELS } from '../../config/staff.js';
 import conversations from '../../repositories/sprocketConversationRepository.js';
 import { runLoop, SprocketError } from './claudeLoop.js';
 import { systemBlocks, firstName, greetingWord } from './persona.js';
-import { TOOL_DEFS, RefBook, runTool, briefingReads } from './tools.js';
+import {
+  TOOL_DEFS, CALL_TOOL_DEFS, CALL_TOOL_NAMES, RefBook, runTool, briefingReads,
+} from './tools.js';
+import { activeFacts, factsPromptBlock } from './facts.js';
 import { takeDailyMessage, dailyUsage, budgetExhausted, recordUsage, istDay } from './limits.js';
 
 /**
@@ -160,7 +165,20 @@ const TOOL_LABELS = {
   search_products: 'Searching the catalogue',
   vehicle_fitment: 'Checking what fits',
   team_issues: 'Checking the team',
+  orders_summary: 'Counting the orders',
+  my_approvals: 'Checking payment requests',
+  business_facts: 'Checking the facts sheet',
 };
+
+/** The facts sheet for the cached prompt; a failed read never blocks an answer (the tool still works). */
+async function factsBlock(now) {
+  try {
+    return factsPromptBlock(await activeFacts(), now);
+  } catch (err) {
+    console.error(`[Sprocket] facts sheet read failed: ${err.message}`);
+    return null;
+  }
+}
 
 /** Clean a typed message: text only, bounded, never empty. */
 export function cleanMessage(raw) {
@@ -172,54 +190,69 @@ export function cleanMessage(raw) {
 /**
  * One chat turn, streamed through `emit(event, data)`:
  *   status → { phase }, delta → { text }, tool → { label },
- *   done → { conversationId, messageId, refs, usage }, error → { message }
+ *   done → { conversationId, messageId, refs, usage, mode }, error → { message }
  * Throws nothing for expected failures — they become an `error` event.
+ *
+ * mode 'call': the executive is on a live customer call — the Call-mode model,
+ * effort and token cap, the read-out persona, the call tool set and a short
+ * history. Same daily cap and monthly budget as any message.
+ *
+ * Resolves to counts for the route's log line: { mode, firstTokenMs, rounds }.
  */
-export async function chat(user, { message, conversationId }, emit, { signal, now = new Date() } = {}) {
-  const config = sprocketConfig();
-  if (!config.enabled) { emit('error', { message: OFF_MESSAGE, off: true }); return; }
+export async function chat(user, { message, conversationId, mode = 'chat' }, emit, { signal, now = new Date() } = {}) {
+  const onCall = mode === 'call';
+  const base = sprocketConfig();
+  const info = { mode: onCall ? 'call' : 'chat', firstTokenMs: null, rounds: 0 };
+  if (!base.enabled) { emit('error', { message: OFF_MESSAGE, off: true }); return info; }
+  const config = onCall ? callModeConfig(base) : base;
   const text = cleanMessage(message);
-  if (!text) { emit('error', { message: 'Type a question for Sprocket.' }); return; }
+  if (!text) { emit('error', { message: 'Type a question for Sprocket.' }); return info; }
 
   const slot = await takeDailyMessage(user, config, now);
-  if (!slot.allowed) { emit('error', { message: friendlyError('cap', slot.cap), cap: true }); return; }
-  if (await budgetExhausted(config, now)) { emit('error', { message: friendlyError('budget') }); return; }
+  if (!slot.allowed) { emit('error', { message: friendlyError('cap', slot.cap), cap: true }); return info; }
+  if (await budgetExhausted(config, now)) { emit('error', { message: friendlyError('budget') }); return info; }
 
   let convo = conversationId ? await conversations.findOwned(conversationId, user._id) : null;
   if (!convo) convo = await conversations.create(user._id, now);
-  const history = (convo.messages || []).slice(-HISTORY_TURNS_IN_PROMPT * 2);
+  const history = (convo.messages || []).slice(-(onCall ? CALL_HISTORY_TURNS_IN_PROMPT : HISTORY_TURNS_IN_PROMPT) * 2);
   // The window must start on a user turn.
   while (history.length && history[0].role !== 'user') history.shift();
 
   const refs = new RefBook();
+  const facts = await factsBlock(now);
   let out;
   try {
     out = await runLoop({
-      system: systemBlocks(user, roleLabelOf(user), now),
+      system: systemBlocks(user, roleLabelOf(user), now, { mode: info.mode, facts }),
       messages: [
         ...history.map((m) => ({ role: m.role, content: stripMarkers(m.text) || '…' })),
         { role: 'user', content: text },
       ],
-      tools: TOOL_DEFS,
-      runTool: (name, input) => runTool(name, input, { user, refs, now }),
+      tools: onCall ? CALL_TOOL_DEFS : TOOL_DEFS,
+      // The call tool set is also enforced here, not only by what the model was shown.
+      runTool: (name, input) => (onCall && !CALL_TOOL_NAMES.includes(name)
+        ? { content: JSON.stringify({ error: 'unknown tool' }), isError: true }
+        : runTool(name, input, { user, refs, now })),
       onText: (delta) => emit('delta', { text: delta }),
       onTool: (name) => emit('tool', { label: TOOL_LABELS[name] || 'Looking that up' }),
       config,
       signal,
     });
   } catch (err) {
-    if (err instanceof SprocketError) { emit('error', { message: friendlyError(err.reason) }); return; }
+    if (err instanceof SprocketError) { emit('error', { message: friendlyError(err.reason) }); return info; }
     throw err;
   }
-  await recordUsage({ costUsd: out.costUsd, usage: out.usage, kind: 'chat' }, config, now);
-  if (out.stopReason === 'aborted') return;
+  info.firstTokenMs = out.firstTokenMs;
+  info.rounds = out.rounds;
+  await recordUsage({ costUsd: out.costUsd, usage: out.usage, kind: info.mode }, config, now);
+  if (out.stopReason === 'aborted') return info;
 
   const answer = out.stopReason === 'refusal' && !out.text
     ? friendlyError('refused')
     : out.text || 'Sorry, I could not find an answer to that.';
   const pair = [
     { role: 'user', text, at: now },
-    { role: 'assistant', text: answer.slice(0, 12000), refs: refs.list(), at: new Date() },
+    { role: 'assistant', text: answer.slice(0, 12000), refs: refs.list(), ...(onCall ? { mode: 'call' } : {}), at: new Date() },
   ];
   let saved = await conversations.append(convo._id, user._id, pair, now);
   if (!saved) { // full: carry on in a fresh conversation
@@ -233,7 +266,9 @@ export async function chat(user, { message, conversationId }, emit, { signal, no
     refs: refs.list(),
     ...(out.stopReason === 'refusal' ? { replaceText: answer } : {}),
     usage: { used: slot.used, cap: slot.cap, remaining: slot.remaining },
+    mode: info.mode,
   });
+  return info;
 }
 
 // ── history & feedback ──────────────────────────────────────────────────────
@@ -247,6 +282,7 @@ export async function latestConversation(user) {
     conversationId: String(convo._id),
     messages: (convo.messages || []).slice(-HISTORY_SHOWN).map((m) => ({
       id: String(m._id), role: m.role, text: m.text, refs: m.refs || [], feedback: m.feedback || null, at: m.at,
+      ...(m.mode === 'call' ? { mode: 'call' } : {}),
     })),
   };
 }

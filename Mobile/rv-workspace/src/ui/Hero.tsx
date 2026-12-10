@@ -16,6 +16,7 @@ import { useUnread } from '../push/useUnread';
 import { colors, font, gradients, spacing } from '../theme';
 import { Logo } from './index';
 import { initialsOf } from './premium';
+import { MenuButton } from './MenuDrawer';
 
 /** How far the first card slides up over the hero. */
 export const HERO_OVERLAP = 34;
@@ -109,7 +110,10 @@ export function Hero({ line, greeting, name, photo }: { line: string; greeting: 
   return (
     <HeroShell photo={photo}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Logo size={36} onDark />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <MenuButton onDark />
+          <Logo size={36} onDark />
+        </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Bell onDark />
           <MeButton onDark />

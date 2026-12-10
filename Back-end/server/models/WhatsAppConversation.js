@@ -29,7 +29,15 @@ const MessageSchema = new mongoose.Schema(
   {
     dir: { type: String, enum: ['in', 'out'], required: true },
     // customer | assistant (written by the model) | system (a fixed line, no model)
-    by: { type: String, enum: ['customer', 'assistant', 'system'], required: true },
+    // | staff (a salesperson replied from the panel — see services/rexa/staffReplyService.js)
+    by: { type: String, enum: ['customer', 'assistant', 'system', 'staff'], required: true },
+    // by: 'staff' — who wrote it. The name is a snapshot (a later rename does not rewrite it).
+    staff: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: undefined },
+    staffName: { type: String, default: undefined, maxlength: 100 },
+    // by: 'staff' — the panel's per-send key (the once-only claim, see `outboundKeys`).
+    key: { type: String, default: undefined, maxlength: 64 },
+    // An approved template sent outside the 24-hour window: its name.
+    template: { type: String, default: undefined, maxlength: 200 },
     text: { type: String, default: '', maxlength: 4096 },
     // Inbound: Waplify's message_type (text, image, audio…).
     type: { type: String, default: 'text', maxlength: 20 },
@@ -39,10 +47,12 @@ const MessageSchema = new mongoose.Schema(
       Inbound:  pending (not answered yet) → answered | skipped | failed
       Outbound: sent | shadow (drafted for staff, NOT sent) | blocked (a draft that
                 failed a safety check and was not sent) | failed (the provider refused)
+                | sending (a staff reply claimed, the provider call not finished yet —
+                  left like this only if the server died mid-send: it MAY have gone out)
     */
     state: {
       type: String,
-      enum: ['pending', 'answered', 'skipped', 'failed', 'sent', 'shadow', 'blocked'],
+      enum: ['pending', 'answered', 'skipped', 'failed', 'sent', 'shadow', 'blocked', 'sending'],
       required: true,
     },
     // Why it was skipped / blocked / failed, in a few words for staff.
@@ -61,6 +71,8 @@ const WhatsAppConversationSchema = new mongoose.Schema(
     messages: { type: [MessageSchema], default: [] },
     // The last inbound message ids seen — the once-only claim. Bounded.
     inboundIds: { type: [String], default: [] },
+    // The last panel send keys seen — a double-click or a retried request sends once. Bounded.
+    outboundKeys: { type: [String], default: [] },
 
     // The assistant stays quiet on this chat while true (a person is handling it).
     paused: { type: Boolean, default: false },
@@ -74,6 +86,18 @@ const WhatsAppConversationSchema = new mongoose.Schema(
       // Who paused / resumed it from the panel (null when the assistant did).
       by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     },
+
+    // The sales lead for this number (services/rexa/enquiryLeadService.js), and when it
+    // was last refreshed from an inbound message — at most once per LEAD_SYNC_EVERY_MS.
+    lead: { type: mongoose.Schema.Types.ObjectId, ref: 'Lead', default: null },
+    leadSyncedAt: { type: Date, default: null },
+
+    // The salesperson who owns this chat (services/rexa/chatOwnerService.js): the lead's
+    // owner when it has one, else round-robin across the GTM team. Only they, the GTM
+    // head or the admin may reply. The name is a snapshot for the list.
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    ownerName: { type: String, default: '', maxlength: 100 },
+    ownerAssignedAt: { type: Date, default: null },
 
     // One reply at a time per number: a job holds this lease while it writes.
     replyLockUntil: { type: Date, default: null },
@@ -90,6 +114,11 @@ WhatsAppConversationSchema.index({ lastMessageAt: -1, _id: -1 }, { name: 'wa_con
 WhatsAppConversationSchema.index(
   { needsHuman: 1, lastMessageAt: -1, _id: -1 },
   { name: 'wa_conversation_needs_human' },
+);
+// "My chats" — one salesperson's chats, newest first.
+WhatsAppConversationSchema.index(
+  { owner: 1, lastMessageAt: -1, _id: -1 },
+  { name: 'wa_conversation_owner' },
 );
 WhatsAppConversationSchema.index(
   { expiresAt: 1 },

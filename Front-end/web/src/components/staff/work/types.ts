@@ -183,6 +183,12 @@ export type WorkOrder = Omit<WorkRow, 'lines'> & {
     refundFailure: string;
     /** Accounts (or admin): this out-of-stock refund can be sent / retried from here. */
     canSendRefund: boolean;
+    /** Admin, Accounts, Marketing head: record that the money went back outside the website. */
+    canMarkRefunded?: boolean;
+    /** Same people: withdraw a refund that was recorded by hand (never one Razorpay reported). */
+    canMarkNotRefunded?: boolean;
+    /** How a refund recorded by hand was paid. */
+    refundPaidBy?: { method: string; reference: string } | null;
   }[];
   history: {
     at: string; by: string; team: string; action: string; item: string; note: string;
@@ -194,6 +200,8 @@ export type WorkOrder = Omit<WorkRow, 'lines'> & {
   canDispatchOwn: boolean;
   /** Seller, sales head or admin — shows the "Send to customer" WhatsApp button. */
   canContactCustomer: boolean;
+  /** Admin, Accounts or the Marketing head, while a refund is unfinished — shows "Check Razorpay". */
+  canCheckRazorpay?: boolean;
   /** Accounts or admin — the customer's saved bank account for refunds / NEFT. */
   canSeeCustomerBank?: boolean;
   /**

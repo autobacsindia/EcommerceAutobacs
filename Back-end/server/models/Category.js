@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import SeoSchema from "./shared/seoSchema.js";
 import slugHistoryPlugin from './plugins/slugHistory.js';
+import noLegacyWpUrlsPlugin from './plugins/noLegacyWpUrls.js';
 
 const CategorySchema = new mongoose.Schema({
   name: {
@@ -71,5 +72,7 @@ CategorySchema.index({ parent: 1 });
 
 // Old slugs are kept so a renamed URL 301s instead of 404ing — see the plugin.
 CategorySchema.plugin(slugHistoryPlugin);
+
+CategorySchema.plugin(noLegacyWpUrlsPlugin);
 
 export default mongoose.model("Category", CategorySchema);

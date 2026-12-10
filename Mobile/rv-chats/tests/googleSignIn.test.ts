@@ -63,7 +63,7 @@ describe('Google sign-in: finishing with the server', () => {
       return { ok: r.status < 300, status: r.status, text: async () => text, json: async () => JSON.parse(text) } as Response;
     }) as unknown as typeof fetch;
     const http = createHttp({ baseUrl: 'https://api.test/api/v1', fetch: fetchFn, tokens });
-    const api = createChatApi(http);
+    const api = createChatApi(http, async () => new Blob());
     return { api, calls, saved: () => saved };
   }
 

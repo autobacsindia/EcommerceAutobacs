@@ -102,7 +102,7 @@ The failure mode this repo optimizes against: a change that **runs on the happy 
 
 1. **Plan before non-trivial code.** For anything beyond a one-liner, first enumerate: the files you'll touch, every input / boundary / state the change must handle (**including empty, error, and retry cases**), and the **invariants** that must hold afterward. For this platform the recurring invariants are: *an order is fulfilled only after a verified payment*; *the server recomputes every total*; *a search query/index change is proven against a live cluster*; *payment/order handling is idempotent under retries*; *auth failure never returns 200*; *cache is purged on any catalog/price change*. Surface the list and wait for confirmation **before** writing code. Most leftover bugs are cases that were never named.
 
-2. **Tests are the contract, and you run them.** Write or extend tests (jest) covering the cases and invariants from step 1 — not just the happy path. For commerce that specifically means: **webhook idempotency (same event twice → one fulfilment), callback-vs-webhook race, server-side price/coupon recomputation rejecting tampered input, the Atlas query shape actually parsing on a live cluster (`npm run verify-atlas-search` — unit tests cannot prove this), cursor pagination boundaries, and cache purged on write.** Run them and iterate until green **before reporting back**. **Run the full local suite, not just CI's curated subset** — CI runs a subset (see [CI](#ci-githubworkflows)), so green CI is not proof the whole suite passes.
+2. **Tests are the contract, and you run them.** Write or extend tests (jest) covering the cases and invariants from step 1 — not just the happy path. For commerce that specifically means: **webhook idempotency (same event twice → one fulfilment), callback-vs-webhook race, server-side price/coupon recomputation rejecting tampered input, the Atlas query shape actually parsing on a live cluster (`npm run verify-atlas-search` — unit tests cannot prove this), cursor pagination boundaries, and cache purged on write.** Run them and iterate until green **before reporting back**. While coding, run only the tests for what you changed (`npx jest path/to/file.test.js` or `--findRelatedTests`). The **full backend suite runs in CI** (`Backend full suite` check, every PR) — that check, not a local run, is the proof the whole suite passes. `Test & Coverage` alone is a curated subset.
 
 3. **Feature and optimization are two separate passes — never the same diff.** Get the change correct and tested first, commit that. *Then* optimize as a distinct change with the tests standing guard: green means behavior was preserved; red means the optimization broke something and you know instantly. (Adding a cache layer, swapping a Mongo regex search to Atlas Search, or introducing an index is an *optimization pass*.)
 
@@ -120,7 +120,7 @@ A change is not done until, as applicable:
 
 - [ ] Plan was confirmed (for non-trivial work).
 
-- [ ] Backend jest passes locally — **full suite, including new tests for this change** — and clears the **60% line-coverage floor**.
+- [ ] Backend jest passes — the **`Backend full suite`** CI check is green (every test file, including new tests for this change) and **`Test & Coverage`** clears the **60% line-coverage floor**. Your touched test files also pass locally.
 
 - [ ] Frontend `lint → test → build` passes.
 
@@ -310,7 +310,9 @@ Rules: `noindex` (SeoPanel/PageSeo) drops a page from both `<head>` robots and `
 
 - `ci.yml` — backend jest + 60% line-coverage floor. Triggers on `Back-end/server/**`.
 
-- Deploy: **platform auto-deploy** on `main` push (Railway + Vercel git integrations). No GitHub Actions deploy workflow. Gating = branch protection requiring the two CI checks above. Note: both CI jobs currently run a **curated test subset**, not the full suites — so **run the full suite locally** before declaring anything done; green CI is not proof the whole suite passes.
+- Deploy: **platform auto-deploy** on `main` push (Railway + Vercel git integrations). No GitHub Actions deploy workflow. Gating = branch protection requiring the two CI checks above. Note: `Test & Coverage` runs a **curated subset** (plus the coverage floor).
+
+- `ci-backend-full.yml` — **every** backend test file, 4 shards, one summary check **`Backend full suite`** (runs on every PR; green in seconds when the backend didn't change). This replaces running the full backend suite locally. Frontend lint → test → build already run in `ci-frontend.yml` on every PR, so a local `next build` is not required either.
 
 ### Git actions — standing authorization (owner decision, 2026-11-21)
 
@@ -325,8 +327,8 @@ The owner has given a **standing authorization** so sessions don't wait for a pe
 
 **Auto-merge** (`gh pr merge <n> --squash`, no `--admin`) is allowed **only when ALL of these hold:**
 1. **CI is green** — `gh pr checks <n>` shows every check passed (not pending).
-2. **Frontend changed →** `npm run lint`, `npm test`, `npm run build` in `Front-end/web` all passed locally.
-3. **Backend changed →** the **full** local jest suite in `Back-end/server` is clean (`--maxWorkers=4`). A timeout under load counts as clean only if that file passes on a solo rerun.
+2. **Frontend changed →** the `Lint`, `Unit Tests` and `Build` CI checks passed (`ci-frontend.yml`). No local `next build` is needed; run `npm run lint` and your touched tests locally while coding.
+3. **Backend changed →** the **`Backend full suite`** CI check passed (every backend test file). No local full run is needed.
 4. **Up to date with `main`** — `git fetch origin && git merge-base --is-ancestor origin/main HEAD` succeeds.
 5. **Not the money path.** This must print nothing:
    `git diff --name-only origin/main...HEAD | grep -iE 'razorpay|payment|payee|checkout|coupon|refund|pricing|productPrice|deliveryFee|deliveryZone|shippingClass|shippingEstimate|invoice|cart|webhook|splitPayment|salesPay|returnRefund|orderController|routes/orders\.js|orderService|orderStatus|orderFulfilment|orderLines|orderExtraCharge|orderCancellation|orderReturns|models/(Order|Payment|Coupon|Cart)\.js'`
@@ -418,7 +420,7 @@ Because prod runs with `autoIndex: false`, the live index set can silently diver
 
 - **Never log per-request telemetry to MongoDB** — one insert per request made `rate_limit_events` 95% of the database and forced an Atlas tier upgrade. Redis holds the counters.
 
-- **Never trust green CI as full coverage** — CI runs a curated subset; run the full suite locally.
+- **Never treat `Test & Coverage` alone as full coverage** — it is a curated subset; the `Backend full suite` check is the full run.
 
 - **Never smuggle an optimization** (cache layer, index, search-engine swap) into a feature diff — separate pass, tests standing guard.
 

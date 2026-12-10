@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import SeoSchema from "./shared/seoSchema.js";
 import slugHistoryPlugin from './plugins/slugHistory.js';
+import noLegacyWpUrlsPlugin from './plugins/noLegacyWpUrls.js';
 
 const ArticleSchema = new mongoose.Schema(
   {
@@ -52,5 +53,7 @@ ArticleSchema.pre("save", function () {
 
 // Old slugs are kept so a renamed URL 301s instead of 404ing — see the plugin.
 ArticleSchema.plugin(slugHistoryPlugin);
+
+ArticleSchema.plugin(noLegacyWpUrlsPlugin);
 
 export default mongoose.model("Article", ArticleSchema);

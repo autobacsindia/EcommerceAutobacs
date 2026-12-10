@@ -60,6 +60,25 @@ class ReturnRequestRepository {
    * (utils/teamWorkflow.returnRefundState), for a page of orders. Index order_1;
    * bounded by the caller's page of order ids.
    */
+  /**
+   * Return refunds sent through Razorpay that have not yet settled — the automatic
+   * refund check's candidate set for returns. A gateway refund moves the return to
+   * `refunded` and the refund to `processing`, so this rides the `{ status, createdAt }`
+   * index; keyset-paged on _id and bounded by `since` and `limit`.
+   * @param {{ since: Date, afterId?: any, limit?: number }} args
+   */
+  async findUnsettledGatewayRefunds({ since, afterId = null, limit = 20 }) {
+    const q = {
+      status: 'refunded',
+      createdAt: { $gte: since },
+      'refund.method': { $ne: 'offline' },
+      'refund.status': 'processing',
+      'refund.razorpayRefundId': { $type: 'string' },
+    };
+    if (afterId) q._id = { $gt: afterId };
+    return ReturnRequest.find(q).select('_id refund.razorpayRefundId').sort({ _id: 1 }).limit(limit).lean();
+  }
+
   async findRefundStateForOrders(orderIds) {
     if (!orderIds?.length) return [];
     return ReturnRequest.find({ order: { $in: orderIds } })
