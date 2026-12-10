@@ -89,37 +89,16 @@ export const generateTokenPair = (user, ipAddress = null, userAgent = null) => {
 export const storeRefreshToken = async (user, refreshToken, expiresAt, ipAddress = null, deviceInfo = null) => {
   // Hash the refresh token before storing
   const hashedToken = crypto.createHash('sha256').update(refreshToken).digest('hex');
-  
-  // Clean up expired tokens
-  user.refreshTokens = user.refreshTokens.filter(rt => rt.expiresAt > new Date());
+  const entry = newTokenEntry(hashedToken, expiresAt, ipAddress, deviceInfo);
 
-  // Cap active sessions per user (per-role). When full, evict the oldest so there's
-  // room for the one we're about to add.
-  const maxSessions = maxSessionsFor(user);
-  if (user.refreshTokens.length >= maxSessions) {
-    user.refreshTokens.sort((a, b) => a.createdAt - b.createdAt); // oldest first
-    const evicted = user.refreshTokens.splice(0, user.refreshTokens.length - (maxSessions - 1));
-    for (const rt of evicted) {
-      // Keep Redis consistent with Mongo (otherwise the evicted session lingers in
-      // the cache until its own TTL) and make this involuntary logout observable.
-      sessionStore.revokeSession(user._id.toString(), rt.token).catch(() => {});
-      console.warn(
-        `[Session] Evicted oldest session — session cap (${maxSessions}) reached | ` +
-        `User: ${user._id} | Device: ${rt.deviceInfo || 'unknown'}`
-      );
-    }
-  }
+  // ONE atomic update: drop expired sessions, append this one, keep the newest
+  // `maxSessions`. The old read-modify-`save()` raced: two logins/refreshes for
+  // the same account each rewrote the whole array from a stale copy, so one lost
+  // with a VersionError (and the user was signed out) or, worse, silently put
+  // back a token the other had just rotated away. (Production, 2026-12-10.)
+  const before = await swapRefreshTokens(user, { add: entry });
+  if (before) logEvictions(user, before);
 
-  // Add new refresh token to MongoDB (backup)
-  user.refreshTokens.push({
-    token: hashedToken,
-    expiresAt,
-    ipAddress,
-    deviceInfo
-  });
-  
-  await user.save();
-  
   // ALSO store in Redis for fast validation and distributed access (NEW!)
   const ttlSeconds = Math.floor((expiresAt - new Date()) / 1000);
   await sessionStore.storeSession(
@@ -129,6 +108,81 @@ export const storeRefreshToken = async (user, refreshToken, expiresAt, ipAddress
     ttlSeconds
   );
 };
+
+/**
+ * A `refreshTokens` entry shaped as Mongoose would store it. Pipeline updates
+ * bypass schema casting, so `_id`/`createdAt` are set here and `expiresAt` is
+ * forced to a Date.
+ */
+function newTokenEntry(token, expiresAt, ipAddress, deviceInfo) {
+  return {
+    _id: new User.base.Types.ObjectId(),
+    token,
+    expiresAt: new Date(expiresAt),
+    deviceInfo: deviceInfo ?? null,
+    ipAddress: ipAddress ?? null,
+    createdAt: new Date(),
+  };
+}
+
+/**
+ * Atomically rewrite a user's `refreshTokens`: remove `removeHash` (when given),
+ * drop expired entries, append `add`, and keep only the newest `maxSessions`
+ * (entries are appended in time order, so the array tail is the newest).
+ *
+ * With `removeHash`, the update only matches while that token is still present —
+ * so of two requests rotating the SAME token, exactly one wins.
+ *
+ * @returns {Promise<Array|null>} the array as it was BEFORE the update, or null
+ *   when nothing matched (the token was already gone / the user no longer exists).
+ */
+async function swapRefreshTokens(user, { removeHash = null, add }) {
+  const now = new Date();
+  const maxSessions = maxSessionsFor(user);
+  const keep = removeHash
+    ? { $and: [{ $gt: ['$$rt.expiresAt', now] }, { $ne: ['$$rt.token', removeHash] }] }
+    : { $gt: ['$$rt.expiresAt', now] };
+  const filter = removeHash ? { _id: user._id, 'refreshTokens.token': removeHash } : { _id: user._id };
+
+  const before = await User.findOneAndUpdate(
+    filter,
+    [{
+      $set: {
+        refreshTokens: {
+          $slice: [
+            {
+              $concatArrays: [
+                { $filter: { input: { $ifNull: ['$refreshTokens', []] }, as: 'rt', cond: keep } },
+                [{ $literal: add }],
+              ],
+            },
+            -maxSessions,
+          ],
+        },
+      },
+    }],
+    { new: false, projection: { refreshTokens: 1 }, lean: true },
+  );
+  return before ? before.refreshTokens || [] : null;
+}
+
+/** Log + un-cache sessions pushed out by the per-user session cap. */
+function logEvictions(user, before, removedHash = null) {
+  const now = new Date();
+  const maxSessions = maxSessionsFor(user);
+  const live = before.filter((rt) => rt.expiresAt > now && rt.token !== removedHash);
+  const overflow = live.length + 1 - maxSessions;
+  if (overflow <= 0) return;
+  for (const rt of live.slice(0, overflow)) {
+    // Keep Redis consistent with Mongo (otherwise the evicted session lingers in
+    // the cache until its own TTL) and make this involuntary logout observable.
+    sessionStore.revokeSession(user._id.toString(), rt.token).catch(() => {});
+    console.warn(
+      `[Session] Evicted oldest session — session cap (${maxSessions}) reached | ` +
+      `User: ${user._id} | Device: ${rt.deviceInfo || 'unknown'}`
+    );
+  }
+}
 
 /**
  * Validate and verify refresh token (Redis fast path → MongoDB source of truth).
@@ -226,9 +280,9 @@ export const findUserByRefreshToken = async (UserModel, refreshToken) => {
 export const revokeRefreshToken = async (user, refreshToken) => {
   const hashedToken = crypto.createHash('sha256').update(refreshToken).digest('hex');
   
-  // Remove from MongoDB
-  user.refreshTokens = user.refreshTokens.filter(rt => rt.token !== hashedToken);
-  await user.save();
+  // Remove from MongoDB — an atomic $pull, never a whole-array save (see
+  // storeRefreshToken for the race that caused).
+  await User.updateOne({ _id: user._id }, { $pull: { refreshTokens: { token: hashedToken } } });
   
   // ALSO remove from Redis for immediate distributed invalidation (NEW!)
   await sessionStore.revokeSession(user._id.toString(), hashedToken);
@@ -278,6 +332,23 @@ export const revokeAllRefreshTokens = async (user) => {
   user.sessionVersion = (user.sessionVersion || 0) + 1;
 };
 
+// How long a request that lost a rotation race waits for the winner's successor.
+const GRACE_WAIT_STEPS_MS = [25, 50, 100, 150, 250]; // ~0.6 s in all
+
+/**
+ * Wait briefly for a concurrent rotation of the same token to publish its
+ * successor to the grace cache. Returns it, or null if none appears.
+ * @param {string} oldTokenHash - sha256 of the presented refresh token
+ */
+export const waitForRotationGrace = async (oldTokenHash) => {
+  for (const ms of GRACE_WAIT_STEPS_MS) {
+    const grace = await sessionStore.getRotationGrace(oldTokenHash);
+    if (grace) return grace;
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  }
+  return sessionStore.getRotationGrace(oldTokenHash);
+};
+
 /**
  * Rotate refresh token (generate new one and revoke old one)
  * DETECTS TOKEN REUSE: If old token was already revoked, this is a reuse attack
@@ -320,25 +391,36 @@ export const rotateRefreshToken = async (user, oldRefreshToken, ipAddress = null
     throw new Error('REFRESH_TOKEN_REUSE_DETECTED');
   }
 
-  // Normal rotation: revoke old token, generate new one
-  await revokeRefreshToken(user, oldRefreshToken);
-
-  // Generate new token pair
+  // Generate the successor, then swap it in for the old token in ONE atomic
+  // update that only matches while the old token is still present. Two requests
+  // rotating the same token (two tabs, Edge middleware + api-client) therefore
+  // have exactly one winner; the loser hands back the winner's successor.
   const tokens = generateTokenPair(user, ipAddress, userAgent);
-
-  // Store new refresh token
-  await storeRefreshToken(
-    user,
-    tokens.refreshToken,
+  const entry = newTokenEntry(
+    crypto.createHash('sha256').update(tokens.refreshToken).digest('hex'),
     tokens.refreshTokenExpiry,
     ipAddress,
-    userAgent
+    userAgent,
   );
+  const before = await swapRefreshTokens(user, { removeHash: hashedToken, add: entry });
+  if (!before) {
+    // Lost the race: another request rotated this token a moment ago. Its
+    // successor is published to the grace cache right after its swap.
+    const grace = await waitForRotationGrace(hashedToken);
+    if (grace) return grace;
+    throw new Error('REFRESH_TOKEN_ROTATION_RACE');
+  }
+  logEvictions(user, before, hashedToken);
 
   // Cache the successor under the OLD token's hash so concurrent/lagging
   // refresh requests carrying the old token coalesce onto this same result
   // (idempotent rotation) instead of racing into a 401 / reuse wipe.
   await sessionStore.storeRotationGrace(hashedToken, tokens, ROTATION_GRACE_SECONDS);
+
+  // Redis: retire the old session, register the new one.
+  await sessionStore.revokeSession(user._id.toString(), hashedToken);
+  const ttlSeconds = Math.floor((entry.expiresAt - new Date()) / 1000);
+  await sessionStore.storeSession(user._id.toString(), entry.token, { ipAddress, deviceInfo: userAgent }, ttlSeconds);
 
   return tokens;
 };
