@@ -48,7 +48,6 @@ export const MAX_SPAN_DAYS = 62;
 export const BACKDATE_DAYS = 7;
 const CLIENT_ID_RE = /^[\w-]{8,64}$/;
 const NEWEST = Object.freeze({ field: 'createdAt', dir: -1, type: 'date' });
-const OLDEST = Object.freeze({ field: 'createdAt', dir: 1, type: 'date' });
 // `days` is read only to evaluate the live team clash of pending rows; it is never returned in a list.
 const LIST_SELECT = 'number employee leaveType from to firstHalfOnly secondHalfOnly halfDays year paid reason status approver decisions requestedBy cancelledAt needsManagement teamClash documentRequired certificate days rev createdAt';
 
@@ -564,13 +563,13 @@ async function page(query, sort, sortName, { cursor, limit }) {
 export const listEmployeeLeave = (employeeId, opts = {}) => page({ employee: employeeId }, NEWEST, 'newest', opts);
 
 /**
- * The caller's decision inbox, oldest first. HR/admin: everything waiting for
+ * The caller's decision inbox, newest first (owner, 2026-12-10). HR/admin: everything waiting for
  * HR. A team head: requests waiting for them. Anyone else: 403.
  */
 export async function leaveInbox(actor, opts = {}) {
-  if (isHrOrAdmin(actor)) return page({ status: 'pending_hr' }, OLDEST, 'oldest', opts);
+  if (isHrOrAdmin(actor)) return page({ status: 'pending_hr' }, NEWEST, 'newest', opts);
   if (isActiveStaffUser(actor) && actor.staff.isHead === true) {
-    return page({ approver: actor._id, status: 'pending_head' }, OLDEST, 'oldest', opts);
+    return page({ approver: actor._id, status: 'pending_head' }, NEWEST, 'newest', opts);
   }
   throw fail('Only team heads and HR have a leave inbox', 403);
 }

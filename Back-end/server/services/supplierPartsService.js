@@ -213,29 +213,32 @@ export async function reviewSupplierChange(actor, orderId, itemId, partId, { dec
 }
 
 const REVIEW_PAGE = 50;
-const REVIEW_SORTS = Object.freeze({ oldest: { field: 'workflow.reviewPendingAt', dir: 1, type: 'date' } });
+// Newest first (owner, 2026-12-10). workflow_review_pending ({ reviewPendingAt: 1, _id: 1 })
+// serves this order read backwards — no new index.
+const REVIEW_SORTS = Object.freeze({ newest: { field: 'workflow.reviewPendingAt', dir: -1, type: 'date' } });
 
 /**
- * Accounts' list: every supplier change waiting for review, across orders, oldest
+ * Accounts' list: every supplier change waiting for review, across orders, newest
  * first. A keyset page of ORDERS (workflow_review_pending); each brings its waiting changes.
  */
 export async function pendingSupplierChanges(actor, params = {}) {
   if (!workflowCan.accounts(actor) && !workflowCan.procurement(actor)) throw fail('Not authorized.', 403);
   const f = plainQuery(params);
   const page = await keysetPage({
-    query: { 'workflow.reviewPendingAt': { $type: 'date' } }, sorts: REVIEW_SORTS, sortName: 'oldest', cursor: f.after, pageSize: REVIEW_PAGE,
+    query: { 'workflow.reviewPendingAt': { $type: 'date' } }, sorts: REVIEW_SORTS, sortName: 'newest', cursor: f.after, pageSize: REVIEW_PAGE,
     find: orderRepository.pageReviewPending,
   });
   const mayReview = workflowCan.accounts(actor);
   const changes = [];
   for (const o of page.items) {
+    const mine = [];
     for (const l of o.workflow?.lines || []) {
       const item = (o.items || []).find((i) => idOf(i._id) === idOf(l.itemId));
       const parts = l.parts || [];
       for (const p of parts) {
         if (p.reviewStatus !== REVIEW.PENDING) continue;
         const now = parts.find((x) => idOf(x._id) === idOf(p.replacedWith));
-        changes.push({
+        mine.push({
           orderId: idOf(o._id), orderNumber: orderNumber(o), itemId: idOf(l.itemId), itemName: item?.name || '',
           partId: idOf(p._id), what: p.what || '',
           from: p.supplierName || '', to: now?.supplierName || '',
@@ -244,6 +247,9 @@ export async function pendingSupplierChanges(actor, params = {}) {
         });
       }
     }
+    // One order's changes, newest first too.
+    mine.sort((x, y) => new Date(y.changedAt || 0) - new Date(x.changedAt || 0));
+    changes.push(...mine);
   }
   return { changes, nextAfter: page.nextCursor };
 }

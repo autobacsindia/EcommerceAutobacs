@@ -104,20 +104,22 @@ describe('search', () => {
 describe('filter and sort', () => {
   it('"Paid to" bank or UPI; anything else is everything', async () => {
     expect(names(await pr.supplierPayGroups(admin, { method: 'upi' }))).toEqual(['Profender India']);
-    expect(names(await pr.supplierPayGroups(admin, { method: 'bank' }))).toEqual(['Bosch Distributor', '3M Car Care']);
+    expect(names(await pr.supplierPayGroups(admin, { method: 'bank' }))).toEqual(['3M Car Care', 'Bosch Distributor']); // newest first
     expect((await pr.supplierPayGroups(admin, { method: 'cash' })).groups).toHaveLength(3);
   });
 
   it.each([
+    // Newest = the supplier whose latest approved payment is newest (3M: #6, Bosch: #3, Profender: #2).
+    ['newest', ['3M Car Care', 'Bosch Distributor', 'Profender India']],
     ['oldest', ['Bosch Distributor', 'Profender India', '3M Car Care']],
     ['total_desc', ['Bosch Distributor', '3M Car Care', 'Profender India']],
     ['count_desc', ['3M Car Care', 'Bosch Distributor', 'Profender India']],
     ['name', ['3M Car Care', 'Bosch Distributor', 'Profender India']],
-    ['random', ['Bosch Distributor', 'Profender India', '3M Car Care']],
+    ['random', ['3M Car Care', 'Bosch Distributor', 'Profender India']],
   ])('%s', async (sort, expected) => {
     const res = await pr.supplierPayGroups(admin, { sort });
     expect(names(res)).toEqual(expected);
-    expect(res.sort).toBe(sort === 'random' ? 'oldest' : sort);
+    expect(res.sort).toBe(sort === 'random' ? 'newest' : sort);
   });
 
   it('the summary counts and totals what is shown', async () => {
@@ -161,6 +163,11 @@ describe('a held payment, as the pay queue shows it', () => {
     const held = requests.find((r) => r.id === String(_id));
     expect(held.hold).toMatchObject({ note: 'Funds arrive Friday', byName: 'Meera' });
     expect(requests.find((r) => r.status === 'approved')).toBeUndefined();
+  });
+
+  it('one supplier\'s payments are newest first', async () => {
+    const detail = await pr.supplierPayGroup(admin, (await pr.supplierPayGroups(admin, { q: '3m' })).groups[0].id);
+    expect(detail.requests.map((r) => r.number)).toEqual(['PR-0006', 'PR-0005', 'PR-0004']);
   });
 
   it('an approved payment carries no hold', async () => {

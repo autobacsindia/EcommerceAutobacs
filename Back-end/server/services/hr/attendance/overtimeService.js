@@ -33,8 +33,11 @@ import { shapeDay } from './dayService.js';
 
 const PAGE_MAX = 50;
 const TEAM_MAX = 2000; // employees of one team, for a head's filter
-const SORT = Object.freeze({ field: 'date', dir: 1, type: 'string' });
-const CURSOR = 'ot-pending';
+// Newest day first (owner, 2026-12-10). hr_day_ot_pending ({ overtimeStatus, date, _id }) is
+// read backwards. A new cursor name, so a cursor from the old oldest-first order is refused
+// instead of being read the wrong way round.
+const SORT = Object.freeze({ field: 'date', dir: -1, type: 'string' });
+const CURSOR = 'ot-pending-newest';
 const NOTE_MAX = 300;
 
 /**

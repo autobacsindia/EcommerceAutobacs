@@ -362,7 +362,7 @@ describe('Procurement records, accounts approves', () => {
     });
 
     it('the list is a cursor page riding workflow_review_pending', async () => {
-      const plan = await Order.find({ 'workflow.reviewPendingAt': { $type: 'date' } }).sort({ 'workflow.reviewPendingAt': 1, _id: 1 }).explain('queryPlanner');
+      const plan = await Order.find({ 'workflow.reviewPendingAt': { $type: 'date' } }).sort({ 'workflow.reviewPendingAt': -1, _id: -1 }).explain('queryPlanner'); // newest first, read backwards
       const text = JSON.stringify(plan);
       expect(text).toContain('workflow_review_pending');
     });

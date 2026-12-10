@@ -78,7 +78,7 @@ describe('GET /api/v1/admin/to-pay', () => {
     await paymentRequest({ approvedAt: daysAgo(3) });
     await bankRefund();
     const res = await get(adminToken).expect(200);
-    expect(res.body.items.map((r) => r.type)).toEqual(['supplier', 'refund_bank']); // longest waiting first
+    expect(res.body.items.map((r) => r.type)).toEqual(['supplier', 'refund_bank']); // newest created first
     const refund = res.body.items[1];
     expect(refund).toMatchObject({
       type: 'refund_bank', typeLabel: 'Customer refund — bank transfer', who: 'Amalek John', amount: 11610,
@@ -154,10 +154,19 @@ describe('GET /api/v1/admin/to-pay', () => {
     expect((await get(adminToken).expect(200)).body.items).toEqual([]);
   });
 
+  it('puts the newest record on top, by when it was created — not by how long it has waited', async () => {
+    // The old request was approved only today; the new one was approved days ago.
+    await paymentRequest({ number: 'PR-OLD', createdAt: daysAgo(9), approvedAt: daysAgo(0) });
+    await paymentRequest({ number: 'PR-NEW', createdAt: daysAgo(1), approvedAt: daysAgo(1) });
+    await paymentRequest({ number: 'PR-MID', createdAt: daysAgo(5), approvedAt: daysAgo(4) });
+    const res = await get(adminToken).expect(200);
+    expect(res.body.items.map((r) => r.ref)).toEqual(['PR-NEW', 'PR-MID', 'PR-OLD']);
+  });
+
   it('pages by cursor without repeating or dropping a row, and refuses a bad cursor', async () => {
     const n = PAGE_SIZE + 7;
-    // Same waiting time on several rows: the key must break the tie.
-    await Promise.all(Array.from({ length: n }, (_, i) => paymentRequest({ approvedAt: daysAgo(10 - (i % 3)) })));
+    // Same creation time on several rows: the key must break the tie.
+    await Promise.all(Array.from({ length: n }, (_, i) => paymentRequest({ createdAt: daysAgo(10 - (i % 3)) })));
     const first = await get(adminToken).expect(200);
     expect(first.body.items).toHaveLength(PAGE_SIZE);
     expect(first.body.summary.count).toBe(n);
@@ -165,8 +174,14 @@ describe('GET /api/v1/admin/to-pay', () => {
     expect(second.body.items).toHaveLength(7);
     expect(second.body.nextCursor).toBeNull();
     expect(second.body.summary).toBeUndefined();
-    expect(new Set([...first.body.items, ...second.body.items].map((r) => r.key)).size).toBe(n);
+    const all = [...first.body.items, ...second.body.items];
+    expect(new Set(all.map((r) => r.key)).size).toBe(n);
+    // Newest first across the page break, too.
+    for (let i = 1; i < all.length; i += 1) expect(all[i - 1].createdAt >= all[i].createdAt).toBe(true);
     await get(adminToken, '?cursor=not-a-cursor').expect(400);
+    // A cursor from the old "longest waiting" order restarts the list instead of skipping rows.
+    const oldShape = Buffer.from(JSON.stringify([all[0].createdAt, all[0].key])).toString('base64url');
+    await get(adminToken, `?cursor=${oldShape}`).expect(400);
   });
 
   it('changes nothing: reading the list twice leaves every record as it was', async () => {
