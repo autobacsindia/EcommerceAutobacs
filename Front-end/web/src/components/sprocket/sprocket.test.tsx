@@ -92,6 +92,17 @@ describe('SprocketText links', () => {
     expect(refHref({ key: 'r', label: 'x', href: 'javascript:alert(1)' }, sales)).toBeNull();
   });
 
+  it('renders a Markdown table with a header, right-aligned money and linked first cells', () => {
+    const text = '**₹2,000 paid in November.**\n\n| Team | Payments | Total |\n|---|---|---|\n| Procurement [[ref_1]] | 1 | ₹1,200 |\n| Marketing | 1 | ₹800 |';
+    render(<SprocketText text={text} refs={[{ key: 'ref_1', label: 'lead Ravi', type: 'lead', id: 'a'.repeat(24), query: 'Ravi' }]} viewer={sales} />);
+    expect(screen.getByRole('table')).toBeTruthy();
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Team', 'Payments', 'Total']);
+    expect(screen.getAllByRole('row')).toHaveLength(3);
+    expect(screen.getByText('₹1,200').className).toContain('text-right');
+    expect(screen.getByRole('link', { name: 'Open lead Ravi' })).toBeTruthy();
+    expect(screen.getByText('₹2,000 paid in November.').tagName).toBe('STRONG');
+  });
+
   it('hides a half-typed marker while streaming', () => {
     expect(streamingText('Order ready [[ref_')).toBe('Order ready ');
     expect(streamingText('Done [[ref_1]]')).toBe('Done [[ref_1]]');
