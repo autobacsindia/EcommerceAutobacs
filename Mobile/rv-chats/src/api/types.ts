@@ -38,6 +38,10 @@ export type Channel = {
   /** Direct messages and groups: everyone else has read up to here (✓✓). null in spaces; absent on an older server. */
   othersReadSeq?: number | null;
   unread: number;
+  /** The two tabs of a space, counted apart (server: Chat vs Order updates). Absent on an older server. */
+  unreadChat?: number;
+  unreadUpdates?: number;
+  lastReadUpdatesSeq?: number;
   notify: NotifyLevel;
   unreadMentions: number;
 };
