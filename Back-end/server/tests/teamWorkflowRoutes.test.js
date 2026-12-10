@@ -271,3 +271,20 @@ it('an opened order carries each line\'s SKU (the variant\'s, else the product\'
   const res = await request(app).get(`${BASE}/staff/work/orders/${o._id}`).set(as(token)).expect(200);
   expect(res.body.order.lines.map((l) => [l.name, l.sku])).toEqual([['Mats', 'MAT-HLX'], ['Snorkel', 'SNK-01'], ['Gone', null]]);
 });
+
+it('setting a refund status by hand: not logged in or the wrong team is refused, never 200', async () => {
+  const orderId = new mongoose.Types.ObjectId();
+  const refundId = new mongoose.Types.ObjectId();
+  const paid = { offlineMethod: 'bank_transfer', reference: 'UTR123456' };
+  for (const [path, body] of [['mark-refunded', paid], ['mark-not-refunded', { reason: 'entered by mistake' }]]) {
+    const url = `${BASE}/staff/work/orders/${orderId}/refunds/${refundId}/${path}`;
+    const anon = await request(app).post(url).send(body);
+    expect([401, 403]).toContain(anon.status);
+    const sales = await request(app).post(url).set(as(await login('staff', { team: 'sales' }))).send(body);
+    expect(sales.status).toBe(403);
+    // An allowed role with a bad body is a 400 from the validator, and an unknown order a 404.
+    const accounts = as(await login('staff', { team: 'accounts' }));
+    expect((await request(app).post(url).set(accounts).send({})).status).toBe(400);
+    expect((await request(app).post(url).set(accounts).send(body)).status).toBe(404);
+  }
+});

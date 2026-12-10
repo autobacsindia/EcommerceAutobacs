@@ -20,6 +20,7 @@ import SimilarProductsSection from '@/components/products/SimilarProductsSection
 import ComplementaryProductsSection from '@/components/products/ComplementaryProductsSection';
 import StickyCartBar from '@/components/products/StickyCartBar';
 import VehicleCards from '@/components/products/VehicleCards';
+import { fitYearLabels, type VehicleFitYear } from '@/lib/vehicleFitYears';
 import Eyebrow from '@/components/ui/Eyebrow';
 import Reveal from '@/components/ui/Reveal';
 import Gallery from '@/components/products/redesign/Gallery';
@@ -66,7 +67,8 @@ interface Product {
   features?: string[];
   whyChoose?: string[];
   packageContents?: string[];
-  compatibleVehicles?: Array<{ make: string; model: string; slug?: string; image?: { url?: string; alt?: string } }>;
+  compatibleVehicles?: Array<{ _id?: string; make: string; model: string; slug?: string; image?: { url?: string; alt?: string } }>;
+  vehicleFitYears?: VehicleFitYear[];
   isActive: boolean;
   isFeatured: boolean;
   averageRating: number;
@@ -302,7 +304,11 @@ export function ProductDetailPageClient({ product }: { product: Product | null }
           <section className={sectionCls}>
             <Eyebrow className="mb-1">Fitment</Eyebrow>
             <h2 className={`${headingCls} mb-8`}>Vehicle Compatibility</h2>
-            <VehicleCards vehicles={product.compatibleVehicles} isDark />
+            <VehicleCards
+              vehicles={product.compatibleVehicles}
+              yearLabels={fitYearLabels(product.vehicleFitYears)}
+              isDark
+            />
           </section>
         )}
 

@@ -1,0 +1,150 @@
+# CI — Backend FULL jest suite (every test file, sharded)
+#
+# ci.yml's "Test & Coverage" runs a curated subset plus the 60% coverage floor and is
+# unchanged. This workflow runs EVERY backend test file, so sessions no longer have to
+# run the full suite locally on the shared dev Mac (where concurrent runs queued for
+# hours behind /tmp/autobacs-heavy.lock).
+#
+# Jobs
+#   changes   — did Back-end/server/** (or this file) change? Fail-safe: unresolvable
+#               base → run everything.
+#   shard     — matrix of 4: `jest --shard=i/4`. Coverage is NOT collected here: the
+#               thresholds in jest.config.js are global, and a single shard cannot meet
+#               them alone. The floor stays enforced by ci.yml.
+#   summary   — ONE stable check name, "Backend full suite", that is green only when
+#               every shard passed (or the backend didn't change). This is the context
+#               to make required in branch protection — never the per-shard names,
+#               which change if the shard count changes.
+#
+# Like ci.yml / ci-frontend.yml there is no `paths:` filter (a required check whose
+# workflow is path-skipped stays pending forever); skipping happens at step level.
+
+name: Backend Full Suite
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: ["**"]
+  # Started by release-slots.yml on the Release PR's head (a PR opened by
+  # GITHUB_TOKEN triggers no pull_request runs). No "before" commit → full suite.
+  workflow_dispatch:
+
+# A new push to the same PR supersedes the old run; don't spend 4 runners on it.
+concurrency:
+  group: backend-full-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: Back-end/server
+
+jobs:
+  changes:
+    name: Detect backend changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.detect.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Detect
+        id: detect
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          else
+            base="${{ github.event.before }}"
+          fi
+          if [ -z "$base" ] \
+             || [ "$base" = "0000000000000000000000000000000000000000" ] \
+             || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            echo "No resolvable base commit; running full suite (fail-safe)."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "$base" HEAD \
+               | grep -qE '^(Back-end/server/|\.github/workflows/ci-backend-full\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No backend changes; full suite not needed."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  shard:
+    name: Backend full suite (shard ${{ matrix.shard }}/4)
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false # one red shard should not hide the others' results
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.x"
+          cache: "npm"
+          cache-dependency-path: Back-end/server/package-lock.json
+
+      # mongodb-memory-server downloads mongod 7.0.14 (~70 MB) on first use; cache it.
+      - name: Cache mongod binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongod-7.0.14-${{ runner.os }}-ubuntu2404
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Same placeholder env as ci.yml; every external integration is mocked.
+      - name: Run shard ${{ matrix.shard }}/4
+        env:
+          NODE_ENV: test
+          JWT_SECRET: ci-test-jwt-secret-not-for-production
+          RAZORPAY_KEY_ID: rzp_test_placeholder
+          RAZORPAY_KEY_SECRET: placeholder_secret
+          SENDGRID_API_KEY: SG.placeholder
+          SENDGRID_FROM_EMAIL: ci@example.com
+          EMAIL_FROM: ci@example.com
+          WORDPRESS_SITE_URL: http://localhost
+          WORDPRESS_API_KEY: ck_placeholder
+          WORDPRESS_API_SECRET: cs_placeholder
+        # 4-vCPU runner: 3 workers leaves a core for mongod.
+        run: npm test -- --shard=${{ matrix.shard }}/4 --maxWorkers=3 --forceExit
+
+      # globalSetup.js writes mongod's last log lines here if it dies mid-run.
+      - name: Upload mongod crash log (if any)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mongod-crash-shard-${{ matrix.shard }}
+          path: /tmp/jest-mongod-crash-*.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  summary:
+    name: Backend full suite
+    needs: [changes, shard]
+    # Always report a concrete success/failure, never "skipped".
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: All shards passed
+        # No checkout in this job, so the workflow's default Back-end/server dir doesn't exist.
+        working-directory: ${{ runner.temp }}
+        run: |
+          echo "backend changed: ${{ needs.changes.outputs.run }}"
+          echo "shards result:   ${{ needs.shard.result }}"
+          if [ "${{ needs.changes.result }}" != "success" ]; then exit 1; fi
+          if [ "${{ needs.changes.outputs.run }}" = "true" ] && [ "${{ needs.shard.result }}" != "success" ]; then
+            exit 1
+          fi

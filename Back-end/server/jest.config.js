@@ -1,6 +1,14 @@
 export default {
   testTimeout: 300000,
   testEnvironment: 'node',
+
+  // Recycle a worker after any test file that leaves it holding more than this.
+  // Every route suite imports app.js (~100 models) into a fresh ESM VM context, and
+  // that memory is not all returned between files, so a worker's heap only grows.
+  // On the first full-suite CI run (4 shards) five suites died with "Jest worker ran
+  // out of memory and crashed" at ~2 GB heap, roughly 400 s in. A fresh worker costs
+  // a second or two; a crashed one costs the file.
+  workerIdleMemoryLimit: '1GB',
   
   // Env must be set before any module (e.g. the razorpayService singleton) is imported,
   // so it runs in setupFiles — ahead of the test framework and the suite's imports.
