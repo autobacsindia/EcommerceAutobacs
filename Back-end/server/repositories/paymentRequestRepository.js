@@ -156,6 +156,15 @@ const paymentRequestRepository = {
     .lean(),
 
   /**
+   * Count and rupee total per team for a list query, in ONE aggregation (Sprocket's
+   * payments report). Not capped: the query is always date-bounded (≤ 2 years).
+   */
+  totalsByTeam: async (query) => PaymentRequest.aggregate([
+    { $match: query },
+    { $group: { _id: '$team', count: { $sum: 1 }, total: { $sum: { $ifNull: ['$amount', 0] } } } },
+  ]).option({ maxTimeMS: 10_000 }),
+
+  /**
    * How many match and what they add up to — counted over at most `cap` rows,
    * so a huge match costs a bounded read. `capped` says the real count is higher.
    */

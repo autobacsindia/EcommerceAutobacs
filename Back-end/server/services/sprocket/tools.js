@@ -332,57 +332,136 @@ async function teamIssues(user, _input, { refs }) {
   return result;
 }
 
-// ── orders summary ──────────────────────────────────────────────────────────
+// ── date ranges (shared by the order and payment reports) ─────────────────
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** The admin overview's own read (same index, same meaning of "an order came in"). */
-export const ORDERS_CAP = 1000;
 const round2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
+const PERIODS = [
+  'today', 'yesterday', 'last_7_days', 'last_30_days', 'this_month', 'last_month',
+  'this_quarter', 'last_quarter', 'this_year', 'last_year',
+];
+/** Widest range one question may ask for: two years, so a report stays one quick aggregation. */
+export const MAX_RANGE_DAYS = 731;
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const pad = (n) => String(n).padStart(2, '0');
+const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate(); // m is 1-12
+const validDay = (d) => ISO_DAY.test(d) && formatIsoDateIST(istStartOfDay(d)) === d;
+
+/** A named period → [from, to] as IST calendar days (YYYY-MM-DD, both inclusive), or [] for "any". */
+export function periodRange(period, today) {
+  const [y, m] = today.split('-').map(Number);
+  const back = (days) => formatIsoDateIST(new Date(istStartOfDay(today).getTime() - days * DAY_MS));
+  const q0 = Math.floor((m - 1) / 3) * 3 + 1; // first month of this quarter
+  switch (period) {
+    case 'today': return [today, today];
+    case 'yesterday': return [back(1), back(1)];
+    case 'last_7_days': return [back(6), today];
+    case 'last_30_days': return [back(29), today];
+    case 'this_month': return [`${y}-${pad(m)}-01`, today];
+    case 'last_month': {
+      const ly = m === 1 ? y - 1 : y;
+      const lm = m === 1 ? 12 : m - 1;
+      return [`${ly}-${pad(lm)}-01`, `${ly}-${pad(lm)}-${pad(lastDay(ly, lm))}`];
+    }
+    case 'this_quarter': return [`${y}-${pad(q0)}-01`, today];
+    case 'last_quarter': {
+      const qy = q0 === 1 ? y - 1 : y;
+      const qm = q0 === 1 ? 10 : q0 - 3;
+      return [`${qy}-${pad(qm)}-01`, `${qy}-${pad(qm + 2)}-${pad(lastDay(qy, qm + 2))}`];
+    }
+    case 'this_year': return [`${y}-01-01`, today];
+    case 'last_year': return [`${y - 1}-01-01`, `${y - 1}-12-31`];
+    default: return [];
+  }
+}
 
 /**
- * How many paid orders came in today (IST) or over the last few days, by
- * status and by where they came from. The same read and the same meaning as
- * the admin overview's "Today" card: a paid order that entered the team
- * workflow, plus the orders in the pipeline right now by step. Every staff
- * member gets the counts; only the admin gets the rupee value (company money
- * is the admin's screen).
+ * The range a report covers, from a named period and/or explicit from/to days
+ * (explicit days win). Never runs past today. { from, to, days } or { error }.
+ * Exported for tests.
+ */
+export function resolveRange({ period, from, to } = {}, today, { defaultPeriod = 'today' } = {}) {
+  if (from && !validDay(from)) return { error: `"${from}" is not a date. Use YYYY-MM-DD.` };
+  if (to && !validDay(to)) return { error: `"${to}" is not a date. Use YYYY-MM-DD.` };
+  const named = from || to ? [] : periodRange(period || defaultPeriod, today);
+  let start = from || named[0] || null;
+  let end = to || named[1] || null;
+  if (!start && !end) return { error: 'Say which dates you mean.' };
+  if (!end || end > today) end = today;
+  if (!start) start = formatIsoDateIST(new Date(istStartOfDay(end).getTime() - (MAX_RANGE_DAYS - 1) * DAY_MS));
+  if (start > end) return { error: `The start date ${start} is after the end date ${end}.` };
+  const days = Math.round((istStartOfDay(end).getTime() - istStartOfDay(start).getTime()) / DAY_MS) + 1;
+  if (days > MAX_RANGE_DAYS) {
+    return { tooLong: true, error: `That is ${days} days. One question can cover at most 2 years (${MAX_RANGE_DAYS} days). Ask for a shorter range, or split it into two.` };
+  }
+  return { from: start, to: end, days };
+}
+
+const isAccountsStaff = (u) => isActiveStaff(u) && u.staff.team === 'accounts';
+/** Rupee totals are for the people who handle money: the admin and the Accounts team. */
+const seesMoney = (u) => isAdmin(u) || isAccountsStaff(u);
+
+// ── orders summary ──────────────────────────────────────────────────────────
+
+const SOURCE_LABEL = { website: 'website', sales: 'sales team' };
+const NO_ORDERS = { orders: 0, gross: 0, refunds: 0 };
+
+/**
+ * Paid orders over any range (today by default; up to 2 years), by status,
+ * by source and by day (or month, past 62 days) — the admin overview's
+ * meaning of "an order came in", in one aggregation. Everyone gets counts and
+ * the pipeline right now; the admin and Accounts also get gross, refunds, net
+ * and average order value. The money check is here, not in the prompt.
  */
 async function ordersSummary(user, input, { now }) {
-  const days = input.days || 1;
   const today = formatIsoDateIST(now);
-  const since = new Date(istStartOfDay(today).getTime() - (days - 1) * DAY_MS);
-  const [orders, pipeline] = await Promise.all([
-    orderRepository.findPaidWorkflowOrdersSince(since, ORDERS_CAP + 1, now),
+  const asked = input.days
+    ? { from: formatIsoDateIST(new Date(istStartOfDay(today).getTime() - (input.days - 1) * DAY_MS)), to: today }
+    : input;
+  const range = resolveRange(asked, today);
+  if (range.error) return { ...(range.tooLong ? { tooLong: true } : { invalidDates: true }), message: range.error };
+  const money = seesMoney(user);
+  const bucket = range.days > 62 ? 'month' : 'day';
+  const [report, pipeline] = await Promise.all([
+    orderRepository.salesReport({
+      from: istStartOfDay(range.from),
+      to: new Date(istStartOfDay(range.to).getTime() + DAY_MS),
+      money,
+      bucket,
+    }),
     tryRead(() => pipelineCounts(now.getTime())),
   ]);
-  const capped = orders.length > ORDERS_CAP;
-  const rows = orders.slice(0, ORDERS_CAP);
-
-  const byStatus = {};
-  const byDay = {};
-  let fromSalesTeam = 0;
-  for (const o of rows) {
-    const status = o.status || 'unknown';
-    byStatus[status] = (byStatus[status] || 0) + 1;
-    const day = formatIsoDateIST(o.createdAt);
-    byDay[day] = (byDay[day] || 0) + 1;
-    if (o.salesUser) fromSalesTeam += 1;
-  }
+  const t = report?.totals?.[0] || NO_ORDERS;
+  const row = (r) => ({
+    orders: r.orders,
+    ...(money ? { grossRupees: round2(r.gross), refundsRupees: round2(r.refunds), netRupees: round2(r.gross - r.refunds) } : {}),
+  });
+  const bySource = Object.fromEntries((report?.bySource || []).map((r) => [SOURCE_LABEL[r._id] || r._id, row(r)]));
+  const periodKey = bucket === 'month' ? 'month' : 'date';
   return {
-    period: days === 1 ? `today (${today}, India time)` : `the last ${days} days (${formatIsoDateIST(since)} to ${today}, India time)`,
-    counts: 'Paid orders that came in (website and sales team), the same count as the admin overview. Unpaid checkouts are not orders.',
-    orders: rows.length,
-    ...(capped ? { atLeast: true } : {}),
-    fromWebsite: rows.length - fromSalesTeam,
-    fromSalesTeam,
-    byStatus,
+    period: range.from === range.to
+      ? `${range.from} (India time)${range.from === today ? ', today so far' : ''}`
+      : `${range.from} to ${range.to} (India time, ${range.days} days)`,
+    counts: 'Paid orders that came in (website and sales team), dated by when the order was placed. Unpaid checkouts are not orders.',
+    orders: t.orders,
+    ...(money
+      ? {
+        grossSalesRupees: round2(t.gross),
+        refundsRupees: round2(t.refunds),
+        netSalesRupees: round2(t.gross - t.refunds),
+        averageOrderRupees: t.orders ? round2(t.gross / t.orders) : 0,
+        moneyNote: 'Gross is what customers paid for these orders; refunds are money returned on them so far (item cancellations, returns and payment refunds).',
+      }
+      : { value: 'Rupee totals are for the admin and the Accounts team. Ask them for sales value.' }),
+    fromWebsite: bySource.website || row(NO_ORDERS),
+    fromSalesTeam: bySource['sales team'] || row(NO_ORDERS),
+    byStatus: Object.fromEntries((report?.byStatus || []).map((r) => [r._id || 'unknown', row(r)])),
+    ...(range.days > 1
+      ? { [bucket === 'month' ? 'byMonth' : 'byDay']: (report?.byPeriod || []).map((r) => ({ [periodKey]: r._id, ...row(r) })) }
+      : {}),
     pipelineNow: pipeline?.byStage
       ? { meaning: 'Orders in the team workflow right now (not delivered yet), by the step each is at.', ...pipeline }
       : pipeline,
-    ...(days > 1 ? { byDay: Object.entries(byDay).sort(([a], [b]) => a.localeCompare(b)).map(([date, n]) => ({ date, orders: n })) } : {}),
-    ...(isAdmin(user)
-      ? { valueRupees: capped ? null : round2(rows.reduce((s, o) => s + (o.totalAmount || 0), 0)) }
-      : { value: 'Order value is on the admin\'s screen only.' }),
   };
 }
 
@@ -416,8 +495,6 @@ async function queue(user, params, refs) {
     oldestFirst: (page?.requests || []).slice(0, APPROVALS_CAP).map((r) => requestRow(r, refs)),
   };
 }
-
-const isAccountsStaff = (u) => isActiveStaff(u) && u.staff.team === 'accounts';
 
 /**
  * Payment and expense requests waiting for this person. Accounts: the ones
@@ -462,83 +539,63 @@ const PAY_STATUS = Object.freeze({
   open: { status: 'open', label: 'not finished yet' },
   all: { status: '', label: 'any status' },
 });
-const PERIODS = ['today', 'yesterday', 'this_month', 'last_month', 'last_7_days', 'last_30_days', 'this_year', 'any'];
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-const pad = (n) => String(n).padStart(2, '0');
-const monthEnd = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate(); // m is 1-12
-
-/** [from, to] as IST calendar days (YYYY-MM-DD), or [] for "any". Exported for tests. */
-export function periodRange(period, today) {
-  const [y, m] = today.split('-').map(Number);
-  const back = (days) => formatIsoDateIST(new Date(istStartOfDay(today).getTime() - days * DAY_MS));
-  switch (period) {
-    case 'today': return [today, today];
-    case 'yesterday': return [back(1), back(1)];
-    case 'this_month': return [`${y}-${pad(m)}-01`, today];
-    case 'last_month': {
-      const ly = m === 1 ? y - 1 : y;
-      const lm = m === 1 ? 12 : m - 1;
-      return [`${ly}-${pad(lm)}-01`, `${ly}-${pad(lm)}-${pad(monthEnd(ly, lm))}`];
-    }
-    case 'last_7_days': return [back(6), today];
-    case 'last_30_days': return [back(29), today];
-    case 'this_year': return [`${y}-01-01`, today];
-    default: return [];
-  }
-}
-
-/** Count and rupee total of one slice, as the Payments page computes them. */
-async function paySlice(user, params) {
-  const page = await tryRead(() => paymentRequests.list(user, params));
-  if (page?.notAllowed || page?.notFound) return { notAllowed: true };
-  const sum = page?.summary || { count: 0, total: 0, capped: false };
-  return { page, count: sum.count, totalRupees: sum.total ?? null, ...(sum.capped ? { atLeast: true } : {}) };
-}
-
 /**
- * Payment and expense requests in any state over any period: count, rupee
- * total, the biggest few and (for accounts and the admin) a split by team.
- * Read through the Payments page's own list, so the scope is the page's:
- * accounts and the admin see every team, anyone else their own team's.
+ * Payment and expense requests in any state over any range (up to 2 years):
+ * count, the biggest (or newest) few, and a split by team — one grouped
+ * aggregation plus one page read. Scope is the Payments page's: accounts and
+ * the admin see every team, anyone else their own team. Rupee amounts only for
+ * the admin and Accounts (seesMoney); others get counts.
  */
 async function paymentsSummary(user, input, { refs, now }) {
   if (!isAdmin(user) && !isActiveStaff(user)) return { notAllowed: true, message: 'This is outside your access in the panel.' };
-  const which = PAY_STATUS[input.status || 'paid'];
+  const statusKey = input.status || 'paid';
+  const which = PAY_STATUS[statusKey];
   const today = formatIsoDateIST(now);
-  let [from, to] = periodRange(input.period || 'this_month', today);
-  if (input.from && ISO_DAY.test(input.from)) from = input.from;
-  if (input.to && ISO_DAY.test(input.to)) to = input.to;
-  const seesAllTeams = isAdmin(user) || isAccountsStaff(user);
+  const range = resolveRange(input, today, { defaultPeriod: 'this_month' });
+  if (range.error) return { ...(range.tooLong ? { tooLong: true } : { invalidDates: true }), message: range.error };
+  const money = seesMoney(user);
+  const seesAllTeams = money;
   const base = {
     ...(which.status ? { status: which.status } : {}),
-    ...(from ? { from } : {}), ...(to ? { to } : {}),
+    from: range.from,
+    to: range.to,
     // A paid list is dated by when the money went; anything else by when it was raised.
-    ...((from || to) ? { dateOf: input.status === 'paid' || !input.status ? 'paid' : 'raised' } : {}),
+    dateOf: statusKey === 'paid' ? 'paid' : 'raised',
     ...(input.team && seesAllTeams ? { team: input.team } : {}),
     ...(input.search ? { q: input.search } : {}),
     sort: input.sort === 'newest' ? (which.status === 'paid' ? 'paid_recent' : 'newest') : 'amount_desc',
   };
-  const all = await paySlice(user, base);
-  if (all.notAllowed) return all;
-  const result = {
+  const [teams, page] = await Promise.all([
+    tryRead(() => paymentRequests.totalsByTeam(user, base)),
+    tryRead(() => paymentRequests.list(user, base)),
+  ]);
+  if (teams?.notAllowed || page?.notAllowed) return { notAllowed: true, message: 'This is outside your access in the panel.' };
+  const rows = Array.isArray(teams) ? teams : [];
+  const count = rows.reduce((n, r) => n + r.count, 0);
+  const total = round2(rows.reduce((n, r) => n + r.total, 0));
+  const listed = (page?.requests || []).slice(0, APPROVALS_CAP).map((r) => {
+    const out = requestRow(r, refs);
+    if (!money) delete out.amountRupees;
+    return out;
+  });
+  return {
     scope: seesAllTeams ? (input.team ? `${STAFF_TEAM_LABELS[input.team] || input.team} team` : 'every team') : `your team (${STAFF_TEAM_LABELS[teamOf(user)] || teamOf(user)})`,
     status: which.label,
-    period: from || to ? `${from || 'the start'} to ${to || today} (India time${which.status === 'paid' ? ', by the date the money went' : ', by the date it was raised'})` : 'all time',
+    period: `${range.from} to ${range.to} (India time, ${which.status === 'paid' ? 'by the date the money went' : 'by the date it was raised'})`,
     ...(input.search ? { matching: input.search } : {}),
-    count: all.count,
-    totalRupees: all.totalRupees,
-    ...(all.atLeast ? { atLeast: true } : {}),
-    note: 'Rupees. A foreign bill not yet paid has no rupee amount yet and is not in the total.',
-    [input.sort === 'newest' ? 'newest' : 'biggest']: (all.page?.requests || []).slice(0, APPROVALS_CAP).map((r) => requestRow(r, refs)),
+    count,
+    ...(money
+      ? { totalRupees: total, note: 'Rupees. A foreign bill not yet paid has no rupee amount yet and is not in the total.' }
+      : { value: 'Rupee totals are for the admin and the Accounts team. You can see each request of your team on the Payments page.' }),
+    ...(seesAllTeams && !input.team
+      ? {
+        byTeam: rows
+          .map((r) => ({ team: STAFF_TEAM_LABELS[r._id] || r._id, count: r.count, totalRupees: round2(r.total) }))
+          .sort((x, y) => y.totalRupees - x.totalRupees),
+      }
+      : {}),
+    [input.sort === 'newest' ? 'newest' : 'biggest']: listed,
   };
-  if (seesAllTeams && !input.team && input.group_by === 'team') {
-    const rows = await Promise.all(STAFF_TEAM_VALUES.map(async (team) => {
-      const s = await paySlice(user, { ...base, team, sort: 'newest' });
-      return { team: STAFF_TEAM_LABELS[team] || team, count: s.count, totalRupees: s.totalRupees, ...(s.atLeast ? { atLeast: true } : {}) };
-    }));
-    result.byTeam = rows.filter((r) => r.count > 0).sort((a, b) => (b.totalRupees || 0) - (a.totalRupees || 0));
-  }
-  return result;
 }
 
 const pickCounts = (h) => Object.fromEntries(
@@ -607,10 +664,15 @@ export const TOOL_DEFS = Object.freeze([
   },
   {
     name: 'orders_summary',
-    description: 'For every staff member: how many paid orders came in today (India time) or over the last few days (days 1-7, default 1 = today), split by status and by website vs sales team, and pipelineNow: how many orders are in the team workflow right now at each step and how many are overdue. The admin also gets the total rupee value. Use for "how many orders today", "orders this week", "orders in the pipeline", "how many orders pending".',
+    description: 'Paid orders over ANY date range up to 2 years (India time): how many, split by status, by website vs sales team and by day (or month for long ranges), plus pipelineNow: orders in the team workflow right now at each step and how many are overdue. The admin and Accounts also get gross sales, refunds, net sales and average order value in rupees. Work out the dates from the question: "November" → from 2026-11-01 to 2026-11-30; "last quarter" → period last_quarter. Default is today. Use for "how many orders today", "sales in November", "orders this year", "orders in the pipeline".',
     input_schema: {
       type: 'object',
-      properties: { days: { type: 'integer', minimum: 1, maximum: 7 } },
+      properties: {
+        period: { type: 'string', enum: PERIODS, maxLength: 20 },
+        from: str(10),
+        to: str(10),
+        days: { type: 'integer', minimum: 1, maximum: MAX_RANGE_DAYS },
+      },
       additionalProperties: false,
     },
   },
@@ -621,7 +683,7 @@ export const TOOL_DEFS = Object.freeze([
   },
   {
     name: 'payments_summary',
-    description: 'Payment and expense requests in any state over any period: how many, the rupee total, the biggest (or newest) few, and for accounts and the admin a split by team. Use for "total paid last month", "how much did we pay this month", "expenses paid to suppliers in November", "how much is waiting to be paid", "how much did marketing spend". Accounts and the admin see every team; anyone else sees their own team. Dates are India time. status defaults to paid, period to this_month; from/to (YYYY-MM-DD) override the period. search matches payee, category, order number, request number.',
+    description: 'Payment and expense requests in any state over ANY date range up to 2 years (India time): how many, the biggest (or newest) few and a split by team. Paid ones are dated by when the money went. The admin and Accounts see every team with rupee totals; anyone else sees counts for their own team. Use for "total paid last month", "payments made in November", "how much did marketing spend this quarter", "what is waiting to be paid". status defaults to paid, period to this_month; from/to (YYYY-MM-DD) override the period. search matches payee, category, order number, request number.',
     input_schema: {
       type: 'object',
       properties: {
@@ -631,7 +693,6 @@ export const TOOL_DEFS = Object.freeze([
         to: str(10),
         team: { type: 'string', enum: [...STAFF_TEAM_VALUES], maxLength: 20 },
         search: str(60),
-        group_by: { type: 'string', enum: ['team'], maxLength: 10 },
         sort: { type: 'string', enum: ['biggest', 'newest'], maxLength: 10 },
       },
       additionalProperties: false,

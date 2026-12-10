@@ -2152,6 +2152,15 @@ export async function list(actor, params = {}) {
   return { ...page, requests: await withDeals(await withHoldHistory(items), (r) => shape(r, actor)) };
 }
 
+/**
+ * Count and rupee total per team for the same filters as `list` (same
+ * visibility rule), in one aggregation. For Sprocket's payments report.
+ */
+export async function totalsByTeam(actor, params = {}) {
+  if (!seesAll(actor) && !isActiveStaff(actor)) throw fail('Not authorized.', 403);
+  return paymentRequestRepository.totalsByTeam(listQuery(actor, plainQuery(params)));
+}
+
 /** How many of this person's recent custom payments are read for category suggestions, and how many names are offered. */
 const CUSTOM_LABEL_ROWS = 200;
 const CUSTOM_LABELS_MAX = 30;

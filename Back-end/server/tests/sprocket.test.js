@@ -409,51 +409,103 @@ const payReq = (by, over = {}) => {
   });
 };
 
+describe('date ranges (IST)', () => {
+  let resolveRange; let MAX_RANGE_DAYS;
+  beforeAll(async () => ({ resolveRange, MAX_RANGE_DAYS } = await import('../services/sprocket/tools.js')));
+
+  it('November 2026 by explicit days, last 30 days and this year', () => {
+    expect(resolveRange({ from: '2026-11-01', to: '2026-11-30' }, '2026-12-10')).toEqual({ from: '2026-11-01', to: '2026-11-30', days: 30 });
+    expect(resolveRange({ period: 'last_month' }, '2026-12-10')).toEqual({ from: '2026-11-01', to: '2026-11-30', days: 30 });
+    expect(resolveRange({ period: 'last_30_days' }, '2026-12-10')).toEqual({ from: '2026-11-11', to: '2026-12-10', days: 30 });
+    expect(resolveRange({ period: 'this_year' }, '2026-12-10')).toEqual({ from: '2026-01-01', to: '2026-12-10', days: 344 });
+    expect(resolveRange({ period: 'last_quarter' }, '2026-12-10')).toMatchObject({ from: '2026-07-01', to: '2026-09-30' });
+    expect(resolveRange({ period: 'last_month' }, '2027-01-05')).toMatchObject({ from: '2026-12-01', to: '2026-12-31' });
+  });
+
+  it('"today" and "this year" follow India time, not UTC', async () => {
+    const { formatIsoDateIST } = await import('../utils/datetime.js');
+    // 31 Dec 2026 20:00 UTC is already 1 Jan 2027 in India.
+    const today = formatIsoDateIST(new Date('2026-12-31T20:00:00Z'));
+    expect(today).toBe('2027-01-01');
+    expect(resolveRange({ period: 'this_year' }, today)).toEqual({ from: '2027-01-01', to: '2027-01-01', days: 1 });
+  });
+
+  it('caps one question at two years, never runs past today, and rejects bad dates', () => {
+    expect(resolveRange({ from: '2024-01-01', to: '2026-12-10' }, '2026-12-10')).toMatchObject({ tooLong: true });
+    expect(resolveRange({ from: '2024-12-10', to: '2026-12-10' }, '2026-12-10').days).toBe(MAX_RANGE_DAYS);
+    expect(resolveRange({ from: '2026-12-01', to: '2027-03-01' }, '2026-12-10')).toMatchObject({ to: '2026-12-10' });
+    expect(resolveRange({ from: '2026-02-30' }, '2026-12-10').error).toMatch(/not a date/);
+    expect(resolveRange({ from: '2026-12-09', to: '2026-12-01' }, '2026-12-10').error).toMatch(/after/);
+  });
+});
+
 describe('orders_summary', () => {
-  it('counts today\'s paid orders by status and source; the admin also gets the value', async () => {
-    // Fixed "now" at 15:00 IST so "today" never straddles midnight during the test.
-    const now = new Date('2026-12-09T09:30:00Z');
-    const todayAt = (h) => new Date(now.getTime() - h * HOUR);
-    await paidOrder({ total: 1000, at: todayAt(1) });
-    await paidOrder({ total: 2500, seller: sellerA, status: 'shipped', at: todayAt(2) });
-    await paidOrder({ total: 700, at: new Date('2026-12-07T06:00:00Z') }); // two days ago
-    await salesOrder(sellerA); // unpaid: not an order yet
+  // Fixed "now" at 15:00 IST so "today" never straddles midnight during the test.
+  const now = new Date('2026-12-10T09:30:00Z');
 
-    const refs = new RefBook();
-    const out = await runTool('orders_summary', {}, { user: await asUser(admin), refs, now });
-    const r = JSON.parse(out.content);
-    expect(r).toMatchObject({ orders: 2, fromWebsite: 1, fromSalesTeam: 1, byStatus: { processing: 1, shipped: 1 }, valueRupees: 3500 });
-    expect(r.period).toContain('2026-12-09');
-    expect(out.content).not.toMatch(/9876543210|Ravi|Kumar/);
+  it('any range: November for Accounts with gross, refunds, net and average, by source and status', async () => {
+    await paidOrder({ total: 1000, at: new Date('2026-11-03T06:00:00Z') });
+    const sold = await paidOrder({ total: 3000, seller: sellerA, status: 'shipped', at: new Date('2026-11-20T06:00:00Z') });
+    await Order.collection.updateOne({ _id: sold._id }, { $set: { cancellations: [{ refund: { status: 'completed', amountPaise: 50000 } }] } });
+    await paidOrder({ total: 700, at: new Date('2026-10-31T17:00:00Z') }); // 31 Oct 22:30 IST: October
+    await paidOrder({ total: 900, at: new Date('2026-11-30T19:00:00Z') }); // 1 Dec 00:30 IST: December
+    const r = (await call(accounts, 'orders_summary', { from: '2026-11-01', to: '2026-11-30' }, now)).data;
+    expect(r).toMatchObject({
+      orders: 2, grossSalesRupees: 4000, refundsRupees: 500, netSalesRupees: 3500, averageOrderRupees: 2000,
+      fromWebsite: { orders: 1, grossRupees: 1000 }, fromSalesTeam: { orders: 1, grossRupees: 3000, refundsRupees: 500, netRupees: 2500 },
+    });
+    expect(r.byStatus.shipped).toMatchObject({ orders: 1, grossRupees: 3000 });
+    expect(r.period).toContain('2026-11-01 to 2026-11-30');
+    expect(r.byDay.map((d) => d.date)).toEqual(['2026-11-03', '2026-11-20']);
+  });
 
-    const week = JSON.parse((await runTool('orders_summary', { days: 3 }, { user: await asUser(admin), refs, now })).content);
-    expect(week.orders).toBe(3);
-    expect(week.valueRupees).toBe(4200);
-    expect(week.byDay).toEqual([{ date: '2026-12-07', orders: 1 }, { date: '2026-12-09', orders: 2 }]);
+  it('a payment refund on the order counts when it is larger than the order-side refunds', async () => {
+    const o = await paidOrder({ total: 2000, at: new Date('2026-12-09T06:00:00Z') });
+    await mongoose.connection.collection('payments').insertOne({ order: o._id, user: o.user, amount: 2000, status: 'refunded', refundAmount: 2000 });
+    const r = (await call(admin, 'orders_summary', { period: 'last_7_days' }, now)).data;
+    expect(r).toMatchObject({ grossSalesRupees: 2000, refundsRupees: 2000, netSalesRupees: 0 });
+  });
+
+  it('long ranges come back by month', async () => {
+    await paidOrder({ total: 1000, at: new Date('2026-03-03T06:00:00Z') });
+    await paidOrder({ total: 1000, at: new Date('2026-11-03T06:00:00Z') });
+    const r = (await call(admin, 'orders_summary', { period: 'this_year' }, now)).data;
+    expect(r.orders).toBe(2);
+    expect(r.byMonth).toEqual([
+      { month: '2026-03', orders: 1, grossRupees: 1000, refundsRupees: 0, netRupees: 1000 },
+      { month: '2026-11', orders: 1, grossRupees: 1000, refundsRupees: 0, netRupees: 1000 },
+    ]);
+  });
+
+  it('a Sales staff member gets counts only — no rupee figure anywhere in the result', async () => {
+    await paidOrder({ total: 5432, at: new Date('2026-11-05T06:00:00Z') });
+    for (const who of [sellerA, procA, procHead]) {
+      // eslint-disable-next-line no-await-in-loop
+      const r = await call(who, 'orders_summary', { period: 'last_month' }, now);
+      expect(r.data.orders).toBe(1);
+      expect(r.data.grossSalesRupees).toBeUndefined();
+      expect(r.data.fromWebsite).toEqual({ orders: 1 });
+      expect(r.content).not.toContain('5432');
+    }
+  });
+
+  it('a range over two years is refused plainly, without a query', async () => {
+    const r = (await call(accounts, 'orders_summary', { from: '2023-01-01', to: '2026-12-10' }, now)).data;
+    expect(r.tooLong).toBe(true);
+    expect(r.message).toMatch(/at most 2 years/);
+    expect(r.orders).toBeUndefined();
   });
 
   it('an empty day is zero, not an error', async () => {
-    const r = (await call(admin, 'orders_summary')).data;
-    expect(r).toMatchObject({ orders: 0, fromWebsite: 0, fromSalesTeam: 0, byStatus: {}, valueRupees: 0 });
-  });
-
-  it('every staff member gets the counts; only the admin gets the money', async () => {
-    await paidOrder({ total: 5000 });
-    for (const who of [sellerA, accounts, procA, procHead]) {
-      // eslint-disable-next-line no-await-in-loop
-      const r = await call(who, 'orders_summary');
-      expect(r.data.notAllowed).toBeUndefined();
-      expect(r.data.orders).toBe(1);
-      expect(r.data.valueRupees).toBeUndefined();
-      expect(r.content).not.toContain('5000');
-    }
+    const r = (await call(admin, 'orders_summary', {}, now)).data;
+    expect(r).toMatchObject({ orders: 0, grossSalesRupees: 0, netSalesRupees: 0, byStatus: {} });
   });
 
   it('pipelineNow is there for a member, with no names or money', async () => {
     await paidOrder({ total: 5000 });
     const r = await call(procA, 'orders_summary');
     expect(r.data.pipelineNow).toMatchObject({ openOrders: expect.any(Number), overdue: expect.any(Number), byStage: expect.any(Array) });
-    for (const s of r.data.pipelineNow.byStage) expect(Object.keys(s).sort()).toEqual(['orders', 'overdue', 'stage', 'team']);
+    for (const st of r.data.pipelineNow.byStage) expect(Object.keys(st).sort()).toEqual(['orders', 'overdue', 'stage', 'team']);
     expect(r.content).not.toMatch(/5000|Ravi|Kumar|9876543210/);
   });
 });
@@ -462,22 +514,14 @@ describe('payments_summary', () => {
   const now = new Date('2026-12-10T09:30:00Z');
   const paid = (by, amount, at, over = {}) => payReq(by, { status: 'paid', amount, payment: { method: 'upi', paidAt: at, transactionAt: at }, ...over });
 
-  it('periodRange: last month across a year end, and the rolling windows', async () => {
-    const { periodRange } = await import('../services/sprocket/tools.js');
-    expect(periodRange('last_month', '2026-12-10')).toEqual(['2026-11-01', '2026-11-30']);
-    expect(periodRange('last_month', '2027-01-05')).toEqual(['2026-12-01', '2026-12-31']);
-    expect(periodRange('last_month', '2028-03-01')).toEqual(['2028-02-01', '2028-02-29']);
-    expect(periodRange('this_month', '2026-12-10')).toEqual(['2026-12-01', '2026-12-10']);
-    expect(periodRange('last_7_days', '2026-12-10')).toEqual(['2026-12-04', '2026-12-10']);
-    expect(periodRange('any', '2026-12-10')).toEqual([]);
-  });
-
-  it('accounts gets last month\'s paid total for every team, split by team, without bank details', async () => {
-    await paid(procA, 1200, new Date('2026-11-05T06:00:00Z'));
+  it('Accounts: paid requests found by PAID date, with rupee total and a split by team, no bank details', async () => {
+    // Raised in October, paid in November: counts for November.
+    const r1 = await paid(procA, 1200, new Date('2026-11-05T06:00:00Z'));
+    await PaymentRequest.collection.updateOne({ _id: r1._id }, { $set: { createdAt: new Date('2026-10-20T06:00:00Z') } });
     await paid(marketing, 800, new Date('2026-11-20T06:00:00Z'));
-    await paid(procA, 5000, new Date('2026-12-02T06:00:00Z')); // this month: not in
+    await paid(procA, 5000, new Date('2026-12-02T06:00:00Z')); // paid in December: not in
     await payReq(procA, { amount: 999 }); // waiting: not paid
-    const r = await call(accounts, 'payments_summary', { status: 'paid', period: 'last_month', group_by: 'team' }, now);
+    const r = await call(accounts, 'payments_summary', { status: 'paid', from: '2026-11-01', to: '2026-11-30' }, now);
     expect(r.data).toMatchObject({ scope: 'every team', count: 2, totalRupees: 2000 });
     expect(r.data.period).toContain('2026-11-01 to 2026-11-30');
     expect(r.data.biggest.map((x) => x.amountRupees)).toEqual([1200, 800]);
@@ -485,13 +529,20 @@ describe('payments_summary', () => {
     expect(r.content).not.toMatch(/123456789012|fuel@ok/);
   });
 
-  it('a member sees only their own team, and cannot ask for another team', async () => {
+  it('anyone else: their own team, counts only, and cannot ask for another team', async () => {
     await paid(procA, 1200, new Date('2026-12-05T06:00:00Z'));
-    await paid(marketing, 800, new Date('2026-12-06T06:00:00Z'));
-    const r = await call(marketing, 'payments_summary', { team: 'procurement', group_by: 'team' }, now);
-    expect(r.data).toMatchObject({ count: 1, totalRupees: 800 });
-    expect(r.data.scope).toContain('your team');
+    await paid(marketing, 8765, new Date('2026-12-06T06:00:00Z'));
+    const r = await call(marketing, 'payments_summary', { team: 'procurement' }, now);
+    expect(r.data).toMatchObject({ count: 1 });
+    expect(r.data.totalRupees).toBeUndefined();
     expect(r.data.byTeam).toBeUndefined();
+    expect(r.data.scope).toContain('your team');
+    expect(r.content).not.toContain('8765');
+  });
+
+  it('the two-year cap holds here too', async () => {
+    const r = (await call(accounts, 'payments_summary', { from: '2020-01-01', to: '2026-12-10' }, now)).data;
+    expect(r.tooLong).toBe(true);
   });
 
   it('rejects an input outside the schema', () => {
@@ -558,7 +609,8 @@ describe('tool inputs are checked before anything runs', () => {
     expect(validateInput('nope', {})).toBeNull();
     expect(validateInput('orders_summary', {})).toEqual({});
     expect(validateInput('orders_summary', { days: 7 })).toEqual({ days: 7 });
-    expect(validateInput('orders_summary', { days: 8 })).toBeNull();
+    expect(validateInput('orders_summary', { days: 732 })).toBeNull();
+    expect(validateInput('orders_summary', { from: '2026-11-01', to: '2026-11-30' })).toEqual({ from: '2026-11-01', to: '2026-11-30' });
     expect(validateInput('orders_summary', { days: '1' })).toBeNull();
     expect(validateInput('my_approvals', { status: 'all' })).toBeNull();
   });
