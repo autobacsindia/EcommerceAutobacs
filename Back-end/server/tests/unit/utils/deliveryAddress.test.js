@@ -147,6 +147,32 @@ describe('staff sales order / quotation (validateSalesOrder)', () => {
     const res = await send({ addressLine1: 'Kochi' });
     expect(res.body.errs[0].path).toBe('shippingAddress.addressLine1');
   });
+  // Owner, 2026-12-10: "when creating a quotation, landmark should be optional".
+  it.each([['empty', ''], ['spaces only', '   '], ['missing', undefined]])(
+    'saves a quotation with no landmark (%s)', async (_n, landmark) => {
+      expect((await send({ landmark })).status).toBe(200);
+    },
+  );
+  it('still rejects a junk landmark when one is typed', async () => {
+    const res = await send({ landmark: '-' });
+    expect(res.status).toBe(400);
+    expect(res.body.errs[0].path).toBe('shippingAddress.landmark');
+  });
+});
+
+describe('landmark optional is opt-in (quotations only)', () => {
+  it('checkout / profile default still requires a landmark', () => {
+    expect(firstAddressProblem(full({ landmark: '' }))).toBe(ADDRESS_MESSAGES.landmarkRequired);
+  });
+  it('the quotation option accepts none, still checks a given one', () => {
+    expect(firstAddressProblem(full({ landmark: '' }), { landmarkOptional: true })).toBeNull();
+    expect(firstAddressProblem(full({ landmark: '-' }), { landmarkOptional: true })).toBe(ADDRESS_MESSAGES.landmarkJunk);
+  });
+  it('streetLines prints no stray "Landmark:" line when there is none', () => {
+    const lines = streetLines(full({ landmark: '' }));
+    expect(lines.join(', ')).not.toMatch(/landmark/i);
+    expect(lines).not.toContain('');
+  });
 });
 
 describe('offline / sales / quotation-accept (createOfflineOrderRecord — the shared door)', () => {
@@ -160,6 +186,16 @@ describe('offline / sales / quotation-accept (createOfflineOrderRecord — the s
   });
   it('refuses a junk street', async () => {
     await expect(call(full({ addressLine1: '-' }))).rejects.toMatchObject({ statusCode: 400 });
+  });
+  it('refuses a missing landmark on an admin / sales order (default)', async () => {
+    await expect(call(full({ landmark: '' }))).rejects.toMatchObject({ statusCode: 400, message: expect.stringMatching(/landmark/i) });
+  });
+  it('quotation accept (landmarkOptional) passes the address check without a landmark', async () => {
+    // Gets past the address rule and fails later (no DB / no items) — never on landmark.
+    const err = await createOfflineOrderRecord({
+      body: {}, email: 'a@b.com', phone: '9876543210', lineItems: [], shippingAddress: full({ landmark: '' }), paymentMode: 'paid', actorId: null, landmarkOptional: true,
+    }).catch((e) => e);
+    expect(String(err?.message || '')).not.toMatch(/landmark/i);
   });
 });
 

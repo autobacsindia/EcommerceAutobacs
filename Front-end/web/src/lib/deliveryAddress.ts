@@ -8,7 +8,7 @@
  *
  *   houseNumber  — House name / flat / building no. (required)  e.g. "Rose Villa" or "Flat 4B, Jomer Symphony"
  *   addressLine1 — Street / Area (required, real detail)   e.g. "MG Road, Edappally"
- *   landmark     — required                                 e.g. "Opp. Lulu Mall"
+ *   landmark     — required (optional on staff quotations)  e.g. "Opp. Lulu Mall"
  */
 
 export const ADDRESS_LIMITS = { houseNumber: 100, street: 200, landmark: 100 } as const;
@@ -93,9 +93,15 @@ export function checkStreet(value: unknown): string | null {
   return null;
 }
 
-export function checkLandmark(value: unknown): string | null {
+/**
+ * Quotation path only: a staff quotation may have no landmark (owner,
+ * 2026-12-10). Same switch as the server's utils/deliveryAddress.js.
+ */
+export interface AddressRuleOptions { landmarkOptional?: boolean }
+
+export function checkLandmark(value: unknown, { landmarkOptional = false }: AddressRuleOptions = {}): string | null {
   const s = clean(value);
-  if (!s) return ADDRESS_MESSAGES.landmarkRequired;
+  if (!s) return landmarkOptional ? null : ADDRESS_MESSAGES.landmarkRequired;
   if (looksLikeMapCode(s)) return ADDRESS_MESSAGES.mapCode;
   if (s.length > ADDRESS_LIMITS.landmark) return ADDRESS_MESSAGES.landmarkLong;
   if (looksLikeJunk(s) || s.length < 3 || !/[a-z]/i.test(s)) return ADDRESS_MESSAGES.landmarkJunk;
@@ -110,19 +116,19 @@ export interface StreetFields {
 }
 export type StreetField = 'houseNumber' | 'addressLine1' | 'landmark';
 
-export function deliveryAddressProblems(a: StreetFields = {}): Partial<Record<StreetField, string>> {
+export function deliveryAddressProblems(a: StreetFields = {}, opts: AddressRuleOptions = {}): Partial<Record<StreetField, string>> {
   const out: Partial<Record<StreetField, string>> = {};
   const h = checkHouseNumber(a?.houseNumber);
   const s = checkStreet(a?.addressLine1);
-  const l = checkLandmark(a?.landmark);
+  const l = checkLandmark(a?.landmark, opts);
   if (h) out.houseNumber = h;
   if (s) out.addressLine1 = s;
   if (l) out.landmark = l;
   return out;
 }
 
-export function firstAddressProblem(a: StreetFields): string | null {
-  const p = deliveryAddressProblems(a);
+export function firstAddressProblem(a: StreetFields, opts: AddressRuleOptions = {}): string | null {
+  const p = deliveryAddressProblems(a, opts);
   return p.houseNumber || p.addressLine1 || p.landmark || null;
 }
 

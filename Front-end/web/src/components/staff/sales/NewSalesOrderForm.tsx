@@ -332,7 +332,8 @@ export default function NewSalesOrderForm({
     if (altPhoneProblem) { setAltPhoneTouched(true); setError(`Alternative phone number: ${altPhoneProblem}.`); return; }
     // Same rule as the server (lib/deliveryAddress.ts ↔ utils/deliveryAddress.js).
     // An old quotation without a house number must have it added here.
-    const addrProblem = firstAddressProblem(address);
+    // Landmark is optional on a quotation (owner, 2026-12-10).
+    const addrProblem = firstAddressProblem(address, { landmarkOptional: true });
     if (addrProblem) { setShowAddrErrors(true); setError(`Delivery address: ${addrProblem}`); return; }
     if (lines.length === 0) { setError('Add at least one product.'); return; }
     if (hasProblem) { setError('Fix the items marked in red.'); return; }
@@ -484,7 +485,7 @@ export default function NewSalesOrderForm({
       <section className="rounded-xl border border-gray-200 bg-white p-5">
         <h2 className="mb-4 text-sm font-semibold text-gray-900">Delivery address</h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          <StreetFields idPrefix="a" value={address} showErrors={showAddrErrors} inputClassName={input} labelClassName={label}
+          <StreetFields idPrefix="a" value={address} showErrors={showAddrErrors} inputClassName={input} labelClassName={label} landmarkOptional
             onChange={(field, v) => setAddress({ ...address, [field]: v })} />
           {/* Older quotations kept area / landmark here; shown only when filled. */}
           {address.addressLine2 && (
