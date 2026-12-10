@@ -163,6 +163,8 @@ export interface ChatMessage {
   quote?: ChatQuote | null;
   /** Emoji reactions, in the order each emoji was first used. */
   reactions?: ChatReaction[];
+  /** A poll (the question is also in `text`). Null on a deleted one. */
+  poll?: ChatPoll | null;
   /**
    * Have I starred it? Only on responses to me (pages, threads, search) — a
    * live broadcast never carries it, so caches keep what they had (keepStar).
@@ -197,6 +199,23 @@ export interface ChatReaction {
   emoji: string;
   count: number;
   userIds: string[];
+}
+
+/** One answer of a poll: its count and who chose it (tallied by the server). */
+export interface ChatPollOption {
+  id: string;
+  text: string;
+  count: number;
+  userIds: string[];
+}
+
+export interface ChatPoll {
+  question: string;
+  /** May a person pick more than one answer? */
+  multiple: boolean;
+  options: ChatPollOption[];
+  /** How many people voted at all (a person counts once, even with several answers). */
+  voterCount: number;
 }
 
 export interface ChatQuote {
@@ -587,6 +606,98 @@ export function useReactToMessage(channelId: string | null, meId: string) {
       if (!channelId) return;
       qc.invalidateQueries({ queryKey: chatKeys.messages(channelId) });
       qc.invalidateQueries({ queryKey: [...chatKeys.all, 'thread'] });
+    },
+  });
+}
+
+// ── polls ────────────────────────────────────────────────────────────────────
+
+export const POLL_MIN_OPTIONS = 2;
+export const POLL_MAX_OPTIONS = 12;
+export const POLL_QUESTION_MAX = 300;
+export const POLL_OPTION_MAX = 100;
+
+/**
+ * `poll` with `userId`'s whole choice set to `optionIds` — the rule the server
+ * applies, so a tap shows at once and the server's answer normally changes
+ * nothing. Pure, for the optimistic update and its tests.
+ */
+export function withVote(poll: ChatPoll, userId: string, optionIds: string[]): ChatPoll {
+  const chosen = new Set(optionIds);
+  const options = poll.options.map((o) => {
+    const others = o.userIds.filter((id) => id !== userId);
+    const userIds = chosen.has(o.id) ? [...others, userId] : others;
+    return { ...o, userIds, count: userIds.length };
+  });
+  const voterCount = new Set(options.flatMap((o) => o.userIds)).size;
+  return { ...poll, options, voterCount };
+}
+
+/** What `userId` has chosen on a poll. */
+export const myVotes = (poll: ChatPoll, userId: string): string[] =>
+  poll.options.filter((o) => o.userIds.includes(userId)).map((o) => o.id);
+
+/**
+ * My choice after tapping `optionId`: a single-answer poll moves my vote (or
+ * takes it back when I tap my own answer); a multi-answer poll toggles it.
+ */
+export function nextVotes(poll: ChatPoll, userId: string, optionId: string): string[] {
+  const mine = myVotes(poll, userId);
+  if (mine.includes(optionId)) return mine.filter((id) => id !== optionId);
+  return poll.multiple ? [...mine, optionId] : [optionId];
+}
+
+/** Put a poll's tally into every cache that holds the message (timeline and threads). */
+export function applyPoll(qc: ReturnType<typeof useQueryClient>, channelId: string, messageId: string, poll: ChatPoll) {
+  const set = (m: ChatMessage) => (m.id === messageId ? { ...m, poll } : m);
+  qc.setQueryData<Pages>(chatKeys.messages(channelId), (d) =>
+    d ? { ...d, pages: d.pages.map((p) => ({ ...p, messages: p.messages.map(set) })) } : d,
+  );
+  qc.setQueriesData<ThreadData>({ queryKey: [...chatKeys.all, 'thread'] }, (d) =>
+    d ? { ...d, root: set(d.root), replies: d.replies.map(set) } : d,
+  );
+}
+
+/**
+ * Vote on a poll: the request says what my choice should BE, so a double tap
+ * or a retry lands in the same state. Shown at once (like a reaction — no
+ * money involved), then replaced by the server's tally; on failure the caches
+ * are refetched rather than rolled back by hand.
+ */
+export function useVotePoll(channelId: string | null, meId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ message, optionIds }: { message: ChatMessage; optionIds: string[] }) =>
+      apiClient.put<{ messageId: string; poll: ChatPoll }>(`/chat/messages/${message.id}/vote`, { optionIds }),
+    onMutate: ({ message, optionIds }) => {
+      if (channelId && message.poll) applyPoll(qc, channelId, message.id, withVote(message.poll, meId, optionIds));
+    },
+    onSuccess: (res) => {
+      if (channelId) applyPoll(qc, channelId, res.messageId, res.poll);
+    },
+    onError: () => {
+      if (!channelId) return;
+      qc.invalidateQueries({ queryKey: chatKeys.messages(channelId) });
+      qc.invalidateQueries({ queryKey: [...chatKeys.all, 'thread'] });
+    },
+  });
+}
+
+export interface CreatePollVars {
+  question: string;
+  options: string[];
+  multiple: boolean;
+  clientId: string;
+}
+
+/** Send a poll. Same clientId on a retry = the same poll (the server makes it one). */
+export function useCreatePoll(channelId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: CreatePollVars) =>
+      apiClient.post<{ message: ChatMessage }>(`/chat/channels/${channelId}/polls`, vars),
+    onSuccess: (res) => {
+      if (channelId) qc.setQueryData<Pages>(chatKeys.messages(channelId), (d) => upsertMessage(d, res.message));
     },
   });
 }

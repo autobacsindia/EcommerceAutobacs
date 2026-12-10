@@ -131,6 +131,31 @@ const CallLineSchema = new mongoose.Schema(
   { _id: false }
 );
 
+/*
+  A poll ("Which colour? A / B / C"), WhatsApp-style. Options are fixed at
+  creation — only votes change. Votes live on the option as the voters' ids,
+  like reactions: a conversation holds at most a few hundred staff, so the
+  array stays small, and chatRepository.setPollVote rewrites one person's
+  whole choice in ONE atomic write (no lost votes when two people tap at once;
+  a retried tap lands in the same state). `multiple: false` = one choice each.
+*/
+const PollOptionSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true, maxlength: 4 },
+    text: { type: String, required: true, maxlength: 100 },
+    votes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+  },
+  { _id: false }
+);
+const PollSchema = new mongoose.Schema(
+  {
+    question: { type: String, required: true, maxlength: 300 },
+    multiple: { type: Boolean, default: false },
+    options: { type: [PollOptionSchema], required: true },
+  },
+  { _id: false }
+);
+
 const ChatMessageSchema = new mongoose.Schema(
   {
     channel: { type: mongoose.Schema.Types.ObjectId, ref: 'ChatChannel', required: true },
@@ -170,6 +195,8 @@ const ChatMessageSchema = new mongoose.Schema(
     forwardedFrom: { type: ForwardSchema, default: undefined },
     preview: { type: PreviewSchema, default: undefined },
     call: { type: CallLineSchema, default: undefined },
+    // Set on a poll message; `text` then holds the question (search, previews, older apps).
+    poll: { type: PollSchema, default: undefined },
     /*
       Pinned to the top of its conversation ("Pinned" strip), by anyone who can
       read it. `pinnedByName` is a snapshot, like a quote's author. Unset when

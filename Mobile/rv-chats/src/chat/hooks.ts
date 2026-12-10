@@ -12,11 +12,12 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useLiveState } from '../live/LiveContext';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
-import type { Channel, Message, Person, SendInput } from '../api/types';
+import type { Channel, Message, Person, Poll, SendInput } from '../api/types';
 import type { ReadPart } from '../api/chat';
 import { readLocally } from '../lib/readState';
 import { newClientId } from '../lib/ids';
-import { mergeRefetch, upsert, upsertReply } from '../lib/timeline';
+import { mergeRefetch, setPoll, upsert, upsertReply } from '../lib/timeline';
+import { withVote } from '../lib/poll';
 import { keys, type Timeline } from '../state/keys';
 import type { Outgoing } from './Composer';
 import { quoteOf } from '../lib/quote';
@@ -211,4 +212,51 @@ export function useReact() {
     // The live stream brings everyone's new reaction list back, this phone included.
     api.react(m.id, emoji, on).catch(() => {});
   }, []);
+}
+
+/** Put a poll's tally into every cache that holds the message (its chat, its thread). */
+function putPoll(qc: ReturnType<typeof useQueryClient>, m: Message, poll: Poll) {
+  qc.setQueryData<Timeline>(keys.timeline(m.channelId), (t) => (t ? { ...t, messages: setPoll(t.messages, m.id, poll) } : t));
+  if (m.threadRoot) {
+    const root = m.threadRoot;
+    qc.setQueryData<{ root: Message; replies: Message[] }>(keys.thread(root), (t) => (t ? { ...t, replies: setPoll(t.replies, m.id, poll) } : t));
+  }
+  qc.setQueryData<{ root: Message; replies: Message[] }>(keys.thread(m.id), (t) => (t ? { ...t, root: { ...t.root, poll } } : t));
+}
+
+/**
+ * Vote on a poll: shown at once (a vote is not money), then replaced by the
+ * server's tally. The request says what my whole choice should BE, so a
+ * double tap or a retry lands in the same state. On failure the chat is
+ * re-read rather than rolled back by hand — someone else may have voted.
+ */
+export function useVote(meId: string) {
+  const qc = useQueryClient();
+  return useCallback(
+    (m: Message, optionIds: string[]) => {
+      if (!m.poll) return;
+      putPoll(qc, m, withVote(m.poll, meId, optionIds));
+      api.vote(m.id, optionIds)
+        .then((res) => putPoll(qc, m, res.poll))
+        .catch(() => {
+          void qc.invalidateQueries({ queryKey: keys.timeline(m.channelId) });
+          if (m.threadRoot) void qc.invalidateQueries({ queryKey: keys.thread(m.threadRoot) });
+        });
+    },
+    [qc, meId],
+  );
+}
+
+/** Send a poll. The caller keeps one clientId per poll, so "Send" after a lost reply is the same poll. */
+export function useCreatePoll(channelId: string) {
+  const qc = useQueryClient();
+  return useCallback(
+    async (input: { question: string; options: string[]; multiple: boolean; clientId: string }) => {
+      const { message } = await api.createPoll(channelId, input);
+      qc.setQueryData<Timeline>(keys.timeline(channelId), (t) => (t ? { ...t, messages: upsert(t.messages, message) } : t));
+      void qc.invalidateQueries({ queryKey: keys.channels });
+      return message;
+    },
+    [qc, channelId],
+  );
 }

@@ -27,6 +27,24 @@ export const validateReaction = [
   body('on').optional().isBoolean({ strict: true }).withMessage('on must be true or false'),
 ];
 
+/** A new poll. Shape only here — chatService.cleanPoll owns the real rules (2–12 options, no duplicates). */
+export const validateCreatePoll = [
+  param('id').custom(isObjectId).withMessage('Invalid channel id'),
+  body('question').isString().withMessage('Type a question for the poll')
+    .bail().isLength({ min: 1, max: 300 }).withMessage('A poll question can be up to 300 characters'),
+  body('options').isArray({ min: 2, max: 12 }).withMessage('A poll needs 2 to 12 options'),
+  body('options.*').isString().isLength({ max: 100 }).withMessage('Each option can be up to 100 characters'),
+  body('multiple').optional().isBoolean({ strict: true }).withMessage('multiple must be true or false'),
+  body('clientId').optional().isString().matches(/^[A-Za-z0-9_-]{8,64}$/).withMessage('Invalid client id'),
+];
+
+/** A vote: the caller's whole choice. An empty list takes the vote back. */
+export const validatePollVote = [
+  param('id').custom(isObjectId).withMessage('Invalid message id'),
+  body('optionIds').isArray({ max: 12 }).withMessage('Pick options from the poll'),
+  body('optionIds.*').isString().isLength({ min: 1, max: 4 }).withMessage('Pick options from the poll'),
+];
+
 /** A conversation's notification setting, for the signed-in person. */
 export const validateNotify = [
   param('id').custom(isObjectId).withMessage('Invalid channel id'),

@@ -45,12 +45,19 @@ export function applyEvent(qc: QueryClient, ev: ChatEvent, meId: string): void {
     }
     case 'message_edited':
     case 'message_deleted':
+    case 'message_poll':
     case 'message_reactions': {
       qc.setQueryData<Timeline>(keys.timeline(ev.channelId), (t) => (t ? { ...t, messages: applyToTimeline(t.messages, ev) } : t));
-      const root = ev.type === 'message_reactions' ? ev.threadRoot : ev.type === 'message_edited' ? ev.message.threadRoot : ev.thread?.id ?? null;
+      // A poll that is a thread's root is in that thread's cache too.
+      if (ev.type === 'message_poll') {
+        qc.setQueryData<{ root: Message; replies: Message[] }>(keys.thread(ev.messageId), (t) =>
+          t ? { ...t, root: { ...t.root, poll: ev.poll } } : t,
+        );
+      }
+      const root = ev.type === 'message_reactions' || ev.type === 'message_poll' ? ev.threadRoot : ev.type === 'message_edited' ? ev.message.threadRoot : ev.thread?.id ?? null;
       if (root) {
         qc.setQueryData<{ root: Message; replies: Message[] }>(keys.thread(root), (t) =>
-          t ? { root: ev.type !== 'message_reactions' && ev.thread ? ev.thread : t.root, replies: applyToThread(root, t.replies, ev) } : t,
+          t ? { root: ev.type !== 'message_reactions' && ev.type !== 'message_poll' && ev.thread ? ev.thread : t.root, replies: applyToThread(root, t.replies, ev) } : t,
         );
       }
       if (ev.type === 'message_deleted') void qc.invalidateQueries({ queryKey: keys.channels });
