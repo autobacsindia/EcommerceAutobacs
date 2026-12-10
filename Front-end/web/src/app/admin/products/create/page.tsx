@@ -19,6 +19,8 @@ import CategoryMultiSelect, { type CategoryOption } from '@/components/admin/Cat
 import SlugField from '@/components/admin/SlugField';
 import { usePanel } from '@/lib/usePanel';
 import ShippingSizeFields from '@/components/admin/ShippingSizeFields';
+import VehicleFitYearsEditor from '@/components/admin/VehicleFitYearsEditor';
+import { fitYearInputError, toFitYearPayload, type FitYearInput } from '@/lib/vehicleFitYears';
 import { EMPTY_SHIPPING_SIZE, firstShippingSizeError, shippingSizeToPayload, type ShippingSizeForm } from '@/lib/shippingSize';
 import { EMPTY_LISTED_SIZE, firstListedSizeError, listedSizeToPayload, type ListedSizeForm, type ShippingClassChoice } from '@/lib/shippingClass';
 
@@ -98,6 +100,7 @@ export default function CreateProductPage() {
   const [packageContents, setPackageContents] = useState<string[]>(['']);
   const [specifications, setSpecifications] = useState<{ key: string; value: string }[]>([{ key: '', value: '' }]);
   const [selectedVehicles, setSelectedVehicles] = useState<string[]>([]);
+  const [fitYears, setFitYears] = useState<Record<string, FitYearInput>>({});
   const [seo, setSeo] = useState<SeoFormValue>(EMPTY_SEO);
   // Variable-product authoring: type toggle + models editor.
   const [productType, setProductType] = useState<'simple' | 'variable'>('simple');
@@ -194,6 +197,14 @@ export default function CreateProductPage() {
       alert(`Parcel size — ${listedError}`);
       return;
     }
+    const fitYearError = fitYearInputError(selectedVehicles, fitYears, (id) => {
+      const v = vehicles.find((x) => x._id === id);
+      return v ? `${v.make} ${v.model}` : 'Vehicle';
+    });
+    if (fitYearError) {
+      alert(`Model years — ${fitYearError}`);
+      return;
+    }
 
     // A sale countdown is only meaningful with a real markdown — mirror the
     // server-side rule so the admin gets an instant message, not a 400.
@@ -252,6 +263,8 @@ export default function CreateProductPage() {
       // ── JSON-encoded arrays ────────────────────────────────────────────
       if (selectedCategories.length)  fd.append('categories',        JSON.stringify(selectedCategories));
       if (selectedVehicles.length)    fd.append('compatibleVehicles', JSON.stringify(selectedVehicles));
+      const fitYearRows = toFitYearPayload(selectedVehicles, fitYears);
+      if (fitYearRows.length)         fd.append('vehicleFitYears', JSON.stringify(fitYearRows));
       if (features.filter(f => f.trim()).length) fd.append('features', JSON.stringify(features.filter(f => f.trim())));
       if (whyChoose.filter(w => w.trim()).length) fd.append('whyChoose', JSON.stringify(whyChoose.filter(w => w.trim())));
       if (packageContents.filter(p => p.trim()).length) fd.append('packageContents', JSON.stringify(packageContents.filter(p => p.trim())));
@@ -747,6 +760,12 @@ export default function CreateProductPage() {
                       ))}
                   </div>
                 </div>
+                <VehicleFitYearsEditor
+                  selected={selectedVehicles}
+                  vehicles={vehicles}
+                  value={fitYears}
+                  onChange={setFitYears}
+                />
               </>
             )}
           </div>
