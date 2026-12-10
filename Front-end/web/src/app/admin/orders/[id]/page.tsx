@@ -45,6 +45,7 @@ import OrderPayLater from '@/components/payments/payLater/OrderPayLater';
 import EditOrderAddress from '@/components/admin/EditOrderAddress';
 import OrderDeliveryFees, { type OrderDeliveryFeesSnapshot } from '@/components/orders/OrderDeliveryFees';
 import { streetLines } from '@/lib/deliveryAddress';
+import OrderNetSummary, { type OrderNet, type CorrectionPayout } from '@/components/orders/OrderNetSummary';
 
 /** What the gateway holds — and so the most a refund can send back. */
 const amountPaidOf = (o: { totalAmount: number; gatewayOffer?: GatewayOffer | null }) =>
@@ -164,6 +165,10 @@ interface Order {
    * order snapshot itself never changes). Lines and totals show the new price.
    */
   priceUpdate?: PriceUpdate | null;
+  /** Server-computed: what the order came to after money sent back. Null when none. */
+  net?: OrderNet | null;
+  /** Staff-only raw corrections: read here only for how each one was paid. */
+  priceCorrections?: Array<{ _id: string; payoutMethod?: string | null; payoutReference?: string | null }>;
   shippingCost: number;
   deliveryFees?: OrderDeliveryFeesSnapshot | null;
   tax: number;
@@ -1300,6 +1305,8 @@ function AdminOrderDetailPageInner() {
                 </p>
               )}
               <GatewayOfferRows offer={order.gatewayOffer} tone="admin" />
+              {/* Money sent back after the order (refunds, price corrections): server's `net`. */}
+              <OrderNetSummary net={order.net} tone="admin" payouts={correctionPayouts(order)} />
               {canManage && <OverviewExtraRows orderId={orderId} />}
             </div>
           </div>
@@ -1338,6 +1345,15 @@ function AdminOrderDetailPageInner() {
  * the order was fetched, and it is NULL on a line whose product was deleted —
  * which is exactly when a review link would 404 in front of the customer.
  */
+/** Admin only: how each price correction was paid, by correction id. */
+function correctionPayouts(order: Order): Record<string, CorrectionPayout> {
+  const out: Record<string, CorrectionPayout> = {};
+  for (const c of order.priceCorrections || []) {
+    out[String(c._id)] = { method: c.payoutMethod ? offlineMethodLabel(c.payoutMethod) : null, reference: c.payoutReference || null };
+  }
+  return out;
+}
+
 function reviewableProductId(line: { product?: { _id?: string } | string | null }): string | null {
   const p = line.product;
   if (!p) return null;

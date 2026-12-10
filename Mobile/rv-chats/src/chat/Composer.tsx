@@ -45,6 +45,8 @@ type ComposerProps = {
   /** Replying to this message (long-press → Reply); shown above the box until sent or cancelled. */
   quote?: Message | null;
   onClearQuote?: () => void;
+  /** Open the "Create poll" sheet. Absent = no polls here (a thread). */
+  onCreatePoll?: () => void;
 };
 
 function ComposerBox({
@@ -56,6 +58,7 @@ function ComposerBox({
   draftKey = '',
   quote = null,
   onClearQuote,
+  onCreatePoll,
 }: ComposerProps) {
   const [text, setText] = useState(() => getDraft(draftKey)?.text ?? '');
   const [files, setFiles] = useState<LocalFile[]>(() => getDraft(draftKey)?.files ?? []);
@@ -137,12 +140,13 @@ function ComposerBox({
 
   const fail = (what: string) => (e: unknown) =>
     Alert.alert(`Could not open ${what}`, e instanceof Error ? e.message : 'Please try again.');
-  // Three choices: an Android Alert would drop one of them (it shows three buttons at most, Cancel included).
+  // Shown with showMenu (an action sheet on iOS, a small menu on Android — an Alert would drop past three).
   const attach = () =>
     showMenu([
       { label: 'Camera', run: () => void fromCamera().catch(fail('the camera')) },
       { label: 'Photos & videos', run: () => void fromGallery().catch(fail('your photos')) },
       { label: 'Document', run: () => void fromFiles().catch(fail('your files')) },
+      ...(onCreatePoll ? [{ label: 'Poll', run: onCreatePoll }] : []),
     ]);
 
   const pick = (p: Person) => {
@@ -270,7 +274,7 @@ function ComposerBox({
           >
             <Text style={[styles.aa, showFormat && { color: colors.green }]}>Aa</Text>
           </Pressable>
-          <Pressable onPress={attach} style={styles.icon} accessibilityRole="button" accessibilityLabel="Attach a photo or file" hitSlop={4}>
+          <Pressable onPress={attach} style={styles.icon} accessibilityRole="button" accessibilityLabel={onCreatePoll ? 'Attach a photo or file, or create a poll' : 'Attach a photo or file'} hitSlop={4}>
             <Ionicons name="attach" size={24} color={colors.muted} style={{ transform: [{ rotate: '-45deg' }] }} />
           </Pressable>
           {text.trim() ? null : (

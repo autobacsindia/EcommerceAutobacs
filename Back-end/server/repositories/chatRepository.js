@@ -197,6 +197,36 @@ const chatRepository = {
     [reactionStage(userId, emoji, on, max)],
     { new: true, projection: { channel: 1, threadRoot: 1, reactions: 1 } },
   ).lean(),
+  /**
+   * Replace one person's whole choice on a poll in ONE write: take them off
+   * every option, then add them to `optionIds`. Atomic per document, so two
+   * people voting at once never lose a vote and a retry lands in the same
+   * state. Null if the message is gone, deleted, or not a poll.
+   */
+  setPollVote: (id, userId, optionIds) => ChatMessage.findOneAndUpdate(
+    { _id: id, deletedAt: null, 'poll.options.0': { $exists: true } },
+    [{
+      $set: {
+        'poll.options': {
+          $map: {
+            input: '$poll.options',
+            as: 'o',
+            in: {
+              $mergeObjects: ['$$o', {
+                votes: {
+                  $concatArrays: [
+                    { $filter: { input: { $ifNull: ['$$o.votes', []] }, as: 'v', cond: { $ne: ['$$v', userId] } } },
+                    { $cond: [{ $in: ['$$o.id', optionIds] }, [userId], []] },
+                  ],
+                },
+              }],
+            },
+          },
+        },
+      },
+    }],
+    { new: true, projection: { channel: 1, threadRoot: 1, poll: 1 } },
+  ).lean(),
   /** Soft-delete. Returns the message as it now stands, or null. */
   deleteOwnMessage: (id, sender, { notBefore, at = new Date() }) =>
     ChatMessage.findOneAndUpdate(
