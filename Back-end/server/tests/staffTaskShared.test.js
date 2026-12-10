@@ -45,7 +45,9 @@ const tasks = await import('../services/staffTaskService.js');
 const DUE = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
 const req = { headers: {}, ip: '127.0.0.1', connection: {}, get: () => '' };
-const settle = () => new Promise((r) => setTimeout(r, 40)); // pop-ups are fire-and-forget
+// Pop-ups are fire-and-forget: wait for the ones actually in flight, not a guessed
+// sleep (a 30 ms sleep lost pushes on a busy CI runner, 2026-12-10).
+const settle = () => tasks.whenPopUpsSent();
 const ids = (...users) => users.map((u) => String(u._id)).sort();
 const raw = (id) => StaffTask.findById(id).lean();
 let n = 0;
@@ -63,7 +65,7 @@ const refused = async (promise, status) => {
 let admin, procHead, procA, salesHead, salesA, accountsA;
 beforeAll(async () => { await StaffTask.syncIndexes(); });
 beforeEach(async () => {
-  pushes.length = 0;
+  await tasks.whenPopUpsSent(); pushes.length = 0;
   admin = await person('admin', null, 'Owner');
   procHead = await person('staff', { team: 'procurement', isHead: true }, 'Priya');
   procA = await person('staff', { team: 'procurement' }, 'Arun');
@@ -78,7 +80,7 @@ const sharedTask = async (extra = {}) => {
     dueOn: DUE, title: 'Count the Diwali stock', assigneeIds: [String(procA._id), String(salesA._id)], shared: true, ...extra,
   }, req);
   await settle();
-  pushes.length = 0;
+  await tasks.whenPopUpsSent(); pushes.length = 0;
   return task;
 };
 
@@ -198,7 +200,7 @@ describe('moving a shared task', () => {
     const t = await sharedTask();
     await tasks.updateTask(procA, t.id, { rev: t.rev, status: 'in_progress' }, req);
     await settle();
-    pushes.length = 0;
+    await tasks.whenPopUpsSent(); pushes.length = 0;
     await refused(tasks.updateTask(salesA, t.id, { rev: t.rev, status: 'done' }, req), 409);
     await settle();
     expect(pushes).toHaveLength(0);
@@ -394,7 +396,7 @@ describe('comments and mentions on a shared task', () => {
       { to: ids(accountsA), title: 'Priya mentioned you', urls: expect.any(Array) },
       { to: ids(procA, salesA), title: 'Priya commented on T-1', urls: expect.any(Array) },
     ]);
-    pushes.length = 0;
+    await tasks.whenPopUpsSent(); pushes.length = 0;
     const again = await tasks.addComment(procHead, t.id, body);
     expect(again.duplicate).toBe(true);
     expect((await raw(t.id)).followers).toHaveLength(1);

@@ -39,7 +39,8 @@ const DUE = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 const req = { headers: {}, ip: '127.0.0.1', connection: {}, get: () => '' };
 const DAY = 24 * 60 * 60 * 1000;
 const day = (offset = 0) => tasks.todayIST(new Date(Date.now() + offset * DAY));
-const settle = () => new Promise((r) => setTimeout(r, 30));
+// Wait for the pop-ups/phone pushes actually in flight, not a guessed sleep.
+const settle = () => tasks.whenPopUpsSent();
 
 let n = 0;
 const person = (role, staff, name) => {
@@ -56,7 +57,7 @@ const reload = (actor, t) => tasks.getTask(actor, t.id);
 let admin, procHead, procA, procB, salesA;
 beforeAll(async () => { await StaffTask.init(); await StaffTaskComment.init(); });
 beforeEach(async () => {
-  pushes.length = 0;
+  await tasks.whenPopUpsSent(); pushes.length = 0;
   admin = await person('admin', null, 'Owner');
   procHead = await person('staff', { team: 'procurement', isHead: true }, 'Priya');
   procA = await person('staff', { team: 'procurement' }, 'Arun');
@@ -251,7 +252,7 @@ describe('bulk changes', () => {
     const a = await make(procHead, { assigneeId: String(procA._id) });
     const b = await make(procHead, { assigneeId: String(procA._id) });
     await settle();
-    pushes.length = 0;
+    await tasks.whenPopUpsSent(); pushes.length = 0;
     const first = await bulk(procHead, [a, b], { assigneeId: String(procB._id) });
     expect(first).toMatchObject({ changed: 2, failed: 0 });
     await settle();
