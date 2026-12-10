@@ -160,6 +160,7 @@ function AlarmsCard() {
           <Button label="Allow location" icon="location-outline" onPress={() => void allow()} style={{ flex: 1 }} />
         ) : null}
       </View>
+      {!web ? <Button label="Alarm tone" variant="ghost" icon="musical-notes-outline" onPress={() => router.push('/alarm-tone' as Href)} /> : null}
       {msg?.includes('Settings') ? (
         <Button label="Open Settings" variant="ghost" icon="settings-outline" onPress={() => void Linking.openSettings().catch(() => {})} />
       ) : null}

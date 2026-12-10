@@ -16,7 +16,7 @@ export function useExactAlarms(): { denied: boolean; ask: () => Promise<void> } 
   const [denied, setDenied] = useState(false);
   const check = useCallback(async () => setDenied((await exactAlarmStatus()) === 'denied'), []);
   useEffect(() => {
-    void check();
+    void exactAlarmStatus().then((s) => setDenied(s === 'denied'));
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'active') void check();
     });
