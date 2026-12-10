@@ -13,6 +13,8 @@ import { useLiveState } from '../live/LiveContext';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import type { Channel, Message, Person, Poll, SendInput } from '../api/types';
+import type { ReadPart } from '../api/chat';
+import { readLocally } from '../lib/readState';
 import { newClientId } from '../lib/ids';
 import { mergeRefetch, setPoll, upsert, upsertReply } from '../lib/timeline';
 import { withVote } from '../lib/poll';
@@ -190,21 +192,20 @@ export function useSend(channelId: string, me: Person | null, threadRoot: string
  * Marks the chat read up to the newest message on screen — once per new
  * message, not per render — and clears its badge in the list straight away.
  */
-export function useMarkRead(channelId: string, newestSeq: number | null, looking = true) {
+export function useMarkRead(channelId: string, newestSeq: number | null, looking = true, part: ReadPart = 'chat') {
   const qc = useQueryClient();
   const sent = useRef(0);
   useEffect(() => {
     // Only while the person can actually see the chat (not under a thread, a call or another screen).
     if (!looking || !newestSeq || newestSeq <= sent.current) return;
     sent.current = newestSeq;
-    qc.setQueryData<Channel[]>(keys.channels, (list) =>
-      list?.map((c) => (c.id === channelId ? { ...c, unread: 0, unreadMentions: 0, lastReadSeq: Math.max(c.lastReadSeq, newestSeq) } : c)),
-    );
-    api.markRead(channelId, newestSeq).catch(() => {
+    qc.setQueryData<Channel[]>(keys.channels, (list) => list?.map((c) => (c.id === channelId ? readLocally(c, newestSeq, part) : c)));
+    api.markRead(channelId, newestSeq, part).catch(() => {
       sent.current = 0; // try again on the next message or visit
     });
-  }, [qc, channelId, newestSeq, looking]);
+  }, [qc, channelId, newestSeq, looking, part]);
 }
+
 
 export function useReact() {
   return useCallback((m: Message, emoji: string, on: boolean) => {

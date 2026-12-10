@@ -61,12 +61,13 @@ describe('validateSalesOrder', () => {
   });
 
   // Staff-entered orders follow the same delivery-address rule as the storefront
-  // (utils/deliveryAddress.js): house required since #647, landmark since #815.
-  it('refuses an address without a house number or a landmark', async () => {
+  // (utils/deliveryAddress.js): house required since #647. Landmark was required
+  // since #815; optional on a quotation since 2026-12-10 (owner request).
+  it('refuses an address without a house number; a missing landmark is fine', async () => {
     const { houseNumber, landmark, ...street } = base().shippingAddress;
     const errors = (await run(base({ shippingAddress: street }))).errors.join();
     expect(errors).toMatch(/shippingAddress\.houseNumber/);
-    expect(errors).toMatch(/shippingAddress\.landmark/);
+    expect(errors).not.toMatch(/shippingAddress\.landmark/);
   });
 
   it('a catalogue line still needs a real product id', async () => {

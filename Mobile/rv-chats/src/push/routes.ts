@@ -8,7 +8,7 @@
 const ID = /^[a-f\d]{24}$/i;
 
 export type PushRoute =
-  | { pathname: '/chat/[id]'; params: { id: string; thread?: string; msg?: string } }
+  | { pathname: '/chat/[id]'; params: { id: string; thread?: string; msg?: string; view?: 'updates' } }
   // A call: the Calls tab. If it is still ringing, the call screen opens over it
   // by itself (the app looks for a live call as it comes back to the front).
   | { pathname: '/calls'; params: { call: string } };
@@ -18,7 +18,7 @@ export function isCallPush(data: unknown): boolean {
 }
 
 export function pushTarget(data: unknown): PushRoute | null {
-  const d = (data ?? {}) as { type?: unknown; channelId?: unknown; threadRoot?: unknown; callId?: unknown; messageId?: unknown };
+  const d = (data ?? {}) as { type?: unknown; channelId?: unknown; threadRoot?: unknown; callId?: unknown; messageId?: unknown; updates?: unknown };
   if (d.type === 'call') {
     return typeof d.callId === 'string' && ID.test(d.callId) ? { pathname: '/calls', params: { call: d.callId } } : null;
   }
@@ -26,7 +26,9 @@ export function pushTarget(data: unknown): PushRoute | null {
   const thread = typeof d.threadRoot === 'string' && ID.test(d.threadRoot) ? d.threadRoot : undefined;
   // The exact message to show (a thread reply is shown in its thread instead).
   const msg = !thread && typeof d.messageId === 'string' && ID.test(d.messageId) ? d.messageId : undefined;
-  return { pathname: '/chat/[id]', params: { id: d.channelId, ...(thread ? { thread } : {}), ...(msg ? { msg } : {}) } };
+  // An automatic order update opens the space's Order updates view (it is not in the chat).
+  const updates = d.updates === true;
+  return { pathname: '/chat/[id]', params: { id: d.channelId, ...(thread ? { thread } : {}), ...(msg ? { msg } : {}), ...(updates ? { view: 'updates' as const } : {}) } };
 }
 
 /** The chat a notification belongs to (for clearing a chat's notifications once it is opened). */

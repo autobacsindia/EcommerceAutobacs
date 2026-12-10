@@ -23,6 +23,8 @@ const qs = (params: Record<string, string | number | null | undefined>): string 
 /** A thread loads at most this many pages of 100 replies (a cheap phone must not pull thousands). */
 export const THREAD_MAX_PAGES = 10;
 
+export type ReadPart = 'chat' | 'updates' | 'all';
+
 /** Turns a file on the phone (or a web blob: URI) into a multipart part. Injected so tests can drive it. */
 export type ToPart = (f: { uri: string; name: string; mime: string }) => Promise<Blob>;
 
@@ -137,7 +139,8 @@ export function createChatApi(http: Http, toPart: ToPart) {
     },
     /** Who has read one of my messages, and who has not yet. */
     seenBy: (messageId: string) => http.get<SeenBy>(`/chat/messages/${enc(messageId)}/seen`),
-    markRead: (channelId: string, seq: number) => http.post(`/chat/channels/${enc(channelId)}/read`, { seq, part: 'all' }),
+    /** 'chat' or 'updates' marks one tab of a space read (the server keeps them apart); 'all' both. */
+    markRead: (channelId: string, seq: number, part: ReadPart = 'all') => http.post(`/chat/channels/${enc(channelId)}/read`, { seq, part }),
     edit: (messageId: string, text: string) => http.patch<{ message: Message }>(`/chat/messages/${enc(messageId)}`, { text }),
     remove: (messageId: string) => http.del(`/chat/messages/${enc(messageId)}`),
     /** Star / unstar for me only (my private bookmarks). */

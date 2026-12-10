@@ -8,7 +8,7 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Channel } from '../api/types';
-import { badgeCount, listTime, previewLine } from '../lib/format';
+import { badgeCount, listTime, previewLine, updatesUnread } from '../lib/format';
 import { plainText } from '../lib/richText';
 import { colors, font, spacing } from '../theme';
 import { Avatar, Badge, ReadTick } from '../ui/chat';
@@ -31,10 +31,12 @@ type Props = {
   online?: boolean;
   /** "Priya is typing…" — replaces the preview while it lasts. */
   typing?: string;
+  /** The Order updates tab: the count and the line under the name are about the space's order updates. */
+  updates?: boolean;
 };
 
-function Row({ c, onPress, onLongPress, draft, pinned, online, typing }: Props) {
-  const count = badgeCount(c);
+function Row({ c, onPress, onLongPress, draft, pinned, online, typing, updates }: Props) {
+  const count = updates ? updatesUnread(c) : badgeCount(c);
   const muted = c.notify === 'off';
   const mentionsOnly = c.notify === 'mentions';
   const mentioned = c.unreadMentions > 0 && !muted;
@@ -70,7 +72,11 @@ function Row({ c, onPress, onLongPress, draft, pinned, online, typing }: Props) 
           <Text style={[styles.time, count > 0 && styles.timeUnread]}>{listTime(c.lastMessageAt)}</Text>
         </View>
         <View style={styles.top}>
-          {typing ? (
+          {updates ? (
+            <Text style={[styles.preview, count > 0 && { color: colors.ink2 }]} numberOfLines={1}>
+              {count > 0 ? `${count} new order update${count === 1 ? '' : 's'}` : 'Order updates'}
+            </Text>
+          ) : typing ? (
             <Text style={styles.typing} numberOfLines={1}>{typing}</Text>
           ) : draft !== undefined ? (
             <Text style={styles.preview} numberOfLines={1}>
