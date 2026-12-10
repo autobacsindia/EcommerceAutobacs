@@ -17,6 +17,8 @@ import {
   validateOpenDm,
   validateThreadPage,
   validateReaction,
+  validateCreatePoll,
+  validatePollVote,
   validateNotify,
   validateStar,
   validateStarredPage,
@@ -61,6 +63,8 @@ import {
   deleteMessage,
   editMessage,
   reactToMessage,
+  createPoll,
+  votePoll,
   setChannelNotify,
   markUnreadFrom,
   starMessage,
@@ -343,6 +347,18 @@ router.post('/channels/:id/messages',
     // `thread`: the reply's root as it now stands, so the sender's timeline moves it too.
     res.status(duplicate ? 200 : 201).json({ success: true, message, thread: thread ?? null });
   }));
+
+// POST /chat/channels/:id/polls { question, options[], multiple?, clientId? } — send a poll
+router.post('/channels/:id/polls', chatSendRateLimit, validateCreatePoll, validateRequest,
+  asyncHandler(async (req, res) => {
+    const { message, duplicate } = await createPoll(req.user, req.params.id, req.body);
+    res.status(duplicate ? 200 : 201).json({ success: true, message });
+  }));
+
+// PUT /chat/messages/:id/vote { optionIds: [] } — set your vote (empty list = take it back)
+router.put('/messages/:id/vote', validatePollVote, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await votePoll(req.user, req.params.id, { optionIds: req.body.optionIds })) });
+}));
 
 // GET /chat/messages/:id/thread?after=&limit= — a thread: its root and replies
 router.get('/messages/:id/thread', validateThreadPage, validateRequest, asyncHandler(async (req, res) => {

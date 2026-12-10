@@ -15,6 +15,7 @@ import { colors, font, radius, spacing } from '../theme';
 import { ChatImage, ReadTick } from '../ui/chat';
 import { tickFor } from '../lib/timeline';
 import { openChatFile } from './openFile';
+import { PollCard } from './Poll';
 
 type Props = {
   m: Message;
@@ -120,7 +121,9 @@ function Bubble({
               </Pressable>
               );
             })}
-            {m.text ? (
+            {m.poll ? (
+              <PollCard m={m} poll={m.poll} meId={meId} />
+            ) : m.text ? (
               <RichText text={m.text} names={names} style={styles.text} />
             ) : null}
             {m.preview ? <LinkCard preview={m.preview} /> : null}

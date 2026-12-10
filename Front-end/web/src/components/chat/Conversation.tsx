@@ -17,6 +17,8 @@ import {
   useEditMessage,
   useDeleteMessage,
   useReactToMessage,
+  useVotePoll,
+  useCreatePoll,
   useMarkUnread,
   useStarMessage,
   usePinMessage,
@@ -35,6 +37,7 @@ import { DropOverlay, useFileDrop } from './useFileDrop';
 import MessageItem, { DaySeparator, messageDomId, startsNewDay } from './MessageItem';
 import NotifyMenu from './NotifyMenu';
 import ForwardDialog from './ForwardDialog';
+import { PollDialog } from './Poll';
 import PinnedStrip from './PinnedStrip';
 import CallButton from './CallButton';
 import DmCallButtons from '@/components/calls/DmCallButtons';
@@ -170,6 +173,9 @@ export default function Conversation({
   const edit = useEditMessage(channel.id);
   const remove = useDeleteMessage(channel.id);
   const react = useReactToMessage(channel.id, meId);
+  const vote = useVotePoll(channel.id, meId);
+  const createPoll = useCreatePoll(channel.id);
+  const [pollOpen, setPollOpen] = useState(false);
   const star = useStarMessage();
   const pin = usePinMessage(channel.id);
   const unread = useMarkUnread();
@@ -613,6 +619,7 @@ export default function Conversation({
                     onEdit={(msg, text) => edit.mutateAsync({ id: msg.id, text })}
                     onDelete={(msg) => remove.mutateAsync(msg.id)}
                     onReact={(msg, emoji, on) => react.mutate({ message: msg, emoji, on })}
+                    onVote={(msg, optionIds) => vote.mutate({ message: msg, optionIds })}
                     onStar={(msg, on) => star.mutate({ id: msg.id, on })}
                     onForward={setForwarding}
                     onPin={(msg, on) => pin.mutate({ id: msg.id, on })}
@@ -675,6 +682,7 @@ export default function Conversation({
               onTyping={signalTyping}
               quote={quote}
               onClearQuote={() => setQuote(null)}
+              onCreatePoll={() => setPollOpen(true)}
             />
             </>
             )}
@@ -682,6 +690,12 @@ export default function Conversation({
         )}
       </section>
       {seenFor && <SeenByDialog channelId={channel.id} message={seenFor} onClose={() => setSeenFor(null)} />}
+      {pollOpen && (
+        <PollDialog
+          onCreate={(vars) => createPoll.mutateAsync(vars)}
+          onClose={() => setPollOpen(false)}
+        />
+      )}
       {forwarding && (
         <ForwardDialog
           message={forwarding}

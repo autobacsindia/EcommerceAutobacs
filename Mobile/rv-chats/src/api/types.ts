@@ -50,6 +50,11 @@ export type Attachment = { url: string; kind: 'image' | 'video' | 'file' | strin
 
 export type Reaction = { emoji: string; count: number; userIds: string[] };
 
+/** One answer of a poll: how many chose it, and who (tallied by the server). */
+export type PollOption = { id: string; text: string; count: number; userIds: string[] };
+/** A poll message (the question is also its `text`, for older app builds and search). */
+export type Poll = { question: string; multiple: boolean; options: PollOption[]; voterCount: number };
+
 export type Message = {
   id: string;
   channelId: string;
@@ -66,6 +71,8 @@ export type Message = {
   quote: { id: string; seq: number; by: string; preview: string; deleted: boolean } | null;
   forwarded: { by: string; at: string } | null;
   reactions: Reaction[];
+  /** Set on a poll; null once deleted. Absent from an older server. */
+  poll?: Poll | null;
   pinned: { by: string; at: string } | null;
   createdAt: string;
   edited: boolean;
@@ -118,6 +125,7 @@ export type ChatEvent =
   | { type: 'message_edited'; channelId: string; message: Message; thread?: Message }
   | { type: 'message_deleted'; channelId: string; messageId: string; thread?: Message }
   | { type: 'message_reactions'; channelId: string; messageId: string; threadRoot: string | null; reactions: Reaction[] }
+  | { type: 'message_poll'; channelId: string; messageId: string; threadRoot: string | null; poll: Poll }
   | { type: 'message_pinned'; channelId: string }
   | { type: 'typing'; channelId: string; threadRoot: string | null; userId: string; name: string }
   | { type: 'channel'; channelId: string }

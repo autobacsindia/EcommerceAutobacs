@@ -244,6 +244,7 @@ function shapeMessage(m, sender, viewer = null) {
     pinned: !hide && m.pinnedAt ? { by: m.pinnedByName || '', at: m.pinnedAt } : null,
     preview: !hide && m.preview ? { url: m.preview.url, title: m.preview.title, description: m.preview.description || '', site: m.preview.site || '' } : null,
     call: m.call ? { callId: idOf(m.call.callId), media: m.call.media, outcome: m.call.outcome, durationSec: m.call.durationSec || 0 } : null,
+    poll: hide ? null : shapePoll(m.poll),
     createdAt: m.createdAt,
     edited: !!m.editedAt,
     editedAt: m.editedAt ?? null,
@@ -285,6 +286,22 @@ async function withStars(user, messages) {
   const starred = new Set((await chatRepository.findStarredAmong(user._id, messages.map((m) => m.id)))
     .map((s) => idOf(s.message)));
   return messages.map((m) => ({ ...m, starred: starred.has(m.id) }));
+}
+
+/**
+ * A poll as the client draws it: each option's count and voters (by id — the
+ * client already holds the people list, as for reactions), and how many
+ * people voted at all. The tally is computed here, never by a client.
+ */
+export function shapePoll(poll) {
+  if (!poll?.options?.length) return null;
+  const voters = new Set();
+  const options = poll.options.map((o) => {
+    const userIds = (o.votes || []).map(idOf);
+    userIds.forEach((u) => voters.add(u));
+    return { id: o.id, text: o.text, count: userIds.length, userIds };
+  });
+  return { question: poll.question, multiple: !!poll.multiple, options, voterCount: voters.size };
 }
 
 /** Reactions as the client draws them: the emoji, how many, and who. */
@@ -918,13 +935,13 @@ function notifyMentions(channel, sender, message, people, teams, all = false) {
 
 async function insertMessage(channel, {
   kind, sender, text, clientId, attachments = [], mentions = [], mentionTeams = [], mentionAll = false, refs = [],
-  threadRoot = null, threadOrder, quote = null, forwardedFrom = null, call = null, push = true, replyTo = [],
+  threadRoot = null, threadOrder, quote = null, forwardedFrom = null, call = null, poll = null, push = true, replyTo = [],
 }) {
   const at = new Date();
   // The id is chosen here so the channel's Home preview can name the message
   // in the same write that takes its seq.
   const _id = new mongoose.Types.ObjectId();
-  const lastPreview = homePreviewOf({ _id, kind, sender, text, attachments });
+  const lastPreview = homePreviewOf({ _id, kind, sender, text, attachments, poll });
   const seq = await chatRepository.nextSeq(channel._id, at, lastPreview);
   if (seq == null) throw fail('Channel not found', 404);
   // Shown in the Order updates tab: an automatic post, or a reply in its thread.
@@ -951,6 +968,7 @@ async function insertMessage(channel, {
       ...(clientId ? { clientId } : {}),
       ...(quote ? { quote } : {}),
       ...(call ? { call } : {}),
+      ...(poll ? { poll } : {}),
     });
   } catch (err) {
     // Same clientId raced in from a parallel request: return the winner. The seq
@@ -978,7 +996,7 @@ async function insertMessage(channel, {
     const root = await chatRepository.bumpThread(threadRoot._id, {
       seq,
       at,
-      preview: (text || (attachments.length ? 'Shared a file' : '')).slice(0, 200),
+      preview: ((poll ? `📊 ${text}` : text) || (attachments.length ? 'Shared a file' : '')).slice(0, 200),
       by: kind === 'system' ? 'Autobacs updates' : sender?.name || '',
       mentions,
     });
@@ -992,7 +1010,7 @@ async function insertMessage(channel, {
   if (kind === 'user') void attachPreview(channel, doc);
   // A pop-up on the devices of everyone who can see it — not awaited: chat never waits for push.
   if (push) void pushForMessage(channel, {
-    kind, text, attachments, sender, updates, mentions, mentionTeams, mentionAll, threadRoot: threadRoot?._id ?? null,
+    kind, text: poll ? `📊 Poll: ${text}` : text, attachments, sender, updates, mentions, mentionTeams, mentionAll, threadRoot: threadRoot?._id ?? null,
     messageId: _id, replyTo,
   });
   return { message, thread, duplicate: false };
@@ -1326,7 +1344,7 @@ const previewOf = (m) => (m.text || ((m.attachments || []).length ? 'Shared a fi
 export const HOME_PREVIEW_LENGTH = 140;
 function homePreviewOf(m) {
   const files = m.attachments || [];
-  const text = (m.text || '').replace(/\s+/g, ' ').trim()
+  const text = (m.poll ? `📊 ${m.text || ''}` : m.text || '').replace(/\s+/g, ' ').trim()
     || (files.length === 1
       ? (String(files[0].mime || '').startsWith('audio/') ? '🎤 Voice message' : `📎 ${files[0].name}`)
       : files.length ? `📎 ${files.length} files` : '');
@@ -1398,6 +1416,8 @@ async function refreshThreadSummaryFor(m) {
 export async function editMessage(user, messageId, { text } = {}) {
   const { m, channel } = await loadOwnMessage(user, messageId);
   if (m.deletedAt) throw fail('This message was deleted', 409);
+  // People vote on the words they saw; changing the question under them would change their answer.
+  if (m.poll) throw fail('A poll cannot be edited — delete it and send a new one', 409);
   assertWithinWindow(m);
 
   const body = cleanMessageMarkup(cleanText(text));
@@ -1940,7 +1960,100 @@ export async function forwardMessage(user, messageId, { channelId, clientId } = 
     attachments,
     refs: (source.refs || []).map((r) => ({ type: r.type, code: r.code, target: r.target })),
     forwardedFrom: { message: source._id, by, at: source.createdAt },
+    // A forwarded poll is a new poll: same question and options, nobody's votes.
+    ...(source.poll ? { poll: freshPoll(source.poll) } : {}),
   });
+}
+
+// ── polls ────────────────────────────────────────────────────────────────────
+/*
+  WhatsApp-style polls. A poll is a normal message (kind 'user') that carries
+  `poll`; it goes out through insertMessage like any send — same seq, same
+  live event, same pop-up and clientId idempotency. Votes never pop up.
+
+  A vote says what the caller's choice should BE (`optionIds`, empty = take
+  my vote back), not "toggle", so a double tap or a retry lands in the same
+  state. One write replaces the caller's whole choice (chatRepository.setPollVote).
+*/
+
+export const POLL_MIN_OPTIONS = 2;
+export const POLL_MAX_OPTIONS = 12;
+export const POLL_QUESTION_MAX = 300;
+export const POLL_OPTION_MAX = 100;
+
+const pollOptionId = (i) => `o${i + 1}`;
+const freshPoll = (p) => ({
+  question: p.question,
+  multiple: !!p.multiple,
+  options: p.options.map((o, i) => ({ id: pollOptionId(i), text: o.text, votes: [] })),
+});
+
+/** Validate and clean what a person typed into the poll form. Throws a 400 with a plain reason. */
+export function cleanPoll({ question, options, multiple } = {}) {
+  const q = cleanText(question).replace(/\s+/g, ' ');
+  if (!q) throw fail('Type a question for the poll', 400);
+  if (q.length > POLL_QUESTION_MAX) throw fail(`A poll question can be up to ${POLL_QUESTION_MAX} characters`, 400);
+  const list = (Array.isArray(options) ? options : [])
+    .map((o) => cleanText(typeof o === 'string' ? o : o?.text).replace(/\s+/g, ' '))
+    .filter(Boolean);
+  if (list.length < POLL_MIN_OPTIONS) throw fail(`A poll needs at least ${POLL_MIN_OPTIONS} options`, 400);
+  if (list.length > POLL_MAX_OPTIONS) throw fail(`A poll can have up to ${POLL_MAX_OPTIONS} options`, 400);
+  if (list.some((o) => o.length > POLL_OPTION_MAX)) throw fail(`Each option can be up to ${POLL_OPTION_MAX} characters`, 400);
+  const seen = new Set();
+  for (const o of list) {
+    const k = o.toLowerCase();
+    if (seen.has(k)) throw fail(`"${o}" is in the poll twice`, 400);
+    seen.add(k);
+  }
+  return {
+    question: q,
+    multiple: multiple === true || multiple === 'true',
+    options: list.map((text, i) => ({ id: pollOptionId(i), text, votes: [] })),
+  };
+}
+
+/** Send a poll into a conversation the caller can read. Idempotent on clientId like a message. */
+export async function createPoll(user, channelId, { question, options, multiple, clientId } = {}) {
+  const channel = await loadAccessible(user, channelId);
+  const poll = cleanPoll({ question, options, multiple });
+  if (clientId) {
+    const existing = await chatRepository.findByClientId(channel._id, user._id, clientId);
+    if (existing) return { message: shapeMessage(existing), duplicate: true };
+  }
+  return insertMessage(channel, { kind: 'user', sender: user, text: poll.question, clientId, poll });
+}
+
+/** Set the caller's vote on a poll. `optionIds: []` takes it back. Returns the new tally. */
+export async function votePoll(user, messageId, { optionIds } = {}) {
+  if (!mongoose.isValidObjectId(messageId)) throw fail('Message not found', 404);
+  const m = await chatRepository.findMessageById(messageId);
+  if (!m) throw fail('Message not found', 404);
+  // 404 before anything else: nobody learns a poll exists in a conversation they cannot read.
+  const channel = await loadAccessible(user, m.channel);
+  if (!m.poll) throw fail('This message is not a poll', 400);
+  if (m.deletedAt) throw fail('This poll was deleted', 409);
+
+  const chosen = [...new Set((Array.isArray(optionIds) ? optionIds : []).map(String))];
+  const valid = new Set(m.poll.options.map((o) => o.id));
+  if (chosen.some((id) => !valid.has(id))) throw fail('That option is not in this poll', 400);
+  if (!m.poll.multiple && chosen.length > 1) throw fail('This poll allows one answer', 400);
+
+  const updated = await chatRepository.setPollVote(m._id, user._id, chosen);
+  if (!updated) throw fail('This poll was deleted', 409); // deleted between the read and the write
+
+  const poll = shapePoll(updated.poll);
+  // Only tell the room when something changed — a retried tap is silent.
+  if (JSON.stringify(poll) !== JSON.stringify(shapePoll(m.poll))) {
+    await publishChatEvent({
+      type: 'message_poll',
+      channelId: idOf(channel),
+      route: audienceOf(channel),
+      messageId: idOf(m),
+      threadRoot: m.threadRoot ? idOf(m.threadRoot) : null,
+      poll,
+    });
+  }
+  return { messageId: idOf(m), poll };
 }
 
 // ── pins ─────────────────────────────────────────────────────────────────────

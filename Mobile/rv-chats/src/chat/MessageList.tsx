@@ -181,7 +181,7 @@ export function MessageList({
       items.push({ key: 'pin', label: m.pinned ? 'Unpin' : 'Pin for everyone', icon: m.pinned ? 'pin' : 'pin-outline', run: () => pin(m, !m.pinned) });
       if (!mine && !m.threadRoot) items.push({ key: 'unread', label: 'Mark unread from here', icon: 'mail-unread-outline', run: () => markUnread(m) });
     }
-    if (mine && isEditable(m) && m.text) items.push({ key: 'edit', label: 'Edit', icon: 'create-outline', run: () => setEditing(m) });
+    if (mine && isEditable(m) && m.text && !m.poll) items.push({ key: 'edit', label: 'Edit', icon: 'create-outline', run: () => setEditing(m) });
     if (mine && isEditable(m)) items.push({ key: 'delete', label: 'Delete', icon: 'trash-outline', destructive: true, run: () => confirmDelete(m) });
     return items;
   };
