@@ -8,7 +8,7 @@ import { Fragment, type ReactNode } from 'react';
 function inline(text: string): ReactNode[] {
   return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
     part.startsWith('**') && part.endsWith('**') && part.length > 4
-      ? <strong key={i} className="font-semibold text-[#0f1111]">{part.slice(2, -2)}</strong>
+      ? <strong key={i} className="font-semibold text-ink">{part.slice(2, -2)}</strong>
       : <Fragment key={i}>{part.replace(/\*\*/g, '')}</Fragment>,
   );
 }
