@@ -7,7 +7,7 @@
  *
  *   • houseNumber  — House name / flat / building no. (required)   e.g. "Rose Villa" or "Flat 4B, Jomer Symphony"
  *   • addressLine1 — Street / Area, real detail (required)    e.g. "MG Road, Edappally"
- *   • landmark     — required                                  e.g. "Opp. Lulu Mall"
+ *   • landmark     — required (optional on staff quotations)   e.g. "Opp. Lulu Mall"
  *
  * `addressLine1` keeps its old name so the ~all existing orders and saved
  * addresses read exactly as before; `addressLine2` stays as an optional extra
@@ -102,10 +102,15 @@ export function checkStreet(value) {
   return null;
 }
 
-/** Landmark is required and must be a real place. */
-export function checkLandmark(value) {
+/**
+ * Landmark must be a real place. Required by default (website checkout, profile,
+ * admin offline orders); a staff quotation passes `{ landmarkOptional: true }`
+ * because the customer on the phone often has none. A landmark that IS given is
+ * still checked either way.
+ */
+export function checkLandmark(value, { landmarkOptional = false } = {}) {
   const s = clean(value);
-  if (!s) return ADDRESS_MESSAGES.landmarkRequired;
+  if (!s) return landmarkOptional ? null : ADDRESS_MESSAGES.landmarkRequired;
   if (looksLikeMapCode(s)) return ADDRESS_MESSAGES.mapCode;
   if (s.length > ADDRESS_LIMITS.landmark) return ADDRESS_MESSAGES.landmarkLong;
   if (looksLikeJunk(s) || s.length < 3 || !/[a-z]/i.test(s)) return ADDRESS_MESSAGES.landmarkJunk;
@@ -115,13 +120,14 @@ export function checkLandmark(value) {
 /**
  * Pure: every problem with the three street-level fields.
  * @param {{houseNumber?:string, addressLine1?:string, landmark?:string}} addr
+ * @param {{landmarkOptional?:boolean}} [opts]  quotation path only — see checkLandmark
  * @returns {{houseNumber?:string, addressLine1?:string, landmark?:string}} empty when valid
  */
-export function deliveryAddressProblems(addr = {}) {
+export function deliveryAddressProblems(addr = {}, opts = {}) {
   const out = {};
   const h = checkHouseNumber(addr?.houseNumber);
   const s = checkStreet(addr?.addressLine1);
-  const l = checkLandmark(addr?.landmark);
+  const l = checkLandmark(addr?.landmark, opts);
   if (h) out.houseNumber = h;
   if (s) out.addressLine1 = s;
   if (l) out.landmark = l;
@@ -129,8 +135,8 @@ export function deliveryAddressProblems(addr = {}) {
 }
 
 /** First problem, or null. */
-export function firstAddressProblem(addr) {
-  const p = deliveryAddressProblems(addr);
+export function firstAddressProblem(addr, opts = {}) {
+  const p = deliveryAddressProblems(addr, opts);
   return p.houseNumber || p.addressLine1 || p.landmark || null;
 }
 
@@ -168,8 +174,9 @@ export function streetLines(addr = {}) {
  * Imported lazily-free: express-validator is a server dependency already.
  * @param {Function} body  express-validator's `body`
  * @param {string} prefix  e.g. 'shippingAddress'
+ * @param {{landmarkOptional?:boolean}} [opts]  quotation path only — see checkLandmark
  */
-export function addressFieldRules(body, prefix) {
+export function addressFieldRules(body, prefix, opts = {}) {
   const rule = (field, check) => body(`${prefix}.${field}`)
     .custom((v) => {
       const msg = check(v);
@@ -180,6 +187,6 @@ export function addressFieldRules(body, prefix) {
   return [
     rule('houseNumber', checkHouseNumber),
     rule('addressLine1', checkStreet),
-    rule('landmark', checkLandmark),
+    rule('landmark', (v) => checkLandmark(v, opts)),
   ];
 }
