@@ -218,6 +218,10 @@ const nextConfig: NextConfig = {
       { source: '/home-5', destination: '/', permanent: true },
       { source: '/home-4-2', destination: '/', permanent: true },
       { source: '/search', destination: '/products/search', permanent: true },
+      // People type or link the bare /model (Search Console, owner 2026-12-10), which
+      // has no page — only /model/<slug> does, and those stay real pages. Only the
+      // exact path matches, so /model/<slug> is untouched and there is no loop.
+      { source: '/model', destination: '/vehicles', permanent: true },
     ];
   },
 
