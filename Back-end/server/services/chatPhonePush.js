@@ -23,8 +23,13 @@ const DEVICE_READ_MAX = 2000;
 export const ANDROID_CHANNEL = 'chat';
 /** Mentions and replies to you: their own channel, so a person can let these ring and silence the rest. */
 export const ANDROID_MENTIONS_CHANNEL = 'mentions';
-/** Incoming calls: a separate max-importance channel with the ringtone (the app creates it). */
-export const ANDROID_CALL_CHANNEL = 'calls';
+/**
+ * Incoming calls: a separate max-importance channel with a 30-second ringtone
+ * (RV Chats 1.3.1+ creates it). A new id, not the old 'calls': Android never
+ * changes a channel's sound once a phone has it, so the old id could not ring.
+ * An older app without this channel still gets the notification on its default one.
+ */
+export const ANDROID_CALL_CHANNEL = 'call_ring';
 
 export async function registerDevice(user, input = {}) {
   const token = String(input.token || '').trim();
