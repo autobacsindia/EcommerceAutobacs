@@ -50,6 +50,13 @@ const dbHandler = await import('./db-handler.js');
 const { default: User } = await import('../models/User.js');
 const { default: Order } = await import('../models/Order.js');
 const { default: AuditLog } = await import('../models/AuditLog.js');
+const { default: auditLogger } = await import('../services/auditLogger.js');
+// The service fires audit writes without awaiting them (by design: auditing never
+// blocks the audited request), so the HTTP response can arrive before the row exists.
+// Spy through to the real logger and await the very promises it returned, instead of
+// reading AuditLog and hoping the write already landed (the flake on PR #990).
+const auditSpy = jest.spyOn(auditLogger, 'logAction');
+const auditWritten = () => Promise.all(auditSpy.mock.results.map((r) => r.value));
 const { default: emailHandler } = await import('../services/emailHandler.js');
 const gst = await import('../services/gstInvoiceService.js');
 
@@ -236,6 +243,7 @@ describe('GST invoice upload, send and download', () => {
       expect(stored.has(first[0])).toBe(false);
       expect(stored.size).toBe(1);
 
+      await auditWritten();
       const audit = await AuditLog.find({ resource: 'OrderGstInvoice', resourceId: String(order._id) }).lean();
       expect(audit.map((a) => a.details.action).sort()).toEqual(['replaced', 'uploaded']);
       expect(audit.find((a) => a.details.action === 'replaced').details.previousNumber).toBe('INV-000123');
@@ -308,6 +316,7 @@ describe('GST invoice upload, send and download', () => {
       expect(sendSpy).toHaveBeenCalledTimes(2);
       expect(ok.body.invoice.sentCount).toBe(2);
       expect(ok.body.invoice.history.map((h) => h.action)).toEqual(expect.arrayContaining(['resend_requested', 'send_requested', 'sent']));
+      await auditWritten();
       const audit = await AuditLog.find({ resource: 'OrderGstInvoice', action: 'RESEND' }).lean();
       expect(audit).toHaveLength(1);
       expect(audit[0].details.note).toBe('customer lost it');
