@@ -1,6 +1,7 @@
 import React from 'react';
 import { within, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import AuthContext from '@/context/AuthContext';
 import WorkOrderPanel from './WorkOrderPanel';
 import type { WorkOrder } from './types';
 import refundApi from '@/lib/api';
@@ -43,6 +44,12 @@ jest.mock('@/lib/http/tokenManager', () => ({
 jest.mock('@/components/orderRating/PanelOrderRating', () => ({
   __esModule: true,
   default: ({ orderId }: { orderId: string }) => <div data-testid="order-rating">rating box {orderId}</div>,
+}));
+
+// The money-sent-back form has its own tests (components/admin/OrderPriceCorrections); here only who gets it.
+jest.mock('@/components/admin/OrderPriceCorrections', () => ({
+  __esModule: true,
+  default: ({ orderId }: { orderId: string }) => <div data-testid="price-corrections">refunds form {orderId}</div>,
 }));
 
 const base: WorkOrder = {
@@ -731,5 +738,28 @@ describe('WorkOrderPanel', () => {
       await screen.findByRole('button', { name: 'Copy order number ORD1' });
       expect(screen.queryByTestId('order-rating')).toBeNull();
     });
+  });
+});
+
+describe('delivery fee refunds / price corrections form', () => {
+  const asUser = (user: object | null) => render(
+    <AuthContext.Provider value={{ user } as never}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <WorkOrderPanel orderId="o1" />
+      </QueryClientProvider>
+    </AuthContext.Provider>,
+  );
+
+  it('Accounts get the form on the order — they create refunds', async () => {
+    get.mockResolvedValue({ success: true, order: base });
+    asUser({ role: 'staff', staff: { team: 'accounts', isHead: false, active: true } });
+    expect(await screen.findByTestId('price-corrections')).toHaveTextContent('o1');
+  });
+
+  it('other staff do not get it (the server refuses them too)', async () => {
+    get.mockResolvedValue({ success: true, order: base });
+    asUser({ role: 'staff', staff: { team: 'sales', isHead: true, active: true } });
+    expect(await screen.findByText('Snorkel')).toBeInTheDocument();
+    expect(screen.queryByTestId('price-corrections')).not.toBeInTheDocument();
   });
 });

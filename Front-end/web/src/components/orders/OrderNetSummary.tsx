@@ -44,6 +44,8 @@ export interface OrderNet {
   finalAmount: number;
   fullyRefunded: boolean;
   lines: OrderNetLine[];
+  /** Money sent back from the order's delivery fees (no product line). */
+  feeCorrections?: OrderNetCorrection[];
 }
 
 /** Staff-only detail for one correction: how the money went back. Admin page only. */
@@ -68,7 +70,11 @@ export default function OrderNetSummary({
 }) {
   if (!net || !(net.sentBack > 0)) return null;
   const customer = tone === 'customer';
-  const rows = net.lines.flatMap((l) => l.corrections.map((c) => ({ ...c, lineName: l.name })));
+  const rows = [
+    ...net.lines.flatMap((l) => l.corrections.map((c) => ({ ...c, lineName: l.name }))),
+    // Delivery fees: the reason ("Delivery fee refunded") says what it was for.
+    ...(net.feeCorrections || []).map((c) => ({ ...c, lineName: '' })),
+  ];
   const muted = customer ? 'text-ink-muted' : 'text-gray-600';
 
   return (

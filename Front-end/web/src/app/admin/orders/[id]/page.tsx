@@ -45,6 +45,7 @@ import OrderPayLater from '@/components/payments/payLater/OrderPayLater';
 import EditOrderAddress from '@/components/admin/EditOrderAddress';
 import OrderDeliveryFees, { type OrderDeliveryFeesSnapshot } from '@/components/orders/OrderDeliveryFees';
 import { streetLines } from '@/lib/deliveryAddress';
+import OrderPriceCorrections from '@/components/admin/OrderPriceCorrections';
 import OrderNetSummary, { type OrderNet, type CorrectionPayout } from '@/components/orders/OrderNetSummary';
 
 /** What the gateway holds — and so the most a refund can send back. */
@@ -567,6 +568,13 @@ function AdminOrderDetailPageInner() {
             <OrderExtraCharges orderId={orderId} />
           </div>
 
+          {/* Money sent back on this live order (price corrections, delivery fee
+              refunds) — VIEW ONLY here: Accounts create them and record payouts from
+              their own panel (staff work order). Nothing for a viewer the server refuses. */}
+          <div className="mb-6 empty:hidden">
+            <OrderPriceCorrections orderId={orderId} readOnly />
+          </div>
+
           {/* Supplier payments, expenses and supplier bills linked to this order (each opens in full). */}
           <div className="mb-6 rounded-lg bg-white p-4 shadow empty:hidden">
             <AdminOrderPayments orderId={orderId} />
@@ -592,6 +600,13 @@ function AdminOrderDetailPageInner() {
               (or nothing, when the order has none). */}
           <div className="mb-6 rounded-lg bg-white p-4 shadow empty:hidden">
             <OrderExtraCharges orderId={orderId} />
+          </div>
+
+          {/* Money sent back on this live order (price corrections, delivery fee
+              refunds) — VIEW ONLY here: Accounts create them and record payouts from
+              their own panel (staff work order). Nothing for a viewer the server refuses. */}
+          <div className="mb-6 empty:hidden">
+            <OrderPriceCorrections orderId={orderId} readOnly />
           </div>
           <p className="mb-6 rounded-lg bg-gray-50 p-3 text-sm text-gray-600">
             The money summary and team journey are shown to admins only. The order details below are complete.

@@ -28,6 +28,18 @@ describe('orderNet', () => {
     expect(orderNet(null)).toBeNull();
   });
 
+  it('a delivery-fee correction lowers the final amount but is not a product line', () => {
+    const fee = correction({ _id: '64c000000000000000000009', lineId: undefined, lineName: 'Delivery fees', units: undefined, reason: 'delivery_fee', amountPaise: 166525 });
+    const net = orderNet(order({ totalAmount: 34165.25, priceCorrections: [fee] }));
+    expect(net).toMatchObject({ corrections: 1665.25, sentBack: 1665.25, finalAmount: 32500, lines: [] });
+    expect(net.feeCorrections).toEqual([{
+      id: '64c000000000000000000009', amount: 1665.25, reason: 'delivery_fee', reasonLabel: 'Delivery fee refunded',
+      status: 'paid', paid: true, paidAt: new Date('2026-12-08'),
+    }]);
+    // Customer-safe: no staff name, note or payout reference on the row.
+    expect(JSON.stringify(net)).not.toMatch(/Staff Person|internal note|UTR123/);
+  });
+
   it("the owner's example: ₹11,950 with ₹800 sent back → ₹11,150, on that product's line", () => {
     const net = orderNet(order({ priceCorrections: [correction()] }));
     expect(net).toMatchObject({
