@@ -152,6 +152,29 @@ describe('who owns a step', () => {
     expect(step.owner).toMatchObject({ id: String(head._id), via: 'head' });
   });
 
+  // Regression (2026-12-09, order #AD8E2AB6): accounts paid the supplier, which
+  // moved the line to "Ordered From Supplier" — and the step landed on the
+  // accounts head's My delays, though only procurement can follow a supplier up.
+  it('accounts paying the supplier does not make accounts own "Ordered From Supplier"', async () => {
+    const buyer = await person('procurement', { name: 'Buyer' });
+    await person('procurement', { isHead: true, name: 'Proc head 2' });
+    const accounts = await person('accounts', { isHead: true, name: 'Accounts head' });
+    const order = await paidOrder();
+    const id = String(order._id);
+    const [cover] = order.items.map((i) => String(i._id));
+    await wf.markPaymentPending(buyer, id, cover, { supplierName: 'Auto Connections', ref: 'PR-0215' }, req);
+    await wf.markPaidOrdered(accounts, id, [cover], 'Auto Connections', { ref: 'PR-0215' });
+
+    const all = await itemsFor({}, later(1));
+    const step = all.find((i) => i.key === `order:${id}:with_supplier:${cover}`);
+    expect(step).toBeDefined();
+    expect(step.owner).toMatchObject({ team: 'procurement', via: 'head' });
+    expect(step.owner.id).not.toBe(String(accounts._id));
+    // Not on the accounts head's own list, nor in the accounts team ranking.
+    expect((await itemsFor({ userId: String(accounts._id) }, later(1))).some((i) => i.key === step.key)).toBe(false);
+    expect((await itemsFor({ team: 'accounts' }, later(1))).some((i) => i.key === step.key)).toBe(false);
+  });
+
   it('a parcel belongs to whoever set its ETA, else whoever dispatched it; no ETA is flagged', async () => {
     const p = await person('procurement', { name: 'Packer' });
     const ops = await person('operations', { name: 'Ops' });
