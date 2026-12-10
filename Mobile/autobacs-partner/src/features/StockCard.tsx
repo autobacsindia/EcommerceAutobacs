@@ -14,7 +14,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, type Listing, type StockMove, type StockMoveInput } from '../api';
 import { moveLabel } from '../lib/inventoryForm';
 import { shortDate } from './enquiry';
-import { dashboardKey, reorderKey, storeListing } from './listingCache';
+import { afterStockMove, serialsRoot, storeListing } from './listingCache';
+import { godownLabel, heldAt, MAIN, openGodowns, stockLines } from './godowns';
+import { GodownChips, hasGodowns, SerialList, useGodowns } from './StockPickers';
 import { colors, radius, spacing } from '../theme';
 import { Banner, Button, Card, Chips, Field, T } from '../ui';
 
@@ -29,57 +31,84 @@ const STATE: Record<Listing['stock']['state'], { label: string; color: string; b
 
 const newKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 type Kind = StockMoveInput['type'];
-const KIND: Record<Kind, { title: string; button: string; qtyLabel: string }> = {
-  in: { title: 'Stock received', button: 'Add to stock', qtyLabel: 'How many came in' },
-  out: { title: 'Stock sold or gone', button: 'Take from stock', qtyLabel: 'How many went out' },
-  count: { title: 'I counted', button: 'Save count', qtyLabel: 'How many you have now' },
+const KIND: Record<Kind, { title: string; button: string; qtyLabel: string; serialLabel: string }> = {
+  in: { title: 'Stock received', button: 'Add to stock', qtyLabel: 'How many came in', serialLabel: 'Serial number of each unit' },
+  out: { title: 'Stock sold or gone', button: 'Take from stock', qtyLabel: 'How many went out', serialLabel: 'Serial numbers going out' },
+  count: { title: 'I counted', button: 'Save count', qtyLabel: 'How many you have now', serialLabel: 'Every serial on the shelf' },
+  transfer: { title: 'Move to another godown', button: 'Move stock', qtyLabel: 'How many to move', serialLabel: 'Serial numbers to move' },
 };
 
 export function StockCard({ listing }: { listing: Listing }) {
   const qc = useQueryClient();
   const hasVariants = listing.variants.length > 0;
+  const serial = listing.serialTracked;
+  const godowns = useGodowns();
+  const multi = hasGodowns(godowns.data);
   const [kind, setKind] = useState<Kind | null>(null);
   const [variantId, setVariantId] = useState<string>(listing.variants[0]?.id ?? '');
+  const [godown, setGodown] = useState(MAIN);
+  const [toGodown, setToGodown] = useState('');
   const [qty, setQty] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const [outReason, setOutReason] = useState<'sold' | 'damaged'>('sold');
+  const [inReason, setInReason] = useState<'received' | 'returned'>('received');
   const [key, setKey] = useState(newKey);
   const history = useQuery({ queryKey: [...stockMovesKey(listing.id), 'recent'], queryFn: () => api.listStockMoves({ listingId: listing.id, limit: 5 }) });
+  // Serials in stock, to tap instead of typing when they leave or move.
+  const inStock = useQuery({
+    queryKey: [...serialsRoot, listing.id, 'in_stock'],
+    queryFn: () => api.listSerials(listing.id, { status: 'in_stock', limit: 100 }),
+    enabled: serial && (kind === 'out' || kind === 'transfer' || kind === 'count'),
+  });
 
   const save = useMutation({
     mutationFn: (input: StockMoveInput) => api.moveStock(listing.id, input),
     meta: { haptic: true },
     onSuccess: (r) => {
       storeListing(qc, r.listing);
-      void qc.invalidateQueries({ queryKey: ['stock-moves'] });
-      void qc.invalidateQueries({ queryKey: dashboardKey });
-      // Low / out filters may now include or drop this product.
-      void qc.invalidateQueries({ queryKey: ['listings'] });
-      void qc.invalidateQueries({ queryKey: reorderKey });
+      afterStockMove(qc);
       setKind(null);
       setQty('');
+      setPicked([]);
       setNote('');
       setKey(newKey()); // next change is a new change
     },
+  });
+  const tracking = useMutation({
+    mutationFn: (on: boolean) => api.setSerialTracking(listing.id, on),
+    onSuccess: (l) => storeListing(qc, l),
   });
 
   const open = (k: Kind) => {
     save.reset();
     setKind(k);
     setQty('');
+    setPicked([]);
     setKey(newKey());
+    const others = openGodowns(godowns.data).filter((g) => g.id !== godown);
+    setToGodown(others[0]?.id ?? '');
   };
-  const n = Number(qty);
-  const valid = /^\d{1,7}$/.test(qty) && (kind === 'count' || n > 0);
+  const vid = hasVariants ? variantId : null;
+  const n = serial ? picked.length : Number(qty);
+  const valid = serial
+    ? (kind === 'count' || picked.length > 0)
+    : /^\d{1,7}$/.test(qty) && (kind === 'count' || n > 0);
+  const transferOk = kind !== 'transfer' || (toGodown && toGodown !== godown);
   const submit = () => {
-    if (!kind || !valid) return;
+    if (!kind || !valid || !transferOk) return;
     save.mutate({
-      type: kind, qty: n, key, ...(note.trim() ? { note: note.trim() } : {}),
-      ...(kind === 'out' ? { reason: outReason } : {}),
+      type: kind, key, ...(serial ? { serials: picked } : { qty: n }), ...(note.trim() ? { note: note.trim() } : {}),
+      ...(kind === 'out' ? { reason: outReason } : kind === 'in' ? { reason: inReason } : {}),
       ...(hasVariants ? { variantId } : {}),
+      ...(godown !== MAIN ? { godown } : {}),
+      ...(kind === 'transfer' ? { toGodown } : {}),
     });
   };
   const st = STATE[listing.stock.state];
+  const lines = stockLines(listing, godowns.data);
+  const holding = [...new Set(listing.godownStock.map((g) => g.godownId))];
+  const pick = (inStock.data?.items ?? []).filter((u) => u.godownId === godown && (u.variantId ?? null) === (vid ?? null));
 
   return (
     <Card style={{ marginTop: spacing.md, gap: spacing.sm }}>
@@ -95,8 +124,9 @@ export function StockCard({ listing }: { listing: Listing }) {
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm }}>
         <T kind="display" style={{ fontSize: 34 }}>{listing.stock.tracked ? listing.stock.qty : '—'}</T>
         {listing.stock.lowAt > 0 ? <T kind="caption">warn at {listing.stock.lowAt}</T> : null}
+        {serial ? <T kind="caption">· by serial number</T> : null}
       </View>
-      {hasVariants ? (
+      {hasVariants && !multi ? (
         <View style={{ gap: 4 }}>
           {listing.variants.map((v) => (
             <View key={v.id} style={styles.between}>
@@ -106,27 +136,62 @@ export function StockCard({ listing }: { listing: Listing }) {
           ))}
         </View>
       ) : null}
+      {multi && lines.length ? (
+        <View style={{ gap: 4 }}>
+          {lines.map((g) => (
+            <View key={`${g.godownId}:${g.variantId ?? ''}`} style={styles.between}>
+              <T style={{ flex: 1 }} numberOfLines={1}>{g.label}</T>
+              <T kind="bodyBold">{g.qty}</T>
+            </View>
+          ))}
+        </View>
+      ) : null}
 
       {kind ? (
         <View style={styles.form}>
           <T kind="bodyBold">{KIND[kind].title}</T>
-          {hasVariants ? <Chips scroll options={listing.variants.map((v) => ({ value: v.id, label: v.name }))} value={variantId} onChange={setVariantId} /> : null}
+          {hasVariants ? <Chips scroll options={listing.variants.map((v) => ({ value: v.id, label: v.name }))} value={variantId} onChange={(v) => { setVariantId(v); setPicked([]); }} /> : null}
+          <GodownChips label={kind === 'transfer' ? 'From' : kind === 'in' ? 'Into' : 'At'} value={godown}
+            include={kind === 'out' || kind === 'transfer' ? holding : []}
+            onChange={(g) => { setGodown(g); setPicked([]); if (g === toGodown) setToGodown(''); }} />
+          {kind === 'transfer' ? <GodownChips label="To" value={toGodown} exclude={godown} onChange={setToGodown} /> : null}
           {kind === 'out' ? <Chips options={[{ value: 'sold' as const, label: 'Sold' }, { value: 'damaged' as const, label: 'Damaged / lost' }]} value={outReason} onChange={setOutReason} /> : null}
-          <Field label={KIND[kind].qtyLabel} value={qty} onChangeText={(v) => setQty(v.replace(/\D/g, '').slice(0, 7))} keyboardType="number-pad" autoFocus />
-          <Field label="Note (optional)" value={note} onChangeText={setNote} maxLength={200} placeholder={kind === 'in' ? 'e.g. Invoice 1182 from Pune' : 'e.g. Counter sale'} containerStyle={{ marginBottom: spacing.sm }} />
+          {kind === 'in' ? <Chips options={[{ value: 'received' as const, label: 'New stock' }, { value: 'returned' as const, label: 'Returned to you' }]} value={inReason} onChange={setInReason} /> : null}
+          {serial ? (
+            <SerialList label={KIND[kind].serialLabel} value={picked} onChange={setPicked} pick={kind === 'in' ? [] : pick}
+              hint={kind === 'count' ? 'Serials you do not list are marked missing at this godown.' : undefined} />
+          ) : (
+            <Field label={KIND[kind].qtyLabel} value={qty} onChangeText={(v) => setQty(v.replace(/\D/g, '').slice(0, 7))} keyboardType="number-pad" autoFocus />
+          )}
+          {multi && kind !== 'in' && !serial ? <T kind="caption">{heldAt(listing, vid, godown)} here now</T> : null}
+          <Field label="Note (optional)" value={note} onChangeText={setNote} maxLength={200} placeholder={kind === 'in' ? 'e.g. Invoice 1182 from Pune' : kind === 'transfer' ? 'e.g. For the Saturday sale' : 'e.g. Counter sale'} containerStyle={{ marginBottom: spacing.sm }} />
           {save.isError ? <Banner tone="error">{errorMessage(save.error)}</Banner> : null}
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             <Button label="Cancel" variant="outline" style={{ flex: 1 }} onPress={() => setKind(null)} disabled={save.isPending} />
-            <Button label={KIND[kind].button} style={{ flex: 1.4 }} onPress={submit} loading={save.isPending} disabled={!valid || save.isPending} />
+            <Button label={KIND[kind].button} style={{ flex: 1.4 }} onPress={submit} loading={save.isPending} disabled={!valid || !transferOk || save.isPending} />
           </View>
         </View>
       ) : (
-        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+        <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
           <Button small label="Received" icon="add" variant="outline" style={{ flex: 1 }} onPress={() => open('in')} />
           <Button small label="Sold" icon="remove" variant="outline" style={{ flex: 1 }} onPress={() => open('out')} />
           <Button small label="Count" icon="calculator-outline" variant="outline" style={{ flex: 1 }} onPress={() => open('count')} />
+          {multi && listing.stock.qty > 0 ? <Button small label="Move" icon="swap-horizontal" variant="outline" style={{ flex: 1 }} onPress={() => open('transfer')} /> : null}
         </View>
       )}
+
+      {!kind ? (
+        serial ? (
+          <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
+            <Button small variant="ghost" icon="list-outline" label="Serial numbers" onPress={() => router.push({ pathname: '/listing/[id]/serials', params: { id: listing.id } })} />
+            {listing.stock.qty === 0 ? <Button small variant="ghost" label="Stop using serial numbers" loading={tracking.isPending} onPress={() => tracking.mutate(false)} /> : null}
+          </View>
+        ) : listing.stock.qty === 0 ? (
+          <Button small variant="ghost" icon="pricetags-outline" label="Track serial numbers (for warranty items)" loading={tracking.isPending}
+            onPress={() => tracking.mutate(true)} style={{ alignSelf: 'flex-start' }} />
+        ) : null
+      ) : null}
+      {tracking.isError ? <Banner tone="error">{errorMessage(tracking.error)}</Banner> : null}
 
       {history.data?.items.length ? (
         <View style={{ marginTop: spacing.xs, gap: 2 }}>
@@ -139,13 +204,18 @@ export function StockCard({ listing }: { listing: Listing }) {
 }
 
 export function MoveRow({ m, showTitle = false }: { m: StockMove; showTitle?: boolean }) {
+  const godowns = useGodowns().data;
+  const where = m.reason === 'transfer'
+    ? ` · ${godownLabel(godowns, m.godownId)} → ${godownLabel(godowns, m.toGodownId)}`
+    : hasGodowns(godowns) && m.godownId ? ` · ${godownLabel(godowns, m.godownId)}` : '';
   return (
     <View style={[styles.between, { paddingVertical: 4 }]}>
       <View style={{ flex: 1 }}>
         {showTitle ? <T kind="small" numberOfLines={1}>{m.title}</T> : null}
         <T style={{ color: m.delta < 0 ? colors.red : m.delta > 0 ? colors.green : colors.ink }}>
-          {moveLabel(m)}{m.variantName ? ` · ${m.variantName}` : ''}
+          {moveLabel(m)}{m.variantName ? ` · ${m.variantName}` : ''}{where}
         </T>
+        {m.serials?.length ? <T kind="caption" numberOfLines={1}>{m.serials.join(', ')}</T> : null}
         {m.note ? <T kind="caption">{m.note}</T> : null}
       </View>
       <View style={{ alignItems: 'flex-end' }}>

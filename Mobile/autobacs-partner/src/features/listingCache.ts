@@ -8,8 +8,25 @@ import type { Listing, Page } from '../api';
 export const listingsKey = (status?: string, q = '', stock = '') => ['listings', status ?? 'all', q, stock] as const;
 export const listingKey = (id: string) => ['listing', id] as const;
 export const dashboardKey = ['dashboard'] as const;
+/** Every stock report (any date range): stale after any stock change. */
+export const stockReportRoot = ['stock-report'] as const;
 /** The reorder list is built from the product pages, so it goes stale whenever they do. */
 export const reorderKey = ['reorder'] as const;
+/** Godowns with their units: stale after any stock change. */
+export const godownsKey = ['godowns'] as const;
+/** A product's serial list, and single-serial lookups. */
+export const serialsRoot = ['serials'] as const;
+
+/** Everything a stock move can change, besides the product itself. */
+export function afterStockMove(qc: QueryClient) {
+  void qc.invalidateQueries({ queryKey: ['stock-moves'] });
+  void qc.invalidateQueries({ queryKey: dashboardKey });
+  void qc.invalidateQueries({ queryKey: stockReportRoot });
+  void qc.invalidateQueries({ queryKey: ['listings'] });
+  void qc.invalidateQueries({ queryKey: reorderKey });
+  void qc.invalidateQueries({ queryKey: godownsKey });
+  void qc.invalidateQueries({ queryKey: serialsRoot });
+}
 
 export function storeListing(qc: QueryClient, l: Listing) {
   qc.setQueryData(listingKey(l.id), l);
@@ -24,6 +41,7 @@ export function storeListing(qc: QueryClient, l: Listing) {
 /** After create / status change the list order or filter membership may change. */
 export function refreshLists(qc: QueryClient) {
   void qc.invalidateQueries({ queryKey: dashboardKey });
+  void qc.invalidateQueries({ queryKey: stockReportRoot });
   void qc.invalidateQueries({ queryKey: reorderKey });
   return qc.invalidateQueries({ queryKey: ['listings'] });
 }

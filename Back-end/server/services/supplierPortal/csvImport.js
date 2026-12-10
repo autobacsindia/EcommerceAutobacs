@@ -151,7 +151,13 @@ export async function importCsv(supplier, input = {}) {
       out.title = view.title;
       // A count equal to what is already counted adds no history row (a retried import stays quiet).
       if (r.action === 'update' && r.count !== null && !(view.stock?.tracked && view.stock.qty === r.count)) {
-        await stock.move(supplier._id, view.id, { type: 'count', qty: r.count, note: 'CSV import' });
+        // The sheet's number is the product's TOTAL; units at other godowns stay
+        // where they are, so the main godown is counted to the rest.
+        const elsewhere = (view.godownStock || []).filter((g) => g.godownId !== 'main').reduce((n, g) => n + g.qty, 0);
+        if (r.count < elsewhere) {
+          throw fail(409, 'STOCK_IN_OTHER_GODOWNS', `${elsewhere} of this product are in your other godowns, more than ${r.count}. Count those godowns in the app.`);
+        }
+        await stock.move(supplier._id, view.id, { type: 'count', qty: r.count - elsewhere, note: 'CSV import' });
       }
       out.saved = true;
     } catch (err) {

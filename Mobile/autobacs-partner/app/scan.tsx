@@ -1,99 +1,167 @@
 /**
- * Scan a product barcode: finds your product with that barcode / SKU, or offers
- * to add a new one with the barcode filled in. Typing the code works too (web,
- * no camera permission, damaged label).
+ * Scan to check: scan a pack (phone camera, or a USB / Bluetooth scanner gun,
+ * which types the code + Enter) and see that product at once: name, size or
+ * colour, stock (per godown), price and MRP. Read-only: nothing changes from
+ * here. An unknown code offers "Add as a new product" with the code filled in.
  */
-import { useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { router } from 'expo-router';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { useQuery } from '@tanstack/react-query';
-import { api, errorMessage } from '../src/api';
+import { api, errorMessage, type Listing } from '../src/api';
+import { cleanScan, scannerGun } from '../src/features/barcodes';
+import { stockLines } from '../src/features/godowns';
+import { itemsParam } from '../src/features/labels';
+import { AVAILABILITY, StatusChip } from '../src/features/status';
+import { useGodowns } from '../src/features/StockPickers';
+import { formatPaise } from '../src/lib/money';
 import { colors, radius, spacing } from '../src/theme';
-import { Banner, Button, Card, ErrorState, Field, haptic, Loading, T } from '../src/ui';
-
-const clean = (v: string) => v.replace(/[^0-9A-Za-z-]/g, '').slice(0, 60);
+import { Banner, Button, Card, ErrorState, Field, haptic, Loading, T, type InputHandle } from '../src/ui';
 
 export default function Scan() {
   const [permission, requestPermission] = useCameraPermissions();
   const [code, setCode] = useState('');
   const [typed, setTyped] = useState('');
+  const [gun, setGun] = useState(scannerGun.get() || Platform.OS === 'web');
+  const input = useRef<InputHandle>(null);
   const lock = useRef(false); // the camera reports the same code many times a second
 
-  const onScan = (r: BarcodeScanningResult) => {
-    if (lock.current) return;
-    const v = clean(r.data);
+  const look = (raw: string) => {
+    const v = cleanScan(raw);
     if (!v) return;
+    setCode(v);
+    setTyped('');
+    // A scanner gun sends the next code straight away: keep the box ready for it.
+    if (gun) setTimeout(() => input.current?.focus(), 0);
+  };
+  const onScan = (r: BarcodeScanningResult) => {
+    if (lock.current || !cleanScan(r.data)) return;
     lock.current = true;
     haptic.light();
-    setCode(v);
+    look(r.data);
   };
-  const again = () => { lock.current = false; setCode(''); setTyped(''); };
+  const again = () => { lock.current = false; setCode(''); setTyped(''); if (gun) input.current?.focus(); };
+  useEffect(() => { if (gun) input.current?.focus(); }, [gun]);
 
-  const found = useQuery({
-    queryKey: ['scan', code],
-    queryFn: () => api.listListings({ q: code, limit: 10 }),
-    enabled: !!code,
-  });
-  // Exact matches first: the search also matches parts of names.
-  const exact = (found.data?.items ?? []).filter((l) => [l.barcode, l.sku, ...l.variants.flatMap((v) => [v.barcode, v.sku])].some((x) => x && x.toLowerCase() === code.toLowerCase()));
-
-  const cameraOk = Platform.OS !== 'web' && permission?.granted;
+  const found = useQuery({ queryKey: ['scan', code.toLowerCase()], queryFn: () => api.lookupCode(code), enabled: !!code });
+  const cameraOk = Platform.OS !== 'web' && permission?.granted && !gun;
+  const matches = found.data?.matches ?? [];
 
   return (
     <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
-      {!code ? (
+      {Platform.OS !== 'web' ? (
+        <View style={styles.gun}>
+          <View style={{ flex: 1 }}>
+            <T kind="bodyBold">I use a scanner gun</T>
+            <T kind="caption">USB or Bluetooth scanner at the counter. Each scan goes into the box below.</T>
+          </View>
+          <Switch value={gun} onValueChange={(on) => { scannerGun.set(on); setGun(on); }} accessibilityLabel="I use a scanner gun" />
+        </View>
+      ) : null}
+
+      {!code && cameraOk ? (
+        <View style={styles.camera}>
+          <CameraView
+            style={StyleSheet.absoluteFill}
+            facing="back"
+            barcodeScannerSettings={{ barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128', 'code39', 'qr'] }}
+            onBarcodeScanned={onScan}
+          />
+          <View style={styles.frame} pointerEvents="none" />
+        </View>
+      ) : !code && Platform.OS !== 'web' && !gun ? (
+        <Card style={{ gap: spacing.sm }}>
+          <T kind="body">Allow the camera to scan barcodes.</T>
+          {permission?.canAskAgain === false
+            ? <T kind="caption">Camera access is off for this app. Turn it on in your phone settings, or type the code below.</T>
+            : <Button label="Allow camera" icon="camera-outline" onPress={() => void requestPermission()} />}
+        </Card>
+      ) : null}
+
+      {!code || gun ? (
         <>
-          {cameraOk ? (
-            <View style={styles.camera}>
-              <CameraView
-                style={StyleSheet.absoluteFill}
-                facing="back"
-                barcodeScannerSettings={{ barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128', 'code39', 'qr'] }}
-                onBarcodeScanned={onScan}
-              />
-              <View style={styles.frame} pointerEvents="none" />
-            </View>
-          ) : Platform.OS !== 'web' ? (
-            <Card style={{ gap: spacing.sm }}>
-              <T kind="body">Allow the camera to scan barcodes.</T>
-              {permission?.canAskAgain === false
-                ? <T kind="caption">Camera access is off for this app. Turn it on in your phone settings, or type the code below.</T>
-                : <Button label="Allow camera" icon="camera-outline" onPress={() => void requestPermission()} />}
-            </Card>
-          ) : null}
-          <Field label="Or type the barcode / SKU" value={typed} onChangeText={setTyped} autoCapitalize="characters" autoCorrect={false}
-            returnKeyType="search" onSubmitEditing={() => clean(typed) && setCode(clean(typed))} />
-          <Button label="Find" variant="outline" disabled={!clean(typed)} onPress={() => setCode(clean(typed))} />
+          <Field ref={input} label={gun ? 'Scan now (or type the code and press Enter)' : 'Or type the barcode / SKU'} value={typed} onChangeText={setTyped}
+            autoCapitalize="characters" autoCorrect={false} autoFocus={gun} blurOnSubmit={false} showSoftInputOnFocus={!gun || Platform.OS === 'web'}
+            returnKeyType="search" onSubmitEditing={() => look(typed)} containerStyle={{ marginBottom: 0 }} />
+          {typed ? <Button label="Find" variant="outline" disabled={!cleanScan(typed)} onPress={() => look(typed)} /> : null}
         </>
-      ) : (
-        <>
-          <Card style={{ gap: 4 }}>
-            <T kind="caption">Code</T>
-            <T kind="h2" selectable>{code}</T>
-          </Card>
-          {found.isPending ? <Loading /> : found.isError ? <ErrorState message={errorMessage(found.error)} onRetry={() => void found.refetch()} /> : exact.length ? (
-            <>
-              <T kind="label">{exact.length === 1 ? 'Your product' : 'Your products with this code'}</T>
-              {exact.map((l) => (
-                <Button key={l.id} label={l.title} variant="outline" icon="cube-outline"
-                  onPress={() => router.replace({ pathname: '/listing/[id]', params: { id: l.id } })} />
-              ))}
-            </>
-          ) : (
-            <Banner tone="info" title="Not in your products yet">You can add it now — the barcode is filled in for you.</Banner>
-          )}
-          {!found.isPending && !exact.length ? (
-            <Button label="Add a product with this barcode" icon="add" onPress={() => router.replace({ pathname: '/listing/new', params: { barcode: code } })} />
-          ) : null}
-          <Button label="Scan another" variant="ghost" onPress={again} />
-        </>
-      )}
+      ) : null}
+
+      {code ? (
+        found.isPending ? <Loading /> : found.isError ? <ErrorState message={errorMessage(found.error)} onRetry={() => void found.refetch()} /> : (
+          <>
+            <T kind="caption">Code {code}</T>
+            {matches.length ? matches.map((m) => <ProductFacts key={`${m.listing.id}:${m.variantId ?? ''}`} l={m.listing} variantId={m.variantId} />) : (
+              <>
+                <Banner tone="info" title="Not in your products yet">Add it now — the barcode is filled in for you.</Banner>
+                <Button label="Add as a new product" icon="add" onPress={() => router.push({ pathname: '/listing/new', params: { barcode: code } })} />
+              </>
+            )}
+            {matches.length > 1 ? <T kind="caption">This code is on more than one of your products. Give each its own barcode.</T> : null}
+            {!gun ? <Button label="Scan another" icon="scan-outline" variant="ghost" onPress={again} /> : null}
+          </>
+        )
+      ) : null}
     </ScrollView>
   );
 }
 
+/** Everything a counter check needs, read-only. */
+function ProductFacts({ l, variantId }: { l: Listing; variantId: string | null }) {
+  const godowns = useGodowns().data;
+  const v = variantId ? l.variants.find((x) => x.id === variantId) : undefined;
+  const qty = v ? v.qty : l.stock.qty;
+  const tracked = l.stock.tracked;
+  const lines = stockLines({ ...l, godownStock: l.godownStock.filter((g) => (g.variantId ?? null) === (variantId ?? null)) }, godowns);
+  const cost = v?.costPaise ?? l.costPaise;
+  const av = AVAILABILITY[l.availability];
+  const low = tracked && l.stock.lowAt > 0 && qty <= l.stock.lowAt;
+  return (
+    <Card style={{ gap: spacing.sm }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <T kind="h2">{l.title}</T>
+          {v ? <T kind="bodyBold" style={{ color: colors.green }}>{v.name}</T> : l.variants.length ? <T kind="caption">{l.variants.length} sizes / colours</T> : null}
+          {l.brand || l.partNumber ? <T kind="caption">{[l.brand, l.partNumber].filter(Boolean).join(' · ')}</T> : null}
+        </View>
+        <StatusChip status={l.status} />
+      </View>
+
+      <View style={styles.stock}>
+        <T kind="caption">In stock{v ? ` (${v.name})` : ''}</T>
+        <T kind="display" style={{ fontSize: 40, color: !tracked ? colors.muted : qty <= 0 ? colors.red : low ? colors.gold : colors.ink }}>{tracked ? qty : '—'}</T>
+        {!tracked ? <T kind="caption">Not counted yet</T> : low ? <T kind="caption" style={{ color: colors.gold }}>Running low (warn at {l.stock.lowAt})</T> : null}
+        {lines.length > 1 ? lines.map((g) => (
+          <View key={g.godownId} style={styles.row}><T style={{ flex: 1 }}>{g.label.split(' · ')[0]}</T><T kind="bodyBold">{g.qty}</T></View>
+        )) : null}
+        {!v && l.variants.length ? l.variants.map((x) => (
+          <View key={x.id} style={styles.row}><T style={{ flex: 1 }}>{x.name}</T><T kind="bodyBold">{x.qty}</T></View>
+        )) : null}
+      </View>
+
+      <View style={styles.row}><T style={{ flex: 1 }}>Your price</T><T kind="bodyBold">{formatPaise(cost)} + {l.gstPct}% GST</T></View>
+      {l.mrpPaise ? <View style={styles.row}><T style={{ flex: 1 }}>MRP</T><T kind="bodyBold">{formatPaise(l.mrpPaise)}</T></View> : null}
+      <View style={styles.row}><T style={{ flex: 1 }}>On the website</T><T style={{ color: av.fg }}>{av.label}</T></View>
+      {(v?.sku || l.sku) ? <View style={styles.row}><T style={{ flex: 1 }}>SKU</T><T selectable>{v?.sku || l.sku}</T></View> : null}
+      {(v?.barcode || l.barcode) ? <View style={styles.row}><T style={{ flex: 1 }}>Barcode</T><T selectable>{v?.barcode || l.barcode}</T></View> : null}
+      {l.warrantyMonths ? <View style={styles.row}><T style={{ flex: 1 }}>Warranty</T><T>{l.warrantyMonths} months</T></View> : null}
+      {l.fits ? <View style={styles.row}><T style={{ flex: 1 }}>Fits</T><T style={{ flex: 2, textAlign: 'right' }}>{l.fits}</T></View> : null}
+
+      <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+        <Button small label="Open product" variant="outline" icon="cube-outline" style={{ flex: 1 }}
+          onPress={() => router.push({ pathname: '/listing/[id]', params: { id: l.id } })} />
+        <Button small label="Print label" variant="outline" icon="barcode-outline" style={{ flex: 1 }}
+          onPress={() => router.push({ pathname: '/labels', params: { items: itemsParam([{ listingId: l.id, variantId, copies: 1 }]) } })} />
+      </View>
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
-  camera: { height: 320, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.ink },
+  camera: { height: 300, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.ink },
   frame: { position: 'absolute', left: '12%', right: '12%', top: '35%', height: '30%', borderWidth: 2, borderColor: colors.white, borderRadius: radius.md },
+  gun: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.card, borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.line },
+  stock: { backgroundColor: colors.page, borderRadius: radius.md, padding: spacing.md, gap: 2 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
 });

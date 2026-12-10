@@ -33,15 +33,50 @@ export const MAX_STOCK_QTY = 1_000_000;
 export const MAX_VARIANTS = 20;
 export const MAX_FITMENT_ROWS = 50;
 // Why stock moved. `count` = "I counted, there are N" (sets the number).
-export const STOCK_REASONS = Object.freeze(['opening', 'received', 'sold', 'returned', 'damaged', 'count', 'adjust']);
+// `transfer` = moved between two of the supplier's godowns (the total does not change).
+export const STOCK_REASONS = Object.freeze(['opening', 'received', 'sold', 'returned', 'damaged', 'count', 'adjust', 'transfer']);
 export const STOCK_IN_REASONS = Object.freeze(['received', 'returned', 'adjust']);
 export const STOCK_OUT_REASONS = Object.freeze(['sold', 'damaged', 'adjust']);
+
+// ── Godowns (owner, 2026-12-10) ─────────────────────────────────────────────
+// Every supplier has a main godown; these are the extra places they keep stock.
+// A product's stock at the main godown is its total minus what the others hold,
+// so stock counted before godowns existed simply sits in the main godown.
+export const MAX_GODOWNS = 10;
+export const GODOWN_NAME_MAX = 40;
+export const MAIN_GODOWN_DEFAULT_NAME = 'Main godown';
+
+// ── Serial numbers (owner, 2026-12-10) — e.g. dash cams, batteries under warranty ──
+// A serial-tracked product changes stock only with the serials that moved, so
+// its count and its in-stock serials always match.
+export const SERIAL_STATUSES = Object.freeze(['in_stock', 'sold', 'damaged', 'missing']);
+export const SERIAL_MAX_LEN = 40;
+export const SERIALS_PER_MOVE_MAX = 500;
+export const SERIALS_PAGE_MAX = 100;
 
 // ── The supplier's private expenses ledger (owner, 2026-11-29) ────────────────
 export const EXPENSE_CATEGORIES = Object.freeze(['purchase', 'rent', 'salaries', 'transport', 'utilities', 'repairs', 'marketing', 'tax', 'other']);
 export const EXPENSE_METHODS = Object.freeze(['cash', 'upi', 'bank', 'card', 'cheque', 'other']);
 export const MAX_EXPENSE_PAISE = 10_000_000_00; // ₹1 crore — one expense line
 export const EXPENSE_REPORT_MAX_MONTHS = 12;
+
+// ── The supplier's stock report (owner, 2026-12-09: suppliers run their own stock) ──
+// Rows shown in "what you have now"; past this the report says there are more.
+export const STOCK_REPORT_MAX_ROWS = 2000;
+// Longest date range for "what moved" (one aggregation over the owner's moves).
+export const STOCK_REPORT_MAX_DAYS = 366;
+
+// ── Printed barcode labels (owner, 2026-12-10) ───────────────────────────────
+// The app asks for a short-lived link and opens the PDF in the phone's browser
+// (which can print or share it), so no native print module is needed.
+export const LABEL_LINK_TTL_SECONDS = 10 * 60;
+export const LABEL_LINK_AUDIENCE = 'autobacs-partner-labels';
+export const LABEL_KEY_LABEL = 'autobacs-partner-labels-v1';
+export const LABEL_MAX_ITEMS = 50; // different products/variants in one sheet run
+export const LABEL_MAX_COPIES = 200; // of one item
+export const LABEL_MAX_TOTAL = 1000; // labels in one PDF
+// Narrowest bar a phone camera / shop scanner reads reliably off a laser print.
+export const LABEL_MIN_MODULE_MM = 0.19;
 export const EXPENSES_PAGE_MAX = 50;
 
 // ── CSV bulk add / edit ───────────────────────────────────────────────────────
