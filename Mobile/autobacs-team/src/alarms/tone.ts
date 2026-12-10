@@ -23,13 +23,13 @@ export type SavedTone = {
   startMs: number;
 };
 
-const KEY = 'alarm-tone.v1';
+const TONE_STORE = 'alarm-tone.v1';
 let cache: SavedTone | null | undefined;
 
 export const toneSupported = () => Platform.OS === 'android' && !!AlarmTone;
 
 export async function savedTone(): Promise<SavedTone | null> {
-  if (cache === undefined) cache = toneSupported() ? await fileStore.read<SavedTone>(KEY) : null;
+  if (cache === undefined) cache = toneSupported() ? await fileStore.read<SavedTone>(TONE_STORE) : null;
   return cache;
 }
 
@@ -63,7 +63,7 @@ export async function applySong(sourceUri: string, songName: string, startMs: nu
   const channelId = `${DEFAULT_CHANNEL}-${Date.now()}`;
   await AlarmTone.setChannel(channelId, CHANNEL_NAME, clipUri, vibration, [DEFAULT_CHANNEL, ...(before ? [before.channelId] : [])]);
   const tone: SavedTone = { channelId, clipUri, songName, startMs };
-  await fileStore.write(KEY, tone);
+  await fileStore.write(TONE_STORE, tone);
   cache = tone;
   return tone;
 }
@@ -73,6 +73,6 @@ export async function applyBuiltIn(vibration: number[]): Promise<void> {
   const before = await savedTone();
   if (!before || !AlarmTone) return;
   await AlarmTone.setChannel(DEFAULT_CHANNEL, CHANNEL_NAME, null, vibration, [before.channelId]);
-  await fileStore.write(KEY, null);
+  await fileStore.write(TONE_STORE, null);
   cache = null;
 }
