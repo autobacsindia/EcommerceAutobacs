@@ -12,7 +12,7 @@ import { effectivePrice } from '../../utils/productPrice.js';
 import { istStartOfDay, formatIsoDateIST } from '../../utils/datetime.js';
 import * as paymentRequests from '../paymentRequestService.js';
 import { BASE_CURRENCY } from '../../config/expenseCategories.js';
-import { STAFF_TEAM_LABELS } from '../../config/staff.js';
+import { STAFF_TEAM_LABELS, STAFF_TEAM_VALUES } from '../../config/staff.js';
 import { rankLeads } from './leadRank.js';
 import { lookupFacts } from './facts.js';
 import { FACT_TOPIC_VALUES } from '../../config/sprocket.js';
@@ -453,6 +453,94 @@ async function myApprovals(user, _input, { refs }) {
   };
 }
 
+// ── payments (any status, any period) ───────────────────────────────────────
+
+const PAY_STATUS = Object.freeze({
+  paid: { status: 'paid', label: 'paid' },
+  waiting_approval: { status: 'to_approve', label: 'waiting for accounts approval' },
+  waiting_payment: { status: 'to_pay', label: 'approved, waiting to be paid' },
+  open: { status: 'open', label: 'not finished yet' },
+  all: { status: '', label: 'any status' },
+});
+const PERIODS = ['today', 'yesterday', 'this_month', 'last_month', 'last_7_days', 'last_30_days', 'this_year', 'any'];
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const pad = (n) => String(n).padStart(2, '0');
+const monthEnd = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate(); // m is 1-12
+
+/** [from, to] as IST calendar days (YYYY-MM-DD), or [] for "any". Exported for tests. */
+export function periodRange(period, today) {
+  const [y, m] = today.split('-').map(Number);
+  const back = (days) => formatIsoDateIST(new Date(istStartOfDay(today).getTime() - days * DAY_MS));
+  switch (period) {
+    case 'today': return [today, today];
+    case 'yesterday': return [back(1), back(1)];
+    case 'this_month': return [`${y}-${pad(m)}-01`, today];
+    case 'last_month': {
+      const ly = m === 1 ? y - 1 : y;
+      const lm = m === 1 ? 12 : m - 1;
+      return [`${ly}-${pad(lm)}-01`, `${ly}-${pad(lm)}-${pad(monthEnd(ly, lm))}`];
+    }
+    case 'last_7_days': return [back(6), today];
+    case 'last_30_days': return [back(29), today];
+    case 'this_year': return [`${y}-01-01`, today];
+    default: return [];
+  }
+}
+
+/** Count and rupee total of one slice, as the Payments page computes them. */
+async function paySlice(user, params) {
+  const page = await tryRead(() => paymentRequests.list(user, params));
+  if (page?.notAllowed || page?.notFound) return { notAllowed: true };
+  const sum = page?.summary || { count: 0, total: 0, capped: false };
+  return { page, count: sum.count, totalRupees: sum.total ?? null, ...(sum.capped ? { atLeast: true } : {}) };
+}
+
+/**
+ * Payment and expense requests in any state over any period: count, rupee
+ * total, the biggest few and (for accounts and the admin) a split by team.
+ * Read through the Payments page's own list, so the scope is the page's:
+ * accounts and the admin see every team, anyone else their own team's.
+ */
+async function paymentsSummary(user, input, { refs, now }) {
+  if (!isAdmin(user) && !isActiveStaff(user)) return { notAllowed: true, message: 'This is outside your access in the panel.' };
+  const which = PAY_STATUS[input.status || 'paid'];
+  const today = formatIsoDateIST(now);
+  let [from, to] = periodRange(input.period || 'this_month', today);
+  if (input.from && ISO_DAY.test(input.from)) from = input.from;
+  if (input.to && ISO_DAY.test(input.to)) to = input.to;
+  const seesAllTeams = isAdmin(user) || isAccountsStaff(user);
+  const base = {
+    ...(which.status ? { status: which.status } : {}),
+    ...(from ? { from } : {}), ...(to ? { to } : {}),
+    // A paid list is dated by when the money went; anything else by when it was raised.
+    ...((from || to) ? { dateOf: input.status === 'paid' || !input.status ? 'paid' : 'raised' } : {}),
+    ...(input.team && seesAllTeams ? { team: input.team } : {}),
+    ...(input.search ? { q: input.search } : {}),
+    sort: input.sort === 'newest' ? (which.status === 'paid' ? 'paid_recent' : 'newest') : 'amount_desc',
+  };
+  const all = await paySlice(user, base);
+  if (all.notAllowed) return all;
+  const result = {
+    scope: seesAllTeams ? (input.team ? `${STAFF_TEAM_LABELS[input.team] || input.team} team` : 'every team') : `your team (${STAFF_TEAM_LABELS[teamOf(user)] || teamOf(user)})`,
+    status: which.label,
+    period: from || to ? `${from || 'the start'} to ${to || today} (India time${which.status === 'paid' ? ', by the date the money went' : ', by the date it was raised'})` : 'all time',
+    ...(input.search ? { matching: input.search } : {}),
+    count: all.count,
+    totalRupees: all.totalRupees,
+    ...(all.atLeast ? { atLeast: true } : {}),
+    note: 'Rupees. A foreign bill not yet paid has no rupee amount yet and is not in the total.',
+    [input.sort === 'newest' ? 'newest' : 'biggest']: (all.page?.requests || []).slice(0, APPROVALS_CAP).map((r) => requestRow(r, refs)),
+  };
+  if (seesAllTeams && !input.team && input.group_by === 'team') {
+    const rows = await Promise.all(STAFF_TEAM_VALUES.map(async (team) => {
+      const s = await paySlice(user, { ...base, team, sort: 'newest' });
+      return { team: STAFF_TEAM_LABELS[team] || team, count: s.count, totalRupees: s.totalRupees, ...(s.atLeast ? { atLeast: true } : {}) };
+    }));
+    result.byTeam = rows.filter((r) => r.count > 0).sort((a, b) => (b.totalRupees || 0) - (a.totalRupees || 0));
+  }
+  return result;
+}
+
 const pickCounts = (h) => Object.fromEntries(
   Object.entries(h || {}).filter(([k, v]) => typeof v === 'number' && k !== 'id'),
 );
@@ -532,6 +620,24 @@ export const TOOL_DEFS = Object.freeze([
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
+    name: 'payments_summary',
+    description: 'Payment and expense requests in any state over any period: how many, the rupee total, the biggest (or newest) few, and for accounts and the admin a split by team. Use for "total paid last month", "how much did we pay this month", "expenses paid to suppliers in November", "how much is waiting to be paid", "how much did marketing spend". Accounts and the admin see every team; anyone else sees their own team. Dates are India time. status defaults to paid, period to this_month; from/to (YYYY-MM-DD) override the period. search matches payee, category, order number, request number.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: Object.keys(PAY_STATUS), maxLength: 20 },
+        period: { type: 'string', enum: PERIODS, maxLength: 20 },
+        from: str(10),
+        to: str(10),
+        team: { type: 'string', enum: [...STAFF_TEAM_VALUES], maxLength: 20 },
+        search: str(60),
+        group_by: { type: 'string', enum: ['team'], maxLength: 10 },
+        sort: { type: 'string', enum: ['biggest', 'newest'], maxLength: 10 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'business_facts',
     description: 'The admin-kept facts sheet about the business: delivery time and charges, cash on delivery, returns and refunds, warranty, fitting service, store address and hours, payment options, GST bill. Optional topic narrows it; optional query ranks by words. Each fact has the owner team and the date it was last checked. The ONLY source for these answers — if it has nothing, say you are not sure and name the team to ask.',
     input_schema: {
@@ -555,6 +661,7 @@ const RUNNERS = {
   vehicle_fitment: vehicleFitment,
   team_issues: teamIssues,
   orders_summary: ordersSummary,
+  payments_summary: paymentsSummary,
   my_approvals: myApprovals,
   business_facts: lookupFacts,
 };

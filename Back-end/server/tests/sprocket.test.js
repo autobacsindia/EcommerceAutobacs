@@ -312,9 +312,9 @@ async function salesOrder(seller) {
     subtotal: 5000, totalAmount: 5000, status: 'awaiting_payment', paymentStatus: 'pending',
   });
 }
-const call = async (user, name, input = {}) => {
+const call = async (user, name, input = {}, now = undefined) => {
   const refs = new RefBook();
-  const out = await runTool(name, input, { user: await asUser(user), refs });
+  const out = await runTool(name, input, { user: await asUser(user), refs, ...(now ? { now } : {}) });
   return { ...out, data: JSON.parse(out.content), refs: refs.list() };
 };
 
@@ -458,6 +458,48 @@ describe('orders_summary', () => {
   });
 });
 
+describe('payments_summary', () => {
+  const now = new Date('2026-12-10T09:30:00Z');
+  const paid = (by, amount, at, over = {}) => payReq(by, { status: 'paid', amount, payment: { method: 'upi', paidAt: at, transactionAt: at }, ...over });
+
+  it('periodRange: last month across a year end, and the rolling windows', async () => {
+    const { periodRange } = await import('../services/sprocket/tools.js');
+    expect(periodRange('last_month', '2026-12-10')).toEqual(['2026-11-01', '2026-11-30']);
+    expect(periodRange('last_month', '2027-01-05')).toEqual(['2026-12-01', '2026-12-31']);
+    expect(periodRange('last_month', '2028-03-01')).toEqual(['2028-02-01', '2028-02-29']);
+    expect(periodRange('this_month', '2026-12-10')).toEqual(['2026-12-01', '2026-12-10']);
+    expect(periodRange('last_7_days', '2026-12-10')).toEqual(['2026-12-04', '2026-12-10']);
+    expect(periodRange('any', '2026-12-10')).toEqual([]);
+  });
+
+  it('accounts gets last month\'s paid total for every team, split by team, without bank details', async () => {
+    await paid(procA, 1200, new Date('2026-11-05T06:00:00Z'));
+    await paid(marketing, 800, new Date('2026-11-20T06:00:00Z'));
+    await paid(procA, 5000, new Date('2026-12-02T06:00:00Z')); // this month: not in
+    await payReq(procA, { amount: 999 }); // waiting: not paid
+    const r = await call(accounts, 'payments_summary', { status: 'paid', period: 'last_month', group_by: 'team' }, now);
+    expect(r.data).toMatchObject({ scope: 'every team', count: 2, totalRupees: 2000 });
+    expect(r.data.period).toContain('2026-11-01 to 2026-11-30');
+    expect(r.data.biggest.map((x) => x.amountRupees)).toEqual([1200, 800]);
+    expect(r.data.byTeam.map((t) => t.totalRupees)).toEqual([1200, 800]);
+    expect(r.content).not.toMatch(/123456789012|fuel@ok/);
+  });
+
+  it('a member sees only their own team, and cannot ask for another team', async () => {
+    await paid(procA, 1200, new Date('2026-12-05T06:00:00Z'));
+    await paid(marketing, 800, new Date('2026-12-06T06:00:00Z'));
+    const r = await call(marketing, 'payments_summary', { team: 'procurement', group_by: 'team' }, now);
+    expect(r.data).toMatchObject({ count: 1, totalRupees: 800 });
+    expect(r.data.scope).toContain('your team');
+    expect(r.data.byTeam).toBeUndefined();
+  });
+
+  it('rejects an input outside the schema', () => {
+    expect(validateInput('payments_summary', { period: 'forever' })).toBeNull();
+    expect(validateInput('payments_summary', { status: 'paid', period: 'last_month' })).toEqual({ status: 'paid', period: 'last_month' });
+  });
+});
+
 describe('my_approvals', () => {
   it('accounts sees the requests waiting for approval, with count, total and refs to the payment', async () => {
     const a = await payReq(procA, { amount: 1200 });
@@ -533,7 +575,7 @@ describe('tool inputs are checked before anything runs', () => {
     expect(TOOL_DEFS.every((t) => t.eager_input_streaming === true)).toBe(true);
     expect(TOOL_DEFS.map((t) => t.name)).toEqual([
       'my_tasks', 'my_follow_ups', 'my_leads', 'find_order', 'search_products', 'vehicle_fitment', 'team_issues',
-      'orders_summary', 'my_approvals', 'business_facts',
+      'orders_summary', 'my_approvals', 'payments_summary', 'business_facts',
     ]);
   });
 
