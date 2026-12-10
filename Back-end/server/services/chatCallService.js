@@ -229,10 +229,26 @@ export async function startCall(user, channelId, { media = 'video', deviceId } =
   const existing = await chatCallRepository.findLiveInChannel(channel._id);
   if (existing) return rejoinOrAnswer(user, existing, deviceId);
 
-  const mine = await chatCallRepository.isOnCall(user._id);
-  if (mine) throw fail('You are already on another call', 409, 'SELF_BUSY');
-  const theirs = await chatCallRepository.isOnCall(callee._id);
-  if (theirs) throw fail(`${callee.name || 'They'} is on another call`, 409, 'BUSY');
+  /*
+    A "busy" answer may be THIS channel's call, created by a concurrent press in the
+    gap since the read above (a double-click, or both people pressing Call at once).
+    That is not another call: join it, exactly as the duplicate-key path below does.
+    Re-read before refusing so the outcome doesn't depend on which request won the race.
+  */
+  const joinIfThisChannel = async () => {
+    const live = await chatCallRepository.findLiveInChannel(channel._id);
+    return live ? rejoinOrAnswer(user, live, deviceId) : null;
+  };
+  if (await chatCallRepository.isOnCall(user._id)) {
+    const joined = await joinIfThisChannel();
+    if (joined) return joined;
+    throw fail('You are already on another call', 409, 'SELF_BUSY');
+  }
+  if (await chatCallRepository.isOnCall(callee._id)) {
+    const joined = await joinIfThisChannel();
+    if (joined) return joined;
+    throw fail(`${callee.name || 'They'} is on another call`, 409, 'BUSY');
+  }
 
   const now = new Date();
   let call;
