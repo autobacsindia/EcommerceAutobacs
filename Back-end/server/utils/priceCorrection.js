@@ -5,13 +5,21 @@
  * "what has already been given back on this line" without importing anything that
  * touches the database.
  */
-import { CORRECTION_COMMITTED_STATUSES, CORRECTION_STATUS } from '../config/priceCorrection.js';
+import { CORRECTION_COMMITTED_STATUSES, CORRECTION_STATUS, DELIVERY_FEE_REASON } from '../config/priceCorrection.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const wholePaise = (n) => Math.max(0, Math.floor(Number(n) || 0));
 
 /** Money on this correction is committed back to the customer (approved or paid). */
 export const isCommittedCorrection = (c) => CORRECTION_COMMITTED_STATUSES.includes(c?.status);
+
+/** A correction of the order's DELIVERY FEES (no product line). */
+export const isFeeCorrection = (c) => c?.reason === DELIVERY_FEE_REASON;
+
+/** Σ of the committed delivery-fee corrections on the order, in paise. */
+export const committedFeeCorrectionsPaise = (order) => (order?.priceCorrections || [])
+  .filter((c) => isCommittedCorrection(c) && isFeeCorrection(c))
+  .reduce((sum, c) => sum + wholePaise(c.amountPaise), 0);
 
 /** The order's committed corrections. */
 export const committedCorrections = (order) => (order?.priceCorrections || []).filter(isCommittedCorrection);
@@ -57,5 +65,5 @@ export function correctionSharePaise(order, itemId, quantity) {
 }
 
 export default {
-  isCommittedCorrection, committedCorrections, committedCorrectionsPaise, paidCorrectionsPaise, correctionSharePaise,
+  isFeeCorrection, committedFeeCorrectionsPaise, isCommittedCorrection, committedCorrections, committedCorrectionsPaise, paidCorrectionsPaise, correctionSharePaise,
 };

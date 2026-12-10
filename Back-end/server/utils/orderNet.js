@@ -24,7 +24,7 @@
  * always exact.
  */
 import { CORRECTION_REASONS, CORRECTION_STATUS } from '../config/priceCorrection.js';
-import { committedCorrections } from './priceCorrection.js';
+import { committedCorrections, isFeeCorrection } from './priceCorrection.js';
 
 const toPaise = (rupees) => Math.round((Number(rupees) || 0) * 100);
 const fromPaise = (paise) => Math.round(paise) / 100;
@@ -72,7 +72,7 @@ const correctionRow = (c) => ({
  * @returns {null | {
  *   orderTotal:number, priceChange:number, corrections:number, correctionsPaid:number,
  *   correctionsOwed:number, refunded:number, sentBack:number, finalAmount:number,
- *   fullyRefunded:boolean, lines:Array }}
+ *   fullyRefunded:boolean, lines:Array, feeCorrections:Array }}
  *   `null` when no money went back — an ordinary order's response is unchanged.
  */
 export function orderNet(order, { returns, priceChange = 0 } = {}) {
@@ -95,6 +95,7 @@ export function orderNet(order, { returns, priceChange = 0 } = {}) {
 
   const byLine = new Map();
   for (const c of committed) {
+    if (isFeeCorrection(c)) continue; // delivery fees: `feeCorrections` below, not a product line
     const key = idOf(c.lineId);
     if (!key) continue;
     if (!byLine.has(key)) byLine.set(key, { reduced: 0, name: c.lineName || '', corrections: [] });
@@ -131,6 +132,8 @@ export function orderNet(order, { returns, priceChange = 0 } = {}) {
     finalAmount: fromPaise(total - sentBack),
     fullyRefunded,
     lines,
+    // Money sent back from the order's delivery fees (no product line).
+    feeCorrections: committed.filter(isFeeCorrection).map(correctionRow),
   };
 }
 

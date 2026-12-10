@@ -48,16 +48,18 @@ import { syncOrderPaymentStatus } from './orderPaymentStatusService.js';
 import AppError from '../utils/AppError.js';
 import { matchOrderLine, refundableForLines, remainingRefundable } from './refundMathService.js';
 import { liveQuantityByItem } from '../utils/orderCancellation.js';
-import { committedCorrectionsPaise } from '../utils/priceCorrection.js';
+import { committedCorrectionsPaise, committedFeeCorrectionsPaise, isFeeCorrection } from '../utils/priceCorrection.js';
+import { knownGatewayRefundIds } from '../utils/refundReconcile.js';
 import { gstSplitPaise } from '../utils/extraCharge.js';
 import { isSplitPaid } from '../utils/splitPayment.js';
 import { toPaise, fromPaise } from '../utils/money.js';
 import { STAFF_TEAMS } from '../config/staff.js';
 import { ACCOUNTS_REFUND_LIMIT_RUPEES } from '../config/returnPolicy.js';
-import { OFFLINE_METHODS, offlineMethodLabel } from '../config/offlineRefund.js';
 import {
   CLIENT_KEY_PATTERN, CORRECTION_ELIGIBLE_ORDER_STATUSES, CORRECTION_GST_RATE, CORRECTION_REASONS,
-  CORRECTION_REASON_VALUES, CORRECTION_STATUS as S, MAX_CORRECTIONS_PER_ORDER, MAX_CORRECTION_NOTE_CHARS,
+  CORRECTION_REASON_VALUES, CORRECTION_STATUS as S, CORRECTION_PAYOUT_METHODS, CORRECTION_PAYOUT_RAZORPAY,
+  DELIVERY_FEE_GST_RATE, DELIVERY_FEE_REASON, LINE_CORRECTION_REASONS, RAZORPAY_REFUND_ID_PATTERN,
+  correctionPayoutLabel, MAX_CORRECTIONS_PER_ORDER, MAX_CORRECTION_NOTE_CHARS,
   MAX_CORRECTION_REFERENCE_CHARS, MAX_CREDIT_NOTE_CHARS, MIN_CORRECTION_NOTE_CHARS,
 } from '../config/priceCorrection.js';
 
@@ -188,6 +190,60 @@ function assertFits(order, context, lineId, amountPaise) {
   return line;
 }
 
+/** The order's delivery fees as charged (GST included), in paise. */
+const wholePaise = (n) => Math.max(0, Math.floor(Number(n) || 0));
+// shippingCost is the fee figure inside totalAmount (the same one return refunds share out).
+const feesChargedPaise = (order) => wholePaise(toPaise(order?.shippingCost ?? order?.deliveryFees?.total ?? 0));
+
+/**
+ * MONEY: what the order's DELIVERY FEES can still be corrected by, in paise.
+ *
+ *   fees     = the delivery fees the order charged (its snapshot, GST included)
+ *   less       fee corrections already approved or paid
+ *   less       the fee share already refunded with an our-fault return
+ *   ceiling  = min(that, what the whole order still has left to refund)
+ *
+ * @returns {{ chargedPaise: number, leftPaise: number, ceilingPaise: number, remainingPaise: number }}
+ */
+function feeCeiling(order, { returns, payment }) {
+  const remainingPaise = toPaise(remainingRefundable(order, returns, null, payment).remainingRupees);
+  const chargedPaise = feesChargedPaise(order);
+  const returnedPaise = (returns || [])
+    .filter((rr) => RETURN_COMMITTED.includes(rr?.refund?.status))
+    .reduce((sum, rr) => sum + wholePaise(toPaise(rr.refund?.shippingShare || 0)), 0);
+  const leftPaise = Math.max(0, chargedPaise - committedFeeCorrectionsPaise(order) - returnedPaise);
+  return { chargedPaise, leftPaise, ceilingPaise: Math.min(leftPaise, remainingPaise), remainingPaise };
+}
+
+/** Throws unless `amountPaise` fits in the order's delivery fees right now. */
+function assertFeeFits(order, context, amountPaise) {
+  const fee = feeCeiling(order, context);
+  if (fee.chargedPaise <= 0) throw fail('This order charged no delivery fees, so there are none to send back.', 409);
+  if (amountPaise > fee.ceilingPaise) {
+    throw fail(
+      amountPaise > fee.leftPaise
+        ? `${rupees(fromPaise(amountPaise))} is more than the ${rupees(fromPaise(fee.leftPaise))} of delivery fees not yet sent back.`
+        : `${rupees(fromPaise(amountPaise))} is more than the ${rupees(fromPaise(fee.remainingPaise))} still refundable on this order.`,
+      422,
+    );
+  }
+  return fee;
+}
+
+/**
+ * GST rate inside the order's delivery fees, as a FRACTION (0.18): its own snapshot
+ * (`gstOnFeesPercent`, a percent) else the standard rate.
+ */
+const feeGstRate = (order) => {
+  const percent = Number(order?.deliveryFees?.gstOnFeesPercent);
+  return Number.isFinite(percent) && percent >= 0 && percent <= 100 ? percent / 100 : DELIVERY_FEE_GST_RATE;
+};
+
+/** The right ceiling for a correction: its product line, or the delivery fees. */
+const assertCorrectionFits = (order, context, c) => (isFeeCorrection(c)
+  ? assertFeeFits(order, context, c.amountPaise)
+  : assertFits(order, context, c.lineId, c.amountPaise));
+
 // ── Shaping ──────────────────────────────────────────────────────────────────────────
 function shape(c, actor) {
   const amount = fromPaise(c.amountPaise);
@@ -196,8 +252,9 @@ function shape(c, actor) {
   return {
     id: idOf(c._id),
     sequence: c.sequence,
-    lineId: idOf(c.lineId),
-    lineName: c.lineName || '',
+    lineId: isFeeCorrection(c) ? null : idOf(c.lineId),
+    lineName: isFeeCorrection(c) ? 'Delivery fees' : c.lineName || '',
+    deliveryFee: isFeeCorrection(c),
     amount,
     taxable: fromPaise(c.taxablePaise || 0),
     gst: fromPaise(c.gstPaise || 0),
@@ -212,7 +269,7 @@ function shape(c, actor) {
     decidedAt: c.decidedAt || null,
     decisionNote: c.decisionNote || '',
     payout: c.status === S.PAID ? {
-      method: c.payoutMethod, methodLabel: offlineMethodLabel(c.payoutMethod), reference: c.payoutReference || '',
+      method: c.payoutMethod, methodLabel: correctionPayoutLabel(c.payoutMethod), reference: c.payoutReference || '',
       paidAt: c.paidAt || null, recordedByName: c.payoutRecordedByName || '', recordedAt: c.payoutRecordedAt || null,
     } : null,
     creditNoteNo: c.creditNoteNo || '',
@@ -232,6 +289,7 @@ function shape(c, actor) {
 /** The order's corrections plus the server's figures for the form. */
 function view(order, context, actor) {
   const { lines, remainingPaise } = lineCeilings(order, context);
+  const fee = feeCeiling(order, context);
   const corrections = (order.priceCorrections || []).map((c) => shape(c, actor));
   const paidPaise = (order.priceCorrections || []).filter((c) => c.status === S.PAID)
     .reduce((sum, c) => sum + c.amountPaise, 0);
@@ -242,13 +300,17 @@ function view(order, context, actor) {
     lines: lines.map((l) => ({
       lineId: l.lineId, name: l.name, units: l.units, paid: fromPaise(l.paidPaise), maxCorrection: fromPaise(l.ceilingPaise),
     })),
+    // The order's delivery fees: charged, and what a fee correction can still be.
+    deliveryFees: { charged: fromPaise(fee.chargedPaise), maxCorrection: fromPaise(fee.ceilingPaise) },
     summary: {
       orderTotal: Number(order.totalAmount) || 0,
       sentBack: fromPaise(paidPaise),
       toSend: fromPaise(committedPaise - paidPaise),
       stillRefundable: fromPaise(remainingPaise),
     },
-    reasons: CORRECTION_REASON_VALUES.map((value) => ({ value, label: CORRECTION_REASONS[value] })),
+    // Reasons for a product line; a delivery-fee correction takes `delivery_fee` (no line).
+    reasons: LINE_CORRECTION_REASONS.map((value) => ({ value, label: CORRECTION_REASONS[value] })),
+    payoutMethods: CORRECTION_PAYOUT_METHODS.map((value) => ({ value, label: correctionPayoutLabel(value) })),
     canRaise: can.raise(actor) && open && (order.priceCorrections || []).length < MAX_CORRECTIONS_PER_ORDER,
   };
 }
@@ -339,9 +401,13 @@ export async function raise(actor, orderId, body = {}, req) {
 
   const clientKey = String(body.clientKey ?? '');
   if (!CLIENT_KEY_PATTERN.test(clientKey)) throw fail('The form key is missing. Reload the page and try again.', 400);
-  const lineId = String(body.lineId ?? '');
-  if (!mongoose.Types.ObjectId.isValid(lineId)) throw fail('Choose the product this correction is for.', 400);
   if (!CORRECTION_REASON_VALUES.includes(body.reason)) throw fail('Choose a reason.', 400);
+  // A delivery-fee correction is about the order's fees, never a product; every other
+  // reason is about one product line.
+  const forFees = body.reason === DELIVERY_FEE_REASON;
+  const lineId = forFees ? '' : String(body.lineId ?? '');
+  if (forFees && body.lineId) throw fail('A delivery fee refund is not for a product — leave the product empty.', 400);
+  if (!forFees && !mongoose.Types.ObjectId.isValid(lineId)) throw fail('Choose the product this correction is for.', 400);
   const note = clean(body.note, MAX_CORRECTION_NOTE_CHARS);
   if (note.length < MIN_CORRECTION_NOTE_CHARS) throw fail('Add a short note saying what went wrong.', 400);
   const amountPaise = toPaise(body.amount);
@@ -358,17 +424,22 @@ export async function raise(actor, orderId, body = {}, req) {
     if (count >= MAX_CORRECTIONS_PER_ORDER) {
       throw fail(`An order can have at most ${MAX_CORRECTIONS_PER_ORDER} price corrections.`, 409);
     }
-    const line = assertFits(order, await loadMoneyContext(order), lineId, amountPaise);
-    const split = gstSplitPaise(amountPaise, CORRECTION_GST_RATE);
+    const context = await loadMoneyContext(order);
+    const line = forFees ? null : assertFits(order, context, lineId, amountPaise);
+    if (forFees) assertFeeFits(order, context, amountPaise);
+    const gstRate = forFees ? feeGstRate(order) : CORRECTION_GST_RATE;
+    const split = gstSplitPaise(amountPaise, gstRate);
     const record = {
       _id: new mongoose.Types.ObjectId(),
       sequence: count + 1,
       clientKey,
-      lineId: new mongoose.Types.ObjectId(lineId),
-      lineName: line.name,
-      units: line.units,
+      ...(forFees ? { lineName: 'Delivery fees' } : {
+        lineId: new mongoose.Types.ObjectId(lineId),
+        lineName: line.name,
+        units: line.units,
+      }),
       amountPaise,
-      gstRate: CORRECTION_GST_RATE,
+      gstRate,
       taxablePaise: split.taxable,
       gstPaise: split.gst,
       reason: body.reason,
@@ -381,7 +452,7 @@ export async function raise(actor, orderId, body = {}, req) {
     const updated = await orderRepository.pushPriceCorrection(order._id, record, count);
     if (updated) {
       audit(req, order._id, 'price_correction_raised', {
-        correctionId: String(record._id), lineId, amount: fromPaise(amountPaise), reason: body.reason,
+        correctionId: String(record._id), lineId: lineId || null, amount: fromPaise(amountPaise), reason: body.reason,
       });
       return { correction: shape(findCorrection(updated, record._id), actor), created: true };
     }
@@ -402,7 +473,7 @@ export async function approve(actor, orderId, correctionId, body = {}, req) {
 
   assertOpenOrder(order);
   // Recomputed NOW: a cancellation, a return or another correction may have used the room since it was raised.
-  assertFits(order, await loadMoneyContext(order), c.lineId, c.amountPaise);
+  assertCorrectionFits(order, await loadMoneyContext(order), c);
 
   const updated = await orderRepository.approvePriceCorrection(order._id, c._id, {
     refundSeq: order.refundSeq,
@@ -469,9 +540,13 @@ export async function cancel(actor, orderId, correctionId, body = {}, req) {
  */
 export async function pay(actor, orderId, correctionId, body = {}, req) {
   if (!can.accounts(actor)) throw fail('Only Accounts or the admin can record this payout.', 403);
-  if (!OFFLINE_METHODS.includes(body.method)) throw fail(`Choose how the money was sent (${OFFLINE_METHODS.join(', ')}).`, 400);
+  if (!CORRECTION_PAYOUT_METHODS.includes(body.method)) throw fail(`Choose how the money was sent (${CORRECTION_PAYOUT_METHODS.join(', ')}).`, 400);
   const reference = clean(body.reference, MAX_CORRECTION_REFERENCE_CHARS);
   if (!reference) throw fail('A reference (UTR, cheque or receipt number) is required.', 400);
+  const viaRazorpay = body.method === CORRECTION_PAYOUT_RAZORPAY;
+  if (viaRazorpay && !RAZORPAY_REFUND_ID_PATTERN.test(reference)) {
+    throw fail('For a Razorpay refund, the reference is the Razorpay refund id (it starts with rfnd_).', 400);
+  }
   const paidAt = body.paidAt ? new Date(body.paidAt) : new Date();
   if (Number.isNaN(paidAt.getTime()) || paidAt.getTime() > Date.now()) throw fail('The payout date is not valid, or is in the future.', 400);
   const creditNoteNo = clean(body.creditNoteNo, MAX_CREDIT_NOTE_CHARS);
@@ -496,6 +571,16 @@ export async function pay(actor, orderId, correctionId, body = {}, req) {
   const reused = (order.priceCorrections || []).find((o) => idOf(o._id) !== idOf(c._id)
     && o.status === S.PAID && String(o.payoutReference || '').toLowerCase() === reference.toLowerCase());
   if (reused) throw fail(`Reference ${reference} is already on correction ${reused.sequence} of this order.`, 409);
+  // MONEY: a Razorpay refund id already recorded against this order (a cancellation, a
+  // return, the whole-order refund) is money already counted — recording it here too
+  // would count the same refund twice.
+  if (viaRazorpay) {
+    const others = { ...order.toObject?.() ?? order, priceCorrections: [] };
+    const returns = await returnRequestRepository.find({ order: order._id }).select('refund').lean();
+    if (knownGatewayRefundIds(others, returns).has(reference)) {
+      throw fail(`Razorpay refund ${reference} is already recorded on this order (a cancellation, return or order refund).`, 409);
+    }
+  }
 
   const paidFields = {
     status: S.PAID,
