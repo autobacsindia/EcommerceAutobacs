@@ -23,7 +23,7 @@ import {
 import { validateReturnRefundBody } from '../middleware/validators/returnRefund.js';
 import {
   validateReturnList, validateOwedList, validateReturnId, validateOrderParam, validateReturnFile, validateRaise, validateEdit,
-  validateUploadTargets, validateReview, validatePickup, validateNote, validateRequiredNote, validateInspection,
+  validateUploadTargets, validateReview, validatePickup, validateNote, validateRequiredNote, validatePickupFailed, validateInspection,
   validateSupplierCheck, validateClaimOpen, validateClaimAnswer, validateClaimShipBack, validateClaimCheck,
   validateClaimPromise, validateClaimMoney,
 } from '../validators/staffReturns.validator.js';
@@ -102,7 +102,7 @@ router.post('/:id/pickup', validatePickup, validateRequest, asyncHandler(async (
 router.post('/:id/dropped-at-store', validateNote, validateRequest, asyncHandler(async (req, res) => {
   ok(res, await returnService.markDroppedAtStore(req.user, req.params.id, req.body, req));
 }));
-router.post('/:id/pickup-failed', validateRequiredNote, validateRequest, asyncHandler(async (req, res) => {
+router.post('/:id/pickup-failed', validatePickupFailed, validateRequest, asyncHandler(async (req, res) => {
   ok(res, await returnService.recordPickupFailed(req.user, req.params.id, req.body, req));
 }));
 router.post('/:id/received', validateNote, validateRequest, asyncHandler(async (req, res) => {
