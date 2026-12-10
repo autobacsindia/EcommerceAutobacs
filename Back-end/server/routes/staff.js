@@ -34,6 +34,7 @@ import {
   validateExtraChargeId,
   validatePriceCorrectionId,
   validatePriceCorrectionRaise,
+  validatePriceCorrectionPay,
   validatePriceCorrectionQueue,
   validateExtraChargeList,
   validateExtraChargeFile,
@@ -772,7 +773,7 @@ router.post('/orders/:id/price-corrections/:correctionId/cancel', validatePriceC
 
 // @route  POST /staff/orders/:id/price-corrections/:correctionId/pay { method, reference, paidAt?, creditNoteNo? }
 //         — Accounts (₹25k limit) / admin: record how the money went back. Sends nothing to the gateway.
-router.post('/orders/:id/price-corrections/:correctionId/pay', validatePriceCorrectionId, validateRequest, asyncHandler(async (req, res) => {
+router.post('/orders/:id/price-corrections/:correctionId/pay', validatePriceCorrectionPay, validateRequest, asyncHandler(async (req, res) => {
   const { method, reference, paidAt, creditNoteNo } = req.body;
   res.json({ success: true, ...(await priceCorrections.pay(req.user, req.params.id, req.params.correctionId, { method, reference, paidAt, creditNoteNo }, req)) });
 }));

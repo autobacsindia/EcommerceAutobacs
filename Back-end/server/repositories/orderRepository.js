@@ -1746,23 +1746,25 @@ class OrderRepository extends BaseRepository {
    *
    * @param {string[]} from - states the record may be in
    * @param {object} set - record fields to write, e.g. { status, cancelledAt }
+   * @param {ClientSession|null} [session] - when the move is one step of a transaction
    * @returns {Promise<object|null>} the updated order (lean), or null if it had moved on
    */
-  async movePriceCorrection(orderId, correctionId, from, set) {
+  async movePriceCorrection(orderId, correctionId, from, set, session = null) {
     const $set = {};
     for (const [field, value] of Object.entries(set)) $set[`priceCorrections.$.${field}`] = value;
     return Order.findOneAndUpdate(
       { _id: orderId, priceCorrections: { $elemMatch: { _id: correctionId, status: { $in: from } } } },
       { $set },
-      { new: true },
+      { new: true, ...(session && { session }) },
     ).lean();
   }
 
   /**
    * Once-only claim for adding a paid correction to Payment.refundAmount (an $inc, so
-   * not idempotent by itself). True only for the caller that may do the write.
+   * not idempotent by itself). True only for the caller that may do the write. Pass the
+   * `session` of the transaction that also does the $inc, so the two land together.
    */
-  async claimPriceCorrectionPaymentRecord(orderId, correctionId) {
+  async claimPriceCorrectionPaymentRecord(orderId, correctionId, session = null) {
     const res = await Order.updateOne(
       {
         _id: orderId,
@@ -1771,6 +1773,7 @@ class OrderRepository extends BaseRepository {
         },
       },
       { $set: { 'priceCorrections.$.paymentIncremented': true } },
+      session ? { session } : {},
     );
     return res.modifiedCount === 1;
   }
