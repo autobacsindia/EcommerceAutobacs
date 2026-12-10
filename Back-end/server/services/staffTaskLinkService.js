@@ -151,6 +151,10 @@ export async function addLink(actor, id, { kind, taskId } = {}, req) {
     throw fail(`A task can have at most ${LINKS_MAX} links.`, 400);
   }
   if (row.kind === 'blocks' && await makesCircle(from, to)) {
+    // The opposite request for this same pair may have landed since findPair above;
+    // that is "already linked another way" (409), not a longer circle.
+    const raced = await staffTaskLinkRepository.findPair(row.pair);
+    if (raced) return answer(raced);
     throw fail('That would leave these tasks waiting on each other, so none could start.', 400);
   }
   try {
