@@ -75,6 +75,10 @@ export type Listing = {
   fitment: Fitment[];
   variants: Variant[];
   stock: StockInfo;
+  /** Every unit has a serial number (turned on only while stock is 0). */
+  serialTracked: boolean;
+  /** Where the stock is: one row per godown (and variant) holding any. */
+  godownStock: GodownStock[];
 };
 
 export type Fitment = { make: string; model: string; yearFrom: number | null; yearTo: number | null };
@@ -82,19 +86,47 @@ export type Variant = { id: string; name: string; sku: string; barcode: string; 
 /** untracked until the first stock change; with variants, qty is their total. */
 export type StockInfo = { tracked: boolean; qty: number; lowAt: number; state: 'untracked' | 'ok' | 'low' | 'out' };
 
-export type StockReason = 'opening' | 'received' | 'sold' | 'returned' | 'damaged' | 'count' | 'adjust';
+export type StockReason = 'opening' | 'received' | 'sold' | 'returned' | 'damaged' | 'count' | 'adjust' | 'transfer';
 export type StockMove = {
   id: string; listingId: string; variantId: string | null; title: string; variantName: string;
   reason: StockReason; delta: number; qtyAfter: number; note: string; at: string;
+  /** 'main' = the main godown. A transfer moves `qty` from godownId to toGodownId (delta 0). */
+  godownId: string; toGodownId: string | null; qty: number;
+  /** Serial-tracked products: the serials that moved (capitals, no spaces). */
+  serials: string[];
 };
 export type StockMoveInput = {
-  type: 'in' | 'out' | 'count';
-  qty: number;
+  type: 'in' | 'out' | 'count' | 'transfer';
+  /** Serial-tracked: leave out (the number of serials is the quantity). */
+  qty?: number;
   reason?: StockReason;
   note?: string;
   variantId?: string;
+  /** 'main' (default) or a godown id. */
+  godown?: string;
+  /** Transfers only: where the stock goes. */
+  toGodown?: string;
+  /** Required on a serial-tracked product; a count lists every serial on the shelf. */
+  serials?: string[];
   /** Same key = same change: a retry after a lost reply is not counted twice. */
   key: string;
+};
+
+/** A place the supplier keeps stock. The main godown's id is 'main'. */
+export type Godown = { id: string; name: string; main: boolean; active: boolean; units?: number };
+/** Units at one godown of one product (variantId null) or variant. */
+export type GodownStock = { godownId: string; variantId: string | null; qty: number };
+export type SerialStatus = 'in_stock' | 'sold' | 'damaged' | 'missing';
+export type SerialUnit = {
+  id: string; serial: string; status: SerialStatus; listingId: string; title: string;
+  variantId: string | null; variantName: string; godownId: string; godownName: string;
+  receivedAt: string | null; soldAt: string | null;
+};
+export type SerialDetail = SerialUnit & {
+  warrantyMonths: number | null;
+  /** YYYY-MM-DD, for a sold unit with a warranty. */
+  warrantyUntil: string | null;
+  history: { reason: StockReason; at: string; note: string; godownName: string; toGodownName: string }[];
 };
 
 export type StockFilter = 'low' | 'out' | 'untracked';
@@ -375,6 +407,15 @@ export interface PartnerApi {
   expenseReport(params: { to: string; months: number }): Promise<ExpenseReport>;
   /** What you hold now, and what moved between `from` and `to` (India days, inclusive). */
   stockReport(params: { from: string; to: string }): Promise<StockReport>;
+  /** Godowns, main first, with the units in each. */
+  listGodowns(): Promise<Godown[]>;
+  addGodown(name: string): Promise<Godown[]>;
+  updateGodown(id: string, input: { name?: string; active?: boolean }): Promise<Godown[]>;
+  /** On/off only while the product has no stock (409 HAS_STOCK otherwise). */
+  setSerialTracking(listingId: string, on: boolean): Promise<Listing>;
+  listSerials(listingId: string, params: { status?: SerialStatus; cursor?: string | null; limit?: number }): Promise<Page<SerialUnit>>;
+  /** Exact match (spaces and case ignored); null when not yours / not found. */
+  findSerial(q: string): Promise<SerialDetail | null>;
   /** Checks every item, then a 10-minute link to the label PDF (400 LABELS_NOT_READY lists problems). */
   labelsLink(input: LabelRequest): Promise<LabelLink>;
   /** `key` makes a retried save add ONE line. */

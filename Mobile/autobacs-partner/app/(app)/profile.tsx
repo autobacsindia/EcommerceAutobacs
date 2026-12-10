@@ -59,6 +59,7 @@ export default function Profile() {
       </Section>
 
       <Section title="Help" hint={`Questions about an enquiry, a payment or a product check: ${SUPPORT.email}`}>
+        <Button label="Godowns" variant="ghost" icon="business-outline" onPress={() => router.push('/godowns')} />
         <Button label="Help and contact" variant="ghost" icon="help-circle-outline" onPress={() => router.push('/help')} />
       </Section>
 

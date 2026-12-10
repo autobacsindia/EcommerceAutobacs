@@ -144,6 +144,12 @@ function Body({ d }: { d: Dashboard }) {
           <Button small label="Print labels" icon="barcode-outline" variant="ghost" style={{ flex: 1 }}
             onPress={() => router.push('/labels')} />
         </View>
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button small label="Find a serial" icon="search" variant="ghost" style={{ flex: 1 }}
+            onPress={() => router.push('/serials')} />
+          <Button small label="Godowns" icon="business-outline" variant="ghost" style={{ flex: 1 }}
+            onPress={() => router.push('/godowns')} />
+        </View>
       </Card>
 
       <Button label="Add a product" icon="add" onPress={() => router.push('/listing/new')} />

@@ -159,8 +159,9 @@ export function fitmentLabel(f: { make: string; model: string; yearFrom: number 
 }
 
 /** The history row's words: "+10 received", "−3 sold", "Counted: 7 (−2)". */
-export function moveLabel(m: { reason: string; delta: number; qtyAfter: number }) {
+export function moveLabel(m: { reason: string; delta: number; qtyAfter: number; qty?: number }) {
   const signed = m.delta > 0 ? `+${m.delta}` : m.delta < 0 ? `−${-m.delta}` : '0';
   const word: Record<string, string> = { opening: 'opening stock', received: 'received', sold: 'sold', returned: 'returned', damaged: 'damaged', adjust: 'adjusted', count: 'counted' };
+  if (m.reason === 'transfer') return `Moved ${m.qty ?? 0} between godowns`;
   return m.reason === 'count' ? `Counted ${m.qtyAfter} (${signed})` : `${signed} ${word[m.reason] ?? m.reason}`;
 }
