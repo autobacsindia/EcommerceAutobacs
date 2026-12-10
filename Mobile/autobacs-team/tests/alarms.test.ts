@@ -15,7 +15,7 @@ import { ApiError } from '../src/api/http';
 import type { AlarmAnswer, AlarmAnswerInput, AlarmPlan, AttendanceStatus } from '../src/api/types';
 import { buildAnswer, suggestArrival } from '../src/alarms/answers';
 import { createOutbox, localAnswers, openLeftArea } from '../src/alarms/outbox';
-import { breaksLeft, istAt, ringsFor, signature, MAX_RINGS } from '../src/alarms/plan';
+import { breaksLeft, istAt, ringsFor, signature, withQueuedPunches, MAX_RINGS } from '../src/alarms/plan';
 import { exitShouldRing, EXIT_DEBOUNCE_MS } from '../src/alarms/workSite';
 import { alarmTarget, pushTarget } from '../src/push/routes';
 import type { JsonStore } from '../src/punch/queue';
@@ -123,6 +123,30 @@ describe('when the phone rings', () => {
     expect(breaksLeft(plan({ breaks: { perDay: 2, minutes: 30, used: 2, startedAt: null } }))).toEqual({ used: 2, perDay: 2, left: 0 });
     expect(breaksLeft(plan({ breaks: { perDay: 0, minutes: 30, used: 5, startedAt: null } }))).toBeNull();
     expect(breaksLeft(undefined)).toBeNull();
+  });
+});
+
+describe('a break saved with no connection still rings when it is over', () => {
+  const at = (hhmm: string) => new Date(ist(TUE, hhmm)).toISOString();
+  test('the server still says "in": the waiting break_start schedules the break-over alarm', () => {
+    const s = withQueuedPunches(status('in'), [{ type: 'break_start', at: at('13:00'), state: 'pending' }]);
+    expect(s.today.state).toBe('break');
+    expect(s.alarms!.breaks.used).toBe(1);
+    const br = ringsFor(s, ist(TUE, '13:01')).filter((r) => r.kind === 'break_over');
+    expect(br.map((r) => r.at)).toEqual([ist(TUE, '13:30'), ist(TUE, '13:35'), ist(TUE, '13:40')]);
+  });
+  test('the same alarm ids as once the server has it (no double ring after it is sent)', () => {
+    const offline = ringsFor(withQueuedPunches(status('in'), [{ type: 'break_start', at: at('13:00'), state: 'pending' }]), ist(TUE, '13:01'));
+    const sent = ringsFor(status('break', { breaks: { perDay: 2, minutes: 30, used: 1, startedAt: at('13:00') } }), ist(TUE, '13:01'));
+    expect(signature(offline.filter((r) => r.kind === 'break_over'))).toBe(signature(sent.filter((r) => r.kind === 'break_over')));
+  });
+  test('a waiting break_end stops it; refused, expired and other days do not count', () => {
+    const ended = withQueuedPunches(status('break', { breaks: { perDay: 2, minutes: 30, used: 1, startedAt: at('13:00') } }), [{ type: 'break_end', at: at('13:20'), state: 'pending' }]);
+    expect(ended.today.state).toBe('in');
+    expect(ringsFor(ended, ist(TUE, '13:21')).some((r) => r.kind === 'break_over')).toBe(false);
+    const base = status('in');
+    expect(withQueuedPunches(base, [{ type: 'break_start', at: at('13:00'), state: 'refused' }])).toBe(base);
+    expect(withQueuedPunches(base, [{ type: 'break_start', at: new Date(ist('2026-11-30', '13:00')).toISOString(), state: 'pending' }])).toBe(base);
   });
 });
 
