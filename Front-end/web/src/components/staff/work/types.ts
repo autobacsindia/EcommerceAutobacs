@@ -1,4 +1,5 @@
 import type { OrderCollection, RowExtras } from '@/components/payments/extras/OrderCollection';
+import type { OrderNet } from '@/components/orders/OrderNetSummary';
 
 /** Shapes returned by /staff/work (Back-end services/teamWorkflowService.js). */
 
@@ -74,6 +75,8 @@ export type WorkRow = {
   paymentStatus: string;
   totalAmount: number;
   /** Extra charges on top of the original total (null when none). */
+  /** After money sent back (refunds, price corrections): server's figure, null when none. */
+  net?: OrderNet | null;
   extras?: RowExtras | null;
   source: 'sales' | 'website';
   soldBy: string;

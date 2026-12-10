@@ -154,6 +154,30 @@ describe('AdminOrderDetailPage', () => {
     expect(screen.getByText('Tax').nextElementSibling).toHaveTextContent('₹23994.92');
   });
 
+  // Regression (2026-12-10): `net` (money sent back) was on the response but no row
+  // rendered it, so a refund on a live order showed nowhere on this page.
+  it('shows money sent back and the final amount paid from the server net figure', async () => {
+    (apiClient.get as jest.Mock).mockImplementation((url: string) =>
+      typeof url === 'string' && url.includes('/tracking/carriers')
+        ? Promise.resolve({ carriers: [] })
+        : Promise.resolve({ order: {
+          ...mockOrder,
+          priceCorrections: [{ _id: 'c1', payoutMethod: 'bank_transfer', payoutReference: 'UTR42' }],
+          net: {
+            orderTotal: 270, priceChange: 0, corrections: 50, correctionsPaid: 50, correctionsOwed: 0,
+            refunded: 20, sentBack: 70, finalAmount: 200, fullyRefunded: false,
+            lines: [{ lineId: 'l1', name: 'Item', original: 270, reduced: 50, total: 220, corrections: [
+              { id: 'c1', amount: 50, reason: 'missed_offer', reasonLabel: 'Offer not applied', status: 'paid', paid: true, paidAt: '2026-12-09T06:00:00.000Z' },
+            ] }],
+          },
+        } }));
+    render(<AdminOrderDetailPage />);
+
+    expect(await screen.findByTestId('order-net-final')).toHaveTextContent('200');
+    expect(screen.getByText('Refunded')).toBeInTheDocument();
+    expect(screen.getByTestId('order-net-correction')).toHaveTextContent('(ref UTR42)');
+  });
+
   it('shows the order journey for this order above the details', async () => {
     render(<AdminOrderDetailPage />);
     expect(await screen.findByTestId('order-journey')).toHaveTextContent('order123');
