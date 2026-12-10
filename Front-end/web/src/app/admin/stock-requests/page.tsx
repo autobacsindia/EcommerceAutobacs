@@ -55,6 +55,8 @@ export default function AdminStockRequestsPage() {
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
+  // A failed load must not look like "No pending requests" — say so, with a retry.
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Drill-down: which grouped row is expanded, and its (cached) requester list.
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -64,6 +66,7 @@ export default function AdminStockRequestsPage() {
   const fetchList = useCallback(async () => {
     try {
       setLoading(true);
+      setLoadError(null);
       const params = new URLSearchParams({ kind, status, page: String(page), limit: '25' });
       const res = await apiClient.get<ListResponse>(`${API_ENDPOINTS.ADMIN_STOCK_REQUESTS}?${params.toString()}`);
       setItems(res.items || []);
@@ -71,6 +74,8 @@ export default function AdminStockRequestsPage() {
       setTotal(res.pagination?.total || 0);
     } catch (err) {
       console.error('Failed to fetch stock requests:', err);
+      setItems([]);
+      setLoadError(err instanceof Error && err.message ? err.message : 'Could not load the requests.');
     } finally {
       setLoading(false);
     }
@@ -195,6 +200,13 @@ export default function AdminStockRequestsPage() {
         ))}
         {!loading && <span className="ml-auto self-center text-sm text-gray-500">{total} item{total === 1 ? '' : 's'}</span>}
       </div>
+
+      {loadError && !loading && (
+        <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          <span>Could not load the requests: {loadError}</span>
+          <button type="button" onClick={() => fetchList()} className="rounded border border-red-300 px-2 py-1 text-xs font-medium hover:bg-red-100">Try again</button>
+        </div>
+      )}
 
       {loading && items.length === 0 ? (
         <div className="py-12 text-center text-gray-500">Loading…</div>
@@ -350,7 +362,7 @@ export default function AdminStockRequestsPage() {
                   </Fragment>
                 );
               })}
-              {items.length === 0 && !loading && (
+              {items.length === 0 && !loading && !loadError && (
                 <tr><td colSpan={6} className="px-4 py-10 text-center text-gray-500">No {status} requests.</td></tr>
               )}
             </tbody>

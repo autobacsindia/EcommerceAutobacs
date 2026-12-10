@@ -10,11 +10,12 @@ import WebsiteErrorsPage from './WebsiteErrorsPage';
 
 jest.mock('@/lib/api', () => ({ __esModule: true, default: { get: jest.fn(), patch: jest.fn() } }));
 let pathname = '/team/site-errors';
+let search = '';
 const replace = jest.fn();
 jest.mock('next/navigation', () => ({
   usePathname: () => pathname,
   useRouter: () => ({ replace, push: jest.fn() }),
-  useSearchParams: () => new URLSearchParams(''),
+  useSearchParams: () => new URLSearchParams(search),
 }));
 
 const api = apiClient as unknown as { get: jest.Mock; patch: jest.Mock };
@@ -35,7 +36,7 @@ function mockApi(canResolve: boolean, status = 'open') {
     : { error: { ...detail, status }, canResolve }));
 }
 
-beforeEach(() => { api.get.mockReset(); api.patch.mockReset(); pathname = '/team/site-errors'; });
+beforeEach(() => { api.get.mockReset(); api.patch.mockReset(); replace.mockReset(); pathname = '/team/site-errors'; search = ''; });
 
 it('lists grouped errors with plain-English steps and counts, open first', async () => {
   mockApi(true);
@@ -92,4 +93,20 @@ it('Filtered tab: browser noise says which outside source threw it and offers no
   expect(await screen.findByText(/Filtered automatically/)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Mark resolved' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Reopen' })).toBeNull();
+});
+
+it('"All" can be picked: it stays in the address and asks the server for every status', async () => {
+  mockApi(false);
+  render(<WebsiteErrorsPage />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'All' }));
+  // Before: '' was dropped from the address as "default" and the tab snapped back to Open.
+  expect(replace).toHaveBeenCalledWith(expect.stringContaining('status=all'), expect.anything());
+
+  api.get.mockClear();
+  search = 'status=all';
+  render(<WebsiteErrorsPage />);
+  await waitFor(() => expect(api.get).toHaveBeenCalled());
+  const url = String(api.get.mock.calls.find((c) => String(c[0]).startsWith('/client-errors?'))?.[0]);
+  expect(url).not.toContain('status=');
+  expect(screen.getAllByRole('tab', { name: 'All' }).at(-1)).toHaveAttribute('aria-selected', 'true');
 });
