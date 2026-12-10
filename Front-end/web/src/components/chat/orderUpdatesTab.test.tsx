@@ -34,6 +34,8 @@ jest.mock('@/hooks/queries/useTeamChat', () => ({
   useEditMessage: () => ({ mutateAsync: jest.fn() }),
   useDeleteMessage: () => ({ mutateAsync: jest.fn() }),
   useReactToMessage: () => ({ mutate: jest.fn() }),
+  useVotePoll: () => ({ mutate: jest.fn() }),
+  useCreatePoll: () => ({ mutateAsync: jest.fn() }),
   useMarkUnread: () => ({ mutate: (...a: unknown[]) => markUnread(...a) }),
   useStarMessage: () => ({ mutate: jest.fn() }),
   useTypingSignal: () => () => {},
