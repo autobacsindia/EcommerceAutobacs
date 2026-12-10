@@ -23,7 +23,7 @@ import {
 import { validateReturnRefundBody } from '../middleware/validators/returnRefund.js';
 import {
   validateReturnList, validateOwedList, validateReturnId, validateOrderParam, validateReturnFile, validateRaise, validateEdit,
-  validateUploadTargets, validateReview, validatePickup, validateNote, validateRequiredNote, validatePickupFailed, validateInspection,
+  validateUploadTargets, validateReview, validatePickup, validateNote, validatePickupFailed, validateInspection,
   validateSupplierCheck, validateClaimOpen, validateClaimAnswer, validateClaimShipBack, validateClaimCheck,
   validateClaimPromise, validateClaimMoney,
 } from '../validators/staffReturns.validator.js';
