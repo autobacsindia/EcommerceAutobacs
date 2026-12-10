@@ -13,8 +13,9 @@ import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'ex
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../src/api';
 import { dashboardKey, reorderKey, stockReportRoot, storeListing } from '../src/features/listingCache';
+import { itemsParam } from '../src/features/labels';
 import {
-  currentQty, deltaLabel, matchCode, MODE, moveFor, parseMode, parseQty, summarize,
+  currentQty, deltaLabel, matchCode, MODE, moveFor, parseMode, parseQty, receivedLabelItems, summarize,
   type Hit, type SessionLine,
 } from '../src/features/stockSession';
 import { colors, radius, spacing } from '../src/theme';
@@ -71,7 +72,7 @@ export default function StockSession() {
       void qc.invalidateQueries({ queryKey: stockReportRoot });
       void qc.invalidateQueries({ queryKey: reorderKey });
       void qc.invalidateQueries({ queryKey: ['listings'] });
-      setLines((old) => [{ key, title: r.move.title, variantName: r.move.variantName, delta: r.move.delta, qtyAfter: r.move.qtyAfter }, ...old.filter((l) => l.key !== key)]);
+      setLines((old) => [{ key, listingId: r.move.listingId, variantId: r.move.variantId, title: r.move.title, variantName: r.move.variantName, delta: r.move.delta, qtyAfter: r.move.qtyAfter }, ...old.filter((l) => l.key !== key)]);
       reset();
     },
   });
@@ -173,6 +174,10 @@ export default function StockSession() {
               <T kind="caption" style={{ width: 56, textAlign: 'right' }}>now {l.qtyAfter}</T>
             </View>
           ))}
+          {mode === 'receive' && receivedLabelItems(lines).length ? (
+            <Button label="Print labels for these" icon="barcode-outline" variant="outline" small
+              onPress={() => router.push({ pathname: '/labels', params: { items: itemsParam(receivedLabelItems(lines)) } })} />
+          ) : null}
         </Card>
       ) : null}
     </ScrollView>

@@ -90,6 +90,10 @@ const supplierListingRepository = {
   create: (data) => SupplierListing.create(data),
 
   findOwned: (ownerId, id) => SupplierListing.findOne({ supplierAccount: ownerId, _id: id }).lean(),
+  /** Printed labels: just the fields a label shows, of the owner's own listings (≤ 50 ids). */
+  labelRows: (ownerId, ids) => SupplierListing.find({ supplierAccount: ownerId, _id: { $in: ids } })
+    .select('title sku barcode mrpPaise variants._id variants.name variants.sku variants.barcode')
+    .lean(),
 
   /** Keyset page, newest-updated first. `after` = { updatedAt, id } of the last row seen. */
   /**

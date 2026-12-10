@@ -73,7 +73,19 @@ export function moveFor(mode: SessionMode, qty: number, variantId: string | null
 }
 
 /** One saved line in the session tally. */
-export type SessionLine = { key: string; title: string; variantName: string; delta: number; qtyAfter: number };
+export type SessionLine = { key: string; listingId?: string; variantId?: string | null; title: string; variantName: string; delta: number; qtyAfter: number };
+
+/** Received items as label requests: one label per unit that came in. */
+export const receivedLabelItems = (lines: SessionLine[]) => {
+  const out = new Map<string, { listingId: string; variantId: string | null; copies: number }>();
+  for (const l of lines) {
+    if (!l.listingId || l.delta <= 0) continue;
+    const k = `${l.listingId}:${l.variantId ?? ''}`;
+    const prev = out.get(k);
+    out.set(k, { listingId: l.listingId, variantId: l.variantId ?? null, copies: (prev?.copies ?? 0) + l.delta });
+  }
+  return [...out.values()];
+};
 
 export function summarize(lines: SessionLine[]): { products: number; added: number; removed: number } {
   let added = 0;

@@ -7,7 +7,7 @@
  * allow-lists on the server (unknown key → 400 UNKNOWN_FIELDS), so we send only
  * input fields — never view fields like id/status/images (except `rev`).
  */
-import { ApiError, fileForm, http } from './client';
+import { API_URL, ApiError, fileForm, http } from './client';
 import type {
   Availability,
   AuthResult,
@@ -162,6 +162,10 @@ export const partnerApi: PartnerApi = {
   async stockReport({ from, to }) {
     const q = new URLSearchParams({ from, to });
     return (await http.get<Envelope>(`${P}/reports/stock?${q.toString()}`)) as unknown as StockReport;
+  },
+  async labelsLink(input) {
+    const r = (await http.post<Envelope>(`${P}/labels`, input)) as unknown as { path: string; expiresAt: string; labels: number; pages: number };
+    return { url: `${API_URL}${r.path}`, expiresAt: r.expiresAt, labels: r.labels, pages: r.pages };
   },
   async createExpense(input, key) {
     return pick<Expense>(await http.post<Envelope>(`${P}/expenses`, { ...input, key }), 'expense');

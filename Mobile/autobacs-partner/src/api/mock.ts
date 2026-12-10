@@ -10,7 +10,7 @@
  * be reached.
  */
 import { ApiError, loadToken } from './client';
-import type { AccountStatus, Enquiry, Expense, ExpenseCategory, Listing, ListingInput, PartnerApi, StockMove, StockReport, StockReportRow, SupplierAccount } from './types';
+import type { AccountStatus, Enquiry, Expense, ExpenseCategory, LabelProblem, Listing, ListingInput, PartnerApi, StockMove, StockReport, StockReportRow, SupplierAccount } from './types';
 
 const CODE = '123456';
 const wait = (ms = 350) => new Promise((r) => setTimeout(r, ms));
@@ -376,6 +376,24 @@ export const mockApi: PartnerApi = {
     const start = cursor ? Number(cursor) : 0;
     const page = rows.slice(start, start + limit);
     return { items: page, nextCursor: start + limit < rows.length ? String(start + limit) : null };
+  },
+  async labelsLink(input) {
+    await wait();
+    me();
+    const problems: LabelProblem[] = [];
+    for (const it of input.items) {
+      const l = listings.get(it.listingId);
+      const v = l && it.variantId ? l.variants.find((x) => x.id === it.variantId) : null;
+      const code = v ? v.barcode || v.sku : l ? l.barcode || l.sku : '';
+      if (!l || (it.variantId && !v)) problems.push({ listingId: it.listingId, variantId: it.variantId, name: '', variantName: '', reason: 'NOT_FOUND', message: 'This product was not found.' });
+      else if (!code) problems.push({ listingId: l.id, variantId: it.variantId, name: l.title, variantName: v?.name ?? '', reason: 'NO_CODE', message: 'No barcode or SKU. Add one to the product first.' });
+    }
+    if (problems.length) {
+      throw new ApiError(problems.length === 1 ? problems[0].message : `${problems.length} products cannot be printed yet.`, 400, 'LABELS_NOT_READY', { problems });
+    }
+    const labels = input.items.reduce((n, it) => n + it.copies, 0);
+    const per = input.format === 'a4-24' ? 24 : input.format === 'a4-65' ? 65 : 1;
+    return { url: null, expiresAt: new Date(Date.now() + 600_000).toISOString(), labels, pages: Math.ceil(((per > 1 ? input.skip : 0) + labels) / per) };
   },
   async stockReport({ from, to }) {
     await wait();

@@ -14,6 +14,7 @@ import { fitmentLabel } from '../../../src/lib/inventoryForm';
 import { formatPaise, supplierPayout } from '../../../src/lib/money';
 import { confirm } from '../../../src/lib/dialog';
 import { colors, radius, spacing } from '../../../src/theme';
+import { itemsParam } from '../../../src/features/labels';
 import { Banner, Button, Card, Divider, ErrorState, Loading, T } from '../../../src/ui';
 
 const EDITABLE: Listing['status'][] = ['draft', 'changes_requested', 'live', 'withdrawn', 'rejected'];
@@ -152,6 +153,7 @@ export default function ListingDetail() {
               />
             ) : null}
             {canEdit ? <Button label="Edit product" variant="outline" icon="create-outline" onPress={() => router.push({ pathname: '/listing/[id]/edit', params: { id } })} /> : null}
+            <Button label="Print barcode labels" variant="outline" icon="barcode-outline" onPress={() => router.push({ pathname: '/labels', params: { items: itemsParam([{ listingId: id, variantId: null, copies: 1 }]) } })} />
             {canWithdraw ? (
               <Button
                 label={l.status === 'live' ? 'Take off sale' : 'Withdraw from check'}

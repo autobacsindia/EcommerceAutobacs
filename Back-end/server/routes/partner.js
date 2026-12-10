@@ -34,6 +34,7 @@ import * as stock from '../services/supplierPortal/stock.js';
 import * as dashboard from '../services/supplierPortal/dashboard.js';
 import * as expenses from '../services/supplierPortal/expenses.js';
 import * as reports from '../services/supplierPortal/reports.js';
+import * as labels from '../services/supplierPortal/labels.js';
 import { importCsv } from '../services/supplierPortal/csvImport.js';
 
 const router = express.Router();
@@ -58,6 +59,7 @@ const limits = {
   forgot: rateLimit({ windowMs: 15 * MIN, max: 5, message: 'Too many code requests. Try again later.', keyGenerator: (req) => `partner:forgot:${ip(req)}` }),
   reset: rateLimit({ windowMs: 15 * MIN, max: 10, message: 'Too many tries. Try again later.', keyGenerator: (req) => `partner:reset:${ip(req)}` }),
   upload: rateLimit({ windowMs: 15 * MIN, max: 60, message: 'Too many uploads. Try again later.', keyGenerator: (req) => `partner:upload:${ip(req)}` }),
+  labels: rateLimit({ windowMs: 15 * MIN, max: 60, message: 'Too many label requests. Try again later.', keyGenerator: (req) => `partner:labels:${ip(req)}` }),
 };
 router.use(limits.general);
 
@@ -147,6 +149,20 @@ router.delete('/expenses/:id', me, approved, asyncHandler(async (req, res) => ok
 
 // The supplier's own stock report (read-only, their rows only).
 router.get('/reports/stock', me, canRead, asyncHandler(async (req, res) => ok(res, await reports.stock(sid(req), { from: req.query.from, to: req.query.to }))));
+// Printed barcode labels: a 10-minute link the app opens in the phone's browser.
+// The file route has no Bearer (a browser opens it); its signed token is the key.
+router.post('/labels', limits.labels, me, canRead, asyncHandler(async (req, res) => ok(res, await labels.link(req.supplier, req.body || {}))));
+router.get('/labels/file', limits.labels, asyncHandler(async (req, res) => {
+  try {
+    const { pdf, name } = await labels.file(req.query.t);
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${name}"`, 'Referrer-Policy': 'no-referrer' });
+    return res.send(pdf);
+  } catch (err) {
+    // A browser shows this page, not the app: a plain sentence, not JSON.
+    if (err instanceof PartnerError) return res.status(err.status).type('text/plain; charset=utf-8').send(err.message);
+    throw err;
+  }
+}));
 router.get('/dashboard', me, canRead, asyncHandler(async (req, res) => ok(res, await dashboard.get(req.supplier))));
 router.get('/notifications', me, canRead, asyncHandler(async (req, res) => ok(res, await notifications.feed(req.supplier))));
 router.post('/notifications/seen', me, canRead, asyncHandler(async (req, res) => ok(res, await notifications.markSeen(req.supplier))));

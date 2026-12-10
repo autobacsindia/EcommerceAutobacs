@@ -125,6 +125,15 @@ export type StockReport = {
   topSold: { listingId: string; title: string; qty: number }[];
 };
 
+/** Printed barcode labels (sizes match the sheet makers' standard layouts). */
+export type LabelFormat = 'a4-24' | 'a4-65' | 'roll-50x25';
+export type LabelItem = { listingId: string; variantId: string | null; copies: number };
+export type LabelRequest = { format: LabelFormat; skip: number; mrp: boolean; items: LabelItem[] };
+/** `url` opens the PDF in a browser for 10 minutes (null in the demo). */
+export type LabelLink = { url: string | null; expiresAt: string; labels: number; pages: number };
+/** Why an item cannot print yet (sent with error code LABELS_NOT_READY). */
+export type LabelProblem = { listingId: string; variantId: string | null; name: string; variantName: string; reason: string; message: string };
+
 /** CSV bulk add / edit: one row of the preview or the result. */
 export type ImportRow = {
   line: number; sku: string; title: string; action: 'create' | 'update' | null; listingId: string | null;
@@ -366,6 +375,8 @@ export interface PartnerApi {
   expenseReport(params: { to: string; months: number }): Promise<ExpenseReport>;
   /** What you hold now, and what moved between `from` and `to` (India days, inclusive). */
   stockReport(params: { from: string; to: string }): Promise<StockReport>;
+  /** Checks every item, then a 10-minute link to the label PDF (400 LABELS_NOT_READY lists problems). */
+  labelsLink(input: LabelRequest): Promise<LabelLink>;
   /** `key` makes a retried save add ONE line. */
   createExpense(input: ExpenseInput, key: string): Promise<Expense>;
   updateExpense(id: string, input: Partial<ExpenseInput>): Promise<Expense>;

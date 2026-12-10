@@ -48,6 +48,18 @@ export const EXPENSE_REPORT_MAX_MONTHS = 12;
 export const STOCK_REPORT_MAX_ROWS = 2000;
 // Longest date range for "what moved" (one aggregation over the owner's moves).
 export const STOCK_REPORT_MAX_DAYS = 366;
+
+// ── Printed barcode labels (owner, 2026-12-10) ───────────────────────────────
+// The app asks for a short-lived link and opens the PDF in the phone's browser
+// (which can print or share it), so no native print module is needed.
+export const LABEL_LINK_TTL_SECONDS = 10 * 60;
+export const LABEL_LINK_AUDIENCE = 'autobacs-partner-labels';
+export const LABEL_KEY_LABEL = 'autobacs-partner-labels-v1';
+export const LABEL_MAX_ITEMS = 50; // different products/variants in one sheet run
+export const LABEL_MAX_COPIES = 200; // of one item
+export const LABEL_MAX_TOTAL = 1000; // labels in one PDF
+// Narrowest bar a phone camera / shop scanner reads reliably off a laser print.
+export const LABEL_MIN_MODULE_MM = 0.19;
 export const EXPENSES_PAGE_MAX = 50;
 
 // ── CSV bulk add / edit ───────────────────────────────────────────────────────
