@@ -21,7 +21,8 @@ import { notifications } from '../push/push';
 import { alarmTarget } from '../push/routes';
 import { scheduleRings, silenceShown } from './native';
 import { localAnswers, openLeftArea, type Waiting } from './outbox';
-import { ringsFor, signature } from './plan';
+import { ringsFor, signature, withQueuedPunches } from './plan';
+import { usePunchQueue } from '../punch/PunchProvider';
 import { outbox } from './store';
 import { syncWorkSiteWatch, type WatchResult } from './workSite';
 
@@ -47,6 +48,7 @@ export function AlarmProvider({ employeeId, children }: { employeeId: string; ch
   const [scheduled, setScheduled] = useState(0);
   const [tick, setTick] = useState(0);
   const lastSig = useRef('');
+  const { items: queued } = usePunchQueue();
 
   const reload = useCallback(async () => setWaiting(await outbox.list()), []);
 
@@ -90,7 +92,12 @@ export function AlarmProvider({ employeeId, children }: { employeeId: string; ch
   }, [pending, flush]);
 
   // Schedule from the status (+ answers not yet confirmed).
-  const s: AttendanceStatus | undefined = status.data;
+  const serverStatus: AttendanceStatus | undefined = status.data;
+  // Punches still waiting to send count already (an offline break still rings when it is over).
+  const s = useMemo(
+    () => (serverStatus ? withQueuedPunches(serverStatus, queued.map((q) => ({ type: q.input.type, at: q.input.at ?? q.createdAt, state: q.state }))) : undefined),
+    [serverStatus, queued],
+  );
   useEffect(() => {
     if (!s) return;
     const rings = ringsFor(s, Date.now(), localAnswers(waiting, employeeId));

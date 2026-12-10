@@ -174,4 +174,16 @@ describe('performance', () => {
     await ta.teamPerformance(admin);
     expect(JSON.stringify(await Order.findById(order._id).lean())).toBe(before);
   });
+
+describe('pipelineCounts', () => {
+  it('counts open orders by step for anyone, with no names or money', async () => {
+    await paidOrder(2);
+    await paidOrder(1);
+    const p = await ta.pipelineCounts();
+    expect(p.openOrders).toBe(2);
+    expect(p.byStage.reduce((s, x) => s + x.orders, 0)).toBeGreaterThanOrEqual(2);
+    expect(JSON.stringify(p)).not.toMatch(/Ravi|9876543210|1000/);
+  });
+});
+
 });

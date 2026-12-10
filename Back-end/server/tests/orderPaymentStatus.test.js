@@ -78,6 +78,17 @@ describe('settledRefundState (pure)', () => {
     expect(settledRefundState(order({ cancellations: [line('completed', 100000)] })).fullyRefunded).toBe(false);
   });
 
+  it('counts a price correction only once its payout is recorded, never while it is only approved', () => {
+    const correction = (status, amountPaise) => ({ _id: new mongoose.Types.ObjectId(), status, amountPaise });
+    const rest = [line('completed', 100000)];
+    expect(settledRefundState(order({ cancellations: rest, priceCorrections: [correction('approved', 25000)] })))
+      .toMatchObject({ settledPaise: 100000, fullyRefunded: false });
+    expect(settledRefundState(order({ cancellations: rest, priceCorrections: [correction('awaiting_approval', 25000)] })).fullyRefunded).toBe(false);
+    expect(settledRefundState(order({ cancellations: rest, priceCorrections: [correction('cancelled', 25000)] })).fullyRefunded).toBe(false);
+    expect(settledRefundState(order({ cancellations: rest, priceCorrections: [correction('paid', 25000)] })))
+      .toMatchObject({ settledPaise: 125000, fullyRefunded: true });
+  });
+
   it.each(['pending', 'processing', 'failed', 'not_applicable'])('never counts a %s refund', (status) => {
     const state = settledRefundState(order({ cancellations: [line('completed', 100000), line(status, 25000)] }));
     expect(state).toMatchObject({ settledPaise: 100000, fullyRefunded: false });

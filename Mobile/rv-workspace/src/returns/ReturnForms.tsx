@@ -203,7 +203,7 @@ export function PickupForm({ r }: { r: ReturnCase }) {
             confirmLabel="Yes, record it"
             disabled={!failNote.trim()}
             loading={act.isPending}
-            onConfirm={() => act.mutate({ step: 'pickup-failed', body: { note: failNote.trim() } }, { onSuccess: () => { setFailing(false); setFailNote(''); } })}
+            onConfirm={() => act.mutate({ step: 'pickup-failed', body: { note: failNote.trim(), expectedAttempts: r.pickupAttempts ?? 0 } }, { onSuccess: () => { setFailing(false); setFailNote(''); } })}
           />
           <Button label="Back" onPress={() => setFailing(false)} disabled={act.isPending} />
         </>

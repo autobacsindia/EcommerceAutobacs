@@ -132,7 +132,9 @@ export function entityHref(type: EntityType, ref: EntityRef, viewer: Viewer): st
     case 'lead':
       if (admin) return id ? `/admin/leads/${enc(id)}` : null;
       if (team === 'marketing') return id ? `${MARKETING_BASE}/leads/${enc(id)}` : null;
-      return team === 'sales' && q ? withQuery('/team/leads', { q }) : null;
+      // The sales list has no page per lead: search for it and open its card (status=all, so a closed lead is found too).
+      if (team !== 'sales' || !q) return null;
+      return withQuery('/team/leads', id ? { q, status: 'all', open: id } : { q });
     // Customer accounts are the admin's (Users); no team page shows them.
     case 'customer':
       if (!admin) return null;

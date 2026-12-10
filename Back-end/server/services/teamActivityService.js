@@ -159,6 +159,34 @@ export function buildTimeline(order) {
 
 export async function waitingBoard(actor, now = Date.now()) {
   assertAdmin(actor);
+  return collectWaiting(now);
+}
+
+/**
+ * How many orders are in the team workflow right now, by stage — counts only
+ * (no customer, seller or money), so any staff member may see it. The same
+ * scan as the admin's waiting board.
+ */
+export async function pipelineCounts(now = Date.now()) {
+  const { rows, truncated } = await collectWaiting(now);
+  const orders = new Set();
+  const byStage = new Map();
+  for (const r of rows) {
+    orders.add(r.orderId);
+    const s = byStage.get(r.stage) || { stage: r.stageLabel, team: r.team, orders: 0, overdue: 0 };
+    s.orders += 1;
+    if (r.overdue) s.overdue += 1;
+    byStage.set(r.stage, s);
+  }
+  return {
+    openOrders: orders.size,
+    overdue: new Set(rows.filter((r) => r.overdue).map((r) => r.orderId)).size,
+    byStage: [...byStage.values()].sort((a, b) => b.orders - a.orders),
+    ...(truncated ? { atLeast: true } : {}),
+  };
+}
+
+async function collectWaiting(now) {
   const rows = [];
   let after = null;
   let scanned = 0;

@@ -8,7 +8,7 @@
  *   Check 1           POST /staff/returns/:id/review            { decision, faults, notes?, destination } | { decision:'reject', rejectionReason }
  *   Pickup            POST /staff/returns/:id/pickup            { provider, trackingNumber, bookedBy }
  *                     POST /staff/returns/:id/dropped-at-store  {}
- *                     POST /staff/returns/:id/pickup-failed     { note }
+ *                     POST /staff/returns/:id/pickup-failed     { note, expectedAttempts }
  *                     POST /staff/returns/:id/received          {}
  *   Check 2           POST /staff/returns/:id/inspection        multipart photo[] + passed, notes, disposition|failAction, faults?, pickupCost*
  *                     POST /staff/returns/:id/supplier-check    passed, notes (+ photo[])

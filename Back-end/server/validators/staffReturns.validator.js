@@ -142,6 +142,13 @@ export const validateRequiredNote = [
   body('note').isString().trim().isLength({ min: 1, max: 500 }).withMessage('Say what happened'),
 ];
 
+export const validatePickupFailed = [
+  ...validateRequiredNote,
+  // The failed-attempt count the person was looking at: makes a repeat press of the
+  // same failure a no-op instead of a second attempt (which cancels the return).
+  body('expectedAttempts').optional().isInt({ min: 0, max: 50 }).toInt(),
+];
+
 export const validateInspection = [
   ...validateReturnId,
   body('passed').customSanitizer(toBool).isBoolean().withMessage('Pass or fail?'),

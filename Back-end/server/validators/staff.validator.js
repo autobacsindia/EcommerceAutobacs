@@ -203,6 +203,13 @@ export const validatePriceCorrectionRaise = [
   body('note').isString().isLength({ max: 500 }).withMessage('The note cannot exceed 500 characters'),
   body('clientKey').isString().isLength({ min: 8, max: 64 }).withMessage('The form key is missing'),
 ];
+export const validatePriceCorrectionPay = [
+  ...validatePriceCorrectionId,
+  body('method').isString().isLength({ max: 40 }).withMessage('Choose how the money was sent'),
+  body('reference').isString().trim().isLength({ min: 1, max: 120 }).withMessage('A reference (UTR, cheque or receipt number) is required'),
+  body('paidAt').optional({ values: 'falsy' }).isISO8601().withMessage('The payout date is not valid'),
+  body('creditNoteNo').optional({ values: 'falsy' }).isString().isLength({ max: 60 }).withMessage('The credit note number cannot exceed 60 characters'),
+];
 export const validatePriceCorrectionQueue = [
   query('tab').optional().isIn(['approval', 'to_pay']),
   query('cursor').optional().custom(isObjectId).withMessage('Invalid cursor'),
