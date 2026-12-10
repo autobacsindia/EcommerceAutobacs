@@ -1200,7 +1200,7 @@ class RazorpayService {
    * already-processed capture, and processPaymentSuccess is itself idempotent.
    *
    * @param {Object} order - our Order doc (needs _id, razorpayOrderId, totalAmount, user)
-   * @returns {Promise<{recovered: boolean, reason?: string, paymentId?: string}>}
+   * @returns {Promise<{recovered: boolean, reason?: string, paymentId?: string, attempts?: number}>}
    */
   async reconcileOrder(order) {
     if (!order?.razorpayOrderId) return { recovered: false, reason: 'no_razorpay_order' };
@@ -1209,15 +1209,19 @@ class RazorpayService {
     // Only a CAPTURED payment means money actually left the customer. `authorized`
     // (not captured) or `failed`/`created` must not confirm the order.
     const captured = payments.find((p) => p.status === 'captured');
-    if (!captured) return { recovered: false, reason: 'no_captured_payment' };
+    // `attempts` = how many payments the customer started on this Razorpay order.
+    // Zero means they never paid (closed the checkout before trying), so Razorpay
+    // has no webhook to send — the sweep's liveness alert must not count it.
+    const attempts = payments.length;
+    if (!captured) return { recovered: false, reason: attempts ? 'no_captured_payment' : 'no_payment_attempt', attempts };
 
     // Amount/currency guard (throws on mismatch — a real security anomaly the caller
     // will surface to Sentry) + idempotency check, identical to the webhook path.
     const { alreadyProcessed, gatewayOffer } = await this._validatePaymentAgainstOrder(order, captured);
-    if (alreadyProcessed) return { recovered: false, reason: 'already_processed' };
+    if (alreadyProcessed) return { recovered: false, reason: 'already_processed', attempts };
 
     await this.processPaymentSuccess(order._id.toString(), captured, order.user?.toString(), { gatewayOffer });
-    return { recovered: true, paymentId: captured.id };
+    return { recovered: true, paymentId: captured.id, attempts };
   }
 
   /**
