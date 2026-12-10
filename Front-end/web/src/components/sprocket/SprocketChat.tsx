@@ -12,7 +12,7 @@ import SprocketIcon from './SprocketIcon';
 import SprocketText, { streamingText } from './SprocketText';
 import {
   getBriefing, getConversation, getStatus, refreshBriefing, sendFeedback, streamChat,
-  type SprocketBriefing, type SprocketMessage, type SprocketMode, type SprocketUsage,
+  type SprocketBriefing, type SprocketConversation, type SprocketMessage, type SprocketMode, type SprocketUsage,
 } from './sprocketApi';
 
 /**
@@ -132,6 +132,19 @@ export default function SprocketChat() {
     setConversationId(history.data.conversationId);
     setTurns(history.data.messages);
   }, [history.data]);
+
+  // Keep the cached conversation in step with the screen. Leaving for a linked
+  // page and coming back re-mounts this chat and seeds it from that cache, so
+  // without this it would come back showing the conversation as it was first
+  // loaded, without the answers given since. Finished turns only: a pending or
+  // failed one was never saved on the server either.
+  useEffect(() => {
+    if (!seeded.current || sending) return;
+    qc.setQueryData<SprocketConversation>(sprocketKeys.conversation(), {
+      conversationId,
+      messages: turns.filter((t) => !t.pending && !t.failed),
+    });
+  }, [qc, turns, conversationId, sending]);
 
   useEffect(() => () => abort.current?.abort(), []);
   // Read after mount: localStorage is not there during the server render.

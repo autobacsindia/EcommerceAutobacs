@@ -146,6 +146,23 @@ describe('SprocketChat', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/sprocket/feedback', { conversationId: 'c'.repeat(24), messageId: 'm'.repeat(24), feedback: 'up' }));
   });
 
+  it('leaving for a linked page and coming back keeps the answers given since', async () => {
+    route();
+    (global.fetch as jest.Mock).mockResolvedValue(sseResponse(
+      ev('delta', { text: 'Call Ravi first.' })
+      + ev('done', { conversationId: 'c'.repeat(24), messageId: 'm'.repeat(24), refs: [], usage: { used: 4, cap: 100, remaining: 96 } }),
+    ));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = <QueryClientProvider client={client}><SprocketChat /></QueryClientProvider>;
+    const first = render(tree);
+    fireEvent.click(await screen.findByRole('button', { name: 'Hot leads' }));
+    expect(await screen.findByText('Call Ravi first.')).toBeTruthy();
+    first.unmount(); // the person clicked a link and left
+    render(tree); // ...and pressed Back
+    expect(await screen.findByText('Call Ravi first.')).toBeTruthy();
+    expect(screen.getByText(QUICK_ACTIONS[1].prompt)).toBeTruthy();
+  });
+
   it('shows the server\'s friendly message when the day\'s cap is used up', async () => {
     route();
     (global.fetch as jest.Mock).mockResolvedValue(sseResponse(ev('error', { message: 'You have used all 100 Sprocket messages for today.', cap: true })));
