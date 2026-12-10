@@ -53,6 +53,8 @@ export interface PriceCorrectionsView {
   reasons: Array<{ value: string; label: string }>;
   payoutMethods?: Array<{ value: string; label: string }>;
   canRaise: boolean;
+  /** Delivery fee refunds: Accounts (and the admin as overseer) only — the server decides. */
+  canRaiseFees?: boolean;
 }
 
 const STATUS: Record<PriceCorrectionRow['status'], { label: string; cls: string }> = {
@@ -71,7 +73,15 @@ const serverMessage = (e: unknown, fallback: string) =>
   (e as { rawData?: { message?: string } })?.rawData?.message || (e instanceof Error && e.message) || fallback;
 const today = () => new Date().toISOString().slice(0, 10);
 
-export default function OrderPriceCorrections({ orderId, onChanged }: { orderId: string; onChanged?: () => void }) {
+export default function OrderPriceCorrections({ orderId, onChanged, readOnly = false }: {
+  orderId: string;
+  onChanged?: () => void;
+  /**
+   * View only: the admin order page. Accounts create refunds and record payouts from
+   * their own panel (staff work order); the admin oversees and sees the records here.
+   */
+  readOnly?: boolean;
+}) {
   const qc = useQueryClient();
   const base = `/staff/orders/${orderId}/price-corrections`;
   const query = useQuery({
@@ -95,7 +105,8 @@ export default function OrderPriceCorrections({ orderId, onChanged }: { orderId:
   // Not allowed to see corrections (403) or nothing to show: render nothing.
   if (query.isError || !Array.isArray(query.data?.corrections)) return null;
   const v = query.data;
-  if (!v.canRaise && v.corrections.length === 0) return null;
+  const mayRaise = !readOnly && (v.canRaise || Boolean(v.canRaiseFees));
+  if (!mayRaise && v.corrections.length === 0) return null;
 
   const askNote = (label: string) => {
     const note = window.prompt(label);
@@ -109,7 +120,7 @@ export default function OrderPriceCorrections({ orderId, onChanged }: { orderId:
           <h2 className="text-xl font-semibold">Money sent back</h2>
           <p className="text-xs text-gray-500">Price corrections and delivery fee refunds on this live order.</p>
         </div>
-        {v.canRaise && !raising && (
+        {mayRaise && !raising && (
           <button type="button" onClick={() => setRaising(true)} className="rounded-lg border border-green-700 px-3 py-1.5 text-sm text-green-800 hover:bg-green-50">
             Send money back
           </button>
@@ -139,7 +150,7 @@ export default function OrderPriceCorrections({ orderId, onChanged }: { orderId:
                     {c.payout.recordedByName ? `, recorded by ${c.payout.recordedByName}` : ''}{c.creditNoteNo ? ` · credit note ${c.creditNoteNo}` : ''}
                   </p>
                 )}
-                <div className="mt-2 flex flex-wrap gap-2">
+                {!readOnly && <div className="mt-2 flex flex-wrap gap-2">
                   {c.can.approve && (
                     <button type="button" disabled={act.isPending} onClick={() => act.mutate({ id: c.id, action: 'approve' })}
                       className="rounded bg-green-700 px-3 py-1 text-xs text-white disabled:opacity-50">Approve</button>
@@ -159,7 +170,7 @@ export default function OrderPriceCorrections({ orderId, onChanged }: { orderId:
                       if (reason) act.mutate({ id: c.id, action: 'cancel', body: { reason } });
                     }} className="rounded border px-3 py-1 text-xs">Cancel</button>
                   )}
-                </div>
+                </div>}
                 {paying?.id === c.id && (
                   <PayForm correction={c} methods={v.payoutMethods || []} base={base}
                     onClose={() => setPaying(null)} onDone={() => { setPaying(null); refresh(); }} />
@@ -176,14 +187,15 @@ export default function OrderPriceCorrections({ orderId, onChanged }: { orderId:
 function RaiseForm({ view, base, onClose, onDone }: { view: PriceCorrectionsView; base: string; onClose: () => void; onDone: () => void }) {
   // One key per opened form: a double click or a retry returns the same record.
   const [clientKey] = useState(newKey);
-  const fees = view.deliveryFees;
-  const firstLine = view.lines.find((l) => l.maxCorrection > 0);
+  const fees = view.canRaiseFees ? view.deliveryFees : undefined;
+  const lines = view.canRaise ? view.lines : [];
+  const firstLine = lines.find((l) => l.maxCorrection > 0);
   const [target, setTarget] = useState<string>(fees && fees.maxCorrection > 0 ? DELIVERY_FEE : firstLine?.lineId || '');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState(view.reasons[0]?.value || 'other');
   const [note, setNote] = useState('');
   const forFees = target === DELIVERY_FEE;
-  const max = forFees ? fees?.maxCorrection ?? 0 : view.lines.find((l) => l.lineId === target)?.maxCorrection ?? 0;
+  const max = forFees ? fees?.maxCorrection ?? 0 : lines.find((l) => l.lineId === target)?.maxCorrection ?? 0;
 
   const raise = useMutation({
     mutationFn: () => apiClient.post(base, {
@@ -206,7 +218,7 @@ function RaiseForm({ view, base, onClose, onDone }: { view: PriceCorrectionsView
               Delivery fees (charged {money(fees.charged)}, up to {money(fees.maxCorrection)})
             </option>
           )}
-          {view.lines.map((l) => (
+          {lines.map((l) => (
             <option key={l.lineId} value={l.lineId} disabled={l.maxCorrection <= 0}>
               {l.name} (up to {money(l.maxCorrection)})
             </option>

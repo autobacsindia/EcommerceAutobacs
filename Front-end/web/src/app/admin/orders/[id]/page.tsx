@@ -568,10 +568,11 @@ function AdminOrderDetailPageInner() {
             <OrderExtraCharges orderId={orderId} />
           </div>
 
-          {/* Money sent back on this live order: price corrections and delivery fee
-              refunds. Renders nothing for someone the server does not let see them. */}
+          {/* Money sent back on this live order (price corrections, delivery fee
+              refunds) — VIEW ONLY here: Accounts create them and record payouts from
+              their own panel (staff work order). Nothing for a viewer the server refuses. */}
           <div className="mb-6 empty:hidden">
-            <OrderPriceCorrections orderId={orderId} onChanged={fetchOrder} />
+            <OrderPriceCorrections orderId={orderId} readOnly />
           </div>
 
           {/* Supplier payments, expenses and supplier bills linked to this order (each opens in full). */}
@@ -601,10 +602,11 @@ function AdminOrderDetailPageInner() {
             <OrderExtraCharges orderId={orderId} />
           </div>
 
-          {/* Money sent back on this live order: price corrections and delivery fee
-              refunds. Renders nothing for someone the server does not let see them. */}
+          {/* Money sent back on this live order (price corrections, delivery fee
+              refunds) — VIEW ONLY here: Accounts create them and record payouts from
+              their own panel (staff work order). Nothing for a viewer the server refuses. */}
           <div className="mb-6 empty:hidden">
-            <OrderPriceCorrections orderId={orderId} onChanged={fetchOrder} />
+            <OrderPriceCorrections orderId={orderId} readOnly />
           </div>
           <p className="mb-6 rounded-lg bg-gray-50 p-3 text-sm text-gray-600">
             The money summary and team journey are shown to admins only. The order details below are complete.

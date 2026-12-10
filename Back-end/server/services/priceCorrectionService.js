@@ -85,7 +85,7 @@ export const can = {
   /** Sees corrections on an order: the people who raise or decide them, and the sales head. */
   view: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS)
     || isHeadOf(u, STAFF_TEAMS.MARKETING) || isHeadOf(u, STAFF_TEAMS.SALES),
-  /** Asks for one: admin, Accounts, the Marketing head. */
+  /** Asks for one on a PRODUCT: admin, Accounts, the Marketing head. Delivery fees: `accounts` only. */
   raise: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS) || isHeadOf(u, STAFF_TEAMS.MARKETING),
   accounts: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS),
   /**
@@ -312,6 +312,8 @@ function view(order, context, actor) {
     reasons: LINE_CORRECTION_REASONS.map((value) => ({ value, label: CORRECTION_REASONS[value] })),
     payoutMethods: CORRECTION_PAYOUT_METHODS.map((value) => ({ value, label: correctionPayoutLabel(value) })),
     canRaise: can.raise(actor) && open && (order.priceCorrections || []).length < MAX_CORRECTIONS_PER_ORDER,
+    // Delivery fee refunds: Accounts only (and the admin, as overseer).
+    canRaiseFees: can.accounts(actor) && open && (order.priceCorrections || []).length < MAX_CORRECTIONS_PER_ORDER,
   };
 }
 
@@ -407,6 +409,8 @@ export async function raise(actor, orderId, body = {}, req) {
   const forFees = body.reason === DELIVERY_FEE_REASON;
   const lineId = forFees ? '' : String(body.lineId ?? '');
   if (forFees && body.lineId) throw fail('A delivery fee refund is not for a product — leave the product empty.', 400);
+  // Delivery fee refunds are created by Accounts (the admin may too, as overseer).
+  if (forFees && !can.accounts(actor)) throw fail('Only Accounts can record a delivery fee refund.', 403);
   if (!forFees && !mongoose.Types.ObjectId.isValid(lineId)) throw fail('Choose the product this correction is for.', 400);
   const note = clean(body.note, MAX_CORRECTION_NOTE_CHARS);
   if (note.length < MIN_CORRECTION_NOTE_CHARS) throw fail('Add a short note saying what went wrong.', 400);

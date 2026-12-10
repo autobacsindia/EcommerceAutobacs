@@ -102,7 +102,7 @@ const rzp = { method: 'razorpay', reference: 'rfnd_ABC123xyz' };
 it('raise → approve → pay a delivery-fee refund once; the order is not rewritten; the money is counted', async () => {
   const gateway = jest.spyOn(razorpayService, 'refundPayment');
   const o = await feeOrder();
-  const marketingHead = await login('staff', { team: 'marketing', isHead: true });
+  const accountsHead = await login('staff', { team: 'accounts', isHead: true });
   const accounts = await login('staff', { team: 'accounts' });
 
   const v0 = (await view(accounts, o.id)).body;
@@ -111,13 +111,13 @@ it('raise → approve → pay a delivery-fee refund once; the order is not rewri
   expect(v0.payoutMethods.map((m) => m.value)).toContain('razorpay');
 
   // More than the fees → refused with the figure.
-  const over = await raise(marketingHead, o.id, feeForm(1665.26));
+  const over = await raise(accountsHead, o.id, feeForm(1665.26));
   expect(over.status).toBe(422);
   expect(over.body.message).toMatch(/more than the ₹1,665.25 of delivery fees/);
 
   // A double click makes one record.
   const body = feeForm(1665.25);
-  const [a, b] = await Promise.all([raise(marketingHead, o.id, body), raise(marketingHead, o.id, body)]);
+  const [a, b] = await Promise.all([raise(accountsHead, o.id, body), raise(accountsHead, o.id, body)]);
   expect([a.status, b.status].sort()).toEqual([200, 201]);
   expect(a.body.correction.id).toBe(b.body.correction.id);
   const id = a.body.correction.id;
@@ -129,7 +129,7 @@ it('raise → approve → pay a delivery-fee refund once; the order is not rewri
   await act(accounts, o.id, id, 'approve').expect(200);
   // Approved: nothing of the fees is left to correct.
   expect((await view(accounts, o.id)).body.deliveryFees).toEqual({ charged: 1665.25, maxCorrection: 0 });
-  expect((await raise(marketingHead, o.id, feeForm(1))).status).toBe(422);
+  expect((await raise(accountsHead, o.id, feeForm(1))).status).toBe(422);
 
   // Razorpay payout: the reference must be the Razorpay refund id.
   expect((await act(accounts, o.id, id, 'pay', { method: 'razorpay', reference: 'UTR999' })).status).toBe(400);
@@ -168,6 +168,40 @@ it('the customer sees "Delivery fee refunded" and the amount — never staff nam
   expect(body).not.toContain(`"${adminName}"`);
   const list = await request(app).get(`${BASE}/orders`).set(as(customerToken));
   expect(list.body.orders.find((r) => String(r._id) === o.id).net).toMatchObject({ finalAmount: 33665.25 });
+});
+
+it('only Accounts (and the admin as overseer) create a fee refund; other staff get 403', async () => {
+  const o = await feeOrder();
+  const accounts = await login('staff', { team: 'accounts' });
+  const accountsHead = await login('staff', { team: 'accounts', isHead: true });
+  const admin = await login('admin');
+  const marketingHead = await login('staff', { team: 'marketing', isHead: true });
+  const sales = await login('staff', { team: 'sales' });
+  const ops = await login('staff', { team: 'operations' });
+
+  for (const token of [marketingHead, sales, ops]) {
+    expect((await raise(token, o.id, feeForm(100))).status).toBe(403);
+  }
+  // The marketing head may still see the order's corrections, but not create a fee refund.
+  const seen = (await view(marketingHead, o.id)).body;
+  expect(seen).toMatchObject({ canRaise: true, canRaiseFees: false });
+  expect((await view(accounts, o.id)).body.canRaiseFees).toBe(true);
+  expect((await Order.findById(o.id).lean()).priceCorrections).toHaveLength(0);
+
+  // An Accounts member raises; the existing rule applies: someone else in Accounts (or the admin) approves.
+  const id = (await raise(accounts, o.id, feeForm(300)).expect(201)).body.correction.id;
+  expect((await act(accounts, o.id, id, 'approve')).status).toBe(403); // maker-checker, unchanged
+  expect((await act(marketingHead, o.id, id, 'approve')).status).toBe(403);
+  await act(accountsHead, o.id, id, 'approve').expect(200);
+  // Only Accounts / admin record the payout.
+  for (const token of [marketingHead, sales, ops]) {
+    expect((await act(token, o.id, id, 'pay', rzp)).status).toBe(403);
+  }
+  const paid = await act(accounts, o.id, id, 'pay', { method: 'bank_transfer', reference: 'UTR55501' });
+  expect(paid.status).toBe(200);
+  expect(paid.body.correction.status).toBe('paid');
+  // The admin, as overseer, can also create one.
+  expect((await raise(admin, o.id, feeForm(100))).status).toBe(201);
 });
 
 it('refuses a fee refund with a product, a product refund without one, and an order with no fees', async () => {

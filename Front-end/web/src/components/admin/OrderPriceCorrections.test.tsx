@@ -28,6 +28,7 @@ const view = (over: Partial<PriceCorrectionsView> = {}): PriceCorrectionsView =>
   reasons: [{ value: 'missed_offer', label: 'Offer not applied' }, { value: 'other', label: 'Other' }],
   payoutMethods: [{ value: 'bank_transfer', label: 'bank transfer' }, { value: 'razorpay', label: 'Razorpay refund' }],
   canRaise: true,
+  canRaiseFees: true,
   ...over,
 });
 
@@ -103,6 +104,7 @@ it('records a Razorpay payout with the refund id, only where the server allows p
 it('shows a paid correction with how it went back, and approve only when allowed', async () => {
   (apiClient.get as jest.Mock).mockResolvedValue(view({
     canRaise: false,
+    canRaiseFees: false,
     corrections: [
       row({ status: 'paid', can: { approve: false, reject: false, pay: false, cancel: false },
         payout: { method: 'razorpay', methodLabel: 'Razorpay refund', reference: 'rfnd_ABC123xyz', paidAt: '2026-12-09T00:00:00.000Z', recordedByName: 'Accounts' } }),
@@ -116,4 +118,21 @@ it('shows a paid correction with how it went back, and approve only when allowed
   fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
   await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith(`${BASE}/c2/approve`, {}));
   expect(screen.queryByRole('button', { name: 'Send money back' })).not.toBeInTheDocument();
+});
+
+it('read only (the admin order page): shows the records, no raise and no action buttons', async () => {
+  (apiClient.get as jest.Mock).mockResolvedValue(view({ corrections: [row({ can: { approve: true, reject: true, pay: true, cancel: true } })] }));
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={qc}><OrderPriceCorrections orderId="o1" readOnly /></QueryClientProvider>);
+  expect(await screen.findByTestId('price-correction-row')).toHaveTextContent('Delivery fee refunded');
+  expect(screen.queryByRole('button')).not.toBeInTheDocument();
+});
+
+it('staff who may raise only product corrections are not offered delivery fees', async () => {
+  (apiClient.get as jest.Mock).mockResolvedValue(view({ canRaiseFees: false }));
+  renderIt();
+  fireEvent.click(await screen.findByRole('button', { name: 'Send money back' }));
+  const [target] = screen.getAllByRole('combobox');
+  expect(target).toHaveValue('l1');
+  expect(screen.queryByRole('option', { name: /Delivery fees/ })).not.toBeInTheDocument();
 });
