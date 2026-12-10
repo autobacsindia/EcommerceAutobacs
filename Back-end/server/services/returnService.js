@@ -1293,8 +1293,8 @@ export async function confirmSupplierMoney(actor, id, claimId, input = {}, req =
   (returnRequestRepository.owedStages flattens them), so these fields are top-level.
 */
 export const OWED_SORTS = Object.freeze({
-  oldest: { field: 'sortAt', dir: 1, type: 'date' },
   newest: { field: 'sortAt', dir: -1, type: 'date' },
+  oldest: { field: 'sortAt', dir: 1, type: 'date' },
   amount_desc: { field: 'amountPaise', dir: -1, type: 'number' },
   amount_asc: { field: 'amountPaise', dir: 1, type: 'number' },
 });
@@ -1315,14 +1315,14 @@ export function owedQuery(f) {
 }
 
 /**
- * "Suppliers owe us": every settlement promised and not yet received, oldest first,
+ * "Suppliers owe us": every settlement promised and not yet received, newest first,
  * with a total per supplier. Keyset-paged. The per-supplier totals are always the
  * whole picture (click one to see only that supplier); the summary is what matches.
  */
 export async function suppliersOweUs(actor, params = {}) {
   if (!(can.accounts(actor) || can.procurement(actor))) throw fail('Not authorized.', 403);
   const f = plainQuery(params);
-  const sortName = OWED_SORTS[f.sort] ? f.sort : 'oldest';
+  const sortName = OWED_SORTS[f.sort] ? f.sort : 'newest';
   const [page, totals] = await Promise.all([
     keysetPage({
       query: owedQuery(f), sorts: OWED_SORTS, sortName, cursor: f.cursor, pageSize: PAGE_SIZE,

@@ -2030,7 +2030,9 @@ class OrderRepository extends BaseRepository {
   /** The fields every team view of an order needs — one projection, one place. */
   static WORKFLOW_SELECT = 'orderNumber createdAt paidAt listDate status paymentStatus totalAmount subtotal items '
     + 'shippingCost tax discount couponDiscount karmaDiscount couponCode gatewayOffer '
-    + 'shippingAddress user salesUser guestEmail shipments cancellations workflow payment spinReward';
+    + 'shippingAddress user salesUser guestEmail shipments cancellations workflow payment spinReward '
+    // Money sent back, for the row's final amount (utils/orderNet.js).
+    + 'priceCorrections refundDetails.status refundDetails.amount refundDetails.notes';
 
   /**
    * One page of the open work queue, keyset-paged on (workflow.enteredAt, _id) —

@@ -20,6 +20,7 @@ const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:
 const label = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500';
 
 const SORTS = [
+  { value: 'newest', label: 'Newest first' },
   { value: 'oldest', label: 'Waiting longest first' },
   { value: 'total_desc', label: 'Most to pay first' },
   { value: 'count_desc', label: 'Most payments first' },
@@ -169,12 +170,12 @@ function GroupDetail({ id, canPay, onBack }: { id: string; canPay: boolean; onBa
  */
 export default function SupplierPayQueue({ canPay }: { canPay: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
-  const { values: v, set, clear } = useListParams({ q: '', method: '', sort: 'oldest' });
-  const sort = SORTS.some((x) => x.value === v.sort) ? v.sort : 'oldest';
+  const { values: v, set, clear } = useListParams({ q: '', method: '', sort: 'newest' });
+  const sort = SORTS.some((x) => x.value === v.sort) ? v.sort : 'newest';
   const params: Record<string, string> = {
     ...(v.q ? { q: v.q } : {}),
     ...(v.method ? { method: v.method } : {}),
-    ...(sort !== 'oldest' ? { sort } : {}),
+    ...(sort !== 'newest' ? { sort } : {}),
   };
   const filtered = !!(v.q || v.method);
   const q = useQuery({

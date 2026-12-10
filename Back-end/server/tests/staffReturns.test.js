@@ -696,7 +696,7 @@ describe('supplier money', () => {
     expect(done.supplierClaims[0].settlement.received).toMatchObject({ method: 'deducted', deductedFromRef: pr.number });
   });
 
-  it('"Suppliers owe us" lists every promised, unreceived settlement — oldest first, totals by supplier', async () => {
+  it('"Suppliers owe us" lists every promised, unreceived settlement — newest first, totals by supplier', async () => {
     const a = await promised(7000);
     await promised(3000);
     const settled = await promised(500);
@@ -704,8 +704,8 @@ describe('supplier money', () => {
     await svc.confirmSupplierMoney(accounts, settled.id, settled.claimId, { method: 'bank', utr: 'U' }, req(accounts));
 
     const owed = await svc.suppliersOweUs(accounts);
-    expect(owed.items.map((i) => i.amount)).toEqual([7000, 3000]);
-    expect(owed.items[0]).toMatchObject({ returnId: a.id, supplierName: 'Ram Traders', kind: 'credit_note', ageDays: 0 });
+    expect(owed.items.map((i) => i.amount)).toEqual([3000, 7000]);
+    expect(owed.items[1]).toMatchObject({ returnId: a.id, supplierName: 'Ram Traders', kind: 'credit_note', ageDays: 0 });
     expect(owed.totals).toEqual([expect.objectContaining({ supplierName: 'Ram Traders', amount: 10000, claims: 2 })]);
     await forbidden(svc.suppliersOweUs(await person('sales', { isHead: true })));
   });

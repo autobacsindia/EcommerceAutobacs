@@ -16,8 +16,8 @@
  *   affiliate       affiliate payout batches not yet paid              Affiliates → Payouts
  *
  * Each queue is read with the SAME query its own screen uses (so the two cannot
- * disagree), oldest first and bounded (CAPS). The merged list is ordered by how long
- * each row has waited and paged by a keyset cursor over that order. Counts and totals
+ * disagree), newest first and bounded (CAPS). The merged list is ordered newest first by
+ * when each record was created and paged by a keyset cursor over that order. Counts and totals
  * are worked out here, from the same rows — never in the browser.
  *
  * Amounts are the figures the records already hold; nothing is priced here.
@@ -87,6 +87,7 @@ function requestRow(r) {
     amountNote: noRupees ? `${foreignLine(r) || 'Foreign bill'} — rupees known when paid` : (creditCovers(r) ? 'Covered by supplier credit' : ''),
     status: r.status === 'on_hold' ? 'on_hold' : 'to_pay',
     waitingSince: iso(r.approvedAt || r.createdAt),
+    createdAt: iso(r.createdAt),
   };
 }
 
@@ -102,6 +103,7 @@ function bankRefundRow(rr) {
     amountNote: '',
     status: 'to_pay',
     waitingSince: iso(rr.payout?.requestedAt || rr.createdAt),
+    createdAt: iso(rr.createdAt),
   };
 }
 
@@ -118,6 +120,7 @@ function orderRefundRow(row) {
     amountNote: row.amount == null ? 'Worked out when you record it' : (row.failureReason || ''),
     status: row.status === 'failed' ? 'failed' : 'to_pay',
     waitingSince: iso(row.requestedAt),
+    createdAt: iso(row.requestedAt),
   };
 }
 
@@ -133,6 +136,7 @@ function extraRefundRow(x) {
     amountNote: x.refund?.status === 'failed' ? (x.refund.failureReason || '') : '',
     status: x.refund?.status === 'failed' ? 'failed' : 'to_pay',
     waitingSince: iso(x.updatedAt || x.createdAt),
+    createdAt: iso(x.createdAt),
   };
 }
 
@@ -148,6 +152,7 @@ function affiliateRow(p) {
     amountNote: '',
     status: 'to_pay',
     waitingSince: iso(p.createdAt),
+    createdAt: iso(p.createdAt),
   };
 }
 
@@ -156,7 +161,7 @@ function affiliateRow(p) {
 /** Order / cancellation refunds: the Refunds screen's Pending and Failed lanes, same rows. */
 async function orderRefunds() {
   const [pending, failed] = await Promise.all(['pending', 'failed'].map(async (status) => {
-    const { orders, nextCursor } = await orderRepository.findWithRefunds(status, { limit: CAPS.orderRefunds, sort: 'oldest' });
+    const { orders, nextCursor } = await orderRepository.findWithRefunds(status, { limit: CAPS.orderRefunds, sort: 'newest' });
     return { rows: refundRowsOf(orders, status), capped: Boolean(nextCursor) };
   }));
   return { rows: [...pending.rows, ...failed.rows].map(orderRefundRow), capped: pending.capped || failed.capped };
@@ -171,11 +176,11 @@ async function readAll(actor) {
     orderRefunds(),
     orderExtraChargeRepository.page(
       { 'refund.status': { $in: ['due', 'failed'], $type: 'string' } },
-      { sort: { createdAt: 1, _id: 1 }, limit: CAPS.extras },
+      { sort: { createdAt: -1, _id: -1 }, limit: CAPS.extras },
     ).then((r) => full(r, CAPS.extras, extraRefundRow)),
     affiliatePayoutRepository.page(
       { status: { $in: [PAYOUT_STATUS.DRAFT, PAYOUT_STATUS.PROCESSING] } },
-      { sort: { createdAt: 1, _id: 1 }, limit: CAPS.affiliates },
+      { sort: { createdAt: -1, _id: -1 }, limit: CAPS.affiliates },
     ).then((r) => full(r, CAPS.affiliates, affiliateRow)),
   ]);
   return { rows: sources.flatMap((s) => s.rows), truncated: sources.some((s) => s.capped) };
@@ -183,16 +188,22 @@ async function readAll(actor) {
 
 // ── Order, cursor, totals ─────────────────────────────────────────────────────
 
-/** Longest waiting first; the key breaks ties so the order is total (a stable cursor). */
-const byWaiting = (a, b) => (a.waitingSince || '').localeCompare(b.waitingSince || '') || a.key.localeCompare(b.key);
+/**
+ * Newest first, by when each record was created (owner, 2026-12-10: "newest on top,
+ * oldest at the bottom", on every staff list). The key breaks ties so the order is
+ * total (a stable cursor). `waitingSince` is still shown on the row; it no longer orders it.
+ */
+export const byNewest = (a, b) => (b.createdAt || '').localeCompare(a.createdAt || '') || b.key.localeCompare(a.key);
 
-const encodeCursor = (row) => Buffer.from(JSON.stringify([row.waitingSince || '', row.key])).toString('base64url');
+const encodeCursor = (row) => Buffer.from(JSON.stringify(['n', row.createdAt || '', row.key])).toString('base64url');
 function decodeCursor(cursor) {
   if (!cursor) return null;
   try {
-    const [waitingSince, key] = JSON.parse(Buffer.from(String(cursor), 'base64url').toString('utf8'));
-    if (typeof waitingSince !== 'string' || typeof key !== 'string') throw new Error('shape');
-    return { waitingSince, key };
+    // A cursor from the old "longest waiting" order has no 'n' tag: refused, so the
+    // list restarts instead of skipping or repeating rows.
+    const [tag, createdAt, key] = JSON.parse(Buffer.from(String(cursor), 'base64url').toString('utf8'));
+    if (tag !== 'n' || typeof createdAt !== 'string' || typeof key !== 'string') throw new Error('shape');
+    return { createdAt, key };
   } catch {
     throw fail('That page link is no longer valid. Refresh the list.', 400);
   }
@@ -235,10 +246,10 @@ export async function toPayList(actor, params = {}) {
   const f = plainQuery(params);
   const after = decodeCursor(f.cursor);
   const { rows, truncated } = await readAll(actor);
-  rows.sort(byWaiting);
+  rows.sort(byNewest);
   const type = TYPES[f.type] ? f.type : '';
   const shown = type ? rows.filter((r) => r.type === type) : rows;
-  const rest = after ? shown.filter((r) => byWaiting(r, after) > 0) : shown;
+  const rest = after ? shown.filter((r) => byNewest(r, after) > 0) : shown;
   const items = rest.slice(0, PAGE_SIZE).map((r) => ({ ...r, typeLabel: TYPES[r.type], statusLabel: STATUSES[r.status] }));
   return {
     items,

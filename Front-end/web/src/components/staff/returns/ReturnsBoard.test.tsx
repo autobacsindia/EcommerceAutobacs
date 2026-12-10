@@ -112,7 +112,7 @@ describe('Suppliers owe us', () => {
   beforeEach(() => addressBar.reset('/team/returns', 'tab=owed'));
   const ACCOUNTS = { team: 'accounts', isHead: false, canSell: false, isAdmin: false };
 
-  it('opens oldest first with the total of what matches', async () => {
+  it('opens newest first with the total of what matches', async () => {
     wrap(<ReturnsBoard {...ACCOUNTS} />);
     expect(await screen.findByRole('status')).toHaveTextContent('1 claim found · total ₹7,000');
     expect(calls(OWED)[0]).toBe(OWED);

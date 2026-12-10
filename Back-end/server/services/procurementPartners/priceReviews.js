@@ -86,7 +86,7 @@ export async function list(actor, params = {}) {
   const page = await keysetPage({
     query: { status },
     sorts: SORTS,
-    sortName: status === P.PENDING ? 'oldest' : 'newest',
+    sortName: 'newest', // every tab, the pending one too (owner, 2026-12-10)
     cursor: params.after,
     pageSize: PAGE_SIZE,
     find: repo.reviewPage,

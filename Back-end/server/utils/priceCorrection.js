@@ -5,7 +5,7 @@
  * "what has already been given back on this line" without importing anything that
  * touches the database.
  */
-import { CORRECTION_COMMITTED_STATUSES } from '../config/priceCorrection.js';
+import { CORRECTION_COMMITTED_STATUSES, CORRECTION_STATUS } from '../config/priceCorrection.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const wholePaise = (n) => Math.max(0, Math.floor(Number(n) || 0));
@@ -18,6 +18,11 @@ export const committedCorrections = (order) => (order?.priceCorrections || []).f
 
 /** Σ of every committed correction on the order, in paise. */
 export const committedCorrectionsPaise = (order) => committedCorrections(order)
+  .reduce((sum, c) => sum + wholePaise(c.amountPaise), 0);
+
+/** Σ of the corrections whose money has actually gone back (`paid`), in paise. */
+export const paidCorrectionsPaise = (order) => (order?.priceCorrections || [])
+  .filter((c) => c?.status === CORRECTION_STATUS.PAID)
   .reduce((sum, c) => sum + wholePaise(c.amountPaise), 0);
 
 /**
@@ -51,4 +56,6 @@ export function correctionSharePaise(order, itemId, quantity) {
   return share;
 }
 
-export default { isCommittedCorrection, committedCorrections, committedCorrectionsPaise, correctionSharePaise };
+export default {
+  isCommittedCorrection, committedCorrections, committedCorrectionsPaise, paidCorrectionsPaise, correctionSharePaise,
+};

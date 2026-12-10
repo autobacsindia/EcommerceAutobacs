@@ -323,7 +323,7 @@ describe('Supplier directory and one-transfer payments', () => {
       await wf.setStock(procurement.user, String(order._id), item, { stock: 'in_stock' }, req);
       await procurement.session.form('/payment-requests/supplier', { orderId: String(order._id), itemIds: [item], amount: 50, payee: { ...ARB.payment, name: 'ARB' } });
 
-      const groups = await groupsOf(admin.session);
+      const groups = (await admin.session.get('/payment-requests/to-pay/suppliers?sort=oldest')).body.groups; // oldest: ARB was raised first
       expect(groups.map((g) => [g.count, g.total])).toEqual([[3, 3800.5], [1, 999]]);
       expect(groups[0].destination).toMatch(/HDFC XXXXXXXX9012 · IFSC HDFC0001234/);
       expect(JSON.stringify(groups)).not.toContain('123456789012');

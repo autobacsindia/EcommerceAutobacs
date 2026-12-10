@@ -102,7 +102,7 @@ export default function OvertimeQueue() {
   const list = useHrList<OvertimeItem>(hrKeys.overtime(), (cursor) => hrApi.overtimePending(cursor));
   return (
     <div className="max-w-6xl">
-      <HrPageHeader title="Overtime approvals" sub="Overtime is paid only after it is approved. Oldest first." />
+      <HrPageHeader title="Overtime approvals" sub="Overtime is paid only after it is approved. Newest first." />
       {list.isError ? <HrErrorState error={list.error} onRetry={() => list.refetch()} /> : list.isPending ? <HrLoading /> : !list.rows.length ? (
         <HrEmpty title="No overtime waiting">New overtime shows here after a day is closed.</HrEmpty>
       ) : (

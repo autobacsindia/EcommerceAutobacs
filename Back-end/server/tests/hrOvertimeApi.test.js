@@ -125,13 +125,13 @@ describe('overtime approval queue', () => {
     expect((await request(server).get(`${API}/overtime/pending`)).status).toBe(401);
   });
 
-  test('keyset pages: oldest first, no repeats, no skips', async () => {
+  test('keyset pages: newest first, no repeats, no skips', async () => {
     for (const d of ['2026-10-07', '2026-10-05', '2026-10-06']) await workDay(aliceP, d, '09:00', '19:00');
     const p1 = await hr.agent.get(`${API}/overtime/pending?limit=2`);
-    expect(p1.body.items.map((i) => i.day.date)).toEqual(['2026-10-05', '2026-10-06']);
+    expect(p1.body.items.map((i) => i.day.date)).toEqual(['2026-10-07', '2026-10-06']);
     expect(p1.body.nextCursor).toBeTruthy();
     const p2 = await hr.agent.get(`${API}/overtime/pending?limit=2&cursor=${p1.body.nextCursor}`);
-    expect(p2.body.items.map((i) => i.day.date)).toEqual(['2026-10-07']);
+    expect(p2.body.items.map((i) => i.day.date)).toEqual(['2026-10-05']);
     expect(p2.body.nextCursor).toBeNull();
     expect((await hr.agent.get(`${API}/overtime/pending?cursor=junk`)).status).toBe(400);
   });
