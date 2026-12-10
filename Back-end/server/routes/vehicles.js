@@ -15,6 +15,7 @@ import {
 } from "../middleware/validationMiddleware.js";
 import { invalidatePublicCache } from "../middleware/publicCacheMiddleware.js";
 import { resolveMake } from "../utils/vehicleMakes.js";
+import { escapeRegex } from "../utils/listQuery.js";
 import auditLogger from "../services/auditLogger.js";
 import { httpCache } from "../middleware/httpCache.js";
 import { PRIVATE_NO_STORE } from "../config/cacheProfiles.js";
@@ -150,8 +151,11 @@ router.get('/sitemap', asyncHandler(async (_req, res) => {
 router.get('/make-model/:make/:model', validateMakeModelParam, asyncHandler(async (req, res) => {
   // Case-insensitive search for vehicle by make and model
   const vehicle = await vehicleRepository.findOne({ 
-    make: { $regex: new RegExp(`^${req.params.make}$`, 'i') },
-    model: { $regex: new RegExp(`^${req.params.model}$`, 'i') },
+    // Escaped: the URL text is a literal name. Unescaped, "Land Cruiser 100 (LC100)"
+    // read as a regex group and never matched (its page 404'd), and any visitor could
+    // send a pathological pattern.
+    make: { $regex: new RegExp(`^${escapeRegex(req.params.make)}$`, 'i') },
+    model: { $regex: new RegExp(`^${escapeRegex(req.params.model)}$`, 'i') },
     isActive: true 
   });
 
@@ -174,8 +178,11 @@ router.get('/make-model/:make/:model', validateMakeModelParam, asyncHandler(asyn
 router.get('/make-model/:make/:model/products', validateMakeModelParam, asyncHandler(async (req, res) => {
   // Case-insensitive search for vehicle by make and model
   const vehicle = await vehicleRepository.findOne({ 
-    make: { $regex: new RegExp(`^${req.params.make}$`, 'i') },
-    model: { $regex: new RegExp(`^${req.params.model}$`, 'i') },
+    // Escaped: the URL text is a literal name. Unescaped, "Land Cruiser 100 (LC100)"
+    // read as a regex group and never matched (its page 404'd), and any visitor could
+    // send a pathological pattern.
+    make: { $regex: new RegExp(`^${escapeRegex(req.params.make)}$`, 'i') },
+    model: { $regex: new RegExp(`^${escapeRegex(req.params.model)}$`, 'i') },
     isActive: true 
   });
 
@@ -196,7 +203,7 @@ router.get('/make-model/:make/:model/products', validateMakeModelParam, asyncHan
   };
 
   if (search) {
-    query.name = { $regex: search, $options: 'i' };
+    query.name = { $regex: escapeRegex(search), $options: 'i' };
   }
 
   const total = await Product.countDocuments(query);
@@ -535,8 +542,8 @@ router.get("/admin/all", protect, adminOrMarketing, asyncHandler(async (req, res
   const query = search
     ? {
         $or: [
-          { make: { $regex: search, $options: 'i' } },
-          { model: { $regex: search, $options: 'i' } }
+          { make: { $regex: escapeRegex(search), $options: "i" } },
+          { model: { $regex: escapeRegex(search), $options: "i" } }
         ]
       }
     : {};
@@ -623,7 +630,7 @@ router.get("/:id/products", protect, adminOrMarketing, validateIdParam, validate
   };
 
   if (search) {
-    query.name = { $regex: search, $options: 'i' };
+    query.name = { $regex: escapeRegex(search), $options: 'i' };
   }
 
   const total = await Product.countDocuments(query);

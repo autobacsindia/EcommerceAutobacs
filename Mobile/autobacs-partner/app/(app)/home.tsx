@@ -130,6 +130,29 @@ function Body({ d }: { d: Dashboard }) {
         </Card>
       ) : null}
 
+      <Card style={{ gap: spacing.sm }}>
+        <T kind="label">Update your stock</T>
+        <Button label="Scan to check a product" icon="scan-outline" onPress={() => router.push('/scan')} />
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button small label="Receive stock" icon="download-outline" variant="outline" style={{ flex: 1 }}
+            onPress={() => router.push({ pathname: '/stock-session', params: { mode: 'receive' } })} />
+          <Button small label="Stock count" icon="calculator-outline" variant="outline" style={{ flex: 1 }}
+            onPress={() => router.push({ pathname: '/stock-session', params: { mode: 'count' } })} />
+        </View>
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button small label="Stock report" icon="bar-chart-outline" variant="ghost" style={{ flex: 1 }}
+            onPress={() => router.push('/stock-report')} />
+          <Button small label="Print labels" icon="barcode-outline" variant="ghost" style={{ flex: 1 }}
+            onPress={() => router.push('/labels')} />
+        </View>
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <Button small label="Find a serial" icon="search" variant="ghost" style={{ flex: 1 }}
+            onPress={() => router.push('/serials')} />
+          <Button small label="Godowns" icon="business-outline" variant="ghost" style={{ flex: 1 }}
+            onPress={() => router.push('/godowns')} />
+        </View>
+      </Card>
+
       <Button label="Add a product" icon="add" onPress={() => router.push('/listing/new')} />
       <Button label="My expenses" icon="receipt-outline" variant="ghost" onPress={() => router.push('/expenses')} />
     </View>

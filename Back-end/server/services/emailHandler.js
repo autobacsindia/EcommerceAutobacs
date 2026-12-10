@@ -14,6 +14,7 @@
 
 import { MAIL_PURPOSE, isCareersMailbox } from '../utils/careersMailbox.js';
 import { ZeptoMailClient } from './email/zeptomailClient.js';
+import { isCreditExhausted, raiseCreditExhaustedAlert } from './email/creditAlert.js';
 import { recordEmail, emailTrack, ORDER_STATUS_EVENT, PROGRESS_EVENT } from './customerMessageLog.js';
 
 const PROVIDER = 'zeptomail';
@@ -284,6 +285,12 @@ class EmailHandler {
       }
     }
 
+    // Out of credit: every send fails until someone tops up, so say so loudly
+    // (once an hour, outside email — see services/email/creditAlert.js).
+    if (isCreditExhausted(lastError)) {
+      void raiseCreditExhaustedAlert({ error: lastError });
+    }
+
     // All attempts failed
     return {
       success: false,
@@ -304,6 +311,10 @@ class EmailHandler {
    */
   isRetryableError(error) {
     if (!error) return false;
+
+    // Out of credit: a retry seconds later cannot succeed, it only delays the
+    // caller (a login or reset request waits on this send).
+    if (isCreditExhausted(error)) return false;
 
     const statusCode = error.statusCode;
 

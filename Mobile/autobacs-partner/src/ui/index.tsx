@@ -2,7 +2,7 @@
  * The building blocks every screen uses. Light, website-matched look:
  * white surfaces on a #f6f7f6 page, hairline borders, green pill buttons.
  */
-import type { ReactNode } from 'react';
+import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -22,6 +22,7 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { colors, elevation, font, radius, spacing, type } from '../theme';
+import { secureToggle } from '../features/secureField';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -194,6 +195,9 @@ export function LinkButton({ label, onPress, style }: { label: string; onPress: 
 
 // ── inputs ───────────────────────────────────────────────────────────────────
 
+/** What a Field's `ref` points at (for .focus()). */
+export type InputHandle = ComponentRef<typeof TextInput>;
+
 export function Field({
   label,
   error,
@@ -201,8 +205,13 @@ export function Field({
   prefix,
   containerStyle,
   style,
+  secureTextEntry,
   ...input
-}: TextInputProps & { label: string; error?: string; hint?: string; prefix?: string; containerStyle?: StyleProp<ViewStyle> }) {
+}: TextInputProps & { label: string; error?: string; hint?: string; prefix?: string; containerStyle?: StyleProp<ViewStyle>; ref?: Ref<InputHandle> }) {
+  // Every hidden field gets a "show" eye. It starts hidden each time the
+  // screen opens, because the choice lives only in this mounted field.
+  const [shown, setShown] = useState(false);
+  const eye = secureToggle(secureTextEntry, shown, label);
   return (
     <View style={[{ marginBottom: spacing.lg, minWidth: 0 }, containerStyle]}>
       <T kind="label" style={{ marginBottom: 6 }}>
@@ -216,7 +225,19 @@ export function Field({
           accessibilityLabel={label}
           maxFontSizeMultiplier={CHROME_FONT_SCALE}
           {...input}
+          secureTextEntry={eye ? eye.masked : false}
         />
+        {eye ? (
+          <Pressable
+            onPress={() => setShown((v) => !v)}
+            accessibilityRole="button"
+            accessibilityLabel={eye.accessibilityLabel}
+            hitSlop={6}
+            style={styles.eye}
+          >
+            <Ionicons name={eye.icon} size={22} color={colors.muted} />
+          </Pressable>
+        ) : null}
       </View>
       {error ? (
         <T kind="caption" style={{ color: colors.red, marginTop: 5 }}>
@@ -352,6 +373,7 @@ const styles = StyleSheet.create({
   link: { fontFamily: font.bold, fontSize: 15, color: colors.green },
   inputWrap: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.chrome, borderRadius: radius.md, backgroundColor: colors.card },
   prefix: { fontFamily: font.bold, fontSize: 16, color: colors.ink2, paddingLeft: 14 },
+  eye: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   input: { flex: 1, minWidth: 0, minHeight: 48, paddingHorizontal: 14, fontFamily: font.regular, fontSize: 16, color: colors.ink, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card },
   chipOn: { backgroundColor: colors.greenSoft, borderColor: colors.green },

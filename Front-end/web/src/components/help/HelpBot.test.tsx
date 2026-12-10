@@ -74,8 +74,8 @@ describe('help panel', () => {
  */
 describe('root layout', () => {
   const layout = fs.readFileSync(path.join(__dirname, '../../app/layout.tsx'), 'utf8');
-  it('mounts the contact stack (incl. Need help) alongside the help bot', () => {
+  it('mounts the contact stack (incl. Need help) alongside the help slot (Rexa or this bot)', () => {
     expect(layout).toMatch(/<ContactFab\s*\/>/);
-    expect(layout).toMatch(/<HelpBot\s*\/>/);
+    expect(layout).toMatch(/<AssistantSlot\s*\/>/);
   });
 });

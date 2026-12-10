@@ -73,7 +73,7 @@ const serverMessage = (e: unknown, fallback: string) =>
   (e as { rawData?: { message?: string } })?.rawData?.message || (e instanceof Error && e.message) || fallback;
 const today = () => new Date().toISOString().slice(0, 10);
 
-export default function OrderPriceCorrections({ orderId, onChanged, readOnly = false }: {
+export default function OrderPriceCorrections({ orderId, onChanged, readOnly = false, decide = false }: {
   orderId: string;
   onChanged?: () => void;
   /**
@@ -81,6 +81,13 @@ export default function OrderPriceCorrections({ orderId, onChanged, readOnly = f
    * their own panel (staff work order); the admin oversees and sees the records here.
    */
   readOnly?: boolean;
+  /**
+   * With `readOnly`: still offer Approve / Reject where the server allows them (the
+   * admin as checker). Whoever raises a correction may not approve it, so with one
+   * person in Accounts nothing they raise could ever be approved without this.
+   * Raising, recording the payout and cancelling stay with Accounts.
+   */
+  decide?: boolean;
 }) {
   const qc = useQueryClient();
   const base = `/staff/orders/${orderId}/price-corrections`;
@@ -150,12 +157,12 @@ export default function OrderPriceCorrections({ orderId, onChanged, readOnly = f
                     {c.payout.recordedByName ? `, recorded by ${c.payout.recordedByName}` : ''}{c.creditNoteNo ? ` · credit note ${c.creditNoteNo}` : ''}
                   </p>
                 )}
-                {!readOnly && <div className="mt-2 flex flex-wrap gap-2">
+                {(!readOnly || decide) && <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
                   {c.can.approve && (
                     <button type="button" disabled={act.isPending} onClick={() => act.mutate({ id: c.id, action: 'approve' })}
                       className="rounded bg-green-700 px-3 py-1 text-xs text-white disabled:opacity-50">Approve</button>
                   )}
-                  {c.can.pay && (
+                  {!readOnly && c.can.pay && (
                     <button type="button" onClick={() => setPaying(c)} className="rounded bg-green-700 px-3 py-1 text-xs text-white">Record payout</button>
                   )}
                   {c.can.reject && (
@@ -164,7 +171,7 @@ export default function OrderPriceCorrections({ orderId, onChanged, readOnly = f
                       if (note) act.mutate({ id: c.id, action: 'reject', body: { note } });
                     }} className="rounded border px-3 py-1 text-xs">Reject</button>
                   )}
-                  {c.can.cancel && (
+                  {!readOnly && c.can.cancel && (
                     <button type="button" disabled={act.isPending} onClick={() => {
                       const reason = askNote('Why is it cancelled? (at least 5 characters)');
                       if (reason) act.mutate({ id: c.id, action: 'cancel', body: { reason } });

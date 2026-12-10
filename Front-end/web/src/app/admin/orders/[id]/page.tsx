@@ -569,10 +569,12 @@ function AdminOrderDetailPageInner() {
           </div>
 
           {/* Money sent back on this live order (price corrections, delivery fee
-              refunds) — VIEW ONLY here: Accounts create them and record payouts from
-              their own panel (staff work order). Nothing for a viewer the server refuses. */}
+              refunds). Accounts create them and record payouts from their own panel
+              (staff work order); here the admin sees them and can approve or reject
+              (the checker when Accounts raised it — they may not approve their own).
+              Nothing for a viewer the server refuses. */}
           <div className="mb-6 empty:hidden">
-            <OrderPriceCorrections orderId={orderId} readOnly />
+            <OrderPriceCorrections orderId={orderId} readOnly decide={canManage} onChanged={fetchOrder} />
           </div>
 
           {/* Supplier payments, expenses and supplier bills linked to this order (each opens in full). */}

@@ -69,6 +69,17 @@ const supplierListingRepository = {
     return r;
   },
 
+  /**
+   * Stock report: the owner's counted (tracked, not withdrawn) products with what
+   * each holds, oldest-created first. Owner-prefix scan of one supplier's own rows,
+   * capped by `limit` (the caller asks for one more than it shows, to say "more").
+   */
+  stockRows: (ownerId, limit) => SupplierListing.find({ supplierAccount: ownerId, trackStock: true, status: { $in: STOCK_LIST_STATUSES } })
+    .select('title sku costPaise qty lowStockAt variants._id variants.name variants.sku variants.qty variants.costPaise')
+    .sort({ _id: 1 })
+    .limit(limit)
+    .lean(),
+
   /** Updates feed: products whose stock crossed into low / out since `since`. */
   stockAlertsSince: (ownerId, since, limit) => SupplierListing.find({ supplierAccount: ownerId, stockAlertAt: { $gte: since } })
     .select('title qty variants.qty lowStockAt trackStock stockAlertAt stockAlertState status')
@@ -79,6 +90,45 @@ const supplierListingRepository = {
   create: (data) => SupplierListing.create(data),
 
   findOwned: (ownerId, id) => SupplierListing.findOne({ supplierAccount: ownerId, _id: id }).lean(),
+  /** Does any of the owner's products still hold stock at this godown? (rows of 0 are dropped) */
+  godownHasStock: (ownerId, godownId) => SupplierListing.exists({ supplierAccount: ownerId, 'godownStock.godown': godownId }),
+  /**
+   * Units per godown in ONE owner-scoped aggregation: counted, not-withdrawn products'
+   * total, and the units at each OTHER godown (main = total − the others).
+   */
+  async godownUnits(ownerId) {
+    const [r] = await SupplierListing.aggregate([
+      { $match: { supplierAccount: new mongoose.Types.ObjectId(String(ownerId)), trackStock: true, status: { $ne: LISTING_STATUS.WITHDRAWN } } },
+      { $facet: {
+        total: [{ $group: { _id: null, units: { $sum: TOTAL_QTY } } }],
+        others: [
+          { $unwind: '$godownStock' },
+          { $group: { _id: '$godownStock.godown', units: { $sum: '$godownStock.qty' } } },
+        ],
+      } },
+    ]);
+    return { total: r?.total?.[0]?.units || 0, others: r?.others || [] };
+  },
+  /** Turn serial numbers on/off — only while the product holds no stock (atomic). */
+  setSerialTracked: (ownerId, id, on) => SupplierListing.findOneAndUpdate(
+    { supplierAccount: ownerId, _id: id, $expr: { $lte: [TOTAL_QTY, 0] } },
+    { $set: { serialTracked: on }, $inc: { stockRev: 1 } },
+    { new: true },
+  ).lean(),
+  /**
+   * Scan lookup: the owner's products whose barcode or SKU (product or variant)
+   * is exactly `pattern` (an anchored, case-insensitive RegExp). Withdrawn ones
+   * are left out. Bounded: a code belongs to one product, so 10 is plenty.
+   */
+  findByCode: (ownerId, pattern) => SupplierListing.find({
+    supplierAccount: ownerId,
+    status: { $ne: LISTING_STATUS.WITHDRAWN },
+    $or: [{ barcode: pattern }, { sku: pattern }, { 'variants.barcode': pattern }, { 'variants.sku': pattern }],
+  }).sort({ updatedAt: -1, _id: -1 }).limit(10).lean(),
+  /** Printed labels: just the fields a label shows, of the owner's own listings (≤ 50 ids). */
+  labelRows: (ownerId, ids) => SupplierListing.find({ supplierAccount: ownerId, _id: { $in: ids } })
+    .select('title sku barcode mrpPaise variants._id variants.name variants.sku variants.barcode')
+    .lean(),
 
   /** Keyset page, newest-updated first. `after` = { updatedAt, id } of the last row seen. */
   /**
