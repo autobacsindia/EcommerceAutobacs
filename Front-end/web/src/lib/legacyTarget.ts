@@ -1,4 +1,5 @@
 import { slugToSearchWords } from '@/lib/legacySearchRedirect';
+import { vehicleLinkHref } from '@/lib/vehicleUrl';
 
 /**
  * Where a dead WooCommerce-era URL should go, now that it may NOT go to
@@ -35,9 +36,9 @@ function containsRun(hay: string[], needle: string[]): boolean {
  * Returns how many of the slug's words the match covered, so the caller can tell
  * "this slug IS a vehicle" from "this slug mentions one".
  */
-export function matchVehicle(slug: string, vehicles: LegacyVehicle[]): { slug: string; covers: number } | null {
+export function matchVehicle(slug: string, vehicles: LegacyVehicle[]): (LegacyVehicle & { covers: number }) | null {
   const words = tokens(slug);
-  let best: { slug: string; covers: number; score: number } | null = null;
+  let best: { v: LegacyVehicle; covers: number; score: number } | null = null;
   for (const v of vehicles) {
     const full = tokens(v.slug);
     const model = v.model ? slugify(v.model) : [];
@@ -45,9 +46,9 @@ export function matchVehicle(slug: string, vehicles: LegacyVehicle[]): { slug: s
     let score = 0;
     if (containsRun(words, full)) { covers = full.length; score = 100 + full.length; }
     else if (containsRun(words, model)) { covers = model.length; score = model.length; }
-    if (score && (!best || score > best.score)) best = { slug: v.slug, covers, score };
+    if (score && (!best || score > best.score)) best = { v, covers, score };
   }
-  return best && { slug: best.slug, covers: best.covers };
+  return best && { ...best.v, covers: best.covers };
 }
 
 /** Share of words two slugs have in common (Jaccard). 1 = same words. */
@@ -110,7 +111,8 @@ export function legacyTarget(
 ): string | null {
   const vehicle = matchVehicle(slug, vehicles);
   const product = matchProduct(slug, products);
-  const toVehicle = vehicle ? `/model/${vehicle.slug}` : null;
+  // Straight to the canonical /vehicles page — /model/<slug> would be a second hop.
+  const toVehicle = vehicle ? vehicleLinkHref(vehicle) : null;
   const toProduct = product ? `/products/${product}` : null;
   if (kind === 'model') return toVehicle ?? toProduct;
   // A product URL that is nothing but a vehicle's name ("bmw-5-series") is that vehicle.

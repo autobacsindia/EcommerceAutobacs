@@ -6,6 +6,7 @@ import { vehicleService } from '@/services/vehicleService';
 import type { VehicleTile } from '@/lib/vehiclesServer';
 import StorePageHeader from '@/components/store/StorePageHeader';
 import VehicleImage from '@/components/vehicles/VehicleImage';
+import { vehicleLinkHref } from '@/lib/vehicleUrl';
 
 /**
  * One make's models, plus a shortcut to every part for the make.
@@ -89,7 +90,7 @@ export default function MakeModels({
             </div>
             <div className="sp-tiles">
               {vehicles.map((vehicle) => (
-                <Link key={vehicle._id} href={`/model/${encodeURIComponent(vehicle.slug)}`} className="sp-tile">
+                <Link key={vehicle._id} href={vehicleLinkHref(vehicle)} className="sp-tile">
                   <div className="sp-tile-media">
                     <VehicleImage
                       src={vehicle.image?.url}

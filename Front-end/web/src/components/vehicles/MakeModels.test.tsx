@@ -11,7 +11,7 @@ const getAll = vehicleService.getAllVehicles as jest.Mock;
 beforeEach(() => jest.clearAllMocks());
 
 describe('MakeModels (/vehicles/[make])', () => {
-  it('renders the server-provided models as /model/ links on first render, without fetching', () => {
+  it('renders the server-provided models as /vehicles/<make>/<model> links on first render, without fetching', () => {
     render(
       <MakeModels
         make="toyota"
@@ -21,8 +21,8 @@ describe('MakeModels (/vehicles/[make])', () => {
         ]}
       />,
     );
-    const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href')).filter((h) => h?.startsWith('/model/'));
-    expect(hrefs).toEqual(['/model/toyota-camry', '/model/toyota-hilux']);
+    const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href')).filter((h) => h?.startsWith('/vehicles/Toyota/'));
+    expect(hrefs).toEqual(['/vehicles/Toyota/Camry', '/vehicles/Toyota/Hilux']);
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Toyota models');
     expect(getAll).not.toHaveBeenCalled();
   });
@@ -33,7 +33,7 @@ describe('MakeModels (/vehicles/[make])', () => {
       { _id: '4', make: 'Toyota', model: 'Hilux', slug: 'toyota-hilux' },
     ]);
     render(<MakeModels make="Mahindra" initialVehicles={null} />);
-    expect(await screen.findByRole('link', { name: /Thar/ })).toHaveAttribute('href', '/model/mahindra-thar');
+    expect(await screen.findByRole('link', { name: /Thar/ })).toHaveAttribute('href', '/vehicles/Mahindra/Thar');
     expect(screen.queryByRole('link', { name: /Hilux/ })).toBeNull();
   });
 });
