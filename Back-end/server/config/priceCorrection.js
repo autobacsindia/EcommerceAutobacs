@@ -4,6 +4,7 @@
  * One list of limits and words, shared by the schema, the validators and the service.
  */
 import { RECEIVED_PURPOSES } from './extraCharges.js';
+import { OFFLINE_METHODS, OFFLINE_METHOD_LABELS } from './offlineRefund.js';
 
 /** Why the money goes back. The label is what staff and the customer read. */
 export const CORRECTION_REASONS = Object.freeze({
@@ -11,7 +12,15 @@ export const CORRECTION_REASONS = Object.freeze({
   price_mistake: 'Wrong price charged',
   goodwill: 'Goodwill',
   other: 'Other',
+  // Not a product: money sent back from the order's DELIVERY FEES (no product line).
+  delivery_fee: 'Delivery fee refunded',
 });
+/** The one reason that is about the delivery fees, not a product line. */
+export const DELIVERY_FEE_REASON = 'delivery_fee';
+/** Reasons for a correction on a product line (every reason but the delivery fee). */
+export const LINE_CORRECTION_REASONS = Object.freeze(
+  Object.keys(CORRECTION_REASONS).filter((r) => r !== DELIVERY_FEE_REASON),
+);
 export const CORRECTION_REASON_VALUES = Object.freeze(Object.keys(CORRECTION_REASONS));
 
 export const CORRECTION_STATUS = Object.freeze({
@@ -46,3 +55,17 @@ export const CLIENT_KEY_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
 
 /** GST is inside a product's price; a correction gives the same share of it back. */
 export const CORRECTION_GST_RATE = RECEIVED_PURPOSES.product.gstRate;
+
+/**
+ * How a correction's money went back. The offline methods every refund shares, plus a
+ * refund made by hand in the Razorpay DASHBOARD: its reference is the Razorpay refund
+ * id (rfnd_…), which "Check Razorpay" then knows as this order's own (refundReconcile).
+ */
+export const CORRECTION_PAYOUT_RAZORPAY = 'razorpay';
+export const CORRECTION_PAYOUT_METHODS = Object.freeze([...OFFLINE_METHODS, CORRECTION_PAYOUT_RAZORPAY]);
+export const RAZORPAY_REFUND_ID_PATTERN = /^rfnd_[A-Za-z0-9]{6,40}$/;
+export const correctionPayoutLabel = (method) => (method === CORRECTION_PAYOUT_RAZORPAY
+  ? 'Razorpay refund'
+  : OFFLINE_METHOD_LABELS[method] || 'an offline payout');
+/** GST on delivery fees (a fraction, like CORRECTION_GST_RATE) when the order's fee snapshot carries no rate. */
+export const DELIVERY_FEE_GST_RATE = 0.18;

@@ -1,9 +1,8 @@
 import mongoose from "mongoose";
 import { offlineRefundFields } from "./shared/offlineRefundFields.js";
-import { OFFLINE_METHODS } from "../config/offlineRefund.js";
 import {
   CORRECTION_REASON_VALUES, CORRECTION_STATUS_VALUES, MAX_CORRECTION_NOTE_CHARS,
-  MAX_CORRECTION_REFERENCE_CHARS, MAX_CREDIT_NOTE_CHARS,
+  MAX_CORRECTION_REFERENCE_CHARS, MAX_CREDIT_NOTE_CHARS, CORRECTION_PAYOUT_METHODS, DELIVERY_FEE_REASON,
 } from "../config/priceCorrection.js";
 import { PARCEL_STEP_VALUES, MAX_STEP_NOTE } from "../utils/parcelSteps.js";
 import { stampListDate } from "../utils/orderListDate.js";
@@ -1406,11 +1405,12 @@ const OrderSchema = new mongoose.Schema({
     // The form's one-time key: a double click or a retried request returns this record.
     clientKey: { type: String, required: true },
     // Which product line (Order.items[]._id), with its name as it was.
-    lineId: { type: mongoose.Schema.Types.ObjectId, required: true },
+    // Absent only on a DELIVERY FEE correction (reason `delivery_fee`): not a product.
+    lineId: { type: mongoose.Schema.Types.ObjectId, required: function () { return this.reason !== DELIVERY_FEE_REASON; } },
     lineName: { type: String, default: '' },
     // Units of that line still with the customer when this was raised — the units the
     // amount is spread over if one of them is later cancelled or returned.
-    units: { type: Number, required: true, min: 1 },
+    units: { type: Number, required: function () { return this.reason !== DELIVERY_FEE_REASON; }, min: 1 },
     amountPaise: { type: Number, required: true, min: 1 },
     // Snapshot of the GST inside the amount: amountPaise = taxablePaise + gstPaise.
     gstRate: { type: Number, default: 0 },
@@ -1428,7 +1428,7 @@ const OrderSchema = new mongoose.Schema({
     decidedAt: Date,
     decisionNote: { type: String, maxlength: MAX_CORRECTION_NOTE_CHARS },
     // How the money went back. Filled once, when it is recorded as paid.
-    payoutMethod: { type: String, enum: OFFLINE_METHODS },
+    payoutMethod: { type: String, enum: CORRECTION_PAYOUT_METHODS },
     payoutReference: { type: String, maxlength: MAX_CORRECTION_REFERENCE_CHARS },
     paidAt: Date, // the day the money left; reports count the correction under it
     payoutRecordedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },

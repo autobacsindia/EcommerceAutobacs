@@ -39,6 +39,7 @@ jest.mock('@/components/orders/GstInvoiceCard', () => ({ __esModule: true, defau
 jest.mock('@/components/orders/OrderWhatsAppStatus', () => ({ __esModule: true, default: () => <div data-testid="order-whatsapp" /> }));
 jest.mock('@/components/orderRating/PanelOrderRating', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/payments/extras/OrderExtraCharges', () => ({ __esModule: true, default: () => <div data-testid="order-extras" /> }));
+jest.mock('@/components/admin/OrderPriceCorrections', () => ({ __esModule: true, default: () => <div data-testid="price-corrections" /> }));
 jest.mock('@/components/payments/payLater/OrderPayLater', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/payments/CreditLinks', () => ({ __esModule: true, LinkedSupplierCredit: () => null }));
 jest.mock('@/components/payments/OrderSupplierBills', () => ({ __esModule: true, default: () => null, AdminOrderPayments: () => <div data-testid="order-payments" /> }));

@@ -71,6 +71,20 @@ describe('OrderNetSummary', () => {
     expect(screen.getByTestId('order-net-final')).toHaveTextContent('9,484.75');
   });
 
+  it('shows a delivery fee refund to the customer as "Delivery fee refunded" and the amount only', () => {
+    render(
+      <OrderNetSummary
+        tone="customer"
+        net={{
+          ...base, corrections: 1665.25, correctionsPaid: 1665.25, sentBack: 1665.25, finalAmount: 32500, lines: [],
+          feeCorrections: [{ id: 'f1', amount: 1665.25, reason: 'delivery_fee', reasonLabel: 'Delivery fee refunded', status: 'paid', paid: true, paidAt: '2026-12-09T06:00:00.000Z' }],
+        }}
+      />,
+    );
+    expect(screen.getByTestId('order-net-correction')).toHaveTextContent(/^₹1,665.25 · Delivery fee refunded · sent back on/);
+    expect(screen.getByTestId('order-net-final')).toHaveTextContent('32,500');
+  });
+
   it('labels a fully refunded order', () => {
     render(<OrderNetSummary net={{ ...base, corrections: 0, lines: [], refunded: 11950, sentBack: 11950, finalAmount: 0, fullyRefunded: true }} tone="customer" />);
     expect(screen.getByText('Final amount paid (fully refunded)')).toBeInTheDocument();
