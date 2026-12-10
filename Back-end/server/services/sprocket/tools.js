@@ -5,12 +5,17 @@ import { mySoup, board } from '../hotSoup/board.js';
 import { listTeamLeads } from '../teamLeadService.js';
 import { listMetaLeads } from '../metaLeadService.js';
 import { getOrder } from '../teamWorkflowService.js';
-import { waitingBoard } from '../teamActivityService.js';
+import { pipelineCounts, waitingBoard } from '../teamActivityService.js';
 import SearchService from '../searchService.js';
 import orderRepository from '../../repositories/orderRepository.js';
 import { effectivePrice } from '../../utils/productPrice.js';
-import { STAFF_TEAM_LABELS } from '../../config/staff.js';
+import { istStartOfDay, formatIsoDateIST } from '../../utils/datetime.js';
+import * as paymentRequests from '../paymentRequestService.js';
+import { BASE_CURRENCY } from '../../config/expenseCategories.js';
+import { STAFF_TEAM_LABELS, STAFF_TEAM_VALUES } from '../../config/staff.js';
 import { rankLeads } from './leadRank.js';
+import { lookupFacts } from './facts.js';
+import { FACT_TOPIC_VALUES } from '../../config/sprocket.js';
 
 /**
  * Sprocket's tools. READ ONLY, and every one runs as the signed-in person:
@@ -327,6 +332,272 @@ async function teamIssues(user, _input, { refs }) {
   return result;
 }
 
+// ── date ranges (shared by the order and payment reports) ─────────────────
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const round2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
+const PERIODS = [
+  'today', 'yesterday', 'last_7_days', 'last_30_days', 'this_month', 'last_month',
+  'this_quarter', 'last_quarter', 'this_year', 'last_year',
+];
+/** Widest range one question may ask for: two years, so a report stays one quick aggregation. */
+export const MAX_RANGE_DAYS = 731;
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const pad = (n) => String(n).padStart(2, '0');
+const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate(); // m is 1-12
+const validDay = (d) => ISO_DAY.test(d) && formatIsoDateIST(istStartOfDay(d)) === d;
+
+/** A named period → [from, to] as IST calendar days (YYYY-MM-DD, both inclusive), or [] for "any". */
+export function periodRange(period, today) {
+  const [y, m] = today.split('-').map(Number);
+  const back = (days) => formatIsoDateIST(new Date(istStartOfDay(today).getTime() - days * DAY_MS));
+  const q0 = Math.floor((m - 1) / 3) * 3 + 1; // first month of this quarter
+  switch (period) {
+    case 'today': return [today, today];
+    case 'yesterday': return [back(1), back(1)];
+    case 'last_7_days': return [back(6), today];
+    case 'last_30_days': return [back(29), today];
+    case 'this_month': return [`${y}-${pad(m)}-01`, today];
+    case 'last_month': {
+      const ly = m === 1 ? y - 1 : y;
+      const lm = m === 1 ? 12 : m - 1;
+      return [`${ly}-${pad(lm)}-01`, `${ly}-${pad(lm)}-${pad(lastDay(ly, lm))}`];
+    }
+    case 'this_quarter': return [`${y}-${pad(q0)}-01`, today];
+    case 'last_quarter': {
+      const qy = q0 === 1 ? y - 1 : y;
+      const qm = q0 === 1 ? 10 : q0 - 3;
+      return [`${qy}-${pad(qm)}-01`, `${qy}-${pad(qm + 2)}-${pad(lastDay(qy, qm + 2))}`];
+    }
+    case 'this_year': return [`${y}-01-01`, today];
+    case 'last_year': return [`${y - 1}-01-01`, `${y - 1}-12-31`];
+    default: return [];
+  }
+}
+
+/**
+ * The range a report covers, from a named period and/or explicit from/to days
+ * (explicit days win). Never runs past today. { from, to, days } or { error }.
+ * Exported for tests.
+ */
+export function resolveRange({ period, from, to } = {}, today, { defaultPeriod = 'today' } = {}) {
+  if (from && !validDay(from)) return { error: `"${from}" is not a date. Use YYYY-MM-DD.` };
+  if (to && !validDay(to)) return { error: `"${to}" is not a date. Use YYYY-MM-DD.` };
+  const named = from || to ? [] : periodRange(period || defaultPeriod, today);
+  let start = from || named[0] || null;
+  let end = to || named[1] || null;
+  if (!start && !end) return { error: 'Say which dates you mean.' };
+  if (!end || end > today) end = today;
+  if (!start) start = formatIsoDateIST(new Date(istStartOfDay(end).getTime() - (MAX_RANGE_DAYS - 1) * DAY_MS));
+  if (start > end) return { error: `The start date ${start} is after the end date ${end}.` };
+  const days = Math.round((istStartOfDay(end).getTime() - istStartOfDay(start).getTime()) / DAY_MS) + 1;
+  if (days > MAX_RANGE_DAYS) {
+    return { tooLong: true, error: `That is ${days} days. One question can cover at most 2 years (${MAX_RANGE_DAYS} days). Ask for a shorter range, or split it into two.` };
+  }
+  return { from: start, to: end, days };
+}
+
+const isAccountsStaff = (u) => isActiveStaff(u) && u.staff.team === 'accounts';
+/** Rupee totals are for the people who handle money: the admin and the Accounts team. */
+const seesMoney = (u) => isAdmin(u) || isAccountsStaff(u);
+
+// ── orders summary ──────────────────────────────────────────────────────────
+
+const SOURCE_LABEL = { website: 'website', sales: 'sales team' };
+const NO_ORDERS = { orders: 0, gross: 0, refunds: 0 };
+
+/**
+ * Paid orders over any range (today by default; up to 2 years), by status,
+ * by source and by day (or month, past 62 days) — the admin overview's
+ * meaning of "an order came in", in one aggregation. Everyone gets counts and
+ * the pipeline right now; the admin and Accounts also get gross, refunds, net
+ * and average order value. The money check is here, not in the prompt.
+ */
+async function ordersSummary(user, input, { now }) {
+  const today = formatIsoDateIST(now);
+  const asked = input.days
+    ? { from: formatIsoDateIST(new Date(istStartOfDay(today).getTime() - (input.days - 1) * DAY_MS)), to: today }
+    : input;
+  const range = resolveRange(asked, today);
+  if (range.error) return { ...(range.tooLong ? { tooLong: true } : { invalidDates: true }), message: range.error };
+  const money = seesMoney(user);
+  const bucket = range.days > 62 ? 'month' : 'day';
+  const [report, pipeline] = await Promise.all([
+    orderRepository.salesReport({
+      from: istStartOfDay(range.from),
+      to: new Date(istStartOfDay(range.to).getTime() + DAY_MS),
+      money,
+      bucket,
+    }),
+    tryRead(() => pipelineCounts(now.getTime())),
+  ]);
+  const t = report?.totals?.[0] || NO_ORDERS;
+  const row = (r) => ({
+    orders: r.orders,
+    ...(money ? { grossRupees: round2(r.gross), refundsRupees: round2(r.refunds), netRupees: round2(r.gross - r.refunds) } : {}),
+  });
+  const bySource = Object.fromEntries((report?.bySource || []).map((r) => [SOURCE_LABEL[r._id] || r._id, row(r)]));
+  const periodKey = bucket === 'month' ? 'month' : 'date';
+  return {
+    period: range.from === range.to
+      ? `${range.from} (India time)${range.from === today ? ', today so far' : ''}`
+      : `${range.from} to ${range.to} (India time, ${range.days} days)`,
+    counts: 'Paid orders that came in (website and sales team), dated by when the order was placed. Unpaid checkouts are not orders.',
+    orders: t.orders,
+    ...(money
+      ? {
+        grossSalesRupees: round2(t.gross),
+        refundsRupees: round2(t.refunds),
+        netSalesRupees: round2(t.gross - t.refunds),
+        averageOrderRupees: t.orders ? round2(t.gross / t.orders) : 0,
+        moneyNote: 'Gross is what customers paid for these orders; refunds are money returned on them so far (item cancellations, returns and payment refunds).',
+      }
+      : { value: 'Rupee totals are for the admin and the Accounts team. Ask them for sales value.' }),
+    fromWebsite: bySource.website || row(NO_ORDERS),
+    fromSalesTeam: bySource['sales team'] || row(NO_ORDERS),
+    byStatus: Object.fromEntries((report?.byStatus || []).map((r) => [r._id || 'unknown', row(r)])),
+    ...(range.days > 1
+      ? { [bucket === 'month' ? 'byMonth' : 'byDay']: (report?.byPeriod || []).map((r) => ({ [periodKey]: r._id, ...row(r) })) }
+      : {}),
+    pipelineNow: pipeline?.byStage
+      ? { meaning: 'Orders in the team workflow right now (not delivered yet), by the step each is at.', ...pipeline }
+      : pipeline,
+  };
+}
+
+// ── payment requests waiting ────────────────────────────────────────────────
+
+const APPROVALS_CAP = 10;
+
+/** One request, as counts and names only — no bank details, payee contact or customer. */
+const requestRow = (r, refs) => ({
+  ref: refs.add({ type: 'payment', id: r.id, label: r.number }),
+  number: r.number,
+  status: r.statusLabel || r.status,
+  team: r.teamLabel || r.team,
+  what: scrub(r.categoryLabel, 60) || null,
+  raisedBy: firstNameOnly(r.requestedBy) || null,
+  amountRupees: r.rupeesPending ? null : (r.amount ?? null),
+  ...(r.currency && r.currency !== BASE_CURRENCY && r.foreignAmount != null ? { foreign: `${r.currency} ${r.foreignAmount}` } : {}),
+  ...(r.order?.number ? { forOrder: r.order.number } : {}),
+  raisedAt: iso(r.createdAt),
+});
+
+/** One queue of the Payments page, read exactly as the page reads it (same roles, same scope). */
+async function queue(user, params, refs) {
+  const page = await tryRead(() => paymentRequests.list(user, { ...params, sort: 'oldest' }));
+  if (page?.notAllowed || page?.notFound) return { notAllowed: true };
+  const summary = page?.summary || { count: 0, total: 0, capped: false };
+  return {
+    count: summary.count,
+    ...(summary.capped ? { atLeast: true } : {}),
+    totalRupees: summary.total ?? null,
+    oldestFirst: (page?.requests || []).slice(0, APPROVALS_CAP).map((r) => requestRow(r, refs)),
+  };
+}
+
+/**
+ * Payment and expense requests waiting for this person. Accounts: the ones
+ * waiting for approval. The admin: those, plus the approved ones waiting to be
+ * paid. Anyone else: their own requests that are not finished yet. The
+ * Payments page's list decides the scope, so Sprocket sees no more than it.
+ */
+async function myApprovals(user, _input, { refs }) {
+  const me = String(user?._id || '');
+  if (isAdmin(user)) {
+    const [toApprove, toPay] = await Promise.all([
+      queue(user, { status: 'to_approve' }, refs),
+      queue(user, { status: 'to_pay' }, refs),
+    ]);
+    return {
+      scope: 'whole company',
+      note: 'Amounts are in rupees. A foreign bill not yet paid has no rupee amount yet and is not in the total.',
+      waitingForAccountsApproval: toApprove,
+      approvedWaitingForYouToPay: toPay,
+    };
+  }
+  if (isAccountsStaff(user)) {
+    return {
+      scope: 'every team (accounts approves)',
+      waitingForYourApproval: await queue(user, { status: 'to_approve' }, refs),
+    };
+  }
+  if (!isActiveStaff(user)) return { notAllowed: true, message: 'This is outside your access in the panel.' };
+  return {
+    scope: 'requests you raised',
+    note: 'Accounts approves payment requests and the admin pays them; nothing is waiting for your approval.',
+    yourOpenRequests: await queue(user, { status: 'open', by: me }, refs),
+  };
+}
+
+// ── payments (any status, any period) ───────────────────────────────────────
+
+const PAY_STATUS = Object.freeze({
+  paid: { status: 'paid', label: 'paid' },
+  waiting_approval: { status: 'to_approve', label: 'waiting for accounts approval' },
+  waiting_payment: { status: 'to_pay', label: 'approved, waiting to be paid' },
+  open: { status: 'open', label: 'not finished yet' },
+  all: { status: '', label: 'any status' },
+});
+/**
+ * Payment and expense requests in any state over any range (up to 2 years):
+ * count, the biggest (or newest) few, and a split by team — one grouped
+ * aggregation plus one page read. Scope is the Payments page's: accounts and
+ * the admin see every team, anyone else their own team. Rupee amounts only for
+ * the admin and Accounts (seesMoney); others get counts.
+ */
+async function paymentsSummary(user, input, { refs, now }) {
+  if (!isAdmin(user) && !isActiveStaff(user)) return { notAllowed: true, message: 'This is outside your access in the panel.' };
+  const statusKey = input.status || 'paid';
+  const which = PAY_STATUS[statusKey];
+  const today = formatIsoDateIST(now);
+  const range = resolveRange(input, today, { defaultPeriod: 'this_month' });
+  if (range.error) return { ...(range.tooLong ? { tooLong: true } : { invalidDates: true }), message: range.error };
+  const money = seesMoney(user);
+  const seesAllTeams = money;
+  const base = {
+    ...(which.status ? { status: which.status } : {}),
+    from: range.from,
+    to: range.to,
+    // A paid list is dated by when the money went; anything else by when it was raised.
+    dateOf: statusKey === 'paid' ? 'paid' : 'raised',
+    ...(input.team && seesAllTeams ? { team: input.team } : {}),
+    ...(input.search ? { q: input.search } : {}),
+    sort: input.sort === 'newest' ? (which.status === 'paid' ? 'paid_recent' : 'newest') : 'amount_desc',
+  };
+  const [teams, page] = await Promise.all([
+    tryRead(() => paymentRequests.totalsByTeam(user, base)),
+    tryRead(() => paymentRequests.list(user, base)),
+  ]);
+  if (teams?.notAllowed || page?.notAllowed) return { notAllowed: true, message: 'This is outside your access in the panel.' };
+  const rows = Array.isArray(teams) ? teams : [];
+  const count = rows.reduce((n, r) => n + r.count, 0);
+  const total = round2(rows.reduce((n, r) => n + r.total, 0));
+  const listed = (page?.requests || []).slice(0, APPROVALS_CAP).map((r) => {
+    const out = requestRow(r, refs);
+    if (!money) delete out.amountRupees;
+    return out;
+  });
+  return {
+    scope: seesAllTeams ? (input.team ? `${STAFF_TEAM_LABELS[input.team] || input.team} team` : 'every team') : `your team (${STAFF_TEAM_LABELS[teamOf(user)] || teamOf(user)})`,
+    status: which.label,
+    period: `${range.from} to ${range.to} (India time, ${which.status === 'paid' ? 'by the date the money went' : 'by the date it was raised'})`,
+    ...(input.search ? { matching: input.search } : {}),
+    count,
+    ...(money
+      ? { totalRupees: total, note: 'Rupees. A foreign bill not yet paid has no rupee amount yet and is not in the total.' }
+      : { value: 'Rupee totals are for the admin and the Accounts team. You can see each request of your team on the Payments page.' }),
+    ...(seesAllTeams && !input.team
+      ? {
+        byTeam: rows
+          .map((r) => ({ team: STAFF_TEAM_LABELS[r._id] || r._id, count: r.count, totalRupees: round2(r.total) }))
+          .sort((x, y) => y.totalRupees - x.totalRupees),
+      }
+      : {}),
+    [input.sort === 'newest' ? 'newest' : 'biggest']: listed,
+  };
+}
+
 const pickCounts = (h) => Object.fromEntries(
   Object.entries(h || {}).filter(([k, v]) => typeof v === 'number' && k !== 'id'),
 );
@@ -391,7 +662,56 @@ export const TOOL_DEFS = Object.freeze([
     description: 'For team heads (their own team) and the admin (whole company): who is most late, hot soup totals and the hottest held items, unassigned work, and for the admin the orders waiting too long at each team.',
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
+  {
+    name: 'orders_summary',
+    description: 'Paid orders over ANY date range up to 2 years (India time): how many, split by status, by website vs sales team and by day (or month for long ranges), plus pipelineNow: orders in the team workflow right now at each step and how many are overdue. The admin and Accounts also get gross sales, refunds, net sales and average order value in rupees. Work out the dates from the question: "November" → from 2026-11-01 to 2026-11-30; "last quarter" → period last_quarter. Default is today. Use for "how many orders today", "sales in November", "orders this year", "orders in the pipeline".',
+    input_schema: {
+      type: 'object',
+      properties: {
+        period: { type: 'string', enum: PERIODS, maxLength: 20 },
+        from: str(10),
+        to: str(10),
+        days: { type: 'integer', minimum: 1, maximum: MAX_RANGE_DAYS },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'my_approvals',
+    description: 'Payment and expense requests waiting for the signed-in person, oldest first (up to 10), with the count and rupee total. Accounts: requests waiting for approval. The admin: those plus approved ones waiting to be paid. Anyone else: their own requests not finished yet. Use for "any payment requests", "what is waiting for my approval".',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'payments_summary',
+    description: 'Payment and expense requests in any state over ANY date range up to 2 years (India time): how many, the biggest (or newest) few and a split by team. Paid ones are dated by when the money went. The admin and Accounts see every team with rupee totals; anyone else sees counts for their own team. Use for "total paid last month", "payments made in November", "how much did marketing spend this quarter", "what is waiting to be paid". status defaults to paid, period to this_month; from/to (YYYY-MM-DD) override the period. search matches payee, category, order number, request number.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: Object.keys(PAY_STATUS), maxLength: 20 },
+        period: { type: 'string', enum: PERIODS, maxLength: 20 },
+        from: str(10),
+        to: str(10),
+        team: { type: 'string', enum: [...STAFF_TEAM_VALUES], maxLength: 20 },
+        search: str(60),
+        sort: { type: 'string', enum: ['biggest', 'newest'], maxLength: 10 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'business_facts',
+    description: 'The admin-kept facts sheet about the business: delivery time and charges, cash on delivery, returns and refunds, warranty, fitting service, store address and hours, payment options, GST bill. Optional topic narrows it; optional query ranks by words. Each fact has the owner team and the date it was last checked. The ONLY source for these answers — if it has nothing, say you are not sure and name the team to ask.',
+    input_schema: {
+      type: 'object',
+      properties: { topic: { type: 'string', enum: [...FACT_TOPIC_VALUES] }, query: str(100) },
+      additionalProperties: false,
+    },
+  },
 ].map((t) => ({ ...t, eager_input_streaming: true })));
+
+/** The tools a person on a live call needs: facts, stock and fitment, one order. Fewer tools, faster answer. */
+export const CALL_TOOL_NAMES = Object.freeze(['business_facts', 'search_products', 'vehicle_fitment', 'find_order']);
+export const CALL_TOOL_DEFS = Object.freeze(TOOL_DEFS.filter((t) => CALL_TOOL_NAMES.includes(t.name)));
 
 const RUNNERS = {
   my_tasks: myTasks,
@@ -401,6 +721,10 @@ const RUNNERS = {
   search_products: searchProducts,
   vehicle_fitment: vehicleFitment,
   team_issues: teamIssues,
+  orders_summary: ordersSummary,
+  payments_summary: paymentsSummary,
+  my_approvals: myApprovals,
+  business_facts: lookupFacts,
 };
 
 /**

@@ -36,6 +36,7 @@
 import { toPaise, fromPaise } from '../utils/money.js';
 import { effectiveFault } from '../config/returnPolicy.js';
 import { cancelledQuantityByItem } from '../utils/orderCancellation.js';
+import { committedCorrectionsPaise, correctionSharePaise } from '../utils/priceCorrection.js';
 
 /** Refund states that have already committed money (or are about to). */
 const COMMITTED_REFUND_STATUSES = ['processing', 'completed'];
@@ -124,6 +125,7 @@ export function refundableForLines(order, returnedLines) {
 function proration(order) {
   const orderLines = order?.items || [];
   return {
+    order,
     orderLines,
     orderGrossPaise: grossLinesPaise(orderLines),
     goodsNetPaise: orderGoodsNetPaise(order),
@@ -184,6 +186,16 @@ function lineNet(ctx, rl) {
       ? Math.floor((lineGrossPaise * goodsNetPaise) / orderGrossPaise)
       : 0;
   }
+  /*
+    Less what has ALREADY been given back on this line as a price correction
+    (Order.priceCorrections, approved or paid). The customer was sent that money while
+    keeping the product, so a later cancellation or return of these units owes them only
+    the rest — refunding the full line again would pay the correction twice. Rounded
+    against the refund, like everything here; see utils/priceCorrection.js.
+  */
+  if (orderLine?._id) {
+    linePaise = Math.max(0, linePaise - correctionSharePaise(ctx.order, orderLine._id, qty));
+  }
   return { orderLine, qty, grossPaise: lineGrossPaise, netPaise: linePaise };
 }
 
@@ -230,6 +242,8 @@ export function matchOrderLine(orderLines, returnedLine) {
  *     which would otherwise be double-counted — they stamp `notes: "Return <id>"`,
  *     and orderRepository.markRefundProcessing clears that note when it claims a
  *     genuine cancellation so a stale one cannot hide a real refund);
+ *   - every committed PRICE CORRECTION on the order (`Order.priceCorrections`, approved
+ *     or paid): money already sent back while the customer kept the goods;
  *   - `Payment.refundAmount`, taken as a FLOOR via max() rather than added.
  *
  * The max() against the payment row is deliberate. Neither source is complete alone:
@@ -282,6 +296,14 @@ export function remainingRefundable(
   if (rd && COMMITTED_REFUND_STATUSES.includes(rd.status) && !fromReturn) {
     refundedPaise += toPaise(rd.amount || 0);
   }
+
+  /*
+    Price corrections draw from the same capture: money sent back on a live order
+    (Order.priceCorrections). Counted from `approved`, not only `paid` — an approved
+    correction is money promised and about to leave, exactly like a `processing` refund.
+    Integer paise already.
+  */
+  refundedPaise += committedCorrectionsPaise(order);
 
   // Floor, not a summand — see the note above.
   refundedPaise = Math.max(refundedPaise, toPaise(payment?.refundAmount || 0));

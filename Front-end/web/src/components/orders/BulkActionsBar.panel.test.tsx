@@ -22,6 +22,14 @@ it('view-only (marketing): export only', () => {
   expect(screen.queryByRole('button', { name: /Update Status/ })).toBeNull();
 });
 
+it('never offers "Refund" as a bulk status — money goes back only from an order\'s own Refund button', () => {
+  render(<BulkActionsBar {...props} />);
+  fireEvent.click(screen.getByRole('button', { name: /Update Status/ }));
+  const options = Array.from((screen.getAllByRole('combobox')[0] as HTMLSelectElement).options).map((o) => o.value);
+  expect(options).not.toContain('refunded');
+  expect(options).toEqual(expect.arrayContaining(['shipped', 'delivered', 'cancelled']));
+});
+
 describe('reason picker', () => {
   const openForm = () => {
     render(<BulkActionsBar {...props} />);

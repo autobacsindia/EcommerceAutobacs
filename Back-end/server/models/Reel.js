@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import noLegacyWpUrlsPlugin from './plugins/noLegacyWpUrls.js';
 import {
   REEL_STATUS,
   REEL_CONVERT_STATE,
@@ -73,5 +74,7 @@ ReelSchema.index({ creator: 1, createdAt: -1, _id: -1 }, { name: 'reel_creator_r
 // reel_public_id: one reel per uploaded asset — makes POST /reels idempotent under a
 // double-tap or a retried request, and stops one asset being claimed twice.
 ReelSchema.index({ 'media.publicId': 1 }, { unique: true, name: 'reel_public_id' });
+
+ReelSchema.plugin(noLegacyWpUrlsPlugin);
 
 export default mongoose.models.Reel || mongoose.model('Reel', ReelSchema);

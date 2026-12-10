@@ -8,6 +8,7 @@ import { SHIPPING_SIZE_LIMITS as SZ, LISTED_SIZE_SOURCE_MAX } from '../utils/shi
 import { SHIPPING_CLASSES, SHIPPING_CLASS_SOURCES } from '../utils/shippingClass.js';
 import { FESTIVAL_SETTING_MODE, FESTIVAL_CUSTOM_PERCENT_MIN, FESTIVAL_CUSTOM_PERCENT_MAX, VARIANT_SETTING_MODES } from '../utils/festivalOffer.js';
 import slugHistoryPlugin from './plugins/slugHistory.js';
+import noLegacyWpUrlsPlugin from './plugins/noLegacyWpUrls.js';
 
 // One selectable model of a `variable` product (e.g. the car model a filter fits).
 // Each variant carries its OWN price + stock status, independent of its siblings —
@@ -252,6 +253,20 @@ const ProductSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: "Vehicle"
   }],
+  // Model years per fitted vehicle — e.g. this spoiler fits the Fortuner 2016
+  // onwards, not the 2009 one. One row per vehicle in `compatibleVehicles`;
+  // yearTo null = "onwards". Optional: a vehicle with no row just shows without
+  // years. Not indexed and not in Atlas Search (no year filter yet). Rules and
+  // validation: utils/vehicleFitYears.js.
+  vehicleFitYears: {
+    type: [{
+      _id: false,
+      vehicle: { type: mongoose.Schema.Types.ObjectId, ref: "Vehicle", required: true },
+      yearFrom: { type: Number, required: true, min: 1950, max: 2100 },
+      yearTo: { type: Number, default: null, min: 1950, max: 2100 }
+    }],
+    default: undefined
+  },
   // Complementary products - manually curated items that go well together
   complementaryProducts: [{
     type: mongoose.Schema.Types.ObjectId,
@@ -704,5 +719,7 @@ ProductSchema.pre(['findOneAndUpdate', 'updateOne', 'updateMany'], function () {
 
 // Old slugs are kept so a renamed URL 301s instead of 404ing — see the plugin.
 ProductSchema.plugin(slugHistoryPlugin);
+
+ProductSchema.plugin(noLegacyWpUrlsPlugin);
 
 export default mongoose.model("Product", ProductSchema);

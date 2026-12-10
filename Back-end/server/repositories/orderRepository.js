@@ -1,3 +1,4 @@
+import { CORRECTION_ELIGIBLE_ORDER_STATUSES, CORRECTION_STATUS } from '../config/priceCorrection.js';
 import mongoose from 'mongoose';
 import BaseRepository from './baseRepository.js';
 import Order from '../models/Order.js';
@@ -1046,6 +1047,36 @@ class OrderRepository extends BaseRepository {
    * Returns full docs (not lean) — reconcileOrder mutates + saves them.
    * @param {{ minCutoff: Date, maxCutoff: Date, limit?: number }} args
    */
+  /**
+   * Orders with a refund that has not finished (owed, sent-but-unconfirmed, failed) —
+   * the automatic Razorpay refund check's candidate set. Ids only, keyset-paged on _id,
+   * bounded by `since` so an order nobody will ever settle is not asked about for ever.
+   * @param {{ since: Date, afterId?: any, limit?: number }} args
+   */
+  async findOpenRefundOrderIds({ since, afterId = null, limit = 20 }) {
+    return Order.find(this.openRefundOrderFilter({ since, afterId }))
+      .select('_id').sort({ _id: 1 }).limit(limit).lean();
+  }
+
+  /** The filter behind findOpenRefundOrderIds — exposed so a test can explain() it. */
+  openRefundOrderFilter({ since, afterId = null }) {
+    const open = ['pending', 'processing', 'failed'];
+    const q = {
+      createdAt: { $gte: since },
+      payment: { $ne: null },
+      $or: [
+        // index: cancellation_refund_status. Its partialFilterExpression is
+        // `cancellations.0 exists`, and the planner only uses a partial index when the
+        // query itself implies that filter — so it is repeated here on purpose.
+        { 'cancellations.0': { $exists: true }, 'cancellations.refund.status': { $in: open } },
+        // index: refundDetails.status
+        { 'refundDetails.status': { $in: open }, status: 'cancelled', paymentStatus: 'paid' },
+      ],
+    };
+    if (afterId) q._id = { $gt: afterId };
+    return q;
+  }
+
   async findStuckAwaitingPayment({ minCutoff, maxCutoff, limit = 50 }) {
     return Order.find({
       status: 'awaiting_payment',
@@ -1448,6 +1479,41 @@ class OrderRepository extends BaseRepository {
   }
 
   /**
+   * Free a cancellation refund stuck in `processing` with NO Razorpay refund id — a
+   * Refund press whose request never reached Razorpay (the server died mid-call). Moves
+   * it to `failed`, i.e. owed again, so it can be retried or paid another way.
+   *
+   * The caller must already have asked Razorpay and found nothing for it. Matched only
+   * on a claim older than `olderThan`, so a refund press still in flight is never freed
+   * under it, and only while no Razorpay refund id is recorded. Bumps `refundSeq` like
+   * every refund write, so a Refund press that read the order before this is fenced out.
+   * @returns {Promise<object|null>} the updated order, or null when nothing matched
+   */
+  async releaseStuckCancellationRefund(orderId, cancellationId, { olderThan, reason }) {
+    return Order.findOneAndUpdate(
+      {
+        _id: orderId,
+        cancellations: {
+          $elemMatch: {
+            _id: cancellationId,
+            'refund.status': 'processing',
+            'refund.razorpayRefundId': { $in: [null, ''] },
+            'refund.initiatedAt': { $lt: olderThan },
+          },
+        },
+      },
+      {
+        $set: {
+          'cancellations.$.refund.status': 'failed',
+          'cancellations.$.refund.failureReason': reason,
+        },
+        $inc: { refundSeq: 1 },
+      },
+      { new: true },
+    );
+  }
+
+  /**
    * Record a refund FOUND on Razorpay (Check Razorpay) against one owed cancellation.
    *
    * One compare-and-set, keyed on the Razorpay refund id: matches only while the record
@@ -1610,6 +1676,124 @@ class OrderRepository extends BaseRepository {
       },
       { new: false }
     );
+  }
+
+  // ── Price corrections (Order.priceCorrections) ─────────────────────────────────────
+  // Every write is ONE compare-and-set on the order document, so a double click, a
+  // retried request or two people acting at once can change a record only once.
+
+  /**
+   * Add a correction, waiting for approval. Raising commits no money, so it does not
+   * touch the refund fence — approving does.
+   *
+   * Matches only while the array is exactly as the caller read it (`expectedCount`) and
+   * the form key is new, so the sequence number and the per-order limit computed from
+   * that read still hold. Null means the caller must re-read: either this key already
+   * made a record (return it) or someone else added one meanwhile.
+   *
+   * @returns {Promise<object|null>} the updated order (lean), or null
+   */
+  async pushPriceCorrection(orderId, record, expectedCount) {
+    return Order.findOneAndUpdate(
+      {
+        _id: orderId,
+        status: { $in: CORRECTION_ELIGIBLE_ORDER_STATUSES },
+        paymentStatus: 'paid',
+        'priceCorrections.clientKey': { $ne: record.clientKey },
+        ...arrayUnchanged('priceCorrections', expectedCount),
+      },
+      { $push: { priceCorrections: record } },
+      { new: true },
+    ).lean();
+  }
+
+  /**
+   * MONEY: approve a correction. From here the amount counts against what the order
+   * can still refund (refundMathService), so this is a claim on the capture like any
+   * refund: fenced on `refundSeq` as read with the order the ceiling was computed
+   * from, and advancing it in the same write.
+   *
+   * @returns {Promise<object|null>} the updated order (lean), or null if the record was
+   *   no longer waiting, the order closed, or another refund committed meanwhile
+   */
+  async approvePriceCorrection(orderId, correctionId, { refundSeq, userId, userName, note }) {
+    return Order.findOneAndUpdate(
+      {
+        _id: orderId,
+        status: { $in: CORRECTION_ELIGIBLE_ORDER_STATUSES },
+        paymentStatus: 'paid',
+        ...refundFence(refundSeq),
+        priceCorrections: { $elemMatch: { _id: correctionId, status: CORRECTION_STATUS.AWAITING_APPROVAL } },
+      },
+      {
+        $set: {
+          'priceCorrections.$.status': CORRECTION_STATUS.APPROVED,
+          'priceCorrections.$.decidedBy': userId,
+          'priceCorrections.$.decidedByName': userName,
+          'priceCorrections.$.decidedAt': new Date(),
+          'priceCorrections.$.decisionNote': note || '',
+        },
+        $inc: { refundSeq: 1 },
+      },
+      { new: true },
+    ).lean();
+  }
+
+  /**
+   * Move a correction between states that do NOT claim money: reject, cancel, paid.
+   * Compare-and-set on the state(s) it may leave; `set` is the fields of the record to
+   * write (already prefixed by the caller with nothing — keys are record field names).
+   *
+   * @param {string[]} from - states the record may be in
+   * @param {object} set - record fields to write, e.g. { status, cancelledAt }
+   * @param {ClientSession|null} [session] - when the move is one step of a transaction
+   * @returns {Promise<object|null>} the updated order (lean), or null if it had moved on
+   */
+  async movePriceCorrection(orderId, correctionId, from, set, session = null) {
+    const $set = {};
+    for (const [field, value] of Object.entries(set)) $set[`priceCorrections.$.${field}`] = value;
+    return Order.findOneAndUpdate(
+      { _id: orderId, priceCorrections: { $elemMatch: { _id: correctionId, status: { $in: from } } } },
+      { $set },
+      { new: true, ...(session && { session }) },
+    ).lean();
+  }
+
+  /**
+   * Once-only claim for adding a paid correction to Payment.refundAmount (an $inc, so
+   * not idempotent by itself). True only for the caller that may do the write. Pass the
+   * `session` of the transaction that also does the $inc, so the two land together.
+   */
+  async claimPriceCorrectionPaymentRecord(orderId, correctionId, session = null) {
+    const res = await Order.updateOne(
+      {
+        _id: orderId,
+        priceCorrections: {
+          $elemMatch: { _id: correctionId, status: CORRECTION_STATUS.PAID, paymentIncremented: { $ne: true } },
+        },
+      },
+      { $set: { 'priceCorrections.$.paymentIncremented': true } },
+      session ? { session } : {},
+    );
+    return res.modifiedCount === 1;
+  }
+
+  /**
+   * Orders with a correction in one of `statuses`, newest order first — the Accounts
+   * queue. Keyset on `_id`, bounded; walks the partial index price_correction_status.
+   *
+   * @param {string[]} statuses
+   * @param {{ after?: string|null, limit: number }} page
+   */
+  async findWithPriceCorrections(statuses, { after = null, limit }) {
+    return Order.find({
+      'priceCorrections.status': { $in: statuses },
+      ...(after ? { _id: { $lt: after } } : {}),
+    })
+      .sort({ _id: -1 })
+      .limit(limit)
+      .select('orderNumber totalAmount status paymentStatus createdAt shippingAddress.fullName priceCorrections')
+      .lean();
   }
 
   /**
@@ -1939,15 +2123,81 @@ class OrderRepository extends BaseRepository {
   }
 
   /**
-   * Paid orders since `since` (today, for the admin overview): source and value.
-   * Served by team_workflow_paid; bounded.
+   * Paid orders since `since` (today, for the admin overview and Sprocket's
+   * orders_summary): source, value and status. Served by team_workflow_paid; bounded.
    */
   async findPaidWorkflowOrdersSince(since, limit, until = null) {
     return Order.find({
       paymentStatus: { $in: ['paid', 'refunded'] },
       'workflow.enteredAt': { $type: 'date' },
       createdAt: { $gte: since, ...(until ? { $lt: until } : {}) },
-    }).select('totalAmount salesUser createdAt').limit(limit).lean();
+    }).select('totalAmount salesUser createdAt status').limit(limit).lean();
+  }
+
+  /**
+   * Sprocket's sales report: paid orders that entered the team workflow with
+   * createdAt in [from, to), in ONE aggregation on team_workflow_paid. Counts by
+   * status, source and day/month; with `money`, rupee gross and refunds too.
+   *
+   * Refunds per order follow the order money box (orderOverviewService): the
+   * larger of the order-side completed refunds (item cancellations + the
+   * order's refundDetails) and its payments' cumulative refundAmount.
+   */
+  async salesReport({ from, to, money = false, bucket = 'day' }) {
+    const SOURCE = { $cond: [{ $eq: [{ $type: '$salesUser' }, 'objectId'] }, 'sales', 'website'] };
+    const fmt = bucket === 'month' ? '%Y-%m' : '%Y-%m-%d';
+    const refundOf = money ? [
+      { $lookup: { from: 'payments', localField: '_id', foreignField: 'order', as: 'pays', pipeline: [{ $project: { _id: 0, refundAmount: 1 } }] } },
+      {
+        $addFields: {
+          refunded: {
+            $max: [
+              {
+                $add: [
+                  {
+                    $divide: [{
+                      $sum: {
+                        $map: {
+                          input: { $filter: { input: { $ifNull: ['$cancellations', []] }, as: 'c', cond: { $eq: ['$$c.refund.status', 'completed'] } } },
+                          as: 'c',
+                          in: { $ifNull: ['$$c.refund.amountPaise', 0] },
+                        },
+                      },
+                    }, 100],
+                  },
+                  { $cond: [{ $eq: ['$refundDetails.status', 'completed'] }, { $ifNull: ['$refundDetails.amount', 0] }, 0] },
+                ],
+              },
+              { $sum: '$pays.refundAmount' },
+            ],
+          },
+        },
+      },
+    ] : [];
+    const value = money ? { gross: { $sum: '$totalAmount' }, refunds: { $sum: '$refunded' } } : {};
+    const [out] = await Order.aggregate([
+      {
+        $match: {
+          paymentStatus: { $in: ['paid', 'refunded'] },
+          'workflow.enteredAt': { $type: 'date' },
+          createdAt: { $gte: from, $lt: to },
+        },
+      },
+      { $project: { status: 1, totalAmount: 1, salesUser: 1, createdAt: 1, cancellations: 1, refundDetails: 1 } },
+      ...refundOf,
+      {
+        $facet: {
+          totals: [{ $group: { _id: null, orders: { $sum: 1 }, ...value } }],
+          byStatus: [{ $group: { _id: '$status', orders: { $sum: 1 }, ...value } }, { $sort: { orders: -1 } }],
+          bySource: [{ $group: { _id: SOURCE, orders: { $sum: 1 }, ...value } }],
+          byPeriod: [
+            { $group: { _id: { $dateToString: { date: '$createdAt', format: fmt, timezone: 'Asia/Kolkata' } }, orders: { $sum: 1 }, ...value } },
+            { $sort: { _id: 1 } },
+          ],
+        },
+      },
+    ]).option({ maxTimeMS: 15_000 });
+    return out;
   }
 
   /** Sales-panel orders still waiting for the customer to pay (index staff_sales_by_payment). */

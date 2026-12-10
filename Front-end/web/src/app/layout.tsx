@@ -116,6 +116,14 @@ export const metadata: Metadata = {
     },
   },
   
+  // iPhone browsers (Safari, Chrome on iPhone, Instagram/Facebook in-app) turn
+  // anything that looks like a phone number, date or address into a link BEFORE
+  // React starts. React then finds HTML it did not render and throws error #418
+  // ("Hydration failed") — 30+ times on /products, whose cards are full of prices,
+  // years and part numbers, and only ever on iPhone (Website errors, Nov–Dec 2026).
+  // Real phone and email links are written as tel:/mailto: links anyway.
+  formatDetection: { telephone: false, date: false, address: false, email: false },
+
   // Verification
   verification: {
     google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || '',

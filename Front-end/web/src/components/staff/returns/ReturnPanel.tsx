@@ -190,7 +190,7 @@ function PickupForm({ r }: { r: ReturnDetail }) {
           </p>
           <div className="flex gap-2">
             <button type="button" className={danger} disabled={act.isPending || !failNote.trim()}
-              onClick={() => act.mutate({ path: '/pickup-failed', body: { note: failNote } }, { onSuccess: () => { setFailing(false); setFailNote(''); } })}>
+              onClick={() => act.mutate({ path: '/pickup-failed', body: { note: failNote, expectedAttempts: r.pickupAttempts ?? 0 } }, { onSuccess: () => { setFailing(false); setFailNote(''); } })}>
               Record failed pickup
             </button>
             <button type="button" className={secondary} onClick={() => setFailing(false)}>Cancel</button>

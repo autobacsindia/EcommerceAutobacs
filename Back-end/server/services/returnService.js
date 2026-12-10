@@ -87,6 +87,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const RACE = 'Someone else just updated this return. Refresh and try again.';
+const PICKUP_ALREADY_RECORDED = 'This failed pickup is already recorded. Refresh to see it.';
 
 // ── Who is acting ───────────────────────────────────────────────────────────────
 
@@ -759,10 +760,10 @@ export async function markReceived(actor, id, input = {}, req = null) {
 }
 
 /**
- * A pickup attempt failed. The attempt is pushed only while fewer than
- * MAX_FAILED_PICKUPS are recorded, so two people recording the same failure at once
- * still count it as two only if they were two; the request is cancelled exactly once
- * when the count reaches the limit (compare-and-set on its status).
+ * A pickup attempt failed. Each attempt slot is written at most once (compare-and-set
+ * on the count read), and a client's `expectedAttempts` refuses a repeat press, so one
+ * failure counts once; the return is cancelled exactly once when the count reaches
+ * MAX_FAILED_PICKUPS (compare-and-set on its status).
  */
 export async function recordPickupFailed(actor, id, input = {}, req = null) {
   const rr = await loadVisible(actor, id);
@@ -773,6 +774,21 @@ export async function recordPickupFailed(actor, id, input = {}, req = null) {
   if (!note) throw fail('Say what happened (customer not home, refused, wrong address…).', 400);
   const seen = (rr.pickupAttempts || []).length;
   if (seen >= MAX_FAILED_PICKUPS) throw fail(RACE, 409);
+  /*
+    One failed pickup must count once — at MAX_FAILED_PICKUPS it cancels the return
+    and emails the customer.
+    - Current clients send `expectedAttempts`, the count on their screen. Anything
+      other than what is stored now means this failure was already recorded (e.g. the
+      second request of a double-click landing after the first): refuse it.
+    - The write below is conditioned on attempt slot `seen` still being empty, so of
+      several requests that read the same count only one records it; the others get
+      the current state back (their failure IS recorded), never a second attempt.
+      This guard holds for every client, old app builds included.
+  */
+  const expected = input.expectedAttempts;
+  if (expected !== undefined && expected !== null && expected !== '' && Number(expected) !== seen) {
+    throw fail(PICKUP_ALREADY_RECORDED, 409);
+  }
 
   const pushed = await returnRequestRepository.transitionIf(id, {
     status: { $in: ['approved', 'courier_booked'] },
@@ -783,7 +799,14 @@ export async function recordPickupFailed(actor, id, input = {}, req = null) {
       timeline: timelineEntry(rr.status, `Pickup attempt ${seen + 1} failed — ${note}`, actor),
     },
   });
-  if (!pushed) throw fail(RACE, 409);
+  if (!pushed) {
+    // Lost the race for this attempt slot: if someone else recorded this attempt,
+    // that is our failure recorded — answer with the current state. Anything else
+    // (the return moved on meanwhile) is a genuine conflict.
+    const now = await returnRequestRepository.findById(id);
+    if ((now?.pickupAttempts || []).length > seen) return getReturn(actor, id);
+    throw fail(RACE, 409);
+  }
   auditLogger.logAction(req, 'RETURN_PICKUP_FAILED', 'ReturnRequest', pushed._id, { attempt: seen + 1, note });
 
   if ((pushed.pickupAttempts || []).length < MAX_FAILED_PICKUPS) return getReturn(actor, id);
@@ -1396,7 +1419,15 @@ const STAGE = {
   rejected: 'Rejected',
   cancelled: 'Cancelled',
 };
-const stageOf = (rr) => {
+/*
+  A return is marked `refunded` the moment the refund is SENT to Razorpay; the money
+  reaches the customer only when Razorpay reports it processed (refund.status
+  'completed'). Until then the stage must not say "Refunded". A record with no refund
+  status (older rows) keeps the plain label.
+*/
+const REFUND_IN_FLIGHT = { pending: 'Refund sent — on its way', processing: 'Refund sent — on its way', failed: 'Refund failed — send again' };
+export const stageOf = (rr) => {
+  if (rr.status === 'refunded' && REFUND_IN_FLIGHT[rr.refund?.status]) return REFUND_IN_FLIGHT[rr.refund.status];
   if (rr.status === 'received' && rr.inspection?.passed === true) {
     if (['processing', 'completed'].includes(rr.refund?.status)) return 'Refund sent';
     return rr.payoutStatus === 'waiting_admin' ? 'Waiting for admin payment' : 'Refund to send';

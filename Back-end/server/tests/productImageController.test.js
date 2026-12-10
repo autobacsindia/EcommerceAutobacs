@@ -118,6 +118,17 @@ async function seedProduct(overrides = {}) {
   });
 }
 
+/**
+ * Legacy rows already in the DB keep their wp-content URL, but the model now
+ * refuses to *add* one (models/plugins/noLegacyWpUrls.js). Seed them the way
+ * they actually exist: written before the guard, straight to the collection.
+ */
+async function seedLegacyProduct(images) {
+  const product = await seedProduct();
+  await Product.collection.updateOne({ _id: product._id }, { $set: { images } });
+  return Product.findById(product._id);
+}
+
 /** Create a minimal admin JWT for protected routes */
 async function getAdminToken() {
   const email    = `admin_${Date.now()}@test.com`;
@@ -254,12 +265,10 @@ describe('PUT /products/:id — deletePublicIds deferred delete', () => {
     // WooCommerce-migrated rows carry no public_id, so they key off their URL.
     // Matching removals strictly on public_id left them un-removable: the tile
     // vanished from the form and came straight back on the next load.
-    const product = await seedProduct({
-      images: [
-        { url: 'https://autobacsindia.com/wp-content/legacy.jpg', alt: 'legacy', isPrimary: true },
-        { url: 'https://cdn/old2.jpg', public_id: 'autobacs/old2', alt: 'old2', isPrimary: false },
-      ],
-    });
+    const product = await seedLegacyProduct([
+      { url: 'https://autobacsindia.com/wp-content/legacy.jpg', alt: 'legacy', isPrimary: true },
+      { url: 'https://cdn/old2.jpg', public_id: 'autobacs/old2', alt: 'old2', isPrimary: false },
+    ]);
     const adminToken = await getAdminToken();
     mockUploadMany.mockResolvedValue([]);
 
@@ -283,12 +292,10 @@ describe('PUT /products/:id — deletePublicIds deferred delete', () => {
   });
 
   test('a migrated image with no public_id can be sequenced by its URL', async () => {
-    const product = await seedProduct({
-      images: [
-        { url: 'https://autobacsindia.com/wp-content/legacy.jpg', alt: 'legacy', isPrimary: true },
-        { url: 'https://cdn/old2.jpg', public_id: 'autobacs/old2', alt: 'old2', isPrimary: false },
-      ],
-    });
+    const product = await seedLegacyProduct([
+      { url: 'https://autobacsindia.com/wp-content/legacy.jpg', alt: 'legacy', isPrimary: true },
+      { url: 'https://cdn/old2.jpg', public_id: 'autobacs/old2', alt: 'old2', isPrimary: false },
+    ]);
     const adminToken = await getAdminToken();
     mockUploadMany.mockResolvedValue([]);
 

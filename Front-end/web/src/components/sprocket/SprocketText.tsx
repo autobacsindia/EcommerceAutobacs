@@ -73,27 +73,89 @@ function bold(text: string, keyBase: string): ReactNode[] {
 }
 
 const BULLET = /^\s*(?:[•\-*]|\d+[.)])\s+/;
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+
+const cells = (line: string) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+
+/** A number-ish cell ("₹2,500", "12", "45%") lines up on the right. */
+const NUMERIC = /^[₹$]?\s?-?[\d,]+(\.\d+)?\s?%?$/;
+
+type Block = { kind: 'table' | 'list' | 'text'; lines: string[] };
+
+/** One paragraph → runs of table rows, bullet lines and plain lines. */
+function blocks(p: string): Block[] {
+  const out: Block[] = [];
+  for (const line of p.split('\n')) {
+    const kind: Block['kind'] = TABLE_ROW.test(line) ? 'table' : BULLET.test(line) ? 'list' : 'text';
+    const last = out[out.length - 1];
+    if (last && last.kind === kind) last.lines.push(line);
+    else out.push({ kind, lines: [line] });
+  }
+  return out;
+}
+
+function Table({ lines, refs, viewer, keyBase }: { lines: string[]; refs: Map<string, SprocketRef>; viewer: Viewer; keyBase: string }) {
+  const rows = lines.filter((l) => !TABLE_RULE.test(l)).map(cells);
+  const hasHeader = lines.length > 1 && TABLE_RULE.test(lines[1]);
+  const head = hasHeader ? rows[0] : null;
+  const body = hasHeader ? rows.slice(1) : rows;
+  const width = Math.max(...rows.map((r) => r.length));
+  const numericCol = Array.from({ length: width }, (_, c) => body.length > 0 && body.every((r) => !r[c] || NUMERIC.test(r[c].replace(/\*\*/g, ''))));
+  return (
+    <div className="-mx-1 overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
+      <table className="w-full border-collapse text-left text-[13px]">
+        {head && (
+          <thead className="bg-gradient-to-r from-sky-50 to-indigo-50 text-xs uppercase tracking-wide text-sky-900">
+            <tr>
+              {head.map((h, c) => (
+                <th key={`${keyBase}-h${c}`} scope="col" className={`px-3 py-2 font-semibold ${numericCol[c] ? 'text-right' : ''}`}>{inline(h, refs, viewer, `${keyBase}-h${c}`)}</th>
+              ))}
+            </tr>
+          </thead>
+        )}
+        <tbody>
+          {body.map((r, ri) => (
+            <tr key={`${keyBase}-r${ri}`} className="border-t border-gray-100 odd:bg-white even:bg-gray-50/60">
+              {Array.from({ length: width }, (_, c) => (
+                <td key={`${keyBase}-r${ri}c${c}`} className={`px-3 py-1.5 align-top ${numericCol[c] ? 'text-right tabular-nums font-medium text-gray-900' : 'text-gray-700'}`}>
+                  {inline(r[c] ?? '', refs, viewer, `${keyBase}-r${ri}c${c}`)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 export default function SprocketText({ text, refs = [], viewer }: { text: string; refs?: SprocketRef[]; viewer: Viewer }) {
   const byKey = new Map(refs.map((r) => [r.key, r]));
   const paragraphs = text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
   return (
-    <div className="space-y-2">
-      {paragraphs.map((p, pi) => {
-        const lines = p.split('\n');
-        if (lines.every((l) => BULLET.test(l))) {
+    <div className="space-y-2.5">
+      {paragraphs.flatMap((p, pi) => blocks(p).map((b, bi) => {
+        const key = `p${pi}b${bi}`;
+        if (b.kind === 'table') return <Table key={key} lines={b.lines} refs={byKey} viewer={viewer} keyBase={key} />;
+        if (b.kind === 'list') {
           return (
-            <ul key={`p${pi}`} className="list-disc space-y-1 pl-5">
-              {lines.map((l, li) => <li key={`p${pi}l${li}`}>{inline(l.replace(BULLET, ''), byKey, viewer, `p${pi}l${li}`)}</li>)}
+            <ul key={key} className="space-y-1.5 pl-1">
+              {b.lines.map((l, li) => (
+                <li key={`${key}l${li}`} className="flex gap-2">
+                  <span aria-hidden="true" className="mt-[0.55em] h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500" />
+                  <span>{inline(l.replace(BULLET, ''), byKey, viewer, `${key}l${li}`)}</span>
+                </li>
+              ))}
             </ul>
           );
         }
         return (
-          <p key={`p${pi}`} className="whitespace-pre-line">
-            {inline(p.replace(/^#+\s*/gm, ''), byKey, viewer, `p${pi}`)}
+          <p key={key} className="whitespace-pre-line">
+            {inline(b.lines.join('\n').replace(/^#+\s*/gm, ''), byKey, viewer, key)}
           </p>
         );
-      })}
+      }))}
     </div>
   );
 }

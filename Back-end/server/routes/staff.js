@@ -6,6 +6,7 @@ import * as supplierParts from '../services/supplierPartsService.js';
 import express from 'express';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
+import priceCorrections from '../services/priceCorrectionService.js';
 import { validateRequest } from '../middleware/validateRequest.js';
 import {
   authenticatedUserRateLimit,
@@ -31,6 +32,10 @@ import {
   validateBankTransferFile,
   validateBankTransferReject,
   validateExtraChargeId,
+  validatePriceCorrectionId,
+  validatePriceCorrectionRaise,
+  validatePriceCorrectionPay,
+  validatePriceCorrectionQueue,
   validateExtraChargeList,
   validateExtraChargeFile,
   validateExtraReceivedList,
@@ -71,12 +76,15 @@ import {
   validateCustomerDecision,
   validateRefundReview,
   validateRefundRetry,
+  validateRefundMarkPaid,
+  validateRefundMarkUnpaid,
   validateCustomerBankRead,
   validateCustomerBankSave,
   validateCustomerBankRemove,
   validateMarkDelivered,
   validateUndoDelivered,
 } from '../validators/staff.validator.js';
+import { markRefunded, markNotRefunded } from '../services/teamRefundStatusService.js';
 import staffTaskRoutes from './staffTasks.js';
 import staffLessonRoutes from './staffLessons.js';
 import staffProblemRoutes from './staffProblems.js';
@@ -145,6 +153,7 @@ import {
   getSalesOrder,
 } from '../services/salesOrderService.js';
 import { getQuotationPdf } from '../services/quotationService.js';
+import { staffOrderSummary } from '../services/staffOrderSummary.js';
 import deliveryFeeService from '../services/deliveryFeeService.js';
 import { getBankAccount, saveBankAccount, removeBankAccount } from '../services/customerBankService.js';
 import {
@@ -437,6 +446,21 @@ router.get('/sales/orders/:id/quotation', validateOrderIdParam, validateRequest,
   res.send(buffer);
 }));
 
+// @route  GET /staff/orders/:id/order-summary — the paid order's summary PDF (the one the
+//         customer was emailed), for staff who can open this order, to forward on WhatsApp.
+//         Not a tax invoice. Read-only: sends no email, writes nothing.
+router.get('/orders/:id/order-summary', validateOrderIdParam, validateRequest, asyncHandler(async (req, res) => {
+  const { pdf, filename } = await staffOrderSummary(req.user, req.params.id);
+  res.set({
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `attachment; filename="${filename}"`,
+    // Customer name, address and prices: never cached by a browser or a proxy.
+    'Cache-Control': 'private, no-store',
+    'Content-Length': pdf.length,
+  });
+  res.send(pdf);
+}));
+
 router.post('/sales/orders/:id/payment-link', validateOrderIdParam, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await reissuePaymentLink(req.user, req.params.id, req)) });
 }));
@@ -709,6 +733,51 @@ router.post('/orders/:id/extra-received', concurrentUploadGuard, attachmentSizeG
     res.status(created ? 201 : 200).json({ success: true, extra });
   }));
 
+// ── Price corrections: money sent back on a live order for one product (a missed offer,
+//    a wrong price). The order is never rewritten; services/priceCorrectionService.js has
+//    the rules. Only the named fields are read from each body.
+
+// @route  GET /staff/price-corrections?tab=approval|to_pay&cursor= — Accounts / admin queue
+router.get('/price-corrections', validatePriceCorrectionQueue, validateRequest, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ success: true, ...(await priceCorrections.listQueue(req.user, { tab: req.query.tab, cursor: req.query.cursor })) });
+}));
+
+// @route  GET /staff/orders/:id/price-corrections — the order's corrections + what each line can still take
+router.get('/orders/:id/price-corrections', validateOrderIdParam, validateRequest, asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ success: true, ...(await priceCorrections.listForOrder(req.user, req.params.id)) });
+}));
+
+// @route  POST /staff/orders/:id/price-corrections { amount, lineId, reason, note, clientKey } — admin / Accounts / Marketing head
+router.post('/orders/:id/price-corrections', validatePriceCorrectionRaise, validateRequest, asyncHandler(async (req, res) => {
+  const { amount, lineId, reason, note, clientKey } = req.body;
+  const { correction, created } = await priceCorrections.raise(req.user, req.params.id, { amount, lineId, reason, note, clientKey }, req);
+  res.status(created ? 201 : 200).json({ success: true, correction });
+}));
+
+// @route  POST /staff/orders/:id/price-corrections/:correctionId/approve { note? } — Accounts (₹25k limit) / admin
+router.post('/orders/:id/price-corrections/:correctionId/approve', validatePriceCorrectionId, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await priceCorrections.approve(req.user, req.params.id, req.params.correctionId, { note: req.body.note }, req)) });
+}));
+
+// @route  POST /staff/orders/:id/price-corrections/:correctionId/reject { note } — Accounts / admin
+router.post('/orders/:id/price-corrections/:correctionId/reject', validatePriceCorrectionId, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await priceCorrections.reject(req.user, req.params.id, req.params.correctionId, { note: req.body.note }, req)) });
+}));
+
+// @route  POST /staff/orders/:id/price-corrections/:correctionId/cancel { reason } — the raiser while it waits; Accounts / admin until paid
+router.post('/orders/:id/price-corrections/:correctionId/cancel', validatePriceCorrectionId, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await priceCorrections.cancel(req.user, req.params.id, req.params.correctionId, { reason: req.body.reason }, req)) });
+}));
+
+// @route  POST /staff/orders/:id/price-corrections/:correctionId/pay { method, reference, paidAt?, creditNoteNo? }
+//         — Accounts (₹25k limit) / admin: record how the money went back. Sends nothing to the gateway.
+router.post('/orders/:id/price-corrections/:correctionId/pay', validatePriceCorrectionPay, validateRequest, asyncHandler(async (req, res) => {
+  const { method, reference, paidAt, creditNoteNo } = req.body;
+  res.json({ success: true, ...(await priceCorrections.pay(req.user, req.params.id, req.params.correctionId, { method, reference, paidAt, creditNoteNo }, req)) });
+}));
+
 // @route  GET /staff/extra-received?from=YYYY-MM-DD&to=YYYY-MM-DD&cursor= — the summary (admin, accounts, marketing)
 router.get('/extra-received', validateExtraReceivedList, validateRequest, asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
@@ -895,6 +964,19 @@ router.post('/work/orders/:id/lines/:itemId/refund', validateRefundReview, valid
 // @route  POST /staff/work/orders/:id/refunds/:cancellationId/send — accounts: retry a refund that failed
 router.post('/work/orders/:id/refunds/:cancellationId/send', validateRefundRetry, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, order: await retryRefund(req.user, req.params.id, req.params.cancellationId, req) });
+}));
+
+// @route  POST /staff/work/orders/:id/refunds/:cancellationId/mark-refunded  { offlineMethod, reference, paidAt?, amount? }
+//         admin, accounts, marketing head: the money went back outside the website
+router.post('/work/orders/:id/refunds/:cancellationId/mark-refunded', validateRefundMarkPaid, validateRequest, asyncHandler(async (req, res) => {
+  const { offlineMethod, reference, paidAt, amount } = req.body;
+  res.json({ success: true, order: await markRefunded(req.user, req.params.id, req.params.cancellationId, { offlineMethod, reference, paidAt, amount }, req) });
+}));
+
+// @route  POST /staff/work/orders/:id/refunds/:cancellationId/mark-not-refunded  { reason }
+//         admin, accounts, marketing head: a refund recorded by hand was a mistake
+router.post('/work/orders/:id/refunds/:cancellationId/mark-not-refunded', validateRefundMarkUnpaid, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, order: await markNotRefunded(req.user, req.params.id, req.params.cancellationId, { reason: req.body.reason }, req) });
 }));
 
 // @route  POST /staff/work/orders/:id/delivered  { shipmentId? } — operations

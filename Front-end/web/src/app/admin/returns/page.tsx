@@ -25,6 +25,15 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 const label = (s: string) => s.replace(/_/g, ' ').toUpperCase();
+/**
+ * A return is `refunded` from the moment the refund is sent; the money has reached the
+ * customer only when the refund itself is `completed`. Say which.
+ */
+const REFUND_NOT_DONE: Record<string, string> = { pending: 'REFUND SENT', processing: 'REFUND SENT', failed: 'REFUND FAILED' };
+const statusLabel = (r: { status: string; refund?: { status?: string } | null }) =>
+  (r.status === 'refunded' && REFUND_NOT_DONE[r.refund?.status || '']) || label(r.status);
+const refundAmountLabel = (status?: string) =>
+  (status === 'failed' ? 'Refund failed' : status === 'pending' || status === 'processing' ? 'Refund sent — on its way' : 'Refunded');
 const inr = (n?: number) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const userName = (u: ReturnRequest['user']) => (typeof u === 'object' ? u?.name || u?.email || '—' : '—');
 
@@ -212,7 +221,7 @@ function AdminReturns() {
                 <td className="px-6 py-4 text-sm text-gray-500">{req.items.length} item(s)</td>
                 <td className="px-6 py-4 text-sm font-medium text-gray-900">{inr(req.refund?.productValue)}</td>
                 <td className="px-6 py-4">
-                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${STATUS_COLORS[req.status]}`}>{label(req.status)}</span>
+                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${STATUS_COLORS[req.status]}`}>{statusLabel(req)}</span>
                   {req.origin === 'admin_offline' && (
                     <span className="ml-2 inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-700" title="Handled off-platform and recorded by an admin">
                       <Store className="h-3 w-3" /> OFFLINE
@@ -615,7 +624,7 @@ function DetailModal({ request, loading, onClose, onActioned }: {
             <div className="flex justify-between items-start mb-6">
               <div>
                 <h2 className="text-2xl font-bold">Return #{request._id.slice(-8).toUpperCase()}</h2>
-                <span className={`inline-block mt-2 px-2 py-1 rounded-full text-xs font-medium ${STATUS_COLORS[request.status]}`}>{label(request.status)}</span>
+                <span className={`inline-block mt-2 px-2 py-1 rounded-full text-xs font-medium ${STATUS_COLORS[request.status]}`}>{statusLabel(request)}</span>
               </div>
               <button onClick={onClose} className="text-gray-500 hover:text-gray-700"><X className="h-6 w-6" /></button>
             </div>
@@ -730,7 +739,7 @@ function DetailModal({ request, loading, onClose, onActioned }: {
                     <Line k="Pickup cost deducted" v={inr(request.refund.shippingDeduction)} />
                     {request.refund.pickupDeductionReason && <p className="text-xs text-gray-500 text-right">{request.refund.pickupDeductionReason}</p>}
                     <Line k="Restocking deducted" v={inr(request.refund.restockingDeduction)} />
-                    <Line k="Refunded" v={inr(request.refund.finalAmount)} bold />
+                    <Line k={refundAmountLabel(request.refund.status)} v={inr(request.refund.finalAmount)} bold />
                     {request.refund.creditNoteNo && <Line k="GST credit note" v={request.refund.creditNoteNo} />}
                     <Line k="Status" v={request.refund.status || ''} />
                     {request.refund.method === 'offline' && (

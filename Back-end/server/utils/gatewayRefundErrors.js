@@ -111,6 +111,26 @@ export const describeGatewayRefundError = (error) => {
   return { code: 'other', raw, message: `Razorpay refused the refund${said || '.'}` };
 };
 
+/**
+ * Could asking again later give a different answer? True for "Razorpay is not
+ * answering" — a network error, a 5xx, a 429, a 401 (our key), and the 403 our live
+ * key intermittently gets on reads. False for any other 4xx (a bad or unknown id, a malformed request):
+ * Razorpay answered, and it will give the same answer every time.
+ *
+ * Used only to decide whether a scheduled job should stop early; it never decides
+ * whether money may move.
+ * @param {unknown} error - what the Razorpay SDK threw
+ * @returns {boolean}
+ */
+export const isTransientGatewayError = (error) => {
+  const status = Number(error?.statusCode);
+  if (!Number.isFinite(status) || status === 0) return true; // no HTTP answer at all
+  // 401/403 are about our key, not this record: every other call would fail the same way.
+  if (status >= 500 || status === 429 || status === 403 || status === 401) return true;
+  return !(status >= 400 && status < 500);
+};
+
 export default {
   isAlreadyRefundedAtGateway, alreadyRefundedGuidance, gatewayDescription, describeGatewayRefundError,
+  isTransientGatewayError,
 };

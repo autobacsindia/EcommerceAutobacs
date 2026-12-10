@@ -188,10 +188,11 @@ describe('rollout switch', () => {
     expect(deliveryFor(config, MEENA)).toBe('shadow');
   });
 
-  it('off: nothing is stored, no model call, nothing sent', async () => {
-    expect(await say(RAVI, 'Do you have Thar mats?')).toBe('off');
+  it('off: the message is stored for the sales panel, but no model call and nothing sent', async () => {
+    expect(await say(RAVI, 'Do you have Thar mats?')).toBe('new');
     expect(await reply(RAVI)).toEqual({ status: 'off' });
-    expect(await WhatsAppConversation.countDocuments()).toBe(0);
+    expect((await chat(RAVI)).messages).toHaveLength(1);
+    expect((await chat(RAVI)).messages[0].state).toBe('pending');
     expect(api.calls).toHaveLength(0);
     expect(waplify.sent).toHaveLength(0);
   });
@@ -264,6 +265,23 @@ describe('one reply per customer message', () => {
     expect(waplify.sent[0].body.message).not.toMatch(/\*\*/); // WhatsApp has no markdown bold
     const sent = out(await chat(RAVI))[0];
     expect(sent).toMatchObject({ by: 'assistant', state: 'sent', waId: 'wamid.out1' });
+  });
+
+  it('a person replied from the panel while the model was writing: the assistant sends nothing', async () => {
+    api.script.push(text('Hello Ravi!'));
+    await say(RAVI, 'Hi');
+    const realGet = conversations.get;
+    const spy = jest.spyOn(conversations, 'get').mockImplementationOnce(async (p) => {
+      await conversations.claimStaffSend(p, 'panel-key-123', { text: 'Hi, Anu here', staffName: 'Anu' }, NOW);
+      return realGet(p);
+    });
+    expect(await reply(RAVI)).toEqual({ status: 'paused' });
+    spy.mockRestore();
+    expect(waplify.sent).toHaveLength(0);
+    const c = await chat(RAVI);
+    expect(c.paused).toBe(true);
+    expect(c.messages.find((m) => m.dir === 'in').state).toBe('skipped');
+    expect(out(c).map((m) => m.by)).toEqual(['staff']);
   });
 
   it('Waplify busy (429): the message stays unanswered and the job retries — no double send', async () => {

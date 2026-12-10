@@ -69,6 +69,7 @@ const { default: User } = await import('../models/User.js');
 const { default: Order } = await import('../models/Order.js');
 const { default: StaffTask } = await import('../models/StaffTask.js');
 const { default: SprocketConversation } = await import('../models/SprocketConversation.js');
+const { default: PaymentRequest } = await import('../models/PaymentRequest.js');
 const tasks = await import('../services/staffTaskService.js');
 const svc = await import('../services/sprocket/sprocketService.js');
 const { runTool, RefBook, validateInput, TOOL_DEFS, scrub } = await import('../services/sprocket/tools.js');
@@ -311,9 +312,9 @@ async function salesOrder(seller) {
     subtotal: 5000, totalAmount: 5000, status: 'awaiting_payment', paymentStatus: 'pending',
   });
 }
-const call = async (user, name, input = {}) => {
+const call = async (user, name, input = {}, now = undefined) => {
   const refs = new RefBook();
-  const out = await runTool(name, input, { user: await asUser(user), refs });
+  const out = await runTool(name, input, { user: await asUser(user), refs, ...(now ? { now } : {}) });
   return { ...out, data: JSON.parse(out.content), refs: refs.list() };
 };
 
@@ -381,6 +382,221 @@ describe('tools respect the person\'s permissions', () => {
   });
 });
 
+// ── orders summary and payment requests ─────────────────────────────────────
+
+const HOUR = 60 * 60 * 1000;
+/** A paid order in the team workflow (what the admin overview counts), placed `hoursAgo` back. */
+async function paidOrder({ total = 1000, seller = null, status = 'processing', at = null } = {}) {
+  const o = await Order.create({
+    user: new mongoose.Types.ObjectId(),
+    ...(seller ? { salesUser: seller._id, source: 'offline' } : {}),
+    items: [{ product: new mongoose.Types.ObjectId(), name: 'Seat cover', price: total, quantity: 1 }],
+    shippingAddress: { fullName: 'Ravi Kumar', phone: '9876543210', addressLine1: '1 Road', city: 'Kochi', state: 'Kerala', postalCode: '682001' },
+    subtotal: total, totalAmount: total, status, paymentStatus: 'paid', workflow: { enteredAt: new Date(), open: true },
+  });
+  // createdAt is immutable through Mongoose; move it on the raw collection.
+  if (at) await Order.collection.updateOne({ _id: o._id }, { $set: { createdAt: at } });
+  return o;
+}
+
+let prN = 0;
+const payReq = (by, over = {}) => {
+  prN += 1;
+  return PaymentRequest.create({
+    number: `PR-${9000 + prN}`, kind: 'expense', status: 'submitted', team: by.staff?.team || 'operations',
+    requestedBy: by._id, requestedByName: by.name, amount: 1000, category: 'fuel',
+    payee: { name: 'Fuel Station', method: 'upi', upiId: 'fuel@ok', accountNumber: '123456789012' }, ...over,
+  });
+};
+
+describe('date ranges (IST)', () => {
+  let resolveRange; let MAX_RANGE_DAYS;
+  beforeAll(async () => ({ resolveRange, MAX_RANGE_DAYS } = await import('../services/sprocket/tools.js')));
+
+  it('November 2026 by explicit days, last 30 days and this year', () => {
+    expect(resolveRange({ from: '2026-11-01', to: '2026-11-30' }, '2026-12-10')).toEqual({ from: '2026-11-01', to: '2026-11-30', days: 30 });
+    expect(resolveRange({ period: 'last_month' }, '2026-12-10')).toEqual({ from: '2026-11-01', to: '2026-11-30', days: 30 });
+    expect(resolveRange({ period: 'last_30_days' }, '2026-12-10')).toEqual({ from: '2026-11-11', to: '2026-12-10', days: 30 });
+    expect(resolveRange({ period: 'this_year' }, '2026-12-10')).toEqual({ from: '2026-01-01', to: '2026-12-10', days: 344 });
+    expect(resolveRange({ period: 'last_quarter' }, '2026-12-10')).toMatchObject({ from: '2026-07-01', to: '2026-09-30' });
+    expect(resolveRange({ period: 'last_month' }, '2027-01-05')).toMatchObject({ from: '2026-12-01', to: '2026-12-31' });
+  });
+
+  it('"today" and "this year" follow India time, not UTC', async () => {
+    const { formatIsoDateIST } = await import('../utils/datetime.js');
+    // 31 Dec 2026 20:00 UTC is already 1 Jan 2027 in India.
+    const today = formatIsoDateIST(new Date('2026-12-31T20:00:00Z'));
+    expect(today).toBe('2027-01-01');
+    expect(resolveRange({ period: 'this_year' }, today)).toEqual({ from: '2027-01-01', to: '2027-01-01', days: 1 });
+  });
+
+  it('caps one question at two years, never runs past today, and rejects bad dates', () => {
+    expect(resolveRange({ from: '2024-01-01', to: '2026-12-10' }, '2026-12-10')).toMatchObject({ tooLong: true });
+    expect(resolveRange({ from: '2024-12-10', to: '2026-12-10' }, '2026-12-10').days).toBe(MAX_RANGE_DAYS);
+    expect(resolveRange({ from: '2026-12-01', to: '2027-03-01' }, '2026-12-10')).toMatchObject({ to: '2026-12-10' });
+    expect(resolveRange({ from: '2026-02-30' }, '2026-12-10').error).toMatch(/not a date/);
+    expect(resolveRange({ from: '2026-12-09', to: '2026-12-01' }, '2026-12-10').error).toMatch(/after/);
+  });
+});
+
+describe('orders_summary', () => {
+  // Fixed "now" at 15:00 IST so "today" never straddles midnight during the test.
+  const now = new Date('2026-12-10T09:30:00Z');
+
+  it('any range: November for Accounts with gross, refunds, net and average, by source and status', async () => {
+    await paidOrder({ total: 1000, at: new Date('2026-11-03T06:00:00Z') });
+    const sold = await paidOrder({ total: 3000, seller: sellerA, status: 'shipped', at: new Date('2026-11-20T06:00:00Z') });
+    await Order.collection.updateOne({ _id: sold._id }, { $set: { cancellations: [{ refund: { status: 'completed', amountPaise: 50000 } }] } });
+    await paidOrder({ total: 700, at: new Date('2026-10-31T17:00:00Z') }); // 31 Oct 22:30 IST: October
+    await paidOrder({ total: 900, at: new Date('2026-11-30T19:00:00Z') }); // 1 Dec 00:30 IST: December
+    const r = (await call(accounts, 'orders_summary', { from: '2026-11-01', to: '2026-11-30' }, now)).data;
+    expect(r).toMatchObject({
+      orders: 2, grossSalesRupees: 4000, refundsRupees: 500, netSalesRupees: 3500, averageOrderRupees: 2000,
+      fromWebsite: { orders: 1, grossRupees: 1000 }, fromSalesTeam: { orders: 1, grossRupees: 3000, refundsRupees: 500, netRupees: 2500 },
+    });
+    expect(r.byStatus.shipped).toMatchObject({ orders: 1, grossRupees: 3000 });
+    expect(r.period).toContain('2026-11-01 to 2026-11-30');
+    expect(r.byDay.map((d) => d.date)).toEqual(['2026-11-03', '2026-11-20']);
+  });
+
+  it('a payment refund on the order counts when it is larger than the order-side refunds', async () => {
+    const o = await paidOrder({ total: 2000, at: new Date('2026-12-09T06:00:00Z') });
+    await mongoose.connection.collection('payments').insertOne({ order: o._id, user: o.user, amount: 2000, status: 'refunded', refundAmount: 2000 });
+    const r = (await call(admin, 'orders_summary', { period: 'last_7_days' }, now)).data;
+    expect(r).toMatchObject({ grossSalesRupees: 2000, refundsRupees: 2000, netSalesRupees: 0 });
+  });
+
+  it('long ranges come back by month', async () => {
+    await paidOrder({ total: 1000, at: new Date('2026-03-03T06:00:00Z') });
+    await paidOrder({ total: 1000, at: new Date('2026-11-03T06:00:00Z') });
+    const r = (await call(admin, 'orders_summary', { period: 'this_year' }, now)).data;
+    expect(r.orders).toBe(2);
+    expect(r.byMonth).toEqual([
+      { month: '2026-03', orders: 1, grossRupees: 1000, refundsRupees: 0, netRupees: 1000 },
+      { month: '2026-11', orders: 1, grossRupees: 1000, refundsRupees: 0, netRupees: 1000 },
+    ]);
+  });
+
+  it('a Sales staff member gets counts only — no rupee figure anywhere in the result', async () => {
+    await paidOrder({ total: 5432, at: new Date('2026-11-05T06:00:00Z') });
+    for (const who of [sellerA, procA, procHead]) {
+      // eslint-disable-next-line no-await-in-loop
+      const r = await call(who, 'orders_summary', { period: 'last_month' }, now);
+      expect(r.data.orders).toBe(1);
+      expect(r.data.grossSalesRupees).toBeUndefined();
+      expect(r.data.fromWebsite).toEqual({ orders: 1 });
+      expect(r.content).not.toContain('5432');
+    }
+  });
+
+  it('a range over two years is refused plainly, without a query', async () => {
+    const r = (await call(accounts, 'orders_summary', { from: '2023-01-01', to: '2026-12-10' }, now)).data;
+    expect(r.tooLong).toBe(true);
+    expect(r.message).toMatch(/at most 2 years/);
+    expect(r.orders).toBeUndefined();
+  });
+
+  it('an empty day is zero, not an error', async () => {
+    const r = (await call(admin, 'orders_summary', {}, now)).data;
+    expect(r).toMatchObject({ orders: 0, grossSalesRupees: 0, netSalesRupees: 0, byStatus: {} });
+  });
+
+  it('pipelineNow is there for a member, with no names or money', async () => {
+    await paidOrder({ total: 5000 });
+    const r = await call(procA, 'orders_summary');
+    expect(r.data.pipelineNow).toMatchObject({ openOrders: expect.any(Number), overdue: expect.any(Number), byStage: expect.any(Array) });
+    for (const st of r.data.pipelineNow.byStage) expect(Object.keys(st).sort()).toEqual(['orders', 'overdue', 'stage', 'team']);
+    expect(r.content).not.toMatch(/5000|Ravi|Kumar|9876543210/);
+  });
+});
+
+describe('payments_summary', () => {
+  const now = new Date('2026-12-10T09:30:00Z');
+  const paid = (by, amount, at, over = {}) => payReq(by, { status: 'paid', amount, payment: { method: 'upi', paidAt: at, transactionAt: at }, ...over });
+
+  it('Accounts: paid requests found by PAID date, with rupee total and a split by team, no bank details', async () => {
+    // Raised in October, paid in November: counts for November.
+    const r1 = await paid(procA, 1200, new Date('2026-11-05T06:00:00Z'));
+    await PaymentRequest.collection.updateOne({ _id: r1._id }, { $set: { createdAt: new Date('2026-10-20T06:00:00Z') } });
+    await paid(marketing, 800, new Date('2026-11-20T06:00:00Z'));
+    await paid(procA, 5000, new Date('2026-12-02T06:00:00Z')); // paid in December: not in
+    await payReq(procA, { amount: 999 }); // waiting: not paid
+    const r = await call(accounts, 'payments_summary', { status: 'paid', from: '2026-11-01', to: '2026-11-30' }, now);
+    expect(r.data).toMatchObject({ scope: 'every team', count: 2, totalRupees: 2000 });
+    expect(r.data.period).toContain('2026-11-01 to 2026-11-30');
+    expect(r.data.biggest.map((x) => x.amountRupees)).toEqual([1200, 800]);
+    expect(r.data.byTeam.map((t) => t.totalRupees)).toEqual([1200, 800]);
+    expect(r.content).not.toMatch(/123456789012|fuel@ok/);
+  });
+
+  it('anyone else: their own team, counts only, and cannot ask for another team', async () => {
+    await paid(procA, 1200, new Date('2026-12-05T06:00:00Z'));
+    await paid(marketing, 8765, new Date('2026-12-06T06:00:00Z'));
+    const r = await call(marketing, 'payments_summary', { team: 'procurement' }, now);
+    expect(r.data).toMatchObject({ count: 1 });
+    expect(r.data.totalRupees).toBeUndefined();
+    expect(r.data.byTeam).toBeUndefined();
+    expect(r.data.scope).toContain('your team');
+    expect(r.content).not.toContain('8765');
+  });
+
+  it('the two-year cap holds here too', async () => {
+    const r = (await call(accounts, 'payments_summary', { from: '2020-01-01', to: '2026-12-10' }, now)).data;
+    expect(r.tooLong).toBe(true);
+  });
+
+  it('rejects an input outside the schema', () => {
+    expect(validateInput('payments_summary', { period: 'forever' })).toBeNull();
+    expect(validateInput('payments_summary', { status: 'paid', period: 'last_month' })).toEqual({ status: 'paid', period: 'last_month' });
+  });
+});
+
+describe('my_approvals', () => {
+  it('accounts sees the requests waiting for approval, with count, total and refs to the payment', async () => {
+    const a = await payReq(procA, { amount: 1200 });
+    await payReq(marketing, { amount: 800 });
+    await payReq(procA, { status: 'approved', amount: 5000 }); // approved: the admin's queue, not accounts'
+    await payReq(procA, { status: 'paid', amount: 9999 }); // finished
+
+    const r = await call(accounts, 'my_approvals');
+    expect(r.data.waitingForYourApproval).toMatchObject({ count: 2, totalRupees: 2000 });
+    const rows = r.data.waitingForYourApproval.oldestFirst;
+    expect(rows.map((x) => x.number)).toEqual([a.number, expect.any(String)]);
+    expect(rows[0]).toMatchObject({ raisedBy: 'Arun', amountRupees: 1200, team: 'Procurement' });
+    expect(r.refs[0]).toMatchObject({ type: 'payment', id: String(a._id) });
+    // Counts and names only: no bank account, UPI id or surname.
+    expect(r.content).not.toMatch(/123456789012|fuel@ok|"P"/);
+  });
+
+  it('the admin sees both queues: to approve, and approved waiting to be paid', async () => {
+    await payReq(procA, { amount: 1000 });
+    await payReq(procA, { status: 'approved', amount: 5000 });
+    await payReq(procA, { status: 'on_hold', amount: 300 });
+    const r = (await call(admin, 'my_approvals')).data;
+    expect(r.scope).toBe('whole company');
+    expect(r.waitingForAccountsApproval).toMatchObject({ count: 1, totalRupees: 1000 });
+    expect(r.approvedWaitingForYouToPay).toMatchObject({ count: 2, totalRupees: 5300 });
+  });
+
+  it('anyone else sees only their own open requests — never the company queue', async () => {
+    const mine = await payReq(procA, { amount: 400 });
+    await payReq(procHead, { amount: 600 }); // same team, someone else's
+    await payReq(marketing, { amount: 700 }); // another team
+    const r = await call(procA, 'my_approvals');
+    expect(r.data.waitingForYourApproval).toBeUndefined();
+    expect(r.data.yourOpenRequests).toMatchObject({ count: 1, totalRupees: 400 });
+    expect(r.refs.map((x) => x.id)).toEqual([String(mine._id)]);
+
+    const seller = await call(sellerA, 'my_approvals');
+    expect(seller.data.yourOpenRequests).toMatchObject({ count: 0, oldestFirst: [] });
+  });
+
+  it('nothing waiting is zero, not an error', async () => {
+    const r = (await call(accounts, 'my_approvals')).data;
+    expect(r.waitingForYourApproval).toMatchObject({ count: 0, totalRupees: 0, oldestFirst: [] });
+  });
+});
+
 describe('tool inputs are checked before anything runs', () => {
   it('rejects unknown fields, wrong types, missing required fields and over-long text', () => {
     expect(validateInput('find_order', { number: '#ABC123' })).toEqual({ number: '#ABC123' });
@@ -391,6 +607,12 @@ describe('tool inputs are checked before anything runs', () => {
     expect(validateInput('vehicle_fitment', { make: 'Mahindra', year: 1800 })).toBeNull();
     expect(validateInput('search_products', { query: 'x'.repeat(101) })).toBeNull();
     expect(validateInput('nope', {})).toBeNull();
+    expect(validateInput('orders_summary', {})).toEqual({});
+    expect(validateInput('orders_summary', { days: 7 })).toEqual({ days: 7 });
+    expect(validateInput('orders_summary', { days: 732 })).toBeNull();
+    expect(validateInput('orders_summary', { from: '2026-11-01', to: '2026-11-30' })).toEqual({ from: '2026-11-01', to: '2026-11-30' });
+    expect(validateInput('orders_summary', { days: '1' })).toBeNull();
+    expect(validateInput('my_approvals', { status: 'all' })).toBeNull();
   });
 
   it('a bad input comes back as an error result; an unknown tool too', async () => {
@@ -405,6 +627,7 @@ describe('tool inputs are checked before anything runs', () => {
     expect(TOOL_DEFS.every((t) => t.eager_input_streaming === true)).toBe(true);
     expect(TOOL_DEFS.map((t) => t.name)).toEqual([
       'my_tasks', 'my_follow_ups', 'my_leads', 'find_order', 'search_products', 'vehicle_fitment', 'team_issues',
+      'orders_summary', 'my_approvals', 'payments_summary', 'business_facts',
     ]);
   });
 
@@ -511,5 +734,16 @@ describe('a chat turn', () => {
     const ttl = SprocketConversation.schema.indexes().find(([, o]) => o?.expireAfterSeconds !== undefined);
     expect(ttl[0]).toEqual({ expiresAt: 1 });
     expect(ttl[1].partialFilterExpression).toEqual({ expiresAt: { $type: 'date' } });
+  });
+});
+
+describe('chatSummary (the per-turn log line)', () => {
+  it('names how the turn ended', async () => {
+    const { chatSummary } = await import('../routes/sprocket.js');
+    const sent = (o) => ({ delta: 0, tool: 0, done: 0, error: 0, ...o });
+    expect(chatSummary({ sent: sent({ delta: 3, tool: 1, done: 1 }), ms: 3863 })).toBe('[Sprocket] chat done in 3863ms: 3 text parts, 1 tool steps');
+    expect(chatSummary({ sent: sent({ error: 1 }), ms: 10 })).toMatch(/chat error in 10ms/);
+    expect(chatSummary({ sent: sent({ delta: 2 }), ms: 900, clientGoneMs: 850 })).toBe('[Sprocket] chat client_gone in 900ms: 2 text parts, 0 tool steps client_gone_after=850ms');
+    expect(chatSummary({ sent: sent(), ms: 5 })).toMatch(/chat no_end in 5ms/);
   });
 });

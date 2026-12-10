@@ -20,6 +20,7 @@ import {
   SOURCE_PRIORITY,
   REOPEN_SOURCE_TYPES,
   TERMINAL_LEAD_STATUSES,
+  OPEN_LEAD_STATUSES,
   LEAD_TO_CONSULTATION,
   CONSULTATION_TO_LEAD,
 } from '../config/leadConstants.js';
@@ -125,7 +126,8 @@ class LeadSyncService {
    *
    * @param {{email?:string, phone?:string, name?:string}} identity
    * @param {{type:string, ref?:any, refModel?:string, snapshot?:object}} source
-   * @param {{linkedUser?:any, hasPurchased?:boolean}} [extra]
+   * @param {{linkedUser?:any, hasPurchased?:boolean, noReopen?:boolean}} [extra]
+   *   noReopen — refresh the signal on a won/lost lead without starting a new cycle.
    * @returns the lead, or null when there is no usable contact to dedup on.
    */
   async _upsertSource(identity, source, extra = {}) {
@@ -195,7 +197,7 @@ class LeadSyncService {
     //   • terminal status      — active leads just append; only won/lost reopen.
     // The paid-order path never reaches here (it goes through
     // _markConvertedByIdentity), so a conversion can't reopen itself.
-    if (isNewSignal && TERMINAL_LEAD_STATUSES.includes(lead.status) && REOPEN_SOURCE_TYPES.includes(source.type)) {
+    if (isNewSignal && !extra.noReopen && TERMINAL_LEAD_STATUSES.includes(lead.status) && REOPEN_SOURCE_TYPES.includes(source.type)) {
       this._closeCycleAndReset(lead, source.type);
       existing = null; // sources were cleared — fall through to push the new one
     }
@@ -279,6 +281,33 @@ class LeadSyncService {
       });
     }
     return lead;
+  }
+
+  /**
+   * A customer wrote to the business WhatsApp (any message, before anyone or the
+   * assistant answered) → a lead for that number, so every enquiry lands on the GTM
+   * sheet. If a lead already carries this phone — even one keyed by e-mail — the
+   * signal goes onto THAT lead (no duplicate person). One `whatsapp_chat` source per
+   * person (singleton); a hand-over's reason already on it is kept.
+   *
+   * @param {{ phone: string, name?: string }} args - phone in any form Lead accepts
+   * @returns {Promise<{ lead: object|null, created: boolean }>}
+   */
+  async upsertFromWhatsAppEnquiry({ phone, name = '' }) {
+    const existing = await leadRepository.findForPhone(normalizePhone(phone), OPEN_LEAD_STATUSES);
+    const hasChatSource = !!existing?.sources?.some((s) => s.type === 'whatsapp_chat');
+    const lead = await this._upsertSource(
+      { name, phone, email: existing?.email || null },
+      {
+        type: 'whatsapp_chat',
+        singleton: true,
+        ...(hasChatSource ? {} : { snapshot: { reason: 'enquiry', summary: 'Wrote to us on WhatsApp' } }),
+      },
+      // A bare message ("where is my parcel?") does not reopen a won / lost lead; a
+      // hand-over to the team (upsertFromWhatsAppChat) still does.
+      { noReopen: true },
+    );
+    return { lead, created: !!lead && !existing };
   }
 
   /**

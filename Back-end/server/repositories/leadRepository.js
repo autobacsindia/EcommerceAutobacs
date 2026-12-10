@@ -37,6 +37,24 @@ class LeadRepository extends BaseRepository {
   }
 
   /**
+   * The lead for a phone number (10 significant digits, as Lead.phone stores it) —
+   * the WhatsApp chat ↔ lead link. A person can have two leads (one keyed by e-mail
+   * that also carries the phone, one keyed by phone alone): an OPEN one wins over a
+   * closed one, then the most recently active. Bounded, on the `phone` index.
+   * @returns lean lead with assignedRep { name, user } populated, or null
+   */
+  async findForPhone(digits, openStatuses) {
+    if (!digits) return null;
+    const rows = await Lead.find({ phone: digits })
+      .select('name email status assignedRep identityKey updatedAt sources.type')
+      .sort({ updatedAt: -1 })
+      .limit(5)
+      .populate('assignedRep', 'name user')
+      .lean();
+    return rows.find((l) => openStatuses.includes(l.status)) || rows[0] || null;
+  }
+
+  /**
    * Atomic claim for a name-only rep: assign an UNCLAIMED lead to `repId`. The
    * `assignedRep: null` filter makes this compare-and-set — a second concurrent
    * claim matches no document and returns null, so two browser tabs (or two

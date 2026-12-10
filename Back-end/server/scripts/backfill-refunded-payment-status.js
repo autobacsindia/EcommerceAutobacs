@@ -34,7 +34,7 @@ import mongoose from 'mongoose';
 import Order from '../models/Order.js';
 import ReturnRequest from '../models/ReturnRequest.js';
 import orderRepository from '../repositories/orderRepository.js';
-import { settledRefundState } from '../services/orderPaymentStatusService.js';
+import { settledRefundState, RETURN_REFUND_FIELDS } from '../services/orderPaymentStatusService.js';
 
 const ARGS = process.argv.slice(2);
 const APPLY = ARGS.includes('--apply');
@@ -74,7 +74,7 @@ async function backfill() {
     seen += page.length;
 
     const returns = await ReturnRequest.find({ order: { $in: page.map((o) => o._id) } })
-      .select('order refund.status refund.finalAmount').lean();
+      .select(`order ${RETURN_REFUND_FIELDS}`).lean();
     const byOrder = new Map();
     for (const r of returns) byOrder.set(String(r.order), [...(byOrder.get(String(r.order)) || []), r]);
 

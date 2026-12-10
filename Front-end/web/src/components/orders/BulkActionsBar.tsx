@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, FormEvent } from 'react';
-import { ChevronDown, Download, Trash2, CheckCircle, XCircle, AlertCircle, Package } from 'lucide-react';
+import { ChevronDown, Download, Trash2, CheckCircle, XCircle, Package } from 'lucide-react';
 import { ADMIN_CANCELLATION_REASONS } from '@/lib/constants';
 
 interface BulkActionsBarProps {
@@ -52,11 +52,12 @@ export default function BulkActionsBar({
   // transfer accounts confirmed), never in bulk by an admin. That includes "Process":
   // moving an order to processing is what payment does, and a bulk "Process" on unpaid
   // orders used to record them as paid with no money. The server refuses it too.
+  // "Refund" is the same: an order is refunded only by money actually going back, from
+  // its own Refund button — a bulk status change would say "refunded" with nothing sent.
   const statusOptions = [
     { value: 'shipped', label: 'Ship', icon: Package, color: 'text-blue-600' },
     { value: 'delivered', label: 'Deliver', icon: CheckCircle, color: 'text-green-600' },
     { value: 'cancelled', label: 'Cancel', icon: XCircle, color: 'text-red-600' },
-    { value: 'refunded', label: 'Refund', icon: AlertCircle, color: 'text-yellow-600' },
   ];
 
   return (

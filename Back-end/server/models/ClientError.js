@@ -57,6 +57,14 @@ const clientErrorSchema = new mongoose.Schema({
   noiseRule: { type: String, default: undefined },
   /** Set when a resolved error happened again: it reopens itself. */
   reopenedAt: { type: Date, default: null },
+  /** How many times it came back after being marked resolved (never reset). */
+  reopenCount: { type: Number, default: 0 },
+  /**
+   * The storefront build the error was last seen on when it was marked resolved. A
+   * report from that same build is a tab opened BEFORE the fix went live, so it does
+   * not reopen the error; any other build does.
+   */
+  resolvedRelease: { type: String, default: '' },
 
   /** lastSeenAt + retention. The TTL monitor deletes the record at this time. */
   expireAt: { type: Date, required: true },

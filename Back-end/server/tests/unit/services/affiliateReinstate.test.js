@@ -6,6 +6,7 @@ import Order from '../../../models/Order.js';
 import affiliateCommissionService from '../../../services/affiliateCommissionService.js';
 import affiliateCommissionRepository from '../../../repositories/affiliateCommissionRepository.js';
 import { COMMISSION_STATUS, COMMISSION_TYPE } from '../../../config/affiliate.js';
+import { holdReadsUntil } from '../../helpers/readBarrier.js';
 
 /**
  * Reinstating a commission clawback when an offline refund record is withdrawn.
@@ -147,10 +148,21 @@ describe('affiliateCommissionService.reinstateForAmount', () => {
       orderId, ORDER_GOODS * 100, 'x',
     );
 
-    await Promise.all(Array.from({ length: 4 }, () =>
-      affiliateCommissionService.reinstateForAmount(orderId, clawback.amountPaise)));
+    // Pin the interleaving: all four callers read the balance before any writes.
+    // Without this, a quiet runner can serialise the calls and the race never shows
+    // (that flake blocked release #991).
+    const CALLERS = 4;
+    const balanceRead = holdReadsUntil(affiliateCommissionRepository, 'netPaiseForOrder', CALLERS);
+    try {
+      await Promise.all(Array.from({ length: CALLERS }, () =>
+        affiliateCommissionService.reinstateForAmount(orderId, clawback.amountPaise)));
+      expect(balanceRead).toHaveBeenCalledTimes(CALLERS);
+    } finally {
+      balanceRead.mockRestore();
+    }
 
-    expect(await net()).toBeGreaterThan(ACCRUAL_PAISE);
+    // Each caller saw a balance of 0 and reinstated the full ₹1,000.
+    expect(await net()).toBe(CALLERS * ACCRUAL_PAISE);
   });
 
   it('no-ops when nothing was clawed back', async () => {

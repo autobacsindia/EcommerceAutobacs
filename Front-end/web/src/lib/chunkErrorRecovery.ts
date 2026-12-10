@@ -12,13 +12,22 @@ const KEY = 'chunk-reload-at';
 /** A second chunk failure within this window shows the error page instead. */
 export const AUTO_RELOAD_WINDOW_MS = 60_000;
 
-/** webpack: ChunkLoadError / "Loading chunk 123 failed"; CSS: "Loading CSS chunk"; native import(): "Failed to fetch dynamically imported module". */
+/**
+ * True for a page that broke because a DOWNLOAD was cut short — what a reload fixes:
+ *  - webpack: ChunkLoadError / "Loading chunk 123 failed"; CSS: "Loading CSS chunk";
+ *    native import(): "Failed to fetch dynamically imported module";
+ *  - React's page-data stream (RSC) ending early: exactly "Connection closed." —
+ *    the phone lost signal while the page was still arriving. Seen on the home page
+ *    from Android phones (Website errors, Nov–Dec 2026); it showed the whole-page
+ *    error screen although a reload loads the page fine. Exact match only, so an
+ *    unrelated error that merely mentions a connection is not swallowed.
+ */
 export function isChunkLoadError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
   const { name, message } = error as { name?: unknown; message?: unknown };
   if (name === 'ChunkLoadError') return true;
   const msg = typeof message === 'string' ? message : '';
-  return /Loading (CSS )?chunk [\w-]+ failed|Failed to fetch dynamically imported module|Importing a module script failed/i.test(msg);
+  return /Loading (CSS )?chunk [\w-]+ failed|Failed to fetch dynamically imported module|Importing a module script failed|^Connection closed\.$/i.test(msg);
 }
 
 /** Set once this page load has started its one automatic reload. */

@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { PRIZE_KIND, PRIZE_KINDS } from "../config/spin.js";
+import noLegacyWpUrlsPlugin from './plugins/noLegacyWpUrls.js';
 
 /**
  * SpinPrize — one goodie (or coupon, or karma grant) that the wheel can award.
@@ -130,5 +131,7 @@ const SpinPrizeSchema = new mongoose.Schema({
 SpinPrizeSchema.index({ campaign: 1, active: 1, stockRemaining: 1 });
 // The publish gate's "does exactly one floor prize exist" lookup.
 SpinPrizeSchema.index({ campaign: 1, isFloorPrize: 1 });
+
+SpinPrizeSchema.plugin(noLegacyWpUrlsPlugin);
 
 export default mongoose.models.SpinPrize || mongoose.model("SpinPrize", SpinPrizeSchema);

@@ -62,3 +62,17 @@ describe('hydrationClues', () => {
     for (const v of Object.values(clues)) expect(String(v)).toMatch(/^(yes|no|\d+)$/);
   });
 });
+
+describe('detectorsSeen — browser-added links counted as they appear, before React re-renders', () => {
+  it('counts iPhone data-detector links and Chrome annotations added after load, even once removed', async () => {
+    const { detectorNodesSeen, hydrationClues: clues } = await import('../ClientErrorReporter');
+    const before = detectorNodesSeen();
+    const wrap = document.createElement('div');
+    wrap.innerHTML = '<a x-apple-data-detectors="true" href="tel:1">2016-2023</a><chrome_annotation>9 Dec</chrome_annotation>';
+    document.body.appendChild(wrap);
+    await new Promise((r) => setTimeout(r, 0)); // MutationObserver callbacks are microtasks
+    wrap.remove(); // React's client re-render throws these away before the error fires
+    expect(detectorNodesSeen() - before).toBe(2);
+    expect(clues().detectorsSeen).toBe(detectorNodesSeen());
+  });
+});

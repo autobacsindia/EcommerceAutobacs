@@ -810,7 +810,8 @@ class ProductRepository {
   async pullCompatibleVehicle(vehicleId) {
     return Product.updateMany(
       { compatibleVehicles: vehicleId },
-      { $pull: { compatibleVehicles: vehicleId } }
+      // Its model-year row goes with it (Product.vehicleFitYears).
+      { $pull: { compatibleVehicles: vehicleId, vehicleFitYears: { vehicle: vehicleId } } }
     );
   }
 }
