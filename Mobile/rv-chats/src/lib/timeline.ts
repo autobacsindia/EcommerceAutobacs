@@ -169,4 +169,4 @@ export function tickFor(m: { pending?: string; seq: number }, othersReadSeq: num
 }
 
 export const totalUnread = (channels: Channel[]): number =>
-  channels.reduce((n, c) => n + (c.notify === 'mentions' ? c.unreadMentions : c.notify === 'off' ? 0 : c.unread), 0);
+  channels.reduce((n, c) => n + (c.notify === 'mentions' ? c.unreadMentions : c.notify === 'off' ? 0 : c.unreadChat ?? c.unread), 0);
