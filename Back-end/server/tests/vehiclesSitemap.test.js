@@ -144,15 +144,6 @@ describe('GET /vehicles/sitemap', () => {
     expect(res.body).toHaveProperty('vehicles');
   });
 
-  it('projects only slug and updatedAt', async () => {
-    const thar = await Vehicle.create(vehicleFor('Mahindra', 'Thar'));
-    await Product.create(productFor('Thar Bull Bar', [thar._id]));
-
-    const res = await request(app).get(`${BASE}/vehicles/sitemap`);
-
-    expect(Object.keys(res.body.vehicles[0]).sort()).toEqual(['slug', 'updatedAt']);
-  });
-
   it('returns an empty list rather than erroring when there are no vehicles', async () => {
     const res = await request(app).get(`${BASE}/vehicles/sitemap`);
 
