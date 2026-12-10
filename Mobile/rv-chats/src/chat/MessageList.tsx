@@ -19,7 +19,7 @@ import Animated, { FadeIn, FadeOut, ZoomIn } from 'react-native-reanimated';
 import { keys, type Timeline } from '../state/keys';
 import { api, errorMessage } from '../api';
 import type { Message } from '../api/types';
-import { isEditable } from '../lib/format';
+import { canEditMessage, editSavable, isEditable } from '../lib/format';
 import { buildRows, rowIndexOf } from '../lib/rows';
 import { canAskSeen, seenSummary } from '../lib/quote';
 import { useLayout } from '../ui/layout';
@@ -181,7 +181,7 @@ export function MessageList({
       items.push({ key: 'pin', label: m.pinned ? 'Unpin' : 'Pin for everyone', icon: m.pinned ? 'pin' : 'pin-outline', run: () => pin(m, !m.pinned) });
       if (!mine && !m.threadRoot) items.push({ key: 'unread', label: 'Mark unread from here', icon: 'mail-unread-outline', run: () => markUnread(m) });
     }
-    if (mine && isEditable(m) && m.text && !m.poll) items.push({ key: 'edit', label: 'Edit', icon: 'create-outline', run: () => setEditing(m) });
+    if (canEditMessage(m, meId)) items.push({ key: 'edit', label: m.text ? 'Edit' : 'Add a caption', icon: 'create-outline', run: () => setEditing(m) });
     if (mine && isEditable(m)) items.push({ key: 'delete', label: 'Delete', icon: 'trash-outline', destructive: true, run: () => confirmDelete(m) });
     return items;
   };
@@ -386,7 +386,7 @@ function EditModal({ message, onClose }: { message: Message | null; onClose: () 
   // Closed: forget it, so opening the same message again starts from its real text, not abandoned typing.
   if (!message && shownFor !== null) setShownFor(null);
   const save = async () => {
-    if (!message || !text.trim()) return;
+    if (!message || !editSavable(text, message)) return;
     setBusy(true);
     try {
       await api.edit(message.id, text.trim());
@@ -401,11 +401,11 @@ function EditModal({ message, onClose }: { message: Message | null; onClose: () 
     <Modal visible={!!message} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
         <View style={[styles.edit, { paddingBottom: bottom + spacing.lg }]}>
-          <Text style={styles.editTitle}>Edit message</Text>
+          <Text style={styles.editTitle}>{message?.text ? 'Edit message' : 'Add a caption'}</Text>
           <TextInput value={text} onChangeText={setText} multiline autoFocus style={styles.editInput} accessibilityLabel="Message text" />
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             <Button label="Cancel" onPress={onClose} style={{ flex: 1 }} />
-            <Button label="Save" variant="primary" loading={busy} disabled={!text.trim()} onPress={() => void save()} style={{ flex: 1 }} />
+            <Button label="Save" variant="primary" loading={busy} disabled={!message || !editSavable(text, message)} onPress={() => void save()} style={{ flex: 1 }} />
           </View>
         </View>
       </KeyboardAvoidingView>
