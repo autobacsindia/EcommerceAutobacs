@@ -143,6 +143,14 @@ describe('create poll dialog', () => {
     }));
   });
 
+  it('"Add option" is always there, so a third answer is easy to find', () => {
+    render(<PollDialog onCreate={jest.fn()} onClose={jest.fn()} />);
+    expect(screen.getByText('2/12 options')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add option' }));
+    expect(screen.getByLabelText('Option 3')).toBeInTheDocument();
+    expect(screen.getByText('3/12 options')).toBeInTheDocument();
+  });
+
   it('shows the server’s reason when sending fails, and keeps the form', async () => {
     const onCreate = jest.fn().mockRejectedValue(new Error('A poll can have up to 12 options'));
     const onClose = jest.fn();
