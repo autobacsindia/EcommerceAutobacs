@@ -139,6 +139,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: All shards passed
+        # No checkout in this job, so the workflow's default Back-end/server dir doesn't exist.
+        working-directory: ${{ runner.temp }}
         run: |
           echo "backend changed: ${{ needs.changes.outputs.run }}"
           echo "shards result:   ${{ needs.shard.result }}"
