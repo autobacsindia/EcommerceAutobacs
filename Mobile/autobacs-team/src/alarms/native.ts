@@ -132,6 +132,34 @@ export function testRing(): Promise<void> {
   return ringNow('clock_in', 'Test alarm', 'This is how attendance alarms sound. Tap to close.', { test: 'true' });
 }
 
+/**
+ * Can alarms ring ON TIME? Android 14+ turns "Alarms & reminders" off for a
+ * newly installed app, and then every scheduled alarm becomes a "some time
+ * later" one that a phone in a pocket can hold back long past the moment — the
+ * break-over alarm being the one people notice. 'granted' on iOS / old Android.
+ */
+export async function exactAlarmStatus(): Promise<'granted' | 'denied' | 'unsupported'> {
+  const N = notifications();
+  if (!N) return 'unsupported';
+  if (Platform.OS !== 'android') return 'granted';
+  try {
+    return (await N.getExactAlarmPermissionsAsync()).granted ? 'granted' : 'denied';
+  } catch {
+    return 'granted'; // an older runtime without the call: nothing to ask
+  }
+}
+
+/** Opens the "Alarms & reminders" switch for this app; resolves on return. */
+export async function askExactAlarms(): Promise<boolean> {
+  const N = notifications();
+  if (!N || Platform.OS !== 'android') return true;
+  try {
+    return (await N.requestExactAlarmPermissionsAsync()).granted;
+  } catch {
+    return false;
+  }
+}
+
 /** Can this phone ring at all? ('unsupported' on web / Expo Go.) */
 export async function alarmPermission(): Promise<'granted' | 'denied' | 'unsupported'> {
   const N = notifications();

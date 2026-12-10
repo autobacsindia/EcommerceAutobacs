@@ -17,6 +17,7 @@ import { formatDay } from '../../src/lib/dates';
 import { versionLabel } from '../../src/updates/useOtaUpdate';
 import { usePushStatus, type PushResult } from '../../src/push/push';
 import { useAlarms } from '../../src/alarms/AlarmProvider';
+import { OnTimeAlarmsBanner } from '../../src/alarms/OnTimeAlarms';
 import { alarmPermission, testRing } from '../../src/alarms/native';
 import { askAlwaysLocation } from '../../src/alarms/workSite';
 import { colors, spacing } from '../../src/theme';
@@ -254,6 +255,7 @@ export default function Me() {
         </Card>
       ) : null}
 
+      <OnTimeAlarmsBanner />
       <AlarmsCard />
       <AlertsCard />
 
