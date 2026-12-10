@@ -42,6 +42,7 @@ import FilePicker from '@/components/payments/FilePicker';
 import { money } from '@/components/payments/api';
 import { MAX_ATTACHMENTS, MAX_ATTACHMENTS_PER_RECORD, PHOTO_OR_PDF } from '@/lib/attachments';
 import { streetLines } from '@/lib/deliveryAddress';
+import OrderNetSummary from '@/components/orders/OrderNetSummary';
 
 type OrderResponse = { success: boolean; order: WorkOrder };
 
@@ -294,6 +295,11 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
             </p>
           ) : (
             <p className="text-gray-700">{rupees(o.totalAmount)} paid</p>
+          )}
+          {o.net && (
+            <div className="mt-1 text-sm">
+              <OrderNetSummary net={o.net} tone="staff" />
+            </div>
           )}
           {o.payment?.razorpayPaymentId && (
             <p className="flex items-center gap-1 font-mono text-xs text-gray-500">

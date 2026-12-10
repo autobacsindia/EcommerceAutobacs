@@ -27,6 +27,7 @@ import CustomerOrderProgress, { type CustomerProgress } from '@/components/order
 import OrderMoment from '@/components/orders/OrderMoment';
 import { momentSignature, type OrderMomentData } from '@/components/orders/orderMomentCopy';
 import { useRazorpay } from '@/hooks/useRazorpay';
+import OrderNetSummary, { type OrderNet } from '@/components/orders/OrderNetSummary';
 import { OrderStatus } from '@/types/tracking';
 import { productUrl, type OrderPaymentSummary } from '@/lib/types';
 import EmiPaymentNotice from '@/components/orders/EmiPaymentNotice';
@@ -80,6 +81,8 @@ interface OrderDetail {
   extraChargeTotals?: CustomerExtraTotals;
   /** A product's price changed and the customer paid the difference: lines and totals at the new price. */
   priceUpdate?: PriceUpdate | null;
+  /** Server-computed: what the order came to after money sent back. Null when none. */
+  net?: OrderNet | null;
   /** A quotation's % discount — the percent only; the amount is in `discount`. */
   salesDiscount?: { percent: number; amount: number } | null;
   shippingAddress: {
@@ -873,6 +876,7 @@ export default function OrderDetailPage() {
                 </p>
               )}
               <GatewayOfferRows offer={order.gatewayOffer} />
+              <OrderNetSummary net={order.net} tone="customer" />
               <CustomerExtraCharges orderId={order._id} extras={order.extraCharges} totals={order.extraChargeTotals} />
             </div>
           </div>

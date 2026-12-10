@@ -2,6 +2,7 @@
 import type { LineStage } from '@/components/staff/work/types';
 import type { OrderCollection, RowExtras } from '@/components/payments/extras/OrderCollection';
 import type { PayLaterState } from '@/components/payments/payLater/api';
+import type { OrderNet } from '@/components/orders/OrderNetSummary';
 
 /** B2B / B2C on a GTM quotation or order (Back-end utils/salesType.js shapeSalesType). */
 export type SalesTypeCheck = {
@@ -176,6 +177,8 @@ export type SalesOrder = {
   paymentFlow?: 'link' | 'parts';
   payment?: PaymentSummary;
   /** Extra charges on top of the original total (null when none). Lists and detail. */
+  /** After money sent back (refunds, price corrections): server's figure, null when none. */
+  net?: OrderNet | null;
   extras?: RowExtras | null;
   /** The order page header: original + extras = total to collect, paid, balance (detail only). */
   collection?: OrderCollection;
