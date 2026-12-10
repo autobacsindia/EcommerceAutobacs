@@ -27,6 +27,7 @@ import { hasNativeModule, IS_EXPO_GO } from '../lib/nativeModule';
 import { getOpenChannel } from '../state/keys';
 import { isCallPush, pushChannel, pushTarget, shouldDropOld } from './routes';
 import { createTokenGate } from './tokenGate';
+import { actionOf, ANSWER_ACTION, CALL_CATEGORY, DECLINE_ACTION, pendingCallAction } from './callAction';
 
 type NotificationsModule = typeof import('expo-notifications');
 let loaded: NotificationsModule | null | undefined;
@@ -52,6 +53,9 @@ function notifications(): NotificationsModule | null {
 }
 
 const TOKEN_KEY = 'rv-chats.pushToken';
+/** The ringing call channel (Back-end chatPhonePush ANDROID_CALL_CHANNEL). */
+export const CALL_RING_CHANNEL = 'call_ring';
+
 let handlerSet = false;
 
 /**
@@ -108,17 +112,28 @@ export async function registerForPush(rotated?: import('expo-notifications').Dev
         vibrationPattern: [0, 250, 150, 250],
         showBadge: true,
       });
-      // "Someone is calling you" (the server's androidChannel 'calls'): top priority,
-      // so it drops down over other apps and shows on the lock screen.
-      await Notifications.setNotificationChannelAsync('calls', {
-        name: 'Calls',
-        description: 'When a colleague calls you on RV Chats',
+      // "Someone is calling you" (the server's androidChannel 'call_ring'): top
+      // priority, so it drops down over other apps and shows on the lock screen,
+      // and it RINGS — ring.wav is a 30-second ringtone, as long as the server's ring.
+      // A new id on purpose: Android never changes a channel's sound once created,
+      // so phones that already have the old one-beep 'calls' channel would never ring.
+      await Notifications.setNotificationChannelAsync(CALL_RING_CHANNEL, {
+        name: 'Incoming calls',
+        description: 'Rings when a colleague calls you on RV Chats',
         importance: Notifications.AndroidImportance.MAX,
-        sound: 'default',
-        vibrationPattern: [0, 800, 1200, 800],
+        sound: 'ring.wav',
+        vibrationPattern: [0, 1000, 1000, 1000, 1000, 1000, 1000, 1000],
         lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
       });
+      // The old 'calls' channel stays: a server that has not switched yet still sends to it.
     }
+    // Answer / Decline right on the call notification. Both open the app: answering
+    // needs the microphone and the call screen, and a closed app cannot run code
+    // without coming forward.
+    await Notifications.setNotificationCategoryAsync(CALL_CATEGORY, [
+      { identifier: ANSWER_ACTION, buttonTitle: 'Answer', options: { opensAppToForeground: true } },
+      { identifier: DECLINE_ACTION, buttonTitle: 'Decline', options: { opensAppToForeground: true, isDestructive: true } },
+    ]).catch(() => {});
     let { status } = await Notifications.getPermissionsAsync();
     if (status !== 'granted') status = (await Notifications.requestPermissionsAsync()).status;
     if (status !== 'granted') return 'denied';
@@ -164,7 +179,14 @@ export function usePushTaps(enabled: boolean): void {
     const Notifications = notifications();
     if (!enabled || !Notifications) return undefined;
     const open = (r: NotificationResponse | null) => {
-      const to = r ? pushTarget(r.notification.request.content.data) : null;
+      if (!r) return;
+      const data = r.notification.request.content.data;
+      if (isCallPush(data)) {
+        // Stop the ringtone: the app takes over (its own ring, or the answered call).
+        void Notifications.dismissNotificationAsync(r.notification.request.identifier).catch(() => {});
+        pendingCallAction.set((data as { callId?: unknown }).callId, actionOf(r.actionIdentifier));
+      }
+      const to = pushTarget(data);
       if (to) router.push(to);
     };
     let seen = '';
@@ -210,6 +232,20 @@ export function setAppBadge(count: number): void {
   if (!Notifications || n === lastBadge) return;
   lastBadge = n;
   void Notifications.setBadgeCountAsync(n).catch(() => {});
+}
+
+/** The app is showing the call itself now: take the ringing notification down (it would ring on top). */
+export async function clearCallNotifications(): Promise<void> {
+  const Notifications = notifications();
+  if (!Notifications) return;
+  try {
+    const shown = await Notifications.getPresentedNotificationsAsync();
+    await Promise.all(
+      shown.filter((n) => isCallPush(n.request.content.data)).map((n) => Notifications.dismissNotificationAsync(n.request.identifier)),
+    );
+  } catch {
+    // Best effort: the ringtone ends with the ring anyway.
+  }
 }
 
 /** Opening a chat: its notifications leave the shade (calls stay — the call screen owns them). */

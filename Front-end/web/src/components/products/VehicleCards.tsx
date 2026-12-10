@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Check } from 'lucide-react';
+import { vehicleLinkHref } from '@/lib/vehicleUrl';
 
 interface Vehicle {
   _id?: string;
@@ -13,13 +14,8 @@ interface Vehicle {
   image?: { url?: string; alt?: string };
 }
 
-// Storefront route for a vehicle's parts. Prefer the admin-set slug; otherwise
-// derive the same `make-model` slug the vehicle menu builds so the link still works.
-const slugify = (value: string) =>
-  value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-
-const vehicleHref = (vehicle: Vehicle) =>
-  `/model/${vehicle.slug || `${slugify(vehicle.make)}-${slugify(vehicle.model)}`}`;
+// Storefront route for a vehicle's parts: the canonical /vehicles/<make>/<model>.
+const vehicleHref = (vehicle: Vehicle) => vehicleLinkHref(vehicle);
 
 interface VehicleCardsProps {
   vehicles?: Vehicle[];

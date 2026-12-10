@@ -17,6 +17,7 @@ import { formatDay } from '../../src/lib/dates';
 import { versionLabel } from '../../src/updates/useOtaUpdate';
 import { usePushStatus, type PushResult } from '../../src/push/push';
 import { useAlarms } from '../../src/alarms/AlarmProvider';
+import { OnTimeAlarmsBanner } from '../../src/alarms/OnTimeAlarms';
 import { alarmPermission, testRing } from '../../src/alarms/native';
 import { askAlwaysLocation } from '../../src/alarms/workSite';
 import { colors, spacing } from '../../src/theme';
@@ -159,6 +160,7 @@ function AlarmsCard() {
           <Button label="Allow location" icon="location-outline" onPress={() => void allow()} style={{ flex: 1 }} />
         ) : null}
       </View>
+      {!web ? <Button label="Alarm tone" variant="ghost" icon="musical-notes-outline" onPress={() => router.push('/alarm-tone' as Href)} /> : null}
       {msg?.includes('Settings') ? (
         <Button label="Open Settings" variant="ghost" icon="settings-outline" onPress={() => void Linking.openSettings().catch(() => {})} />
       ) : null}
@@ -254,6 +256,7 @@ export default function Me() {
         </Card>
       ) : null}
 
+      <OnTimeAlarmsBanner />
       <AlarmsCard />
       <AlertsCard />
 

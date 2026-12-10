@@ -156,6 +156,15 @@ const paymentRequestRepository = {
     .lean(),
 
   /**
+   * Count and rupee total per team for a list query, in ONE aggregation (Sprocket's
+   * payments report). Not capped: the query is always date-bounded (≤ 2 years).
+   */
+  totalsByTeam: async (query) => PaymentRequest.aggregate([
+    { $match: query },
+    { $group: { _id: '$team', count: { $sum: 1 }, total: { $sum: { $ifNull: ['$amount', 0] } } } },
+  ]).option({ maxTimeMS: 10_000 }),
+
+  /**
    * How many match and what they add up to — counted over at most `cap` rows,
    * so a huge match costs a bounded read. `capped` says the real count is higher.
    */
@@ -225,12 +234,12 @@ const paymentRequestRepository = {
 
   /**
    * EVERY request waiting for the admin to pay (approved or on hold) — supplier and
-   * expense, rupee and foreign — oldest first, for the admin's "To pay" list
+   * expense, rupee and foreign — newest first, for the admin's "To pay" list
    * (services/adminToPayService.js). Bounded by `limit`; index payment_request_status.
    * Only what a list row shows: no payee bank details, files or history.
    */
   findToPay: (limit) => PaymentRequest.find({ status: { $in: ['approved', 'on_hold'] } })
-    .sort({ createdAt: 1, _id: 1 })
+    .sort({ createdAt: -1, _id: -1 })
     .limit(limit)
     .select('number kind status team category amount currency foreignAmount payee.name orderNumber customer.name requestedByName approvedAt createdAt credit reimbursement.type subscription.name subscription.number')
     .lean(),

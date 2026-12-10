@@ -198,7 +198,7 @@ describe('a ring reaches the phones', () => {
       to: token('bala'),
       title: 'Asha is calling you',
       body: 'Voice call — tap to answer',
-      channelId: 'calls',
+      channelId: 'call_ring',
       categoryId: 'call',
       ttl: Math.ceil(RING_MS / 1000),
       data: { type: 'call', callId: res.body.call.id, channelId: ab, media: 'audio', callerId: asha.id, callerName: 'Asha' },

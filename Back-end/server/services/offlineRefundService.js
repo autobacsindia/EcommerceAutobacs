@@ -49,6 +49,7 @@ import paymentRepository from '../repositories/paymentRepository.js';
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
 import auditLogger from './auditLogger.js';
 import { remainingRefundable } from './refundMathService.js';
+import { paidCorrectionsPaise } from '../utils/priceCorrection.js';
 import { applyCancellationRefundSideEffectsOnce } from './cancellationRefundSideEffects.js';
 import { reverseRefundSideEffects } from './refundReversalService.js';
 import { enqueueNotification } from '../queue/queues.js';
@@ -198,7 +199,12 @@ export const markOrderRefundOffline = async (req, {
   // A record covering the whole order value moves the payment axis and tells the
   // customer; a partial one is a reconciliation entry and does neither. Same rule the
   // return path applies (`finalAmount >= order.totalAmount`).
-  const isFull = toPaise(amountRupees) >= toPaise(order.totalAmount);
+  //
+  // Price corrections already PAID back on this order (Order.priceCorrections) count
+  // towards "whole": ₹11,950 order, ₹800 corrected earlier, ₹11,150 recorded now — the
+  // customer has every rupee back, so this is the full refund, not a partial entry.
+  // Only `paid` ones: an approved correction still owes its money.
+  const isFull = toPaise(amountRupees) + paidCorrectionsPaise(order) >= toPaise(order.totalAmount);
   const settledAt = paidAt || new Date();
   const warnings = [];
   const context = { orderId: String(order._id), amountRupees, label: `order ${order._id} refund` };

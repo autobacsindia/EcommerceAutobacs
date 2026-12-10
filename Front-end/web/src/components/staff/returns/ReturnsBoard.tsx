@@ -41,8 +41,8 @@ const RETURN_SORTS = [
 const RETURN_FILTERS = ['q', 'reason', 'origin', 'from', 'to'] as const;
 
 const OWED_SORTS = [
-  { value: 'oldest', label: 'Promised longest ago first' },
   { value: 'newest', label: 'Promised most recently first' },
+  { value: 'oldest', label: 'Promised longest ago first' },
   { value: 'amount_desc', label: 'Amount: high to low' },
   { value: 'amount_asc', label: 'Amount: low to high' },
 ];
@@ -178,9 +178,9 @@ export function ReturnList({ queue, showRefund = false }: { queue: ReturnQueue; 
  * the search is what matches.
  */
 export function SuppliersOweUs() {
-  const { values: v, set, clear } = useListParams({ q: '', supplier: '', kind: '', sort: 'oldest' });
-  const sort = OWED_SORTS.some((x) => x.value === v.sort) ? v.sort : 'oldest';
-  const params = setOnly({ q: v.q, supplier: v.supplier, kind: v.kind, ...(sort !== 'oldest' ? { sort } : {}) });
+  const { values: v, set, clear } = useListParams({ q: '', supplier: '', kind: '', sort: 'newest' });
+  const sort = OWED_SORTS.some((x) => x.value === v.sort) ? v.sort : 'newest';
+  const params = setOnly({ q: v.q, supplier: v.supplier, kind: v.kind, ...(sort !== 'newest' ? { sort } : {}) });
   const filtered = OWED_FILTERS.some((k) => v[k]);
   const q = useInfiniteQuery({
     queryKey: staffKeys.suppliersOwe(params),

@@ -425,6 +425,21 @@ describe('the website checks Razorpay by itself (scheduled sweep)', () => {
     expect(gw.created).toHaveLength(0); // it never sends money
   });
 
+  it('a Razorpay refund already recorded as a price-correction payout is never placed on a cancellation line', async () => {
+    const { order, paymentId } = await seed();
+    await cancelA(order);
+    const r = dashboardRefund(paymentId, 50000);
+    // #949: the same ₹500 went back as a price correction, paid through Razorpay.
+    await Order.collection.updateOne({ _id: order._id }, { $set: { priceCorrections: [
+      { sequence: 1, clientKey: 'k1', status: 'paid', payoutMethod: 'razorpay_refund', payoutReference: r.id },
+    ] } });
+
+    expect(await sweepOpenRefunds({ state: createSweepState(null) })).toMatchObject({ scanned: 1, recorded: 0, unmatched: 0 });
+    const c = (await reload(order)).cancellations[0];
+    expect(c.refund.status).toBe('pending');
+    expect(c.refund.razorpayRefundId).toBeFalsy();
+  });
+
   it('the same refund seen twice changes state once', async () => {
     const { order, payment, paymentId } = await seed();
     await cancelA(order);

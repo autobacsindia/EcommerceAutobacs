@@ -27,6 +27,8 @@ import type { CallMedia, CallPeer, CallUiState, ServerCall } from './callState';
 import { CallEngine, type SignalKind } from './engine';
 import * as media from './media';
 import { CallScreen } from './CallScreen';
+import { pendingCallAction } from '../push/callAction';
+import { clearCallNotifications } from '../push/push';
 
 interface StartResponse { call: ServerCall; iceServers: RTCIceServer[]; joined?: boolean }
 interface LiveResponse { call: ServerCall | null; peer?: { id: string; name: string } | null; iceServers: RTCIceServer[] }
@@ -467,6 +469,16 @@ export function CallProvider({ meId: me, children }: { meId: string | null; chil
     const t = setTimeout(recheckLive, Math.min(Math.max(left, 0) + 4000, 120_000));
     return () => clearTimeout(t);
   }, [ringingId, ringUntil, recheckLive]);
+
+  // Ringing on screen: the "is calling you" notification comes down (its ringtone
+  // would play over ours), and an Answer / Decline pressed on it is carried out.
+  useEffect(() => {
+    if (!ringingId) return;
+    void clearCallNotifications();
+    const pressed = pendingCallAction.take(ringingId);
+    if (pressed === 'answer') void answer();
+    else if (pressed === 'decline') void decline();
+  }, [ringingId, answer, decline]);
 
   useEffect(() => onCallEvent(onEvent), [onEvent]);
 

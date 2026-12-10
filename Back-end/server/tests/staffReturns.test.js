@@ -17,6 +17,7 @@
 
 import { withoutMinimumMargin } from './helpers/marginRule.js';
 import { jest } from '@jest/globals';
+import { holdReadsUntil } from './helpers/readBarrier.js';
 import mongoose from 'mongoose';
 
 const enqueued = [];
@@ -586,9 +587,9 @@ describe('the flow', () => {
     await svc.reviewReturn(ops, r.id, { decision: 'approve' }, req(ops));
     await svc.bookPickup(ops, r.id, { provider: 'Delhivery', trackingNumber: 'DL1' }, req(ops));
     await expect(svc.recordPickupFailed(ops, r.id, {}, req(ops))).rejects.toMatchObject({ statusCode: 400 });
-    const one = await svc.recordPickupFailed(ops, r.id, { note: 'Customer not home' }, req(ops));
+    const one = await svc.recordPickupFailed(ops, r.id, { note: 'Customer not home', expectedAttempts: 0 }, req(ops));
     expect(one.status).toBe('courier_booked');
-    const two = await svc.recordPickupFailed(ops, r.id, { note: 'Door locked' }, req(ops));
+    const two = await svc.recordPickupFailed(ops, r.id, { note: 'Door locked', expectedAttempts: 1 }, req(ops));
     expect(two.status).toBe('cancelled');
     await expect(svc.recordPickupFailed(ops, r.id, { note: 'again' }, req(ops))).rejects.toMatchObject({ statusCode: 409 });
     expect(enqueued.filter((j) => j.name === 'send-return-status-email' && j.data.event === 'pickup_failed')).toHaveLength(1);
@@ -597,14 +598,59 @@ describe('the flow', () => {
       .resolves.toMatchObject({ status: 'pending' });
   });
 
-  it('two people recording the same failed pickup at once count it once', async () => {
-    const o = await deliveredOrder();
-    const ops = await person('operations');
-    const r = await svc.raiseReturn(ops, { orderId: String(o.order._id), description: 'x', images: PHOTOS, video: VIDEO, items: [{ itemId: o.mat, quantity: 1, reason: 'wrong_item' }] }, req(ops));
-    await svc.reviewReturn(ops, r.id, { decision: 'approve' }, req(ops));
-    const outcomes = await Promise.allSettled([1, 2, 3].map(() => svc.recordPickupFailed(ops, r.id, { note: 'Not home' }, req(ops))));
-    expect(outcomes.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
-    expect((await ReturnRequest.findById(r.id).lean()).pickupAttempts).toHaveLength(1);
+  describe('one failed pickup counts once (two would cancel the return)', () => {
+    async function approvedReturn() {
+      const o = await deliveredOrder();
+      const ops = await person('operations');
+      const r = await svc.raiseReturn(ops, { orderId: String(o.order._id), description: 'x', images: PHOTOS, video: VIDEO, items: [{ itemId: o.mat, quantity: 1, reason: 'wrong_item' }] }, req(ops));
+      await svc.reviewReturn(ops, r.id, { decision: 'approve' }, req(ops));
+      return { ops, id: r.id };
+    }
+
+    it('two people recording the same failed pickup at once count it once', async () => {
+      // Pin the race: both requests read the return (0 attempts) before either writes.
+      // Left to chance, CI sometimes ran them one after another (the flake on #992).
+      const { ops, id } = await approvedReturn();
+      const reads = holdReadsUntil(returnRequestRepository, 'findById', 2);
+      let outcomes;
+      try {
+        outcomes = await Promise.allSettled([1, 2].map(() => svc.recordPickupFailed(ops, id, { note: 'Not home' }, req(ops))));
+      } finally {
+        reads.mockRestore();
+      }
+      // The loser's failure IS the one recorded: it gets the current state, not an error.
+      expect(outcomes.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled']);
+      const saved = await ReturnRequest.findById(id).lean();
+      expect(saved.pickupAttempts).toHaveLength(1);
+      expect(saved.status).toBe('approved');
+    });
+
+    it('a stale expected count is refused with 409 (the late second request of a double-click)', async () => {
+      const { ops, id } = await approvedReturn();
+      await svc.recordPickupFailed(ops, id, { note: 'Not home', expectedAttempts: 0 }, req(ops));
+      await expect(svc.recordPickupFailed(ops, id, { note: 'Not home', expectedAttempts: 0 }, req(ops)))
+        .rejects.toMatchObject({ statusCode: 409 });
+      const saved = await ReturnRequest.findById(id).lean();
+      expect(saved.pickupAttempts).toHaveLength(1);
+      expect(saved.status).toBe('approved');
+    });
+
+    it('the second real attempt still cancels the return', async () => {
+      const { ops, id } = await approvedReturn();
+      await svc.recordPickupFailed(ops, id, { note: 'Not home', expectedAttempts: 0 }, req(ops));
+      const two = await svc.recordPickupFailed(ops, id, { note: 'Refused', expectedAttempts: 1 }, req(ops));
+      expect(two.status).toBe('cancelled');
+      expect((await ReturnRequest.findById(id).lean()).pickupAttempts).toHaveLength(2);
+    });
+
+    it('an older app that sends no count still records a second real attempt', async () => {
+      // Known limit, kept deliberately: without the count the server cannot tell a
+      // late double-click from a real second visit. See the PR for the window question.
+      const { ops, id } = await approvedReturn();
+      await svc.recordPickupFailed(ops, id, { note: 'Not home' }, req(ops));
+      const two = await svc.recordPickupFailed(ops, id, { note: 'Refused' }, req(ops));
+      expect(two.status).toBe('cancelled');
+    });
   });
 });
 
@@ -650,7 +696,7 @@ describe('supplier money', () => {
     expect(done.supplierClaims[0].settlement.received).toMatchObject({ method: 'deducted', deductedFromRef: pr.number });
   });
 
-  it('"Suppliers owe us" lists every promised, unreceived settlement — oldest first, totals by supplier', async () => {
+  it('"Suppliers owe us" lists every promised, unreceived settlement — newest first, totals by supplier', async () => {
     const a = await promised(7000);
     await promised(3000);
     const settled = await promised(500);
@@ -658,8 +704,8 @@ describe('supplier money', () => {
     await svc.confirmSupplierMoney(accounts, settled.id, settled.claimId, { method: 'bank', utr: 'U' }, req(accounts));
 
     const owed = await svc.suppliersOweUs(accounts);
-    expect(owed.items.map((i) => i.amount)).toEqual([7000, 3000]);
-    expect(owed.items[0]).toMatchObject({ returnId: a.id, supplierName: 'Ram Traders', kind: 'credit_note', ageDays: 0 });
+    expect(owed.items.map((i) => i.amount)).toEqual([3000, 7000]);
+    expect(owed.items[1]).toMatchObject({ returnId: a.id, supplierName: 'Ram Traders', kind: 'credit_note', ageDays: 0 });
     expect(owed.totals).toEqual([expect.objectContaining({ supplierName: 'Ram Traders', amount: 10000, claims: 2 })]);
     await forbidden(svc.suppliersOweUs(await person('sales', { isHead: true })));
   });

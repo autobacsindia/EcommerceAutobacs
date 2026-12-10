@@ -148,7 +148,9 @@ describe('OrderController Unit Tests', () => {
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
         success: true,
         count: 2,
-        orders: mockOrdersList,
+        // Every row carries `net` (the final amount after money sent back); null when
+        // nothing went back, as here.
+        orders: mockOrdersList.map((o) => ({ ...o, net: null })),
         pagination: expect.objectContaining({
           currentPage: 1,
           totalOrders: 20

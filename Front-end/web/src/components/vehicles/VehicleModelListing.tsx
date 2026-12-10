@@ -18,11 +18,13 @@ import { useCampaignProductRates } from '@/hooks/queries/useCampaignProductRates
 import { useCardFeeWaivers } from '@/hooks/queries/useCardFeeWaivers';
 import { useDeliveryEstimates } from '@/hooks/queries/useDeliveryEstimates';
 import { useCampaignBadgeVisible } from '@/hooks/queries/useCampaign';
+import { hasVehiclePath, vehicleLinkHref, vehicleMakePath, vehiclePath } from '@/lib/vehicleUrl';
 
 /**
- * Single source of truth for the `/model/[slug]` vehicle listing — rendered by
- * both the page-1 route (`/model/[slug]`) and the paginated route
- * (`/model/[slug]/page/[page]`), which pass only a different `pageNumber`.
+ * Single source of truth for a vehicle's listing — rendered by both the page-1
+ * route (`/vehicles/[make]/[model]`) and the paginated route
+ * (`/vehicles/[make]/[model]/page/[page]`), which pass only a different
+ * `pageNumber`. (Before 2026-12-10 these lived under /model/<slug>.)
  *
  * Sort and category live in the URL (`?sort=`, `?category=`) so they survive
  * pagination and are shareable; pagination is route-based to preserve the
@@ -278,7 +280,11 @@ function VehicleModelView({
     const category = overrides?.category ?? selectedCategory;
     if (sort && sort !== 'date') sp.set('sort', sort);
     if (category) sp.set('category', category);
-    const base = page <= 1 ? `/model/${slug}` : `/model/${slug}/page/${page}`;
+    // The canonical /vehicles URL. Until the vehicle's make/model is known (never,
+    // on a server-seeded render) the old /model URL still lands right — it redirects.
+    const base = hasVehiclePath(vehicle)
+      ? vehiclePath(vehicle, page)
+      : page <= 1 ? `/model/${slug}` : `/model/${slug}/page/${page}`;
     const qs = sp.toString();
     return qs ? `${base}?${qs}` : base;
   };
@@ -363,8 +369,8 @@ function VehicleModelView({
       <StorePageHeader
         crumbs={[
           { label: 'Shop by vehicle', href: '/vehicles' },
-          ...(vehicle?.make ? [{ label: vehicle.make, href: `/vehicles/${encodeURIComponent(vehicle.make)}` }] : []),
-          currentPage > 1 ? { label: displayName, href: `/model/${slug}` } : { label: displayName },
+          ...(vehicle?.make ? [{ label: vehicle.make, href: vehicleMakePath(vehicle.make) }] : []),
+          currentPage > 1 ? { label: displayName, href: buildUrl(1) } : { label: displayName },
           ...(currentPage > 1 ? [{ label: `Page ${currentPage}` }] : []),
         ]}
         title={
@@ -557,7 +563,7 @@ function VehicleModelView({
                 .filter((v) => v && v._id && v.slug)
                 .slice(0, RELATED_LIMIT)
                 .map((relatedVehicle) => (
-                  <Link key={relatedVehicle._id} href={`/model/${encodeURIComponent(relatedVehicle.slug)}`} className="sp-tile">
+                  <Link key={relatedVehicle._id} href={vehicleLinkHref(relatedVehicle)} className="sp-tile">
                     <div className="sp-tile-media">
                       <VehicleImage
                         src={resolveRelatedVehicleImage(relatedVehicle)}

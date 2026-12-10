@@ -11,6 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage, type AttendanceStatus, type BreakKind, type PunchType } from '../../src/api';
 import { breaksLeft } from '../../src/alarms/plan';
+import { OnTimeAlarmsBanner } from '../../src/alarms/OnTimeAlarms';
 import { useEmployee } from '../../src/auth/session';
 import { usePunchQueue } from '../../src/punch/PunchProvider';
 import { formatClock, formatDay, formatMinutes, formatTime, greeting, istMonth } from '../../src/lib/dates';
@@ -82,6 +83,7 @@ export default function Today() {
   return (
     <Screen onRefresh={refresh}>
       <MovedTaskNote />
+      <OnTimeAlarmsBanner />
       <Card style={{ gap: 10 }}>
         <T kind="h1">
           {greeting(now)}, {first}

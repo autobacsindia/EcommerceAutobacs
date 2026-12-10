@@ -2152,6 +2152,15 @@ export async function list(actor, params = {}) {
   return { ...page, requests: await withDeals(await withHoldHistory(items), (r) => shape(r, actor)) };
 }
 
+/**
+ * Count and rupee total per team for the same filters as `list` (same
+ * visibility rule), in one aggregation. For Sprocket's payments report.
+ */
+export async function totalsByTeam(actor, params = {}) {
+  if (!seesAll(actor) && !isActiveStaff(actor)) throw fail('Not authorized.', 403);
+  return paymentRequestRepository.totalsByTeam(listQuery(actor, plainQuery(params)));
+}
+
 /** How many of this person's recent custom payments are read for category suggestions, and how many names are offered. */
 const CUSTOM_LABEL_ROWS = 200;
 const CUSTOM_LABELS_MAX = 30;
@@ -2570,9 +2579,15 @@ const destinationLabel = (p = {}) => {
   return `${p.bankName || 'Bank'} ${maskAccount(p.accountNumber)} · ${bankCodeLabel(p)}`;
 };
 
-/** The "to pay, by supplier" sorts: longest waiting first unless asked. */
+/**
+ * The "to pay, by supplier" sorts: newest first unless asked (owner, 2026-12-10:
+ * newest on top on every staff list) — the supplier with the most recent payment
+ * on top. "Waiting longest first" stays one pick away. The id breaks ties.
+ */
+const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const GROUP_SORTS = Object.freeze({
-  oldest: (a, b) => new Date(a.oldestAt) - new Date(b.oldestAt),
+  newest: (a, b) => new Date(b.newestAt) - new Date(a.newestAt) || byId(a, b),
+  oldest: (a, b) => new Date(a.oldestAt) - new Date(b.oldestAt) || byId(a, b),
   total_desc: (a, b) => b.total - a.total,
   count_desc: (a, b) => b.count - a.count,
   name: (a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }),
@@ -2599,9 +2614,10 @@ export async function supplierPayGroups(actor, params = {}) {
     const id = groupIdOf(r);
     const g = groups.get(id) || {
       id, name: r.payee.name, method: r.payee.method, destination: destinationLabel(r.payee),
-      count: 0, total: 0, onHold: 0, onHoldTotal: 0, bankNotice: false, oldestAt: r.createdAt,
+      count: 0, total: 0, onHold: 0, onHoldTotal: 0, bankNotice: false, oldestAt: r.createdAt, newestAt: r.createdAt,
     };
     g.name = r.payee.name; // newest name wins (rows are oldest first)
+    g.newestAt = r.createdAt;
     g.count += 1;
     // `total` is what is ready to pay. Held money is counted apart: a hold means
     // "don't pay this yet", so it must never sit inside the figure to send.
@@ -2620,7 +2636,7 @@ export async function supplierPayGroups(actor, params = {}) {
   const words = searchWords(f.q);
   const matches = (g) => (!['bank', 'upi'].includes(f.method) || g.method === f.method)
     && words.every((w) => text.get(g.id).includes(w) || (amountOf(w) !== null && (g.total === amountOf(w) || g.onHoldTotal === amountOf(w) || amounts.get(g.id).includes(amountOf(w)))));
-  const sortName = GROUP_SORTS[f.sort] ? f.sort : 'oldest';
+  const sortName = GROUP_SORTS[f.sort] ? f.sort : 'newest';
   const shown = [...groups.values()].filter(matches).sort(GROUP_SORTS[sortName]);
   return {
     groups: shown,
@@ -2630,16 +2646,17 @@ export async function supplierPayGroups(actor, params = {}) {
   };
 }
 
-/** One destination's approved supplier payments, oldest first. */
+/** One destination's approved supplier payments, newest first. */
 export async function supplierPayGroup(actor, groupId) {
   if (!seesAll(actor)) throw fail('Not authorized.', 403);
-  const all = (await paymentRequestRepository.findSupplierToPay(TO_PAY_CAP)).filter((r) => groupIdOf(r) === String(groupId));
+  // The read is oldest first (createdAt, _id); reversed, it is newest first on the same keys.
+  const all = (await paymentRequestRepository.findSupplierToPay(TO_PAY_CAP)).filter((r) => groupIdOf(r) === String(groupId)).reverse();
   if (!all.length) throw fail('Nothing left to pay for this supplier.', 404);
   const rows = await withHoldHistory(all);
   const sum = (list) => round2(list.reduce((n, r) => n + r.amount, 0));
   return {
     id: String(groupId),
-    name: rows[rows.length - 1].payee.name,
+    name: rows[0].payee.name, // the newest name
     destination: destinationLabel(rows[0].payee),
     // Ready to pay, and held — apart, as on the list (supplierPayGroups).
     total: sum(rows.filter((r) => r.status !== 'on_hold')),

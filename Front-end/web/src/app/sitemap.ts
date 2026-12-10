@@ -3,6 +3,7 @@ import * as Sentry from '@sentry/nextjs';
 import { getServerApiBase } from '@/lib/server-api';
 import { SITE_URL as BASE_URL } from '@/lib/siteUrl';
 import { blogPostUrl } from '@/lib/articleRoutes';
+import { VEHICLES_INDEX, hasVehiclePath, vehicleMakePath, vehiclePath } from '@/lib/vehicleUrl';
 
 /**
  * The site's single sitemap, served at /sitemap.xml — the exact path robots.ts
@@ -244,32 +245,81 @@ async function brandEntries(): Promise<Entries> {
 /**
  * Vehicle fitment pages — the long-tail catalogue surface ("Hilux accessories").
  *
- * Re-added 2026-12-02 on the marketing head's SEO advice (it was dropped on
- * 2026-11-24, #616). Only /model/[slug] is submitted, deliberately:
+ * Since 2026-12-10 these are the /vehicles URLs, built from the same backend list
+ * (/vehicles/sitemap) the pages themselves are gated on:
  *
- *  - /vehicles/<make>/<model> serves the same intent and canonicalises to
- *    /model/<slug>, so submitting both would put two of our own URLs in front of
- *    one query. /model/[slug] is the one we index.
- *  - /model/[slug]/page/N self-canonicalises and stays indexable, but deep pages
- *    are for crawlers to follow (real <a href> pagination), not for us to list.
+ *  - /vehicles                      the index
+ *  - /vehicles/<make>               one per make that has a listed vehicle
+ *  - /vehicles/<make>/<model>       each vehicle with active products
+ *
+ * /model/<slug> is NOT listed any more: it permanently redirects to the
+ * /vehicles/<make>/<model> page (the canonical), and submitting a redirect
+ * competes with its own destination. Deep pages (/page/N) self-canonicalise but
+ * are for crawlers to follow through real <a href> pagination, not for us to list.
+ *
+ * noindex: the index and make pages take their SEO from PageSeo, so the endpoint
+ * returns the /vehicles paths an admin set to noindex and they are dropped here.
+ * Vehicles have no seo subdoc; a vehicle is hidden by deactivating it (or having
+ * no active products), which the endpoint already filters on.
+ *
+ * URLs come from lib/vehicleUrl.ts — the same helper as the links, canonicals and
+ * redirects, so the sitemap can never list a spelling the page does not claim.
  *
  * A failed or malformed response THROWS rather than returning [], so collect()
- * serves the last good list instead of telling Google ~90 pages vanished.
+ * serves the last good list instead of telling Google ~110 pages vanished.
  */
+type SitemapVehicle = { slug?: string; make?: string; model?: string; updatedAt?: string };
+
+/** Newest of two optional ISO dates (undefined when neither parses). */
+function newer(a: Date | undefined, b: Date | undefined): Date | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  return a > b ? a : b;
+}
+
 async function vehicleEntries(): Promise<Entries> {
-  const data = await getJson<{ vehicles?: Array<{ slug?: string; updatedAt?: string }> }>(
+  const data = await getJson<{ vehicles?: SitemapVehicle[]; noindexPaths?: string[] }>(
     '/vehicles/sitemap',
     {},
   );
   if (!Array.isArray(data.vehicles)) throw new Error('vehicles sitemap returned no list');
-  return data.vehicles
-    .filter((v): v is { slug: string; updatedAt?: string } => typeof v?.slug === 'string' && v.slug.length > 0)
-    .map((v) => ({
-      url: `${BASE_URL}/model/${encodeURIComponent(v.slug)}`,
-      lastModified: safeDate(v.updatedAt),
+
+  // PageSeo stores paths lowercased; compare the same way.
+  const hidden = new Set((data.noindexPaths ?? []).map((p) => String(p).toLowerCase()));
+  const isHidden = (path: string) => hidden.has(path.toLowerCase());
+
+  const models: Entries = [];
+  // Case-insensitive per make: the make page canonicalises to one stored spelling.
+  const makes = new Map<string, { make: string; lastModified?: Date }>();
+  let newest: Date | undefined;
+
+  for (const v of data.vehicles) {
+    if (!hasVehiclePath(v)) continue; // no /vehicles URL without both parts
+    const lastModified = safeDate(v.updatedAt);
+    newest = newer(newest, lastModified);
+    const key = v.make.trim().toLowerCase();
+    const seen = makes.get(key);
+    makes.set(key, { make: seen?.make ?? v.make.trim(), lastModified: newer(seen?.lastModified, lastModified) });
+    const path = vehiclePath(v);
+    if (isHidden(path)) continue;
+    models.push({ url: `${BASE_URL}${path}`, lastModified, changeFrequency: 'weekly' as ChangeFreq, priority: 0.7 });
+  }
+
+  const makeEntries: Entries = [...makes.values()]
+    .map(({ make, lastModified }) => ({ path: vehicleMakePath(make), lastModified }))
+    .filter(({ path }) => !isHidden(path))
+    .map(({ path, lastModified }) => ({
+      url: `${BASE_URL}${path}`,
+      lastModified,
       changeFrequency: 'weekly' as ChangeFreq,
-      priority: 0.7,
+      priority: 0.6,
     }));
+
+  const index: Entries = isHidden(VEHICLES_INDEX)
+    ? []
+    : [{ url: `${BASE_URL}${VEHICLES_INDEX}`, lastModified: newest, changeFrequency: 'weekly' as ChangeFreq, priority: 0.7 }];
+
+  return [...index, ...makeEntries, ...models];
 }
 
 async function articleEntries(): Promise<Entries> {
