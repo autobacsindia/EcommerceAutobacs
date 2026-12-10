@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import apiClient from '@/lib/api';
 import { Car } from 'lucide-react';
 import { useVehicleMakes } from '@/hooks/queries/useVehicleMakes';
+import { vehiclePath } from '@/lib/vehicleUrl';
 
 interface VehicleMake {
   _id: string;
@@ -88,12 +89,9 @@ export default function HeaderVehicleSelector() {
 
   const handleBrowseParts = () => {
     if (selectedMake && selectedModel) {
-      const makeSlug = selectedMake.toLowerCase().replace(/\s+/g, '-');
-      const modelSlug = selectedModel.toLowerCase().replace(/\s+/g, '-');
-      const vehicleSlug = `${makeSlug}-${modelSlug}`;
       setIsOpen(false);
-      // Navigate to /model/[slug] which already works in production
-      router.push(`/model/${vehicleSlug}`);
+      // The vehicle's canonical page, from the make/model the API listed.
+      router.push(vehiclePath({ make: selectedMake, model: selectedModel }));
     }
   };
 

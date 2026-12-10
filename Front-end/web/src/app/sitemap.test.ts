@@ -25,7 +25,8 @@ const PRODUCTS = { products: [{ slug: 'led-bar', updatedAt: '2026-08-01T00:00:00
 const CATEGORIES = { categories: [{ slug: 'lighting', updatedAt: '2026-08-02T00:00:00.000Z' }] }
 const BRANDS = { brands: [{ slug: 'auxbeam', updatedAt: '2026-08-03T00:00:00.000Z' }] }
 const ARTICLES = { data: [{ slug: 'thar-roxx-accessories', publishedAt: '2026-08-04T00:00:00.000Z' }] }
-const VEHICLES = { vehicles: [{ slug: 'mahindra-thar-roxx', updatedAt: '2026-08-05T00:00:00.000Z' }] }
+const VEHICLES = { vehicles: [{ slug: 'mahindra-thar-roxx', make: 'Mahindra', model: 'Thar Roxx', updatedAt: '2026-08-05T00:00:00.000Z' }] }
+const THAR_ROXX = `${BASE}/vehicles/Mahindra/Thar%20Roxx`
 
 /** Route each upstream path to a canned body; `overrides` can fail one source. */
 function mockApi(overrides: Record<string, { ok?: boolean; body?: unknown }> = {}) {
@@ -80,27 +81,77 @@ describe('sitemap contents', () => {
     expect(found).not.toContain(`${BASE}/thar-roxx-accessories`)
   })
 
-  // Re-added 2026-12-02 (marketing SEO advice; reverses the 2026-11-24 drop).
-  // Only /model/<slug> is submitted — the /vehicles browse tree canonicalises to it.
-  it('submits every vehicle as /model/<slug>, and nothing under /vehicles', async () => {
+  // 2026-12-10: /vehicles/<make>/<model> is the canonical vehicle page, and
+  // /model/<slug> redirects to it — so the sitemap lists /vehicles, never /model.
+  it('submits the /vehicles index, each make and each vehicle — and no /model or /models URL', async () => {
     const found = await urls()
-    expect(found).toContain(`${BASE}/model/mahindra-thar-roxx`)
-    expect(found.some((u) => u.startsWith(`${BASE}/vehicles`))).toBe(false)
-    expect(found.some((u) => /\/model\/[^/]+\/page\//.test(u))).toBe(false)
+    expect(found).toContain(`${BASE}/vehicles`)
+    expect(found).toContain(`${BASE}/vehicles/Mahindra`)
+    expect(found).toContain(THAR_ROXX)
+    expect(found.some((u) => /\/models?(\/|$)/.test(u.slice(BASE.length)))).toBe(false)
+    expect(found.some((u) => /\/page\/\d/.test(u))).toBe(false)
   })
 
-  it('gives a vehicle entry its real updatedAt and skips rows with no slug', async () => {
+  it('lists one make page per make (case-insensitive) with its newest vehicle date', async () => {
     mockApi({
       vehicles: { body: { vehicles: [
-        { slug: 'toyota-hilux-travo', updatedAt: '2026-11-30T08:44:27.000Z' },
-        { slug: '' },
+        { slug: 'toyota-hilux-travo', make: 'Toyota', model: 'Hilux Travo', updatedAt: '2026-11-30T08:44:27.000Z' },
+        { slug: 'toyota-fortuner', make: 'toyota', model: 'Fortuner', updatedAt: '2026-12-01T00:00:00.000Z' },
+        { slug: 'land-rover-defender', make: 'Land Rover', model: 'Defender', updatedAt: '2026-10-01T00:00:00.000Z' },
+        { slug: 'mitsubishi-pajero', make: 'Mitsubishi', model: 'Pajero SFX / GLX', updatedAt: '2026-10-01T00:00:00.000Z' },
+      ] } },
+    })
+    const entries = await sitemap()
+    const vehicleUrls = entries.map((e) => e.url).filter((u) => u.startsWith(`${BASE}/vehicles`))
+    expect(vehicleUrls).toEqual([
+      `${BASE}/vehicles`,
+      `${BASE}/vehicles/Toyota`,
+      `${BASE}/vehicles/Land%20Rover`,
+      `${BASE}/vehicles/Mitsubishi`,
+      `${BASE}/vehicles/Toyota/Hilux%20Travo`,
+      `${BASE}/vehicles/toyota/Fortuner`,
+      `${BASE}/vehicles/Land%20Rover/Defender`,
+      // A slash in a model name stays inside its segment.
+      `${BASE}/vehicles/Mitsubishi/Pajero%20SFX%20%2F%20GLX`,
+    ])
+    const toyota = entries.find((e) => e.url === `${BASE}/vehicles/Toyota`)
+    expect(toyota?.lastModified).toEqual(new Date('2026-12-01T00:00:00.000Z'))
+    const index = entries.find((e) => e.url === `${BASE}/vehicles`)
+    expect(index?.lastModified).toEqual(new Date('2026-12-01T00:00:00.000Z'))
+  })
+
+  it('gives a vehicle entry its real updatedAt and skips rows without make + model', async () => {
+    mockApi({
+      vehicles: { body: { vehicles: [
+        { slug: 'toyota-hilux-travo', make: 'Toyota', model: 'Hilux Travo', updatedAt: '2026-11-30T08:44:27.000Z' },
+        { slug: 'no-model', make: 'Toyota' },
+        { slug: 'no-make', model: 'Hilux' },
         { updatedAt: '2026-11-30T08:44:27.000Z' },
       ] } },
     })
     const entries = await sitemap()
-    const models = entries.filter((e) => e.url.includes('/model/'))
-    expect(models.map((e) => e.url)).toEqual([`${BASE}/model/toyota-hilux-travo`])
+    const models = entries.filter((e) => /\/vehicles\/[^/]+\/[^/]+$/.test(e.url))
+    expect(models.map((e) => e.url)).toEqual([`${BASE}/vehicles/Toyota/Hilux%20Travo`])
     expect(models[0].lastModified).toEqual(new Date('2026-11-30T08:44:27.000Z'))
+  })
+
+  it('drops the /vehicles pages an admin set to noindex (PageSeo paths are lowercase)', async () => {
+    mockApi({
+      vehicles: { body: {
+        noindexPaths: ['/vehicles/land%20rover', '/vehicles'],
+        vehicles: [
+          { slug: 'toyota-hilux', make: 'Toyota', model: 'Hilux', updatedAt: '2026-11-30T00:00:00.000Z' },
+          { slug: 'land-rover-defender', make: 'Land Rover', model: 'Defender', updatedAt: '2026-10-01T00:00:00.000Z' },
+        ],
+      } },
+    })
+    const found = await urls()
+    expect(found).not.toContain(`${BASE}/vehicles`)
+    expect(found).not.toContain(`${BASE}/vehicles/Land%20Rover`)
+    // Hiding a make page hides that page only, not its vehicles.
+    expect(found).toContain(`${BASE}/vehicles/Land%20Rover/Defender`)
+    expect(found).toContain(`${BASE}/vehicles/Toyota`)
+    expect(found).toContain(`${BASE}/vehicles/Toyota/Hilux`)
   })
 
   it('emits the home page without a trailing slash', async () => {
@@ -173,7 +224,7 @@ describe('upstream failure', () => {
     const fresh = (await import('./sitemap')).default
     mockApi({ vehicles: { ok: false } })
     const found = (await fresh()).map((e) => e.url)
-    expect(found.some((u) => u.includes('/model/'))).toBe(false)
+    expect(found.some((u) => u.startsWith(`${BASE}/vehicles`))).toBe(false)
     expect(found).toContain(`${BASE}/products/led-bar`)
     expect(found).toContain(`${BASE}/categories/lighting`)
     expect(found).toContain(`${BASE}/brands/auxbeam`)
@@ -183,13 +234,13 @@ describe('upstream failure', () => {
   it('serves the last good vehicle list when the vehicles API fails', async () => {
     await sitemap() // warms the per-source cache
     mockApi({ vehicles: { ok: false } })
-    expect(await urls()).toContain(`${BASE}/model/mahindra-thar-roxx`)
+    expect(await urls()).toContain(THAR_ROXX)
   })
 
   it('treats a malformed vehicles body as a failure, not as "no vehicles"', async () => {
     await sitemap()
     mockApi({ vehicles: { body: { error: 'oops' } } })
-    expect(await urls()).toContain(`${BASE}/model/mahindra-thar-roxx`)
+    expect(await urls()).toContain(THAR_ROXX)
   })
 
   it('keeps the other sources when one API is down', async () => {
