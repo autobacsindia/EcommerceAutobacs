@@ -44,7 +44,8 @@ const inbox = await import('../services/staffTaskInboxService.js');
 const DUE = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
 const req = { headers: {}, ip: '127.0.0.1', connection: {}, get: () => '' };
-const settle = () => new Promise((r) => setTimeout(r, 40));
+// Wait for the pop-ups/phone pushes actually in flight, not a guessed sleep.
+const settle = () => tasks.whenPopUpsSent();
 const raw = (id) => StaffTask.findById(id).lean();
 let n = 0;
 const person = (role, staff, name) => {
@@ -68,7 +69,7 @@ const patch = async (actor, id, input) => tasks.updateTask(actor, id, { rev: (aw
 let priya, arun, bala, sam;
 beforeAll(async () => { await StaffTask.syncIndexes(); await StaffTaskInbox.syncIndexes(); });
 beforeEach(async () => {
-  pushes.length = 0;
+  await tasks.whenPopUpsSent(); pushes.length = 0;
   priya = await person('staff', { team: 'procurement', isHead: true }, 'Priya');
   arun = await person('staff', { team: 'procurement' }, 'Arun');
   bala = await person('staff', { team: 'procurement' }, 'Bala');

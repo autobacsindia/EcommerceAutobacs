@@ -39,7 +39,8 @@ const tasks = await import('../services/staffTaskService.js');
 const req = { headers: {}, ip: '127.0.0.1', connection: {}, get: () => '' };
 const DAY = 24 * 60 * 60 * 1000;
 const day = (offset = 0) => tasks.todayIST(new Date(Date.now() + offset * DAY));
-const settle = () => new Promise((r) => setTimeout(r, 30));
+// Wait for the pop-ups/phone pushes actually in flight, not a guessed sleep.
+const settle = () => tasks.whenPopUpsSent();
 const status = (code, fn, message) => expect(fn()).rejects.toMatchObject({ statusCode: code, ...(message && { message: expect.stringMatching(message) }) });
 
 let n = 0;
@@ -65,7 +66,7 @@ const pushedTo = (u) => pushes.filter((p) => p.recipients.some((r) => r.userId =
 let admin, head, arun, bala, salesHead;
 beforeAll(async () => { await StaffTask.init(); });
 beforeEach(async () => {
-  pushes.length = 0;
+  await tasks.whenPopUpsSent(); pushes.length = 0;
   admin = await person('admin', null, 'Owner');
   head = await person('staff', { team: 'procurement', isHead: true }, 'Priya');
   arun = await person('staff', { team: 'procurement' }, 'Arun');
@@ -147,7 +148,7 @@ describe('deciding a new date', () => {
   it('approving moves the date, counts the miss and keeps the record', async () => {
     const t = await goLate(await make(arun, { assigneeId: String(bala._id) }));
     const asked = await ask(bala, t);
-    pushes.length = 0;
+    await tasks.whenPopUpsSent(); pushes.length = 0;
     const done = await decide(head, asked, 'approve');
     await settle();
     expect(done).toMatchObject({ dueOn: day(2), overdue: false, misses: 1, danger: false });
@@ -195,7 +196,7 @@ describe('missing again', () => {
     const late2 = await goLate(first);
     const seen = await view(bala, late2);
     expect(seen).toMatchObject({ misses: 2, danger: true, needsReason: true });
-    pushes.length = 0;
+    await tasks.whenPopUpsSent(); pushes.length = 0;
     await ask(bala, late2);
     await settle();
     // Priya decides both asks (she is Bala's head); the second one carries the danger sign.

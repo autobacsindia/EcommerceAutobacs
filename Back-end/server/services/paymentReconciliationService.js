@@ -42,9 +42,11 @@ export const WEBHOOK_LAST_SEEN_KEY = 'razorpay:webhook:last_seen';
 /**
  * Run one reconciliation pass. Best-effort and idempotent: any per-order failure is
  * logged and the sweep continues. Returns a summary for logs/metrics.
- * @returns {Promise<{scanned:number, unresolved:number, recovered:number, failed:number}>}
- *   `unresolved` = of those scanned, how many were still at paymentStatus 'pending'.
- *   That, not `scanned`, is what makes webhook silence meaningful.
+ * @returns {Promise<{scanned:number, unresolved:number, abandoned:number, recovered:number, failed:number}>}
+ *   `unresolved` = of those scanned, how many were still at paymentStatus 'pending'
+ *   AND had a payment attempt at Razorpay (or Razorpay could not be asked). That,
+ *   not `scanned`, is what makes webhook silence meaningful.
+ *   `abandoned` = pending orders with no payment attempt at all (no webhook owed).
  */
 export async function reconcileStuckPayments() {
   const now = Date.now();
@@ -55,23 +57,35 @@ export async function reconcileStuckPayments() {
   if (stuck.length === 0) {
     // Shape must match the full-sweep return, including `unresolved` — callers and
     // dashboards read that field to decide whether webhook silence is meaningful.
-    return { scanned: 0, unresolved: 0, recovered: 0, failed: 0 };
+    return { scanned: 0, unresolved: 0, abandoned: 0, recovered: 0, failed: 0 };
   }
 
-  // Snapshot the liveness input BEFORE any recovery runs. The question the alert
-  // asks is "how many orders were awaiting an outcome when we looked?", which is a
-  // property of the fetched set, not of what the sweep then did to them. Computing
-  // it afterwards would silently depend on whether reconcileOrder mutates the
-  // in-memory doc (today it does not — it passes an id to processPaymentSuccess —
-  // but that is not this function's invariant to rely on).
-  const unresolved = stuck.filter((o) => o.paymentStatus === 'pending').length;
-
+  // Liveness input. An order is UNRESOLVED — evidence that a webhook may be owed
+  // and missing — only when BOTH hold:
+  //   1. its paymentStatus is still 'pending' (snapshotted from the fetched doc,
+  //      before any recovery runs: the question is "what did we find?", not "what
+  //      did the sweep then do?"), and
+  //   2. Razorpay reports at least one payment attempt on its order — or we could
+  //      not ask (an API error stays conservative and counts).
+  // A pending order with ZERO attempts is a customer who opened checkout and left
+  // without paying. Razorpay has no event to send for it, so webhook silence says
+  // nothing. Counting those made this alert fire every 10 minutes on 2026-12-10
+  // (4 abandoned checkouts, 0 attempts each, webhooks healthy — the last paid
+  // order had arrived by webhook at 08:07Z).
+  let unresolved = 0;
+  let abandoned = 0;
   let recovered = 0;
   let failed = 0;
 
   for (const order of stuck) {
+    const wasPending = order.paymentStatus === 'pending';
     try {
       const result = await razorpayService.reconcileOrder(order);
+      if (wasPending) {
+        // `attempts` missing = an older/unknown result shape — stay conservative.
+        if (result.attempts === 0) abandoned += 1;
+        else unresolved += 1;
+      }
       if (result.recovered) {
         recovered += 1;
         // A recovered order is proof a webhook was missed. Warn (not error): the
@@ -86,6 +100,7 @@ export async function reconcileStuckPayments() {
       }
     } catch (err) {
       failed += 1;
+      if (wasPending) unresolved += 1;
       // Amount/currency mismatch or a processing error — never fatal to the sweep.
       console.error(`[Reconcile] Failed to reconcile order ${order._id}:`, err.message);
       Sentry.withScope((scope) => {
@@ -105,9 +120,9 @@ export async function reconcileStuckPayments() {
   await maybeAlertWebhooksDown(unresolved, now);
 
   console.log(
-    `[Reconcile] Sweep complete | scanned: ${stuck.length} | unresolved: ${unresolved} | recovered: ${recovered} | failed: ${failed}`
+    `[Reconcile] Sweep complete | scanned: ${stuck.length} | unresolved: ${unresolved} | abandoned: ${abandoned} | recovered: ${recovered} | failed: ${failed}`
   );
-  return { scanned: stuck.length, unresolved, recovered, failed };
+  return { scanned: stuck.length, unresolved, abandoned, recovered, failed };
 }
 
 /**

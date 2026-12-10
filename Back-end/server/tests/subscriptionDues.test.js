@@ -225,7 +225,10 @@ describe('Subscriptions & dues', () => {
 
     it('nothing stored anywhere holds a 12+ digit run', async () => {
       await add(dev);
-      const raw = JSON.stringify(await SubscriptionDue.find().lean());
+      // Database ids (24 hex chars) are random and can hold 12+ digits in a row
+      // ("…624453520807…" failed CI on 2026-12-10); they are not card numbers, so
+      // blank them before looking. Any other 12+ digit run still fails.
+      const raw = JSON.stringify(await SubscriptionDue.find().lean()).replace(/\b[0-9a-f]{24}\b/g, '<id>');
       expect(raw).not.toMatch(/\d{12,}/);
     });
   });

@@ -37,7 +37,8 @@ const tasks = await import('../services/staffTaskService.js');
 const req = { headers: {}, ip: '127.0.0.1', connection: {}, get: () => '' };
 const DAY = 24 * 60 * 60 * 1000;
 const day = (offset = 0) => tasks.todayIST(new Date(Date.now() + offset * DAY));
-const settle = () => new Promise((r) => setTimeout(r, 30));
+// Wait for the pop-ups/phone pushes actually in flight, not a guessed sleep.
+const settle = () => tasks.whenPopUpsSent();
 const status = (code, fn, message) => expect(fn()).rejects.toMatchObject({ statusCode: code, ...(message && { message: expect.stringMatching(message) }) });
 
 let n = 0;
@@ -58,7 +59,7 @@ const ids = (list) => list.map((p) => p.name);
 let admin, arun, bala, chitra;
 beforeAll(async () => { await StaffTask.init(); });
 beforeEach(async () => {
-  pushes.length = 0;
+  await tasks.whenPopUpsSent(); pushes.length = 0;
   admin = await person('admin', null, 'Owner');
   arun = await person('staff', { team: 'procurement' }, 'Arun');
   bala = await person('staff', { team: 'procurement' }, 'Bala');

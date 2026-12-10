@@ -54,7 +54,9 @@ const DUE = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 const req = { headers: {}, ip: '127.0.0.1', connection: {}, get: () => '' };
 const DAY = 24 * 60 * 60 * 1000;
 const day = (offset = 0) => tasks.todayIST(new Date(Date.now() + offset * DAY));
-const settle = () => new Promise((r) => setTimeout(r, 30)); // pop-ups are fire-and-forget
+// Pop-ups are fire-and-forget: wait for the ones actually in flight, not a guessed
+// sleep (a 30 ms sleep lost pushes on a busy CI runner, 2026-12-10).
+const settle = () => tasks.whenPopUpsSent();
 
 let n = 0;
 const person = (role, staff, name) => {
@@ -77,7 +79,7 @@ const status = (code, fn) => expect(fn()).rejects.toMatchObject({ statusCode: co
 let admin, procHead, procA, procB, salesHead, salesA, gone;
 beforeAll(async () => { await StaffTask.init(); await StaffTaskComment.init(); });
 beforeEach(async () => {
-  pushes.length = 0;
+  await tasks.whenPopUpsSent(); pushes.length = 0;
   push.fail = false;
   admin = await person('admin', null, 'Owner');
   procHead = await person('staff', { team: 'procurement', isHead: true }, 'Priya');
@@ -203,7 +205,7 @@ describe('changing a task', () => {
   it('the head reassigns, even to another team: the team follows the person, and they get a pop-up', async () => {
     const t = await make(procHead, { assigneeId: String(procA._id) });
     await settle();
-    pushes.length = 0;
+    await tasks.whenPopUpsSent(); pushes.length = 0;
     const r = await tasks.updateTask(procHead, t.id, { rev: t.rev, assigneeId: String(procB._id) }, req);
     expect(r.assignee.name).toBe('Bala');
     await settle();
@@ -224,7 +226,7 @@ describe('changing a task', () => {
     await status(403, () => tasks.updateTask(salesA, t.id, { rev: t.rev, assigneeId: String(procB._id) }, req));
     await status(404, () => tasks.updateTask(procB, t.id, { rev: t.rev, assigneeId: String(procB._id) }, req));
     await settle();
-    pushes.length = 0;
+    await tasks.whenPopUpsSent(); pushes.length = 0;
     const r = await tasks.updateTask(procA, t.id, { rev: t.rev, assigneeId: String(salesHead._id) }, req);
     expect(r.assignee.name).toBe('Hari');
     await settle();
