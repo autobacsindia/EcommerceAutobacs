@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { FESTIVAL_THEME_KEYS, DEFAULT_FESTIVAL_THEME_KEY } from '../config/festivalThemes.js';
+import noLegacyWpUrlsPlugin from './plugins/noLegacyWpUrls.js';
 
 /**
  * FestivalTheme — singleton switch for the storefront's festive decoration
@@ -32,5 +33,7 @@ FestivalThemeSchema.statics.getSingleton = async function () {
     { upsert: true, new: true, setDefaultsOnInsert: true, lean: true },
   );
 };
+
+FestivalThemeSchema.plugin(noLegacyWpUrlsPlugin);
 
 export default mongoose.model('FestivalTheme', FestivalThemeSchema);

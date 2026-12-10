@@ -11,6 +11,7 @@ import { vehicleProductsParams, isDefaultVehicleView, type VehicleListingSeed } 
 import { vehicleService, VEHICLE_IMAGE_MAP, CROSS_RELATED_SLUG_MAP, getVehicleImageUrl } from '@/services/vehicleService';
 import type { Product } from '@/lib/types';
 import StoreProductCard from '@/components/products/redesign/StoreProductCard';
+import { GRID_PRIORITY_IMAGES } from '@/components/products/ProductGrid';
 import StorePageHeader from '@/components/store/StorePageHeader';
 import VehicleImage from '@/components/vehicles/VehicleImage';
 import { useCampaignProductRates } from '@/hooks/queries/useCampaignProductRates';
@@ -461,12 +462,21 @@ function VehicleModelView({
                 <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
                   {products
                     .filter((p) => p && (p._id || (p as { id?: string }).id))
-                    .map((product) => {
+                    .map((product, index) => {
                       const pid = product._id || (product as { id?: string }).id;
                       return (
                         <StoreProductCard
                           key={pid}
                           product={product}
+                          // The first row is on screen before any scroll and one of
+                          // its photos is the page's largest paint. Without this the
+                          // photo is lazy AND starts at opacity-0 until React has
+                          // hydrated (EnhancedImage's fade), so on a slow phone the
+                          // grid stayed pictureless until every script had run:
+                          // 4.1–5.0 s here against 2.1 s on a category page, which
+                          // already does this through ProductGrid (measured live,
+                          // 2026-12-08, 4x CPU + slow 4G).
+                          priority={index < GRID_PRIORITY_IMAGES}
                           featured={product.isFeatured || (product as { featured?: boolean }).featured}
                           fitmentBadge={displayName}
                           campaignRate={campaignBadgeVisible && pid ? campaignData?.rates?.[pid] : null}

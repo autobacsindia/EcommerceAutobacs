@@ -92,7 +92,7 @@ jobs:
         if: steps.pending.outputs.count != '0'
         run: |
           set -euo pipefail
-          for wf in ci.yml ci-frontend.yml security.yml; do
+          for wf in ci.yml ci-backend-full.yml ci-frontend.yml security.yml; do
             gh workflow run "$wf" --ref develop
           done
 

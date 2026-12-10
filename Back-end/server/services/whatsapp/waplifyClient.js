@@ -163,4 +163,100 @@ export async function sendWaplifyText({ to, text, contactName }, cfg, fetchImpl 
   throw error;
 }
 
-export default { sendWaplifyTemplate, sendWaplifyText };
+/**
+ * The account's WhatsApp templates (read-only).
+ *
+ *   GET {baseUrl}/api/v1/templates/
+ *   → templates with { name, status: APPROVED|PENDING|REJECTED, body, variable_count,
+ *     requires_media, header_format, parameter_format }
+ *
+ * The docs show the fields, not the envelope, so a bare array and the usual
+ * `{ templates | data | results: [...] }` wrappers are all read.
+ *
+ * @param {{apiKey: string, baseUrl: string}} cfg
+ * @param {typeof fetch} [fetchImpl]
+ * @returns {Promise<object[]>}
+ * @throws {WhatsAppSendError}
+ */
+export async function listWaplifyTemplates(cfg, fetchImpl = fetch) {
+  let res;
+  try {
+    res = await fetchImpl(`${cfg.baseUrl}/api/v1/templates/`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${cfg.apiKey}` },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new WhatsAppSendError(`Waplify templates request failed: ${err.message}`, { transient: true });
+  }
+  let json = null;
+  try { json = await res.json(); } catch { json = null; }
+  if (!res.ok) {
+    const authRefused = res.status === 401 || res.status === 403;
+    throw new WhatsAppSendError(
+      `Waplify templates refused (HTTP ${res.status}): ${authRefused ? AUTH_REASON : reasonOf(json, res.status)}`,
+      { transient: res.status === 429 || res.status >= 500, code: null, httpStatus: res.status },
+    );
+  }
+  const list = Array.isArray(json) ? json : (json?.templates ?? json?.data ?? json?.results ?? []);
+  return Array.isArray(list) ? list : [];
+}
+
+/** One JSON call to Waplify's conversation/agent API. Throws WhatsAppSendError. */
+async function waplifyJson(method, path, cfg, fetchImpl, body) {
+  let res;
+  try {
+    res = await fetchImpl(`${cfg.baseUrl}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${cfg.apiKey}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new WhatsAppSendError(`Waplify request failed: ${err.message}`, { transient: true });
+  }
+  let json = null;
+  try { json = await res.json(); } catch { json = null; }
+  if (!res.ok) {
+    const authRefused = res.status === 401 || res.status === 403;
+    throw new WhatsAppSendError(
+      `Waplify ${method} ${path.split('/').slice(0, 4).join('/')} refused (HTTP ${res.status}): ${authRefused ? AUTH_REASON : reasonOf(json, res.status)}`,
+      { transient: res.status === 429 || res.status >= 500, code: null, httpStatus: res.status },
+    );
+  }
+  return json;
+}
+
+/**
+ * The Waplify team members (inbox agents).
+ *   GET {baseUrl}/api/v1/agents/ → [{ user_id, full_name, email, role, status }]
+ * `status` is active / deactivated membership — Waplify has no Available/Away API.
+ * @returns {Promise<{userId: string, email: string, name: string, active: boolean}[]>}
+ */
+export async function listWaplifyAgents(cfg, fetchImpl = fetch) {
+  const json = await waplifyJson('GET', '/api/v1/agents/', cfg, fetchImpl);
+  const list = Array.isArray(json) ? json : (json?.agents ?? json?.data ?? json?.results ?? []);
+  return (Array.isArray(list) ? list : []).filter((a) => a && a.user_id != null).map((a) => ({
+    userId: String(a.user_id),
+    email: String(a.email || '').trim().toLowerCase(),
+    name: String(a.full_name || ''),
+    active: String(a.status || 'active').toLowerCase() !== 'deactivated',
+  }));
+}
+
+/**
+ * Assign the customer's Waplify conversation to an agent.
+ *   POST {baseUrl}/api/v1/conversations/{contact_phone}/assign { user_id, note?, waba_phone_id? }
+ */
+export async function assignWaplifyConversation({ to, agentUserId, note }, cfg, fetchImpl = fetch) {
+  const phone = String(to).replace(/^\+/, '');
+  await waplifyJson('POST', `/api/v1/conversations/${encodeURIComponent(phone)}/assign`, cfg, fetchImpl, {
+    user_id: agentUserId,
+    ...(note ? { note: String(note).slice(0, 200) } : {}),
+    ...(cfg.wabaPhoneId ? { waba_phone_id: cfg.wabaPhoneId } : {}),
+  });
+}
+
+export default {
+  sendWaplifyTemplate, sendWaplifyText, listWaplifyTemplates, listWaplifyAgents, assignWaplifyConversation,
+};

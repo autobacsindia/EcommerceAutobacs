@@ -259,10 +259,10 @@ export const useRazorpay = ({
             if (isPaymentProcessed) return;
             if (!dismissTracked) {
               dismissTracked = true;
+              // The customer closed the window: a choice, not a website error. It is
+              // counted in the payment funnel (analytics) only; failures, declines and
+              // verify errors below still go to Website errors.
               trackRazorpayDismissed(funnel);
-              // The customer closed the window: a warning, not a failure — a run of
-              // these on one step still points at a problem worth a look.
-              reportClientError({ feature: 'payment', step: 'dismissed', level: 'warning', message: 'Customer closed the payment window before paying', orderId, context: { method: funnel.method } });
             }
 
             toast('Payment cancelled', { icon: 'ℹ️' });

@@ -2,7 +2,7 @@ import orderRepository from '../repositories/orderRepository.js';
 import { canViewAllOrders } from '../middleware/authMiddleware.js';
 import { CUSTOMER_LIST_FIELDS, ADMIN_LIST_FIELDS } from '../repositories/orderProjections.js';
 import orderExtraChargeRepository from '../repositories/orderExtraChargeRepository.js';
-import { groupByOrder, orderAtCurrentPrice, priceUpdateOf, rowExtras } from '../utils/extraCharge.js';
+import { groupByOrder, priceUpdateOf, rowExtras } from '../utils/extraCharge.js';
 import { orderNet, withoutRawCorrections } from '../utils/orderNet.js';
 import { shipmentsForViewer } from '../utils/shipmentView.js';
 import paymentRepository from '../repositories/paymentRepository.js';
@@ -19,7 +19,7 @@ import offlineRefundService from '../services/offlineRefundService.js';
 import { isAlreadyRefundedAtGateway, alreadyRefundedGuidance } from '../utils/gatewayRefundErrors.js';
 import { knownGatewayRefundIds } from '../utils/refundReconcile.js';
 import { reconcileOrderRefunds } from '../services/refundReconcileService.js';
-import { STAFF_TEAMS } from '../config/staff.js';
+import { mayCheckRazorpay } from '../utils/refundCheckAccess.js';
 import { remainingCancellable } from '../utils/orderCancellation.js';
 import { subtotalBeforeTax } from '../utils/money.js';
 import { refundRowsOf } from '../utils/refundRows.js';
@@ -38,7 +38,7 @@ import { customerOrderProgress } from '../utils/customerOrderProgress.js';
 import { orderMoment } from '../utils/orderMoment.js';
 import { IN_FLIGHT_RETURN_STATUSES } from '../config/returnPolicy.js';
 import { STORE_TZ_OFFSET } from '../utils/storeTime.js';
-import { generateInvoicePdf, summaryFileName } from '../services/invoiceService.js';
+import { buildOrderSummaryDownload, summaryAvailable, SUMMARY_NOT_READY_MESSAGE } from '../services/orderSummaryDownload.js';
 import { getNotificationsQueue } from '../queue/queues.js';
 import { describeEmiPlan, supportsPartialRefund } from '../utils/paymentMethodDetails.js';
 import crypto from 'crypto';
@@ -449,22 +449,13 @@ export const downloadInvoice = async (req, res) => {
 
   // A summary of what was paid only exists once money has changed hands — gate on the PAYMENT axis,
   // not fulfillment (an order can be paid but not yet shipped).
-  if (order.paymentStatus !== 'paid' && order.paymentStatus !== 'refunded') {
-    return res.status(409).json({
-      success: false,
-      message: 'The order summary is available once payment is confirmed'
-    });
+  if (!summaryAvailable(order)) {
+    return res.status(409).json({ success: false, message: SUMMARY_NOT_READY_MESSAGE });
   }
 
-  const user = order.user && typeof order.user === 'object' ? order.user : null;
-
   // The ORDER SUMMARY (the website issues no invoices; Accounts send the GST invoice
-  // after dispatch). No invoice number is assigned here any more.
-  // A price change the customer paid outside the website shows on its line and in the
-  // totals (a display copy — the order record itself is never rewritten).
-  const extras = await orderExtraChargeRepository.findByOrder(order._id);
-  const pdf = await generateInvoicePdf(orderAtCurrentPrice(order, extras), user);
-  const filename = summaryFileName(order);
+  // after dispatch). Same builder as the staff panel's download (services/orderSummaryDownload.js).
+  const { pdf, filename } = await buildOrderSummaryDownload(order);
 
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
@@ -969,15 +960,16 @@ export const refundAll = async (req, res) => {
 // @desc    "Check Razorpay": record refunds Razorpay holds that this order has no record of
 //          (typically refunded by hand in the Razorpay dashboard)
 // @route   POST /orders/:id/refunds/check-razorpay
-// @access  Admin, Accounts
+// @access  Admin, Accounts, Marketing head (utils/refundCheckAccess.js)
 //
 // Reads Razorpay and records only what it finds, matched by Razorpay refund id — it can
 // never send money, and a second press changes nothing.
 export const checkRazorpayRefunds = async (req, res) => {
-  const u = req.user;
-  const accounts = u?.role === 'staff' && u.staff?.active === true && u.staff?.team === STAFF_TEAMS.ACCOUNTS;
-  if (u?.role !== 'admin' && !accounts) {
-    return res.status(403).json({ success: false, message: 'Only Admin and Accounts can check refunds with Razorpay.' });
+  if (!mayCheckRazorpay(req.user)) {
+    return res.status(403).json({
+      success: false,
+      message: 'Only Admin, Accounts and the Marketing head can check refunds with Razorpay.',
+    });
   }
   const result = await reconcileOrderRefunds(req.params.id, { userId: req.user.id });
   const { statusCode, ...body } = result;

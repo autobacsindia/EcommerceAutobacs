@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import RegisterPage from './page';
+import RegisterPage from './RegisterClient';
 import { useAuth } from '@/context/AuthContext';
 import { navigateTo } from '@/lib/utils/navigation';
 

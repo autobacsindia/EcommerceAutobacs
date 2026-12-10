@@ -34,6 +34,14 @@ export const MOCK_REFUND_ORDER: WorkOrder = {
 };
 setMockWorkOrder(MOCK_REFUND_ORDER);
 
+const ADMIN = () => process.env.EXPO_PUBLIC_WS_MOCK_TEAM === 'admin';
+/** The demo admin sees one bank refund Accounts already sent, waiting to be paid. */
+const waitingPayout = (): ReturnDetail['payout'] => (ADMIN() ? {
+  status: 'waiting_admin', statusLabel: 'Waiting for the admin to pay', accountName: 'Shree Motors', accountNumber: 'XXXXXXXX4821',
+  ifsc: 'HDFC0001234', bankName: 'HDFC Bank', upiId: '', amount: 19100, requestedByName: 'Demo Accounts', requestedAt: ago(1), rev: 1,
+  decidedByName: '', rejectReason: '', can: { edit: false, cancel: false, pay: true, reject: true },
+} as NonNullable<ReturnDetail['payout']> : null);
+
 let returns: ReturnDetail[] = [
   {
     id: 'rr1', ref: 'RT-0091', orderId: 'o2', orderNumber: 'AB-10377', customer: 'Meera S', status: 'received', stage: 'Refund due',
@@ -43,7 +51,7 @@ let returns: ReturnDetail[] = [
   {
     id: 'rr2', ref: 'RT-0094', orderId: 'o2', orderNumber: 'AB-10391', customer: 'Shree Motors', status: 'received', stage: 'Refund due',
     items: [{ name: 'Bull bar', quantity: 1, reasonLabel: 'Damaged on arrival' }], customerContact: { name: 'Shree Motors', phone: '9800000042' },
-    refundDetail: { status: 'pending' }, refundRoute: 'offline', payout: null, can: { refund: true },
+    refundDetail: { status: 'pending' }, refundRoute: 'offline', payout: waitingPayout(), can: { refund: true },
   },
 ];
 
@@ -157,7 +165,7 @@ export function createMockMoneyApi(): MoneyApi {
           status: 'waiting_admin', statusLabel: 'Waiting for the admin to pay', accountName: input.bank.accountName,
           accountNumber: `XXXXXXXX${input.bank.accountNumber.slice(-4)}`, ifsc: input.bank.ifsc.toUpperCase(), bankName: input.bank.bankName, upiId: input.bank.upiId,
           amount: p.refundNow, requestedByName: 'Demo Staff', requestedAt: ago(0), rev: (x.payout?.rev ?? 0) + 1, decidedByName: '', rejectReason: '',
-          can: { edit: true, cancel: true, pay: false, reject: false },
+          can: { edit: !ADMIN(), cancel: !ADMIN(), pay: ADMIN(), reject: ADMIN() },
         },
       } : x));
     },
@@ -166,6 +174,32 @@ export function createMockMoneyApi(): MoneyApi {
       const r = returns.find((x) => x.id === id);
       if (r?.payout?.rev !== rev) throw new ApiError('This changed since you opened it. Pull down to refresh.', 409);
       returns = returns.map((x) => (x.id === id ? { ...x, payout: { ...x.payout!, status: 'cancelled', statusLabel: 'Cancelled', can: { edit: false, cancel: false, pay: false, reject: false } } } : x));
+    },
+    async revealPayout(id) {
+      await wait(300);
+      const r = returns.find((x) => x.id === id);
+      if (!r?.payout) throw new ApiError('There is no refund request here.', 404);
+      returns = returns.map((x) => (x.id === id ? { ...x, payout: { ...x.payout!, revealedAt: ago(0), revealedByName: 'Demo Admin', can: { ...x.payout!.can, edit: false, cancel: false } } } : x));
+      return `1234567890${r.payout.accountNumber.slice(-4)}`;
+    },
+    async payPayout(id, input) {
+      await wait(500);
+      const r = returns.find((x) => x.id === id);
+      if (r?.payout?.status !== 'waiting_admin') throw new ApiError('There is no refund waiting for you to pay.', 409);
+      if (r.payout.rev !== input.rev) throw new ApiError('This changed since you opened it. Pull down to refresh.', 409);
+      if (input.reference.trim().length < 4) throw new ApiError('Enter the UTR / reference of the transfer — it is the proof the money moved.', 400);
+      returns = returns.map((x) => (x.id === id ? {
+        ...x, can: { refund: false },
+        payout: { ...x.payout!, status: 'paid', statusLabel: 'Paid', decidedByName: 'Demo Admin', can: { edit: false, cancel: false, pay: false, reject: false } },
+        refundDetail: { ...(x.refundDetail ?? {}), status: 'completed', finalAmount: x.payout!.amount },
+      } : x));
+    },
+    async rejectPayout(id, reason, rev) {
+      await wait(400);
+      const r = returns.find((x) => x.id === id);
+      if (r?.payout?.status !== 'waiting_admin') throw new ApiError('There is no refund waiting for you to pay.', 409);
+      if (r.payout.rev !== rev) throw new ApiError('This changed since you opened it. Pull down to refresh.', 409);
+      returns = returns.map((x) => (x.id === id ? { ...x, payout: { ...x.payout!, status: 'rejected', statusLabel: 'Sent back', rejectReason: reason.trim(), decidedByName: 'Demo Admin', can: { edit: false, cancel: false, pay: false, reject: false } } } : x));
     },
 
     async orderPayments(orderId) {

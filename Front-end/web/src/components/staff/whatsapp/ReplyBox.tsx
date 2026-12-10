@@ -1,0 +1,168 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Loader2, Send } from 'lucide-react';
+import apiClient from '@/lib/api-client';
+import { staffKeys } from '@/hooks/queries/keys';
+import { formatDateTimeIST } from '@/lib/datetime';
+import { errorMessage } from '@/components/staff/sales/types';
+import { fillTemplate, newSendKey, type ChatDetail, type TemplateList } from './chatTypes';
+
+type SendBody = { text: string } | { template: string; params: string[] };
+interface SendResult { outcome: 'sent' | 'shadow' | 'duplicate' | 'failed'; chat: ChatDetail }
+
+const OUTCOME_NOTE: Record<string, string> = {
+  shadow: 'Saved as a draft. WhatsApp is in practice mode, so nothing was sent.',
+  duplicate: 'Already sent.',
+};
+
+/**
+ * Reply to the customer from the panel. Free text inside 24 hours of the customer's
+ * last message; after that WhatsApp allows only an approved template, so the box turns
+ * into a template picker. One send key per message: a double-click or a retried
+ * request sends once (the server keeps the key). The key changes only after the
+ * server has answered — a network error keeps it, so trying again cannot double-send.
+ */
+export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDetail }) {
+  const queryClient = useQueryClient();
+  const key = useRef(newSendKey());
+  const [text, setText] = useState('');
+  const [template, setTemplate] = useState('');
+  const [params, setParams] = useState<string[]>([]);
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+  const reply = chat.reply;
+  const freeText = !!reply?.windowOpen;
+
+  const templates = useQuery({
+    queryKey: staffKeys.whatsappTemplates(),
+    queryFn: () => apiClient.get<TemplateList>('/staff/whatsapp-chats/templates'),
+    enabled: !!reply?.allowed && !reply.optedOut && !freeText,
+    staleTime: 5 * 60_000,
+  });
+  const picked = templates.data?.templates.find((t) => t.name === template) ?? null;
+
+  const send = useMutation({
+    mutationFn: (body: SendBody) => apiClient.post<SendResult>(
+      `/staff/whatsapp-chats/${encodeURIComponent(phone)}/reply`,
+      { ...body, clientKey: key.current },
+    ),
+    onSuccess: (res) => {
+      key.current = newSendKey();
+      setError('');
+      setNote(OUTCOME_NOTE[res.outcome] ?? '');
+      setText('');
+      setTemplate('');
+      setParams([]);
+      queryClient.setQueryData(staffKeys.whatsappChat(phone), { chat: res.chat });
+      queryClient.invalidateQueries({ queryKey: staffKeys.whatsappChats() });
+    },
+    onError: (e: unknown) => {
+      // The server answered (refused or WhatsApp failed): this key is used up.
+      if ((e as { status?: number })?.status) key.current = newSendKey();
+      setNote('');
+      setError(errorMessage(e, 'Could not send. Check your connection and try again.'));
+      queryClient.invalidateQueries({ queryKey: staffKeys.whatsappChat(phone) });
+    },
+  });
+
+  if (!reply) return null;
+  if (reply.optedOut) {
+    return <p className="border-t border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">This customer replied STOP, so WhatsApp messages to them are off. They can turn them back on by sending START.</p>;
+  }
+  if (!reply.allowed) {
+    return <p className="border-t border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">This chat is {chat.owner?.name || 'someone else'}&apos;s. Only they, the GTM head or the admin can reply. Ask the GTM head to move it to you.</p>;
+  }
+
+  const canSendTemplate = !!picked && params.length === picked.variables && params.every((p) => p.trim());
+  const submit = (e: { preventDefault: () => void }) => {
+    e.preventDefault();
+    if (send.isPending) return;
+    if (freeText) {
+      if (text.trim()) send.mutate({ text });
+    } else if (picked && canSendTemplate) {
+      send.mutate({ template: picked.name, params });
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-2 border-t border-gray-200 bg-white p-3" aria-label="Reply to the customer">
+      {freeText ? (
+        <>
+          <label htmlFor="wa-reply" className="sr-only">Your reply</label>
+          <textarea
+            id="wa-reply"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(e); }}
+            maxLength={4096}
+            rows={3}
+            placeholder="Write your reply…"
+            className="w-full resize-y rounded-lg border border-gray-300 p-2 text-sm focus:border-gray-900 focus:outline-none"
+          />
+          {reply.windowClosesAt && (
+            <p className="text-xs text-gray-500">You can write freely until {formatDateTimeIST(reply.windowClosesAt)}. After that, WhatsApp allows only an approved template.</p>
+          )}
+        </>
+      ) : (
+        <div className="space-y-2">
+          <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
+            It has been more than 24 hours since this customer last wrote, so WhatsApp allows only an approved template. Once they reply, you can write freely again.
+          </p>
+          {templates.isLoading && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading templates…</p>}
+          {templates.data?.reason && <p role="alert" className="text-sm text-red-700">{templates.data.reason}</p>}
+          {templates.data && templates.data.templates.length === 0 && !templates.data.reason && (
+            <p className="text-sm text-gray-600">No approved templates yet. They are added and approved in Waplify.</p>
+          )}
+          {!!templates.data?.templates.length && (
+            <>
+              <label htmlFor="wa-template" className="block text-sm font-medium text-gray-700">Send a template</label>
+              <select
+                id="wa-template"
+                value={template}
+                onChange={(e) => {
+                  const t = templates.data?.templates.find((x) => x.name === e.target.value);
+                  setTemplate(e.target.value);
+                  setParams(Array.from({ length: t?.variables ?? 0 }, () => ''));
+                }}
+                className="w-full rounded-lg border border-gray-300 p-2 text-sm"
+              >
+                <option value="">Pick a template…</option>
+                {templates.data.templates.map((t) => <option key={t.name} value={t.name}>{t.name.replace(/_/g, ' ')}</option>)}
+              </select>
+              {picked && (
+                <>
+                  {params.map((p, i) => (
+                    <input
+                      key={i}
+                      aria-label={`Blank ${i + 1}`}
+                      value={p}
+                      maxLength={500}
+                      onChange={(e) => setParams((prev) => prev.map((v, j) => (j === i ? e.target.value : v)))}
+                      placeholder={`Blank {{${i + 1}}}`}
+                      className="w-full rounded-lg border border-gray-300 p-2 text-sm"
+                    />
+                  ))}
+                  <p className="whitespace-pre-wrap rounded-lg bg-gray-50 p-2 text-sm text-gray-800">{fillTemplate(picked.body, params)}</p>
+                </>
+              )}
+            </>
+          )}
+        </div>
+      )}
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {note && <p role="status" className="text-sm text-gray-600">{note}</p>}
+      <div className="flex justify-end">
+        <button
+          type="submit"
+          disabled={send.isPending || (freeText ? !text.trim() : !canSendTemplate)}
+          className="inline-flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+        >
+          {send.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
+          Send on WhatsApp
+        </button>
+      </div>
+    </form>
+  );
+}

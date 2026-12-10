@@ -57,6 +57,55 @@ export const PRICE_PER_MTOK = Object.freeze({
   'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
 });
 
+// ── Call mode (a GTM executive on a live customer call) ─────────────────────
+// Short read-out answers, so a fast model, low effort and a small reply. Every
+// value has an env override (read per call) so it can be tuned from Railway
+// without a deploy; the defaults below are what runs when nothing is set.
+
+/** Anthropic's pick for speed-critical apps; ~40x cheaper than Opus per token. */
+export const DEFAULT_CALL_MODEL = 'claude-haiku-5-5';
+
+/** Output tokens per model round in Call mode — a bold line and three points fit in ~120. */
+export const DEFAULT_CALL_MAX_TOKENS = 256;
+
+/** One lookup, maybe a second; a call cannot wait for more. */
+export const DEFAULT_CALL_MAX_TOOL_ROUNDS = 2;
+
+/** Earlier turns sent with a Call-mode question: just enough for "and in black?". */
+export const CALL_HISTORY_TURNS_IN_PROMPT = 2;
+
+/** A Call-mode answer that has not finished in this long is no use to a person on the phone. */
+export const DEFAULT_CALL_TIMEOUT_MS = 20_000;
+
+// ── Business facts (models/SprocketFact.js) ─────────────────────────────────
+
+/** Rows the admin can keep. A facts sheet, not a knowledge base. */
+export const MAX_FACTS = 200;
+
+/** Up to this many characters of facts go in the cached system prompt; above it, the tool looks them up. */
+export const FACTS_IN_PROMPT_MAX_CHARS = 12_000;
+
+/** A fact not re-checked in this many days is flagged "may be out of date". */
+export const FACT_STALE_DAYS = 90;
+
+/** Topics of the facts sheet (models/SprocketFact.js), with the label staff read. */
+export const FACT_TOPICS = Object.freeze({
+  delivery: 'Delivery time & charges',
+  cod: 'Cash on delivery',
+  returns: 'Returns & refunds',
+  warranty: 'Warranty',
+  fitting: 'Fitting service',
+  store: 'Store address & hours',
+  payment: 'Payment options',
+  gst: 'GST bill',
+  other: 'Other',
+});
+export const FACT_TOPIC_VALUES = Object.freeze(Object.keys(FACT_TOPICS));
+
+export const FACT_LIMITS = Object.freeze({ question: 160, answer: 300 });
+
+export const SPROCKET_MODES = Object.freeze(['chat', 'call']);
+
 const num = (v, fallback) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : fallback;
@@ -82,6 +131,23 @@ export const sprocketConfig = () => {
     timeoutMs: num(process.env.SPROCKET_TIMEOUT_MS, DEFAULT_TIMEOUT_MS),
   };
 };
+
+/**
+ * The same config with the Call-mode overrides applied. Limits (daily cap,
+ * monthly budget) are deliberately NOT overridden: a call question is one of
+ * the day's messages like any other.
+ */
+export const callModeConfig = (base = sprocketConfig()) => ({
+  ...base,
+  mode: 'call',
+  model: String(process.env.SPROCKET_CALL_MODEL || DEFAULT_CALL_MODEL).trim(),
+  effort: EFFORTS.includes(process.env.SPROCKET_CALL_EFFORT) ? process.env.SPROCKET_CALL_EFFORT : 'low',
+  maxTokens: Math.floor(num(process.env.SPROCKET_CALL_MAX_TOKENS, DEFAULT_CALL_MAX_TOKENS)),
+  // The cap is per round, so a lookup round does not starve the answer.
+  budgetPerRound: true,
+  maxToolRounds: Math.floor(num(process.env.SPROCKET_CALL_MAX_TOOL_ROUNDS, DEFAULT_CALL_MAX_TOOL_ROUNDS)),
+  timeoutMs: num(process.env.SPROCKET_CALL_TIMEOUT_MS, DEFAULT_CALL_TIMEOUT_MS),
+});
 
 /** Estimated USD for one API response's usage. */
 export function estimateCostUsd(model, usage = {}) {

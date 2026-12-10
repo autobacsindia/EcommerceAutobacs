@@ -15,6 +15,7 @@ import mongoose from 'mongoose';
 
 import Order from '../models/Order.js';
 import Payment from '../models/Payment.js';
+import ReturnRequest from '../models/ReturnRequest.js';
 import User from '../models/User.js';
 import cancellationService from '../services/cancellationService.js';
 import razorpayService from '../services/razorpayService.js';
@@ -62,6 +63,7 @@ const gateway = (status) => jest.spyOn(razorpayService, 'refundPayment')
 afterEach(async () => {
   await Order.deleteMany({});
   await Payment.deleteMany({});
+  await ReturnRequest.deleteMany({});
   await User.deleteMany({});
   jest.restoreAllMocks();
 });
@@ -108,6 +110,90 @@ describe('settledRefundState (pure)', () => {
     const mirrored = order({ refundDetails: { status: 'completed', amount: 1250, notes: 'Return 65f000000000000000000001' } });
     expect(settledRefundState(mirrored).fullyRefunded).toBe(false);
     expect(settledRefundState(order({ totalAmount: 0 })).fullyRefunded).toBe(false);
+  });
+
+  /*
+    Review of PR #955, point 1. A return of HALF the order (₹625 of ₹1250) keeps its own
+    record AND mirrors itself onto refundDetails. Counted twice that is ₹1250 and the
+    order would read "refunded" with ₹625 still with us. The mirror must be recognised
+    even when its "Return <id>" note is missing.
+  */
+  describe('a half-refunded order whose return mirror has LOST its note', () => {
+    const half = (refund) => [{ _id: 'r1', refund: { status: 'completed', finalAmount: 625, ...refund } }];
+
+    it('is recognised by the gateway refund id it points at, and counted once', () => {
+      const o = order({ refundDetails: { status: 'completed', amount: 625, transactionId: 'rfnd_half' } });
+      expect(settledRefundState(o, half({ razorpayRefundId: 'rfnd_half' })))
+        .toMatchObject({ settledPaise: 62500, fullyRefunded: false });
+    });
+
+    it('is recognised by the payout reference of an offline return refund', () => {
+      const o = order({ refundDetails: { status: 'completed', amount: 625, transactionId: 'UTR123' } });
+      expect(settledRefundState(o, half({ offlineReference: 'UTR123' })))
+        .toMatchObject({ settledPaise: 62500, fullyRefunded: false });
+    });
+
+    it('still counts a GENUINE order-level refund that sits beside a return', () => {
+      // Different refund id, no note: this is a second, real refund — both count.
+      const o = order({ refundDetails: { status: 'completed', amount: 625, transactionId: 'rfnd_other' } });
+      expect(settledRefundState(o, half({ razorpayRefundId: 'rfnd_half' }))).toMatchObject({ settledPaise: 125000, fullyRefunded: true });
+    });
+  });
+
+  /*
+    Review point 2 (price corrections, PR #949). An APPROVED correction is money promised;
+    only a PAID one has moved. So approving never makes an order "refunded", and
+    cancelling an approved correction has nothing to undo.
+  */
+  describe('price corrections', () => {
+    const pc = (status, amountPaise) => ({ status, amountPaise });
+
+    it.each(['awaiting_approval', 'approved', 'rejected', 'cancelled'])('never counts a correction that is %s', (status) => {
+      const o = order({ cancellations: [line('completed', 100000)], priceCorrections: [pc(status, 25000)] });
+      expect(settledRefundState(o)).toMatchObject({ settledPaise: 100000, fullyRefunded: false });
+    });
+
+    it('counts a correction once its payout is recorded', () => {
+      const o = order({ cancellations: [line('completed', 100000)], priceCorrections: [pc('paid', 25000)] });
+      expect(settledRefundState(o)).toMatchObject({ settledPaise: 125000, fullyRefunded: true });
+    });
+  });
+
+  it('never counts the same things the refund-headroom sum over-counts on purpose', () => {
+    // A processing return + a processing line + an approved correction: headroom treats
+    // all three as spent; none of it has reached the customer.
+    const o = order({ cancellations: [line('processing', 50000)], priceCorrections: [{ status: 'approved', amountPaise: 25000 }] });
+    expect(settledRefundState(o, [{ _id: 'r1', refund: { status: 'processing', finalAmount: 500 } }]))
+      .toMatchObject({ settledPaise: 0, fullyRefunded: false });
+  });
+});
+
+describe('the return-refund webhook on a half-refunded order', () => {
+  it('stamps the mirror note and leaves the order PAID — also when the webhook is replayed', async () => {
+    const order = await seedOrder();
+    const rr = await ReturnRequest.create({
+      order: order._id,
+      user: order.user,
+      items: [{ product: order.items[0].product, quantity: 1, unitPrice: 500, reason: 'transit_damage' }],
+      problemDescription: 'Lid cracked.',
+      status: 'refunded',
+      refund: { finalAmount: 625, status: 'processing', razorpayRefundId: 'rfnd_half' },
+    });
+    // The summary exists but carries NO "Return <id>" note (the reviewed gap).
+    await Order.updateOne({ _id: order._id }, { $set: { refundDetails: { status: 'processing', amount: 625 } } });
+
+    const entity = { id: 'rfnd_half', amount: 62500, notes: { returnId: String(rr._id) } };
+    await razorpayService.applyRefundWebhook(entity, 'completed');
+    await razorpayService.applyRefundWebhook(entity, 'completed');
+
+    const after = await Order.findById(order._id).lean();
+    expect(after.refundDetails).toMatchObject({ status: 'completed', amount: 625, notes: `Return ${rr._id}` });
+    expect(after.paymentStatus).toBe('paid');
+    expect((await syncOrderPaymentStatus(order._id)).changed).toBe(false);
+
+    // And with the note wiped again by hand, the refund id alone still keeps it honest.
+    await Order.updateOne({ _id: order._id }, { $unset: { 'refundDetails.notes': 1 } });
+    expect(await syncOrderPaymentStatus(order._id)).toMatchObject({ changed: false, paymentStatus: 'paid' });
   });
 });
 

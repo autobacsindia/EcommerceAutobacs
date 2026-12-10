@@ -1,8 +1,17 @@
 /** The chats list filters. Pure — tests/channels.test.ts. */
 import type { Channel } from '../api/types';
 import { badgeCount } from './format';
+import { isBetweenTeams } from './chatLook';
 
-export type Filter = 'all' | 'unread' | 'groups';
+/**
+ * The four tabs, the same split as the web chat's sidebar: Spaces = the whole
+ * company, team and topic spaces and groups of a few people; Between teams =
+ * the private chats between two whole teams. One-to-one chats are in All only.
+ */
+export type Filter = 'all' | 'unread' | 'spaces' | 'teams';
+
+const isPerson = (c: Channel) => c.kind === 'dm' && !c.group;
+export const isSpace = (c: Channel) => !isPerson(c) && !isBetweenTeams(c);
 
 /**
  * Newest activity first, like WhatsApp; chats with no messages yet go last
@@ -20,14 +29,16 @@ export function sortChannels(list: Channel[], pinned: readonly string[] = []): C
 }
 
 /** How many chats each filter chip would show (the chip's little count). */
-export function filterCounts(list: Channel[]): { unread: number; groups: number } {
+export function filterCounts(list: Channel[]): { unread: number; spaces: number; teams: number } {
   let unread = 0;
-  let groups = 0;
+  let spaces = 0;
+  let teams = 0;
   for (const c of list) {
     if (badgeCount(c) > 0) unread += 1;
-    if (c.kind !== 'dm' || c.group) groups += 1;
+    if (isSpace(c)) spaces += 1;
+    else if (isBetweenTeams(c)) teams += 1;
   }
-  return { unread, groups };
+  return { unread, spaces, teams };
 }
 
 /** The person on the other end of a 1-to-1 chat (null for groups and spaces). */
@@ -38,7 +49,8 @@ export function filterChannels(list: Channel[], filter: Filter, q: string): Chan
   const term = q.trim().toLowerCase();
   return list.filter((c) => {
     if (filter === 'unread' && badgeCount(c) === 0) return false;
-    if (filter === 'groups' && c.kind === 'dm' && !c.group) return false;
+    if (filter === 'spaces' && !isSpace(c)) return false;
+    if (filter === 'teams' && !isBetweenTeams(c)) return false;
     return !term || c.name.toLowerCase().includes(term);
   });
 }

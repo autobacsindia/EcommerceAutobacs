@@ -53,3 +53,22 @@ describe('classifyNoise — stays an open error', () => {
     expect(stackHasOurCode(null)).toBe(false);
   });
 });
+
+describe('classifyNoise — customer choices are not website errors', () => {
+  test('closing the payment window is filtered (still counted, and in the payment funnel)', () => {
+    expect(classifyNoise({ feature: 'payment', step: 'dismissed', message: 'Customer closed the payment window before paying' }))
+      .toBe('customer-choice');
+    expect(NOISE_RULES['customer-choice']).toEqual(expect.any(String));
+  });
+
+  test.each(['payment-failed', 'verify', 'open', 'gateway-load', '', undefined])(
+    'a real payment problem (step %p) is never hidden',
+    (step) => {
+      expect(classifyNoise({ feature: 'payment', step, message: 'Payment failed: debit_instrument_blocked' })).toBeNull();
+    },
+  );
+
+  test('"dismissed" on another feature is not a customer choice', () => {
+    expect(classifyNoise({ feature: 'checkout', step: 'dismissed', message: 'x' })).toBeNull();
+  });
+});

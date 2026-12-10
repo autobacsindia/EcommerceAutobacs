@@ -12,6 +12,14 @@ const nextConfig: NextConfig = {
   // build time, so disable standalone there and let Vercel use its native output.
   output: process.env.VERCEL ? undefined : 'standalone',
   reactStrictMode: true,
+  // TanStack Query ships modern JavaScript (private class methods, `#field`) that
+  // Next does not down-compile from node_modules by default. Chrome before 84 and
+  // Safari before 15 cannot parse it, so on those phones the shared chunk that
+  // holds it "fails to load" (ChunkLoadError "missing", Website errors 2026-11/12,
+  // all Chrome 81/83 Android) and no reload can fix it. Compiling the package to
+  // our browser targets fixes the whole class; scripts/check-browser-syntax.mjs
+  // (postbuild) fails the build if any shipped chunk needs newer syntax again.
+  transpilePackages: ['@tanstack/query-core', '@tanstack/react-query'],
   devIndicators: false,
   // PostHog reverse-proxy (ADR-005) sends events to /ingest/* on our own domain; keep the
   // trailing slash intact so PostHog's flags/decide endpoints resolve correctly.
