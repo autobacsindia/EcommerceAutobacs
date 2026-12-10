@@ -10,9 +10,9 @@ const APP_DIR = path.join(process.cwd(), 'src', 'app')
 const config = fs.readFileSync(path.join(process.cwd(), 'next.config.ts'), 'utf8')
 
 describe('/model → /vehicles redirect', () => {
-  it('permanently redirects the bare /model to /vehicles', () => {
+  it.each(['model', 'models'])('permanently redirects the bare /%s to /vehicles', (p) => {
     expect(config).toMatch(
-      /source:\s*'\/model',\s*destination:\s*'\/vehicles',\s*permanent:\s*true/
+      new RegExp(`source:\\s*'\\/${p}',\\s*destination:\\s*'\\/vehicles',\\s*permanent:\\s*true`)
     )
   })
 

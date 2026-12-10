@@ -222,6 +222,7 @@ const nextConfig: NextConfig = {
       // has no page — only /model/<slug> does, and those stay real pages. Only the
       // exact path matches, so /model/<slug> is untouched and there is no loop.
       { source: '/model', destination: '/vehicles', permanent: true },
+      { source: '/models', destination: '/vehicles', permanent: true },
     ];
   },
 
