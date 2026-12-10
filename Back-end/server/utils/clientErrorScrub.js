@@ -127,6 +127,10 @@ export const cleanStack = (value) => scrubText(value, L.stack);
 export function normaliseMessage(message) {
   return String(message)
     .toLowerCase()
+    // A URL names a build-specific file ("…/chunks/20595-ba57c09e6d5074b2.js"): every
+    // deploy changed the hash, so the same failed download became a NEW row after each
+    // release and looked like a brand-new error instead of one that keeps coming back.
+    .replace(/https?:\/\/\S+/g, '<url>')
     .replace(/\[(?:email|token|number|query|redacted)\]/g, '')
     .replace(/["'`][^"'`]{0,80}["'`]/g, '"…"')
     .replace(/\b[0-9a-f]{24}\b/g, '<id>')
@@ -199,7 +203,7 @@ export function cleanReport(body, { userAgent } = {}) {
       context: cleanContext(body.context),
       ...parseUserAgent(userAgent),
       signature: signatureOf({ feature, step, name, message, stack }),
-      noise: classifyNoise({ message, stack }),
+      noise: classifyNoise({ message, stack, feature, step }),
     },
   };
 }

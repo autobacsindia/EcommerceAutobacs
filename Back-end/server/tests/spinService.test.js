@@ -148,7 +148,9 @@ describe('live-campaign cache', () => {
     // promotion ended — the cached row must be re-checked against the clock.
     const { campaign } = await seedCampaign({
       startsAt: new Date(Date.now() - 86400000),
-      endsAt: new Date(Date.now() + 1000),
+      // 30 s, not 1 s: seeding alone can take over a second on a loaded CI runner,
+      // which ended the campaign before the first (still-open) assertion ran.
+      endsAt: new Date(Date.now() + 30000),
     });
     expect(String((await spinService.getLiveCampaignCached())._id)).toBe(String(campaign._id));
 

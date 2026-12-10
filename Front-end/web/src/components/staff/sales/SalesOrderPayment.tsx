@@ -14,6 +14,7 @@ import OrderExtraCharges from '@/components/payments/extras/OrderExtraCharges';
 import { OrderCollectionBox } from '@/components/payments/extras/OrderCollection';
 import HoldControl from './HoldControl';
 import QuoteDiscountSummary from './QuoteDiscountSummary';
+import DownloadSummaryButton from '@/components/staff/DownloadSummaryButton';
 import PaymentLinkCard from './PaymentLinkCard';
 import { PayDetailsCard, PayDetailsForm } from './PayDetails';
 import { errorMessage, paymentRequestHref, rupees, type PaymentPart, type SalesOrder } from './types';
@@ -174,7 +175,11 @@ export default function SalesOrderPayment({ id, startWithDetails = false }: { id
             {o.customer.alternatePhone && <> · Alt: {o.customer.alternatePhone}</>}
           </p>
         </div>
-        <Link href="/team/sales" className="text-sm font-medium text-blue-700 hover:text-blue-900">← All orders</Link>
+        <div className="flex flex-col items-end gap-2">
+          <Link href="/team/sales" className="text-sm font-medium text-blue-700 hover:text-blue-900">← All orders</Link>
+          {/* The summary the customer was emailed, to forward on WhatsApp. */}
+          {paid && <DownloadSummaryButton orderId={o.id} orderNumber={o.orderNumber} />}
+        </div>
       </div>
 
       <section className="rounded-xl border border-gray-200 bg-white p-5">

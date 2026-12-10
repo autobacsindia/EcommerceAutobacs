@@ -35,6 +35,7 @@ import { createMockToolsApi, createToolsApi, type ToolsApi } from './tools';
 import { createSprocketApi, type SprocketApi } from './sprocket';
 import { createMockSprocketApi } from './sprocketMock';
 import { createMarketingApi, type MarketingApi } from './marketing';
+import { createCustomerMessagesApi, createMockCustomerMessagesApi, type CustomerMessagesApi } from './customerMessages';
 import { createMockMarketingApi } from './marketingMock';
 import { createPartnersApi, type PartnersApi } from './partners';
 import { createMockPartnersApi } from './partnersMock';
@@ -109,6 +110,9 @@ export const sprocketApi: SprocketApi = IS_MOCK ? createMockSprocketApi() : crea
 /** The marketing panel's phone parts: coupons, promo banners, festival theme, consultations. */
 export const marketingApi: MarketingApi = IS_MOCK ? createMockMarketingApi() : createMarketingApi(real().http);
 
+/** Messages sent to customers (admin + marketing), read only. */
+export const customerMessagesApi: CustomerMessagesApi = IS_MOCK ? createMockCustomerMessagesApi() : createCustomerMessagesApi(real().http);
+
 /** Supplier partners (Autobacs Partner review): accounts, listings, stock, price reviews, margin rules. */
 export const partnersApi: PartnersApi = IS_MOCK ? createMockPartnersApi() : createPartnersApi(real().http);
 
@@ -122,6 +126,7 @@ export type * from './types';
 export type * from './tasks';
 export type * from './teams';
 export type * from './payDesk';
+export type * from './customerMessages';
 export type * from './queues';
 export type * from './notify';
 export type * from './soup';

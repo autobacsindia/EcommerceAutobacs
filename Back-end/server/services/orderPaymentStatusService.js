@@ -16,46 +16,87 @@
  * callers racing make one transition; a replayed webhook makes none. It sends nothing —
  * no email, no WhatsApp — and never touches `Order.status`, totals or the refund records.
  *
- * The sum is `refundMathService.remainingRefundable` over the COMPLETED records only, so
- * "fully refunded" here and "nothing left to refund" at the refund buttons are the same
- * arithmetic and cannot drift.
+ * The sum is its OWN strict arithmetic, deliberately NOT `refundMathService
+ * .remainingRefundable`. That function answers "how much may still be refunded" and is
+ * built to OVER-count (processing refunds, approved price corrections, the Payment-row
+ * floor) because for headroom too much is the safe side. Here the safe side is the
+ * opposite: an under-count leaves a refunded order reading "paid" until the next call,
+ * an over-count tells staff and the customer that money went back when it did not. Only
+ * the definition of "captured" is shared.
  */
 
 import orderRepository from '../repositories/orderRepository.js';
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
 import { remainingRefundable } from './refundMathService.js';
 import { toPaise } from '../utils/money.js';
-import { CORRECTION_STATUS } from '../config/priceCorrection.js';
 import * as Sentry from '@sentry/node';
 
 const COMPLETED = 'completed';
 
+/** Price corrections (Order.priceCorrections) count only once the payout is recorded. */
+const CORRECTION_PAID = 'paid';
+const RETURN_NOTE_PREFIX = 'Return ';
+const wholePaise = (n) => Math.max(0, Math.floor(Number(n) || 0));
+
+/**
+ * Is `order.refundDetails` only the MIRROR of a return's refund?
+ *
+ * A return keeps its own record (ReturnRequest.refund) and also copies itself onto the
+ * order summary. Counting both would double the money. Two independent signs, either is
+ * enough:
+ *   - the `notes: "Return <id>"` stamp every mirror write carries;
+ *   - its transaction id is the gateway refund id / payout reference of one of the
+ *     order's returns. This is the belt to the note's braces: a mirror written by a
+ *     path that forgot the stamp is still recognised by the refund it points at.
+ */
+function isReturnMirror(rd, returns) {
+  if (typeof rd?.notes === 'string' && rd.notes.startsWith(RETURN_NOTE_PREFIX)) return true;
+  const tx = rd?.transactionId ? String(rd.transactionId) : '';
+  if (!tx) return false;
+  return (returns || []).some((r) => [r?.refund?.razorpayRefundId, r?.refund?.offlineReference]
+    .some((ref) => ref && String(ref) === tx));
+}
+
 /**
  * Has every captured rupee gone back, by completed refunds only? Pure.
  *
- * @param {object} order - needs totalAmount, gatewayOffer, cancellations, refundDetails,
- *   priceCorrections
- * @param {Array} returns - the order's ReturnRequests (`refund.status`, `refund.finalAmount`)
+ * Counted, each exactly once:
+ *   - a return whose refund is completed (`ReturnRequest.refund.finalAmount`, rupees);
+ *   - a cancelled line whose refund is completed (`cancellations[].refund.amountPaise`);
+ *   - the order-level refund when completed AND not a return's mirror;
+ *   - a price correction whose payout is recorded (`paid`). An APPROVED correction is
+ *     money promised, not money moved — it never counts, so cancelling one changes
+ *     nothing here.
+ *
+ * @param {object} order - needs totalAmount, gatewayOffer, cancellations, refundDetails, priceCorrections
+ * @param {Array} returns - the order's ReturnRequests (`refund.status`, `refund.finalAmount`,
+ *   `refund.razorpayRefundId`, `refund.offlineReference`)
  * @returns {{ capturedPaise: number, settledPaise: number, fullyRefunded: boolean }}
  */
 export function settledRefundState(order, returns = []) {
-  const rd = order?.refundDetails;
-  const completedOnly = {
-    ...order,
-    cancellations: (order?.cancellations || []).filter((c) => c?.refund?.status === COMPLETED),
-    refundDetails: rd?.status === COMPLETED ? rd : undefined,
-    // A price correction counts once its payout is RECORDED. `approved` is money still
-    // owed: remainingRefundable counts it (right for headroom), so it is dropped here.
-    priceCorrections: (order?.priceCorrections || []).filter((c) => c?.status === CORRECTION_STATUS.PAID),
-  };
-  const done = (returns || []).filter((r) => r?.refund?.status === COMPLETED);
-  // No Payment row passed: its `refundAmount` is a floor that also counts refunds still
-  // in flight on some paths, which is right for headroom and wrong for "money has moved".
-  const { capturedRupees, alreadyRefundedRupees } = remainingRefundable(completedOnly, done, null, null);
+  // "Captured" is the one figure shared with the refund buttons: total less a gateway offer.
+  const { capturedRupees } = remainingRefundable(
+    { totalAmount: order?.totalAmount, gatewayOffer: order?.gatewayOffer }, [],
+  );
   const capturedPaise = toPaise(capturedRupees);
-  const settledPaise = toPaise(alreadyRefundedRupees);
+
+  let settledPaise = 0;
+  for (const r of returns || []) {
+    if (r?.refund?.status === COMPLETED) settledPaise += toPaise(r.refund.finalAmount || 0);
+  }
+  for (const c of order?.cancellations || []) {
+    if (c?.refund?.status === COMPLETED) settledPaise += wholePaise(c.refund.amountPaise);
+  }
+  const rd = order?.refundDetails;
+  if (rd?.status === COMPLETED && !isReturnMirror(rd, returns)) settledPaise += toPaise(rd.amount || 0);
+  for (const pc of order?.priceCorrections || []) {
+    if (pc?.status === CORRECTION_PAID) settledPaise += wholePaise(pc.amountPaise);
+  }
   return { capturedPaise, settledPaise, fullyRefunded: capturedPaise > 0 && settledPaise >= capturedPaise };
 }
+
+/** The ReturnRequest fields settledRefundState reads. */
+export const RETURN_REFUND_FIELDS = 'refund.status refund.finalAmount refund.razorpayRefundId refund.offlineReference';
 
 /**
  * Bring one order's payment status in line with its completed refunds.
@@ -78,7 +119,7 @@ export async function syncOrderPaymentStatus(orderId, { allowDemote = false } = 
     const from = order.paymentStatus;
     if (from !== 'paid' && !(allowDemote && from === 'refunded')) return { changed: false, paymentStatus: from };
 
-    const returns = await returnRequestRepository.find({ order: order._id }).select('refund.status refund.finalAmount').lean();
+    const returns = await returnRequestRepository.find({ order: order._id }).select(RETURN_REFUND_FIELDS).lean();
     const { fullyRefunded } = settledRefundState(order, returns);
     const to = fullyRefunded ? 'refunded' : 'paid';
     if (to === from) return { changed: false, paymentStatus: from };
@@ -94,4 +135,4 @@ export async function syncOrderPaymentStatus(orderId, { allowDemote = false } = 
   }
 }
 
-export default { settledRefundState, syncOrderPaymentStatus };
+export default { settledRefundState, syncOrderPaymentStatus, RETURN_REFUND_FIELDS };

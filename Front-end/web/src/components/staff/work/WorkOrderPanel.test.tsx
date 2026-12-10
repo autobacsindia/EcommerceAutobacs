@@ -3,6 +3,7 @@ import { within, render, screen, fireEvent, waitFor } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import WorkOrderPanel from './WorkOrderPanel';
 import type { WorkOrder } from './types';
+import refundApi from '@/lib/api';
 
 const get = jest.fn();
 const post = jest.fn();
@@ -80,6 +81,17 @@ describe('WorkOrderPanel', () => {
     expect(screen.getByRole('button', { name: 'Copy SKU SNK-HLX-01' })).toBeInTheDocument();
   });
 
+  it('offers "Download summary" on a paid order only', async () => {
+    get.mockResolvedValue({ success: true, order: base });
+    const { unmount } = renderPanel();
+    expect(await screen.findByRole('button', { name: 'Download summary' })).toBeInTheDocument();
+    unmount();
+    get.mockResolvedValue({ success: true, order: { ...base, paymentStatus: 'pending' } });
+    renderPanel();
+    await screen.findByRole('button', { name: 'Copy order number ORD1' });
+    expect(screen.queryByRole('button', { name: 'Download summary' })).not.toBeInTheDocument();
+  });
+
   it('no SKU row when the product has none', async () => {
     get.mockResolvedValue({ success: true, order: base });
     renderPanel();
@@ -143,6 +155,39 @@ describe('WorkOrderPanel', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/work/orders/o1/refunds/c1/send', {}));
     expect(await screen.findByText(/Refund sent/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Retry refund' })).not.toBeInTheDocument();
+  });
+
+  describe('Check Razorpay in the team panel', () => {
+    const failed = {
+      id: 'c1', items: [{ name: 'Snorkel', quantity: 1 }], reason: 'out_of_stock', cancelledAt: null,
+      refundStatus: 'failed', refundAmount: 6000, refundFailure: 'Access is forbidden', canSendRefund: false,
+    };
+
+    it('asks the server to check Razorpay and reloads the order when a refund was found', async () => {
+      const check = jest.spyOn(refundApi, 'post').mockResolvedValue({ message: 'Found ₹6000 refunded on Razorpay and recorded it.', recorded: [{}], settled: [], unmatched: [] } as never);
+      // Before the check the refund reads failed; once the check has run, the server's
+      // fresh copy of the order has it completed.
+      get.mockImplementation(() => Promise.resolve({ success: true, order: check.mock.calls.length
+        ? { ...base, canCheckRazorpay: false, cancellations: [{ ...failed, refundStatus: 'completed', refundFailure: '' }] }
+        : { ...base, canCheckRazorpay: true, cancellations: [failed] } }));
+      renderPanel();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Check Razorpay' }));
+
+      await waitFor(() => expect(check).toHaveBeenCalledWith('/orders/o1/refunds/check-razorpay', {}));
+      // The refund is now recorded: the status reads Refunded and nothing is left to press.
+      expect(await screen.findByText(/Refunded/)).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Check Razorpay' })).not.toBeInTheDocument());
+      expect(screen.queryByRole('button', { name: /retry refund|send refund/i })).not.toBeInTheDocument();
+      check.mockRestore();
+    });
+
+    it('is not shown unless the server allows it (other teams, or nothing unfinished)', async () => {
+      get.mockResolvedValue({ success: true, order: { ...base, cancellations: [failed] } });
+      renderPanel();
+      await screen.findByText('Access is forbidden');
+      expect(screen.queryByRole('button', { name: 'Check Razorpay' })).not.toBeInTheDocument();
+    });
   });
 
   it('offers no refund button when the server does not allow it', async () => {

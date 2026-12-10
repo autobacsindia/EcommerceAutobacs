@@ -80,6 +80,9 @@ router.patch('/:id/status', protect, adminRouteRateLimit, withAccess, asyncHandl
   if (!['open', 'resolved'].includes(status)) {
     return res.status(400).json({ success: false, message: 'Status must be open or resolved' });
   }
+  if (status === 'resolved' && !note.trim()) {
+    return res.status(400).json({ success: false, message: 'Say what fixed it (for example the pull request number) before marking it resolved' });
+  }
   const updated = await setClientErrorStatus(req.params.id, { status, note }, req.user);
   if (!updated) return res.status(404).json({ success: false, message: 'Error not found' });
   res.json({ success: true, error: updated });

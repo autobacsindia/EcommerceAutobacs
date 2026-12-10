@@ -9,11 +9,17 @@ describe('isChunkLoadError', () => {
     [new Error('Loading CSS chunk 1234 failed.')],
     [new TypeError('Failed to fetch dynamically imported module: https://x/y.js')],
     [new TypeError('Importing a module script failed.')],
+    // React's page-data stream cut off mid-load (home page, Android, Website errors 2026-11/12).
+    [new Error('Connection closed.')],
   ])('recognises %p', (err) => {
     expect(isChunkLoadError(err)).toBe(true);
   });
 
-  it.each([[new Error('Cannot read properties of undefined')], [null], ['Loading chunk 1 failed'], [{}]])(
+  it.each([
+    [new Error('Cannot read properties of undefined')], [null], ['Loading chunk 1 failed'], [{}],
+    // Only React's exact message — not anything that mentions a connection.
+    [new Error('Connection closed by payment gateway')], [new Error('WebSocket connection closed.')],
+  ])(
     'does not treat %p as a chunk failure',
     (err) => {
       expect(isChunkLoadError(err)).toBe(false);

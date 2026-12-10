@@ -16,6 +16,7 @@ import { storageProvider } from "../config/storage.js";
 import { enqueueVariantGeneration } from "../queue/queues.js";
 import { buildR2UploadTargets } from "../services/storage/uploadTargets.js";
 import { deleteObjects } from "../services/storage/r2Provider.js";
+import { isSharedLegacyKey } from "../services/storage/sharedLegacyKeys.js";
 
 const router = express.Router();
 
@@ -119,6 +120,9 @@ router.post(
     // Only our own folders, capped — never let a client delete an arbitrary asset.
     const ids = raw
       .filter((id) => typeof id === "string" && !id.includes("..") && prefixes.some((p) => id.startsWith(p)))
+      // Rehosted WordPress files are shared by many documents and never come
+      // from an upload batch, so this cleanup endpoint must never remove one.
+      .filter((id) => !isSharedLegacyKey(id))
       .slice(0, 20);
     if (!ids.length) return res.json({ success: true, deleted: 0 });
 

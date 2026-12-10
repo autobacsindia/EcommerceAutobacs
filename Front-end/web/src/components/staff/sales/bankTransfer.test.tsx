@@ -167,6 +167,17 @@ describe('recording a bank transfer (salesman)', () => {
     wrap(<SalesOrderPayment id="o1" />);
     expect(await screen.findByText(/Paid by bank transfer \(UTR UTR123456789\), confirmed by Priya/)).toBeInTheDocument();
   });
+
+  it('a paid order offers "Download summary"; an unpaid one does not', async () => {
+    get.mockResolvedValue(ORDER({ status: 'processing', paymentStatus: 'paid' }));
+    const { unmount } = wrap(<SalesOrderPayment id="o1" />);
+    expect(await screen.findByRole('button', { name: 'Download summary' })).toBeInTheDocument();
+    unmount();
+    get.mockResolvedValue(ORDER());
+    wrap(<SalesOrderPayment id="o1" />);
+    await screen.findByRole('link', { name: /All orders/ });
+    expect(screen.queryByRole('button', { name: 'Download summary' })).not.toBeInTheDocument();
+  });
 });
 
 describe('checking bank transfers (accounts / admin)', () => {

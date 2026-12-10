@@ -146,6 +146,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/google-reviews', label: 'Google reviews', icon: ThumbsUp },
       { href: '/admin/sales-ratings', label: 'Service ratings', icon: Star },
       { href: '/admin/past-sales', label: 'Past sales', icon: History, keywords: 'offline import' },
+      { href: '/admin/sprocket/facts', label: 'Sprocket facts', icon: SprocketIcon, keywords: 'ai call answers delivery cod returns warranty fitting store policy' },
     ],
   },
   {

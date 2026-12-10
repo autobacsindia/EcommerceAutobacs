@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import noLegacyWpUrlsPlugin from './plugins/noLegacyWpUrls.js';
 
 /**
  * FestivalOffer — singleton switch for the festival (Diwali) tiered PRICE offer.
@@ -32,5 +33,7 @@ const FestivalOfferSchema = new mongoose.Schema({
   // so Google/Meta stop advertising a price the checkout no longer charges.
   productSettingsChangedAt: { type: Date, default: null },
 }, { timestamps: true });
+
+FestivalOfferSchema.plugin(noLegacyWpUrlsPlugin);
 
 export default mongoose.model('FestivalOffer', FestivalOfferSchema);

@@ -22,6 +22,8 @@ const MessageSchema = new mongoose.Schema(
     refs: { type: [mongoose.Schema.Types.Mixed], default: undefined },
     // Thumbs up / down on an assistant message.
     feedback: { type: String, enum: ['up', 'down', null], default: null },
+    // 'call' when the answer was given in Call mode (absent for a normal chat answer).
+    mode: { type: String, enum: ['call'], default: undefined },
     at: { type: Date, default: Date.now },
   },
   { _id: true },
