@@ -52,7 +52,12 @@
 
 /** Customer /orders list — see Front-end/web/src/app/orders/page.tsx. */
 export const CUSTOMER_LIST_FIELDS =
-  'orderNumber status paymentStatus totalAmount gatewayOffer.discount gatewayOffer.amountPaid createdAt trackingNumber items shipments cancellations buyer.type buyer.gstin';
+  'orderNumber status paymentStatus totalAmount gatewayOffer.discount gatewayOffer.amountPaid createdAt trackingNumber items shipments cancellations buyer.type buyer.gstin '
+  // Money sent back (utils/orderNet.js). Only the money fields: staff names and notes on
+  // a correction never reach the customer list. Absent on an ordinary order: ~0 bytes.
+  + 'refundDetails.status refundDetails.amount refundDetails.notes '
+  + 'priceCorrections._id priceCorrections.status priceCorrections.amountPaise priceCorrections.lineId '
+  + 'priceCorrections.lineName priceCorrections.reason priceCorrections.paidAt';
 
 /**
  * Admin /admin/orders table — see Front-end/web/src/app/admin/orders/page.tsx.
@@ -61,7 +66,9 @@ export const CUSTOMER_LIST_FIELDS =
 export const ADMIN_LIST_FIELDS =
   'orderNumber createdAt paidAt listDate status paymentStatus cancelledBy totalAmount gatewayOffer.discount gatewayOffer.amountPaid refundDetails user items shipments cancellations returnRequest.status buyer.type buyer.gstin source salesUser '
   // The order's own payment-part progress, for the "balance due" beside extra charges.
-  + 'paymentParts.status paymentParts.amount';
+  + 'paymentParts.status paymentParts.amount '
+  // Price corrections, for the row's final amount (utils/orderNet.js).
+  + 'priceCorrections';
 
 /**
  * CRM lead detail — narrower still: it renders a purchase timeline, not a basket, so it

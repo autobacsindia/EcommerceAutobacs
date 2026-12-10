@@ -22,6 +22,8 @@ import { HISTORY_LABELS } from './teamWorkflowService.js';
 import AppError from '../utils/AppError.js';
 import { buildOrderTimeline, orderStatusLabel, timelineUserIds } from '../utils/orderTimeline.js';
 import { extraTotals, orderCollection, statusLabel, toPaise } from '../utils/extraCharge.js';
+import { orderNet } from '../utils/orderNet.js';
+import { paidCorrectionsPaise } from '../utils/priceCorrection.js';
 
 const ROWS = 50; // far above any real order; a bound, not a business rule
 const fromPaise = (p) => Math.round(p) / 100;
@@ -46,7 +48,10 @@ export function moneySummary({ order, extras = [], returns = [], requests = [], 
     + (rd?.status === status && !mirror ? toPaise(rd.amount || 0) : 0);
   const extraGateways = new Set(extras.map((e) => e.gatewayPaymentId).filter(Boolean));
   const paymentRefunds = sum(payments.filter((p) => !extraGateways.has(p.gatewayPaymentId)), (p) => toPaise(p.refundAmount || 0));
-  const orderRefunded = Math.max(byStatus('completed'), paymentRefunds);
+  // A price correction that was paid back is money refunded too (Order.priceCorrections).
+  // On our own side of the max(): the Payment row normally carries it as well.
+  const orderRefunded = Math.max(byStatus('completed') + paidCorrectionsPaise(order), paymentRefunds);
+  const net = orderNet(order, { returns, priceChange: col.priceChange });
   const refunded = orderRefunded + toPaise(totals.extrasRefunded);
   const refundInProgress = byStatus('processing') + sum(extras.filter((e) => e.refund?.status === 'processing'), (e) => toPaise(e.amount));
 
@@ -76,6 +81,12 @@ export function moneySummary({ order, extras = [], returns = [], requests = [], 
     received: fromPaise(received),
     refunded: fromPaise(refunded),
     refundInProgress: fromPaise(refundInProgress),
+    // Money sent back on the live order for a missed offer / wrong price, and what the
+    // order comes to after everything sent back — the figure every screen shows.
+    corrections: net?.corrections ?? 0,
+    correctionsOwed: net?.correctionsOwed ?? 0,
+    finalAmount: net ? net.finalAmount : col.orderTotalNow,
+    net,
     toCollect: fromPaise(toCollect),
     supplierPaid: fromPaise(supplierPaid),
     supplierWaiting: fromPaise(supplierWaiting),
