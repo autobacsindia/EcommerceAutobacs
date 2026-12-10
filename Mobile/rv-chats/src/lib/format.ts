@@ -100,3 +100,26 @@ export function senderName(m: Pick<Message, 'kind' | 'sender'>): string {
 
 export const isEditable = (m: Pick<Message, 'editableUntil'>, now = Date.now()): boolean =>
   !!m.editableUntil && new Date(m.editableUntil).getTime() > now;
+
+/**
+ * May I edit this message's text? My own, live, still inside its window, and
+ * not a poll (people voted on the words they saw). A photo, file or forwarded
+ * message counts too: its text is the caption, and one sent without a caption
+ * can get one — the server allows any of these (chatService.editMessage).
+ */
+export const canEditMessage = (
+  m: Pick<Message, 'kind' | 'sender' | 'deleted' | 'poll' | 'editableUntil' | 'pending'>,
+  meId: string,
+  now = Date.now(),
+): boolean =>
+  m.kind === 'user' && m.sender?.id === meId && !m.deleted && !m.pending && !m.poll && isEditable(m, now);
+
+/**
+ * Can this edit be saved? Text is required only when there is nothing else in
+ * the message — a photo's caption may be cleared, a text-only message may not.
+ */
+export const editSavable = (text: string, m: Pick<Message, 'text' | 'attachments'>): boolean => {
+  const next = text.trim();
+  if (next === (m.text || '').trim()) return false;
+  return !!next || (m.attachments || []).length > 0;
+};
