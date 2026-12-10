@@ -175,7 +175,6 @@ export function PollSheet({
               maxLength={POLL_OPTION_MAX}
               style={[styles.input, { flex: 1 }]}
               accessibilityLabel={`Option ${i + 1}`}
-              autoFocus={i > 1 && !o}
             />
             {options.length > POLL_MIN_OPTIONS ? (
               <Pressable
@@ -189,16 +188,7 @@ export function PollSheet({
             ) : null}
           </View>
         ))}
-        {/* Always visible: a poll often has more than two answers (A / B / C…). */}
-        <View style={styles.addRow}>
-          {options.length < POLL_MAX_OPTIONS ? (
-            <Pressable onPress={() => setOptions((list) => [...list, ''])} hitSlop={6} accessibilityRole="button" style={styles.addBtn}>
-              <Ionicons name="add" size={18} color={colors.green} />
-              <Text style={styles.addText}>Add option</Text>
-            </Pressable>
-          ) : <View />}
-          <Text style={styles.hint}>{options.length}/{POLL_MAX_OPTIONS} options</Text>
-        </View>
+        <Text style={styles.hint}>{filled}/{POLL_MAX_OPTIONS} options</Text>
         <View style={styles.switchRow}>
           <Text style={styles.optionText}>Allow multiple answers</Text>
           <Switch value={multiple} onValueChange={setMultiple} trackColor={{ true: colors.green }} accessibilityLabel="Allow multiple answers" />
@@ -246,9 +236,6 @@ const styles = StyleSheet.create({
   error: { fontFamily: font.regular, fontSize: 13, color: colors.bad, marginTop: spacing.sm },
   send: { backgroundColor: colors.green, borderRadius: radius.pill, paddingVertical: 12, alignItems: 'center', marginTop: spacing.lg },
   sendText: { fontFamily: font.bold, fontSize: 15, color: colors.white },
-  addRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 },
-  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4 },
-  addText: { fontFamily: font.bold, fontSize: 14, color: colors.green },
   voter: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   voterName: { fontFamily: font.regular, fontSize: 14, color: colors.ink },
 });
