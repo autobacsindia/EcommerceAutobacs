@@ -569,7 +569,7 @@ class OrderRepository extends BaseRepository {
       ],
       // `before` so the caller gets the amount and clawback figure this refund recorded —
       // they are cleared/needed for the inverse side effects it is about to run.
-      { new: false, ...(session && { session }) }
+      { new: false, updatePipeline: true, ...(session && { session }) }
     );
   }
 
