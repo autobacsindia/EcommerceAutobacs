@@ -8,7 +8,7 @@
  *   - the same event twice changes nothing (the stream may replay on reconnect).
  * Pure — tests/timeline.test.ts.
  */
-import type { Channel, ChatEvent, Message, Reaction } from '../api/types';
+import type { Channel, ChatEvent, Message, Poll, Reaction } from '../api/types';
 
 const order = (m: Message) => m.activitySeq ?? m.seq ?? Number.MAX_SAFE_INTEGER;
 
@@ -45,8 +45,10 @@ export function patch(list: Message[], id: string, fn: (m: Message) => Message):
 
 export const setReactions = (list: Message[], id: string, reactions: Reaction[]) => patch(list, id, (m) => ({ ...m, reactions }));
 
+export const setPoll = (list: Message[], id: string, poll: Poll) => patch(list, id, (m) => ({ ...m, poll }));
+
 export const markDeleted = (list: Message[], id: string) =>
-  patch(list, id, (m) => ({ ...m, deleted: true, text: '', attachments: [], reactions: [], editableUntil: null }));
+  patch(list, id, (m) => ({ ...m, deleted: true, text: '', attachments: [], reactions: [], poll: null, editableUntil: null }));
 
 /** Apply a live event to one chat's top-level timeline. Returns the same array when nothing changed. */
 export function applyToTimeline(list: Message[], ev: ChatEvent): Message[] {
@@ -64,6 +66,8 @@ export function applyToTimeline(list: Message[], ev: ChatEvent): Message[] {
     }
     case 'message_reactions':
       return ev.threadRoot ? list : setReactions(list, ev.messageId, ev.reactions);
+    case 'message_poll':
+      return ev.threadRoot ? list : setPoll(list, ev.messageId, ev.poll);
     case 'message_preview':
       return ev.threadRoot ? list : patch(list, ev.messageId, (m) => ({ ...m, preview: ev.preview }));
     default:
@@ -107,6 +111,8 @@ export function applyToThread(rootId: string, replies: Message[], ev: ChatEvent)
       return markDeleted(replies, ev.messageId);
     case 'message_reactions':
       return ev.threadRoot === rootId ? setReactions(replies, ev.messageId, ev.reactions) : replies;
+    case 'message_poll':
+      return ev.threadRoot === rootId ? setPoll(replies, ev.messageId, ev.poll) : replies;
     case 'message_preview':
       return ev.threadRoot === rootId ? patch(replies, ev.messageId, (m) => ({ ...m, preview: ev.preview })) : replies;
     default:
