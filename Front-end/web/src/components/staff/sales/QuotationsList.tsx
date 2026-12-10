@@ -21,7 +21,9 @@ const FILTERS = [
   { key: 'approval', label: 'Needs approval' },
   { key: 'accepted', label: 'Accepted' },
   { key: 'cancelled', label: 'Cancelled' },
-  { key: '', label: 'All' },
+  // 'all' lives only in the address: an empty value would be dropped as "default"
+  // (useListParams) and the tab would snap back to Open. Not sent to the server.
+  { key: 'all', label: 'All' },
 ] as const;
 
 const SORTS = [
@@ -49,7 +51,7 @@ export default function QuotationsList() {
   const sorts = status === 'on_hold' ? [...SORTS, FOLLOW_UP] : SORTS;
   const sort = sorts.some((x) => x.value === v.sort) ? v.sort : 'newest';
   const params: Record<string, string> = {
-    ...(status ? { status } : {}),
+    ...(status && status !== 'all' ? { status } : {}),
     ...(sort !== 'newest' ? { sort } : {}),
     ...Object.fromEntries(FILTER_KEYS.filter((k) => v[k]).map((k) => [k, v[k]])),
   };
