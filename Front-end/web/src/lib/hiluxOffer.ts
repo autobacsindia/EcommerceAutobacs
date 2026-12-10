@@ -1,3 +1,5 @@
+import { vehiclePath } from '@/lib/vehicleUrl';
+
 /**
  * The Hilux owners' thank-you card offer — display copy only.
  *
@@ -17,7 +19,7 @@ export const HILUX_OFFER = Object.freeze({
   minOrder: 25000,
   /** Model pages that list the parts the coupon covers. */
   shopLinks: [
-    { label: 'Hilux Travo parts', href: '/model/toyota-hilux-travo' },
-    { label: 'Hilux Revo parts', href: '/model/toyota-hilux-revo' },
+    { label: 'Hilux Travo parts', href: vehiclePath({ make: 'Toyota', model: 'Hilux Travo' }) },
+    { label: 'Hilux Revo parts', href: vehiclePath({ make: 'Toyota', model: 'Hilux Revo' }) },
   ],
 });

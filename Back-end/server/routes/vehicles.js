@@ -1,6 +1,7 @@
 import express from "express";
 import vehicleRepository from "../repositories/vehicleRepository.js";
 import productRepository from "../repositories/productRepository.js";
+import pageSeoRepository from "../repositories/pageSeoRepository.js";
 import Product from "../models/Product.js";
 import { asyncHandler } from "../middleware/errorMiddleware.js";
 import { protect, admin, adminOrMarketing } from "../middleware/authMiddleware.js";
@@ -100,7 +101,7 @@ router.get('/slug/:slug', asyncHandler(async (req, res) => {
 }));
 
 // @route   GET /vehicles/sitemap
-// @desc    Lightweight slug+updatedAt list for sitemap generation
+// @desc    Lightweight slug+make+model+updatedAt list for sitemap generation
 // @access  Public
 //
 // Only vehicles that have at least one active compatible product. /model/:slug
@@ -116,7 +117,7 @@ router.get('/slug/:slug', asyncHandler(async (req, res) => {
 router.get('/sitemap', asyncHandler(async (_req, res) => {
   const vehicles = await vehicleRepository
     .find({ isActive: true, slug: { $exists: true, $nin: [null, ''] } })
-    .select('slug updatedAt')
+    .select('slug make model updatedAt')
     .sort({ updatedAt: -1 })
     .lean();
 
@@ -125,11 +126,21 @@ router.get('/sitemap', asyncHandler(async (_req, res) => {
   );
   const stocked = new Set(withProducts.map((id) => String(id)));
 
+  // /vehicles and /vehicles/<make> take their SEO from PageSeo (admin "Pages SEO"),
+  // so an admin noindex there must keep the page out of sitemap.xml too. Anchored
+  // prefix regex on the indexed `path`; stored paths are lowercased.
+  const noindexDocs = await pageSeoRepository
+    .find({ path: { $regex: '^/vehicles(/|$)' }, 'seo.noindex': true })
+    .select('path')
+    .lean();
+
   res.set('Cache-Control', 'public, max-age=3600');
   res.json({
+    noindexPaths: noindexDocs.map((d) => d.path),
     vehicles: vehicles
       .filter((v) => stocked.has(String(v._id)))
-      .map(({ slug, updatedAt }) => ({ slug, updatedAt })),
+      // make + model build the canonical /vehicles/<make>/<model> URL (2026-12-10).
+      .map(({ slug, make, model, updatedAt }) => ({ slug, make, model, updatedAt })),
   });
 }));
 
