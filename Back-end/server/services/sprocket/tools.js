@@ -5,7 +5,7 @@ import { mySoup, board } from '../hotSoup/board.js';
 import { listTeamLeads } from '../teamLeadService.js';
 import { listMetaLeads } from '../metaLeadService.js';
 import { getOrder } from '../teamWorkflowService.js';
-import { waitingBoard } from '../teamActivityService.js';
+import { pipelineCounts, waitingBoard } from '../teamActivityService.js';
 import SearchService from '../searchService.js';
 import orderRepository from '../../repositories/orderRepository.js';
 import { effectivePrice } from '../../utils/productPrice.js';
@@ -343,17 +343,18 @@ const round2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
  * How many paid orders came in today (IST) or over the last few days, by
  * status and by where they came from. The same read and the same meaning as
  * the admin overview's "Today" card: a paid order that entered the team
- * workflow. The admin also gets the rupee value; team heads get counts only
- * (company money is the admin's screen). Everyone else is refused.
+ * workflow, plus the orders in the pipeline right now by step. Every staff
+ * member gets the counts; only the admin gets the rupee value (company money
+ * is the admin's screen).
  */
 async function ordersSummary(user, input, { now }) {
-  if (!isAdmin(user) && !isHead(user)) {
-    return { notAllowed: true, message: 'Company order totals are for team heads and the admin. You can look up one order with find_order.' };
-  }
   const days = input.days || 1;
   const today = formatIsoDateIST(now);
   const since = new Date(istStartOfDay(today).getTime() - (days - 1) * DAY_MS);
-  const orders = await orderRepository.findPaidWorkflowOrdersSince(since, ORDERS_CAP + 1, now);
+  const [orders, pipeline] = await Promise.all([
+    orderRepository.findPaidWorkflowOrdersSince(since, ORDERS_CAP + 1, now),
+    tryRead(() => pipelineCounts(now.getTime())),
+  ]);
   const capped = orders.length > ORDERS_CAP;
   const rows = orders.slice(0, ORDERS_CAP);
 
@@ -375,6 +376,9 @@ async function ordersSummary(user, input, { now }) {
     fromWebsite: rows.length - fromSalesTeam,
     fromSalesTeam,
     byStatus,
+    pipelineNow: pipeline?.byStage
+      ? { meaning: 'Orders in the team workflow right now (not delivered yet), by the step each is at.', ...pipeline }
+      : pipeline,
     ...(days > 1 ? { byDay: Object.entries(byDay).sort(([a], [b]) => a.localeCompare(b)).map(([date, n]) => ({ date, orders: n })) } : {}),
     ...(isAdmin(user)
       ? { valueRupees: capped ? null : round2(rows.reduce((s, o) => s + (o.totalAmount || 0), 0)) }
@@ -515,7 +519,7 @@ export const TOOL_DEFS = Object.freeze([
   },
   {
     name: 'orders_summary',
-    description: 'For team heads and the admin: how many paid orders came in today (India time) or over the last few days (days 1-7, default 1 = today), split by status and by website vs sales team. The admin also gets the total rupee value. Use for "how many orders today", "orders this week".',
+    description: 'For every staff member: how many paid orders came in today (India time) or over the last few days (days 1-7, default 1 = today), split by status and by website vs sales team, and pipelineNow: how many orders are in the team workflow right now at each step and how many are overdue. The admin also gets the total rupee value. Use for "how many orders today", "orders this week", "orders in the pipeline", "how many orders pending".',
     input_schema: {
       type: 'object',
       properties: { days: { type: 'integer', minimum: 1, maximum: 7 } },

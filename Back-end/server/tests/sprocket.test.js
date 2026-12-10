@@ -392,7 +392,7 @@ async function paidOrder({ total = 1000, seller = null, status = 'processing', a
     ...(seller ? { salesUser: seller._id, source: 'offline' } : {}),
     items: [{ product: new mongoose.Types.ObjectId(), name: 'Seat cover', price: total, quantity: 1 }],
     shippingAddress: { fullName: 'Ravi Kumar', phone: '9876543210', addressLine1: '1 Road', city: 'Kochi', state: 'Kerala', postalCode: '682001' },
-    subtotal: total, totalAmount: total, status, paymentStatus: 'paid', workflow: { enteredAt: new Date() },
+    subtotal: total, totalAmount: total, status, paymentStatus: 'paid', workflow: { enteredAt: new Date(), open: true },
   });
   // createdAt is immutable through Mongoose; move it on the raw collection.
   if (at) await Order.collection.updateOne({ _id: o._id }, { $set: { createdAt: at } });
@@ -437,18 +437,24 @@ describe('orders_summary', () => {
     expect(r).toMatchObject({ orders: 0, fromWebsite: 0, fromSalesTeam: 0, byStatus: {}, valueRupees: 0 });
   });
 
-  it('a seller and accounts cannot see company totals; a head sees counts without money', async () => {
+  it('every staff member gets the counts; only the admin gets the money', async () => {
     await paidOrder({ total: 5000 });
-    for (const who of [sellerA, accounts, procA]) {
+    for (const who of [sellerA, accounts, procA, procHead]) {
       // eslint-disable-next-line no-await-in-loop
       const r = await call(who, 'orders_summary');
-      expect(r.data.notAllowed).toBe(true);
-      expect(r.content).not.toMatch(/5000|"orders"/);
+      expect(r.data.notAllowed).toBeUndefined();
+      expect(r.data.orders).toBe(1);
+      expect(r.data.valueRupees).toBeUndefined();
+      expect(r.content).not.toContain('5000');
     }
-    const head = await call(procHead, 'orders_summary');
-    expect(head.data.orders).toBe(1);
-    expect(head.data.valueRupees).toBeUndefined();
-    expect(head.content).not.toContain('5000');
+  });
+
+  it('pipelineNow is there for a member, with no names or money', async () => {
+    await paidOrder({ total: 5000 });
+    const r = await call(procA, 'orders_summary');
+    expect(r.data.pipelineNow).toMatchObject({ openOrders: expect.any(Number), overdue: expect.any(Number), byStage: expect.any(Array) });
+    for (const s of r.data.pipelineNow.byStage) expect(Object.keys(s).sort()).toEqual(['orders', 'overdue', 'stage', 'team']);
+    expect(r.content).not.toMatch(/5000|Ravi|Kumar|9876543210/);
   });
 });
 
