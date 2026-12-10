@@ -710,7 +710,27 @@ const audienceOf = (t) => [...peopleOf(t).map((p) => p.user), ...followersOf(t).
  * each to the panel they use. Best effort: the change is already saved, so a
  * lost pop-up never undoes it, and this never throws.
  */
-async function notifyPeople(t, actor, ids, message) {
+// Pop-ups and phone pushes still being sent. Callers fire them and move on
+// (`void notifyPeople`); whenPopUpsSent() lets a caller that must know they went
+// out (tests, a graceful shutdown) wait for exactly those instead of guessing
+// with a sleep — a 30 ms sleep lost pushes on a busy CI runner (2026-12-10).
+const popUpsInFlight = new Set();
+function track(sending) {
+  popUpsInFlight.add(sending);
+  sending.finally(() => popUpsInFlight.delete(sending));
+  return sending;
+}
+
+/** Resolves once every pop-up/phone push started so far (and any they start) has finished. */
+export async function whenPopUpsSent() {
+  while (popUpsInFlight.size) await Promise.allSettled([...popUpsInFlight]);
+}
+
+function notifyPeople(t, actor, ids, message) {
+  return track(sendPopUp(t, actor, ids, message));
+}
+
+async function sendPopUp(t, actor, ids, message) {
   try {
     const wanted = [...new Set(ids.map(idOf))].filter((x) => x && !same(x, actor._id));
     if (!wanted.length) return;
@@ -748,7 +768,7 @@ async function toInboxAll(t, actor, parts) {
     // mutes), and the older RV Team app only for people with no Workspace phone yet
     // ("new task", "mentioned you"). Both are keyed per event and person, so a
     // retried write pushes nothing new; neither throws.
-    void pushToPhones(rows);
+    void track(pushToPhones(rows));
   } catch (err) {
     console.error('[StaffTask] inbox write failed (ignored):', err.message);
   }
