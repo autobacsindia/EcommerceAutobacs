@@ -135,9 +135,12 @@ describe('Procurement → Partner queues, the waiting tab included', () => {
   });
 
   it('pending price reviews: newest first, every row once', async () => {
-    const listing = await SupplierListing.create({ supplierAccount: acc._id, status: 'live', title: 'P', costPaise: 1000, gstPct: 18 });
+    // At most one pending review per listing (price_review_one_pending), so one listing each.
+    const own = await SupplierListing.insertMany(Array.from({ length: N }, (_, i) => ({
+      supplierAccount: acc._id, status: 'live', title: `P${i}`, costPaise: 1000, gstPct: 18,
+    })));
     await SupplierPriceReview.insertMany(Array.from({ length: N }, (_, i) => ({
-      listing: listing._id, product: oid(), supplierAccount: acc._id, oldCostPaise: 1000, newCostPaise: 1000 + i, gstPct: 18,
+      listing: own[i]._id, product: oid(), supplierAccount: acc._id, oldCostPaise: 1000, newCostPaise: 1000 + i, gstPct: 18,
       priceAtRaise: 3000, suggestedPrice: 2530, marginBp: 3000, createdAt: at(Math.floor(i / 2)),
     })));
     const all = await walk((after) => priceReviews.list(admin, after ? { after } : {}), (p) => p.items, (p) => p.nextCursor);
