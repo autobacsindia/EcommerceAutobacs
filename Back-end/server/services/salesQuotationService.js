@@ -576,6 +576,8 @@ export async function acceptQuotation(actor, id, req) {
       name: q.customer.name,
       lineItems,
       shippingAddress: q.shippingAddress,
+      // A quotation's landmark is optional (validators/staff.validator.js).
+      landmarkOptional: true,
       discount: priced.amount,
       salesDiscount,
       discountApproval,
