@@ -201,6 +201,7 @@ export function PollDialog({
                 maxLength={POLL_OPTION_MAX}
                 placeholder={`Option ${i + 1}`}
                 aria-label={`Option ${i + 1}`}
+                autoFocus={i > 1 && !o}
                 className="h-9 min-w-0 flex-1 rounded-lg border border-gray-300 px-3 text-sm outline-none focus:border-blue-600"
               />
               {options.length > POLL_MIN_OPTIONS && (
@@ -216,15 +217,19 @@ export function PollDialog({
             </li>
           ))}
         </ul>
-        {options.length < POLL_MAX_OPTIONS && options.every((o) => o.trim()) && (
-          <button
-            type="button"
-            onClick={() => setOptions((list) => [...list, ''])}
-            className="mt-1.5 inline-flex items-center gap-1 text-sm font-medium text-blue-700 hover:underline"
-          >
-            <Plus className="h-4 w-4" /> Add option
-          </button>
-        )}
+        {/* Always visible: a poll often has more than two answers (A / B / C…). */}
+        <div className="mt-1.5 flex items-center justify-between">
+          {options.length < POLL_MAX_OPTIONS ? (
+            <button
+              type="button"
+              onClick={() => setOptions((list) => [...list, ''])}
+              className="inline-flex items-center gap-1 text-sm font-medium text-blue-700 hover:underline"
+            >
+              <Plus className="h-4 w-4" /> Add option
+            </button>
+          ) : <span />}
+          <span className="text-xs text-gray-500">{options.length}/{POLL_MAX_OPTIONS} options</span>
+        </div>
         {dupe && <p className="mt-1 text-xs text-red-600">Each option must be different.</p>}
         <label className="mt-3 flex items-center justify-between gap-3 text-sm text-gray-800">
           Allow multiple answers

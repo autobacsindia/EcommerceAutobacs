@@ -12,6 +12,7 @@ import CategoryChips, { CategoryChipsFallback } from '@/components/products/rede
 import ShopContactHero from '@/components/products/ShopContactHero';
 import Pagination from '@/components/layout/Pagination';
 import StorePageHeader from '@/components/store/StorePageHeader';
+import { displayName } from '@/lib/categoryDisplayName';
 import { trackViewItemList } from '@/lib/analytics';
 import { getMainCategory } from '@/lib/categoryMapping';
 import { resolveCategoryScope } from '@/lib/categoryScope';
@@ -334,8 +335,8 @@ function CategoryView({ slug, initialCategory, initialProducts, searchParams }: 
   return (
     <div className="sp sh-theme">
       <StorePageHeader
-        crumbs={[{ label: 'Categories', href: '/categories' }, { label: category?.name || 'Category' }]}
-        title={category?.name || 'Products'}
+        crumbs={[{ label: 'Categories', href: '/categories' }, { label: displayName(category?.name) || 'Category' }]}
+        title={displayName(category?.name) || 'Products'}
         subtitle={category?.description || `Shop ${category?.name ? category.name.toLowerCase() : 'parts'} for your car — genuine products with fitment help.`}
       />
 

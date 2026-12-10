@@ -52,7 +52,11 @@ class CacheService {
 
   async wrap(key, fn, options = {}) {
     const { ttl = 300, strategy = 'basic', tags = [] } = options;
-    const jitteredTTL = this.applyTTLJitter(ttl);
+    // Jitter spreads expiries (±10%), but a TAGGED entry must never outlive its
+    // tag index or a purge can miss it: BRANDS (7200s) jittered up to 7920s while
+    // the index lives 7800s (production warning, 2026-12-10). Clamp, don't warn.
+    const jittered = this.applyTTLJitter(ttl);
+    const jitteredTTL = tags.length > 0 ? Math.min(jittered, Math.max(ttl, MAX_TAGGED_TTL)) : jittered;
     try {
       if (strategy === 'swr') return this.getStaleWhileRevalidateWithLock(key, fn, jitteredTTL, tags);
       if (strategy === 'lock') return this.getWithLock(key, fn, jitteredTTL, tags);

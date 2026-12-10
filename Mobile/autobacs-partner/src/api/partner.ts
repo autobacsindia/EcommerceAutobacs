@@ -7,9 +7,13 @@
  * allow-lists on the server (unknown key → 400 UNKNOWN_FIELDS), so we send only
  * input fields — never view fields like id/status/images (except `rev`).
  */
-import { ApiError, fileForm, http } from './client';
+import { API_URL, ApiError, fileForm, http } from './client';
 import type {
   Availability,
+  CodeLookup,
+  Godown,
+  SerialDetail,
+  SerialUnit,
   AuthResult,
   DocumentKind,
   Enquiry,
@@ -26,6 +30,7 @@ import type {
   Expense,
   ImportResult,
   ExpenseReport,
+  StockReport,
   ListingInput,
   ListingStatus,
   LocalFile,
@@ -157,6 +162,38 @@ export const partnerApi: PartnerApi = {
   },
   async expenseReport({ to, months }) {
     return (await http.get<Envelope>(`${P}/expenses/report?to=${encodeURIComponent(to)}&months=${months}`)) as unknown as ExpenseReport;
+  },
+  async stockReport({ from, to }) {
+    const q = new URLSearchParams({ from, to });
+    return (await http.get<Envelope>(`${P}/reports/stock?${q.toString()}`)) as unknown as StockReport;
+  },
+  async lookupCode(code) {
+    return (await http.get<Envelope>(`${P}/lookup?${new URLSearchParams({ code }).toString()}`)) as unknown as CodeLookup;
+  },
+  async listGodowns() {
+    return pick<Godown[]>(await http.get<Envelope>(`${P}/godowns`), 'godowns');
+  },
+  async addGodown(name) {
+    return pick<Godown[]>(await http.post<Envelope>(`${P}/godowns`, { name }), 'godowns');
+  },
+  async updateGodown(id, input) {
+    return pick<Godown[]>(await http.patch<Envelope>(`${P}/godowns/${encodeURIComponent(id)}`, input), 'godowns');
+  },
+  async setSerialTracking(listingId, on) {
+    return listing(await http.post<Envelope>(`${P}/listings/${encodeURIComponent(listingId)}/serial-tracking`, { on }));
+  },
+  async listSerials(listingId, { status = 'in_stock', cursor, limit = 50 }) {
+    const q = new URLSearchParams({ status, limit: String(limit) });
+    if (cursor) q.set('cursor', cursor);
+    return (await http.get<Envelope>(`${P}/listings/${encodeURIComponent(listingId)}/serials?${q.toString()}`)) as unknown as Page<SerialUnit>;
+  },
+  async findSerial(q) {
+    const r = await http.get<Envelope>(`${P}/serials?${new URLSearchParams({ q }).toString()}`);
+    return (r.serial ?? null) as SerialDetail | null;
+  },
+  async labelsLink(input) {
+    const r = (await http.post<Envelope>(`${P}/labels`, input)) as unknown as { path: string; expiresAt: string; labels: number; pages: number };
+    return { url: `${API_URL}${r.path}`, expiresAt: r.expiresAt, labels: r.labels, pages: r.pages };
   },
   async createExpense(input, key) {
     return pick<Expense>(await http.post<Envelope>(`${P}/expenses`, { ...input, key }), 'expense');

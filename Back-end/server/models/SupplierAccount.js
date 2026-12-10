@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { encryptField } from '../utils/fieldEncryption.js';
+import { GODOWN_NAME_MAX, MAX_GODOWNS } from '../config/supplierPortal.js';
 
 /**
  * A supplier's LOGIN to the Autobacs Partner app — a third kind of account,
@@ -98,6 +99,19 @@ const SupplierAccountSchema = new mongoose.Schema(
     // The app's "Updates" feed (services/supplierPortal/notifications.js): everything newer
     // than this is unread. Only ever moved forward.
     notificationsSeenAt: { type: Date, default: null },
+
+    // Their godowns (stock locations). The main godown is implicit (id null); this
+    // is its optional name and the extra ones. A godown with stock is never
+    // removed, only renamed; an empty one can be closed (active false).
+    mainGodownName: { type: String, default: '', trim: true, maxlength: GODOWN_NAME_MAX },
+    godowns: {
+      type: [new mongoose.Schema({
+        name: { type: String, required: true, trim: true, maxlength: GODOWN_NAME_MAX },
+        active: { type: Boolean, default: true },
+      }, { timestamps: { createdAt: true, updatedAt: false } })],
+      default: [],
+      validate: (v) => v.length <= MAX_GODOWNS,
+    },
 
     // The procurement supplier record this login acts for (set on approval).
     supplierId: { type: mongoose.Schema.Types.ObjectId, ref: 'Supplier', default: null },

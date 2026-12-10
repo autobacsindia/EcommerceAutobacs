@@ -16,6 +16,7 @@ import { httpCache } from "../middleware/httpCache.js";
 import { revalidateFrontendTags } from "../services/frontendRevalidator.js";
 import { uploadSingle, handleMulterError, validateUploadedFiles, concurrentUploadGuard } from "../middleware/uploadMiddleware.js";
 import { normalizeSeo } from "../utils/seo.js";
+import { escapeRegex } from "../utils/listQuery.js";
 import { putPublicAsset } from "../services/storage/publicUploads.js";
 import { deleteHostedImages } from "../services/storage/publicImageDeletes.js";
 
@@ -48,7 +49,7 @@ router.get("/", httpCache('BRAND_LIST'), asyncHandler(async (req, res) => {
   // Build query
   const query = {};
   if (search) {
-    query.name = { $regex: search, $options: 'i' };
+    query.name = { $regex: escapeRegex(search), $options: 'i' };
   }
 
   // Optional facet filters (omitted → unchanged legacy behaviour: all brands).

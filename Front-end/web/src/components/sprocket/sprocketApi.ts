@@ -1,6 +1,7 @@
 import apiClient from '@/lib/api-client';
 import { API_BASE_URL } from '@/lib/http/fetchConfig';
 import { tokenManager } from '@/lib/http/tokenManager';
+import { parseSse as parseSseGeneric } from '@/lib/http/parseSse';
 import type { EntityType } from '@/lib/entityLinks';
 
 /**
@@ -63,29 +64,9 @@ export type StreamEvent =
   | { event: 'done'; data: { conversationId: string; messageId: string | null; refs: SprocketRef[]; replaceText?: string; usage: SprocketUsage; mode?: SprocketMode } }
   | { event: 'error'; data: { message: string; off?: boolean; cap?: boolean } };
 
-/**
- * Splits a Server-Sent Events buffer into complete events; returns the
- * unfinished tail to keep for the next chunk. Comment lines (": ping") are skipped.
- */
+/** Shared SSE parser (lib/http/parseSse.ts), typed for Sprocket's events. */
 export function parseSse(buffer: string): { events: StreamEvent[]; rest: string } {
-  const blocks = buffer.split('\n\n');
-  const rest = blocks.pop() ?? '';
-  const events: StreamEvent[] = [];
-  for (const block of blocks) {
-    let name = '';
-    let data = '';
-    for (const line of block.split('\n')) {
-      if (line.startsWith('event: ')) name = line.slice(7).trim();
-      else if (line.startsWith('data: ')) data += line.slice(6);
-    }
-    if (!name || !data) continue;
-    try {
-      events.push({ event: name, data: JSON.parse(data) } as StreamEvent);
-    } catch {
-      /* a malformed event is skipped, never fatal */
-    }
-  }
-  return { events, rest };
+  return parseSseGeneric<StreamEvent>(buffer);
 }
 
 /** Sends one message and calls `onEvent` for each streamed event. Resolves when the stream ends. */

@@ -1,4 +1,5 @@
 import express from "express";
+import { isLongLivedStream } from './utils/longLivedResponse.js';
 import mongoose from "mongoose";
 import cors from "cors";
 import helmet from "helmet";
@@ -449,12 +450,14 @@ app.use((req, res, next) => {
     const duration = Date.now() - start;
     const timestamp = new Date().toISOString();
     const endpoint = req.route?.path || req.originalUrl.split('?')[0];
+    // SSE streams stay open as long as the page does — not a slow answer.
+    const isStream = isLongLivedStream(res);
 
     // Record in performance metrics (for percentiles & alerts)
-    performanceMetrics.record(endpoint, duration, res.statusCode, req.method);
+    if (!isStream) performanceMetrics.record(endpoint, duration, res.statusCode, req.method);
 
     // Log slow requests (over 1 second)
-    if (duration > 1000) {
+    if (duration > 1000 && !isStream) {
       // Warning: Slow request (> 1s)
       console.warn('[SLOW_REQUEST]', {
         requestId: req.id,
@@ -500,7 +503,7 @@ app.use((req, res, next) => {
     } else {
       // Production: minimal logging (no request bodies, no sensitive data)
       // Only log if there's an error or it's a slow request
-      if (duration > 1000 || res.statusCode >= 400) {
+      if ((duration > 1000 && !isStream) || res.statusCode >= 400) {
         console.log(`[${timestamp}] [${req.id}] ${req.method} ${req.path} ${res.statusCode} ${duration}ms`);
       }
     }
