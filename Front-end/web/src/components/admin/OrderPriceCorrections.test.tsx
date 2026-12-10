@@ -128,6 +128,32 @@ it('read only (the admin order page): shows the records, no raise and no action 
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
 });
 
+it('admin as checker (read only + decide): approve and reject where allowed, never raise, pay or cancel', async () => {
+  // Raised by the one Accounts person, who may not approve their own: the admin is the checker.
+  (apiClient.get as jest.Mock).mockResolvedValue(view({
+    corrections: [row({ status: 'awaiting_approval', can: { approve: true, reject: true, pay: true, cancel: true } })],
+  }));
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={qc}><OrderPriceCorrections orderId="o1" readOnly decide /></QueryClientProvider>);
+  await screen.findByTestId('price-correction-row');
+  expect(screen.queryByRole('button', { name: 'Send money back' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Record payout' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Reject' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+  await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith(`${BASE}/c1/approve`, {}));
+});
+
+it('admin as checker gets no buttons where the server allows no decision', async () => {
+  (apiClient.get as jest.Mock).mockResolvedValue(view({
+    corrections: [row({ status: 'approved', can: { approve: false, reject: false, pay: true, cancel: true } })],
+  }));
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={qc}><OrderPriceCorrections orderId="o1" readOnly decide /></QueryClientProvider>);
+  await screen.findByTestId('price-correction-row');
+  expect(screen.queryByRole('button')).not.toBeInTheDocument();
+});
+
 it('staff who may raise only product corrections are not offered delivery fees', async () => {
   (apiClient.get as jest.Mock).mockResolvedValue(view({ canRaiseFees: false }));
   renderIt();
