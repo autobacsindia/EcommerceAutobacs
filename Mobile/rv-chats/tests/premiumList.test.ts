@@ -77,7 +77,7 @@ test('filter chip counts: unread respects mute / @-only, Spaces include spaces a
     chan({ id: 'e', group: true }),
     chan({ id: 'f', kind: 'space', audience: 'teams', key: 'pair:accounts:sales' }),
   ];
-  expect(filterCounts(list)).toEqual({ unread: 1, spaces: 2, teams: 1 });
+  expect(filterCounts(list)).toEqual({ unread: 1, spaces: 2, teams: 1, updates: 0 });
 });
 
 test('the online dot is only for 1-to-1 chats', () => {

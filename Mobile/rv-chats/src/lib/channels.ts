@@ -1,14 +1,21 @@
 /** The chats list filters. Pure — tests/channels.test.ts. */
 import type { Channel } from '../api/types';
-import { badgeCount } from './format';
+import { badgeCount, updatesUnread } from './format';
 import { isBetweenTeams } from './chatLook';
 
 /**
- * The four tabs, the same split as the web chat's sidebar: Spaces = the whole
- * company, team and topic spaces and groups of a few people; Between teams =
- * the private chats between two whole teams. One-to-one chats are in All only.
+ * The five tabs. Spaces = the whole company, team and topic spaces and groups
+ * of a few people; Between teams = the private chats between two whole teams
+ * (the same split as the web chat's sidebar). One-to-one chats are in All only.
+ * Order updates = the automatic posts (order paid, shipped, refunds…), which
+ * the server puts in team spaces; they are kept out of the chats themselves,
+ * like the web's per-space "Order updates" tab.
  */
-export type Filter = 'all' | 'unread' | 'spaces' | 'teams';
+export type Filter = 'all' | 'unread' | 'spaces' | 'teams' | 'updates';
+
+/** A space that receives automatic order updates: the team spaces (Back-end chatBusinessUpdates). */
+export const hasOrderUpdates = (c: Pick<Channel, 'kind' | 'key' | 'unreadUpdates'>): boolean =>
+  c.kind === 'space' && (!!c.key?.startsWith('team:') || updatesUnread(c) > 0);
 
 const isPerson = (c: Channel) => c.kind === 'dm' && !c.group;
 export const isSpace = (c: Channel) => !isPerson(c) && !isBetweenTeams(c);
@@ -18,6 +25,11 @@ export const isSpace = (c: Channel) => !isPerson(c) && !isBetweenTeams(c);
  * (alphabetically). The web panel pins its team spaces on top instead — a
  * phone list reads better by recency.
  */
+/** Order updates: spaces with new updates first, then the rest by name. */
+export function sortUpdates(list: Channel[]): Channel[] {
+  return [...list].sort((a, b) => Number(updatesUnread(b) > 0) - Number(updatesUnread(a) > 0) || a.name.localeCompare(b.name));
+}
+
 export function sortChannels(list: Channel[], pinned: readonly string[] = []): Channel[] {
   const at = (c: Channel) => (c.lastMessageAt ? new Date(c.lastMessageAt).getTime() : 0);
   // Pinned chats sit on top in pin order (newest pin first), like WhatsApp.
@@ -29,16 +41,19 @@ export function sortChannels(list: Channel[], pinned: readonly string[] = []): C
 }
 
 /** How many chats each filter chip would show (the chip's little count). */
-export function filterCounts(list: Channel[]): { unread: number; spaces: number; teams: number } {
+export function filterCounts(list: Channel[]): { unread: number; spaces: number; teams: number; updates: number } {
   let unread = 0;
   let spaces = 0;
   let teams = 0;
+  // Order updates: how many spaces have updates not read yet (a count of new, like Unread).
+  let updates = 0;
   for (const c of list) {
     if (badgeCount(c) > 0) unread += 1;
     if (isSpace(c)) spaces += 1;
     else if (isBetweenTeams(c)) teams += 1;
+    if (hasOrderUpdates(c) && updatesUnread(c) > 0) updates += 1;
   }
-  return { unread, spaces, teams };
+  return { unread, spaces, teams, updates };
 }
 
 /** The person on the other end of a 1-to-1 chat (null for groups and spaces). */
@@ -51,6 +66,7 @@ export function filterChannels(list: Channel[], filter: Filter, q: string): Chan
     if (filter === 'unread' && badgeCount(c) === 0) return false;
     if (filter === 'spaces' && !isSpace(c)) return false;
     if (filter === 'teams' && !isBetweenTeams(c)) return false;
+    if (filter === 'updates' && !hasOrderUpdates(c)) return false;
     return !term || c.name.toLowerCase().includes(term);
   });
 }
