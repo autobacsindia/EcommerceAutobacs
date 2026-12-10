@@ -17,15 +17,15 @@ const vehicles = [
 ];
 const none = { vehicles, products: [] };
 
-describe('/model/<old tag archive>', () => {
+describe('/model/<old tag archive> → the canonical /vehicles page, in one hop', () => {
   it.each([
-    ['hilux', '/model/toyota-hilux'],
-    ['fortuner', '/model/toyota-fortuner'],
-    ['thar-steering-wheel-grip', '/model/mahindra-thar'],
-    ['hilux-led-lights', '/model/toyota-hilux'],
-    ['innova-hycross-seat-covers', '/model/toyota-innova-hycross'], // the longer model wins
-    ['innova-crysta-mats', '/model/toyota-innova'],
-    ['g-class-bumper', '/model/mercedes-benz-g-class'],
+    ['hilux', '/vehicles/Toyota/Hilux'],
+    ['fortuner', '/vehicles/Toyota/Fortuner'],
+    ['thar-steering-wheel-grip', '/vehicles/Mahindra/Thar'],
+    ['hilux-led-lights', '/vehicles/Toyota/Hilux'],
+    ['innova-hycross-seat-covers', '/vehicles/Toyota/Innova%20Hycross'], // the longer model wins
+    ['innova-crysta-mats', '/vehicles/Toyota/Innova'],
+    ['g-class-bumper', '/vehicles/Mercedes-Benz/G-Class'],
   ])('%s → %s', (slug, to) => {
     expect(legacyTarget(slug, 'model', none)).toBe(to);
   });
@@ -50,7 +50,7 @@ describe('/products/<old product>', () => {
   ];
 
   it('a slug that is just a car name goes to that car — not to a headlight that mentions it', () => {
-    expect(legacyTarget('bmw-5-series', 'product', { vehicles, products })).toBe('/model/bmw-5-series');
+    expect(legacyTarget('bmw-5-series', 'product', { vehicles, products })).toBe('/vehicles/BMW/5%20Series');
   });
 
   it('a renamed / "-2" duplicate product goes to the product', () => {
@@ -59,7 +59,7 @@ describe('/products/<old product>', () => {
   });
 
   it('a product that only shares a few words falls back to the vehicle it names', () => {
-    expect(legacyTarget('toyota-hilux-snorkel-kit', 'product', { vehicles, products })).toBe('/model/toyota-hilux');
+    expect(legacyTarget('toyota-hilux-snorkel-kit', 'product', { vehicles, products })).toBe('/vehicles/Toyota/Hilux');
   });
 
   it('no product and no vehicle → 404', () => {

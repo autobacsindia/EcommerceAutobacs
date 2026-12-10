@@ -3,7 +3,7 @@
  */
 
 /**
- * /model/[slug] metadata and page count.
+ * Vehicle listing metadata (/vehicles/<make>/<model>, page n) and page count.
  *
  * Canonical: every query variant Google holds (?per_page=, ?layout=, ?sort=,
  * ?category=) must point at the clean path. buildVehicleMetadata never sees the
@@ -19,17 +19,46 @@ const respond = (status: number, body: unknown) =>
 
 describe('buildVehicleMetadata canonical', () => {
   beforeEach(() => {
-    global.fetch = respond(200, { success: true, vehicle: { name: 'Toyota Hilux' } }) as unknown as typeof fetch;
+    global.fetch = respond(200, {
+      success: true,
+      vehicle: { name: 'Toyota Hilux', make: 'Toyota', model: 'Hilux', slug: 'toyota-hilux' },
+    }) as unknown as typeof fetch;
   });
 
-  it('page 1 → /model/<slug>', async () => {
+  // 2026-12-10: the canonical moved from /model/<slug> to the /vehicles page.
+  it('page 1 → /vehicles/<make>/<model>', async () => {
     const meta = await buildVehicleMetadata('toyota-hilux', 1);
-    expect(meta.alternates?.canonical).toBe('/model/toyota-hilux');
+    expect(meta.alternates?.canonical).toBe('/vehicles/Toyota/Hilux');
+    expect(meta.openGraph).toMatchObject({ url: '/vehicles/Toyota/Hilux' });
+    expect(meta.robots).toBeUndefined();
   });
 
   it('deep page self-canonicalises with no query string', async () => {
     const meta = await buildVehicleMetadata('toyota-hilux', 9);
-    expect(meta.alternates?.canonical).toBe('/model/toyota-hilux/page/9');
+    expect(meta.alternates?.canonical).toBe('/vehicles/Toyota/Hilux/page/9');
+  });
+
+  it('uses the vehicle the caller already holds, without a lookup', async () => {
+    const f = jest.fn();
+    global.fetch = f as unknown as typeof fetch;
+    const meta = await buildVehicleMetadata('land-rover-defender', 1, {
+      make: 'Land Rover', model: 'Defender 110', slug: 'land-rover-defender',
+    });
+    expect(meta.alternates?.canonical).toBe('/vehicles/Land%20Rover/Defender%20110');
+    expect(meta.title).toBe('Land Rover Defender 110 Accessories');
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('never names /model/<slug> as canonical', async () => {
+    const meta = await buildVehicleMetadata('toyota-hilux', 2);
+    expect(String(meta.alternates?.canonical)).not.toContain('/model/');
+  });
+
+  it('keeps a vehicle with no make/model out of the index instead of guessing a canonical', async () => {
+    global.fetch = respond(200, { success: true, vehicle: { name: 'Mystery', slug: 'mystery' } }) as unknown as typeof fetch;
+    const meta = await buildVehicleMetadata('mystery-car', 1);
+    expect(meta.alternates).toBeUndefined();
+    expect(meta.robots).toEqual({ index: false, follow: true });
   });
 });
 

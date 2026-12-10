@@ -4,6 +4,7 @@ import { useState, useCallback } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { VehicleSelectorSkeleton } from '@/components/skeletons/VehicleSelectorSkeleton';
+import { vehiclePath } from '@/lib/vehicleUrl';
 
 const VehicleSelector = dynamic(() => import('@/components/vehicles/VehicleSelector'), {
   ssr: false,
@@ -21,16 +22,13 @@ export function VehicleSelectorSection() {
     setSelectedVehicle({ make, model });
   }, []);
 
-  const generateVehicleSlug = (make: string, model: string) =>
-    `${make.toLowerCase().replace(/\s+/g, '-')}-${model.toLowerCase().replace(/\s+/g, '-')}`;
-
   return (
     <div className="max-w-2xl mx-auto">
       <VehicleSelector onVehicleSelect={handleVehicleSelect} />
       {selectedVehicle.make && selectedVehicle.model && (
         <div className="mt-6 text-center">
           <Link
-            href={`/model/${generateVehicleSlug(selectedVehicle.make, selectedVehicle.model)}`}
+            href={vehiclePath(selectedVehicle)}
             className="inline-block bg-gold text-white px-6 py-3 rounded-lg font-semibold hover:bg-gold transition-colors"
           >
             View {selectedVehicle.make} {selectedVehicle.model} Parts

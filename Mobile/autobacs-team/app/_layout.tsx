@@ -133,6 +133,7 @@ function Gate() {
         <Stack.Screen name="today" options={{ title: 'Today at work' }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="alarm" options={{ title: 'Attendance alarm', presentation: 'modal' }} />
+        <Stack.Screen name="alarm-tone" options={{ title: 'Alarm tone' }} />
       </Stack.Protected>
     </Stack>
   );

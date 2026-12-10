@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import apiClient from '@/lib/api';
 import { useVehicleMakes } from '@/hooks/queries/useVehicleMakes';
+import { vehiclePath } from '@/lib/vehicleUrl';
 
 interface NamedItem {
   _id: string;
   name: string;
 }
 
-const slugify = (s: string) => s.toLowerCase().replace(/\s+/g, '-');
 
 /**
  * Vehicle Makes selector for the redesigned nav — same behaviour as the legacy
@@ -75,7 +75,7 @@ export default function RedesignVehicleMenu({
   const browse = () => {
     if (!make || !model) return;
     setOpen(variant === 'inline');
-    router.push(`/model/${slugify(make)}-${slugify(model)}`);
+    router.push(vehiclePath({ make, model }));
     onNavigate?.();
   };
 

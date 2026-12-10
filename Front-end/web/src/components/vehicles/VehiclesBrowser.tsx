@@ -6,6 +6,7 @@ import { vehicleService } from '@/services/vehicleService';
 import type { VehicleTile } from '@/lib/vehiclesServer';
 import StorePageHeader from '@/components/store/StorePageHeader';
 import VehicleImage from '@/components/vehicles/VehicleImage';
+import { vehicleLinkHref, vehicleMakePath } from '@/lib/vehicleUrl';
 
 /**
  * "Shop by Vehicle". Sourced from the backend `/vehicles` API (the single source of
@@ -140,7 +141,7 @@ export default function VehiclesBrowser({ initialVehicles = null }: { initialVeh
               <div className="sp-section-head">
                 <h2 id={`make-${m}`} className="sp-h2">
                   {/* A crawl path to each make's page, not just to the models. */}
-                  <Link href={`/vehicles/${encodeURIComponent(m)}`}>{m}</Link>
+                  <Link href={vehicleMakePath(m)}>{m}</Link>
                 </h2>
                 <Link href={`/products?${new URLSearchParams({ vehicleMake: m }).toString()}`} className="st-link">
                   All {m} parts ›
@@ -148,7 +149,7 @@ export default function VehiclesBrowser({ initialVehicles = null }: { initialVeh
               </div>
               <div className="sp-tiles">
                 {list.map((vehicle) => (
-                  <Link key={vehicle._id} href={`/model/${encodeURIComponent(vehicle.slug)}`} className="sp-tile">
+                  <Link key={vehicle._id} href={vehicleLinkHref(vehicle)} className="sp-tile">
                     <div className="sp-tile-media">
                       <VehicleImage
                         src={vehicle.image?.url}
