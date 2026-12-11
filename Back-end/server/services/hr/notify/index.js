@@ -32,6 +32,7 @@ import { getNotificationsQueue } from '../../../queue/queues.js';
 import AppError from '../../../utils/AppError.js';
 import { sendExpoPush, ExpoTransportError, EXPO_TOKEN_RE } from './expoPush.js';
 import { unreadCount } from './inbox.js';
+import { adminUserIds, isAdminEmployee } from '../attendance/adminExempt.js';
 
 export const HR_PUSH_JOB = 'hr-team-push';
 export const MAX_FAILURES = 3;
@@ -284,9 +285,17 @@ const istDate = (now) => new Date(now.getTime() + 5.5 * 3600_000).toISOString().
 export async function sendMissedPunchReminders(now = new Date()) {
   const y = istDate(new Date(now.getTime() - 86_400_000));
   const days = await teamPushRepository.autoClosedDays(y);
+  // Admins are never chased about attendance (attendance/adminExempt.js).
+  const admins = days.length ? await adminUserIds() : new Set();
+  const emps = admins.size ? await employeeRepository.list(
+    { _id: { $in: [...new Set(days.map((d) => String(d.employee)))] } },
+    { select: 'user', sort: { _id: 1 }, limit: days.length },
+  ) : [];
+  const adminEmployees = new Set(emps.filter((e) => isAdminEmployee(e, admins)).map((e) => String(e._id)));
   let queued = 0;
   let duplicate = 0;
   for (const d of days) {
+    if (adminEmployees.has(String(d.employee))) continue;
     const r = await notifyMissedPunch({ employeeId: d.employee, date: d.date });
     if (r.status === 'queued') queued += 1;
     else if (r.status === 'duplicate') duplicate += 1;
