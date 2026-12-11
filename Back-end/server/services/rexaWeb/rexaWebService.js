@@ -196,7 +196,7 @@ export async function chat(user, ip, { message, history }, emit, { signal, now =
     if (!check.ok || out.blocked) console.warn(`[Rexa web] reply replaced: ${check.problem || 'price'}`);
   }
 
-  if (ctx.cards.length) emit('cards', { products: ctx.cards });
+  if (ctx.cards.length) emit('cards', { products: ctx.cards, ...(ctx.more ? { more: ctx.more } : {}) });
   if (ctx.orders.length) emit('orders', { orders: ctx.orders.map(({ ref, href }) => ({ ref, href })) });
   const team = Boolean(ctx.handoff) || mood === 'sorry';
   if (team || ctx.signInSuggested) emit('actions', { team, signIn: ctx.signInSuggested && !user });

@@ -2,6 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import RexaChat, { historyFrom, STARTERS, RIDES, CHAT_STORAGE_KEY, type Turn } from './RexaChat';
 import { moodForDraft } from './rexaCharacter';
+import { safeMore } from './rexaApi';
 import { playRexaRev, _resetRexaSound, SOUND_STORAGE_KEY } from './rexaSound';
 import RexaText from './RexaText';
 import AssistantSlot, { whenIdleOrInteract } from './AssistantSlot';
@@ -122,7 +123,7 @@ describe('RexaChat', () => {
       + ev('status', { phase: 'looking', tool: 'what_fits_my_car' })
       + ev('delta', { text: 'For your **Thar**, ' })
       + ev('delta', { text: 'these mats fit.' })
-      + ev('cards', { products: [{ id: 'p1', name: 'Thar 7D Floor Mats', brand: 'Autobacs', price: 4499, mrp: 5999, stock: 'in', href: '/products/thar-mats', image: null }] })
+      + ev('cards', { products: [{ id: 'p1', name: 'Thar 7D Floor Mats', brand: 'Autobacs', price: 4499, mrp: 5999, stock: 'in', href: '/products/thar-mats', image: null }], more: { href: '/products/search?q=Thar%20floor%20mats', total: 24 } })
       + ev('done', { mood: 'happy' }),
     );
     await openPanel();
@@ -134,12 +135,19 @@ describe('RexaChat', () => {
     expect(card).toHaveTextContent('₹4,499');
     expect(card).toHaveTextContent('₹5,999');
     expect(card).toHaveTextContent('25% off');
+    // "Show all" opens the store's own search page for the same thing.
+    const seeAll = screen.getByTestId('rexa-see-all');
+    expect(seeAll).toHaveAttribute('href', '/products/search?q=Thar%20floor%20mats');
+    expect(seeAll).toHaveTextContent('Show all results');
+    expect(screen.getByRole('link', { name: /See all results/ })).toHaveAttribute('href', '/products/search?q=Thar%20floor%20mats');
     expect(card).toHaveTextContent('In stock');
     await waitFor(() => expect(screen.getByTestId('rexa-mood')).toHaveAttribute('data-mood', 'happy'));
     // The question went with the CSRF header, and no history on the first turn.
     const [, init] = fetchMock.mock.calls.find(([u]) => String(u).includes('/rexa/chat/stream'))!;
     expect(init.headers['X-XSRF-TOKEN']).toBe('t');
     expect(JSON.parse(init.body)).toEqual({ message: 'What fits my Mahindra Thar?', history: [] });
+    fireEvent.click(screen.getByTestId('rexa-see-all'));
+    expect(screen.queryByTestId('rexa-panel')).not.toBeInTheDocument(); // the chat steps aside for the results
   });
 
   it('a replaced answer shows the safe text, looks sorry and offers the team on WhatsApp', async () => {
@@ -309,5 +317,15 @@ describe('rexaSound', () => {
     } finally {
       delete (window as unknown as { AudioContext?: unknown }).AudioContext;
     }
+  });
+});
+
+describe('safeMore', () => {
+  it('only ever links into our own search page', () => {
+    expect(safeMore({ href: '/products/search?q=hilux', total: 12 })).toEqual({ href: '/products/search?q=hilux', total: 12 });
+    expect(safeMore({ href: '/products/search?q=hilux', total: -1 })).toEqual({ href: '/products/search?q=hilux', total: null });
+    expect(safeMore({ href: 'https://evil.example/products/search?q=x', total: 3 })).toBeNull();
+    expect(safeMore({ href: '//evil.example', total: 3 })).toBeNull();
+    expect(safeMore(undefined)).toBeNull();
   });
 });

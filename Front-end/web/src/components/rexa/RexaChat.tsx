@@ -19,7 +19,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowUp, X, Sparkles, MessageCircle, LogIn, Package, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { ArrowRight, ArrowUp, X, Sparkles, MessageCircle, LogIn, Package, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { isHelpBotSuppressed, OPEN_HELP_BOT_EVENT } from '@/components/help/helpBotVisibility';
 import { whatsappLink } from '@/lib/contactInfo';
 import { formatRupees } from '@/lib/formatRupees';
@@ -30,7 +30,7 @@ import { MOOD_IMAGE, MOOD_LABEL, REXA_FULL_IMAGE, type RexaMood } from './rexaMo
 import { REXA, moodForDraft } from './rexaCharacter';
 import { isSoundOn, playRexaRev, setSoundOn } from './rexaSound';
 import {
-  getRexaStatus, streamRexa, type HistoryTurn, type RexaCard, type RexaEvent, type RexaOrderLink, type RexaStatus,
+  getRexaStatus, safeMore, streamRexa, type HistoryTurn, type RexaMore, type RexaCard, type RexaEvent, type RexaOrderLink, type RexaStatus,
 } from './rexaApi';
 
 export type Turn = {
@@ -39,6 +39,7 @@ export type Turn = {
   text: string;
   mood?: RexaMood;
   cards?: RexaCard[];
+  more?: RexaMore | null;
   orders?: RexaOrderLink[];
   team?: boolean;
   signIn?: boolean;
@@ -263,7 +264,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
           update(botId, (t) => ({ ...t, text: e.data.text }));
           break;
         case 'cards':
-          update(botId, (t) => ({ ...t, cards: e.data.products }));
+          update(botId, (t) => ({ ...t, cards: e.data.products, more: safeMore(e.data.more) }));
           break;
         case 'orders':
           update(botId, (t) => ({ ...t, orders: e.data.orders }));
@@ -474,6 +475,32 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
                             {t.cards.map((c) => (
                               <ProductCard key={c.id} card={c} onOpen={() => capture('rexa_product_click', { productId: c.id })} />
                             ))}
+                            {t.more && (
+                              <Link
+                                href={t.more.href}
+                                onClick={() => { capture('rexa_see_all', { total: t.more?.total ?? null, where: 'tile' }); setOpen(false); }}
+                                className="flex w-40 shrink-0 snap-start flex-col items-center justify-center gap-2 rounded-[20px] bg-gradient-to-br from-[#0f1111] to-[#2a0d0f] p-4 text-center text-[#fff] shadow-sm transition hover:shadow-lg"
+                              >
+                                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#d8232a]"><ArrowRight className="h-5 w-5" aria-hidden="true" /></span>
+                                <span className="text-sm font-bold">See all results</span>
+                                <span className="text-[11px] text-[#fff]/70">in the store</span>
+                              </Link>
+                            )}
+                          </div>
+                        ) : null}
+                        {t.cards?.length && t.more ? (
+                          <div className="flex items-center justify-between gap-2 pl-10 pr-1">
+                            <span className="text-[11px] text-neutral-500">
+                              {t.cards.length > 1 ? `${t.cards.length} picks here · swipe for more →` : 'Top pick here'}
+                            </span>
+                            <Link
+                              href={t.more.href}
+                              data-testid="rexa-see-all"
+                              onClick={() => { capture('rexa_see_all', { total: t.more?.total ?? null, where: 'button' }); setOpen(false); }}
+                              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#d8232a] px-3.5 py-1.5 text-xs font-bold text-[#fff] shadow-md shadow-[#d8232a]/25 transition hover:bg-[#b51d23]"
+                            >
+                              Show all results <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            </Link>
                           </div>
                         ) : null}
                         {(t.orders?.length || t.team || t.signIn) ? (
