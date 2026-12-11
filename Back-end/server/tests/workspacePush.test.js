@@ -211,6 +211,31 @@ describe('task events → one line and one push', () => {
   });
 });
 
+describe('the admin only hears what needs the admin', () => {
+  test('team task traffic is a line only for an admin; approvals and @mentions still pop up; staff unchanged', async () => {
+    const boss = await person('Boss', 'admin');
+    const ravi = await person('Ravi');
+    await boss.put('/staff/workspace/push-token', { token: token('boss'), platform: 'android' });
+    await ravi.put('/staff/workspace/push-token', { token: token('ravi'), platform: 'android' });
+    const task = new mongoose.Types.ObjectId();
+    const row = (u, kind, i) => ({ user: u.user._id, key: `t:adm:${i}:${kind}`, kind, task, number: 9, title: 'Fit the dash cam', byName: 'Asha', text: 'x' });
+    const quiet = ['assigned', 'comment', 'status', 'due_late', 'due_escalated', 'followup_due', 'soup_summary'];
+    const loud = ['approval_requested', 'mention'];
+    const r = await ws.notifyWorkspace([
+      ...[...quiet, ...loud].map((k, i) => row(boss, k, i)),
+      row(ravi, 'assigned', 99),
+    ]);
+    expect(r.written).toBe(quiet.length + loud.length + 1);
+    const bossKinds = pushed.filter((m) => m.to === token('boss')).map((m) => m.data.kind).sort();
+    expect(bossKinds).toEqual([...loud].sort());
+    expect(pushed.filter((m) => m.to === token('ravi')).map((m) => m.data.kind)).toEqual(['assigned']);
+    // Every line is still in the admin's list.
+    expect(await WorkspaceNotification.countDocuments({ user: boss.user._id })).toBe(quiet.length + loud.length);
+    // The admin still counts as reached, so the older Team app does not pop up instead.
+    expect(r.reached.has(boss.id)).toBe(true);
+  });
+});
+
 describe('reading', () => {
   test('read one / read all mirror to the panel Inbox; later lines stay unread; others are 404', async () => {
     const ravi = await person('Ravi');
