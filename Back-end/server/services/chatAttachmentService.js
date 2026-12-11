@@ -130,10 +130,9 @@ export function assertRealFiles(files) {
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  // The larger cap (+1 byte: busboy treats reaching the limit as going over, so
-  // a file of exactly 40 MB would be refused). assertSizes then holds every
-  // file to its own kind's cap, inclusive.
-  limits: { fileSize: Math.max(MAX_ATTACHMENT_SIZE, MAX_VIDEO_SIZE) + 1, files: MAX_ATTACHMENTS_PER_MESSAGE },
+  // The larger cap, inclusive (multer >= 2.3 accepts a file of exactly the
+  // limit, so no +1). assertSizes then holds every file to its own kind's cap.
+  limits: { fileSize: Math.max(MAX_ATTACHMENT_SIZE, MAX_VIDEO_SIZE), files: MAX_ATTACHMENTS_PER_MESSAGE },
   fileFilter: (req, file, cb) => {
     file.mimetype = declaredType(file);
     if (!TYPES[file.mimetype]) {
