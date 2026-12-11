@@ -156,6 +156,12 @@ export type OrderPayment = {
   rupeesPending?: boolean;
   /** The viewer may still edit it (the requester or their team head while it waits for accounts; the admin until paid). */
   canEdit?: boolean;
+  /**
+   * The payment screenshots the admin attached when paying — ids only, opened through
+   * `fileHref`. Empty when there are none, or when this viewer may not open them
+   * (the server decides, with the same check as the file itself).
+   */
+  proofs?: { id: string; contentType: string }[];
   itemIds: string[]; itemNames: string[]; payee: string; paidAt: string | null; createdAt: string;
   /** The supplier part it pays for on an item bought from several suppliers (null: the item's first part). */
   partId?: string | null;

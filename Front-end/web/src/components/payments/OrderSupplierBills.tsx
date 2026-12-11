@@ -11,7 +11,7 @@ import PaymentRequestDetail from './PaymentRequestDetail';
 import type { SupplierBill } from './supplierBillsApi';
 import { useOrderSupplierPayments } from './OrderSupplierPayments';
 import HoldLine from './HoldLine';
-import { PaymentNumber, PaymentStatusPill } from './PaymentLinks';
+import { PaymentNumber, PaymentProofLinks, PaymentStatusPill } from './PaymentLinks';
 
 const BILL_TONE: Record<SupplierBill['state'], string> = {
   unpaid: 'bg-gray-100 text-gray-800',
@@ -90,6 +90,7 @@ export function AdminOrderPayments({ orderId }: { orderId: string }) {
       <a href={slipHref(r.id)} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 text-xs text-gray-600 hover:underline">
         <FileText className="h-3.5 w-3.5" /> {r.status === 'paid' ? 'Receipt' : 'Slip'}
       </a>
+      <PaymentProofLinks r={r} />
       {r.credit && <span className="w-full text-xs text-emerald-800">{money(r.credit.amount, r.currency)} of it from supplier credit</span>}
       <HoldLine hold={r.hold} className="w-full" />
     </li>
