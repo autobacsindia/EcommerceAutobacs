@@ -55,7 +55,10 @@ const { default: auditLogger } = await import('../services/auditLogger.js');
 // blocks the audited request), so the HTTP response can arrive before the row exists.
 // Spy through to the real logger and await the very promises it returned, instead of
 // reading AuditLog and hoping the write already landed (the flake on PR #990).
-const auditSpy = jest.spyOn(auditLogger, 'logAction');
+// The spy is made in beforeEach: jest.config has restoreMocks, which undoes a
+// file-level spy after the first test, and then auditWritten() awaited nothing
+// (release #1044 failed on exactly that race).
+let auditSpy;
 const auditWritten = () => Promise.all(auditSpy.mock.results.map((r) => r.value));
 const { default: emailHandler } = await import('../services/emailHandler.js');
 const gst = await import('../services/gstInvoiceService.js');
@@ -123,6 +126,7 @@ describe('GST invoice upload, send and download', () => {
     delete process.env.REDIS_URL;
     delete process.env.QUEUE_REDIS_URL;
     sendSpy = jest.spyOn(emailHandler, 'sendEmail').mockResolvedValue({ success: true });
+    auditSpy = jest.spyOn(auditLogger, 'logAction');
   });
   afterEach(async () => {
     sendSpy.mockRestore();
