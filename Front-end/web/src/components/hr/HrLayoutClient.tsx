@@ -91,6 +91,8 @@ export default function HrLayoutClient({
       )}
       onLogout={async () => { await logout(); router.push('/login'); }}
       hoverRail
+      // "Find a page" box at the top of the menu (/ or Ctrl/⌘+K).
+      searchable
       heading={<h2 className="pn-title truncate text-lg text-gray-900 md:text-xl">{current?.label || 'HR'}</h2>}
       actions={<ViewWebsiteLink />}
     >

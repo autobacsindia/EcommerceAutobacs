@@ -3,7 +3,7 @@
  * "Change password" link; staff on their own email do. No one is ever locked
  * out of the panel to change a password.
  */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import TeamLayoutClient, { TEAM_MORE_HREFS } from './TeamLayoutClient';
 
 let pathname = '/team';
@@ -414,4 +414,68 @@ it('"Extra payments received" (money paid outside the website) is on the account
   for (const team of ['sales', 'operations', 'procurement']) {
     expect(menuLabels(team).map((l) => l.href)).not.toContain('/team/extra-received');
   }
+});
+
+/* ── Find a page: only ever the pages this person's role may open ────────── */
+
+const find = (q: string) => {
+  const box = screen.getByRole('searchbox', { name: 'Find a page in the menu' });
+  // Focus opens the slim rail over the page, as hovering does.
+  fireEvent.focus(box);
+  fireEvent.change(box, { target: { value: q } });
+  return within(screen.getByRole('navigation', { name: 'Panel menu' })).queryAllByRole('link').map((a) => a.getAttribute('href'));
+};
+const panel = (team: string, extra: { isHead?: boolean; canSell?: boolean } = {}) => render(
+  <TeamLayoutClient userName="Kim" team={team} teamLabel={team} isHead={!!extra.isHead} canSell={extra.canSell}>
+    <p>panel content</p>
+  </TeamLayoutClient>,
+);
+
+it('every team panel has the "Find a page" box, and it finds pages folded under "More"', () => {
+  for (const team of ['sales', 'procurement', 'accounts', 'operations', 'marketing', 'developer', 'hr']) {
+    const { unmount } = panel(team);
+    expect(find('help')[0]).toBe('/team/help');
+    unmount();
+  }
+});
+
+it('a GTM seller finds quotations; customer support and other teams find nothing for it', () => {
+  let view = panel('sales', { canSell: true });
+  expect(find('quotation')).toEqual(expect.arrayContaining(['/team/sales/new', '/team/sales/quotations']));
+  view.unmount();
+  for (const [team, extra] of [['sales', { canSell: false }], ['accounts', {}], ['operations', {}], ['procurement', {}]] as const) {
+    view = panel(team, extra);
+    expect(find('quotation')).toEqual([]);
+    expect(screen.getByText(/No page matches/)).toBeInTheDocument();
+    view.unmount();
+  }
+});
+
+it('refunds and GST invoices are found by accounts only; HR pages only by the HR team', () => {
+  let view = panel('accounts');
+  expect(find('refund')).toEqual(expect.arrayContaining(['/team/refunds']));
+  expect(find('gst')).toEqual(['/team/gst-invoices']);
+  view.unmount();
+  for (const team of ['sales', 'operations', 'marketing']) {
+    view = panel(team, { canSell: true });
+    expect(find('refunds')).not.toContain('/team/refunds');
+    expect(find('gst')).toEqual([]);
+    expect(find('salary')).toEqual([]);
+    expect(find('attendance')).toEqual([]);
+    view.unmount();
+  }
+  // HR's own panel link is only in the HR team's menu.
+  view = panel('hr');
+  expect(find('attendance')).toEqual(['/hr']);
+  view.unmount();
+});
+
+it('the marketing head finds Customer decisions; a marketing member does not', () => {
+  let view = panel('marketing', { isHead: true });
+  expect(find('decisions')).toEqual(['/team/decisions']);
+  view.unmount();
+  view = panel('marketing');
+  expect(find('decisions')).toEqual([]);
+  expect(find('cupon')).toEqual(['/team/marketing/coupons']);
+  view.unmount();
 });
