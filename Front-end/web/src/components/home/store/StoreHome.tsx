@@ -10,6 +10,7 @@ import { DealsShelf, FestiveHero, FestiveOffers, FestiveScope, FestiveSwitch, Fe
 import { buildGiftTiers, type GiftTier } from './giftTiers';
 import { claimShelves } from './uniqueShelves';
 import { buildPremiumPicks } from './shelfOrder';
+import { GOOGLE_REVIEW_URL } from '@/lib/constants';
 import './store.css';
 
 /**
@@ -244,6 +245,8 @@ export default function StoreHome({
   // every other page. The home page used to render its own copies and rely on
   // the layout hiding its versions on '/'; on Vercel the ISR-regenerated home
   // page rendered BOTH, so customers saw two headers and two footers.
+  // One clock for "2 weeks ago" on both server and browser (see reviewFormat.ts).
+  const renderedAt = data.renderedAt ?? Date.now();
   const slides = buildSlides(data);
   const festiveHero = buildFestiveHero(data, slides);
   const shelves = buildShelves(data, festive, festive ? festiveHero.photos.slice(0, 3).map((p) => p.href) : []);
@@ -280,6 +283,14 @@ export default function StoreHome({
             rankBadges={3}
           />
           <TrustStrip />
+          {/* Customer reviews sit with the trust strip, mid-page, instead of after
+              the brand logos at the very bottom where most visitors never got. */}
+          <ReviewStrip
+            reviews={data.reviews}
+            summary={data.reviewSummary ?? null}
+            now={renderedAt}
+            googleReviewUrl={GOOGLE_REVIEW_URL}
+          />
           {shelves.categoryRows.map((row) => (
             <ProductRow
               key={row.category.slug}
@@ -297,7 +308,6 @@ export default function StoreHome({
             products={shelves.newArrivals}
           />
           <BrandStrip brands={data.brands} />
-          <ReviewStrip reviews={data.reviews} />
           <FestiveWish />
         </div>
       </main>
