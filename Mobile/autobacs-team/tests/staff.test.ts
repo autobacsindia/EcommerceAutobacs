@@ -37,8 +37,8 @@ describe('who sees the HR area', () => {
     expect(canSeeStaff({ ...NO_CAPS, isHead: true, canSeeToday: true, canApprove: { leave: true, fixDay: true, overtime: true } })).toBe(false);
     expect(canSeeStaff(undefined)).toBe(false);
   });
-  test('salary figures stay off the phone until the owner says otherwise', () => {
-    expect(SALARY_FIGURES_ON_PHONE).toBe(false);
+  test('salary figures are shown to HR (owner decision 2026-12-11)', () => {
+    expect(SALARY_FIGURES_ON_PHONE).toBe(true);
   });
 });
 

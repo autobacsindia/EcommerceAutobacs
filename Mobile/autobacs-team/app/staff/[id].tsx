@@ -315,7 +315,7 @@ function SalaryTab({ id }: { id: string }) {
                     <T kind="bodyBold">{formatMonth(p.month)}</T>
                     <T kind="small">
                       {p.kind === 'final_settlement' ? 'Final settlement' : 'Monthly'}
-                      {SALARY_FIGURES_ON_PHONE ? ` · Net ${formatPaise(p.netPaise)}` : ''}
+                      {SALARY_FIGURES_ON_PHONE ? ` · Gross ${formatPaise(p.grossPaise)} · Net ${formatPaise(p.netPaise)}` : ''}
                     </T>
                   </View>
                   <Chip label={st.label} tone={st.tone} />
