@@ -41,10 +41,10 @@ const LIST_SELECT = 'employee kind fileName mimeType sizeBytes note uploadedBy c
 const notFound = () => fail('Document not found', 404);
 export const documentFolder = (employeeId) => `hr/employees/${employeeId}/documents`;
 
-/** multer: one file on field `file`, in memory, capped (+1: busboy treats reaching the limit as over). */
+/** multer: one file on field `file`, in memory, capped (multer >= 2.3 accepts a file of exactly the limit). */
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: HR_DOCUMENT_MAX_BYTES + 1, files: 1, fields: 5 },
+  limits: { fileSize: HR_DOCUMENT_MAX_BYTES, files: 1, fields: 5 },
   fileFilter: (req, file, cb) => {
     const mime = String(file.mimetype || '').toLowerCase() === 'image/jpg' ? 'image/jpeg' : String(file.mimetype || '').toLowerCase();
     file.mimetype = mime;
