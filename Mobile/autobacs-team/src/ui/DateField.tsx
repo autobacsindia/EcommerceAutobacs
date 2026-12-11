@@ -11,7 +11,7 @@ import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from 
 import { Ionicons } from '@expo/vector-icons';
 import { formatDay } from '../lib/dates';
 import { dateToPicker, formatTime12, pickerToDate, pickerToTime, timeToPicker } from '../lib/pickers';
-import { colors, font, radius, spacing } from '../theme';
+import { colors, currentTheme, font, radius, spacing, themed } from '../theme';
 import { Button, Field } from './index';
 
 type Props = {
@@ -87,7 +87,7 @@ export function DateField({ label, value, onChange, mode = 'date', min, max, err
               value={draft}
               mode={mode}
               display={mode === 'date' ? 'inline' : 'spinner'}
-              themeVariant="light"
+              themeVariant={currentTheme().scheme}
               accentColor={colors.green}
               {...bounds}
               onChange={(_e, d) => d && setDraft(d)}
@@ -107,7 +107,7 @@ export function DateField({ label, value, onChange, mode = 'date', min, max, err
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   label: { fontFamily: font.regular, fontSize: 13, lineHeight: 18, color: colors.muted },
   box: {
     minHeight: 48,
@@ -124,4 +124,4 @@ const styles = StyleSheet.create({
   error: { fontFamily: font.regular, fontSize: 12.5, color: colors.bad },
   scrim: { flex: 1, backgroundColor: 'rgba(15,17,17,0.35)' },
   sheet: { backgroundColor: colors.card, padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.md, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
-});
+}));

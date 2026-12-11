@@ -30,7 +30,7 @@ import { formatTime } from '../../src/lib/dates';
 import { getDeviceId, newClientId, platform } from '../../src/lib/device';
 import { distanceM } from '../../src/lib/format';
 import { ACTION_PROMPT, POSE_STEPS, PUNCH_DONE, refusalHelp } from '../../src/lib/labels';
-import { colors, font, spacing } from '../../src/theme';
+import { colors, font, spacing, themed } from '../../src/theme';
 import { Button, haptic, T } from '../../src/ui';
 
 type Step =
@@ -467,7 +467,7 @@ export default function FaceCheck() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   cam: { flex: 1, backgroundColor: colors.cam, alignItems: 'center', paddingHorizontal: 22, paddingTop: 40, gap: 16 },
   h: { fontFamily: font.heading, fontSize: 18, color: colors.white, textAlign: 'center' },
   p: { fontFamily: font.regular, fontSize: 13.5, color: colors.camText, textAlign: 'center' },
@@ -492,4 +492,4 @@ const styles = StyleSheet.create({
   cancelText: { fontFamily: font.bold, color: colors.white },
   result: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.md },
   tick: { width: 84, height: 84, borderRadius: 42, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
-});
+}));

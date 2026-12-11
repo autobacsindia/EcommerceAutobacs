@@ -297,7 +297,7 @@ function WorkSitePanel({ s }: { s: AttendanceStatus }) {
         : live.state === 'error'
           ? { title: 'Could not read your location', detail: 'Tap to try again.', tone: 'warn' as const }
           : { title: 'Checking where you are…', detail: `Work site: ${s.sites.map((x) => x.name).join(', ')}`, tone: 'info' as const };
-  const tone = TONE_COLORS[words.tone];
+  const tone = toneColorsFor()[words.tone];
 
   return (
     <View style={{ gap: 8 }}>
@@ -324,12 +324,12 @@ function WorkSitePanel({ s }: { s: AttendanceStatus }) {
   );
 }
 
-const TONE_COLORS = {
+const toneColorsFor = () => ({
   ok: { bg: colors.greenSoft, fg: colors.green },
   warn: { bg: colors.warnSoft, fg: colors.warn },
   bad: { bg: colors.badSoft, fg: colors.bad },
   info: { bg: colors.infoSoft, fg: colors.info },
-} as const;
+}) as const;
 
 function BigButton({ label, icon, onPress, dark }: { label: string; icon: ComponentProps<typeof Ionicons>['name']; onPress: () => void; dark?: boolean }) {
   return (

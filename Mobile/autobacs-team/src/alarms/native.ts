@@ -15,7 +15,10 @@ import { Platform } from 'react-native';
 import type { RingKind } from '../api/types';
 import { notifications } from '../push/push';
 import type { Ring } from './plan';
-import { alarmChannelId, DEFAULT_CHANNEL } from './tone';
+import AlarmTone from '../../modules/alarm-tone';
+import { settingsStore } from '../settings';
+import { ALARM_CHANNEL_BASE, alarmChannelSpec, type AlarmChannelSpec } from '../settings/model';
+import { CHANNEL_NAME, DEFAULT_CHANNEL, savedTone } from './tone';
 
 export const ALARM_CHANNEL = DEFAULT_CHANNEL;
 export const ALARM_SOUND = 'alarm.wav';
@@ -23,41 +26,67 @@ export const ALARM_SOUND = 'alarm.wav';
 export const ALARM_VIBRATION = [0, 900, 400, 900, 400, 900, 400, 900, 400, 900, 400, 900, 400, 900, 400, 900, 400, 900];
 const PREFIX = 'alarm-';
 
-let channelReady: Promise<void> | null = null;
+/** The channel last made (or checked) this run, so each alarm does not redo it. */
+let ready: { id: string; done: Promise<void> } | null = null;
 
-/** The Android channel. Its sound is fixed at creation, so the id is never reused for another sound. */
-export async function ensureAlarmChannel(): Promise<string> {
-  const N = notifications();
-  if (!N || Platform.OS !== 'android') return ALARM_CHANNEL;
-  // A picked tone has its own channel, made when it was chosen (src/alarms/tone.ts).
-  const id = await alarmChannelId();
-  if (id !== ALARM_CHANNEL) return id;
-  channelReady ??= N.setNotificationChannelAsync(ALARM_CHANNEL, {
-    name: 'Attendance alarms',
-    description: 'Clock-in, clock-out, break and work-site alarms',
-    importance: N.AndroidImportance.MAX,
-    sound: ALARM_SOUND,
-    vibrationPattern: ALARM_VIBRATION,
-    enableVibrate: true,
-    bypassDnd: true,
-    lockscreenVisibility: N.AndroidNotificationVisibility.PUBLIC,
-    audioAttributes: { usage: N.AndroidAudioUsage.ALARM, contentType: N.AndroidAudioContentType.SONIFICATION },
-  })
-    .then(() => undefined)
-    .catch(() => {
-      channelReady = null;
-    });
-  await channelReady;
-  return ALARM_CHANNEL;
+/** The sound and vibration alarms use now (Settings + picked tone). */
+export async function currentAlarmSpec(): Promise<AlarmChannelSpec> {
+  const tone = await savedTone();
+  return alarmChannelSpec(await settingsStore.load(), tone?.channelId ?? null);
 }
 
-function content(kind: RingKind, title: string, body: string, extra: Record<string, string> = {}) {
+/**
+ * The Android channel for the current settings. A channel's sound and
+ * vibration are fixed when it is made, so every mix has its own id
+ * (src/settings/model.ts alarmChannelSpec); the other alarm channels are
+ * removed so the phone's settings list shows one.
+ */
+export async function ensureAlarmChannel(): Promise<string> {
+  const N = notifications();
+  const spec = await currentAlarmSpec();
+  if (!N || Platform.OS !== 'android') return spec.id;
+  if (ready?.id !== spec.id) {
+    const make = async () => {
+      if (!(await N.getNotificationChannelAsync(spec.id).catch(() => null))) {
+        const tone = spec.song ? await savedTone() : null;
+        if (tone && AlarmTone) {
+          await AlarmTone.setChannel(spec.id, CHANNEL_NAME, tone.clipUri, spec.vibration ? ALARM_VIBRATION : [], []);
+        } else {
+          await N.setNotificationChannelAsync(spec.id, {
+            name: CHANNEL_NAME,
+            description: 'Clock-in, clock-out, break and work-site alarms',
+            importance: N.AndroidImportance.MAX,
+            sound: spec.sound,
+            ...(spec.vibration ? { vibrationPattern: ALARM_VIBRATION } : {}),
+            enableVibrate: spec.vibration,
+            bypassDnd: true,
+            lockscreenVisibility: N.AndroidNotificationVisibility.PUBLIC,
+            audioAttributes: { usage: N.AndroidAudioUsage.ALARM, contentType: N.AndroidAudioContentType.SONIFICATION },
+          });
+        }
+      }
+      const all = await N.getNotificationChannelsAsync().catch(() => []);
+      for (const c of all) {
+        if (c.id.startsWith(ALARM_CHANNEL_BASE) && c.id !== spec.id) await N.deleteNotificationChannelAsync(c.id).catch(() => {});
+      }
+    };
+    const done = make().catch(() => {
+      ready = null;
+    });
+    ready = { id: spec.id, done };
+  }
+  await ready!.done;
+  return spec.id;
+}
+
+function content(spec: AlarmChannelSpec, kind: RingKind, title: string, body: string, extra: Record<string, string> = {}) {
   const N = notifications();
   return {
     title,
     body,
-    sound: ALARM_SOUND,
-    vibrate: ALARM_VIBRATION,
+    // iPhone and old Android read these; newer Android uses the channel's.
+    sound: spec.song ? ALARM_SOUND : spec.sound ?? false,
+    ...(spec.vibration ? { vibrate: ALARM_VIBRATION } : {}),
     priority: N?.AndroidNotificationPriority.MAX,
     // iOS: break through a Focus where allowed (time-sensitive needs no special approval).
     interruptionLevel: 'timeSensitive' as const,
@@ -78,6 +107,7 @@ export async function scheduleRings(rings: Ring[]): Promise<number> {
   const N = notifications();
   if (!N) return 0;
   const channelId = await ensureAlarmChannel();
+  const spec = await currentAlarmSpec();
   const keep = new Set(rings.map((r) => r.id));
   for (const id of await pendingAlarmIds()) {
     if (!keep.has(id)) await N.cancelScheduledNotificationAsync(id).catch(() => {});
@@ -87,7 +117,7 @@ export async function scheduleRings(rings: Ring[]): Promise<number> {
     try {
       await N.scheduleNotificationAsync({
         identifier: r.id,
-        content: content(r.kind, r.title, r.body),
+        content: content(spec, r.kind, r.title, r.body),
         trigger: {
           type: N.SchedulableTriggerInputTypes.DATE,
           date: r.at,
@@ -116,7 +146,7 @@ export async function ringNow(kind: RingKind, title: string, body: string, extra
   if (!N) return;
   const channelId = await ensureAlarmChannel();
   await N.scheduleNotificationAsync({
-    content: content(kind, title, body, extra),
+    content: content(await currentAlarmSpec(), kind, title, body, extra),
     trigger: Platform.OS === 'android' ? { channelId } : null,
   }).catch(() => {});
 }

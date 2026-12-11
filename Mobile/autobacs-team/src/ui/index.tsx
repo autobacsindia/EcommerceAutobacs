@@ -21,7 +21,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import { colors, font, radius, spacing, type } from '../theme';
+import { colors, font, radius, spacing, type, themed } from '../theme';
 import { usePullRefresh } from './usePullRefresh';
 import { PressScale } from './motion';
 
@@ -132,21 +132,21 @@ export function Li({ children, last }: { children: ReactNode; last?: boolean }) 
 // ── chips & buttons ──────────────────────────────────────────────────────────
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'grey';
-const TONES: Record<Tone, { bg: string; fg: string }> = {
+const tones = (): Record<Tone, { bg: string; fg: string }> => ({
   ok: { bg: colors.greenSoft, fg: colors.green },
   warn: { bg: colors.warnSoft, fg: colors.warn },
   bad: { bg: colors.badSoft, fg: colors.bad },
   info: { bg: colors.infoSoft, fg: colors.info },
   grey: { bg: colors.bg, fg: colors.muted },
-};
+});
 
 /** Background + foreground for a tone (icon bubbles, chips). */
 export function toneColors(tone: Tone): { bg: string; fg: string } {
-  return TONES[tone];
+  return tones()[tone];
 }
 
 export function Chip({ label, tone = 'grey', icon }: { label: string; tone?: Tone; icon?: IconName }) {
-  const t = TONES[tone];
+  const t = tones()[tone];
   return (
     <View style={[styles.chip, { backgroundColor: t.bg }, tone === 'grey' && styles.chipGrey]}>
       {icon ? <Ionicons name={icon} size={12} color={t.fg} style={{ marginRight: 4 }} /> : null}
@@ -347,7 +347,7 @@ export function ComingSoon({ what }: { what: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   wm: { fontFamily: font.extrabold, color: colors.ink, letterSpacing: 0.4 },
@@ -405,7 +405,7 @@ const styles = StyleSheet.create({
   },
   emptyIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
-});
+}));
 
 export { haptic } from './haptics';
 export { OfflineBanner } from './OfflineBanner';
