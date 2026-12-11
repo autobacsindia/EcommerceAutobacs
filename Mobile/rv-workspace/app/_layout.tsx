@@ -23,7 +23,7 @@ import { SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage, IS_MOCK } from '../src/api';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
 import { usePush } from '../src/push/usePush';
-import { colors, font, spacing } from '../src/theme';
+import { colors, font, spacing, statusBarStyle } from '../src/theme';
 import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
 import { ToastHost } from '../src/ui/toast';
 import { MenuButton } from '../src/ui/MenuDrawer';
@@ -66,7 +66,7 @@ export default function RootLayout() {
       <KeyboardProvider>
       <QueryClientProvider client={queryClient}>
         <SessionProvider>
-          <StatusBar style="dark" />
+          <StatusBar style={statusBarStyle} />
           <Gate />
           <OfflineBanner />
           <UpdateBanner />
@@ -153,6 +153,7 @@ function Gate() {
         <Stack.Screen name="jobs/[id]" options={{ title: 'Job' }} />
         <Stack.Screen name="inbox" options={{ title: 'Notifications' }} />
         <Stack.Screen name="notification-settings" options={{ title: 'Notification settings' }} />
+        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="tasks/new" options={{ title: 'New task', presentation: 'modal' }} />
         <Stack.Screen name="problems/index" options={{ title: 'Problems log' }} />
         <Stack.Screen name="problems/new" options={{ title: 'Report a problem' }} />
@@ -340,7 +341,7 @@ function UpdateBanner() {
   return (
     <View
       style={{
-        position: 'absolute', left: 12, right: 12, bottom: 96, backgroundColor: colors.ink, borderRadius: 14,
+        position: 'absolute', left: 12, right: 12, bottom: 96, backgroundColor: colors.snack, borderRadius: 14,
         padding: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
       }}
     >

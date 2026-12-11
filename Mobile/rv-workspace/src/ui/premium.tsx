@@ -75,7 +75,7 @@ const AVATAR_TONES = [
   { bg: colors.greenSoft, fg: colors.green },
   { bg: colors.infoSoft, fg: colors.info },
   { bg: colors.warnSoft, fg: colors.warn },
-  { bg: '#efe9fb', fg: '#5b3fa3' },
+  { bg: colors.purpleSoft, fg: colors.purple },
 ];
 
 export const initialsOf = (name: string) => name.split(/\s+/).filter((p) => /^[A-Za-z0-9]/.test(p)).map((p) => p[0]).slice(0, 2).join('').toUpperCase();

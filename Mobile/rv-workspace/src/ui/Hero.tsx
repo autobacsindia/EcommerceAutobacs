@@ -13,7 +13,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMe } from '../auth/session';
 import { useUnread } from '../push/useUnread';
-import { colors, font, gradients, spacing } from '../theme';
+import { colors, font, gradients, spacing, statusBarStyle } from '../theme';
 import { Logo } from './index';
 import { initialsOf } from './premium';
 import { MenuButton } from './MenuDrawer';
@@ -38,6 +38,21 @@ export function Bell({ onDark }: { onDark?: boolean }) {
           <Text style={{ fontFamily: font.bold, fontSize: 9.5, color: colors.onPrimary }} maxFontSizeMultiplier={1}>{n > 99 ? '99+' : n}</Text>
         </View>
       ) : null}
+    </Pressable>
+  );
+}
+
+/** The gear: opens Settings (look, sounds, text size, notifications, sign out). */
+export function SettingsButton({ onDark }: { onDark?: boolean }) {
+  return (
+    <Pressable
+      onPress={() => router.push('/settings')}
+      accessibilityRole="button"
+      accessibilityLabel="Settings"
+      hitSlop={8}
+      style={{ width: 36, height: 40, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Ionicons name="settings-outline" size={23} color={onDark ? colors.white : colors.ink} />
     </Pressable>
   );
 }
@@ -88,7 +103,7 @@ export function HeroShell({ children, photo, top = true }: { children: ReactNode
   // The clock and battery icons must be white over the green, and dark again on every other screen.
   useFocusEffect(useCallback(() => {
     setStatusBarStyle('light');
-    return () => setStatusBarStyle('dark');
+    return () => setStatusBarStyle(statusBarStyle);
   }, []));
   return (
     <LinearGradient
@@ -116,6 +131,7 @@ export function Hero({ line, greeting, name, photo }: { line: string; greeting: 
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Bell onDark />
+          <SettingsButton onDark />
           <MeButton onDark />
         </View>
       </View>

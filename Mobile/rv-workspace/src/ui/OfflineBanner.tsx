@@ -87,7 +87,7 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.snack,
     borderRadius: radius.pill,
     paddingLeft: spacing.md,
     paddingRight: 6,
