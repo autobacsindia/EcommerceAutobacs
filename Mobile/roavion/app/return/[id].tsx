@@ -9,7 +9,7 @@
  * on the last step is the server's estimate, never worked out here.
  */
 import { useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -26,6 +26,7 @@ import { rupeesExact } from '../../src/checkout/summary';
 import { useApp } from '../../src/store';
 import { colors, elevation, font, radius, spacing, type } from '../../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, StripeLoader, haptic } from '../../src/ui';
+import { KeyboardPage } from '../../src/ui/KeyboardPage';
 
 function Check({ on, label, onPress }: { on: boolean; label: string; onPress: () => void }) {
   return (
@@ -220,220 +221,220 @@ export default function ReturnScreen() {
   const fault = reasonFault(form.reason);
 
   return (
-    <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      {title}
-      <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: 150 }} keyboardShouldPersistTaps="handled">
-        <Text style={s.stepText} accessibilityRole="header">Step {step} of 4 · {STEPS[step - 1]}</Text>
-        <View style={s.bar}><View style={[s.barFill, { width: `${step * 25}%` }]} /></View>
-
-        {step === 1 && (
-          <View style={s.card}>
-            <Text style={s.h}>Which items are you returning?</Text>
-            {mustReturnEverything && (
-              <Text style={s.notice}>
-                {order.data.paidByLabel ? `${order.data.paidByLabel} orders` : 'This order'} can only be refunded in full, so every item has to come back.
-              </Text>
-            )}
-            {lines.map((l) => {
-              const qty = form.selected[l.itemId] ?? 0;
-              return (
-                <View key={l.itemId} style={s.line}>
-                  <Pressable
-                    onPress={() => setQty(l.itemId, qty > 0 ? 0 : mustReturnEverything ? l.quantity : 1)}
-                    style={s.lineMain}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: qty > 0 }}
-                    accessibilityLabel={l.name}
-                  >
-                    <Ionicons name={qty > 0 ? 'checkbox' : 'square-outline'} size={22} color={qty > 0 ? colors.green : colors.muted} />
-                    <Photo uri={l.image} style={s.thumb} />
-                    <Text style={s.lineName} numberOfLines={2}>{l.name}</Text>
-                  </Pressable>
-                  {qty > 0 && l.quantity > 1 && (
-                    <View style={s.stepper}>
-                      <Pressable onPress={() => setQty(l.itemId, Math.max(1, qty - 1))} style={s.stepBtn} accessibilityLabel="One fewer" hitSlop={6}>
-                        <Ionicons name="remove" size={16} color={colors.ink} />
-                      </Pressable>
-                      <Text style={s.stepQty}>{qty} of {l.quantity}</Text>
-                      <Pressable onPress={() => setQty(l.itemId, Math.min(l.quantity, qty + 1))} style={s.stepBtn} accessibilityLabel="One more" hitSlop={6}>
-                        <Ionicons name="add" size={16} color={colors.ink} />
-                      </Pressable>
-                    </View>
-                  )}
-                </View>
-              );
-            })}
-            {hidden > 0 && (
-              <Text style={s.hint}>
-                {hidden === 1 ? '1 item is' : `${hidden} items are`} not shown: not delivered yet, past the return window, or already in a return.
-              </Text>
-            )}
-          </View>
-        )}
-
-        {step === 2 && (
-          <View style={s.card}>
-            <Text style={s.h}>What went wrong?</Text>
-            {RETURN_REASONS.map((r) => {
-              const on = form.reason === r.value;
-              return (
-                <Pressable key={r.value} onPress={() => patch({ reason: r.value })} style={[s.reason, on && s.reasonOn]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
-                  <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={20} color={on ? colors.green : colors.muted} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.reasonText}>{r.label}</Text>
-                    <Text style={s.hint}>{r.description}</Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-            {fault === 'customer' && (
-              <>
-                <Text style={s.notice}>
-                  For your own reason the return must be raised within {RETURN_WINDOW_DAYS} days of delivery, and the real pickup cost is taken off the refund.
-                </Text>
-                <Check
-                  on={form.unusedDeclared}
-                  label="The item is unused, not installed, and in its original box."
-                  onPress={() => patch({ unusedDeclared: !form.unusedDeclared })}
-                />
-              </>
-            )}
-            <Text style={s.label}>Describe the problem</Text>
-            <TextInput
-              value={form.description}
-              onChangeText={(description) => patch({ description })}
-              style={s.textArea}
-              placeholder="Tell us what is wrong with the item"
-              placeholderTextColor={colors.muted}
-              selectionColor={colors.green}
-              multiline
-              maxLength={DESCRIPTION_MAX}
-              accessibilityLabel="Describe the problem"
-            />
-          </View>
-        )}
-
-        {step === 3 && (
-          <View style={s.card}>
-            <Text style={s.h}>Photos of the item</Text>
-            <Text style={s.hint}>At least 1, up to {MAX_PHOTOS}. Show the item and the problem clearly.</Text>
-            <View style={s.photos}>
-              {thumbs.map((uri, i) => (
-                <View key={`${uri}-${i}`}>
-                  <Photo uri={uri} style={s.photo} />
-                  <Pressable onPress={() => removePhoto(i)} style={s.photoX} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`}>
-                    <Ionicons name="close" size={14} color={colors.white} />
-                  </Pressable>
-                </View>
-              ))}
-            </View>
-            {form.photos.length < MAX_PHOTOS && (
-              <View style={s.pickRow}>
-                <PremiumButton label="Choose photos" icon="images-outline" variant="outline" size="sm" onPress={() => pick('photo', 'library')} disabled={!!uploading} />
-                <PremiumButton label="Take photo" icon="camera-outline" variant="outline" size="sm" onPress={() => pick('photo', 'camera')} disabled={!!uploading} />
-              </View>
-            )}
-
-            <Text style={[s.h, { marginTop: spacing.xl }]}>Unboxing video</Text>
-            <Text style={s.hint}>
-              Every return needs the video of you opening the parcel. Upload it (up to {RETURN_VIDEO_MAX_MB} MB), or paste a Google Drive or YouTube link if it is bigger.
-            </Text>
-            {form.video ? (
-              <View style={s.done}>
-                <Ionicons name="videocam" size={18} color={colors.green} />
-                <Text style={s.doneText}>Video uploaded</Text>
-                <Pressable onPress={() => patch({ video: null })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Remove the video">
-                  <Text style={s.remove}>Remove</Text>
-                </Pressable>
-              </View>
+    <KeyboardPage style={s.screen} contentContainerStyle={{ padding: spacing.lg, paddingBottom: 150 }}
+      header={title}
+      footer={
+        <View style={[s.footer, { paddingBottom: insets.bottom + spacing.md }]}>
+          {step > 1 && <PremiumButton label="Back" variant="outline" onPress={back} disabled={sending || !!uploading} />}
+          <View style={{ flex: 1 }}>
+            {step < 4 ? (
+              <PremiumButton label="Next" variant="green" onPress={next} disabled={!!uploading} full />
             ) : (
-              <>
-                <View style={s.pickRow}>
-                  <PremiumButton label="Choose video" icon="film-outline" variant="outline" size="sm" onPress={() => pick('video', 'library')} disabled={!!uploading} />
-                  <PremiumButton label="Record video" icon="videocam-outline" variant="outline" size="sm" onPress={() => pick('video', 'camera')} disabled={!!uploading} />
-                </View>
-                <Text style={s.label}>Or paste a link</Text>
-                <TextInput
-                  value={form.videoLink}
-                  onChangeText={(videoLink) => patch({ videoLink })}
-                  style={s.input}
-                  placeholder="https://drive.google.com/…"
-                  placeholderTextColor={colors.muted}
-                  selectionColor={colors.green}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="url"
-                  accessibilityLabel="Link to the unboxing video"
-                />
-              </>
-            )}
-            {uploading && (
-              <View style={s.progress} accessibilityLiveRegion="polite">
-                <StripeLoader size="sm" />
-                <Text style={s.hint}>
-                  Uploading your {uploading.what}… {Math.round(uploading.fraction * 100)}%. Keep the app open.
-                </Text>
-              </View>
+              <PremiumButton label={sending ? 'Sending…' : 'Send return request'} variant="green" onPress={submit} loading={sending} full />
             )}
           </View>
-        )}
+        </View>
+      }
+    >
+      <Text style={s.stepText} accessibilityRole="header">Step {step} of 4 · {STEPS[step - 1]}</Text>
+      <View style={s.bar}><View style={[s.barFill, { width: `${step * 25}%` }]} /></View>
 
-        {step === 4 && (
-          <View style={s.card}>
-            <Text style={s.h}>Check and send</Text>
-            {picked.map((l) => (
-              <Text key={l.itemId} style={s.review}>{form.selected[l.itemId]} × {l.name}</Text>
-            ))}
-            <Text style={s.review}>Reason: {RETURN_REASONS.find((r) => r.value === form.reason)?.label}</Text>
-            <Text style={s.review}>{form.photos.length} photo{form.photos.length === 1 ? '' : 's'} · {form.video ? 'video uploaded' : 'video link'}</Text>
-
-            <View style={s.estimate}>
-              {estimate.isLoading ? (
-                <StripeLoader size="sm" />
-              ) : estimate.data ? (
-                <>
-                  <View style={s.row}><Text style={s.rowK}>Item(s)</Text><Text style={s.rowV}>{rupeesExact(estimate.data.goods)}</Text></View>
-                  {estimate.data.shippingShare > 0 && (
-                    <View style={s.row}><Text style={s.rowK}>Delivery charge share</Text><Text style={s.rowV}>{rupeesExact(estimate.data.shippingShare)}</Text></View>
-                  )}
-                  <View style={[s.row, s.rowTotal]}>
-                    <Text style={s.rowTotalK}>Estimated refund</Text><Text style={s.rowTotalK}>{rupeesExact(estimate.data.total)}</Text>
+      {step === 1 && (
+        <View style={s.card}>
+          <Text style={s.h}>Which items are you returning?</Text>
+          {mustReturnEverything && (
+            <Text style={s.notice}>
+              {order.data.paidByLabel ? `${order.data.paidByLabel} orders` : 'This order'} can only be refunded in full, so every item has to come back.
+            </Text>
+          )}
+          {lines.map((l) => {
+            const qty = form.selected[l.itemId] ?? 0;
+            return (
+              <View key={l.itemId} style={s.line}>
+                <Pressable
+                  onPress={() => setQty(l.itemId, qty > 0 ? 0 : mustReturnEverything ? l.quantity : 1)}
+                  style={s.lineMain}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: qty > 0 }}
+                  accessibilityLabel={l.name}
+                >
+                  <Ionicons name={qty > 0 ? 'checkbox' : 'square-outline'} size={22} color={qty > 0 ? colors.green : colors.muted} />
+                  <Photo uri={l.image} style={s.thumb} />
+                  <Text style={s.lineName} numberOfLines={2}>{l.name}</Text>
+                </Pressable>
+                {qty > 0 && l.quantity > 1 && (
+                  <View style={s.stepper}>
+                    <Pressable onPress={() => setQty(l.itemId, Math.max(1, qty - 1))} style={s.stepBtn} accessibilityLabel="One fewer" hitSlop={6}>
+                      <Ionicons name="remove" size={16} color={colors.ink} />
+                    </Pressable>
+                    <Text style={s.stepQty}>{qty} of {l.quantity}</Text>
+                    <Pressable onPress={() => setQty(l.itemId, Math.min(l.quantity, qty + 1))} style={s.stepBtn} accessibilityLabel="One more" hitSlop={6}>
+                      <Ionicons name="add" size={16} color={colors.ink} />
+                    </Pressable>
                   </View>
-                  {estimate.data.installationOnBill && <Text style={s.hint}>Plus any installation charge on your bill for these items.</Text>}
-                  {estimate.data.pickupCostDeducted && <Text style={s.hint}>Minus the real pickup cost, which we tell you before we refund.</Text>}
-                </>
-              ) : (
-                <Text style={s.hint}>We will confirm the refund amount once the return is approved.</Text>
-              )}
-            </View>
-            <Text style={s.hint}>The refund goes to the way you paid, after the item passes inspection.</Text>
-            <Check
-              on={form.policyAccepted}
-              label="I have read and accept the return policy."
-              onPress={() => patch({ policyAccepted: !form.policyAccepted })}
-            />
-          </View>
-        )}
-
-        {!!error && (
-          <View style={s.errorBox} accessibilityLiveRegion="polite">
-            <Ionicons name="alert-circle" size={18} color={colors.red} />
-            <Text style={s.error}>{error}</Text>
-          </View>
-        )}
-      </ScrollView>
-
-      <View style={[s.footer, { paddingBottom: insets.bottom + spacing.md }]}>
-        {step > 1 && <PremiumButton label="Back" variant="outline" onPress={back} disabled={sending || !!uploading} />}
-        <View style={{ flex: 1 }}>
-          {step < 4 ? (
-            <PremiumButton label="Next" variant="green" onPress={next} disabled={!!uploading} full />
-          ) : (
-            <PremiumButton label={sending ? 'Sending…' : 'Send return request'} variant="green" onPress={submit} loading={sending} full />
+                )}
+              </View>
+            );
+          })}
+          {hidden > 0 && (
+            <Text style={s.hint}>
+              {hidden === 1 ? '1 item is' : `${hidden} items are`} not shown: not delivered yet, past the return window, or already in a return.
+            </Text>
           )}
         </View>
-      </View>
-    </KeyboardAvoidingView>
+      )}
+
+      {step === 2 && (
+        <View style={s.card}>
+          <Text style={s.h}>What went wrong?</Text>
+          {RETURN_REASONS.map((r) => {
+            const on = form.reason === r.value;
+            return (
+              <Pressable key={r.value} onPress={() => patch({ reason: r.value })} style={[s.reason, on && s.reasonOn]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
+                <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={20} color={on ? colors.green : colors.muted} />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.reasonText}>{r.label}</Text>
+                  <Text style={s.hint}>{r.description}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+          {fault === 'customer' && (
+            <>
+              <Text style={s.notice}>
+                For your own reason the return must be raised within {RETURN_WINDOW_DAYS} days of delivery, and the real pickup cost is taken off the refund.
+              </Text>
+              <Check
+                on={form.unusedDeclared}
+                label="The item is unused, not installed, and in its original box."
+                onPress={() => patch({ unusedDeclared: !form.unusedDeclared })}
+              />
+            </>
+          )}
+          <Text style={s.label}>Describe the problem</Text>
+          <TextInput
+            value={form.description}
+            onChangeText={(description) => patch({ description })}
+            style={s.textArea}
+            placeholder="Tell us what is wrong with the item"
+            placeholderTextColor={colors.muted}
+            selectionColor={colors.green}
+            multiline
+            maxLength={DESCRIPTION_MAX}
+            accessibilityLabel="Describe the problem"
+          />
+        </View>
+      )}
+
+      {step === 3 && (
+        <View style={s.card}>
+          <Text style={s.h}>Photos of the item</Text>
+          <Text style={s.hint}>At least 1, up to {MAX_PHOTOS}. Show the item and the problem clearly.</Text>
+          <View style={s.photos}>
+            {thumbs.map((uri, i) => (
+              <View key={`${uri}-${i}`}>
+                <Photo uri={uri} style={s.photo} />
+                <Pressable onPress={() => removePhoto(i)} style={s.photoX} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`}>
+                  <Ionicons name="close" size={14} color={colors.white} />
+                </Pressable>
+              </View>
+            ))}
+          </View>
+          {form.photos.length < MAX_PHOTOS && (
+            <View style={s.pickRow}>
+              <PremiumButton label="Choose photos" icon="images-outline" variant="outline" size="sm" onPress={() => pick('photo', 'library')} disabled={!!uploading} />
+              <PremiumButton label="Take photo" icon="camera-outline" variant="outline" size="sm" onPress={() => pick('photo', 'camera')} disabled={!!uploading} />
+            </View>
+          )}
+
+          <Text style={[s.h, { marginTop: spacing.xl }]}>Unboxing video</Text>
+          <Text style={s.hint}>
+            Every return needs the video of you opening the parcel. Upload it (up to {RETURN_VIDEO_MAX_MB} MB), or paste a Google Drive or YouTube link if it is bigger.
+          </Text>
+          {form.video ? (
+            <View style={s.done}>
+              <Ionicons name="videocam" size={18} color={colors.green} />
+              <Text style={s.doneText}>Video uploaded</Text>
+              <Pressable onPress={() => patch({ video: null })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Remove the video">
+                <Text style={s.remove}>Remove</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <>
+              <View style={s.pickRow}>
+                <PremiumButton label="Choose video" icon="film-outline" variant="outline" size="sm" onPress={() => pick('video', 'library')} disabled={!!uploading} />
+                <PremiumButton label="Record video" icon="videocam-outline" variant="outline" size="sm" onPress={() => pick('video', 'camera')} disabled={!!uploading} />
+              </View>
+              <Text style={s.label}>Or paste a link</Text>
+              <TextInput
+                value={form.videoLink}
+                onChangeText={(videoLink) => patch({ videoLink })}
+                style={s.input}
+                placeholder="https://drive.google.com/…"
+                placeholderTextColor={colors.muted}
+                selectionColor={colors.green}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+                accessibilityLabel="Link to the unboxing video"
+              />
+            </>
+          )}
+          {uploading && (
+            <View style={s.progress} accessibilityLiveRegion="polite">
+              <StripeLoader size="sm" />
+              <Text style={s.hint}>
+                Uploading your {uploading.what}… {Math.round(uploading.fraction * 100)}%. Keep the app open.
+              </Text>
+            </View>
+          )}
+        </View>
+      )}
+
+      {step === 4 && (
+        <View style={s.card}>
+          <Text style={s.h}>Check and send</Text>
+          {picked.map((l) => (
+            <Text key={l.itemId} style={s.review}>{form.selected[l.itemId]} × {l.name}</Text>
+          ))}
+          <Text style={s.review}>Reason: {RETURN_REASONS.find((r) => r.value === form.reason)?.label}</Text>
+          <Text style={s.review}>{form.photos.length} photo{form.photos.length === 1 ? '' : 's'} · {form.video ? 'video uploaded' : 'video link'}</Text>
+
+          <View style={s.estimate}>
+            {estimate.isLoading ? (
+              <StripeLoader size="sm" />
+            ) : estimate.data ? (
+              <>
+                <View style={s.row}><Text style={s.rowK}>Item(s)</Text><Text style={s.rowV}>{rupeesExact(estimate.data.goods)}</Text></View>
+                {estimate.data.shippingShare > 0 && (
+                  <View style={s.row}><Text style={s.rowK}>Delivery charge share</Text><Text style={s.rowV}>{rupeesExact(estimate.data.shippingShare)}</Text></View>
+                )}
+                <View style={[s.row, s.rowTotal]}>
+                  <Text style={s.rowTotalK}>Estimated refund</Text><Text style={s.rowTotalK}>{rupeesExact(estimate.data.total)}</Text>
+                </View>
+                {estimate.data.installationOnBill && <Text style={s.hint}>Plus any installation charge on your bill for these items.</Text>}
+                {estimate.data.pickupCostDeducted && <Text style={s.hint}>Minus the real pickup cost, which we tell you before we refund.</Text>}
+              </>
+            ) : (
+              <Text style={s.hint}>We will confirm the refund amount once the return is approved.</Text>
+            )}
+          </View>
+          <Text style={s.hint}>The refund goes to the way you paid, after the item passes inspection.</Text>
+          <Check
+            on={form.policyAccepted}
+            label="I have read and accept the return policy."
+            onPress={() => patch({ policyAccepted: !form.policyAccepted })}
+          />
+        </View>
+      )}
+
+      {!!error && (
+        <View style={s.errorBox} accessibilityLiveRegion="polite">
+          <Ionicons name="alert-circle" size={18} color={colors.red} />
+          <Text style={s.error}>{error}</Text>
+        </View>
+      )}
+    </KeyboardPage>
   );
 }
 

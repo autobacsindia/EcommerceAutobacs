@@ -9,6 +9,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   useFonts,
@@ -68,6 +69,8 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
+      {/* Feeds the keyboard's live height to forms and sheets, so the box being typed in stays above it. */}
+      <KeyboardProvider>
       <QueryClientProvider client={queryClient}>
         <AppProvider>
           <ToastProvider>
@@ -109,6 +112,7 @@ export default function RootLayout() {
           </ToastProvider>
         </AppProvider>
       </QueryClientProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }

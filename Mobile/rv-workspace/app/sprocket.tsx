@@ -154,6 +154,8 @@ export default function SprocketScreen() {
         contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}
         keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => { if (chat.turns.length) scroller.current?.scrollToEnd({ animated: true }); }}
+        // The page shrinks when the keyboard opens: keep the latest answer in sight above the composer.
+        onLayout={() => { if (chat.turns.length) scroller.current?.scrollToEnd({ animated: false }); }}
       >
         <T kind="small">Your work assistant. It looks things up for you — it never changes anything.</T>
         <Briefing />

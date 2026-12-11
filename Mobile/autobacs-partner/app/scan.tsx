@@ -5,7 +5,8 @@
  * here. An unknown code offers "Add as a new product" with the code filled in.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Platform, StyleSheet, Switch, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { router } from 'expo-router';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { useQuery } from '@tanstack/react-query';
@@ -49,7 +50,7 @@ export default function Scan() {
   const matches = found.data?.matches ?? [];
 
   return (
-    <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
+    <KeyboardAwareScrollView bottomOffset={spacing.xl} contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
       {Platform.OS !== 'web' ? (
         <View style={styles.gun}>
           <View style={{ flex: 1 }}>
@@ -103,7 +104,7 @@ export default function Scan() {
           </>
         )
       ) : null}
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 

@@ -1,5 +1,6 @@
 /** One product: status + what procurement said, photos, details, stock, actions. */
 import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -59,10 +60,9 @@ export default function ListingDetail() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['bottom']}>
       <Stack.Screen options={{ title: s.label, headerRight: canEdit ? () => <Button small variant="ghost" label="Edit" onPress={() => router.push({ pathname: '/listing/[id]/edit', params: { id } })} /> : undefined }} />
-      <ScrollView
+      <KeyboardAwareScrollView bottomOffset={spacing.xl}
         contentContainerStyle={{ paddingBottom: spacing.xxl }}
         keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
         refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.green} />}
       >
         {l.images.length ? (
@@ -165,7 +165,7 @@ export default function ListingDetail() {
             ) : null}
           </View>
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }
