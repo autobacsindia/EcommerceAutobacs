@@ -627,7 +627,7 @@ describe('tool inputs are checked before anything runs', () => {
     expect(TOOL_DEFS.every((t) => t.eager_input_streaming === true)).toBe(true);
     expect(TOOL_DEFS.map((t) => t.name)).toEqual([
       'my_tasks', 'my_follow_ups', 'my_leads', 'find_order', 'search_products', 'vehicle_fitment', 'team_issues',
-      'orders_summary', 'my_approvals', 'payments_summary', 'my_attendance', 'team_attendance', 'business_facts',
+      'orders_summary', 'my_approvals', 'payments_summary', 'team_work', 'my_attendance', 'team_attendance', 'business_facts',
     ]);
   });
 

@@ -17,6 +17,7 @@ import { rankLeads } from './leadRank.js';
 import { lookupFacts } from './facts.js';
 import { FACT_TOPIC_VALUES } from '../../config/sprocket.js';
 import { hrRunners, TEAM_ATTENDANCE_VIEWS } from './hrTools.js';
+import { teamWork, TEAM_WORK_LISTS } from './workTools.js';
 
 /**
  * Sprocket's tools. READ ONLY, and every one runs as the signed-in person:
@@ -700,6 +701,22 @@ export const TOOL_DEFS = Object.freeze([
     },
   },
   {
+    name: 'team_work',
+    description: 'The work lists of each team\'s panel, read as this person (the panel\'s own access rules apply; a list outside their role comes back notAllowed). list: GTM sellers → "quotations" (status open | on_hold | approval | accepted | cancelled), "sales_orders" (status unpaid | paid | on_hold), "bank_transfers" (status pending = waiting for Accounts), "roav_points" (my points for a month, YYYY-MM), "google_reviews", "customer_decisions"; Accounts → "bank_transfers", "pay_later" (money owed after dispatch), "refunds", "gst_invoices" (status missing | unsent); Procurement → "procurement" (orders to source; status overdue | due_today), "supplier_enquiries", "deliveries"; Operations → "deliveries" (parcels; status overdue | due_today), "returns" (queue: review | pickup | inspect | supplier_pickup | supplier | refund | mine | all; no queue = counts per queue); Developer → "site_errors" (status open | resolved). search narrows by order number, customer or text. Returns a count, up to 8 items and refs to open them.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        list: { type: 'string', enum: [...TEAM_WORK_LISTS], maxLength: 20 },
+        status: str(20),
+        queue: str(20),
+        month: str(7),
+        search: str(60),
+      },
+      required: ['list'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'my_attendance',
     description: 'The signed-in person\'s OWN attendance and leave: today (shift, clocked in or not, first in, late minutes), a month (present, absent, late days with dates, days they forgot to clock out, late marks and loss of pay from marks, overtime) and leave balances by type (in days) with their recent leave requests. month is YYYY-MM, default this month. Use for "was I late", "did I clock out yesterday", "my attendance this month", "how many leaves do I have".',
     input_schema: {
@@ -772,6 +789,7 @@ const RUNNERS = {
   my_approvals: myApprovals,
   business_facts: lookupFacts,
   ...hrRunners,
+  team_work: teamWork,
 };
 
 /**

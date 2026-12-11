@@ -169,6 +169,7 @@ const TOOL_LABELS = {
   payments_summary: 'Adding up the payments',
   my_approvals: 'Checking payment requests',
   business_facts: 'Checking the facts sheet',
+  team_work: 'Opening the work list',
   my_attendance: 'Checking your attendance',
   team_attendance: 'Checking attendance records',
 };
