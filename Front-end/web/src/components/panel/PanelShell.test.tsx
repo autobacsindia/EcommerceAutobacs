@@ -310,3 +310,87 @@ describe('"More" group', () => {
     expect(screen.getByRole('link', { name: /Lessons/ })).toHaveAttribute('title', 'Lessons');
   });
 });
+
+/* ── Find a page: keyboard ──────────────────────────────────────────────── */
+
+describe('"Find a page" keyboard', () => {
+  const many: PanelNavSection[] = [
+    { items: [{ href: '/admin/orders', label: 'Orders', icon: Package, active: true }] },
+    { title: 'Money', expanded: false, onToggle: jest.fn(), items: [
+      { href: '/admin/refunds', label: 'Refunds', icon: Tag, active: false },
+      { href: '/admin/returns-workflow', label: 'Return steps', icon: Tag, active: false, keywords: 'refund returns' },
+    ] },
+  ];
+  const box = () => screen.getByRole('searchbox', { name: 'Find a page in the menu' });
+  const raf = jest.spyOn(window, 'requestAnimationFrame');
+  beforeEach(() => { raf.mockImplementation((cb) => { cb(0); return 0; }); });
+  afterAll(() => raf.mockRestore());
+
+  it('/ and Ctrl/⌘+K focus the box; / is ignored while typing elsewhere', () => {
+    shell({ searchable: true, sections: many });
+    act(() => { fireEvent.keyDown(window, { key: '/' }); });
+    expect(box()).toHaveFocus();
+    box().blur();
+    act(() => { fireEvent.keyDown(window, { key: 'k', ctrlKey: true }); });
+    expect(box()).toHaveFocus();
+    box().blur();
+    const other = document.createElement('input');
+    document.body.appendChild(other);
+    other.focus();
+    fireEvent.keyDown(other, { key: '/' });
+    expect(other).toHaveFocus();
+    other.remove();
+  });
+
+  it('leaves Ctrl/⌘+K to Chat and / to Tasks, which use them for their own search', () => {
+    pathname = '/admin/chat';
+    const { unmount } = shell({ searchable: true, sections: many });
+    act(() => { fireEvent.keyDown(window, { key: 'k', metaKey: true }); });
+    expect(box()).not.toHaveFocus();
+    unmount();
+    pathname = '/team/tasks';
+    shell({ searchable: true, sections: many });
+    act(() => { fireEvent.keyDown(window, { key: '/' }); });
+    expect(box()).not.toHaveFocus();
+  });
+
+  it('finds links inside a folded group; arrows move, Enter opens, Escape clears', () => {
+    shell({ searchable: true, sections: many });
+    fireEvent.change(box(), { target: { value: 'refund' } });
+    const [first, second] = [screen.getByRole('link', { name: /Refunds/ }), screen.getByRole('link', { name: /Return steps/ })];
+    // The name match comes first and is highlighted.
+    expect(first).toHaveAttribute('data-hl', 'true');
+    expect(box()).toHaveAttribute('aria-activedescendant', first.id);
+    fireEvent.keyDown(box(), { key: 'ArrowDown' });
+    expect(second).toHaveAttribute('data-hl', 'true');
+    fireEvent.keyDown(box(), { key: 'ArrowDown' });
+    expect(first).toHaveAttribute('data-hl', 'true');
+    fireEvent.keyDown(box(), { key: 'ArrowUp' });
+    expect(second).toHaveAttribute('data-hl', 'true');
+
+    const clicked = jest.fn((e: MouseEvent) => e.preventDefault());
+    second.addEventListener('click', clicked);
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expect(clicked).toHaveBeenCalledTimes(1);
+    expect(box()).toHaveValue('');
+
+    fireEvent.change(box(), { target: { value: 'refnd' } });
+    expect(screen.getByRole('link', { name: /Refunds/ })).toBeInTheDocument();
+    fireEvent.keyDown(box(), { key: 'Escape' });
+    expect(box()).toHaveValue('');
+    expect(screen.queryByRole('link', { name: /Refunds/ })).toBeNull();
+  });
+
+  it('on a phone the shortcut opens the menu drawer first', () => {
+    const mm = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener: jest.fn(), removeEventListener: jest.fn() })) as unknown as typeof window.matchMedia;
+    try {
+      shell({ searchable: true, sections: many });
+      act(() => { fireEvent.keyDown(window, { key: 'k', ctrlKey: true }); });
+      expect(document.getElementById('panel-menu')).toHaveAttribute('data-open', 'true');
+      expect(box()).toHaveFocus();
+    } finally {
+      window.matchMedia = mm;
+    }
+  });
+});
