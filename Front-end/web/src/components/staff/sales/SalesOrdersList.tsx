@@ -61,6 +61,21 @@ function statusOf(o: SalesOrder): { text: string; cls: string } {
   return { text: 'Link expired', cls: 'bg-red-100 text-red-800' };
 }
 
+/**
+ * B2B / B2C on every row. GTM orders carry the full sales type (with its reason);
+ * website orders carry just the type — both follow the same server rule.
+ */
+function BuyerTypeTag({ order }: { order: SalesOrder }) {
+  const type = order.salesType?.type ?? order.buyerType;
+  if (!type) return null;
+  const label = order.salesType?.label ?? (type === 'b2b' ? 'B2B' : 'B2C');
+  const title = order.salesType?.reason ?? (type === 'b2b' ? 'Business order (with GSTIN)' : 'Retail order');
+  return (
+    <span className={`ml-2 rounded-full px-2 py-0.5 align-middle text-[11px] font-bold ${type === 'b2b' ? 'bg-indigo-100 text-indigo-800' : 'bg-teal-100 text-teal-800'}`}
+      title={title}>{label}</span>
+  );
+}
+
 function OrderRow({ order, mode, showSeller }: { order: SalesOrder; mode: Mode; showSeller: boolean }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -96,11 +111,13 @@ function OrderRow({ order, mode, showSeller }: { order: SalesOrder; mode: Mode; 
           <p className="text-sm font-semibold text-gray-900">
             {order.customer.name} <span className="font-normal text-gray-500">· {order.orderNumber}</span>
             <OrderTypeTag type="purchase" className="ml-2 align-middle" />
-            {order.salesType && (
-              <span className={`ml-2 rounded-full px-2 py-0.5 align-middle text-[11px] font-bold ${order.salesType.type === 'b2b' ? 'bg-indigo-100 text-indigo-800' : 'bg-teal-100 text-teal-800'}`}
-                title={order.salesType.reason}>{order.salesType.label}</span>
-            )}
+            <BuyerTypeTag order={order} />
           </p>
+          {order.gstNumber && (
+            <p className="text-xs text-gray-700">
+              GSTIN <span className="font-mono font-medium break-all">{order.gstNumber}</span>
+            </p>
+          )}
           <p className="text-xs text-gray-500">
             {/* The paid date is the date of the sale (and what the list sorts by). */}
             {order.paidAt ? `Paid ${formatDateTimeIST(order.paidAt)}` : `Created ${formatDateTimeIST(order.createdAt)}`}
