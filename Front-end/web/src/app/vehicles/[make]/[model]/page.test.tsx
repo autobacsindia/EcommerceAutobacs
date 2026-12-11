@@ -4,8 +4,8 @@
 
 /**
  * /vehicles/[make]/[model] had the HOMEPAGE as its canonical (a client page
- * inheriting the root layout's) and no products in its HTML. It now renders the
- * /model/<slug> listing with that page as its canonical.
+ * inheriting the root layout's) and no products in its HTML. Since 2026-12-10 it
+ * is the vehicle's canonical page itself (/model/<slug> redirects here).
  */
 
 const lookupMakeModel = jest.fn();
@@ -34,15 +34,22 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 describe('/vehicles/[make]/[model]', () => {
-  it('canonicalises to /model/<slug>, never the homepage', async () => {
+  it('is its own canonical (stored spelling), never the homepage or /model/<slug>', async () => {
     lookupMakeModel.mockResolvedValue({ status: 'found', vehicle: { slug: 'toyota-hilux-travo', make: 'Toyota', model: 'Hilux Travo' } });
     const meta = await generateMetadata(props);
     expect(lookupMakeModel).toHaveBeenCalledWith('Toyota', 'Hilux Travo');
-    expect(meta.alternates?.canonical).toBe('/model/toyota-hilux-travo');
+    expect(meta.alternates?.canonical).toBe('/vehicles/Toyota/Hilux%20Travo');
     expect(String(meta.title)).toContain('Hilux Travo');
+    expect(meta.robots).toBeUndefined();
   });
 
-  it('renders the /model listing seeded with page 1 products', async () => {
+  it('a differently-cased URL still names the stored spelling as canonical', async () => {
+    lookupMakeModel.mockResolvedValue({ status: 'found', vehicle: { slug: 'toyota-hilux-travo', make: 'Toyota', model: 'Hilux Travo' } });
+    const meta = await generateMetadata({ params: Promise.resolve({ make: 'toyota', model: 'hilux%20travo' }) });
+    expect(meta.alternates?.canonical).toBe('/vehicles/Toyota/Hilux%20Travo');
+  });
+
+  it('renders the listing seeded with page 1 products', async () => {
     lookupMakeModel.mockResolvedValue({ status: 'found', vehicle: { slug: 'toyota-hilux-travo', make: 'Toyota', model: 'Hilux Travo' } });
     const seed = { page: 1, products: [{ _id: 'p1', slug: 'a' }], total: 1 };
     vehicleListingSeed.mockResolvedValue(seed);

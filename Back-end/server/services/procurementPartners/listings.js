@@ -77,7 +77,8 @@ function rowOf(l, companyName = '') {
 export async function list(actor, params = {}) {
   guard(actor);
   const status = LISTING_QUEUE_STATUSES.includes(params.status) ? params.status : L.SUBMITTED;
-  const sortName = status === L.SUBMITTED || status === L.CHANGES_REQUESTED ? 'oldest' : 'newest';
+  // Newest first on every tab (owner, 2026-12-10: newest on top on every staff list).
+  const sortName = 'newest';
   const page = await keysetPage({
     query: { status, submittedAt: { $type: 'date' } },
     sorts: SORTS,

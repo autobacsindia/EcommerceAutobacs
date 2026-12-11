@@ -229,17 +229,17 @@ const paymentRequestRepository = {
   findForOrder: (orderId) => PaymentRequest.find({ order: { $eq: orderId, $type: 'objectId' } })
     .sort({ createdAt: -1 })
     .limit(200) // bounded: one order's payments, far above any real order
-    .select('number status decisionNote kind category team amount currency foreignAmount itemIds itemNames partId partWhat payee.name payment createdAt requestedBy requestedByName deal part credit supplier')
+    .select('number status decisionNote kind category team amount currency foreignAmount itemIds itemNames partId partWhat payee.name payment createdAt requestedBy requestedByName deal part credit supplier files._id files.kind files.contentType')
     .lean(),
 
   /**
    * EVERY request waiting for the admin to pay (approved or on hold) — supplier and
-   * expense, rupee and foreign — oldest first, for the admin's "To pay" list
+   * expense, rupee and foreign — newest first, for the admin's "To pay" list
    * (services/adminToPayService.js). Bounded by `limit`; index payment_request_status.
    * Only what a list row shows: no payee bank details, files or history.
    */
   findToPay: (limit) => PaymentRequest.find({ status: { $in: ['approved', 'on_hold'] } })
-    .sort({ createdAt: 1, _id: 1 })
+    .sort({ createdAt: -1, _id: -1 })
     .limit(limit)
     .select('number kind status team category amount currency foreignAmount payee.name orderNumber customer.name requestedByName approvedAt createdAt credit reimbursement.type subscription.name subscription.number')
     .lean(),

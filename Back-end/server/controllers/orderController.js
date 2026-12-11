@@ -2,7 +2,10 @@ import orderRepository from '../repositories/orderRepository.js';
 import { canViewAllOrders } from '../middleware/authMiddleware.js';
 import { CUSTOMER_LIST_FIELDS, ADMIN_LIST_FIELDS } from '../repositories/orderProjections.js';
 import orderExtraChargeRepository from '../repositories/orderExtraChargeRepository.js';
-import { groupByOrder, priceUpdateOf, rowExtras } from '../utils/extraCharge.js';
+import {
+  VISIBLE_TO_CUSTOMER, groupByOrder, orderTotalWithPriceChanges, priceUpdateOf, productReceivedPaise, rowExtras,
+} from '../utils/extraCharge.js';
+import { orderNet, withoutRawCorrections } from '../utils/orderNet.js';
 import { shipmentsForViewer } from '../utils/shipmentView.js';
 import paymentRepository from '../repositories/paymentRepository.js';
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
@@ -157,11 +160,34 @@ export const getOrders = async (req, res) => {
     orderRepository.countByUser(req.user.id)
   ]);
 
+  // Price changes the customer paid after ordering (money received for a product): the
+  // card shows the order total with them in, the same figure as the order page. One
+  // bounded read for the page; display only — a failed read shows the original totals.
+  const extrasByOrder = await Promise.resolve()
+    .then(() => orderExtraChargeRepository.findMoneyForOrders(orders.map((o) => o._id)))
+    .then((rows) => groupByOrder(rows.filter((e) => VISIBLE_TO_CUSTOMER.includes(e.status))))
+    .catch((err) => {
+      console.error('[Order] list: could not load price changes:', err.message);
+      return new Map();
+    });
+
   res.json({
     success: true,
     count: orders.length,
     // The supplier's private photo ref never goes to a customer.
-    orders: orders.map((o) => (o.shipments ? { ...o, shipments: shipmentsForViewer(o.shipments) } : o)),
+    // `net`: what the order comes to after money sent back (null when none). The raw
+    // corrections stay on the server.
+    orders: orders.map((o) => {
+      const now = orderTotalWithPriceChanges(o, extrasByOrder.get(String(o._id)) || []);
+      const priceChange = now.priceChange;
+      const row = {
+        ...withoutRawCorrections(o),
+        // The order total with its price changes (null when none): ₹15,000 + ₹5,000 = ₹20,000.
+        totalNow: priceChange > 0 ? now.total : null,
+        net: orderNet(o, { priceChange }),
+      };
+      return o.shipments ? { ...row, shipments: shipmentsForViewer(o.shipments) } : row;
+    }),
     pagination: {
       currentPage: Number(page),
       totalPages: Math.ceil(total / Number(limit)),
@@ -317,7 +343,10 @@ export const getOrderById = async (req, res) => {
     paymentAttempts: _paymentAttempts, duplicateCaptures: _duplicateCaptures,
     // The uploaded GST invoice: staff history and storage refs. The customer gets the
     // number and date below and downloads the file through /gst-invoices/mine.
-    gstInvoice: _gstInvoice, ...customerSafe
+    gstInvoice: _gstInvoice,
+    // Price corrections carry staff names, internal notes and bank references; the
+    // customer gets `net` below (amounts, the reason label, paid or on its way).
+    priceCorrections: _priceCorrections, ...customerSafe
   } = order;
   // A quotation's % discount: the customer sees the percent and amount; the reason
   // and who gave it stay with staff.
@@ -386,6 +415,18 @@ export const getOrderById = async (req, res) => {
         return null;
       });
   }
+
+  // What the order comes to after money sent back (price corrections, refunds): null
+  // when none. Exact: this order's own returns are read ({order:1} index, bounded).
+  // Display only — a failed read falls back to the order's own records.
+  const refundedReturns = await Promise.resolve()
+    .then(() => returnRequestRepository.find({ order: order._id, 'refund.status': 'completed' })
+      .select('refund.status refund.finalAmount').limit(50).lean())
+    .catch((err) => {
+      console.error(`[Order] net amount: could not load returns for ${order._id}: ${err?.message}`);
+      return undefined;
+    });
+  normalizedOrder.net = orderNet(order, { returns: refundedReturns, priceChange: normalizedOrder.priceUpdate?.added || 0 });
 
   res.json({ success: true, order: normalizedOrder });
 };
@@ -2579,7 +2620,10 @@ export const getAllOrdersAdmin = async (req, res) => {
       hasNext: page < pages,
       hasPrev: page > 1,
     },
-    orders: listed.map((o) => ({ ...o, extras: rowExtras(o, extrasByOrder.get(String(o._id)) || []) })),
+    orders: listed.map((o) => {
+      const extras = extrasByOrder.get(String(o._id)) || [];
+      return { ...o, extras: rowExtras(o, extras), net: orderNet(o, { priceChange: productReceivedPaise(extras) / 100 }) };
+    }),
   });
 };
 

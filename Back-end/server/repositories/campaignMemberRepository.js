@@ -50,7 +50,7 @@ class CampaignMemberRepository extends BaseRepository {
           },
         },
       ],
-      { new: true, session }
+      { new: true, session, updatePipeline: true }
     );
   }
 
@@ -128,6 +128,7 @@ class CampaignMemberRepository extends BaseRepository {
         new: true,
         upsert: createIfMissing,
         session,
+        updatePipeline: true,
       });
     } catch (err) {
       // Lost an upsert race against a concurrent activation on the unique
@@ -135,7 +136,7 @@ class CampaignMemberRepository extends BaseRepository {
       // re-run without upsert rather than surfacing a duplicate-key error to someone
       // who did nothing wrong.
       if (err?.code === 11000) {
-        return CampaignMember.findOneAndUpdate(filter, pipeline, { new: true, session });
+        return CampaignMember.findOneAndUpdate(filter, pipeline, { new: true, session, updatePipeline: true });
       }
       throw err;
     }

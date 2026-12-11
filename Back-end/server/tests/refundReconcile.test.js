@@ -425,6 +425,21 @@ describe('the website checks Razorpay by itself (scheduled sweep)', () => {
     expect(gw.created).toHaveLength(0); // it never sends money
   });
 
+  it('a Razorpay refund already recorded as a price-correction payout is never placed on a cancellation line', async () => {
+    const { order, paymentId } = await seed();
+    await cancelA(order);
+    const r = dashboardRefund(paymentId, 50000);
+    // #949: the same ₹500 went back as a price correction, paid through Razorpay.
+    await Order.collection.updateOne({ _id: order._id }, { $set: { priceCorrections: [
+      { sequence: 1, clientKey: 'k1', status: 'paid', payoutMethod: 'razorpay_refund', payoutReference: r.id },
+    ] } });
+
+    expect(await sweepOpenRefunds({ state: createSweepState(null) })).toMatchObject({ scanned: 1, recorded: 0, unmatched: 0 });
+    const c = (await reload(order)).cancellations[0];
+    expect(c.refund.status).toBe('pending');
+    expect(c.refund.razorpayRefundId).toBeFalsy();
+  });
+
   it('the same refund seen twice changes state once', async () => {
     const { order, payment, paymentId } = await seed();
     await cancelA(order);
@@ -799,12 +814,18 @@ describe('setting a refund\'s status by hand (admin, Accounts, Marketing head)',
     expect((await refundOf(order)).status).toBe('pending');
   });
 
-  it('an Accounts member cannot mark a refund above ₹25,000; the Accounts head can', async () => {
+  // Owner, 2026-12-11: any Accounts member, at any amount (was a ₹25,000 member limit).
+  it('an Accounts member can mark a refund by hand; sales and procurement cannot', async () => {
     const { order, c } = await owed();
-    await Order.updateOne({ _id: order._id, 'cancellations._id': c._id }, { $set: { 'cancellations.$.refund.productValuePaise': 2_600_000 } });
-    const member = staff('accounts');
-    await expect(markRefunded(member, String(order._id), String(c._id), paid, reqOf(member))).rejects.toMatchObject({ statusCode: 403 });
+    for (const who of [staff('sales'), staff('sales', true), staff('procurement')]) {
+      await expect(markRefunded(who, String(order._id), String(c._id), paid, reqOf(who))).rejects.toMatchObject({ statusCode: 403 });
+    }
     expect((await refundOf(order)).status).toBe('pending');
+    const member = staff('accounts');
+    await markRefunded(member, String(order._id), String(c._id), paid, reqOf(member));
+    expect((await refundOf(order)).status).toBe('completed');
+    // A second press records nothing more.
+    await expect(markRefunded(member, String(order._id), String(c._id), paid, reqOf(member))).rejects.toMatchObject({ statusCode: 409 });
   });
 
   it('"not refunded" withdraws a refund recorded by hand, with a reason, and it is owed again', async () => {

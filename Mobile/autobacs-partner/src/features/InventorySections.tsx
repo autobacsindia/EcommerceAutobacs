@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { InventoryErrors, InventoryForm } from '../lib/inventoryForm';
 import { colors, radius, spacing } from '../theme';
 import { Button, Field, Section, T } from '../ui';
+import { BarcodeField } from './BarcodeField';
 
 const MAX_FITMENT = 50;
 const MAX_VARIANTS = 20;
@@ -29,7 +30,7 @@ export function InventorySections({ form, onChange, errors, isNew }: {
           <Field label="SKU (your code)" value={form.sku} onChangeText={set('sku')} error={errors.sku} autoCapitalize="characters" maxLength={60} containerStyle={{ flex: 1 }} placeholder="BP-CITY-F" />
           <Field label="HSN code" value={form.hsnCode} onChangeText={set('hsnCode', digits(8))} error={errors.hsnCode} keyboardType="number-pad" containerStyle={{ flex: 1 }} placeholder="8708" />
         </View>
-        <Field label="Barcode" value={form.barcode} onChangeText={set('barcode')} error={errors.barcode} keyboardType="number-pad" maxLength={24} placeholder="The number under the bars" containerStyle={{ marginBottom: 0 }} />
+        <BarcodeField value={form.barcode} onChange={set('barcode')} error={errors.barcode} />
       </Section>
 
       <Section title="Fits these cars" hint="One box per car. Leave a year empty if it fits every year.">
@@ -77,7 +78,8 @@ export function InventorySections({ form, onChange, errors, isNew }: {
 
       <Section title="Variants" hint="Sizes, colours or packs of this product. Each keeps its own code and stock. Leave the cost empty if it is the same as below.">
         {form.variants.map((v, i) => (
-          <View key={v.id ?? `new-${i}`} style={{ flexDirection: 'row', gap: spacing.xs, alignItems: 'flex-start' }}>
+          <View key={v.id ?? `new-${i}`} style={styles.variant}>
+          <View style={{ flexDirection: 'row', gap: spacing.xs, alignItems: 'flex-start' }}>
             <Field label={i === 0 ? 'Name' : ' '} value={v.name} onChangeText={(t) => onChange((f) => ({ ...f, variants: f.variants.map((x, j) => (j === i ? { ...x, name: t } : x)) }))} placeholder="16 inch" maxLength={80} containerStyle={{ flex: 1.3 }}
               hint={v.qty !== undefined ? `${v.qty} in stock` : undefined} />
             <Field label={i === 0 ? 'SKU' : ' '} value={v.sku} onChangeText={(t) => onChange((f) => ({ ...f, variants: f.variants.map((x, j) => (j === i ? { ...x, sku: t } : x)) }))} autoCapitalize="characters" maxLength={60} containerStyle={{ flex: 1 }} />
@@ -86,11 +88,14 @@ export function InventorySections({ form, onChange, errors, isNew }: {
               <Ionicons name="remove-circle-outline" size={22} color={colors.muted} />
             </Pressable>
           </View>
+          <BarcodeField compact label={`Barcode${v.name ? ` · ${v.name}` : ''}`} value={v.barcode ?? ''}
+            onChange={(t) => onChange((f) => ({ ...f, variants: f.variants.map((x, j) => (j === i ? { ...x, barcode: t } : x)) }))} />
+          </View>
         ))}
         {errors.variants ? <T kind="caption" style={{ color: colors.red, marginBottom: spacing.sm }}>{errors.variants}</T> : null}
         {form.variants.length < MAX_VARIANTS ? (
           <Button small variant="ghost" icon="add" label="Add a variant" style={{ alignSelf: 'flex-start' }}
-            onPress={() => onChange((f) => ({ ...f, variants: [...f.variants, { name: '', sku: '', cost: '' }] }))} />
+            onPress={() => onChange((f) => ({ ...f, variants: [...f.variants, { name: '', sku: '', barcode: '', cost: '' }] }))} />
         ) : null}
         {isNew ? null : <T kind="caption">A variant that still has stock cannot be removed — set it to 0 first.</T>}
       </Section>
@@ -99,5 +104,6 @@ export function InventorySections({ form, onChange, errors, isNew }: {
 }
 
 const styles = StyleSheet.create({
+  variant: { borderBottomWidth: 1, borderColor: colors.line, paddingBottom: spacing.sm, marginBottom: spacing.sm },
   car: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, padding: spacing.sm, marginBottom: spacing.sm },
 });

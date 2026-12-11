@@ -35,7 +35,8 @@ const tasks = await import('../services/staffTaskService.js');
 const req = { headers: {}, ip: '127.0.0.1', connection: {}, get: () => '' };
 const DAY = 24 * 60 * 60 * 1000;
 const day = (offset = 0) => tasks.todayIST(new Date(Date.now() + offset * DAY));
-const settle = () => new Promise((r) => setTimeout(r, 30));
+// Wait for the pop-ups/phone pushes actually in flight, not a guessed sleep.
+const settle = () => tasks.whenPopUpsSent();
 const status = (code, fn, message) => expect(fn()).rejects.toMatchObject({ statusCode: code, ...(message && { message: expect.stringMatching(message) }) });
 const approveTitle = /approve a due date/;
 const toldToApprove = (u) => pushes.some((p) => approveTitle.test(p.message.title) && p.recipients.some((r) => r.userId === String(u._id)));
@@ -56,7 +57,7 @@ const approvals = async (u, opts = {}) => (await tasks.listTasks(u, { view: 'app
 let admin, rahul, priya, arun, bala, sam, mia;
 beforeAll(async () => { await StaffTask.init(); });
 beforeEach(async () => {
-  pushes.length = 0;
+  await tasks.whenPopUpsSent(); pushes.length = 0;
   admin = await person('admin', null, 'Owner');
   rahul = await person('staff', { team: 'sales', isHead: true }, 'Rahul');
   sam = await person('staff', { team: 'sales' }, 'Sam');

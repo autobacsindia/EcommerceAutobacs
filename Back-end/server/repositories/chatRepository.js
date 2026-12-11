@@ -195,7 +195,38 @@ const chatRepository = {
   setReaction: (id, userId, emoji, on, max) => ChatMessage.findOneAndUpdate(
     { _id: id, deletedAt: null },
     [reactionStage(userId, emoji, on, max)],
-    { new: true, projection: { channel: 1, threadRoot: 1, reactions: 1 } },
+    { new: true, updatePipeline: true, projection: { channel: 1, threadRoot: 1, reactions: 1 } },
+  ).lean(),
+  /**
+   * Replace one person's whole choice on a poll in ONE write: take them off
+   * every option, then add them to `optionIds`. Atomic per document, so two
+   * people voting at once never lose a vote and a retry lands in the same
+   * state. Null if the message is gone, deleted, or not a poll.
+   */
+  setPollVote: (id, userId, optionIds) => ChatMessage.findOneAndUpdate(
+    { _id: id, deletedAt: null, 'poll.options.0': { $exists: true } },
+    [{
+      $set: {
+        'poll.options': {
+          $map: {
+            input: '$poll.options',
+            as: 'o',
+            in: {
+              $mergeObjects: ['$$o', {
+                votes: {
+                  $concatArrays: [
+                    { $filter: { input: { $ifNull: ['$$o.votes', []] }, as: 'v', cond: { $ne: ['$$v', userId] } } },
+                    { $cond: [{ $in: ['$$o.id', optionIds] }, [userId], []] },
+                  ],
+                },
+              }],
+            },
+          },
+        },
+      },
+    }],
+    // Mongoose 9 refuses an array (pipeline) update unless this is set.
+    { new: true, projection: { channel: 1, threadRoot: 1, poll: 1 }, updatePipeline: true },
   ).lean(),
   /** Soft-delete. Returns the message as it now stands, or null. */
   deleteOwnMessage: (id, sender, { notBefore, at = new Date() }) =>
@@ -436,7 +467,7 @@ const chatRepository = {
           lastReadSeq: part === 'updates' ? chat : { $max: [chat, seq] },
         },
       },
-    ], { upsert: true });
+    ], { upsert: true, updatePipeline: true });
   },
 
   /**
@@ -455,7 +486,7 @@ const chatRepository = {
           lastReadSeq: part === 'chat' ? { $min: [chat, seq] } : chat,
         },
       },
-    ], { upsert: true, new: true }).select('lastReadSeq lastReadUpdatesSeq').lean();
+    ], { upsert: true, new: true, updatePipeline: true }).select('lastReadSeq lastReadUpdatesSeq').lean();
   },
 
   /**

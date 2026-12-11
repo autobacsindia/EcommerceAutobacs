@@ -36,7 +36,7 @@
  * amount is recomputed there from the order against what is still refundable.
  * Only out-of-stock refunds raised in this workflow are sent from here — returns
  * are refunded by Accounts after inspection (returnService). Both use the same
- * ₹25,000 Accounts limit (`can.refund`).
+ * Accounts-only refund rule (`can.refund`).
  */
 
 import { mayCheckRazorpay, hasOpenRefund, canMarkRefunded, canMarkNotRefunded } from '../utils/refundCheckAccess.js';
@@ -47,7 +47,10 @@ import auditLogger from './auditLogger.js';
 import orderRepository from '../repositories/orderRepository.js';
 import productRepository from '../repositories/productRepository.js';
 import orderExtraChargeRepository from '../repositories/orderExtraChargeRepository.js';
-import { groupByOrder, orderCollection, rowExtras } from '../utils/extraCharge.js';
+import {
+  groupByOrder, linePricesWithExtras, orderCollection, orderTotalWithPriceChanges, productReceivedPaise, rowExtras,
+} from '../utils/extraCharge.js';
+import { orderNet } from '../utils/orderNet.js';
 import shipmentService from './shipmentService.js';
 import cancellationService from './cancellationService.js';
 import { putPrivateAsset, deletePrivateAsset, readPrivateAsset } from './storage/privateUploads.js';
@@ -81,7 +84,6 @@ import { pinnedIds, inPinOrder } from './orderPinService.js';
 import { listDateOf } from '../utils/orderListDate.js';
 import { toPaise, fromPaise } from '../utils/money.js';
 import { refundableForLines, orderGoodsNetPaise } from './refundMathService.js';
-import { ACCOUNTS_REFUND_LIMIT_RUPEES } from '../config/returnPolicy.js';
 import { saleHistoryOf } from './orderAttributionService.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
@@ -107,12 +109,11 @@ const can = {
   accounts: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS),
   operations: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.OPERATIONS),
   /**
-   * May send a customer refund of `rupees`: an Accounts member up to ₹25,000, the
-   * Accounts head or an admin above it — the same limit as return refunds
-   * (returnService can.refund; owner, 2026-12-05).
+   * May send a customer refund: anyone in Accounts, member or head, at any amount, and
+   * the admin — the same rule as return refunds (returnService can.refund; owner,
+   * 2026-12-11 — was a ₹25,000 member limit).
    */
-  refund: (u, rupees) => isAdmin(u) || isHeadOf(u, STAFF_TEAMS.ACCOUNTS)
-    || (onTeam(u, STAFF_TEAMS.ACCOUNTS) && Number(rupees) <= ACCOUNTS_REFUND_LIMIT_RUPEES),
+  refund: (u, _rupees) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS),
   /** The expected delivery date on a parcel: whoever chases the courier — procurement or operations. */
   planDelivery: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.PROCUREMENT) || onTeam(u, STAFF_TEAMS.OPERATIONS),
   /**
@@ -309,7 +310,7 @@ const savedRupees = (n) => (typeof n === 'number' && Number.isFinite(n) ? n : nu
  * up to the subtotal; `itemsTotal` is null when any line has no saved price, so the
  * panel never shows a sum that silently skips a line.
  */
-function moneyOf(o) {
+function moneyOf(o, extras = []) {
   const items = o.items || [];
   const priced = items.every((it) => savedRupees(it.price) != null);
   // Each line's share of the order's coupon/points discount, from the SAME math the
@@ -318,6 +319,17 @@ function moneyOf(o) {
   // price — a share of an unknown gross would be invented.
   const goodsNetPaise = priced ? orderGoodsNetPaise(o) : 0;
   const taxPaise = toPaise(savedRupees(o.tax) || 0);
+  // Price changes (money received for a product, kept): the order total and GST with
+  // them in (utils/extraCharge.js orderTotalWithPriceChanges). Display only.
+  const changedLines = linePricesWithExtras(o, extras);
+  const gstByEntry = new Map(extras.map((e) => [idOf(e._id), toPaise(e.received?.gst || 0)]));
+  const amountByEntry = new Map(extras.map((e) => [idOf(e._id), toPaise(e.amount)]));
+  // The line's GST now: its own share + the GST inside each change on it (pro rata
+  // for an older entry spread over several lines).
+  const lineGst = (changed) => fromPaise(changed.changes.reduce((sum, c) => {
+    const whole = amountByEntry.get(c.id) || 0;
+    return sum + (whole ? Math.round((toPaise(c.amount) * (gstByEntry.get(c.id) || 0)) / whole) : 0);
+  }, 0));
   const lines = items.map((it) => {
     const price = savedRupees(it.price);
     const listPrice = savedRupees(it.listPrice);
@@ -328,10 +340,14 @@ function moneyOf(o) {
       const gstPaise = goodsNetPaise > 0 ? Math.floor((toPaise(netRupees) * taxPaise) / goodsNetPaise) : 0;
       split = { discountShare: discountShareRupees, paid: netRupees, gst: fromPaise(gstPaise) };
     }
+    const changed = changedLines.get(idOf(it._id));
     return {
       itemId: idOf(it._id),
       quantity: it.quantity,
       price,
+      // A price change the customer paid for this line (null when none): the line at its
+      // new price, with the GST inside it. The figures above stay the order's own.
+      priceChange: changed ? { added: changed.added, total: changed.total, gst: lineGst(changed) } : null,
       // GTM offer price: what the line listed at before the rep's discount.
       listPrice: listPrice != null && price != null && listPrice > price ? listPrice : null,
       lineTotal: price == null ? null : fromPaise(toPaise(price) * Number(it.quantity || 0)),
@@ -355,6 +371,9 @@ function moneyOf(o) {
     // GST is inside the prices; this is the part of the total that is GST.
     tax: savedRupees(o.tax) || 0,
     total: savedRupees(o.totalAmount),
+    // The order with its price changes in (null when none): Fathima's ₹15,000 + ₹5,000 =
+    // ₹20,000, GST worked out on ₹20,000. `total`/`tax` above stay the order's snapshot.
+    priceChange: productReceivedPaise(extras) > 0 ? orderTotalWithPriceChanges(o, extras) : null,
     // A bank/card offer Razorpay applied at payment: the customer paid less than the total.
     gatewayOffer: offer ? { name: offer.name || '', discount: offer.discount, amountPaid: savedRupees(offer.amountPaid) } : null,
   };
@@ -382,7 +401,7 @@ const overdueReasonView = (r, orderId, shipmentId) => (r ? {
 } : null);
 
 /** The full order for the detail view, with the actions this person may take. */
-function detail(u, o, refunds = null) {
+function detail(u, o, refunds = null, extras = []) {
   const view = workflowView(o, viewOptions(refunds, o));
   const today = istDay();
   const base = row(o, view);
@@ -395,7 +414,7 @@ function detail(u, o, refunds = null) {
     shippingAddress: o.shippingAddress || null,
     owesGoodie: owesGoodie(o),
     // Prices are for accounts (and the admin) — the team that reconciles the money.
-    money: can.accounts(u) ? moneyOf(o) : null,
+    money: can.accounts(u) ? moneyOf(o, extras) : null,
     // Read-only: when a website order was credited to a salesman, and by whom (null when never changed).
     saleHistory: can.accounts(u) ? saleHistoryOf(o) : null,
     payment: o.payment && typeof o.payment === 'object'
@@ -596,9 +615,13 @@ export async function listQueue(actor, queue, { cursor, ...filters } = {}) {
 
   // Extra charges on top of each total: one read for the whole page.
   const byOrder = groupByOrder(await orderExtraChargeRepository.findMoneyForOrders([...sources.values()].map((o) => o._id)));
-  const withExtras = (r) => ({ ...r, extras: rowExtras(sources.get(r.id), byOrder.get(r.id) || []) });
+  // …and what the order comes to after money sent back (null when none).
+  const withExtras = (r) => ({ ...r, extras: rowExtras(sources.get(r.id), byOrder.get(r.id) || []), net: netWithPriceChange(sources.get(r.id), byOrder.get(r.id)) });
   return { orders: [...inPinOrder(pinned, pins), ...orders].map(withExtras), nextCursor };
 }
+
+/** After money sent back, with the kept price changes in the final amount (null when none sent back). */
+const netWithPriceChange = (o, extras = []) => orderNet(o, { priceChange: productReceivedPaise(extras) / 100 });
 
 /** One order in full, if this person may see it. */
 export async function getOrder(actor, orderId) {
@@ -609,7 +632,10 @@ export async function getOrder(actor, orderId) {
     returnRefundByOrder([o]), // a returned order: has its refund gone out?
   ]);
   // Original + extras = total to collect, paid so far, balance due (same formula as every screen).
-  return withSkus({ ...detail(actor, o, refunds), extras: rowExtras(o, extras), collection: orderCollection(o, extras) });
+  return withSkus({
+    ...detail(actor, o, refunds, extras), extras: rowExtras(o, extras), collection: orderCollection(o, extras),
+    net: netWithPriceChange(o, extras),
+  });
 }
 
 /**
@@ -1325,8 +1351,7 @@ export async function recordDecision(actor, orderId, itemId, { decision, note } 
   return getOrder(actor, orderId);
 }
 
-const REFUND_LIMIT_MESSAGE = (rupees) => `This refund is ₹${Number(rupees).toLocaleString('en-IN')}. Refunds above `
-  + `₹${ACCOUNTS_REFUND_LIMIT_RUPEES.toLocaleString('en-IN')} need the accounts head or an admin.`;
+const REFUND_LIMIT_MESSAGE = () => 'Only the accounts team or an admin can send customer refunds.';
 
 /** A cancellation this workflow created (an approved out-of-stock refund) — never a return or an admin cancel. */
 const workflowCancellation = (o, cancellationId) =>
@@ -1388,7 +1413,7 @@ export async function reviewRefund(actor, orderId, itemId, { approve, note } = {
   if (approve) {
     // Approving sends the money: check the amount against this person's limit first.
     const { netRupees } = refundableForLines(order, [{ itemId: line.itemId, quantity: unshippedQuantity(order, itemId) }]);
-    if (!can.refund(actor, netRupees)) throw fail(REFUND_LIMIT_MESSAGE(netRupees), 403);
+    if (!can.refund(actor, netRupees)) throw fail(REFUND_LIMIT_MESSAGE(), 403);
   }
 
   if (!approve) {
@@ -1467,7 +1492,7 @@ export async function retryRefund(actor, orderId, cancellationId, req) {
     throw fail('This refund is not one the team panel sends — use Admin → Refunds.', 404);
   }
   const owed = (record.refund?.productValuePaise || 0) / 100;
-  if (!can.refund(actor, owed)) throw fail(REFUND_LIMIT_MESSAGE(owed), 403);
+  if (!can.refund(actor, owed)) throw fail(REFUND_LIMIT_MESSAGE(), 403);
   if (!canSendRefund(actor, order, record)) {
     throw fail(record.refund?.status === 'completed' || record.refund?.status === 'processing'
       ? 'This refund has already been sent.'

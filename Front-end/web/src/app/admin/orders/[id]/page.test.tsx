@@ -39,6 +39,7 @@ jest.mock('@/components/orders/GstInvoiceCard', () => ({ __esModule: true, defau
 jest.mock('@/components/orders/OrderWhatsAppStatus', () => ({ __esModule: true, default: () => <div data-testid="order-whatsapp" /> }));
 jest.mock('@/components/orderRating/PanelOrderRating', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/payments/extras/OrderExtraCharges', () => ({ __esModule: true, default: () => <div data-testid="order-extras" /> }));
+jest.mock('@/components/admin/OrderPriceCorrections', () => ({ __esModule: true, default: () => <div data-testid="price-corrections" /> }));
 jest.mock('@/components/payments/payLater/OrderPayLater', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/payments/CreditLinks', () => ({ __esModule: true, LinkedSupplierCredit: () => null }));
 jest.mock('@/components/payments/OrderSupplierBills', () => ({ __esModule: true, default: () => null, AdminOrderPayments: () => <div data-testid="order-payments" /> }));
@@ -152,6 +153,30 @@ describe('AdminOrderDetailPage', () => {
     const label = await screen.findByText('Subtotal (before GST)');
     expect(label.nextElementSibling).toHaveTextContent('₹133305.08');
     expect(screen.getByText('Tax').nextElementSibling).toHaveTextContent('₹23994.92');
+  });
+
+  // Regression (2026-12-10): `net` (money sent back) was on the response but no row
+  // rendered it, so a refund on a live order showed nowhere on this page.
+  it('shows money sent back and the final amount paid from the server net figure', async () => {
+    (apiClient.get as jest.Mock).mockImplementation((url: string) =>
+      typeof url === 'string' && url.includes('/tracking/carriers')
+        ? Promise.resolve({ carriers: [] })
+        : Promise.resolve({ order: {
+          ...mockOrder,
+          priceCorrections: [{ _id: 'c1', payoutMethod: 'bank_transfer', payoutReference: 'UTR42' }],
+          net: {
+            orderTotal: 270, priceChange: 0, corrections: 50, correctionsPaid: 50, correctionsOwed: 0,
+            refunded: 20, sentBack: 70, finalAmount: 200, fullyRefunded: false,
+            lines: [{ lineId: 'l1', name: 'Item', original: 270, reduced: 50, total: 220, corrections: [
+              { id: 'c1', amount: 50, reason: 'missed_offer', reasonLabel: 'Offer not applied', status: 'paid', paid: true, paidAt: '2026-12-09T06:00:00.000Z' },
+            ] }],
+          },
+        } }));
+    render(<AdminOrderDetailPage />);
+
+    expect(await screen.findByTestId('order-net-final')).toHaveTextContent('200');
+    expect(screen.getByText('Refunded')).toBeInTheDocument();
+    expect(screen.getByTestId('order-net-correction')).toHaveTextContent('(ref UTR42)');
   });
 
   it('shows the order journey for this order above the details', async () => {

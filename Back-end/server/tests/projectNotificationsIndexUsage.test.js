@@ -65,7 +65,7 @@ beforeEach(async () => {
   const lines = [];
   for (let i = 0; i < 400; i += 1) {
     lines.push({
-      _id: new mongoose.Types.ObjectId(Math.floor(Date.now() / 1000) - (400 - i) * 3600),
+      _id: mongoose.Types.ObjectId.createFromTime(Math.floor(Date.now() / 1000) - (400 - i) * 3600),
       user: people[4], key: `k${i}`, kind: i % 8 === 0 ? 'assigned' : 'comment', task: new mongoose.Types.ObjectId(), number: i, title: 't', state: 'unread',
     });
   }

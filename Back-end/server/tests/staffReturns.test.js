@@ -326,20 +326,22 @@ describe('the permission matrix', () => {
       .resolves.toMatchObject({ stage: 'Refund to send' });
   });
 
-  it('refund: accounts up to ₹25,000, the accounts head or admin above; never procurement or sales', async () => {
+  it('refund: any accounts member at any amount (owner, 2026-12-11); never procurement or sales', async () => {
     const o = await deliveredOrder({ camPrice: 30000 });
     const { id } = await passedReturn(o, { lines: [{ itemId: o.cam, quantity: 1, reason: 'wrong_item' }] });
     const accounts = await person('accounts');
     for (const who of [await person('procurement'), await person('sales', { isHead: true }), await person('operations')]) {
       await forbidden(svc.sendRefund(who, id, req(who, {}, { id })));
     }
-    await expect(svc.sendRefund(accounts, id, req(accounts, {}, { id })))
-      .rejects.toMatchObject({ statusCode: 403, message: expect.stringMatching(/25,000/) });
     expect(razorpayService.refundPayment).not.toHaveBeenCalled();
-    const head = await person('accounts', { isHead: true });
-    const out = await svc.sendRefund(head, id, req(head, {}, { id }));
+    const out = await svc.sendRefund(accounts, id, req(accounts, {}, { id }));
     // ₹30,000 + its share of the ₹200 shipping: 200 × 30,000 / 32,000 catalogue goods = ₹187.50.
     expect(out.refund.amount).toBe(30187.5);
+    expect(razorpayService.refundPayment).toHaveBeenCalledTimes(1);
+    // A second press sends nothing more.
+    const again = await svc.sendRefund(accounts, id, req(accounts, {}, { id })).catch((e) => e);
+    expect([400, 409]).toContain(again.statusCode);
+    expect(razorpayService.refundPayment).toHaveBeenCalledTimes(1);
   });
 
   it('accounts records a bank-transfer / cash payout with its UTR (owner decision 2026-12-05)', async () => {
@@ -361,15 +363,12 @@ describe('the permission matrix', () => {
     expect([400, 409]).toContain(again.statusCode);
   });
 
-  it('a bank-transfer payout above ₹25,000 needs the accounts head or an admin', async () => {
+  it('an accounts member records a bank-transfer payout above ₹25,000 (owner, 2026-12-11)', async () => {
     const o = await deliveredOrder({ gateway: false, camPrice: 30000 });
     const { id } = await passedReturn(o, { lines: [{ itemId: o.cam, quantity: 1, reason: 'wrong_item' }] });
     const body = { method: 'offline', offlineMethod: 'bank_transfer', reference: 'UTR456' };
     const accounts = await person('accounts');
-    await expect(svc.sendRefund(accounts, id, req(accounts, body, { id })))
-      .rejects.toMatchObject({ statusCode: 403, message: expect.stringMatching(/25,000/) });
-    const head = await person('accounts', { isHead: true });
-    const out = await svc.sendRefund(head, id, req(head, body, { id }));
+    const out = await svc.sendRefund(accounts, id, req(accounts, body, { id }));
     expect(out.refund).toMatchObject({ method: 'offline', status: 'completed' });
   });
 });
@@ -696,7 +695,7 @@ describe('supplier money', () => {
     expect(done.supplierClaims[0].settlement.received).toMatchObject({ method: 'deducted', deductedFromRef: pr.number });
   });
 
-  it('"Suppliers owe us" lists every promised, unreceived settlement — oldest first, totals by supplier', async () => {
+  it('"Suppliers owe us" lists every promised, unreceived settlement — newest first, totals by supplier', async () => {
     const a = await promised(7000);
     await promised(3000);
     const settled = await promised(500);
@@ -704,8 +703,8 @@ describe('supplier money', () => {
     await svc.confirmSupplierMoney(accounts, settled.id, settled.claimId, { method: 'bank', utr: 'U' }, req(accounts));
 
     const owed = await svc.suppliersOweUs(accounts);
-    expect(owed.items.map((i) => i.amount)).toEqual([7000, 3000]);
-    expect(owed.items[0]).toMatchObject({ returnId: a.id, supplierName: 'Ram Traders', kind: 'credit_note', ageDays: 0 });
+    expect(owed.items.map((i) => i.amount)).toEqual([3000, 7000]);
+    expect(owed.items[1]).toMatchObject({ returnId: a.id, supplierName: 'Ram Traders', kind: 'credit_note', ageDays: 0 });
     expect(owed.totals).toEqual([expect.objectContaining({ supplierName: 'Ram Traders', amount: 10000, claims: 2 })]);
     await forbidden(svc.suppliersOweUs(await person('sales', { isHead: true })));
   });

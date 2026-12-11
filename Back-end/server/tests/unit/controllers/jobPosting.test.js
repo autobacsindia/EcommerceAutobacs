@@ -280,7 +280,7 @@ describe('listAllPostings ships the schema caps to the editor', () => {
     await controller.listAllPostings({ query: {} }, res);
 
     expect(res.body.fieldCaps.responsibilities)
-      .toBe(JobPosting.schema.path('responsibilities').caster.options.maxlength);
+      .toBe(JobPosting.schema.path('responsibilities').embeddedSchemaType.options.maxlength);
     expect(res.body.fieldCaps.intro)
       .toBe(JobPosting.schema.path('intro').options.maxlength);
     expect(res.body.fieldCaps.title)

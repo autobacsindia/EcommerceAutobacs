@@ -58,12 +58,12 @@ let returns: ReturnDetail[] = [
 const PREVIEW: Record<string, RefundPreview> = {
   rr1: {
     breakdown: { goodsNet: 4200, shippingShare: 0, service: 0, pickupDeduction: 150, restocking: 0, total: 4050 },
-    refundNow: 4050, orderTotal: 12400, hasOurFault: false, fullRefundOnly: false, paidBy: null, serviceLineOptions: [], canSend: true, limit: 25000,
+    refundNow: 4050, orderTotal: 12400, hasOurFault: false, fullRefundOnly: false, paidBy: null, serviceLineOptions: [], canSend: true,
   },
   rr2: {
     breakdown: { goodsNet: 18500, shippingShare: 600, service: 0, pickupDeduction: 0, restocking: 0, total: 19100 },
     refundNow: 19100, orderTotal: 19100, hasOurFault: true, fullRefundOnly: false, paidBy: null,
-    serviceLineOptions: [{ orderItemId: 'svc1', name: 'Fitting', quantity: 1, netPaid: 900, alreadyRefunded: false }], canSend: true, limit: 25000,
+    serviceLineOptions: [{ orderItemId: 'svc1', name: 'Fitting', quantity: 1, netPaid: 900, alreadyRefunded: false }], canSend: true,
   },
 };
 

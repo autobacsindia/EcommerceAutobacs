@@ -117,6 +117,20 @@ const SupplierListingSchema = new mongoose.Schema(
     qty: { type: Number, default: 0, min: 0, max: MAX_STOCK_QTY, validate: Number.isInteger },
     // Warn at or below this many (0 = no warning).
     lowStockAt: { type: Number, default: 0, min: 0, max: MAX_STOCK_QTY, validate: Number.isInteger },
+    // Stock held at the supplier's OTHER godowns, per (godown, variant). The main
+    // godown holds the rest (qty − these), so stock from before godowns existed
+    // needs no move. Changed ONLY by a stock move, like qty. Zero rows are dropped.
+    godownStock: {
+      type: [new mongoose.Schema({
+        godown: { type: mongoose.Schema.Types.ObjectId, required: true },
+        variantId: { type: mongoose.Schema.Types.ObjectId, default: null },
+        qty: { type: Number, required: true, min: 1, max: MAX_STOCK_QTY, validate: Number.isInteger },
+      }, { _id: false })],
+      default: [],
+    },
+    // Every unit has its own serial number (models/SupplierSerial.js). Turned on
+    // only while the product holds no stock, so count and serials always match.
+    serialTracked: { type: Boolean, default: false },
     // Bumped by every stock move: a content edit that rewrites `variants` names it,
     // so it can never write back a stale variant qty. (Separate from `rev`, so a
     // stock move never invalidates a pending procurement approval.)

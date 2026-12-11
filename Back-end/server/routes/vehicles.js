@@ -1,6 +1,7 @@
 import express from "express";
 import vehicleRepository from "../repositories/vehicleRepository.js";
 import productRepository from "../repositories/productRepository.js";
+import pageSeoRepository from "../repositories/pageSeoRepository.js";
 import Product from "../models/Product.js";
 import { asyncHandler } from "../middleware/errorMiddleware.js";
 import { protect, admin, adminOrMarketing } from "../middleware/authMiddleware.js";
@@ -14,6 +15,7 @@ import {
 } from "../middleware/validationMiddleware.js";
 import { invalidatePublicCache } from "../middleware/publicCacheMiddleware.js";
 import { resolveMake } from "../utils/vehicleMakes.js";
+import { escapeRegex } from "../utils/listQuery.js";
 import auditLogger from "../services/auditLogger.js";
 import { httpCache } from "../middleware/httpCache.js";
 import { PRIVATE_NO_STORE } from "../config/cacheProfiles.js";
@@ -100,7 +102,7 @@ router.get('/slug/:slug', asyncHandler(async (req, res) => {
 }));
 
 // @route   GET /vehicles/sitemap
-// @desc    Lightweight slug+updatedAt list for sitemap generation
+// @desc    Lightweight slug+make+model+updatedAt list for sitemap generation
 // @access  Public
 //
 // Only vehicles that have at least one active compatible product. /model/:slug
@@ -116,7 +118,7 @@ router.get('/slug/:slug', asyncHandler(async (req, res) => {
 router.get('/sitemap', asyncHandler(async (_req, res) => {
   const vehicles = await vehicleRepository
     .find({ isActive: true, slug: { $exists: true, $nin: [null, ''] } })
-    .select('slug updatedAt')
+    .select('slug make model updatedAt')
     .sort({ updatedAt: -1 })
     .lean();
 
@@ -125,11 +127,21 @@ router.get('/sitemap', asyncHandler(async (_req, res) => {
   );
   const stocked = new Set(withProducts.map((id) => String(id)));
 
+  // /vehicles and /vehicles/<make> take their SEO from PageSeo (admin "Pages SEO"),
+  // so an admin noindex there must keep the page out of sitemap.xml too. Anchored
+  // prefix regex on the indexed `path`; stored paths are lowercased.
+  const noindexDocs = await pageSeoRepository
+    .find({ path: { $regex: '^/vehicles(/|$)' }, 'seo.noindex': true })
+    .select('path')
+    .lean();
+
   res.set('Cache-Control', 'public, max-age=3600');
   res.json({
+    noindexPaths: noindexDocs.map((d) => d.path),
     vehicles: vehicles
       .filter((v) => stocked.has(String(v._id)))
-      .map(({ slug, updatedAt }) => ({ slug, updatedAt })),
+      // make + model build the canonical /vehicles/<make>/<model> URL (2026-12-10).
+      .map(({ slug, make, model, updatedAt }) => ({ slug, make, model, updatedAt })),
   });
 }));
 
@@ -139,8 +151,11 @@ router.get('/sitemap', asyncHandler(async (_req, res) => {
 router.get('/make-model/:make/:model', validateMakeModelParam, asyncHandler(async (req, res) => {
   // Case-insensitive search for vehicle by make and model
   const vehicle = await vehicleRepository.findOne({ 
-    make: { $regex: new RegExp(`^${req.params.make}$`, 'i') },
-    model: { $regex: new RegExp(`^${req.params.model}$`, 'i') },
+    // Escaped: the URL text is a literal name. Unescaped, "Land Cruiser 100 (LC100)"
+    // read as a regex group and never matched (its page 404'd), and any visitor could
+    // send a pathological pattern.
+    make: { $regex: new RegExp(`^${escapeRegex(req.params.make)}$`, 'i') },
+    model: { $regex: new RegExp(`^${escapeRegex(req.params.model)}$`, 'i') },
     isActive: true 
   });
 
@@ -163,8 +178,11 @@ router.get('/make-model/:make/:model', validateMakeModelParam, asyncHandler(asyn
 router.get('/make-model/:make/:model/products', validateMakeModelParam, asyncHandler(async (req, res) => {
   // Case-insensitive search for vehicle by make and model
   const vehicle = await vehicleRepository.findOne({ 
-    make: { $regex: new RegExp(`^${req.params.make}$`, 'i') },
-    model: { $regex: new RegExp(`^${req.params.model}$`, 'i') },
+    // Escaped: the URL text is a literal name. Unescaped, "Land Cruiser 100 (LC100)"
+    // read as a regex group and never matched (its page 404'd), and any visitor could
+    // send a pathological pattern.
+    make: { $regex: new RegExp(`^${escapeRegex(req.params.make)}$`, 'i') },
+    model: { $regex: new RegExp(`^${escapeRegex(req.params.model)}$`, 'i') },
     isActive: true 
   });
 
@@ -185,7 +203,7 @@ router.get('/make-model/:make/:model/products', validateMakeModelParam, asyncHan
   };
 
   if (search) {
-    query.name = { $regex: search, $options: 'i' };
+    query.name = { $regex: escapeRegex(search), $options: 'i' };
   }
 
   const total = await Product.countDocuments(query);
@@ -524,8 +542,8 @@ router.get("/admin/all", protect, adminOrMarketing, asyncHandler(async (req, res
   const query = search
     ? {
         $or: [
-          { make: { $regex: search, $options: 'i' } },
-          { model: { $regex: search, $options: 'i' } }
+          { make: { $regex: escapeRegex(search), $options: "i" } },
+          { model: { $regex: escapeRegex(search), $options: "i" } }
         ]
       }
     : {};
@@ -612,7 +630,7 @@ router.get("/:id/products", protect, adminOrMarketing, validateIdParam, validate
   };
 
   if (search) {
-    query.name = { $regex: search, $options: 'i' };
+    query.name = { $regex: escapeRegex(search), $options: 'i' };
   }
 
   const total = await Product.countDocuments(query);

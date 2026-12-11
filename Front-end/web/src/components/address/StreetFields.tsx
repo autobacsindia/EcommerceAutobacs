@@ -22,16 +22,18 @@ const MAX: Record<StreetField, number> = {
 };
 const ORDER: StreetField[] = ['houseNumber', 'addressLine1', 'landmark'];
 
-export default function StreetFields({ value, onChange, inputClassName, labelClassName = 'mb-1 block text-gray-600', showErrors = false, idPrefix = 'addr' }: {
+export default function StreetFields({ value, onChange, inputClassName, labelClassName = 'mb-1 block text-gray-600', showErrors = false, idPrefix = 'addr', landmarkOptional = false }: {
   value: StreetValues;
   onChange: (field: StreetField, v: string) => void;
   inputClassName: string;
   labelClassName?: string;
   showErrors?: boolean;
   idPrefix?: string;
+  /** Quotation form only: an empty landmark is accepted and the label says "(optional)". */
+  landmarkOptional?: boolean;
 }) {
   const [touched, setTouched] = useState<Partial<Record<StreetField, boolean>>>({});
-  const problems = deliveryAddressProblems(value);
+  const problems = deliveryAddressProblems(value, { landmarkOptional });
 
   return (
     <>
@@ -43,7 +45,9 @@ export default function StreetFields({ value, onChange, inputClassName, labelCla
         return (
           <div key={field} className="text-sm sm:col-span-2">
             <label htmlFor={id} className={labelClassName}>
-              {required ? <>{text.label} <span className="text-red-500">*</span></> : text.label}
+              {required
+                ? <>{text.label} <span className="text-red-500">*</span></>
+                : <>{text.label}{landmarkOptional && <span className="font-normal text-gray-400"> (optional)</span>}</>}
             </label>
             <input
               id={id}

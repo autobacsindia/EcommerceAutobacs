@@ -1,5 +1,6 @@
 /**
- * GET /vehicles/sitemap — the source for /model/[slug] URLs.
+ * GET /vehicles/sitemap — the source for the /vehicles/<make>/<model> sitemap
+ * URLs (the /model/<slug> ones until 2026-12-10).
  *
  * /model/:slug 404s only when the Vehicle document is missing, so a vehicle
  * with no compatible products still renders a listing page titled after it.
@@ -14,6 +15,7 @@ import request from 'supertest';
 import { app, cronService, adaptiveThrottlingService } from '../app.js';
 import Vehicle from '../models/Vehicle.js';
 import Product from '../models/Product.js';
+import PageSeo from '../models/PageSeo.js';
 import * as dbHandler from './db-handler.js';
 
 const BASE = '/api/v1';
@@ -65,6 +67,35 @@ describe('GET /vehicles/sitemap', () => {
     expect(res.body.vehicles[0]).toHaveProperty('updatedAt');
   });
 
+  it('returns the stored make and model, which build the canonical /vehicles URL', async () => {
+    const lr = await Vehicle.create(vehicleFor('Land Rover', 'Defender 110'));
+    await Product.create(productFor('Defender Roof Rack', [lr._id]));
+
+    const res = await request(app).get(`${BASE}/vehicles/sitemap`);
+
+    expect(res.body.vehicles).toEqual([
+      expect.objectContaining({ slug: 'land-rover-defender-110', make: 'Land Rover', model: 'Defender 110' }),
+    ]);
+    // Nothing beyond what the sitemap needs.
+    expect(Object.keys(res.body.vehicles[0]).sort()).toEqual(['make', 'model', 'slug', 'updatedAt']);
+  });
+
+  it('lists the /vehicles paths an admin set to noindex in Pages SEO, and only those', async () => {
+    await PageSeo.create({ path: '/vehicles/land%20rover', seo: { noindex: true } });
+    await PageSeo.create({ path: '/vehicles/toyota', seo: { noindex: false } });
+    await PageSeo.create({ path: '/vehiclesx', seo: { noindex: true } }); // not under /vehicles
+    await PageSeo.create({ path: '/careers', seo: { noindex: true } });
+
+    const res = await request(app).get(`${BASE}/vehicles/sitemap`);
+
+    expect(res.body.noindexPaths).toEqual(['/vehicles/land%20rover']);
+  });
+
+  it('returns an empty noindex list when nothing is hidden', async () => {
+    const res = await request(app).get(`${BASE}/vehicles/sitemap`);
+    expect(res.body.noindexPaths).toEqual([]);
+  });
+
   it('omits a vehicle with no compatible products', async () => {
     const thar = await Vehicle.create(vehicleFor('Mahindra', 'Thar'));
     await Vehicle.create(vehicleFor('Audi', 'Q7'));
@@ -111,15 +142,6 @@ describe('GET /vehicles/sitemap', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toHaveProperty('vehicles');
-  });
-
-  it('projects only slug and updatedAt', async () => {
-    const thar = await Vehicle.create(vehicleFor('Mahindra', 'Thar'));
-    await Product.create(productFor('Thar Bull Bar', [thar._id]));
-
-    const res = await request(app).get(`${BASE}/vehicles/sitemap`);
-
-    expect(Object.keys(res.body.vehicles[0]).sort()).toEqual(['slug', 'updatedAt']);
   });
 
   it('returns an empty list rather than erroring when there are no vehicles', async () => {

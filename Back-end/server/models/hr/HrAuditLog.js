@@ -34,7 +34,7 @@ const HrAuditLogSchema = new mongoose.Schema({
 HrAuditLogSchema.index({ subject: 1, createdAt: -1, _id: -1 }, { name: 'hr_audit_subject_created' });
 HrAuditLogSchema.index({ entity: 1, entityId: 1, createdAt: -1 }, { name: 'hr_audit_entity_created' });
 
-const appendOnly = function appendOnly(next) { next(new Error('HrAuditLog is append-only')); };
+const appendOnly = function appendOnly() { throw new Error('HrAuditLog is append-only'); };
 for (const op of ['updateOne', 'updateMany', 'findOneAndUpdate', 'replaceOne', 'deleteOne', 'deleteMany', 'findOneAndDelete']) {
   HrAuditLogSchema.pre(op, appendOnly);
 }

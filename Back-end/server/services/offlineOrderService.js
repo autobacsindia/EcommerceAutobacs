@@ -90,12 +90,15 @@ export async function createOfflineOrderRecord({
   defaultNote = 'Offline order created by admin',
   whatsappOptIn = body?.whatsappOptIn,
   buyerTypeCheck = null,
+  // Quotation accept only: a staff quotation may have no landmark (owner,
+  // 2026-12-10). Admin offline / sales-panel orders keep it required.
+  landmarkOptional = false,
 }) {
   // The one door every staff order goes through (admin offline, sales panel,
   // quotation accept), so the house-number / street rule is enforced here even
   // if a caller's validator is skipped. An old quotation without a house number
   // is stopped here with a message saying what to add.
-  const addressProblem = firstAddressProblem(shippingAddress);
+  const addressProblem = firstAddressProblem(shippingAddress, { landmarkOptional });
   if (addressProblem) throw new AppError(`Delivery address: ${addressProblem}`, 400, { expose: true });
   const street = cleanStreetFields(shippingAddress);
 

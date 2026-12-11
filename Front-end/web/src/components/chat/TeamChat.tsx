@@ -20,6 +20,7 @@ import {
   applyThreadUpdate,
   applyMessageChange,
   applyReactions,
+  applyPoll,
   applyPinned,
   applyPreview,
   countedUnread,
@@ -33,7 +34,7 @@ import {
   useCreateSpace,
   useOpenDm,
 } from '@/hooks/queries/useTeamChat';
-import type { ChatChannel, ChatMessage, ChatPerson, ChatReaction, MessagePage, ThreadData } from '@/hooks/queries/useTeamChat';
+import type { ChatChannel, ChatMessage, ChatPerson, ChatPoll, ChatReaction, MessagePage, ThreadData } from '@/hooks/queries/useTeamChat';
 import { Avatar, ChannelIcon, Dialog, OnlineDot, shortWhen } from './chatUi';
 import QuickSwitcher, { channelTitle } from './QuickSwitcher';
 import { Kbd, ShortcutsDialog, modKeyLabel, useHotkeys, type ShortcutGroup } from '@/components/panel/shortcuts';
@@ -366,6 +367,7 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
       const e = event as unknown as {
         type: string; channelId?: string; message?: ChatMessage; messageId?: string; thread?: ChatMessage;
         reactions?: ChatReaction[];
+        poll?: ChatPoll;
         pinned?: ChatMessage['pinned'];
         preview?: ChatMessage['preview'];
         threadRoot?: string | null; userId?: string; name?: string;
@@ -446,6 +448,8 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
         qc.invalidateQueries({ queryKey: chatKeys.people() });
       } else if (e.type === 'message_pinned' && e.channelId && e.messageId) {
         applyPinned(qc, e.channelId, e.messageId, e.pinned ?? null);
+      } else if (e.type === 'message_poll' && e.channelId && e.messageId && e.poll) {
+        applyPoll(qc, e.channelId, e.messageId, e.poll);
       } else if (e.type === 'message_reactions' && e.channelId && e.messageId && e.reactions) {
         applyReactions(qc, e.channelId, e.messageId, e.reactions);
       } else if (e.type === 'channel') {

@@ -674,7 +674,7 @@ async function main() {
   for (const c of couponProjections) {
     const res = await Coupon.updateOne({ _id: c.couponId }, [
       { $set: { usedCount: { $max: [0, { $subtract: [{ $ifNull: ['$usedCount', 0] }, c.released] }] } } },
-    ]);
+    ], { updatePipeline: true });
     if (res.matchedCount) console.log(`  Coupon ${c.code}: released ${c.released} use(s) → ${c.after}`);
   }
 

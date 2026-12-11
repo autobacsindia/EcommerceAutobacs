@@ -27,7 +27,29 @@ export type Employee = {
   panLast4?: string;
   uan?: string;
   bank?: { holderName: string; accountLast4: string; ifsc: string; hasUpi: boolean };
+  // HR view of someone else (GET /hr/employees/:id). Masked numbers are last 4 only.
+  aadhaarLast4?: string;
+  esicNumber?: string;
+  exitDate?: string | null;
+  manualAttendance?: boolean;
+  anywhereAllowed?: boolean;
+  onboarding?: { key: string; label: string; done: boolean; doneAt: string | null }[];
 };
+
+/** One row of GET /hr/employees (HR/admin; keyset by name). */
+export type StaffRow = {
+  id: string;
+  employeeCode: string;
+  status: string;
+  name: string;
+  designation: string;
+  team: string;
+  joinDate: string | null;
+  phone: string;
+};
+
+/** One row of GET /hr/employees/:id/payslips. HR also sees unreleased drafts. */
+export type StaffPayslipRow = PayslipSummary & { released: boolean };
 
 /** GET /hr/me/app — what this login may do. Only decides what the app SHOWS. */
 export type AppCapabilities = {

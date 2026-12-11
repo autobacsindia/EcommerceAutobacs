@@ -22,3 +22,29 @@ describe('VehicleCards model years', () => {
     expect(screen.getByText('Toyota Hilux')).toBeTruthy();
   });
 });
+
+describe('VehicleCards photo', () => {
+  it('a vehicle without a photo gets the branded "Photo coming soon" tile, not the product placeholder', () => {
+    const { container } = render(<VehicleCards vehicles={[vehicles[0]]} />);
+    expect(screen.getByText('Photo coming soon')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Toyota Fortuner' })).toBeTruthy();
+    expect(container.innerHTML).not.toContain('fallback-product');
+  });
+
+  it('a vehicle with a photo shows it', () => {
+    render(
+      <VehicleCards
+        vehicles={[{ ...vehicles[1], image: { url: 'https://img.autobacsindia.com/v/hilux.jpg', alt: 'Hilux' } }]}
+      />,
+    );
+    const img = screen.getByAltText('Hilux') as HTMLImageElement;
+    expect(img.getAttribute('src')).toBe('https://img.autobacsindia.com/v/hilux.jpg');
+    expect(screen.queryByText('Photo coming soon')).toBeNull();
+  });
+
+  it('links each card to its /vehicles page', () => {
+    render(<VehicleCards vehicles={vehicles} />);
+    const links = screen.getAllByRole('link', { name: 'Shop parts for this vehicle' });
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/vehicles/Toyota/Fortuner', '/vehicles/Toyota/Hilux']);
+  });
+});

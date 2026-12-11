@@ -199,19 +199,34 @@ it('two corrections that fit alone but not together: only one can be approved', 
   expect(stored.refundSeq).toBe(1);
 });
 
-it('an Accounts member can send up to ₹25,000; above that needs the head or the admin', async () => {
-  const o = await paidOrder({ priceA: 60000, withPayment: false });
+// Owner, 2026-12-11: any Accounts member, at any amount (was a ₹25,000 member limit).
+it.each([24999, 25000, 100000])('an Accounts member approves and pays a ₹%i correction, once', async (amount) => {
+  const o = await paidOrder({ priceA: 150000, withPayment: false });
   const accounts = await login('staff', { team: 'accounts' });
-  const head = await login('staff', { team: 'accounts', isHead: true });
   const marketingHead = await login('staff', { team: 'marketing', isHead: true });
-  const id = (await raise(marketingHead, o.id, form(o.lineA, 30000))).body.correction.id;
+  const salesHead = await login('staff', { team: 'sales', isHead: true });
+  const id = (await raise(marketingHead, o.id, form(o.lineA, amount))).body.correction.id;
 
-  const refused = await act(accounts, o.id, id, 'approve');
-  expect(refused.status).toBe(403);
-  expect(refused.body.message).toMatch(/above ₹25,000 need the accounts head or an admin/);
-  expect((await act(head, o.id, id, 'approve')).status).toBe(200);
-  expect((await act(accounts, o.id, id, 'pay', utr)).status).toBe(403);
-  expect((await act(head, o.id, id, 'pay', utr)).body.correction.status).toBe('paid');
+  expect((await act(salesHead, o.id, id, 'approve')).status).toBe(403);
+  expect((await act(marketingHead, o.id, id, 'approve')).status).toBe(403);
+  expect((await act(accounts, o.id, id, 'approve')).status).toBe(200);
+  // A second press is a no-op, not a second approval.
+  expect((await act(accounts, o.id, id, 'approve')).body.changed).toBe(false);
+  expect((await act(accounts, o.id, id, 'pay', utr)).body.correction.status).toBe('paid');
+  await act(accounts, o.id, id, 'pay', utr);
+  const stored = await Order.findById(o.id).lean();
+  expect(stored.priceCorrections).toHaveLength(1);
+  expect(stored.priceCorrections[0].status).toBe('paid');
+  expect(stored.refundSeq).toBe(1);
+});
+
+it('the person who raised a correction still cannot approve it, whatever the amount', async () => {
+  const o = await paidOrder({ priceA: 150000, withPayment: false });
+  const raiser = await login('staff', { team: 'accounts' });
+  const other = await login('staff', { team: 'accounts' });
+  const id = (await raise(raiser, o.id, form(o.lineA, 100000))).body.correction.id;
+  expect((await act(raiser, o.id, id, 'approve')).status).toBe(403);
+  expect((await act(other, o.id, id, 'approve')).status).toBe(200);
 });
 
 it('reject and cancel need a note, happen once, and free the amount again', async () => {
@@ -307,6 +322,87 @@ it('an order holds at most ten corrections', async () => {
   const eleventh = await raise(admin, o.id, form(o.lineA, 10));
   expect(eleventh.status).toBe(409);
   expect((await view(admin, o.id)).body.canRaise).toBe(false);
+});
+
+/* ── What every screen is told afterwards (utils/orderNet.js) ───────────────────────── */
+
+/** A paid ₹800 correction on line A of a ₹11,950 order that belongs to a real customer. */
+async function correctedOrder(overrides = {}) {
+  const customerToken = await login('customer');
+  const customer = await User.findOne({ email: `pc${n}@autobacs.test` }).lean();
+  const o = await paidOrder({ user: customer._id, ...overrides });
+  const admin = await login('admin');
+  const id = (await raise(admin, o.id, form(o.lineA, 800)).expect(201)).body.correction.id;
+  await act(admin, o.id, id, 'approve').expect(200);
+  await act(admin, o.id, id, 'pay', utr).expect(200);
+  return { ...o, admin, customerToken };
+}
+
+it('the customer sees the final amount and the corrected line — never staff names, notes or the bank reference', async () => {
+  const o = await correctedOrder();
+
+  const detail = await request(app).get(`${BASE}/orders/${o.id}`).set(as(o.customerToken));
+  expect(detail.status).toBe(200);
+  expect(detail.body.order.totalAmount).toBe(11950); // the snapshot is untouched
+  expect(detail.body.order.priceCorrections).toBeUndefined();
+  expect(detail.body.order.net).toMatchObject({ orderTotal: 11950, corrections: 800, correctionsPaid: 800, sentBack: 800, finalAmount: 11150 });
+  expect(detail.body.order.net.lines).toEqual([expect.objectContaining({ lineId: o.lineA, original: 5000, reduced: 800, total: 4200 })]);
+  expect(JSON.stringify(detail.body)).not.toMatch(/UTR123456|Offer code was not applied|raisedBy|payoutReference/);
+
+  const list = await request(app).get(`${BASE}/orders`).set(as(o.customerToken));
+  expect(list.status).toBe(200);
+  const row = list.body.orders.find((r) => String(r._id) === o.id);
+  expect(row.net).toMatchObject({ finalAmount: 11150, corrections: 800 });
+  expect(row.priceCorrections).toBeUndefined();
+  expect(JSON.stringify(list.body)).not.toMatch(/UTR123456|Offer code was not applied/);
+});
+
+it('an order with no money sent back answers exactly as before: net is null', async () => {
+  const customerToken = await login('customer');
+  const customer = await User.findOne({ email: `pc${n}@autobacs.test` }).lean();
+  const o = await paidOrder({ user: customer._id });
+  const detail = await request(app).get(`${BASE}/orders/${o.id}`).set(as(customerToken));
+  expect(detail.body.order.net).toBeNull();
+  const list = await request(app).get(`${BASE}/orders`).set(as(customerToken));
+  expect(list.body.orders[0].net).toBeNull();
+});
+
+it('the admin overview and the staff order agree with the customer: ₹11,150', async () => {
+  const o = await correctedOrder();
+  const overview = await request(app).get(`${BASE}/orders/${o.id}/overview`).set(as(o.admin));
+  expect(overview.status).toBe(200);
+  expect(overview.body.overview.money).toMatchObject({ orderTotal: 11950, corrections: 800, correctionsOwed: 0, refunded: 800, finalAmount: 11150 });
+
+  const staff = await request(app).get(`${BASE}/orders/${o.id}`).set(as(o.admin));
+  expect(staff.body.order.net).toMatchObject({ finalAmount: 11150 });
+  expect(staff.body.order.priceCorrections).toHaveLength(1); // staff keep the full record
+
+  // The admin orders table gets the same figure on its row; an untouched order gets null.
+  const plain = await paidOrder({ withPayment: false });
+  const table = await request(app).get(`${BASE}/orders/admin/all`).set(as(o.admin));
+  expect(table.status).toBe(200);
+  expect(table.body.orders.find((r) => String(r._id) === o.id).net).toMatchObject({ finalAmount: 11150, corrections: 800 });
+  expect(table.body.orders.find((r) => String(r._id) === plain.id).net).toBeNull();
+});
+
+it('cancelling the whole order later: recording the rest as sent back completes the refund', async () => {
+  const o = await correctedOrder();
+  await Order.updateOne({ _id: o.id }, { $set: { status: 'cancelled' } });
+
+  // More than the ₹11,150 left is refused.
+  const tooMuch = await request(app).post(`${BASE}/orders/${o.id}/refund`).set(as(o.admin))
+    .send({ method: 'offline', offlineMethod: 'bank_transfer', reference: 'UTR-REST-1', amount: 11950, notifyCustomer: false });
+  expect(tooMuch.status).toBeGreaterThanOrEqual(400);
+
+  const rest = await request(app).post(`${BASE}/orders/${o.id}/refund`).set(as(o.admin))
+    .send({ method: 'offline', offlineMethod: 'bank_transfer', reference: 'UTR-REST-1', amount: 11150, notifyCustomer: false });
+  expect(rest.status).toBe(200);
+  const stored = await Order.findById(o.id).lean();
+  expect(stored.paymentStatus).toBe('refunded'); // ₹800 + ₹11,150 = everything paid
+  expect(stored.refundDetails).toMatchObject({ status: 'completed', amount: 11150, refundType: 'full' });
+
+  const detail = await request(app).get(`${BASE}/orders/${o.id}`).set(as(o.customerToken));
+  expect(detail.body.order.net).toMatchObject({ corrections: 800, refunded: 11150, sentBack: 11950, finalAmount: 0, fullyRefunded: true });
 });
 
 // ── Review of #949 ───────────────────────────────────────────────────────────────────

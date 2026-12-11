@@ -428,7 +428,7 @@ class UserRepository extends BaseRepository {
         // hasPurchased reflects the post-decrement count (evaluated after the stage above).
         { $set: { hasPurchased: { $gt: ['$paidOrderCount', 0] } } },
       ],
-      { new: true, ...(session && { session }) }
+      { new: true, updatePipeline: true, ...(session && { session }) }
     );
   }
 
@@ -452,7 +452,7 @@ class UserRepository extends BaseRepository {
           },
         },
       ],
-      { new: true, ...(session && { session }) }
+      { new: true, updatePipeline: true, ...(session && { session }) }
     );
   }
 

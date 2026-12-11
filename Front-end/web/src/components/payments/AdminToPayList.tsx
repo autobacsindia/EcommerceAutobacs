@@ -93,7 +93,7 @@ export default function AdminToPayList() {
     <section className="space-y-3" aria-label="Everything to pay">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="max-w-3xl text-sm text-gray-600">
-          Everything waiting for you to pay, longest waiting first: supplier payments and expenses Accounts approved, customer refunds, and affiliate payouts. Open a row to pay it on its own screen.
+          Everything waiting for you to pay, newest first: supplier payments and expenses Accounts approved, customer refunds, and affiliate payouts. Open a row to pay it on its own screen.
         </p>
         <button type="button" onClick={() => q.refetch()} disabled={q.isFetching}
           className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-600 hover:text-gray-900 disabled:opacity-50">

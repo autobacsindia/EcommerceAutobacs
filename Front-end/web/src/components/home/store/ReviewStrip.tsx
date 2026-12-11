@@ -1,41 +1,65 @@
 'use client';
 
 /**
- * "What customers say" — every review an admin flagged as a testimonial.
+ * "Customer reviews" — every review an admin flagged as a testimonial, styled
+ * the way shoppers already know from review sites: a summary header with the
+ * site-wide score, then cards with a coloured initial, the name, "2 weeks ago",
+ * the stars and the words.
+ *
+ * ── Honest labelling ────────────────────────────────────────────────────────
+ * These are reviews written on autobacsindia.com (or entered by staff into our
+ * own review system). They are NOT pulled from Google, so the section never
+ * says "Google reviews" and never shows Google's logo. The only Google link is
+ * the optional "Review us on Google" button, which appears only once the real
+ * Business Profile link is set in GOOGLE_REVIEW_URL.
  *
  * ── Why it slides ───────────────────────────────────────────────────────────
- * A grid showed three and hid the rest, so flagging a fourth review did nothing
- * visible. This shows all of them, three at a time on a desktop, advancing on
- * its own so the later ones are seen without anyone having to do anything.
- *
  * The track is a plain scroll-snap container, not a transform carousel: that is
  * what makes it swipeable on a phone, draggable with a trackpad and reachable
  * by keyboard for free, and it degrades to a scrollable row if the JavaScript
- * never runs. Auto-advance is then just `scrollTo`.
+ * never runs. Auto-advance and the arrows are then just `scrollTo`.
  *
  * ── Why it pauses ───────────────────────────────────────────────────────────
  * Movement that cannot be stopped is a genuine accessibility failure (WCAG
- * 2.2.2) and an irritation besides: it slides away mid-sentence. So it stops on
- * hover, on keyboard focus, while a finger is down, when the tab is hidden, and
- * permanently for a visitor who has asked for reduced motion.
+ * 2.2.2): it slides away mid-sentence. So it stops on hover, on keyboard focus,
+ * while a finger is down, when the tab is hidden, once someone has used the
+ * arrows, and permanently for a visitor who has asked for reduced motion.
  *
  * ── Why the text is clipped ─────────────────────────────────────────────────
  * One 150-word review made its card four times the height of the others and
- * pushed the whole section down the page. Cards are now a fixed height with the
- * quote clamped, and the full text opens in a dialog — which also keeps every
- * slide the same size, without which the snapping looks broken.
+ * pushed the whole section down the page. Cards are a fixed height with the
+ * quote clamped (so nothing shifts as slides move), and the full text opens in
+ * a dialog.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Stars } from './ProductTile';
-import type { StoreReview } from './storeData';
+import type { StoreReview, StoreReviewSummary } from './storeData';
+import { avatarColour, formatCount, initial, relativeTime } from './reviewFormat';
 
 /** Long enough to read a short review before it moves. */
-const ADVANCE_MS = 6000;
+const ADVANCE_MS = 7000;
 
-export default function ReviewStrip({ reviews }: { reviews: StoreReview[] }) {
+export default function ReviewStrip({
+  reviews,
+  summary = null,
+  now,
+  googleReviewUrl = null,
+}: {
+  reviews: StoreReview[];
+  /** Site-wide score; the header shows no number without it. */
+  summary?: StoreReviewSummary | null;
+  /** Server render time, for "2 weeks ago" — see relativeTime() for why it is a prop. */
+  now: number;
+  /** Our Google Business Profile review link, if the owner has given us one. */
+  googleReviewUrl?: string | null;
+}) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
+  // Once a visitor steers with the arrows, the strip stops moving on its own:
+  // otherwise it jumps away from the card they just chose.
+  const [steered, setSteered] = useState(false);
+  const [edge, setEdge] = useState({ start: true, end: false });
   const [open, setOpen] = useState<StoreReview | null>(null);
   // Which quotes are actually cut off. Measured rather than guessed from the
   // character count, because the cut depends on the rendered width.
@@ -52,35 +76,46 @@ export default function ReviewStrip({ reviews }: { reviews: StoreReview[] }) {
     setClipped(next);
   }, []);
 
-  useEffect(() => {
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [measure, reviews]);
+  const updateEdges = useCallback(() => {
+    const t = trackRef.current;
+    if (!t) return;
+    setEdge({ start: t.scrollLeft <= 4, end: t.scrollLeft + t.clientWidth >= t.scrollWidth - 4 });
+  }, []);
 
   useEffect(() => {
-    if (reviews.length < 2) return;
+    measure();
+    updateEdges();
+    const onResize = () => { measure(); updateEdges(); };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [measure, updateEdges, reviews]);
+
+  /** One card plus the gap, read from the DOM so the step is right at every breakpoint. */
+  const step = useCallback(() => {
+    const track = trackRef.current;
+    const card = track?.querySelector<HTMLElement>('[data-card]');
+    if (!track || !card) return 0;
+    return card.offsetWidth + parseFloat(getComputedStyle(track).columnGap || '0');
+  }, []);
+
+  useEffect(() => {
+    if (reviews.length < 2 || steered) return;
     const track = trackRef.current;
     if (!track) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
     const tick = () => {
       if (paused || document.hidden) return;
-      const card = track.querySelector<HTMLElement>('[data-card]');
-      if (!card) return;
-      // One card plus the gap between them, read from the DOM so the step stays
-      // right at every breakpoint without duplicating the CSS here.
-      const step = card.offsetWidth + parseFloat(getComputedStyle(track).columnGap || '0');
       const end = track.scrollWidth - track.clientWidth;
       // A 2px tolerance: fractional widths mean the last position is rarely
       // exactly `end`, and without it the track would never wrap around.
       const atEnd = track.scrollLeft >= end - 2;
-      track.scrollTo({ left: atEnd ? 0 : track.scrollLeft + step, behavior: 'smooth' });
+      track.scrollTo({ left: atEnd ? 0 : track.scrollLeft + step(), behavior: 'smooth' });
     };
 
     const id = setInterval(tick, ADVANCE_MS);
     return () => clearInterval(id);
-  }, [paused, reviews.length]);
+  }, [paused, steered, reviews.length, step]);
 
   // Escape closes the full-review dialog.
   useEffect(() => {
@@ -94,16 +129,48 @@ export default function ReviewStrip({ reviews }: { reviews: StoreReview[] }) {
 
   const hold = () => setPaused(true);
   const release = () => setPaused(false);
+  const page = (dir: 1 | -1) => {
+    setSteered(true);
+    trackRef.current?.scrollBy({ left: dir * step(), behavior: 'smooth' });
+  };
 
   return (
-    <section className="st-card" aria-labelledby="sh-reviews">
-      <div className="st-row-head">
-        <h2 id="sh-reviews" className="st-h2">What customers say</h2>
+    <section className="st-card sh-rv" aria-labelledby="sh-reviews">
+      <div className="sh-rv-head">
+        <div className="sh-rv-title">
+          <h2 id="sh-reviews" className="st-h2 sh-rv-h2">Customer reviews</h2>
+          {summary ? (
+            <div className="sh-rv-score">
+              <span className="sh-rv-avg">{summary.average.toFixed(1)}</span>
+              <Stars rating={summary.average} size={22} />
+              <span className="sh-rv-count">
+                Based on {formatCount(summary.count)} reviews from our customers
+              </span>
+            </div>
+          ) : (
+            <p className="sh-rv-count">What our customers say about their upgrades</p>
+          )}
+        </div>
+        <div className="sh-rv-actions">
+          {googleReviewUrl && (
+            <a href={googleReviewUrl} target="_blank" rel="noopener noreferrer" className="sh-btn sh-btn-outline sh-rv-cta">
+              Review us on Google
+            </a>
+          )}
+          <Link href="/orders" className="sh-btn sh-rv-cta sh-rv-cta-main">Write a review</Link>
+          {reviews.length > 1 && (
+            <span className="sh-rv-arrows">
+              <button type="button" className="sh-rv-arrow" aria-label="Previous reviews" onClick={() => page(-1)} disabled={edge.start}>‹</button>
+              <button type="button" className="sh-rv-arrow" aria-label="More reviews" onClick={() => page(1)} disabled={edge.end}>›</button>
+            </span>
+          )}
+        </div>
       </div>
 
       <div
         ref={trackRef}
         className="sh-reviews"
+        onScroll={updateEdges}
         onMouseEnter={hold}
         onMouseLeave={release}
         onFocusCapture={hold}
@@ -116,25 +183,29 @@ export default function ReviewStrip({ reviews }: { reviews: StoreReview[] }) {
         aria-label={`${reviews.length} customer reviews`}
         aria-live="off"
       >
-        {reviews.map((r, k) => (
-          <article className="sh-review" key={k} data-card>
-            <Stars rating={r.rating} />
-            <blockquote className="sh-review-quote" data-quote={k}>{r.quote}</blockquote>
-            {clipped[k] && (
-              <button type="button" className="sh-review-more" onClick={() => setOpen(r)}>
-                View full review
-              </button>
-            )}
-            <div className="sh-review-who">
-              <span className="sh-review-avatar" aria-hidden="true">{(r.name.trim()[0] || '?').toUpperCase()}</span>
-              <span>
-                <span className="sh-review-name">{r.name}</span>
+        {reviews.map((r, k) => {
+          const when = relativeTime(r.date, now);
+          return (
+            <article className="sh-review" key={k} data-card>
+              <ReviewerLine review={r} when={when} />
+              <div className="sh-review-rating">
+                <Stars rating={r.rating} size={17} />
                 {r.verified && <span className="sh-review-verified">Verified purchase</span>}
-              </span>
-            </div>
-            {r.product && <Link href={r.product.href} className="sh-review-product">{r.product.name}</Link>}
-          </article>
-        ))}
+              </div>
+              <blockquote className="sh-review-quote" data-quote={k}>{r.quote}</blockquote>
+              {clipped[k] && (
+                <button type="button" className="sh-review-more" onClick={() => setOpen(r)}>
+                  Read more
+                </button>
+              )}
+              {r.product && (
+                <Link href={r.product.href} className="sh-review-product">
+                  <span className="sh-review-on">Bought:</span> {r.product.name}
+                </Link>
+              )}
+            </article>
+          );
+        })}
       </div>
 
       {open && (
@@ -144,17 +215,13 @@ export default function ReviewStrip({ reviews }: { reviews: StoreReview[] }) {
               controls in the same dialog. */}
           <button type="button" className="sh-rev-dismiss" aria-label="Close the review" onClick={() => setOpen(null)} />
           <div className="sh-rev-modal">
-            <Stars rating={open.rating} />
+            <ReviewerLine review={open} when={relativeTime(open.date, now)} />
+            <Stars rating={open.rating} size={17} />
             <p className="sh-rev-full">{open.quote}</p>
-            <div className="sh-review-who">
-              <span className="sh-review-avatar" aria-hidden="true">{(open.name.trim()[0] || '?').toUpperCase()}</span>
-              <span>
-                <span className="sh-review-name">{open.name}</span>
-                {open.verified && <span className="sh-review-verified">Verified purchase</span>}
-              </span>
-            </div>
             {open.product && (
-              <Link href={open.product.href} className="sh-review-product">{open.product.name}</Link>
+              <Link href={open.product.href} className="sh-review-product">
+                <span className="sh-review-on">Bought:</span> {open.product.name}
+              </Link>
             )}
             <button type="button" className="sh-btn sh-btn-outline sh-rev-close" onClick={() => setOpen(null)}>
               Close
@@ -163,5 +230,19 @@ export default function ReviewStrip({ reviews }: { reviews: StoreReview[] }) {
         </div>
       )}
     </section>
+  );
+}
+
+function ReviewerLine({ review, when }: { review: StoreReview; when: string | null }) {
+  return (
+    <div className="sh-review-who">
+      <span className="sh-review-avatar" aria-hidden="true" style={{ background: avatarColour(review.name) }}>
+        {initial(review.name)}
+      </span>
+      <span className="sh-review-meta">
+        <span className="sh-review-name">{review.name}</span>
+        {when && review.date && <time className="sh-review-date" dateTime={review.date}>{when}</time>}
+      </span>
+    </div>
   );
 }

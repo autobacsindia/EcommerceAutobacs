@@ -15,8 +15,8 @@ describe('/vehicles', () => {
   it('groups vehicles by make, A–Z, with a link per model', async () => {
     render(<VehiclesPage />);
     const toyota = await screen.findByRole('region', { name: 'Toyota' });
-    const models = within(toyota).getAllByRole('link').filter((a) => a.getAttribute('href')?.startsWith('/model/'));
-    expect(models.map((a) => a.getAttribute('href'))).toEqual(['/model/toyota-camry', '/model/toyota-fortuner']);
+    const models = within(toyota).getAllByRole('link').filter((a) => a.getAttribute('href')?.startsWith('/vehicles/Toyota/'));
+    expect(models.map((a) => a.getAttribute('href'))).toEqual(['/vehicles/Toyota/Camry', '/vehicles/Toyota/Fortuner']);
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
     expect(headings).toEqual(['Land Rover', 'Toyota']);
   });
@@ -61,7 +61,7 @@ describe('/vehicles seeded from the server', () => {
     vehicleService.getAllVehicles.mockClear();
     render(<VehiclesPage initialVehicles={seeded} />);
     // Synchronous — no findBy: this is what the server HTML contains.
-    expect(screen.getByRole('link', { name: /Hilux/ })).toHaveAttribute('href', '/model/toyota-hilux');
+    expect(screen.getByRole('link', { name: /Hilux/ })).toHaveAttribute('href', '/vehicles/Toyota/Hilux');
     expect(screen.getByRole('link', { name: 'Mahindra' })).toHaveAttribute('href', '/vehicles/Mahindra');
     expect(vehicleService.getAllVehicles).not.toHaveBeenCalled();
   });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, RefreshCw } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
@@ -18,11 +18,18 @@ const PARAMS = { status: 'approval' };
  */
 export default function AdminDiscountApprovalsPage() {
   const queryClient = useQueryClient();
-  const q = useQuery({
+  // The server pages 25 at a time (keyset cursor): follow `nextCursor`, or requests
+  // past the first 25 would be invisible to the approver.
+  const q = useInfiniteQuery({
     queryKey: staffKeys.quotationList(PARAMS),
-    queryFn: () => apiClient.get<QuotationPage>('/staff/sales/quotations?status=approval'),
+    queryFn: ({ pageParam }) => {
+      const qs = new URLSearchParams({ ...PARAMS, ...(pageParam ? { cursor: pageParam } : {}) });
+      return apiClient.get<QuotationPage>(`/staff/sales/quotations?${qs}`);
+    },
+    initialPageParam: '' as string,
+    getNextPageParam: (last) => last.nextCursor || undefined,
   });
-  const rows = q.data?.quotations ?? [];
+  const rows = q.data?.pages.flatMap((p) => p.quotations ?? []) ?? [];
   return (
     <div className="max-w-4xl space-y-4 p-4 md:p-6">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -67,6 +74,12 @@ export default function AdminDiscountApprovalsPage() {
           </li>
         ))}
       </ul>
+      {q.hasNextPage && (
+        <button type="button" onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage}
+          className="w-full rounded-lg border border-gray-300 bg-white py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+          {q.isFetchingNextPage ? 'Loading…' : 'Show more'}
+        </button>
+      )}
     </div>
   );
 }

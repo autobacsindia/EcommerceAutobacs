@@ -32,6 +32,7 @@ import { staffHolidays } from '../config/projectTemplates.js';
 import { DEFAULT_OFFICE, OFFICE_DAY_MIN } from '../config/followUp.js';
 import { STAFF_TEAM_LABELS } from '../config/staff.js';
 import AppError from '../utils/AppError.js';
+import { NON_MOVING_ACTIONS } from './followUp/steps.js';
 
 // Office hours come from config/followUp.js (one source for every office clock),
 // reshaped to this page's startMin/endMin. The SLA numbers stay a small copy of
@@ -66,6 +67,10 @@ const MIN_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * MIN_MS;
 const IST_MS = 5.5 * 60 * MIN_MS;
 const TRANSIT_TEAM = 'operations';
+/** Teams whose person may own a parcel (procurement dispatches its own stock) — as followUp/steps.js. */
+const PARCEL_TEAMS = Object.freeze(['operations', 'procurement']);
+/** A task or project is owned by the person it names, whatever their team. */
+const ANY_TEAM = '*';
 const BUCKET_RANK = { late: 0, today: 1, pending: 2 };
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
@@ -147,11 +152,19 @@ const teamOfUser = (u) => (u?.role === 'admin' ? 'admin' : u?.staff?.team || nul
 /**
  * Resolves who owns a step. `people` holds every user named as a candidate,
  * `heads` the active head per team (the first by id when a team has several).
+ *
+ * The candidate owns the step only if they are on a team that works it
+ * (`acceptTeams`, '*' = any). Someone from another team who moved the line —
+ * accounts approving/paying a supplier moves it to "Ordered From Supplier" —
+ * did their part and does not hold procurement's follow-up: it falls to the
+ * stage team's head, exactly as the follow-up engine decides
+ * (services/followUp/people.js resolveOwner). Admins keep their own items.
  */
 export function makeOwnerResolver(people, heads) {
-  return (candidateId, team) => {
+  return (candidateId, team, acceptTeams = ANY_TEAM) => {
     const u = candidateId ? people.get(idOf(candidateId)) : null;
-    if (isActivePerson(u)) return { id: idOf(u._id), name: u.name || '', team: teamOfUser(u), via: 'moved', ...(u.role === 'admin' ? { admin: true } : {}) };
+    const onTeam = acceptTeams === ANY_TEAM || u?.role === 'admin' || acceptTeams.includes(u?.staff?.team);
+    if (isActivePerson(u) && onTeam) return { id: idOf(u._id), name: u.name || '', team: teamOfUser(u), via: 'moved', ...(u.role === 'admin' ? { admin: true } : {}) };
     const head = team ? heads.get(team) : null;
     if (head) return { id: idOf(head._id), name: head.name || '', team, via: 'head' };
     return { id: null, name: 'Admins (no team head)', team: team || 'admin', via: 'admins' };
@@ -167,7 +180,9 @@ function lineHistory(order) {
     const id = idOf(e.itemId);
     const at = new Date(e.at).getTime();
     if (!(touched.get(id) > at)) touched.set(id, at);
-    if (e.by && !(mover.get(id)?.at > at)) mover.set(id, { at, by: idOf(e.by) });
+    // A note on a line (a supplier part edited, accounts' review of a supplier
+    // change…) does not make its writer the owner — same rule as the engine.
+    if (e.by && !NON_MOVING_ACTIONS.has(e.action) && !(mover.get(id)?.at > at)) mover.set(id, { at, by: idOf(e.by) });
   }
   return { touched, mover };
 }
@@ -207,6 +222,8 @@ export function orderSteps(order, { now, office }) {
       kind: 'order_step',
       candidate: mover.get(line.itemId)?.by || null,
       stageTeam: team,
+      // A website order's customer decision is chased by marketing too (followUp/steps.js).
+      acceptTeams: line.stage === STAGE.CUSTOMER_DECISION && !order.salesUser ? ['sales', 'marketing'] : [team],
       bucket,
       title: `${number} · ${item?.name || 'Item'}`,
       subtitle: customer,
@@ -243,6 +260,7 @@ export function orderSteps(order, { now, office }) {
       kind: 'parcel',
       candidate: p.eta?.setBy ? idOf(p.eta.setBy) : (p.createdBy ? idOf(p.createdBy) : null),
       stageTeam: TRANSIT_TEAM,
+      acceptTeams: PARCEL_TEAMS,
       bucket,
       // The courier is `carrier.name` (models/Order.js shipments[]); older parcels may have none.
       title: `${number} · Parcel${[p.carrier?.name, p.trackingNumber].filter(Boolean).length ? ` (${[p.carrier?.name, p.trackingNumber].filter(Boolean).join(' ')})` : ''}`,
@@ -396,11 +414,11 @@ export async function collectDelays(scope = {}, { now = new Date(), env = proces
   ];
   const { people, heads } = await loadPeople(raw.map((r) => r.candidate));
   const resolve = makeOwnerResolver(people, heads);
-  let items = raw.map(({ candidate, stageTeam, ...rest }) => ({
+  let items = raw.map(({ candidate, stageTeam, acceptTeams, ...rest }) => ({
     ...rest,
     team: stageTeam,
     control: rest.reason?.control || 'inside',
-    owner: resolve(candidate, stageTeam),
+    owner: resolve(candidate, stageTeam, acceptTeams),
   }));
   if (scope.userId) items = items.filter((i) => i.owner.id === String(scope.userId));
   else if (scope.team) items = items.filter((i) => i.owner.team === scope.team);

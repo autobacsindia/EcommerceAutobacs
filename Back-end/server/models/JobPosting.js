@@ -73,11 +73,10 @@ const JobPostingSchema = new mongoose.Schema(
 JobPostingSchema.index({ status: 1, sortOrder: 1, createdAt: 1 });
 
 // Stamp publishedAt the first time a role goes open.
-JobPostingSchema.pre("save", function (next) {
+JobPostingSchema.pre("save", function () {
   if (this.isModified("status") && this.status === "open" && !this.publishedAt) {
     this.publishedAt = new Date();
   }
-  next();
 });
 
 export default mongoose.model("JobPosting", JobPostingSchema);

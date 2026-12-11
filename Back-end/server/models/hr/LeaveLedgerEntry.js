@@ -29,7 +29,7 @@ const LeaveLedgerEntrySchema = new mongoose.Schema({
 LeaveLedgerEntrySchema.index({ key: 1 }, { name: 'hr_leave_ledger_key_unique', unique: true });
 LeaveLedgerEntrySchema.index({ employee: 1, year: 1, leaveType: 1 }, { name: 'hr_leave_ledger_employee_year_type' });
 
-const appendOnly = function appendOnly(next) { next(new Error('LeaveLedgerEntry is append-only')); };
+const appendOnly = function appendOnly() { throw new Error('LeaveLedgerEntry is append-only'); };
 for (const op of ['updateOne', 'updateMany', 'findOneAndUpdate', 'replaceOne', 'deleteOne', 'deleteMany', 'findOneAndDelete']) {
   LeaveLedgerEntrySchema.pre(op, appendOnly);
 }

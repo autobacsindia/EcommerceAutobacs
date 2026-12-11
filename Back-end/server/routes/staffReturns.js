@@ -10,7 +10,7 @@
  *   edit                                   who raised it, operations, admin (until the refund starts)
  *   review, pickup, received, inspect      operations, admin
  *   direct-to-supplier, supplier claims    procurement, admin
- *   refund                                 accounts (≤ ₹25,000), accounts head, admin
+ *   refund                                 accounts (any amount), admin
  *   bank-transfer refund to the admin      accounts sends (same limit), admin pays / sends back
  *   supplier money received                accounts, admin
  */

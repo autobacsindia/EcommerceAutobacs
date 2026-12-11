@@ -10,6 +10,8 @@
  * storefront price), supplierId, reviewer identity, bank account number, password
  * and code fields, anything from Product, SupplierPriceReview or MarginRule.
  */
+import { byGodown } from '../services/supplierPortal/godownStock.js';
+
 const id = (v) => (v == null ? null : String(v));
 const date = (v) => (v ? new Date(v).toISOString() : null);
 
@@ -79,6 +81,9 @@ export function toSupplierListingView(l, { imageUrl = () => null } = {}) {
       id: id(v._id), name: v.name, sku: v.sku || '', barcode: v.barcode || '', costPaise: v.costPaise ?? null, qty: v.qty || 0,
     })),
     stock: stockOf(l),
+    // Where the stock is (main godown = 'main') and whether each unit has a serial.
+    serialTracked: l.serialTracked === true,
+    godownStock: byGodown(l),
   };
 }
 
@@ -108,6 +113,10 @@ export function toSupplierStockMoveView(m) {
     delta: m.delta,
     qtyAfter: m.qtyAfter,
     note: m.note || '',
+    godownId: m.godown ? id(m.godown) : 'main',
+    toGodownId: m.reason === 'transfer' ? (m.toGodown ? id(m.toGodown) : 'main') : null,
+    qty: m.qty ?? Math.abs(m.delta),
+    serials: m.serials || [],
     at: date(m.createdAt),
   };
 }

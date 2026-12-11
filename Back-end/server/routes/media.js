@@ -15,6 +15,7 @@ import { articleTags, pressTags } from "../utils/nextTags.js";
 import cacheService from "../services/cacheService.js";
 import { CACHE_VERSION } from "../services/cache/config.js";
 import { invalidateCache } from "../middleware/cacheMiddleware.js";
+import { escapeRegex } from "../utils/listQuery.js";
 
 const router = express.Router();
 
@@ -149,7 +150,7 @@ router.get("/articles", asyncHandler(async (req, res) => {
 
   const query = { status: "published" };
   if (normalizedType) query.type = normalizedType;
-  if (category) query.category = { $regex: category, $options: "i" };
+  if (category) query.category = { $regex: escapeRegex(category), $options: "i" };
   if (tag) query.tags = { $in: [tag] };
   if (featured === "true") query.featured = true;
   if (search) {

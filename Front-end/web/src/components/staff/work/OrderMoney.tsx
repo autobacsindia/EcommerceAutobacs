@@ -16,7 +16,12 @@ export function LinePrice({ line }: { line: OrderMoneyLine }) {
           Discount share −{rupees(line.discountShare)} → paid <span className="font-semibold text-gray-900">{rupees(line.paid)}</span>
         </span>
       )}
-      {line.gst != null && line.gst > 0 && (
+      {line.priceChange ? (
+        <span data-testid="line-price-change" className="block">
+          + {rupees(line.priceChange.added)} price change = <span className="font-semibold text-gray-900">{rupees(line.priceChange.total)}</span>
+          <span className="block text-gray-500">Includes GST of {rupees((line.gst ?? 0) + line.priceChange.gst)}</span>
+        </span>
+      ) : line.gst != null && line.gst > 0 && (
         <span data-testid="line-gst" className="block text-gray-500">Includes GST of {rupees(line.gst)}</span>
       )}
     </p>
@@ -57,8 +62,22 @@ export function OrderMoneySummary({ money, itemCount }: { money: OrderMoney; ite
           <Row label="Paise rounding" value={rupees(money.rounding)} />
         )}
         <Row label="Delivery" value={money.shipping > 0 ? rupees(money.shipping) : 'Free'} />
-        <Row label="Order total" value={amount(money.total)} strong />
-        {money.tax > 0 && <p className="text-right text-xs text-gray-500">Includes GST of {rupees(money.tax)}</p>}
+        {money.priceChange ? (
+          <>
+            {/* Server figures: the order at checkout + the price change paid after = the order total now. */}
+            <Row label="Order total at checkout" value={amount(money.total)} />
+            <Row label="Price change paid after ordering" value={`+${rupees(money.priceChange.priceChange)}`} />
+            <Row label="Order total" value={rupees(money.priceChange.total)} strong />
+            {money.priceChange.tax > 0 && (
+              <p className="text-right text-xs text-gray-500" data-testid="order-gst">Includes GST of {rupees(money.priceChange.tax)}</p>
+            )}
+          </>
+        ) : (
+          <>
+            <Row label="Order total" value={amount(money.total)} strong />
+            {money.tax > 0 && <p className="text-right text-xs text-gray-500" data-testid="order-gst">Includes GST of {rupees(money.tax)}</p>}
+          </>
+        )}
         {money.gatewayOffer && (
           <>
             <Row label={`Bank offer at payment${money.gatewayOffer.name ? ` (${money.gatewayOffer.name})` : ''}`} value={`−${rupees(money.gatewayOffer.discount)}`} />

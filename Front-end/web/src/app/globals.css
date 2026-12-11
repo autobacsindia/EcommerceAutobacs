@@ -847,3 +847,6 @@ html[data-festival-style='christmas'] .st-h3::before { content: none; }
 @keyframes om-knock { 0%, 100% { opacity: 0; } 20%, 40%, 60% { opacity: 1; } 30%, 50% { opacity: .2; } }
 @keyframes om-flip { 0% { transform: rotateX(90deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
 @keyframes om-pulse-ring { 0% { transform: scale(.4); opacity: .7; } 100% { transform: scale(2.2); opacity: 0; } }
+
+/* Rexa chat panel / welcome entrance (components/rexa). Used via motion-safe: only. */
+@keyframes rexa-in { from { opacity: 0; transform: translateY(16px) scale(.98); } to { opacity: 1; transform: none; } }

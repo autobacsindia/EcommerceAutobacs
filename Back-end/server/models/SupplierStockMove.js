@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { STOCK_REASONS } from '../config/supplierPortal.js';
+import { SERIALS_PER_MOVE_MAX, STOCK_REASONS } from '../config/supplierPortal.js';
 
 /**
  * One change to a supplier's own stock count (their inventory in the Autobacs
@@ -24,6 +24,14 @@ const SupplierStockMoveSchema = new mongoose.Schema(
     delta: { type: Number, required: true, validate: Number.isInteger },
     qtyAfter: { type: Number, required: true, min: 0, validate: Number.isInteger },
     note: { type: String, default: '', trim: true, maxlength: 200 },
+    // Where: null = the main godown. A transfer keeps the total (delta 0) and moves
+    // `qty` units from `godown` to `toGodown`.
+    godown: { type: mongoose.Schema.Types.ObjectId, default: null },
+    toGodown: { type: mongoose.Schema.Types.ObjectId, default: null },
+    qty: { type: Number, default: null },
+    // Serial-tracked products: the serials this move took in, out or across, as
+    // matching keys (capitals, no spaces — SupplierSerial.serialKey).
+    serials: { type: [String], default: undefined, validate: (v) => !v || v.length <= SERIALS_PER_MOVE_MAX },
     key: { type: String, default: undefined, maxlength: 64 },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
@@ -33,6 +41,11 @@ const SupplierStockMoveSchema = new mongoose.Schema(
 SupplierStockMoveSchema.index({ supplierAccount: 1, listing: 1, createdAt: -1, _id: -1 }, { name: 'stock_move_listing' });
 // All of a supplier's moves, newest first (keyset).
 SupplierStockMoveSchema.index({ supplierAccount: 1, createdAt: -1, _id: -1 }, { name: 'stock_move_owner' });
+// A serial's history ("when was this one sold?"). Multikey; only moves that carry serials.
+SupplierStockMoveSchema.index(
+  { supplierAccount: 1, serials: 1, createdAt: -1 },
+  { name: 'stock_move_serial', partialFilterExpression: { serials: { $type: 'string' } } }
+);
 // Idempotency: one move per app key per supplier.
 SupplierStockMoveSchema.index(
   { supplierAccount: 1, key: 1 },

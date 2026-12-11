@@ -4,12 +4,12 @@ import { lookupMakeModel } from '@/lib/vehicleExistence';
 import { buildVehicleMetadata, vehicleListingSeed } from '@/lib/vehicleMetadata';
 
 /**
- * /vehicles/[make]/[model] — the same vehicle as /model/<slug>, reached from the
- * browse tree. /model/<slug> is the page we index (it is in sitemap.xml), so this
- * one renders the same listing and names that page as its canonical.
+ * /vehicles/[make]/[model] — a vehicle's accessories listing, page 1.
  *
- * It used to be a client page: the root layout's homepage canonical applied to
- * it, and its HTML held a spinner and no products.
+ * Since 2026-12-10 this is the CANONICAL address of the page (it used to point
+ * at /model/<slug>, which now permanently redirects here). Deeper pages live at
+ * ./page/[page]. The canonical is built by lib/vehicleUrl.ts from the stored
+ * spelling, so /vehicles/toyota/hilux and /vehicles/Toyota/Hilux name one URL.
  *
  * The parent layout already 404s a make+model the API confirms does not exist.
  * lookupMakeModel is cache()d, so this page and that gate share one call.
@@ -22,18 +22,13 @@ async function resolveVehicle(params: Params['params']) {
   return lookupMakeModel(decodeURIComponent(make), decodeURIComponent(model));
 }
 
-/**
- * The vehicle's own /model/<slug> metadata — title, description, share image and
- * canonical — so two URLs for one vehicle present as one page. Vehicles carry no
- * admin `seo` subdoc, so this is the same computed default /model/<slug> serves.
- */
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const result = await resolveVehicle(params);
   if (result.status !== 'found' || !result.vehicle.slug) {
     // Could not tell (API blip). Keep it out of the index rather than guess a canonical.
     return { robots: { index: false, follow: true } };
   }
-  return buildVehicleMetadata(result.vehicle.slug, 1);
+  return buildVehicleMetadata(result.vehicle.slug, 1, result.vehicle);
 }
 
 export default async function VehicleMakeModelPage({ params }: Params) {

@@ -56,7 +56,7 @@ const data: StoreHomeData = {
 it('has one H1 and the main shelves', () => {
   render(<StoreHome data={data} />);
   expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-  for (const t of ["Today's Deals", 'Best Sellers', 'Top in Lighting', 'New Arrivals', 'What customers say']) {
+  for (const t of ["Today's Deals", 'Best Sellers', 'Top in Lighting', 'New Arrivals', 'Customer reviews']) {
     expect(screen.getByRole('heading', { name: t })).toBeInTheDocument();
   }
 });

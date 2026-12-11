@@ -5,7 +5,8 @@ import Link from 'next/link';
 import AuthContext from '@/context/AuthContext';
 import EntityLink from '@/components/ui/EntityLink';
 import { approvalQueueHref, viewerOf } from '@/lib/entityLinks';
-import { STATUS_TONE, type OrderPayment } from './api';
+import { ImageIcon } from 'lucide-react';
+import { fileHref, STATUS_TONE, type OrderPayment } from './api';
 
 type PaymentRef = Pick<OrderPayment, 'id' | 'number' | 'status' | 'statusLabel'>;
 
@@ -30,5 +31,26 @@ export function PaymentStatusPill({ r }: { r: Pick<PaymentRef, 'id' | 'status' |
     <Link href={href} title="Open it in Waiting for approval" className={`${pill} underline decoration-current/40 underline-offset-2 hover:decoration-current`}>
       {r.statusLabel}
     </Link>
+  );
+}
+
+/**
+ * "Screenshot" links beside a payment's Receipt, so its proof opens from the order
+ * without going to the Payments page. Nothing at all when there is none (or this
+ * person may not open it — the server leaves `proofs` empty then).
+ */
+export function PaymentProofLinks({ r }: { r: Pick<OrderPayment, 'id' | 'number' | 'proofs'> }) {
+  const proofs = r.proofs ?? [];
+  if (!proofs.length) return null;
+  return (
+    <>
+      {proofs.map((f, i) => (
+        <a key={f.id} href={fileHref(r.id, f.id)} target="_blank" rel="noopener noreferrer"
+          aria-label={`Payment screenshot${proofs.length > 1 ? ` ${i + 1}` : ''} for ${r.number}`}
+          className="inline-flex items-center gap-1 text-xs text-gray-600 hover:underline">
+          <ImageIcon className="h-3.5 w-3.5" /> Screenshot{proofs.length > 1 ? ` ${i + 1}` : ''}{f.contentType === 'application/pdf' ? ' (PDF)' : ''}
+        </a>
+      ))}
+    </>
   );
 }

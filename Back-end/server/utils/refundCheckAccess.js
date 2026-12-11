@@ -6,7 +6,6 @@
  * Owner decision 2026-12-08: Admin, Accounts and the Marketing head.
  */
 import { STAFF_TEAMS } from '../config/staff.js';
-import { ACCOUNTS_REFUND_LIMIT_RUPEES } from '../config/returnPolicy.js';
 
 /** Refund states that have not finished: owed, sent-but-unconfirmed, or failed. */
 export const OPEN_REFUND_STATUSES = Object.freeze(['pending', 'processing', 'failed']);
@@ -20,15 +19,14 @@ export const mayCheckRazorpay = (u) => u?.role === 'admin'
 /**
  * Who may set a refund's status BY HAND — "the money went back outside the website" or
  * "it did not go back after all". Owner decision 2026-12-08: Admin, Accounts and the
- * Marketing head. An Accounts member keeps the ₹25,000 limit that applies to sending a
- * refund (owner, 2026-12-05); above it the Accounts head, the Marketing head or an admin.
+ * Marketing head, at any amount — anyone in Accounts, member or head (owner, 2026-12-11 —
+ * was a ₹25,000 member limit). The amount stays in the signature for the callers.
  */
-export const maySetRefundStatus = (u, rupees = 0) => {
+export const maySetRefundStatus = (u, _rupees = 0) => {
   if (u?.role === 'admin') return true;
   if (!activeStaff(u)) return false;
   if (u.staff.team === STAFF_TEAMS.MARKETING) return u.staff.isHead === true;
-  if (u.staff.team !== STAFF_TEAMS.ACCOUNTS) return false;
-  return u.staff.isHead === true || Number(rupees) <= ACCOUNTS_REFUND_LIMIT_RUPEES;
+  return u.staff.team === STAFF_TEAMS.ACCOUNTS;
 };
 
 /** What a cancellation's refund is worth, in rupees. */

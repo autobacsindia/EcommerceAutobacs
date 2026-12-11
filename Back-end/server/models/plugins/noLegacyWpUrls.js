@@ -73,11 +73,11 @@ export default function noLegacyWpUrlsPlugin(schema) {
     schema.pre(op, vetQuery);
   }
 
-  schema.pre('insertMany', function refuseOnInsertMany(next, docs) {
+  // Mongoose 9: insertMany pre hooks get the docs first and no `next` — throw to refuse.
+  schema.pre('insertMany', function refuseOnInsertMany(docs) {
     const list = Array.isArray(docs) ? docs : [docs];
     const added = new Set();
     list.forEach((d) => collectWpUrls(plain(d), undefined, added));
-    if (added.size) return next(new LegacyWpUrlError(added));
-    return next();
+    if (added.size) throw new LegacyWpUrlError(added);
   });
 }

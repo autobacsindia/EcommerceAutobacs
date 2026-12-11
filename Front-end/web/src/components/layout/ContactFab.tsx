@@ -1,14 +1,15 @@
 'use client';
 
 import { isSurveyPath } from '@/components/survey/surveyPath';
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LifeBuoy, MessageCircle, Phone } from 'lucide-react';
+import { MessageCircle, Phone } from 'lucide-react';
 import { trackContact } from '@/lib/contactTracking';
 import { useFloatingClearance } from '@/lib/floatingClearance';
 import { isHelpBotSuppressed, OPEN_HELP_BOT_EVENT } from '@/components/help/helpBotVisibility';
 import { SITE_URL } from '@/lib/siteUrl';
 import { SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_TEL, whatsappLink } from '@/lib/contactInfo';
+import { useRexaAvailability } from '@/components/rexa/rexaAvailability';
+import { MOOD_IMAGE } from '@/components/rexa/rexaMoods';
 
 /**
  * Not on staff/admin screens, nor in cart/checkout where it would compete with
@@ -26,14 +27,6 @@ function isSuppressed(pathname: string | null): boolean {
     pathname.startsWith('/staff-invite') ||
     isSurveyPath(pathname)
   );
-}
-
-/**
- * Where the desktop "Need help?" button stays out too: the contact page itself
- * (it would link to the page you are on) and sign-in / sign-up.
- */
-export function isNeedHelpSuppressed(pathname: string | null): boolean {
-  return pathname === '/contact' || pathname === '/login' || pathname === '/register';
 }
 
 /** A product page: on phones its sticky Add-to-cart bar owns the bottom edge. */
@@ -54,12 +47,10 @@ function WhatsAppIcon({ className }: { className?: string }) {
  * On a product page the WhatsApp message carries the page link, so the sales
  * team knows which product the customer is asking about.
  *
- * Desktop (md+): Need help + WhatsApp + Call (56px) from bottom-28, above
- * HelpBot's own launcher at bottom-6. "Need help?" used to be a draggable tab
- * pinned to the right edge (HelpWidget); product rows and carousels run to that
- * edge at every width, so it always sat on something — a card's Add to cart at
- * 1024px, the carousel "›" arrows at 1280/1440px (measured live, 2026-12-02).
- * In this column it only shares space with the buttons already here.
+ * Desktop (md+): WhatsApp + Call (56px) from bottom-28, above the help slot's
+ * own launcher at bottom-6. "Need help?" is the draggable tab on the right edge
+ * (HelpWidget) — the owner wants it there, not as a round button in this stack
+ * (2026-12-10); it can be dragged up/down off anything it covers.
  *
  * Phones: three separate buttons, WhatsApp / Call / Chat, always one tap each
  * (owner, 2026-11-21: mandatory, never merged into one menu). Compact 44px
@@ -77,6 +68,8 @@ function WhatsAppIcon({ className }: { className?: string }) {
 export default function ContactFab() {
   const pathname = usePathname();
   const { buyBarHeight, buyButtonsInView } = useFloatingClearance();
+  // Rexa on → the phone Chat button wears her face and opens her (same event).
+  const rexaOn = useRexaAvailability() === 'on';
 
   if (isSuppressed(pathname)) return null;
 
@@ -106,18 +99,6 @@ export default function ContactFab() {
       style={{ transform: `translateY(-${buyBarHeight}px)` }}
       className={`fixed right-3 md:right-4 z-40 flex flex-col items-end gap-2 md:gap-3 bottom-[calc(16px_+_env(safe-area-inset-bottom))] md:bottom-28 transition-[opacity,transform,translate,visibility] duration-200 motion-reduce:transition-none ${away}`}
     >
-      {!isNeedHelpSuppressed(pathname) && (
-        <Link
-          href="/contact"
-          aria-label="Need help? Contact us"
-          title="Need help? Contact us"
-          onClick={() => trackContact('need_help', pathname)}
-          // Desktop/tablet only: phones reach us through WhatsApp / Call / Chat.
-          className={`${round} max-md:hidden bg-[#121414] text-[#4fd283] ${ring}`}
-        >
-          <LifeBuoy className="h-6 w-6" aria-hidden="true" />
-        </Link>
-      )}
       <a
         href={whatsappLink(message)}
         target="_blank"
@@ -141,16 +122,23 @@ export default function ContactFab() {
       {chatAvailable && (
         <button
           type="button"
-          aria-label="Chat with us"
-          title="Chat with us"
+          aria-label={rexaOn ? 'Chat with Rexa, our shopping assistant' : 'Chat with us'}
+          title={rexaOn ? 'Ask Rexa' : 'Chat with us'}
+          data-testid="contact-fab-chat"
           onClick={() => {
             trackContact('chat', pathname);
             window.dispatchEvent(new Event(OPEN_HELP_BOT_EVENT));
           }}
-          // Phones only: desktop keeps HelpBot's own launcher at bottom-6.
-          className={`${round} md:hidden bg-[#121414] text-[#fff] ${ring}`}
+          // Phones only: desktop keeps the help slot's own launcher at bottom-6.
+          className={`${round} md:hidden overflow-hidden bg-[#121414] text-[#fff] ${ring}`}
         >
-          <MessageCircle className="h-5 w-5" aria-hidden="true" />
+          {rexaOn ? (
+            // 6 KB webp, already in cache from the help slot; fixed 44px box, so no layout shift.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={MOOD_IMAGE.cool} alt="" width={44} height={44} className="h-full w-full object-cover" />
+          ) : (
+            <MessageCircle className="h-5 w-5" aria-hidden="true" />
+          )}
         </button>
       )}
     </div>

@@ -81,8 +81,8 @@ function detailOf(a) {
 export async function list(actor, params = {}) {
   guard(actor);
   const status = ACCOUNT_LIST_STATUSES.includes(params.status) ? params.status : S.IN_REVIEW;
-  // The waiting queue is first-come-first-served; decided ones show the latest first.
-  const sortName = status === S.IN_REVIEW || status === S.CHANGES_REQUESTED ? 'oldest' : 'newest';
+  // Newest first on every tab (owner, 2026-12-10: newest on top on every staff list).
+  const sortName = 'newest';
   const page = await keysetPage({
     query: { status, submittedAt: { $type: 'date' } },
     sorts: SORTS,

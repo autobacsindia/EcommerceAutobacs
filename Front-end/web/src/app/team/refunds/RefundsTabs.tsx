@@ -66,7 +66,7 @@ export default function RefundsTabs() {
         <section aria-label="Cancelled orders">
           <p className="mb-4 text-sm text-gray-500">
             Items out of stock where the customer chose a refund. Approving cancels the item and sends the refund to the customer
-            straight away — no admin step. Up to ₹25,000 any accounts member; above that the accounts head or an admin.
+            straight away — no admin step. Anyone in accounts can approve, whatever the amount.
           </p>
           <WorkQueueList queue="refunds" />
         </section>
@@ -74,8 +74,8 @@ export default function RefundsTabs() {
         <section aria-label="Returned items">
           <p className="mb-4 text-sm text-gray-500">
             Returns that passed inspection. The amount is worked out by the system from what the customer paid — send it once.
-            Up to ₹25,000 any accounts member; above that the accounts head. Bank-transfer and cash orders: enter the customer&apos;s
-            bank details and send it to the admin, who pays it and records the UTR (same limit to send).
+            Anyone in accounts can send it, whatever the amount. Bank-transfer and cash orders: enter the customer&apos;s
+            bank details and send it to the admin, who pays it and records the UTR.
           </p>
           <ReturnList queue="refund" showRefund />
         </section>

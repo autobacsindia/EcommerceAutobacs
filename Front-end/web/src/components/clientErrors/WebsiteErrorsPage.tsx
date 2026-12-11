@@ -101,7 +101,8 @@ const stepLabel = (step: string) => STEP_LABELS[step] || step || '—';
 const STATUS_TABS = [
   { value: 'open', label: 'Open' },
   { value: 'resolved', label: 'Resolved' },
-  { value: '', label: 'All' },
+  // 'all' only in the address (an empty value reads as the default, Open); not sent to the server.
+  { value: 'all', label: 'All' },
   { value: 'noise', label: 'Filtered' },
 ];
 
@@ -148,7 +149,7 @@ function WebsiteErrors({ intro }: { intro?: string }) {
     setLoading(true);
     try {
       const params = new URLSearchParams();
-      if (status) params.set('status', status);
+      if (status && status !== 'all') params.set('status', status);
       if (v.feature) params.set('feature', v.feature);
       if (v.q) params.set('q', v.q);
       if (v.from) params.set('from', v.from);
@@ -182,7 +183,7 @@ function WebsiteErrors({ intro }: { intro?: string }) {
 
       <div role="tablist" aria-label="Error status" className="flex flex-wrap gap-2">
         {STATUS_TABS.map((t) => (
-          <button key={t.value || 'all'} type="button" role="tab" aria-selected={status === t.value} onClick={() => set({ status: t.value })}
+          <button key={t.value} type="button" role="tab" aria-selected={status === t.value} onClick={() => set({ status: t.value })}
             className={`rounded-full px-3 py-1.5 text-sm font-medium ${status === t.value ? 'bg-gray-900 text-white' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`}>
             {t.label}
           </button>

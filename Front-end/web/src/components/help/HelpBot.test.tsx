@@ -67,15 +67,16 @@ describe('help panel', () => {
 /**
  * The "Need help?" edge tab was dropped from the root layout when the help bot
  * arrived, and nothing noticed. Both are wanted: "Need help?" is the always-
- * visible route to /contact (now a button in ContactFab's stack), the bot
+ * visible route to /contact (the right-edge tab, HelpWidget), the bot
  * answers questions. Asserted on the layout source
  * because the root layout is an async server component that cannot be rendered
  * in jsdom.
  */
 describe('root layout', () => {
   const layout = fs.readFileSync(path.join(__dirname, '../../app/layout.tsx'), 'utf8');
-  it('mounts the contact stack (incl. Need help) alongside the help bot', () => {
+  it('mounts the Need-help tab and the contact stack alongside the help slot (Rexa or this bot)', () => {
+    expect(layout).toMatch(/<HelpWidget\s*\/>/);
     expect(layout).toMatch(/<ContactFab\s*\/>/);
-    expect(layout).toMatch(/<HelpBot\s*\/>/);
+    expect(layout).toMatch(/<AssistantSlot\s*\/>/);
   });
 });
