@@ -1,6 +1,6 @@
 /**
  * DeliveryFeeBreakdown renders server figures only. These pin the money-display rules:
- * fees off → "paid on delivery"; no PIN → no fees; the ₹0 + celebration appear only
+ * fees off → "₹0 (no delivery fee)" (never "paid on delivery"); no PIN → no fees; the ₹0 + celebration appear only
  * once the SERVER says the offer is applied; a pending tap cannot be tapped again.
  */
 import React from 'react';
@@ -35,9 +35,9 @@ const props = { requested: false, onRequestChange: jest.fn(), reducedMotionOverr
 
 beforeEach(() => { jest.clearAllMocks(); resetOfferCelebrated(); resetDeliveryFeeOfferIntent(); });
 
-it('fees switched off → the old "paid on delivery" row', () => {
+it('fees switched off → a "₹0 (no delivery fee)" row (never "paid on delivery")', () => {
   render(<DeliveryFeeBreakdown {...props} fees={null} />);
-  expect(screen.getByText('Extra — paid on delivery')).toBeInTheDocument();
+  expect(screen.getByText('₹0 (no delivery fee)')).toBeInTheDocument();
 });
 
 it('renders nothing before the first quote', () => {
@@ -273,10 +273,10 @@ describe('offer popup only after a valid PIN code', () => {
 describe('the PIN box is always there when the page asks for a PIN', () => {
   const pinInput = { value: '', onChange: jest.fn() };
 
-  it('fees switched off → PIN box above the "paid on delivery" row', () => {
+  it('fees switched off → PIN box above the "₹0 (no delivery fee)" row', () => {
     render(<DeliveryFeeBreakdown {...props} fees={null} pinInput={pinInput} />);
     expect(screen.getByLabelText('Delivery PIN code')).toBeInTheDocument();
-    expect(screen.getByText('Extra — paid on delivery')).toBeInTheDocument();
+    expect(screen.getByText('₹0 (no delivery fee)')).toBeInTheDocument();
   });
 
   it('before the first quote → PIN box already there', () => {

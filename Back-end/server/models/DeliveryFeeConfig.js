@@ -6,7 +6,7 @@ import { DEFAULT_RATE_CARD as D } from '../utils/deliveryFees.js';
  * delivery fees charged at checkout (utils/deliveryFees.js does the maths).
  *
  * `chargeAtCheckout` is the go-live switch: while it is off nothing is charged and
- * the storefront keeps saying "shipping paid on delivery". Every other field is a
+ * the storefront shows "₹0 (no delivery fee)". Every other field is a
  * rate copied from a real courier bill — see the legal note in utils/deliveryFees.js.
  *
  * Read UNCACHED by pricing (a rate change must price the very next quote), cached

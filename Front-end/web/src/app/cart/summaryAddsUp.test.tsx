@@ -105,15 +105,17 @@ describe('cart Order Summary', () => {
   });
 
   /*
-    Shipping is never in the website total: the customer pays the courier on
-    delivery, by cash or GPay / UPI. The cart says so, and promises nothing free.
+    Fees switched off (quote.deliveryFees null): nothing is charged for delivery and
+    nothing is collected at the door (owner, 2026-12-11) — the row says "₹0 (no delivery fee)",
+    never "paid on delivery" or "pay the courier".
   */
-  it('shows shipping as extra, paid on delivery', () => {
+  it('shows shipping as ₹0 (no delivery fee), never "paid on delivery"', () => {
     (useCheckoutQuote as jest.Mock).mockReturnValue({ quote: QUOTE, quotedCouponCode: null, loading: false, error: null });
     render(<CartPage />);
 
-    expect(rowValue('Shipping')).toBe('Extra — paid on delivery');
-    expect(rowValue('Total')).toBe('₹157300');   // shipping is not added to it
+    expect(rowValue('Shipping')).toBe('₹0 (no delivery fee)');
+    expect(rowValue('Total')).toBe('₹157300');   // nothing added: display text only
+    expect(document.body.textContent).not.toMatch(/on delivery|the courier/i);
   });
 
   it('a referral coupon that saves nothing is offered without promising free shipping', () => {

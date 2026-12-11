@@ -26,7 +26,7 @@ export interface CheckoutQuote {
   shippingCost: number;
   /**
    * Itemised delivery fees + the Black Friday offer, server-computed. null while the
-   * shop has fees switched off (shipping is then paid to the courier on delivery).
+   * shop has fees switched off (then no delivery fee is charged; nothing is collected at the door).
    * Optional so a page served mid-deploy still type-checks the old shape.
    */
   deliveryFees?: DeliveryFeesQuote | null;

@@ -51,7 +51,7 @@ export const BOX_SOURCES = Object.freeze(['measured', 'listed', 'class', 'fallba
  * (DeliveryFeeConfig). Rupees; per-kg rates may have paise.
  */
 export const DEFAULT_RATE_CARD = Object.freeze({
-  chargeAtCheckout: false,          // go-live switch: off = today's "paid on delivery"
+  chargeAtCheckout: false,          // go-live switch: off = no delivery fee charged (shown as ₹0)
   volumetricDivisor: 4500,          // cm³ per kg, from the Air Line Express bill
   courier: Object.freeze({
     maxKg: 10,                      // above this a parcel goes as freight

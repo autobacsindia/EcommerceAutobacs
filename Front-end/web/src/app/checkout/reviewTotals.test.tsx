@@ -19,6 +19,7 @@ import '@testing-library/jest-dom';
 import CheckoutPage from './page';
 import apiClient from '@/lib/api';
 
+jest.mock('@/hooks/queries/useDeliveryEstimates', () => ({ useDeliveryEstimates: () => ({ estimates: null, pending: false }) }));
 jest.mock('@/hooks/queries/useDeliveryFeesPublic', () => require('@/test-utils/cartPageMocks').deliveryFeesPublicOffMock);
 jest.mock('@/lib/api', () => ({
   __esModule: true,
@@ -130,18 +131,18 @@ describe('checkout review step totals', () => {
   });
 
   /*
-    Shipping is never charged online: the customer pays the courier on delivery, by
-    cash or GPay / UPI. The row must say so — not "free", not a ₹ figure.
+    Fees switched off: nothing is charged for delivery and nothing is collected at the
+    door (owner, 2026-12-11). The row says "₹0 (no delivery fee)" — never "paid on delivery".
   */
-  it('shows shipping as extra, paid on delivery', async () => {
+  it('shows shipping as ₹0 (no delivery fee), never "paid on delivery"', async () => {
     render(<CheckoutPage />);
     await screen.findByText('Review Your Cart');
     // "Shipping" is also a step in the progress bar; the summary row is the one with a value.
     // Rendered from the quote (deliveryFees: null = fees off), so it waits for it.
-    const value = await screen.findByText('Extra — paid on delivery');
+    const value = await screen.findByText('₹0 (no delivery fee)');
     const row = value.parentElement!;
     expect(row).toHaveTextContent(/^Shipping/);
-    expect(row).not.toHaveTextContent(/free|₹/i);
+    expect(row).not.toHaveTextContent(/paid on delivery|courier|free/i);
   });
 
   it('never prints a confident total before the server answers', async () => {

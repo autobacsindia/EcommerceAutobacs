@@ -223,7 +223,7 @@ export default function DeliveryFeesEditor({ endpoint, queryKey, canEditSwitches
           <span>
             <span className="font-medium">Charge delivery fees at checkout</span>
             <span className="block text-xs text-gray-500">
-              Off = the old way (&quot;shipping extra, paid on delivery&quot;). On = fees are paid online with the order —
+              Off = no delivery fees (customers see (customers see &quot;Free delivery&quot;)quot;₹0 (no delivery fee)(customers see &quot;Free delivery&quot;)quot;). On = fees are paid online with the order —
               book every parcel PREPAID so the courier does not collect again.
             </span>
           </span>
