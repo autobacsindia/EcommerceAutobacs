@@ -135,11 +135,11 @@ export function MessageActions({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(15,17,17,0.42)' },
+  backdrop: { flex: 1, backgroundColor: colors.backdrop },
   stack: { flex: 1, justifyContent: 'center', paddingHorizontal: spacing.lg, gap: spacing.sm },
   bar: {
     flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: 2, padding: 5, borderRadius: radius.pill,
-    backgroundColor: colors.white, elevation: 8, shadowColor: colors.ink, shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 4 },
+    backgroundColor: colors.surface, elevation: 8, shadowColor: colors.shadow, shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 4 },
   },
   emojiBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   emojiOn: { backgroundColor: colors.greenSoft },
@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
   emoji: { fontSize: 26 },
   moreGrid: {
     flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignSelf: 'center', maxWidth: 340, padding: spacing.sm,
-    borderRadius: radius.xl, backgroundColor: colors.white, gap: 2,
+    borderRadius: radius.xl, backgroundColor: colors.surface, gap: 2,
   },
   moreBtn: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   preview: {
@@ -156,7 +156,7 @@ const styles = StyleSheet.create({
   },
   previewBy: { fontFamily: font.bold, fontSize: 13, color: colors.green },
   previewText: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: colors.ink },
-  card: { alignSelf: 'center', width: '100%', maxWidth: 360, backgroundColor: colors.white, borderRadius: radius.lg, overflow: 'hidden' },
+  card: { alignSelf: 'center', width: '100%', maxWidth: 360, backgroundColor: colors.surface, borderRadius: radius.lg, overflow: 'hidden' },
   item: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingVertical: 13 },
   itemLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   itemText: { fontFamily: font.medium, fontSize: 16, color: colors.ink },

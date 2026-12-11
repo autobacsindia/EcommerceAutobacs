@@ -70,10 +70,20 @@ export function initials(name: string): string {
 
 /** A steady colour per name (the same person is always the same colour). */
 const AVATAR = ['#0a5c33', '#1f4f99', '#9a5b00', '#7a2e8e', '#b42318', '#0e7490', '#4d5d1a', '#8a3b12'];
-export function avatarColor(seed: string): string {
+/** The same hues, lifted so a sender's name reads on a dark bubble (same index = same person). */
+export const NAME_ON_DARK = ['#4cc38a', '#7fa8f0', '#e8a94a', '#c98fdc', '#ff8a7e', '#4fc3d9', '#a9c25a', '#e59a6a'];
+const hashOf = (seed: string) => {
   let h = 0;
   for (let i = 0; i < seed.length; i += 1) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
-  return AVATAR[h % AVATAR.length];
+  return h;
+};
+export function avatarColor(seed: string): string {
+  return AVATAR[hashOf(seed) % AVATAR.length];
+}
+/** A sender's name colour in a group chat: the avatar colour, or its lighter twin in dark mode. */
+export function nameColor(seed: string, dark: boolean): string {
+  const i = hashOf(seed) % AVATAR.length;
+  return dark ? NAME_ON_DARK[i] : AVATAR[i];
 }
 
 export const unreadLabel = (n: number): string => (n > 99 ? '99+' : String(n));

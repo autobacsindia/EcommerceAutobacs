@@ -26,9 +26,19 @@ function Header() {
   const insets = useSafeAreaInsets();
   const live = useLiveState();
   return (
-    <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 18, paddingBottom: 8, backgroundColor: colors.white }}>
+    <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 18, paddingBottom: 8, backgroundColor: colors.surface }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Logo />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Pressable
+          onPress={() => router.push('/settings')}
+          accessibilityRole="button"
+          accessibilityLabel="Settings"
+          hitSlop={6}
+          style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Ionicons name="settings-outline" size={22} color={colors.ink2} />
+        </Pressable>
         <Pressable
           onPress={() => router.push('/new')}
           accessibilityRole="button"
@@ -37,6 +47,7 @@ function Header() {
         >
           <Ionicons name="create-outline" size={19} color={colors.white} />
         </Pressable>
+        </View>
       </View>
       {live === 'live' ? null : (
         <Text style={{ fontFamily: font.medium, fontSize: 12, color: colors.warn, marginTop: 4 }} accessibilityLiveRegion="polite">

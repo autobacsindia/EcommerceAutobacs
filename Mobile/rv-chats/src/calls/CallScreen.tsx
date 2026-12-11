@@ -47,8 +47,8 @@ function RoundButton({
   icon: IconName; label: string; onPress: () => void; active?: boolean; tone?: 'plain' | 'end' | 'answer'; size?: number; dark?: boolean;
 }) {
   const bg =
-    tone === 'end' ? colors.bad : tone === 'answer' ? colors.green : active ? (dark ? colors.white : colors.green) : dark ? 'rgba(255,255,255,0.16)' : colors.white;
-  const fg = tone !== 'plain' ? colors.white : active ? (dark ? colors.ink : colors.white) : dark ? colors.white : colors.ink;
+    tone === 'end' ? colors.bad : tone === 'answer' ? colors.green : active ? (dark ? colors.white : colors.green) : dark ? 'rgba(255,255,255,0.16)' : colors.surface;
+  const fg = tone !== 'plain' ? colors.white : active ? (dark ? colors.cam : colors.white) : dark ? colors.white : colors.ink;
   return (
     <View style={styles.btnWrap}>
       <Pressable
@@ -267,7 +267,7 @@ const styles = StyleSheet.create({
   },
   self: {
     position: 'absolute', right: spacing.lg, width: 104, height: 150, borderRadius: radius.lg, overflow: 'hidden',
-    backgroundColor: colors.ink, borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)',
+    backgroundColor: colors.cam, borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)',
   },
   controls: { paddingTop: spacing.xl, paddingHorizontal: spacing.lg },
   controlsDark: { backgroundColor: 'rgba(0,0,0,0.35)', borderTopLeftRadius: 28, borderTopRightRadius: 28 },
@@ -276,7 +276,7 @@ const styles = StyleSheet.create({
   btn: { alignItems: 'center', justifyContent: 'center' },
   hangUp: { transform: [{ rotate: '135deg' }] },
   btnRaised: {
-    elevation: 2, shadowColor: colors.ink, shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 2 },
+    elevation: 2, shadowColor: colors.shadow, shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 2 },
   },
   btnLabel: { fontFamily: font.medium, fontSize: 12, color: colors.ink2 },
   bar: {
@@ -286,9 +286,9 @@ const styles = StyleSheet.create({
   barText: { fontFamily: font.bold, fontSize: 14, color: colors.white },
   toastWrap: { position: 'absolute', left: spacing.md, right: spacing.md, zIndex: 100, elevation: 100, alignItems: 'center' },
   toast: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.white, borderRadius: radius.lg,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.surface, borderRadius: radius.lg,
     paddingVertical: 10, paddingHorizontal: spacing.md, maxWidth: 520, width: '100%',
-    elevation: 6, shadowColor: colors.ink, shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 4 },
+    elevation: 6, shadowColor: colors.shadow, shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 4 },
   },
   toastIcon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   toastText: { flex: 1, fontFamily: font.medium, fontSize: 14, color: colors.ink },

@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useRef } from 'react';
 import { useLiveState } from '../live/LiveContext';
+import { playSound } from '../settings/sounds';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import type { Channel, Message, Person, Poll, SendInput } from '../api/types';
@@ -123,6 +124,7 @@ export function useSend(channelId: string, me: Person | null, threadRoot: string
       try {
         const { message, thread } = await api.send(channelId, input);
         put(message);
+        playSound('sent');
         if (thread) qc.setQueryData<Timeline>(keys.timeline(channelId), (t) => (t ? { ...t, messages: upsert(t.messages, thread) } : t));
         void qc.invalidateQueries({ queryKey: keys.channels });
         inputs.delete(input.clientId);

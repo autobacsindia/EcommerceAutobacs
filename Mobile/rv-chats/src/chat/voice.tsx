@@ -195,7 +195,7 @@ export function VoicePlayer({ a, mine }: { a: Attachment; mine: boolean }) {
           {BARS.map((h, i) => (
             <View
               key={i}
-              style={[styles.bar, { height: h, backgroundColor: i / BARS.length < progress ? tint : 'rgba(15,17,17,0.18)' }]}
+              style={[styles.bar, { height: h, backgroundColor: i / BARS.length < progress ? tint : colors.track }]}
             />
           ))}
         </View>
@@ -213,7 +213,7 @@ const styles = StyleSheet.create({
   recIcon: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
   recBox: {
     flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, borderRadius: 24, paddingHorizontal: 16,
-    backgroundColor: colors.white, elevation: 1, shadowColor: colors.ink, shadowOpacity: 0.08, shadowRadius: 1, shadowOffset: { width: 0, height: 1 },
+    backgroundColor: colors.surface, elevation: 1, shadowColor: colors.shadow, shadowOpacity: 0.08, shadowRadius: 1, shadowOffset: { width: 0, height: 1 },
   },
   recDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.bad },
   recTime: { fontFamily: font.bold, fontSize: 16, color: colors.ink, fontVariant: ['tabular-nums'] },

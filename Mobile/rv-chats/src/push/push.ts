@@ -16,7 +16,7 @@
  * "All / @mentions only / Off" setting per chat — the same one the web uses.
  */
 import { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import type { NotificationResponse } from 'expo-notifications';
@@ -25,6 +25,7 @@ import { router } from 'expo-router';
 import { api } from '../api';
 import { hasNativeModule, IS_EXPO_GO } from '../lib/nativeModule';
 import { getOpenChannel } from '../state/keys';
+import { newMessageCue } from '../settings/sounds';
 import { isCallPush, pushChannel, pushTarget, shouldDropOld } from './routes';
 import { createTokenGate } from './tokenGate';
 import { actionOf, ANSWER_ACTION, CALL_CATEGORY, DECLINE_ACTION, pendingCallAction } from './callAction';
@@ -73,7 +74,10 @@ export function setForegroundHandler(): void {
       if (isCallPush(data)) return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
       const to = pushTarget(data);
       const reading = !!to && to.pathname === '/chat/[id]' && to.params.id === getOpenChannel();
-      return { shouldShowBanner: !reading, shouldShowList: !reading, shouldPlaySound: !reading, shouldSetBadge: false };
+      // The app plays its own ding at the Settings volume (the phone's notification
+      // sound would ignore it), and stays quiet if sounds are off in Settings.
+      if (!reading) newMessageCue();
+      return { shouldShowBanner: !reading, shouldShowList: !reading, shouldPlaySound: false, shouldSetBadge: false };
     },
   });
 }
@@ -275,4 +279,54 @@ export async function pushPermission(): Promise<PushPermission> {
   } catch {
     return 'unsupported';
   }
+}
+
+/** The kinds of notification, each its own Android channel the person can switch off in the phone. */
+export const NOTIFICATION_TYPES = [
+  { channel: 'chat', label: 'Messages', hint: 'New messages in your chats' },
+  { channel: 'mentions', label: 'Mentions and replies', hint: 'When someone @mentions you or replies to you' },
+  { channel: CALL_RING_CHANNEL, label: 'Incoming calls', hint: 'Rings when a colleague calls you' },
+] as const;
+
+export type ChannelState = 'on' | 'off' | 'unknown';
+
+/**
+ * On or off for each type (Android). An app cannot switch a channel back on
+ * itself — Android keeps that choice with the person — so Settings shows the
+ * state and opens the phone's page for it.
+ */
+export async function notificationChannelStates(): Promise<Record<string, ChannelState>> {
+  const out: Record<string, ChannelState> = {};
+  const Notifications = notifications();
+  for (const t of NOTIFICATION_TYPES) out[t.channel] = 'unknown';
+  if (!Notifications || Platform.OS !== 'android') return out;
+  await Promise.all(
+    NOTIFICATION_TYPES.map(async (t) => {
+      try {
+        const c = await Notifications.getNotificationChannelAsync(t.channel);
+        if (c) out[t.channel] = c.importance === Notifications.AndroidImportance.NONE ? 'off' : 'on';
+      } catch {
+        // stays unknown
+      }
+    }),
+  );
+  return out;
+}
+
+/** Opens the phone's settings page for one notification type (falls back to the app's page). */
+export async function openNotificationSettings(channel?: string): Promise<void> {
+  if (Platform.OS === 'android' && channel) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const IntentLauncher = require('expo-intent-launcher') as typeof import('expo-intent-launcher');
+      const pkg = Constants.expoConfig?.android?.package ?? 'in.autobacs.rvchats';
+      await IntentLauncher.startActivityAsync('android.settings.CHANNEL_NOTIFICATION_SETTINGS', {
+        extra: { 'android.provider.extra.APP_PACKAGE': pkg, 'android.provider.extra.CHANNEL_ID': channel },
+      });
+      return;
+    } catch {
+      // fall through to the app's settings page
+    }
+  }
+  await Linking.openSettings().catch(() => {});
 }

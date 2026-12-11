@@ -20,6 +20,7 @@ import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, http } from '../api';
 import type { Channel } from '../api/types';
+import { setInCall } from '../settings/sounds';
 import { onCallEvent, onStreamConnect, setCallKeepAlive } from '../live/callEvents';
 import { keys } from '../state/keys';
 import { IDLE, NEVER_CONNECTED_NOTICE, callReducer, phoneDeviceId } from './callState';
@@ -550,6 +551,10 @@ export function CallProvider({ meId: me, children }: { meId: string | null; chil
     },
     [meId],
   );
+
+  // The app's own sounds stay quiet while a call rings or is live.
+  const callBusy = state.phase !== 'idle' && state.phase !== 'ended';
+  useEffect(() => setInCall(callBusy), [callBusy]);
 
   const value = useMemo<CallApi>(
     () => ({

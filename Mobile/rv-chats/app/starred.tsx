@@ -34,7 +34,7 @@ export default function Starred() {
       onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
       refreshControl={<RefreshControl {...pull} tintColor={colors.green} colors={[colors.green]} />}
       ListEmptyComponent={<EmptyState icon="star-outline" title="No starred messages" text="Long-press any message and tap Star to keep it here." />}
-      style={{ backgroundColor: colors.white }}
+      style={{ backgroundColor: colors.surface }}
     />
   );
 }
