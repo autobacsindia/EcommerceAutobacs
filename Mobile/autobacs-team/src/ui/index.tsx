@@ -7,10 +7,8 @@ import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
   Image,
-  KeyboardAvoidingView,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -22,6 +20,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
+import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { colors, font, radius, spacing, type } from '../theme';
 import { usePullRefresh } from './usePullRefresh';
 import { PressScale } from './motion';
@@ -93,23 +92,26 @@ export function Screen({
   const pull = usePullRefresh(onRefresh ?? noop);
   return (
     <SafeAreaView style={styles.screen} edges={edges}>
-      {/* 'padding' on Android too: the app draws edge to edge, so Android no longer shrinks the
-          window for the keyboard and a box near the bottom (a late reason) sat hidden behind it. */}
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-        {scroll ? (
-          <ScrollView
-            contentContainerStyle={[styles.content, contentStyle]}
-            keyboardShouldPersistTaps="handled"
-            refreshControl={
-              onRefresh ? <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={colors.green} /> : undefined
-            }
-          >
-            {children}
-          </ScrollView>
-        ) : (
+      {/* react-native-keyboard-controller behaves the same on both phones. RN's KeyboardAvoidingView
+          only shrank the page, so a box low on a long form (a late reason, a leave note) could
+          still sit behind the keyboard. The scroll view scrolls the focused box into view just
+          above the keyboard. */}
+      {scroll ? (
+        <KeyboardAwareScrollView
+          contentContainerStyle={[styles.content, contentStyle]}
+          keyboardShouldPersistTaps="handled"
+          bottomOffset={spacing.xl}
+          refreshControl={
+            onRefresh ? <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={colors.green} /> : undefined
+          }
+        >
+          {children}
+        </KeyboardAwareScrollView>
+      ) : (
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <View style={[{ flex: 1 }, contentStyle]}>{children}</View>
-        )}
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      )}
     </SafeAreaView>
   );
 }

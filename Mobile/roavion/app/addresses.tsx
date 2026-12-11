@@ -8,7 +8,7 @@
  * refuses. Saving is single-flight: the button is disabled until it answers.
  */
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,6 +19,7 @@ import { ADDRESS_FIELD_TEXT, ADDRESS_LIMITS, streetLines } from '../src/delivery
 import { useApp } from '../src/store';
 import { colors, elevation, font, radius, spacing, type } from '../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, PressScale, useToast } from '../src/ui';
+import { KeyboardPage } from '../src/ui/KeyboardPage';
 
 const BLANK: SavedAddress = { fullName: '', phone: '', houseNumber: '', addressLine1: '', landmark: '', city: '', state: '', postalCode: '' };
 
@@ -101,28 +102,27 @@ export default function AddressesScreen() {
 
   if (editing !== null) {
     return (
-      <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
-        <Stack.Screen options={{ title: editing === 'new' ? 'New address' : 'Edit address' }} />
-        <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + spacing.xxl }} keyboardShouldPersistTaps="handled">
-          {FORM.map((f) => (
-            <Field
-              key={f.key}
-              label={f.label}
-              placeholder={f.placeholder}
-              value={draft[f.key] ?? ''}
-              onChangeText={(v) => setDraft((d) => ({ ...d, [f.key]: v }))}
-              maxLength={f.max}
-              keyboardType={f.key === 'phone' ? 'phone-pad' : f.key === 'postalCode' ? 'number-pad' : 'default'}
-              autoCapitalize={f.key === 'postalCode' || f.key === 'phone' ? 'none' : 'words'}
-            />
-          ))}
-          <FormMessage text={error} tone="error" />
-          <View style={s.formButtons}>
-            <PremiumButton label="Cancel" variant="outline" onPress={() => setEditing(null)} disabled={save.isPending} style={{ flex: 1 }} />
-            <PremiumButton label="Save" variant="green" onPress={submit} loading={save.isPending} disabled={save.isPending} style={{ flex: 1 }} />
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+      <KeyboardPage style={s.screen} contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + spacing.xxl }}
+        header={<Stack.Screen options={{ title: editing === 'new' ? 'New address' : 'Edit address' }} />}
+      >
+        {FORM.map((f) => (
+          <Field
+            key={f.key}
+            label={f.label}
+            placeholder={f.placeholder}
+            value={draft[f.key] ?? ''}
+            onChangeText={(v) => setDraft((d) => ({ ...d, [f.key]: v }))}
+            maxLength={f.max}
+            keyboardType={f.key === 'phone' ? 'phone-pad' : f.key === 'postalCode' ? 'number-pad' : 'default'}
+            autoCapitalize={f.key === 'postalCode' || f.key === 'phone' ? 'none' : 'words'}
+          />
+        ))}
+        <FormMessage text={error} tone="error" />
+        <View style={s.formButtons}>
+          <PremiumButton label="Cancel" variant="outline" onPress={() => setEditing(null)} disabled={save.isPending} style={{ flex: 1 }} />
+          <PremiumButton label="Save" variant="green" onPress={submit} loading={save.isPending} disabled={save.isPending} style={{ flex: 1 }} />
+        </View>
+      </KeyboardPage>
     );
   }
 

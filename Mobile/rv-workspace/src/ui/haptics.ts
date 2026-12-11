@@ -5,10 +5,12 @@
  */
 import { Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { getPrefs } from '../settings/store';
 
 const native = Platform.OS === 'ios' || Platform.OS === 'android';
 const safe = (p: () => Promise<void>) => {
-  if (!native) return;
+  // Settings → Vibration off silences every tap of feedback.
+  if (!native || !getPrefs().vibrate) return;
   p().catch(() => {});
 };
 

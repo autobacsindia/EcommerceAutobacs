@@ -9,7 +9,8 @@
  * Role, team and other HR details are deliberately not here — HR manages those.
  */
 import { useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useQueryClient } from '@tanstack/react-query';
@@ -137,7 +138,7 @@ export default function EditProfile() {
   };
 
   return (
-    <ScrollView
+    <KeyboardAwareScrollView bottomOffset={spacing.xl}
       style={{ flex: 1, backgroundColor: colors.bg }}
       contentContainerStyle={[styles.page, layout.tablet && { width: layout.columnWidth, alignSelf: 'center' }]}
       keyboardShouldPersistTaps="handled"
@@ -213,7 +214,7 @@ export default function EditProfile() {
       <Text style={styles.small}>
         {"Your role and team are set by HR and can't be changed here. Notifications for each chat are under the chat's name → Notifications."}
       </Text>
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 
