@@ -167,6 +167,11 @@ export default function PaymentRequestForm({
   // A preview only: the server works out the credit itself (min(balance, bill)) and re-checks it under a lock.
   const preview = available && useCredit ? creditPreview(available.owed, Number(amount)) : null;
 
+  // A reimbursement is paid to the person, never to a saved supplier.
+  useEffect(() => { if (reimbursing) setPicked(null); }, [reimbursing]);
+  // An expense's "Pay to" also suggests saved suppliers: picking one links the payment to it.
+  const suggestSuppliers = paysSupplier || !reimbursing;
+
   /** A reimbursement is in rupees, and is paid to the person: fill their last UPI / bank once, if "Pay to" is still empty. */
   function prefillPayee() {
     const last = options?.reimbursement?.lastPayee;
@@ -223,7 +228,8 @@ export default function PaymentRequestForm({
     e.preventDefault();
     setError('');
     if (supplier && itemIds.length === 0) { setError('Choose the item(s) this payment is for.'); return; }
-    if (picked?.payment.method === 'none') { setError(`Add how we pay ${picked.name} (bank or UPI) in Suppliers first.`); return; }
+    // An expense may go to a saved supplier with no pay details yet: accounts fills them in.
+    if (paysSupplier && picked?.payment.method === 'none') { setError(`Add how we pay ${picked.name} (bank or UPI) in Suppliers first.`); return; }
     if (stock && !picked && !saveSupplier) { setError('Pick the supplier from the list, or tick “Save as a new supplier” — so it shows under that supplier and can be paid together.'); return; }
     if (paysSupplier && !picked && method === 'upi' && !payee.upiId.trim() && qr.length === 0) { setError('Enter their UPI ID, or attach their payment QR.'); return; }
     if (!picked && method === 'card' && last4Problem(card.cardLast4)) { setError(last4Problem(card.cardLast4)); return; }
@@ -236,7 +242,7 @@ export default function PaymentRequestForm({
       if (problem) { setError(problem); return; }
     }
     if (customising) {
-      const problem = customProblem(customDraft, customFigs) || (payee.name.trim().length < 2 ? 'Say who was paid — fill in “Pay to”.' : '');
+      const problem = customProblem(customDraft, customFigs) || (!picked && payee.name.trim().length < 2 ? 'Say who was paid — fill in “Pay to”.' : '');
       if (problem) { setError(problem); return; }
     }
     if (noteRequired && richTextToPlain(description).trim().length < 3) { setError(stock ? 'Say what was bought (for example “20 floor mats, bill 4471”).' : 'Add details — say what it was for.'); return; }
@@ -470,7 +476,12 @@ export default function PaymentRequestForm({
           <div>
             <label className={label} htmlFor="pr-payee">{paysSupplier ? 'Supplier' : 'Pay to'}</label>
             <input id="pr-payee" className={input} required={!optional || customising} minLength={2} maxLength={120} value={payee.name} onChange={set('name')} placeholder={paysSupplier ? 'Type the supplier name' : customising ? 'Who was paid (shop / person / company)' : 'Shop / person (optional)'} autoComplete="off" />
-            {paysSupplier && <SupplierSuggestions query={payee.name} onPick={setPicked} />}
+            {suggestSuppliers && <SupplierSuggestions query={payee.name} onPick={setPicked} />}
+            {!paysSupplier && suggestSuppliers && payee.name.trim() && (
+              <p className="mt-1 text-xs text-gray-500" role="status">
+                Not a saved supplier — paid by name only. Pick from the list to link it to a supplier.
+              </p>
+            )}
           </div>
         )}
       </div>
@@ -482,9 +493,9 @@ export default function PaymentRequestForm({
         </button>
       )}
 
-      {paysSupplier && picked && (
+      {picked && (
         <div>
-          <span className={label}>Saved supplier</span>
+          <span className={label}>{paysSupplier ? 'Saved supplier' : 'Pay to — saved supplier'}</span>
           <SupplierPicker picked={picked} onPick={(p) => { setPicked(p); setUseCredit(false); }} />
           {available && (
             <div className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900" aria-label="Supplier credit">
