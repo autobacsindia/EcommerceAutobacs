@@ -24,14 +24,14 @@ it('shows the offer and the amount actually paid', () => {
   });
   expect(text).toMatch(/Order total: ₹2,176\.00/);
   expect(text).toMatch(/Razorpay offer \(Flat ₹100 off on Amex\): -₹100\.00/);
-  // Shipping here is "extra, paid on delivery", so the label reads "Total (excl. shipping)".
-  expect(text).toMatch(/Total \(excl\. shipping\): ₹2,076\.00/);
+  // No delivery fee on this order: shipping is free, and the label is plain "Total Paid".
+  expect(text).toMatch(/Total Paid: ₹2,076\.00/);
   expect(html).toContain('Razorpay offer (Flat ₹100 off on Amex)');
 });
 
 it('an order without an offer is unchanged', () => {
   const { text } = orderConfirmationEmail({ order: order(), company });
-  expect(text).toMatch(/Total \(excl\. shipping\): ₹2,176\.00/);
+  expect(text).toMatch(/Total Paid: ₹2,176\.00/);
   expect(text).not.toContain('Razorpay offer');
   expect(text).not.toContain('Order total:');
 });

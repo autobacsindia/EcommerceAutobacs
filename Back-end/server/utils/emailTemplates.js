@@ -10,6 +10,7 @@ import { discountLabel } from './quoteDiscount.js';
 import { deliveryFeeBreakdown } from './deliveryFeeBreakdown.js';
 import { saleEventName } from '../config/festivalThemes.js';
 import { streetLines } from './deliveryAddress.js';
+import { deliveryEstimateText } from './deliveryEstimateText.js';
 
 /**
  * The plain-text name of one display line, WITH its variant.
@@ -574,7 +575,7 @@ ${companyName}`;
   return { subject, text, html };
 };
 
-export const orderConfirmationEmail = ({ order, user = null, company = {}, paymentLabel = '' }) => {
+export const orderConfirmationEmail = ({ order, user = null, company = {}, paymentLabel = '', deliveryEstimate = null }) => {
   const inr = (n) =>
     `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   // Same sequential number the attached PDF shows (falls back to AB-<id> if unassigned).
@@ -592,15 +593,15 @@ export const orderConfirmationEmail = ({ order, user = null, company = {}, payme
   const companyName = company.name || 'Autobacs India';
   const supportEmail = company.email || 'support@autobacsindia.com';
 
-  // Mirror the invoice PDF: when no shipping charge is on the order (the common
-  // case), the customer pays the courier on delivery, by cash or GPay / UPI —
-  // never render it as ₹0.00, and never as free.
-  // Orders with itemised delivery fees paid them at checkout (or had them waived by
-  // the Black Friday offer) — never "paid on delivery".
+  // One shipping rule (owner, 2026-12-11, pilot order #C969B00F): delivery is charged
+  // at checkout or not at all — nothing is ever collected at the door. So an order with
+  // no delivery fees and no shipping charge shows "₹0.00 (no delivery fee)", never
+  // "pay the courier" / "paid on delivery". Display text only: no total changes.
+  // Orders with itemised delivery fees show them from the snapshot below.
   const fees = order.deliveryFees || null;
-  const shippingExtra = !fees && !(Number(order.shippingCost) > 0);
-  const shippingValue = shippingExtra
-    ? 'Extra — paid on delivery'
+  const noShippingCharge = !fees && !(Number(order.shippingCost) > 0);
+  const shippingValue = noShippingCharge
+    ? `${inr(0)} (no delivery fee)`
     : fees?.offer?.applied
       ? `${inr(0)} (${saleEventName(fees.offer.code)} offer — you saved ${inr(fees.offer.saving)})`
       : inr(order.shippingCost);
@@ -620,7 +621,9 @@ export const orderConfirmationEmail = ({ order, user = null, company = {}, payme
   const payableText = feeView
     ? `You paid: products ${inr(feeView.payable.products)} + delivery fees ${inr(feeView.payable.fees)}`
     : '';
-  const shippingNote = 'Shipping is not included in this total. You pay it to the courier on delivery, by cash or GPay / UPI.';
+  // "Expected delivery: Wed 17 Dec – Sat 20 Dec" — same words as the order page; none
+  // when the estimate is unknown (no PIN, an item we cannot time).
+  const estimateLine = deliveryEstimateText(deliveryEstimate);
 
   const subject = `Order confirmed — ${ref}`;
 
@@ -658,8 +661,8 @@ ${itemsText}
 
 Subtotal: ${inr(order.subtotal)}
 ${order.couponDiscount ? `Coupon discount: -${inr(order.couponDiscount)}\n` : ''}${order.karmaDiscount ? `Karma points: -${inr(order.karmaDiscount)}\n` : ''}${order.salesDiscount?.amount ? `${discountLabel(order.salesDiscount.percent)}: -${inr(order.salesDiscount.amount)}\n` : ''}${feeText}
-${offer ? `Order total: ${inr(order.totalAmount)}\n${offerLabel}: -${inr(offer.discount)}\n` : ''}${shippingExtra ? 'Total (excl. shipping)' : 'Total Paid'}: ${inr(paidAmount)}${payableText ? `\n${payableText}` : ''}${shippingExtra ? `\n\n${shippingNote}` : ''}
-
+${offer ? `Order total: ${inr(order.totalAmount)}\n${offerLabel}: -${inr(offer.discount)}\n` : ''}Total Paid: ${inr(paidAmount)}${payableText ? `\n${payableText}` : ''}
+${estimateLine ? `\n${estimateLine}\n` : ''}
 Your order summary is attached to this email as a PDF.
 ${gstNote}
 
@@ -735,11 +738,11 @@ ${companyName}
           ${feeView ? feeRowsHtml : totalsRow('Shipping', shippingValue)}
           ${offer ? totalsRow('Order total', inr(order.totalAmount)) : ''}
           ${offer ? totalsRow(offerLabel, `- ${inr(offer.discount)}`) : ''}
-          ${totalsRow(shippingExtra ? 'Total (excl. shipping)' : 'Total Paid', inr(paidAmount), true)}
+          ${totalsRow('Total Paid', inr(paidAmount), true)}
           ${payableText ? `<tr><td colspan="3" style="padding:4px 0;text-align:right;font-size:12px;color:#555;">${payableText}</td></tr>` : ''}
         </tfoot>
       </table>
-      ${shippingExtra ? `<p style="margin-top:12px;font-size:13px;color:#666;">${shippingNote}</p>` : ''}
+      ${estimateLine ? `<p style="margin-top:16px;padding:10px 12px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;font-size:14px;">🚚 <strong>${escapeHtml(estimateLine)}</strong></p>` : ''}
 
       <p style="margin-top:24px;background:#f0f9ff;border:1px solid #bae6fd;padding:12px;border-radius:6px;font-size:14px;">
         📎 Your order summary is attached to this email as a PDF.<br>
@@ -1093,7 +1096,7 @@ const formatRupees = (n) =>
  *   step (already shown to the customer on the order page)
  * @returns {Object} - { subject, text, html }
  */
-export const orderStatusEmail = ({ order, user = null, status, company = {}, payment = null, shipment = null, refund = null, note = '' }) => {
+export const orderStatusEmail = ({ order, user = null, status, company = {}, payment = null, shipment = null, refund = null, note = '', deliveryEstimate = null }) => {
   /*
     PARTIAL SHIPMENT. `shipment` present means this email is about ONE parcel of an
     order going out in several. The customer must be told which box this is, what is in
@@ -1343,12 +1346,17 @@ export const orderStatusEmail = ({ order, user = null, status, company = {}, pay
     ? '\n\nBefore you open it: please record one continuous, unedited video while opening your parcel, starting with the sealed package and shipping label in view. We need this video for any return or replacement.'
     : '';
 
+  // Shipped email only: when to expect it ("Expected by Thu 18 Dec"), the same line
+  // the order page shows. None when unknown — never a guessed date.
+  const estimateLine = status === 'shipped' ? deliveryEstimateText(deliveryEstimate) : null;
+  const estimateText = estimateLine ? `\n\n${estimateLine}` : '';
+
   const text = `
 Hi ${name},
 
 ${blurb}
 
-Order: ${ref}${stepNoteText}${payText}${trackingText}${itemsText}${stillToComeText}${emiText}${unboxingText}
+Order: ${ref}${stepNoteText}${payText}${estimateText}${trackingText}${itemsText}${stillToComeText}${emiText}${unboxingText}
 
 Questions? Contact us at ${supportEmail}.
 
@@ -1423,6 +1431,7 @@ ${companyName}
       ${stepNote ? `<p style="margin:12px 0;padding:12px 16px;background:#f7f7f7;border-radius:8px;font-size:14px;color:#555;">Courier note: ${esc(stepNote)}</p>` : ''}
       ${payUrl ? `<p style="margin:20px 0;"><a href="${esc(payUrl)}" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:12px 24px;border-radius:6px;font-size:15px;font-weight:600;">${payLabel}</a></p>` : ''}
       ${emiBlock}
+      ${estimateLine ? `<p style="margin:16px 0 0;padding:10px 12px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;font-size:14px;">🚚 <strong>${esc(estimateLine)}</strong></p>` : ''}
       ${trackingBlock}
       ${itemsTable}
       ${stillToComeTable}

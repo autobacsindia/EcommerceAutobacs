@@ -78,7 +78,7 @@ export default function TermsPage() {
       heading: '6. Pricing and Payment',
       content: (
         <>
-          <p className="mb-3">All prices are listed in Indian Rupees (INR) and are inclusive of applicable Goods and Services Tax (GST), unless stated otherwise on the product page. Prices are subject to change without notice. Shipping charges, where applicable, are additional and are shown at checkout or payable on delivery. We reserve the right to refuse or cancel any order for any reason, including but not limited to:</p>
+          <p className="mb-3">All prices are listed in Indian Rupees (INR) and are inclusive of applicable Goods and Services Tax (GST), unless stated otherwise on the product page. Prices are subject to change without notice. Delivery fees, where applicable, are shown at checkout and paid with your order; nothing is collected on delivery. We reserve the right to refuse or cancel any order for any reason, including but not limited to:</p>
           <ul className="space-y-1.5 pl-4">
             {['Product unavailability', 'Errors in pricing or product information', 'Suspicion of fraudulent activity'].map(item => (
               <li key={item} className="flex items-start gap-2"><span className="text-gold mt-1">—</span><span>{item}</span></li>

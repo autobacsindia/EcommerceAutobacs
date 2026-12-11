@@ -187,7 +187,7 @@ export function offerChoice(raw) {
 
 /**
  * The fee block for one quote, or null while fees are switched off (today's
- * "paid on delivery" behaviour — nothing is charged, nothing shown).
+ * no-fee behaviour — nothing is charged; shown as ₹0).
  *
  * Without a valid PIN there are no fees yet (`needsPin: true`, no lines, total 0): the
  * shipping rate depends on the distance and the remote-area list, so a number shown

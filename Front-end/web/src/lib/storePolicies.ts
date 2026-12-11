@@ -20,12 +20,12 @@ export interface TrustBadge {
 export const TRUST_BADGES: TrustBadge[] = [
   { icon: 'Shield', label: 'Genuine Products' },
   { icon: 'CreditCard', label: 'Secure Checkout' },
-  { icon: 'Truck', label: 'Shipping extra, paid on delivery' },
+  { icon: 'Truck', label: 'No delivery fee' },
 ];
 
 /** The shipping statement, true for whichever way delivery is charged right now. */
 export function shippingStatement(chargeAtCheckout: boolean): string {
-  return chargeAtCheckout ? 'Delivery fees shown at checkout' : 'Shipping extra, paid on delivery';
+  return chargeAtCheckout ? 'Delivery fees shown at checkout' : 'No delivery fee';
 }
 
 /** TRUST_BADGES with the shipping badge worded for the current delivery-fee mode. */

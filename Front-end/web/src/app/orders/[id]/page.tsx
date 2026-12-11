@@ -861,7 +861,7 @@ export default function OrderDetailPage() {
               <div className="flex justify-between"><span className="text-ink-muted">Subtotal (before GST)</span><span className="text-ink/70">{(order.priceUpdate?.subtotalBeforeTax ?? order.subtotalBeforeTax) != null ? formatRupees((order.priceUpdate?.subtotalBeforeTax ?? order.subtotalBeforeTax) as number, { exact: true }) : '—'}</span></div>
               <div className="flex justify-between"><span className="text-ink-muted">Tax</span><span className="text-ink/70">{formatRupees((order.priceUpdate?.tax ?? order.tax ?? 0), { exact: true })}</span></div>
               {/* Itemised delivery fees from the order's own snapshot (older orders: one
-                  Shipping row, "paid on delivery" when nothing was charged online). */}
+                  Shipping row, "₹0 (no delivery fee)" when nothing was charged). */}
               <OrderDeliveryFees fees={order.deliveryFees} shippingCost={order.shippingCost} savings={order.savings ?? null} />
               {(order.discount || 0) > 0 && (
                 <div className="flex justify-between"><span className="text-ink-muted">{order.salesDiscount?.percent ? `Discount (${order.salesDiscount.percent}%)` : 'Discount'}</span><span className="text-green-700">-{formatRupees((order.discount || 0), { exact: true })}</span></div>

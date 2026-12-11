@@ -104,7 +104,7 @@ export default function DeliveryFeeBreakdown({
         {pinBox}
         <div className="flex justify-between text-sm">
           <span className="text-ink-muted font-display">Shipping</span>
-          <span className="text-ink-muted font-display text-xs">Extra — paid on delivery</span>
+          <span className="text-ink-muted font-display text-xs">₹0 (no delivery fee)</span>
         </div>
       </div>
     );

@@ -20,6 +20,18 @@ import { PARCEL_STEP } from '../utils/parcelSteps.js';
 import { notificationKey, stillRelevant, paymentFailedEmailDelayMs } from './orderNotificationRules.js';
 
 /**
+ * The order's delivery estimate for the email, or null. Loaded lazily: the estimator
+ * pulls in the catalogue and delivery-fee services, which an email path should not
+ * load at import time. Never throws — an estimate must not block an email.
+ */
+const emailDeliveryEstimate = (order) => import('./deliveryEstimateService.js')
+  .then((m) => m.orderDeliveryEstimate(order))
+  .catch((err) => {
+    console.warn(`[DeliveryEstimate] order ${order?._id}: ${err?.message}`);
+    return null;
+  });
+
+/**
  * Download a URL into a Buffer (used to fetch the Cloudinary-hosted shipping slip
  * for email attachment). Uses global fetch (Node ≥ 18). Throws on non-2xx.
  * @param {string} url
@@ -123,8 +135,11 @@ export const emailOrderStatusUpdate = async (orderId, status, opts = {}) => {
     }
   }
 
+  // Shipped email: when to expect it. Null (no line) when it can't be told honestly.
+  const deliveryEstimate = status === 'shipped' ? await emailDeliveryEstimate(order) : null;
+
   const result = await emailHandler.sendOrderStatusUpdate({
-    to, order, status, user, attachments, payment, shipment, refund, note, logKey: key,
+    to, order, status, user, attachments, payment, shipment, refund, note, logKey: key, deliveryEstimate,
   });
 
   // Only mark as notified when the provider actually accepted it, so a transient

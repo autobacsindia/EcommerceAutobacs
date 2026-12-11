@@ -1296,7 +1296,7 @@ function AdminOrderDetailPageInner() {
                 fees={order.deliveryFees}
                 shippingCost={order.shippingCost}
                 admin
-                legacyNoChargeLabel="₹0 (any courier charge is paid on delivery)"
+                legacyNoChargeLabel="₹0 (no delivery fee)"
               />
               
               {order.discount > 0 && (

@@ -1,8 +1,9 @@
 /**
- * Shipping is never charged on the website: the customer pays the courier on
- * delivery, by cash or GPay / UPI. A customer was told "Free on every order" by
- * the Shipping page after that stopped being true, and the product page said
- * "Shipping calculated at checkout" — checkout never adds shipping.
+ * Delivery is charged at checkout (itemised fees) or not at all; nothing is ever
+ * collected at the door (owner, 2026-12-11). A customer was once told "Free on every
+ * order" by the Shipping page when that was not true, so customer-facing wording
+ * never promises "free" delivery in general — an order with no fee says
+ * "₹0 (no delivery fee)" — and never says "paid on delivery" / "pay the courier".
  *
  * This scans every customer-facing source file for wording that promises free
  * delivery or a shipping charge at checkout. Admin screens are skipped: the
@@ -13,7 +14,7 @@ import fs from 'fs';
 import path from 'path';
 
 const SRC = path.join(__dirname, '..');
-const FORBIDDEN = /free (shipping|delivery)|delivery is free|shipping is free|free on every order|calculated at (checkout|delivery)|shipping at checkout/i;
+const FORBIDDEN = /free (shipping|delivery)|delivery is free|shipping is free|free on every order|calculated at (checkout|delivery)|shipping at checkout|paid on delivery|pay(s)? (it )?(to )?the courier|to the courier on|cash or gpay/i;
 
 const isCustomerFacing = (file: string) =>
   /\.(tsx?|jsx?)$/.test(file) &&
@@ -27,7 +28,7 @@ const walk = (dir: string): string[] =>
     return e.isDirectory() ? walk(p) : isCustomerFacing(p) ? [p] : [];
   });
 
-it('no customer-facing page says shipping is free or charged at checkout', () => {
+it('no customer-facing page says shipping is free, paid on delivery, or paid to the courier', () => {
   const hits = walk(SRC).flatMap((file) =>
     fs.readFileSync(file, 'utf8').split('\n')
       .map((line, i) => ({ line, at: `${path.relative(SRC, file)}:${i + 1}` }))

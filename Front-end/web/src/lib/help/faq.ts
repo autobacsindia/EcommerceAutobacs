@@ -10,7 +10,7 @@
  *   • cancellation  — app/terms ("7. Orders and Cancellations")
  *   • refund timing — app/returns (inspection, then 5–9 business days)
  *   • return policy — RETURN_POLICY_SUMMARY (lib/constants.ts)
- *   • delivery      — extra, paid to the courier on delivery (checkout sends
+ *   • delivery      — charged at checkout (or free), never at the door (checkout sends
  *                     shippingCost: 0, so nothing is charged online);
  *                     standard times as app/shipping states them
  *
@@ -80,7 +80,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
       },
       {
         question: 'How much does shipping cost?',
-        answer: "Delivery depends on the parcel's size and weight and your PIN code. When delivery fees are charged online, each fee is listed in your cart and at checkout before you pay; otherwise you pay the courier on delivery by cash or GPay / UPI.",
+        answer: "Delivery depends on the parcel's size and weight and your PIN code. Any delivery fee is listed in your cart and at checkout before you pay, and paid with your order. Nothing is collected at your door.",
       },
       {
         question: 'Do you ship internationally?',

@@ -611,8 +611,8 @@ function CartPageContent() {
                   <span>{quote ? formatPrice(quote.tax, { exact: true }) : '—'}</span>
                 </div>
                 {/* Delivery fees, itemised and server-computed, with the Black Friday
-                    button. While the shop has fees off this prints the old "Extra —
-                    paid on delivery" row instead. Fees appear once a PIN is entered. */}
+                    button. While the shop has fees off this prints a
+                    "₹0 (no delivery fee)" row instead. Fees appear once a PIN is entered. */}
                 <CouponGiftCelebration
                   armedCode={celebrateCode}
                   onDisarm={disarmCelebration}
@@ -762,8 +762,7 @@ function CartPageContent() {
                       You were referred — apply{' '}
                       <strong className="font-mono text-gold">{quote.suggestedCoupon.code}</strong>
                       {/* Nothing is promised when it saves nothing: a free-shipping coupon
-                          waives nothing, because shipping is never charged online — the
-                          customer pays the courier on delivery. */}
+                          waives nothing when no delivery fee is charged. */}
                       {quote.suggestedCoupon.estimatedDiscount > 0 && (
                         <> to save {formatPrice(quote.suggestedCoupon.estimatedDiscount)}</>
                       )}

@@ -19,6 +19,7 @@ import { useCurrency } from '@/context/CurrencyContext';
 // --- Mocks ---
 
 // Mock API Client
+jest.mock('@/hooks/queries/useDeliveryEstimates', () => ({ useDeliveryEstimates: () => ({ estimates: null, pending: false }) }));
 jest.mock('@/lib/api', () => ({
   __esModule: true,
   default: {
