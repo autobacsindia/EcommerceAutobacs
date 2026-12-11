@@ -8,6 +8,9 @@
  * WhatsApp-style bar (owner, 2026-11-22): white, hairline top border, the
  * active tab in a soft green pill — see src/ui/FloatingTabBar.tsx for the
  * safe-area handling (iOS home indicator, Android gesture and 3-button nav).
+ * While the 3D garage is switched off (src/features.ts, owner 2026-12-11) the
+ * Cart is back in the bar and the Garage button is hidden.
+ *
  * The Reels tab is a white hub now; the full-screen player is the stack
  * route /reels/watch, which has no tab bar, so no tab needs a dark surround.
  */
@@ -15,6 +18,8 @@ import { Tabs, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { ColorValue } from 'react-native';
 import { FloatingTabBar } from '../../src/ui';
+import { useApp } from '../../src/store';
+import { GARAGE_3D } from '../../src/features';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 function icon(off: IconName, on: IconName) {
@@ -28,10 +33,11 @@ function icon(off: IconName, on: IconName) {
 const GarageIcon = icon('car-sport-outline', 'car-sport');
 
 /** Screens that stay in the tab navigator but have no button in the bar. */
-const HIDDEN = ['cart'];
+const HIDDEN = GARAGE_3D ? ['cart'] : ['garage3d'];
 
 export default function TabsLayout() {
   const router = useRouter();
+  const { cart } = useApp();
 
   return (
     <Tabs
@@ -53,7 +59,11 @@ export default function TabsLayout() {
           },
         }}
       />
-      <Tabs.Screen name="cart" options={{ title: 'Cart' }} />
+      <Tabs.Screen
+        name="cart"
+        // The count is display-only (the cart badge may be optimistic per CLAUDE.md).
+        options={{ title: 'Cart', tabBarIcon: icon('cart-outline', 'cart'), tabBarBadge: cart.totalItems || undefined }}
+      />
       <Tabs.Screen name="account" options={{ title: 'Account', tabBarIcon: icon('person-outline', 'person') }} />
     </Tabs>
   );

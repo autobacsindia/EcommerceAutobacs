@@ -18,6 +18,7 @@ import { EmptyState, ErrorState, IconButton, Overline, PremiumButton, PressScale
 import { DEFAULT_SHOWROOM_CAR, showroomCarFor } from '../src/garage/slots';
 import { vehicleKey, vehicleName } from '../src/garage/vehicles';
 import { useApp } from '../src/store';
+import { GARAGE_3D } from '../src/features';
 
 export default function GarageScreen() {
   const router = useRouter();
@@ -51,7 +52,7 @@ export default function GarageScreen() {
       setAdding(false);
       setMake(null);
       const car3d = showroomCarFor(pickedMake, model);
-      if (toShowroom && car3d) {
+      if (GARAGE_3D && toShowroom && car3d) {
         router.replace(`/showroom?car=${car3d.slug}`);
         return;
       }
@@ -71,7 +72,8 @@ export default function GarageScreen() {
 
   // The 3D garage exists for a few cars only. The current vehicle opens its own;
   // a customer whose vehicle has none yet is offered the first car to try it.
-  const ownShowroom = garage ? showroomCarFor(garage.make, garage.model) : null;
+  // Switched off (src/features.ts): no 3D buttons or "coming soon" lines at all.
+  const ownShowroom = GARAGE_3D && garage ? showroomCarFor(garage.make, garage.model) : null;
   const tryCar = ownShowroom ?? DEFAULT_SHOWROOM_CAR;
 
   return (
@@ -120,7 +122,7 @@ export default function GarageScreen() {
                 onPress={() => router.push(`/showroom?car=${ownShowroom.slug}`)}
                 style={{ marginTop: spacing.lg }}
               />
-            ) : (
+            ) : GARAGE_3D && (
               <Text style={s.soon}>The 3D garage for the {garage.model || garage.make} is coming soon.</Text>
             )}
             <PremiumButton
@@ -158,7 +160,7 @@ export default function GarageScreen() {
                   >
                     <Ionicons name={on ? 'checkmark-circle' : 'car-sport-outline'} size={16} color={on ? colors.green : colors.steel} />
                     <Text style={[s.myText, on && s.tileTextOn]} numberOfLines={1}>{vehicleName(v)}</Text>
-                    {!!showroomCarFor(v.make, v.model) && <Ionicons name="cube-outline" size={13} color={on ? colors.green : colors.muted} />}
+                    {GARAGE_3D && !!showroomCarFor(v.make, v.model) && <Ionicons name="cube-outline" size={13} color={on ? colors.green : colors.muted} />}
                   </PressScale>
                 );
               })}
@@ -179,7 +181,7 @@ export default function GarageScreen() {
           </>
         )}
 
-        {!ownShowroom && (
+        {GARAGE_3D && !ownShowroom && (
           <PressScale
             onPress={() => router.push(`/showroom?car=${tryCar.slug}`)}
             haptic="light"
