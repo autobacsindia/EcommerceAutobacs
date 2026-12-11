@@ -4,7 +4,8 @@
  * Nothing here is optimistic: the screen shows the reply the SERVER saved.
  */
 import { useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { RefreshControl, StyleSheet, Switch, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { ReplyDeadline } from '../../src/features/ReplyDeadline';
@@ -105,9 +106,9 @@ function Detail({
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['bottom']}>
       <Stack.Screen options={{ title: e.ref }} />
-      <ScrollView
+      <KeyboardAwareScrollView bottomOffset={spacing.xl}
         contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.md }}
-        keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.green} />}
       >
         <View style={[styles.chip, { backgroundColor: s.bg }]}>
@@ -213,7 +214,7 @@ function Detail({
         ) : null}
         {formError ? <Banner tone="error">{formError}</Banner> : null}
         {footer}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }

@@ -12,6 +12,7 @@ import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
@@ -54,15 +55,18 @@ export default function RootLayout() {
   if (!fontsLoaded) return null;
   return (
     <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <SessionProvider>
-          <StatusBar style="dark" />
-          <Gate />
-          <OfflineBanner />
-          <UpdateBanner />
-          {IS_MOCK ? <DemoRibbon /> : null}
-        </SessionProvider>
-      </QueryClientProvider>
+      {/* Feeds the keyboard's live height to every Screen, so the box being typed in stays above it. */}
+      <KeyboardProvider>
+        <QueryClientProvider client={queryClient}>
+          <SessionProvider>
+            <StatusBar style="dark" />
+            <Gate />
+            <OfflineBanner />
+            <UpdateBanner />
+            {IS_MOCK ? <DemoRibbon /> : null}
+          </SessionProvider>
+        </QueryClientProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }

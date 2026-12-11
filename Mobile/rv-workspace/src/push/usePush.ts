@@ -32,6 +32,7 @@ import { classifyTokenError, pushStatus, type PushStatus } from './status';
 import { createTapHandler } from './tap';
 import { savedToken } from './token';
 import { createTokenGate } from './tokenGate';
+import { getPrefs } from '../settings/store';
 
 export type { PushStatus };
 
@@ -39,8 +40,9 @@ const native = Platform.OS === 'ios' || Platform.OS === 'android';
 
 if (native) {
   Notifications.setNotificationHandler({
+    // An alert that arrives while the app is open: Settings → Sounds decides whether it rings.
     handleNotification: async () => ({
-      shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: true,
+      shouldShowBanner: true, shouldShowList: true, shouldPlaySound: getPrefs().sound, shouldSetBadge: true,
     }),
   });
 }

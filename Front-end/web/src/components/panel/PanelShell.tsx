@@ -10,6 +10,8 @@ import PanelThemeSwitch from './PanelThemeSwitch';
 import { PANEL_BRAND } from '@/lib/panelBrand';
 import PersonFace from '@/components/profile/PersonFace';
 import { moreCount } from './navMore';
+import { searchNav } from './navSearch';
+import { modKeyLabel, useHotkeys } from './shortcuts';
 import './panel.css';
 
 export type PanelNavItem = {
@@ -49,16 +51,13 @@ const writePinned = (on: boolean) => { try { localStorage.setItem(RAIL_PIN_KEY, 
 const PEEK_OPEN_MS = 120;
 const PEEK_CLOSE_MS = 220;
 
-/** Every word typed must appear in the item's label, keywords or group name. */
+/** The menu search (see navSearch.ts): every link the person was given, best match first. */
 export function matchNav(sections: PanelNavSection[], query: string): { item: PanelNavItem; group?: string }[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
-  return sections.flatMap((section) => [...section.items, ...(section.more ?? [])].map((item) => ({ item, group: section.title })))
-    .filter(({ item, group }) => {
-      const text = `${item.label} ${item.keywords ?? ''} ${group ?? ''}`.toLowerCase();
-      return words.every((w) => text.includes(w));
-    });
+  return searchNav(sections, query);
 }
+
+/** Below Tailwind's `md`: the menu is the slide-in drawer. */
+const isPhoneWidth = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && !window.matchMedia('(min-width: 768px)').matches;
 
 /**
  * The frame shared by the admin and team panels: a deep emerald sidebar with
@@ -127,6 +126,13 @@ export default function PanelShell({
   // on navigation so the next page opens it only if it lives inside "More".
   const [moreOpen, setMoreOpen] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState('');
+  // The highlighted result (arrow keys); Enter opens it.
+  const [hl, setHl] = useState(0);
+  const searchRef = useRef<HTMLInputElement>(null);
+  // Bumped by the / and Ctrl/⌘+K shortcuts: focus the box once the menu has opened.
+  const [focusAsk, setFocusAsk] = useState(0);
+  const [modLabel, setModLabel] = useState('Ctrl');
+  useEffect(() => { setModLabel(modKeyLabel()); }, []);
   const [pinned, setPinned] = useState(false);
   const [peek, setPeek] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -150,7 +156,31 @@ export default function PanelShell({
   const rail = isRail && !menuOpen && !overlay;
 
   // A tap on a link navigates; the drawer must not stay over the new page.
-  useEffect(() => { setMenuOpen(false); setPeek(false); setMoreOpen({}); setQuery(''); }, [pathname]);
+  useEffect(() => { setMenuOpen(false); setPeek(false); setMoreOpen({}); setQuery(''); setHl(0); }, [pathname]);
+
+  /*
+    / or Ctrl/⌘+K: jump to "Find a page" from anywhere. On a phone that opens the
+    drawer, on the slim rail it opens the rail. A screen that already owns the key
+    keeps it: Tasks uses / for its own search, Chat uses Ctrl/⌘+K to switch chats.
+  */
+  const askFocus = (e: KeyboardEvent) => {
+    e.preventDefault();
+    if (isPhoneWidth()) setMenuOpen(true);
+    else if (hoverRail && !pinned) { if (timer.current) clearTimeout(timer.current); setPeek(true); }
+    setFocusAsk((n) => n + 1);
+  };
+  const onTasks = /\/tasks(\/|$)/.test(pathname ?? '');
+  const onChat = /\/chat(\/|$)/.test(pathname ?? '');
+  useHotkeys([
+    { key: '/', run: (e) => { if (!onTasks) askFocus(e); } },
+    { key: 'k', mod: true, run: (e) => { if (!onChat) askFocus(e); } },
+  ], searchable);
+  useEffect(() => {
+    if (!focusAsk) return undefined;
+    // After the drawer / rail has drawn the box.
+    const id = requestAnimationFrame(() => { searchRef.current?.focus(); searchRef.current?.select(); });
+    return () => cancelAnimationFrame(id);
+  }, [focusAsk]);
   useEffect(() => {
     if (!menuOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
@@ -163,16 +193,50 @@ export default function PanelShell({
   const offset = !isRail ? 'md:ml-64' : hoverRail ? 'md:ml-[60px]' : 'md:ml-[76px]';
   const railEvents = hoverRail && !pinned ? {
     onMouseEnter: () => peekLater(true),
-    onMouseLeave: () => peekLater(false),
+    // Not while the person is typing in "Find a page": the box would vanish under them.
+    onMouseLeave: () => { if (document.activeElement !== searchRef.current) peekLater(false); },
     onFocus: () => { if (timer.current) clearTimeout(timer.current); setPeek(true); },
     onBlur: (e: FocusEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) peekLater(false); },
     onKeyDown: (e: ReactKeyboardEvent) => { if (e.key === 'Escape' && peek) { e.stopPropagation(); setPeek(false); } },
   } : {};
 
-  const navLink = ({ href, label, icon: Icon, active, count }: PanelNavItem) => (
+  const searching = searchable && !!query.trim() && !rail;
+  const hits = searching ? matchNav(sections, query) : [];
+  const hitId = (i: number) => `panel-find-${i}`;
+  const openHit = (i: number) => {
+    const link = document.getElementById(hitId(i));
+    if (!link) return;
+    link.click();
+    // The current page does not navigate, so clear the search here too.
+    setQuery('');
+    setHl(0);
+    setMenuOpen(false);
+  };
+  const onSearchKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!hits.length) return;
+      e.preventDefault();
+      const next = (hl + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length;
+      setHl(next);
+      document.getElementById(hitId(next))?.scrollIntoView?.({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      if (!hits.length) return;
+      e.preventDefault();
+      openHit(Math.min(hl, hits.length - 1));
+    } else if (e.key === 'Escape') {
+      if (query) { e.stopPropagation(); setQuery(''); setHl(0); return; }
+      // Already empty: leave the box; the menu / rail's own Escape closes it.
+      e.currentTarget.blur();
+    }
+  };
+
+  const navLink = ({ href, label, icon: Icon, active, count }: PanelNavItem, hit?: number) => (
     <Link
       key={href}
       href={href}
+      id={hit === undefined ? undefined : hitId(hit)}
+      data-hl={hit === undefined ? undefined : hit === hl}
+      onClick={hit === undefined ? undefined : () => setMenuOpen(false)}
       aria-current={active ? 'page' : undefined}
       title={rail ? label : undefined}
       className={`pn-nav flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${rail ? 'md:justify-center md:px-0' : ''}`}
@@ -245,34 +309,47 @@ export default function PanelShell({
             <label className="pn-search flex items-center gap-2 rounded-xl px-3 py-2">
               <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
               <input
+                ref={searchRef}
                 type="search"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); } }}
+                onChange={(e) => { setQuery(e.target.value); setHl(0); }}
+                onKeyDown={onSearchKey}
                 placeholder="Find a page…"
                 aria-label="Find a page in the menu"
+                aria-controls="panel-find-results"
+                aria-activedescendant={hits.length ? hitId(Math.min(hl, hits.length - 1)) : undefined}
+                autoComplete="off"
+                enterKeyHint="go"
                 className="min-w-0 flex-1 bg-transparent text-sm outline-none"
               />
+              {!query && (
+                // Desktop only: phones have no keyboard shortcuts.
+                <span className="pn-search-key hidden shrink-0 rounded-md px-1.5 text-[11px] font-semibold leading-5 md:inline" aria-hidden="true" title={`Press / or ${modLabel}+K`}>
+                  {modLabel === '⌘' ? '⌘K' : '/'}
+                </span>
+              )}
             </label>
           </div>
         )}
 
         <nav aria-label="Panel menu" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-          {searchable && query.trim() && !rail ? (() => {
-            const hits = matchNav(sections, query);
-            return hits.length ? (
-              <div className="space-y-0.5" aria-live="polite">
-                {hits.map(({ item, group }) => (
-                  <div key={item.href}>
-                    {navLink(item)}
-                    {group && <p className="pn-side-muted -mt-1 truncate pb-1 pl-[42px] text-[11px]">in {group}</p>}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="pn-side-muted px-3 py-2 text-sm" aria-live="polite">No page matches “{query.trim()}”.</p>
-            );
-          })() : sections.map((section, i) => {
+          {searching ? (
+            <div id="panel-find-results">
+              <p className="sr-only" aria-live="polite">{hits.length ? `${hits.length} page${hits.length === 1 ? '' : 's'} found` : ''}</p>
+              {hits.length ? (
+                <div className="space-y-0.5">
+                  {hits.map(({ item, group }, i) => (
+                    <div key={item.href}>
+                      {navLink(item, i)}
+                      {group && <p className="pn-side-muted -mt-1 truncate pb-1 pl-[42px] text-[11px]">in {group}</p>}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="pn-side-muted px-3 py-2 text-sm" aria-live="polite">No page matches “{query.trim()}”.</p>
+              )}
+            </div>
+          ) : sections.map((section, i) => {
             const open = !section.title || section.expanded !== false || rail;
             return (
               <div key={section.title || i} className={section.title ? 'pt-2' : ''}>
@@ -314,7 +391,7 @@ export default function PanelShell({
                 ))}
                 {open && (
                   <div className={`mt-0.5 space-y-0.5${section.icon && section.title && !rail ? ' pn-group-list ml-4 pl-2' : ''}`}>
-                    {section.items.map(navLink)}
+                    {section.items.map((it) => navLink(it))}
                     {!!section.more?.length && (() => {
                       const key = section.title || String(i);
                       const hasActive = section.more.some((m) => m.active);
@@ -344,7 +421,7 @@ export default function PanelShell({
                           </button>
                           {isOpen && (
                             <div id={listId} className={`pn-more-list space-y-0.5 ${rail ? '' : 'ml-4 pl-2'}`}>
-                              {section.more.map(navLink)}
+                              {section.more.map((it) => navLink(it))}
                             </div>
                           )}
                         </>

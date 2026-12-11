@@ -4,7 +4,8 @@
  * Answers only for this supplier's own serials.
  */
 import { useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { router, useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { useQuery } from '@tanstack/react-query';
@@ -40,7 +41,7 @@ export default function FindSerial() {
   const s = found.data;
 
   return (
-    <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
+    <KeyboardAwareScrollView bottomOffset={spacing.xl} contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
       <Field label="Serial number" value={typed} onChangeText={setTyped} autoCapitalize="characters" autoCorrect={false}
         returnKeyType="search" onSubmitEditing={() => setQ(typed.trim())} containerStyle={{ marginBottom: 0 }} />
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
@@ -85,7 +86,7 @@ export default function FindSerial() {
             </Card>
           </>
         )}
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 

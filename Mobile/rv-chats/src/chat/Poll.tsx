@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import type { Message, Poll } from '../api/types';
 import { errorMessage } from '../api/http';
 import { newClientId } from '../lib/ids';
@@ -72,10 +73,13 @@ export function PollCard({ m, poll, meId }: { m: Message; poll: Poll; meId: stri
 }
 
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  const { bottom } = useSafeAreaInsets();
+  const { bottom, top } = useSafeAreaInsets();
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
+      {/* The sheet rides up on top of the keyboard while a question or option is typed, and
+          shrinks (its list scrolls) so its top stays below the status bar. */}
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+      <Pressable style={[styles.backdrop, { minHeight: top + spacing.lg }]} onPress={onClose} accessibilityLabel="Close" />
       <View style={[styles.sheet, { paddingBottom: bottom + spacing.lg }]}>
         <View style={styles.sheetHead}>
           <Text style={styles.sheetTitle}>{title}</Text>
@@ -85,6 +89,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
         </View>
         {children}
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -237,7 +242,7 @@ const styles = StyleSheet.create({
   viewVotes: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, marginTop: 6, paddingTop: 8, paddingBottom: 2 },
   viewVotesText: { fontFamily: font.bold, fontSize: 14, color: colors.green },
   backdrop: { flex: 1, backgroundColor: 'rgba(15,17,17,0.4)' },
-  sheet: { backgroundColor: colors.white, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
+  sheet: { flexShrink: 1, backgroundColor: colors.white, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
   sheetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
   sheetTitle: { fontFamily: font.heading, fontSize: 18, color: colors.ink },
   label: { fontFamily: font.bold, fontSize: 13, color: colors.ink2, marginBottom: 4 },

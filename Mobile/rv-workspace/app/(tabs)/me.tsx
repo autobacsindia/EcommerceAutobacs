@@ -67,7 +67,8 @@ export default function Me() {
           hint={push.title === 'Checking notifications…' ? 'Which alerts ring this phone' : push.title}
           onPress={() => router.push('/notification-settings')}
         />
-        <NavRow icon="alert-circle-outline" label="Problems log" hint="Report or follow up a problem" onPress={() => router.push('/problems')} last />
+        <NavRow icon="alert-circle-outline" label="Problems log" hint="Report or follow up a problem" onPress={() => router.push('/problems')} />
+        <NavRow icon="settings-outline" label="Settings" hint="Dark mode, sounds, text size, cache" onPress={() => router.push('/settings')} last />
       </Card>
 
       <Card style={{ paddingVertical: 4 }}>
