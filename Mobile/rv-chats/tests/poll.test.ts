@@ -1,5 +1,5 @@
 import { applyToThread, applyToTimeline } from '../src/lib/timeline';
-import { barShare, checkPollDraft, editOption, myVotes, nextVotes, withVote, POLL_MAX_OPTIONS } from '../src/lib/poll';
+import { barShare, checkPollDraft, editOption, myVotes, nextVotes, withVote, POLL_MAX_OPTIONS, pollCardWidth } from '../src/lib/poll';
 import type { Poll } from '../src/api/types';
 import { msg } from './fixtures';
 
@@ -80,5 +80,18 @@ describe('live poll updates', () => {
   test('a deleted poll shows no answers', () => {
     const m = msg({ seq: 1, poll: poll() });
     expect(applyToTimeline([m], { type: 'message_deleted', channelId: 'c1', messageId: m.id })[0].poll).toBeNull();
+  });
+});
+
+describe('pollCardWidth', () => {
+  it('fits inside the bubble on a normal phone', () => {
+    // 412-wide phone: bubble inner room = (412-20)*0.82-20 = 301 → capped at 300
+    expect(pollCardWidth(412)).toBe(300);
+    // 360-wide phone: (360-20)*0.82-20 = 258
+    expect(pollCardWidth(360)).toBe(258);
+  });
+  it('never exceeds the cap on tablets or drops below a usable width', () => {
+    expect(pollCardWidth(1200)).toBe(300);
+    expect(pollCardWidth(200)).toBe(180);
   });
 });
