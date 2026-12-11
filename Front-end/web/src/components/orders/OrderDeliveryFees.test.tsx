@@ -11,7 +11,7 @@ const snapshot = (applied: boolean) => ({
 
 it('older orders keep the single Shipping row', () => {
   render(<OrderDeliveryFees fees={undefined} shippingCost={0} />);
-  expect(screen.getByText('Extra — paid on delivery')).toBeInTheDocument();
+  expect(screen.getByText('₹0 (no delivery fee)')).toBeInTheDocument();
 });
 
 it('lists the snapshot fees and what was charged', () => {

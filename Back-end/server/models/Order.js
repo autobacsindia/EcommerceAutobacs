@@ -678,7 +678,7 @@ const OrderSchema = new mongoose.Schema({
     free-shipping coupon waived them); this block says what each fee was and whether
     the offer was used, so the invoice, order page and admin view never re-derive it
     from the live rate card. Absent on orders placed while fees were switched off
-    ("shipping paid on delivery") and on every older order.
+    (no delivery fee) and on every older order.
   */
   deliveryFees: {
     type: new mongoose.Schema({

@@ -71,7 +71,7 @@ it('the chat button opens WhatsApp in a new tab', () => {
 
 /*
   Delivery fees depend on the parcel and the PIN, so they are either itemised by the
-  server at checkout (fees switched on) or paid to the courier on delivery (off) —
+  server at checkout (fees switched on) or not charged at all (off) — never collected at the door —
   never a fixed ₹ figure in the FAQ. The FAQ and the Shipping page used to quote ₹199 / ₹399 / ₹599
   fees nobody could be charged, then told customers delivery was free — it is not.
 */
@@ -82,16 +82,17 @@ it('neither the FAQ nor the Shipping page quotes a delivery fee', () => {
   expect(container.textContent).not.toMatch(/₹/);
 });
 
-it('the FAQ and the Shipping page say shipping is extra and paid on delivery, never free', () => {
+it('the FAQ and the Shipping page never say "paid on delivery" or promise free delivery', () => {
   const delivery = FAQ_CATEGORIES.find((c) => c.id === 'shipping')!.faqs.map((f) => f.answer).join(' ');
   expect(delivery).toMatch(/listed in your cart and at checkout before you pay/);
-  expect(delivery).toMatch(/pay the courier on delivery by cash or GPay \/ UPI/);
+  expect(delivery).toMatch(/Nothing is collected at your door/);
+  expect(delivery).not.toMatch(/on delivery|pay the courier|GPay/i);
   expect(delivery).not.toMatch(/\bfree\b/i);
 
   const { container } = render(<ShippingPage />);
   const text = container.textContent ?? '';
   expect(text).not.toMatch(/\bfree\b/i);
-  expect(text).toMatch(/Extra — paid on delivery/);
-  expect(text).toMatch(/Cash or GPay \/ UPI to the courier/);
-  expect(text).toMatch(/Shipping charges are extra and paid on delivery, by cash or GPay \/ UPI\./);
+  expect(text).not.toMatch(/paid on delivery|pay the courier|GPay/i);
+  expect(text).toMatch(/Nothing is collected at your door/);
+  expect(text).toMatch(/No delivery fee is charged on your order/);
 });

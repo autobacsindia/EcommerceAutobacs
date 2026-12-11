@@ -523,13 +523,14 @@ class EmailHandler {
    * @param {Object} [params.user] - User document (name)
    * @param {Array<Object>} [params.attachments] - attachments (order summary PDF)
    * @param {string} [params.paymentLabel] - how it was paid, e.g. "UPI" (resolvePaymentLine)
+   * @param {Object|null} [params.deliveryEstimate] - deliveryEstimateService.orderDeliveryEstimate(order)
    * @returns {Promise<Object>} - Result with success status
    */
-  async sendOrderConfirmation({ to, order, user = null, attachments, paymentLabel = '' }) {
+  async sendOrderConfirmation({ to, order, user = null, attachments, paymentLabel = '', deliveryEstimate = null }) {
     const track = emailTrack('order_confirmed', { order, user, key: 'summary' });
     const { orderConfirmationEmail } = await import('../utils/emailTemplates.js');
     const { companyInfo } = await import('../config/company.js');
-    const { subject, text, html } = orderConfirmationEmail({ order, user, company: companyInfo, paymentLabel });
+    const { subject, text, html } = orderConfirmationEmail({ order, user, company: companyInfo, paymentLabel, deliveryEstimate });
 
     return this.sendEmail({ to, subject, text, html, attachments, track });
   }
@@ -555,12 +556,12 @@ class EmailHandler {
    * @param {Array<Object>} [params.attachments] - attachments (e.g. shipping slip PDF)
    * @returns {Promise<Object>} - Result with success status
    */
-  async sendOrderStatusUpdate({ to, order, status, user = null, attachments, payment = null, shipment = null, refund = null, note = '', logKey = '' }) {
+  async sendOrderStatusUpdate({ to, order, status, user = null, attachments, payment = null, shipment = null, refund = null, note = '', logKey = '', deliveryEstimate = null }) {
     const { orderStatusEmail } = await import('../utils/emailTemplates.js');
     const { companyInfo } = await import('../config/company.js');
     // `shipment` present = this email is about ONE parcel of a multi-parcel order, so
     // the template lists that box's contents and what is still to come.
-    const { subject, text, html } = orderStatusEmail({ order, user, status, company: companyInfo, payment, shipment, refund, note });
+    const { subject, text, html } = orderStatusEmail({ order, user, status, company: companyInfo, payment, shipment, refund, note, deliveryEstimate });
 
     // `logKey` is the caller's once-only key for this event, so a retried job updates
     // one history row instead of adding another.

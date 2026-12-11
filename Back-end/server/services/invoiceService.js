@@ -51,6 +51,18 @@ import { deliveryFeeBreakdown } from '../utils/deliveryFeeBreakdown.js';
 import { saleEventName } from '../config/festivalThemes.js';
 import { streetLines } from '../utils/deliveryAddress.js';
 
+/**
+ * The order's delivery estimate for the email, or null. Loaded lazily: the estimator
+ * pulls in the catalogue and delivery-fee services, which an email path should not
+ * load at import time. Never throws — an estimate must not block an email.
+ */
+const emailDeliveryEstimate = (order) => import('./deliveryEstimateService.js')
+  .then((m) => m.orderDeliveryEstimate(order))
+  .catch((err) => {
+    console.warn(`[DeliveryEstimate] order ${order?._id}: ${err?.message}`);
+    return null;
+  });
+
 /** Payment enum → invoice-facing label. */
 const PAYMENT_METHOD_LABELS = {
   credit_card: 'Credit Card',
@@ -318,8 +330,9 @@ export const loadLogo = async () => {
 /**
  * Build the invoice PDF for an order. Mirrors the reference invoice:
  * logo + seller block header, bill-to / meta columns, a dark items table, and a
- * totals summary. Shipping is rendered as "extra, paid on delivery" when the
- * order carries no shipping charge (the common case), otherwise the real amount.
+ * totals summary. Shipping is "₹0.00 (no delivery fee)" when the order carries no delivery fees
+ * and no shipping charge (nothing is ever collected at the door — owner, 2026-12-11),
+ * otherwise the real amount.
  * @param {Object} order - Mongoose Order document (or plain object)
  * @param {Object} [user] - User document for name/email fallback
  * @returns {Promise<Buffer>} PDF file bytes
@@ -346,9 +359,10 @@ export const generateInvoicePdf = async (order, user = null) => {
       const addr = order.shippingAddress || {};
       const created = order.createdAt ? new Date(order.createdAt) : new Date();
       // Orders priced with itemised delivery fees carry their own snapshot: they were
-      // charged at checkout (or waived by the offer), never "paid on delivery".
+      // charged at checkout (or waived by the offer). Otherwise no fee and no shipping
+      // charge means no delivery fee — display only, the total is untouched.
       const fees = order.deliveryFees || null;
-      const shippingExtra = !fees && !(Number(order.shippingCost) > 0);
+      const noShippingCharge = !fees && !(Number(order.shippingCost) > 0);
 
       // ── Header: logo (left) + seller identity (right) ────────────────────────
       const headerTop = 45;
@@ -513,15 +527,14 @@ export const generateInvoicePdf = async (order, user = null) => {
         for (const line of feeView.lines) sumRow(`${line.label}:`, rs(line.amount));
         if (feeView.couponSaving > 0) sumRow('Free delivery (coupon):', `- ${rs(feeView.couponSaving)}`);
       } else if (!order.extraChargeReceipt) sumRow(
-        'Shipping Charges (Extra):',
-        // The label already says "(Extra)"; the customer pays the courier on delivery.
-        shippingExtra ? 'Paid on delivery' : rs(order.shippingCost),
-        { muted: shippingExtra }
+        'Shipping:',
+        noShippingCharge ? `${rs(0)} (no delivery fee)` : rs(order.shippingCost),
+        { muted: noShippingCharge }
       );
       doc.moveTo(sumLabelX, y).lineTo(RIGHT, y).strokeColor('#111').lineWidth(1).stroke();
       y += 6;
       sumRow(
-        shippingExtra && !order.extraChargeReceipt ? 'Total (Excluding Shipping Charges):' : 'Total:',
+        'Total:',
         rs(order.totalAmount),
         { big: true }
       );
@@ -582,15 +595,6 @@ export const generateInvoicePdf = async (order, user = null) => {
           by += 15;
         }
         y = top + boxH + 6;
-      }
-
-      // ── Footer note ──────────────────────────────────────────────────────────
-      if (shippingExtra && !order.extraChargeReceipt) {
-        y += 16;
-        doc.font(FONT_BOLD).fontSize(9).fillColor('#333')
-          .text('* Note: ', LEFT, y, { continued: true })
-          .font(FONT).fillColor('#555')
-          .text('Shipping to be paid at the time of delivery.');
       }
 
       /*
@@ -812,11 +816,14 @@ export const emailOrderSummary = async (orderId) => {
     // Left out when unknown (legacy/offline rows) rather than printing a guess.
     const line = await resolvePaymentLine(order);
     const paymentLabel = line.generic ? '' : line.label;
+    // "Expected delivery: …" — null (no line) when the PIN or an item can't be timed.
+    const deliveryEstimate = await emailDeliveryEstimate(order);
     const result = await emailHandler.sendOrderConfirmation({
       to,
       order,
       user,
       paymentLabel,
+      deliveryEstimate,
       attachments: [
         {
           Name: summaryFileName(order),

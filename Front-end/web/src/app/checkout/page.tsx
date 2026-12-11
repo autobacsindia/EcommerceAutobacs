@@ -51,6 +51,7 @@ import { formatRupees } from '@/lib/formatRupees';
 import EnhancedImage from '@/components/layout/EnhancedImage';
 import { firstImageUrl } from '@/lib/firstImageUrl';
 import CheckoutDeliveryNote from '@/components/checkout/CheckoutDeliveryNote';
+import CheckoutDeliveryEstimate from '@/components/checkout/CheckoutDeliveryEstimate';
 import PromoCodeBox from '@/components/checkout/PromoCodeBox';
 import { usePendingCouponAutoApply } from '@/hooks/usePendingCouponAutoApply';
 import ChristmasPageBand from '@/components/festival/ChristmasPageBand';
@@ -1019,7 +1020,7 @@ function CheckoutPageContent() {
                     {reviewQuote ? formatRupees(reviewQuote.tax, { exact: true }) : '—'}
                   </span>
                 </div>
-                {/* Itemised delivery fees (or "paid on delivery" while fees are off),
+                {/* Itemised delivery fees (or "₹0 (no delivery fee)" while fees are off),
                     priced for the PIN typed here; the order uses the address's PIN. */}
                 <DeliveryFeeBreakdown
                   fees={reviewQuote ? (reviewQuote.deliveryFees ?? null) : undefined}
@@ -1028,6 +1029,11 @@ function CheckoutPageContent() {
                   onRequestChange={setOfferRequested}
                   savings={reviewQuote?.savings ?? null}
                   pinInput={{ value: deliveryPin, onChange: setDeliveryPin }}
+                />
+                {/* "Expected delivery: …" once the PIN is known; nothing before. */}
+                <CheckoutDeliveryEstimate
+                  productIds={(cart?.items || []).map((it: any) => it.product?._id)}
+                  pin={deliveryPin}
                 />
               </div>
               <div className="flex justify-between">
@@ -1444,6 +1450,11 @@ function CheckoutPageContent() {
                   deliveryPin={address.postalCode}
                   buyerType={isEnterprise ? BUYER_TYPES.ENTERPRISE : BUYER_TYPES.INDIVIDUAL}
                   onChange={setPricing}
+                />
+                <CheckoutDeliveryEstimate
+                  className="mt-3"
+                  productIds={(cart?.items || []).map((it: any) => it.product?._id)}
+                  pin={address.postalCode}
                 />
               </div>
             </div>

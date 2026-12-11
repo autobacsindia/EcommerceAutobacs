@@ -37,7 +37,7 @@ export default function ShippingPage() {
                   General delivery is 7–10 days, up to 15 days for heavy goods. We keep you updated throughout.{' '}
                   {chargeAtCheckout
                     ? 'Delivery fees (shipping, packing, handling and the like) are listed one by one in your cart and at checkout, and paid with your order — the courier collects nothing.'
-                    : 'Shipping charges are extra and paid on delivery, by cash or GPay / UPI.'}
+                    : 'No delivery fee is charged on your order, and nothing is collected at your door.'}
                 </p>
               </div>
             </div>
@@ -62,19 +62,17 @@ export default function ShippingPage() {
                     </thead>
                     <tbody className="divide-y divide-hairline">
                       {[
-                        /* Checkout charges no shipping on any order (it sends shippingCost: 0):
-                           the customer pays the courier on delivery, by cash or GPay / UPI, and
-                           the amount depends on the parcel and the address. So this table must
-                           not quote a fee, call delivery free, or offer a faster tier that
-                           checkout cannot sell. It used to list ₹199 / ₹399 / ₹599 options
-                           that no customer could ever choose or be charged. */
+                        /* One shipping rule (owner, 2026-12-11): delivery is charged at checkout
+                           or not at all — nothing is ever collected at the door. So this table
+                           never quotes a courier-collected fee, nor a faster tier that checkout
+                           cannot sell. */
                         {
                           name: 'Standard Shipping',
                           sub: 'Courier partners such as Delhivery',
                           time: '7–10 days (heavy goods up to 15 days)',
                           cost: chargeAtCheckout
                             ? ['Itemised delivery fees, shown before you pay', 'Based on parcel size, weight and PIN code']
-                            : ['Extra — paid on delivery', 'Cash or GPay / UPI to the courier'],
+                            : ['No delivery fee', 'Nothing is collected at your door'],
                         },
                       ].map(row => (
                         <tr key={row.name}>

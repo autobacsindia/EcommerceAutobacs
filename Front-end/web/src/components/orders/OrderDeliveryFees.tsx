@@ -37,7 +37,7 @@ const money = (n: number) => formatRupees(n ?? 0, { exact: true });
  * Rendered only from the order's own snapshot: an order is an immutable financial
  * record, so today's rate card must never change what it says was charged.
  */
-export default function OrderDeliveryFees({ fees, shippingCost, admin = false, legacyNoChargeLabel = 'Extra — paid on delivery', savings }: Props) {
+export default function OrderDeliveryFees({ fees, shippingCost, admin = false, legacyNoChargeLabel = '₹0 (no delivery fee)', savings }: Props) {
   if (!fees) {
     return (
       <div className="flex justify-between">
@@ -102,7 +102,7 @@ export default function OrderDeliveryFees({ fees, shippingCost, admin = false, l
               : ` · ₹${fees.band.ratePerKg}/kg band`
             : ''}
           {fees.estimated ? ' · box size estimated' : ''}
-          {' · '}book as PREPAID — the customer must not pay the courier again.
+          {' · '}book as PREPAID — the courier collects nothing from the customer.
         </p>
       )}
     </div>

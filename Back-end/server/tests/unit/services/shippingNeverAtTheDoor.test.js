@@ -1,10 +1,12 @@
 /**
- * Shipping is never charged online: the customer pays the courier on delivery,
- * by cash or GPay / UPI. The confirmation email and the PDF invoice must say so —
- * never "free", never a confident ₹0.00 — and still print the ₹ figure on the
- * rare order that does carry a shipping charge.
+ * One shipping rule (owner, 2026-12-11, pilot order #C969B00F): delivery is charged at
+ * checkout or not at all — nothing is ever collected at the door. So an order with no
+ * delivery fees and no shipping charge shows "₹0 (no delivery fee)" in the confirmation email
+ * and the PDF order summary — never "paid on delivery" / "pay the courier" — and the
+ * ₹ figure still prints on the rare order that carries a shipping charge. Display text
+ * only: the totals are the order's own, unchanged.
  *
- * The invoice is checked by recording the strings pdfkit is asked to draw
+ * The PDF is checked by recording the strings pdfkit is asked to draw
  * (extracted PDF text is unreliable: pdfkit subsets its embedded font).
  */
 
@@ -54,17 +56,15 @@ const invoiceStrings = async (o) => {
   return drawn;
 };
 
-describe('confirmation email', () => {
-  it('says shipping is extra and paid on delivery, by cash or GPay / UPI', () => {
+const NEVER = /paid on delivery|pay(s)? (it )?(to )?the courier|to the courier|time of delivery|GPay|excl\. shipping|Excluding Shipping/i;
+
+describe('confirmation email — order with no delivery fees and no shipping charge', () => {
+  it('shows "₹0.00 (no delivery fee)" and a plain "Total Paid", never "pay the courier"', () => {
     const { text, html } = orderConfirmationEmail({ order: order(), company: { name: 'Autobacs India' } });
-    expect(text).toMatch(/Shipping: Extra — paid on delivery/);
-    expect(text).toMatch(/You pay it to the courier on delivery, by cash or GPay \/ UPI\./);
-    expect(html).toContain('Extra — paid on delivery');
-    expect(html).toContain('by cash or GPay / UPI.');
-    for (const out of [text, html]) {
-      expect(out).not.toMatch(/\bfree shipping\b|\bfree delivery\b|Calculated at delivery/i);
-      expect(out).not.toMatch(/Shipping[^\n<]*₹0\.00/);
-    }
+    expect(text).toMatch(/Shipping: ₹0\.00 \(no delivery fee\)/);
+    expect(text).toMatch(/Total Paid: ₹899\.00/);
+    expect(html).toContain('₹0.00 (no delivery fee)');
+    for (const out of [text, html]) expect(out).not.toMatch(NEVER);
   });
 
   it('still prints the amount when an order carries a shipping charge', () => {
@@ -73,22 +73,28 @@ describe('confirmation email', () => {
       company: { name: 'Autobacs India' },
     });
     expect(text).toMatch(/Shipping: ₹150\.00/);
-    expect(text).not.toContain('paid on delivery');
+    expect(text).toMatch(/Total Paid: ₹1,049\.00/);
+    expect(text).not.toMatch(NEVER);
+    expect(text).not.toContain('no delivery fee');
   });
 });
 
-describe('invoice PDF', () => {
-  it('shows shipping as paid on delivery, not ₹0.00', async () => {
+describe('PDF order summary', () => {
+  it('shows shipping as ₹0.00 (no delivery fee) and the total unchanged, with no door-payment note', async () => {
     const drawn = await invoiceStrings(order());
-    const label = drawn.indexOf('Shipping Charges (Extra):');
+    const label = drawn.indexOf('Shipping:');
     expect(label).toBeGreaterThan(-1);
-    expect(drawn[label + 1]).toBe('Paid on delivery');
-    expect(drawn.join(' ')).not.toMatch(/Calculated at delivery|free shipping|free delivery/i);
+    expect(drawn[label + 1]).toMatch(/0\.00 \(no delivery fee\)$/);
+    const total = drawn.indexOf('Total:');
+    expect(total).toBeGreaterThan(-1);
+    expect(drawn[total + 1]).toMatch(/899\.00/);
+    expect(drawn.join(' ')).not.toMatch(NEVER);
   });
 
   it('still prints the amount when an order carries a shipping charge', async () => {
     const drawn = await invoiceStrings(order({ shippingCost: 150, totalAmount: 1049 }));
-    const label = drawn.indexOf('Shipping Charges (Extra):');
+    const label = drawn.indexOf('Shipping:');
     expect(drawn[label + 1]).toMatch(/150\.00/);
+    expect(drawn.join(' ')).not.toMatch(NEVER);
   });
 });

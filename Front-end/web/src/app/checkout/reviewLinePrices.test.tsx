@@ -13,6 +13,7 @@ import '@testing-library/jest-dom';
 import CheckoutPage from './page';
 import apiClient from '@/lib/api';
 
+jest.mock('@/hooks/queries/useDeliveryEstimates', () => ({ useDeliveryEstimates: () => ({ estimates: null, pending: false }) }));
 jest.mock('@/hooks/queries/useDeliveryFeesPublic', () => require('@/test-utils/cartPageMocks').deliveryFeesPublicOffMock);
 jest.mock('@/lib/api', () => ({
   __esModule: true,
