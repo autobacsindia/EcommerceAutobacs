@@ -5,10 +5,9 @@
  * for a preview of exactly the choices on screen and the button shows that number; the
  * refund route recomputes it again before anything is paid. Nothing is added up here.
  *
- *   - Razorpay orders: accounts sends it (up to ₹25,000; above that the accounts head
- *     or an admin).
+ *   - Razorpay orders: anyone in accounts sends it, at any amount (or an admin).
  *   - Bank-transfer / cash orders: accounts types the customer's bank details and sends
- *     the refund to the admin (same ₹25,000 limit), who pays it and records the UTR
+ *     the refund to the admin, who pays it and records the UTR
  *     (RefundPayoutBox). Money already handed back (cash at the counter) can still be
  *     recorded here directly with its reference.
  */
@@ -151,7 +150,7 @@ export default function ReturnRefundBox({ r }: { r: ReturnDetail }) {
               <input className={input} placeholder="GST credit note number (optional)" value={creditNoteNo} onChange={(e) => setCreditNoteNo(e.target.value)} />
               {toAdmin ? (
                 <>
-                  {!p.canSend && <p className="text-xs text-amber-800">Refunds above {rupees(p.limit)} are sent by the accounts head or an admin.</p>}
+                  {!p.canSend && <p className="text-xs text-amber-800">Customer refunds are sent by the accounts team or an admin.</p>}
                   {p.canSend && <PayoutForm key={r.payout?.rev ?? 0} r={r} amount={p.refundNow} serviceLines={services} creditNoteNo={creditNoteNo} />}
                 </>
               ) : (
@@ -175,7 +174,7 @@ export default function ReturnRefundBox({ r }: { r: ReturnDetail }) {
                     <p className="text-xs text-red-700">Paid by {p.paidBy || 'Debit Card EMI'}: the bank only refunds the full order. Ask an admin to settle it.</p>
                   )}
                   {!p.canSend && (
-                    <p className="text-xs text-amber-800">Refunds above {rupees(p.limit)} are sent by the accounts head or an admin.</p>
+                    <p className="text-xs text-amber-800">Customer refunds are sent by the accounts team or an admin.</p>
                   )}
                   {confirming ? (
                     <div className="space-y-2 rounded border border-amber-300 bg-amber-50 p-2" role="group" aria-label="Confirm the refund">

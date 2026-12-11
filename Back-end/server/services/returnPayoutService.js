@@ -16,8 +16,8 @@
  * returnRefundService.initiateRefund with method 'offline' — so the amount is
  * recomputed from the order, capped, fenced and claimed once. The admin's payment must
  * match the figure Accounts sent (`expectedAmount`); if it moved, nothing is recorded
- * and Accounts resends. Who may SEND follows the refund rule: Accounts up to ₹25,000,
- * the Accounts head or the admin above it. Only the admin pays.
+ * and Accounts resends. Who may SEND follows the refund rule: Accounts at any amount, or the admin.
+ * Only the admin pays.
  *
  * Every step is a compare-and-set on the payout's status (and `rev`), so a double
  * click or two people at once give one request and one payout. While a request waits,
@@ -34,7 +34,6 @@ import returnRequestRepository from '../repositories/returnRequestRepository.js'
 import { enqueueNotification } from '../queue/queues.js';
 import { RETURN_CHAT_JOB } from './chatBusinessUpdates.js';
 import { decryptField, encryptField, encryptionAvailable } from '../utils/fieldEncryption.js';
-import { ACCOUNTS_REFUND_LIMIT_RUPEES } from '../config/returnPolicy.js';
 import { previewRefund, initiateRefund, money } from './returnRefundService.js';
 import { can, loadVisible } from './returnService.js';
 import { isAdmin, maySeeBank, shapePayout } from './returnPayoutView.js';
@@ -136,7 +135,7 @@ export async function requestPayout(actor, id, body = {}, req) {
     throw fail(`The refund amount changed to ${rupees(amount)} since you opened it (you saw ${rupees(Number(expected) || 0)}). Check the new figure and send again.`, 409);
   }
   if (!can.refund(actor, amount)) {
-    throw fail(`Refunds above ${rupees(ACCOUNTS_REFUND_LIMIT_RUPEES)} need the accounts head or an admin.`, 403);
+    throw fail('Only the accounts team or an admin can send customer refunds.', 403);
   }
 
   const editing = rr.payoutStatus === 'waiting_admin';

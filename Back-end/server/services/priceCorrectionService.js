@@ -54,7 +54,6 @@ import { gstSplitPaise } from '../utils/extraCharge.js';
 import { isSplitPaid } from '../utils/splitPayment.js';
 import { toPaise, fromPaise } from '../utils/money.js';
 import { STAFF_TEAMS } from '../config/staff.js';
-import { ACCOUNTS_REFUND_LIMIT_RUPEES } from '../config/returnPolicy.js';
 import {
   CLIENT_KEY_PATTERN, CORRECTION_ELIGIBLE_ORDER_STATUSES, CORRECTION_GST_RATE, CORRECTION_REASONS,
   CORRECTION_REASON_VALUES, CORRECTION_STATUS as S, CORRECTION_PAYOUT_METHODS, CORRECTION_PAYOUT_RAZORPAY,
@@ -89,17 +88,16 @@ export const can = {
   raise: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS) || isHeadOf(u, STAFF_TEAMS.MARKETING),
   accounts: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS),
   /**
-   * May send the customer `amountRupees` back: an Accounts member up to ₹25,000, the
-   * Accounts head or an admin above it — the limit every other refund uses.
+   * May send the customer money back: anyone in Accounts, member or head, at any amount,
+   * and the admin (owner, 2026-12-11 — was a ₹25,000 member limit). The amount is kept in
+   * the signature so every refund path asks the same question.
    */
-  send: (u, amountRupees) => isAdmin(u) || isHeadOf(u, STAFF_TEAMS.ACCOUNTS)
-    || (onTeam(u, STAFF_TEAMS.ACCOUNTS) && Number(amountRupees) <= ACCOUNTS_REFUND_LIMIT_RUPEES),
+  send: (u, _amountRupees) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS),
 };
 const actorId = (u) => idOf(u?._id ?? u?.id);
 /** Maker-checker: whoever raised a correction does not approve it. The admin is exempt. */
 const raisedBySelf = (c, u) => !isAdmin(u) && Boolean(actorId(u)) && idOf(c?.raisedBy) === actorId(u);
-const LIMIT_MESSAGE = (amountRupees) => `This is ${rupees(amountRupees)}. Amounts above `
-  + `${rupees(ACCOUNTS_REFUND_LIMIT_RUPEES)} need the accounts head or an admin.`;
+const LIMIT_MESSAGE = () => 'Only the accounts team or an admin can send customer refunds.';
 
 // ── Reading ──────────────────────────────────────────────────────────────────────────
 const findCorrection = (order, correctionId) => (order?.priceCorrections || [])
@@ -473,7 +471,7 @@ export async function approve(actor, orderId, correctionId, body = {}, req) {
   if (c.status === S.APPROVED || c.status === S.PAID) return { correction: shape(c, actor), changed: false };
   if (c.status !== S.AWAITING_APPROVAL) throw fail(`This correction was ${c.status} — it can no longer be approved.`, 409);
   if (raisedBySelf(c, actor)) throw fail(SELF_APPROVAL, 403);
-  if (!can.send(actor, fromPaise(c.amountPaise))) throw fail(LIMIT_MESSAGE(fromPaise(c.amountPaise)), 403);
+  if (!can.send(actor, fromPaise(c.amountPaise))) throw fail(LIMIT_MESSAGE(), 403);
 
   assertOpenOrder(order);
   // Recomputed NOW: a cancellation, a return or another correction may have used the room since it was raised.
@@ -566,7 +564,7 @@ export async function pay(actor, orderId, correctionId, body = {}, req) {
       : c.status === S.AWAITING_APPROVAL ? 'Approve this correction before recording the payout.'
         : `This correction was ${c.status} — there is nothing to pay.`, 409);
   }
-  if (!can.send(actor, fromPaise(c.amountPaise))) throw fail(LIMIT_MESSAGE(fromPaise(c.amountPaise)), 403);
+  if (!can.send(actor, fromPaise(c.amountPaise))) throw fail(LIMIT_MESSAGE(), 403);
   // Money cannot have gone back before the order existed: a date before it is a typing mistake.
   if (order.createdAt && paidAt.getTime() < new Date(order.createdAt).getTime()) {
     throw fail('The payout date is before this order was placed. Check the date.', 400);

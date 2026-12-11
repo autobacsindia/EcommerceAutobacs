@@ -186,7 +186,7 @@ export const TEAM_HELP: TeamHelpSection[] = [
       },
       {
         question: 'How do refunds work?',
-        answer: 'Refunds has two tabs. Cancelled orders: the item was out of stock and the customer chose a refund — once you approve, the item is cancelled and the refund goes out. If sending fails, you can retry it from the order. Returned items: the return passed inspection — send the customer the amount the system worked out, once. Up to ₹25,000 any accounts member can send; above that, the accounts head or an admin. Bank-transfer and cash orders: pay the customer back, then record it with the reference.',
+        answer: 'Refunds has two tabs. Cancelled orders: the item was out of stock and the customer chose a refund — once you approve, the item is cancelled and the refund goes out. If sending fails, you can retry it from the order. Returned items: the return passed inspection — send the customer the amount the system worked out, once. Anyone in accounts can send it, whatever the amount. Bank-transfer and cash orders: pay the customer back, then record it with the reference.',
         links: [{ label: 'Refunds', href: '/team/refunds' }],
       },
       {

@@ -147,14 +147,14 @@ describe('refunds', () => {
 
   const preview = (p: Partial<RefundPreview> = {}): RefundPreview => ({
     breakdown: { goodsNet: 100, shippingShare: 0, service: 0, pickupDeduction: 0, restocking: 0, total: 100 },
-    refundNow: 100, orderTotal: 500, hasOurFault: false, fullRefundOnly: false, paidBy: null, serviceLineOptions: [], canSend: true, limit: 25000, ...p,
+    refundNow: 100, orderTotal: 500, hasOurFault: false, fullRefundOnly: false, paidBy: null, serviceLineOptions: [], canSend: true, ...p,
   });
 
-  test('why "Send refund" is off: bank rule, the limit, nothing to refund, a missing reference', () => {
+  test('why "Send refund" is off: bank rule, not accounts, nothing to refund, a missing reference', () => {
     expect(refundBlock(preview(), { offline: false, reference: '' })).toBe('');
     expect(refundBlock(preview({ fullRefundOnly: true }), { offline: false, reference: '' })).toMatch(/only refunds the full order/);
     expect(refundBlock(preview({ fullRefundOnly: true, refundNow: 500 }), { offline: false, reference: '' })).toBe('');
-    expect(refundBlock(preview({ canSend: false }), { offline: false, reference: '' })).toBe('Refunds above ₹25,000 are sent by the accounts head or an admin.');
+    expect(refundBlock(preview({ canSend: false }), { offline: false, reference: '' })).toBe('Customer refunds are sent by the accounts team or an admin.');
     expect(refundBlock(preview({ refundNow: 0 }), { offline: false, reference: '' })).toMatch(/nothing to refund/);
     expect(refundBlock(preview(), { offline: true, reference: '  ' })).toMatch(/UTR/);
     expect(refundBlock(preview(), { offline: true, reference: 'UTR 1' })).toBe('');

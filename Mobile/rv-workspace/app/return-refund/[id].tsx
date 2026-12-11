@@ -371,7 +371,7 @@ function RefundBox({ r }: { r: ReturnDetail }) {
               {toAdmin ? (
                 p.canSend
                   ? <PayoutForm key={r.payout?.rev ?? 0} r={r} amount={p.refundNow} services={services} creditNoteNo={creditNoteNo} />
-                  : <T kind="small" style={{ color: colors.warn }}>Refunds above {rupees(p.limit)} are sent by the accounts head or an admin.</T>
+                  : <T kind="small" style={{ color: colors.warn }}>Customer refunds are sent by the accounts team or an admin.</T>
               ) : (
                 <>
                   {offline ? (

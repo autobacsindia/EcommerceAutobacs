@@ -127,7 +127,7 @@ describe('the refund box (accounts)', () => {
       breakdown: { goodsGross: 9000, goodsNet: 9000, discountShare: 0, shippingShare: 200, service: 0, pickupDeduction: 0, restocking: 0, total: 9200 },
       refundNow: 9200, orderTotal: 10200, alreadyRefunded: 0, maxRefundable: 10200, hasOurFault: true, hasCustomerFault: false,
       fullRefundOnly: false, paidBy: null, serviceLineOptions: [{ orderItemId: 'fit', name: 'Installation', quantity: 1, netPaid: 1000, alreadyRefunded: false }],
-      canSend: true, limit: 25000, ...over,
+      canSend: true, ...over,
     },
   });
 
@@ -187,11 +187,11 @@ describe('the refund box (accounts)', () => {
     expect(post.mock.calls.filter(([url]) => url === '/staff/returns/r1/refund')).toHaveLength(0);
   });
 
-  it('above the accounts limit, says who sends it and blocks the button', async () => {
+  it('when the server says this person cannot send, says who sends it and blocks the button', async () => {
     get.mockResolvedValue({ success: true, return: ready });
     post.mockResolvedValue(preview({ refundNow: 30000, canSend: false }));
     wrap(<ReturnPanel id="r1" showRefund />);
-    expect(await screen.findByText(/sent by the accounts head or an admin/)).toBeInTheDocument();
+    expect(await screen.findByText(/sent by the accounts team or an admin/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Send refund/ })).toBeDisabled();
   });
 
@@ -222,7 +222,7 @@ describe('bank-transfer refund paid by the admin', () => {
     preview: {
       breakdown: { goodsGross: 11610, goodsNet: 11610, discountShare: 0, shippingShare: 0, service: 0, pickupDeduction: 0, restocking: 0, total: 11610 },
       refundNow: 11610, orderTotal: 11610, alreadyRefunded: 0, maxRefundable: 11610, hasOurFault: false, hasCustomerFault: true,
-      fullRefundOnly: false, paidBy: null, serviceLineOptions: [], canSend: true, limit: 25000, ...over,
+      fullRefundOnly: false, paidBy: null, serviceLineOptions: [], canSend: true, ...over,
     },
   });
   const payout = (over = {}) => ({
@@ -259,11 +259,11 @@ describe('bank-transfer refund paid by the admin', () => {
     expect(post.mock.calls.filter(([url]) => url === '/staff/returns/r1/refund')).toHaveLength(0);
   });
 
-  it('above the limit, ordinary accounts cannot send it', async () => {
+  it('when the server says this person cannot send, the bank-transfer form is hidden', async () => {
     get.mockResolvedValue({ success: true, return: offline });
     post.mockResolvedValue(preview({ refundNow: 30000, canSend: false }));
     wrap(<ReturnPanel id="r1" showRefund />);
-    expect(await screen.findByText(/sent by the accounts head or an admin/)).toBeInTheDocument();
+    expect(await screen.findByText(/sent by the accounts team or an admin/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /to admin for payment/ })).toBeNull();
   });
 

@@ -57,7 +57,7 @@ export function refundBlock(p: RefundPreview, o: { offline: boolean; reference: 
   if (p.fullRefundOnly && p.refundNow < p.orderTotal) {
     return `Paid by ${p.paidBy || 'Debit Card EMI'}: the bank only refunds the full order. Ask an admin to settle it.`;
   }
-  if (!p.canSend) return `Refunds above ${rupees(p.limit)} are sent by the accounts head or an admin.`;
+  if (!p.canSend) return 'Customer refunds are sent by the accounts team or an admin.';
   if (p.refundNow <= 0) return 'There is nothing to refund on this return.';
   if (o.offline && !o.reference.trim()) return 'Enter the UTR / reference of the money you paid back.';
   return '';
