@@ -59,6 +59,11 @@ const forModel = (c) => ({
   stock: STOCK[c.stock] || 'ask the team',
 });
 
+/** The words for the site search page: model (or make if no model) + what they want. */
+export function searchText({ query, make, model }) {
+  return [scrub(model || make, 40), scrub(query, 80)].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 100);
+}
+
 async function catalogue({ query, make, model }, ctx) {
   const result = await SearchService.searchProducts({
     q: query || '',
@@ -75,8 +80,15 @@ async function catalogue({ query, make, model }, ctx) {
   for (const c of cards) {
     if (ctx.cards.length < MAX_CARDS && !ctx.cards.some((x) => x.id === c.id)) ctx.cards.push(c);
   }
+  const found = result?.pagination?.total ?? cards.length;
+  // "See all" opens the site's own search for the same thing. Model before make:
+  // "hilux suspension" ranks Hilux parts first; adding "toyota" pulls in other Toyotas.
+  if (cards.length && !ctx.more) {
+    const q = searchText({ query, make, model });
+    if (q) ctx.more = { href: `/products/search?q=${encodeURIComponent(q)}`, total: Number.isFinite(found) ? found : null };
+  }
   return {
-    found: result?.pagination?.total ?? cards.length,
+    found,
     products: cards.map(forModel),
     note: cards.length
       ? 'The shopper sees these as product cards with photo, price and a link. Do not repeat prices or links in your text.'
@@ -256,6 +268,7 @@ export const newWebToolContext = ({ userId = null, now = new Date() } = {}) => (
   userId: userId ? String(userId) : null,
   now,
   cards: [], // product cards for the widget, built from catalogue reads
+  more: null, // { href, total }: the site search for the first lookup that found products
   orders: [], // the shopper's own orders the tool returned (links for the widget)
   results: [], // every tool result's JSON (the price guard reads the amounts)
   used: [],

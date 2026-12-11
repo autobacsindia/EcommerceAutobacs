@@ -68,7 +68,7 @@ const { default: SearchService } = await import('../services/searchService.js');
 const limits = await import('../services/sprocket/limits.js');
 const { _resetClient } = await import('../services/sprocket/claudeLoop.js');
 const { cleanHistory, priceSafeStream, SAFE_REPLY } = await import('../services/rexaWeb/rexaWebService.js');
-const { runRexaWebTool, newWebToolContext, validateRexaWebInput, toCard } = await import('../services/rexaWeb/tools.js');
+const { runRexaWebTool, newWebToolContext, validateRexaWebInput, toCard, searchText } = await import('../services/rexaWeb/tools.js');
 const { orderRef } = await import('../services/whatsapp/orderWhatsAppService.js');
 
 const BASE = '/api/v1/rexa';
@@ -187,6 +187,10 @@ describe('Rexa website chat', () => {
     expect(cards.map((c) => c.name)).toEqual(['Thar 7D Floor Mats', 'Thar Seat Covers']);
     expect(cards[0]).toMatchObject({ price: 4499, mrp: 5999, stock: 'in', href: '/products/thar-7d-floor-mats', image: 'https://cdn.autobacs.test/mat.webp' });
     expect(cards[1]).toMatchObject({ price: 12499, mrp: null, stock: 'out', image: null });
+    // "See all" opens the site's own search for the same thing (model + part).
+    const more = evs.find((e) => e.event === 'cards').data.more;
+    expect(more.href).toBe('/products/search?q=Thar%20floor%20mats');
+    expect(typeof more.total).toBe('number');
     expect(evs.at(-1)).toMatchObject({ event: 'done', data: { mood: 'happy' } });
     // Cheap model, Rexa's own tools, and the guest is told it is a guest.
     expect(api.calls[0].model).toBe('claude-haiku-5-5');
@@ -304,6 +308,14 @@ describe('Rexa website tools (unit)', () => {
   it('cards: catalogue price, https images only, MRP only when higher', () => {
     const c = toCard({ _id: 'a', name: 'X', slug: 'x y', price: 100, originalPrice: 90, images: ['http://insecure/x.jpg'] });
     expect(c).toMatchObject({ price: 100, mrp: null, image: null, href: '/products/x%20y' });
+  });
+
+  it('see-all search text: model before make, part after, clean and short', () => {
+    expect(searchText({ query: 'suspension', make: 'Toyota', model: 'Hilux' })).toBe('Hilux suspension');
+    expect(searchText({ query: 'seat covers', make: 'BMW' })).toBe('BMW seat covers');
+    expect(searchText({ query: '  led   bar ' })).toBe('led bar');
+    expect(searchText({})).toBe('');
+    expect(searchText({ query: 'x'.repeat(300) }).length).toBeLessThanOrEqual(100);
   });
 
   it('unknown tool and bad input come back as errors, never throws', async () => {
