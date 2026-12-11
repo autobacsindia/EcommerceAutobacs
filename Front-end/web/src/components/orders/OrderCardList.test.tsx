@@ -29,6 +29,14 @@ const renderCards = (selected: string[] = [], onToggle = jest.fn()) =>
   render(<OrderCardList orders={[paid, unpaid]} panelBase="/admin" selected={selected} onToggle={onToggle} />);
 
 describe('OrderCardList (staff orders on phones)', () => {
+  it('shows the GSTIN on a business order card, and nothing on a retail one', () => {
+    render(<OrderCardList orders={[{ ...paid, buyer: { type: 'enterprise', gstin: '32AAACR5055K1ZG' } }, unpaid]}
+      panelBase="/team" selected={[]} onToggle={jest.fn()} />);
+    const [business, retail] = screen.getAllByRole('listitem');
+    expect(within(business).getByText('GSTIN 32AAACR5055K1ZG')).toBeInTheDocument();
+    expect(within(retail).queryByText(/GSTIN|Business \(GST\)/)).not.toBeInTheDocument();
+  });
+
   it('is phone-only', () => {
     renderCards();
     expect(screen.getByTestId('order-cards')).toHaveClass('md:hidden');

@@ -932,15 +932,15 @@ function AdminOrdersPageInner() {
                           B2B marker. Ops handle these differently (GST paperwork,
                           often a different bill-to), so it needs to be visible in
                           the table rather than only after opening the order. The
-                          GSTIN rides in the tooltip so it can be checked without
-                          a navigation.
+                          GSTIN is printed, not hidden in a tooltip: the Marketing
+                          head and admin read it off the list (owner, 2026-12-11).
                         */}
                         {order.buyer?.type === 'enterprise' && (
-                          <div
-                            title={order.buyer.gstin ? `GSTIN ${order.buyer.gstin}` : undefined}
-                            className="mt-1 text-[11px] font-medium text-amber-700"
-                          >
+                          <div className="mt-1 text-[11px] font-medium text-amber-700">
                             Business (GST)
+                            {order.buyer.gstin && (
+                              <span className="block font-mono text-gray-700 break-all">GSTIN {order.buyer.gstin}</span>
+                            )}
                           </div>
                         )}
                         {/*

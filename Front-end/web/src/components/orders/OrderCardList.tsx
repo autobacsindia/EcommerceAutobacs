@@ -18,6 +18,8 @@ export interface OrderCardData {
   paidAt?: string | null;
   createdAt: string;
   pinned?: boolean;
+  /** Business buyer: type + GSTIN (ADMIN_LIST_FIELDS). Absent on legacy orders. */
+  buyer?: { type?: 'individual' | 'enterprise'; gstin?: string };
 }
 
 interface Props {
@@ -93,6 +95,12 @@ export default function OrderCardList({ orders, panelBase, selected, onToggle }:
                   </span>
                 </div>
                 <p className="mt-0.5 truncate text-sm text-gray-600">{order.user?.name || 'N/A'}</p>
+                {order.buyer?.type === 'enterprise' && (
+                  <p className="mt-0.5 text-xs font-medium text-amber-700">
+                    Business (GST)
+                    {order.buyer.gstin && <span className="ml-1 break-all font-mono text-gray-700">GSTIN {order.buyer.gstin}</span>}
+                  </p>
+                )}
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusColor}`}>{statusLabel}</span>
                   {!awaiting && order.paymentStatus && (
