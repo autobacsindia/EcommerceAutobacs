@@ -946,6 +946,33 @@ describe('Paid orders list', () => {
     expect(all[0].workflowSummary).toBe('New Order (2 of 2)');
     await expect(listPaidSalesOrders(seller)).rejects.toMatchObject({ statusCode: 403 });
   });
+
+  // Accounts Head + owner, 2026-12-11: B2B / B2C on every row (website orders too),
+  // and the GSTIN on the row for the people who already see it on the order.
+  it('marks every row B2B or B2C and shows the GSTIN to accounts, the GTM head and admin only', async () => {
+    const b2b = await paidOrder();
+    const gstin = '32AAACR5055K1ZG';
+    await Order.updateOne({ _id: b2b._id }, { $set: { buyer: { type: 'enterprise', legalName: 'Roav Pvt Ltd', gstin, stateCode: '32' } } });
+    const retail = await paidOrder();
+    await Order.updateOne({ _id: retail._id }, { $set: { buyer: { type: 'individual' } } });
+    const legacy = await paidOrder(); // no `buyer` block at all → B2C
+
+    const rowsFor = async (who) => {
+      const { orders } = await listPaidSalesOrders(who);
+      return Object.fromEntries(orders.map((o) => [o.id, o]));
+    };
+    for (const who of [await staff('accounts'), await staff('sales', { isHead: true }), await admin()]) {
+      const rows = await rowsFor(who);
+      expect(rows[String(b2b._id)]).toMatchObject({ source: 'website', salesType: null, buyerType: 'b2b', gstNumber: gstin });
+      expect(rows[String(retail._id)]).toMatchObject({ buyerType: 'b2c', gstNumber: null });
+      expect(rows[String(legacy._id)]).toMatchObject({ buyerType: 'b2c', gstNumber: null });
+    }
+    // Procurement / operations see the type but not the number (they don't see it on the order today).
+    for (const who of [await staff('procurement'), await staff('operations')]) {
+      const rows = await rowsFor(who);
+      expect(rows[String(b2b._id)]).toMatchObject({ buyerType: 'b2b', gstNumber: null });
+    }
+  });
 });
 
 describe('the old "payment initiated" mark', () => {
