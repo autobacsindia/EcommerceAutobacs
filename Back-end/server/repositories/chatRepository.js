@@ -225,7 +225,8 @@ const chatRepository = {
         },
       },
     }],
-    { new: true, projection: { channel: 1, threadRoot: 1, poll: 1 } },
+    // Mongoose 9 refuses an array (pipeline) update unless this is set.
+    { new: true, projection: { channel: 1, threadRoot: 1, poll: 1 }, updatePipeline: true },
   ).lean(),
   /** Soft-delete. Returns the message as it now stands, or null. */
   deleteOwnMessage: (id, sender, { notBefore, at = new Date() }) =>
