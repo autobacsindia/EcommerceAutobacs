@@ -5,13 +5,14 @@
  * screens own every field, check and server call.
  */
 import { useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { CHROME_FONT_SCALE, colors, font, radius, spacing, type } from '../theme';
 import { IconButton, PressScale, Stripes } from '../ui';
+import { KeyboardPage } from '../ui/KeyboardPage';
 
 const LOGO = require('../../assets/autobacs-logo.png');
 
@@ -21,28 +22,26 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
-      <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" bounces={false}>
-          <View style={[s.band, { paddingTop: insets.top + spacing.sm }]}>
-            <View style={s.bigStripes} pointerEvents="none">
-              <Stripes width={56} height={190} gap={14} />
-            </View>
-            <IconButton
-              icon="chevron-back"
-              label="Go back"
-              tone="plain"
-              onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-            />
-            <View style={s.brandRow}>
-              {/* The real logo, as in the website header — never plain text. */}
-              <Image source={LOGO} style={s.logo} contentFit="contain" accessibilityLabel="Autobacs India" />
-            </View>
-            <Text style={s.title} accessibilityRole="header">{title}</Text>
-            <Text style={s.subtitle}>{subtitle}</Text>
+      <KeyboardPage style={s.screen} contentContainerStyle={{ flexGrow: 1 }} bounces={false}>
+        <View style={[s.band, { paddingTop: insets.top + spacing.sm }]}>
+          <View style={s.bigStripes} pointerEvents="none">
+            <Stripes width={56} height={190} gap={14} />
           </View>
-          <View style={[s.sheet, { paddingBottom: insets.bottom + spacing.xl }]}>{children}</View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+          <IconButton
+            icon="chevron-back"
+            label="Go back"
+            tone="plain"
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          />
+          <View style={s.brandRow}>
+            {/* The real logo, as in the website header — never plain text. */}
+            <Image source={LOGO} style={s.logo} contentFit="contain" accessibilityLabel="Autobacs India" />
+          </View>
+          <Text style={s.title} accessibilityRole="header">{title}</Text>
+          <Text style={s.subtitle}>{subtitle}</Text>
+        </View>
+        <View style={[s.sheet, { paddingBottom: insets.bottom + spacing.xl }]}>{children}</View>
+      </KeyboardPage>
     </>
   );
 }

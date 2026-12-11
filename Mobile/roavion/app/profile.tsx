@@ -5,7 +5,7 @@
  * Save button is disabled while saving, so a double tap sends one request.
  */
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Field, FormMessage } from '../src/account/AuthShell';
@@ -13,6 +13,7 @@ import { normaliseMobile, updateProfile } from '../src/api/profile';
 import { useApp } from '../src/store';
 import { colors, spacing, type } from '../src/theme';
 import { EmptyState, PremiumButton, useToast } from '../src/ui';
+import { KeyboardPage } from '../src/ui/KeyboardPage';
 
 export default function EditProfileScreen() {
   const router = useRouter();
@@ -53,17 +54,15 @@ export default function EditProfileScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
-      <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + spacing.xxl }} keyboardShouldPersistTaps="handled">
-        <Field label="Full name" icon="person-outline" value={name} onChangeText={setName} autoCapitalize="words" autoComplete="name" textContentType="name" maxLength={80} returnKeyType="next" />
-        <Field label="Mobile number" icon="call-outline" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" maxLength={16} placeholder="10-digit mobile" />
-        <Text style={s.label}>Email</Text>
-        <Text style={s.email} numberOfLines={1}>{customer.email}</Text>
-        <Text style={s.hint}>Your email is your login, so it cannot be changed here. Contact support if you need to change it.</Text>
-        <FormMessage text={error} tone="error" />
-        <PremiumButton label={busy ? 'Saving…' : 'Save changes'} variant="green" onPress={save} disabled={busy} loading={busy} style={{ marginTop: spacing.lg }} />
-      </ScrollView>
-    </KeyboardAvoidingView>
+    <KeyboardPage style={s.screen} contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + spacing.xxl }}>
+      <Field label="Full name" icon="person-outline" value={name} onChangeText={setName} autoCapitalize="words" autoComplete="name" textContentType="name" maxLength={80} returnKeyType="next" />
+      <Field label="Mobile number" icon="call-outline" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" maxLength={16} placeholder="10-digit mobile" />
+      <Text style={s.label}>Email</Text>
+      <Text style={s.email} numberOfLines={1}>{customer.email}</Text>
+      <Text style={s.hint}>Your email is your login, so it cannot be changed here. Contact support if you need to change it.</Text>
+      <FormMessage text={error} tone="error" />
+      <PremiumButton label={busy ? 'Saving…' : 'Save changes'} variant="green" onPress={save} disabled={busy} loading={busy} style={{ marginTop: spacing.lg }} />
+    </KeyboardPage>
   );
 }
 
