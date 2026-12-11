@@ -1,41 +1,77 @@
-# How to release (2 PM and 10 PM)
+# How releases work (automatic, four times a day)
 
-The live website now changes **twice a day**, not every time something is merged.
+The live website changes at **four fixed times every day (India time)**:
+
+| Slot | What happens 45 min before | At the slot |
+|---|---|---|
+| **8:00 AM** | 7:15 AM — Release PR opened/refreshed, full checks started | goes live if every check is green |
+| **2:00 PM** | 1:15 PM | " |
+| **5:30 PM** | 4:45 PM | " |
+| **10:00 PM** | 9:15 PM | " |
+
+Nobody has to click anything. GitHub can start a scheduled run a few minutes late (never early),
+so "8:00" can mean 8:05–8:20.
 
 ## The idea in one picture
 
 ```
 Claude sessions ──"merge it"──▶  develop  (test site only, customers see nothing)
                                      │
-             1:30 PM / 9:30 PM IST   ▼  a "Release" PR appears automatically
+            45 min before a slot     ▼  one "Release — 2:00 PM IST (6 change(s))" PR, full checks start
                                      │
-             you click Merge at 2 / 10 PM
+            at the slot, if ALL green│  merged automatically, pinned to the exact commit that was checked
                                      ▼
-                                   main  ──▶  live site (Railway + Vercel), ~5 min
+                                   main  ──▶  live site (Railway + Vercel), ~3–5 min
+                                     │
+                                     ▼  the workflow waits for the deploy, then checks:
+                       api /health = 200 · www home page = 200 · a wrong password is refused (401)
 ```
 
-Example: during the morning you say "merge it" on three PRs (a checkout fix, a new coupon, a panel tweak).
-They go into `develop`. Nothing changes for customers. At 1:30 PM a PR called
-**"Release — 28 Nov, 2 PM IST (3 change(s))"** appears listing those three. At 2 PM you merge it once → one deploy.
+Example: in the morning three PRs are merged into `develop` (a checkout fix, a coupon, a panel tweak).
+At 1:15 PM a PR **"Release — 2:00 PM IST (3 change(s))"** appears listing those three commits.
+At 2:00 PM, all checks are green, so it merges itself → one deploy → the site is checked.
 
-## Your steps at each slot (2 minutes)
+## When a slot is skipped (normal, nothing to do)
 
-1. Open GitHub → **Pull requests** → the one titled **Release — …**.
-2. Read the list under "What goes live". Anything you don't want today? Tell a Claude session to revert it from `develop` first.
-3. Wait until the checks at the bottom are all **green** ✓.
-4. Click the arrow next to the green button → choose **Create a merge commit** → **Merge**.
-   (Not "Squash" — squash makes the two branches drift apart.)
-5. Wait ~5 minutes, open the website, click around: home → a product → cart.
+- **Nothing new** on `develop` → nothing to release.
+- **A check is red or still running** → the work simply waits for the next slot.
+  (The one known flaky backend test is re-run once automatically.)
+- **The release changes GitHub workflow files** (`.github/workflows/…`). GitHub does not let the
+  automatic token merge those, so a person merges that Release PR by hand (**Create a merge commit**).
 
-No Release PR at 1:30? Then nothing was waiting — there's nothing to do.
-Need one right now? GitHub → **Actions** → **Release slots** → **Run workflow**.
+Each run writes a short report: GitHub → **Actions** → **Release slots** → the run → *Summary*.
+
+## 🚨 If a release breaks something
+
+If the deploy fails or a site check fails afterwards, the workflow:
+1. opens a GitHub issue titled **"🚨 Release check failed — automatic releases paused"**, assigned to you
+   (GitHub emails you), and marks the run red;
+2. **stops all further automatic releases** until that issue is closed.
+It never rolls anything back by itself.
+
+What you do:
+1. Open https://www.autobacsindia.com — home → a product → cart.
+2. Broken? Roll back (below), then tell a Claude session what broke so it is fixed on `develop`.
+3. When the site is fine, **close the issue**. The next slot releases as normal.
+
+Want to pause releases on purpose (e.g. a sale weekend)? Open any issue and add the label
+**release-paused**. Close it to resume.
 
 ## Urgent fix (can't wait for the slot)
 
-Tell the Claude session: *"hotfix — PR straight to main"*. You say "merge it" as before; it goes live in ~5 min.
-It is copied back into `develop` automatically.
+Tell the Claude session: *"hotfix — PR straight to main"*. It goes live ~8 min after merging,
+outside the schedule, and is copied back into `develop` automatically.
 
-## Something broke after a release — roll back (1 click each)
+## Release right now / test it
+
+GitHub → **Actions** → **Release slots** → **Run workflow**:
+- **Dry run ticked** (default): shows what *would* happen, changes nothing.
+- Dry run unticked + mode **release**: merges now if everything is green.
+- Mode **verify**: just checks the live site and the latest deploy.
+
+You can also merge the Release PR by hand at any time (**Create a merge commit**, not squash).
+
+## Roll back (1 click each)
 
 Roll back **both** if unsure. Each takes about a minute. Database changes are **not** undone by a rollback.
 
@@ -52,17 +88,15 @@ Roll back **both** if unsure. Each takes about a minute. Database changes are **
    Once the fix is released: open the project's top page and click **Undo Rollback**
    (or on the new deployment: **⋯ → Promote to Production**).
 
-Then tell a Claude session what broke, so it's fixed on `develop` for the next slot.
+## One-time setup (owner, once — 1 minute, no passwords or tokens)
 
-## One-time setup (owner, once)
+The automatic run needs permission to *open* the Release PR. Without it, slots still merge a Release PR
+that a person or Claude session opened, but cannot open one by themselves.
 
-1. GitHub → repository **Settings** → **Actions** → **General** → scroll to **Workflow permissions** →
-   tick **Allow GitHub Actions to create and approve pull requests** → **Save**.
-   (Without this tick the Release PR can't be opened.)
-2. Merge the PR that adds this guide. From then on Claude sessions open their PRs into `develop`.
+1. Open https://github.com/autobacsindia/EcommerceAutobacs/settings/actions
+2. Scroll down to **Workflow permissions**.
+3. Leave **Read repository contents and packages permissions** selected (the workflow asks for what it needs itself).
+4. Tick **Allow GitHub Actions to create and approve pull requests**.
+5. Click **Save**.
 
-## Why this helps
-
-- **Fewer risky moments:** ~2 deploys a day instead of ~10. If something breaks, you know which release did it.
-- **A rehearsal first:** everything in `develop` runs on the test site before customers see it.
-- **Same safety checks:** the Release PR needs the same green checks as every other PR.
+That's all. No secret or token is needed.
