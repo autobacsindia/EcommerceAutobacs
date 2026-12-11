@@ -1,9 +1,18 @@
 /**
- * RV Workspace design tokens — light, website-matched (the owner rejected dark
- * mobile designs). Matches the approved mockup (hr-mockups.html, 2026-11-22) and
- * the other Autobacs apps. Screens import from here; no screen hard-codes a hex.
+ * RV Workspace design tokens. Light, website-matched, is the default (the owner
+ * likes the website look); dark is an opt-in in Settings (2026-12-11). Matches
+ * the approved mockup (hr-mockups.html, 2026-11-22) and the other Autobacs apps.
+ * Screens import from here; no screen hard-codes a hex.
+ *
+ * The palette is picked ONCE, while this file loads, from the saved setting —
+ * every screen builds its styles from it at import time. Changing the look
+ * restarts the app (src/settings/restart.ts), so no screen is ever half-dark.
  */
-export const palette = {
+import { Appearance } from 'react-native';
+import { resolveScheme, TEXT_SCALE, type Scheme } from './settings/prefs';
+import { startupPrefs } from './settings/store';
+
+const light = {
   green: '#0a5c33',
   greenDeep: '#084a29',
   greenOnDark: '#3fbf7f',
@@ -30,12 +39,67 @@ export const palette = {
   /** Face-check camera screen only (the camera preview needs a dark surround). */
   cam: '#1b2220',
   camText: '#c9d2ce',
-} as const;
+  /** Cards and sheets. (`white` is for text and icons ON a coloured surface — it stays white in dark.) */
+  surface: '#ffffff',
+  /** A recessed track: board columns, segmented-control backgrounds. */
+  track: '#eceff0',
+  /** An unread row. */
+  unread: '#f6fbf8',
+  /** "High" priority. */
+  orange: '#d97706',
+  purple: '#5b3fa3',
+  purpleSoft: '#efe9fb',
+  /** Toasts and banners: a dark pill with white text, in either look. */
+  snack: '#0f1111',
+};
+
+type Palette = { [K in keyof typeof light]: string };
+
+/** Same keys, dark surfaces; the brand greens are lifted so they read on a dark page. */
+const dark: Palette = {
+  green: '#34a86b',
+  greenDeep: '#25854f',
+  greenOnDark: '#3fbf7f',
+  greenBright: '#2fb457',
+  greenLime: '#8fe07a',
+  greenSoft: '#173a2a',
+  heroTop: '#06301f',
+  heroMid: '#0b4a2e',
+  heroBottom: '#12603b',
+  ink: '#eef2f0',
+  ink2: '#cdd5d1',
+  muted: '#98a69f',
+  line: '#2b3531',
+  page: '#0e1311',
+  white: '#ffffff',
+  warn: '#e8a94f',
+  warnSoft: '#3a2c14',
+  bad: '#f0625a',
+  badSoft: '#3f1b19',
+  info: '#86aef2',
+  infoSoft: '#1a2740',
+  cam: '#1b2220',
+  camText: '#c9d2ce',
+  surface: '#172019',
+  track: '#1d2622',
+  unread: '#14261d',
+  orange: '#f0a04b',
+  purple: '#b9a3f0',
+  purpleSoft: '#2a2140',
+  snack: '#2a3430',
+};
+
+export const PALETTES: Record<Scheme, Palette> = { light, dark };
+
+/** The look this run of the app uses. */
+export const scheme: Scheme = resolveScheme(startupPrefs.theme, Appearance.getColorScheme());
+
+export const palette: Palette = PALETTES[scheme];
 
 export const colors = {
   ...palette,
   bg: palette.page,
-  card: palette.white,
+  card: palette.surface,
   primary: palette.green,
   onPrimary: palette.white,
 } as const;
@@ -65,13 +129,19 @@ export const font = {
   extrabold: 'Montserrat_800ExtraBold',
 } as const;
 
+const k = TEXT_SCALE[startupPrefs.textSize];
+const sized = (fontSize: number, lineHeight: number) => ({ fontSize: Math.round(fontSize * k * 2) / 2, lineHeight: Math.round(lineHeight * k) });
+
 export const type = {
-  clock: { fontFamily: font.extrabold, fontSize: 40, lineHeight: 44, letterSpacing: -0.8, color: colors.ink },
-  h1: { fontFamily: font.heading, fontSize: 22, lineHeight: 28, color: colors.ink },
-  h2: { fontFamily: font.heading, fontSize: 17, lineHeight: 23, color: colors.ink },
-  body: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: colors.ink2 },
-  bodyBold: { fontFamily: font.bold, fontSize: 15, lineHeight: 21, color: colors.ink },
-  small: { fontFamily: font.regular, fontSize: 13, lineHeight: 18, color: colors.muted },
-  label: { fontFamily: font.bold, fontSize: 13, lineHeight: 18, color: colors.ink },
-  caption: { fontFamily: font.medium, fontSize: 11.5, lineHeight: 15, color: colors.muted },
+  clock: { fontFamily: font.extrabold, ...sized(40, 44), letterSpacing: -0.8, color: colors.ink },
+  h1: { fontFamily: font.heading, ...sized(22, 28), color: colors.ink },
+  h2: { fontFamily: font.heading, ...sized(17, 23), color: colors.ink },
+  body: { fontFamily: font.regular, ...sized(15, 21), color: colors.ink2 },
+  bodyBold: { fontFamily: font.bold, ...sized(15, 21), color: colors.ink },
+  small: { fontFamily: font.regular, ...sized(13, 18), color: colors.muted },
+  label: { fontFamily: font.bold, ...sized(13, 18), color: colors.ink },
+  caption: { fontFamily: font.medium, ...sized(11.5, 15), color: colors.muted },
 } as const;
+
+/** Status-bar icons for a plain page: dark icons on the light page, light on the dark one. */
+export const statusBarStyle: 'light' | 'dark' = scheme === 'dark' ? 'light' : 'dark';
