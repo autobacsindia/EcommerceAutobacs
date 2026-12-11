@@ -11,7 +11,16 @@ export { canApproveAnything, NO_CAPS } from '../lib/approvals';
 
 export const CAPS_KEY = ['caps'] as const;
 
+function useCapsQuery() {
+  return useQuery({ queryKey: CAPS_KEY, queryFn: () => api.capabilities(), staleTime: 10 * 60_000, retry: 1 });
+}
+
 export function useCapabilities(): AppCapabilities {
-  const q = useQuery({ queryKey: CAPS_KEY, queryFn: () => api.capabilities(), staleTime: 10 * 60_000, retry: 1 });
-  return q.data ?? NO_CAPS;
+  return useCapsQuery().data ?? NO_CAPS;
+}
+
+/** Same, plus whether the answer is in yet (so an HR screen can wait instead of saying "no"). */
+export function useCapabilityState(): { caps: AppCapabilities; ready: boolean } {
+  const q = useCapsQuery();
+  return { caps: q.data ?? NO_CAPS, ready: !q.isPending };
 }

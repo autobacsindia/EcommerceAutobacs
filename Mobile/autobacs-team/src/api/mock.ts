@@ -125,7 +125,7 @@ export function createMockApi(): HrApi {
   };
   const allowed: Record<string, PunchType[]> = { none: ['in'], out: ['in'], in: ['break_start', 'out'], break: ['break_end', 'out'] };
 
-  return {
+  const m: HrApi = {
     async login(identifier) {
       await wait();
       return { user: { id: 'u1', name: 'Arjun Demo', email: identifier, role: 'staff', username: null } };
@@ -457,5 +457,35 @@ export function createMockApi(): HrApi {
       ];
       return { items: people.filter((p) => (group === 'late' ? p.late : p.status === group)), nextCursor: null };
     },
+
+    // HR "All staff": sample people; each person page reuses the demo self data.
+    async staffList(filter, cursor) {
+      await wait();
+      void cursor;
+      const all = [
+        { id: 'e1', employeeCode: 'AB-0010', status: 'active', name: 'Arjun Demo', designation: 'Sales executive', team: 'sales', joinDate: '2024-03-25', phone: '' },
+        { id: 'e2', employeeCode: 'AB-0011', status: 'active', name: 'Ravi Sample', designation: 'Buyer', team: 'procurement', joinDate: '2024-06-01', phone: '' },
+        { id: 'e3', employeeCode: 'AB-0012', status: 'notice', name: 'Meera Sample', designation: 'Accountant', team: 'accounts', joinDate: '2023-11-10', phone: '' },
+      ];
+      const q = (filter.q ?? '').trim().toLowerCase();
+      return {
+        items: all.filter((e) => (!filter.team || e.team === filter.team) && (!q || e.name.toLowerCase().includes(q) || e.employeeCode.toLowerCase().startsWith(q))),
+        nextCursor: null,
+      };
+    },
+    staffMember: async () => m.me(),
+    staffMonth: async (_id, month) => m.month(month),
+    staffFace: async () => ({ status: 'enrolled', consentVersion: 'v1', consentCurrent: true, currentConsentVersion: 'v1', enrolledAt: '2026-11-01T05:00:00Z' }),
+    staffLeaveBalances: async (_id, year) => m.leaveBalances(year),
+    staffLeave: async () => m.myLeave(),
+    staffSalary: async () => m.mySalary(),
+    staffPayslips: async () => {
+      const p = await m.payslips();
+      return { items: p.items.map((r) => ({ ...r, released: true })), nextCursor: null };
+    },
+    staffPayslipPdf: async () => {
+      throw new ApiError('PDFs are not in the demo.', 400);
+    },
   };
+  return m;
 }
