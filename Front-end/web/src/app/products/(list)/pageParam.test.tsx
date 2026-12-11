@@ -30,6 +30,10 @@ const backend = (body: unknown, ok = true, status = ok ? 200 : 500) => {
 };
 const render = (searchParams: Record<string, string | string[]>) =>
   ProductsPage({ searchParams: Promise.resolve(searchParams) });
+/** The page now returns <><JsonLd/><Listing/></>: the listing element, by its props. */
+const listingOf = (el: unknown, prop: string) =>
+  (([] as unknown[]).concat((el as { props: { children: unknown } }).props.children) as Array<{ props: Record<string, unknown> }>)
+    .find((c) => c && typeof c === 'object' && prop in (c.props ?? {}))!;
 const requestedUrl = (fetchMock: jest.Mock) => new URL(fetchMock.mock.calls[0][0]);
 
 beforeEach(() => { notFound.mockClear(); jest.spyOn(console, 'error').mockImplementation(() => {}); });
@@ -95,7 +99,7 @@ describe('/products page', () => {
 
     expect(requestedUrl(fetchMock).searchParams.get('page')).toBe('1');
     expect(notFound).not.toHaveBeenCalled();
-    expect((element as React.ReactElement<{ initialData: { products: unknown[] } }>).props.initialData.products).toHaveLength(20);
+    expect((listingOf(element, 'initialParams').props.initialData as { products: unknown[] }).products).toHaveLength(20);
   });
 
   it('a page past the last one is not found', async () => {
@@ -143,7 +147,7 @@ describe('/products page', () => {
     backend({}, false);
     const element = await render({ page: '999' });
     expect(notFound).not.toHaveBeenCalled();
-    expect((element as React.ReactElement<{ initialData?: unknown }>).props.initialData).toBeUndefined();
+    expect(listingOf(element, 'initialParams').props.initialData).toBeUndefined();
 
     global.fetch = jest.fn().mockRejectedValue(new Error('ECONNRESET')) as unknown as typeof fetch;
     await render({ page: '999' });

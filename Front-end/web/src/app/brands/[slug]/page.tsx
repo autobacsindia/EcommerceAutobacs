@@ -5,6 +5,8 @@ import BrandPageClient from './BrandPageClient';
 import { getServerApiBase, internalApiHeaders, fetchEntityOrNull } from '@/lib/server-api';
 import { resolveSeo } from '@/lib/seo';
 import { SITE_URL } from '@/lib/siteUrl';
+import JsonLd from '@/components/seo/JsonLd';
+import { breadcrumbList, graph, titleText, webPage } from '@/lib/jsonLd';
 
 import { brandSlugsForPrerender } from '@/lib/staticParams';
 import { brandProductsPath } from '@/lib/brandProducts';
@@ -74,22 +76,15 @@ const getBrand = cache(async (slug: string) => {
   }
 });
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}): Promise<Metadata> {
-  const { slug } = await params;
-  const brand = await getBrand(slug);
-  if (!brand) notFound();
-
+/** The brand's resolved SEO — shared by the metadata and the JSON-LD, so both say the same. */
+function brandSeo(brand: any, slug: string) {
   const computedDescription = brand.description
     ? String(brand.description).substring(0, 160).replace(/\n/g, ' ')
     : `Shop genuine ${brand.name} automotive accessories, body kits and performance parts at Autobacs India.`;
 
   // Admin override → computed default → site default, via the shared resolver.
   // The backend already returns brandDoc.seo on this endpoint.
-  const seo = resolveSeo(brand.seo, {
+  return resolveSeo(brand.seo, {
     title: brand.name,
     description: computedDescription,
     url: `${SITE_URL}/brands/${brand.slug || slug}`,
@@ -100,6 +95,18 @@ export async function generateMetadata({
         ? brand.logo
         : undefined,
   });
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const brand = await getBrand(slug);
+  if (!brand) notFound();
+
+  const seo = brandSeo(brand, slug);
 
   const ogTitle = typeof seo.title === 'string' ? seo.title : seo.title.absolute;
   const images = seo.ogImage ? [seo.ogImage] : [];
@@ -159,11 +166,31 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
 
   // The client requests `initialBrand?.slug || slug` — ask for exactly the same.
   const initialProducts = await getFirstPageProducts(String(brand.slug || slug));
+
+  // CollectionPage about the Brand + BreadcrumbList (the visible trail:
+  // Home › Brands › name); name/description are the page's own metadata.
+  const seo = brandSeo(brand, slug);
+  const pageUrl = seo.canonical;
+  const jsonLd = graph(
+    webPage('CollectionPage', pageUrl, { name: titleText(seo.title), description: seo.description }, {
+      about: { '@type': 'Brand', name: brand.name },
+      breadcrumb: { '@id': `${pageUrl}#breadcrumb` },
+    }),
+    breadcrumbList(pageUrl, [
+      { name: 'Home', path: '/' },
+      { name: 'Brands', path: '/brands' },
+      { name: brand.name, path: pageUrl },
+    ]),
+  );
+
   return (
+    <>
+    <JsonLd data={jsonLd} />
     <BrandPageClient
       slug={slug}
       initialBrand={brand}
       initialProducts={initialProducts as Parameters<typeof BrandPageClient>[0]['initialProducts']}
     />
+    </>
   );
 }

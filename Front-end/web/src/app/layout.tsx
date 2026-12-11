@@ -31,6 +31,8 @@ import ContactFab from "@/components/layout/ContactFab";
 import HelpWidget from "@/components/layout/HelpWidget";
 import AssistantSlot from "@/components/rexa/AssistantSlot";
 import { SITE_URL } from "@/lib/siteUrl";
+import JsonLd from "@/components/seo/JsonLd";
+import { SITE_DEFAULT_DESCRIPTION, SITE_DEFAULT_TITLE, siteJsonLd } from "@/lib/jsonLd";
 import { isGoogleAdsEnabled } from "@/lib/googleAds";
 import { isMetaPixelEnabled } from "@/lib/metaPixel";
 import { GTM_ID, isGtmEnabled } from "@/lib/gtm";
@@ -52,10 +54,10 @@ import {
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Autobacs India | Premium Automotive Accessories",
+    default: SITE_DEFAULT_TITLE,
     template: "%s | Autobacs India"
   },
-  description: "Shop premium automotive accessories, body kits, and performance parts from India's trusted auto parts retailer",
+  description: SITE_DEFAULT_DESCRIPTION,
   manifest: "/site.webmanifest",
   icons: {
     // Built from the round Autobacs "AB" badge. These entries render the standard
@@ -82,8 +84,8 @@ export const metadata: Metadata = {
     locale: "en_IN",
     url: SITE_URL,
     siteName: "Autobacs India",
-    title: "Autobacs India | Premium Automotive Accessories",
-    description: "Shop premium automotive accessories, body kits, and performance parts from India's trusted auto parts retailer",
+    title: SITE_DEFAULT_TITLE,
+    description: SITE_DEFAULT_DESCRIPTION,
     images: [
       {
         url: "/og-image.jpg",
@@ -201,6 +203,12 @@ export default async function RootLayout({
             while a missing one costs a full handshake on the LCP image. */}
         <link rel="preconnect" href="https://img.autobacsindia.com" crossOrigin="anonymous" />
         <link rel="preconnect" href="https://res.cloudinary.com" crossOrigin="anonymous" />
+
+        {/* Site-wide structured data, once per page: the store (#organization),
+            its return policy and the website. Every page's own block points at
+            these by @id instead of defining the company again. A data block, not
+            a script that runs, so the CSP hashes above are not involved. */}
+        <JsonLd data={siteJsonLd()} />
 
         {/* ── Third-party tags: raw <script>, deliberately NOT next/script ─────
             next/script emits EVERY strategy — including beforeInteractive — as a
