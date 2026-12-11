@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useInfiniteQuery } from '@tanstack/react-query';
-import { Loader2 } from 'lucide-react';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Loader2, Mail } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { useAuth } from '@/context/AuthContext';
 import { staffKeys } from '@/hooks/queries/keys';
@@ -15,16 +15,35 @@ import { FOCUS_RING, cleanFocusId, useScrollToFocus } from '@/lib/useFocusTarget
 /**
  * "Dispatched, invoice not uploaded" — so no order leaves without its GST invoice.
  * The server builds the list (accounts / admin only), newest first, 25 a page.
+ *
+ * Uploading the invoice is Accounts' step: it clears the order from hot soup. The
+ * email to the customer is a separate thing. If it did not go (e.g. ZeptoMail out of
+ * credit), the "Uploaded · email not sent" tab says why and has a Send again button.
+ * The server keeps that idempotent (`expectedSends`): a double click is one email.
  */
 type Row = {
   orderId: string; orderRef: string; status: string; customer: string; total: number | null;
   placedAt: string; dispatchedAt: string | null; number: string;
+  // Only for uploaded invoices (the "unsent" tab).
+  sendCount?: number; sentCount?: number; sending?: boolean; lastSendFailed?: boolean;
+  sendError?: string | null; hasEmail?: boolean;
 };
+type ApiError = { rawData?: { message?: string; code?: string } };
+const messageOf = (e: unknown, fallback: string) => (e as ApiError)?.rawData?.message || (e as Error)?.message || fallback;
+
+/** One line on the email side of an uploaded invoice. */
+export function emailLine(r: Row): { text: string; tone: 'red' | 'amber' | 'gray' } {
+  if (r.sending) return { text: 'Invoice uploaded · sending the email…', tone: 'amber' };
+  if (r.lastSendFailed) return { text: `Invoice uploaded · email not sent (${r.sendError || 'the email did not go through'})`, tone: 'red' };
+  if (r.hasEmail === false) return { text: 'Invoice uploaded · no customer email on this order, send it on WhatsApp', tone: 'gray' };
+  return { text: 'Invoice uploaded · not emailed to the customer yet', tone: 'gray' };
+}
+const TONE = { red: 'text-red-700', amber: 'text-amber-800', gray: 'text-gray-600' } as const;
 type Page = { orders: Row[]; nextCursor: string | null; summary?: { count: number; capped: boolean } };
 
 const SHOWS = [
   { key: 'missing', label: 'Invoice not uploaded' },
-  { key: 'unsent', label: 'Uploaded, not sent' },
+  { key: 'unsent', label: 'Uploaded · email not sent' },
 ] as const;
 const STATUS: Record<string, string> = { shipped: 'Shipped', delivered: 'Delivered', returned: 'Returned' };
 
@@ -34,6 +53,21 @@ export default function GstInvoicesPending({ initialShow, focus }: { initialShow
   const viewer = viewerOf(user);
   const [show, setShow] = useState<'missing' | 'unsent'>(initialShow === 'unsent' ? 'unsent' : 'missing');
   const focusId = cleanFocusId(focus);
+  const queryClient = useQueryClient();
+  const [sendNote, setSendNote] = useState<{ orderId: string; text: string; ok: boolean } | null>(null);
+  const send = useMutation({
+    mutationFn: (r: Row) => apiClient.post<{ invoice: { sending: boolean; lastSendFailed: boolean; sendError?: string | null } }>(
+      `/gst-invoices/orders/${r.orderId}/send`, { expectedSends: r.sendCount ?? 0, confirmResend: false }),
+    onSuccess: (res, r) => {
+      setSendNote({ orderId: r.orderId, ok: !res.invoice?.lastSendFailed, text: res.invoice?.lastSendFailed ? `Not sent: ${res.invoice.sendError || 'the email did not go through'}` : 'Sending now. It leaves this list once the email goes.' });
+      queryClient.invalidateQueries({ queryKey: [...staffKeys.all, 'gst-invoices-pending'] });
+      queryClient.invalidateQueries({ queryKey: staffKeys.gstInvoice(r.orderId) });
+    },
+    onError: (e, r) => {
+      setSendNote({ orderId: r.orderId, ok: false, text: messageOf(e, 'Could not send the invoice. Please try again.') });
+      queryClient.invalidateQueries({ queryKey: [...staffKeys.all, 'gst-invoices-pending'] });
+    },
+  });
   const q = useInfiniteQuery({
     queryKey: staffKeys.gstInvoicesPending(show),
     queryFn: ({ pageParam }) => apiClient.get<Page>(`/gst-invoices/pending?show=${show}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`),
@@ -60,7 +94,7 @@ export default function GstInvoicesPending({ initialShow, focus }: { initialShow
         <p role="alert" className="text-sm text-red-700">Could not load the list. Please refresh.</p>
       ) : rows.length === 0 ? (
         <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
-          {show === 'missing' ? 'Nothing waiting — every dispatched order has its GST invoice.' : 'Every uploaded invoice has been sent.'}
+          {show === 'missing' ? 'Nothing waiting — every dispatched order has its GST invoice.' : 'Every uploaded invoice has been emailed.'}
         </p>
       ) : (
         <>
@@ -80,8 +114,21 @@ export default function GstInvoicesPending({ initialShow, focus }: { initialShow
                       {r.dispatchedAt ? ` · dispatched ${formatDateIST(r.dispatchedAt)}` : ''}
                       {` · placed ${formatDateIST(r.placedAt)}`}
                     </p>
+                    {show === 'unsent' && (() => { const line = emailLine(r); return <p className={`mt-0.5 text-xs font-medium ${TONE[line.tone]}`}>{line.text}</p>; })()}
+                    {sendNote?.orderId === r.orderId && (
+                      <p role={sendNote.ok ? 'status' : 'alert'} className={`mt-0.5 text-xs ${sendNote.ok ? 'text-emerald-800' : 'text-red-700'}`}>{sendNote.text}</p>
+                    )}
                   </div>
-                  {r.total != null && <span className="text-gray-900">{rupees(r.total)}</span>}
+                  <div className="flex items-center gap-3">
+                    {r.total != null && <span className="text-gray-900">{rupees(r.total)}</span>}
+                    {show === 'unsent' && r.hasEmail && !r.sending && (
+                      <button type="button" onClick={() => send.mutate(r)} disabled={send.isPending}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
+                        {send.isPending && send.variables?.orderId === r.orderId ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
+                        {r.lastSendFailed ? 'Send again' : 'Send to customer'}
+                      </button>
+                    )}
+                  </div>
                 </li>
               );
             })}

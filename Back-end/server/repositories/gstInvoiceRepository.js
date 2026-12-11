@@ -87,8 +87,11 @@ const gstInvoiceRepository = {
   page: (query, { sort, limit }) => Order.find(query)
     .sort(sort)
     .limit(limit)
-    .select('status createdAt totalAmount shippingAddress.fullName user guestEmail gstInvoice.uploadedAt gstInvoice.number gstInvoice.lastSentAt shipments.shippedAt fulfillmentMetrics.shippedAt statusHistory.status statusHistory.timestamp')
-    .populate('user', 'name')
+    // The send fields (sendCount … history.note) let the list say whether the email went, and why not.
+    .select('status createdAt totalAmount shippingAddress.fullName user guestEmail gstInvoice.uploadedAt gstInvoice.number gstInvoice.lastSentAt '
+      + 'gstInvoice.sendCount gstInvoice.deliveredSends gstInvoice.lastError gstInvoice.history.action gstInvoice.history.at gstInvoice.history.note '
+      + 'shipments.shippedAt fulfillmentMetrics.shippedAt statusHistory.status statusHistory.timestamp')
+    .populate('user', 'name email')
     .lean(),
 
   /** How many match, capped (keysetPage's `count`). */

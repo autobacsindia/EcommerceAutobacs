@@ -9,6 +9,11 @@ import { ACCEPTED_ADVISORIES, evaluateAudit } from '../scripts/ci/auditGate.mjs'
 const SRV = 'GHSA-qmhq-mh7j-xr7c';
 const IN_WINDOW = '2026-12-10';
 
+// A fixture allowlist shaped like the real one, so the exception mechanics stay tested
+// while the real list (ACCEPTED_ADVISORIES) is empty.
+const ACCEPTED_FIXTURE = [{ id: SRV, package: 'mongodb', added: '2026-12-09', expires: '2026-12-23' }];
+const evaluate = (raw, opts = {}) => evaluateAudit(raw, { accepted: ACCEPTED_FIXTURE, ...opts });
+
 const advisory = (name, id, severity, title = `${name} issue`) => ({
   source: 1,
   name,
@@ -42,24 +47,24 @@ const driverOnly = () => ({
 
 describe('auditGate', () => {
   it('passes a clean report', () => {
-    expect(evaluateAudit(report({}), { today: IN_WINDOW })).toMatchObject({ ok: true, failures: [] });
+    expect(evaluate(report({}), { today: IN_WINDOW })).toMatchObject({ ok: true, failures: [] });
   });
 
   it('passes when only high/moderate advisories are present (same as --audit-level=critical)', () => {
     const { axios } = driverOnly();
-    expect(evaluateAudit(report({ axios }), { today: IN_WINDOW }).ok).toBe(true);
+    expect(evaluate(report({ axios }), { today: IN_WINDOW }).ok).toBe(true);
   });
 
   it('accepts the one allowlisted advisory while it is inside its window', () => {
-    const result = evaluateAudit(report(driverOnly()), { today: IN_WINDOW });
+    const result = evaluate(report(driverOnly()), { today: IN_WINDOW });
     expect(result.ok).toBe(true);
     expect(result.notes.join('\n')).toMatch(/ACCEPTED until 2026-12-23/);
   });
 
   it('still accepts it on the expiry day itself, and fails from the next day', () => {
-    expect(evaluateAudit(report(driverOnly()), { today: '2026-12-23' }).ok).toBe(true);
+    expect(evaluate(report(driverOnly()), { today: '2026-12-23' }).ok).toBe(true);
 
-    const after = evaluateAudit(report(driverOnly()), { today: '2026-12-24' });
+    const after = evaluate(report(driverOnly()), { today: '2026-12-24' });
     expect(after.ok).toBe(false);
     expect(after.failures.join('\n')).toMatch(/GHSA-QMHQ-MH7J-XR7C on mongodb/);
   });
@@ -71,7 +76,7 @@ describe('auditGate', () => {
       severity: 'critical',
       via: [advisory('axios', 'GHSA-vh66-26gq-q6x8', 'critical')],
     };
-    const result = evaluateAudit(report(vulns), { today: IN_WINDOW });
+    const result = evaluate(report(vulns), { today: IN_WINDOW });
     expect(result.ok).toBe(false);
     expect(result.failures).toHaveLength(1);
     expect(result.failures[0]).toMatch(/GHSA-VH66-26GQ-Q6X8 on axios/);
@@ -80,7 +85,7 @@ describe('auditGate', () => {
   it('fails on a second, different critical advisory in the SAME package', () => {
     const vulns = driverOnly();
     vulns.mongodb.via[1].severity = 'critical';
-    const result = evaluateAudit(report(vulns), { today: IN_WINDOW });
+    const result = evaluate(report(vulns), { today: IN_WINDOW });
     expect(result.ok).toBe(false);
     expect(result.failures[0]).toMatch(/GHSA-77W5-J825-V4QM on mongodb/);
   });
@@ -89,7 +94,7 @@ describe('auditGate', () => {
     const vulns = {
       evil: { name: 'evil', severity: 'critical', via: [advisory('evil', SRV, 'critical')] },
     };
-    expect(evaluateAudit(report(vulns), { today: IN_WINDOW }).ok).toBe(false);
+    expect(evaluate(report(vulns), { today: IN_WINDOW }).ok).toBe(false);
   });
 
   it('fails on a critical advisory with no readable GHSA id', () => {
@@ -100,7 +105,7 @@ describe('auditGate', () => {
         via: [{ ...advisory('thing', 'x', 'critical'), url: undefined }],
       },
     };
-    const result = evaluateAudit(report(vulns), { today: IN_WINDOW });
+    const result = evaluate(report(vulns), { today: IN_WINDOW });
     expect(result.ok).toBe(false);
     expect(result.failures[0]).toMatch(/unknown advisory on thing/);
   });
@@ -114,20 +119,20 @@ describe('auditGate', () => {
     ['a report without vulnerabilities', JSON.stringify({ metadata: { vulnerabilities: { critical: 0 } } })],
     ['a report without the critical count', JSON.stringify({ vulnerabilities: {} })],
   ])('fails closed on %s', (_label, raw) => {
-    const result = evaluateAudit(raw, { today: IN_WINDOW });
+    const result = evaluate(raw, { today: IN_WINDOW });
     expect(result.ok).toBe(false);
     expect(result.failures.length).toBeGreaterThan(0);
   });
 
   it('fails closed on undefined input', () => {
-    expect(evaluateAudit(undefined, { today: IN_WINDOW }).ok).toBe(false);
+    expect(evaluate(undefined, { today: IN_WINDOW }).ok).toBe(false);
   });
 
   it('fails when a package is rated critical but no critical advisory explains it', () => {
     const vulns = {
       odd: { name: 'odd', severity: 'critical', via: [advisory('odd', 'GHSA-aaaa-bbbb-cccc', 'high')] },
     };
-    const result = evaluateAudit(report(vulns), { today: IN_WINDOW });
+    const result = evaluate(report(vulns), { today: IN_WINDOW });
     expect(result.ok).toBe(false);
     expect(result.failures.join('\n')).toMatch(/no critical advisory explains it/);
   });
@@ -135,23 +140,18 @@ describe('auditGate', () => {
   it('fails when the critical count in the report disagrees with what it found', () => {
     const parsed = JSON.parse(report(driverOnly()));
     parsed.metadata.vulnerabilities.critical = 5;
-    const result = evaluateAudit(JSON.stringify(parsed), { today: IN_WINDOW });
+    const result = evaluate(JSON.stringify(parsed), { today: IN_WINDOW });
     expect(result.ok).toBe(false);
     expect(result.failures.join('\n')).toMatch(/refusing to guess/);
   });
 
   it('says so when an exception is no longer needed', () => {
-    const result = evaluateAudit(report({}), { today: IN_WINDOW });
+    const result = evaluate(report({}), { today: IN_WINDOW });
     expect(result.ok).toBe(true);
     expect(result.notes.join('\n')).toMatch(/no longer needed/);
   });
 
-  it('keeps the allowlist to exactly the one owner-approved advisory, with an expiry', () => {
-    expect(ACCEPTED_ADVISORIES).toHaveLength(1);
-    expect(ACCEPTED_ADVISORIES[0]).toMatchObject({
-      id: SRV,
-      package: 'mongodb',
-      expires: '2026-12-23',
-    });
+  it('has no accepted advisories: the mongodb SRV exception ended with the mongoose 9 upgrade', () => {
+    expect(ACCEPTED_ADVISORIES).toEqual([]);
   });
 });

@@ -161,7 +161,8 @@ async function swapRefreshTokens(user, { removeHash = null, add }) {
         },
       },
     }],
-    { new: false, projection: { refreshTokens: 1 }, lean: true },
+    // Mongoose 9 refuses an array (pipeline) update unless this is set.
+    { new: false, projection: { refreshTokens: 1 }, lean: true, updatePipeline: true },
   );
   return before ? before.refreshTokens || [] : null;
 }

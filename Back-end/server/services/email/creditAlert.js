@@ -82,4 +82,88 @@ export async function raiseCreditExhaustedAlert({ error, now = Date.now(), deps 
   }
 }
 
-export default { isCreditExhausted, raiseCreditExhaustedAlert, CREDIT_EXHAUSTED_CODE };
+/*
+ * "Are emails failing right now?" — the state behind the staff-panel banner.
+ *
+ * Set on every credit-exhausted send, cleared by the next successful send. It
+ * lives in Redis so every instance agrees, and it expires on its own after
+ * STATE_TTL_SECONDS: if nothing at all is sent for two days the banner goes
+ * away rather than claiming an outage nobody has seen recently. ZeptoMail has
+ * no credit-balance API (checked 2026-12-11), so "the last send failed with
+ * TM_5001" is the only signal we have.
+ */
+export const STATE_KEY = 'ops:state:zeptomail-credit-exhausted';
+export const STATE_TTL_SECONDS = 48 * 60 * 60;
+
+let memoryState = null; // { since, last } when Redis is down
+
+function resolveRedis(deps) {
+  if (deps.redis !== undefined) return deps.redis;
+  return isRedisHealthy() ? getRedisClient() : null;
+}
+
+/** Record a credit-exhausted failure. Never throws. */
+export async function markCreditExhausted({ now = Date.now(), deps = {} } = {}) {
+  const since = memoryState?.since ?? now;
+  memoryState = { since, last: now };
+  try {
+    const redis = resolveRedis(deps);
+    if (!redis) return;
+    const prev = await redis.get(STATE_KEY);
+    let first = now;
+    try { first = JSON.parse(prev)?.since ?? now; } catch { /* corrupt → restart */ }
+    await redis.set(STATE_KEY, JSON.stringify({ since: first, last: now }), 'EX', STATE_TTL_SECONDS);
+  } catch { /* best effort */ }
+}
+
+/** A send succeeded: credit is back. Never throws. */
+export async function clearCreditExhausted({ deps = {} } = {}) {
+  const hadMemory = memoryState !== null;
+  memoryState = null;
+  try {
+    const redis = resolveRedis(deps);
+    if (redis) await redis.del(STATE_KEY);
+  } catch { /* best effort */ }
+  return hadMemory;
+}
+
+/**
+ * Current state for the banner.
+ * @returns {Promise<{ creditExhausted: boolean, since: string|null, lastFailureAt: string|null }>}
+ */
+export async function getEmailCreditStatus({ now = Date.now(), deps = {} } = {}) {
+  let state = null;
+  try {
+    const redis = resolveRedis(deps);
+    if (redis) {
+      const raw = await redis.get(STATE_KEY);
+      state = raw ? JSON.parse(raw) : null;
+    } else {
+      state = memoryState;
+    }
+  } catch {
+    state = memoryState;
+  }
+  if (!state || !(state.last > now - STATE_TTL_SECONDS * 1000)) {
+    return { creditExhausted: false, since: null, lastFailureAt: null };
+  }
+  return {
+    creditExhausted: true,
+    since: new Date(state.since).toISOString(),
+    lastFailureAt: new Date(state.last).toISOString(),
+  };
+}
+
+/** Test hook. */
+export function resetCreditStateMemory() {
+  memoryState = null;
+}
+
+export default {
+  isCreditExhausted,
+  raiseCreditExhaustedAlert,
+  markCreditExhausted,
+  clearCreditExhausted,
+  getEmailCreditStatus,
+  CREDIT_EXHAUSTED_CODE,
+};

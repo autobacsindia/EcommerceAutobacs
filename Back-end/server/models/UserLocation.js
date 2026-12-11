@@ -88,11 +88,9 @@ UserLocationSchema.index({ sessionId: 1, isActive: 1 });
 UserLocationSchema.index({ lastUsed: -1 });
 
 // Ensure either user or sessionId is present
-UserLocationSchema.pre("validate", function(next) {
+UserLocationSchema.pre("validate", function() {
   if (!this.user && !this.sessionId) {
-    next(new Error("Either user or sessionId must be provided"));
-  } else {
-    next();
+    throw new Error("Either user or sessionId must be provided");
   }
 });
 

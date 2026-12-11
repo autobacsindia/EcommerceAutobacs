@@ -92,10 +92,9 @@ const CartSchema = new mongoose.Schema({
 // Prune stale recentChanges entries on every save.
 // MongoDB TTL indexes only work on top-level Date fields, not subdocument arrays,
 // so a pre-save hook is the correct mechanism here.
-CartSchema.pre('save', function(next) {
+CartSchema.pre('save', function() {
   const cutoff = new Date(Date.now() - 5 * 60 * 1000);
   this.recentChanges = this.recentChanges.filter(c => c.createdAt > cutoff);
-  next();
 });
 
 // CRITICAL: Unique partial indexes for cart retrieval (guest + authenticated)
@@ -154,21 +153,19 @@ CartSchema.index(
 );
 
 // CRITICAL: Enforce mutual exclusivity (user XOR sessionId, not both)
-CartSchema.pre('save', function (next) {
+CartSchema.pre('save', function () {
   if (this.user && this.sessionId) {
-    return next(new Error('Cart cannot have both user and sessionId'));
+    throw new Error('Cart cannot have both user and sessionId');
   }
   if (!this.user && !this.sessionId) {
-    return next(new Error('Cart must have either user or sessionId'));
+    throw new Error('Cart must have either user or sessionId');
   }
-  next();
 });
 
 // Calculate totals before saving
-CartSchema.pre('save', function(next) {
+CartSchema.pre('save', function() {
   this.totalItems = this.items.reduce((sum, item) => sum + item.quantity, 0);
   this.totalPrice = this.items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-  next();
 });
 
 export default mongoose.model("Cart", CartSchema);

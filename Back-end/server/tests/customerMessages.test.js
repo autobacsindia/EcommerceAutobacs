@@ -284,6 +284,20 @@ describe('GET /customer-messages — role check', () => {
   });
 });
 
+describe('GET /customer-messages/email-status — the "emails not sending" banner', () => {
+  test('same guard as the history; admins see the state, never cached', async () => {
+    expect((await request(app).get(`${BASE}/customer-messages/email-status`)).status).toBe(401);
+    const sales = await makeUser('staff', { team: 'sales' });
+    expect((await auth(request(app).get(`${BASE}/customer-messages/email-status`), sales.token)).status).toBe(403);
+
+    const admin = await makeUser('admin');
+    const res = await auth(request(app).get(`${BASE}/customer-messages/email-status`), admin.token);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ success: true, creditExhausted: expect.any(Boolean) });
+    expect(res.headers['cache-control']).toMatch(/no-store/);
+  });
+});
+
 // ── Filters, counts, pages ────────────────────────────────────────────────────
 
 const at = (iso) => new Date(iso);

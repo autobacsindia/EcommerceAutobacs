@@ -24,20 +24,7 @@ import { pathToFileURL } from 'node:url';
  * `expires` is the last day (UTC) the exception applies; from the next day the
  * job goes red again on its own, so an exception can never be forgotten.
  */
-export const ACCEPTED_ADVISORIES = Object.freeze([
-  Object.freeze({
-    id: 'GHSA-qmhq-mh7j-xr7c',
-    package: 'mongodb',
-    added: '2026-12-09',
-    expires: '2026-12-23',
-    reason:
-      'mongodb driver SRV validation. Only patched in driver 7.8.0; every mongoose 8 ' +
-      'release pins driver ~6.20.0, so the fix needs the mongoose 9 major upgrade. ' +
-      'Owner approved a temporary exception on 2026-12-09 so releases are not blocked. ' +
-      'Exploit needs control of the DNS answers for the Atlas SRV lookup. ' +
-      'Remove when mongoose 9 / driver >=7.8.0 lands.',
-  }),
-]);
+export const ACCEPTED_ADVISORIES = Object.freeze([]);
 
 const GHSA_RE = /GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}/i;
 

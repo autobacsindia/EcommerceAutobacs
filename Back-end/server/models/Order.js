@@ -1776,13 +1776,12 @@ OrderSchema.index(
 
 // Paid date + list date (utils/orderListDate.js): every save, so no path that
 // marks an order paid can leave it listed under its created date.
-OrderSchema.pre('save', function(next) {
+OrderSchema.pre('save', function() {
   stampListDate(this);
-  next();
 });
 
 // Pre-save middleware to add initial status to history
-OrderSchema.pre('save', function(next) {
+OrderSchema.pre('save', function() {
   // Only add to history if this is a new document or status changed
   if (this.isNew || this.isModified('status')) {
     // Initialize statusHistory if it doesn't exist
@@ -1802,7 +1801,6 @@ OrderSchema.pre('save', function(next) {
       });
     }
   }
-  next();
 });
 
 // Method to get valid next statuses
