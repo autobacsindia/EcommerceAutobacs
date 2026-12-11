@@ -12,6 +12,7 @@ import { paymentKeys, type OrderPayment } from '@/components/payments/api';
 import PaymentRequestForm from '@/components/payments/PaymentRequestForm';
 import PaymentRequestDetail from '@/components/payments/PaymentRequestDetail';
 import { SupplierPaymentRow } from '@/components/payments/OrderSupplierPayments';
+import { SupplierSuggestions } from '@/components/payments/SupplierPicker';
 import type { SupplierPart, WorkOrder } from './types';
 
 type Line = WorkOrder['lines'][number];
@@ -273,6 +274,29 @@ export default function SupplierParts({ order, line, requests, onDone }: {
   );
 }
 
+/**
+ * A part's supplier name box: saved suppliers whose name starts with what is typed
+ * show under it (owner, 2026-12-11: "supplier name is not suggesting"). Picking one
+ * fills in its exact saved name, so the part's payment finds the same supplier.
+ * Any other name can still be typed.
+ */
+function SupplierNameField({ label, value, onChange, disabled, placeholder }: {
+  label: string; value: string; onChange: (v: string) => void; disabled?: boolean; placeholder?: string;
+}) {
+  const [picked, setPicked] = useState(false);
+  return (
+    <div>
+      <label className="block text-xs font-medium text-gray-700">{label}
+        <input className={input} required maxLength={120} value={value} disabled={disabled} autoComplete="off"
+          onChange={(e) => { setPicked(false); onChange(e.target.value); }} placeholder={placeholder} />
+      </label>
+      {!disabled && !picked && (
+        <SupplierSuggestions query={value} onPick={(s) => { onChange(s.name); setPicked(true); }} />
+      )}
+    </div>
+  );
+}
+
 function AddForm({ first, busy, onCancel, onSubmit }: {
   first?: SupplierPart | null; busy: boolean; onCancel: () => void; onSubmit: (body: { supplierName: string; what: string }) => void;
 }) {
@@ -290,9 +314,7 @@ function AddForm({ first, busy, onCancel, onSubmit }: {
       <label className="block text-xs font-medium text-gray-700">What is bought <span className="font-normal text-gray-500">(optional)</span>
         <input className={input} maxLength={120} value={what} onChange={(e) => setWhat(e.target.value)} placeholder="e.g. Locking mount" />
       </label>
-      <label className="block text-xs font-medium text-gray-700">Supplier
-        <input className={input} required maxLength={120} value={supplierName} onChange={(e) => setSupplierName(e.target.value)} placeholder="e.g. Mount Co" />
-      </label>
+      <SupplierNameField label="Supplier" value={supplierName} onChange={setSupplierName} placeholder="e.g. Mount Co" />
       <div className="flex gap-2">
         <button type="submit" className={primary} disabled={busy || !supplierName.trim()}>Add part</button>
         <button type="button" className={secondary} onClick={onCancel}>Cancel</button>
@@ -312,9 +334,7 @@ function EditForm({ part, paid, busy, onCancel, onSubmit }: {
       <label className="block text-xs font-medium text-gray-700">What is bought
         <input className={input} maxLength={120} value={what} onChange={(e) => setWhat(e.target.value)} />
       </label>
-      <label className="block text-xs font-medium text-gray-700">Supplier
-        <input className={input} required maxLength={120} value={supplierName} disabled={paid} onChange={(e) => setSupplierName(e.target.value)} />
-      </label>
+      <SupplierNameField label="Supplier" value={supplierName} onChange={setSupplierName} disabled={paid} />
       {paid && <p className="text-xs text-gray-600">This part has a supplier payment — to switch supplier, use &ldquo;Change supplier&rdquo; (with a reason).</p>}
       <div className="flex gap-2">
         <button type="submit" className={primary} disabled={busy}>Save</button>
@@ -341,9 +361,7 @@ function ChangeForm({ part, payments, busy, onCancel, onSubmit }: {
       onSubmit={(e) => { e.preventDefault(); onSubmit({ supplierName: supplierName.trim(), reasonCode, reasonNote: reasonNote.trim() }); }}>
       <p className="text-sm font-semibold text-gray-900">Change supplier{part.what ? ` for ${part.what}` : ''}</p>
       <p className="text-xs text-gray-600">Now: <span className="font-medium text-gray-800">{part.supplierName}</span>. It stays in the history with your reason — nothing is deleted.</p>
-      <label className="block text-xs font-medium text-gray-700">New supplier
-        <input className={input} required maxLength={120} value={supplierName} onChange={(e) => setSupplierName(e.target.value)} placeholder="e.g. Trek N Trade" />
-      </label>
+      <SupplierNameField label="New supplier" value={supplierName} onChange={setSupplierName} placeholder="e.g. Trek N Trade" />
       <label className="block text-xs font-medium text-gray-700">Why
         <select className={input} required value={reasonCode} onChange={(e) => setReasonCode(e.target.value)}>
           <option value="">Choose a reason…</option>
