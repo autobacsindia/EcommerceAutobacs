@@ -51,6 +51,9 @@ const {
 const { assertBreakLimit, storePunch } = await import('../services/hr/attendance/punchService.js');
 const { quietDays, alarmPlan } = await import('../services/hr/attendance/viewService.js');
 const { AttendanceRefusal } = await import('../services/hr/attendance/errors.js');
+const { sendClockReminders } = await import('../services/hr/notify/reminders.js');
+const { sendMissedPunchReminders } = await import('../services/hr/notify/index.js');
+const { default: AttendanceDay } = await import('../models/hr/AttendanceDay.js');
 
 const PW = 'SecurePass123!';
 const APP = { 'X-Client': 'autobacs-team' };
@@ -75,8 +78,8 @@ async function makeUser(name, staff, role = 'staff') {
   return { user, token: res.body.accessToken };
 }
 const bearer = (t) => ({ ...APP, Authorization: `Bearer ${t}` });
-async function makeEmployee(name, team, { isHead = false, code } = {}) {
-  const u = await makeUser(name, { team, active: true, isHead });
+async function makeEmployee(name, team, { isHead = false, code, role = 'staff' } = {}) {
+  const u = await makeUser(name, { team, active: true, isHead }, role);
   n += 1;
   const profile = await EmployeeProfile.create({
     name, user: u.user._id, team, employeeCode: code || `AL-${n}`, status: 'active', createdBy: CREATOR,
@@ -380,5 +383,53 @@ describe('escalation cron', () => {
     expect((await sendAlarmEscalations(ist(TUE, '15:21'))).leftArea).toBe(0);
     const notes = await HrNotification.find({ type: 'attendance_unanswered' }).lean();
     expect(notes.map((x) => x.title)).toEqual(['Wanderer left the work site']);
+  });
+});
+
+describe('admins are never chased about attendance (they may still punch)', () => {
+  test('status: an admin login gets every alarm off; staff keep theirs', async () => {
+    const admin = await makeEmployee('Boss Admin', 'sales', { role: 'admin' });
+    const staff = await makeEmployee('Staff Sam', 'sales');
+    const a = await request(server).get('/api/v1/hr/me/attendance/status').set(bearer(admin.token));
+    expect(a.status).toBe(200);
+    expect(a.body.alarms.enabled).toEqual({ clockIn: false, clockOut: false, leftArea: false, breakOver: false });
+    // punching is still offered to the admin
+    expect(a.body.today.allowedTypes).toContain('in');
+    const s = await request(server).get('/api/v1/hr/me/attendance/status').set(bearer(staff.token));
+    expect(s.body.alarms.enabled).toEqual({ clockIn: true, clockOut: true, leftArea: true, breakOver: true });
+  });
+
+  test('pure plan: exempt turns every alarm off', () => {
+    const p = alarmPlan({ settings: SETTINGS, shift: SHIFT, punches: [], reasons: [], quiet: {}, exempt: true });
+    expect(Object.values(p.enabled)).toEqual([false, false, false, false]);
+  });
+
+  test('clock-in reminder push: staff get one, the admin none', async () => {
+    const admin = await makeEmployee('Boss Two', 'sales', { role: 'admin' });
+    const staff = await makeEmployee('Staff Two', 'sales');
+    await sendClockReminders(ist(TUE, '10:30'));
+    const notes = await HrNotification.find({ type: 'clock_in_reminder' }).lean();
+    expect(notes.map((x) => String(x.employee))).toEqual([String(staff.profile._id)]);
+    expect(notes.some((x) => String(x.employee) === String(admin.profile._id))).toBe(false);
+  });
+
+  test('escalation: the head is told about staff, never about an admin', async () => {
+    await makeEmployee('Head Three', 'sales', { isHead: true });
+    await makeEmployee('Boss Three', 'sales', { role: 'admin' });
+    await makeEmployee('Staff Three', 'sales');
+    await sendAlarmEscalations(ist(TUE, '10:30'));
+    const titles = (await HrNotification.find({ type: 'attendance_unanswered' }).lean()).map((x) => x.title);
+    expect(titles).toContain("Staff Three hasn't clocked in");
+    expect(titles.some((t) => t.startsWith('Boss Three'))).toBe(false);
+  });
+
+  test('"you did not clock out" push skips the admin', async () => {
+    const admin = await makeEmployee('Boss Four', 'sales', { role: 'admin' });
+    const staff = await makeEmployee('Staff Four', 'sales');
+    const MON = '2026-11-30';
+    await AttendanceDay.create([admin, staff].map((x) => ({ employee: x.profile._id, date: MON, month: '2026-11', status: 'present', autoClosed: true })));
+    await sendMissedPunchReminders(ist(TUE, '10:30'));
+    const notes = await HrNotification.find({ type: 'missed_punch' }).lean();
+    expect(notes.map((x) => String(x.employee))).toEqual([String(staff.profile._id)]);
   });
 });

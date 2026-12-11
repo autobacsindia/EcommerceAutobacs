@@ -15,6 +15,7 @@
  * Delivery goes through notifyEmployee → the existing notifications queue.
  */
 import teamOverviewRepository from '../../../repositories/hr/teamOverviewRepository.js';
+import { adminUserIds, isAdminEmployee } from '../attendance/adminExempt.js';
 import { getHrSettings } from '../settings.js';
 import { istDate, addDays } from '../attendance/time.js';
 import { loadFacts } from '../team/facts.js';
@@ -49,6 +50,7 @@ export async function sendClockReminders(now = new Date()) {
   // Who can be reminded: working staff with a login who punch in the app.
   const query = { status: { $in: ['active', 'notice'] }, user: { $type: 'objectId' }, manualAttendance: { $ne: true } };
 
+  const admins = await adminUserIds();
   let afterId = null;
   for (;;) {
     const employees = await teamOverviewRepository.employeesPage(query, afterId, BATCH);
@@ -56,6 +58,7 @@ export async function sendClockReminders(now = new Date()) {
     afterId = employees[employees.length - 1]._id;
     const facts = await loadFacts(employees, dates);
     for (const e of employees) {
+      if (isAdminEmployee(e, admins)) continue; // admins are never chased
       const id = String(e._id);
       const shift = shiftOf(e, facts.shifts, facts.defaultShift);
       const holidayDates = holidaysFor(facts.holidays, e.workSites);
