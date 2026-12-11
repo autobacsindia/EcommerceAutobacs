@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import SupplierParts, { paymentsByPart, SupplierChanges } from './SupplierParts';
 import type { SupplierPart, WorkOrder } from './types';
 import type { OrderPayment } from '@/components/payments/api';
+import apiClient from '@/lib/api-client';
 
 const post = jest.fn();
 const patch = jest.fn();
@@ -167,5 +168,40 @@ describe('paymentsByPart / SupplierChanges', () => {
   it('nothing to show when no supplier was ever changed', () => {
     const { container } = render(<SupplierChanges parts={[part({})]} />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('SupplierParts — supplier name suggestions (owner, 2026-12-11)', () => {
+  const IMPERIAL = {
+    id: 's9', name: 'Imperial Auto', contactPerson: '', phone: '', email: '', gstin: '', address: '', notes: '',
+    payment: { method: 'upi', upiId: 'imperial@okaxis', accountName: '', accountNumber: '', accountMasked: '', ifsc: '', swift: '', bankName: '' },
+    active: true, bankChangedAt: null, bankChangedBy: '', updatedAt: '', can: { edit: false },
+  };
+  const get = apiClient.get as jest.Mock;
+  beforeEach(() => {
+    get.mockReset();
+    get.mockImplementation(async (url: string) => (url.startsWith('/suppliers?') ? { suppliers: [IMPERIAL], nextAfter: null } : {}));
+  });
+
+  it('split across suppliers: one letter suggests saved suppliers; picking fills the exact name', async () => {
+    post.mockResolvedValue({ success: true, order: {} });
+    renderParts(baseLine);
+    fireEvent.click(screen.getByRole('button', { name: /Split across suppliers/ }));
+    fireEvent.change(screen.getByLabelText('Supplier'), { target: { value: 'i' } });
+    fireEvent.click(await screen.findByRole('option', { name: /Imperial Auto/ }));
+    expect(get).toHaveBeenCalledWith('/suppliers?status=active&prefix=i');
+    expect(screen.getByLabelText('Supplier')).toHaveValue('Imperial Auto');
+    expect(screen.queryByRole('option')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add part' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith(expect.stringContaining('/parts'), expect.objectContaining({ supplierName: 'Imperial Auto' })));
+  });
+
+  it('change supplier suggests saved suppliers too; any other name can still be typed', async () => {
+    renderParts(baseLine);
+    fireEvent.click(screen.getByRole('button', { name: /Change supplier/ }));
+    fireEvent.change(screen.getByLabelText('New supplier'), { target: { value: 'im' } });
+    expect(await screen.findByRole('option', { name: /Imperial Auto/ })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('New supplier'), { target: { value: 'Local courier shop' } });
+    expect(screen.getByLabelText('New supplier')).toHaveValue('Local courier shop');
   });
 });
