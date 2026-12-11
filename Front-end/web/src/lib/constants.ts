@@ -435,6 +435,15 @@ export const SOCIAL_LINKS = {
   linkedin: 'https://www.linkedin.com/company/autobacs-india/',
 } as const;
 
+/**
+ * Our Google Business Profile "write a review" link
+ * (https://g.page/r/<id>/review or https://search.google.com/local/writereview?placeid=<id>).
+ * When set, the home-page reviews section shows a "Review us on Google" button.
+ * Left null until the owner gives us the real link: a guessed one would send
+ * customers to another business's page.
+ */
+export const GOOGLE_REVIEW_URL: string | null = null;
+
 export const LEGAL_LINKS = {
   terms:    { href: '/terms',    label: 'Terms and Conditions' },
   privacy:  { href: '/privacy',  label: 'Privacy Policy' },

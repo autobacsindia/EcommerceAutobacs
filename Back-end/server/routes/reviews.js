@@ -166,6 +166,37 @@ router.get("/products/:productId/summary", validateRouteProductId, httpCache('RE
   });
 }));
 
+/**
+ * The site-wide "4.8 out of 5, from N reviews" figure for the home-page header.
+ *
+ * Read from the per-product stats that updateProductRatingStats keeps (one row
+ * per product), NOT by grouping the reviews collection: that is a scan over
+ * every review ever written, while this reads one small row per product.
+ * Weighted by each product's review count, so one product with a single 5-star
+ * review cannot outweigh one with two hundred. Soft-deleted products are left
+ * out; a product that is only out of stock keeps its reviews, they are still
+ * real customers' words. Returns null when there is
+ * nothing to show, and the caller decides whether a small count is worth
+ * showing at all. A failure here must never take the testimonials down with it.
+ */
+async function siteRatingSummary() {
+  try {
+    const [row] = await Product.aggregate([
+      { $match: { deletedAt: null, totalReviews: { $gt: 0 } } },
+      { $group: {
+        _id: null,
+        count: { $sum: '$totalReviews' },
+        weighted: { $sum: { $multiply: ['$averageRating', '$totalReviews'] } },
+      } },
+    ]);
+    if (!row || !row.count) return null;
+    return { average: Math.round((row.weighted / row.count) * 10) / 10, count: row.count };
+  } catch (err) {
+    console.warn('[reviews] site rating summary failed:', err.message);
+    return null;
+  }
+}
+
 // @route   GET /reviews/testimonials
 // @desc    Approved reviews flagged as testimonials, for the homepage (across all products)
 // @access  Public
@@ -199,7 +230,7 @@ router.get("/testimonials", httpCache('TESTIMONIALS'), asyncHandler(async (req, 
     } : null
   }));
 
-  res.json({ success: true, count: testimonials.length, testimonials });
+  res.json({ success: true, count: testimonials.length, testimonials, summary: await siteRatingSummary() });
 }));
 
 // @route   GET /reviews/user
