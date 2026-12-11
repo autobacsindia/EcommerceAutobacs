@@ -1,0 +1,67 @@
+import type { RexaMood } from './rexaMoods';
+
+/**
+ * Who is behind the chat: greeting, starters, ride chips and how her face reacts
+ * while the shopper types. One object per character, so a second character
+ * (different mindset, faces and sound) is a new object, not a new widget.
+ *
+ * The model's voice lives on the server (services/rexaWeb/persona.js); keep the
+ * two in step. Nothing here states a price, stock or fitment: starters only ask.
+ */
+export type ChatCharacter = {
+  name: string;
+  tagline: string;
+  greeting: (firstName?: string) => string;
+  intro: (signedIn: boolean) => string;
+  placeholder: string;
+  /** Big tappable questions on the welcome screen. */
+  starters: string[];
+  /** "Pick your ride" chips: label shown, question asked. */
+  rides: { label: string; ask: string }[];
+  /** Her face while the shopper is typing (first match wins). */
+  typingMoods: { pattern: RegExp; mood: RexaMood }[];
+  typingMood: RexaMood;
+};
+
+export const REXA: ChatCharacter = {
+  name: 'Rexa',
+  tagline: 'Street rider · replies in seconds',
+  greeting: (firstName) => (firstName ? `Hey ${firstName}, ready to ride?` : 'Hey rider, I’m Rexa.'),
+  intro: (signedIn) =>
+    `Big machines are my thing. Tell me what you ride and I’ll find the mods that make it turn heads${
+      signedIn ? ', or check on your order' : ''
+    }.`,
+  placeholder: 'Tell me what you ride…',
+  starters: [
+    'Build my Toyota Hilux 🔥',
+    'Off-road mods for my Mahindra Thar',
+    'Where is my order?',
+  ],
+  rides: [
+    { label: 'Hilux', ask: 'What fits my Toyota Hilux?' },
+    { label: 'Fortuner', ask: 'What fits my Toyota Fortuner?' },
+    { label: 'Endeavour', ask: 'What fits my Ford Endeavour?' },
+    { label: 'Defender', ask: 'What fits my Land Rover Defender?' },
+    { label: 'BMW', ask: 'Upgrades for my BMW' },
+    { label: 'Thar', ask: 'What fits my Mahindra Thar?' },
+    { label: 'Jimny', ask: 'What fits my Maruti Jimny?' },
+  ],
+  typingMoods: [
+    { pattern: /\b(damag|broken|wrong item|refund|cancel|late|not (received|delivered)|complain|worst|angry)/i, mood: 'sorry' },
+    { pattern: /\b(lol|haha+|hehe|lmao)\b|😂|🤣/i, mood: 'laugh' },
+    { pattern: /\b(hilux|fortuner|endeavour|defender|land ?cruiser|raptor|f-?150|bmw|mercedes|benz|audi|porsche|wrangler|gurkha|lexus|range ?rover)\b/i, mood: 'oh' },
+    { pattern: /\b(thar|jimny|scorpio|off-?road|lift|bull ?bar|snorkel|winch|tyres?|wheels?|alloys?)\b/i, mood: 'cool' },
+    { pattern: /\b(price|cost|how much|rate|cheap|offer|discount|emi)\b/i, mood: 'greeting' },
+    { pattern: /\b(order|track|deliver|shipping|where is)\b/i, mood: 'looking' },
+    { pattern: /^\s*(hi|hey|hello|yo|hai|namaste)\b/i, mood: 'happy' },
+  ],
+  typingMood: 'thinking',
+};
+
+/** The face for what the shopper has typed so far (null = leave her as she is). */
+export function moodForDraft(draft: string, character: ChatCharacter = REXA): RexaMood | null {
+  const text = draft.trim();
+  if (!text) return null;
+  for (const { pattern, mood } of character.typingMoods) if (pattern.test(text)) return mood;
+  return character.typingMood;
+}
