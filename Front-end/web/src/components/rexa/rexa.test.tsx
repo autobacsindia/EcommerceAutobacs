@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import RexaChat, { historyFrom, STARTERS, RIDES, CHAT_STORAGE_KEY, type Turn } from './RexaChat';
 import { moodForDraft } from './rexaCharacter';
 import { safeMore } from './rexaApi';
-import { playRexaRev, _resetRexaSound, SOUND_STORAGE_KEY } from './rexaSound';
+import { playRexaHello, pickRexaVoice, _resetRexaSound, SOUND_STORAGE_KEY } from './rexaSound';
 import RexaText from './RexaText';
 import AssistantSlot, { whenIdleOrInteract } from './AssistantSlot';
 import ContactFab from '@/components/layout/ContactFab';
@@ -31,7 +31,7 @@ jest.mock('@/lib/analytics', () => ({ capture: jest.fn() }));
 const mockRev = jest.fn();
 jest.mock('./rexaSound', () => {
   const actual = jest.requireActual('./rexaSound');
-  return { ...actual, playRexaRev: (...a: unknown[]) => { mockRev(...a); return actual.playRexaRev(...a); } };
+  return { ...actual, playRexaHello: (...a: unknown[]) => { mockRev(...a); return actual.playRexaHello(...a); } };
 });
 jest.mock('@/lib/gtm', () => ({ pushToGtm: jest.fn() }));
 jest.mock('@/lib/http/tokenManager', () => ({
@@ -89,7 +89,7 @@ describe('RexaChat', () => {
     }
   });
 
-  it('revs on open, and the mute button silences it and is remembered', async () => {
+  it('says hi on open, and the mute button silences it and is remembered', async () => {
     serve('');
     await openPanel();
     expect(mockRev).toHaveBeenCalledTimes(1);
@@ -98,7 +98,7 @@ describe('RexaChat', () => {
     fireEvent.click(sound);
     expect(sound).toHaveAttribute('aria-pressed', 'false');
     expect(window.localStorage.getItem(SOUND_STORAGE_KEY)).toBe('off');
-    expect(playRexaRev()).toBe(false); // muted: no sound at all
+    expect(playRexaHello()).toBe(false); // muted: no sound at all
   });
 
   it('her face reacts while the shopper types', async () => {
@@ -108,7 +108,7 @@ describe('RexaChat', () => {
     const mood = () => screen.getByTestId('rexa-mood').getAttribute('data-mood');
     fireEvent.change(box, { target: { value: 'I drive a Hilux' } });
     expect(mood()).toBe('oh');
-    expect(screen.getByText('Reading you… 👀')).toBeInTheDocument();
+    expect(screen.getByText('Ooh, typing… I’m watching 👀')).toBeInTheDocument();
     fireEvent.change(box, { target: { value: 'my order came damaged' } });
     expect(mood()).toBe('sorry');
     fireEvent.change(box, { target: { value: 'haha nice' } });
@@ -289,33 +289,43 @@ describe('moodForDraft', () => {
 });
 
 describe('rexaSound', () => {
-  it('is silent (and never throws) where Web Audio is missing', () => {
-    expect(playRexaRev()).toBe(false);
+  const voice = (name: string, lang = 'en-US') => ({ name, lang }) as SpeechSynthesisVoice;
+
+  it('is silent (and never throws) where speech is missing', () => {
+    expect(playRexaHello()).toBe(false);
   });
 
-  it('revs through Web Audio, then not again within 20 seconds', () => {
-    const node = () => ({
-      connect: jest.fn(), start: jest.fn(), stop: jest.fn(), type: '', Q: { value: 0 }, curve: null, oversample: '',
-      gain: { value: 0, setValueAtTime: jest.fn(), exponentialRampToValueAtTime: jest.fn() },
-      frequency: { value: 0, setValueAtTime: jest.fn(), exponentialRampToValueAtTime: jest.fn() },
-    });
-    const created: string[] = [];
-    class FakeCtx {
-      state = 'running'; currentTime = 0; destination = {};
-      createOscillator() { created.push('osc'); return node(); }
-      createGain() { return node(); }
-      createBiquadFilter() { return node(); }
-      createWaveShaper() { return node(); }
-      resume() { return Promise.resolve(); }
-    }
-    (window as unknown as { AudioContext: unknown }).AudioContext = FakeCtx;
+  it('only ever picks a girl’s voice, Indian English first; none → silent', () => {
+    expect(pickRexaVoice([voice('Daniel', 'en-GB'), voice('Samantha'), voice('Veena', 'en-IN')])?.name).toBe('Veena');
+    expect(pickRexaVoice([voice('Microsoft David'), voice('Microsoft Zira')])?.name).toBe('Microsoft Zira');
+    expect(pickRexaVoice([voice('Google US English')])?.name).toBe('Google US English');
+    expect(pickRexaVoice([voice('Daniel', 'en-GB'), voice('Alex'), voice('Rishi', 'en-IN')])).toBeNull();
+    expect(pickRexaVoice([voice('Amélie', 'fr-CA')])).toBeNull();
+  });
+
+  it('says a hello line in her voice, then not again within 20 seconds', () => {
+    const spoken: { text: string; voice: SpeechSynthesisVoice | null; pitch: number }[] = [];
+    class FakeUtterance { voice: SpeechSynthesisVoice | null = null; lang = ''; pitch = 1; rate = 1; volume = 1; constructor(public text: string) {} }
+    const synth = {
+      getVoices: () => [voice('Alex'), voice('Samantha')],
+      speak: (u: FakeUtterance) => spoken.push({ text: u.text, voice: u.voice, pitch: u.pitch }),
+      cancel: jest.fn(), addEventListener: jest.fn(), removeEventListener: jest.fn(),
+    };
+    const w = window as unknown as { speechSynthesis?: unknown; SpeechSynthesisUtterance?: unknown };
+    w.speechSynthesis = synth;
+    w.SpeechSynthesisUtterance = FakeUtterance;
     try {
-      expect(playRexaRev(1_000_000)).toBe(true);
-      expect(created.length).toBe(6); // two blips x (engine, sub, firing)
-      expect(playRexaRev(1_010_000)).toBe(false);
-      expect(playRexaRev(1_021_000)).toBe(true);
+      expect(playRexaHello(1_000_000)).toBe(true);
+      expect(spoken).toHaveLength(1);
+      expect(spoken[0].voice?.name).toBe('Samantha');
+      expect(spoken[0].text).toMatch(/rider|Rexa/i);
+      expect(spoken[0].pitch).toBeGreaterThan(1);
+      expect(playRexaHello(1_010_000)).toBe(false);
+      expect(playRexaHello(1_021_000)).toBe(true);
+      expect(spoken[1].text).not.toBe(spoken[0].text); // a different line next time
     } finally {
-      delete (window as unknown as { AudioContext?: unknown }).AudioContext;
+      delete w.speechSynthesis;
+      delete w.SpeechSynthesisUtterance;
     }
   });
 });
