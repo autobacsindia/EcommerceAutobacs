@@ -5,8 +5,8 @@ import apiClient from '@/lib/api';
 import type { Product } from '@/lib/types';
 import { productKeys } from './keys';
 import { normalizeProductsResponse, type ProductsData } from '@/lib/productQuery';
+import { OFFERS_PAGE_SIZE } from '@/lib/offersPage';
 
-const PAGE_SIZE = 24;
 
 /**
  * `/offers` — products currently discounted or admin-flagged `isOfferFeatured`.
@@ -18,15 +18,18 @@ const PAGE_SIZE = 24;
  * reuses `normalizeProductsResponse` and the site's one `Pagination` component
  * instead of growing a second, bespoke pagination UI just for this page.
  */
-export function useOfferProducts(page: number) {
+export function useOfferProducts(page: number, initialData?: ProductsData) {
   return useQuery<ProductsData>({
     queryKey: productKeys.offersPage(page),
     queryFn: async () => {
       const data = await apiClient.get<Record<string, unknown> & { products?: Product[] }>(
-        `/products/offers?page=${page}&limit=${PAGE_SIZE}`,
+        `/products/offers?page=${page}&limit=${OFFERS_PAGE_SIZE}`,
       );
       return normalizeProductsResponse(data);
     },
+    // The server page fetched this page already (app/offers/page.tsx): no spinner, no
+    // second request on first load.
+    initialData,
     placeholderData: keepPreviousData,
   });
 }

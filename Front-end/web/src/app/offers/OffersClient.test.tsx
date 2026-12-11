@@ -1,9 +1,10 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import OffersPage from './page';
+import OffersPage from './OffersClient';
 import apiClient from '@/lib/api';
 import { useSearchParams } from 'next/navigation';
+import { normalizeProductsResponse } from '@/lib/productQuery';
 
 // Mock apiClient
 jest.mock('@/lib/api', () => ({
@@ -65,8 +66,8 @@ jest.mock('@/hooks/queries/useCampaign', () => ({
   useCampaign: jest.fn(() => ({ data: null })),
 }));
 
-function renderWithClient(ui: React.ReactElement) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderWithClient(ui: React.ReactElement, { staleTime = 0 }: { staleTime?: number } = {}) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } });
   return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
 }
 
@@ -170,5 +171,37 @@ describe('OffersPage', () => {
 
     await waitFor(() => expect(screen.getByText('Offer Product 1')).toBeInTheDocument());
     expect(screen.queryByText(/Page \d+ of \d+/)).not.toBeInTheDocument();
+  });
+
+  describe('first page from the server (app/offers/page.tsx)', () => {
+    it('shows the server page at once, without a browser fetch or skeleton', () => {
+      const initialData = normalizeProductsResponse(offerResponse());
+      // staleTime as in providers/QueryProvider.tsx (60 s): fresh server data is not re-asked.
+      renderWithClient(<OffersPage initialData={initialData} initialPage={1} />, { staleTime: 60_000 });
+
+      // Synchronously present — no waitFor: this is what the HTML now carries.
+      expect(screen.getByText('Offer Product 1')).toBeInTheDocument();
+      expect(screen.getByText('2 deals')).toBeInTheDocument();
+      expect(apiClient.get).not.toHaveBeenCalledWith(expect.stringContaining('/products/offers'));
+    });
+
+    it('does not hand the server page to a different page number', async () => {
+      (useSearchParams as jest.Mock).mockReturnValue(new URLSearchParams('page=2'));
+      (apiClient.get as jest.Mock).mockResolvedValueOnce(
+        offerResponse({ products: [{ _id: '9', name: 'Page Two Deal', price: 5, images: [] }], currentPage: 2, pages: 2 }),
+      );
+      const initialData = normalizeProductsResponse(offerResponse());
+      renderWithClient(<OffersPage initialData={initialData} initialPage={1} />);
+
+      expect(await screen.findByText('Page Two Deal')).toBeInTheDocument();
+      expect(screen.queryByText('Offer Product 1')).not.toBeInTheDocument();
+      expect(apiClient.get).toHaveBeenCalledWith('/products/offers?page=2&limit=24');
+    });
+
+    it('a failed server fetch (no initialData) still loads in the browser', async () => {
+      (apiClient.get as jest.Mock).mockResolvedValueOnce(offerResponse());
+      renderWithClient(<OffersPage initialPage={1} />);
+      expect(await screen.findByText('Offer Product 1')).toBeInTheDocument();
+    });
   });
 });

@@ -419,6 +419,15 @@
 .sp-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
 .sp-crumbs a { color: var(--link); }
 .sp-crumbs a:hover { color: var(--g); text-decoration: underline; }
+/* Touch screens: every footer link and breadcrumb gets a full 44px tap row (WCAG
+   2.5.5 / Apple HIG). Footer rows grow to real height — 18px links 9px apart were
+   easy to mis-tap; crumbs only widen their hit area (padding cancelled by margin),
+   so the header keeps its height. Mouse layouts are untouched. */
+@media (pointer: coarse) {
+  .sf-col ul { gap: 0; }
+  .sf-col a { display: block; padding: 13px 0; line-height: 18px; }
+  .sp-crumbs a { display: inline-block; padding-block: 12px; margin-block: -12px; }
+}
 .sp-crumb { display: inline-flex; align-items: center; gap: 6px; }
 .sp-crumb [aria-current] { color: var(--ink-2); font-weight: 600; }
 .sp-head-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
@@ -1521,6 +1530,9 @@ html[data-festival-style='christmas'] .sp-head::after { content: ''; position: a
     radial-gradient(ellipse 12px 6px at 50% 0, #1f6b3a 0 98%, transparent) 0 0 / 18px 10px repeat-x,
     radial-gradient(ellipse 10px 5px at 50% 0, #2a8a4c 0 98%, transparent) 9px 2px / 18px 9px repeat-x; }
 html[data-festival-style='christmas'] .sp-head .sp-title { color: #fff; }
+/* The highlighted part of a title ("Results for “thar”") is brand green, which on the
+   pine band was dark-on-dark (~1.6:1); the garland gold reads ~10:1. */
+html[data-festival-style='christmas'] .sp-head .sp-title .text-gold { color: #f4c752; }
 html[data-festival-style='christmas'] .sp-head .sp-title::after { content: ' ✦'; color: #f4c752; font-size: 0.55em; vertical-align: 0.4em; }
 html[data-festival-style='christmas'] .sp-head :is(.sp-sub, .sp-head-aside, .sp-crumbs) { color: #d7e4dc; }
 html[data-festival-style='christmas'] .sp-head .sp-crumbs a { color: #ffe3a3; }
