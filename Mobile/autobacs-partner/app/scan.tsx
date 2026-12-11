@@ -17,7 +17,7 @@ import { itemsParam } from '../src/features/labels';
 import { AVAILABILITY, StatusChip } from '../src/features/status';
 import { useGodowns } from '../src/features/StockPickers';
 import { formatPaise } from '../src/lib/money';
-import { colors, radius, spacing } from '../src/theme';
+import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, ErrorState, Field, haptic, Loading, T, type InputHandle } from '../src/ui';
 
 export default function Scan() {
@@ -159,10 +159,10 @@ function ProductFacts({ l, variantId }: { l: Listing; variantId: string | null }
   );
 }
 
-const styles = StyleSheet.create({
-  camera: { height: 300, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.ink },
+const styles = themed(() => ({
+  camera: { height: 300, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.darkSurface },
   frame: { position: 'absolute', left: '12%', right: '12%', top: '35%', height: '30%', borderWidth: 2, borderColor: colors.white, borderRadius: radius.md },
   gun: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.card, borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.line },
   stock: { backgroundColor: colors.page, borderRadius: radius.md, padding: spacing.md, gap: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-});
+}));

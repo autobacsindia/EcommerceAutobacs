@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "autobacspartner",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -76,6 +76,14 @@
           "photosPermission": "Autobacs Partner lets you pick product and document photos from your gallery.",
           "cameraPermission": "Autobacs Partner uses the camera to scan product barcodes and to photograph your products and documents.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
         }
       ]
     ],

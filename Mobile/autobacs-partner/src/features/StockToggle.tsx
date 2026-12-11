@@ -3,10 +3,10 @@
  * highlighted value changes only when the server confirms. On failure the old
  * value simply stays and the error is shown.
  */
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, type Availability, type Listing } from '../api';
-import { colors, font, radius } from '../theme';
+import { colors, font, radius, themed } from '../theme';
 import { AVAILABILITY } from './status';
 import { storeListing } from './listingCache';
 
@@ -53,9 +53,9 @@ export function StockToggle({ listing, disabled }: { listing: Listing; disabled?
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   row: { flexDirection: 'row', gap: 6 },
   opt: { minWidth: 48, height: 34, paddingHorizontal: 10, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card },
   text: { fontFamily: font.medium, fontSize: 13, color: colors.ink2 },
   err: { fontFamily: font.medium, fontSize: 12, color: colors.red, marginTop: 4 },
-});
+}));

@@ -4,14 +4,14 @@
  * number is the server's; this screen only lays it out.
  */
 import { useState } from 'react';
-import { Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, RefreshControl, ScrollView, Share, View } from 'react-native';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../src/api';
 import { formatPaise } from '../src/lib/money';
 import { stockReportRoot } from '../src/features/listingCache';
 import { csvFileName, RANGES, rangeDays, rangeLabel, stockCsv, type RangeKey } from '../src/features/stockReport';
-import { colors, radius, spacing } from '../src/theme';
+import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, Chips, ErrorState, T } from '../src/ui';
 import { Bone } from '../src/ui/Skeleton';
 
@@ -128,8 +128,8 @@ function Line({ label, n, sign, color }: { label: string; n: number; sign: '+' |
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   tiles: { flexDirection: 'row', gap: spacing.md },
   tile: { flex: 1, gap: 2, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 4 },
-});
+}));

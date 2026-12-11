@@ -14,7 +14,7 @@ import { StockCard } from '../../../src/features/StockCard';
 import { fitmentLabel } from '../../../src/lib/inventoryForm';
 import { formatPaise, supplierPayout } from '../../../src/lib/money';
 import { confirm } from '../../../src/lib/dialog';
-import { colors, radius, spacing } from '../../../src/theme';
+import { colors, radius, spacing, themed } from '../../../src/theme';
 import { itemsParam } from '../../../src/features/labels';
 import { Banner, Button, Card, Divider, ErrorState, Loading, T } from '../../../src/ui';
 
@@ -182,8 +182,8 @@ function Detail({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   noPhoto: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.page, gap: 6 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, flexWrap: 'wrap' },
   detail: { flexDirection: 'row', paddingVertical: 6, borderRadius: radius.sm },
-});
+}));

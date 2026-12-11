@@ -23,7 +23,7 @@ import { choosePhotoSource, pickPhoto } from '../lib/pickPhoto';
 import { formatPaise, GST_RATES, paiseToInput, rupeesToPaise, supplierPayout } from '../lib/money';
 import { inventoryFormOf, inventoryInput, type InventoryErrors, type InventoryForm } from '../lib/inventoryForm';
 import { InventorySections } from './InventorySections';
-import { colors, radius, spacing } from '../theme';
+import { colors, radius, spacing, themed } from '../theme';
 import { Banner, Button, Card, Chips, Field, haptic, Screen, Section, T } from '../ui';
 import { AVAILABILITY } from './status';
 import { refreshLists, storeListing } from './listingCache';
@@ -204,7 +204,7 @@ export function ListingEditor({ initial, barcode }: { initial?: Listing; barcode
               )}
               {p.kind === 'local' ? (
                 <View style={styles.pendingTag}>
-                  <T kind="caption" style={{ color: colors.white, fontSize: 10 }}>
+                  <T kind="caption" style={{ color: colors.onPrimary, fontSize: 10 }}>
                     NEW
                   </T>
                 </View>
@@ -329,11 +329,11 @@ export function ListingEditor({ initial, barcode }: { initial?: Listing; barcode
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   photo: { width: 92, height: 92, borderRadius: radius.md, backgroundColor: colors.page, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   addPhoto: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.green, backgroundColor: colors.greenFaint },
   remove: { position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.scrim, alignItems: 'center', justifyContent: 'center' },
   pendingTag: { position: 'absolute', left: 4, bottom: 4, backgroundColor: colors.green, borderRadius: 6, paddingHorizontal: 5 },
   payout: { marginTop: spacing.lg, backgroundColor: colors.greenFaint, borderColor: colors.greenSoft, gap: 2, padding: spacing.md },
-});
+}));

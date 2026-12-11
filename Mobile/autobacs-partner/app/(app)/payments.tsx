@@ -3,13 +3,13 @@
  * credit with us, and the payments we approved or sent. Every figure is the
  * server's; the app adds nothing up except what it shows per row.
  */
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api, errorMessage, type OwedBill, type PaymentsSummary, type SupplierPayment } from '../../src/api';
 import { shortDate } from '../../src/features/enquiry';
 import { formatPaise } from '../../src/lib/money';
-import { colors, elevation, radius, spacing } from '../../src/theme';
+import { colors, elevation, radius, spacing, themed } from '../../src/theme';
 import { Banner, Bone, Button, EmptyState, ErrorState, FadeIn, Logo, SkeletonList, T } from '../../src/ui';
 
 /** "₹1,800" for rupees; "THB 1,200" for another currency (paise-style hundredths). */
@@ -169,9 +169,9 @@ function PaymentRow({ p }: { p: SupplierPayment }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: colors.bg },
   card: { backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, padding: spacing.md, gap: 2, ...elevation.e1 },
   rowTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
   chip: { borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3 },
-});
+}));

@@ -14,7 +14,7 @@ import { listingsKey } from '../../src/features/listingCache';
 import { StatusChip } from '../../src/features/status';
 import { StockToggle } from '../../src/features/StockToggle';
 import { formatPaise } from '../../src/lib/money';
-import { colors, elevation, radius, spacing } from '../../src/theme';
+import { colors, elevation, radius, spacing, themed } from '../../src/theme';
 import { Banner, Button, Chips, EmptyState, ErrorState, FadeIn, Field, Logo, SkeletonList, T } from '../../src/ui';
 
 type Filter = 'all' | ListingStatus;
@@ -35,9 +35,9 @@ const STOCK: { value: 'any' | StockFilter; label: string }[] = [
 ];
 const PAGE = 20;
 const STOCK_PILL = {
-  ok: { bg: colors.greenSoft, fg: colors.green },
-  low: { bg: colors.goldSoft, fg: colors.gold },
-  out: { bg: colors.redSoft, fg: colors.red },
+  ok: { get bg() { return colors.greenSoft; }, get fg() { return colors.green; } },
+  low: { get bg() { return colors.goldSoft; }, get fg() { return colors.gold; } },
+  out: { get bg() { return colors.redSoft; }, get fg() { return colors.red; } },
 } as const;
 
 export default function Products() {
@@ -141,8 +141,8 @@ export default function Products() {
       )}
 
       <Pressable style={styles.fab} onPress={() => router.push('/listing/new')} accessibilityRole="button" accessibilityLabel="Add a product">
-        <Ionicons name="add" size={22} color={colors.white} />
-        <T kind="bodyBold" style={{ color: colors.white, marginLeft: 6 }}>
+        <Ionicons name="add" size={22} color={colors.onPrimary} />
+        <T kind="bodyBold" style={{ color: colors.onPrimary, marginLeft: 6 }}>
           Add product
         </T>
       </Pressable>
@@ -202,7 +202,7 @@ function Row({ listing }: { listing: Listing }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: colors.bg },
   header: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, flexDirection: 'row', alignItems: 'center' },
   headerBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: colors.greenSoft, marginLeft: spacing.sm },
@@ -230,4 +230,4 @@ const styles = StyleSheet.create({
     height: 52,
     ...elevation.e2,
   },
-});
+}));

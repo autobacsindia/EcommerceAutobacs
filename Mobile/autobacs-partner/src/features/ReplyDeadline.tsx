@@ -7,9 +7,9 @@ import { colors } from '../theme';
 import { T } from '../ui';
 
 const TONE: Record<DeadlineTone, { fg: string; bg: string; icon: 'time-outline' | 'alert-circle-outline' }> = {
-  ok: { fg: colors.green, bg: colors.greenSoft, icon: 'time-outline' },
-  soon: { fg: colors.gold, bg: colors.goldSoft, icon: 'time-outline' },
-  late: { fg: colors.red, bg: colors.redSoft, icon: 'alert-circle-outline' },
+  ok: { get fg() { return colors.green; }, get bg() { return colors.greenSoft; }, icon: 'time-outline' },
+  soon: { get fg() { return colors.gold; }, get bg() { return colors.goldSoft; }, icon: 'time-outline' },
+  late: { get fg() { return colors.red; }, get bg() { return colors.redSoft; }, icon: 'alert-circle-outline' },
 };
 
 function useNow(everyMs: number): number {

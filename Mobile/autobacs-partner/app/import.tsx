@@ -4,13 +4,13 @@
  * saves, row by row, through the same rules as the product form.
  */
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, type ImportResult, type ImportRow } from '../src/api';
 import { refreshLists } from '../src/features/listingCache';
-import { colors, radius, spacing } from '../src/theme';
+import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, T } from '../src/ui';
 
 const TEMPLATE = 'sku,title,brand,part_number,cost,gst,mrp,hsn,barcode,warranty_months,weight_grams,stock,low_stock_at,description';
@@ -114,8 +114,8 @@ function RowCard({ r }: { r: ImportRow }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   mono: { fontFamily: 'Courier', color: colors.ink },
   row: { backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, padding: spacing.md, gap: 2 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-});
+}));
