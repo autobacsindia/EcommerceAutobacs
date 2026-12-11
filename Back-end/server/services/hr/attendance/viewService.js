@@ -12,6 +12,7 @@ import attendancePunchRepository from '../../../repositories/hr/attendancePunchR
 import { sitesFor } from './sitesFor.js';
 import { MONTH_RE } from '../../../config/hr.js';
 import { isHrOrAdmin, isActiveStaffUser } from '../../../middleware/hrAuth.js';
+import { adminUserIds, isAdminEmployee } from './adminExempt.js';
 import { listEmployees } from '../employeeService.js';
 import { faceStatus } from '../face/faceService.js';
 import { fail } from './errors.js';
@@ -227,16 +228,17 @@ export function quietDays(from, days, shift, { holidays = new Set(), leaveByDate
 
 /** The alarm block of the status: what the phone needs to ring at the right times, offline. */
 export function alarmPlan({
-  settings, shift, punches, reasons, quiet,
+  settings, shift, punches, reasons, quiet, exempt = false,
 }) {
   const breaks = punches.filter((p) => p.type === 'break_start');
   const last = punches[punches.length - 1];
+  // `exempt` (an admin login): every alarm off, so the phone schedules and rings nothing.
   return {
     enabled: {
-      clockIn: settings.alarmClockIn !== false,
-      clockOut: settings.alarmClockOut !== false,
-      leftArea: settings.alarmLeftArea !== false,
-      breakOver: settings.alarmBreakOver !== false,
+      clockIn: !exempt && settings.alarmClockIn !== false,
+      clockOut: !exempt && settings.alarmClockOut !== false,
+      leftArea: !exempt && settings.alarmLeftArea !== false,
+      breakOver: !exempt && settings.alarmBreakOver !== false,
     },
     graceMinutes: shift.graceMinutes || 0,
     repeatMinutes: settings.alarmRepeatMinutes || 5,
@@ -267,6 +269,7 @@ export async function myStatus(employee, now = new Date()) {
     calendarFacts(employee._id, date, addDays(date, ALARM_PLAN_DAYS - 1), employee.workSites || []),
     myReasons(employee, date),
   ]);
+  const adminLogin = isAdminEmployee(employee, await adminUserIds());
   const state = stateAfter(punches);
   return {
     date,
@@ -292,7 +295,7 @@ export async function myStatus(employee, now = new Date()) {
     },
     devices: devices.filter((d) => d.active || d.pendingApproval),
     alarms: alarmPlan({
-      settings, shift, punches, reasons, quiet: quietDays(date, ALARM_PLAN_DAYS, shift, calendar),
+      settings, shift, punches, reasons, quiet: quietDays(date, ALARM_PLAN_DAYS, shift, calendar), exempt: adminLogin,
     }),
   };
 }

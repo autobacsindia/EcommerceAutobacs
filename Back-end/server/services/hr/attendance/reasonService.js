@@ -21,6 +21,7 @@ import attendanceReasonRepository from '../../../repositories/hr/attendanceReaso
 import employeeRepository from '../../../repositories/hr/employeeRepository.js';
 import teamOverviewRepository from '../../../repositories/hr/teamOverviewRepository.js';
 import userRepository from '../../../repositories/userRepository.js';
+import { adminUserIds, isAdminEmployee } from './adminExempt.js';
 import { isAdminUser, isHrOrAdmin, isActiveStaffUser } from '../../../middleware/hrAuth.js';
 import {
   ALARM_KINDS, ALARM_CHOICES_BY_KIND, DATE_RE,
@@ -356,6 +357,7 @@ export async function sendAlarmEscalations(now = new Date()) {
   };
   const repeats = Math.max(1, Number(settings.alarmRepeatTimes) || 3);
   const every = Math.max(1, Number(settings.alarmRepeatMinutes) || 5);
+  const admins = await adminUserIds();
 
   // 1. Left the work site, never answered.
   if (settings.alarmLeftArea !== false) {
@@ -369,7 +371,7 @@ export async function sendAlarmEscalations(now = new Date()) {
       const e = byId.get(String(r.employee));
       // Claim first: a second instance finds it taken and sends nothing.
       const claimed = await attendanceReasonRepository.markHeadNotified(r._id, now);
-      if (!claimed.modifiedCount || !e || e.status === 'exited') continue;
+      if (!claimed.modifiedCount || !e || e.status === 'exited' || isAdminEmployee(e, admins)) continue;
       if (now - r.eventAt > (ESCALATE_WINDOW_MIN + (repeats - 1) * every) * MINUTE_MS) continue; // stale
       await notifyHeads(e, { key: `alarm_head:left_area:${r._id}`, type: 'attendance_unanswered', ...ESCALATION_TEXT.left_area(e.name, r.eventAt) });
       result.leftArea += 1;
@@ -398,6 +400,7 @@ export async function sendAlarmEscalations(now = new Date()) {
       answersBy.get(k).push(a);
     }
     for (const e of employees) {
+      if (isAdminEmployee(e, admins)) continue; // admins are never chased
       const id = String(e._id);
       const shift = shiftOf(e, facts.shifts, facts.defaultShift);
       const holidayDates = holidaysFor(facts.holidays, e.workSites);
