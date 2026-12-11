@@ -7,7 +7,7 @@ import conversations from '../../repositories/sprocketConversationRepository.js'
 import { runLoop, SprocketError } from './claudeLoop.js';
 import { systemBlocks, firstName, greetingWord } from './persona.js';
 import {
-  TOOL_DEFS, CALL_TOOL_DEFS, CALL_TOOL_NAMES, RefBook, runTool, briefingReads,
+  toolsFor, CALL_TOOL_DEFS, RefBook, runTool, briefingReads,
 } from './tools.js';
 import { activeFacts, factsPromptBlock } from './facts.js';
 import { takeDailyMessage, dailyUsage, budgetExhausted, recordUsage, istDay } from './limits.js';
@@ -169,6 +169,8 @@ const TOOL_LABELS = {
   payments_summary: 'Adding up the payments',
   my_approvals: 'Checking payment requests',
   business_facts: 'Checking the facts sheet',
+  my_attendance: 'Checking your attendance',
+  team_attendance: 'Checking attendance records',
 };
 
 /** The facts sheet for the cached prompt; a failed read never blocks an answer (the tool still works). */
@@ -221,6 +223,7 @@ export async function chat(user, { message, conversationId, mode = 'chat' }, emi
 
   const refs = new RefBook();
   const facts = await factsBlock(now);
+  const offered = onCall ? CALL_TOOL_DEFS : toolsFor(user);
   let out;
   try {
     out = await runLoop({
@@ -229,9 +232,9 @@ export async function chat(user, { message, conversationId, mode = 'chat' }, emi
         ...history.map((m) => ({ role: m.role, content: stripMarkers(m.text) || '…' })),
         { role: 'user', content: text },
       ],
-      tools: onCall ? CALL_TOOL_DEFS : TOOL_DEFS,
-      // The call tool set is also enforced here, not only by what the model was shown.
-      runTool: (name, input) => (onCall && !CALL_TOOL_NAMES.includes(name)
+      tools: offered,
+      // The offered tool set is also enforced here, not only by what the model was shown.
+      runTool: (name, input) => (!offered.some((t) => t.name === name)
         ? { content: JSON.stringify({ error: 'unknown tool' }), isError: true }
         : runTool(name, input, { user, refs, now })),
       onText: (delta) => emit('delta', { text: delta }),
