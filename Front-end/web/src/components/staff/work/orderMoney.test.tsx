@@ -119,4 +119,20 @@ describe('item prices on the order (accounts)', () => {
     expect(screen.queryByLabelText('Order amount')).not.toBeInTheDocument();
     expect(screen.queryByTestId('journey-amount')).not.toBeInTheDocument();
   });
+  it('a price change paid after ordering: ₹15,000 + ₹5,000 = ₹20,000, GST on ₹20,000 (server figures)', async () => {
+    const lines = [line(1, 15000, 1)];
+    const money = moneyFor(lines, {
+      tax: 2288.14,
+      priceChange: { originalTotal: 15000, originalTax: 2288.14, priceChange: 5000, priceChangeGst: 762.71, total: 20000, tax: 3050.85 },
+    });
+    money.lines[0] = { ...money.lines[0], gst: 2288.14, priceChange: { added: 5000, total: 20000, gst: 762.71 } };
+    show(order(lines, money));
+    const summary = await screen.findByLabelText('Order amount');
+    expect(within(summary).getByText('Order total at checkout').nextSibling).toHaveTextContent('15,000');
+    expect(within(summary).getByText('Price change paid after ordering').nextSibling).toHaveTextContent('+₹5,000');
+    expect(within(summary).getByText('Order total').nextSibling).toHaveTextContent('20,000');
+    expect(within(summary).getByTestId('order-gst')).toHaveTextContent('Includes GST of ₹3,050.85');
+    expect(screen.getByTestId('line-price-change')).toHaveTextContent('+ ₹5,000 price change = ₹20,000');
+    expect(screen.getByTestId('line-price-change')).toHaveTextContent('Includes GST of ₹3,050.85');
+  });
 });

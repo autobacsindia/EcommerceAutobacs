@@ -41,7 +41,7 @@ import { phoneOnlyEmailFor, publicEmail } from '../utils/customerContact.js';
 import { paymentSummary, retireAllParts } from './salesPaymentService.js';
 import { pinnedIds, withoutPinned, inPinOrder } from './orderPinService.js';
 import orderExtraChargeRepository from '../repositories/orderExtraChargeRepository.js';
-import { groupByOrder, orderCollection, rowExtras } from '../utils/extraCharge.js';
+import { groupByOrder, orderCollection, productReceivedPaise, rowExtras } from '../utils/extraCharge.js';
 import { orderNet } from '../utils/orderNet.js';
 import { shapePayDetails } from '../utils/salesPayDetails.js';
 import { isPayLaterDue } from '../config/payLater.js';
@@ -226,7 +226,7 @@ function shape(o, extras = null, refunds = null) {
     // Extra charges (PR #477) on top of the original total: null when none.
     extras: extras ? rowExtras(o, extras) : null,
     // After money sent back (price corrections, refunds): null when none (utils/orderNet.js).
-    net: orderNet(o),
+    net: orderNet(o, { priceChange: productReceivedPaise(extras || []) / 100 }),
     // Recorded and waiting for accounts (services/bankTransferService.js).
     bankTransferPending: !!o.bankTransferPendingAt,
     // Paid by bank transfer: what accounts confirmed.
