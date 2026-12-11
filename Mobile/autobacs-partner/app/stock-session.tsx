@@ -7,7 +7,8 @@
  * a lost reply is not counted twice. The number shown is always the server's.
  */
 import { useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Platform, StyleSheet, Switch, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -92,7 +93,7 @@ export default function StockSession() {
   const n = parseQty(mode, qty);
 
   return (
-    <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
+    <KeyboardAwareScrollView bottomOffset={spacing.xl} contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: m.title }} />
       {!code ? (
         <>
@@ -188,7 +189,7 @@ export default function StockSession() {
           ) : null}
         </Card>
       ) : null}
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 

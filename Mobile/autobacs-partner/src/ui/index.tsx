@@ -5,7 +5,6 @@
 import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -20,7 +19,8 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets, type Edge } from 'react-native-safe-area-context';
+import { KeyboardAvoidingView, KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { colors, elevation, font, radius, spacing, type } from '../theme';
 import { secureToggle } from '../features/secureField';
 
@@ -91,21 +91,43 @@ export function Screen({
   /** Pinned bottom bar (primary actions). */
   footer?: ReactNode;
 }) {
+  const insets = useSafeAreaInsets();
+  // The footer sits under the scroll view; while typing it rides up with the keyboard, so the
+  // scroll view keeps the focused box that much higher (bottomOffset) to stay clear of it.
+  const footerSpace = footer ? FOOTER_HEIGHT : 0;
   return (
     <SafeAreaView style={styles.screen} edges={edges}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {scroll ? (
-          <ScrollView contentContainerStyle={[styles.content, contentStyle]} keyboardShouldPersistTaps="handled">
-            {children}
-          </ScrollView>
-        ) : (
+      {/* react-native-keyboard-controller behaves the same on both phones. RN's KeyboardAvoidingView
+          did nothing on Android (the app draws edge to edge, so the window no longer shrinks for the
+          keyboard) and the keyboard covered the box being typed in. The scroll view scrolls the
+          focused box into view just above the keyboard. */}
+      {scroll ? (
+        <KeyboardAwareScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={[styles.content, contentStyle]}
+          keyboardShouldPersistTaps="handled"
+          bottomOffset={spacing.xl + footerSpace}
+        >
+          {children}
+        </KeyboardAwareScrollView>
+      ) : (
+        // A fixed page (its own list inside): shrink it to the space above the keyboard instead.
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <View style={[{ flex: 1 }, contentStyle]}>{children}</View>
-        )}
-        {footer ? <View style={styles.footer}>{footer}</View> : null}
-      </KeyboardAvoidingView>
+          {footer ? <View style={styles.footer}>{footer}</View> : null}
+        </KeyboardAvoidingView>
+      )}
+      {scroll && footer ? (
+        <KeyboardStickyView offset={{ closed: 0, opened: edges.includes('bottom') ? insets.bottom : 0 }}>
+          <View style={styles.footer}>{footer}</View>
+        </KeyboardStickyView>
+      ) : null}
     </SafeAreaView>
   );
 }
+
+/** Roughly how tall a Screen footer (one pill button row) is, for keeping fields clear of it. */
+const FOOTER_HEIGHT = 80;
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return <View style={[styles.card, style]}>{children}</View>;

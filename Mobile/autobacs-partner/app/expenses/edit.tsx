@@ -3,7 +3,8 @@
  * a save carries a key, so a retry after a lost reply adds ONE line.
  */
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, type Expense, type ExpenseCategory, type ExpenseInput, type ExpenseMethod } from '../../src/api';
@@ -58,7 +59,7 @@ export default function EditExpense() {
   const busy = save.isPending || remove.isPending;
 
   return (
-    <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+    <KeyboardAwareScrollView bottomOffset={spacing.xl} contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
       <T kind="small" style={{ marginBottom: spacing.lg }}>Only you see this. It is not a bill to Autobacs.</T>
       <Field label="Amount" prefix="₹" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="1500"
         error={tried && !parsedAmount.ok ? parsedAmount.error : undefined} />
@@ -77,6 +78,6 @@ export default function EditExpense() {
       {remove.isError ? <Banner tone="error" style={{ marginBottom: spacing.md }}>{errorMessage(remove.error)}</Banner> : null}
       <Button label={editing ? 'Save changes' : 'Save expense'} onPress={submit} loading={save.isPending} disabled={busy} />
       {editing ? <Button label="Delete" variant="danger" onPress={() => void askDelete()} disabled={busy} style={{ marginTop: spacing.sm }} /> : null}
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
