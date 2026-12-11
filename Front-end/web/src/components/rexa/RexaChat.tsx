@@ -324,7 +324,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
   const signedIn = status?.signedIn === true;
   const firstName = status?.firstName;
   const typing = !busy && draft.trim().length > 0;
-  const phaseText = phase === 'looking' ? 'Checking the garage…' : phase === 'thinking' ? 'Thinking…' : typing ? 'Reading you…' : REXA.tagline;
+  const phaseText = phase === 'looking' ? 'Checking the garage…' : phase === 'thinking' ? 'Cooking something up…' : typing ? 'Reading you… 👀' : REXA.tagline;
   const loginHref = `/login?redirect=${encodeURIComponent(pathname || '/')}`;
   const teamLink = whatsappLink('Hi Autobacs India! I was chatting with Rexa on the website and need help.');
 

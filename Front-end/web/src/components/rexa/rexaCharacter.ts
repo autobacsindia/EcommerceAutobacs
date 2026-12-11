@@ -25,17 +25,17 @@ export type ChatCharacter = {
 
 export const REXA: ChatCharacter = {
   name: 'Rexa',
-  tagline: 'Street rider · replies in seconds',
-  greeting: (firstName) => (firstName ? `Hey ${firstName}, ready to ride?` : 'Hey rider, I’m Rexa.'),
+  tagline: 'Rider girl · zero chill · online',
+  greeting: (firstName) => (firstName ? `Yo ${firstName}, back for more? 😎` : 'Yo rider, I’m Rexa 😎'),
   intro: (signedIn) =>
-    `Big machines are my thing. Tell me what you ride and I’ll find the mods that make it turn heads${
-      signedIn ? ', or check on your order' : ''
+    `I ride, I hype, I don’t do boring. Spill what’s in your garage and I’ll turn it into a beast${
+      signedIn ? ', or chase your order' : ''
     }.`,
-  placeholder: 'Tell me what you ride…',
+  placeholder: 'Spill it, what do you ride?',
   starters: [
-    'Build my Toyota Hilux 🔥',
-    'Off-road mods for my Mahindra Thar',
-    'Where is my order?',
+    'Make my Hilux a beast 🔥',
+    'Thar off-road glow-up',
+    'Where’s my order at?',
   ],
   rides: [
     { label: 'Hilux', ask: 'What fits my Toyota Hilux?' },
@@ -52,7 +52,7 @@ export const REXA: ChatCharacter = {
     { pattern: /\b(hilux|fortuner|endeavour|defender|land ?cruiser|raptor|f-?150|bmw|mercedes|benz|audi|porsche|wrangler|gurkha|lexus|range ?rover)\b/i, mood: 'oh' },
     { pattern: /\b(thar|jimny|scorpio|off-?road|lift|bull ?bar|snorkel|winch|tyres?|wheels?|alloys?)\b/i, mood: 'cool' },
     { pattern: /\b(price|cost|how much|rate|cheap|offer|discount|emi)\b/i, mood: 'greeting' },
-    { pattern: /\b(order|track|deliver|shipping|where is)\b/i, mood: 'looking' },
+    { pattern: /\b(order|track|deliver|shipping|where is|where’s)/i, mood: 'looking' },
     { pattern: /^\s*(hi|hey|hello|yo|hai|namaste)\b/i, mood: 'happy' },
   ],
   typingMood: 'thinking',

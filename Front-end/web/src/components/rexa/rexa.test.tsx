@@ -80,7 +80,7 @@ describe('RexaChat', () => {
     serve('');
     await openPanel();
     expect(screen.getByTestId('rexa-mood')).toHaveAttribute('data-mood', 'greeting');
-    expect(screen.getByRole('heading', { name: /Hey rider/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Yo rider/ })).toBeInTheDocument();
     for (const s of STARTERS) expect(screen.getByRole('button', { name: s })).toBeInTheDocument();
     for (const r of ['Hilux', 'Fortuner', 'Endeavour', 'Defender', 'BMW']) {
       expect(RIDES.some((x) => x.label === r)).toBe(true);
@@ -107,7 +107,7 @@ describe('RexaChat', () => {
     const mood = () => screen.getByTestId('rexa-mood').getAttribute('data-mood');
     fireEvent.change(box, { target: { value: 'I drive a Hilux' } });
     expect(mood()).toBe('oh');
-    expect(screen.getByText('Reading you…')).toBeInTheDocument();
+    expect(screen.getByText('Reading you… 👀')).toBeInTheDocument();
     fireEvent.change(box, { target: { value: 'my order came damaged' } });
     expect(mood()).toBe('sorry');
     fireEvent.change(box, { target: { value: 'haha nice' } });
@@ -163,14 +163,14 @@ describe('RexaChat', () => {
     pathname = '/products/thar-mats';
     serve(ev('delta', { text: 'Please sign in.' }) + ev('actions', { team: false, signIn: true }) + ev('done', { mood: 'happy' }));
     await openPanel();
-    fireEvent.click(screen.getByRole('button', { name: /Where is my order/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Where’s my order at/ }));
     expect(await screen.findByRole('link', { name: /Sign in/ })).toHaveAttribute('href', '/login?redirect=%2Fproducts%2Fthar-mats');
   });
 
   it('an error (limit, off) is shown kindly, never thrown', async () => {
     serve(ev('error', { code: 'limit', message: 'You have asked a lot today!' }) + ev('actions', { team: true, signIn: false }));
     await openPanel();
-    fireEvent.click(screen.getByRole('button', { name: /Where is my order/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Where’s my order at/ }));
     expect(await screen.findByText('You have asked a lot today!')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId('rexa-mood')).toHaveAttribute('data-mood', 'oh'));
   });
@@ -178,7 +178,7 @@ describe('RexaChat', () => {
   it('keeps the chat for the tab and sends only plain earlier text back', async () => {
     serve(ev('delta', { text: 'Sure.' }) + ev('done', { mood: 'happy' }));
     await openPanel();
-    fireEvent.click(screen.getByRole('button', { name: /Where is my order/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Where’s my order at/ }));
     await screen.findByText('Sure.');
     await waitFor(() => expect(JSON.parse(window.sessionStorage.getItem(CHAT_STORAGE_KEY) || '[]')).toHaveLength(2));
   });
