@@ -164,6 +164,29 @@ export function gstWithExtras(order, extras = []) {
   return { original: original / 100, extras: extraGst / 100, total: (original + extraGst) / 100 };
 }
 
+/**
+ * The order's total with its kept price changes, and the GST inside it — the figures
+ * every order screen and list shows (Fathima, Accounts head, 2026-12-11: "15000 + 5000 =
+ * 20000, in the order total and the GST"). Voided and refunded price changes drop out
+ * (isKeptEntry). Other extra charges are NOT in here: they stay apart, as before.
+ * Pure; the order snapshot is never rewritten.
+ */
+export function orderTotalWithPriceChanges(order, extras = []) {
+  const kept = extras.filter((e) => isPriceChange(e) && isKeptEntry(e));
+  const added = kept.reduce((s, e) => s + toPaise(e.amount), 0);
+  const gst = kept.reduce((s, e) => s + toPaise(e.received?.gst || 0), 0);
+  const original = toPaise(order?.totalAmount || 0);
+  const originalTax = toPaise(order?.tax || 0);
+  return {
+    originalTotal: original / 100,
+    originalTax: originalTax / 100,
+    priceChange: added / 100,
+    priceChangeGst: gst / 100,
+    total: (original + added) / 100,
+    tax: (originalTax + gst) / 100,
+  };
+}
+
 /** Product money received on the order (GST included), in paise — what the margin adds to the sale. */
 export const productReceivedPaise = (extras = []) => extras
   .filter((e) => isPriceChange(e) && isKeptEntry(e))
@@ -282,12 +305,15 @@ export function orderCollection(order, extras = []) {
   // Price changes are part of the order's price now (shown on the product line), so
   // the screens show them inside the order total and apart from other extras. The
   // figures above are unchanged: these three only split what is already counted.
-  const priceChange = extras.filter((e) => isPriceChange(e) && e.status === 'paid').reduce((s, e) => s + toPaise(e.amount), 0);
+  // A voided or refunded price change is no longer part of the order's price (owner,
+  // 2026-12-11), the same rule as the order page and the summary (priceUpdateOf).
+  const paidPriceChange = extras.filter((e) => isPriceChange(e) && e.status === 'paid').reduce((s, e) => s + toPaise(e.amount), 0);
+  const priceChange = productReceivedPaise(extras);
   return {
     orderTotal: original / 100,
     priceChange: priceChange / 100,
     orderTotalNow: (original + priceChange) / 100,
-    otherExtrasAdded: (extrasPaid + extrasUnpaid - priceChange) / 100,
+    otherExtrasAdded: (extrasPaid + extrasUnpaid - paidPriceChange) / 100,
     gatewayOffer: offer / 100,
     extrasAdded: (extrasPaid + extrasUnpaid) / 100,
     extrasPaid: extrasPaid / 100,

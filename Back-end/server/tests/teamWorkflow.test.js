@@ -230,6 +230,40 @@ describe('extra charges on the work order (same figures as every screen)', () =>
   });
 });
 
+describe('price change paid after ordering, on the Accounts order page (Fathima, 2026-12-11)', () => {
+  it('₹15,000 + ₹5,000 = ₹20,000 in the money box and on the line, GST on ₹20,000; voided/refunded drop out', async () => {
+    const { default: OrderExtraCharge } = await import('../models/OrderExtraCharge.js');
+    const order = await paidOrder({ items: [{ product: new mongoose.Types.ObjectId(), name: 'Roof box', price: 15000, quantity: 1 }] });
+    await Order.updateOne({ _id: order._id }, { $set: { tax: 2288.14 } });
+    const id = String(order._id);
+    const entry = (over) => ({
+      order: order._id, customerConfirmed: true, status: 'paid', paidVia: 'received_outside', reason: 'Bigger size',
+      requestedBy: new mongoose.Types.ObjectId(), paidAt: new Date(),
+      received: { on: new Date(), purpose: 'product', gstRate: 0.18, taxable: 4237.29, gst: 762.71, orderTotal: 15000, item: { lineId: order.items[0]._id } },
+      ...over,
+    });
+    const change = await OrderExtraCharge.create(entry({ sequence: 1, clientKey: 'pc1', amount: 5000 }));
+    await OrderExtraCharge.create(entry({ sequence: 2, clientKey: 'pc2', amount: 1000, status: 'voided' }));
+
+    const accounts = await staff('accounts');
+    const view = await wf.getOrder(accounts, id);
+    expect(view.money).toMatchObject({ total: 15000, tax: 2288.14 }); // the order's own record, unchanged
+    expect(view.money.priceChange).toEqual({
+      originalTotal: 15000, originalTax: 2288.14, priceChange: 5000, priceChangeGst: 762.71, total: 20000, tax: 3050.85,
+    });
+    expect(view.money.lines[0].priceChange).toEqual({ added: 5000, total: 20000, gst: 762.71 });
+    expect(view.collection).toMatchObject({ orderTotalNow: 20000, priceChange: 5000, totalToCollect: 20000 });
+    expect((await Order.findById(order._id).lean()).totalAmount).toBe(15000);
+
+    // Refunded: out of the total and the GST again.
+    await OrderExtraCharge.updateOne({ _id: change._id }, { $set: { refund: { status: 'completed', amountPaise: 500000 } } });
+    const after = await wf.getOrder(accounts, id);
+    expect(after.money.priceChange).toBeNull();
+    expect(after.money.lines[0].priceChange).toBeNull();
+    expect(after.collection).toMatchObject({ orderTotalNow: 15000, priceChange: 0 });
+  });
+});
+
 describe('item prices for accounts (bulk orders)', () => {
   it('accounts and the admin see every line priced; other teams get no money block', async () => {
     const order = await paidOrder();
