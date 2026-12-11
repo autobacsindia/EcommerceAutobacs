@@ -11,6 +11,8 @@
  *     collapse into one summary; Expo "DeviceNotRegistered" removes the phone;
  *     stale phones are removed; a deleted account's phones are removed
  *   - push data carries only kind + target (no internal fields)
+ *   - a phone's muted kinds (app Settings) are validated, replaced on every
+ *     registration, and skipped for that phone only
  */
 import { jest } from '@jest/globals';
 
@@ -126,6 +128,46 @@ describe('PUT/DELETE /partner/me/push-token', () => {
     expect((await a.del({ token: tok('a') })).body).toMatchObject({ registered: false });
     expect(await SupplierPushDevice.countDocuments()).toBe(0);
     expect((await a.del({})).status).toBe(400);
+  });
+});
+
+describe('muted kinds (app Settings → Notifications)', () => {
+  test('saves a valid list, replaces it on the next registration, rejects junk', async () => {
+    const me = await makeSupplier();
+    expect((await me.put({ token: tok('m1'), platform: 'android', muted: ['stock', 'payment', 'stock'] })).status).toBe(200);
+    expect((await SupplierPushDevice.findOne({ token: tok('m1') }).lean()).muted).toEqual(['stock', 'payment']);
+    // Omitted = nothing muted (an older app, or everything turned back on).
+    await me.put({ token: tok('m1'), platform: 'android' });
+    expect((await SupplierPushDevice.findOne({ token: tok('m1') }).lean()).muted).toEqual([]);
+    for (const muted of ['stock', ['orders'], [1], Array(9).fill('stock'), { a: 1 }]) {
+      // eslint-disable-next-line no-await-in-loop
+      const r = await me.put({ token: tok('m1'), platform: 'android', muted });
+      expect(r.status).toBe(400);
+    }
+  });
+
+  test('a muted kind is skipped for that phone only; the item is still claimed once', async () => {
+    const me = await makeSupplier();
+    await SupplierPushDevice.create({ account: me.account._id, token: tok('quiet'), platform: 'android', muted: ['listing'] });
+    await SupplierPushDevice.create({ account: me.account._id, token: tok('loud'), platform: 'android' });
+    await push.sweep({ send: fakeSend().send, log: quiet }); // seed
+    await listing(me.account, { status: 'live', reviewedAt: new Date() });
+    const x = fakeSend();
+    await push.sweep({ send: x.send, log: quiet });
+    await push.sweep({ send: x.send, log: quiet });
+    expect(x.sent.map((m) => m.to)).toEqual([tok('loud')]);
+  });
+
+  test('every phone muted for that kind → nothing sent, and it is not sent later either', async () => {
+    const me = await makeSupplier();
+    await SupplierPushDevice.create({ account: me.account._id, token: tok('quiet'), platform: 'ios', muted: ['listing'] });
+    await push.sweep({ send: fakeSend().send, log: quiet });
+    await listing(me.account, { status: 'live', reviewedAt: new Date() });
+    const x = fakeSend();
+    expect(await push.sweep({ send: x.send, log: quiet })).toMatchObject({ sent: 0 });
+    await SupplierPushDevice.updateOne({ token: tok('quiet') }, { $set: { muted: [] } });
+    await push.sweep({ send: x.send, log: quiet });
+    expect(x.sent).toHaveLength(0);
   });
 });
 

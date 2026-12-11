@@ -42,21 +42,34 @@ export const MAX_PER_SWEEP = 3;
 export const MAX_ACCOUNTS_PER_SWEEP = 500;
 export const STALE_DAYS = 120;
 const PLATFORMS = new Set(['ios', 'android']);
+/** Feed kinds a phone may turn off in the app's Settings (notifications.js). */
+export const MUTABLE_KINDS = Object.freeze(['account', 'listing', 'enquiry', 'payment', 'stock']);
 const DAY = 24 * 60 * 60 * 1000;
 
 // ── Phones ──────────────────────────────────────────────────────────────────
 
 /** Save this phone for the signed-in supplier. Idempotent; the app calls it every launch. */
 export async function registerDevice(supplierRef, body = {}) {
-  onlyKeys(body, ['token', 'platform']);
+  onlyKeys(body, ['token', 'platform', 'muted']);
   const { token, platform } = body;
   if (typeof token !== 'string' || !EXPO_TOKEN_RE.test(token)) throw fail(400, 'INVALID_FIELD', 'Invalid push token.', { field: 'token' });
   if (!PLATFORMS.has(platform)) throw fail(400, 'INVALID_FIELD', 'platform must be ios or android.', { field: 'platform' });
+  const muted = mutedKinds(body.muted);
   // Upsert by token: a phone that signs in as another supplier moves to them.
-  await repo.saveDevice(supplierRef._id, token, platform);
+  // `muted` is replaced every time: the app always sends its full current choice.
+  await repo.saveDevice(supplierRef._id, token, platform, muted);
   // Bound the fan-out: keep only the newest phones.
   await repo.trimDevices(supplierRef._id, MAX_DEVICES_PER_ACCOUNT);
   return { registered: true };
+}
+
+/** Optional list of kinds this phone turned off; only known kinds, no duplicates. */
+function mutedKinds(value) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MUTABLE_KINDS.length || !value.every((k) => MUTABLE_KINDS.includes(k))) {
+    throw fail(400, 'INVALID_FIELD', `muted must be a list of: ${MUTABLE_KINDS.join(', ')}.`, { field: 'muted' });
+  }
+  return [...new Set(value)];
 }
 
 /** Sign-out on this phone. Removing a phone you don't own is a no-op. */
@@ -108,8 +121,14 @@ async function sweepAccount(accountId, devices, { now, send, feed }) {
 
   const toSend = fresh.filter((n) => now.getTime() - new Date(n.at).getTime() <= FRESH_MS);
   if (!toSend.length) return { sent: 0 };
-  const messages = messagesFor(toSend, f.unread);
-  const out = devices.flatMap((d) => messages.map((m) => ({ ...m, to: d.token })));
+  // Per phone: drop the kinds it turned off. Its "N new updates" summary counts
+  // only what it will still be told; a phone with everything muted gets nothing.
+  const out = devices.flatMap((d) => {
+    const muted = new Set(d.muted || []);
+    const mine = muted.size ? toSend.filter((n) => !muted.has(n.kind)) : toSend;
+    return mine.length ? messagesFor(mine, f.unread).map((m) => ({ ...m, to: d.token })) : [];
+  });
+  if (!out.length) return { sent: 0 };
   const results = await send(out);
   const gone = out.filter((_, i) => results[i]?.gone).map((m) => m.to);
   if (gone.length) await repo.removeTokens([...new Set(gone)]);
