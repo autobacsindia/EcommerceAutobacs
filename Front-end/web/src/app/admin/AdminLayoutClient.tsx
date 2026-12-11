@@ -14,6 +14,7 @@ import CallProvider from '@/components/calls/CallProvider';
 import { ChatStreamProvider } from '@/hooks/useChatStream';
 import NewWorkPopup from '@/components/notifications/NewWorkPopup';
 import LiveWorkSync from '@/components/notifications/LiveWorkSync';
+import EmailOutageBanner from '@/components/notifications/EmailOutageBanner';
 
 interface AdminLayoutClientProps {
   children: React.ReactNode;
@@ -129,6 +130,8 @@ export default function AdminLayoutClient({ children, userName }: AdminLayoutCli
           </>
         }
       >
+        {/* Red strip while ZeptoMail is out of credit (no email reaches anyone). */}
+        <EmailOutageBanner />
         {children}
         {/* No "your projects" or "late tasks" pop-up here (owner, 2026-12-05):
             the admin hears approvals, not due dates. The team panel keeps both. */}

@@ -14,7 +14,12 @@
 
 import { MAIL_PURPOSE, isCareersMailbox } from '../utils/careersMailbox.js';
 import { ZeptoMailClient } from './email/zeptomailClient.js';
-import { isCreditExhausted, raiseCreditExhaustedAlert } from './email/creditAlert.js';
+import {
+  isCreditExhausted,
+  raiseCreditExhaustedAlert,
+  markCreditExhausted,
+  clearCreditExhausted,
+} from './email/creditAlert.js';
 import { recordEmail, emailTrack, ORDER_STATUS_EVENT, PROGRESS_EVENT } from './customerMessageLog.js';
 
 const PROVIDER = 'zeptomail';
@@ -254,6 +259,9 @@ class EmailHandler {
 
         const messageId = response?.MessageID;
 
+        // Credit is back (or never ran out): take down the staff-panel banner.
+        void clearCreditExhausted();
+
         this.log(`[EmailHandler] ✓ Email sent via ${provider} to ${recipient}${redirectTo ? ` (redirected from ${to})` : ''} | Subject: ${subject} | MessageID: ${messageId}`);
 
         return {
@@ -289,6 +297,7 @@ class EmailHandler {
     // (once an hour, outside email — see services/email/creditAlert.js).
     if (isCreditExhausted(lastError)) {
       void raiseCreditExhaustedAlert({ error: lastError });
+      void markCreditExhausted();
     }
 
     // All attempts failed
