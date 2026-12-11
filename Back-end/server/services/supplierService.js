@@ -324,6 +324,31 @@ export async function payeeFor(id, now = Date.now()) {
   if (p.method !== 'bank' && p.method !== 'upi') {
     throw fail(`Add how we pay ${s.name} (bank or UPI) in Suppliers first.`, 409);
   }
+  return payeeOf(s, now);
+}
+
+/**
+ * For an expense paid to a saved supplier ("Pay to" picked from the list): the
+ * supplier, and the payee to copy — its saved bank / UPI, or just its name when
+ * none is saved yet (every pay detail is optional on an expense; accounts fills
+ * them in). An id that is not a saved supplier is refused (400), as is an
+ * inactive one (409): the link must point at a real, current supplier.
+ */
+export async function expensePayeeFor(id, now = Date.now()) {
+  const missing = 'That supplier is not in the saved list — pick it again, or type the name without picking.';
+  if (!/^[a-f0-9]{24}$/i.test(String(id ?? ''))) throw fail(missing, 400);
+  const s = await supplierRepository.findById(id, { account: true });
+  if (!s) throw fail(missing, 400);
+  if (s.active === false) throw fail('This supplier is marked inactive — reactivate it in Suppliers first.', 409);
+  const p = s.payment || {};
+  if (p.method !== 'bank' && p.method !== 'upi') {
+    return { supplier: s, payee: cleanPayee({ name: s.name, method: '', phone: s.phone || '' }, { optional: true }), bankNotice: null };
+  }
+  return payeeOf(s, now);
+}
+
+function payeeOf(s, now) {
+  const p = s.payment || {};
   const payee = p.method === 'upi'
     ? { name: s.name, method: 'upi', upiId: p.upiId, phone: s.phone || '' }
     : {
@@ -338,4 +363,4 @@ export async function payeeFor(id, now = Date.now()) {
   };
 }
 
-export default { create, update, setActive, get, list, payeeFor, shape, revealAccount };
+export default { create, update, setActive, get, list, payeeFor, expensePayeeFor, shape, revealAccount };

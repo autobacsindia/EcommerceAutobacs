@@ -753,7 +753,11 @@ export async function createExpense(actor, input, uploaded, req) {
   const money = claim ? claim.money : custom ? custom.money : cleanMoney(team, input);
   const { amount } = money;
   // Every pay detail is optional on an expense: accounts usually fills them in.
-  const payee = cleanPayee(input.payee, { optional: true });
+  // "Pay to" picked from the saved suppliers: the server checks the supplier and copies
+  // its name and pay details (the client's payee is ignored), so the expense shows under
+  // that supplier. Typed only (a courier, a shop, a person): the name, with no link.
+  const linked = await expenseSupplier(input, claim);
+  const payee = linked ? linked.payee : cleanPayee(input.payee, { optional: true });
   if (custom) checkCustomPayee(payee);
 
   const link = await expenseOrderLink(input.orderId);
@@ -783,6 +787,7 @@ export async function createExpense(actor, input, uploaded, req) {
       requestedBy: actor._id,
       requestedByName: actor.name || '',
       ...money, category, description, payee,
+      ...(linked ? { supplier: linked.supplier._id, bankNotice: linked.bankNotice } : {}),
       files: stored,
       ...(clientId ? { clientId } : {}),
       history: [entry(actor, 'submitted', extra.projectCode ? `for project ${extra.projectCode}` : '')],
@@ -798,7 +803,7 @@ export async function createExpense(actor, input, uploaded, req) {
     }
     throw err;
   }
-  auditLogger.logAction(req, 'CREATE', 'PaymentRequest', doc._id, { kind: 'expense', amount, team, currency: money.currency, foreignAmount: money.foreignAmount, ...(link.order ? { orderId: idOf(link.order) } : {}), ...(extra.project ? { projectId: idOf(extra.project) } : {}) });
+  auditLogger.logAction(req, 'CREATE', 'PaymentRequest', doc._id, { kind: 'expense', amount, team, ...(linked ? { supplierId: idOf(linked.supplier._id) } : {}), currency: money.currency, foreignAmount: money.foreignAmount, ...(link.order ? { orderId: idOf(link.order) } : {}), ...(extra.project ? { projectId: idOf(extra.project) } : {}) });
   await tellChat(doc, 'submitted', `🧾 New ${what(doc)} from ${doc.requestedByName} (${STAFF_TEAM_LABELS[team]}). Accounts: please approve or decline.`);
   return shape(doc, actor);
 }
@@ -1312,6 +1317,18 @@ export function cleanTransactionAt(value, now = Date.now()) {
 }
 
 const truthy = (v) => v === true || v === 'true' || v === '1' || v === 1;
+
+/**
+ * An expense's saved supplier, when "Pay to" was picked from the list (`supplierId`):
+ * checked to exist and be active (suppliers.expensePayeeFor). None when only a name was
+ * typed. A reimbursement is paid to the person who claims it, never to a supplier.
+ */
+async function expenseSupplier(input, claim) {
+  const id = String(input.supplierId ?? '').trim();
+  if (!id) return null;
+  if (claim) throw fail('A reimbursement is paid to you — it cannot be linked to a supplier.', 400);
+  return suppliers.expensePayeeFor(id);
+}
 
 /**
  * Who a supplier payment pays: a saved supplier (`supplierId` — its details are
@@ -2575,6 +2592,9 @@ export const MAX_BATCH = 50;
 const TO_PAY = ['approved', 'on_hold'];
 
 /** An opaque id for a pay destination: the key itself holds the account number. */
+/** Paid with its supplier's other bills: a supplier payment, or an expense linked to a saved supplier. */
+const paysSavedOrSupplier = (r) => r.kind === 'supplier' || (r.kind === 'expense' && Boolean(r.supplier));
+
 const groupIdOf = (r) => crypto.createHash('sha256').update(payKeyOf(r.payee, idOf(r._id))).digest('hex').slice(0, 16);
 
 const destinationLabel = (p = {}) => {
@@ -2694,11 +2714,11 @@ export async function payBatch(actor, { ids, expectedTotal, method, reference, n
   const rows = await paymentRequestRepository.findByIds(wanted);
   if (rows.length !== wanted.length) throw fail('Request not found.', 404);
   // A held payment is listed with the supplier but never paid — release it first.
-  const held = rows.filter((r) => r.kind === 'supplier' && r.status === 'on_hold');
+  const held = rows.filter((r) => paysSavedOrSupplier(r) && r.status === 'on_hold');
   if (held.length) {
     throw fail(`${held.map((r) => r.number).join(', ')} ${held.length === 1 ? 'is' : 'are'} on hold — release the hold before paying, or untick ${held.length === 1 ? 'it' : 'them'}.`, 409);
   }
-  const notReady = rows.filter((r) => r.kind !== 'supplier' || !TO_PAY.includes(r.status) || creditCovers(r));
+  const notReady = rows.filter((r) => !paysSavedOrSupplier(r) || !TO_PAY.includes(r.status) || creditCovers(r));
   if (notReady.length) {
     throw fail(`${notReady.map((r) => r.number).join(', ')} ${notReady.length === 1 ? 'is' : 'are'} not waiting to be paid — refresh the list.`, 409);
   }
@@ -2734,7 +2754,7 @@ export async function payBatch(actor, { ids, expectedTotal, method, reference, n
     paid = await paymentRequestRepository.inTransaction(async (session) => {
       const out = [];
       for (const r of rows) {
-        const next = await paymentRequestRepository.transitionInSession(r._id, ['approved'], { kind: 'supplier' },
+        const next = await paymentRequestRepository.transitionInSession(r._id, ['approved'], paymentRequestRepository.SUPPLIER_TO_PAY,
           { status: 'paid', payment }, log, proof.length ? { files: { $each: proof } } : {}, session);
         if (!next) throw fail(MOVED, 409); // aborts: none of them is marked paid
         out.push(next);
