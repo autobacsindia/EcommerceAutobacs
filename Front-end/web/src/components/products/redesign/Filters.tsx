@@ -384,7 +384,7 @@ export default function Filters({
           announced politely so a screen-reader user hears the set change. */}
       {total != null && (
         <p className="sr-only" role="status" aria-live="polite">
-          {total} {total === 1 ? 'product' : 'products'} match the current filters
+          {total} {total === 1 ? 'product matches' : 'products match'} the current filters
         </p>
       )}
 

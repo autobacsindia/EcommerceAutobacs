@@ -15,8 +15,10 @@ import { useMe } from '../../src/auth/session';
 import { channelIcon } from '../../src/chat/ChannelRow';
 import { Composer } from '../../src/chat/Composer';
 import { KeyboardSpacer } from '../../src/chat/KeyboardSpacer';
-import { useChannel, useMarkRead, NO_MESSAGES, NO_PEOPLE, usePeople, useReact, useSend, useTimeline } from '../../src/chat/hooks';
+import { useChannel, useCreatePoll, useMarkRead, NO_MESSAGES, NO_PEOPLE, usePeople, useReact, useSend, useTimeline } from '../../src/chat/hooks';
+import { PollSheet } from '../../src/chat/Poll';
 import { MessageList } from '../../src/chat/MessageList';
+import { chatUnread, isOrderUpdate, updatesUnread } from '../../src/lib/format';
 import { draftKey } from '../../src/lib/drafts';
 import { typingLine, useTyping } from '../../src/live/typing';
 import { channelSubtitle, dmPartnerId } from '../../src/lib/channels';
@@ -31,7 +33,9 @@ import { useCalls } from '../../src/calls/CallProvider';
 
 export default function ChatScreen() {
   // msg: show this message (a notification, a search result); at: its seq, to load back to it.
-  const { id, thread, msg, at } = useLocalSearchParams<{ id: string; thread?: string; msg?: string; at?: string }>();
+  // view=updates: this space's automatic order updates only (the Order updates tab); otherwise the chat without them.
+  const { id, thread, msg, at, view } = useLocalSearchParams<{ id: string; thread?: string; msg?: string; at?: string; view?: string }>();
+  const updatesView = view === 'updates';
   const me = useMe();
   // The header title shares its row with the back arrow; keep it clear of it on narrow phones.
   const windowWidth = useWindowDimensions().width;
@@ -42,13 +46,21 @@ export default function ChatScreen() {
   const timeline = useTimeline(id);
   const { send, retry, discard } = useSend(id, meAsPerson);
   const react = useReact();
+  const createPoll = useCreatePoll(id);
+  const [pollOpen, setPollOpen] = useState(false);
   const typing = useTyping(id, null);
   const [quote, setQuote] = useState<Message | null>(null);
   const online = useOnline();
   // Where "N unread messages" goes: what was read when this chat opened (captured once —
   // opening marks it read, and the divider must not then vanish under the reader).
   const [unreadAfterSeq, setUnreadAfterSeq] = useState<number | null | undefined>(undefined);
-  if (unreadAfterSeq === undefined && channel) setUnreadAfterSeq(channel.unread > 0 ? channel.lastReadSeq : null);
+  if (unreadAfterSeq === undefined && channel) {
+    setUnreadAfterSeq(
+      updatesView
+        ? updatesUnread(channel) > 0 ? channel.lastReadUpdatesSeq ?? channel.lastReadSeq : null
+        : chatUnread(channel) > 0 ? channel.lastReadSeq : null,
+    );
+  }
 
   // While this chat is on screen its messages are read and its banners are quiet.
   // A call filling the screen hides the chat just as another screen would.
@@ -78,18 +90,20 @@ export default function ChatScreen() {
     if (thread) router.push({ pathname: '/thread/[id]', params: { id: thread, channel: id } });
   }, [thread, id]);
 
-  const messages = timeline.data?.messages ?? NO_MESSAGES;
-  const newestSeq = useMemo(() => messages.reduce((n, m) => Math.max(n, m.pending ? 0 : m.seq), 0) || null, [messages]);
-  useMarkRead(id, Math.max(newestSeq ?? 0, channel?.lastMessageSeq ?? 0) || null, focused && appActive && !callOnTop);
+  const loaded = timeline.data?.messages ?? NO_MESSAGES;
+  // One loaded timeline, two views of it (like the website): the chat, or its order updates.
+  const messages = useMemo(() => loaded.filter((m) => isOrderUpdate(m) === updatesView), [loaded, updatesView]);
+  const newestSeq = useMemo(() => loaded.reduce((n, m) => Math.max(n, m.pending ? 0 : m.seq), 0) || null, [loaded]);
+  useMarkRead(id, Math.max(newestSeq ?? 0, channel?.lastMessageSeq ?? 0) || null, focused && appActive && !callOnTop, updatesView ? 'updates' : 'chat');
 
   const names = useMemo(() => people.map((p) => p.name), [people]);
   const groupChat = !channel || channel.kind === 'space' || !!channel.group;
   const openThread = useCallback((m: Message) => router.push({ pathname: '/thread/[id]', params: { id: m.id, channel: id } }), [id]);
 
-  const title = channel?.name ?? '';
+  const title = channel ? (updatesView ? `${channel.name} · Order updates` : channel.name) : '';
   const partner = channel ? dmPartnerId(channel) : null;
   // Calls are one-to-one only (same as the website): a phone and a camera in a 1-to-1 chat's header.
-  const canCall = !!partner && !!calls;
+  const canCall = !!partner && !!calls && !updatesView;
   const titleWidth = windowWidth - (canCall ? 190 : 96);
   const sub = typing.length
     ? typingLine(typing)
@@ -179,6 +193,11 @@ export default function ChatScreen() {
           />
         )}
       </View>
+      {updatesView ? (
+        <View style={styles.updatesNote}>
+          <Text style={styles.updatesNoteText}>Automatic order updates. Tap one to reply in its thread.</Text>
+        </View>
+      ) : (
       <Composer
         key={id}
         draftKey={draftKey(me.userId, id)}
@@ -188,7 +207,10 @@ export default function ChatScreen() {
         onTyping={() => void api.typing(id).catch(() => {})}
         quote={quote}
         onClearQuote={() => setQuote(null)}
+        onCreatePoll={() => setPollOpen(true)}
       />
+      )}
+      {pollOpen ? <PollSheet onCreate={createPoll} onClose={() => setPollOpen(false)} /> : null}
       <KeyboardSpacer color={colors.chatBg} />
     </View>
   );
@@ -213,6 +235,8 @@ function ChatIntro({ channel, online, empty }: { channel: Channel; online: boole
 }
 
 const styles = StyleSheet.create({
+  updatesNote: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, backgroundColor: colors.white, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+  updatesNoteText: { fontFamily: font.regular, fontSize: 13, color: colors.muted, textAlign: 'center' },
   callBtns: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   callBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   intro: {

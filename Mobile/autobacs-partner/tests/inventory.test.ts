@@ -44,13 +44,14 @@ test('bad values → field errors, nothing sent', () => {
   for (const k of ['hsnCode', 'barcode', 'sku', 'warrantyMonths', 'mrp', 'fitment', 'variants']) assert.ok(r.errors[k as keyof InventoryForm], k);
 });
 
-test('variants: kept ids round-trip; opening stock is refused with variants', () => {
-  const saved = inventoryFormOf({ variants: [{ id: 'v1', name: '16 inch', sku: 'W16', costPaise: 42000, qty: 8 }], stock: { lowAt: 4 } });
+test('variants: kept ids and barcodes round-trip; opening stock is refused with variants', () => {
+  // The barcode must go back on save: a variant saved without one loses it on the server.
+  const saved = inventoryFormOf({ variants: [{ id: 'v1', name: '16 inch', sku: 'W16', barcode: '2000000000011', costPaise: 42000, qty: 8 }], stock: { lowAt: 4 } });
   assert.equal(saved.variants[0].cost, '420');
   assert.equal(saved.lowStockAt, '4');
   const r = inventoryInput(saved, { isNew: false });
   assert.equal(r.ok, true);
-  if (r.ok) assert.deepEqual(r.input.variants, [{ id: 'v1', name: '16 inch', sku: 'W16', costPaise: 42000 }]);
+  if (r.ok) assert.deepEqual(r.input.variants, [{ id: 'v1', name: '16 inch', sku: 'W16', barcode: '2000000000011', costPaise: 42000 }]);
   const withOpening = inventoryInput(blank({ openingQty: '5', variants: [{ name: 'A', sku: '', cost: '' }] }), { isNew: true });
   assert.equal(withOpening.ok, false);
 });
@@ -62,4 +63,9 @@ test('labels', () => {
   assert.equal(moveLabel({ reason: 'received', delta: 10, qtyAfter: 10 }), '+10 received');
   assert.equal(moveLabel({ reason: 'sold', delta: -3, qtyAfter: 7 }), '−3 sold');
   assert.equal(moveLabel({ reason: 'count', delta: -2, qtyAfter: 5 }), 'Counted 5 (−2)');
+});
+
+test('a bad variant barcode is a field error, not sent', () => {
+  const r = inventoryInput(blank({ variants: [{ name: 'A', sku: '', barcode: '!!', cost: '' }] }), { isNew: true });
+  assert.equal(r.ok, false);
 });

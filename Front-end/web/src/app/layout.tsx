@@ -28,7 +28,8 @@ import ClientErrorReporter from "@/components/layout/ClientErrorReporter";
 import ThemeScript from "@/components/theme/ThemeScript";
 import ThemeSync from "@/components/theme/ThemeSync";
 import ContactFab from "@/components/layout/ContactFab";
-import HelpBot from "@/components/help/HelpBot";
+import HelpWidget from "@/components/layout/HelpWidget";
+import AssistantSlot from "@/components/rexa/AssistantSlot";
 import { SITE_URL } from "@/lib/siteUrl";
 import { isGoogleAdsEnabled } from "@/lib/googleAds";
 import { isMetaPixelEnabled } from "@/lib/metaPixel";
@@ -375,11 +376,14 @@ export default async function RootLayout({
                       {/* Customer-facing errors → the "Website errors" panel page. Renders nothing. */}
                       <ClientErrorReporter />
                       <ThemeSync />
+                      {/* "Need help?" tab on the right edge (tablet/desktop), as the owner wants it. */}
+                      <HelpWidget />
                       <ContactFab />
                       {/* Festival sparks/fireworks: loads its code only after the page is
                           idle, and only while a festival is live. Renders nothing. */}
                       <FestivalEffectsLoader />
-                      <HelpBot />
+                      {/* Rexa (AI) when she is on, else the FAQ help bot. Decided after idle. */}
+                      <AssistantSlot />
                       <Toaster
                         position="top-right"
                         toastOptions={{

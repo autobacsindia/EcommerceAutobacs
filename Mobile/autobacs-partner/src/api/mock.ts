@@ -10,7 +10,8 @@
  * be reached.
  */
 import { ApiError, loadToken } from './client';
-import type { AccountStatus, Enquiry, Expense, ExpenseCategory, Listing, ListingInput, PartnerApi, StockMove, SupplierAccount } from './types';
+import { godownLabel, MAIN, serialKey, withMain } from '../features/godowns';
+import type { AccountStatus, Enquiry, Expense, ExpenseCategory, Godown, GodownStock, LabelProblem, Listing, SerialUnit, ListingInput, PartnerApi, StockMove, StockReport, StockReportRow, SupplierAccount } from './types';
 
 const CODE = '123456';
 const wait = (ms = 350) => new Promise((r) => setTimeout(r, ms));
@@ -26,6 +27,13 @@ const enquiries = new Map<string, Enquiry>();
 let current: string | null = null; // email of the signed-in account
 let updatesSeenAt: string | null = null;
 const stockMoves: StockMove[] = [];
+// Godowns (main first) and the units at the OTHER godowns per listing; serials by key.
+const godowns: Godown[] = [
+  { id: MAIN, name: 'Main godown', main: true, active: true },
+  { id: 'g-kakkanad', name: 'Kakkanad store', main: false, active: true },
+];
+const otherRows = new Map<string, GodownStock[]>();
+const serials = new Map<string, SerialUnit>();
 // Private expenses ledger (mock): a few lines across recent months.
 const expenses: Expense[] = (() => {
   const t = new Date(Date.now() + 330 * 60000);
@@ -47,9 +55,22 @@ const NO_INVENTORY = {
   sku: '', barcode: '', hsnCode: '', mrpPaise: null, warrantyMonths: null, warrantyNote: '', weightGrams: null,
   dimensionsMm: { length: null, width: null, height: null }, fitment: [], variants: [],
   stock: { tracked: false, qty: 0, lowAt: 0, state: 'untracked' as const },
+  serialTracked: false, godownStock: [] as GodownStock[],
 };
 
 /** ListingInput's inventory fields → the stored view shape (keeps variant stock by id). */
+/** Same rule as the server: one product (or variant) per barcode, per supplier. */
+function checkBarcodes(input: ListingInput, exceptId: string | null) {
+  const codes = [input.barcode, ...(input.variants ?? []).map((v) => v.barcode)].filter((c): c is string => !!c).map((c) => c.toLowerCase());
+  if (new Set(codes).size < codes.length) fail('A barcode is used twice on this product. Each size/colour needs its own.', 409, 'BARCODE_TAKEN');
+  for (const l of listings.values()) {
+    if (l.id === exceptId || l.status === 'withdrawn') continue;
+    const theirs = [l.barcode, ...l.variants.map((v) => v.barcode)].filter(Boolean).map((c) => c.toLowerCase());
+    const c = codes.find((x) => theirs.includes(x));
+    if (c) fail(`You already use barcode ${c.toUpperCase()} on "${l.title}". Each product needs its own barcode.`, 409, 'BARCODE_TAKEN');
+  }
+}
+
 function applyInventory(l: Listing, input: ListingInput) {
   const { lengthMm, widthMm, heightMm, lowStockAt, variants, openingQty: _o, ...rest } = input;
   Object.assign(l, rest);
@@ -58,11 +79,13 @@ function applyInventory(l: Listing, input: ListingInput) {
   }
   if (variants) {
     const old = new Map(l.variants.map((v) => [v.id, v]));
-    l.variants = variants.map((v) => ({ id: v.id ?? nextId(), name: v.name, sku: v.sku, barcode: '', costPaise: v.costPaise, qty: old.get(v.id ?? '')?.qty ?? 0 }));
+    l.variants = variants.map((v) => ({ id: v.id ?? nextId(), name: v.name, sku: v.sku, barcode: v.barcode ?? old.get(v.id ?? '')?.barcode ?? '', costPaise: v.costPaise, qty: old.get(v.id ?? '')?.qty ?? 0 }));
   }
   if (lowStockAt !== undefined) l.stock = { ...l.stock, lowAt: lowStockAt };
   restock(l, l.stock.qty);
 }
+
+const withMainQty = (unit: number, rows: GodownStock[], vid: string | null) => unit - rows.filter((r) => r.variantId === vid).reduce((n, r) => n + r.qty, 0);
 
 function restock(l: Listing, plainQty: number) {
   const qty = l.variants.length ? l.variants.reduce((n, v) => n + v.qty, 0) : plainQty;
@@ -108,7 +131,17 @@ function seed() {
   for (let i = 0; i < 18; i++) {
     demo.push({ ...base, id: nextId(), status: 'live', title: `Wiper blade set ${14 + i}"`, brand: 'Bosch', fits: 'Most hatchbacks', categoryHint: 'Exterior', costPaise: 35000 + i * 1250, gstPct: 18, availability: (['in', 'low', 'out'] as const)[i % 3], liveAt: now() });
   }
+  demo.splice(2, 0, {
+    ...base, id: nextId(), status: 'live', title: 'Dash cam 4K, front + rear', brand: '70mai', fits: 'All cars', categoryHint: 'Electronics', costPaise: 650000, gstPct: 18, availability: 'in', liveAt: now(),
+    sku: '70-A810', warrantyMonths: 12, serialTracked: true, stock: { tracked: true, qty: 2, lowAt: 1, state: 'ok' },
+  });
   demo.forEach((l, i) => listings.set(l.id, { ...l, updatedAt: new Date(Date.now() - i * 3600_000).toISOString() }));
+  const cam = demo[2];
+  ['70A810-0001', '70A810-0002'].forEach((serial, i) => serials.set(serialKey(serial), {
+    id: `ser${i}`, serial, status: 'in_stock', listingId: cam.id, title: cam.title, variantId: null, variantName: '',
+    godownId: MAIN, godownName: 'Main godown', receivedAt: now(), soldAt: null,
+  }));
+  for (const l of listings.values()) l.godownStock = withMain(l, []);
 }
 seed();
 
@@ -264,12 +297,14 @@ export const mockApi: PartnerApi = {
   async createListing(input) {
     await wait();
     if (me().status !== 'approved') fail('Your account cannot do this yet', 403, 'SUPPLIER_STATUS');
+    checkBarcodes(input, null);
     const l = { ...NO_INVENTORY, title: input.title, id: nextId(), status: 'draft', rev: 1, images: [], reviewNote: '', submittedAt: null, liveAt: null, availabilityAt: now(), updatedAt: now() } as unknown as Listing;
     applyInventory(l, input);
     if (input.openingQty != null) {
       l.stock = { ...l.stock, tracked: true };
       restock(l, input.openingQty);
-      stockMoves.unshift({ id: nextId(), listingId: l.id, variantId: null, title: l.title, variantName: '', reason: 'opening', delta: input.openingQty, qtyAfter: input.openingQty, note: '', at: now() });
+      stockMoves.unshift({ id: nextId(), listingId: l.id, variantId: null, title: l.title, variantName: '', reason: 'opening', delta: input.openingQty, qtyAfter: input.openingQty, note: '', at: now(), godownId: MAIN, toGodownId: null, qty: input.openingQty, serials: [] });
+      l.godownStock = withMain(l, []);
     }
     listings.set(l.id, l);
     return { ...l };
@@ -279,6 +314,7 @@ export const mockApi: PartnerApi = {
     const l = own(id);
     if (l.rev !== rev) throw new ApiError('This product changed on another device. Reload it and try again.', 409, 'STALE', { rev: l.rev });
     if (!EDITABLE.includes(l.status)) fail('This product is with procurement. Withdraw it to make changes.', 409, 'LISTING_LOCKED');
+    checkBarcodes({ ...input, barcode: input.barcode ?? l.barcode, variants: input.variants ?? l.variants }, l.id);
     applyInventory(l, input);
     Object.assign(l, { rev: l.rev + 1, updatedAt: now(), status: l.status === 'rejected' ? 'draft' : l.status });
     return { ...l };
@@ -377,6 +413,64 @@ export const mockApi: PartnerApi = {
     const page = rows.slice(start, start + limit);
     return { items: page, nextCursor: start + limit < rows.length ? String(start + limit) : null };
   },
+  async labelsLink(input) {
+    await wait();
+    me();
+    const problems: LabelProblem[] = [];
+    for (const it of input.items) {
+      const l = listings.get(it.listingId);
+      const v = l && it.variantId ? l.variants.find((x) => x.id === it.variantId) : null;
+      const code = v ? v.barcode || v.sku : l ? l.barcode || l.sku : '';
+      if (!l || (it.variantId && !v)) problems.push({ listingId: it.listingId, variantId: it.variantId, name: '', variantName: '', reason: 'NOT_FOUND', message: 'This product was not found.' });
+      else if (!code) problems.push({ listingId: l.id, variantId: it.variantId, name: l.title, variantName: v?.name ?? '', reason: 'NO_CODE', message: 'No barcode or SKU. Add one to the product first.' });
+    }
+    if (problems.length) {
+      throw new ApiError(problems.length === 1 ? problems[0].message : `${problems.length} products cannot be printed yet.`, 400, 'LABELS_NOT_READY', { problems });
+    }
+    const labels = input.items.reduce((n, it) => n + it.copies, 0);
+    const per = input.format === 'a4-24' ? 24 : input.format === 'a4-65' ? 65 : 1;
+    return { url: null, expiresAt: new Date(Date.now() + 600_000).toISOString(), labels, pages: Math.ceil(((per > 1 ? input.skip : 0) + labels) / per) };
+  },
+  async stockReport({ from, to }) {
+    await wait();
+    const state = (qty: number, lowAt: number): StockReportRow['state'] => (qty <= 0 ? 'out' : lowAt > 0 && qty <= lowAt ? 'low' : 'ok');
+    const rows: StockReportRow[] = [];
+    for (const l of listings.values()) {
+      if (!l.stock.tracked || l.status === 'withdrawn') continue;
+      const cost = l.costPaise ?? 0;
+      if (l.variants.length) {
+        l.variants.forEach((v) => rows.push({ listingId: l.id, title: l.title, variant: v.name, sku: v.sku || l.sku, qty: v.qty, lowAt: l.stock.lowAt, costPaise: v.costPaise ?? cost, valuePaise: v.qty * (v.costPaise ?? cost), state: state(l.stock.qty, l.stock.lowAt) }));
+      } else {
+        rows.push({ listingId: l.id, title: l.title, variant: '', sku: l.sku, qty: l.stock.qty, lowAt: l.stock.lowAt, costPaise: cost, valuePaise: l.stock.qty * cost, state: state(l.stock.qty, l.stock.lowAt) });
+      }
+    }
+    const inRange = stockMoves.filter((m) => m.at.slice(0, 10) >= from && m.at.slice(0, 10) <= to);
+    const sum = (f: (m: StockMove) => number) => inRange.reduce((n, m) => n + f(m), 0);
+    const sold = new Map<string, { listingId: string; title: string; qty: number }>();
+    inRange.filter((m) => m.reason === 'sold').forEach((m) => {
+      const t = sold.get(m.listingId) ?? { listingId: m.listingId, title: m.title, qty: 0 };
+      t.qty -= m.delta;
+      sold.set(m.listingId, t);
+    });
+    const report: StockReport = {
+      from, to,
+      onHand: {
+        rows, more: false, products: new Set(rows.map((r) => r.listingId)).size,
+        units: rows.reduce((n, r) => n + r.qty, 0), valuePaise: rows.reduce((n, r) => n + r.valuePaise, 0),
+        low: rows.filter((r) => r.state === 'low').length, out: rows.filter((r) => r.state === 'out').length,
+      },
+      moved: {
+        received: sum((m) => (m.reason === 'received' || m.reason === 'opening' ? m.delta : 0)),
+        sold: sum((m) => (m.reason === 'sold' ? -m.delta : 0)),
+        returned: sum((m) => (m.reason === 'returned' ? m.delta : 0)),
+        damaged: sum((m) => (m.reason === 'damaged' ? -m.delta : 0)),
+        found: sum((m) => ((m.reason === 'count' || m.reason === 'adjust') && m.delta > 0 ? m.delta : 0)),
+        missing: sum((m) => ((m.reason === 'count' || m.reason === 'adjust') && m.delta < 0 ? -m.delta : 0)),
+      },
+      topSold: [...sold.values()].sort((a, b) => b.qty - a.qty).slice(0, 10),
+    };
+    return report;
+  },
   async expenseReport({ to, months }) {
     await wait();
     const shift = (m: string, n: number) => {
@@ -426,16 +520,149 @@ export const mockApi: PartnerApi = {
     if (earlier) return { listing: { ...l }, move: earlier, replayed: true };
     const v = input.variantId ? l.variants.find((x) => x.id === input.variantId) : undefined;
     if (l.variants.length && !v) fail('Choose which variant.', 400, 'INVALID_FIELD');
-    const current = v ? v.qty : l.stock.qty;
-    const delta = input.type === 'in' ? input.qty : input.type === 'out' ? -input.qty : input.qty - current;
-    if (current + delta < 0) fail(`Only ${current} in stock. Use "Count" if the number is wrong.`, 409, 'NOT_ENOUGH_STOCK');
-    if (v) v.qty = current + delta;
+    const vid = v?.id ?? null;
+    const gid = input.godown ?? MAIN;
+    const g = godowns.find((x) => x.id === gid);
+    if (!g) fail('That godown was not found. Reload and try again.', 400, 'UNKNOWN_GODOWN');
+    if (!g!.active && input.type !== 'out' && input.type !== 'transfer') fail(`"${g!.name}" is closed. Reopen it first.`, 400, 'GODOWN_CLOSED');
+    const to = input.type === 'transfer' ? godowns.find((x) => x.id === (input.toGodown ?? '')) : undefined;
+    if (input.type === 'transfer' && (!to || !to.active)) fail('Choose an open godown to move it to.', 400, 'UNKNOWN_GODOWN');
+    if (to && to.id === gid) fail('Choose two different godowns.', 400, 'SAME_GODOWN');
+    if (l.serialTracked && !input.serials) fail('This product is tracked by serial number. Scan or type the serial of each unit.', 400, 'SERIALS_REQUIRED');
+    if (!l.serialTracked && input.serials?.length) fail('This product does not track serial numbers.', 400, 'SERIALS_NOT_TRACKED');
+    const qty = input.serials ? input.serials.length : input.qty ?? 0;
+    const unit = v ? v.qty : l.stock.qty;
+    const rows = otherRows.get(l.id) ?? [];
+    const here = gid === MAIN ? withMainQty(unit, rows, vid) : rows.find((r) => r.godownId === gid && r.variantId === vid)?.qty ?? 0;
+    if ((input.type === 'out' || input.type === 'transfer') && qty > here) fail(`Only ${here} in stock at this godown. Use "Count" if the number is wrong.`, 409, 'NOT_ENOUGH_STOCK');
+
+    // Serial checks (the server does the same, in one transaction).
+    const reason = input.reason ?? (input.type === 'in' ? 'received' : input.type === 'out' ? 'sold' : input.type === 'transfer' ? 'transfer' : 'count');
+    const keys = (input.serials ?? []).map(serialKey);
+    if (l.serialTracked) {
+      const mine = (u: SerialUnit) => u.listingId === l.id && u.variantId === vid;
+      for (const [i, k] of keys.entries()) {
+        const u = serials.get(k);
+        const name = input.serials![i];
+        if (input.type === 'in' && u && !(reason === 'returned' && mine(u) && u.status === 'sold')) fail(`${name} already recorded.`, 409, 'SERIAL_PROBLEM');
+        if ((input.type === 'out' || input.type === 'transfer') && !(u && mine(u) && u.status === 'in_stock' && u.godownId === gid)) fail(`${name} not in stock at this godown.`, 409, 'SERIAL_PROBLEM');
+        if (input.type === 'count' && u && (!mine(u) || (u.status === 'in_stock' && u.godownId !== gid))) fail(`${name} is in stock at another godown (move it instead).`, 409, 'SERIAL_PROBLEM');
+      }
+      const gname = (x: string) => godowns.find((d) => d.id === x)?.name ?? '';
+      keys.forEach((k, i) => {
+        const u = serials.get(k);
+        if (input.type === 'in' || input.type === 'count') {
+          serials.set(k, { ...(u ?? { id: nextId(), serial: input.serials![i], listingId: l.id, title: l.title, variantId: vid, variantName: v?.name ?? '', receivedAt: now(), soldAt: null }), status: 'in_stock', godownId: gid, godownName: gname(gid), soldAt: null } as SerialUnit);
+        } else if (input.type === 'transfer') {
+          serials.set(k, { ...u!, godownId: to!.id, godownName: to!.name });
+        } else {
+          serials.set(k, { ...u!, status: reason === 'sold' ? 'sold' : reason === 'damaged' ? 'damaged' : 'missing', soldAt: reason === 'sold' ? now() : u!.soldAt });
+        }
+      });
+      if (input.type === 'count') {
+        for (const [k, u] of serials) if (u.listingId === l.id && u.variantId === vid && u.status === 'in_stock' && u.godownId === gid && !keys.includes(k)) serials.set(k, { ...u, status: 'missing' });
+      }
+    }
+
+    const atG = input.type === 'in' ? qty : input.type === 'out' ? -qty : input.type === 'count' ? qty - here : 0;
+    const shiftRow = (list: GodownStock[], godownId: string, d: number) => {
+      if (godownId === MAIN || d === 0) return list;
+      const cur = list.find((r) => r.godownId === godownId && r.variantId === vid)?.qty ?? 0;
+      const rest = list.filter((r) => !(r.godownId === godownId && r.variantId === vid));
+      return cur + d > 0 ? [...rest, { godownId, variantId: vid, qty: cur + d }] : rest;
+    };
+    const nextRows = input.type === 'transfer' ? shiftRow(shiftRow(rows, gid, -qty), to!.id, qty) : shiftRow(rows, gid, atG);
+    otherRows.set(l.id, nextRows);
+    const delta = input.type === 'transfer' ? 0 : atG;
+    if (v) v.qty = unit + delta;
     l.stock = { ...l.stock, tracked: true };
-    restock(l, v ? 0 : current + delta);
-    const reason = input.reason ?? (input.type === 'in' ? 'received' : input.type === 'out' ? 'sold' : 'count');
-    const move: StockMove = { id: input.key, listingId: l.id, variantId: v?.id ?? null, title: l.title, variantName: v?.name ?? '', reason, delta, qtyAfter: current + delta, note: input.note ?? '', at: now() };
+    restock(l, v ? 0 : unit + delta);
+    l.godownStock = withMain(l, nextRows);
+    const move: StockMove = {
+      id: input.key, listingId: l.id, variantId: vid, title: l.title, variantName: v?.name ?? '', reason, delta, qtyAfter: unit + delta,
+      note: input.note ?? '', at: now(), godownId: gid, toGodownId: to?.id ?? null, qty, serials: keys,
+    };
     stockMoves.unshift(move);
     return { listing: { ...l }, move, replayed: false };
+  },
+  async lookupCode(code) {
+    await wait(150);
+    me();
+    const k = code.replace(/\s/g, '').toLowerCase();
+    const is = (x?: string) => !!x && x.toLowerCase() === k;
+    const matches = [...listings.values()]
+      .filter((l) => l.status !== 'withdrawn' && [l.barcode, l.sku, ...l.variants.flatMap((v) => [v.barcode, v.sku])].some(is))
+      .map((l) => ({ listing: { ...l }, variantId: is(l.barcode) || is(l.sku) ? null : l.variants.find((v) => is(v.barcode) || is(v.sku))?.id ?? null }));
+    return { code: code.replace(/\s/g, ''), matches };
+  },
+  async listGodowns() {
+    await wait(150);
+    me();
+    return godowns.map((g) => ({
+      ...g,
+      units: [...listings.values()].filter((l) => l.status !== 'withdrawn').reduce((n, l) => n + l.godownStock.filter((r) => r.godownId === g.id).reduce((m, r) => m + r.qty, 0), 0),
+    }));
+  },
+  async addGodown(name) {
+    await wait();
+    me();
+    const n = name.trim();
+    if (!n) fail('name is required.', 400, 'INVALID_FIELD');
+    if (godowns.some((g) => g.name.toLowerCase() === n.toLowerCase())) fail(`You already have a godown called "${n}".`, 409, 'GODOWN_NAME_TAKEN');
+    if (godowns.length > 10) fail('Up to 10 godowns besides the main one.', 409, 'TOO_MANY_GODOWNS');
+    godowns.push({ id: nextId(), name: n, main: false, active: true });
+    return this.listGodowns();
+  },
+  async updateGodown(gid, input) {
+    await wait();
+    me();
+    const g = godowns.find((x) => x.id === gid);
+    if (!g) fail('Not found.', 404, 'NOT_FOUND');
+    if (input.name !== undefined) {
+      const n = input.name.trim();
+      if (godowns.some((x) => x.id !== gid && x.name.toLowerCase() === n.toLowerCase())) fail(`You already have a godown called "${n}".`, 409, 'GODOWN_NAME_TAKEN');
+      g!.name = n;
+    }
+    if (input.active === false) {
+      if (g!.main) fail('The main godown cannot be closed.', 400, 'MAIN_GODOWN');
+      if ([...otherRows.values()].some((rows) => rows.some((r) => r.godownId === gid))) fail(`"${g!.name}" still has stock. Move it to another godown, or count it to 0, before closing.`, 409, 'GODOWN_HAS_STOCK');
+      g!.active = false;
+    }
+    if (input.active === true) g!.active = true;
+    return this.listGodowns();
+  },
+  async setSerialTracking(listingId, on) {
+    await wait();
+    const l = own(listingId);
+    if (l.stock.qty > 0) fail(on ? 'Serial numbers can be turned on only while this product has no stock. Count it to 0 first, then receive the units with their serials.' : 'Serial numbers can be turned off only while this product has no stock.', 409, 'HAS_STOCK');
+    l.serialTracked = on;
+    return { ...l };
+  },
+  async listSerials(listingId, { status = 'in_stock', cursor, limit = 50 }) {
+    await wait(150);
+    own(listingId);
+    const all = [...serials.values()].filter((u) => u.listingId === listingId && u.status === status);
+    const start = cursor ? Number(cursor) : 0;
+    return { items: all.slice(start, start + limit), nextCursor: start + limit < all.length ? String(start + limit) : null };
+  },
+  async findSerial(q) {
+    await wait(200);
+    me();
+    const u = serials.get(serialKey(q));
+    if (!u) return null;
+    const l = listings.get(u.listingId);
+    const months = l?.warrantyMonths ?? null;
+    let warrantyUntil: string | null = null;
+    if (u.status === 'sold' && u.soldAt && months) {
+      const d = new Date(u.soldAt);
+      d.setUTCMonth(d.getUTCMonth() + months);
+      warrantyUntil = d.toISOString().slice(0, 10);
+    }
+    const key = serialKey(u.serial);
+    const history = stockMoves.filter((m) => m.serials.includes(key)).map((m) => ({
+      reason: m.reason, at: m.at, note: m.note, godownName: godownLabel(godowns, m.godownId), toGodownName: m.toGodownId ? godownLabel(godowns, m.toGodownId) : '',
+    }));
+    return { ...u, warrantyMonths: months, warrantyUntil, history };
   },
   async listStockMoves({ listingId = null, cursor, limit = 20 }) {
     await wait();

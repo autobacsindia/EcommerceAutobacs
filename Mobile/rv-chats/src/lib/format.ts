@@ -53,6 +53,8 @@ export function previewLine(c: Pick<Channel, 'lastPreview' | 'kind' | 'group'>):
   const p = c.lastPreview;
   if (!p) return 'No messages yet';
   if (p.deleted) return 'Message deleted';
+  // The newest thing is an order update: it lives in Order updates, so the chat row just says so.
+  if (p.by === UPDATES_BY && !p.mine) return '📦 New order update';
   const text = plainText(p.text || '') || '📎 File';
   if (p.mine) return `You: ${text}`;
   // In a 1-to-1 the name is the chat's own title; elsewhere say who wrote it.
@@ -77,8 +79,20 @@ export function avatarColor(seed: string): string {
 export const unreadLabel = (n: number): string => (n > 99 ? '99+' : String(n));
 
 /** Unread count a chat's badge shows (an "@mentions only" chat counts only those). */
-export const badgeCount = (c: Pick<Channel, 'notify' | 'unread' | 'unreadMentions'>): number =>
-  c.notify === 'mentions' ? c.unreadMentions : c.notify === 'off' ? 0 : c.unread;
+/** Unread in the chat itself — automatic order updates are counted on their own tab. */
+export const chatUnread = (c: Pick<Channel, 'unread' | 'unreadChat'>): number => c.unreadChat ?? c.unread;
+
+/** Unread automatic order updates in a space (the Order updates tab). */
+export const updatesUnread = (c: Pick<Channel, 'unreadUpdates'>): number => c.unreadUpdates ?? 0;
+
+export const badgeCount = (c: Pick<Channel, 'notify' | 'unread' | 'unreadChat' | 'unreadMentions'>): number =>
+  c.notify === 'mentions' ? c.unreadMentions : c.notify === 'off' ? 0 : chatUnread(c);
+
+/** An automatic post (order paid, shipped, refund…) — shown only in Order updates, never in the chat. */
+export const isOrderUpdate = (m: Pick<Message, 'kind'>): boolean => m.kind === 'system';
+
+/** The server names automatic posts "Autobacs updates" in a chat's last-message preview. */
+export const UPDATES_BY = 'Autobacs updates';
 
 export function senderName(m: Pick<Message, 'kind' | 'sender'>): string {
   return m.kind === 'system' ? 'Autobacs update' : m.sender?.name ?? 'Former member';
@@ -86,3 +100,26 @@ export function senderName(m: Pick<Message, 'kind' | 'sender'>): string {
 
 export const isEditable = (m: Pick<Message, 'editableUntil'>, now = Date.now()): boolean =>
   !!m.editableUntil && new Date(m.editableUntil).getTime() > now;
+
+/**
+ * May I edit this message's text? My own, live, still inside its window, and
+ * not a poll (people voted on the words they saw). A photo, file or forwarded
+ * message counts too: its text is the caption, and one sent without a caption
+ * can get one — the server allows any of these (chatService.editMessage).
+ */
+export const canEditMessage = (
+  m: Pick<Message, 'kind' | 'sender' | 'deleted' | 'poll' | 'editableUntil' | 'pending'>,
+  meId: string,
+  now = Date.now(),
+): boolean =>
+  m.kind === 'user' && m.sender?.id === meId && !m.deleted && !m.pending && !m.poll && isEditable(m, now);
+
+/**
+ * Can this edit be saved? Text is required only when there is nothing else in
+ * the message — a photo's caption may be cleared, a text-only message may not.
+ */
+export const editSavable = (text: string, m: Pick<Message, 'text' | 'attachments'>): boolean => {
+  const next = text.trim();
+  if (next === (m.text || '').trim()) return false;
+  return !!next || (m.attachments || []).length > 0;
+};

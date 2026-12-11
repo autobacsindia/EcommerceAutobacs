@@ -90,3 +90,13 @@ it('shows the server\'s count and total, and pages with the same filters', async
   await waitFor(() => expect(lastList()).toBe('/staff/sales/quotations?status=open&q=ravi&cursor=c1'));
   expect(await screen.findByText('Q-2')).toBeInTheDocument();
 });
+
+it('"All" stays selected and lists every status (no status sent)', async () => {
+  wrap();
+  await waitFor(() => expect(lastList()).toBe('/staff/sales/quotations?status=open'));
+  fireEvent.click(screen.getByRole('tab', { name: 'All' }));
+  // Before: the empty value was dropped as "default" and the list snapped back to Open.
+  await waitFor(() => expect(lastList()).toBe('/staff/sales/quotations'));
+  expect(addressBar.search).toBe('status=all');
+  expect(screen.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true');
+});

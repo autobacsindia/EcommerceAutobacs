@@ -161,6 +161,12 @@ describe('every source answers the adapter contract', () => {
     // After the supplier's check, operations confirms; after inspection, Accounts refunds.
     expect(s(sources.returnSource, ret('received', { ...toSupplier, inspection: { supplierCheck: { passed: true } } }))[0]).toMatchObject({ team: 'operations' });
     expect(s(sources.returnSource, ret('received', { ...toSupplier, inspection: { at, supplierCheck: { passed: true } } }))[0]).toMatchObject({ team: 'accounts' });
+    // Each holder's link opens a page they may use: inspection/supplier check on
+    // Returns, Accounts' refund on the Refunds page's "Returned items" tab.
+    expect(s(sources.returnSource, ret('received', { ...toSupplier, inspection: {} }))[0]).toMatchObject({ hrefTeam: '/team/returns' });
+    expect(s(sources.returnSource, ret('received', { ...toSupplier, inspection: { supplierCheck: { passed: true } } }))[0]).toMatchObject({ hrefTeam: '/team/returns' });
+    expect(s(sources.returnSource, ret('received', { ...toSupplier, inspection: { at, supplierCheck: { passed: true } } }))[0])
+      .toMatchObject({ hrefTeam: '/team/refunds?tab=returns', hrefAdmin: '/admin/refunds' });
     // To our warehouse: still operations.
     expect(s(sources.returnSource, ret('approved', { destination: { kind: 'warehouse' } }))[0]).toMatchObject({ team: 'operations' });
     expect(s(sources.returnSource, ret('courier_booked', { destination: { kind: 'warehouse' }, pickup: { mode: 'courier' } }))[0]).toMatchObject({ team: 'operations' });

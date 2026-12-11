@@ -14,6 +14,7 @@ import OrderExtraCharges from '@/components/payments/extras/OrderExtraCharges';
 import { OrderCollectionBox } from '@/components/payments/extras/OrderCollection';
 import HoldControl from './HoldControl';
 import QuoteDiscountSummary from './QuoteDiscountSummary';
+import OrderNetSummary from '@/components/orders/OrderNetSummary';
 import DownloadSummaryButton from '@/components/staff/DownloadSummaryButton';
 import PaymentLinkCard from './PaymentLinkCard';
 import { PayDetailsCard, PayDetailsForm } from './PayDetails';
@@ -205,6 +206,11 @@ export default function SalesOrderPayment({ id, startWithDetails = false }: { id
           </p>
         )}
         {o.status === 'cancelled' && <p className="mt-3 text-sm font-medium text-gray-600">This order was cancelled.</p>}
+        {o.net && (
+          <div className="mt-4 border-t border-gray-100 pt-3 text-sm">
+            <OrderNetSummary net={o.net} tone="staff" />
+          </div>
+        )}
         {o.discount && (
           <div className="mt-4 border-t border-gray-100 pt-3">
             <QuoteDiscountSummary subtotal={o.subtotal ?? o.totalAmount} discount={o.discount} total={o.totalAmount} totalLabel="Order total" />

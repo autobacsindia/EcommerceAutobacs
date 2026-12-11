@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
-import SupplierListing from '../models/SupplierListing.js';
+import SupplierListing, { LISTING_STATUS } from '../models/SupplierListing.js';
 import SupplierStockMove from '../models/SupplierStockMove.js';
+import SupplierSerial from '../models/SupplierSerial.js';
 
 /**
  * Supplier-side stock (models/SupplierStockMove.js + the counts on
@@ -25,8 +26,11 @@ const keysetAfter = (after) => (after
 
 const supplierStockRepository = {
   /**
-   * plan(listing) → { variantId|null, delta, reason, note } computed from the CURRENT
+   * plan(listing, session) → { variantId|null, variantName, delta, reason, note, alert,
+   * godownStock?, godown, toGodown, qty, serials?, commit? } computed from the CURRENT
    * listing read inside the transaction (so "count = 7" is exact under concurrency).
+   * `godownStock` (when given) replaces the per-godown rows; `commit(session)` writes the
+   * serial changes — both in the same transaction as the count and the history row.
    * Returns { move, listing, replayed }.
    */
   async applyMove(ownerId, listingId, { key, statuses }, plan) {
@@ -47,7 +51,7 @@ const supplierStockRepository = {
         const listing = await SupplierListing.findOne({ supplierAccount: ownerId, _id: listingId }).session(session).lean();
         if (!listing) throw new StockMoveRefused('NOT_FOUND');
         if (!statuses.includes(listing.status)) throw new StockMoveRefused('LOCKED', { status: listing.status });
-        const p = plan(listing);
+        const p = await plan(listing, session);
         let qtyAfter;
         let update;
         if (p.variantId) {
@@ -60,6 +64,7 @@ const supplierStockRepository = {
         }
         if (qtyAfter < 0) throw new StockMoveRefused('NOT_ENOUGH', { have: qtyAfter - p.delta });
         if (p.alert) update.$set = { ...update.$set, stockAlertAt: new Date(), stockAlertState: p.alert };
+        if (p.godownStock) update.$set = { ...update.$set, godownStock: p.godownStock };
         const saved = await SupplierListing.findOneAndUpdate(
           { supplierAccount: ownerId, _id: listingId, stockRev: listing.stockRev ?? { $exists: false } },
           update,
@@ -68,6 +73,7 @@ const supplierStockRepository = {
         // A concurrent move inside the window: abort; withTransaction retries transient errors only,
         // so surface it and let the caller retry.
         if (!saved) throw new StockMoveRefused('BUSY');
+        if (p.commit) await p.commit(session);
         const [move] = await SupplierStockMove.create([{
           supplierAccount: ownerId,
           listing: listingId,
@@ -78,6 +84,10 @@ const supplierStockRepository = {
           delta: p.delta,
           qtyAfter,
           note: p.note || '',
+          godown: p.godown || null,
+          toGodown: p.toGodown || null,
+          qty: p.qty ?? null,
+          ...(p.serials?.length ? { serials: p.serials } : {}),
           ...(key ? { key } : {}),
         }], { session });
         result = { move: move.toObject(), listing: saved, replayed: false };
@@ -113,10 +123,72 @@ const supplierStockRepository = {
     ...keysetAfter(after),
   }).sort({ createdAt: -1, _id: -1 }).limit(limit).lean(),
 
+  /**
+   * Stock report: what moved in [from, to) for one supplier, in ONE aggregation on
+   * `stock_move_owner` (owner + createdAt range). Returns the sum of increases and
+   * decreases per reason, and the `top` products that went out as "sold".
+   */
+  async moveTotals(ownerId, { from, to, top = 10 }) {
+    const [r] = await SupplierStockMove.aggregate([
+      // aggregate() does not cast: make sure the owner is an ObjectId.
+      { $match: { supplierAccount: new mongoose.Types.ObjectId(String(ownerId)), createdAt: { $gte: from, $lt: to } } },
+      { $facet: {
+        byReason: [{ $group: {
+          _id: '$reason',
+          up: { $sum: { $cond: [{ $gt: ['$delta', 0] }, '$delta', 0] } },
+          down: { $sum: { $cond: [{ $lt: ['$delta', 0] }, { $multiply: ['$delta', -1] }, 0] } },
+        } }],
+        topSold: [
+          { $match: { reason: 'sold' } },
+          { $group: { _id: '$listing', title: { $last: '$title' }, qty: { $sum: { $multiply: ['$delta', -1] } } } },
+          { $sort: { qty: -1, _id: 1 } },
+          { $limit: top },
+        ],
+      } },
+    ]);
+    return r || { byReason: [], topSold: [] };
+  },
+
+  // ── serial numbers (inside a move's transaction: pass its session) ─────────
+  serialsByKeys: (ownerId, keys, session) => SupplierSerial.find({ supplierAccount: ownerId, serialKey: { $in: keys } }).session(session).lean(),
+  /** In-stock serials of one product/variant at one godown (null = main). */
+  serialsInStock: (ownerId, listingId, variantId, godown, session) => SupplierSerial.find({
+    supplierAccount: ownerId, listing: listingId, status: 'in_stock', variantId: variantId || null, godown: godown || null,
+  }).session(session).lean(),
+  insertSerials: (docs, session) => (docs.length ? SupplierSerial.insertMany(docs, { session, ordered: true }) : null),
+  /** ops: [{ id, set }] — one updateOne per serial (≤ 500 per move). */
+  async updateSerials(ownerId, ops, session) {
+    if (!ops.length) return;
+    await SupplierSerial.bulkWrite(ops.map((o) => ({
+      updateOne: { filter: { supplierAccount: ownerId, _id: o.id }, update: { $set: o.set } },
+    })), { session, ordered: true });
+  },
+
+  /** One serial by its key (the lookup: index supplier_serial_key). */
+  findSerial: (ownerId, key) => SupplierSerial.findOne({ supplierAccount: ownerId, serialKey: key }).lean(),
+  /** The moves a serial was part of, newest first (index stock_move_serial). */
+  serialHistory: (ownerId, key, limit) => SupplierStockMove.find({ supplierAccount: ownerId, serials: key })
+    .sort({ createdAt: -1 }).limit(limit).select('reason delta godown toGodown createdAt note').lean(),
+  /** A product's serials in one status, keyset on _id (index supplier_serial_listing). */
+  pageSerials: (ownerId, listingId, status, afterId, limit) => SupplierSerial.find({
+    supplierAccount: ownerId, listing: listingId, status, ...(afterId ? { _id: { $gt: afterId } } : {}),
+  }).sort({ _id: 1 }).limit(limit).lean(),
+
   /** Is this SKU used by another of this supplier's products? */
   findSkuOwner: (ownerId, skuKey, exceptId = null) => SupplierListing.findOne({
     supplierAccount: ownerId, skuKey, ...(exceptId ? { _id: { $ne: exceptId } } : {}),
   }).select('_id title').lean(),
+  /**
+   * Another of the owner's products already using one of these barcodes (product
+   * or variant). `patterns` are anchored, case-insensitive RegExps. Owner prefix
+   * of the listing indexes; one supplier's own rows only.
+   */
+  findBarcodeOwner: (ownerId, patterns, exceptId = null) => SupplierListing.findOne({
+    supplierAccount: ownerId,
+    ...(exceptId ? { _id: { $ne: exceptId } } : {}),
+    status: { $ne: LISTING_STATUS.WITHDRAWN }, // re-adding a withdrawn product keeps its barcode
+    $or: [{ barcode: { $in: patterns } }, { 'variants.barcode': { $in: patterns } }],
+  }).select('_id title barcode variants.barcode').lean(),
 };
 
 export default supplierStockRepository;

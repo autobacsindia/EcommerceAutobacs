@@ -198,7 +198,9 @@ export const validatePriceCorrectionId = [
 export const validatePriceCorrectionRaise = [
   param('id').custom(isObjectId).withMessage('Invalid order id'),
   body('amount').isFloat({ gt: 0 }).withMessage('The amount must be greater than ₹0'),
-  body('lineId').custom(isObjectId).withMessage('Choose the product this correction is for'),
+  // A delivery-fee correction has no product line; every other reason needs one.
+  body('lineId').if(body('reason').not().equals('delivery_fee')).custom(isObjectId)
+    .withMessage('Choose the product this correction is for'),
   body('reason').isString().isLength({ max: 40 }).withMessage('Choose a reason'),
   body('note').isString().isLength({ max: 500 }).withMessage('The note cannot exceed 500 characters'),
   body('clientKey').isString().isLength({ min: 8, max: 64 }).withMessage('The form key is missing'),
@@ -372,8 +374,10 @@ export const validateSalesOrder = [
   body('customer.whatsappOptIn').optional().isBoolean({ strict: true }).withMessage('Invalid WhatsApp choice').toBoolean(true),
   body('shippingAddress.fullName').optional().trim().isLength({ max: 100 }),
   body('shippingAddress.phone').optional({ values: 'falsy' }).customSanitizer(normalizeIndianMobile).matches(INDIAN_MOBILE).withMessage('Enter a valid 10-digit delivery mobile number'),
-  // House / flat no. + Street / Area + optional Landmark: utils/deliveryAddress.js.
-  ...addressFieldRules(body, 'shippingAddress'),
+  // House / flat no. + Street / Area required; Landmark optional on a quotation
+  // (owner, 2026-12-10: the customer on the phone often has none). A landmark
+  // that is typed is still checked. Rules: utils/deliveryAddress.js.
+  ...addressFieldRules(body, 'shippingAddress', { landmarkOptional: true }),
   body('shippingAddress.addressLine2').optional().trim().isLength({ max: 200 }),
   body('shippingAddress.city').trim().isLength({ min: 2, max: 80 }).withMessage('Enter the city'),
   body('shippingAddress.state').trim().isLength({ min: 2, max: 80 }).withMessage('Enter the state'),

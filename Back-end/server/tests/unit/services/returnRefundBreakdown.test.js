@@ -59,6 +59,20 @@ describe('returnRefundBreakdown — our fault', () => {
     expect(b.totalPaise).toBeLessThanOrEqual(1230000);
   });
 
+  // Delivery fees already sent back as a price correction (reason delivery_fee) must not
+  // be refunded again as a return's shipping share.
+  it('a delivery-fee correction already sent back shrinks the shipping a return can refund', () => {
+    const fee = (status, amountPaise) => ({ reason: 'delivery_fee', status, amountPaise });
+    const all = ret(line('cam', 'p-cam', 1, 'transit_damage'), line('mat', 'p-mat', 2, 'missing_part'));
+    const paid = returnRefundBreakdown(order({ priceCorrections: [fee('paid', 10000)] }), all);
+    expect(paid.shippingSharePaise).toBeLessThanOrEqual(20000);
+    expect(paid.shippingSharePaise).toBeGreaterThanOrEqual(19999);
+    // All of it sent back: no shipping left to refund. A rejected one changes nothing.
+    expect(returnRefundBreakdown(order({ priceCorrections: [fee('approved', 30000)] }), all).shippingSharePaise).toBe(0);
+    expect(returnRefundBreakdown(order({ priceCorrections: [fee('rejected', 30000)] }), all).shippingSharePaise)
+      .toBeGreaterThanOrEqual(29999);
+  });
+
   it('a partial quantity takes a per-unit share of shipping', () => {
     const one = returnRefundBreakdown(order(), ret(line('mat', 'p-mat', 1, 'manufacturing_defect')));
     // ₹1,000 of ₹11,000 catalogue goods → 300 × 1000/11000 = ₹27.27.

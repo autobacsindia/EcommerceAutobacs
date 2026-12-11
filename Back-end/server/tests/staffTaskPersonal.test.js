@@ -45,7 +45,7 @@ const codes = (res) => res.tasks.map((t) => t.code);
 let admin, head, me, mate;
 beforeAll(async () => { await StaffTask.syncIndexes(); });
 beforeEach(async () => {
-  pushes.length = 0;
+  await tasks.whenPopUpsSent(); pushes.length = 0;
   admin = await person('admin', null, 'Owner');
   head = await person('staff', { team: 'procurement', isHead: true }, 'Priya');
   me = await person('staff', { team: 'procurement' }, 'Arun');

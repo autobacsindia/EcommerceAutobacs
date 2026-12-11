@@ -42,7 +42,9 @@ const rules = await import('../services/taskDueRules.js');
 const req = { headers: {}, ip: '127.0.0.1', connection: {}, get: () => '' };
 const DAY = 24 * 60 * 60 * 1000;
 const day = (offset = 0) => tasks.todayIST(new Date(Date.now() + offset * DAY));
-const settle = () => new Promise((r) => setTimeout(r, 30)); // pop-ups are fire-and-forget
+// Pop-ups are fire-and-forget: wait for the ones actually in flight, not a guessed
+// sleep (a 30 ms sleep lost pushes on a busy CI runner, 2026-12-10).
+const settle = () => tasks.whenPopUpsSent();
 const status = (code, fn, message) => expect(fn()).rejects.toMatchObject({ statusCode: code, ...(message && { message: expect.stringMatching(message) }) });
 
 let n = 0;
@@ -62,7 +64,7 @@ const pushedTo = (u) => pushes.filter((p) => p.recipients.some((r) => r.userId =
 let admin, head, arun, bala, salesHead, salesMember;
 beforeAll(async () => { await StaffTask.init(); });
 beforeEach(async () => {
-  pushes.length = 0;
+  await tasks.whenPopUpsSent(); pushes.length = 0;
   admin = await person('admin', null, 'Owner');
   head = await person('staff', { team: 'procurement', isHead: true }, 'Priya');
   arun = await person('staff', { team: 'procurement' }, 'Arun');
@@ -294,7 +296,7 @@ describe('deciding', () => {
   it('approve: the asker and the people on it hear; the history says who and when', async () => {
     const t = await make(arun, { dueOn: day(10), assigneeIds: [String(arun._id), String(bala._id)], shared: true });
     await settle();
-    pushes.length = 0;
+    await tasks.whenPopUpsSent(); pushes.length = 0;
     const done = await decide(head, t, 'approve');
     expect(done.dueApproval).toMatchObject({ status: 'approved', decidedBy: { name: 'Priya' }, note: '' });
     expect(done.history[0]).toMatchObject({ action: 'due_approval', by: 'Priya', from: 'waiting for approval', to: 'approved' });

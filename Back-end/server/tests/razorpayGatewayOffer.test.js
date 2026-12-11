@@ -139,7 +139,7 @@ describe('a payment short by a Razorpay offer', () => {
     jest.spyOn(razorpayService, 'fetchOrderPayments').mockResolvedValue([entity]);
 
     const result = await razorpayService.reconcileOrder(order);
-    expect(result).toEqual({ recovered: true, paymentId: entity.id });
+    expect(result).toEqual({ recovered: true, paymentId: entity.id, attempts: 1 });
     expect((await Order.findById(order._id).lean()).gatewayOffer.discount).toBe(100);
   });
 

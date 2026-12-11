@@ -20,7 +20,8 @@ import { useOnline } from '../../src/chat/presence';
 import { useMe } from '../../src/auth/session';
 import { draftKey, useDrafts } from '../../src/lib/drafts';
 import { MAX_PINNED, togglePin, usePinned } from '../../src/lib/chatPrefs';
-import { dmPartnerId, filterChannels, filterCounts, sortChannels, type Filter } from '../../src/lib/channels';
+import { dmPartnerId, filterChannels, filterCounts, sortChannels, sortUpdates, type Filter } from '../../src/lib/channels';
+import { chatUnread, updatesUnread } from '../../src/lib/format';
 import { typingLine, typingNames, useTypingAnywhere } from '../../src/live/typing';
 import { keys } from '../../src/state/keys';
 import { colors, font, radius, spacing } from '../../src/theme';
@@ -44,9 +45,16 @@ export default function Chats() {
   const [term, setTerm] = useState('');
   const all = useMemo(() => q.data ?? [], [q.data]);
   const counts = useMemo(() => filterCounts(all), [all]);
-  const shown = useMemo(() => sortChannels(filterChannels(all, filter, term), pinned), [all, filter, term, pinned]);
+  const updatesTab = filter === 'updates';
+  const shown = useMemo(() => {
+    const list = filterChannels(all, filter, term);
+    return filter === 'updates' ? sortUpdates(list) : sortChannels(list, pinned);
+  }, [all, filter, term, pinned]);
 
-  const open = useCallback((c: Channel) => router.push({ pathname: '/chat/[id]', params: { id: c.id } }), []);
+  const open = useCallback(
+    (c: Channel) => router.push({ pathname: '/chat/[id]', params: updatesTab ? { id: c.id, view: 'updates' } : { id: c.id } }),
+    [updatesTab],
+  );
 
   const rowMenu = useCallback(
     (c: Channel) => {
@@ -68,12 +76,12 @@ export default function Chats() {
           },
         },
         { label: muted ? 'Unmute notifications' : 'Mute notifications', run: () => setNotify(muted ? 'all' : 'off') },
-        ...(c.unread > 0
+        ...((updatesTab ? updatesUnread(c) : chatUnread(c)) > 0
           ? [{
               label: 'Mark as read',
               run: () =>
                 void api
-                  .markRead(c.id, c.lastMessageSeq)
+                  .markRead(c.id, c.lastMessageSeq, updatesTab ? 'updates' : 'chat')
                   .then(() => qc.invalidateQueries({ queryKey: keys.channels }))
                   .catch((e) => Alert.alert('Not marked read', errorMessage(e))),
             }]
@@ -81,7 +89,7 @@ export default function Chats() {
         { label: 'Chat info', run: () => router.push({ pathname: '/info/[id]', params: { id: c.id } }) },
       ]);
     },
-    [pinned, me.userId, qc],
+    [pinned, me.userId, qc, updatesTab],
   );
 
   if (q.isPending) return <ChatListSkeleton />;
@@ -98,6 +106,7 @@ export default function Chats() {
     { value: 'unread', label: 'Unread', count: counts.unread },
     { value: 'spaces', label: 'Spaces', count: counts.spaces },
     { value: 'teams', label: 'Between teams', count: counts.teams },
+    { value: 'updates', label: 'Order updates', count: counts.updates },
   ];
 
   return (
@@ -106,6 +115,7 @@ export default function Chats() {
         data={shown}
         keyExtractor={(c) => c.id}
         renderItem={({ item }) => {
+          if (updatesTab) return <ChannelRow c={item} onPress={open} onLongPress={rowMenu} updates />;
           const d = drafts.get(draftKey(me.userId, item.id));
           const partner = dmPartnerId(item);
           const who = typingNames(item.id, null);
@@ -121,7 +131,7 @@ export default function Chats() {
             />
           );
         }}
-        extraData={[drafts, pinned, online]}
+        extraData={[drafts, pinned, online, updatesTab]}
         ItemSeparatorComponent={Separator}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -175,6 +185,8 @@ export default function Chats() {
         ListEmptyComponent={
           filter === 'unread' ? (
             <EmptyState icon="checkmark-done" title="All caught up" text="Nothing unread right now." />
+          ) : filter === 'updates' && !term ? (
+            <EmptyState icon="cube-outline" title="No order updates" text="Automatic order updates for your team (paid, shipped, refunds) show here." />
           ) : filter === 'teams' && !term ? (
             <EmptyState icon="swap-horizontal" title="No chats between teams" text="Chats between your team and another team show here." />
           ) : filter === 'spaces' && !term ? (

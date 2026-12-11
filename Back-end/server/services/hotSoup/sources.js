@@ -259,13 +259,18 @@ export const returnSource = source({
   steps: (r, cfg) => {
     const stage = RETURN_STAGE[r.status];
     if (!stage) return [];
-    const refund = stage === 'refund';
+    const team = returnTeam(r, stage);
+    // Only Accounts' refund step belongs on the Refunds page (its "Returned items" tab;
+    // the page opens on cancelled orders, which Operations/Procurement are refused).
+    // A received return still being inspected or checked by the supplier is
+    // Operations'/Procurement's work, on Returns.
+    const accountsRefund = stage === 'refund' && team === 'accounts';
     return [soupStep(cfg, {
       subject: 'return', stage, id: r._id, enteredAt: enteredStatus(r),
-      team: returnTeam(r, stage),
+      team,
       title: SOUP_STAGE_LABELS[`return.${stage}`], refLabel: `Return ${short(r._id)}`,
-      hrefAdmin: refund ? '/admin/refunds' : '/admin/returns-workflow',
-      hrefTeam: refund ? '/team/refunds' : '/team/returns',
+      hrefAdmin: stage === 'refund' ? '/admin/refunds' : '/admin/returns-workflow',
+      hrefTeam: accountsRefund ? '/team/refunds?tab=returns' : '/team/returns',
     })];
   },
 });

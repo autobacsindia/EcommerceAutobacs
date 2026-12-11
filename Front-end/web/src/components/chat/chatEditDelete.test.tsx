@@ -170,3 +170,31 @@ describe('what a deleted or edited message looks like', () => {
     expect(screen.queryByText('Shared a file')).toBeNull();
   });
 });
+
+/*
+  "There is no edit option for the shared chat" (owner, 2026-12-10): Edit must
+  be there for every kind of message of yours — a thread reply, a forwarded
+  one, a photo or file with or without a caption. Only a poll stays fixed.
+*/
+describe('Edit in every kind of chat', () => {
+  const photo = { url: 'https://files.example/x.jpg', kind: 'image', name: 'x.jpg', mime: 'image/jpeg', size: 10 } as ChatMessage['attachments'][number];
+
+  it.each([
+    ['a thread reply', base({ threadRoot: 'root1' } as Partial<ChatMessage>)],
+    ['a forwarded message', base({ forwarded: { by: 'Anu', at: new Date().toISOString() } } as Partial<ChatMessage>)],
+    ['a photo with a caption', base({ attachments: [photo] })],
+    ['a photo with no caption', base({ text: '', attachments: [photo] })],
+  ])('the author sees Edit on %s', (_label, m) => {
+    render_(m);
+    expect(screen.getByRole('button', { name: 'Edit message' })).toBeInTheDocument();
+  });
+
+  it('a caption can be added to a photo sent without one', async () => {
+    const onEdit = jest.fn().mockResolvedValue({});
+    render_(base({ text: '', attachments: [photo] }), { onEdit });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit message' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Edit message' }), { target: { value: 'Rear bumper' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })); });
+    expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 'm1' }), 'Rear bumper');
+  });
+});

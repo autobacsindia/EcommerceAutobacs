@@ -42,6 +42,8 @@ import FilePicker from '@/components/payments/FilePicker';
 import { money } from '@/components/payments/api';
 import { MAX_ATTACHMENTS, MAX_ATTACHMENTS_PER_RECORD, PHOTO_OR_PDF } from '@/lib/attachments';
 import { streetLines } from '@/lib/deliveryAddress';
+import OrderNetSummary from '@/components/orders/OrderNetSummary';
+import OrderPriceCorrections from '@/components/admin/OrderPriceCorrections';
 
 type OrderResponse = { success: boolean; order: WorkOrder };
 
@@ -294,6 +296,11 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
             </p>
           ) : (
             <p className="text-gray-700">{rupees(o.totalAmount)} paid</p>
+          )}
+          {o.net && (
+            <div className="mt-1 text-sm">
+              <OrderNetSummary net={o.net} tone="staff" />
+            </div>
           )}
           {o.payment?.razorpayPaymentId && (
             <p className="flex items-center gap-1 font-mono text-xs text-gray-500">
@@ -622,6 +629,21 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
             </div>
           )}
         </div>
+      )}
+
+      {/*
+        Accounts: money sent back on this live order — delivery fee refunds and price
+        corrections. Raise → approve (the existing rule: someone else in Accounts, or the
+        accounts head / admin above ₹25,000) → record the payout. The server decides.
+      */}
+      {asAccounts && (
+        <OrderPriceCorrections
+          orderId={o.id}
+          onChanged={() => {
+            queryClient.invalidateQueries({ queryKey: staffKeys.workOrder(orderId) });
+            refreshAfterCheck();
+          }}
+        />
       )}
 
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}

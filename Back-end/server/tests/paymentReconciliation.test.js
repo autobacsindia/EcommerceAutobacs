@@ -171,11 +171,32 @@ describe('reconcileStuckPayments', () => {
   // fire on ordinary abandoned checkouts — on production, 39 qualifying orders over
   // 30 days with no actual outage.
   describe('webhook-liveness signal', () => {
-    it('counts an order still awaiting an outcome as unresolved', async () => {
-      await seedStuckOrder({ paymentStatus: 'pending' });
+    it('counts a pending order with a payment attempt at Razorpay as unresolved', async () => {
+      const { order } = await seedStuckOrder({ paymentStatus: 'pending' });
+      // An attempt Razorpay knows about but we never heard the outcome of.
+      jest.spyOn(razorpayService, 'fetchOrderPayments').mockResolvedValue([
+        { ...capturedPayment(order), status: 'failed' },
+      ]);
+
+      expect(await reconcileStuckPayments()).toMatchObject({ scanned: 1, unresolved: 1, abandoned: 0 });
+    });
+
+    // Regression, production 2026-12-10: 4 pending orders whose customers closed
+    // checkout without paying (0 attempts at Razorpay) fired "webhooks may be DOWN"
+    // every 10 minutes for 5 hours while webhooks were healthy.
+    it('does NOT count a pending order with zero payment attempts (abandoned checkout)', async () => {
+      await seedStuckOrder({ paymentStatus: 'pending', razorpayOrderId: 'order_a1' });
+      await seedStuckOrder({ paymentStatus: 'pending', razorpayOrderId: 'order_a2' });
       jest.spyOn(razorpayService, 'fetchOrderPayments').mockResolvedValue([]);
 
-      expect(await reconcileStuckPayments()).toMatchObject({ scanned: 1, unresolved: 1 });
+      expect(await reconcileStuckPayments()).toMatchObject({ scanned: 2, unresolved: 0, abandoned: 2 });
+    });
+
+    it('stays conservative when Razorpay cannot be asked: a pending order counts', async () => {
+      await seedStuckOrder({ paymentStatus: 'pending' });
+      jest.spyOn(razorpayService, 'fetchOrderPayments').mockRejectedValue(new Error('gateway timeout'));
+
+      expect(await reconcileStuckPayments()).toMatchObject({ scanned: 1, unresolved: 1, failed: 1 });
     });
 
     it('does NOT count a failed payment as unresolved (we heard the outcome)', async () => {

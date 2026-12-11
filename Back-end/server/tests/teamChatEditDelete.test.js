@@ -144,6 +144,76 @@ describe('Editing and deleting your own chat message', () => {
     });
   });
 
+  /*
+    "There is no edit option for the shared chat" (owner, 2026-12-10). The rule
+    is the same in every kind of conversation: your own message, inside the
+    window. These pin that down for each kind, so a UI that hides Edit
+    somewhere is a UI bug, not a server rule.
+  */
+  describe('in every kind of chat', () => {
+    const edit = (who, id, text) => who.patch(`/chat/messages/${id}`, { text });
+
+    it('a team space: the sender edits, someone else cannot', async () => {
+      const m = await send(salesMember, sales, { text: 'Quote sent' });
+      expect((await edit(salesMember, m.id, 'Quote sent to Ravi')).status).toBe(200);
+      expect((await edit(salesHead, m.id, 'nope')).status).toBe(403);
+      expect(await find(salesHead, sales, m.id)).toMatchObject({ text: 'Quote sent to Ravi', edited: true });
+    });
+
+    it('a group conversation: the sender edits, another member cannot', async () => {
+      const users = await User.find({ email: { $in: ['sana@example.com', 'anu@example.com'] } }).lean();
+      const opened = await salesMember.post('/chat/dm', { userIds: users.map((u) => String(u._id)) });
+      expect(opened.status).toBeLessThan(300);
+      const group = opened.body.channel.id;
+      const m = await send(salesMember, group, { text: 'Can we mett at 4' });
+      expect((await edit(salesMember, m.id, 'Can we meet at 4')).status).toBe(200);
+      expect((await edit(accounts, m.id, 'nope')).status).toBe(403);
+      expect(await find(accounts, group, m.id)).toMatchObject({ text: 'Can we meet at 4', edited: true });
+    });
+
+    it('a thread reply: the sender edits it', async () => {
+      const root = await send(admin, company, { text: 'Stock check today' });
+      const reply = await send(salesMember, company, { text: 'Done fr sales', threadRoot: root.id });
+      const res = await edit(salesMember, reply.id, 'Done for sales');
+      expect(res.status).toBe(200);
+      expect(res.body.message).toMatchObject({ text: 'Done for sales', edited: true, threadRoot: root.id });
+      expect((await edit(admin, reply.id, 'nope')).status).toBe(403);
+    });
+
+    it('a forwarded message: the person who forwarded it edits their copy, not the original', async () => {
+      const original = await send(admin, company, { text: 'Price list updated' });
+      const res = await salesMember.post(`/chat/messages/${original.id}/forward`, { channelId: sales });
+      expect(res.status).toBeLessThan(300);
+      const copy = res.body.message;
+      expect(copy.forwarded).toBeTruthy();
+      expect(copy.editableUntil).toBeTruthy();
+      expect((await edit(salesMember, copy.id, 'Price list updated — see p.3')).status).toBe(200);
+      expect((await edit(admin, copy.id, 'nope')).status).toBe(403);
+      expect(await find(salesMember, company, original.id)).toMatchObject({ text: 'Price list updated', edited: false });
+    });
+
+    it('a shared photo: its caption can be added, changed and cleared', async () => {
+      const m = await send(salesMember, company, { text: 'see photo' });
+      await ChatMessage.collection.updateOne(
+        { _id: ChatMessage.castObject({ _id: m.id })._id },
+        { $set: { text: '', attachments: [{ url: 'chat/x.jpg', kind: 'image', name: 'x.jpg', mime: 'image/jpeg', size: 10 }] } },
+      );
+      expect((await edit(salesMember, m.id, 'Rear bumper, left side')).body.message).toMatchObject({ text: 'Rear bumper, left side', edited: true });
+      const cleared = await edit(salesMember, m.id, '');
+      expect(cleared.status).toBe(200);
+      expect(cleared.body.message).toMatchObject({ text: '' });
+      expect(cleared.body.message.attachments).toHaveLength(1);
+    });
+
+    it('a poll is never editable, even by its sender (409)', async () => {
+      const res = await salesMember.post(`/chat/channels/${company}/polls`, {
+        question: 'Lunch?', options: ['Yes', 'No'], clientId: `edit-poll-${Date.now()}`,
+      });
+      expect(res.status).toBe(201);
+      expect((await edit(salesMember, res.body.message.id, 'Dinner?')).status).toBe(409);
+    });
+  });
+
   describe('the 30-minute window', () => {
     it('is open just inside 30 minutes', async () => {
       const m = await send(salesMember, company, { text: 'almost' });

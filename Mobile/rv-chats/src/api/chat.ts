@@ -9,7 +9,7 @@ import type { Http } from './http';
 import { uploadTimeoutMs } from '../lib/files';
 import type {
   CallHistoryItem,
-  Channel, CrossPage, LocalFile, Me, Message, MessagePage, NotifyLevel, Person, SeenBy, SendInput, ThreadPage,
+  Channel, CrossPage, LocalFile, Me, Message, MessagePage, NotifyLevel, Person, Poll, SeenBy, SendInput, ThreadPage,
 } from './types';
 
 const enc = encodeURIComponent;
@@ -22,6 +22,8 @@ const qs = (params: Record<string, string | number | null | undefined>): string 
 
 /** A thread loads at most this many pages of 100 replies (a cheap phone must not pull thousands). */
 export const THREAD_MAX_PAGES = 10;
+
+export type ReadPart = 'chat' | 'updates' | 'all';
 
 /** Turns a file on the phone (or a web blob: URI) into a multipart part. Injected so tests can drive it. */
 export type ToPart = (f: { uri: string; name: string; mime: string }) => Promise<Blob>;
@@ -137,7 +139,8 @@ export function createChatApi(http: Http, toPart: ToPart) {
     },
     /** Who has read one of my messages, and who has not yet. */
     seenBy: (messageId: string) => http.get<SeenBy>(`/chat/messages/${enc(messageId)}/seen`),
-    markRead: (channelId: string, seq: number) => http.post(`/chat/channels/${enc(channelId)}/read`, { seq, part: 'all' }),
+    /** 'chat' or 'updates' marks one tab of a space read (the server keeps them apart); 'all' both. */
+    markRead: (channelId: string, seq: number, part: ReadPart = 'all') => http.post(`/chat/channels/${enc(channelId)}/read`, { seq, part }),
     edit: (messageId: string, text: string) => http.patch<{ message: Message }>(`/chat/messages/${enc(messageId)}`, { text }),
     remove: (messageId: string) => http.del(`/chat/messages/${enc(messageId)}`),
     /** Star / unstar for me only (my private bookmarks). */
@@ -149,6 +152,12 @@ export function createChatApi(http: Http, toPart: ToPart) {
     /** My starred messages across every chat I can still open, newest star first. */
     starred: (before?: string | null) => http.get<CrossPage<string>>(`/chat/starred${qs({ before, limit: 25 })}`),
     react: (messageId: string, emoji: string, on: boolean) => http.post(`/chat/messages/${enc(messageId)}/reactions`, { emoji, on }),
+    /** Send a poll. The same clientId on a retry = the same poll (the server makes it one). */
+    createPoll: (channelId: string, input: { question: string; options: string[]; multiple: boolean; clientId: string }) =>
+      http.post<{ message: Message }>(`/chat/channels/${enc(channelId)}/polls`, input),
+    /** My whole choice on a poll ([] = take my vote back). Returns the server's tally. */
+    vote: (messageId: string, optionIds: string[]) =>
+      http.put<{ messageId: string; poll: Poll }>(`/chat/messages/${enc(messageId)}/vote`, { optionIds }),
     typing: (channelId: string, threadRoot?: string | null) =>
       http.post(`/chat/channels/${enc(channelId)}/typing`, threadRoot ? { threadRoot } : {}),
     setNotify: (channelId: string, notify: NotifyLevel) => http.put(`/chat/channels/${enc(channelId)}/notify`, { notify }),

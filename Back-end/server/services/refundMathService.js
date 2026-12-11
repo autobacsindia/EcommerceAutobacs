@@ -36,7 +36,7 @@
 import { toPaise, fromPaise } from '../utils/money.js';
 import { effectiveFault } from '../config/returnPolicy.js';
 import { cancelledQuantityByItem } from '../utils/orderCancellation.js';
-import { committedCorrectionsPaise, correctionSharePaise } from '../utils/priceCorrection.js';
+import { committedCorrectionsPaise, committedFeeCorrectionsPaise, correctionSharePaise } from '../utils/priceCorrection.js';
 
 /** Refund states that have already committed money (or are about to). */
 const COMMITTED_REFUND_STATUSES = ['processing', 'completed'];
@@ -365,7 +365,9 @@ const wholePaise = (n) => Math.max(0, Math.floor(Number(n) || 0));
  */
 export function returnRefundBreakdown(order, request, choices = {}) {
   const ctx = proration(order);
-  const shippingPaise = wholePaise(toPaise(order?.shippingCost || 0));
+  // Less the delivery fees already sent back as a correction: refunding the full
+  // shipping share again would pay those fees twice.
+  const shippingPaise = Math.max(0, wholePaise(toPaise(order?.shippingCost || 0)) - committedFeeCorrectionsPaise(order));
   const catalogueGrossPaise = grossLinesPaise(ctx.orderLines.filter((l) => !isCustomLine(l)));
 
   const lines = [];
