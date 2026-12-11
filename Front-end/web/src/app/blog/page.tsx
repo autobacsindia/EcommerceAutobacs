@@ -3,6 +3,8 @@ import { buildPageMetadata } from '@/lib/pageSeo';
 import ArticleListPage, { type Article, type Pagination } from '../media/ArticleListPage';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { getServerApiBase } from '@/lib/server-api';
+import JsonLd from '@/components/seo/JsonLd';
+import { blogIndexJsonLd, pageText } from '@/lib/jsonLd';
 
 // Wired into the config-driven SEO system (admin override -> this fallback -> site
 // default). The old hand-written metadata set no canonical, so /blog and every
@@ -37,5 +39,14 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
   const { page, category, search } = await searchParams;
   // Any filter or later page is the browser's to fetch: this seed is the plain list.
   const initial = !page && !category && !search ? await firstPage() : undefined;
-  return <ArticleListPage type="blog" initial={initial} />;
+  // CollectionPage + Blog listing the posts this page server-renders (the plain
+  // first page; a filtered or later page loads in the browser, so it lists none).
+  // name/description = this page's own metadata (one cached PageSeo request).
+  const jsonLd = blogIndexJsonLd(pageText(await generateMetadata()), initial?.articles ?? null);
+  return (
+    <>
+      <JsonLd data={jsonLd} />
+      <ArticleListPage type="blog" initial={initial} />
+    </>
+  );
 }

@@ -3,11 +3,12 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { cache } from 'react';
 import ClientPage from './ClientPage';
 import { getServerApiBase, fetchEntityOrNull, internalApiHeaders } from '@/lib/server-api';
-import { isOutOfStock, getStockStatus } from '@/lib/stock';
 import { resolveSeo } from '@/lib/seo';
 import { applyFestivalOffer, getFestivalOffer, isOfferLive } from '@/lib/festival/festivalOffer';
 import { SITE_URL } from '@/lib/siteUrl';
 import { productBreadcrumbJsonLd } from '@/lib/productBreadcrumbs';
+import { buildProductJsonLd } from '@/lib/productJsonLd';
+import { serializeJsonLd } from '@/lib/jsonLd';
 import { resolveLegacyTarget } from '@/lib/legacyTargetServer';
 
 import { productSlugsForPrerender } from '@/lib/staticParams';
@@ -29,16 +30,6 @@ import { productSlugsForPrerender } from '@/lib/staticParams';
  */
 export async function generateStaticParams() {
   return (await productSlugsForPrerender()).map((slug) => ({ slug }));
-}
-
-// JSON.stringify does not escape < > & so a product field containing </script>
-// would break out of the script tag. Unicode-escape these three characters so
-// the HTML parser never sees them — JSON parsers decode \uXXXX correctly.
-function serializeJsonLd(data: unknown): string {
-  return JSON.stringify(data)
-    .replace(/</g, '\\u003c')
-    .replace(/>/g, '\\u003e')
-    .replace(/&/g, '\\u0026');
 }
 
 // Wrapped in React cache() so generateMetadata and the page component (which
@@ -205,67 +196,14 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
     )
     : null;
 
-  // Build JSON-LD structured data for Google rich results
-  const jsonLd = product?.slug ? {
-    '@context': 'https://schema.org',
-    '@type': 'Product',
-    '@id': `${SITE_URL}/products/${product.slug}#product`,  // Entity ID for deduplication
-    mainEntityOfPage: {  // Links product to this page
-      '@type': 'WebPage',
-      '@id': `${SITE_URL}/products/${product.slug}`,
-    },
-    name: product.name,
-    description: product.seo?.metaDescription || product.shortDescription || product.description || '',
-    url: `${SITE_URL}/products/${product.slug}`,  // Canonical URL (matches @id base)
-    
-    // Multiple images preferred by Google (≥ 1200px width)
-    ...(product.images && product.images.length > 0 && {
-      image: product.images
-        .map((img: any) => typeof img === 'string' ? img : img?.url)
-        .filter(Boolean)
-        .slice(0, 8),  // Google recommends up to 8 images
-    }),
-    
-    ...(product.sku && { sku: product.sku }),
-    brand: product.brand
-      ? { '@type': 'Brand', name: typeof product.brand === 'string' ? product.brand : product.brand.name }
-      : undefined,
-    
-    // Aggregate ratings (ONLY if real reviews exist and are displayed on page).
-    // Field names match the Product schema: averageRating / totalReviews.
-    ...(product.averageRating > 0 && product.totalReviews > 0 && {
-      aggregateRating: {
-        '@type': 'AggregateRating',
-        ratingValue: product.averageRating,
-        reviewCount: product.totalReviews,
-        bestRating: 5,
-        worstRating: 1,
-      },
-    }),
-    
-    offers: {
-      '@type': 'Offer',
-      priceCurrency: 'INR',
-      price: jsonLdOffer ? jsonLdOffer.finalPrice : product.price,
-      availability: isOutOfStock(product)
-        ? 'https://schema.org/OutOfStock'
-        : getStockStatus(product) === 'backorder'
-          ? 'https://schema.org/BackOrder'
-          : 'https://schema.org/InStock',
-      url: `${SITE_URL}/products/${product.slug}`,
-      seller: { '@type': 'Organization', name: 'Autobacs India' },
-      
-      // Item condition (new/used/refurbished)
-      itemCondition: 'https://schema.org/NewCondition',  // Default for new products
-      
-      // Only include priceValidUntil for ACTUAL sales/discounts with end date
-      ...(jsonLdOffer && festivalOfferCfg?.endsAt
-        ? { priceValidUntil: new Date(festivalOfferCfg.endsAt).toISOString().split('T')[0] }
-        : !jsonLdOffer && product.originalPrice && product.originalPrice > product.price && product.offerEndDate && {
-          priceValidUntil: new Date(product.offerEndDate).toISOString().split('T')[0],
-        }),
-    },
-  } : null;
+  // Product structured data (lib/productJsonLd.ts). Seller and return policy
+  // point at the site-wide graph the root layout renders.
+  const jsonLd = buildProductJsonLd({
+    product,
+    siteUrl: SITE_URL,
+    offer: jsonLdOffer,
+    offerEndsAt: festivalOfferCfg?.endsAt ?? null,
+  });
 
   // Build breadcrumb schema for enhanced search navigation
   const breadcrumbSchema = product?.slug ? productBreadcrumbJsonLd(product, SITE_URL) : null;

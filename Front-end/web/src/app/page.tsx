@@ -2,6 +2,8 @@ import StoreHome from '@/components/home/store/StoreHome';
 import { getStoreHomeData } from '@/components/home/store/storeData';
 import { getFreeDeliveryOfferLive } from '@/lib/festival/freeDelivery';
 import { getFestivalTheme, isFestivalLive } from '@/lib/festival/festivalTheme';
+import JsonLd from '@/components/seo/JsonLd';
+import { homeJsonLd } from '@/lib/jsonLd';
 
 /**
  * Home page — the light, Amazon-style store (components/home/store).
@@ -25,5 +27,11 @@ export default async function Home() {
   // getFestivalTheme() is the same tagged fetch the root layout makes, so this
   // read is deduplicated by Next — no extra request.
   const [data, freeDelivery, theme] = await Promise.all([getStoreHomeData(), getFreeDeliveryOfferLive(), getFestivalTheme()]);
-  return <StoreHome data={data} freeDelivery={freeDelivery} festive={isFestivalLive(theme)} />;
+  return (
+    <>
+      {/* WebPage; its name/description are the root layout's default title and description. */}
+      <JsonLd data={homeJsonLd()} />
+      <StoreHome data={data} freeDelivery={freeDelivery} festive={isFestivalLive(theme)} />
+    </>
+  );
 }

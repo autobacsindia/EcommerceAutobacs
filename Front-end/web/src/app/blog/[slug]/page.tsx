@@ -5,15 +5,7 @@ import { resolveSeo } from '@/lib/seo';
 import { SITE_URL } from '@/lib/siteUrl';
 import { fetchBlogArticle } from '@/lib/blogArticle';
 import { blogPostUrl, fixLegacyBlogCanonical } from '@/lib/articleRoutes';
-
-// JSON.stringify does not escape < > & — unicode-escape them so an article
-// field containing </script> can't break out of the JSON-LD script tag.
-function serializeJsonLd(data: unknown): string {
-  return JSON.stringify(data)
-    .replace(/</g, '\\u003c')
-    .replace(/>/g, '\\u003e')
-    .replace(/&/g, '\\u0026');
-}
+import { ORGANISATION_REF, serializeJsonLd } from '@/lib/jsonLd';
 
 // Blog post page, /blog/<slug>. Moved here from the site root (/<slug>, the old
 // WordPress permalink kept by ADR-005) in 2026-11. The old root URLs 301 here in
@@ -132,11 +124,8 @@ export default async function BlogPostPage({
     datePublished: article.publishedAt,
     dateModified: article.updatedAt || article.publishedAt,
     author: { '@type': 'Organization', name: article.author || 'Autobacs Team' },
-    publisher: {
-      '@type': 'Organization',
-      name: 'Autobacs India',
-      logo: { '@type': 'ImageObject', url: `${SITE_URL}/og-image.jpg` },
-    },
+    // The site-wide store the root layout defines (lib/jsonLd), not a second copy.
+    publisher: ORGANISATION_REF,
     ...(Array.isArray(article.tags) && article.tags.length > 0 && { keywords: article.tags.join(', ') }),
   };
 

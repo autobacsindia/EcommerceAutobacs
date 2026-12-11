@@ -6,7 +6,8 @@ import { VEHICLE_PAGE_SIZE } from '@/lib/vehiclePaging';
 import { vehicleProductsParams, type VehicleListingSeed } from '@/lib/vehicleListing';
 import { toCardProduct } from '@/lib/categoryProducts';
 import { resolveSeo } from '@/lib/seo';
-import { hasVehiclePath, vehiclePath } from '@/lib/vehicleUrl';
+import { hasVehiclePath, vehicleMakePath, vehiclePath } from '@/lib/vehicleUrl';
+import { pageText, vehicleListingJsonLd } from '@/lib/jsonLd';
 
 /**
  * Shared SEO metadata and data for a vehicle's listing pages
@@ -209,4 +210,32 @@ export async function buildVehicleMetadata(slug: string, page = 1, known?: Vehic
     openGraph: { title: socialTitle, description: seo.description, images, type: 'website', ...(canonical && { url: canonical }) },
     twitter: { card: 'summary_large_image', title: socialTitle, description: seo.description, images },
   };
+}
+
+/**
+ * Structured data for a vehicle's listing page (lib/jsonLd vehicleListingJsonLd).
+ * name/description come from the very metadata this page ships
+ * (buildVehicleMetadata with the vehicle already in hand: no extra fetch), and
+ * the product list is the seed the page already renders. Null when the vehicle
+ * has no make/model URL (that page is noindex anyway).
+ */
+export async function vehicleJsonLd(
+  vehicle: VehicleMeta & { slug: string },
+  page: number,
+  seed: VehicleListingSeed | null,
+) {
+  if (!hasVehiclePath(vehicle)) return null;
+  const metadata = await buildVehicleMetadata(vehicle.slug, page, vehicle);
+  return vehicleListingJsonLd({
+    make: vehicle.make.trim(),
+    model: vehicle.model.trim(),
+    page,
+    pageSize: VEHICLE_PAGE_SIZE,
+    products: (seed?.products ?? []) as Array<{ slug?: unknown }>,
+    total: seed?.total,
+    text: pageText(metadata),
+    pagePath: vehiclePath(vehicle, page),
+    vehiclePathname: vehiclePath(vehicle),
+    makePathname: vehicleMakePath(vehicle.make),
+  });
 }

@@ -23,10 +23,16 @@ jest.mock('@/lib/vehicleMetadata', () => ({
   vehiclePageCount: (s: string) => vehiclePageCount(s),
   vehicleListingSeed: (s: string, p: number) => vehicleListingSeed(s, p),
   buildVehicleMetadata: jest.requireActual('@/lib/vehicleMetadata').buildVehicleMetadata,
+  vehicleJsonLd: jest.requireActual('@/lib/vehicleMetadata').vehicleJsonLd,
 }));
 jest.mock('@/components/vehicles/VehicleModelListing', () => ({ __esModule: true, default: () => null }));
 
 import Page, { generateMetadata } from './page';
+
+/** The page now returns <><JsonLd/><Listing/></>: the listing element, by its props. */
+const listingOf = (el: unknown, prop: string) =>
+  (([] as unknown[]).concat((el as { props: { children: unknown } }).props.children) as Array<{ props: Record<string, unknown> }>)
+    .find((c) => c && typeof c === 'object' && prop in (c.props ?? {}))!;
 
 const HILUX = { slug: 'toyota-hilux', make: 'Toyota', model: 'Hilux' };
 const props = (page: string) => ({ params: Promise.resolve({ make: 'toyota', model: 'hilux', page }) });
@@ -48,7 +54,7 @@ describe('/vehicles/[make]/[model]/page/[page]', () => {
   it('renders the listing for that page', async () => {
     const el = (await Page(props('3'))) as { props: Record<string, unknown> };
     expect(vehicleListingSeed).toHaveBeenCalledWith('toyota-hilux', 3);
-    expect(el.props).toMatchObject({ slug: 'toyota-hilux', pageNumber: 3 });
+    expect(listingOf(el, 'pageNumber').props).toMatchObject({ slug: 'toyota-hilux', pageNumber: 3 });
   });
 
   it.each(['1', '0', 'abc'])('page %s → the unpaged URL (one canonical for page 1)', async (p) => {

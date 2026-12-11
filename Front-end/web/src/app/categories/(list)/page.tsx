@@ -5,6 +5,9 @@ import { Category } from '@/lib/types';
 import StorePageHeader from '@/components/store/StorePageHeader';
 import { getServerApiBase, shouldFailBuildOnFetchError } from '@/lib/server-api';
 import { SITE_URL } from '@/lib/siteUrl';
+import JsonLd from '@/components/seo/JsonLd';
+import { collectionHubJsonLd, pageText } from '@/lib/jsonLd';
+import { displayName } from '@/lib/categoryDisplayName';
 
 // The category list has no per-request inputs, so it renders as a fully static
 // page revalidated every 10 min (ISR) — the HTML is served from the edge with
@@ -56,6 +59,7 @@ export default async function CategoriesPage() {
 
   return (
     <div className="sp sh-theme">
+      <JsonLd data={categoriesJsonLd(categories)} />
       <StorePageHeader
         crumbs={[{ label: 'Categories' }]}
         title="Shop by category"
@@ -74,4 +78,24 @@ export default async function CategoriesPage() {
       </div>
     </div>
   );
+}
+
+/**
+ * CollectionPage + ItemList of the departments — the live top-level categories,
+ * A–Z, exactly the "All departments" tiles OrganizedCategoryGrid renders.
+ * Sub-categories are left out of the list (they are chips, not the page's list).
+ */
+function categoriesJsonLd(categories: Category[]) {
+  const parentOf = (c: Category) =>
+    typeof c.parent === 'string' ? c.parent : c.parent && typeof c.parent === 'object' ? c.parent._id : undefined;
+  const departments = categories
+    .filter((c) => (c as { isActive?: boolean }).isActive !== false && !parentOf(c) && c.slug && c.name)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return collectionHubJsonLd({
+    path: '/categories',
+    crumb: 'Categories',
+    text: pageText(metadata),
+    entries: departments.map((c) => ({ name: displayName(c.name), path: `/categories/${c.slug}` })),
+    listName: 'Shop by category',
+  });
 }

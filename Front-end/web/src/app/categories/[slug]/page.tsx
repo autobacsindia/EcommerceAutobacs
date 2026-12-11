@@ -5,6 +5,9 @@ import ClientPage from './ClientPage';
 import { getServerApiBase, fetchEntityOrNull, internalApiHeaders } from '@/lib/server-api';
 import { resolveSeo } from '@/lib/seo';
 import { SITE_URL } from '@/lib/siteUrl';
+import JsonLd from '@/components/seo/JsonLd';
+import { breadcrumbList, graph, titleText, webPage } from '@/lib/jsonLd';
+import { displayName } from '@/lib/categoryDisplayName';
 
 import { categorySlugsForPrerender } from '@/lib/staticParams';
 import { buildCategoryProductsQuery, normalizeProductsResponse, toCardProduct } from '@/lib/categoryProducts';
@@ -47,6 +50,26 @@ const getCategoryForMetadata = cache(async (slug: string) => {
   }
 });
 
+/** The category's resolved SEO — shared by the metadata and the JSON-LD, so both say the same. */
+function categorySeo(category: any, slug: string) {
+  const computedDescription = category.description
+    ? category.description.substring(0, 160).replace(/\n/g, ' ')
+    : `Shop ${category.name} at Autobacs India - Premium automotive accessories, body kits, and performance parts for Indian vehicles. Delivery across India.`;
+
+  const defaultImage = category.image
+    ? (typeof category.image === 'string' ? category.image : category.image.url)
+    : undefined;
+
+  // Layer admin SEO overrides over computed defaults. Plain-string default title
+  // lets the root layout template append " | Autobacs India" exactly once.
+  return resolveSeo(category.seo, {
+    title: category.name,
+    description: computedDescription,
+    url: `${SITE_URL}/categories/${slug}`,
+    image: defaultImage,
+  });
+}
+
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const category = await getCategoryForMetadata(slug);
@@ -58,22 +81,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   // Next commit 200 before this throws. See src/app/soft404.test.ts.
   if (!category) notFound();
 
-  const computedDescription = category.description
-    ? category.description.substring(0, 160).replace(/\n/g, ' ')
-    : `Shop ${category.name} at Autobacs India - Premium automotive accessories, body kits, and performance parts for Indian vehicles. Delivery across India.`;
-
-  const defaultImage = category.image
-    ? (typeof category.image === 'string' ? category.image : category.image.url)
-    : undefined;
-
-  // Layer admin SEO overrides over computed defaults. Plain-string default title
-  // lets the root layout template append " | Autobacs India" exactly once.
-  const seo = resolveSeo(category.seo, {
-    title: category.name,
-    description: computedDescription,
-    url: `${SITE_URL}/categories/${slug}`,
-    image: defaultImage,
-  });
+  const seo = categorySeo(category, slug);
 
   const ogTitle = typeof seo.title === 'string' ? seo.title : seo.title.absolute;
   const images = seo.ogImage ? [seo.ogImage] : [];
@@ -144,12 +152,30 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const category = await getCategoryForMetadata(slug);
   if (!category) notFound();
   const initialProducts = await getFirstPageProducts(slug, String(category._id));
+
+  // CollectionPage + BreadcrumbList; name/description are the page's own metadata.
+  const seo = categorySeo(category, slug);
+  const pageUrl = seo.canonical;
+  const jsonLd = graph(
+    webPage('CollectionPage', pageUrl, { name: titleText(seo.title), description: seo.description }, {
+      breadcrumb: { '@id': `${pageUrl}#breadcrumb` },
+    }),
+    breadcrumbList(pageUrl, [
+      { name: 'Home', path: '/' },
+      { name: 'Categories', path: '/categories' },
+      { name: displayName(category.name) || category.name, path: pageUrl },
+    ]),
+  );
+
   return (
+    <>
+    <JsonLd data={jsonLd} />
     <ClientPage
       slug={slug}
       initialCategory={category}
       // Card-field subset of the same documents; the client refetch fills the rest.
       initialProducts={initialProducts as Parameters<typeof ClientPage>[0]['initialProducts']}
     />
+    </>
   );
 }
