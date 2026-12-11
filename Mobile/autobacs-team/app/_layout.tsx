@@ -131,6 +131,9 @@ function Gate() {
         <Stack.Screen name="holidays" options={{ title: 'Holidays' }} />
         <Stack.Screen name="team-calendar" options={{ title: 'Team calendar' }} />
         <Stack.Screen name="today" options={{ title: 'Today at work' }} />
+        {/* HR only: each screen also checks caps.isHr, and the server refuses anyone else. */}
+        <Stack.Screen name="staff/index" options={{ title: 'All staff' }} />
+        <Stack.Screen name="staff/[id]" options={{ title: 'Staff' }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="alarm" options={{ title: 'Attendance alarm', presentation: 'modal' }} />
         <Stack.Screen name="alarm-tone" options={{ title: 'Alarm tone' }} />

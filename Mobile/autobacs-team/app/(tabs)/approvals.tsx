@@ -14,6 +14,7 @@ import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, errorMessage, type Decision } from '../../src/api';
 import { canApproveAnything, useCapabilities } from '../../src/auth/capabilities';
+import { canSeeStaff } from '../../src/lib/staff';
 import { formatDay, formatTime } from '../../src/lib/dates';
 import { halfDaysToDays } from '../../src/lib/format';
 import { clampOtMinutes, decisionError, OT_STEP, reviewReasonText, SECTION_LABEL, visibleSections, type Section } from '../../src/lib/approvals';
@@ -46,6 +47,7 @@ export default function Approvals() {
     <Screen onRefresh={refresh}>
       <T kind="h1">Approvals</T>
       {caps.canSeeToday ? <Button label="Today at work" icon="people-outline" onPress={() => router.push('/today')} /> : null}
+      {canSeeStaff(caps) ? <Button label="All staff" icon="id-card-outline" onPress={() => router.push('/staff')} /> : null}
       {sections.length > 1 ? (
         <Segmented value={section} onChange={setPicked} options={sections.map((s) => ({ value: s, label: SECTION_LABEL[s] }))} />
       ) : null}
