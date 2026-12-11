@@ -694,6 +694,37 @@ describe('Payment requests', () => {
       expect(list).toEqual([expect.objectContaining({ status: 'paid', itemNames: ['Lift kit'] })]);
     });
 
+    // The order line opens the payment screenshot beside the receipt — for the same
+    // people the Payments drawer serves it to, and nothing for a payment without one.
+    it('lists the payment screenshots on the order, only to whoever may open them', async () => {
+      const order = await paidOrder();
+      const id = String(order._id);
+      const [kit, mat] = order.items.map((i) => String(i._id));
+      await wf.setStock(procurement.user, id, kit, { stock: 'in_stock' }, req);
+      await wf.setStock(procurement.user, id, mat, { stock: 'in_stock' }, req);
+      const withShot = (await procurement.session.form('/payment-requests/supplier', { orderId: id, itemIds: [kit], amount: 100, payee: BANK })).body.request.id;
+      const noShot = (await procurement.session.form('/payment-requests/supplier', { orderId: id, itemIds: [mat], amount: 50, payee: BANK })).body.request.id;
+      for (const prId of [withShot, noShot]) expect((await accounts.session.post(`/payment-requests/${prId}/approve`)).status).toBe(200);
+      await admin.session.form(`/payment-requests/${withShot}/pay`, { method: 'bank', reference: 'UTR11112222' },
+        [{ field: 'proof', buffer: JPEG, name: 'paid.jpg', type: 'image/jpeg' }]);
+      await admin.session.form(`/payment-requests/${noShot}/pay`, { method: 'bank', reference: 'UTR33334444' });
+
+      const rows = (await procurement.session.get(`/payment-requests/order/${id}`)).body.requests;
+      const shot = rows.find((r) => r.id === withShot);
+      expect(shot.proofs).toEqual([{ id: expect.any(String), contentType: 'image/jpeg' }]);
+      expect(rows.find((r) => r.id === noShot).proofs).toEqual([]);
+      // Only ids and type: never a storage URL or the bill.
+      expect(JSON.stringify(rows)).not.toMatch(/url|bill\.jpg/i);
+      const file = await procurement.session.get(`/payment-requests/${withShot}/files/${shot.proofs[0].id}`);
+      expect(file.status).toBe(200);
+      expect(file.headers['content-type']).toMatch(/image\/jpeg/);
+
+      // Another team sees the order's payments but not the screenshot — the file route refuses them too.
+      const theirs = (await ops.session.get(`/payment-requests/order/${id}`)).body.requests.find((r) => r.id === withShot);
+      expect(theirs.proofs).toEqual([]);
+      expect((await ops.session.get(`/payment-requests/${withShot}/files/${shot.proofs[0].id}`)).status).toBe(404);
+    });
+
     // Regression: a hold set in "All requests" must read the same on the order's
     // supplier payments — status, reason and who held it, from the one record.
     it('a hold shows on the order the same as everywhere: reason and who held it', async () => {

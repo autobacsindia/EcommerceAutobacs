@@ -9,7 +9,7 @@ import { formatDateIST } from '@/lib/datetime';
 import { dayText, errorMessage, money, paymentKeys, rupees, slipHref, STATUS_TONE, type OrderPayment, type SupplierDeal } from './api';
 import PaymentRequestForm from './PaymentRequestForm';
 import PaymentRequestDetail from './PaymentRequestDetail';
-import { PaymentNumber, PaymentStatusPill } from './PaymentLinks';
+import { PaymentNumber, PaymentProofLinks, PaymentStatusPill } from './PaymentLinks';
 
 type Line = WorkOrder['lines'][number];
 
@@ -197,6 +197,8 @@ export default function SupplierDealCard({ order, deal, requests }: { order: Wor
               <a href={slipHref(p.id)} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 text-xs text-gray-600 hover:underline">
                 <FileText className="h-3.5 w-3.5" /> {p.status === 'paid' ? 'Receipt' : 'Slip'}
               </a>
+              {/* The deal's part is one of the order's payments: its screenshot rides on that row. */}
+              <PaymentProofLinks r={{ id: p.id, number: p.number, proofs: requests.find((q) => q.id === p.id)?.proofs }} />
             </li>
           ))}
         </ol>

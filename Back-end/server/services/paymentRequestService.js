@@ -2515,6 +2515,11 @@ export async function forOrder(actor, orderId) {
     credit: r.credit?.amount ? { amount: r.credit.amount } : null,
     // Paid, and the items were cancelled since: null, or the refund claim (if any).
     supplierRefund: refundOf(r),
+    // The payment screenshots, so the order line opens them beside the receipt. Only for
+    // someone getFile would serve them to (canSee) — anyone else gets [] and no link.
+    proofs: canSee(actor, r)
+      ? (r.files || []).filter((f) => f.kind === 'proof').map((f) => ({ id: idOf(f._id), contentType: f.contentType || '' }))
+      : [],
   }));
 }
 
