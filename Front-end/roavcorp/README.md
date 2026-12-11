@@ -9,6 +9,8 @@ The corporate site for Roavcorp, the technology company of the Roavion group. It
 
 ## Hosting: Hostinger (same as the Roavion site)
 
+First launch: follow **[LAUNCH-CHECKLIST.md](LAUNCH-CHECKLIST.md)** (DNS, SSL, post-launch checks, facts to confirm).
+
 The site is plain files. Hostinger serves them from the `public_html` folder of roavcorp.com. Nothing deploys by itself: a change goes live only when a new zip is uploaded.
 
 **Make the zip**
@@ -42,6 +44,7 @@ SSL: in hPanel → **Security** → **SSL**, make sure the free certificate is a
 A GitHub Action could upload over FTP or SSH after each merge. It's only worth adding if the site changes often, since a manual upload takes 5 minutes. It needs the owner to save the Hostinger FTP/SSH login as GitHub repository secrets himself; never paste those in chat or commit them.
 
 ## Known gaps
+- Share picture is `public/og.png` (1200×630); the home-screen icon is `src/app/apple-icon.png`. Regenerate both if a real logo arrives.
 - No Roavcorp logo yet: `src/components/Logo.tsx` draws a text wordmark.
 - No `@roavcorp.com` mailboxes yet: contact addresses use `@roavion.com`.
 - No contact form, by design: contact is by email, phone or WhatsApp.
