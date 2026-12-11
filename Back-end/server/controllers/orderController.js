@@ -163,7 +163,8 @@ export const getOrders = async (req, res) => {
   // Price changes the customer paid after ordering (money received for a product): the
   // card shows the order total with them in, the same figure as the order page. One
   // bounded read for the page; display only — a failed read shows the original totals.
-  const extrasByOrder = await orderExtraChargeRepository.findMoneyForOrders(orders.map((o) => o._id))
+  const extrasByOrder = await Promise.resolve()
+    .then(() => orderExtraChargeRepository.findMoneyForOrders(orders.map((o) => o._id)))
     .then((rows) => groupByOrder(rows.filter((e) => VISIBLE_TO_CUSTOMER.includes(e.status))))
     .catch((err) => {
       console.error('[Order] list: could not load price changes:', err.message);
