@@ -68,7 +68,7 @@ const { default: SearchService } = await import('../services/searchService.js');
 const limits = await import('../services/sprocket/limits.js');
 const { _resetClient } = await import('../services/sprocket/claudeLoop.js');
 const { cleanHistory, priceSafeStream, SAFE_REPLY } = await import('../services/rexaWeb/rexaWebService.js');
-const { runRexaWebTool, newWebToolContext, validateRexaWebInput, toCard, searchText } = await import('../services/rexaWeb/tools.js');
+const { runRexaWebTool, newWebToolContext, validateRexaWebInput, toCard, searchText, productFacts, namesCar } = await import('../services/rexaWeb/tools.js');
 const { orderRef } = await import('../services/whatsapp/orderWhatsAppService.js');
 
 const BASE = '/api/v1/rexa';
@@ -308,6 +308,63 @@ describe('Rexa website tools (unit)', () => {
   it('cards: catalogue price, https images only, MRP only when higher', () => {
     const c = toCard({ _id: 'a', name: 'X', slug: 'x y', price: 100, originalPrice: 90, images: ['http://insecure/x.jpg'] });
     expect(c).toMatchObject({ price: 100, mrp: null, image: null, href: '/products/x%20y' });
+  });
+
+  it('a part named for the car but not fitment-tagged is still found; other cars never are', async () => {
+    const prod = (id, name, extra = {}) => ({ _id: id, name, slug: id, price: 1000, stock: 'in', isActive: true, ...extra });
+    const spy = jest.spyOn(SearchService, 'searchProducts').mockImplementation(async (args) => (
+      args.vehicleModel
+        ? { products: [], pagination: { total: 0 } } // nothing fitment-tagged for the Jimny
+        : { products: [
+          prod('hilux-kit', 'Lift kit for Toyota Hilux'),
+          prod('jimny-kit', 'Dr. Nano 2 inch Lift for Maruti Suzuki Jimny', { shortDescription: '<p>A 2″ lift with   nitro shocks.</p>', features: ['• Nitrogas shocks', '- 2 year warranty'] }),
+          prod('spec-kit', 'TJM Roamer lift', { specifications: [{ key: 'fits', value: 'Suzuki Jimny 2023' }] }),
+        ], pagination: { total: 3 } }
+    ));
+    try {
+      const ctx = newWebToolContext();
+      const out = JSON.parse((await runRexaWebTool('what_fits_my_car', { car_make: 'Suzuki', car_model: 'Jimny', product_type: 'lift kit' }, ctx)).content);
+      expect(spy).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'Jimny lift kit' }));
+      expect(out.products.map((p) => p.name)).toEqual(['Dr. Nano 2 inch Lift for Maruti Suzuki Jimny', 'TJM Roamer lift']);
+      expect(out.products[0].fitment).toMatch(/team confirms/);
+      expect(out.products[0]).toMatchObject({ about: 'A 2″ lift with nitro shocks.', keyPoints: ['Nitrogas shocks', '2 year warranty'] });
+      // The widget's card carries only display fields, never the model's text.
+      expect(Object.keys(ctx.cards[0]).sort()).toEqual(['brand', 'href', 'id', 'image', 'mrp', 'name', 'price', 'stock']);
+    } finally { spy.mockRestore(); }
+  });
+
+  it('nothing for the car → says so, and does not offer other cars\' parts', async () => {
+    const spy = jest.spyOn(SearchService, 'searchProducts').mockImplementation(async (args) => (
+      args.vehicleModel ? { products: [], pagination: { total: 0 } }
+        : { products: [{ _id: 'h', name: 'Floor mat for Hilux', slug: 'h', price: 900, isActive: true }], pagination: { total: 1 } }
+    ));
+    try {
+      const out = JSON.parse((await runRexaWebTool('find_products', { query: 'floor mats', car_make: 'Toyota', car_model: 'Fortuner' }, newWebToolContext())).content);
+      expect(out.products).toEqual([]);
+      expect(out.note).toMatch(/do not suggest products made for other cars/);
+    } finally { spy.mockRestore(); }
+  });
+
+  it('fitment-tagged results are marked as listed for the car', async () => {
+    const spy = jest.spyOn(SearchService, 'searchProducts').mockImplementation(async (args) => ({
+      products: Array.from({ length: 6 }, (_, i) => ({ _id: `s${i}`, name: `Suspension ${i}`, slug: `s${i}`, price: 5000, isActive: true })),
+      pagination: { total: args.vehicleModel ? 20 : 39 },
+    }));
+    try {
+      const out = JSON.parse((await runRexaWebTool('find_products', { query: 'suspension', car_make: 'Toyota', car_model: 'Hilux' }, newWebToolContext())).content);
+      expect(spy).toHaveBeenCalledTimes(1); // six tagged results: no text top-up needed
+      expect(out.found).toBe(20);
+      expect(out.products.every((p) => p.fitment === 'listed for this car on our site')).toBe(true);
+    } finally { spy.mockRestore(); }
+  });
+
+  it('namesCar / productFacts', () => {
+    expect(namesCar({ name: 'Profender Suspension-ToyotaHilux' }, { make: 'Toyota', model: 'Hilux' })).toBe(true);
+    expect(namesCar({ name: 'Floor mat for Hilux' }, { make: 'Toyota', model: 'Fortuner' })).toBe(false);
+    expect(namesCar({ name: 'BMW X5 seat cover' }, { make: 'BMW' })).toBe(true);
+    expect(namesCar({ name: 'anything' }, {})).toBe(false);
+    expect(productFacts({})).toEqual({ about: null, keyPoints: [] });
+    expect(productFacts({ features: ['a', 'b', 'c', 'd', 'e'] }).keyPoints).toHaveLength(4);
   });
 
   it('see-all search text: model before make, part after, clean and short', () => {

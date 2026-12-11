@@ -57,14 +57,46 @@ const forModel = (c) => ({
   priceRupees: c.price,
   ...(c.mrp ? { mrpRupees: c.mrp } : {}),
   stock: STOCK[c.stock] || 'ask the team',
+  ...(c.fitment ? { fitment: c.fitment } : {}),
+  ...(c.about ? { about: c.about } : {}),
+  ...(c.keyPoints?.length ? { keyPoints: c.keyPoints } : {}),
 });
+
+/** What the product page itself says, so Rexa answers detail questions from the listing. */
+export function productFacts(p) {
+  const about = scrub(String(p?.shortDescription || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' '), 240) || null;
+  const keyPoints = (Array.isArray(p?.features) ? p.features : [])
+    .map((f) => scrub(String(f ?? '').replace(/^[\s•\-*]+/, ''), 110))
+    .filter(Boolean)
+    .slice(0, 4);
+  return { about, keyPoints };
+}
+
+const FIT_LISTED = 'listed for this car on our site';
+const FIT_NAMED = 'the product name mentions this car; fit is not separately listed, so the team confirms before buying';
+
+const squash = (t) => String(t ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** True when the product's own name or specs name the car (model, or make when no model). */
+export function namesCar(p, { make, model }) {
+  const want = squash(model || make);
+  if (want.length < 2) return false;
+  const specs = (Array.isArray(p?.specifications) ? p.specifications : []).map((x) => x?.value).join(' ');
+  return squash(`${p?.name || ''} ${specs}`).includes(want);
+}
 
 /** The words for the site search page: model (or make if no model) + what they want. */
 export function searchText({ query, make, model }) {
   return [scrub(model || make, 40), scrub(query, 80)].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 100);
 }
 
+/** The widget card is only the catalogue's display fields (no text for the model). */
+const toWidget = ({ id, name, brand, price, mrp, stock, href, image }) => ({ id, name, brand, price, mrp, stock, href, image });
+
+const usable = (p) => p?.slug && p.isActive !== false;
+
 async function catalogue({ query, make, model }, ctx) {
+  const car = Boolean(make || model);
   const result = await SearchService.searchProducts({
     q: query || '',
     limit: SEARCH_LIMIT,
@@ -72,15 +104,32 @@ async function catalogue({ query, make, model }, ctx) {
     ...(make ? { vehicleMake: make } : {}),
     ...(model ? { vehicleModel: model } : {}),
   });
-  const cards = (result?.products || [])
-    .filter((p) => p?.slug && p.isActive !== false)
-    .slice(0, SEARCH_LIMIT)
-    .map((p) => toCard(p, ctx.now))
+  const picked = (result?.products || []).filter(usable).slice(0, SEARCH_LIMIT)
+    .map((p) => ({ p, fitment: car ? FIT_LISTED : null }));
+  let found = result?.pagination?.total ?? picked.length;
+
+  // Many products carry the car only in their name ("…for Suzuki Jimny"), not in the
+  // fitment list, so the filtered search alone said "nothing" for parts we sell.
+  // Top up from a plain text search, but keep ONLY products whose own name or specs
+  // name the car: a text search for "fortuner floor mats" also returns Hilux mats.
+  if (car && picked.length < SEARCH_LIMIT) {
+    const text = searchText({ query, make, model });
+    const extra = text ? await SearchService.searchProducts({ q: text, limit: SEARCH_LIMIT * 2, page: 1 }) : null;
+    const have = new Set(picked.map(({ p }) => String(p._id)));
+    const named = (extra?.products || []).filter((p) => usable(p) && !have.has(String(p._id)) && namesCar(p, { make, model }));
+    for (const p of named) {
+      if (picked.length >= SEARCH_LIMIT) break;
+      picked.push({ p, fitment: FIT_NAMED });
+    }
+    found = Math.max(picked.length, picked.some((x) => x.fitment === FIT_LISTED) ? found : 0);
+  }
+
+  const cards = picked
+    .map(({ p, fitment }) => ({ ...toCard(p, ctx.now), ...productFacts(p), ...(fitment ? { fitment } : {}) }))
     .filter((c) => c.price !== null);
   for (const c of cards) {
-    if (ctx.cards.length < MAX_CARDS && !ctx.cards.some((x) => x.id === c.id)) ctx.cards.push(c);
+    if (ctx.cards.length < MAX_CARDS && !ctx.cards.some((x) => x.id === c.id)) ctx.cards.push(toWidget(c));
   }
-  const found = result?.pagination?.total ?? cards.length;
   // "See all" opens the site's own search for the same thing. Model before make:
   // "hilux suspension" ranks Hilux parts first; adding "toyota" pulls in other Toyotas.
   if (cards.length && !ctx.more) {
@@ -91,8 +140,10 @@ async function catalogue({ query, make, model }, ctx) {
     found,
     products: cards.map(forModel),
     note: cards.length
-      ? 'The shopper sees these as product cards with photo, price and a link. Do not repeat prices or links in your text.'
-      : 'Nothing in the catalogue matched. Say so, and suggest other words or the team.',
+      ? (car ? '' : 'Plain text matches, NOT checked against any car: never say one fits a car unless its name says so; if the shopper has a car, search again with car_make / car_model. ') + 'The shopper sees these as product cards with photo, price and a link. Do not repeat prices or links in your text. Answer questions about a product only from its name, about and keyPoints here; if the detail is not there, say the product page or the team has it. Say the fitment exactly as given: "listed for this car" is confirmed; "name mentions this car" means the team confirms the fit.'
+      : (car
+        ? 'Nothing for this car in the catalogue. Say so plainly; do not suggest products made for other cars. Offer other words or the team, who can source it.'
+        : 'Nothing in the catalogue matched. Say so, and suggest other words or the team.'),
   };
 }
 
@@ -199,7 +250,7 @@ const str = (max) => ({ type: 'string', maxLength: max });
 export const REXA_WEB_TOOL_DEFS = Object.freeze([
   {
     name: 'find_products',
-    description: 'Search the live catalogue. Returns product names, current price in rupees and stock; the shopper sees them as product cards with photo and link. Optional car_make / car_model limit results to products recorded as fitting that car. The ONLY source of products, prices and stock.',
+    description: 'Search the live catalogue. Returns product names, current price in rupees, stock, and what the product page says (about, keyPoints); the shopper sees them as product cards with photo and link. When the shopper has named their car, ALWAYS pass it as car_make / car_model (not inside query): only then is each result checked against that car (see fitment). The ONLY source of products, prices, stock and product details.',
     input_schema: {
       type: 'object',
       properties: { query: str(100), car_make: str(40), car_model: str(40) },
