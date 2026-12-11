@@ -24,7 +24,7 @@ import {
 } from '../../src/returns/rules';
 import { rupeesExact } from '../../src/checkout/summary';
 import { useApp } from '../../src/store';
-import { colors, elevation, font, radius, spacing, type } from '../../src/theme';
+import { colors, elevation, font, radius, spacing, type, fs } from '../../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, StripeLoader, haptic } from '../../src/ui';
 import { KeyboardPage } from '../../src/ui/KeyboardPage';
 
@@ -440,7 +440,7 @@ export default function ReturnScreen() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  stepText: { fontFamily: font.semibold, fontSize: 13, color: colors.ink2 },
+  stepText: { fontFamily: font.semibold, fontSize: fs(13), color: colors.ink2 },
   bar: { height: 4, borderRadius: 2, backgroundColor: colors.line, marginTop: spacing.sm, marginBottom: spacing.lg, overflow: 'hidden' },
   barFill: { height: 4, backgroundColor: colors.green },
   card: {
@@ -449,41 +449,41 @@ const s = StyleSheet.create({
   },
   h: { ...type.h3 },
   hint: { ...type.caption, color: colors.muted },
-  label: { fontFamily: font.semibold, fontSize: 13, color: colors.ink, marginTop: spacing.sm },
+  label: { fontFamily: font.semibold, fontSize: fs(13), color: colors.ink, marginTop: spacing.sm },
   notice: { ...type.caption, color: colors.ink2, backgroundColor: colors.greenFaint, borderRadius: radius.md, padding: spacing.md },
 
   line: { gap: spacing.sm, paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   lineMain: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   thumb: { width: 48, height: 48, borderRadius: radius.sm, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  lineName: { flex: 1, fontFamily: font.medium, fontSize: 14, color: colors.ink },
+  lineName: { flex: 1, fontFamily: font.medium, fontSize: fs(14), color: colors.ink },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginLeft: 34 },
   stepBtn: {
-    width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white,
+    width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card,
     alignItems: 'center', justifyContent: 'center',
   },
-  stepQty: { fontFamily: font.semibold, fontSize: 13, color: colors.ink },
+  stepQty: { fontFamily: font.semibold, fontSize: fs(13), color: colors.ink },
 
   reason: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md,
     borderRadius: radius.md, borderWidth: 1, borderColor: colors.line,
   },
   reasonOn: { borderColor: colors.green, backgroundColor: colors.greenFaint },
-  reasonText: { fontFamily: font.semibold, fontSize: 14, color: colors.ink },
+  reasonText: { fontFamily: font.semibold, fontSize: fs(14), color: colors.ink },
   check: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingVertical: spacing.xs },
-  checkText: { flex: 1, fontFamily: font.medium, fontSize: 13.5, lineHeight: 20, color: colors.ink },
+  checkText: { flex: 1, fontFamily: font.medium, fontSize: fs(13.5), lineHeight: fs(20), color: colors.ink },
   textArea: {
     minHeight: 96, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.page,
-    padding: spacing.md, fontFamily: font.regular, fontSize: 14, color: colors.ink, textAlignVertical: 'top',
+    padding: spacing.md, fontFamily: font.regular, fontSize: fs(14), color: colors.ink, textAlignVertical: 'top',
   },
   input: {
     height: 48, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.page,
-    paddingHorizontal: spacing.md, fontFamily: font.regular, fontSize: 14, color: colors.ink,
+    paddingHorizontal: spacing.md, fontFamily: font.regular, fontSize: fs(14), color: colors.ink,
   },
 
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   photo: { width: 68, height: 68, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   photoX: {
-    position: 'absolute', top: -6, right: -6, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.ink,
+    position: 'absolute', top: -6, right: -6, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.carbon,
     alignItems: 'center', justifyContent: 'center',
   },
   pickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
@@ -491,26 +491,26 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 46, paddingHorizontal: spacing.md,
     borderRadius: radius.md, backgroundColor: colors.greenFaint, borderWidth: 1, borderColor: colors.greenSoft,
   },
-  doneText: { flex: 1, fontFamily: font.semibold, fontSize: 14, color: colors.ink },
-  remove: { fontFamily: font.semibold, fontSize: 13, color: colors.red },
+  doneText: { flex: 1, fontFamily: font.semibold, fontSize: fs(14), color: colors.ink },
+  remove: { fontFamily: font.semibold, fontSize: fs(13), color: colors.red },
   progress: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
 
-  review: { fontFamily: font.medium, fontSize: 14, lineHeight: 20, color: colors.ink },
+  review: { fontFamily: font.medium, fontSize: fs(14), lineHeight: fs(20), color: colors.ink },
   estimate: { gap: 6, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.page, borderWidth: 1, borderColor: colors.line },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
-  rowK: { fontFamily: font.regular, fontSize: 13.5, color: colors.ink2 },
-  rowV: { fontFamily: font.semibold, fontSize: 13.5, color: colors.ink },
+  rowK: { fontFamily: font.regular, fontSize: fs(13.5), color: colors.ink2 },
+  rowV: { fontFamily: font.semibold, fontSize: fs(13.5), color: colors.ink },
   rowTotal: { marginTop: 4, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.line },
-  rowTotalK: { fontFamily: font.bold, fontSize: 15, color: colors.ink },
+  rowTotalK: { fontFamily: font.bold, fontSize: fs(15), color: colors.ink },
 
   errorBox: {
     flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start', marginTop: spacing.lg,
     padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.redSoft,
   },
-  error: { fontFamily: font.medium, fontSize: 13, color: colors.red, lineHeight: 19, flex: 1 },
+  error: { fontFamily: font.medium, fontSize: fs(13), color: colors.red, lineHeight: fs(19), flex: 1 },
 
   footer: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: spacing.md, backgroundColor: colors.white,
+    position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: spacing.md, backgroundColor: colors.card,
     paddingHorizontal: spacing.lg, paddingTop: spacing.md, ...elevation.e3,
   },
 });

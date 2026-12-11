@@ -30,7 +30,7 @@ import ShopTheReel from '../../src/home/ShopTheReel';
 import ProductRail from '../../src/home/ProductRail';
 import BrandStrip from '../../src/home/BrandStrip';
 import { CategoryQuads } from '../../src/home/Collections';
-import { colors, font, radius, spacing, type } from '../../src/theme';
+import { colors, font, radius, spacing, type, fs } from '../../src/theme';
 import { PressScale, Stripes } from '../../src/ui';
 import { useApp } from '../../src/store';
 
@@ -315,5 +315,5 @@ const s = StyleSheet.create({
   addCarBody: { ...type.small, marginTop: 1 },
 
   signoff: { alignItems: 'center', gap: spacing.sm, marginTop: spacing.xxxl },
-  signoffText: { fontFamily: font.medium, fontSize: 12, color: colors.muted },
+  signoffText: { fontFamily: font.medium, fontSize: fs(12), color: colors.muted },
 });

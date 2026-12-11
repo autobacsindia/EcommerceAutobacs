@@ -17,7 +17,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensio
 import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
-import { colors, elevation, font, motion, radius, spacing } from '../theme';
+import { colors, elevation, font, motion, radius, spacing, fs } from '../theme';
 import { IconButton } from './primitives';
 
 export function Sheet({
@@ -123,6 +123,6 @@ const s = StyleSheet.create({
   },
   handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line, marginTop: 8, marginBottom: 4 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: spacing.lg, paddingRight: spacing.sm, paddingVertical: spacing.sm },
-  title: { fontFamily: font.heading, fontSize: 18, color: colors.ink },
+  title: { fontFamily: font.heading, fontSize: fs(18), color: colors.ink },
   footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
 });

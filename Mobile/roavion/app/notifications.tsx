@@ -12,7 +12,7 @@ import { useMemo } from 'react';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, font, spacing, type } from '../src/theme';
+import { colors, font, spacing, type, fs } from '../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, StaggerIn, StripeLoader, haptic, useToast } from '../src/ui';
 import { useApp } from '../src/store';
 import { useInbox } from '../src/notifications/useInbox';
@@ -165,7 +165,7 @@ export default function NotificationsScreen() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  list: { flex: 1, backgroundColor: colors.white },
+  list: { flex: 1, backgroundColor: colors.card },
   section: {
     ...type.overline,
     color: colors.muted,
@@ -181,12 +181,12 @@ const s = StyleSheet.create({
   iconProduct: { backgroundColor: colors.greenFaint, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.greenSoft },
   body: { flex: 1, gap: 3 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
-  title: { flex: 1, fontFamily: font.medium, fontSize: 15, color: colors.ink },
+  title: { flex: 1, fontFamily: font.medium, fontSize: fs(15), color: colors.ink },
   titleUnread: { fontFamily: font.bold },
   when: { ...type.caption, color: colors.muted },
   whenUnread: { color: colors.green, fontFamily: font.semibold },
   text: { flex: 1, ...type.small, color: colors.muted },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.green },
-  markAll: { fontFamily: font.semibold, fontSize: 14, color: colors.green, paddingHorizontal: spacing.xs },
+  markAll: { fontFamily: font.semibold, fontSize: fs(14), color: colors.green, paddingHorizontal: spacing.xs },
   footer: { alignSelf: 'center', marginVertical: spacing.lg },
 });

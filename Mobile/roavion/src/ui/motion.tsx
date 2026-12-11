@@ -8,6 +8,7 @@
  */
 import { Platform, Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { getSettings } from '../settings';
 import type { ReactNode } from 'react';
 import Animated, { FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 import { motion } from '../theme';
@@ -15,8 +16,9 @@ import { motion } from '../theme';
 // ── haptics ─────────────────────────────────────────────────────────────────
 
 const canBuzz = Platform.OS === 'ios' || Platform.OS === 'android';
+// Settings → Vibration. Read per call, so the switch applies at once.
 const safe = (p: () => Promise<void>) => {
-  if (canBuzz) p().catch(() => {});
+  if (canBuzz && getSettings().vibration) p().catch(() => {});
 };
 
 /**

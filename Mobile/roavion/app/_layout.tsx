@@ -25,7 +25,7 @@ import {
   DMSans_700Bold,
 } from '@expo-google-fonts/dm-sans';
 import { AppProvider } from '../src/store';
-import { colors, font } from '../src/theme';
+import { colors, font, fs, isDark } from '../src/theme';
 import { ErrorState, LaunchIntro, OfflineBanner, ToastProvider } from '../src/ui';
 import { View } from 'react-native';
 import type { ErrorBoundaryProps } from 'expo-router';
@@ -74,13 +74,13 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <AppProvider>
           <ToastProvider>
-          <StatusBar style="dark" />
+          <StatusBar style={isDark ? 'light' : 'dark'} />
           <Stack
             screenOptions={{
               // Design "A clean light": white bars, ink text, hairline-free.
               headerStyle: { backgroundColor: colors.card },
               headerTintColor: colors.ink,
-              headerTitleStyle: { fontFamily: font.heading, fontSize: 17, color: colors.ink },
+              headerTitleStyle: { fontFamily: font.heading, fontSize: fs(17), color: colors.ink },
               headerBackButtonDisplayMode: 'minimal',
               headerShadowVisible: false,
               contentStyle: { backgroundColor: colors.bg },
@@ -100,6 +100,7 @@ export default function RootLayout() {
             <Stack.Screen name="saved" options={{ title: 'Saved items' }} />
             <Stack.Screen name="order/[id]" options={{ title: 'Order' }} />
             <Stack.Screen name="notifications" options={{ title: 'Updates' }} />
+            <Stack.Screen name="settings" options={{ title: 'Settings' }} />
             <Stack.Screen name="garage" options={{ headerShown: false }} />
             <Stack.Screen name="showroom" options={{ headerShown: false }} />
             <Stack.Screen name="reels/new" options={{ title: 'Post a reel', presentation: 'modal' }} />

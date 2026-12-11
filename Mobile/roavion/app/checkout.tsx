@@ -21,7 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { api, ApiError } from '../src/api/client';
 import { checkoutFingerprint, classifyCreatePaymentError, reusableOrderId, type PendingOrder } from '../src/checkout/pendingOrder';
 import { Photo } from '../src/components/ui';
-import { colors, elevation, font, inr, radius, spacing, type } from '../src/theme';
+import { colors, elevation, font, inr, radius, spacing, type, fs } from '../src/theme';
 import { Card, EmptyState, Overline, PremiumButton, haptic } from '../src/ui';
 import { useApp } from '../src/store';
 import { ADDRESS_FIELD_TEXT, ADDRESS_LIMITS, firstAddressProblem } from '../src/deliveryAddress';
@@ -523,12 +523,12 @@ const s = StyleSheet.create({
   steps: { flexDirection: 'row', marginBottom: spacing.lg, paddingHorizontal: spacing.xs },
   step: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   stepDot: {
-    width: 22, height: 22, borderRadius: 11, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.chrome,
+    width: 22, height: 22, borderRadius: 11, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.chrome,
     alignItems: 'center', justifyContent: 'center',
   },
   stepDotOn: { backgroundColor: colors.green, borderColor: colors.green },
-  stepNum: { fontFamily: font.bold, fontSize: 11, color: colors.muted },
-  stepLabel: { fontFamily: font.semibold, fontSize: 12, color: colors.muted },
+  stepNum: { fontFamily: font.bold, fontSize: fs(11), color: colors.muted },
+  stepLabel: { fontFamily: font.semibold, fontSize: fs(12), color: colors.muted },
   stepLine: { flex: 1, height: 2, borderRadius: 1, backgroundColor: colors.line, marginHorizontal: 4 },
 
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
@@ -537,25 +537,25 @@ const s = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
 
-  label: { fontFamily: font.semibold, fontSize: 12.5, color: colors.ink2, marginBottom: 6 },
+  label: { fontFamily: font.semibold, fontSize: fs(12.5), color: colors.ink2, marginBottom: 6 },
   input: {
     backgroundColor: colors.page, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line,
-    paddingHorizontal: spacing.md, height: 50, fontFamily: font.regular, fontSize: 15,
+    paddingHorizontal: spacing.md, height: 50, fontFamily: font.regular, fontSize: fs(15),
     color: colors.ink, marginBottom: spacing.md,
   },
-  inputFocus: { backgroundColor: colors.white, borderColor: colors.green, borderWidth: 1.5 },
+  inputFocus: { backgroundColor: colors.card, borderColor: colors.green, borderWidth: 1.5 },
 
   sumRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.md },
   sumImage: { width: 48, height: 48, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line },
-  sumName: { fontFamily: font.medium, fontSize: 13.5, lineHeight: 18, color: colors.ink },
+  sumName: { fontFamily: font.medium, fontSize: fs(13.5), lineHeight: fs(18), color: colors.ink },
   sumQty: { ...type.caption, color: colors.muted },
-  sumValue: { fontFamily: font.semibold, fontSize: 14, color: colors.ink },
+  sumValue: { fontFamily: font.semibold, fontSize: fs(14), color: colors.ink },
   sumTotal: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.lg,
     paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.line,
   },
-  sumTotalLabel: { fontFamily: font.semibold, fontSize: 15, color: colors.ink },
-  sumTotalValue: { fontFamily: font.heading, fontSize: 18, color: colors.ink },
+  sumTotalLabel: { fontFamily: font.semibold, fontSize: fs(15), color: colors.ink },
+  sumTotalValue: { fontFamily: font.heading, fontSize: fs(18), color: colors.ink },
   secure: {
     flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start', marginTop: spacing.md,
     padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.greenFaint,
@@ -563,24 +563,24 @@ const s = StyleSheet.create({
   secureText: { ...type.caption, color: colors.ink2, flex: 1 },
   b2bNote: { ...type.caption, color: colors.muted, marginTop: spacing.lg },
   quoteRetry: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
-  quoteRetryText: { fontFamily: font.medium, fontSize: 12.5, color: colors.green, flex: 1 },
+  quoteRetryText: { fontFamily: font.medium, fontSize: fs(12.5), color: colors.green, flex: 1 },
 
   errorBox: {
     flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start', marginTop: spacing.lg,
     padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.redSoft,
   },
-  error: { fontFamily: font.medium, fontSize: 13, color: colors.red, lineHeight: 19, flex: 1 },
+  error: { fontFamily: font.medium, fontSize: fs(13), color: colors.red, lineHeight: fs(19), flex: 1 },
 
   bar: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.white,
+    position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.card,
     borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl,
     paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.md, ...elevation.e3,
   },
   barRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  barLabel: { fontFamily: font.semibold, fontSize: 14, color: colors.ink2 },
-  barTotal: { fontFamily: font.extrabold, fontSize: 20, color: colors.ink },
+  barLabel: { fontFamily: font.semibold, fontSize: fs(14), color: colors.ink2 },
+  barTotal: { fontFamily: font.extrabold, fontSize: fs(20), color: colors.ink },
   barHint: { ...type.caption, color: colors.muted },
-  barMissing: { fontFamily: font.medium, fontSize: 12.5, color: colors.ink2, textAlign: 'center' },
+  barMissing: { fontFamily: font.medium, fontSize: fs(12.5), color: colors.ink2, textAlign: 'center' },
   barTrust: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   barTrustText: { ...type.tiny, color: colors.muted },
 });

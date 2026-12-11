@@ -7,7 +7,7 @@
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image, type ImageStyle } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { CHROME_FONT_SCALE, colors, font, radius, spacing, type } from '../theme';
+import { CHROME_FONT_SCALE, colors, font, radius, spacing, type, fs } from '../theme';
 import {
   Badge as PBadge,
   Card as PCard,
@@ -223,7 +223,7 @@ export function Photo({ uri, style, contentFit = 'contain' }: { uri?: string; st
   return (
     <Image
       source={{ uri }}
-      style={[{ backgroundColor: colors.white }, style]}
+      style={[{ backgroundColor: colors.card }, style]}
       contentFit={contentFit}
       transition={180}
       cachePolicy="memory-disk"
@@ -265,7 +265,7 @@ export function Skeleton({ width, height, radius: r = radius.sm, style }: { widt
 
 const s = StyleSheet.create({
   divider: { height: 1, backgroundColor: colors.line, marginVertical: spacing.lg },
-  seeAll: { fontFamily: font.semibold, fontSize: 13, color: colors.green },
+  seeAll: { fontFamily: font.semibold, fontSize: fs(13), color: colors.green },
 
   // On the white page a section is defined by whitespace, not a box.
   panel: {
@@ -279,9 +279,9 @@ const s = StyleSheet.create({
     padding: spacing.lg,
     paddingBottom: spacing.md,
   },
-  panelTitle: { fontFamily: font.heading, fontSize: 18, lineHeight: 24, letterSpacing: -0.2, color: colors.ink },
-  panelSub: { fontFamily: font.regular, fontSize: 12.5, lineHeight: 17, color: colors.muted, marginTop: 2 },
-  textLink: { fontFamily: font.semibold, fontSize: 13.5, color: colors.green },
+  panelTitle: { fontFamily: font.heading, fontSize: fs(18), lineHeight: fs(24), letterSpacing: -0.2, color: colors.ink },
+  panelSub: { fontFamily: font.regular, fontSize: fs(12.5), lineHeight: fs(17), color: colors.muted, marginTop: 2 },
+  textLink: { fontFamily: font.semibold, fontSize: fs(13.5), color: colors.green },
 
   chip: {
     paddingHorizontal: spacing.md,
@@ -289,13 +289,13 @@ const s = StyleSheet.create({
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.lineStrong,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
   },
   chipOn: { borderColor: colors.green, backgroundColor: colors.greenSoft },
-  chipText: { fontFamily: font.medium, fontSize: 12.5, color: colors.ink2 },
+  chipText: { fontFamily: font.medium, fontSize: fs(12.5), color: colors.ink2 },
   chipTextOn: { fontFamily: font.semibold, color: colors.green },
 
-  miniLabel: { fontFamily: font.medium, fontSize: 11.5, lineHeight: 15, color: colors.ink2, marginTop: 6 },
+  miniLabel: { fontFamily: font.medium, fontSize: fs(11.5), lineHeight: fs(15), color: colors.ink2, marginTop: 6 },
 
   photoEmpty: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.page },
 });

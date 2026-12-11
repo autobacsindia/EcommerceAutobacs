@@ -13,12 +13,12 @@ import type { Reel, ReelStatus } from '../../src/api/reels';
 import { ApiError } from '../../src/api/client';
 import { useMyReels } from '../../src/reels/useReels';
 import { useApp } from '../../src/store';
-import { alpha, colors, elevation, font, palette, radius, spacing, type } from '../../src/theme';
+import { alpha, colors, elevation, font, palette, radius, spacing, type, fs } from '../../src/theme';
 import { EmptyState, ErrorState, Overline, PremiumButton, Shimmer, StripeLoader } from '../../src/ui';
 
 const STATUS: Record<ReelStatus, { label: string; bg: string; fg: string; icon: keyof typeof Ionicons.glyphMap }> = {
-  processing: { label: 'Preparing video', bg: colors.gold, fg: colors.ink, icon: 'sync' },
-  pending: { label: 'Under review', bg: colors.gold, fg: colors.ink, icon: 'time' },
+  processing: { label: 'Preparing video', bg: colors.gold, fg: colors.onAccent, icon: 'sync' },
+  pending: { label: 'Under review', bg: colors.gold, fg: colors.onAccent, icon: 'time' },
   approved: { label: 'Live', bg: colors.green, fg: colors.white, icon: 'checkmark-circle' },
   rejected: { label: 'Not approved', bg: colors.red, fg: colors.white, icon: 'close-circle' },
   removed: { label: 'Removed', bg: colors.carbon2, fg: colors.white, icon: 'remove-circle' },
@@ -187,18 +187,18 @@ const s = StyleSheet.create({
     borderWidth: 1, borderColor: colors.line, paddingVertical: spacing.lg, ...elevation.e1,
   },
   stat: { flex: 1, alignItems: 'center', gap: 2 },
-  statNum: { fontFamily: font.extrabold, fontSize: 22, color: colors.ink },
+  statNum: { fontFamily: font.extrabold, fontSize: fs(22), color: colors.ink },
   statLabel: { color: colors.muted },
   statDivider: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: colors.line },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, rowGap: spacing.xl },
   thumb: { borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.carbon, ...elevation.e1 },
   thumbTop: { position: 'absolute', top: spacing.sm, left: spacing.sm, right: spacing.sm },
   thumbBottom: { position: 'absolute', left: spacing.sm, bottom: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  thumbStat: { fontFamily: font.bold, fontSize: 12, color: colors.white },
+  thumbStat: { fontFamily: font.bold, fontSize: fs(12), color: colors.white },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 4 },
-  pillText: { fontFamily: font.bold, fontSize: 11 },
-  product: { fontFamily: font.semibold, fontSize: 13, color: colors.ink, marginTop: spacing.sm },
-  caption: { fontFamily: font.regular, fontSize: 12.5, color: colors.muted, lineHeight: 17, marginTop: 2 },
+  pillText: { fontFamily: font.bold, fontSize: fs(11) },
+  product: { fontFamily: font.semibold, fontSize: fs(13), color: colors.ink, marginTop: spacing.sm },
+  caption: { fontFamily: font.regular, fontSize: fs(12.5), color: colors.muted, lineHeight: fs(17), marginTop: 2 },
   reason: { flexDirection: 'row', gap: 4, backgroundColor: colors.redSoft, borderRadius: radius.sm, padding: spacing.sm, marginTop: spacing.sm },
-  reasonText: { flex: 1, fontFamily: font.regular, fontSize: 12, lineHeight: 16, color: colors.ink2 },
+  reasonText: { flex: 1, fontFamily: font.regular, fontSize: fs(12), lineHeight: fs(16), color: colors.ink2 },
 });

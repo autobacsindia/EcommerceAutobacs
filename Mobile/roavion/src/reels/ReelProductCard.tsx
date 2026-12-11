@@ -12,7 +12,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import type { ReelProduct } from '../api/reels';
-import { colors, elevation, font, radius, spacing } from '../theme';
+import { colors, elevation, font, radius, spacing, fs } from '../theme';
 import { PremiumButton, Price, PressScale, Rating } from '../ui';
 
 const STOCK: Record<ReelProduct['availability'], { label: string; color: string }> = {
@@ -103,20 +103,20 @@ const s = StyleSheet.create({
     borderRadius: radius.md,
     padding: spacing.sm + 2,
     gap: spacing.sm + 2,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     ...elevation.e2,
   },
   top: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   photoWell: {
-    width: 52, height: 52, borderRadius: radius.sm, backgroundColor: colors.white, padding: 3,
+    width: 52, height: 52, borderRadius: radius.sm, backgroundColor: colors.card, padding: 3,
     borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
   },
   photo: { width: '100%', height: '100%' },
-  title: { fontFamily: font.semibold, fontSize: 13.5, lineHeight: 18, color: colors.ink },
+  title: { fontFamily: font.semibold, fontSize: fs(13.5), lineHeight: fs(18), color: colors.ink },
   priceRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, marginTop: 4 },
-  from: { fontFamily: font.regular, fontSize: 11.5, color: colors.muted, marginBottom: 2 },
+  from: { fontFamily: font.regular, fontSize: fs(11.5), color: colors.muted, marginBottom: 2 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, flexWrap: 'wrap' },
-  meta: { fontFamily: font.medium, fontSize: 11.5 },
+  meta: { fontFamily: font.medium, fontSize: fs(11.5) },
   dot: { color: colors.chrome, marginHorizontal: 2 },
   stockDot: { width: 6, height: 6, borderRadius: 3 },
   actions: { flexDirection: 'row', gap: spacing.sm },

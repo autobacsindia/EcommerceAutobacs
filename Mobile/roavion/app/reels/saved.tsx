@@ -17,7 +17,7 @@ import type { Reel } from '../../src/api/reels';
 import { ApiError } from '../../src/api/client';
 import { useReelFeed } from '../../src/reels/useReels';
 import { useApp } from '../../src/store';
-import { alpha, colors, elevation, font, palette, radius, spacing, type } from '../../src/theme';
+import { alpha, colors, elevation, font, palette, radius, spacing, type, fs } from '../../src/theme';
 import { EmptyState, ErrorState, Shimmer, StripeLoader } from '../../src/ui';
 
 const GAP = spacing.md;
@@ -159,7 +159,7 @@ const s = StyleSheet.create({
   thumb: { borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.carbon, ...elevation.e1 },
   thumbTop: { position: 'absolute', top: spacing.sm, right: spacing.sm },
   thumbBottom: { position: 'absolute', left: spacing.sm, right: spacing.sm, bottom: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  thumbStat: { flex: 1, fontFamily: font.bold, fontSize: 12, color: colors.white },
-  product: { fontFamily: font.semibold, fontSize: 13, color: colors.ink, marginTop: spacing.sm },
-  price: { fontFamily: font.bold, fontSize: 13, color: colors.ink, marginTop: 2 },
+  thumbStat: { flex: 1, fontFamily: font.bold, fontSize: fs(12), color: colors.white },
+  product: { fontFamily: font.semibold, fontSize: fs(13), color: colors.ink, marginTop: spacing.sm },
+  price: { fontFamily: font.bold, fontSize: fs(13), color: colors.ink, marginTop: 2 },
 });

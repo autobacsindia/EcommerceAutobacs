@@ -26,7 +26,7 @@ import { pickerErrorText } from '../../src/reels/videoType';
 import { reelKeys } from '../../src/reels/useReels';
 import { ProgressRing } from '../../src/reels/ProgressRing';
 import { useApp } from '../../src/store';
-import { alpha, colors, elevation, font, palette, radius, spacing, type } from '../../src/theme';
+import { alpha, colors, elevation, font, palette, radius, spacing, type, fs } from '../../src/theme';
 import { GlassChip, Overline, PremiumButton, Price, PressScale, StripeLoader, Stripes, haptic } from '../../src/ui';
 import { KeyboardPage } from '../../src/ui/KeyboardPage';
 
@@ -423,23 +423,23 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
     backgroundColor: colors.goldSoft, padding: spacing.md, borderRadius: radius.md, marginBottom: spacing.sm,
   },
-  demoText: { flex: 1, fontFamily: font.medium, fontSize: 12.5, color: colors.ink2 },
+  demoText: { flex: 1, fontFamily: font.medium, fontSize: fs(12.5), color: colors.ink2 },
   stepHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.xl, marginBottom: spacing.md },
   stepNum: {
     width: 30, height: 30, borderRadius: 15, borderWidth: 1.5, borderColor: colors.chrome,
-    alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card,
   },
   stepNumDone: { backgroundColor: colors.green, borderColor: colors.green },
-  stepNumText: { fontFamily: font.heading, fontSize: 13, color: colors.ink2 },
-  hint: { fontFamily: font.regular, fontSize: 12, color: colors.muted, marginTop: spacing.sm },
-  help: { flex: 1, fontFamily: font.regular, fontSize: 13, color: colors.ink2, lineHeight: 18 },
+  stepNumText: { fontFamily: font.heading, fontSize: fs(13), color: colors.ink2 },
+  hint: { fontFamily: font.regular, fontSize: fs(12), color: colors.muted, marginTop: spacing.sm },
+  help: { flex: 1, fontFamily: font.regular, fontSize: fs(13), color: colors.ink2, lineHeight: fs(18) },
   tip: { flexDirection: 'row', gap: spacing.sm, backgroundColor: colors.greenFaint, borderRadius: radius.md, padding: spacing.md },
 
   pickHero: {
     backgroundColor: colors.carbon, borderRadius: radius.xl, padding: spacing.xl, gap: spacing.sm, overflow: 'hidden', ...elevation.e2,
   },
-  pickTitle: { fontFamily: font.heading, fontSize: 20, lineHeight: 26, color: colors.white, marginTop: spacing.sm },
-  pickBody: { fontFamily: font.regular, fontSize: 13, color: colors.onDarkMuted },
+  pickTitle: { fontFamily: font.heading, fontSize: fs(20), lineHeight: fs(26), color: colors.white, marginTop: spacing.sm },
+  pickBody: { fontFamily: font.regular, fontSize: fs(13), color: colors.onDarkMuted },
   pickRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
 
   previewRow: { flexDirection: 'row', gap: spacing.lg, alignItems: 'center' },
@@ -450,24 +450,24 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.card,
     borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, paddingHorizontal: spacing.lg, height: 50, ...elevation.e1,
   },
-  searchInput: { flex: 1, fontFamily: font.regular, fontSize: 15, color: colors.ink },
+  searchInput: { flex: 1, fontFamily: font.regular, fontSize: fs(15), color: colors.ink },
   results: { marginTop: spacing.md, backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
   result: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
   resultDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-  resultImg: { width: 48, height: 48, borderRadius: radius.sm, backgroundColor: colors.white },
-  resultTitle: { flex: 1, fontFamily: font.medium, fontSize: 13.5, lineHeight: 18, color: colors.ink },
+  resultImg: { width: 48, height: 48, borderRadius: radius.sm, backgroundColor: colors.card },
+  resultTitle: { flex: 1, fontFamily: font.medium, fontSize: fs(13.5), lineHeight: fs(18), color: colors.ink },
 
   tagged: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.card, padding: spacing.md,
     borderRadius: radius.lg, borderWidth: 1.5, borderColor: colors.green, ...elevation.e1,
   },
-  tagImg: { width: 56, height: 56, borderRadius: radius.sm, backgroundColor: colors.white },
-  tagOver: { fontFamily: font.medium, fontSize: 11.5, color: colors.muted },
-  tagTitle: { fontFamily: font.semibold, fontSize: 14, lineHeight: 19, color: colors.ink },
+  tagImg: { width: 56, height: 56, borderRadius: radius.sm, backgroundColor: colors.card },
+  tagOver: { fontFamily: font.medium, fontSize: fs(11.5), color: colors.muted },
+  tagTitle: { fontFamily: font.semibold, fontSize: fs(14), lineHeight: fs(19), color: colors.ink },
 
   caption: {
     minHeight: 110, backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line,
-    padding: spacing.lg, fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: colors.ink, textAlignVertical: 'top',
+    padding: spacing.lg, fontFamily: font.regular, fontSize: fs(15), lineHeight: fs(21), color: colors.ink, textAlignVertical: 'top',
   },
 
   bar: {
@@ -480,17 +480,17 @@ const s = StyleSheet.create({
   centerText: { textAlign: 'center', maxWidth: 320 },
   ringInner: { width: 144, height: 144, borderRadius: 72, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.carbon },
   ringShade: { ...StyleSheet.absoluteFill, backgroundColor: alpha(palette.ink, 0.45) },
-  ringPct: { fontFamily: font.extrabold, fontSize: 30, color: colors.white },
+  ringPct: { fontFamily: font.extrabold, fontSize: fs(30), color: colors.white },
 
   timeline: { flexDirection: 'row', marginTop: spacing.xl, alignSelf: 'stretch', justifyContent: 'space-between' },
   tlItem: { flex: 1, alignItems: 'center' },
   tlTrack: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', justifyContent: 'center' },
   tlDot: {
-    width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colors.chrome, backgroundColor: colors.white,
+    width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colors.chrome, backgroundColor: colors.card,
     alignItems: 'center', justifyContent: 'center', zIndex: 1,
   },
   tlDotDone: { backgroundColor: colors.green, borderColor: colors.green },
   tlDotNow: { borderColor: colors.green, borderWidth: 6 },
   tlLine: { position: 'absolute', left: '50%', right: '-50%', height: 2, backgroundColor: colors.line },
-  tlLabel: { fontFamily: font.medium, fontSize: 12, color: colors.ink2, marginTop: spacing.sm, textAlign: 'center' },
+  tlLabel: { fontFamily: font.medium, fontSize: fs(12), color: colors.ink2, marginTop: spacing.sm, textAlign: 'center' },
 });

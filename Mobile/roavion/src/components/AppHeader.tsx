@@ -18,12 +18,13 @@ import { Image as RNImage, ScrollView, StyleSheet, Text, View, type StyleProp, t
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, font, radius, spacing } from '../theme';
+import { colors, font, radius, spacing, fs, isDark } from '../theme';
 import { useApp } from '../store';
 import { CountBubble, PressScale } from '../ui';
 import { useInbox } from '../notifications/useInbox';
 
-const LOGO = require('../../assets/autobacs-logo.png');
+// Dark mode: the same logo with the black wordmark in white (assets/autobacs-logo-dark.png).
+const LOGO = isDark ? require('../../assets/autobacs-logo-dark.png') : require('../../assets/autobacs-logo.png');
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -130,7 +131,7 @@ export default memo(AppHeader);
 
 const s = StyleSheet.create({
   wrap: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.line,
     zIndex: 2,
@@ -142,7 +143,7 @@ const s = StyleSheet.create({
   badge: { position: 'absolute', top: 4, right: 2 },
 
   titleRow: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm },
-  title: { fontFamily: font.extrabold, fontSize: 30, lineHeight: 36, letterSpacing: -0.5, color: colors.ink },
+  title: { fontFamily: font.extrabold, fontSize: fs(30), lineHeight: fs(36), letterSpacing: -0.5, color: colors.ink },
 
   search: {
     flexDirection: 'row',
@@ -153,7 +154,7 @@ const s = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.searchFill,
   },
-  searchText: { flex: 1, fontFamily: font.regular, fontSize: 15, color: colors.muted },
+  searchText: { flex: 1, fontFamily: font.regular, fontSize: fs(15), color: colors.muted },
 
   chips: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg },
   chip: {
@@ -165,9 +166,9 @@ const s = StyleSheet.create({
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.line,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
   },
   chipOn: { backgroundColor: colors.greenSoft, borderColor: colors.greenSoft },
-  chipText: { fontFamily: font.medium, fontSize: 13.5, color: colors.ink2 },
+  chipText: { fontFamily: font.medium, fontSize: fs(13.5), color: colors.ink2 },
   chipTextOn: { fontFamily: font.bold, color: colors.green },
 });

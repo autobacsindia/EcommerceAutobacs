@@ -12,7 +12,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { fitLabel, fitStatus } from '../garage/fitment';
 import { useCarFit } from '../garage/useCarFit';
-import { colors, font, radius } from '../theme';
+import { colors, font, radius, fs } from '../theme';
 
 const LINE_HEIGHT = 20;
 
@@ -50,5 +50,5 @@ const s = StyleSheet.create({
   },
   pillFits: { backgroundColor: colors.greenSoft },
   pillNot: { backgroundColor: colors.page },
-  text: { fontFamily: font.bold, fontSize: 10.5, letterSpacing: 0.1, flexShrink: 1 },
+  text: { fontFamily: font.bold, fontSize: fs(10.5), letterSpacing: 0.1, flexShrink: 1 },
 });

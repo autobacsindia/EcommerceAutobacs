@@ -15,7 +15,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { isOnline, subscribe } from '../net/connectivity';
 import { pingApi } from '../api/client';
-import { colors, font, radius, spacing } from '../theme';
+import { colors, font, radius, spacing, fs } from '../theme';
 import { haptic } from './motion';
 
 const RECHECK_MS = 12_000;
@@ -87,7 +87,7 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.inverseSurface,
     borderRadius: radius.pill,
     paddingLeft: spacing.md,
     paddingRight: 6,
@@ -97,7 +97,7 @@ const s = StyleSheet.create({
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
   },
-  text: { color: colors.white, fontFamily: font.medium, fontSize: 13 },
+  text: { color: colors.white, fontFamily: font.medium, fontSize: fs(13) },
   retry: { backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 5 },
-  retryText: { color: colors.white, fontFamily: font.bold, fontSize: 12 },
+  retryText: { color: colors.white, fontFamily: font.bold, fontSize: fs(12) },
 });

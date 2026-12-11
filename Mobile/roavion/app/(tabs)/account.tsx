@@ -10,16 +10,14 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, elevation, font, radius, spacing, type } from '../../src/theme';
+import { colors, elevation, font, radius, spacing, type, fs } from '../../src/theme';
 import { Image } from 'expo-image';
 import { PremiumButton, PressScale, Shimmer } from '../../src/ui';
 import { useApp } from '../../src/store';
+import { PRIVACY_URL, SITE, SUPPORT_EMAIL, SUPPORT_PHONE, WHATSAPP_URL } from '../../src/support';
 
 const BADGE = require('../../assets/icon.png');
 
-const SITE = (Constants.expoConfig?.extra as { siteUrl?: string } | undefined)?.siteUrl ?? 'https://www.autobacsindia.com';
-const SUPPORT_EMAIL = 'support@autobacsindia.com';
-const SUPPORT_PHONE = '+919895257905';
 
 type Row = {
   icon: keyof typeof Ionicons.glyphMap;
@@ -97,6 +95,9 @@ export default function AccountScreen() {
         {/* WhatsApp-style: large bold title, then the profile as a chat row. */}
         <View style={[s.header, { paddingTop: insets.top + spacing.md }]}>
           <Text style={s.title} accessibilityRole="header">Account</Text>
+          <PressScale onPress={() => router.push('/settings')} haptic="selection" style={s.gear} accessibilityRole="button" accessibilityLabel="Settings" hitSlop={8}>
+            <Ionicons name="settings-outline" size={24} color={colors.ink} />
+          </PressScale>
         </View>
 
         <View style={{ paddingHorizontal: spacing.lg }}>
@@ -166,7 +167,7 @@ export default function AccountScreen() {
           title="Help"
           rows={[
             { icon: 'call-outline', label: 'Call us', onPress: () => open(`tel:${SUPPORT_PHONE}`) },
-            { icon: 'logo-whatsapp', label: 'WhatsApp a specialist', onPress: () => open(`https://wa.me/${SUPPORT_PHONE.replace('+', '')}`) },
+            { icon: 'logo-whatsapp', label: 'WhatsApp a specialist', onPress: () => open(WHATSAPP_URL) },
             { icon: 'mail-outline', label: 'Email support', onPress: () => open(`mailto:${SUPPORT_EMAIL}`) },
             { icon: 'cube-outline', label: 'Track an order', onPress: () => open(`${SITE}/track`) },
           ]}
@@ -175,7 +176,7 @@ export default function AccountScreen() {
         <RowList
           title="About"
           rows={[
-            { icon: 'shield-outline', label: 'Privacy policy', onPress: () => open(`${SITE}/privacy`) },
+            { icon: 'shield-outline', label: 'Privacy policy', onPress: () => open(PRIVACY_URL) },
             { icon: 'document-text-outline', label: 'Terms and conditions', onPress: () => open(`${SITE}/terms`) },
             { icon: 'car-outline', label: 'Shipping and delivery', onPress: () => open(`${SITE}/shipping`) },
             { icon: 'globe-outline', label: 'Visit our website', onPress: () => open(SITE) },
@@ -202,8 +203,9 @@ export default function AccountScreen() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  header: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md, backgroundColor: colors.bg },
-  title: { fontFamily: font.extrabold, fontSize: 30, color: colors.ink, letterSpacing: -0.5 },
+  header: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md, backgroundColor: colors.bg, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  gear: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, ...elevation.e1 },
+  title: { fontFamily: font.extrabold, fontSize: fs(30), color: colors.ink, letterSpacing: -0.5 },
   profile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg },
   profileRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   signedOut: { padding: spacing.lg },
@@ -212,17 +214,17 @@ const s = StyleSheet.create({
     width: 56, height: 56, borderRadius: 28, backgroundColor: colors.green, overflow: 'hidden',
     alignItems: 'center', justifyContent: 'center',
   },
-  avatarText: { fontFamily: font.extrabold, fontSize: 22, color: colors.white },
-  name: { fontFamily: font.bold, fontSize: 17, color: colors.ink },
+  avatarText: { fontFamily: font.extrabold, fontSize: fs(22), color: colors.white },
+  name: { fontFamily: font.bold, fontSize: fs(17), color: colors.ink },
   email: { ...type.small, color: colors.muted, marginTop: 2 },
 
   groupTitle: { ...type.overline, color: colors.muted, marginBottom: spacing.sm, marginLeft: 4 },
-  group: { backgroundColor: colors.white, borderRadius: radius.lg, overflow: 'hidden', ...elevation.e1 },
+  group: { backgroundColor: colors.card, borderRadius: radius.lg, overflow: 'hidden', ...elevation.e1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.lg, paddingRight: spacing.md, minHeight: 60 },
   // Chat-row divider: inset to start after the round icon.
   rowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   rowIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
-  rowLabel: { flex: 1, fontFamily: font.medium, fontSize: 15, color: colors.ink },
+  rowLabel: { flex: 1, fontFamily: font.medium, fontSize: fs(15), color: colors.ink },
 
   version: { ...type.caption, color: colors.muted, textAlign: 'center', marginTop: spacing.xl },
 });
