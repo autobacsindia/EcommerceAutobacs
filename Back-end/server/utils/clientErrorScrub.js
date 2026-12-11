@@ -28,18 +28,46 @@ const SECRET_PAIR = /\b(pass(?:word|wd)?|pwd|secret|token|access[_-]?token|refre
 const LONG_DIGITS = /(?:\+?\d[\s-]?){8,}\d/g;
 // Long random-looking tokens (presigned URLs, session ids, hashes).
 const LONG_TOKEN = /\b[A-Za-z0-9_-]{32,}\b/g;
-const QUERY = /\?[^\s#'")]*/g;
+// A query string, optionally preceded by React's error-page address. React's own
+// query ("?args[]=HTML&args[]=") is the only clue to WHAT a minified error was about,
+// and it holds React's words, not the shopper's — so it is kept (the other rules
+// still run over it).
+const QUERY = /(react\.dev\/errors\/\d+)?\?[^\s#'")]*/g;
+// The ":line:col" a stack frame puts after a script URL. Vercel adds "?dpl=…" to every
+// chunk URL, so without this the query rule ate the position of EVERY frame and no
+// Chrome stack could be traced back to our code.
+const FRAME_POSITION = /(?::\d{1,7}){1,2}$/;
 
-/** Removes personal data and secrets from free text. */
-export function scrubText(value, max) {
+function scrubQuery(match, reactErrorPage) {
+  if (reactErrorPage) return match;
+  const position = match.match(FRAME_POSITION);
+  return `?[query]${position ? position[0] : ''}`;
+}
+
+/**
+ * A readable page address segment ("toyota-innova-crysta-facelift-kit-2026"): lower
+ * case, three or more hyphen-joined parts, at least two of them real words. Product
+ * and blog slugs are public, and replacing them with [token] hid WHICH page broke.
+ * Random tokens (hex, base64, UUIDs) do not read as words, so they are still removed.
+ */
+export function isReadableSlug(text) {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+){2,}$/.test(text)) return false;
+  return text.split('-').filter((part) => /^[a-z]{3,}$/.test(part) && /[aeiou]/.test(part)).length >= 2;
+}
+
+/**
+ * Removes personal data and secrets from free text.
+ * `keepSlugs` (page paths only) leaves readable slugs alone; see isReadableSlug.
+ */
+export function scrubText(value, max, { keepSlugs = false } = {}) {
   if (typeof value !== 'string') return '';
   let s = value.slice(0, max * 2);
   s = s.replace(EMAIL, '[email]')
     .replace(JWT, '[token]')
     .replace(BEARER, '$1 [token]')
     .replace(SECRET_PAIR, '$1$2[redacted]')
-    .replace(QUERY, '?[query]')
-    .replace(LONG_TOKEN, '[token]')
+    .replace(QUERY, scrubQuery)
+    .replace(LONG_TOKEN, (token) => (keepSlugs && isReadableSlug(token) ? token : '[token]'))
     .replace(LONG_DIGITS, '[number]');
   // Control characters out (log injection, broken JSON in the panel).
   // eslint-disable-next-line no-control-regex
@@ -56,7 +84,7 @@ export function cleanPath(value) {
   } catch {
     return '';
   }
-  return scrubText(path, L.url);
+  return scrubText(path, L.url, { keepSlugs: true });
 }
 
 /** Pages that only staff use. Errors there are not customer-facing, so they are not recorded. */

@@ -22,7 +22,7 @@ import clientErrorRepository from '../repositories/clientErrorRepository.js';
 import * as dbHandler from './db-handler.js';
 import { CLIENT_ERROR_LIMITS } from '../config/clientErrors.js';
 import {
-  cleanReport, scrubText, cleanPath, cleanContext, parseUserAgent, isBot, signatureOf, topFrame,
+  cleanReport, scrubText, cleanPath, cleanContext, cleanStack, isReadableSlug, parseUserAgent, isBot, signatureOf, topFrame,
 } from '../utils/clientErrorScrub.js';
 import {
   claimWrite, recordClientError, resetClientErrorThrottle, clientErrorAccess,
@@ -112,6 +112,37 @@ describe('scrubbing personal data and secrets', () => {
     expect(cleanPath('')).toBe('');
     expect(cleanPath(42)).toBe('');
     expect(scrubText('see https://x.com/a?sig=zzz', 100)).toBe('see https://x.com/a?[query]');
+  });
+
+  test('a stack frame keeps its :line:col after the scrubbed query (Vercel adds ?dpl= to every chunk)', () => {
+    const frame = 'at onClick (https://www.autobacsindia.com/_next/static/chunks/app/products/page-5c74.js?dpl=dpl_AbC123:1:30827)';
+    expect(cleanStack(frame)).toBe('at onClick (https://www.autobacsindia.com/_next/static/chunks/app/products/page-5c74.js?[query]:1:30827)');
+    // A bare query, and one ending in a single number, behave as before / keep the line only.
+    expect(scrubText('https://x.com/a?sig=zzz', 100)).toBe('https://x.com/a?[query]');
+    expect(cleanStack('a@https://x.com/a.js?v=1:42')).toBe('a@https://x.com/a.js?[query]:42');
+    // Secrets inside the query are still gone.
+    expect(cleanStack('https://x.com/pay?token=abc:1:2')).not.toMatch(/abc/);
+  });
+
+  test("React's error-page query is kept: it says what a minified error was about", () => {
+    const msg = 'Minified React error #418; visit https://react.dev/errors/418?args[]=HTML&args[]= for the full message';
+    expect(scrubText(msg, 500)).toContain('react.dev/errors/418?args[]=HTML&args[]=');
+    // Only React's page — any other site's query is still removed.
+    expect(scrubText('https://evil.dev/errors/418?email=a', 200)).toBe('https://evil.dev/errors/418?[query]');
+    // Personal data smuggled into it is still scrubbed by the other rules.
+    expect(scrubText('https://react.dev/errors/1?args[]=ravi@gmail.com', 200)).not.toMatch(/ravi|gmail/);
+  });
+
+  test('page paths keep readable product/blog slugs but not random tokens', () => {
+    expect(cleanPath('https://www.autobacsindia.com/products/toyota-innova-crysta-facelift-kit-2026?fbclid=x'))
+      .toBe('/products/toyota-innova-crysta-facelift-kit-2026');
+    expect(cleanPath('/review/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08')).toBe('/review/[token]');
+    expect(cleanPath('/rate/3f2a1b4c-9d8e-4f7a-b6c5-d4e3f2a1b0c9-1234')).toBe('/rate/[token]');
+    expect(cleanPath('/rate/' + 'aB3_xY9-'.repeat(5) + 'Qz')).toBe('/rate/[token]');
+    // Messages and stacks are NOT paths: long tokens there stay removed.
+    expect(scrubText('toyota-innova-crysta-facelift-kit-2026', 200)).toBe('[token]');
+    expect(isReadableSlug('mahindra-thar-rear-spoiler')).toBe(true);
+    expect(isReadableSlug('9f86d081-884c-7d65')).toBe(false);
   });
 
   test('context keeps flat safe values and drops personal / secret keys', () => {
