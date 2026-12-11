@@ -11,6 +11,8 @@ import {
   type ProductsData,
 } from '@/lib/productQuery';
 import { SITE_URL } from '@/lib/siteUrl';
+import JsonLd from '@/components/seo/JsonLd';
+import { collectionHubJsonLd, listOffset, pageText, productPath } from '@/lib/jsonLd';
 
 export const metadata: Metadata = {
   title: 'All Products',
@@ -98,5 +100,34 @@ export default async function ProductsPage({
   */
   if (isPastLastPage(parsePageParam(params.page), initialData)) notFound();
 
-  return <ProductsClient initialData={initialData} initialParams={params} />;
+  return (
+    <>
+      <JsonLd data={productsJsonLd(parsePageParam(params.page), initialData)} />
+      <ProductsClient initialData={initialData} initialParams={params} />
+    </>
+  );
+}
+
+/**
+ * CollectionPage + ItemList of the products on THIS page, in display order, with
+ * positions continuing across pages and numberOfItems = the live total. Links
+ * only — full Product markup lives on each product page, once. Built from the
+ * page's own server fetch; when that failed the list is left out, not faked.
+ */
+function productsJsonLd(page: number, data: ProductsData | undefined) {
+  const products = data?.products ?? [];
+  const entries = products
+    .map((p) => productPath(p as { slug?: unknown }))
+    .filter((path): path is string => path !== null)
+    .map((path) => ({ path }));
+  const total = typeof data?.pagination?.total === 'number' ? data.pagination.total : undefined;
+  return collectionHubJsonLd({
+    path: '/products',
+    crumb: 'Products',
+    text: pageText(metadata),
+    entries: data ? entries : null,
+    listName: 'All products',
+    offset: listOffset(page, products.length, { total, hasNext: data?.pagination?.hasNext }),
+    total,
+  });
 }

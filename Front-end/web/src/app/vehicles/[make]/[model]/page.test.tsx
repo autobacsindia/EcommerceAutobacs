@@ -14,11 +14,17 @@ const vehicleListingSeed = jest.fn();
 jest.mock('@/lib/vehicleMetadata', () => ({
   vehicleListingSeed: (s: string, p: number) => vehicleListingSeed(s, p),
   buildVehicleMetadata: jest.requireActual('@/lib/vehicleMetadata').buildVehicleMetadata,
+  vehicleJsonLd: jest.requireActual('@/lib/vehicleMetadata').vehicleJsonLd,
   fetchVehicle: jest.fn(),
 }));
 jest.mock('@/components/vehicles/VehicleModelListing', () => ({ __esModule: true, default: () => null }));
 
 import Page, { generateMetadata } from './page';
+
+/** The page now returns <><JsonLd/><Listing/></>: the listing element, by its props. */
+const listingOf = (el: unknown, prop: string) =>
+  (([] as unknown[]).concat((el as { props: { children: unknown } }).props.children) as Array<{ props: Record<string, unknown> }>)
+    .find((c) => c && typeof c === 'object' && prop in (c.props ?? {}))!;
 
 const props = { params: Promise.resolve({ make: 'Toyota', model: 'Hilux%20Travo' }) };
 
@@ -55,7 +61,19 @@ describe('/vehicles/[make]/[model]', () => {
     vehicleListingSeed.mockResolvedValue(seed);
     const el = (await Page(props)) as { props: Record<string, unknown> };
     expect(vehicleListingSeed).toHaveBeenCalledWith('toyota-hilux-travo', 1);
-    expect(el.props).toMatchObject({ slug: 'toyota-hilux-travo', pageNumber: 1, initialData: seed });
+    expect(listingOf(el, 'pageNumber').props).toMatchObject({ slug: 'toyota-hilux-travo', pageNumber: 1, initialData: seed });
+  });
+
+  it('renders Car + CollectionPage + ItemList + BreadcrumbList from the same seed', async () => {
+    lookupMakeModel.mockResolvedValue({ status: 'found', vehicle: { slug: 'toyota-hilux-travo', make: 'Toyota', model: 'Hilux Travo' } });
+    vehicleListingSeed.mockResolvedValue({ page: 1, products: [{ _id: 'p1', slug: 'a' }, { _id: 'p2', slug: 'b' }], total: 30 });
+    const el = await Page(props);
+    const data = listingOf(el, 'data').props.data as { '@graph': Array<Record<string, any>> };
+    expect(data['@graph'].map((n) => n['@type'])).toEqual(['Car', 'CollectionPage', 'ItemList', 'BreadcrumbList']);
+    const list = data['@graph'][2];
+    expect(list.numberOfItems).toBe(30);
+    expect(list.itemListElement.map((e: { position: number }) => e.position)).toEqual([1, 2]);
+    expect(data['@graph'][1].name).toBe('Toyota Hilux Travo Accessories | Autobacs India');
   });
 
   it('on a lookup failure: noindex metadata and a retryable error, not a cached page', async () => {

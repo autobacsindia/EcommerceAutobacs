@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import VehicleModelListing from '@/components/vehicles/VehicleModelListing';
 import { lookupMakeModel } from '@/lib/vehicleExistence';
-import { buildVehicleMetadata, vehicleListingSeed } from '@/lib/vehicleMetadata';
+import JsonLd from '@/components/seo/JsonLd';
+import { buildVehicleMetadata, vehicleJsonLd, vehicleListingSeed } from '@/lib/vehicleMetadata';
 
 /**
  * /vehicles/[make]/[model] — a vehicle's accessories listing, page 1.
@@ -41,11 +42,14 @@ export default async function VehicleMakeModelPage({ params }: Params) {
   const { slug, make, model } = result.vehicle;
   const initialData = await vehicleListingSeed(slug, 1);
   return (
+    <>
+    <JsonLd data={await vehicleJsonLd({ ...result.vehicle, slug }, 1, initialData)} />
     <VehicleModelListing
       slug={slug}
       pageNumber={1}
       initialData={initialData as Parameters<typeof VehicleModelListing>[0]['initialData']}
       initialVehicle={{ make, model, slug }}
     />
+    </>
   );
 }

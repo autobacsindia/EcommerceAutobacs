@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
 import VehicleModelListing from '@/components/vehicles/VehicleModelListing';
 import { lookupMakeModel } from '@/lib/vehicleExistence';
-import { buildVehicleMetadata, vehicleListingSeed, vehiclePageCount } from '@/lib/vehicleMetadata';
+import JsonLd from '@/components/seo/JsonLd';
+import { buildVehicleMetadata, vehicleJsonLd, vehicleListingSeed, vehiclePageCount } from '@/lib/vehicleMetadata';
 import { vehiclePath } from '@/lib/vehicleUrl';
 
 /**
@@ -56,11 +57,14 @@ export default async function Page({ params }: Params) {
   const seed = vehicleListingSeed(vehicle.slug, pageNumber);
   const [, initialData] = await Promise.all([leaveIfPastEnd(vehicle.slug, pageNumber), seed]);
   return (
+    <>
+    <JsonLd data={await vehicleJsonLd(vehicle, pageNumber, initialData)} />
     <VehicleModelListing
       slug={vehicle.slug}
       pageNumber={pageNumber}
       initialData={initialData as Parameters<typeof VehicleModelListing>[0]['initialData']}
       initialVehicle={{ make: vehicle.make, model: vehicle.model, slug: vehicle.slug }}
     />
+    </>
   );
 }
