@@ -188,4 +188,20 @@ describe('ReviewStrip', () => {
     render(<ReviewStrip now={NOW} reviews={[review()]} />);
     expect(screen.queryByRole('button', { name: /more reviews/i })).not.toBeInTheDocument();
   });
+
+  it('links each card to the product it reviews, and leaves the link out when there is none', () => {
+    setQuoteOverflow(false);
+    render(
+      <ReviewStrip
+        now={NOW}
+        reviews={[
+          review({ name: 'A', product: { name: 'Hilux GR Kit', href: '/products/hilux-gr-kit' } }),
+          review({ name: 'B' }),
+        ]}
+      />,
+    );
+    expect(screen.getByRole('link', { name: 'Hilux GR Kit' })).toHaveAttribute('href', '/products/hilux-gr-kit');
+    // Only the product link and "Write a review": the second card adds none.
+    expect(screen.getAllByRole('link')).toHaveLength(2);
+  });
 });
