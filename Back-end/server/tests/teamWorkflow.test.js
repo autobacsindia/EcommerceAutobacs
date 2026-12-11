@@ -624,36 +624,62 @@ describe('out of stock → customer → accounts sends the refund', () => {
     expect((await wf.listQueue(acc, 'refunds')).orders).toHaveLength(0);
   });
 
-  it('the ₹25,000 limit: an Accounts member cannot approve or resend a bigger refund; the head or an admin can', async () => {
-    const refundSpy = jest.spyOn(razorpayService, 'refundPayment').mockRejectedValueOnce(new Error('down'));
+  // Owner, 2026-12-11: anyone in Accounts approves a refund of ANY amount (was: a member
+  // up to ₹25,000, the head or an admin above). ₹24,999 / ₹25,000 / ₹1,00,000 straddle the old line.
+  it.each([24999, 25000, 100000])('an Accounts member approves a ₹%i refund, and it pays out once', async (rupees) => {
+    const refundSpy = jest.spyOn(razorpayService, 'refundPayment').mockResolvedValue({ refundId: `rfnd_${rupees}`, status: 'pending' });
     const member = await staff('accounts');
-    const accHead = await staff('accounts', { isHead: true });
     const order = await paidOrder({ items: [
-      { product: new mongoose.Types.ObjectId(), name: 'Roof tent', price: 30000, quantity: 1 },
+      { product: new mongoose.Types.ObjectId(), name: 'Roof tent', price: rupees, quantity: 1 },
       { product: new mongoose.Types.ObjectId(), name: 'Floor mat', price: 1000, quantity: 1 },
     ] });
     await withPayment(order);
     const { id, cover } = await refundRequested(order);
 
-    const refused = wf.reviewRefund(member, id, cover, { approve: true }, req);
-    await expect(refused).rejects.toMatchObject({ statusCode: 403 });
-    await expect(refused).rejects.toThrow(/₹30,000.*above ₹25,000 need the accounts head or an admin/);
-    const untouched = await Order.findById(id).lean();
-    expect(untouched.cancellations || []).toHaveLength(0);
-    expect(untouched.workflow.lines[0].accountsApprovedAt ?? null).toBeNull();
-    expect(refundSpy).not.toHaveBeenCalled();
-    // The head may approve it (the gateway fails this first time).
-    const view = await wf.reviewRefund(accHead, id, cover, { approve: true }, req);
-    expect(view.cancellations[0]).toMatchObject({ refundStatus: 'failed', refundAmount: 30000 });
-    // The member cannot resend it, and is not offered the button; the head and an admin are.
-    expect((await wf.getOrder(member, id)).cancellations[0].canSendRefund).toBe(false);
-    await expect(wf.retryRefund(member, id, view.cancellations[0].id, req)).rejects.toMatchObject({ statusCode: 403 });
-    expect((await wf.getOrder(accHead, id)).cancellations[0].canSendRefund).toBe(true);
-    refundSpy.mockResolvedValueOnce({ refundId: 'rfnd_big', status: 'pending' });
-    expect((await wf.retryRefund(await admin(), id, view.cancellations[0].id, req)).cancellations[0].refundStatus).toBe('processing');
+    const view = await wf.reviewRefund(member, id, cover, { approve: true }, req);
+    expect(view.cancellations[0]).toMatchObject({ refundStatus: 'processing', refundAmount: rupees, canSendRefund: false });
+    // A second press (double click, second tab) is refused and sends nothing more.
+    await expect(wf.reviewRefund(member, id, cover, { approve: true }, req)).rejects.toMatchObject({ statusCode: 409 });
+    const fresh = await Order.findById(id).lean();
+    expect(fresh.cancellations).toHaveLength(1);
+    expect(refundSpy).toHaveBeenCalledTimes(1);
+    expect(refundSpy).toHaveBeenCalledWith(`pay_${id}`, rupees * 100, expect.objectContaining({ orderId: id }));
   });
 
-  it('an Accounts member may still send back (reject) a refund above the limit', async () => {
+  it('an Accounts member can resend a failed ₹1,00,000 refund; it is sent once', async () => {
+    const refundSpy = jest.spyOn(razorpayService, 'refundPayment').mockRejectedValueOnce(new Error('down'));
+    const member = await staff('accounts');
+    const order = await paidOrder({ items: [
+      { product: new mongoose.Types.ObjectId(), name: 'Roof tent', price: 100000, quantity: 1 },
+      { product: new mongoose.Types.ObjectId(), name: 'Floor mat', price: 1000, quantity: 1 },
+    ] });
+    await withPayment(order);
+    const { id, cover } = await refundRequested(order);
+    const view = await wf.reviewRefund(member, id, cover, { approve: true }, req);
+    expect(view.cancellations[0]).toMatchObject({ refundStatus: 'failed', canSendRefund: true });
+    refundSpy.mockResolvedValueOnce({ refundId: 'rfnd_big', status: 'pending' });
+    const resent = await wf.retryRefund(member, id, view.cancellations[0].id, req);
+    expect(resent.cancellations[0].refundStatus).toBe('processing');
+    // Pressed again: nothing more goes to Razorpay.
+    await wf.retryRefund(member, id, view.cancellations[0].id, req).catch(() => {});
+    expect(refundSpy).toHaveBeenCalledTimes(2); // the failed try + the one resend
+  });
+
+  it.each([
+    ['sales', {}], ['sales', { isHead: true }], ['marketing', {}], ['marketing', { isHead: true }],
+    ['procurement', {}], ['operations', {}],
+  ])('a %s person (%o) still cannot approve a refund of any size', async (team, opts) => {
+    const refundSpy = jest.spyOn(razorpayService, 'refundPayment');
+    const who = await staff(team, opts);
+    const order = await paidOrder({ items: [{ product: new mongoose.Types.ObjectId(), name: 'Roof tent', price: 1000, quantity: 1 }] });
+    await withPayment(order);
+    const { id, cover } = await refundRequested(order);
+    await expect(wf.reviewRefund(who, id, cover, { approve: true }, req)).rejects.toMatchObject({ statusCode: 403 });
+    expect((await Order.findById(id).lean()).cancellations || []).toHaveLength(0);
+    expect(refundSpy).not.toHaveBeenCalled();
+  });
+
+  it('an Accounts member may still send back (reject) a large refund', async () => {
     const member = await staff('accounts');
     const order = await paidOrder({ items: [{ product: new mongoose.Types.ObjectId(), name: 'Roof tent', price: 30000, quantity: 1 }] });
     const { id, cover } = await refundRequested(order);

@@ -147,7 +147,6 @@ export interface RefundPreview {
   paidBy: string | null;
   serviceLineOptions: { orderItemId: string; name: string; quantity: number; netPaid: number; alreadyRefunded: boolean }[];
   canSend: boolean;
-  limit: number;
 }
 
 export const FAULT_LABEL: Record<ReturnFault, string> = { ours: 'Our fault', customer: "Customer's reason" };

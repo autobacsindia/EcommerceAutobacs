@@ -633,8 +633,8 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
 
       {/*
         Accounts: money sent back on this live order — delivery fee refunds and price
-        corrections. Raise → approve (the existing rule: someone else in Accounts, or the
-        accounts head / admin above ₹25,000) → record the payout. The server decides.
+        corrections. Raise → approve (someone else in Accounts, or the admin, at any
+        amount) → record the payout. The server decides.
       */}
       {asAccounts && (
         <OrderPriceCorrections

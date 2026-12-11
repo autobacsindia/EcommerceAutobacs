@@ -199,19 +199,34 @@ it('two corrections that fit alone but not together: only one can be approved', 
   expect(stored.refundSeq).toBe(1);
 });
 
-it('an Accounts member can send up to ₹25,000; above that needs the head or the admin', async () => {
-  const o = await paidOrder({ priceA: 60000, withPayment: false });
+// Owner, 2026-12-11: any Accounts member, at any amount (was a ₹25,000 member limit).
+it.each([24999, 25000, 100000])('an Accounts member approves and pays a ₹%i correction, once', async (amount) => {
+  const o = await paidOrder({ priceA: 150000, withPayment: false });
   const accounts = await login('staff', { team: 'accounts' });
-  const head = await login('staff', { team: 'accounts', isHead: true });
   const marketingHead = await login('staff', { team: 'marketing', isHead: true });
-  const id = (await raise(marketingHead, o.id, form(o.lineA, 30000))).body.correction.id;
+  const salesHead = await login('staff', { team: 'sales', isHead: true });
+  const id = (await raise(marketingHead, o.id, form(o.lineA, amount))).body.correction.id;
 
-  const refused = await act(accounts, o.id, id, 'approve');
-  expect(refused.status).toBe(403);
-  expect(refused.body.message).toMatch(/above ₹25,000 need the accounts head or an admin/);
-  expect((await act(head, o.id, id, 'approve')).status).toBe(200);
-  expect((await act(accounts, o.id, id, 'pay', utr)).status).toBe(403);
-  expect((await act(head, o.id, id, 'pay', utr)).body.correction.status).toBe('paid');
+  expect((await act(salesHead, o.id, id, 'approve')).status).toBe(403);
+  expect((await act(marketingHead, o.id, id, 'approve')).status).toBe(403);
+  expect((await act(accounts, o.id, id, 'approve')).status).toBe(200);
+  // A second press is a no-op, not a second approval.
+  expect((await act(accounts, o.id, id, 'approve')).body.changed).toBe(false);
+  expect((await act(accounts, o.id, id, 'pay', utr)).body.correction.status).toBe('paid');
+  await act(accounts, o.id, id, 'pay', utr);
+  const stored = await Order.findById(o.id).lean();
+  expect(stored.priceCorrections).toHaveLength(1);
+  expect(stored.priceCorrections[0].status).toBe('paid');
+  expect(stored.refundSeq).toBe(1);
+});
+
+it('the person who raised a correction still cannot approve it, whatever the amount', async () => {
+  const o = await paidOrder({ priceA: 150000, withPayment: false });
+  const raiser = await login('staff', { team: 'accounts' });
+  const other = await login('staff', { team: 'accounts' });
+  const id = (await raise(raiser, o.id, form(o.lineA, 100000))).body.correction.id;
+  expect((await act(raiser, o.id, id, 'approve')).status).toBe(403);
+  expect((await act(other, o.id, id, 'approve')).status).toBe(200);
 });
 
 it('reject and cancel need a note, happen once, and free the amount again', async () => {

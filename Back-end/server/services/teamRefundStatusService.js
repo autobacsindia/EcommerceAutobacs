@@ -38,14 +38,11 @@ import { getOrder, workflowEvent, canViewWorkflowOrder } from './teamWorkflowSer
 import { maySetRefundStatus, refundOwedRupees as owedRupees } from '../utils/refundCheckAccess.js';
 import { OFFLINE_METHODS, offlineMethodLabel } from '../config/offlineRefund.js';
 import { toPaise, fromPaise } from '../utils/money.js';
-import { ACCOUNTS_REFUND_LIMIT_RUPEES } from '../config/returnPolicy.js';
 import AppError from '../utils/AppError.js';
 
 const fail = (message, statusCode) => new AppError(message, statusCode, { expose: true });
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const NOT_ALLOWED = 'Only Admin, Accounts and the Marketing head can change a refund\'s status.';
-const limitMessage = (rupees) => `This refund is ₹${Number(rupees).toLocaleString('en-IN')}. Refunds above `
-  + `₹${ACCOUNTS_REFUND_LIMIT_RUPEES.toLocaleString('en-IN')} need the accounts head, the marketing head or an admin.`;
 
 async function load(actor, orderId, cancellationId) {
   // Role first, so a person with no business here learns nothing about the order.
@@ -54,7 +51,7 @@ async function load(actor, orderId, cancellationId) {
   if (!order || !canViewWorkflowOrder(actor, order)) throw fail('Order not found.', 404);
   const record = (order.cancellations || []).find((c) => idOf(c._id) === String(cancellationId));
   if (!record) throw fail('That refund is not on this order.', 404);
-  if (!maySetRefundStatus(actor, owedRupees(record))) throw fail(limitMessage(owedRupees(record)), 403);
+  if (!maySetRefundStatus(actor, owedRupees(record))) throw fail(NOT_ALLOWED, 403);
   return { order, record };
 }
 

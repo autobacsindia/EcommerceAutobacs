@@ -64,10 +64,6 @@ export const VIDEO_LINK_HOSTS = Object.freeze([
   'youtu.be',
 ]);
 
-// Accounts members may send a return refund up to this much; above it needs the
-// accounts head or an admin.
-export const ACCOUNTS_REFUND_LIMIT_RUPEES = 25000;
-
 // Failed pickup attempts that cancel a return automatically.
 export const MAX_FAILED_PICKUPS = 2;
 
@@ -244,7 +240,6 @@ export default {
   LONGEST_RETURN_WINDOW_DAYS,
   VIDEO_MAX_MB,
   VIDEO_LINK_HOSTS,
-  ACCOUNTS_REFUND_LIMIT_RUPEES,
   MAX_FAILED_PICKUPS,
   DISPOSITIONS,
   RETURN_DESTINATIONS,

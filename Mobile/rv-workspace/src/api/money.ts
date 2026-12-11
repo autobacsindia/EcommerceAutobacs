@@ -99,9 +99,8 @@ export type RefundPreview = {
   fullRefundOnly: boolean;
   paidBy: string | null;
   serviceLineOptions: { orderItemId: string; name: string; quantity: number; netPaid: number; alreadyRefunded: boolean }[];
-  /** This person may send this amount (accounts up to the limit; the head or an admin above it). */
+  /** This person may send it (anyone in accounts, or an admin — any amount). */
   canSend: boolean;
-  limit: number;
 };
 
 export type ReturnRefundInput = {

@@ -98,7 +98,7 @@ export default function Refunds() {
         <>
           <T kind="small">
             Items out of stock where the customer chose a refund. Approving cancels the item and sends the refund to the customer straight away.
-            Up to ₹25,000 any accounts member; above that the accounts head or an admin.
+            Anyone in accounts can approve, whatever the amount.
           </T>
           <PagedList
             query={cancelled}

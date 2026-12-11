@@ -756,7 +756,7 @@ router.post('/orders/:id/price-corrections', validatePriceCorrectionRaise, valid
   res.status(created ? 201 : 200).json({ success: true, correction });
 }));
 
-// @route  POST /staff/orders/:id/price-corrections/:correctionId/approve { note? } — Accounts (₹25k limit) / admin
+// @route  POST /staff/orders/:id/price-corrections/:correctionId/approve { note? } — Accounts (any amount) / admin
 router.post('/orders/:id/price-corrections/:correctionId/approve', validatePriceCorrectionId, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await priceCorrections.approve(req.user, req.params.id, req.params.correctionId, { note: req.body.note }, req)) });
 }));
@@ -772,7 +772,7 @@ router.post('/orders/:id/price-corrections/:correctionId/cancel', validatePriceC
 }));
 
 // @route  POST /staff/orders/:id/price-corrections/:correctionId/pay { method, reference, paidAt?, creditNoteNo? }
-//         — Accounts (₹25k limit) / admin: record how the money went back. Sends nothing to the gateway.
+//         — Accounts (any amount) / admin: record how the money went back. Sends nothing to the gateway.
 router.post('/orders/:id/price-corrections/:correctionId/pay', validatePriceCorrectionPay, validateRequest, asyncHandler(async (req, res) => {
   const { method, reference, paidAt, creditNoteNo } = req.body;
   res.json({ success: true, ...(await priceCorrections.pay(req.user, req.params.id, req.params.correctionId, { method, reference, paidAt, creditNoteNo }, req)) });
