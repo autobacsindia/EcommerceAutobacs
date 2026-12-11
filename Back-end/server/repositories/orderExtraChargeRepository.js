@@ -15,7 +15,9 @@ const orderExtraChargeRepository = {
    */
   findMoneyForOrders: (orderIds) => (orderIds.length
     ? OrderExtraCharge.find({ order: { $in: orderIds }, status: { $in: ['awaiting_accounts', 'approved', 'paid'] } })
-      .select('order amount status refund.status').limit(orderIds.length * MAX_ROWS_PER_ORDER).lean()
+      // paidVia + received.*: which ones are price changes (in the order total and its GST).
+      .select('order amount status refund.status paidVia received.purpose received.gst received.item.lineId')
+      .limit(orderIds.length * MAX_ROWS_PER_ORDER).lean()
     : Promise.resolve([])),
   /** An order's "money already received" entries, money fields only (index extra_charge_order_sequence). */
   receivedForOrder: (orderId) => OrderExtraCharge.find({ order: orderId, ...RECEIVED_DETAILS })

@@ -264,6 +264,8 @@ export type OrderMoneyLine = {
   discountShare?: number | null;
   paid?: number | null;
   gst?: number | null;
+  /** A price change the customer paid for this line (server figures); null when none. */
+  priceChange?: { added: number; total: number; gst: number } | null;
 };
 
 export type SaleHistoryChange = {
@@ -301,4 +303,12 @@ export type OrderMoney = {
   total: number | null;
   /** A bank/card offer Razorpay applied at payment. */
   gatewayOffer: { name: string; discount: number; amountPaid: number | null } | null;
+  /**
+   * The order with its price changes in (server figures; null when none): ₹15,000 at
+   * checkout + ₹5,000 price change = ₹20,000, GST inside ₹20,000. `total`/`tax` above
+   * stay the order's own saved figures.
+   */
+  priceChange?: {
+    originalTotal: number; originalTax: number; priceChange: number; priceChangeGst: number; total: number; tax: number;
+  } | null;
 };
