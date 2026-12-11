@@ -7,11 +7,11 @@ import type { AppCapabilities, AttendanceDay, StaffPayslipRow } from '../api/typ
 import { formatMinutes } from './dates';
 
 /**
- * Show rupee figures (salary breakup, payslip gross/net) on HR's phone?
- * Owner decision pending (asked 2026-12-11). Until then HR sees payslip
- * status + PDF only; the PDF itself is the same file the person gets.
+ * Show rupee figures (salary breakup, payslip gross/net) on HR's phone.
+ * Owner decision 2026-12-11: yes, same as the web HR panel. PAN and bank stay
+ * masked to the last 4.
  */
-export const SALARY_FIGURES_ON_PHONE = false;
+export const SALARY_FIGURES_ON_PHONE = true;
 
 /** The HR area (staff list + person pages) is for HR and admin logins only. */
 export const canSeeStaff = (c: AppCapabilities | undefined): boolean => !!c?.isHr;
