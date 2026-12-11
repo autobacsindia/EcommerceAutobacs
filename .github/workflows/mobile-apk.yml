@@ -25,12 +25,16 @@
 #   3. build the APK
 #   4. the APK really contains the Firebase app id (the file was applied)
 #   5. the APK is phone-only: native code for arm64-v8a and nothing else
-#   6. install on an emulator, open it, and fail on a crash at start-up
+#   6. build an x86_64 copy of the same commit, for the emulator only
+#   7. install that copy on an emulator, open it, and fail on a crash at start-up
 #
 # PHONE-ONLY (owner decision 2026-12-11): each app's plugins/withAndroidAbis.js
-# builds arm64-v8a only, taking the APK from ~150 MB to ~40 MB. The emulator
-# below is x86_64, but its Android image translates ARM code, so step 6 opens
-# the very APK that is delivered rather than a special emulator copy.
+# builds arm64-v8a only, taking the APK from ~150 MB to ~45 MB. GitHub's
+# emulator is x86_64 and cannot load arm64 libraries (tried 2026-12-11: every
+# app died with "couldn't find DSO to load: libreactnative.so"). So step 6
+# builds the same commit again with ANDROID_ABIS=x86_64 — same code, same
+# config, same signing key; only the CPU type differs. That copy is uploaded
+# as `emulator-apk-<app>` and is never delivered to phones.
 
 name: Mobile APKs (test builds)
 
@@ -64,6 +68,7 @@ jobs:
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       APK: ${{ github.workspace }}/out/${{ matrix.app }}.apk
+      EMULATOR_APK: ${{ github.workspace }}/out-emulator/${{ matrix.app }}.apk
     steps:
       - name: Stop early if the Expo token is missing
         working-directory: .
@@ -148,7 +153,30 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  # Opens each APK on an emulator. No secrets here. It proves the app installs
+      # Only for the "Opens" check below; never delivered. See the header.
+      - name: Build an x86_64 copy for the emulator check
+        env:
+          ANDROID_ABIS: x86_64
+        run: |
+          mkdir -p "$(dirname "$EMULATOR_APK")"
+          npx --yes "eas-cli@${EAS_CLI_VERSION}" build --local --platform android \
+            --profile "$EAS_PROFILE" --non-interactive --output "$EMULATOR_APK"
+          abis="$(unzip -Z1 "$EMULATOR_APK" 'lib/*' 2>/dev/null | cut -d/ -f2 | sort -u | tr '\n' ' ')"
+          echo "Native code in the emulator copy: ${abis:-none}"
+          if [ "$abis" != "x86_64 " ]; then
+            echo "::error::${{ matrix.app }}: the emulator copy should hold x86_64 only, found: ${abis:-none}"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulator-apk-${{ matrix.app }}
+          path: ${{ env.EMULATOR_APK }}
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+
+  # Opens the x86_64 copy of each APK on an emulator. No secrets here. It proves the app installs
   # and starts without crashing; it does not sign in or tap through screens.
   smoke:
     name: Opens ${{ matrix.app }}
@@ -168,7 +196,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: apk-${{ matrix.app }}
+          name: emulator-apk-${{ matrix.app }}
           path: apk
 
       - name: Allow the emulator to use hardware acceleration
@@ -188,9 +216,8 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          # The APK is arm64 only; this x86_64 image runs it through ARM translation.
+          # The x86_64 copy of the delivered APK (same commit and signing key).
           script: |
-            echo "Emulator ABIs: $(adb shell getprop ro.product.cpu.abilist)"
             adb install -r "$APP_APK"
             adb logcat -c
             adb shell monkey -p "$APP_PACKAGE" -c android.intent.category.LAUNCHER 1
