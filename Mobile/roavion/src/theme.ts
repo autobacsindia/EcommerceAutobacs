@@ -14,7 +14,7 @@
 import { BOOT } from './settings';
 import { buildColors, buildSlideTones, palette } from './themeColors';
 
-export { alpha, mix, palette, type ColorTokens, type SlideTone } from './themeColors';
+export { alpha, forest, mix, palette, type ColorTokens, type SlideTone } from './themeColors';
 
 /** Light or dark, fixed for this run of the app (Settings → Appearance; see src/settings). */
 export const scheme = BOOT.scheme;

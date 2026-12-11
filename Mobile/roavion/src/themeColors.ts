@@ -43,6 +43,12 @@ export const palette = {
   chrome: '#c4c4c4',
 
   // Accents (used sparingly)
+  /**
+   * Lime highlight from the owner's premium home mockup (2026-12-11): the
+   * "55% Off" words and the hero button on dark green. Only ever on the green
+   * hero surfaces, with `greenDeep` text on it.
+   */
+  lime: '#8ee03b',
   gold: '#f2a516',
   red: '#cc0c39',
 
@@ -218,19 +224,31 @@ export function buildColors(scheme: Scheme): ColorTokens {
  * website tone (sand) is off-palette, so the app uses a white/page wash. In
  * dark, mint and light become dark washes so a slide never glares.
  */
-export function buildSlideTones(scheme: Scheme) {
-  const green = { from: palette.green, to: palette.greenDeep, ink: palette.white, muted: alpha(palette.white, 0.8) };
-  if (scheme === 'dark') {
-    return {
-      green,
-      mint: { from: palette.greenDeep, to: palette.carbon, ink: palette.white, muted: alpha(palette.white, 0.78) },
-      light: { from: palette.carbon2, to: palette.carbon, ink: palette.mist, muted: alpha(palette.white, 0.7) },
-    };
-  }
+export function buildSlideTones(_scheme: Scheme) {
+  // Premium look (owner's mockup, 2026-12-11): every slide is a deep green wash
+  // with white words in both schemes, each a slightly different shade of the
+  // brand green so the carousel still reads as separate slides.
+  const ink = palette.white;
+  const muted = alpha(palette.white, 0.82);
   return {
-    green,
-    mint: { from: palette.greenMint, to: palette.greenFaint, ink: palette.ink, muted: palette.muted },
-    light: { from: palette.white, to: palette.page, ink: palette.ink, muted: palette.muted },
+    green: { from: palette.greenMid, to: mix(palette.green, palette.void, 0.55), ink, muted },
+    mint: { from: mix(palette.greenDeep, palette.void, 0.15), to: mix(palette.green, palette.void, 0.72), ink, muted },
+    light: { from: palette.carbon2, to: mix(palette.green, palette.void, 0.6), ink, muted },
   };
 }
+
+/**
+ * The green "forest" band behind the home header and the tab titles: deep at
+ * the top, brand green in the middle. Same in both schemes (the band is the
+ * brand, not a surface).
+ */
+export const forest = {
+  top: mix(palette.green, palette.void, 0.62),
+  mid: mix(palette.green, palette.void, 0.3),
+  low: palette.green,
+  ridge: alpha(palette.void, 0.36),
+  ridgeFar: alpha(palette.void, 0.2),
+  pine: alpha(palette.void, 0.45),
+  mist: alpha(palette.white, 0.08),
+} as const;
 export type SlideTone = 'green' | 'mint' | 'light';
