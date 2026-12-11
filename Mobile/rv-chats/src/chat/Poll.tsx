@@ -7,14 +7,14 @@
  * the same rule (lib/poll.ts) and replaced by the server's answer.
  */
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Message, Poll } from '../api/types';
 import { errorMessage } from '../api/http';
 import { newClientId } from '../lib/ids';
 import {
-  POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POLL_OPTION_MAX, POLL_QUESTION_MAX, barShare, checkPollDraft, editOption, myVotes, nextVotes,
+  POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, pollCardWidth, POLL_OPTION_MAX, POLL_QUESTION_MAX, barShare, checkPollDraft, editOption, myVotes, nextVotes,
 } from '../lib/poll';
 import { colors, font, radius, spacing } from '../theme';
 import { Avatar } from '../ui/chat';
@@ -23,11 +23,12 @@ import { tapHaptic } from './haptics';
 
 export function PollCard({ m, poll, meId }: { m: Message; poll: Poll; meId: string }) {
   const vote = useVote(meId);
+  const width = pollCardWidth(useWindowDimensions().width);
   const [showVotes, setShowVotes] = useState(false);
   const mine = new Set(myVotes(poll, meId));
   const canVote = !m.pending && !m.deleted;
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { width }]}>
       <View style={styles.qRow}>
         <Ionicons name="bar-chart" size={15} color={colors.muted} />
         <Text style={styles.question}>{poll.question}</Text>
@@ -219,13 +220,13 @@ export function PollSheet({
 }
 
 const styles = StyleSheet.create({
-  card: { minWidth: 230, maxWidth: 300, paddingVertical: 2 },
+  card: { paddingVertical: 2 },
   qRow: { flexDirection: 'row', gap: 6, alignItems: 'flex-start' },
-  question: { flex: 1, fontFamily: font.bold, fontSize: 15.5, lineHeight: 21, color: colors.ink },
+  question: { flexGrow: 1, flexShrink: 1, fontFamily: font.bold, fontSize: 15.5, lineHeight: 21, color: colors.ink },
   hint: { fontFamily: font.regular, fontSize: 12, color: colors.muted },
   option: { paddingVertical: 6 },
   optionRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  optionText: { flex: 1, fontFamily: font.regular, fontSize: 15, color: colors.ink },
+  optionText: { flexGrow: 1, flexShrink: 1, fontFamily: font.regular, fontSize: 15, color: colors.ink },
   count: { fontFamily: font.bold, fontSize: 13, color: colors.muted },
   tick: { width: 20, height: 20, borderWidth: 2, borderColor: colors.muted, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white },
   round: { borderRadius: 10 },

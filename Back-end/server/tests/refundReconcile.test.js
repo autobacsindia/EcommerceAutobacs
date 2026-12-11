@@ -814,12 +814,18 @@ describe('setting a refund\'s status by hand (admin, Accounts, Marketing head)',
     expect((await refundOf(order)).status).toBe('pending');
   });
 
-  it('an Accounts member cannot mark a refund above ₹25,000; the Accounts head can', async () => {
+  // Owner, 2026-12-11: any Accounts member, at any amount (was a ₹25,000 member limit).
+  it('an Accounts member can mark a refund by hand; sales and procurement cannot', async () => {
     const { order, c } = await owed();
-    await Order.updateOne({ _id: order._id, 'cancellations._id': c._id }, { $set: { 'cancellations.$.refund.productValuePaise': 2_600_000 } });
-    const member = staff('accounts');
-    await expect(markRefunded(member, String(order._id), String(c._id), paid, reqOf(member))).rejects.toMatchObject({ statusCode: 403 });
+    for (const who of [staff('sales'), staff('sales', true), staff('procurement')]) {
+      await expect(markRefunded(who, String(order._id), String(c._id), paid, reqOf(who))).rejects.toMatchObject({ statusCode: 403 });
+    }
     expect((await refundOf(order)).status).toBe('pending');
+    const member = staff('accounts');
+    await markRefunded(member, String(order._id), String(c._id), paid, reqOf(member));
+    expect((await refundOf(order)).status).toBe('completed');
+    // A second press records nothing more.
+    await expect(markRefunded(member, String(order._id), String(c._id), paid, reqOf(member))).rejects.toMatchObject({ statusCode: 409 });
   });
 
   it('"not refunded" withdraws a refund recorded by hand, with a reason, and it is owed again', async () => {

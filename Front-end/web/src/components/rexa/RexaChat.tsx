@@ -19,7 +19,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowUp, X, Sparkles, MessageCircle, LogIn, Package, RotateCcw } from 'lucide-react';
+import { ArrowRight, ArrowUp, X, Sparkles, MessageCircle, LogIn, Package, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { isHelpBotSuppressed, OPEN_HELP_BOT_EVENT } from '@/components/help/helpBotVisibility';
 import { whatsappLink } from '@/lib/contactInfo';
 import { formatRupees } from '@/lib/formatRupees';
@@ -27,8 +27,10 @@ import { capture } from '@/lib/analytics';
 import { trackContact } from '@/lib/contactTracking';
 import RexaText from './RexaText';
 import { MOOD_IMAGE, MOOD_LABEL, REXA_FULL_IMAGE, type RexaMood } from './rexaMoods';
+import { REXA, moodForDraft } from './rexaCharacter';
+import { isSoundOn, playRexaRev, setSoundOn } from './rexaSound';
 import {
-  getRexaStatus, streamRexa, type HistoryTurn, type RexaCard, type RexaEvent, type RexaOrderLink, type RexaStatus,
+  getRexaStatus, safeMore, streamRexa, type HistoryTurn, type RexaMore, type RexaCard, type RexaEvent, type RexaOrderLink, type RexaStatus,
 } from './rexaApi';
 
 export type Turn = {
@@ -37,6 +39,7 @@ export type Turn = {
   text: string;
   mood?: RexaMood;
   cards?: RexaCard[];
+  more?: RexaMore | null;
   orders?: RexaOrderLink[];
   team?: boolean;
   signIn?: boolean;
@@ -44,12 +47,8 @@ export type Turn = {
   error?: boolean;
 };
 
-export const STARTERS = [
-  'What fits my Mahindra Thar?',
-  'Best seat covers for a Creta',
-  'Where is my order?',
-  'How do returns work?',
-];
+export const STARTERS = REXA.starters;
+export const RIDES = REXA.rides;
 
 export const CHAT_STORAGE_KEY = 'rexa:chat';
 const MAX_KEPT_TURNS = 30;
@@ -155,6 +154,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
   const [phase, setPhase] = useState<'online' | 'thinking' | 'looking'>('online');
   const [status, setStatus] = useState<RexaStatus | null>(initialStatus ?? null);
   const [hovered, setHovered] = useState(false);
+  const [soundOn, setSoundOnState] = useState(true);
   const nextId = useRef(1);
   const abortRef = useRef<AbortController | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
@@ -176,6 +176,13 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
       window.sessionStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(turns.filter((t) => !t.pending).slice(-MAX_KEPT_TURNS)));
     } catch { /* storage full or private mode: the chat just is not kept */ }
   }, [turns]);
+
+  useEffect(() => { setSoundOnState(isSoundOn()); }, []);
+
+  // Her entrance: a throttle rev each time the chat opens (from a tap, so browsers allow it).
+  useEffect(() => {
+    if (open) playRexaRev();
+  }, [open]);
 
   // Who is asking (signed in?) — refreshed on open, so signing in shows "Hi Anu".
   useEffect(() => {
@@ -257,7 +264,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
           update(botId, (t) => ({ ...t, text: e.data.text }));
           break;
         case 'cards':
-          update(botId, (t) => ({ ...t, cards: e.data.products }));
+          update(botId, (t) => ({ ...t, cards: e.data.products, more: safeMore(e.data.more) }));
           break;
         case 'orders':
           update(botId, (t) => ({ ...t, orders: e.data.orders }));
@@ -292,6 +299,21 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
     }
   }, [busy, turns, update, settleMood]);
 
+  // Her face reacts to what the shopper is typing (not while she is answering).
+  const onDraft = (value: string) => {
+    setDraft(value);
+    if (busy) return;
+    if (moodTimer.current) clearTimeout(moodTimer.current);
+    setMood(moodForDraft(value) ?? (turns.length ? 'idle' : 'greeting'));
+  };
+
+  const toggleSound = () => {
+    const next = !soundOn;
+    setSoundOn(next);
+    setSoundOnState(next);
+    capture('rexa_sound', { on: next });
+  };
+
   const restart = () => {
     abortRef.current?.abort();
     setTurns([]);
@@ -302,7 +324,8 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
 
   const signedIn = status?.signedIn === true;
   const firstName = status?.firstName;
-  const phaseText = phase === 'looking' ? 'Looking it up…' : phase === 'thinking' ? 'Thinking…' : 'Online · usually replies in seconds';
+  const typing = !busy && draft.trim().length > 0;
+  const phaseText = phase === 'looking' ? 'Checking the garage…' : phase === 'thinking' ? 'Cooking something up…' : typing ? 'Reading you… 👀' : REXA.tagline;
   const loginHref = `/login?redirect=${encodeURIComponent(pathname || '/')}`;
   const teamLink = whatsappLink('Hi Autobacs India! I was chatting with Rexa on the website and need help.');
 
@@ -363,6 +386,17 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
                 {phaseText}
               </p>
             </div>
+            <button
+              type="button"
+              onClick={toggleSound}
+              aria-pressed={soundOn}
+              aria-label={soundOn ? 'Mute Rexa' : 'Unmute Rexa'}
+              title={soundOn ? 'Sound on' : 'Sound off'}
+              data-testid="rexa-sound"
+              className="relative rounded-full p-2 text-[#fff]/70 transition hover:bg-white/10 hover:text-[#fff] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+            >
+              {soundOn ? <Volume2 className="h-4 w-4" aria-hidden="true" /> : <VolumeX className="h-4 w-4" aria-hidden="true" />}
+            </button>
             {turns.length > 0 && (
               <button type="button" onClick={restart} aria-label="Start a new chat" title="New chat" className="relative rounded-full p-2 text-[#fff]/70 transition hover:bg-white/10 hover:text-[#fff] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
@@ -384,12 +418,25 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
                   </div>
                 </div>
                 <h2 className="mt-4 text-xl font-bold tracking-tight text-ink">
-                  {firstName ? `Hi ${firstName}, I'm Rexa!` : "Hi, I'm Rexa!"}
+                  {REXA.greeting(firstName ?? undefined)}
                 </h2>
                 <p className="mt-1 max-w-[19rem] text-sm leading-relaxed text-neutral-600">
-                  Your car accessories expert. Ask me what fits your car, compare options, or check on {signedIn ? 'your order' : 'an order once you sign in'}.
+                  {REXA.intro(signedIn)}
                 </p>
-                <div className="mt-4 flex w-full flex-col gap-2">
+                <p className="mt-4 text-[10.5px] font-bold uppercase tracking-[0.18em] text-neutral-400">Pick your ride</p>
+                <div className="mt-2 flex flex-wrap justify-center gap-1.5" data-testid="rexa-rides">
+                  {RIDES.map((r) => (
+                    <button
+                      key={r.label}
+                      type="button"
+                      onClick={() => { capture('rexa_ride', { ride: r.label }); ask(r.ask); }}
+                      className="rounded-full bg-[#0f1111] px-3 py-1.5 text-xs font-semibold text-[#fff] shadow-sm ring-1 ring-black/10 transition hover:bg-[#d8232a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d8232a] motion-safe:hover:-translate-y-0.5"
+                    >
+                      {r.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-3 flex w-full flex-col gap-2">
                   {STARTERS.map((s) => (
                     <button
                       key={s}
@@ -428,6 +475,32 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
                             {t.cards.map((c) => (
                               <ProductCard key={c.id} card={c} onOpen={() => capture('rexa_product_click', { productId: c.id })} />
                             ))}
+                            {t.more && (
+                              <Link
+                                href={t.more.href}
+                                onClick={() => { capture('rexa_see_all', { total: t.more?.total ?? null, where: 'tile' }); setOpen(false); }}
+                                className="flex w-40 shrink-0 snap-start flex-col items-center justify-center gap-2 rounded-[20px] bg-gradient-to-br from-[#0f1111] to-[#2a0d0f] p-4 text-center text-[#fff] shadow-sm transition hover:shadow-lg"
+                              >
+                                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#d8232a]"><ArrowRight className="h-5 w-5" aria-hidden="true" /></span>
+                                <span className="text-sm font-bold">See all results</span>
+                                <span className="text-[11px] text-[#fff]/70">in the store</span>
+                              </Link>
+                            )}
+                          </div>
+                        ) : null}
+                        {t.cards?.length && t.more ? (
+                          <div className="flex items-center justify-between gap-2 pl-10 pr-1">
+                            <span className="text-[11px] text-neutral-500">
+                              {t.cards.length > 1 ? `${t.cards.length} picks here · swipe for more →` : 'Top pick here'}
+                            </span>
+                            <Link
+                              href={t.more.href}
+                              data-testid="rexa-see-all"
+                              onClick={() => { capture('rexa_see_all', { total: t.more?.total ?? null, where: 'button' }); setOpen(false); }}
+                              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#d8232a] px-3.5 py-1.5 text-xs font-bold text-[#fff] shadow-md shadow-[#d8232a]/25 transition hover:bg-[#b51d23]"
+                            >
+                              Show all results <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            </Link>
                           </div>
                         ) : null}
                         {(t.orders?.length || t.team || t.signIn) ? (
@@ -474,11 +547,11 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
                 value={draft}
                 rows={1}
                 maxLength={MAX_CHARS}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => onDraft(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(draft); }
                 }}
-                placeholder="Ask about any car accessory…"
+                placeholder={REXA.placeholder}
                 aria-label="Ask Rexa a question"
                 className="max-h-28 min-h-[36px] flex-1 resize-none bg-transparent py-2 text-[16px] text-ink placeholder:text-neutral-400 focus:outline-none sm:text-sm"
               />

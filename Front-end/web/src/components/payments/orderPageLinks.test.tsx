@@ -183,6 +183,40 @@ describe('payment rows on the order page', () => {
     expect(within(list).getByRole('link', { name: 'Waiting for accounts approval' })).toHaveAttribute('href', `/team/approvals?focus=${'b'.repeat(24)}`);
   });
 
+  // Procurement (2026-12-11): "they want the payment screenshot also with receipt" — on the
+  // order, not only in the Payments drawer.
+  it('a paid row shows the payment screenshot beside Receipt, opened through the same file route', () => {
+    const paid = pay({ status: 'paid', statusLabel: 'Paid', proofs: [{ id: 'f1', contentType: 'image/jpeg' }] });
+    as(users.procurement, <SupplierPaymentRow r={paid} onOpen={jest.fn()} />);
+    expect(screen.getByRole('link', { name: /Receipt/ })).toHaveAttribute('href', `/api/v1/payment-requests/${ID}/slip`);
+    const shot = screen.getByRole('link', { name: 'Payment screenshot for PR-0191' });
+    expect(shot).toHaveAttribute('href', `/api/v1/payment-requests/${ID}/files/f1`);
+    expect(shot).toHaveTextContent('Screenshot');
+    expect(shot).toHaveAttribute('target', '_blank');
+  });
+
+  it('several screenshots are numbered, and a PDF one says so', () => {
+    const paid = pay({ status: 'paid', statusLabel: 'Paid', proofs: [{ id: 'f1', contentType: 'image/png' }, { id: 'f2', contentType: 'application/pdf' }] });
+    as(users.procurement, <SupplierPaymentRow r={paid} onOpen={jest.fn()} />);
+    expect(screen.getByRole('link', { name: 'Payment screenshot 1 for PR-0191' })).toHaveTextContent('Screenshot 1');
+    expect(screen.getByRole('link', { name: 'Payment screenshot 2 for PR-0191' })).toHaveTextContent('Screenshot 2 (PDF)');
+  });
+
+  it('no screenshot (none attached, or not this person\'s to open) → no link at all', () => {
+    for (const proofs of [[], undefined]) {
+      const { unmount } = as(users.operations, <SupplierPaymentRow r={pay({ status: 'paid', statusLabel: 'Paid', proofs })} onOpen={jest.fn()} />);
+      expect(screen.queryByRole('link', { name: /screenshot/i })).toBeNull();
+      expect(screen.getByRole('link', { name: /Receipt/ })).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('admin order page payments list shows the screenshot too', async () => {
+    get.mockResolvedValue({ requests: [pay({ status: 'paid', statusLabel: 'Paid', proofs: [{ id: 'f9', contentType: 'image/jpeg' }] })], deals: [], bills: [] });
+    as(users.admin, <AdminOrderPayments orderId="o1" />);
+    expect(await screen.findByRole('link', { name: 'Payment screenshot for PR-0191' })).toHaveAttribute('href', `/api/v1/payment-requests/${ID}/files/f9`);
+  });
+
   it('admin order page payments list links too', async () => {
     get.mockResolvedValue({ requests: [pay()], deals: [], bills: [] });
     as(users.admin, <AdminOrderPayments orderId="o1" />);

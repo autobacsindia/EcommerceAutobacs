@@ -55,10 +55,15 @@ const { default: auditLogger } = await import('../services/auditLogger.js');
 // blocks the audited request), so the HTTP response can arrive before the row exists.
 // Spy through to the real logger and await the very promises it returned, instead of
 // reading AuditLog and hoping the write already landed (the flake on PR #990).
-const auditSpy = jest.spyOn(auditLogger, 'logAction');
+// The spy is made in beforeEach: jest.config has restoreMocks, which undoes a
+// file-level spy after the first test, and then auditWritten() awaited nothing
+// (release #1044 failed on exactly that race).
+let auditSpy;
 const auditWritten = () => Promise.all(auditSpy.mock.results.map((r) => r.value));
 const { default: emailHandler } = await import('../services/emailHandler.js');
 const gst = await import('../services/gstInvoiceService.js');
+const { gstInvoiceSource } = await import('../services/hotSoup/sources.js');
+const { loadHotSoupConfig } = await import('../config/hotSoup.js');
 
 const BASE = '/api/v1';
 const PW = 'SecurePass123!';
@@ -121,6 +126,7 @@ describe('GST invoice upload, send and download', () => {
     delete process.env.REDIS_URL;
     delete process.env.QUEUE_REDIS_URL;
     sendSpy = jest.spyOn(emailHandler, 'sendEmail').mockResolvedValue({ success: true });
+    auditSpy = jest.spyOn(auditLogger, 'logAction');
   });
   afterEach(async () => {
     sendSpy.mockRestore();
@@ -537,6 +543,87 @@ describe('GST invoice upload, send and download', () => {
       const body = res.body.data ?? res.body.order;
       expect(body.gstInvoice).toEqual({ number: 'INV-000123', date: today() });
       expect(JSON.stringify(body)).not.toContain('invoices/gst');
+    });
+  });
+
+  // Fathima (Accounts head), 2026-12-11: "in hot soup the uploading of invoice is still
+  // pending due to … zepto mail". Uploading is Accounts' step; the email is separate.
+  describe('hot soup: uploading completes the step, whatever happens to the email', () => {
+    const OUT_OF_CREDITS = {
+      success: false, error: 'Resource Limit Exhausted.: Credit exhausted (code TM_5001)', providerErrorCode: 'TM_5001', retryable: true,
+    };
+    let accounts; let customer; let order;
+    const soupSteps = async () => {
+      const cfg = loadHotSoupConfig(process.env);
+      const docs = await gstInvoiceSource.page({ after: null, limit: 100, now: new Date(), cfg });
+      return docs.flatMap((d) => gstInvoiceSource.steps(d, cfg, new Date()));
+    };
+    const soupHas = async (id) => (await gstInvoiceSource.page({ after: null, limit: 100, now: new Date(), cfg: loadHotSoupConfig(process.env) }))
+      .some((d) => String(d._id) === String(id));
+    const unsentRow = async () => (await accounts.session.get('/gst-invoices/pending?show=unsent')).body.orders.find((o) => o.orderId === String(order._id));
+
+    beforeEach(async () => {
+      process.env.QUEUE_REDIS_URL = 'redis://test';
+      accounts = await makeUser('Acc', 'staff', staff('accounts'));
+      customer = await makeUser('Cust', 'customer');
+      order = await makeOrder(customer.user);
+    });
+
+    it('before the upload the order is in hot soup for Accounts', async () => {
+      expect(await soupHas(order._id)).toBe(true);
+      expect(await soupSteps()).toHaveLength(1);
+    });
+
+    it('upload + email OK: the step is done and the order leaves both lists', async () => {
+      await upload(accounts.session, order._id);
+      expect(await soupHas(order._id)).toBe(false);
+      await accounts.session.post(`/gst-invoices/orders/${order._id}/send`, { expectedSends: 0 });
+      expect(await gst.deliver(String(order._id), 1)).toEqual({ status: 'sent' });
+      expect(await soupHas(order._id)).toBe(false);
+      expect(await unsentRow()).toBeUndefined();
+    });
+
+    it('upload + email out of credit: the step is still done; the list shows "email not sent" with the reason', async () => {
+      await upload(accounts.session, order._id);
+      await accounts.session.post(`/gst-invoices/orders/${order._id}/send`, { expectedSends: 0 });
+      sendSpy.mockResolvedValueOnce(OUT_OF_CREDITS);
+      await expect(gst.deliver(String(order._id), 1, { finalAttempt: false })).rejects.toMatchObject({ permanent: true });
+
+      expect(await soupHas(order._id)).toBe(false);
+      const missing = await accounts.session.get('/gst-invoices/pending');
+      expect(missing.body.orders.map((o) => o.orderId)).not.toContain(String(order._id));
+      expect(await unsentRow()).toMatchObject({
+        sendCount: 1, sentCount: 0, sending: false, lastSendFailed: true, hasEmail: true,
+        sendError: expect.stringMatching(/ZeptoMail\) has run out of sending credits/),
+      });
+    });
+
+    it('"Send again" from the list sends exactly once; a retry or double click is not a second email', async () => {
+      await upload(accounts.session, order._id);
+      await accounts.session.post(`/gst-invoices/orders/${order._id}/send`, { expectedSends: 0 });
+      sendSpy.mockResolvedValueOnce(OUT_OF_CREDITS);
+      await gst.deliver(String(order._id), 1).catch(() => {});
+
+      const row = await unsentRow();
+      const [a, b] = await Promise.all([
+        accounts.session.post(`/gst-invoices/orders/${order._id}/send`, { expectedSends: row.sendCount }),
+        accounts.session.post(`/gst-invoices/orders/${order._id}/send`, { expectedSends: row.sendCount }),
+      ]);
+      expect([a.status, b.status]).toEqual([200, 200]);
+      expect(queued.filter((j) => j.opts.jobId === `gst-invoice|${order._id}|2`)).toHaveLength(1);
+
+      sendSpy.mockClear();
+      expect(await gst.deliver(String(order._id), 2)).toEqual({ status: 'sent' });
+      expect(await gst.deliver(String(order._id), 2)).toEqual({ status: 'skipped' }); // BullMQ retry
+      expect(await gst.deliver(String(order._id), 1)).toEqual({ status: 'superseded' }); // the old failed job
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+      expect(await unsentRow()).toBeUndefined();
+      expect(await soupHas(order._id)).toBe(false);
+    });
+
+    it('uploaded but never sent: listed as not emailed yet, with no error', async () => {
+      await upload(accounts.session, order._id);
+      expect(await unsentRow()).toMatchObject({ sendCount: 0, sentCount: 0, sending: false, lastSendFailed: false, sendError: null });
     });
   });
 

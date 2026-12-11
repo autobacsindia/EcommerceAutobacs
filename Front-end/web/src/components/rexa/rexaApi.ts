@@ -19,6 +19,17 @@ export type RexaCard = {
   image: string | null;
 };
 
+/** "See all" — the store's own search page for what Rexa looked up. */
+export type RexaMore = { href: string; total: number | null };
+
+/** Only ever a link into our own search page. */
+export function safeMore(more: unknown): RexaMore | null {
+  const m = more as Partial<RexaMore> | null | undefined;
+  if (!m || typeof m.href !== 'string' || !m.href.startsWith('/products/search?q=')) return null;
+  const total = typeof m.total === 'number' && Number.isFinite(m.total) && m.total > 0 ? Math.floor(m.total) : null;
+  return { href: m.href, total };
+}
+
 export type RexaOrderLink = { ref: string; href: string };
 
 export type RexaStatus = { enabled: boolean; signedIn: boolean; firstName?: string | null };
@@ -27,7 +38,7 @@ export type RexaEvent =
   | { event: 'status'; data: { phase: 'thinking' | 'looking'; tool?: string } }
   | { event: 'delta'; data: { text: string } }
   | { event: 'replace'; data: { text: string } }
-  | { event: 'cards'; data: { products: RexaCard[] } }
+  | { event: 'cards'; data: { products: RexaCard[]; more?: RexaMore } }
   | { event: 'orders'; data: { orders: RexaOrderLink[] } }
   | { event: 'actions'; data: { team: boolean; signIn: boolean } }
   | { event: 'done'; data: { mood: 'happy' | 'sorry'; remaining?: number } }

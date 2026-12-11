@@ -484,7 +484,8 @@ function AdminOrdersPageInner() {
         // silently shift every column right of it in this unquoted CSV).
         formatIsoDateTimeIST(order.createdAt),
         order.items?.length || 0,
-        order.totalAmount.toFixed(2),
+        // With extras (price change / extra charge) in: the server's total, never added here.
+        (order.extras && order.extras.added > 0 ? order.extras.totalToCollect : order.totalAmount).toFixed(2),
         order.status
       ].join(','))
     ].join('\n');
@@ -623,7 +624,8 @@ function AdminOrdersPageInner() {
         // silently shift every column right of it in this unquoted CSV).
         formatIsoDateTimeIST(order.createdAt),
         order.items?.length || 0,
-        order.totalAmount.toFixed(2),
+        // With extras (price change / extra charge) in: the server's total, never added here.
+        (order.extras && order.extras.added > 0 ? order.extras.totalToCollect : order.totalAmount).toFixed(2),
         order.status
       ].join(','))
     ].join('\n');
@@ -844,7 +846,8 @@ function AdminOrdersPageInner() {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="text-sm font-medium text-gray-900">
-                      ₹{order.totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {/* With extras the total is the server's original + extras (₹15,000 + ₹5,000 = ₹20,000). */}
+                      ₹{(order.extras && order.extras.added > 0 ? order.extras.totalToCollect : order.totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       {order.gatewayOffer?.discount ? (
                         <span className="block text-xs font-normal text-green-700" title="Razorpay offer at checkout">
                           paid ₹{order.gatewayOffer.amountPaid.toLocaleString('en-IN')} (offer −₹{order.gatewayOffer.discount.toLocaleString('en-IN')})
@@ -852,7 +855,7 @@ function AdminOrdersPageInner() {
                       ) : null}
                       {order.extras && order.extras.added > 0 ? (
                         <span className="block text-xs font-normal text-indigo-700" title="Original order + extra charges">
-                          + ₹{order.extras.added.toLocaleString('en-IN')} extra = ₹{order.extras.totalToCollect.toLocaleString('en-IN')}
+                          ₹{order.totalAmount.toLocaleString('en-IN')} at checkout + ₹{order.extras.added.toLocaleString('en-IN')} extra
                           {order.extras.balanceDue > 0 ? ` · ₹${order.extras.balanceDue.toLocaleString('en-IN')} due` : ''}
                         </span>
                       ) : null}

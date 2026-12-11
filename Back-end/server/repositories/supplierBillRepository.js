@@ -91,7 +91,7 @@ const supplierBillRepository = {
       // Keep the first settledAt; clear it if the bill is no longer settled.
       settledAt: settled ? { $ifNull: ['$settledAt', '$$NOW'] } : null,
     } }],
-    { new: true },
+    { new: true, updatePipeline: true },
   ).lean(),
 
   /** The payment requests on these bills (oldest first). Bounded by the caller (a page of bills). */

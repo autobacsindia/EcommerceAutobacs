@@ -60,6 +60,14 @@ describe('a made-to-order line', () => {
     expect(screen.queryByRole('button', { name: /Request supplier payment/ })).toBeNull();
   });
 
+  it('a paid part shows its payment screenshot beside the Receipt (from the order\'s payment row)', () => {
+    const req = { id: 'r1', number: 'PR-0101', status: 'paid', statusLabel: 'Paid', amount: 10000, itemIds: ['i1'], itemNames: ['Roof rack'],
+      payee: 'Kochi Fabricators', paidAt: null, createdAt: '2026-11-05T05:00:00Z', dealId: 'd1', proofs: [{ id: 'f1', contentType: 'image/jpeg' }] } as never;
+    wrap(<LineSupplierPayment order={order} line={line('i1', 'Roof rack')} requests={[req]} deals={[deal()]} />);
+    const timeline = screen.getByRole('list', { name: 'Payment timeline' });
+    expect(within(timeline).getByRole('link', { name: 'Payment screenshot for PR-0101' })).toHaveAttribute('href', '/api/v1/payment-requests/r1/files/f1');
+  });
+
   it('"Request next payment" sends the deal, not item ids, and offers the full balance', async () => {
     const fetchMock = jest.fn().mockResolvedValue({ ok: true, status: 201, json: async () => ({ request: { id: 'r2' } }) });
     global.fetch = fetchMock as never;

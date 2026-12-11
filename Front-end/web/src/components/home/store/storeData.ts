@@ -69,7 +69,15 @@ export interface StoreReview {
   name: string;
   rating: number;
   verified: boolean;
+  /** When it was written (ISO), shown as "2 weeks ago". Absent on old payloads. */
+  date?: string;
   product?: { name: string; href: string; image?: string };
+}
+
+/** Every approved review on the site, not just the flagged ones. */
+export interface StoreReviewSummary {
+  average: number;
+  count: number;
 }
 
 export interface StoreBrand {
@@ -101,6 +109,11 @@ export interface StoreHomeData {
   categoryRows: StoreCategoryRow[];
   brands: StoreBrand[];
   reviews: StoreReview[];
+  /** Site-wide rating for the reviews header; null when the API has none. */
+  reviewSummary?: StoreReviewSummary | null;
+  /** When this data was fetched (ms). The page is cached, so this is the clock
+   *  "2 weeks ago" is measured against, identically on server and browser. */
+  renderedAt?: number;
 }
 
 interface ApiImage { url?: string; isPrimary?: boolean }
@@ -271,19 +284,21 @@ export async function getStoreHomeData(): Promise<StoreHomeData> {
   }, [] as StoreBrand[]);
 
   const reviewsP = safe(async () => {
-    const res = await serverFetch<{ testimonials?: Array<{ name?: string; title?: string; comment?: string; rating?: number; isVerifiedPurchase?: boolean; product?: { name?: string; slug?: string; image?: string | null } | null }> }>(
+    const res = await serverFetch<{ summary?: { average?: number; count?: number } | null; testimonials?: Array<{ name?: string; title?: string; comment?: string; rating?: number; isVerifiedPurchase?: boolean; createdAt?: string; product?: { name?: string; slug?: string; image?: string | null } | null }> }>(
       // No `?limit`: Cloudflare keys its cache on the FULL url and purges by exact match, so a query string makes this endpoint unpurgeable (see config/cdnPurgeUrls.js). The endpoint defaults to 12, more than any caller shows.
       `/reviews/testimonials`, { next: { revalidate: REVALIDATE, tags: ['home:testimonials'] } });
-    return (res.testimonials ?? []).filter((t) => t.comment || t.title).map((t) => ({
+    const list: StoreReview[] = (res.testimonials ?? []).filter((t) => t.comment || t.title).map((t) => ({
       quote: (t.comment || t.title)!,
       name: t.name || 'Customer',
       rating: Math.max(1, Math.min(5, Math.round(t.rating ?? 5))),
       verified: t.isVerifiedPurchase === true,
+      ...(t.createdAt && !Number.isNaN(Date.parse(t.createdAt)) && { date: t.createdAt }),
       ...(t.product?.name && t.product.slug && {
         product: { name: t.product.name, href: `/products/${t.product.slug}`, image: t.product.image || undefined },
       }),
     }));
-  }, [] as StoreReview[]);
+    return { list, summary: toReviewSummary(res.summary) };
+  }, { list: [] as StoreReview[], summary: null as StoreReviewSummary | null });
 
   const categories = await categoriesP;
   const bySlug = new Map(categories.map((c) => [c.slug, c]));
@@ -316,6 +331,22 @@ export async function getStoreHomeData(): Promise<StoreHomeData> {
     // the first MAX_CATEGORY_ROWS that still have enough once repeats are removed.
     categoryRows: rows.filter((r) => r.products.length >= MIN_ROW),
     brands,
-    reviews,
+    reviews: reviews.list,
+    reviewSummary: reviews.summary,
+    renderedAt: Date.now(),
   };
+}
+
+/**
+ * The header figure, or null when it would mislead: a "5.0 from 2 reviews"
+ * badge reads as made up, so below MIN_SUMMARY_REVIEWS the header shows no
+ * score at all. Exported for its test.
+ */
+export const MIN_SUMMARY_REVIEWS = 10;
+export function toReviewSummary(raw: { average?: number; count?: number } | null | undefined): StoreReviewSummary | null {
+  const average = Number(raw?.average);
+  const count = Math.floor(Number(raw?.count));
+  if (!Number.isFinite(average) || !Number.isFinite(count)) return null;
+  if (count < MIN_SUMMARY_REVIEWS || average < 1 || average > 5) return null;
+  return { average: Math.round(average * 10) / 10, count };
 }

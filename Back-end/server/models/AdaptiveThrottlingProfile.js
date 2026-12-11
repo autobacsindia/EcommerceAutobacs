@@ -163,32 +163,31 @@ const adaptiveThrottlingProfileSchema = new mongoose.Schema({
 adaptiveThrottlingProfileSchema.index({ 'activationSchedule.startTime': 1, status: 1 });
 
 // Pre-save validation
-adaptiveThrottlingProfileSchema.pre('save', function(next) {
+adaptiveThrottlingProfileSchema.pre('save', function() {
   // Validate multipliers don't exceed safety cap
   const maxMultiplier = this.safetyChecks.maxMultiplier;
   for (const adjustment of this.endpointAdjustments) {
     if (adjustment.multiplier > maxMultiplier) {
-      return next(new Error(`Multiplier ${adjustment.multiplier} exceeds safety cap of ${maxMultiplier}`));
+      throw new Error(`Multiplier ${adjustment.multiplier} exceeds safety cap of ${maxMultiplier}`);
     }
     
     // Validate absolute max limit
     const calculatedLimit = adjustment.originalLimit * adjustment.multiplier;
     if (calculatedLimit > adjustment.absoluteMaxLimit) {
-      return next(new Error(`Calculated limit ${calculatedLimit} exceeds absolute max ${adjustment.absoluteMaxLimit}`));
+      throw new Error(`Calculated limit ${calculatedLimit} exceeds absolute max ${adjustment.absoluteMaxLimit}`);
     }
   }
   
   // Validate schedule if status is scheduled
   if (this.status === 'scheduled') {
     if (!this.activationSchedule.startTime) {
-      return next(new Error('Start time required for scheduled profiles'));
+      throw new Error('Start time required for scheduled profiles');
     }
     if (this.activationSchedule.startTime < new Date()) {
-      return next(new Error('Start time must be in the future'));
+      throw new Error('Start time must be in the future');
     }
   }
   
-  next();
 });
 
 // Static method to get active profile

@@ -53,6 +53,10 @@ const mockOrderTrackingService = {
 
 // Setup mocks
 jest.unstable_mockModule('../../../services/orderExtraChargeService.js', () => ({ forCustomer: async () => ({ extras: [], totals: { extrasPaid: 0, finalAmount: 0 } }), customerReceipt: async () => null }));
+// Extra charges / price changes: none here (no database in a unit test).
+jest.unstable_mockModule('../../../repositories/orderExtraChargeRepository.js', () => ({
+  default: { findMoneyForOrders: async () => [], findByOrder: async () => [] },
+}));
 jest.unstable_mockModule('../../../models/Order.js', () => ({ default: mockOrder }));
 jest.unstable_mockModule('../../../models/Cart.js', () => ({ default: mockCart }));
 jest.unstable_mockModule('../../../models/Product.js', () => ({ default: mockProduct }));
@@ -150,7 +154,8 @@ describe('OrderController Unit Tests', () => {
         count: 2,
         // Every row carries `net` (the final amount after money sent back); null when
         // nothing went back, as here.
-        orders: mockOrdersList.map((o) => ({ ...o, net: null })),
+        // `totalNow`: the total with price changes paid after ordering; null when none.
+        orders: mockOrdersList.map((o) => ({ ...o, totalNow: null, net: null })),
         pagination: expect.objectContaining({
           currentPage: 1,
           totalOrders: 20

@@ -64,3 +64,15 @@ export function editOption(options: string[], i: number, value: string): string[
   if (i === next.length - 1 && value.trim() && next.length < POLL_MAX_OPTIONS) next.push('');
   return next;
 }
+
+/**
+ * The poll card's width for a screen this wide. A fixed width (not min/max)
+ * matters: with a shrink-to-fit bubble, Android measured wrapped answers a
+ * line short and "View votes" spilled out under the next message.
+ * Bubble = 82% of (screen − 20 row padding), minus its own 20 padding.
+ */
+export const POLL_CARD_MAX = 300;
+export function pollCardWidth(screenWidth: number): number {
+  const room = Math.floor((screenWidth - 20) * 0.82 - 20);
+  return Math.max(180, Math.min(POLL_CARD_MAX, room));
+}

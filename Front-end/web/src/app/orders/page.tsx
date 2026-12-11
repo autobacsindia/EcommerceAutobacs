@@ -26,6 +26,8 @@ interface Order {
   createdAt: string;
   status: string;
   totalAmount: number;
+  /** The total with price changes the customer paid after ordering (server figure); null when none. */
+  totalNow?: number | null;
   paymentStatus?: string;
   gatewayOffer?: { discount: number; amountPaid: number } | null;
   items: Array<{
@@ -369,8 +371,13 @@ export default function OrdersPage() {
                   <div>
                     <span className="text-ink-muted font-display text-sm">Total Amount: </span>
                     <span className="text-2xl font-display font-bold text-gold">
-                      {formatRupees(order.totalAmount, { exact: true })}
+                      {formatRupees(order.totalNow ?? order.totalAmount, { exact: true })}
                     </span>
+                    {order.totalNow != null && (
+                      <p className="text-sm text-ink-muted font-display">
+                        Includes the price change of {formatRupees(order.totalNow - order.totalAmount, { exact: true })} you paid after ordering
+                      </p>
+                    )}
                     {order.gatewayOffer?.discount ? (
                       <p className="text-sm text-ink-muted font-display">
                         You paid {formatRupees(order.gatewayOffer.amountPaid, { exact: true })} · {formatRupees(order.gatewayOffer.discount, { exact: true })} Razorpay offer

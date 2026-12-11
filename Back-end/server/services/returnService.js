@@ -25,7 +25,7 @@
  *   raise                                  canSell, operations, admin
  *   check 1, check 2, pickup to warehouse  operations, admin
  *   supplier track, direct-to-supplier     procurement, admin
- *   customer refund                        accounts (≤ ₹25,000), accounts head, admin
+ *   customer refund                        accounts (any amount), admin
  *                                          — Razorpay, or a bank/cash payout recorded with its UTR
  *   supplier money received                accounts, admin
  * Procurement can never send customer refunds; sales can never approve or refund.
@@ -55,7 +55,6 @@ import {
   HOLD_REJECTED_DAYS,
   MAX_FAILED_PICKUPS,
   REPEAT_RETURNER_DAYS,
-  ACCOUNTS_REFUND_LIMIT_RUPEES,
   SUPPLIER_SETTLEMENT_KINDS,
   SUPPLIER_MONEY_METHODS,
   RETURN_REASON_LABELS,
@@ -102,16 +101,14 @@ export const can = {
   raise: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.OPERATIONS) || canSell(u),
   operations: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.OPERATIONS),
   procurement: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.PROCUREMENT),
-  /** May open the refund queue at all (the amount limit is checked per refund). */
+  /** May open the refund queue at all. */
   accounts: (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS),
-  /** May send (or, for a bank-transfer/cash order, record) a customer refund of `rupees`. */
-  refund: (u, rupees) => {
-    if (isAdmin(u)) return true;
-    if (!onTeam(u, STAFF_TEAMS.ACCOUNTS)) return false;
-    // Bank-transfer / cash payouts too (owner, 2026-12-05 — was admin-only since
-    // 2026-10-30): the same ₹25,000 limit as a Razorpay refund, the head above it.
-    return isHeadOf(u, STAFF_TEAMS.ACCOUNTS) || Number(rupees) <= ACCOUNTS_REFUND_LIMIT_RUPEES;
-  },
+  /**
+   * May send (or, for a bank-transfer/cash order, record) a customer refund: anyone in
+   * Accounts, member or head, at any amount, and the admin (owner, 2026-12-11 — was a
+   * ₹25,000 member limit). The amount stays in the signature so every path asks alike.
+   */
+  refund: (u, _rupees) => isAdmin(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS),
   /**
    * Website-order returns (no seller): the marketing head calls those customers —
    * there is no sales head, and the website order has no seller (owner, 2026-12-05).
@@ -1022,14 +1019,14 @@ export async function refundPreviewFor(actor, id, body = null) {
   await loadVisible(actor, id);
   const out = await previewRefund(id, body);
   const p = out.preview;
-  return { ...out, preview: { ...p, canSend: can.refund(actor, p.refundNow ?? 0), limit: ACCOUNTS_REFUND_LIMIT_RUPEES } };
+  return { ...out, preview: { ...p, canSend: can.refund(actor, p.refundNow ?? 0) } };
 }
 
 /**
  * Send the customer refund from the team panel — the SAME code as the admin route
  * (returnRefundService.initiateRefund), with the team's rule added on the server's own
- * figure: accounts up to ₹25,000, the accounts head or admin above it — for a Razorpay
- * refund and for recording a bank-transfer/cash payout (with its UTR) alike.
+ * figure: anyone in accounts, or the admin, at any amount — for a Razorpay refund and
+ * for recording a bank-transfer/cash payout (with its UTR) alike.
  */
 export async function sendRefund(actor, id, req) {
   if (!can.accounts(actor)) throw fail('Only accounts sends return refunds.', 403);
@@ -1037,7 +1034,7 @@ export async function sendRefund(actor, id, req) {
   const out = await initiateRefund(req, {
     authorize: (finalAmount) => {
       if (!can.refund(actor, finalAmount)) {
-        throw fail(`Refunds above ₹${ACCOUNTS_REFUND_LIMIT_RUPEES.toLocaleString('en-IN')} need the accounts head or an admin.`, 403);
+        throw fail('Only the accounts team or an admin can send customer refunds.', 403);
       }
     },
   });
@@ -1636,7 +1633,7 @@ export async function getReturn(actor, id) {
     refundDetail: rr.refund || null,
     // Bank-transfer refund sent to the admin to pay: accounts and admin only, account number masked.
     payout: await payoutView(actor, rr),
-    // Accounts sends Razorpay refunds; a bank-transfer/cash order is paid back outside and recorded (same limit).
+    // Accounts sends Razorpay refunds; a bank-transfer/cash order is paid back outside and recorded (same rule).
     refundRoute: payment?.gatewayPaymentId ? 'gateway' : 'offline',
     supplierClaims: rr.supplierClaims || [],
     repeatReturns: repeats,

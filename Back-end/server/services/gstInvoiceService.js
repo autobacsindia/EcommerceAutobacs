@@ -455,11 +455,33 @@ export async function deliver(orderId, sendNo, { finalAttempt = true } = {}) {
 export const PENDING_SORTS = Object.freeze({ recent: { field: 'createdAt', dir: -1, type: 'date' } });
 export const PENDING_SHOWS = Object.freeze(['missing', 'unsent']);
 
-/** `show`: missing (default: dispatched, no invoice) | unsent (uploaded, never sent). */
+/** `show`: missing (default: dispatched, no invoice) | unsent (uploaded, email never delivered — failed, queued or not asked yet). */
 export function pendingQuery(show) {
   const waiting = gstInvoiceWaitingQuery();
   if (show === 'unsent') return { ...waiting, 'gstInvoice.uploadedAt': { $type: 'date' }, 'gstInvoice.lastSentAt': { $exists: false } };
   return waiting;
+}
+
+/**
+ * The email side of an uploaded invoice, for the Accounts list. Uploading is
+ * Accounts' step (hot soup clears on it); the email is separate, so a failed
+ * send (e.g. ZeptoMail out of credit) shows here with its reason and a
+ * "Send again" button instead of keeping the job "hot".
+ * `sendCount` is what the panel echoes back as `expectedSends`, so a double
+ * click is still one email.
+ */
+function emailState(o) {
+  const gi = o.gstInvoice || {};
+  if (!gi.uploadedAt) return {};
+  const send = sendStatus(gi);
+  return {
+    sendCount: gi.sendCount || 0,
+    sentCount: (gi.deliveredSends || []).length,
+    sending: send.state === 'sending',
+    lastSendFailed: send.state === 'failed',
+    sendError: send.reason,
+    hasEmail: Boolean(customerEmail(o)),
+  };
 }
 
 export async function pending(actor, params = {}) {
@@ -482,6 +504,7 @@ export async function pending(actor, params = {}) {
       placedAt: o.createdAt,
       dispatchedAt: dispatchedAt(o),
       number: o.gstInvoice?.number || '',
+      ...emailState(o),
     })),
   };
 }

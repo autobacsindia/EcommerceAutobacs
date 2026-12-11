@@ -42,6 +42,8 @@ import type {
   PunchResult,
   AlarmAnswer,
   AlarmAnswerInput,
+  StaffRow,
+  StaffPayslipRow,
 } from './types';
 
 export interface HrApi {
@@ -113,6 +115,18 @@ export interface HrApi {
   teamCalendar(from: string, to: string): Promise<TeamCalendar>;
   todaySummary(): Promise<TodaySummary>;
   todayPeople(group: TodayGroup, cursor?: string | null): Promise<Page<TodayPerson>>;
+
+  // HR: everyone's records, read-only (the server answers 403/404 to anyone else)
+  staffList(filter: { q?: string; team?: string }, cursor?: string | null): Promise<Page<StaffRow>>;
+  staffMember(employeeId: string): Promise<Employee>;
+  staffMonth(employeeId: string, month: string): Promise<MonthView>;
+  staffFace(employeeId: string): Promise<FaceStatus>;
+  staffLeaveBalances(employeeId: string, year: number): Promise<LeaveBalance[]>;
+  staffLeave(employeeId: string, cursor?: string | null): Promise<Page<LeaveRequest>>;
+  staffSalary(employeeId: string): Promise<Page<SalaryStructure>>;
+  staffPayslips(employeeId: string, cursor?: string | null): Promise<Page<StaffPayslipRow>>;
+  /** Downloads one person's payslip PDF to a local file; returns its uri. */
+  staffPayslipPdf(employeeId: string, payslipId: string): Promise<string>;
 }
 
 const enc = encodeURIComponent;
@@ -141,6 +155,25 @@ function summary(r: RawPayslip): PayslipSummary {
     deductionsPaise: r.deductionsPaise,
     netPaise: r.netPaise,
   };
+}
+
+/** HR list rows keep `released` (drafts are visible to HR only). */
+export function toStaffPayslipPage(raw: Page<RawPayslip & { released?: boolean }>): Page<StaffPayslipRow> {
+  return {
+    items: (raw.items ?? []).map((r) => ({ ...summary(r), released: r.released ?? !!r.releasedAt })),
+    nextCursor: raw.nextCursor ?? null,
+  };
+}
+
+/** `?q=…&team=…&limit=25&cursor=…`, leaving out empty values. */
+export function staffListQuery(filter: { q?: string; team?: string }, cursor?: string | null): string {
+  const q = new URLSearchParams();
+  const words = (filter.q ?? '').trim().slice(0, 60);
+  if (words) q.set('q', words);
+  if (filter.team) q.set('team', filter.team);
+  q.set('limit', '25');
+  if (cursor) q.set('cursor', cursor);
+  return q.toString();
 }
 
 export function toPayslipPage(raw: Page<RawPayslip>): Page<PayslipSummary> {
@@ -400,6 +433,33 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
         `/hr/team/today/people?group=${enc(group)}&limit=50${cursor ? `&cursor=${enc(cursor)}` : ''}`,
       );
       return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
+    },
+
+    staffList: async (filter, cursor) => {
+      const r = await http.get<Page<StaffRow>>(`/hr/employees?${staffListQuery(filter, cursor)}`);
+      return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
+    },
+    staffMember: async (id) => (await http.get<{ employee: Employee }>(`/hr/employees/${enc(id)}`)).employee,
+    staffMonth: (id, month) => http.get<MonthView>(`/hr/employees/${enc(id)}/attendance?month=${enc(month)}`),
+    staffFace: async (id) => (await http.get<{ face: FaceStatus }>(`/hr/employees/${enc(id)}/face`)).face,
+    staffLeaveBalances: async (id, year) =>
+      (await http.get<Page<LeaveBalance>>(`/hr/employees/${enc(id)}/leave/balances?year=${year}`)).items ?? [],
+    staffLeave: async (id, cursor) => {
+      const r = await http.get<Page<LeaveRequest>>(`/hr/employees/${enc(id)}/leave?limit=20${cursor ? `&cursor=${enc(cursor)}` : ''}`);
+      return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
+    },
+    staffSalary: async (id) => {
+      const r = await http.get<Page<SalaryStructure>>(`/hr/employees/${enc(id)}/salary?limit=5`);
+      return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };
+    },
+    staffPayslips: async (id, cursor) =>
+      toStaffPayslipPage(await http.get<Page<RawPayslip>>(`/hr/employees/${enc(id)}/payslips?limit=12${cursor ? `&cursor=${enc(cursor)}` : ''}`)),
+    async staffPayslipPdf(id, payslipId) {
+      return downloadPdf(
+        `${baseUrl}/hr/employees/${enc(id)}/payslips/${enc(payslipId)}/pdf`,
+        await http.authHeader(),
+        `payslip-${id}-${payslipId}.pdf`,
+      );
     },
   };
 }

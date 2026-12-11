@@ -287,7 +287,7 @@ describe('Using supplier credit on supplier payments', () => {
       expect(await owed(arb)).toBe(1000);
     });
 
-    it('two payments ticking the same credit at once: one spends it, the other is refused — never below zero', async () => {
+    it('two payments ticking the same credit at once: never more credit than there was, whichever lands first', async () => {
       const arb = await saveSupplier();
       await giveCredit(arb, 30000);
       const order = await paidOrder();
@@ -296,10 +296,41 @@ describe('Using supplier credit on supplier payments', () => {
         stockPay(procurement2, arb, 25000, { useCredit: true }),
       ]);
       const statuses = results.map((r) => r.status).sort();
-      expect(statuses).toEqual([201, 409]);
-      expect(await owed(arb)).toBe(5000);
-      expect(await SupplierLedgerEntry.countDocuments({ kind: 'credit_used' })).toBe(1);
-      expect(await PaymentRequest.countDocuments({})).toBe(1);
+      const used = await SupplierLedgerEntry.find({ kind: 'credit_used' }).lean();
+      const usedPaise = used.reduce((sum, e) => sum + e.amountPaise, 0);
+      // The money rule, whichever way the two land: never more credit than there was.
+      expect(usedPaise).toBeLessThanOrEqual(3000000);
+      expect(await owed(arb)).toBeGreaterThanOrEqual(0);
+      if (statuses[1] === 409) {
+        // Truly at once: both saw ₹30,000; the supplier lock lets one spend ₹25,000, the other is refused.
+        expect(statuses).toEqual([201, 409]);
+        expect(used.map((e) => e.amountPaise)).toEqual([2500000]);
+        expect(await owed(arb)).toBe(5000);
+        expect(await PaymentRequest.countDocuments({})).toBe(1);
+      } else {
+        // One finished before the other looked (a slow CI box): the tick uses what is LEFT,
+        // so the second honestly takes the remaining ₹5,000 — not a second ₹25,000.
+        expect(statuses).toEqual([201, 201]);
+        expect(used.map((e) => e.amountPaise).sort((a, b) => a - b)).toEqual([500000, 2500000]);
+        expect(await owed(arb)).toBe(0);
+        const credits = (await PaymentRequest.find({}).lean()).map((r) => r.credit?.amount).sort((a, b) => a - b);
+        expect(credits).toEqual([5000, 25000]);
+      }
+    });
+
+    it('one after the other on the same credit: the second uses only what is left', async () => {
+      const arb = await saveSupplier();
+      await giveCredit(arb, 30000);
+      const order = await paidOrder();
+      const first = await orderPay(procurement, order, 0, arb, 25000, { useCredit: true });
+      const second = await stockPay(procurement2, arb, 25000, { useCredit: true });
+      expect([first.status, second.status]).toEqual([201, 201]);
+      expect(first.body.request.credit).toMatchObject({ amount: 25000 });
+      expect(second.body.request).toMatchObject({ amount: 20000, credit: { amount: 5000 } });
+      expect(await owed(arb)).toBe(0);
+      // Nothing left: a third tick is refused, never below zero.
+      expect((await stockPay(procurement2, arb, 1000, { useCredit: true })).status).toBe(409);
+      expect(await owed(arb)).toBe(0);
     });
 
     it('tampered input: a client "amount to pay", negative or oversized credit, or credit on a typed (unsaved) payee are never trusted', async () => {

@@ -15,7 +15,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { FlatList, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -34,6 +34,7 @@ import {
 import { buyBuild, buyHadProblems, buySummary, looksNote, skipNote } from '../src/garage/buyBuild';
 import { useBuild } from '../src/garage/useBuild';
 import { useEngineSound } from '../src/garage/useEngineSound';
+import { GARAGE_3D } from '../src/features';
 import {
   isStockWheels, pickDesign, setWheelField, TYRE_TYPES, WHEEL_DESIGNS, WHEEL_FINISHES, WHEEL_SIZES, wheelSummary,
   type WheelChoice, type WheelField, type WheelSetup,
@@ -70,7 +71,13 @@ const toPart = (p: Product): BuildPart => ({
   needsOption: p.productType === 'variable',
 });
 
-export default function ShowroomScreen() {
+/** Switched off (src/features.ts): an old link or notification lands on My garage instead. */
+export default function ShowroomRoute() {
+  if (!GARAGE_3D) return <Redirect href="/garage" />;
+  return <ShowroomScreen />;
+}
+
+function ShowroomScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const toast = useToast();

@@ -191,14 +191,14 @@ it('Accounts sends it, the admin sees it and pays it once; bank details stay wit
   expect((await request(app).get(`${BASE}/staff/returns?queue=payout`).set(as(admin))).body.returns).toEqual([]);
 });
 
-it('over ₹25,000: Accounts gets 403, the Accounts head may send it', async () => {
+it('over ₹25,000: an Accounts member sends it (owner, 2026-12-11); sales and marketing get 403', async () => {
   const { id } = await passedReturn(30000);
+  for (const [team, isHead] of [['sales', false], ['sales', true], ['marketing', true]]) {
+    const who = await login('staff', { team, isHead });
+    expect((await send(who, id, { ...bank(), formKey: `x-${team}-${isHead}` })).status).toBe(403);
+  }
   const accounts = await login('staff', { team: 'accounts' });
-  const head = await login('staff', { team: 'accounts', isHead: true });
-  const over = await send(accounts, id, { ...bank(), formKey: 'a' });
-  expect(over.status).toBe(403);
-  expect(over.body.message).toMatch(/accounts head/);
-  expect((await send(head, id, { ...bank(), formKey: 'b' })).body.payout).toMatchObject({ amount: 30000, status: 'waiting_admin' });
+  expect((await send(accounts, id, { ...bank(), formKey: 'a' })).body.payout).toMatchObject({ amount: 30000, status: 'waiting_admin' });
 });
 
 it('the admin sends it back with a reason; Accounts edits, resends and cancels', async () => {

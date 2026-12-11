@@ -1,6 +1,9 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import RexaChat, { historyFrom, STARTERS, CHAT_STORAGE_KEY, type Turn } from './RexaChat';
+import RexaChat, { historyFrom, STARTERS, RIDES, CHAT_STORAGE_KEY, type Turn } from './RexaChat';
+import { moodForDraft } from './rexaCharacter';
+import { safeMore } from './rexaApi';
+import { playRexaRev, _resetRexaSound, SOUND_STORAGE_KEY } from './rexaSound';
 import RexaText from './RexaText';
 import AssistantSlot, { whenIdleOrInteract } from './AssistantSlot';
 import ContactFab from '@/components/layout/ContactFab';
@@ -25,6 +28,11 @@ jest.mock('next/dynamic', () => ({
 }));
 jest.mock('@/components/help/HelpBot', () => ({ __esModule: true, default: () => <div data-testid="help-bot" /> }));
 jest.mock('@/lib/analytics', () => ({ capture: jest.fn() }));
+const mockRev = jest.fn();
+jest.mock('./rexaSound', () => {
+  const actual = jest.requireActual('./rexaSound');
+  return { ...actual, playRexaRev: (...a: unknown[]) => { mockRev(...a); return actual.playRexaRev(...a); } };
+});
 jest.mock('@/lib/gtm', () => ({ pushToGtm: jest.fn() }));
 jest.mock('@/lib/http/tokenManager', () => ({
   tokenManager: { ensureCsrfToken: jest.fn().mockResolvedValue(undefined), getHeaders: () => ({ 'X-XSRF-TOKEN': 't' }) },
@@ -49,6 +57,9 @@ beforeEach(() => {
   fetchMock.mockReset();
   (global as unknown as { fetch: typeof fetchMock }).fetch = fetchMock;
   window.sessionStorage.clear();
+  window.localStorage.clear();
+  mockRev.mockClear();
+  _resetRexaSound();
   _resetRexaAvailability();
   Element.prototype.scrollIntoView = jest.fn();
   window.matchMedia = window.matchMedia || ((() => ({ matches: false })) as unknown as typeof window.matchMedia);
@@ -66,11 +77,44 @@ async function openPanel() {
 }
 
 describe('RexaChat', () => {
-  it('opens on the shared help event with Rexa winking hello and the starter questions', async () => {
+  it('opens on the shared help event with Rexa winking hello, the starters and the big-ride chips', async () => {
     serve('');
     await openPanel();
     expect(screen.getByTestId('rexa-mood')).toHaveAttribute('data-mood', 'greeting');
-    for (const s of STARTERS) expect(screen.getByRole('button', { name: new RegExp(s.replace('?', '\\?')) })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Yo rider/ })).toBeInTheDocument();
+    for (const s of STARTERS) expect(screen.getByRole('button', { name: s })).toBeInTheDocument();
+    for (const r of ['Hilux', 'Fortuner', 'Endeavour', 'Defender', 'BMW']) {
+      expect(RIDES.some((x) => x.label === r)).toBe(true);
+      expect(screen.getByRole('button', { name: r })).toBeInTheDocument();
+    }
+  });
+
+  it('revs on open, and the mute button silences it and is remembered', async () => {
+    serve('');
+    await openPanel();
+    expect(mockRev).toHaveBeenCalledTimes(1);
+    const sound = screen.getByTestId('rexa-sound');
+    expect(sound).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(sound);
+    expect(sound).toHaveAttribute('aria-pressed', 'false');
+    expect(window.localStorage.getItem(SOUND_STORAGE_KEY)).toBe('off');
+    expect(playRexaRev()).toBe(false); // muted: no sound at all
+  });
+
+  it('her face reacts while the shopper types', async () => {
+    serve('');
+    await openPanel();
+    const box = screen.getByLabelText('Ask Rexa a question');
+    const mood = () => screen.getByTestId('rexa-mood').getAttribute('data-mood');
+    fireEvent.change(box, { target: { value: 'I drive a Hilux' } });
+    expect(mood()).toBe('oh');
+    expect(screen.getByText('Reading you… 👀')).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: 'my order came damaged' } });
+    expect(mood()).toBe('sorry');
+    fireEvent.change(box, { target: { value: 'haha nice' } });
+    expect(mood()).toBe('laugh');
+    fireEvent.change(box, { target: { value: '' } });
+    expect(mood()).toBe('greeting');
   });
 
   it('streams the answer, shows server-built product cards with their price, and ends happy', async () => {
@@ -79,11 +123,11 @@ describe('RexaChat', () => {
       + ev('status', { phase: 'looking', tool: 'what_fits_my_car' })
       + ev('delta', { text: 'For your **Thar**, ' })
       + ev('delta', { text: 'these mats fit.' })
-      + ev('cards', { products: [{ id: 'p1', name: 'Thar 7D Floor Mats', brand: 'Autobacs', price: 4499, mrp: 5999, stock: 'in', href: '/products/thar-mats', image: null }] })
+      + ev('cards', { products: [{ id: 'p1', name: 'Thar 7D Floor Mats', brand: 'Autobacs', price: 4499, mrp: 5999, stock: 'in', href: '/products/thar-mats', image: null }], more: { href: '/products/search?q=Thar%20floor%20mats', total: 24 } })
       + ev('done', { mood: 'happy' }),
     );
     await openPanel();
-    fireEvent.click(screen.getByRole('button', { name: /What fits my Mahindra Thar/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Thar$/ }));
     expect(await screen.findByText('these mats fit.', { exact: false })).toBeInTheDocument();
     expect(screen.getByText('Thar', { selector: 'strong' })).toBeInTheDocument();
     const card = await screen.findByTestId('rexa-card');
@@ -91,12 +135,19 @@ describe('RexaChat', () => {
     expect(card).toHaveTextContent('₹4,499');
     expect(card).toHaveTextContent('₹5,999');
     expect(card).toHaveTextContent('25% off');
+    // "Show all" opens the store's own search page for the same thing.
+    const seeAll = screen.getByTestId('rexa-see-all');
+    expect(seeAll).toHaveAttribute('href', '/products/search?q=Thar%20floor%20mats');
+    expect(seeAll).toHaveTextContent('Show all results');
+    expect(screen.getByRole('link', { name: /See all results/ })).toHaveAttribute('href', '/products/search?q=Thar%20floor%20mats');
     expect(card).toHaveTextContent('In stock');
     await waitFor(() => expect(screen.getByTestId('rexa-mood')).toHaveAttribute('data-mood', 'happy'));
     // The question went with the CSRF header, and no history on the first turn.
     const [, init] = fetchMock.mock.calls.find(([u]) => String(u).includes('/rexa/chat/stream'))!;
     expect(init.headers['X-XSRF-TOKEN']).toBe('t');
     expect(JSON.parse(init.body)).toEqual({ message: 'What fits my Mahindra Thar?', history: [] });
+    fireEvent.click(screen.getByTestId('rexa-see-all'));
+    expect(screen.queryByTestId('rexa-panel')).not.toBeInTheDocument(); // the chat steps aside for the results
   });
 
   it('a replaced answer shows the safe text, looks sorry and offers the team on WhatsApp', async () => {
@@ -120,14 +171,14 @@ describe('RexaChat', () => {
     pathname = '/products/thar-mats';
     serve(ev('delta', { text: 'Please sign in.' }) + ev('actions', { team: false, signIn: true }) + ev('done', { mood: 'happy' }));
     await openPanel();
-    fireEvent.click(screen.getByRole('button', { name: /Where is my order/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Where’s my order at/ }));
     expect(await screen.findByRole('link', { name: /Sign in/ })).toHaveAttribute('href', '/login?redirect=%2Fproducts%2Fthar-mats');
   });
 
   it('an error (limit, off) is shown kindly, never thrown', async () => {
     serve(ev('error', { code: 'limit', message: 'You have asked a lot today!' }) + ev('actions', { team: true, signIn: false }));
     await openPanel();
-    fireEvent.click(screen.getByRole('button', { name: /How do returns work/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Where’s my order at/ }));
     expect(await screen.findByText('You have asked a lot today!')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId('rexa-mood')).toHaveAttribute('data-mood', 'oh'));
   });
@@ -135,7 +186,7 @@ describe('RexaChat', () => {
   it('keeps the chat for the tab and sends only plain earlier text back', async () => {
     serve(ev('delta', { text: 'Sure.' }) + ev('done', { mood: 'happy' }));
     await openPanel();
-    fireEvent.click(screen.getByRole('button', { name: /How do returns work/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Where’s my order at/ }));
     await screen.findByText('Sure.');
     await waitFor(() => expect(JSON.parse(window.sessionStorage.getItem(CHAT_STORAGE_KEY) || '[]')).toHaveLength(2));
   });
@@ -217,5 +268,64 @@ describe('ContactFab with Rexa', () => {
     act(() => setRexaAvailability('off'));
     render(<ContactFab />);
     expect(screen.getByTestId('contact-fab-chat')).toHaveAttribute('aria-label', 'Chat with us');
+  });
+});
+
+describe('moodForDraft', () => {
+  it.each([
+    ['', null],
+    ['   ', null],
+    ['Toyota Fortuner bull bar', 'oh'],
+    ['BMW X5', 'oh'],
+    ['lift kit for thar', 'cool'],
+    ['how much is it', 'greeting'],
+    ['track my order', 'looking'],
+    ['hey', 'happy'],
+    ['refund please', 'sorry'],
+    ['something for my car', 'thinking'],
+  ])('%p -> %p', (draft, mood) => {
+    expect(moodForDraft(draft)).toBe(mood);
+  });
+});
+
+describe('rexaSound', () => {
+  it('is silent (and never throws) where Web Audio is missing', () => {
+    expect(playRexaRev()).toBe(false);
+  });
+
+  it('revs through Web Audio, then not again within 20 seconds', () => {
+    const node = () => ({
+      connect: jest.fn(), start: jest.fn(), stop: jest.fn(), type: '', Q: { value: 0 }, curve: null, oversample: '',
+      gain: { value: 0, setValueAtTime: jest.fn(), exponentialRampToValueAtTime: jest.fn() },
+      frequency: { value: 0, setValueAtTime: jest.fn(), exponentialRampToValueAtTime: jest.fn() },
+    });
+    const created: string[] = [];
+    class FakeCtx {
+      state = 'running'; currentTime = 0; destination = {};
+      createOscillator() { created.push('osc'); return node(); }
+      createGain() { return node(); }
+      createBiquadFilter() { return node(); }
+      createWaveShaper() { return node(); }
+      resume() { return Promise.resolve(); }
+    }
+    (window as unknown as { AudioContext: unknown }).AudioContext = FakeCtx;
+    try {
+      expect(playRexaRev(1_000_000)).toBe(true);
+      expect(created.length).toBe(6); // two blips x (engine, sub, firing)
+      expect(playRexaRev(1_010_000)).toBe(false);
+      expect(playRexaRev(1_021_000)).toBe(true);
+    } finally {
+      delete (window as unknown as { AudioContext?: unknown }).AudioContext;
+    }
+  });
+});
+
+describe('safeMore', () => {
+  it('only ever links into our own search page', () => {
+    expect(safeMore({ href: '/products/search?q=hilux', total: 12 })).toEqual({ href: '/products/search?q=hilux', total: 12 });
+    expect(safeMore({ href: '/products/search?q=hilux', total: -1 })).toEqual({ href: '/products/search?q=hilux', total: null });
+    expect(safeMore({ href: 'https://evil.example/products/search?q=x', total: 3 })).toBeNull();
+    expect(safeMore({ href: '//evil.example', total: 3 })).toBeNull();
+    expect(safeMore(undefined)).toBeNull();
   });
 });

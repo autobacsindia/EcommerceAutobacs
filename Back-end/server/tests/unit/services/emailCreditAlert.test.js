@@ -5,6 +5,8 @@ import { jest } from '@jest/globals';
 const {
   isCreditExhausted, raiseCreditExhaustedAlert, resetCreditAlertMemory,
   ALERT_KEY, ALERT_TTL_SECONDS, CREDIT_EXHAUSTED_CODE,
+  markCreditExhausted, clearCreditExhausted, getEmailCreditStatus, resetCreditStateMemory,
+  STATE_KEY, STATE_TTL_SECONDS,
 } = await import('../../../services/email/creditAlert.js');
 const { default: emailHandler } = await import('../../../services/emailHandler.js');
 const { ZeptoMailClient } = await import('../../../services/email/zeptomailClient.js');
@@ -32,7 +34,7 @@ const fakeRedis = () => {
   };
 };
 
-beforeEach(() => resetCreditAlertMemory());
+beforeEach(() => { resetCreditAlertMemory(); resetCreditStateMemory(); });
 
 describe('isCreditExhausted', () => {
   test('matches the ZeptoMail code or the message, nothing else', () => {
@@ -117,5 +119,90 @@ describe('emailHandler with ZeptoMail out of credit', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(emailHandler.retryAttempts);
     expect(errSpy.mock.calls.filter(([m]) => String(m).startsWith('[OpsAlert]'))).toHaveLength(0);
     errSpy.mockRestore();
+  });
+});
+
+/** Minimal Redis GET / SET EX / DEL for the banner state. */
+const stateRedis = () => {
+  const store = new Map();
+  return {
+    store,
+    get: jest.fn(async (k) => store.get(k)?.value ?? null),
+    set: jest.fn(async (k, value, ex, ttl) => { store.set(k, { value, ttl }); return 'OK'; }),
+    del: jest.fn(async (k) => (store.delete(k) ? 1 : 0)),
+  };
+};
+
+describe('banner state: emails failing for lack of credit', () => {
+  test('off by default', async () => {
+    expect(await getEmailCreditStatus({ deps: { redis: stateRedis() } }))
+      .toEqual({ creditExhausted: false, since: null, lastFailureAt: null });
+  });
+
+  test('on after a failure, keeps the FIRST failure time, expires with a TTL, off after a success', async () => {
+    const redis = stateRedis();
+    const t0 = Date.parse('2026-12-11T03:00:00Z');
+    await markCreditExhausted({ now: t0, deps: { redis } });
+    await markCreditExhausted({ now: t0 + 60_000, deps: { redis } });
+    expect(redis.store.get(STATE_KEY).ttl).toBe(STATE_TTL_SECONDS);
+
+    const on = await getEmailCreditStatus({ now: t0 + 120_000, deps: { redis } });
+    expect(on).toEqual({
+      creditExhausted: true,
+      since: new Date(t0).toISOString(),
+      lastFailureAt: new Date(t0 + 60_000).toISOString(),
+    });
+
+    await clearCreditExhausted({ deps: { redis } });
+    expect((await getEmailCreditStatus({ deps: { redis } })).creditExhausted).toBe(false);
+  });
+
+  test('a stale entry older than the TTL does not show (belt and braces over Redis expiry)', async () => {
+    const redis = stateRedis();
+    const t0 = Date.parse('2026-12-01T00:00:00Z');
+    await markCreditExhausted({ now: t0, deps: { redis } });
+    const later = t0 + (STATE_TTL_SECONDS + 1) * 1000;
+    expect((await getEmailCreditStatus({ now: later, deps: { redis } })).creditExhausted).toBe(false);
+  });
+
+  test('works without Redis (per-process memory) and never throws when Redis errors', async () => {
+    await markCreditExhausted({ deps: { redis: null } });
+    expect((await getEmailCreditStatus({ deps: { redis: null } })).creditExhausted).toBe(true);
+    await clearCreditExhausted({ deps: { redis: null } });
+    expect((await getEmailCreditStatus({ deps: { redis: null } })).creditExhausted).toBe(false);
+
+    const broken = { get: jest.fn().mockRejectedValue(new Error('down')), set: jest.fn().mockRejectedValue(new Error('down')), del: jest.fn().mockRejectedValue(new Error('down')) };
+    await expect(markCreditExhausted({ deps: { redis: broken } })).resolves.toBeUndefined();
+    await expect(clearCreditExhausted({ deps: { redis: broken } })).resolves.toBe(true);
+    await expect(getEmailCreditStatus({ deps: { redis: broken } })).resolves.toMatchObject({ creditExhausted: false });
+  });
+});
+
+describe('emailHandler drives the banner state', () => {
+  const saved = { isEnabled: emailHandler.isEnabled, client: emailHandler.client, fromEmail: emailHandler.fromEmail };
+  afterAll(() => Object.assign(emailHandler, saved));
+
+  test('a credit-exhausted send turns it on; the next good send turns it off', async () => {
+    const fetchImpl = jest.fn()
+      .mockResolvedValueOnce(response(500, CREDIT_BODY))
+      .mockResolvedValueOnce(response(200, { request_id: 'r1', data: [] }));
+    Object.assign(emailHandler, {
+      isEnabled: true,
+      fromEmail: 'noreply@autobacsindia.com',
+      client: new ZeptoMailClient({ token: 't', fetchImpl }),
+    });
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+
+    await emailHandler.sendEmail({ to: 'buyer@example.com', subject: 's', text: 't' });
+    await new Promise((r) => setImmediate(r));
+    expect((await getEmailCreditStatus({ deps: { redis: null } })).creditExhausted).toBe(true);
+
+    const ok = await emailHandler.sendEmail({ to: 'buyer@example.com', subject: 's', text: 't' });
+    await new Promise((r) => setImmediate(r));
+    expect(ok.success).toBe(true);
+    expect((await getEmailCreditStatus({ deps: { redis: null } })).creditExhausted).toBe(false);
+    errSpy.mockRestore();
+    logSpy.mockRestore();
   });
 });
