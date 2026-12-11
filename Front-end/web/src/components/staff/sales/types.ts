@@ -169,6 +169,10 @@ export type SalesOrder = {
   /** "Ship before payment" (admin-approved): null on an ordinary order. */
   payLater?: PayLaterState | null;
   salesType?: SalesTypeInfo | null;
+  /** B2B / B2C on every order, website ones too (Back-end salesTypeOf). */
+  buyerType?: 'b2b' | 'b2c';
+  /** The customer's GSTIN (B2B orders); null when none or this viewer doesn't see it. */
+  gstNumber?: string | null;
   paymentLinkUrl: string | null;
   paymentLinkExpiresAt: string | null;
   razorpayPaymentId: string | null;

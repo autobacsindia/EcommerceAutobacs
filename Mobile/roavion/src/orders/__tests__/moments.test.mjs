@@ -139,9 +139,14 @@ test('app copies match the website files', { skip: !boxyLanded && 'website copy 
     body(theirs('components/orders/orderMomentScenes.ts'), "const K = '"),
     'momentScenes.ts drifted from orderMomentScenes.ts',
   );
+  // The moments block runs from its header to the first blank line: rules added
+  // to globals.css after it (e.g. Rexa's keyframes, 2026-12) are not ours to copy.
   const css = theirs('app/globals.css');
+  const from = css.indexOf('/* ───────── Order moments');
+  const gap = css.indexOf('\n\n', from);
+  const block = css.slice(from, gap === -1 ? undefined : gap).trim();
   assert.ok(
-    mine('momentCss.ts').includes(css.slice(css.indexOf('/* ───────── Order moments')).trim().replaceAll('`', '\\`')),
+    mine('momentCss.ts').includes(block.replaceAll('`', '\\`')),
     'momentCss.ts drifted from globals.css',
   );
 });

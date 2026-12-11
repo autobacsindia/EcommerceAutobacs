@@ -50,6 +50,7 @@
       "output": "single"
     },
     "plugins": [
+      "./plugins/withAndroidAbis",
       "expo-router",
       "expo-secure-store",
       "expo-font",

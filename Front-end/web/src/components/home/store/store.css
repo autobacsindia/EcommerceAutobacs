@@ -321,60 +321,58 @@
 .sh-brand-img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .sh-brand-name { font-family: var(--font-montserrat), sans-serif; font-size: 15px; font-weight: 700; color: #0f1111; text-align: center; line-height: 1.2; }
 
-/* Reviews — laid out like the review widgets shoppers know: a score header,
-   then white cards with a coloured initial, name, "2 weeks ago" and the text.
-   The section sits on a pale brand-green band so it does not read as one more
-   white shelf to scroll past. Every card is a FIXED height and the header is
-   server-rendered, so nothing moves as the slides change or the data loads. */
+/* Reviews — one compact strip: the score on the left, short review cards
+   sliding on the right. Every card is a FIXED height and the summary is
+   server-rendered, so the strip reserves its height and nothing moves as the
+   slides change or the data loads (CLS 0). Cards use theme tokens, so they are
+   white on a pale green band in light mode and dark cards in dark mode. */
 /* The tint is laid OVER a solid card colour: the festive themes make --g-50
-   translucent, and on its own it let the dark page show through the header. */
-.sh-theme .sh-rv { background-color: var(--card); background-image: linear-gradient(180deg, var(--g-50), transparent 70%); border: 1px solid var(--g-100); padding: 24px; }
-.sh-rv-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 24px; flex-wrap: wrap; margin-bottom: 18px; }
-.sh-rv-title { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.sh-rv-h2 { font-size: 26px; margin: 0; }
-.sh-rv-score { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
-.sh-rv-avg { font-family: var(--font-montserrat), sans-serif; font-size: 34px; font-weight: 800; line-height: 1; color: var(--ink); }
-.sh-rv-count { margin: 0; font-size: 14px; color: var(--muted); }
-/* Clear of the right-edge "Need help?" tab (≈36px wide, fixed) on desktop. */
-.sh-rv-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding-right: 28px; }
-.sh-theme .sh-rv-cta { padding: 10px 18px; }
-.sh-theme .sh-rv-cta-main { background: var(--g); color: #fff; }
-.sh-theme .sh-rv-cta-main:hover { background: var(--g-600); }
-.sh-rv-arrows { display: inline-flex; gap: 8px; margin-left: 4px; }
-.sh-rv-arrow { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 24px; line-height: 1; cursor: pointer; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); transition: background 0.2s, opacity 0.2s; }
+   translucent, and on its own it let the page show through. */
+.sh-theme .sh-rv { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: 20px; align-items: center; background: linear-gradient(var(--g-50), var(--g-50)), var(--card); border: 1px solid var(--g-100); padding: 16px; }
+.sh-rv-sum { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding-right: 20px; border-right: 1px solid var(--line); }
+.sh-theme .sh-rv-h2 { font-family: var(--font-montserrat), sans-serif; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--g-600); margin: 0; }
+.sh-rv-score { display: flex; align-items: center; gap: 10px; }
+.sh-rv-avg { font-family: var(--font-montserrat), sans-serif; font-size: 40px; font-weight: 800; line-height: 1; color: var(--ink); }
+.sh-rv-score-side { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sh-rv-count { margin: 0; font-size: 12.5px; color: var(--muted); }
+.sh-rv-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.sh-theme .sh-rv-cta { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: 999px; background: var(--g); color: #fff; font-size: 13px; font-weight: 700; text-decoration: none; transition: background 0.2s; }
+.sh-theme .sh-rv-cta:hover { background: var(--g-700); }
+.sh-theme .sh-rv-cta-alt { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.sh-rv-arrows { display: inline-flex; gap: 6px; }
+.sh-rv-arrow { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 20px; line-height: 1; cursor: pointer; transition: background 0.2s, opacity 0.2s; }
 .sh-rv-arrow:hover:not(:disabled) { background: var(--g-100); }
 .sh-rv-arrow:disabled { opacity: 0.35; cursor: default; }
-.sh-rv-arrow:focus-visible, .sh-review-more:focus-visible { outline: 2px solid var(--g-600); outline-offset: 2px; }
+.sh-rv-arrow:focus-visible, .sh-review-more:focus-visible, .sh-rv-cta:focus-visible { outline: 2px solid var(--g-600); outline-offset: 2px; }
 
 /* A scroll-snap track: swipeable on touch without any of that being code. */
-.sh-reviews { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px 2px 6px; }
+.sh-reviews { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px; min-width: 0; }
 .sh-reviews::-webkit-scrollbar { display: none; }
-/* Three across on a desktop, and a FIXED height — one long review used to make
-   its card four times the height of the others and shove the page down. The
-   card is white in both themes on purpose: it is the "review card" look, and
-   the text tokens below are pinned to dark ink to match. */
-.sh-review { flex: 0 0 calc((100% - 32px) / 3); scroll-snap-align: start; display: flex; flex-direction: column; gap: 10px; padding: 20px; border: 1px solid #e3e6e5; border-radius: 12px; height: 300px; background: #fff; color: #0f1111; box-shadow: 0 2px 10px rgba(15, 17, 17, 0.07); }
-.sh-review-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.sh-review-avatar { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; color: #fff; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+/* A fixed 300px x 160px card: three lines of text, then the product. */
+.sh-review { flex: 0 0 300px; min-width: 0; scroll-snap-align: start; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; height: 160px; background: var(--card); color: var(--ink); box-shadow: 0 1px 4px rgba(15, 17, 17, 0.06); transition: box-shadow 0.2s, border-color 0.2s; }
+.sh-review:hover { border-color: var(--g-100); box-shadow: 0 6px 18px rgba(15, 17, 17, 0.10); }
+.sh-review-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-width: 0; }
+.sh-review-top > :last-child { flex-shrink: 0; margin-top: 2px; }
+.sh-review-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sh-review-avatar { flex: 0 0 32px; width: 32px; height: 32px; border-radius: 50%; color: #fff; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 .sh-review-meta { display: flex; flex-direction: column; min-width: 0; }
-.sh-review-name { font-size: 15px; font-weight: 700; color: #0f1111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sh-review-date { font-size: 13px; color: #5f6363; }
-.sh-review-rating { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.sh-review-verified { font-size: 12px; font-weight: 600; color: #0a5c33; background: #e7f3ec; padding: 2px 8px; border-radius: 999px; }
-/* Five lines, then "Read more". The clamp is what keeps every slide the same size. */
-.sh-review-quote { margin: 0; font-size: 15px; line-height: 1.55; color: #333838; flex-shrink: 0; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
-.sh-review-more { align-self: flex-start; margin-top: -4px; padding: 0; background: none; border: none; font-family: inherit; font-size: 14px; font-weight: 600; color: #0b6b9a; cursor: pointer; }
-.sh-review-more:hover { color: #cc0c39; text-decoration: underline; }
-/* Pushes the product to the bottom, so the cards line up. */
-.sh-review-product { margin-top: auto; padding-top: 10px; border-top: 1px solid #eef0ef; font-size: 13px; color: #0b6b9a; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-.sh-review-product:hover { color: #cc0c39; text-decoration: underline; }
-.sh-review-on { color: #5f6363; }
-/* The dialog is a theme surface, so its product link and names follow the theme. */
-.sh-rev-modal .sh-review-name { color: var(--ink); }
-.sh-rev-modal .sh-review-date, .sh-rev-modal .sh-review-on { color: var(--muted); }
-.sh-rev-modal .sh-review-product { color: var(--link); border-top-color: var(--line); }
-/* Dark theme: the band becomes a dark green wash; the cards stay white. */
-[data-theme='dark'] .sh-theme .sh-rv { background-image: linear-gradient(180deg, var(--g-100), transparent 70%); border-color: var(--line); }
+.sh-review-name { font-size: 14px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: capitalize; }
+.sh-review-sub { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.sh-review-date { font-size: 12px; color: var(--muted); }
+/* A tick, not a pill: says the same thing in a quarter of the room. */
+.sh-review-verified { font-size: 11.5px; font-weight: 600; color: var(--g-600); overflow: hidden; text-overflow: ellipsis; }
+.sh-review-verified::before { content: '✓ '; }
+.sh-review-date + .sh-review-verified::before { content: '· ✓ '; color: var(--muted); }
+/* Three lines, then "Read more". The clamp is what keeps every slide the same size. */
+.sh-review-quote { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--ink-2); flex-shrink: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.sh-review-foot { margin-top: auto; height: 20px; line-height: 20px; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.sh-review-more { flex-shrink: 0; padding: 0; background: none; border: none; font-family: inherit; font-size: 12.5px; font-weight: 700; line-height: 20px; color: var(--link); cursor: pointer; }
+.sh-review-more:hover { text-decoration: underline; }
+.sh-review-product { min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
+.sh-review-product:hover { color: var(--link); text-decoration: underline; }
+/* The dialog shows the product on its own line, as a link. */
+.sh-rev-modal .sh-review-product { display: block; color: var(--link); white-space: normal; }
+.sh-review-on { color: var(--muted); }
 
 /* ── FOOTER (light, green band) ────────────────────────────────────────── */
 .sf { background: var(--card); color: var(--ink-2); font-size: 14px; }
@@ -501,7 +499,6 @@
   .sh-vehicle-small { display: none; }
   .sh-vehicle-big { max-width: 120px; font-size: 14px; }
   .sh-trust { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sh-review { flex-basis: calc((100% - 16px) / 2); }
   .sf-band { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 768px) {
@@ -556,14 +553,15 @@
   .sh-trust-text { font-size: 12px; }
   .sh-brands { grid-auto-columns: 132px; gap: 10px; }
   .sh-brand-arrow { display: none; }
-  .sh-review { flex: 0 0 85%; height: 290px; padding: 16px; }
-  .sh-review-quote { font-size: 14px; }
-  .sh-theme .sh-rv { padding: 16px 14px; }
-  .sh-rv-h2 { font-size: 21px; }
-  .sh-rv-avg { font-size: 28px; }
-  /* Phones have no "Need help?" tab and swipe instead of using arrows. */
-  .sh-rv-actions { padding-right: 0; }
+  /* Phones: the summary folds into two short lines above the cards, and the
+     cards are swiped (no arrows), with the next one peeking in at the edge. */
+  .sh-theme .sh-rv { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px 12px; }
+  .sh-rv-sum { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 0; border-right: 0; }
+  .sh-rv-score { grid-column: 1; }
+  .sh-rv-actions { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
+  .sh-rv-avg { font-size: 30px; }
   .sh-rv-arrows { display: none; }
+  .sh-review { flex-basis: 82%; }
 
   .sf-band { grid-template-columns: 1fr 1fr; }
   .sf-band a { padding: 14px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.14); }

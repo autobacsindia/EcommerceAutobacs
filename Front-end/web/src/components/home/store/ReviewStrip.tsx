@@ -25,6 +25,11 @@
  * while a finger is down, when the tab is hidden, once someone has used the
  * arrows, and permanently for a visitor who has asked for reduced motion.
  *
+ * ── Why it is compact ───────────────────────────────────────────────────────
+ * The first version had 300px cards under a big header, and the owner found it
+ * took too much of the page. It is now one strip: the score on the left and
+ * short cards (three lines of text) on the right, under half the height.
+ *
  * ── Why the text is clipped ─────────────────────────────────────────────────
  * One 150-word review made its card four times the height of the others and
  * pushed the whole section down the page. Cards are a fixed height with the
@@ -38,7 +43,7 @@ import type { StoreReview, StoreReviewSummary } from './storeData';
 import { avatarColour, formatCount, initial, relativeTime } from './reviewFormat';
 
 /** Long enough to read a short review before it moves. */
-const ADVANCE_MS = 7000;
+const ADVANCE_MS = 5000;
 
 export default function ReviewStrip({
   reviews,
@@ -136,28 +141,29 @@ export default function ReviewStrip({
 
   return (
     <section className="st-card sh-rv" aria-labelledby="sh-reviews">
-      <div className="sh-rv-head">
-        <div className="sh-rv-title">
-          <h2 id="sh-reviews" className="st-h2 sh-rv-h2">Customer reviews</h2>
-          {summary ? (
-            <div className="sh-rv-score">
-              <span className="sh-rv-avg">{summary.average.toFixed(1)}</span>
-              <Stars rating={summary.average} size={22} />
-              <span className="sh-rv-count">
-                Based on {formatCount(summary.count)} reviews from our customers
-              </span>
-            </div>
-          ) : (
-            <p className="sh-rv-count">What our customers say about their upgrades</p>
-          )}
-        </div>
+      {/* The summary panel: the score, the count and the way to add one. On a
+          desktop it sits to the left of the cards; on a phone it folds into
+          two short lines above them. */}
+      <div className="sh-rv-sum">
+        <h2 id="sh-reviews" className="sh-rv-h2">Customer reviews</h2>
+        {summary ? (
+          <div className="sh-rv-score">
+            <span className="sh-rv-avg">{summary.average.toFixed(1)}</span>
+            <span className="sh-rv-score-side">
+              <Stars rating={summary.average} size={16} />
+              <span className="sh-rv-count">Based on {formatCount(summary.count)} reviews</span>
+            </span>
+          </div>
+        ) : (
+          <p className="sh-rv-count">What our customers say about their upgrades</p>
+        )}
         <div className="sh-rv-actions">
+          <Link href="/orders" className="sh-rv-cta">Write a review</Link>
           {googleReviewUrl && (
-            <a href={googleReviewUrl} target="_blank" rel="noopener noreferrer" className="sh-btn sh-btn-outline sh-rv-cta">
+            <a href={googleReviewUrl} target="_blank" rel="noopener noreferrer" className="sh-rv-cta sh-rv-cta-alt">
               Review us on Google
             </a>
           )}
-          <Link href="/orders" className="sh-btn sh-rv-cta sh-rv-cta-main">Write a review</Link>
           {reviews.length > 1 && (
             <span className="sh-rv-arrows">
               <button type="button" className="sh-rv-arrow" aria-label="Previous reviews" onClick={() => page(-1)} disabled={edge.start}>‹</button>
@@ -187,22 +193,21 @@ export default function ReviewStrip({
           const when = relativeTime(r.date, now);
           return (
             <article className="sh-review" key={k} data-card>
-              <ReviewerLine review={r} when={when} />
-              <div className="sh-review-rating">
-                <Stars rating={r.rating} size={17} />
-                {r.verified && <span className="sh-review-verified">Verified purchase</span>}
+              <div className="sh-review-top">
+                <ReviewerLine review={r} when={when} />
+                <Stars rating={r.rating} size={13} />
               </div>
               <blockquote className="sh-review-quote" data-quote={k}>{r.quote}</blockquote>
-              {clipped[k] && (
-                <button type="button" className="sh-review-more" onClick={() => setOpen(r)}>
-                  Read more
-                </button>
-              )}
-              {r.product && (
-                <Link href={r.product.href} className="sh-review-product">
-                  <span className="sh-review-on">Bought:</span> {r.product.name}
-                </Link>
-              )}
+              <div className="sh-review-foot">
+                {r.product ? (
+                  <Link href={r.product.href} className="sh-review-product">{r.product.name}</Link>
+                ) : <span />}
+                {clipped[k] && (
+                  <button type="button" className="sh-review-more" onClick={() => setOpen(r)}>
+                    Read more
+                  </button>
+                )}
+              </div>
             </article>
           );
         })}
@@ -241,7 +246,10 @@ function ReviewerLine({ review, when }: { review: StoreReview; when: string | nu
       </span>
       <span className="sh-review-meta">
         <span className="sh-review-name">{review.name}</span>
-        {when && review.date && <time className="sh-review-date" dateTime={review.date}>{when}</time>}
+        <span className="sh-review-sub">
+          {when && review.date && <time className="sh-review-date" dateTime={review.date}>{when}</time>}
+          {review.verified && <span className="sh-review-verified">Verified purchase</span>}
+        </span>
       </span>
     </div>
   );

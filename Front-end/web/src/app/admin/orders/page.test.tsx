@@ -177,6 +177,26 @@ describe('AdminOrdersPage', () => {
     });
   });
 
+  // Owner, 2026-12-11: the Marketing head (this same screen) needs the GSTIN on the
+  // list itself, not only inside the order or in a hover tooltip.
+  it('prints the GSTIN on a business order row, and nothing on a retail one', async () => {
+    const gstin = '32AAACR5055K1ZG';
+    (apiClient.get as jest.Mock).mockImplementation(() => Promise.resolve({
+      ...mockOrders,
+      orders: [
+        { ...mockOrders.orders[0], buyer: { type: 'enterprise', gstin } },
+        { ...mockOrders.orders[1], buyer: { type: 'individual' } },
+      ],
+    }));
+    renderPage();
+    await waitFor(() => expect(screen.getByText(/ORD-002/)).toBeInTheDocument());
+    const business = screen.getByText(/ORD-001/).closest('tr')!;
+    expect(within(business).getByText(`GSTIN ${gstin}`)).toBeInTheDocument();
+    const retail = screen.getByText(/ORD-002/).closest('tr')!;
+    expect(within(retail).queryByText(/GSTIN/)).not.toBeInTheDocument();
+    expect(within(retail).queryByText('Business (GST)')).not.toBeInTheDocument();
+  });
+
   it('tags every customer order in the table as a purchase order', async () => {
     renderPage();
     await waitFor(() => expect(screen.getByText(/ORD-002/)).toBeInTheDocument());

@@ -34,7 +34,7 @@ import { STAFF_TEAMS, canSell } from '../config/staff.js';
 import { buildHold, shapeHold, heldFilter } from '../utils/salesHold.js';
 import { workflowView } from '../utils/teamWorkflow.js';
 import { returnRefundByOrder, viewOptions } from './returnRefundStateService.js';
-import { shapeSalesType } from '../utils/salesType.js';
+import { shapeSalesType, salesTypeOf } from '../utils/salesType.js';
 import { readListFilters, orderQueryFor, withCustomerIds } from '../utils/orderListFilters.js';
 import { and, findEachBranch, isObjectId, keysetPage, plainQuery } from '../utils/listQuery.js';
 import { phoneOnlyEmailFor, publicEmail } from '../utils/customerContact.js';
@@ -216,6 +216,11 @@ function shape(o, extras = null, refunds = null) {
     payLater: shapePayLater(o),
     // B2B / B2C badge + reason + accounts' check (utils/salesType.js); sales-panel orders only.
     salesType: o.salesUser ? shapeSalesType(o) : null,
+    // B2B / B2C for EVERY order, website ones included (Accounts, 2026-12-11).
+    // The same rule as the badge above: B2B is an enterprise buyer, nothing else.
+    buyerType: salesTypeOf(o),
+    // The customer's GSTIN, from the order's own buyer snapshot (B2B orders only).
+    gstNumber: o.buyer?.gstin || null,
     paymentLinkUrl: linkState(o) === 'active' ? o.paymentLinkUrl : null,
     paymentLinkExpiresAt: o.paymentLinkExpiresAt || null,
     razorpayPaymentId: payment?.gatewayPaymentId || null,
@@ -523,7 +528,11 @@ export async function listPaidSalesOrders(actor, params = {}) {
     // Hints follow `branches`: sales-panel orders, then workflow orders.
     { cursor, sortName: f.sort, includePayment: true, actor, hints: [LIST_DATE_INDEX.salesPaid, LIST_DATE_INDEX.workflowPaid] },
   );
-  return { ...rest, orders: await listRows(items, pinned) };
+  const rows = await listRows(items, pinned);
+  // The GSTIN on this list goes to the people who already see it on the order:
+  // Accounts (GST invoices), the GTM head (their team's B2B orders) and the admin.
+  const seesGst = actor?.role === 'admin' || onTeam(actor, STAFF_TEAMS.ACCOUNTS) || isSalesHead(actor);
+  return { ...rest, orders: seesGst ? rows : rows.map((r) => ({ ...r, gstNumber: null })) };
 }
 
 /**
