@@ -83,7 +83,11 @@
     },
     "extra": {
       "apiUrl": "https://api.autobacsindia.com/api/v1",
-      "supportEmail": "support@autobacsindia.com"
-    }
+      "supportEmail": "support@autobacsindia.com",
+      "eas": {
+        "projectId": "a50967ec-3175-4523-8efb-2128abb22ade"
+      }
+    },
+    "owner": "vyznav"
   }
 }
