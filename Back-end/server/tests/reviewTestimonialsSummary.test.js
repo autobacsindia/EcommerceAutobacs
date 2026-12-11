@@ -13,11 +13,18 @@ const { app, cronService, adaptiveThrottlingService } = await import('../app.js'
 const dbHandler = await import('./db-handler.js');
 const { default: Product } = await import('../models/Product.js');
 const { default: Review } = await import('../models/Review.js');
+const { default: cacheService } = await import('../services/cacheService.js');
 
 const URL = '/api/v1/reviews/testimonials';
 
 beforeAll(async () => { await dbHandler.connect(); });
-afterEach(async () => { await dbHandler.clearDatabase(); });
+// The endpoint is response-cached (httpCache, tag 'reviews'); without this a
+// later test would be served the previous test's body.
+afterEach(async () => {
+  await dbHandler.clearDatabase();
+  await cacheService.invalidateTags('reviews');
+  await cacheService.invalidatePattern('reviews');
+});
 afterAll(async () => {
   await dbHandler.closeDatabase();
   if (cronService?.shutdown) cronService.shutdown();
