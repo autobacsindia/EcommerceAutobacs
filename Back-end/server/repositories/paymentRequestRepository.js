@@ -38,7 +38,15 @@ const linkedFields = (purposeChars) => {
   return fields;
 };
 
+/**
+ * Paid with a supplier's other bills ("To pay, by supplier", one transfer): a supplier
+ * payment, or an expense whose "Pay to" was picked from the saved suppliers (it carries
+ * `supplier`). A typed-only expense has no link and stays a plain expense.
+ */
+const SUPPLIER_TO_PAY = Object.freeze({ $or: [{ kind: 'supplier' }, { kind: 'expense', supplier: { $type: 'objectId' } }] });
+
 const paymentRequestRepository = {
+  SUPPLIER_TO_PAY,
   /** A paid payment recorded with any of these reference spellings (the slip reader's duplicate check). */
   findPaidByReference: (spellings, excludeId = null) => PaymentRequest.findOne({
     'payment.reference': { $in: spellings }, status: 'paid', ...(excludeId && { _id: { $ne: excludeId } }),
@@ -252,7 +260,8 @@ const paymentRequestRepository = {
   // Rupee requests only: a foreign bill is paid on its own, with the bank's rupee debit
   // (one transfer cannot carry several different debits). `$in` with null keeps
   // requests from before currencies existed (no field at all).
-  findSupplierToPay: (limit) => PaymentRequest.find({ status: { $in: ['approved', 'on_hold'] }, kind: 'supplier', currency: { $in: ['INR', null] } })
+  // A supplier payment, or an expense whose "Pay to" was picked from the saved suppliers.
+  findSupplierToPay: (limit) => PaymentRequest.find({ status: { $in: ['approved', 'on_hold'] }, ...SUPPLIER_TO_PAY, currency: { $in: ['INR', null] } })
     .sort({ createdAt: 1, _id: 1 })
     .limit(limit)
     .select('-history -edits -files.publicId -files.provider')
@@ -284,7 +293,8 @@ const paymentRequestRepository = {
    */
   pageForSupplier: (supplier, statuses, { after = null, limit }) => PaymentRequest.find({
     supplier,
-    kind: 'supplier',
+    // An expense linked to this supplier ("Pay to" picked from the list) is money to them too.
+    kind: { $in: ['supplier', 'expense'] },
     status: { $in: statuses },
     ...(after ? { $or: [{ createdAt: { $lt: after.createdAt } }, { createdAt: after.createdAt, _id: { $lt: after.id } }] } : {}),
   })
@@ -293,7 +303,7 @@ const paymentRequestRepository = {
     .limit(limit)
     .lean(),
   /** The Updates feed: one supplier's PAID payments raised since `since` (index payment_request_supplier). */
-  paidForSupplierSince: (supplier, since, limit) => PaymentRequest.find({ supplier, kind: 'supplier', status: 'paid', createdAt: { $gte: since } })
+  paidForSupplierSince: (supplier, since, limit) => PaymentRequest.find({ supplier, kind: { $in: ['supplier', 'expense'] }, status: 'paid', createdAt: { $gte: since } })
     .select('number currency amount foreignAmount payment.method payment.paidAt payment.transactionAt createdAt')
     .sort({ createdAt: -1, _id: -1 })
     .limit(limit)
