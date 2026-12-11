@@ -1,15 +1,40 @@
 /**
- * Rexa's entrance: a two-blip motorbike throttle rev ("vroom-VROOM"), made with
- * the Web Audio API — no audio file to download, nothing on the first paint.
+ * Rexa's entrance: she says hi, out loud, in a girl's voice.
+ *
+ * Uses the browser's own speech (Web Speech API): no audio file to download and
+ * nothing on the first paint. Only a FEMALE voice is ever used; when the device
+ * has none we know of, she stays silent rather than greet in a man's voice.
+ * Indian-English voices are preferred, then natural English ones.
  *
  * Plays only from a tap/click (opening the chat), which browsers allow. The
  * shopper can mute it; the choice is kept in localStorage. A fast re-open does
- * not rev again, so it never turns into noise.
+ * not greet again, so it never turns into noise.
  */
 export const SOUND_STORAGE_KEY = 'rexa:sound';
 const MIN_GAP_MS = 20_000;
+const VOICE_WAIT_MS = 1_200;
 let lastPlayed = 0;
-let ctx: AudioContext | null = null;
+let line = 0;
+
+/** Short, cheeky, and spoken in under two seconds. */
+export const HELLO_LINES = Object.freeze([
+  'Yo rider! Rexa’s here.',
+  'Heyy, look who rolled in!',
+  'Ooh, a visitor. Let’s gooo!',
+  'Rexa in the house. What are we building?',
+  'Hi hi! Your ride called. It wants an upgrade.',
+]);
+
+// Known female voices across Chrome, Edge, Safari/iOS, Android and Windows.
+// First match in this order wins, so the Indian-English and natural ones come first.
+const PREFERRED: RegExp[] = [
+  /neerja/i, /swara/i, /heera/i, /veena/i, /kalpana/i, /aditi/i, /raveena/i, // en-IN / hi-IN
+  /(aria|jenny|sonia|libby|natasha|clara).*natural/i, // Edge natural
+  /google uk english female/i, /google us english/i, // Chrome (the US one is female)
+  /samantha/i, /\bava\b/i, /allison/i, /susan/i, /karen/i, /moira/i, /tessa/i, /fiona/i, /serena/i, /victoria/i, /\bzoe\b/i, /nicky/i, // Apple
+  /zira/i, /hazel/i, /catherine/i, // Windows
+  /female|woman|girl/i,
+];
 
 export function isSoundOn(): boolean {
   try {
@@ -25,110 +50,73 @@ export function setSoundOn(on: boolean): void {
   } catch { /* private mode: the choice lasts for this page only */ }
 }
 
-type AudioCtor = typeof AudioContext;
+/** The best female English voice on this device, or null (then Rexa stays quiet). */
+export function pickRexaVoice(voices: readonly SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+  const english = voices.filter((v) => /^(en|hi)/i.test(v.lang || ''));
+  for (const re of PREFERRED) {
+    const v = english.find((x) => re.test(x.name));
+    if (v) return v;
+  }
+  return null;
+}
 
-function audioContext(): AudioContext | null {
-  if (ctx) return ctx;
-  const w = window as unknown as { AudioContext?: AudioCtor; webkitAudioContext?: AudioCtor };
-  const Ctor = w.AudioContext || w.webkitAudioContext;
-  if (!Ctor) return null;
+function speech(): SpeechSynthesis | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as { speechSynthesis?: SpeechSynthesis; SpeechSynthesisUtterance?: unknown };
+  return w.speechSynthesis && typeof w.SpeechSynthesisUtterance === 'function' ? w.speechSynthesis : null;
+}
+
+function say(synth: SpeechSynthesis, voice: SpeechSynthesisVoice, text: string): void {
   try {
-    ctx = new Ctor();
-  } catch {
-    return null;
-  }
-  return ctx;
+    const u = new SpeechSynthesisUtterance(text);
+    u.voice = voice;
+    u.lang = voice.lang;
+    u.pitch = 1.2; // a touch brighter, playful
+    u.rate = 1.05;
+    u.volume = 0.9;
+    synth.cancel();
+    synth.speak(u);
+  } catch { /* speech is a nice-to-have: never break the chat */ }
 }
 
-/** Soft-clip curve: the growl of an exhaust instead of a clean tone. */
-function growlCurve(amount: number): Float32Array<ArrayBuffer> {
-  const n = 1024;
-  const curve = new Float32Array(n);
-  for (let i = 0; i < n; i += 1) {
-    const x = (i * 2) / n - 1;
-    curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
-  }
-  return curve;
-}
-
-/** One throttle blip: engine pitch climbs, then falls back to idle. */
-function blip(ac: AudioContext, out: AudioNode, start: number, peakHz: number, length: number, level: number) {
-  const idle = 42;
-  const engine = ac.createOscillator();
-  engine.type = 'sawtooth';
-  const sub = ac.createOscillator();
-  sub.type = 'square';
-
-  // Fast rumble on top of the pitch: the "putt-putt" of the cylinders.
-  const firing = ac.createOscillator();
-  firing.type = 'square';
-  const firingDepth = ac.createGain();
-  firing.connect(firingDepth);
-
-  const rise = start + length * 0.32;
-  const end = start + length;
-  for (const [osc, mult] of [[engine, 1], [sub, 0.5]] as const) {
-    osc.frequency.setValueAtTime(idle * mult, start);
-    osc.frequency.exponentialRampToValueAtTime(peakHz * mult, rise);
-    osc.frequency.exponentialRampToValueAtTime(idle * 1.3 * mult, end);
-    firingDepth.connect(osc.frequency);
-  }
-  firing.frequency.setValueAtTime(18, start);
-  firing.frequency.exponentialRampToValueAtTime(peakHz / 3, rise);
-  firing.frequency.exponentialRampToValueAtTime(20, end);
-  firingDepth.gain.setValueAtTime(idle * 0.35, start);
-
-  const tone = ac.createBiquadFilter();
-  tone.type = 'lowpass';
-  tone.Q.value = 6;
-  tone.frequency.setValueAtTime(380, start);
-  tone.frequency.exponentialRampToValueAtTime(2600, rise);
-  tone.frequency.exponentialRampToValueAtTime(500, end);
-
-  const amp = ac.createGain();
-  amp.gain.setValueAtTime(0.0001, start);
-  amp.gain.exponentialRampToValueAtTime(level, start + 0.04);
-  amp.gain.setValueAtTime(level, rise);
-  amp.gain.exponentialRampToValueAtTime(0.0001, end);
-
-  engine.connect(tone);
-  sub.connect(tone);
-  tone.connect(amp);
-  amp.connect(out);
-  for (const o of [engine, sub, firing]) {
-    o.start(start);
-    o.stop(end + 0.05);
-  }
-}
-
-/** Rev on open. Silent if muted, unsupported, or it just played. Never throws. */
-export function playRexaRev(now: number = Date.now()): boolean {
+/**
+ * Rexa says hi. Returns whether a greeting was started (false when muted, too
+ * soon, or the browser has no speech). Voices can load a moment late, so it waits
+ * briefly for them; if no female voice turns up, she stays silent.
+ */
+export function playRexaHello(now: number = Date.now()): boolean {
   if (!isSoundOn() || now - lastPlayed < MIN_GAP_MS) return false;
-  const ac = audioContext();
-  if (!ac) return false;
-  try {
-    if (ac.state === 'suspended') void ac.resume();
-    lastPlayed = now;
-    const t = ac.currentTime + 0.02;
+  const synth = speech();
+  if (!synth) return false;
+  lastPlayed = now;
+  const text = HELLO_LINES[line++ % HELLO_LINES.length];
 
-    const growl = ac.createWaveShaper();
-    growl.curve = growlCurve(60);
-    growl.oversample = '4x';
-    const master = ac.createGain();
-    master.gain.value = 0.22;
-    growl.connect(master);
-    master.connect(ac.destination);
-
-    blip(ac, growl, t, 120, 0.42, 0.55); // vroom
-    blip(ac, growl, t + 0.38, 190, 0.95, 0.8); // VROOM
+  const ready = pickRexaVoice(synth.getVoices?.() || []);
+  if (ready) {
+    say(synth, ready, text);
     return true;
-  } catch {
-    return false;
   }
+  // Voices not loaded yet (first use in Chrome): wait once, briefly.
+  let done = false;
+  const onVoices = () => {
+    if (done) return;
+    done = true;
+    synth.removeEventListener?.('voiceschanged', onVoices);
+    const v = pickRexaVoice(synth.getVoices?.() || []);
+    if (v && isSoundOn()) say(synth, v, text);
+  };
+  synth.addEventListener?.('voiceschanged', onVoices);
+  window.setTimeout(onVoices, VOICE_WAIT_MS);
+  return true;
 }
 
-/** Tests only. */
+/** Stop her mid-sentence (chat closed or muted). */
+export function stopRexaVoice(): void {
+  try { speech()?.cancel(); } catch { /* ignore */ }
+}
+
+/** Test hook. */
 export function _resetRexaSound(): void {
   lastPlayed = 0;
-  ctx = null;
+  line = 0;
 }
