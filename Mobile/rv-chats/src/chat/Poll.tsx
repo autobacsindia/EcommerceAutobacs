@@ -7,14 +7,14 @@
  * the same rule (lib/poll.ts) and replaced by the server's answer.
  */
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Message, Poll } from '../api/types';
 import { errorMessage } from '../api/http';
 import { newClientId } from '../lib/ids';
 import {
-  POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, POLL_OPTION_MAX, POLL_QUESTION_MAX, barShare, checkPollDraft, editOption, myVotes, nextVotes,
+  POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, pollCardWidth, POLL_OPTION_MAX, POLL_QUESTION_MAX, barShare, checkPollDraft, editOption, myVotes, nextVotes,
 } from '../lib/poll';
 import { colors, font, radius, spacing } from '../theme';
 import { Avatar } from '../ui/chat';
@@ -23,11 +23,12 @@ import { tapHaptic } from './haptics';
 
 export function PollCard({ m, poll, meId }: { m: Message; poll: Poll; meId: string }) {
   const vote = useVote(meId);
+  const width = pollCardWidth(useWindowDimensions().width);
   const [showVotes, setShowVotes] = useState(false);
   const mine = new Set(myVotes(poll, meId));
   const canVote = !m.pending && !m.deleted;
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { width }]}>
       <View style={styles.qRow}>
         <Ionicons name="bar-chart" size={15} color={colors.muted} />
         <Text style={styles.question}>{poll.question}</Text>
@@ -175,6 +176,7 @@ export function PollSheet({
               maxLength={POLL_OPTION_MAX}
               style={[styles.input, { flex: 1 }]}
               accessibilityLabel={`Option ${i + 1}`}
+              autoFocus={i > 1 && !o}
             />
             {options.length > POLL_MIN_OPTIONS ? (
               <Pressable
@@ -188,7 +190,16 @@ export function PollSheet({
             ) : null}
           </View>
         ))}
-        <Text style={styles.hint}>{filled}/{POLL_MAX_OPTIONS} options</Text>
+        {/* Always visible: a poll often has more than two answers (A / B / C…). */}
+        <View style={styles.addRow}>
+          {options.length < POLL_MAX_OPTIONS ? (
+            <Pressable onPress={() => setOptions((list) => [...list, ''])} hitSlop={6} accessibilityRole="button" style={styles.addBtn}>
+              <Ionicons name="add" size={18} color={colors.green} />
+              <Text style={styles.addText}>Add option</Text>
+            </Pressable>
+          ) : <View />}
+          <Text style={styles.hint}>{options.length}/{POLL_MAX_OPTIONS} options</Text>
+        </View>
         <View style={styles.switchRow}>
           <Text style={styles.optionText}>Allow multiple answers</Text>
           <Switch value={multiple} onValueChange={setMultiple} trackColor={{ true: colors.green }} accessibilityLabel="Allow multiple answers" />
@@ -209,13 +220,13 @@ export function PollSheet({
 }
 
 const styles = StyleSheet.create({
-  card: { minWidth: 230, maxWidth: 300, paddingVertical: 2 },
+  card: { paddingVertical: 2 },
   qRow: { flexDirection: 'row', gap: 6, alignItems: 'flex-start' },
-  question: { flex: 1, fontFamily: font.bold, fontSize: 15.5, lineHeight: 21, color: colors.ink },
+  question: { flexGrow: 1, flexShrink: 1, fontFamily: font.bold, fontSize: 15.5, lineHeight: 21, color: colors.ink },
   hint: { fontFamily: font.regular, fontSize: 12, color: colors.muted },
   option: { paddingVertical: 6 },
   optionRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  optionText: { flex: 1, fontFamily: font.regular, fontSize: 15, color: colors.ink },
+  optionText: { flexGrow: 1, flexShrink: 1, fontFamily: font.regular, fontSize: 15, color: colors.ink },
   count: { fontFamily: font.bold, fontSize: 13, color: colors.muted },
   tick: { width: 20, height: 20, borderWidth: 2, borderColor: colors.muted, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white },
   round: { borderRadius: 10 },
@@ -236,6 +247,9 @@ const styles = StyleSheet.create({
   error: { fontFamily: font.regular, fontSize: 13, color: colors.bad, marginTop: spacing.sm },
   send: { backgroundColor: colors.green, borderRadius: radius.pill, paddingVertical: 12, alignItems: 'center', marginTop: spacing.lg },
   sendText: { fontFamily: font.bold, fontSize: 15, color: colors.white },
+  addRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 },
+  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4 },
+  addText: { fontFamily: font.bold, fontSize: 14, color: colors.green },
   voter: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
   voterName: { fontFamily: font.regular, fontSize: 14, color: colors.ink },
 });
