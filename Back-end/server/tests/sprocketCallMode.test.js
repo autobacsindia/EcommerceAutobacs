@@ -62,7 +62,9 @@ const { default: SprocketFact } = await import('../models/SprocketFact.js');
 const { default: SprocketConversation } = await import('../models/SprocketConversation.js');
 const svc = await import('../services/sprocket/sprocketService.js');
 const facts = await import('../services/sprocket/facts.js');
-const { runTool, RefBook, TOOL_DEFS, CALL_TOOL_DEFS } = await import('../services/sprocket/tools.js');
+const {
+  runTool, RefBook, TOOL_DEFS, CALL_TOOL_DEFS, toolsFor,
+} = await import('../services/sprocket/tools.js');
 const { CALL_PERSONA, PERSONA, systemBlocks } = await import('../services/sprocket/persona.js');
 const limits = await import('../services/sprocket/limits.js');
 const {
@@ -311,14 +313,15 @@ describe('a Call-mode turn', () => {
     expect((await svc.latestConversation(seller)).messages[1].mode).toBe('call');
   });
 
-  it('chat mode also gets the facts sheet, with the chat persona and all tools', async () => {
+  it('chat mode also gets the facts sheet, with the chat persona and the seller\'s tools', async () => {
     await SprocketFact.create(fact());
     await svc.chat(seller, { message: 'delivery time?' }, collector().emit);
     const { params } = api.calls[0];
     expect(params.model).toBe('claude-opus-5-5');
     expect(params.system[0].text).toBe(PERSONA);
     expect(params.system[1].text).toContain('2–4 working days in Kerala');
-    expect(params.tools).toHaveLength(TOOL_DEFS.length);
+    expect(params.tools.map((t) => t.name)).toEqual(toolsFor(seller).map((t) => t.name));
+    expect(params.tools.map((t) => t.name)).toEqual(expect.arrayContaining(['my_leads', 'my_attendance']));
   });
 
   it('runs only the call tools, even if the model asks for another one', async () => {

@@ -32,6 +32,24 @@ const attendanceDayRepository = {
     .select(DAY_FIELDS).sort({ date: 1 }).lean(),
   listForEmployeesOn: (employeeIds, date) => AttendanceDay.find({ employee: { $in: employeeIds }, date })
     .select(DAY_FIELDS).lean(),
+  /**
+   * Late arrivals per employee in one month (index hr_day_month_employee):
+   * [{ _id: employeeId, lateDays, lateMinutes, lateMarks }], most late first.
+   * Bounded by the employee list the caller passes (one team, or the company).
+   */
+  monthLateCounts: (employeeIds, month, limit = 50) => AttendanceDay.aggregate([
+    { $match: { month, employee: { $in: employeeIds }, isLate: true } },
+    {
+      $group: {
+        _id: '$employee',
+        lateDays: { $sum: 1 },
+        lateMinutes: { $sum: '$lateMinutes' },
+        lateMarks: { $sum: { $cond: ['$lateMark', 1, 0] } },
+      },
+    },
+    { $sort: { lateDays: -1, lateMinutes: -1, _id: 1 } },
+    { $limit: limit },
+  ]),
   /** CAS on the overtime figure HR saw: approves exactly what was on screen. */
   setOvertimeApproved: (employeeId, date, expectedOvertime, set, session = null) => AttendanceDay.findOneAndUpdate(
     { employee: employeeId, date, overtimeMinutes: expectedOvertime },
