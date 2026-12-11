@@ -302,7 +302,7 @@ const staffTaskRepository = {
           history: { $slice: [{ $concatArrays: [{ $ifNull: ['$history', []] }, { $literal: entries }] }, -HISTORY_CAP] },
         },
       }],
-      { new: true },
+      { new: true, updatePipeline: true },
     ).lean();
   },
 
@@ -383,7 +383,7 @@ const staffTaskRepository = {
   setCommentReaction: (id, userId, emoji, on, max) => StaffTaskComment.findOneAndUpdate(
     { _id: id, deletedAt: null },
     [reactionStage(userId, emoji, on, max)],
-    { new: true, projection: { clientId: 0, edits: 0 } },
+    { new: true, updatePipeline: true, projection: { clientId: 0, edits: 0 } },
   ).lean(),
   /** Is `publicId` a file on a comment of this task that has not been deleted? Rides { task, _id }. */
   /** The file (its name) on a live comment of the task, or null when no live comment carries it. */

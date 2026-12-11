@@ -129,7 +129,7 @@ class SpinPrizeRepository extends BaseRepository {
           },
         },
       ],
-      { new: true, session },
+      { new: true, session, updatePipeline: true },
     ).lean();
   }
 
@@ -157,7 +157,7 @@ class SpinPrizeRepository extends BaseRepository {
           },
         },
       ],
-      { new: true, session },
+      { new: true, session, updatePipeline: true },
     ).lean();
   }
 }

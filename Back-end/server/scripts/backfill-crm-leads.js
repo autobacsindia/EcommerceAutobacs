@@ -104,7 +104,8 @@ async function backfillCycleStart() {
   if (!APPLY || count === 0) return count;
   await Lead.updateMany(
     { cycleStartedAt: { $exists: false } },
-    [{ $set: { cycleStartedAt: '$createdAt' } }]
+    [{ $set: { cycleStartedAt: '$createdAt' } }],
+    { updatePipeline: true },
   );
   return count;
 }
