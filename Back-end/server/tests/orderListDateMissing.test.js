@@ -160,7 +160,11 @@ describe('no staff list crashes when nothing has been backfilled', () => {
     expect(idsOf(await listPaidSalesOrders(acc, {}))).toEqual(expect.arrayContaining([s(sales), s(web)]));
     expect((await wf.listQueue(proc, 'procurement', {})).orders.length).toBeGreaterThan(0);
     expect(idsOf(await listWebsiteOrders(mk, {}))).toEqual([s(web)]);
-    expect((await adminRun(a)).orders.length).toBe(3);
+    // The unpaid order waits for approval, so the default Admin list leaves it
+    // out (it lives in Approvals); the "Not paid" filter still lists it.
+    expect((await adminRun(a)).orders.map((o) => s(o._id))).toEqual(expect.arrayContaining([s(sales), s(web)]));
+    expect((await adminRun(a)).orders.length).toBe(2);
+    expect((await adminRun(a, { paymentStatus: 'pending,failed,cancelled,expired' })).orders.map((o) => s(o._id))).toEqual([s(open)]);
   });
 
   // A date filter compares the stored listDate only, on purpose: widening it to the
