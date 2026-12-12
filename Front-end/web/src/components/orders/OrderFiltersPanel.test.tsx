@@ -182,7 +182,7 @@ describe('OrderFiltersPanel', () => {
 
     fireEvent.click(unpaid);
     expect(onFiltersChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ paymentStatuses: ['failed', 'cancelled', 'expired'] }),
+      expect.objectContaining({ paymentStatuses: ['pending', 'failed', 'cancelled', 'expired'] }),
     );
     expect(unpaid).toHaveAttribute('aria-pressed', 'true');
 

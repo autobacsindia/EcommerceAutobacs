@@ -54,6 +54,28 @@ describe('getAllOrdersAdmin — clean default + payment filter', () => {
     expect(queryPassedToRepo().paymentStatus).toEqual({ $in: ['failed', 'cancelled', 'expired'] });
   });
 
+  // Owner, 2026-12-12: an order waiting for approval (a GTM bank transfer before
+  // Accounts confirms it, a sales order waiting for "ship before payment") is not an
+  // order yet. It lives in the Approvals tab and joins Orders once approved.
+  it('leaves orders waiting for approval (awaiting_payment) out of the default list', async () => {
+    await getAllOrdersAdmin({ query: {} }, mockRes());
+    expect(queryPassedToRepo().status).toEqual({ $nin: ['awaiting_payment'] });
+    // An approved "ship before payment" order is processing + pending: still listed.
+    expect(queryPassedToRepo().paymentStatus.$in).toContain('pending');
+  });
+
+  it('"Unpaid / abandoned" (pending included) still lists unpaid website checkouts', async () => {
+    await getAllOrdersAdmin({ query: { paymentStatus: 'pending,failed,cancelled,expired' } }, mockRes());
+    const query = queryPassedToRepo();
+    expect(query.paymentStatus).toEqual({ $in: ['pending', 'failed', 'cancelled', 'expired'] });
+    expect(query.status).toBeUndefined();
+  });
+
+  it('an explicit "awaiting payment" status filter still shows them', async () => {
+    await getAllOrdersAdmin({ query: { status: 'awaiting_payment' } }, mockRes());
+    expect(queryPassedToRepo().status).toBe('awaiting_payment');
+  });
+
   it('collapses a single-value payment filter to a scalar and drops unknown values', async () => {
     await getAllOrdersAdmin({ query: { paymentStatus: 'expired,bogus' } }, mockRes());
     expect(queryPassedToRepo().paymentStatus).toBe('expired');
@@ -92,11 +114,14 @@ describe('getAllOrdersAdmin — search is not narrowed by the payment default', 
   it('lifts the payment default for a unified search term', async () => {
     await getAllOrdersAdmin({ query: { search: 'Priya Sharma' } }, mockRes());
     expect(queryPassedToRepo().paymentStatus).toBeUndefined();
+    // …and the "waiting for approval" default: a search finds any order.
+    expect(queryPassedToRepo().status).toBeUndefined();
   });
 
   it('lifts the payment default for a legacy orderNumber lookup', async () => {
     await getAllOrdersAdmin({ query: { orderNumber: '7f3a91b2' } }, mockRes());
     expect(queryPassedToRepo().paymentStatus).toBeUndefined();
+    expect(queryPassedToRepo().status).toBeUndefined();
   });
 
   it('still honours an explicit payment filter alongside a search', async () => {

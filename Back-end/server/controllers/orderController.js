@@ -2327,6 +2327,13 @@ const ADMIN_PAYMENT_STATUSES = ['pending', 'paid', 'failed', 'refunded', 'cancel
 // by default; they belong to the CRM Leads section and are reachable here only via an
 // explicit `paymentStatus` filter. Nothing is deleted — just hidden from the default view.
 const ORDERS_DEFAULT_PAYMENT_STATUSES = ['pending', 'paid', 'refunded'];
+// Orders still WAITING FOR APPROVAL are not orders yet (owner, 2026-12-12): a GTM
+// bank-transfer order before Accounts confirms the money, a sales order waiting for
+// "ship before payment", a website checkout the customer has not paid. All of them
+// sit in `awaiting_payment`; approval (or payment) moves them on — an approved
+// "ship before payment" order goes to `processing` while still unpaid, so it stays.
+// They live in the Approvals tab; "Unpaid / abandoned" and any search still find them.
+const ORDERS_DEFAULT_HIDDEN_STATUSES = ['awaiting_payment'];
 // Whitelisted sort fields — anything else falls back to listDate (the paid date, or
 // the created date while unpaid: utils/orderListDate.js) to avoid injecting an
 // arbitrary (and unindexed) sort key.
@@ -2434,6 +2441,7 @@ export const getAllOrdersAdmin = async (req, res) => {
     query.paymentStatus = payStatuses.length === 1 ? payStatuses[0] : { $in: payStatuses };
   } else if (!req.query.status && !hasSearchTerm) {
     query.paymentStatus = { $in: ORDERS_DEFAULT_PAYMENT_STATUSES };
+    query.status = { $nin: ORDERS_DEFAULT_HIDDEN_STATUSES };
   }
 
   // List-date range (paid date, or created date while unpaid — the date the list
