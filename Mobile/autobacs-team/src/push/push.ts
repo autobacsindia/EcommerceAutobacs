@@ -28,6 +28,8 @@ import { api } from '../api';
 import { getDeviceId } from '../lib/device';
 import { hasNativeModule, IS_EXPO_GO } from '../lib/nativeModule';
 import { pushNotificationId, pushTarget } from './routes';
+import { settingsStore } from '../settings';
+import { popupAllowed } from '../settings/model';
 
 type NotificationsModule = typeof import('expo-notifications');
 let loaded: NotificationsModule | null | undefined;
@@ -53,13 +55,22 @@ export function notifications(): NotificationsModule | null {
 
 let handlerSet = false;
 
-/** Show notifications while the app is open too (banner + list, no badge count). */
+/**
+ * Show notifications while the app is open too (banner + list, no badge
+ * count). Settings decide the sound and which groups pop up; a group switched
+ * off still lands in the bell list. Alarms always pop up.
+ */
 export function setForegroundHandler(): void {
   const Notifications = notifications();
   if (handlerSet || !Notifications) return;
   handlerSet = true;
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+    handleNotification: async (n) => {
+      const s = await settingsStore.load();
+      const data = n.request.content.data;
+      const show = popupAllowed(s, data);
+      return { shouldShowBanner: show, shouldShowList: true, shouldPlaySound: show && s.sound, shouldSetBadge: false };
+    },
   });
 }
 

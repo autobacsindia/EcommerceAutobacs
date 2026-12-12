@@ -28,6 +28,7 @@ const LINKS: { to: Href; label: string; hint: string; icon: IconName }[] = [
   { to: '/documents', label: 'My documents', hint: 'Offer letter, ID and other files', icon: 'folder-open-outline' },
   { to: '/holidays', label: 'Holidays', hint: 'Days the company is closed', icon: 'sunny-outline' },
   { to: '/team-calendar', label: 'Team calendar', hint: 'Who on your team is on leave', icon: 'people-outline' },
+  { to: '/settings' as Href, label: 'Settings', hint: 'Dark mode, sounds, notifications, help', icon: 'settings-outline' },
 ];
 
 const TYPE_LABEL: Record<string, string> = { full_time: 'Full time', part_time: 'Part time', contract: 'Contract', intern: 'Intern' };

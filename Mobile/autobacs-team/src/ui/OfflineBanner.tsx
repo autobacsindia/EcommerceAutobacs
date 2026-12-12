@@ -15,7 +15,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { isOnline, subscribe } from '../net/connectivity';
 import { pingApi } from '../api';
-import { colors, font, radius, spacing } from '../theme';
+import { colors, font, radius, spacing, themed } from '../theme';
 import { haptic } from './haptics';
 
 const RECHECK_MS = 12_000;
@@ -81,13 +81,13 @@ export function OfflineBanner() {
   );
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center', zIndex: 9000, elevation: 9000 },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.toast,
     borderRadius: radius.pill,
     paddingLeft: spacing.md,
     paddingRight: 6,
@@ -100,4 +100,4 @@ const s = StyleSheet.create({
   text: { color: colors.white, fontFamily: font.medium, fontSize: 13 },
   retry: { backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 5 },
   retryText: { color: colors.white, fontFamily: font.bold, fontSize: 12 },
-});
+}));

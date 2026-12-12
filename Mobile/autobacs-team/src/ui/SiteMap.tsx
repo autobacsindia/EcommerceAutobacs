@@ -14,7 +14,7 @@ import { WebView as RNWebView } from 'react-native-webview';
 import type { WorkSite } from '../api/types';
 import type { Fix } from '../lib/geofence';
 import { MAP_BASE_URL, RECENTER_SCRIPT, setMeScript, siteMapFallbackHtml, siteMapHtml } from '../lib/mapHtml';
-import { colors, radius, spacing } from '../theme';
+import { colors, radius, spacing, themed } from '../theme';
 import { T } from './index';
 
 /**
@@ -130,19 +130,19 @@ export function SiteMap({ sites, fix, height = MAP_HEIGHT }: { sites: WorkSite[]
   );
 }
 
-const float = {
-  backgroundColor: colors.white,
+const float = () => ({
+  backgroundColor: colors.card,
   shadowColor: colors.ink,
   shadowOpacity: 0.14,
   shadowRadius: 8,
   shadowOffset: { width: 0, height: 3 },
   elevation: 3,
-} as const;
+}) as const;
 
-const st = StyleSheet.create({
+const st = themed(() => StyleSheet.create({
   shadow: {
     borderRadius: radius.lg,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     shadowColor: colors.ink,
     shadowOpacity: 0.1,
     shadowRadius: 14,
@@ -151,9 +151,9 @@ const st = StyleSheet.create({
   },
   clip: { flex: 1, borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: colors.line, backgroundColor: colors.page },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg, gap: 6 },
-  failIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
-  legend: { ...float, position: 'absolute', top: 10, left: 10, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill },
+  failIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+  legend: { ...float(), position: 'absolute', top: 10, left: 10, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill },
   legendText: { color: colors.ink2 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  fab: { ...float, position: 'absolute', right: 10, bottom: 22, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-});
+  fab: { ...float(), position: 'absolute', right: 10, bottom: 22, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+}));
