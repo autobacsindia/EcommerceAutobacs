@@ -233,15 +233,46 @@ async function waplifyJson(method, path, cfg, fetchImpl, body) {
  * `status` is active / deactivated membership — Waplify has no Available/Away API.
  * @returns {Promise<{userId: string, email: string, name: string, active: boolean}[]>}
  */
+const AGENT_PAGE = 100; // Waplify's max page size
+const AGENT_MAX_PAGES = 10;
+
 export async function listWaplifyAgents(cfg, fetchImpl = fetch) {
-  const json = await waplifyJson('GET', '/api/v1/agents/', cfg, fetchImpl);
-  const list = Array.isArray(json) ? json : (json?.agents ?? json?.data ?? json?.results ?? []);
-  return (Array.isArray(list) ? list : []).filter((a) => a && a.user_id != null).map((a) => ({
-    userId: String(a.user_id),
-    email: String(a.email || '').trim().toLowerCase(),
-    name: String(a.full_name || ''),
-    active: String(a.status || 'active').toLowerCase() !== 'deactivated',
-  }));
+  const out = [];
+  for (let page = 1; page <= AGENT_MAX_PAGES; page += 1) {
+    const json = await waplifyJson('GET', `/api/v1/agents/?page=${page}&limit=${AGENT_PAGE}`, cfg, fetchImpl);
+    const list = Array.isArray(json) ? json : (json?.agents ?? json?.data ?? json?.results ?? []);
+    const rows = Array.isArray(list) ? list : [];
+    out.push(...rows.filter((a) => a && a.user_id != null).map((a) => ({
+      userId: String(a.user_id),
+      email: String(a.email || '').trim().toLowerCase(),
+      name: String(a.full_name || ''),
+      active: String(a.status || 'active').toLowerCase() !== 'deactivated',
+    })));
+    const total = Number(json?.total);
+    if (Array.isArray(json) || rows.length < AGENT_PAGE || (Number.isFinite(total) && out.length >= total)) break;
+  }
+  return out;
+}
+
+/**
+ * Who the customer's Waplify conversation is assigned to right now.
+ *   GET {baseUrl}/api/v1/conversations/{contact_phone}/assignment
+ *   → { status, data: { has_conversation, status, assigned_to, assigned_to_name, assigned_at } }
+ * Never 404 (an unknown number has has_conversation: false).
+ * @returns {Promise<{assignedTo: string|null, assignedToName: string, assignedAt: Date|null, exists: boolean}>}
+ */
+export async function getWaplifyAssignment(to, cfg, fetchImpl = fetch) {
+  const phone = String(to).replace(/^\+/, '');
+  const q = cfg.wabaPhoneId ? `?waba_phone_id=${encodeURIComponent(cfg.wabaPhoneId)}` : '';
+  const json = await waplifyJson('GET', `/api/v1/conversations/${encodeURIComponent(phone)}/assignment${q}`, cfg, fetchImpl);
+  const d = json?.data ?? json ?? {};
+  const at = d.assigned_at ? new Date(d.assigned_at) : null;
+  return {
+    assignedTo: d.assigned_to != null && d.assigned_to !== '' ? String(d.assigned_to) : null,
+    assignedToName: String(d.assigned_to_name || ''),
+    assignedAt: at && !Number.isNaN(at.getTime()) ? at : null,
+    exists: d.has_conversation !== false,
+  };
 }
 
 /**
@@ -258,5 +289,5 @@ export async function assignWaplifyConversation({ to, agentUserId, note }, cfg, 
 }
 
 export default {
-  sendWaplifyTemplate, sendWaplifyText, listWaplifyTemplates, listWaplifyAgents, assignWaplifyConversation,
+  sendWaplifyTemplate, sendWaplifyText, listWaplifyTemplates, listWaplifyAgents, getWaplifyAssignment, assignWaplifyConversation,
 };

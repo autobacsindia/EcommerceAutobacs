@@ -6,23 +6,29 @@ import userRepository from '../../repositories/userRepository.js';
 import { toE164India } from '../../utils/identity.js';
 import { STAFF_TEAMS, gtmRoleOf } from '../../config/staff.js';
 import { getWhatsAppConfig } from '../../config/whatsapp.js';
-import { listWaplifyAgents, assignWaplifyConversation } from '../whatsapp/waplifyClient.js';
+import { listWaplifyAgents, assignWaplifyConversation, getWaplifyAssignment } from '../whatsapp/waplifyClient.js';
 import { leadForPhone, getChat } from './chatPanelService.js';
 
 /**
- * Who owns a customer's WhatsApp chat in the sales panel.
+ * Who owns a customer's WhatsApp chat — one owner, the same in the panel and in Waplify.
  *
- * The panel owns assignment — not Waplify. On a customer's first message the chat goes
- * to the person following up on their lead; with no such person, to the next member
- * of the GTM team in turn (round-robin over active, non-head members; the heads only
- * when the team has no members). The GTM head or the admin can move it. Only the
- * owner, the GTM head and the admin may reply on it (chatPanelService.canReplyToChat);
- * replying on an unowned chat makes it yours.
+ * SOURCE OF TRUTH: `WhatsAppConversation.owner`, read with chatOwner(phone). Everything
+ * that asks "whose chat is this?" (the panel, reply rights, AI auto-replies) reads that.
  *
- * Waplify CAN take an assignment (POST /conversations/{phone}/assign), so with
- * WAPLIFY_ASSIGN_SYNC=on (and WHATSAPP_MODE=live) the owner is mirrored there too,
- * matched by e-mail to a Waplify agent — so the call lands with the same person in the
- * Waplify app. Best effort: a missing agent or an error is logged, never fatal.
+ * It is kept equal to the Waplify conversation's assignee, because Waplify assigns too
+ * (its own round-robin on inbound, agents in its inbox) and the two used to disagree:
+ *   - Waplify → panel: every conversation.assigned / unassigned webhook is applied here
+ *     (applyWaplifyAssignment), matching the Waplify agent to a GTM login by e-mail, then
+ *     by unique full name. A newer assignment always wins (`ownerSyncedAt`), so a late
+ *     or retried event never undoes a later move. Applying never calls Waplify back, so
+ *     there is no echo loop.
+ *   - New chat: if Waplify already assigned it, that person owns it. Only when Waplify
+ *     has no assignee does the panel pick (the lead's owner, else the next GTM member in
+ *     turn) and assign it in Waplify too.
+ *   - Panel → Waplify: a move by the GTM head / admin, or a reply that claims an unowned
+ *     chat, is made in Waplify first. A move Waplify refuses is not made in the panel.
+ *     Mirroring is on whenever WHATSAPP_MODE=live with the Waplify provider and key;
+ *     WAPLIFY_ASSIGN_SYNC=off turns it off (an emergency switch, not the default).
  * Waplify has no API for an agent's Available/Away state, so the turn order ignores it.
  */
 
@@ -31,9 +37,17 @@ const AGENT_CACHE_MS = 10 * 60 * 1000;
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const tail = (phone) => `…${String(phone).slice(-4)}`;
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
+const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 const isSales = (u) => gtmRoleOf(u) !== null;
 export const canMoveChats = (u) => u?.role === 'admin' || gtmRoleOf(u) === 'head';
+
+/** THE owner of a chat: { userId, name } or null. The one function other code should call. */
+export async function chatOwner(rawPhone) {
+  const phone = toE164India(rawPhone);
+  const conv = phone ? await conversations.get(phone) : null;
+  return conv?.owner ? { userId: idOf(conv.owner), name: conv.ownerName || '' } : null;
+}
 
 /** The GTM people a chat can be given to, in a stable order. */
 async function salesTeam() {
@@ -51,39 +65,119 @@ export async function nextInTurn() {
   return pool[(seq - 1) % pool.length];
 }
 
-// ── Waplify mirror ──────────────────────────────────────────────────────────
+// ── Waplify link ────────────────────────────────────────────────────────────
+
+/** Config for reading Waplify (any mode), or null. */
+function waplifyReadCfg() {
+  const cfg = getWhatsAppConfig(toE164India);
+  return cfg && cfg.provider === 'waplify' && cfg.apiKey ? cfg : null;
+}
+
+/** Config for writing assignments to Waplify (live only, unless switched off), or null. */
+function waplifyWriteCfg() {
+  if (String(process.env.WAPLIFY_ASSIGN_SYNC || '').trim().toLowerCase() === 'off') return null;
+  const cfg = waplifyReadCfg();
+  return cfg && cfg.mode === 'live' ? cfg : null;
+}
+export const assignSyncOn = () => !!waplifyWriteCfg();
 
 let agentCache = null; // { at, agents }
 export const _resetAgentCache = () => { agentCache = null; };
 
-/** Mirror the owner onto the Waplify conversation. Never throws. */
+async function agents(cfg, { fetchImpl, now = new Date(), fresh = false } = {}) {
+  if (fresh || !agentCache || now.getTime() - agentCache.at > AGENT_CACHE_MS) {
+    agentCache = { at: now.getTime(), agents: await listWaplifyAgents(cfg, fetchImpl) };
+  }
+  return agentCache.agents;
+}
+
+/** Match by e-mail, else by a full name that is unique on both sides. */
+function matchAgent(list, user) {
+  const email = norm(user.email);
+  const byEmail = email && list.find((a) => a.active && a.email === email);
+  if (byEmail) return byEmail;
+  const name = norm(user.name);
+  const named = name ? list.filter((a) => a.active && norm(a.name) === name) : [];
+  return named.length === 1 ? named[0] : null;
+}
+
+function matchUser(team, agent) {
+  const email = norm(agent.email);
+  const byEmail = email && team.find((u) => norm(u.email) === email);
+  if (byEmail) return byEmail;
+  const name = norm(agent.name);
+  const named = name ? team.filter((u) => norm(u.name) === name) : [];
+  return named.length === 1 ? named[0] : null;
+}
+
+/** The GTM login for a Waplify agent id, or null. Refreshes the agent list once for a new id. */
+async function userForAgent(cfg, agentId, opts = {}) {
+  let list = await agents(cfg, opts);
+  let agent = list.find((a) => a.userId === String(agentId));
+  if (!agent) {
+    list = await agents(cfg, { ...opts, fresh: true });
+    agent = list.find((a) => a.userId === String(agentId));
+  }
+  return agent ? matchUser(await salesTeam(), agent) : null;
+}
+
+/** For the repair script: Waplify's current assignee for a chat, and its panel login. Throws. */
+export async function waplifyOwnerOf(phone, { fetchImpl, now = new Date() } = {}) {
+  const cfg = waplifyReadCfg();
+  if (!cfg) throw new Error('Waplify is not configured (WHATSAPP_PROVIDER=waplify and its API key)');
+  const a = await getWaplifyAssignment(phone, cfg, fetchImpl);
+  const user = a.assignedTo ? await userForAgent(cfg, a.assignedTo, { fetchImpl, now }) : null;
+  return { ...a, user };
+}
+
+/**
+ * Assign the Waplify conversation to `user`. Never throws.
+ * @returns {Promise<{result: 'off'|'no_agent'|'synced'|'failed', agentId?: string}>}
+ */
 export async function syncOwnerToWaplify(phone, user, { fetchImpl, now = new Date() } = {}) {
-  if (String(process.env.WAPLIFY_ASSIGN_SYNC || '').trim().toLowerCase() !== 'on') return 'off';
-  const cfg = getWhatsAppConfig(toE164India);
-  if (!cfg || cfg.mode !== 'live' || cfg.provider !== 'waplify' || !cfg.apiKey) return 'off';
+  const cfg = waplifyWriteCfg();
+  if (!cfg) return { result: 'off' };
   try {
-    if (!agentCache || now.getTime() - agentCache.at > AGENT_CACHE_MS) {
-      agentCache = { at: now.getTime(), agents: await listWaplifyAgents(cfg, fetchImpl) };
-    }
-    const email = String(user.email || '').trim().toLowerCase();
-    const agent = email && agentCache.agents.find((a) => a.active && a.email === email);
+    const agent = matchAgent(await agents(cfg, { fetchImpl, now }), user);
     if (!agent) {
-      console.warn(`[SalesChat] ${user.name || 'The owner'} has no active Waplify agent with the same e-mail — chat ${tail(phone)} not assigned in Waplify`);
-      return 'no_agent';
+      console.warn(`[SalesChat] ${user.name || 'The owner'} has no active Waplify agent with the same e-mail or name — chat ${tail(phone)} not assigned in Waplify`);
+      return { result: 'no_agent' };
     }
     await assignWaplifyConversation({ to: phone, agentUserId: agent.userId, note: 'Assigned from the Autobacs sales panel' }, cfg, fetchImpl);
-    return 'synced';
+    return { result: 'synced', agentId: agent.userId };
   } catch (err) {
     console.warn(`[SalesChat] Could not assign chat ${tail(phone)} in Waplify: ${err.message}`);
-    return 'failed';
+    return { result: 'failed' };
   }
+}
+
+/**
+ * Apply an assignment Waplify reported — the conversation.assigned / unassigned webhook
+ * or GET /assignment. Throws on a Waplify/database error so the webhook answers 500 and
+ * Waplify retries.
+ * @returns {Promise<'applied'|'stale'|'none'|'off'>}
+ */
+export async function applyWaplifyAssignment({ phone: rawPhone, agentId, agentName = '', at }, { fetchImpl, now = new Date() } = {}) {
+  const phone = toE164India(rawPhone);
+  if (!phone) return 'none';
+  const cfg = waplifyReadCfg();
+  if (!cfg) return 'off';
+  const when = at instanceof Date && !Number.isNaN(at.getTime()) ? at : now;
+  const user = agentId ? await userForAgent(cfg, agentId, { fetchImpl, now }) : null;
+  const out = await conversations.applyWaplifyOwner(phone, { user, agentId: agentId || null, agentName, at: when });
+  if (out === 'applied') {
+    const who = agentId ? (user ? idOf(user) : `Waplify agent ${agentId} (no panel login)`) : 'nobody';
+    console.log(`[SalesChat] Chat ${tail(phone)} owner from Waplify: ${who}`);
+  }
+  return out;
 }
 
 // ── assignment ──────────────────────────────────────────────────────────────
 
 /**
- * Give an unowned chat its owner: the lead's owner if they are in GTM, else the next
- * in turn. Called by the webhook for a first-seen message. Never throws.
+ * Give an unowned chat its owner. Waplify's assignee if it has one; else the lead's
+ * owner if they are in GTM, else the next in turn — assigned in Waplify too. Called by
+ * the webhook for a first-seen message. Never throws.
  * @returns {Promise<'owned'|'assigned'|'none'|'failed'>}
  */
 export async function assignOwnerIfNone(rawPhone, { now = new Date(), fetchImpl } = {}) {
@@ -92,7 +186,25 @@ export async function assignOwnerIfNone(rawPhone, { now = new Date(), fetchImpl 
   try {
     const conv = await conversations.get(phone);
     if (!conv) return 'none';
-    if (conv.owner) return 'owned';
+    if (conv.owner || conv.waplifyOwnerId) return 'owned';
+
+    // Waplify may already have given it to someone (its own round-robin): follow it.
+    const cfg = waplifyReadCfg();
+    if (cfg) {
+      let current = null;
+      try {
+        current = await getWaplifyAssignment(phone, cfg, fetchImpl);
+      } catch (err) {
+        console.warn(`[SalesChat] Could not read chat ${tail(phone)}'s Waplify assignment: ${err.message}`);
+      }
+      if (current?.assignedTo) {
+        await applyWaplifyAssignment(
+          { phone, agentId: current.assignedTo, agentName: current.assignedToName, at: current.assignedAt || now },
+          { fetchImpl, now },
+        );
+        return 'assigned';
+      }
+    }
 
     let owner = null;
     const lead = await leadForPhone(phone);
@@ -105,7 +217,8 @@ export async function assignOwnerIfNone(rawPhone, { now = new Date(), fetchImpl 
 
     if (!(await conversations.setOwnerIfNone(phone, owner, now))) return 'owned';
     console.log(`[SalesChat] Chat ${tail(phone)} assigned to ${idOf(owner)}${lead?.owner ? ' (lead owner)' : ' (round-robin)'}`);
-    await syncOwnerToWaplify(phone, owner, { fetchImpl, now });
+    const { agentId } = await syncOwnerToWaplify(phone, owner, { fetchImpl, now });
+    if (agentId) await conversations.setOwner(phone, owner, now, agentId);
     return 'assigned';
   } catch (err) {
     console.error(`[SalesChat] Could not assign chat ${tail(phone)}:`, err.message);
@@ -114,11 +227,14 @@ export async function assignOwnerIfNone(rawPhone, { now = new Date(), fetchImpl 
   }
 }
 
-/** A salesperson replying on an unowned chat takes it. */
+/** A salesperson replying on a chat nobody owns (here or in Waplify) takes it. */
 export async function claimIfUnowned(phone, user, now = new Date()) {
   if (!isSales(user)) return false;
   const won = await conversations.setOwnerIfNone(phone, user, now);
-  if (won) await syncOwnerToWaplify(phone, user, { now });
+  if (won) {
+    const { agentId } = await syncOwnerToWaplify(phone, user, { now });
+    if (agentId) await conversations.setOwner(phone, user, now, agentId);
+  }
   return won;
 }
 
@@ -137,13 +253,20 @@ export async function moveChat(rawPhone, actor, userId, { fetchImpl, now = new D
   if (!phone) throw fail('Chat not found', 404);
   const target = (await salesTeam()).find((u) => idOf(u) === String(userId || '')) || null;
   if (!target) throw fail('Pick someone in the GTM team.', 400);
-  const c = await conversations.setOwner(phone, target, now);
+  if (!(await conversations.get(phone))) throw fail('Chat not found', 404);
+  // Waplify first: a move it refuses is not made here, so the two never disagree.
+  const sync = await syncOwnerToWaplify(phone, target, { fetchImpl, now });
+  if (sync.result === 'no_agent') {
+    throw fail(`${target.name || 'This person'} has no Waplify login with the same e-mail. Add them in Waplify (or fix the e-mail), then move the chat again.`, 409);
+  }
+  if (sync.result === 'failed') throw fail('Waplify did not accept the move. Nothing was changed. Try again in a minute.', 502);
+  const c = await conversations.setOwner(phone, target, now, sync.agentId || null);
   if (!c) throw fail('Chat not found', 404);
   console.log(`[SalesChat] Chat ${tail(phone)} moved to ${idOf(target)} by ${idOf(actor)}`);
-  await syncOwnerToWaplify(phone, target, { fetchImpl, now });
   return getChat(phone, { user: actor, now });
 }
 
 export default {
-  assignOwnerIfNone, claimIfUnowned, moveChat, chatPeople, nextInTurn, syncOwnerToWaplify, canMoveChats,
+  chatOwner, assignOwnerIfNone, applyWaplifyAssignment, claimIfUnowned, moveChat, chatPeople, nextInTurn,
+  syncOwnerToWaplify, assignSyncOn, waplifyOwnerOf, canMoveChats,
 };

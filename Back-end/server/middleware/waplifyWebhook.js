@@ -2,8 +2,9 @@
  * Waplify webhook — POST /api/v1/webhooks/waplify
  *
  * Set in Waplify → Developers → Webhooks with a secret (WAPLIFY_WEBHOOK_SECRET) and
- * the events message.sent, message.delivered, message.read, message.failed and
- * message.received.
+ * the events message.sent, message.delivered, message.read, message.failed,
+ * message.received, conversation.assigned, conversation.unassigned, conversation.resolved
+ * and conversation.reopened.
  *
  * Mounted in app.js with express.raw() BEFORE csrfProtection and the JSON parser: the
  * signature is over the exact bytes Waplify sent, and a server-to-server call carries
@@ -24,6 +25,11 @@
  *     or refreshes the sales lead (services/rexa/enquiryLeadService.js, never fails
  *     the webhook). A brand-new chat also books Sprocket's one welcome reply
  *     (services/rexa/firstReplyService.js). Message content is never logged.
+ *   conversation.assigned / unassigned / resolved / reopened — Waplify's current
+ *     assignee for the chat. Applied as the chat's owner in the panel
+ *     (services/rexa/chatOwnerService.js applyWaplifyAssignment), so the panel and the
+ *     Waplify inbox show the same single owner. A newer assignment always wins; applying
+ *     never calls Waplify back, so our own API moves echoing back are harmless.
  * Anything else → 200 and ignored, so Waplify does not retry it.
  *
  * Waplify retries on 429/5xx/timeouts, so a database blip answers 500. Re-applying is
@@ -36,7 +42,7 @@ import { isValidSignature } from './whatsappWebhook.js';
 import { handleReply } from '../services/whatsapp/optOutService.js';
 import { acceptInbound } from '../services/rexa/replyService.js';
 import { syncEnquiryLead } from '../services/rexa/enquiryLeadService.js';
-import { assignOwnerIfNone } from '../services/rexa/chatOwnerService.js';
+import { assignOwnerIfNone, applyWaplifyAssignment } from '../services/rexa/chatOwnerService.js';
 import { scheduleFirstReply } from '../services/rexa/firstReplyService.js';
 
 const STATUS_EVENTS = Object.freeze({
@@ -45,6 +51,10 @@ const STATUS_EVENTS = Object.freeze({
   'message.read': 'read',
   'message.failed': 'failed',
 });
+
+const ASSIGNMENT_EVENTS = new Set([
+  'conversation.assigned', 'conversation.unassigned', 'conversation.resolved', 'conversation.reopened',
+]);
 
 const parseDate = (v) => {
   const d = v ? new Date(v) : null;
@@ -83,6 +93,16 @@ export default async function waplifyWebhook(req, res, next) {
           String(msg.message_id), status, parseDate(msg.status_timestamp || payload.timestamp), error,
         );
         if (status === 'failed') console.warn(`[WaplifyWebhook] Message ${msg.message_id} failed: ${error || 'no reason given'}`);
+      } else if (ASSIGNMENT_EVENTS.has(event)) {
+        const conv = payload?.conversation || {};
+        if (conv.contact_phone && Object.prototype.hasOwnProperty.call(conv, 'assigned_to')) {
+          await applyWaplifyAssignment({
+            phone: String(conv.contact_phone),
+            agentId: conv.assigned_to != null && conv.assigned_to !== '' ? String(conv.assigned_to) : null,
+            agentName: String(conv.assigned_to_name || ''),
+            at: parseDate(payload.timestamp),
+          });
+        }
       } else if (event === 'message.received') {
         // A bare STOP / START is the opt-out and nothing else. Every other message —
         // text or a photo / voice note — goes to the customer assistant, which stores
