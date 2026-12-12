@@ -7,7 +7,7 @@ import { storefrontOrigin } from '../../utils/storefrontUrl.js';
 import { getWhatsAppConfig } from '../../config/whatsapp.js';
 import { isWithinSupportHours } from '../../config/supportHours.js';
 import {
-  assistantConfig, deliveryFor, MAX_INBOUND_CHARS, HISTORY_MESSAGES_IN_PROMPT,
+  assistantConfig, deliveryFor, MAX_INBOUND_CHARS, HISTORY_MESSAGES_IN_PROMPT, FIRST_REPLY_CLOSED_WAIT_MS,
 } from '../../config/whatsappAssistant.js';
 import { personaFor, STORE_FACTS, FIXED_REPLIES, HOURS_TEXT } from '../../config/rexaPersona.js';
 import { runLoop, SprocketError } from '../sprocket/claudeLoop.js';
@@ -87,14 +87,22 @@ export async function acceptInbound(msg, now = new Date()) {
   // AI_REPLY_STYLE=first_reply (the default) the webhook books Sprocket's ONE welcome
   // reply instead (services/rexa/firstReplyService.js); Rexa stays quiet.
   if (config.mode !== 'off' && config.style === 'every_message') enqueueReply(phone, waId, config.debounceMs);
+  // salesman: in office hours give a person AI_FIRST_REPLY_WAIT_MINUTES to answer first;
+  // closed, a short pause folds "hi" + the question into one reply.
+  if (config.mode !== 'off' && config.style === 'salesman') {
+    enqueueReply(phone, waId, isWithinSupportHours(now) ? config.firstReplyWaitMs : FIRST_REPLY_CLOSED_WAIT_MS);
+  }
   return outcome;
 }
 
+/** Styles in which Rexa's per-message job answers (first_reply is Sprocket's job). */
+const ANSWERING_STYLES = new Set(['every_message', 'salesman']);
+
 /** Fire-and-forget: a queue outage must not fail the webhook (Waplify would retry forever). */
-export function enqueueReply(phone, waId, delayMs = 0) {
+export function enqueueReply(phone, waId, delayMs = 0, suffix = '') {
   if (!queueConfigured()) return null;
   // BullMQ refuses ':' in a custom job id. Same message → same job → queued once.
-  const jobId = `rexa|${waId.replace(/[^A-Za-z0-9._=-]/g, '_')}`;
+  const jobId = `rexa|${waId.replace(/[^A-Za-z0-9._=-]/g, '_')}${suffix ? `|${suffix}` : ''}`;
   try {
     return queues.getNotificationsQueue()
       .add(REPLY_JOB, { phone, waId }, {
@@ -124,7 +132,7 @@ const IST_DATE = new Intl.DateTimeFormat('en-IN', {
 export function systemBlocks(config, { teamOpen, now = new Date() }) {
   const origin = storefrontOrigin();
   return [
-    { type: 'text', text: `${personaFor(config.assistantName)}\n\n${STORE_FACTS}`, cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: `${personaFor(config.assistantName, config.style)}\n\n${STORE_FACTS}`, cache_control: { type: 'ephemeral' } },
     {
       type: 'text',
       text: [
@@ -195,7 +203,7 @@ async function handOver(phone, conv, { reason, summary }) {
  * Deliver one reply (or draft it), then hand over if asked.
  * The inbound messages are marked answered BEFORE the send — see the header.
  */
-async function deliver(phone, conv, ids, { text, by, handoff, tools }, plan, { finalAttempt, fetchImpl }) {
+async function deliver(phone, conv, ids, { text, by, handoff, tools }, plan, { finalAttempt, fetchImpl, since }) {
   if (!plan.send) {
     await conversations.markInbound(phone, ids, 'answered', plan.why);
     await conversations.appendOutbound(phone, {
@@ -205,14 +213,12 @@ async function deliver(phone, conv, ids, { text, by, handoff, tools }, plan, { f
     return { status: 'shadow', handoff: handoff?.reason || null };
   }
 
-  // A person may have replied from the panel while the model was writing: the
-  // assistant never talks over them (staffReplyService pauses the chat first).
-  const fresh = await conversations.get(phone);
-  if (fresh?.paused) {
+  // A person may have replied from the panel (or paused the chat) while the model was
+  // writing: the assistant never talks over them. One atomic check-and-mark.
+  if (!(await conversations.commitAiReply(phone, ids, since))) {
     await conversations.markInbound(phone, ids, 'skipped', 'A person replied from the panel. No automatic reply.');
     return { status: 'paused' };
   }
-  await conversations.markInbound(phone, ids, 'answered');
   try {
     const { messageId } = await sendText({ to: phone, text, contactName: conv.contactName }, plan.channel, fetchImpl);
     await conversations.appendOutbound(phone, { by, text, state: 'sent', waId: messageId, tools });
@@ -247,7 +253,7 @@ export async function processReply({ phone }, { finalAttempt = false, now = new 
   const config = assistantConfig(toE164India);
   if (config.mode === 'off') return { status: 'off' };
   // first_reply: a Rexa job queued before the switch must not reply on top of Sprocket.
-  if (config.style !== 'every_message') return { status: 'off' };
+  if (!ANSWERING_STYLES.has(config.style)) return { status: 'off' };
 
   const conv = await conversations.acquireLease(phone, now);
   if (!conv) {
@@ -276,6 +282,22 @@ export async function processReply({ phone }, { finalAttempt = false, now = new 
   }
 }
 
+/**
+ * salesman: is a person handling this chat? Their latest panel reply decides.
+ *   answered     a team reply came at or after the first unanswered customer message
+ *   activeUntil  a team reply came within AI_HUMAN_ACTIVE_MINUTES (ms timestamp)
+ */
+export function humanOnChat(conv, since, config, now = new Date()) {
+  const staff = (conv.messages || []).filter((m) => m.dir === 'out' && m.by === 'staff');
+  if (!staff.length) return {};
+  const last = staff.reduce((a, b) => (new Date(b.at) > new Date(a.at) ? b : a));
+  const lastAt = new Date(last.at).getTime();
+  const name = last.staffName || 'A team member';
+  if (lastAt >= since.getTime()) return { answered: true, name, lastAt };
+  const activeUntil = lastAt + config.humanActiveMs;
+  return activeUntil > now.getTime() ? { activeUntil, name, lastAt } : {};
+}
+
 async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fetchImpl }) {
   // STOP is respected: an opted-out number gets nothing from us, the assistant included.
   if (await isOptedOut(phone)) {
@@ -290,9 +312,25 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
     return { status: 'paused' };
   }
 
+  // salesman: a salesperson on this chat wins.
+  const since = new Date(Math.min(...pending.map((m) => new Date(m.at).getTime())));
+  if (config.style === 'salesman') {
+    const human = humanOnChat(conv, since, config, now);
+    if (human.answered) {
+      await conversations.markInbound(phone, ids, 'skipped', `${human.name} replied. No automatic reply.`);
+      return { status: 'staff_replied' };
+    }
+    if (human.activeUntil) {
+      // Leave the messages unanswered and look again when the person has been quiet
+      // long enough. A new team reply moves that time, so the job id carries it.
+      enqueueReply(phone, pending[pending.length - 1].waId, human.activeUntil - now.getTime() + 1000, `h${human.lastAt}`);
+      return { status: 'human_active' };
+    }
+  }
+
   const plan = deliveryPlan(config, phone);
   const teamOpen = isWithinSupportHours(now);
-  const opts = { finalAttempt, fetchImpl };
+  const opts = { finalAttempt, fetchImpl, since };
   const fixed = (key, reason, summary) => deliver(phone, conv, ids, {
     by: 'system',
     text: FIXED_REPLIES[`${key}${teamOpen ? 'Open' : 'Closed'}`],
@@ -351,4 +389,4 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
   return deliver(phone, conv, ids, { by: 'assistant', text: draft, handoff: ctx.handoff, tools: ctx.used }, plan, opts);
 }
 
-export default { acceptInbound, enqueueReply, processReply, REPLY_JOB };
+export default { acceptInbound, enqueueReply, processReply, humanOnChat, REPLY_JOB };

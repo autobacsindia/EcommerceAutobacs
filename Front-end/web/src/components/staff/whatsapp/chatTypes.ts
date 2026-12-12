@@ -87,8 +87,8 @@ export interface ChatDetail extends Omit<ChatRow, 'preview' | 'lastInboundAt'> {
   firstReply?: FirstReply | null;
   messages: ChatMessage[];
 }
-export type ReplyStyle = 'first_reply' | 'every_message';
-export interface ChatSummary { mode: ChatMode; style?: ReplyStyle; assistantName: string; needsHuman: number }
+export type ReplyStyle = 'first_reply' | 'every_message' | 'salesman';
+export interface ChatSummary { mode: ChatMode; style?: ReplyStyle; humanActiveMinutes?: number; assistantName: string; needsHuman: number }
 
 export interface FirstReply {
   state: 'scheduled' | 'claimed' | 'sending' | 'sent' | 'skipped' | 'shadow' | 'failed';
@@ -135,9 +135,13 @@ export const STATE_LABEL: Record<string, string> = {
 export function senderLabel(m: ChatMessage, assistantName: string): string {
   if (m.dir === 'in') return 'Customer';
   if (m.by === 'staff') return m.staffName || 'Team';
-  if (m.by === 'system') return 'Automatic line';
-  return assistantName;
+  if (m.by === 'system') return 'AI · automatic line';
+  return `AI · ${assistantName}`;
 }
+
+/** Written by the AI (or its fixed fallback line), not by a person. */
+export const isAiMessage = (m: Pick<ChatMessage, 'dir' | 'by'>): boolean =>
+  m.dir === 'out' && (m.by === 'assistant' || m.by === 'system');
 
 /** The template's text with {{1}}… filled in (blank ones stay visible). Mirrors the server. */
 export function fillTemplate(body: string, params: string[]): string {
@@ -157,6 +161,14 @@ export const FIRST_REPLY_MODE_TEXT: Record<ChatMode, string> = {
   shadow: 'Practice mode: {name} drafts one welcome reply per new chat here. Nothing is sent to customers.',
   allowlist: 'Test mode: {name} sends one welcome reply only to the test numbers. For everyone else it drafts it here.',
   live: '{name} sends ONE welcome reply to each new chat, only if nobody from the team answers first (5 minutes in office hours, at once when closed). After that, the team replies.',
+};
+
+/** The banner for the 24-hour AI salesman. `{min}` is how long a team reply keeps it quiet. */
+export const SALESMAN_MODE_TEXT: Record<ChatMode, string> = {
+  off: 'The AI salesman is switched off. Customers get no automatic reply.',
+  shadow: 'Practice mode: the AI salesman only writes drafts here, marked AI. Nothing is sent to customers.',
+  allowlist: 'Test mode: the AI salesman replies only to the test numbers. For everyone else it writes a draft here.',
+  live: 'The AI salesman answers customers when no one from the team is on the chat: after 5 minutes in office hours, at once when closed. When you reply here it stays quiet for {min} minutes. Messages it wrote are marked AI.',
 };
 
 export const MODE_TEXT: Record<ChatMode, string> = {

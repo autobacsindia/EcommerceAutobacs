@@ -84,6 +84,27 @@ const whatsappConversationRepository = {
     )
     : Promise.resolve(null)),
 
+  /**
+   * The last gate before an automatic reply goes out, in ONE atomic write: the chat is
+   * not paused and no team message arrived at or after `since` (the first unanswered
+   * customer message). Only then are the messages marked answered — before the send,
+   * so a retry can lose a reply but never send it twice.
+   * @returns {Promise<boolean>} false: a person got there first, send nothing.
+   */
+  async commitAiReply(phone, waIds, since) {
+    if (!waIds.length) return false;
+    const res = await WhatsAppConversation.updateOne(
+      {
+        _id: phone,
+        paused: { $ne: true },
+        messages: { $not: { $elemMatch: { dir: 'out', by: 'staff', at: { $gte: since } } } },
+      },
+      { $set: { 'messages.$[m].state': 'answered' } },
+      { arrayFilters: [{ 'm.dir': 'in', 'm.waId': { $in: waIds }, 'm.state': 'pending' }] },
+    );
+    return res.modifiedCount === 1;
+  },
+
   /** Append what we sent, drafted or blocked. */
   appendOutbound(phone, { by = 'assistant', text, state, waId, note, tools }, at = new Date()) {
     const message = {
@@ -104,7 +125,7 @@ const whatsappConversationRepository = {
    * person" clears — someone is answering). Only an existing chat.
    * @returns {Promise<'new'|'duplicate'>}
    */
-  async claimStaffSend(phone, key, { text, template, staff, staffName }, at = new Date()) {
+  async claimStaffSend(phone, key, { text, template, staff, staffName, pause = true }, at = new Date()) {
     const message = {
       dir: 'out', by: 'staff', text: String(text ?? '').slice(0, 4096), type: 'text', state: 'sending', at, key,
       ...(template ? { template: String(template).slice(0, 200) } : {}),
@@ -119,6 +140,10 @@ const whatsappConversationRepository = {
       },
     );
     if (!res.matchedCount) return 'duplicate';
+    // AI_REPLY_STYLE=salesman: no pause — the AI stays quiet while this reply is recent
+    // (the staff message itself is the signal) and picks the chat up once the person
+    // has been quiet AI_HUMAN_ACTIVE_MINUTES.
+    if (!pause) return 'new';
     // The assistant must not talk over a person. Keep an earlier hand-over's reason.
     await WhatsAppConversation.updateOne(
       { _id: phone, paused: { $ne: true } },

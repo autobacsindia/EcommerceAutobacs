@@ -145,6 +145,8 @@ export async function summary() {
     mode: config.mode,
     // first_reply: Sprocket sends ONE welcome per new chat; every_message: Rexa answers each message.
     style: config.style,
+    // salesman: how long a team reply keeps the AI quiet on that chat.
+    humanActiveMinutes: Math.round(config.humanActiveMs / 60_000),
     assistantName: config.assistantName,
     needsHuman: await conversations.countNeedsHuman(),
   };

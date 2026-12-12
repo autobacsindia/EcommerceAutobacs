@@ -10,7 +10,7 @@ import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import ReplyBox from './ReplyBox';
 import {
-  MODE_TEXT, FIRST_REPLY_MODE_TEXT, STATE_LABEL, previewText, senderLabel, leadHref, firstReplyLine,
+  MODE_TEXT, FIRST_REPLY_MODE_TEXT, SALESMAN_MODE_TEXT, STATE_LABEL, isAiMessage, previewText, senderLabel, leadHref, firstReplyLine,
   type ChatDetail, type ReplyStyle, type ChatPage, type ChatPerson, type ChatRow, type ChatSummary, type ChatMessage,
 } from './chatTypes';
 
@@ -30,6 +30,7 @@ function Bubble({ m, assistantName }: { m: ChatMessage; assistantName: string })
     <li className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
       <div className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${tone}`}>
         <p className="mb-1 text-xs font-medium text-gray-500">
+          {isAiMessage(m) && <span className="mr-1.5 rounded bg-violet-600 px-1.5 py-0.5 text-[10px] font-bold text-white" title="Written by the AI, not by a person">AI</span>}
           {senderLabel(m, assistantName)}{m.template ? ' · template' : ''}
           {notSent && <span className="ml-2 rounded bg-white/70 px-1.5 py-0.5 font-semibold">{STATE_LABEL[m.state] ?? m.state}</span>}
           {!mine && m.state !== 'answered' && m.state !== 'pending' && (
@@ -195,7 +196,8 @@ export default function WhatsAppChatsPage() {
   const name = summary.data?.assistantName || 'The assistant';
   const mode = summary.data?.mode;
   const style: ReplyStyle = summary.data?.style ?? 'every_message';
-  const modeText = style === 'first_reply' ? FIRST_REPLY_MODE_TEXT : MODE_TEXT;
+  const modeText = style === 'first_reply' ? FIRST_REPLY_MODE_TEXT : style === 'salesman' ? SALESMAN_MODE_TEXT : MODE_TEXT;
+  const quietMin = String(summary.data?.humanActiveMinutes ?? 30);
   const waiting = summary.data?.needsHuman ?? 0;
 
   return (
@@ -204,12 +206,14 @@ export default function WhatsAppChatsPage() {
       <p className="mb-4 text-sm text-gray-500">
         Customers&apos; WhatsApp chats. Read and reply here; use the Waplify app only for WhatsApp calls. {style === 'first_reply'
           ? <>Reply to a new chat yourself and {name} sends nothing.</>
-          : <>When you reply, {name} (the assistant) stays quiet on that chat.</>}
+          : style === 'salesman'
+            ? <>When you reply, the AI salesman stays quiet on that chat for {quietMin} minutes.</>
+            : <>When you reply, {name} (the assistant) stays quiet on that chat.</>}
       </p>
 
       {mode && (
         <p className={`mb-4 rounded-lg p-3 text-sm ${mode === 'live' ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'}`}>
-          {modeText[mode]?.replace('{name}', name) ?? mode}
+          {modeText[mode]?.replace('{name}', name).replace('{min}', quietMin) ?? mode}
         </p>
       )}
 

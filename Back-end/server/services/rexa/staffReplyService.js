@@ -10,6 +10,7 @@ import {
   canReplyToChat, getChat, windowOpen, windowClosesAt, WINDOW_MS,
 } from './chatPanelService.js';
 import { claimIfUnowned } from './chatOwnerService.js';
+import { getAiReplyStyle } from '../../config/whatsappAssistant.js';
 
 /**
  * A salesperson replies to a customer's WhatsApp chat from the panel
@@ -26,7 +27,8 @@ import { claimIfUnowned } from './chatOwnerService.js';
  *     → stored as a draft, nothing sent; live → sent through Waplify;
  *   - Meta's 24-hour rule: free text only within 24 hours of the customer's last
  *     message. After that, only an APPROVED template (no media) can be sent.
- *   - a staff reply takes the chat over: the assistant goes quiet on it.
+ *   - a staff reply takes the chat over: the assistant goes quiet on it (paused; with
+ *     AI_REPLY_STYLE=salesman, quiet for AI_HUMAN_ACTIVE_MINUTES instead).
  *
  * Never logs message text — only who, which number (last 4 digits) and the outcome.
  */
@@ -148,7 +150,11 @@ export async function sendStaffReply(rawPhone, user, input, { fetchImpl, now = n
   }
 
   const claim = await conversations.claimStaffSend(
-    phone, want.key, { text: body, template: template?.name, staff: user._id, staffName: user.name }, now,
+    phone, want.key, {
+      text: body, template: template?.name, staff: user._id, staffName: user.name,
+      // salesman: the AI goes quiet on its own while this reply is recent — no pause.
+      pause: getAiReplyStyle() !== 'salesman',
+    }, now,
   );
   if (claim === 'duplicate') return { outcome: 'duplicate', chat: await getChat(phone, { user, now }) };
   // Replying on a chat nobody owns makes it yours.
