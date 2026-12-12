@@ -26,8 +26,8 @@ describe('ContactFab', () => {
   it('links WhatsApp and Call to the support number', () => {
     pathname = '/';
     render(<ContactFab />);
-    expect(screen.getByLabelText(/whatsapp/i)).toHaveAttribute('href', expect.stringContaining('https://wa.me/919895257905'));
-    expect(screen.getByLabelText(/call us/i)).toHaveAttribute('href', 'tel:+919895257905');
+    expect(screen.getByLabelText(/whatsapp/i)).toHaveAttribute('href', expect.stringContaining('https://wa.me/919895413505'));
+    expect(screen.getByLabelText(/call us/i)).toHaveAttribute('href', 'tel:+919895413505');
   });
 
   it.each(['/admin/orders', '/team', '/team/members', '/cart', '/checkout', '/checkout/success', '/staff-invite'])(

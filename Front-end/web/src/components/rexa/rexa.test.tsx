@@ -163,7 +163,7 @@ describe('RexaChat', () => {
     expect(await screen.findByText('I could not double-check that answer.')).toBeInTheDocument();
     expect(screen.queryByText(/a steal/)).not.toBeInTheDocument();
     const team = screen.getAllByRole('link', { name: /Talk to our team/ });
-    expect(team[0]).toHaveAttribute('href', expect.stringContaining('https://wa.me/919895257905'));
+    expect(team[0]).toHaveAttribute('href', expect.stringContaining('https://wa.me/919895413505'));
     await waitFor(() => expect(screen.getByTestId('rexa-mood')).toHaveAttribute('data-mood', 'sorry'));
   });
 

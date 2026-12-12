@@ -97,3 +97,58 @@ export const CASE_STUDY = {
     'WhatsApp updates and AI-assisted calling',
   ],
 } as const;
+
+/**
+ * How the group fits together. Roavion is the parent (investors deal with it),
+ * Roavcorp builds the technology and does the hiring, Autobacs India is the marketplace.
+ */
+export const GROUP = [
+  {
+    name: 'Roavion',
+    role: 'The parent company',
+    line: 'Roavion Automotive Private Limited owns the group’s businesses and is where investors and shareholders deal with us.',
+    url: 'https://roavion.com',
+  },
+  {
+    name: 'Roavcorp',
+    role: 'Technology and people',
+    line: 'Builds the group’s products and software, and hires the engineers, designers and operators behind them.',
+    url: null,
+  },
+  {
+    name: 'Autobacs India',
+    role: 'The marketplace',
+    line: 'India’s premium online store for car aftermarket parts, with fitting by partner installers across the country.',
+    url: 'https://www.autobacsindia.com',
+  },
+] as const;
+
+/**
+ * The unnamed stock platform. Its name stays off the site until launch;
+ * only the idea is public, not the full plan.
+ */
+export const STOCK_PLATFORM = {
+  title: 'A trade platform for automotive stock.',
+  intro:
+    'Warehouses and distributors list the stock they want to move, including whole inventories they want to clear. Stores and sellers source from it to sell on their own channels, without holding the stock themselves.',
+  points: [
+    { title: 'Move stock faster', line: 'Warehouses reach many buyers at once instead of calling them one by one.' },
+    { title: 'Sell without holding stock', line: 'Sellers list products on their own stores and source them when an order comes in.' },
+    { title: 'Verified listings', line: 'Badges mark checked products and trusted suppliers, so buyers know what they are getting.' },
+    { title: 'Plans for suppliers', line: 'Supplier plans with options to give selected products more visibility in search.' },
+  ],
+} as const;
+
+/** Products Roavcorp builds besides the stock platform. Both already run at Autobacs India. */
+export const PRODUCTS = [
+  {
+    name: 'Sprocket',
+    kind: 'AI assistant for teams',
+    line: 'Answers staff questions about orders, tasks and the day ahead, right inside the tools the team already uses.',
+  },
+  {
+    name: 'Rexa',
+    kind: 'AI assistant for customers',
+    line: 'Replies to customers on WhatsApp and the website, day and night, and hands over to a person when it should.',
+  },
+] as const;

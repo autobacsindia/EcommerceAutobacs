@@ -22,6 +22,7 @@ import {
   paymentMethodForChoice,
   razorpayStartMethodForChoice,
   type PaymentChoice,
+  type RazorpayStartMethod,
 } from '@/lib/paymentChoices';
 import { streetLines, isAddressComplete, savedAddressStreet, ADDRESS_FIELD_TEXT, ADDRESS_LIMITS } from '@/lib/deliveryAddress';
 import { isValidPinCode } from '@/lib/utils';
@@ -33,6 +34,8 @@ import { CURRENT_TERMS_VERSION } from '@/lib/legal/legalVersions';
 import { Check, CreditCard, MapPin, Package, Loader2, Plus, Trash2, AlertTriangle } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { useRazorpay } from '@/hooks/useRazorpay';
+import { isPaymentOpenFailure } from '@/lib/paymentOpenFailure';
+import PaymentNotOpenedCard from '@/components/checkout/PaymentNotOpenedCard';
 import { httpStatusOf, reportClientError } from '@/lib/reportClientError';
 import { useStepScroll } from '@/hooks/useStepScroll';
 import PaymentMethodSelector from '@/components/checkout/PaymentMethodSelector';
@@ -178,6 +181,17 @@ function CheckoutPageContent() {
   const [stockValidationErrors, setStockValidationErrors] = useState<any[]>([]);
   const [serverValidation, setServerValidation] = useState<ServerValidation | null>(null);
   const [priceConfirmationPending, setPriceConfirmationPending] = useState(false);
+  // The order this checkout created and is now paying. Set the moment POST /orders
+  // succeeds: from then on the server-side cart is empty and the only thing left to
+  // do is pay THIS order — never place another.
+  const placedPaymentRef = useRef<{
+    orderId: string;
+    amount: number;
+    details: { name: string; email: string; phone: string };
+    displayOptions: { startMethod?: RazorpayStartMethod };
+  } | null>(null);
+  // Set when that order's payment window failed to open (see lib/paymentOpenFailure).
+  const [paymentNotOpened, setPaymentNotOpened] = useState<{ message: string; retryable: boolean } | null>(null);
   // Coupon + karma selections and the server-computed breakdown (display + intent;
   // the order total is recomputed authoritatively server-side at creation).
   const [pricing, setPricing] = useState<{ couponCode?: string; redeemKarmaPoints: number; quote: CheckoutQuote | null }>({
@@ -331,6 +345,10 @@ function CheckoutPageContent() {
       router.push(`/order/${orderId}/success`);
     },
     onFailure: (error) => {
+      if (isPaymentOpenFailure(error)) {
+        setPaymentNotOpened({ message: error.message, retryable: error.retryable });
+        return;
+      }
       if (error.message !== 'Payment cancelled') console.error('Payment failed:', error);
     }
   });
@@ -487,7 +505,9 @@ function CheckoutPageContent() {
       // shopper on /cart — and the success page's PurchaseTracker (Google Ads /
       // Meta conversions) would never mount. purchasedRef is set synchronously
       // before clearCart() in both payment paths, so it's already true here.
-      if (!purchasedRef.current && (!cart || cart.items?.length === 0)) router.push('/cart');
+      // Same for an order that is placed but not yet paid: its cart is empty on the
+      // server by design, and the Review step is where its retry lives.
+      if (!purchasedRef.current && !placedPaymentRef.current && (!cart || cart.items?.length === 0)) router.push('/cart');
     }
   }, [cart, router, authLoading, cartLoading]);
 
@@ -561,6 +581,14 @@ function CheckoutPageContent() {
   const hasValidPin = isValidPinCode(address.postalCode);
 
   // Step 1: validate prices server-side, then either proceed or pause for confirmation.
+  // Pays the order this checkout already created. The amount is only the window's
+  // display hint — create-order charges the order's stored total.
+  const retryPlacedPayment = async () => {
+    const placed = placedPaymentRef.current;
+    if (!placed) return;
+    await processPayment(placed.orderId, placed.amount, placed.details, placed.displayOptions);
+  };
+
   const handlePlaceOrder = async () => {
     if (!hasValidPin) {
       toast.error(PIN_MISSING_AT_PAY);
@@ -724,16 +752,19 @@ function CheckoutPageContent() {
         // Pass the post-discount charged total as a hint for the Razorpay modal display.
         // The backend /razorpay/create-order ignores this and uses order.totalAmount
         // from the DB — the browser never controls the charged amount.
-        await processPayment(
-          newOrderId,
-          chargedTotal,
-          {
+        const placed = {
+          orderId: newOrderId,
+          amount: chargedTotal,
+          details: {
             name: user?.name || address.fullName,
             email: user?.email || guestEmail || '',
             phone: address.phone,
           },
-          { startMethod: razorpayStartMethodForChoice(paymentChoice) }
-        );
+          displayOptions: { startMethod: razorpayStartMethodForChoice(paymentChoice) },
+        };
+        placedPaymentRef.current = placed;
+        setOrderId(newOrderId);
+        await processPayment(placed.orderId, placed.amount, placed.details, placed.displayOptions);
       } else {
         // Mark the purchase BEFORE clearCart() so the empty-cart guard effect
         // doesn't redirect us to /cart instead of showing the confirmation step.
@@ -1365,7 +1396,7 @@ function CheckoutPageContent() {
             <h2 ref={stepHeadingRef} tabIndex={-1} className="text-xl font-display font-bold text-ink tracking-[-0.01em] mb-6 focus:outline-none">Review Your Order</h2>
 
             {/* Price-change confirmation banner — shown when server prices differ from CartContext */}
-            {priceConfirmationPending && serverValidation && (
+            {!paymentNotOpened && priceConfirmationPending && serverValidation && (
               <div className="mb-6 bg-yellow-500/10 border border-yellow-500/40 rounded-lg p-5">
                 <div className="flex items-start gap-3">
                   <AlertTriangle className="h-5 w-5 text-yellow-700 shrink-0 mt-0.5" />
@@ -1558,7 +1589,18 @@ function CheckoutPageContent() {
               </div>
             )}
 
-            {!priceConfirmationPending && (
+            {/* In Place Order's own spot, under the customer's thumb on a phone. */}
+            {paymentNotOpened && (
+              <PaymentNotOpenedCard
+                message={paymentNotOpened.message}
+                retryable={paymentNotOpened.retryable}
+                retrying={isRazorpayProcessing}
+                onRetry={retryPlacedPayment}
+                orderHref={!isGuest && orderId ? `/orders/${orderId}` : null}
+              />
+            )}
+
+            {!priceConfirmationPending && !paymentNotOpened && (
               <button
                 onClick={handlePlaceOrder}
                 disabled={loading || isRazorpayProcessing || !acceptedTerms || !hasValidPin}

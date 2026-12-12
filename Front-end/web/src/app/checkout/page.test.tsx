@@ -562,6 +562,81 @@ describe('CheckoutPage', () => {
       expect(mockPush).toHaveBeenCalledWith('/order/order_123/success');
     });
   });
+
+  /*
+    Fix #2 of the 12 Dec 2026 payment audit. The server empties the cart when the order
+    is created, so if Razorpay's window then fails to open, a second "Place Order" can
+    only say "Your cart is empty". The page must offer a retry on the SAME order.
+  */
+  const reachReviewAndPlace = async () => {
+    render(<CheckoutPage />);
+    fireEvent.click(screen.getByText(/continue to shipping/i));
+    await waitFor(() => expect(screen.getByLabelText(/full name/i)).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: 'John Doe' } });
+    fireEvent.change(screen.getByLabelText('House name / flat / building no.'), { target: { value: 'Flat 4B' } });
+    fireEvent.change(screen.getByLabelText('Street / Area'), { target: { value: '123 Main Street' } });
+    fireEvent.change(screen.getByLabelText('Landmark'), { target: { value: 'Opp. Lulu Mall' } });
+    fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Mumbai' } });
+    fireEvent.change(screen.getByLabelText('State'), { target: { value: 'Maharashtra' } });
+    fireEvent.change(screen.getByLabelText('PIN code'), { target: { value: '400001' } });
+    fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '9999999999' } });
+    fireEvent.click(screen.getByText(/continue to payment/i));
+    fireEvent.click(screen.getByText('Select Razorpay'));
+    fireEvent.click(screen.getByText(/continue to review/i));
+    await waitFor(() => expect(screen.getByText('Review Your Order')).toBeInTheDocument());
+    (apiClient.post as jest.Mock).mockResolvedValue({ success: true, order: { _id: 'order_123', totalAmount: 118 } });
+    acceptTerms();
+    await act(async () => { fireEvent.click(screen.getByText(/place order/i)); });
+  };
+
+  const openFailure = (retryable: boolean, message: string) =>
+    Object.assign(new Error(message), { code: 'PAYMENT_NOT_OPENED', orderId: 'order_123', retryable });
+
+  it('payment window fails to open: shows a retry card instead of Place Order, and retries the SAME order', async () => {
+    mockProcessPayment.mockImplementationOnce(async () => {
+      mockRazorpayCallbacks.onFailure(openFailure(true, "We couldn't open the payment window. Your order is saved and nothing has been charged — please try again."));
+    });
+
+    await reachReviewAndPlace();
+
+    expect(await screen.findByText("Payment didn't open")).toBeInTheDocument();
+    expect(screen.queryByText(/^place order$/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View order' })).toHaveAttribute('href', '/orders/order_123');
+    // Not sent to the (empty) cart.
+    expect(mockPush).not.toHaveBeenCalledWith('/cart');
+
+    mockProcessPayment.mockClear();
+    (apiClient.post as jest.Mock).mockClear();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /try payment again/i })); });
+
+    expect(mockProcessPayment).toHaveBeenCalledTimes(1);
+    expect(mockProcessPayment.mock.calls[0][0]).toBe('order_123');
+    expect(mockProcessPayment.mock.calls[0][2]).toEqual(expect.objectContaining({ phone: '9999999999' }));
+    // No second order.
+    expect(apiClient.post).not.toHaveBeenCalled();
+  });
+
+  it('an order the server will not take payment for shows its reason and no retry button', async () => {
+    mockProcessPayment.mockImplementationOnce(async () => {
+      mockRazorpayCallbacks.onFailure(openFailure(false, 'This checkout expired. Please place the order again — your offer is still yours to use.'));
+    });
+
+    await reachReviewAndPlace();
+
+    expect(await screen.findByText(/This checkout expired/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /try payment again/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^place order$/i)).not.toBeInTheDocument();
+  });
+
+  it('closing the payment window is not treated as "did not open" (the hook sends them to the order page)', async () => {
+    mockProcessPayment.mockImplementationOnce(async () => {
+      mockRazorpayCallbacks.onFailure(new Error('Payment cancelled'));
+    });
+
+    await reachReviewAndPlace();
+
+    expect(screen.queryByText("Payment didn't open")).not.toBeInTheDocument();
+  });
 });
 
 

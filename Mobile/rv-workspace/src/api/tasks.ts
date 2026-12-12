@@ -46,7 +46,15 @@ export type TaskRow = {
   commentCount: number;
   bucket: 'open' | 'done' | 'archived';
   rev: number;
-  can: { status: boolean; comment: boolean; checklist: boolean; accept: boolean; edit: boolean };
+  can: {
+    status: boolean; comment: boolean; checklist: boolean; accept: boolean; edit: boolean;
+    /** May follow / unfollow it themselves (absent on older servers). */
+    follow?: boolean;
+    /** May choose who else follows it: whoever gave it, the team head, the admin. */
+    followers?: boolean;
+  };
+  /** People kept in the loop: they hear about its updates and comments without doing it. */
+  followers?: Person[];
 };
 
 export type ChecklistItem = { id: string; text: string; done: boolean; doneAt: string | null; doneBy: string };
@@ -84,6 +92,8 @@ export type NewTask = {
   dueTime?: string | null;
   priority?: TaskRow['priority'];
   assigneeIds?: string[];
+  /** People who hear about it without doing it. */
+  followerIds?: string[];
   checklist?: string[];
   /** Makes a retry the same task (the server answers duplicate). */
   clientId: string;
@@ -152,6 +162,8 @@ export interface TasksApi {
   task(id: string): Promise<Task>;
   setStatus(task: Pick<Task, 'id' | 'rev'>, status: Exclude<TaskStatus, 'waiting'>): Promise<Task>;
   accept(task: Pick<Task, 'id' | 'rev'>): Promise<Task>;
+  /** Add / remove followers (person ids). null = you unfollowed a task you can no longer see. */
+  setFollowers(taskId: string, change: { add?: string[]; remove?: string[] }): Promise<Task | null>;
   tickStep(taskId: string, itemId: string, done: boolean): Promise<Task>;
   comments(taskId: string, before?: string | null): Promise<CommentPage>;
   /** `clientId` makes a retry the same comment (the server answers duplicate). */
@@ -257,6 +269,7 @@ export function createTasksApi({ http, isWeb, baseUrl, downloadPdf }: Deps): Tas
     task: async (id) => (await http.get<{ task: Task }>(`${BASE}/${enc(id)}`)).task,
     setStatus: async (t, status) => (await http.patch<{ task: Task }>(`${BASE}/${enc(t.id)}`, { rev: t.rev, status })).task,
     accept: async (t) => (await http.post<{ task: Task }>(`${BASE}/${enc(t.id)}/accept`, { rev: t.rev })).task,
+    setFollowers: async (taskId, change) => (await http.patch<{ task: Task | null }>(`${BASE}/${enc(taskId)}/followers`, change)).task,
     tickStep: async (taskId, itemId, done) =>
       (await http.patch<{ task: Task }>(`${BASE}/${enc(taskId)}/checklist/${enc(itemId)}`, { done })).task,
     comments: (taskId, before) =>

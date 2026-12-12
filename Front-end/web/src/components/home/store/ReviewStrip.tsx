@@ -41,6 +41,7 @@ import Link from 'next/link';
 import { Stars } from './ProductTile';
 import type { StoreReview, StoreReviewSummary } from './storeData';
 import { avatarColour, formatCount, initial, relativeTime } from './reviewFormat';
+import { REVIEWS_ANCHOR } from './HeroRatingBadge';
 
 /** Long enough to read a short review before it moves. */
 const ADVANCE_MS = 5000;
@@ -140,7 +141,9 @@ export default function ReviewStrip({
   };
 
   return (
-    <section className="st-card sh-rv" aria-labelledby="sh-reviews">
+    // id="reviews" is the target of the hero's rating badge (HeroRatingBadge);
+    // tabIndex -1 lets that link move keyboard focus here after scrolling.
+    <section id={REVIEWS_ANCHOR} tabIndex={-1} className="st-card sh-rv" aria-labelledby="sh-reviews">
       {/* The summary panel: the score, the count and the way to add one. On a
           desktop it sits to the left of the cards; on a phone it folds into
           two short lines above them. */}

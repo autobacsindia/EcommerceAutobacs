@@ -231,7 +231,7 @@ export function supplierBody(v: SupplierInput, kind: BankCodeKind): SupplierInpu
 // ── supplier enquiries: the WhatsApp message (components/procurement/enquiry.ts) ──
 
 const BRAND_NAME = 'Autobacs India';
-const SUPPORT_PHONE_DISPLAY = '+91 98952 57905';
+const SUPPORT_PHONE_DISPLAY = '+91 98954 13505'; // same as the website's lib/contactInfo.ts
 const COMPANY_WEBSITE = 'autobacsindia.com';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 

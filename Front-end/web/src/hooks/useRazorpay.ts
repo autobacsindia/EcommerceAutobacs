@@ -5,6 +5,7 @@ import apiClient from '@/lib/api';
 import type { RazorpayStartMethod } from '@/lib/paymentChoices';
 import { trackPaymentFailed, trackRazorpayDismissed, trackRazorpayOpened } from '@/lib/analytics';
 import { httpStatusOf, reportClientError } from '@/lib/reportClientError';
+import { toPaymentOpenFailure } from '@/lib/paymentOpenFailure';
 
 interface RazorpayOptions {
   key: string;
@@ -87,6 +88,9 @@ const loadRazorpayScript = (): Promise<boolean> => {
 
     script.onerror = () => {
       console.error('[Razorpay] Script failed to load');
+      // Drop the dead tag: otherwise the next attempt finds it as `existingScript`
+      // and waits on load/error events that already fired, until the 10s timeout.
+      script.remove();
       resolve(false);
     };
 
@@ -167,12 +171,19 @@ export const useRazorpay = ({
       // CRITICAL: Load Razorpay script (idempotent, prevents race conditions)
       const scriptLoaded = await withTimeout(loadRazorpayScript(), 10000); // 10s timeout for script load
       if (!scriptLoaded) {
-        const error = new Error('Payment gateway failed to load. Please check your connection or disable ad blockers.');
+        const loadError = new Error('Payment gateway failed to load. Please check your connection or disable ad blockers.');
+        // Report only (the "Website errors" page) — changes nothing about the payment.
+        reportClientError({ feature: 'payment', step: 'gateway-load', error: loadError, orderId });
+        // Forget the failed load so "Try payment again" really tries again, instead of
+        // replaying this cached `false` forever.
+        razorpayPromise = null;
+        const error = toPaymentOpenFailure(loadError, orderId);
         setPaymentError(error);
         toast.error(error.message);
-        // Report only (the "Website errors" page) — changes nothing about the payment.
-        reportClientError({ feature: 'payment', step: 'gateway-load', error, orderId });
         if (onFailure) onFailure(error);
+        // Without this the hook stayed "in progress" and ignored every later attempt.
+        setIsProcessing(false);
+        processingRef.current = false;
         return;
       }
 
@@ -358,11 +369,17 @@ export const useRazorpay = ({
       trackRazorpayOpened(funnel);
 
     } catch (err: any) {
-      const error = new Error(err.message || 'Failed to initiate Razorpay payment');
-      reportClientError({ feature: 'payment', step: 'open', error: err ?? error, message: error.message, orderId, context: { httpStatus: httpStatusOf(err), online: typeof navigator !== 'undefined' ? navigator.onLine : undefined } });
+      // Everything in this try runs BEFORE the window opens (handler/ondismiss errors
+      // are caught in their own callbacks), so nothing has been charged.
+      const rawMessage = err?.message || 'Failed to initiate Razorpay payment';
+      // Website errors gets the raw gateway/server text; the customer gets plain words.
+      reportClientError({ feature: 'payment', step: 'open', error: err ?? new Error(rawMessage), message: rawMessage, orderId, context: { httpStatus: httpStatusOf(err), online: typeof navigator !== 'undefined' ? navigator.onLine : undefined } });
+      // A script load that timed out is still cached as pending; let a retry start over.
+      if (typeof window !== 'undefined' && !(window as any).Razorpay) razorpayPromise = null;
+      const error = toPaymentOpenFailure(err, orderId);
       setPaymentError(error);
       toast.error(error.message);
-      if (onFailure) onFailure(err);
+      if (onFailure) onFailure(error);
       setIsProcessing(false);
       processingRef.current = false;
     }

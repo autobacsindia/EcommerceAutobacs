@@ -10,7 +10,7 @@ import SoldByCell, { useSellers } from '@/components/orders/SoldByCell';
 import { adminKeys } from '@/hooks/queries/keys';
 import toast from 'react-hot-toast';
 import { API_ENDPOINTS, ORDER_STATUS_COLORS, ORDER_STATUS_LABELS, CUSTOMER_NOTIFIED_STATUSES, PAYMENT_STATUS_COLORS, PAYMENT_STATUS_LABELS } from '@/lib/constants';
-import { Eye, RefreshCw, Download, ArrowUpDown } from 'lucide-react';
+import { Eye, RefreshCw, ArrowUpDown } from 'lucide-react';
 import Link from 'next/link';
 import OrderFiltersPanel, { OrderFilters } from '@/components/orders/OrderFiltersPanel';
 import { getPageNumbers } from '@/lib/pagination';
@@ -18,6 +18,7 @@ import BulkActionsBar from '@/components/orders/BulkActionsBar';
 import ConfirmStatusChangeModal, { ConfirmStatusPayload } from '@/components/orders/ConfirmStatusChangeModal';
 import { updateOrderStatus } from '@/lib/orderStatusUpdate';
 import { formatDateIST, formatTimeIST, formatIsoDateIST, formatIsoDateTimeIST } from '@/lib/datetime';
+import OrderExportButton from '@/components/staff/OrderExportButton';
 import ParcelProgressBadge from '@/components/orders/shared/ParcelProgressBadge';
 import { outstandingParcels, hasCancellations, hasOpenReturn } from '@/lib/orderFulfilment';
 import type { ShipmentSummary } from '@/lib/orderFulfilment';
@@ -471,33 +472,6 @@ function AdminOrdersPageInner() {
     setCurrentPage(page);
   };
 
-  const handleExport = () => {
-    // Export visible orders as CSV
-    const csv = [
-      ['Order Number', 'Customer', 'Email', 'Date (IST)', 'Items', 'Amount', 'Status'].join(','),
-      ...orders.map(order => [
-        order.orderNumber || order._id.slice(-8),
-        order.user?.name || 'N/A',
-        order.user?.email || 'N/A',
-        // Sortable, unambiguous IST timestamp ("2026-08-01 02:00"). A localised
-        // date here was both machine-dependent and comma-bearing (which would
-        // silently shift every column right of it in this unquoted CSV).
-        formatIsoDateTimeIST(order.createdAt),
-        order.items?.length || 0,
-        // With extras (price change / extra charge) in: the server's total, never added here.
-        (order.extras && order.extras.added > 0 ? order.extras.totalToCollect : order.totalAmount).toFixed(2),
-        order.status
-      ].join(','))
-    ].join('\n');
-    
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `orders-${formatIsoDateIST(new Date())}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
 
   const handleSelectOrder = (orderId: string) => {
     setSelectedOrders(prev =>
@@ -675,13 +649,8 @@ function AdminOrdersPageInner() {
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
-          <button
-            onClick={handleExport}
-            className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
-          >
-            <Download className="h-4 w-4" />
-            Export CSV
-          </button>
+          {/* Every order in a date range, built on the server (not just the rows loaded here). */}
+          <OrderExportButton className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700" />
         </div>
       </div>
 
@@ -909,6 +878,15 @@ function AdminOrdersPageInner() {
                             </option>
                           ))}
                         </select>
+                      </>
+                    )}
+                    {/*
+                      Notes under the status — for BOTH panels. They used to sit inside the
+                      admin's dropdown branch only, so the Marketing head (read-only pill)
+                      saw no GSTIN, no "by Admin", no parcel or return progress.
+                    */}
+                    {order.status !== 'awaiting_payment' && (
+                      <>
                         {/*
                           Split-order progress. Without it a 1-of-3-delivered order read
                           exactly like a 0-of-3 one: the dropdown shows `Shipped` for

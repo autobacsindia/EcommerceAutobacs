@@ -24,3 +24,14 @@ export const adminRouteRateLimit = rateLimit({
     });
   }
 });
+
+// Order export (GET /staff/orders/export): each one walks up to a year of orders,
+// so a person gets a handful per ten minutes — enough to retry and to try both
+// formats, not enough to hammer the database. Keyed per person (runs after
+// `protect`); the real client IP is the fallback, never req.ip.
+export const orderExportRateLimit = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 10,
+  message: 'Too many exports in a short time. Please wait a few minutes and try again.',
+  keyGenerator: (req) => `rate_limit:order-export:${req.user?.id || getClientIp(req)}`,
+});

@@ -214,6 +214,63 @@ describe('OrderDetailPage', () => {
     expect(screen.getByText(/Includes the price change of ₹500/)).toBeInTheDocument();
   });
 
+  /*
+    Payment audit 12 Dec 2026, fix #2: the cart is emptied when an order is created, so
+    a customer whose unpaid checkout expired had to rebuild it item by item.
+  */
+  describe('unpaid order that can no longer be paid', () => {
+    const expiredUnpaid = {
+      ...mockOrder,
+      status: 'awaiting_payment',
+      paymentStatus: 'pending',
+      holdsReleasedAt: '2026-12-12T08:00:00Z',
+      payment: undefined,
+      items: [
+        { ...mockOrder.items[0], _id: 'item1', quantity: 2, variantId: 'v9' },
+        { _id: 'item2', product: { _id: 'p2', name: 'Product 2', price: 50 }, quantity: 1, price: 50, name: 'Product 2' },
+      ],
+    };
+
+    it('offers "Put all items back in cart" instead of a Retry Payment the server would refuse', async () => {
+      (orderService.getOrderById as jest.Mock).mockResolvedValue(expiredUnpaid);
+      renderPage();
+
+      expect(await screen.findByText('Put all items back in cart')).toBeInTheDocument();
+      expect(screen.queryByText('Retry Payment')).not.toBeInTheDocument();
+    });
+
+    it('re-adds every line at its quantity and exact model, then opens the cart', async () => {
+      (orderService.getOrderById as jest.Mock).mockResolvedValue(expiredUnpaid);
+      mockAddToCart.mockResolvedValue(undefined);
+      renderPage();
+
+      fireEvent.click(await screen.findByText('Put all items back in cart'));
+
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/cart'));
+      expect(mockAddToCart).toHaveBeenNthCalledWith(1, 'p1', 2, undefined, 'v9');
+      expect(mockAddToCart).toHaveBeenNthCalledWith(2, 'p2', 1, undefined, null);
+    });
+
+    it('stays on the page and says so when nothing could be added', async () => {
+      (orderService.getOrderById as jest.Mock).mockResolvedValue(expiredUnpaid);
+      mockAddToCart.mockRejectedValue(new Error('Out of stock'));
+      renderPage();
+
+      fireEvent.click(await screen.findByText('Put all items back in cart'));
+
+      await waitFor(() => expect(jest.requireMock('react-hot-toast').toast.error).toHaveBeenCalled());
+      expect(mockPush).not.toHaveBeenCalledWith('/cart');
+    });
+
+    it('is not offered while the order can still be paid', async () => {
+      (orderService.getOrderById as jest.Mock).mockResolvedValue({ ...expiredUnpaid, holdsReleasedAt: null });
+      renderPage();
+
+      expect(await screen.findByText('Retry Payment')).toBeInTheDocument();
+      expect(screen.queryByText('Put all items back in cart')).not.toBeInTheDocument();
+    });
+  });
+
   it('handles buy again', async () => {
     renderPage();
     

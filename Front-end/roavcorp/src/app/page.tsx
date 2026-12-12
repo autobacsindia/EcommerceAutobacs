@@ -1,4 +1,5 @@
-import { ComingSoonCard } from '@/components/ComingSoonCard';
+import { ComingSoonCard, ProductCards } from '@/components/ComingSoonCard';
+import { GroupCards } from '@/components/GroupCards';
 import { Arrow, Button, Container, Eyebrow, Section } from '@/components/ui';
 import { AUDIENCES, CAPABILITIES, CASE_STUDY, SITE } from '@/content/site';
 
@@ -91,9 +92,23 @@ export default function HomePage() {
       </section>
 
       <Section muted>
-        <Eyebrow>Our brands</Eyebrow>
-        <h2 className="mb-10 mt-3 max-w-2xl text-3xl font-bold md:text-4xl">Something new is on the way.</h2>
+        <Eyebrow>Our products</Eyebrow>
+        <h2 className="mb-10 mt-3 max-w-2xl text-3xl font-bold md:text-4xl">What we are building next, and what is already live.</h2>
         <ComingSoonCard />
+        <div className="mt-5">
+          <ProductCards />
+        </div>
+      </Section>
+
+      <Section>
+        <Eyebrow>The {SITE.parent} group</Eyebrow>
+        <h2 className="mb-10 mt-3 max-w-2xl text-3xl font-bold md:text-4xl">Three companies, one team.</h2>
+        <GroupCards />
+        <div className="mt-10">
+          <Button href="/careers">
+            We are hiring <Arrow />
+          </Button>
+        </div>
       </Section>
 
       <section className="bg-azure-600 text-white">
