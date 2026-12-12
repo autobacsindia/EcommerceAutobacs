@@ -44,6 +44,7 @@ async function person(role, staff) {
 const api = (p) => ({
   get: (path = '') => request(app).get(`${CHATS}${path}`).set('Authorization', `Bearer ${p.token}`),
   post: (path, body = {}) => request(app).post(`${CHATS}${path}`).set('Authorization', `Bearer ${p.token}`).send(body),
+  put: (path, body = {}) => request(app).put(`${CHATS}${path}`).set('Authorization', `Bearer ${p.token}`).send(body),
 });
 const sign = (raw) => `sha256=${crypto.createHmac('sha256', SECRET).update(raw).digest('hex')}`;
 let msgN = 0;
@@ -343,7 +344,7 @@ describe('one owner on both sides', () => {
 
     const noAgent = await api(head).post(path, { userId: String(c.user._id) });
     expect(noAgent.status).toBe(409);
-    expect(noAgent.body.message).toMatch(/no Waplify login/);
+    expect(noAgent.body.message).toMatch(/not linked to a Waplify agent/);
     waplify.assignStatus = 500;
     expect((await api(head).post(path, { userId: String(b.user._id) })).status).toBe(502);
     expect((await chatOwner(phone)).userId).toBe(String(a.user._id));
@@ -380,5 +381,82 @@ describe('one owner on both sides', () => {
     expect(calls('/assign')).toHaveLength(1); // the panel-only owner is assigned in Waplify
     waplify.assignment['919811111130'] = { assigned_to: 'wa-7', assigned_to_name: 'Anu' };
     expect((await repairOwners(quiet)).rows).toEqual([]);
+  });
+});
+
+describe('linking salespeople to Waplify agents (team screen)', () => {
+  const link = (who, userId, agentId) => api(who).put(`/waplify-agents/${userId}`, { agentId });
+
+  it('only the GTM head or the admin can see or set links; only GTM members can be linked', async () => {
+    waplifyOn('shadow');
+    const head = await person('staff', { team: 'sales', isHead: true });
+    const a = await person('staff', { team: 'sales' });
+    const outsider = await person('staff', { team: 'accounts' });
+    expect((await api(a).get('/waplify-agents')).status).toBe(403);
+    expect((await link(a, a.user._id, 'wa-7')).status).toBe(403);
+    expect((await link(head, outsider.user._id, 'wa-7')).status).toBe(400);
+    expect((await link(head, a.user._id, 'wa-unknown')).status).toBe(400);
+    const ok = await link(head, a.user._id, 'wa-7');
+    expect(ok.status).toBe(200);
+    expect(ok.body.people.find((p) => p.userId === String(a.user._id))).toMatchObject({ agentId: 'wa-7', how: 'linked' });
+    expect((await User.findById(a.user._id).lean()).staff.waplifyAgentId).toBe('wa-7');
+  });
+
+  it('one agent, one person: a second link to the same agent is refused (409); unlinking frees it', async () => {
+    waplifyOn('shadow');
+    const admin = await person('admin');
+    const a = await person('staff', { team: 'sales' });
+    const b = await person('staff', { team: 'sales' });
+    expect((await link(admin, a.user._id, 'wa-7')).status).toBe(200);
+    const dup = await link(admin, b.user._id, 'wa-7');
+    expect(dup.status).toBe(409);
+    expect(dup.body.message).toMatch(new RegExp(a.user.name));
+    expect((await link(admin, a.user._id, null)).status).toBe(200);
+    expect((await link(admin, b.user._id, 'wa-7')).status).toBe(200);
+  });
+
+  it('a company login whose name differs from Waplify still matches through the link', async () => {
+    waplifyOn('shadow');
+    const head = await person('staff', { team: 'sales', isHead: true });
+    const c = await person('staff', { team: 'sales' });
+    // company login: internal .invalid e-mail, and Waplify knows them as "Akash" only
+    await User.updateOne({ _id: c.user._id }, { $set: { email: 'akash.login@staff.autobacs.invalid', name: 'Akash Raj', companyAccount: true } });
+    waplify.agents = [{ user_id: 'wa-ak', full_name: 'Akash', email: 'akash@gmail.test', role: 'agent', status: 'active' }];
+    const phone = '+919811111140';
+    await conversations.recordInbound(phone, { waId: 'wamid.l1', text: 'hi' });
+
+    await assignEvent(phone, 'wa-ak', 'Akash', new Date(Date.now() - 60_000).toISOString());
+    expect(await chatOwner(phone)).toBeNull(); // not linked yet → "Waplify only"
+    expect((await link(head, c.user._id, 'wa-ak')).status).toBe(200);
+    await assignEvent(phone, 'wa-ak', 'Akash');
+    expect((await chatOwner(phone)).userId).toBe(String(c.user._id));
+  });
+
+  it('an explicit link beats a matching name or e-mail, both ways', async () => {
+    waplifyOn('live');
+    const head = await person('staff', { team: 'sales', isHead: true });
+    const a = await person('staff', { team: 'sales' });
+    const b = await person('staff', { team: 'sales' });
+    // wa-7 has a's e-mail and name, but b is explicitly linked to it; a is linked to wa-8
+    waplify.agents = [
+      { user_id: 'wa-7', full_name: a.user.name, email: a.user.email, role: 'agent', status: 'active' },
+      { user_id: 'wa-8', full_name: 'Someone else', email: 'else@x.test', role: 'agent', status: 'active' },
+    ];
+    expect((await link(head, b.user._id, 'wa-7')).status).toBe(200);
+    expect((await link(head, a.user._id, 'wa-8')).status).toBe(200);
+    expect((await syncOwnerToWaplify('+919811111141', { ...a.user, staff: { waplifyAgentId: 'wa-8' } })).agentId).toBe('wa-8');
+
+    const phone = '+919811111142';
+    await conversations.recordInbound(phone, { waId: 'wamid.l2', text: 'hi' });
+    await assignEvent(phone, 'wa-7', a.user.name);
+    expect((await chatOwner(phone)).userId).toBe(String(b.user._id));
+  });
+
+  it('a company login is never matched by its internal e-mail', async () => {
+    waplifyOn('live');
+    const c = await person('staff', { team: 'sales' });
+    await User.updateOne({ _id: c.user._id }, { $set: { email: 'nevin.gtm@staff.autobacs.invalid', name: 'Nevin GTM' } });
+    waplify.agents = [{ user_id: 'wa-n', full_name: 'N', email: 'nevin.gtm@staff.autobacs.invalid', role: 'agent', status: 'active' }];
+    expect((await syncOwnerToWaplify('+919811111143', { _id: c.user._id, name: 'Nevin GTM', email: 'nevin.gtm@staff.autobacs.invalid' })).result).toBe('no_agent');
   });
 });

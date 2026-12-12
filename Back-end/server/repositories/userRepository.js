@@ -314,6 +314,25 @@ class UserRepository extends BaseRepository {
    * what they may do, or to the username they sign in with). `staff.subRole`
    * set to undefined is unset.
    */
+  /** The active staff member already linked to Waplify agent `agentId`, other than `exceptId`. */
+  findByWaplifyAgent(agentId, exceptId = null) {
+    return User.findOne({
+      role: 'staff', 'staff.active': true, 'staff.waplifyAgentId': String(agentId),
+      ...(exceptId ? { _id: { $ne: exceptId } } : {}),
+    }).select('_id name').lean();
+  }
+
+  /** Link (or with agentId null, unlink) a staff member to a Waplify agent. */
+  setWaplifyAgent(userId, agentId, agentName = '') {
+    return User.findOneAndUpdate(
+      { _id: userId, role: 'staff', 'staff.active': true },
+      agentId
+        ? { $set: { 'staff.waplifyAgentId': String(agentId), 'staff.waplifyAgentName': String(agentName || '').slice(0, 100) } }
+        : { $unset: { 'staff.waplifyAgentId': '', 'staff.waplifyAgentName': '' } },
+      { new: true },
+    ).select('_id name staff').lean();
+  }
+
   async updateActiveStaff(userId, set, { bumpSession = false } = {}) {
     const $set = {};
     const $unset = {};

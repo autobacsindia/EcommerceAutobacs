@@ -13,6 +13,10 @@
  *                                         first assigned).
  *   Waplify has nobody, panel has one   → the panel's owner is assigned in Waplify
  *                                         (only with WHATSAPP_MODE=live).
+ * First it lists who is NOT linked: GTM members with no Waplify agent, and Waplify agents
+ * no GTM member is linked to. Link them in the team screen (Waplify agent column) BEFORE
+ * --apply — a chat whose Waplify agent has no panel login stays "Waplify only".
+ *
  * One Waplify call per chat, spaced out (--delay-ms, default 250) to stay under its rate
  * limit. Read-only without --apply.
  *
@@ -31,7 +35,7 @@ import path from 'node:path';
 import mongoose from 'mongoose';
 import conversations from '../repositories/whatsappConversationRepository.js';
 import userRepository from '../repositories/userRepository.js';
-import { waplifyOwnerOf, syncOwnerToWaplify, assignSyncOn } from '../services/rexa/chatOwnerService.js';
+import { waplifyOwnerOf, syncOwnerToWaplify, assignSyncOn, agentLinkReport } from '../services/rexa/chatOwnerService.js';
 
 const argv = process.argv.slice(2);
 const argOf = (name, dflt) => {
@@ -44,6 +48,17 @@ const PAGE = 200;
 const tail = (phone) => `…${String(phone).slice(-4)}`;
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const defaultSleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+
+/** Who still needs linking, printed before the chat list. */
+export async function unlinkedReport({ fetchImpl, now = new Date(), log = console.log } = {}) {
+  const { configured, agents, people } = await agentLinkReport({ fetchImpl, now });
+  if (!configured) throw new Error('Waplify is not configured (WHATSAPP_PROVIDER=waplify and its API key)');
+  const people0 = people.filter((p) => !p.agentId);
+  const agents0 = agents.filter((a) => !a.linkedTo);
+  log(`GTM members not linked to a Waplify agent: ${people0.length ? people0.map((p) => p.name + (p.how === 'missing' ? ' (linked agent gone)' : '')).join(', ') : 'none'}`);
+  log(`Waplify agents no GTM member is linked to: ${agents0.length ? agents0.map((a) => a.name || a.agentId).join(', ') : 'none'}`);
+  return { people: people0, agents: agents0 };
+}
 
 /**
  * @returns {Promise<{checked: number, rows: object[], failed: number}>} rows = the mismatches
@@ -121,6 +136,7 @@ async function main() {
   // autoIndex off: importing the models must not build every declared index.
   await mongoose.connect(uri, { autoIndex: false });
   console.log(`[repair-whatsapp-chat-owners] ${apply ? 'APPLY' : 'DRY RUN (add --apply to repair)'}`);
+  await unlinkedReport();
   const { checked, rows, failed } = await repairOwners({
     apply, days: argOf('days', 90), delayMs: argOf('delay-ms', 250),
   });
