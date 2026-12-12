@@ -6,7 +6,7 @@
 import { memo, useMemo, type ReactNode } from 'react';
 import { Linking, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import { HIGHLIGHTS, TEXT_COLOURS, parseMessage, type Inline } from '../lib/richText';
-import { colors, font } from '../theme';
+import { colors, font, palette } from '../theme';
 
 function inline(nodes: Inline[], key: string): ReactNode[] {
   return nodes.map((n, i) => {
@@ -22,7 +22,7 @@ function inline(nodes: Inline[], key: string): ReactNode[] {
           </Text>
         );
       case 'colour': return <Text key={k} style={{ color: TEXT_COLOURS[n.colour] }}>{inline(n.children, k)}</Text>;
-      case 'highlight': return <Text key={k} style={{ backgroundColor: HIGHLIGHTS[n.colour] }}>{inline(n.children, k)}</Text>;
+      case 'highlight': return <Text key={k} style={{ backgroundColor: HIGHLIGHTS[n.colour], color: palette.cam }}>{inline(n.children, k)}</Text>;
       default: return <Text key={k} style={MARK[n.t]}>{inline(n.children, k)}</Text>;
     }
   });
@@ -71,7 +71,7 @@ const MARK: Record<'bold' | 'italic' | 'underline' | 'strike', TextStyle> = {
 };
 
 const styles = StyleSheet.create({
-  code: { fontFamily: 'monospace', fontSize: 14, backgroundColor: colors.page, color: '#b4235a' },
+  code: { fontFamily: 'monospace', fontSize: 14, backgroundColor: colors.page, color: colors.code },
   codeBlock: { fontFamily: 'monospace', fontSize: 13, backgroundColor: colors.page, color: colors.ink, padding: 8, borderRadius: 6 },
   mention: { fontFamily: font.bold, color: colors.green },
   link: { color: colors.info, textDecorationLine: 'underline' },

@@ -15,6 +15,7 @@ import { insertMention, mentionIds, mentionMatches, mentionQuery } from '../lib/
 import { toggleList, wrapSelection } from '../lib/richText';
 import { clearDraft, getDraft, setDraft, useDrafts, type DraftMention } from '../lib/drafts';
 import { colors, font, radius, spacing } from '../theme';
+import { COMPOSER_TEXT, useSettings } from '../settings/settings';
 import { Avatar } from '../ui/chat';
 import { showMenu } from './MessageList';
 import { voice } from './voiceGate';
@@ -60,6 +61,7 @@ function ComposerBox({
   onClearQuote,
   onCreatePoll,
 }: ComposerProps) {
+  const { textSize, enterToSend } = useSettings();
   const [text, setText] = useState(() => getDraft(draftKey)?.text ?? '');
   const [files, setFiles] = useState<LocalFile[]>(() => getDraft(draftKey)?.files ?? []);
   const [chosen, setChosen] = useState<DraftMention[]>(() => getDraft(draftKey)?.mentions ?? []);
@@ -261,7 +263,11 @@ function ComposerBox({
             placeholder={placeholder}
             placeholderTextColor={colors.muted}
             multiline
-            style={styles.input}
+            // Settings → "Enter key sends": Enter sends instead of starting a new line.
+            submitBehavior={enterToSend ? 'submit' : 'newline'}
+            returnKeyType={enterToSend ? 'send' : 'default'}
+            onSubmitEditing={enterToSend ? send : undefined}
+            style={[styles.input, COMPOSER_TEXT[textSize]]}
             accessibilityLabel="Message"
           />
           <Pressable
@@ -339,8 +345,8 @@ const styles = StyleSheet.create({
   wrap: { backgroundColor: colors.chatBg, paddingBottom: 6 },
   bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingHorizontal: 6, paddingTop: 6 },
   box: {
-    flex: 1, flexDirection: 'row', alignItems: 'flex-end', backgroundColor: colors.white, borderRadius: 24, paddingLeft: 14, paddingRight: 4,
-    minHeight: 48, elevation: 1, shadowColor: colors.ink, shadowOpacity: 0.08, shadowRadius: 1, shadowOffset: { width: 0, height: 1 },
+    flex: 1, flexDirection: 'row', alignItems: 'flex-end', backgroundColor: colors.surface, borderRadius: 24, paddingLeft: 14, paddingRight: 4,
+    minHeight: 48, elevation: 1, shadowColor: colors.shadow, shadowOpacity: 0.08, shadowRadius: 1, shadowOffset: { width: 0, height: 1 },
   },
   icon: { width: 38, height: 48, alignItems: 'center', justifyContent: 'center' },
   input: {
@@ -349,8 +355,8 @@ const styles = StyleSheet.create({
   },
   send: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
   picker: {
-    marginHorizontal: 6, marginTop: 6, backgroundColor: colors.white, borderRadius: radius.md, paddingVertical: 4,
-    elevation: 2, shadowColor: colors.ink, shadowOpacity: 0.1, shadowRadius: 3, shadowOffset: { width: 0, height: 1 },
+    marginHorizontal: 6, marginTop: 6, backgroundColor: colors.surface, borderRadius: radius.md, paddingVertical: 4,
+    elevation: 2, shadowColor: colors.shadow, shadowOpacity: 0.1, shadowRadius: 3, shadowOffset: { width: 0, height: 1 },
   },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: spacing.md, paddingVertical: 7 },
   pickName: { flexShrink: 1, fontFamily: font.medium, fontSize: 15, color: colors.ink },
@@ -358,16 +364,16 @@ const styles = StyleSheet.create({
   staged: { gap: 6, paddingHorizontal: spacing.sm, paddingTop: 8 },
   stagedItem: {
     flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.pill,
-    paddingHorizontal: 10, paddingVertical: 6, maxWidth: 220, backgroundColor: colors.white,
+    paddingHorizontal: 10, paddingVertical: 6, maxWidth: 220, backgroundColor: colors.surface,
   },
   stagedName: { fontFamily: font.regular, fontSize: 13, color: colors.ink2, flexShrink: 1 },
-  tools: { flexDirection: 'row', gap: 4, marginHorizontal: 6, marginTop: 6, padding: 4, backgroundColor: colors.white, borderRadius: radius.md },
+  tools: { flexDirection: 'row', gap: 4, marginHorizontal: 6, marginTop: 6, padding: 4, backgroundColor: colors.surface, borderRadius: radius.md },
   tool: { width: 40, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   toolGlyph: { fontFamily: font.medium, fontSize: 17, color: colors.ink },
   aa: { fontFamily: font.bold, fontSize: 15, color: colors.muted },
   quoting: {
     flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 6, marginTop: 6, padding: 8, borderRadius: radius.md,
-    backgroundColor: colors.white, borderLeftWidth: 4, borderLeftColor: colors.green,
+    backgroundColor: colors.surface, borderLeftWidth: 4, borderLeftColor: colors.green,
   },
   quotingBy: { fontFamily: font.bold, fontSize: 12.5, color: colors.green },
   limit: { fontFamily: font.medium, fontSize: 12.5, color: colors.bad, paddingHorizontal: spacing.md, paddingTop: 6 },

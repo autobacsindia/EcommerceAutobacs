@@ -115,11 +115,11 @@ function Row({ c, onPress, onLongPress, draft, pinned, online, typing, updates }
 export const ChannelRow = memo(Row);
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 11, backgroundColor: colors.white },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 11, backgroundColor: colors.surface },
   pressed: { backgroundColor: colors.greenSoft },
   dot: {
     position: 'absolute', right: 1, bottom: 1, width: 14, height: 14, borderRadius: 7,
-    backgroundColor: colors.greenOnDark, borderWidth: 2.5, borderColor: colors.white,
+    backgroundColor: colors.greenOnDark, borderWidth: 2.5, borderColor: colors.surface,
   },
   mid: { flex: 1, gap: 3, minWidth: 0 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },

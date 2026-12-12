@@ -48,7 +48,7 @@ export function ResultRow({ m, names, unread = false }: { m: Message; names: str
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 12, backgroundColor: colors.white },
+  row: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 12, backgroundColor: colors.surface },
   top: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
   name: { flex: 1, fontFamily: font.bold, fontSize: 14.5, color: colors.ink },
   where: { fontFamily: font.regular, color: colors.muted },
