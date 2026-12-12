@@ -15,6 +15,7 @@ import { useMe } from '../../src/auth/session';
 import { newClientId } from '../../src/lib/device';
 import { addDays, formatDay, istDate } from '../../src/lib/dates';
 import { parseQuickAdd, type Priority } from '../../src/lib/quickAdd';
+import { followerCandidates } from '../../src/lib/tasks';
 import { PEOPLE_KEY, TASKS_ROOT } from '../../src/tasks/keys';
 import { SUMMARY_KEY } from '../../src/work/keys';
 import { colors, font, radius, spacing } from '../../src/theme';
@@ -52,6 +53,10 @@ export default function NewTask() {
   const [people, setPeople] = useState<Assignee[]>([]);
   const [choosing, setChoosing] = useState(false);
   const [find, setFind] = useState('');
+  // Followers: kept in the loop (its updates and comments) without doing it.
+  const [followers, setFollowers] = useState<Assignee[]>([]);
+  const [choosingF, setChoosingF] = useState(false);
+  const [findF, setFindF] = useState('');
   const [steps, setSteps] = useState<string[]>([]);
   const [step, setStep] = useState('');
   const clientId = useRef(newClientId());
@@ -62,13 +67,19 @@ export default function NewTask() {
   const priority = pickedPriority ?? parsed.priority ?? 'normal';
   const title = parsed.title || text.trim();
 
-  const everyone = useQuery({ queryKey: PEOPLE_KEY, queryFn: () => tasksApi.people(), enabled: choosing, staleTime: 10 * 60_000 });
+  const everyone = useQuery({ queryKey: PEOPLE_KEY, queryFn: () => tasksApi.people(), enabled: choosing || choosingF, staleTime: 10 * 60_000 });
+  // Someone doing it already hears about it (and with nobody picked, that is me).
+  const doing = people.length ? people : [{ id: me.id }];
+  const followerMatches = followerCandidates(everyone.data ?? [], doing)
+    .filter((p) => `${p.name} ${p.teamLabel}`.toLowerCase().includes(findF.trim().toLowerCase())).slice(0, 8);
+  const followerIds = followerCandidates(followers, doing).map((p) => p.id);
   const matches = (everyone.data ?? []).filter((p) => p.id !== me.id && `${p.name} ${p.teamLabel}`.toLowerCase().includes(find.trim().toLowerCase())).slice(0, 8);
 
   const create = useMutation({
     mutationFn: () => tasksApi.create({
       title, dueOn, dueTime, priority, clientId: clientId.current,
       ...(people.length ? { assigneeIds: people.map((p) => p.id) } : {}),
+      ...(followerIds.length ? { followerIds } : {}),
       ...(steps.length ? { checklist: steps } : {}),
     }),
     meta: { haptic: true },
@@ -152,6 +163,43 @@ export default function NewTask() {
                       <Avatar name={p.name} size={30} />
                       <View style={{ flex: 1 }}><T kind="bodyBold">{p.name}</T><T kind="caption">{p.teamLabel}</T></View>
                       <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={on ? colors.green : colors.line} />
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            )}
+          </View>
+        ) : null}
+      </Card>
+
+      <T kind="label">{`Followers${followerIds.length ? ` (${followerIds.length})` : ' (optional)'}`}</T>
+      <Card style={{ gap: spacing.sm }}>
+        <T kind="caption">They get this task’s updates and comments without doing it. Nobody else is told.</T>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+          {followers.filter((f) => followerIds.includes(f.id)).map((p) => (
+            <Pressable key={p.id} onPress={() => setFollowers(followers.filter((x) => x.id !== p.id))} accessibilityLabel={`${p.name}. Remove follower`}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.bg, borderRadius: radius.pill, paddingRight: 10 }}>
+              <Avatar name={p.name} size={26} /><T kind="small">{p.name}</T><Ionicons name="close" size={13} color={colors.muted} />
+            </Pressable>
+          ))}
+          <Pressable onPress={() => setChoosingF(!choosingF)} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 }}>
+            <Ionicons name={choosingF ? 'chevron-up' : 'eye-outline'} size={16} color={colors.green} />
+            <T kind="label" style={{ color: colors.green }}>{choosingF ? 'Done' : 'Add followers'}</T>
+          </Pressable>
+        </View>
+        {choosingF ? (
+          <View style={{ gap: 6 }}>
+            <SearchBar value={findF} onChange={setFindF} placeholder="Find a person or team" />
+            {everyone.isPending ? <T kind="small">Loading people…</T> : everyone.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(everyone.error)}</T> : (
+              <ScrollView style={{ maxHeight: 240 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                {followerMatches.map((p) => {
+                  const on = followers.some((x) => x.id === p.id);
+                  return (
+                    <Pressable key={p.id} onPress={() => setFollowers(on ? followers.filter((x) => x.id !== p.id) : [...followers, p])} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
+                      <Avatar name={p.name} size={30} />
+                      <View style={{ flex: 1 }}><T kind="bodyBold">{p.name}</T><T kind="caption">{p.teamLabel}</T></View>
+                      <Ionicons name={on ? 'eye' : 'eye-outline'} size={22} color={on ? colors.green : colors.line} />
                     </Pressable>
                   );
                 })}
