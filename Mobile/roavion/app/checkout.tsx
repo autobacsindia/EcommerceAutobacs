@@ -12,7 +12,7 @@
  * to the backend.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps, type ScrollViewInstance } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,7 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { api, ApiError } from '../src/api/client';
 import { checkoutFingerprint, classifyCreatePaymentError, reusableOrderId, type PendingOrder } from '../src/checkout/pendingOrder';
 import { Photo } from '../src/components/ui';
-import { colors, elevation, font, inr, radius, spacing, type } from '../src/theme';
+import { colors, elevation, font, inr, radius, spacing, type, fs } from '../src/theme';
 import { Card, EmptyState, Overline, PremiumButton, haptic } from '../src/ui';
 import { useApp } from '../src/store';
 import { ADDRESS_FIELD_TEXT, ADDRESS_LIMITS, firstAddressProblem } from '../src/deliveryAddress';
@@ -30,6 +30,7 @@ import { fetchKarma } from '../src/api/loyalty';
 import { KarmaBox, PromoBox, QuoteRows } from '../src/checkout/CheckoutExtras';
 import { rupeesExact } from '../src/checkout/summary';
 import { useCheckoutQuote } from '../src/checkout/useCheckoutQuote';
+import { KeyboardPage, type KeyboardPageRef } from '../src/ui/KeyboardPage';
 
 interface Address {
   fullName: string;
@@ -98,7 +99,7 @@ export default function CheckoutScreen() {
   const insets = useSafeAreaInsets();
   const { cart, customer, refreshCart } = useApp();
   const queryClient = useQueryClient();
-  const scrollRef = useRef<ScrollViewInstance>(null);
+  const scrollRef = useRef<KeyboardPageRef>(null);
 
   const [address, setAddress] = useState<Address>({
     ...EMPTY,
@@ -329,167 +330,167 @@ export default function CheckoutScreen() {
   return (
     <>
       <Stack.Screen options={{ title: 'Checkout' }} />
-      <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView ref={scrollRef} contentContainerStyle={{ padding: spacing.lg, paddingBottom: 220 }} keyboardShouldPersistTaps="handled">
-          {/* Where they are in the journey — purely visual. */}
-          <View style={s.steps} accessibilityLabel="Step 2 of 3: delivery and payment">
-            {['Cart', 'Delivery', 'Payment'].map((label, i) => (
-              <View key={label} style={s.step}>
-                <View style={[s.stepDot, i <= 1 && s.stepDotOn]}>
-                  {i === 0 ? (
-                    <Ionicons name="checkmark" size={12} color={colors.white} />
-                  ) : (
-                    <Text style={[s.stepNum, i <= 1 && { color: colors.white }]}>{i + 1}</Text>
-                  )}
-                </View>
-                <Text style={[s.stepLabel, i <= 1 && { color: colors.ink }]}>{label}</Text>
-                {i < 2 && <View style={[s.stepLine, i === 0 && { backgroundColor: colors.green }]} />}
+      <KeyboardPage style={s.screen} scrollRef={scrollRef} contentContainerStyle={{ padding: spacing.lg, paddingBottom: 220 }}
+        footer={
+          <View style={[s.bar, { paddingBottom: insets.bottom + spacing.md }]}>
+            <View style={s.barRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.barLabel}>{quote ? 'Total to pay' : 'Subtotal'}</Text>
+                <Text style={s.barHint}>
+                  {!quote
+                    ? 'Final amount confirmed on the payment screen'
+                    : quote.deliveryNeedsPin
+                      ? 'Delivery is added once you enter your PIN code'
+                      : 'Includes GST and delivery'}
+                </Text>
               </View>
-            ))}
-          </View>
-
-          <Card>
-            <View style={s.cardHead}>
-              <View style={s.cardIcon}>
-                <Ionicons name="location-outline" size={18} color={colors.green} />
-              </View>
-              <View>
-                <Overline>Step 2</Overline>
-                <Text style={type.h3}>Delivery address</Text>
-              </View>
+              <Text style={[s.barTotal, pricing.loading && { opacity: 0.5 }]}>{quote ? rupeesExact(quote.totalAmount) : inr(cart.totalPrice)}</Text>
             </View>
-            <View style={{ marginTop: spacing.lg }}>
-              {([
-                ['fullName', 'Full name', 'e.g. Rahul Sharma'],
-                ['phone', 'Mobile number', '10-digit mobile number'],
-                ['houseNumber', ADDRESS_FIELD_TEXT.houseNumber.label, ADDRESS_FIELD_TEXT.houseNumber.placeholder],
-                ['addressLine1', ADDRESS_FIELD_TEXT.addressLine1.label, ADDRESS_FIELD_TEXT.addressLine1.placeholder],
-                ['landmark', ADDRESS_FIELD_TEXT.landmark.label, ADDRESS_FIELD_TEXT.landmark.placeholder],
-                ['city', 'City', 'e.g. Kochi'],
-                ['state', 'State', 'e.g. Kerala'],
-                ['postalCode', 'PIN code', '6-digit PIN'],
-              ] as [keyof Address, string, string][]).map(([key, label, placeholder]) => (
-                <View key={key}>
-                  <Text style={s.label}>{label}</Text>
-                  <TextInput
-                    value={address[key]}
-                    onChangeText={set(key)}
-                    onFocus={() => setFocused(key)}
-                    onBlur={() => setFocused((f) => (f === key ? null : f))}
-                    style={[s.input, focused === key && s.inputFocus]}
-                    placeholder={placeholder}
-                    placeholderTextColor={colors.steel}
-                    selectionColor={colors.green}
-                    keyboardType={key === 'phone' || key === 'postalCode' ? 'number-pad' : 'default'}
-                    maxLength={key === 'postalCode' ? 6 : key === 'phone' ? 16 : key === 'addressLine1' ? ADDRESS_LIMITS.street : 100}
-                    accessibilityLabel={label}
-                    {...AUTOFILL[key]}
-                    returnKeyType={key === 'postalCode' ? 'done' : 'next'}
-                  />
-                </View>
-              ))}
-            </View>
-          </Card>
-
-          <Card style={{ marginTop: spacing.lg }}>
-            <View style={s.cardHead}>
-              <View style={s.cardIcon}>
-                <Ionicons name="receipt-outline" size={18} color={colors.green} />
-              </View>
-              <View>
-                <Overline>Review</Overline>
-                <Text style={type.h3}>Order summary</Text>
-              </View>
-            </View>
-            {cart.items.map((i) => (
-              <View key={`${i.productId}-${i.variantId ?? 'base'}`} style={s.sumRow}>
-                <Photo uri={i.image} style={s.sumImage} />
-                <View style={{ flex: 1 }}>
-                  <Text style={s.sumName} numberOfLines={2}>{i.name}</Text>
-                  <Text style={s.sumQty}>Qty {i.quantity}</Text>
-                </View>
-                <Text style={s.sumValue}>{inr(i.price * i.quantity)}</Text>
-              </View>
-            ))}
-            {offersAllowed && <PromoBox serverError={pricing.settled ? quote?.couponError ?? null : null} />}
-            {showKarma && karma.data && (
-              <KarmaBox
-                karma={karma.data}
-                maxRedeemable={pricing.maxRedeemablePoints}
-                used={quote?.karmaPointsUsed ?? 0}
-                discount={quote?.karmaDiscount ?? 0}
-                value={useKarma}
-                onChange={setUseKarma}
-              />
-            )}
-            {!offersAllowed && (
-              <Text style={s.b2bNote}>Business account: you pay the regular price and get a GST invoice. Promo codes and points do not apply.</Text>
-            )}
-
-            {quote ? (
-              <QuoteRows quote={quote} loading={pricing.loading} />
-            ) : (
-              <View style={s.sumTotal}>
-                <Text style={s.sumTotalLabel}>Subtotal</Text>
-                <Text style={s.sumTotalValue}>{inr(cart.totalPrice)}</Text>
-              </View>
-            )}
-            {!!pricing.error && !quote && (
-              <Pressable onPress={pricing.refetch} accessibilityRole="button" style={s.quoteRetry}>
-                <Ionicons name="refresh" size={14} color={colors.green} />
-                <Text style={s.quoteRetryText}>Could not load the price details. Tap to try again.</Text>
-              </Pressable>
-            )}
-            <View style={s.secure}>
-              <Ionicons name="lock-closed" size={13} color={colors.green} />
-              <Text style={s.secureText}>
-                Our server works out every amount, including delivery. You always pay exactly the amount Razorpay shows.
+            {missing.length > 0 && (
+              <Text style={s.barMissing} accessibilityLiveRegion="polite">
+                {missing.length === 1 ? 'Fill in 1 more delivery field to continue' : `Fill in ${missing.length} more delivery fields to continue`}
               </Text>
+            )}
+            <PremiumButton
+              label={busy ? 'Please wait…' : 'Place order and pay'}
+              onPress={placeOrder}
+              loading={busy}
+              disabled={missing.length > 0 || couponBlocked}
+              icon="lock-closed"
+              variant="green"
+              full
+            />
+            <View style={s.barTrust}>
+              <Ionicons name="shield-checkmark-outline" size={12} color={colors.muted} />
+              <Text style={s.barTrustText}>Secured by Razorpay · UPI, cards, netbanking</Text>
             </View>
-          </Card>
-
-          {!!error && (
-            <View style={s.errorBox} accessibilityLiveRegion="polite">
-              <Ionicons name="alert-circle" size={18} color={colors.red} />
-              <Text style={s.error}>{error}</Text>
-            </View>
-          )}
-        </ScrollView>
-
-        <View style={[s.bar, { paddingBottom: insets.bottom + spacing.md }]}>
-          <View style={s.barRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={s.barLabel}>{quote ? 'Total to pay' : 'Subtotal'}</Text>
-              <Text style={s.barHint}>
-                {!quote
-                  ? 'Final amount confirmed on the payment screen'
-                  : quote.deliveryNeedsPin
-                    ? 'Delivery is added once you enter your PIN code'
-                    : 'Includes GST and delivery'}
-              </Text>
-            </View>
-            <Text style={[s.barTotal, pricing.loading && { opacity: 0.5 }]}>{quote ? rupeesExact(quote.totalAmount) : inr(cart.totalPrice)}</Text>
           </View>
-          {missing.length > 0 && (
-            <Text style={s.barMissing} accessibilityLiveRegion="polite">
-              {missing.length === 1 ? 'Fill in 1 more delivery field to continue' : `Fill in ${missing.length} more delivery fields to continue`}
-            </Text>
-          )}
-          <PremiumButton
-            label={busy ? 'Please wait…' : 'Place order and pay'}
-            onPress={placeOrder}
-            loading={busy}
-            disabled={missing.length > 0 || couponBlocked}
-            icon="lock-closed"
-            variant="green"
-            full
-          />
-          <View style={s.barTrust}>
-            <Ionicons name="shield-checkmark-outline" size={12} color={colors.muted} />
-            <Text style={s.barTrustText}>Secured by Razorpay · UPI, cards, netbanking</Text>
-          </View>
+        }
+      >
+        {/* Where they are in the journey — purely visual. */}
+        <View style={s.steps} accessibilityLabel="Step 2 of 3: delivery and payment">
+          {['Cart', 'Delivery', 'Payment'].map((label, i) => (
+            <View key={label} style={s.step}>
+              <View style={[s.stepDot, i <= 1 && s.stepDotOn]}>
+                {i === 0 ? (
+                  <Ionicons name="checkmark" size={12} color={colors.white} />
+                ) : (
+                  <Text style={[s.stepNum, i <= 1 && { color: colors.white }]}>{i + 1}</Text>
+                )}
+              </View>
+              <Text style={[s.stepLabel, i <= 1 && { color: colors.ink }]}>{label}</Text>
+              {i < 2 && <View style={[s.stepLine, i === 0 && { backgroundColor: colors.green }]} />}
+            </View>
+          ))}
         </View>
-      </KeyboardAvoidingView>
+
+        <Card>
+          <View style={s.cardHead}>
+            <View style={s.cardIcon}>
+              <Ionicons name="location-outline" size={18} color={colors.green} />
+            </View>
+            <View>
+              <Overline>Step 2</Overline>
+              <Text style={type.h3}>Delivery address</Text>
+            </View>
+          </View>
+          <View style={{ marginTop: spacing.lg }}>
+            {([
+              ['fullName', 'Full name', 'e.g. Rahul Sharma'],
+              ['phone', 'Mobile number', '10-digit mobile number'],
+              ['houseNumber', ADDRESS_FIELD_TEXT.houseNumber.label, ADDRESS_FIELD_TEXT.houseNumber.placeholder],
+              ['addressLine1', ADDRESS_FIELD_TEXT.addressLine1.label, ADDRESS_FIELD_TEXT.addressLine1.placeholder],
+              ['landmark', ADDRESS_FIELD_TEXT.landmark.label, ADDRESS_FIELD_TEXT.landmark.placeholder],
+              ['city', 'City', 'e.g. Kochi'],
+              ['state', 'State', 'e.g. Kerala'],
+              ['postalCode', 'PIN code', '6-digit PIN'],
+            ] as [keyof Address, string, string][]).map(([key, label, placeholder]) => (
+              <View key={key}>
+                <Text style={s.label}>{label}</Text>
+                <TextInput
+                  value={address[key]}
+                  onChangeText={set(key)}
+                  onFocus={() => setFocused(key)}
+                  onBlur={() => setFocused((f) => (f === key ? null : f))}
+                  style={[s.input, focused === key && s.inputFocus]}
+                  placeholder={placeholder}
+                  placeholderTextColor={colors.steel}
+                  selectionColor={colors.green}
+                  keyboardType={key === 'phone' || key === 'postalCode' ? 'number-pad' : 'default'}
+                  maxLength={key === 'postalCode' ? 6 : key === 'phone' ? 16 : key === 'addressLine1' ? ADDRESS_LIMITS.street : 100}
+                  accessibilityLabel={label}
+                  {...AUTOFILL[key]}
+                  returnKeyType={key === 'postalCode' ? 'done' : 'next'}
+                />
+              </View>
+            ))}
+          </View>
+        </Card>
+
+        <Card style={{ marginTop: spacing.lg }}>
+          <View style={s.cardHead}>
+            <View style={s.cardIcon}>
+              <Ionicons name="receipt-outline" size={18} color={colors.green} />
+            </View>
+            <View>
+              <Overline>Review</Overline>
+              <Text style={type.h3}>Order summary</Text>
+            </View>
+          </View>
+          {cart.items.map((i) => (
+            <View key={`${i.productId}-${i.variantId ?? 'base'}`} style={s.sumRow}>
+              <Photo uri={i.image} style={s.sumImage} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.sumName} numberOfLines={2}>{i.name}</Text>
+                <Text style={s.sumQty}>Qty {i.quantity}</Text>
+              </View>
+              <Text style={s.sumValue}>{inr(i.price * i.quantity)}</Text>
+            </View>
+          ))}
+          {offersAllowed && <PromoBox serverError={pricing.settled ? quote?.couponError ?? null : null} />}
+          {showKarma && karma.data && (
+            <KarmaBox
+              karma={karma.data}
+              maxRedeemable={pricing.maxRedeemablePoints}
+              used={quote?.karmaPointsUsed ?? 0}
+              discount={quote?.karmaDiscount ?? 0}
+              value={useKarma}
+              onChange={setUseKarma}
+            />
+          )}
+          {!offersAllowed && (
+            <Text style={s.b2bNote}>Business account: you pay the regular price and get a GST invoice. Promo codes and points do not apply.</Text>
+          )}
+
+          {quote ? (
+            <QuoteRows quote={quote} loading={pricing.loading} />
+          ) : (
+            <View style={s.sumTotal}>
+              <Text style={s.sumTotalLabel}>Subtotal</Text>
+              <Text style={s.sumTotalValue}>{inr(cart.totalPrice)}</Text>
+            </View>
+          )}
+          {!!pricing.error && !quote && (
+            <Pressable onPress={pricing.refetch} accessibilityRole="button" style={s.quoteRetry}>
+              <Ionicons name="refresh" size={14} color={colors.green} />
+              <Text style={s.quoteRetryText}>Could not load the price details. Tap to try again.</Text>
+            </Pressable>
+          )}
+          <View style={s.secure}>
+            <Ionicons name="lock-closed" size={13} color={colors.green} />
+            <Text style={s.secureText}>
+              Our server works out every amount, including delivery. You always pay exactly the amount Razorpay shows.
+            </Text>
+          </View>
+        </Card>
+
+        {!!error && (
+          <View style={s.errorBox} accessibilityLiveRegion="polite">
+            <Ionicons name="alert-circle" size={18} color={colors.red} />
+            <Text style={s.error}>{error}</Text>
+          </View>
+        )}
+      </KeyboardPage>
 
       {/* Razorpay runs full-screen; dismissing it cancels the payment. */}
       <Modal
@@ -522,12 +523,12 @@ const s = StyleSheet.create({
   steps: { flexDirection: 'row', marginBottom: spacing.lg, paddingHorizontal: spacing.xs },
   step: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   stepDot: {
-    width: 22, height: 22, borderRadius: 11, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.chrome,
+    width: 22, height: 22, borderRadius: 11, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.chrome,
     alignItems: 'center', justifyContent: 'center',
   },
   stepDotOn: { backgroundColor: colors.green, borderColor: colors.green },
-  stepNum: { fontFamily: font.bold, fontSize: 11, color: colors.muted },
-  stepLabel: { fontFamily: font.semibold, fontSize: 12, color: colors.muted },
+  stepNum: { fontFamily: font.bold, fontSize: fs(11), color: colors.muted },
+  stepLabel: { fontFamily: font.semibold, fontSize: fs(12), color: colors.muted },
   stepLine: { flex: 1, height: 2, borderRadius: 1, backgroundColor: colors.line, marginHorizontal: 4 },
 
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
@@ -536,25 +537,25 @@ const s = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
 
-  label: { fontFamily: font.semibold, fontSize: 12.5, color: colors.ink2, marginBottom: 6 },
+  label: { fontFamily: font.semibold, fontSize: fs(12.5), color: colors.ink2, marginBottom: 6 },
   input: {
     backgroundColor: colors.page, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line,
-    paddingHorizontal: spacing.md, height: 50, fontFamily: font.regular, fontSize: 15,
+    paddingHorizontal: spacing.md, height: 50, fontFamily: font.regular, fontSize: fs(15),
     color: colors.ink, marginBottom: spacing.md,
   },
-  inputFocus: { backgroundColor: colors.white, borderColor: colors.green, borderWidth: 1.5 },
+  inputFocus: { backgroundColor: colors.card, borderColor: colors.green, borderWidth: 1.5 },
 
   sumRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.md },
   sumImage: { width: 48, height: 48, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line },
-  sumName: { fontFamily: font.medium, fontSize: 13.5, lineHeight: 18, color: colors.ink },
+  sumName: { fontFamily: font.medium, fontSize: fs(13.5), lineHeight: fs(18), color: colors.ink },
   sumQty: { ...type.caption, color: colors.muted },
-  sumValue: { fontFamily: font.semibold, fontSize: 14, color: colors.ink },
+  sumValue: { fontFamily: font.semibold, fontSize: fs(14), color: colors.ink },
   sumTotal: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.lg,
     paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.line,
   },
-  sumTotalLabel: { fontFamily: font.semibold, fontSize: 15, color: colors.ink },
-  sumTotalValue: { fontFamily: font.heading, fontSize: 18, color: colors.ink },
+  sumTotalLabel: { fontFamily: font.semibold, fontSize: fs(15), color: colors.ink },
+  sumTotalValue: { fontFamily: font.heading, fontSize: fs(18), color: colors.ink },
   secure: {
     flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start', marginTop: spacing.md,
     padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.greenFaint,
@@ -562,24 +563,24 @@ const s = StyleSheet.create({
   secureText: { ...type.caption, color: colors.ink2, flex: 1 },
   b2bNote: { ...type.caption, color: colors.muted, marginTop: spacing.lg },
   quoteRetry: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
-  quoteRetryText: { fontFamily: font.medium, fontSize: 12.5, color: colors.green, flex: 1 },
+  quoteRetryText: { fontFamily: font.medium, fontSize: fs(12.5), color: colors.green, flex: 1 },
 
   errorBox: {
     flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start', marginTop: spacing.lg,
     padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.redSoft,
   },
-  error: { fontFamily: font.medium, fontSize: 13, color: colors.red, lineHeight: 19, flex: 1 },
+  error: { fontFamily: font.medium, fontSize: fs(13), color: colors.red, lineHeight: fs(19), flex: 1 },
 
   bar: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.white,
+    position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.card,
     borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl,
     paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.md, ...elevation.e3,
   },
   barRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  barLabel: { fontFamily: font.semibold, fontSize: 14, color: colors.ink2 },
-  barTotal: { fontFamily: font.extrabold, fontSize: 20, color: colors.ink },
+  barLabel: { fontFamily: font.semibold, fontSize: fs(14), color: colors.ink2 },
+  barTotal: { fontFamily: font.extrabold, fontSize: fs(20), color: colors.ink },
   barHint: { ...type.caption, color: colors.muted },
-  barMissing: { fontFamily: font.medium, fontSize: 12.5, color: colors.ink2, textAlign: 'center' },
+  barMissing: { fontFamily: font.medium, fontSize: fs(12.5), color: colors.ink2, textAlign: 'center' },
   barTrust: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   barTrustText: { ...type.tiny, color: colors.muted },
 });

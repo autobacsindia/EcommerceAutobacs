@@ -4,7 +4,8 @@
  * Answers only for this supplier's own serials.
  */
 import { useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { router, useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { useQuery } from '@tanstack/react-query';
@@ -12,7 +13,7 @@ import { api, errorMessage } from '../src/api';
 import { serialsRoot } from '../src/features/listingCache';
 import { shortDate } from '../src/features/enquiry';
 import { SERIAL_STATUS_TEXT, warrantyText } from '../src/features/godowns';
-import { colors, radius, spacing } from '../src/theme';
+import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, ErrorState, Field, haptic, Loading, T } from '../src/ui';
 
 const REASON: Record<string, string> = {
@@ -40,7 +41,7 @@ export default function FindSerial() {
   const s = found.data;
 
   return (
-    <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
+    <KeyboardAwareScrollView bottomOffset={spacing.xl} contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
       <Field label="Serial number" value={typed} onChangeText={setTyped} autoCapitalize="characters" autoCorrect={false}
         returnKeyType="search" onSubmitEditing={() => setQ(typed.trim())} containerStyle={{ marginBottom: 0 }} />
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
@@ -85,11 +86,11 @@ export default function FindSerial() {
             </Card>
           </>
         )}
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 3 },
-  camera: { height: 260, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.ink },
-});
+  camera: { height: 260, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.darkSurface },
+}));

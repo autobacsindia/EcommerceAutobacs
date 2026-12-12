@@ -261,6 +261,9 @@ export default function StoreProductCard({
           aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
           className={cn(
             'absolute right-2.5 z-[2] grid h-9 w-9 place-items-center rounded-full bg-white shadow-sm transition-transform hover:scale-105',
+            // 36px circle, 44px tap area (an invisible ring around it) — the thumb-sized
+            // minimum, without making the heart look bigger on the photo.
+            "before:absolute before:-inset-1 before:rounded-full before:content-['']",
             // Black Friday: the top-right corner belongs to the ₹0 DELIVERY ribbon, so the
             // heart sits bottom-right for the whole festival. Keyed off the server-rendered
             // festival theme (not the async waiver), so it never jumps after load.

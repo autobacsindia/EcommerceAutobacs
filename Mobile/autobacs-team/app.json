@@ -2,11 +2,11 @@
   "expo": {
     "name": "RV Team",
     "slug": "autobacs-team",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "autobacsteam",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -90,7 +90,10 @@
           "color": "#0a5c33",
           "defaultChannel": "default",
           "sounds": [
-            "./assets/sounds/alarm.wav"
+            "./assets/sounds/alarm.wav",
+            "./assets/sounds/alarm_25.wav",
+            "./assets/sounds/alarm_50.wav",
+            "./assets/sounds/alarm_75.wav"
           ]
         }
       ],

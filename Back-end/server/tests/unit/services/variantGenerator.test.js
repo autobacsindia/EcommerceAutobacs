@@ -10,6 +10,7 @@
  */
 import { jest } from '@jest/globals';
 import sharp from 'sharp';
+import { readFileSync } from 'fs';
 import { probe, renderVariant, generateVariants, ENCODE } from '../../../services/storage/variantGenerator.js';
 import { LADDER, FORMATS, plannedVariants } from '../../../services/storage/variants.js';
 
@@ -59,16 +60,14 @@ describe('renderVariant', () => {
       The whole reason AVIF is listed first in FORMATS, and the basis of the
       measured -56% against Cloudinary's current output.
 
-      The fixture is blurred noise — smooth gradients with soft edges, which is
-      structurally what a product photograph is. UNBLURRED noise is deliberately
-      avoided: random noise defeats the spatial prediction AVIF wins on, so AVIF
-      comes out ~14% LARGER there. That is a real property of the codec, not a
-      bug, and it does not describe any image in this catalog (measured on a real
-      product shot: AVIF 8,445 B vs WebP 9,554 B at w384).
+      The fixture is a REAL car photo (600px, ~36 KB). It used to be blurred
+      synthetic noise, but sharp 0.35's libavif encodes that synthetic texture
+      larger than WebP while encoding real photos SMALLER than sharp 0.33 did
+      (measured w384/768/1200 on three catalog shots: AVIF 8.6–153 KB vs WebP
+      11–215 KB). Random noise is not what this catalog holds, so a real photo
+      is the honest fixture.
     */
-    const photoish = await sharp({
-      create: { width: 600, height: 600, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 60 } },
-    }).blur(8).jpeg({ quality: 90 }).toBuffer();
+    const photoish = readFileSync(new URL('../../fixtures/images/car-photo-600.jpg', import.meta.url));
     const [a, w] = await Promise.all([
       renderVariant(photoish, 384, 'avif'),
       renderVariant(photoish, 384, 'webp'),

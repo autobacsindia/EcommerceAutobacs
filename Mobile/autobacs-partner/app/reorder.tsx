@@ -4,14 +4,14 @@
  * WhatsApp / SMS / email to whoever you buy from. Reads your records only — it
  * never changes what the Autobacs website shows.
  */
-import { FlatList, Pressable, RefreshControl, Share, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, Share, View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../src/api';
 import { useSession } from '../src/auth/session';
 import { reorderKey } from '../src/features/listingCache';
 import { REORDER_MAX, loadReorder, lowVariants, shareText, type ReorderItem } from '../src/lib/reorder';
-import { colors, elevation, radius, spacing } from '../src/theme';
+import { colors, elevation, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, EmptyState, ErrorState, Loading, T } from '../src/ui';
 
 export default function Reorder() {
@@ -90,8 +90,8 @@ function Row({ it }: { it: ReorderItem }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   card: { backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, padding: spacing.md, gap: 2, ...elevation.e1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   pill: { borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3 },
-});
+}));

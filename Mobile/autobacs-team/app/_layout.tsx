@@ -6,12 +6,13 @@
  * `Stack.Protected` removes screens the current state does not allow, so a deep
  * link cannot open them.
  */
-import { useEffect } from 'react';
-import { Text, View } from 'react-native';
-import { Stack, type ErrorBoundaryProps } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Appearance, Text, useColorScheme, View } from 'react-native';
+import { router, Stack, type ErrorBoundaryProps, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
@@ -23,7 +24,8 @@ import { registerForPush, setForegroundHandler, usePushTaps } from '../src/push/
 import { useMarkRead } from '../src/notifications/useInbox';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
 import { reportMissingNativeModules } from '../src/lib/nativeModule';
-import { colors, font, spacing } from '../src/theme';
+import { applyTheme, colors, currentTheme, font, spacing } from '../src/theme';
+import { resolveScheme, settingsStore, textScale, themeSwitch, useSettings } from '../src/settings';
 import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -51,30 +53,63 @@ const queryClient = new QueryClient({
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({ DMSans_400Regular, DMSans_500Medium, DMSans_700Bold, Montserrat_700Bold, Montserrat_800ExtraBold });
-  if (!fontsLoaded) return null;
+  // Saved settings first, so the first screen is already in the chosen theme.
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  useEffect(() => {
+    void settingsStore.load().finally(() => setSettingsLoaded(true));
+  }, []);
+  const themeKey = useLiveTheme();
+  if (!fontsLoaded || !settingsLoaded) return null;
   return (
     <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <SessionProvider>
-          <StatusBar style="dark" />
-          <Gate />
-          <OfflineBanner />
-          <UpdateBanner />
-          {IS_MOCK ? <DemoRibbon /> : null}
-        </SessionProvider>
-      </QueryClientProvider>
+      {/* Feeds the keyboard's live height to every Screen, so the box being typed in stays above it. */}
+      <KeyboardProvider>
+        <QueryClientProvider client={queryClient}>
+          <SessionProvider>
+            {/* A new key re-mounts every screen, so all of them redraw in the new theme. */}
+            <View key={themeKey} style={{ flex: 1, backgroundColor: colors.bg }}>
+              <StatusBar style={currentTheme().scheme === 'dark' ? 'light' : 'dark'} />
+              <Gate />
+              <OfflineBanner />
+              <UpdateBanner />
+              {IS_MOCK ? <DemoRibbon /> : null}
+            </View>
+          </SessionProvider>
+        </QueryClientProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }
 
-const header = {
+/**
+ * Light / Dark / Same as phone, and the text size, from Settings. The tokens
+ * are switched before any screen reads them (during this render), and the
+ * returned key changes whenever they do.
+ */
+function useLiveTheme(): string {
+  const s = useSettings();
+  const phone = useColorScheme();
+  // While the app forces Light or Dark, useColorScheme() reports the forced
+  // one; "Same as phone" un-forces it, and the phone's own scheme arrives as a
+  // change event right after.
+  useEffect(() => {
+    Appearance.setColorScheme?.(s.appearance === 'system' ? 'unspecified' : s.appearance);
+  }, [s.appearance]);
+  const scheme = resolveScheme(s.appearance, phone);
+  const scale = textScale(s.textSize);
+  const now = currentTheme();
+  if (now.scheme !== scheme || now.textScale !== scale) applyTheme(scheme, scale);
+  return `${scheme}-${scale}`;
+}
+
+const header = () => ({
   headerStyle: { backgroundColor: colors.card },
   headerTintColor: colors.ink,
   headerTitleStyle: { fontFamily: font.heading, fontSize: 17, color: colors.ink },
   headerBackButtonDisplayMode: 'minimal' as const,
   headerShadowVisible: false,
   contentStyle: { backgroundColor: colors.bg },
-};
+});
 
 function Gate() {
   const { phase, employee, employeeError, retry, signOut } = useSession();
@@ -92,6 +127,13 @@ function Gate() {
   // A tapped push opens its screen and counts as read in the bell list.
   const markRead = useMarkRead();
   usePushTaps(ready, (id) => markRead.mutate([id]));
+  // After a theme change the screens start again from Today: go back to Settings.
+  useEffect(() => {
+    if (!ready || !themeSwitch.reopen) return;
+    themeSwitch.reopen = false;
+    const t = setTimeout(() => router.push('/settings' as Href), 0);
+    return () => clearTimeout(t);
+  }, [ready]);
 
   if (phase === 'loading') return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
 
@@ -116,7 +158,7 @@ function Gate() {
 
   const signedIn = phase === 'signedIn' && !!employee;
   const stack = (
-    <Stack screenOptions={header}>
+    <Stack screenOptions={header()}>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="login" options={{ headerShown: false }} />
       </Stack.Protected>
@@ -137,6 +179,7 @@ function Gate() {
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="alarm" options={{ title: 'Attendance alarm', presentation: 'modal' }} />
         <Stack.Screen name="alarm-tone" options={{ title: 'Alarm tone' }} />
+        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       </Stack.Protected>
     </Stack>
   );
@@ -176,7 +219,7 @@ function UpdateBanner() {
     <View
       style={{
         // Just above the tab bar (49pt) on every phone, notch or not.
-        position: 'absolute', left: 12, right: 12, bottom: insets.bottom + 60, backgroundColor: colors.ink, borderRadius: 14,
+        position: 'absolute', left: 12, right: 12, bottom: insets.bottom + 60, backgroundColor: colors.toast, borderRadius: 14,
         padding: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
       }}
     >

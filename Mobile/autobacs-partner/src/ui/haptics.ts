@@ -7,8 +7,13 @@ import { Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 
 const native = Platform.OS === 'ios' || Platform.OS === 'android';
+let enabled = true;
+/** Settings → Sounds → Vibration. */
+export function setHapticsEnabled(on: boolean): void {
+  enabled = on;
+}
 const safe = (p: () => Promise<void>) => {
-  if (!native) return;
+  if (!native || !enabled) return;
   p().catch(() => {});
 };
 

@@ -172,7 +172,9 @@ describe('no staff list crashes when nothing has been backfilled', () => {
     const a = await admin();
     const id = await paidOrder({ daysAgo: 4 });
     await undateFully(id);
-    const day = new Date(Date.now() - 4 * DAY).toISOString().slice(0, 10);
+    // The India calendar day of the order (the filter's days are IST): the UTC date
+    // is a different day from 00:00 to 05:30 IST, which failed this test every night.
+    const day = new Date(Date.now() - 4 * DAY + 330 * 60 * 1000).toISOString().slice(0, 10);
     expect((await adminRun(a, { startDate: day, endDate: day })).orders).toEqual([]);
     expect((await adminRun(a)).orders.map((o) => s(o._id))).toEqual([s(id)]);
     // What the backfill writes, applied here: the order comes back into the filter.

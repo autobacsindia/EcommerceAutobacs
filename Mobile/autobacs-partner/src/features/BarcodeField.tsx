@@ -8,7 +8,7 @@ import { Modal, Platform, StyleSheet, View } from 'react-native';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { api, errorMessage } from '../api';
 import { cleanScan, newShopBarcode } from './barcodes';
-import { colors, radius, spacing } from '../theme';
+import { colors, radius, spacing, themed } from '../theme';
 import { Button, Field, haptic, T } from '../ui';
 
 export function BarcodeField({ value, onChange, error, label = 'Barcode', compact = false }: {
@@ -82,7 +82,7 @@ export function ScanSheet({ onCode, onClose }: { onCode: (code: string) => void;
   );
 }
 
-const styles = StyleSheet.create({
-  sheet: { flex: 1, backgroundColor: colors.ink, padding: spacing.lg, paddingTop: 64, gap: spacing.md },
+const styles = themed(() => ({
+  sheet: { flex: 1, backgroundColor: colors.darkSurface, padding: spacing.lg, paddingTop: 64, gap: spacing.md },
   camera: { height: 360, borderRadius: radius.lg, overflow: 'hidden' },
-});
+}));

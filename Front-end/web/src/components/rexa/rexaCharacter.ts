@@ -26,11 +26,11 @@ export type ChatCharacter = {
 export const REXA: ChatCharacter = {
   name: 'Rexa',
   tagline: 'Rider girl · zero chill · online',
-  greeting: (firstName) => (firstName ? `Yo ${firstName}, back for more? 😎` : 'Yo rider, I’m Rexa 😎'),
+  greeting: (firstName) => (firstName ? `Yo ${firstName}, missed me? 😏` : 'Yo rider, I’m Rexa 😎'),
   intro: (signedIn) =>
-    `I ride, I hype, I don’t do boring. Spill what’s in your garage and I’ll turn it into a beast${
-      signedIn ? ', or chase your order' : ''
-    }.`,
+    `Part shopping assistant, part hype girl, 100% judging your stock bumper. Tell me what you ride and I’ll make it look expensive${
+      signedIn ? ', or I’ll go hunt down your order' : ''
+    } 💅`,
   placeholder: 'Spill it, what do you ride?',
   starters: [
     'Make my Hilux a beast 🔥',

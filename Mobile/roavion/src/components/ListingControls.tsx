@@ -25,7 +25,7 @@
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Facets } from '../api/catalogue';
-import { colors, font, inr, radius, spacing } from '../theme';
+import { colors, font, inr, radius, spacing, fs } from '../theme';
 import { PremiumButton, PressScale, Sheet, StripeLoader } from '../ui';
 
 export const SORTS = [
@@ -313,7 +313,7 @@ const s = StyleSheet.create({
     paddingTop: spacing.lg,
     paddingBottom: spacing.md,
   },
-  count: { fontFamily: font.regular, fontSize: 13, color: colors.muted },
+  count: { fontFamily: font.regular, fontSize: fs(13), color: colors.muted },
   countNum: { fontFamily: font.bold, color: colors.ink },
   toolbarBtns: { flexDirection: 'row', gap: spacing.sm, flexShrink: 1 },
   pill: {
@@ -329,7 +329,7 @@ const s = StyleSheet.create({
     borderColor: colors.line,
   },
   pillOn: { borderColor: colors.greenSoft, backgroundColor: colors.greenSoft },
-  pillText: { flexShrink: 1, fontFamily: font.medium, fontSize: 13, color: colors.ink },
+  pillText: { flexShrink: 1, fontFamily: font.medium, fontSize: fs(13), color: colors.ink },
   pillTextOn: { fontFamily: font.bold, color: colors.green },
   badge: {
     minWidth: 18,
@@ -340,12 +340,12 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { fontFamily: font.bold, fontSize: 10, color: colors.white },
+  badgeText: { fontFamily: font.bold, fontSize: fs(10), color: colors.white },
 
   loading: { paddingVertical: spacing.xl, alignItems: 'center' },
   group: {
     fontFamily: font.bold,
-    fontSize: 11,
+    fontSize: fs(11),
     letterSpacing: 1.4,
     color: colors.steel,
     textTransform: 'uppercase',
@@ -362,7 +362,7 @@ const s = StyleSheet.create({
     borderRadius: radius.md,
   },
   optionRowOn: { backgroundColor: colors.greenFaint },
-  optionText: { flex: 1, fontFamily: font.regular, fontSize: 15, color: colors.ink2 },
+  optionText: { flex: 1, fontFamily: font.regular, fontSize: fs(15), color: colors.ink2 },
   optionOn: { fontFamily: font.bold, color: colors.ink },
   radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: colors.chrome, alignItems: 'center', justifyContent: 'center' },
   radioOn: { borderColor: colors.green },
@@ -371,7 +371,7 @@ const s = StyleSheet.create({
   toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, minHeight: 44 },
   switch: { width: 44, height: 26, borderRadius: 13, backgroundColor: colors.line, padding: 3, justifyContent: 'center' },
   switchOn: { backgroundColor: colors.green },
-  knob: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.white },
+  knob: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.card },
   knobOn: { alignSelf: 'flex-end' },
 
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
@@ -388,9 +388,9 @@ const s = StyleSheet.create({
     backgroundColor: colors.card,
   },
   choiceOn: { backgroundColor: colors.greenSoft, borderColor: colors.greenSoft },
-  choiceText: { flexShrink: 1, fontFamily: font.medium, fontSize: 13.5, color: colors.ink2 },
+  choiceText: { flexShrink: 1, fontFamily: font.medium, fontSize: fs(13.5), color: colors.ink2 },
   choiceTextOn: { fontFamily: font.bold, color: colors.green },
-  choiceCount: { fontFamily: font.regular, fontSize: 12, color: colors.muted },
+  choiceCount: { fontFamily: font.regular, fontSize: fs(12), color: colors.muted },
   choiceCountOn: { color: colors.greenMid },
 
   range: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
@@ -406,11 +406,11 @@ const s = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.page,
   },
-  rupee: { fontFamily: font.medium, fontSize: 15, color: colors.muted },
-  input: { flex: 1, fontFamily: font.medium, fontSize: 15, color: colors.ink, padding: 0 },
-  dash: { fontFamily: font.regular, fontSize: 13, color: colors.muted },
+  rupee: { fontFamily: font.medium, fontSize: fs(15), color: colors.muted },
+  input: { flex: 1, fontFamily: font.medium, fontSize: fs(15), color: colors.ink, padding: 0 },
+  dash: { fontFamily: font.regular, fontSize: fs(13), color: colors.muted },
 
   actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   clear: { paddingVertical: spacing.md, paddingHorizontal: spacing.xs },
-  clearText: { fontFamily: font.bold, fontSize: 14, color: colors.ink, textDecorationLine: 'underline' },
+  clearText: { fontFamily: font.bold, fontSize: fs(14), color: colors.ink, textDecorationLine: 'underline' },
 });

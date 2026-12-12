@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, StyleSheet, View, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
-import { colors, radius, spacing } from '../theme';
+import { colors, radius, spacing, themed } from '../theme';
 
 function usePulse() {
   const [v] = useState(() => new Animated.Value(0.55));
@@ -74,7 +74,7 @@ export function SkeletonToday() {
   );
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   card: {
     flexDirection: 'row',
     gap: spacing.md,
@@ -85,4 +85,4 @@ const s = StyleSheet.create({
     padding: spacing.md,
   },
   tile: { flexBasis: '47%', flexGrow: 1, flexDirection: 'column', gap: 8 },
-});
+}));

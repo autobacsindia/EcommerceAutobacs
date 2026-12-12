@@ -1,6 +1,6 @@
 /**
- * Home — WhatsApp-style visuals over our own store (owner, 2026-11-22): a
- * pinned white app bar (logo, search, cart), a grey search pill, filter chips
+ * Home — premium look (owner's mockup, 2026-12-11): a green forest band with
+ * the white logo and icons, a floating white search bar, filter chips
  * ("All / Fits my car / Offers / departments"), then the website's hero
  * banners, a Status-style reels row, the website's category cards and the
  * product rails — all on a clean white page.
@@ -22,7 +22,9 @@ import { useRouter } from 'expo-router';
 import { useQueries } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { fetchActiveBanner, fetchCategories, fetchOffers, fetchProducts, type Category, type Product } from '../../src/api/catalogue';
-import AppHeader, { QuickChips, SearchField, type QuickChip } from '../../src/components/AppHeader';
+import { HomeHeader, type QuickChip } from '../../src/components/AppHeader';
+import CategoryIcons from '../../src/home/CategoryIcons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ScrollTopButton from '../../src/components/ScrollTopButton';
 import { useHeaderScroll, useScrollToTop } from '../../src/components/useHeaderScroll';
 import HeroCarousel, { HeroSkeleton, type HeroPhoto, type HeroSlide } from '../../src/home/HeroCarousel';
@@ -30,7 +32,7 @@ import ShopTheReel from '../../src/home/ShopTheReel';
 import ProductRail from '../../src/home/ProductRail';
 import BrandStrip from '../../src/home/BrandStrip';
 import { CategoryQuads } from '../../src/home/Collections';
-import { colors, font, radius, spacing, type } from '../../src/theme';
+import { colors, font, forest, radius, spacing, type, fs } from '../../src/theme';
 import { PressScale, Stripes } from '../../src/ui';
 import { useApp } from '../../src/store';
 
@@ -146,6 +148,7 @@ function AddCarPrompt() {
 export default function HomeScreen() {
   const router = useRouter();
   const { garage } = useApp();
+  const insets = useSafeAreaInsets();
   const scroller = useRef<ScrollViewInstance>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -215,7 +218,6 @@ export default function HomeScreen() {
 
   return (
     <View style={s.screen}>
-      <AppHeader />
       <Animated.ScrollView
         ref={scroller}
         onScroll={onScroll}
@@ -224,8 +226,7 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.green} colors={[colors.green]} />}
       >
-        <SearchField style={{ marginHorizontal: spacing.lg, marginTop: spacing.md }} />
-        <QuickChips chips={chips} style={{ paddingTop: spacing.md }} />
+        <HomeHeader chips={chips} />
 
         <View style={{ marginTop: spacing.lg }}>
           {deals.isLoading || banner.isLoading || (popular.isLoading && newest.isLoading) ? (
@@ -234,6 +235,8 @@ export default function HomeScreen() {
             <HeroCarousel slides={heroSlides} />
           )}
         </View>
+
+        <CategoryIcons categories={topCategories} loading={categories.isLoading} />
 
         <ShopTheReel />
 
@@ -283,6 +286,8 @@ export default function HomeScreen() {
         </View>
       </Animated.ScrollView>
 
+      {/* The green band scrolls away; keep the clock and battery on green. */}
+      <View pointerEvents="none" style={[s.statusScrim, { height: insets.top }]} />
       <ScrollTopButton visible={showTop} onPress={scrollToTop} />
     </View>
   );
@@ -290,6 +295,7 @@ export default function HomeScreen() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.screen },
+  statusScrim: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: forest.top },
 
   addCar: {
     flexDirection: 'row',
@@ -315,5 +321,5 @@ const s = StyleSheet.create({
   addCarBody: { ...type.small, marginTop: 1 },
 
   signoff: { alignItems: 'center', gap: spacing.sm, marginTop: spacing.xxxl },
-  signoffText: { fontFamily: font.medium, fontSize: 12, color: colors.muted },
+  signoffText: { fontFamily: font.medium, fontSize: fs(12), color: colors.muted },
 });

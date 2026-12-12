@@ -11,7 +11,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,15 +19,15 @@ import { ApiError } from '../../src/api/client';
 import { useReelFeed } from '../../src/reels/useReels';
 import { StatusRow, groupByCreator, type CreatorGroup } from '../../src/reels/StatusRow';
 import { useApp } from '../../src/store';
-import { alpha, colors, elevation, font, palette, radius, spacing, type } from '../../src/theme';
-import { ErrorState, IconButton, PremiumButton, Price, PressScale, Shimmer } from '../../src/ui';
+import { BrandHeader, BrandIconButton } from '../../src/components/AppHeader';
+import { alpha, colors, elevation, font, palette, radius, spacing, type, fs } from '../../src/theme';
+import { ErrorState, PremiumButton, Price, PressScale, Shimmer } from '../../src/ui';
 
 const TEAM_BADGE = require('../../assets/icon.png');
 const GAP = spacing.sm + 2;
 
 export default function ReelsTab() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { customer } = useApp();
   const feed = useReelFeed();
@@ -66,18 +65,21 @@ export default function ReelsTab() {
 
   const header = (
     <View>
-      <View style={[s.titleRow, { paddingTop: insets.top + spacing.md }]}>
-        <Text style={s.title} accessibilityRole="header">Reels</Text>
-        {REELS_MOCK && (
-          <View style={s.demo}>
-            <Text style={s.demoText}>DEMO</Text>
+      <BrandHeader
+        title="Reels"
+        subtitle="Watch it fitted. Shop it in a tap."
+        right={
+          <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
+            {REELS_MOCK && (
+              <View style={s.demo}>
+                <Text style={s.demoText}>DEMO</Text>
+              </View>
+            )}
+            {customer && <BrandIconButton icon="bookmark-outline" label="Saved reels" onPress={() => router.push('/reels/saved')} />}
+            {customer && <BrandIconButton icon="albums-outline" label="My reels" onPress={() => router.push('/reels/mine')} />}
           </View>
-        )}
-        <View style={{ flex: 1 }} />
-        {customer && <IconButton icon="bookmark-outline" label="Saved reels" tone="plain" onPress={() => router.push('/reels/saved')} />}
-        {customer && <IconButton icon="albums-outline" label="My reels" tone="plain" onPress={() => router.push('/reels/mine')} />}
-      </View>
-
+        }
+      />
       <Text style={s.section}>Creators</Text>
       <StatusRow groups={groups} loading={loading} onOpen={openGroup} onPost={onPost} myInitial={myInitial} />
       <View style={s.divider} />
@@ -165,24 +167,24 @@ export default function ReelsTab() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white },
+  screen: { flex: 1, backgroundColor: colors.card },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
-  title: { fontFamily: font.extrabold, fontSize: 30, color: colors.ink, letterSpacing: -0.5 },
+  title: { fontFamily: font.extrabold, fontSize: fs(30), color: colors.ink, letterSpacing: -0.5 },
   demo: { backgroundColor: colors.gold, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
-  demoText: { fontFamily: font.bold, fontSize: 10, color: colors.ink, letterSpacing: 0.8 },
-  section: { fontFamily: font.bold, fontSize: 16, color: colors.ink, paddingHorizontal: spacing.lg, marginTop: spacing.md, marginBottom: spacing.sm },
+  demoText: { fontFamily: font.bold, fontSize: fs(10), color: colors.onAccent, letterSpacing: 0.8 },
+  section: { fontFamily: font.bold, fontSize: fs(16), color: colors.ink, paddingHorizontal: spacing.lg, marginTop: spacing.md, marginBottom: spacing.sm },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginTop: spacing.md },
 
-  tile: { backgroundColor: colors.white, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, overflow: 'hidden' },
+  tile: { backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, overflow: 'hidden' },
   poster: { backgroundColor: colors.carbon, justifyContent: 'flex-end' },
   posterScrim: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 70 },
   play: {
     position: 'absolute', top: 8, right: 8, width: 24, height: 24, borderRadius: 12,
     backgroundColor: colors.glassDark, alignItems: 'center', justifyContent: 'center',
   },
-  by: { fontFamily: font.bold, fontSize: 12, color: colors.white, padding: spacing.sm },
+  by: { fontFamily: font.bold, fontSize: fs(12), color: colors.white, padding: spacing.sm },
   tileBody: { padding: spacing.sm + 2, gap: 2 },
-  tileTitle: { fontFamily: font.medium, fontSize: 13, color: colors.ink },
+  tileTitle: { fontFamily: font.medium, fontSize: fs(13), color: colors.ink },
   skeletonRow: { flexDirection: 'row', gap: GAP, paddingHorizontal: spacing.lg, marginTop: GAP },
 
   emptyCard: {
@@ -193,7 +195,7 @@ const s = StyleSheet.create({
   emptyBadge: { width: 64, height: 64, borderRadius: 32, borderWidth: 2.5, borderColor: colors.green },
   emptyPlus: {
     width: 26, height: 26, borderRadius: 13, marginLeft: -16, marginTop: 40, backgroundColor: colors.green,
-    alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.white,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.card,
   },
   emptyTitle: { ...type.h2, textAlign: 'center', marginTop: spacing.lg },
   emptyBody: { ...type.small, color: colors.muted, textAlign: 'center', marginTop: spacing.xs },

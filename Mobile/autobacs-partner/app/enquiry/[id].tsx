@@ -4,7 +4,8 @@
  * Nothing here is optimistic: the screen shows the reply the SERVER saved.
  */
 import { useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { RefreshControl, StyleSheet, Switch, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { ReplyDeadline } from '../../src/features/ReplyDeadline';
@@ -16,7 +17,7 @@ import { ENQUIRY_STATE, enquiryKey, refreshEnquiries, shortDate, unitSingular } 
 import { buildReply, cannotSupply, formFromReply, type Answer, type ItemForm } from '../../src/lib/enquiryReply';
 import { formatPaise, GST_RATES } from '../../src/lib/money';
 import { confirm } from '../../src/lib/dialog';
-import { colors, radius, spacing } from '../../src/theme';
+import { colors, radius, spacing, themed } from '../../src/theme';
 import { Banner, Button, Card, Chips, Divider, ErrorState, Field, Loading, T } from '../../src/ui';
 
 const ANSWERS: { value: Answer; label: string }[] = [
@@ -105,9 +106,9 @@ function Detail({
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['bottom']}>
       <Stack.Screen options={{ title: e.ref }} />
-      <ScrollView
+      <KeyboardAwareScrollView bottomOffset={spacing.xl}
         contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.md }}
-        keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.green} />}
       >
         <View style={[styles.chip, { backgroundColor: s.bg }]}>
@@ -213,7 +214,7 @@ function Detail({
         ) : null}
         {formError ? <Banner tone="error">{formError}</Banner> : null}
         {footer}
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }
@@ -229,9 +230,9 @@ function Line({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   chip: { alignSelf: 'flex-start', borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3 },
   thumb: { width: 56, height: 56, borderRadius: radius.md, backgroundColor: colors.page },
   switchRow: { flexDirection: 'row', alignItems: 'center', marginVertical: spacing.md },
   answer: { marginTop: spacing.md, paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, gap: 2 },
-});
+}));

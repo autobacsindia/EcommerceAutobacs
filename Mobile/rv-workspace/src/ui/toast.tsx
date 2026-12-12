@@ -43,7 +43,7 @@ export function ToastHost() {
         exiting={FadeOutDown.duration(160)}
         accessibilityLiveRegion="polite"
         style={{
-          flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.ink, borderRadius: 14,
+          flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.snack, borderRadius: 14,
           paddingVertical: 11, paddingHorizontal: 14, maxWidth: 520, width: '100%',
           shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 6,
         }}

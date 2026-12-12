@@ -15,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import ProductCard from '../src/components/ProductCard';
 import { fetchProductsByIds, type Product } from '../src/api/catalogue';
 import { useSavedIds } from '../src/product/useSaved';
-import { colors, font, spacing } from '../src/theme';
+import { colors, font, spacing, fs } from '../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PressScale, StripeLoader } from '../src/ui';
 
 const PAGE = 8;
@@ -95,7 +95,7 @@ export default function SavedItemsScreen() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  count: { fontFamily: font.semibold, fontSize: 13, color: colors.muted, marginBottom: spacing.xs },
+  count: { fontFamily: font.semibold, fontSize: fs(13), color: colors.muted, marginBottom: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  remove: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white },
+  remove: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card },
 });

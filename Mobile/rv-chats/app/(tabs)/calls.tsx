@@ -125,10 +125,10 @@ function Separator() {
 }
 
 const styles = StyleSheet.create({
-  list: { backgroundColor: colors.white },
+  list: { backgroundColor: colors.surface },
   section: { fontFamily: font.bold, fontSize: 13, color: colors.muted, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xs },
   more: { textAlign: 'center', padding: spacing.md, fontFamily: font.regular, fontSize: 13, color: colors.muted },
-  row: { flexDirection: 'row', alignItems: 'center', paddingRight: spacing.md, backgroundColor: colors.white },
+  row: { flexDirection: 'row', alignItems: 'center', paddingRight: spacing.md, backgroundColor: colors.surface },
   body: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.lg, paddingRight: spacing.sm, paddingVertical: 10 },
   pressed: { backgroundColor: colors.page },
   mid: { flex: 1, minWidth: 0, gap: 3 },

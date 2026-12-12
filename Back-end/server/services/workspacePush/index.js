@@ -27,6 +27,7 @@ import repo from '../../repositories/workspacePushRepository.js';
 import { EXPO_TOKEN_RE, sendExpoPush } from '../hr/notify/expoPush.js';
 import { describe, GROUPS, GROUP_KEYS } from './kinds.js';
 import { publishWork } from '../liveWork.js';
+import userRepository from '../../repositories/userRepository.js';
 
 export { GROUPS, GROUP_KEYS };
 export const STALE_DAYS = 60;
@@ -46,7 +47,26 @@ const objectId = (raw, message, status = 400) => {
   if (!mongoose.isValidObjectId(raw)) throw fail(message, status);
   return new mongoose.Types.ObjectId(String(raw));
 };
+/**
+ * The admin oversees; they do not work the teams' task lists. So an admin's
+ * phone does not pop up for team task traffic (new work, comments, status
+ * changes, due/late reminders, follow-ups, hot soup). Owner's call, 2026-12-11.
+ * The line is still written, so it shows in the app's notification list. What
+ * still pops up: a date approval waiting on the admin and a direct @mention —
+ * only the admin can answer those — and everything outside task notifications
+ * (payments and the rest use their own pushes).
+ */
+export const ADMIN_QUIET_GROUPS = new Set(['assigned', 'comments', 'updates', 'due', 'followups', 'soup']);
+
 const warn = (...a) => { if (process.env.NODE_ENV !== 'test') console.warn('[WorkspacePush]', ...a); };
+
+/** Which of `ids` are admins (one lookup, only when a quiet-for-admin line is in play). */
+async function adminsAmong(ids) {
+  const unique = [...new Set(ids)];
+  if (!unique.length) return new Set();
+  const people = await userRepository.findDisplayByIds(unique);
+  return new Set(people.filter((u) => u.role === 'admin').map((u) => idOf(u._id)));
+}
 
 // ── phones ───────────────────────────────────────────────────────────────────
 
@@ -127,9 +147,11 @@ export async function notifyWorkspace(rows = [], { send = sendExpoPush } = {}) {
 
     const prefs = await repo.prefsFor([...out.reached]);
     const muted = new Map(prefs.map((p) => [idOf(p.user), new Set(p.muted || [])]));
+    const admins = await adminsAmong(fresh.filter((n) => ADMIN_QUIET_GROUPS.has(n.group)).map((n) => idOf(n.user)));
     const toPush = fresh.filter((n) => out.reached.has(idOf(n.user))
       && !muted.get(idOf(n.user))?.has(n.group)
-      && !quiet.has(`${idOf(n.user)}|${n.key}`));
+      && !quiet.has(`${idOf(n.user)}|${n.key}`)
+      && !(admins.has(idOf(n.user)) && ADMIN_QUIET_GROUPS.has(n.group)));
     if (!toPush.length) return out;
 
     // iOS badge = the person's unread count after this write (bounded work per event).

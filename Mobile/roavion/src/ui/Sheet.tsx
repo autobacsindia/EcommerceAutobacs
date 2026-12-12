@@ -16,7 +16,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, elevation, font, motion, radius, spacing } from '../theme';
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import { colors, elevation, font, motion, radius, spacing, fs } from '../theme';
 import { IconButton } from './primitives';
 
 export function Sheet({
@@ -63,7 +64,18 @@ export function Sheet({
   }, [visible]);
 
   const backdrop = useAnimatedStyle(() => ({ opacity: fade.value }));
-  const panel = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+  // A sheet with a text box (write a review, cancel reason, price filter) rides up on top of the
+  // keyboard instead of hiding under it, and shrinks so its top stays below the status bar.
+  // `kb` is 0 when the keyboard is closed and minus its height when open.
+  const { height: kb } = useReanimatedKeyboardAnimation();
+  const topGap = insets.top + spacing.md;
+  const panel = useAnimatedStyle(
+    () => ({
+      maxHeight: Math.min(height * maxHeight, height + kb.value - topGap),
+      transform: [{ translateY: y.value + kb.value }],
+    }),
+    [height, maxHeight, topGap],
+  );
 
   if (!mounted) return null;
 
@@ -73,7 +85,7 @@ export function Sheet({
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
       </Animated.View>
       <Animated.View
-        style={[s.panel, { maxHeight: height * maxHeight, paddingBottom: Math.max(insets.bottom, spacing.lg) }, panel]}
+        style={[s.panel, { paddingBottom: Math.max(insets.bottom, spacing.lg) }, panel]}
         accessibilityViewIsModal
       >
         <View style={s.handle} />
@@ -86,7 +98,7 @@ export function Sheet({
           </View>
         )}
         {scroll ? (
-          <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.md }}>
+          <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.md }}>
             {children}
           </ScrollView>
         ) : (
@@ -111,6 +123,6 @@ const s = StyleSheet.create({
   },
   handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line, marginTop: 8, marginBottom: 4 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: spacing.lg, paddingRight: spacing.sm, paddingVertical: spacing.sm },
-  title: { fontFamily: font.heading, fontSize: 18, color: colors.ink },
+  title: { fontFamily: font.heading, fontSize: fs(18), color: colors.ink },
   footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
 });

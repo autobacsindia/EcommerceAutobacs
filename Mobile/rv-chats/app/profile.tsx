@@ -9,7 +9,8 @@
  * Role, team and other HR details are deliberately not here — HR manages those.
  */
 import { useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useQueryClient } from '@tanstack/react-query';
@@ -137,7 +138,7 @@ export default function EditProfile() {
   };
 
   return (
-    <ScrollView
+    <KeyboardAwareScrollView bottomOffset={spacing.xl}
       style={{ flex: 1, backgroundColor: colors.bg }}
       contentContainerStyle={[styles.page, layout.tablet && { width: layout.columnWidth, alignSelf: 'center' }]}
       keyboardShouldPersistTaps="handled"
@@ -213,7 +214,7 @@ export default function EditProfile() {
       <Text style={styles.small}>
         {"Your role and team are set by HR and can't be changed here. Notifications for each chat are under the chat's name → Notifications."}
       </Text>
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 
@@ -225,7 +226,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.bg,
   },
   hint: { fontFamily: font.medium, fontSize: 13, color: colors.muted },
-  card: { backgroundColor: colors.white, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.sm },
+  card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.sm },
   label: { fontFamily: font.bold, fontSize: 13, color: colors.green },
   input: {
     fontFamily: font.regular, fontSize: 16, color: colors.ink, borderBottomWidth: 2, borderBottomColor: colors.green,

@@ -39,9 +39,9 @@ export default function ForgotPasswordPage() {
       <div className="max-w-md w-full space-y-8">
         <div className="text-center">
           <p className="font-display text-[12px] uppercase tracking-[0.12em] text-gold mb-2 font-semibold">Account</p>
-          <h2 className="text-3xl font-display font-bold text-ink tracking-[-0.01em]">
+          <h1 className="text-3xl font-display font-bold text-ink tracking-[-0.01em]">
             {migrated ? 'Set Your Password' : 'Forgot Password'}
-          </h2>
+          </h1>
           <p className="mt-2 text-sm text-ink/70 font-display">
             {migrated
               ? 'Welcome back! Your account moved to our new site. Enter your email and we’ll send a link to set a password — your details and orders are safe.'

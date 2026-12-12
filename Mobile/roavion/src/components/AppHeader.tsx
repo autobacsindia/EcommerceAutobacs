@@ -13,46 +13,96 @@
  * Presentation only — every tap routes, nothing here fetches or decides. The
  * cart badge shows the count the cart store already holds (display only).
  */
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { Image as RNImage, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, font, radius, spacing } from '../theme';
+import { alpha, colors, elevation, font, palette, radius, spacing, fs, isDark } from '../theme';
 import { useApp } from '../store';
 import { CountBubble, PressScale } from '../ui';
+import { BrandBackdrop, useLightStatusBar } from '../ui/BrandBackdrop';
 import { useInbox } from '../notifications/useInbox';
 
-const LOGO = require('../../assets/autobacs-logo.png');
+// Dark mode: the same logo with the black wordmark in white (assets/autobacs-logo-dark.png).
+const LOGO = isDark ? require('../../assets/autobacs-logo-dark.png') : require('../../assets/autobacs-logo.png');
+/** The white-wordmark logo, for the green band in both schemes. */
+const LOGO_ON_BRAND = require('../../assets/autobacs-logo-dark.png');
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
 /** A plain line icon in the app bar, 44pt target. */
-function BarIcon({ icon, label, onPress, badge }: { icon: IconName; label: string; onPress: () => void; badge?: number }) {
+function BarIcon({ icon, label, onPress, badge, onBrand }: { icon: IconName; label: string; onPress: () => void; badge?: number; onBrand?: boolean }) {
   return (
     <PressScale onPress={onPress} haptic="selection" scaleTo={0.9} hitSlop={4} style={s.barIcon} accessibilityRole="button" accessibilityLabel={label}>
-      <Ionicons name={icon} size={24} color={colors.ink} />
+      <Ionicons name={icon} size={onBrand ? 25 : 24} color={onBrand ? palette.white : colors.ink} />
       {!!badge && badge > 0 && <CountBubble count={badge} style={s.badge} />}
     </PressScale>
   );
 }
 
 /** Grey rounded search pill (WhatsApp's "Ask Meta AI or Search"). Opens search. */
-export function SearchField({ style }: { style?: StyleProp<ViewStyle> }) {
+export function SearchField({ style, floating }: { style?: StyleProp<ViewStyle>; /** White, lifted, with a "my car" button: sits on the green band. */ floating?: boolean }) {
   const router = useRouter();
   const { garage } = useApp();
   const hint = garage ? `Search parts for your ${garage.model || garage.make}` : 'Search parts, brands or your car';
   return (
-    <PressScale
-      onPress={() => router.push('/search')}
-      haptic="selection"
-      scaleTo={0.985}
-      style={[s.search, style]}
-      accessibilityRole="search"
-      accessibilityLabel={hint}
-    >
-      <Ionicons name="search" size={19} color={colors.muted} />
-      <Text style={s.searchText} numberOfLines={1}>{hint}</Text>
+    <View style={[floating && s.searchFloatWrap, style]}>
+      <PressScale
+        onPress={() => router.push('/search')}
+        haptic="selection"
+        scaleTo={0.985}
+        style={[s.search, floating && s.searchFloat]}
+        accessibilityRole="search"
+        accessibilityLabel={hint}
+      >
+        <Ionicons name="search" size={floating ? 21 : 19} color={floating ? colors.ink2 : colors.muted} />
+        <Text style={[s.searchText, floating && s.searchTextFloat]} numberOfLines={1}>{hint}</Text>
+        {floating && (
+          <PressScale
+            onPress={() => router.push('/garage')}
+            haptic="light"
+            scaleTo={0.9}
+            style={s.searchAction}
+            accessibilityRole="button"
+            accessibilityLabel={garage ? 'My garage' : 'Add my car'}
+          >
+            <Ionicons name="car-sport-outline" size={20} color={palette.white} />
+          </PressScale>
+        )}
+      </PressScale>
+    </View>
+  );
+}
+
+/**
+ * A tab screen's title on the green band (Shop, Cart, Account…): white title,
+ * optional line under it and icons on the right. The band fades into the page.
+ */
+export function BrandHeader({ title, subtitle, right, children }: { title: string; subtitle?: string; right?: ReactNode; children?: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  useLightStatusBar();
+  return (
+    <View style={[s.brandHeader, { paddingTop: insets.top + spacing.sm }]}>
+      <BrandBackdrop fadeTo={colors.bg} ridgeAt={0.42} scale={0.55} />
+      <View style={s.brandRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.brandTitle} accessibilityRole="header" numberOfLines={1}>{title}</Text>
+          {subtitle ? <Text style={s.brandSub} numberOfLines={1}>{subtitle}</Text> : null}
+        </View>
+        {right}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+/** A round white-on-glass icon button for the green band. */
+export function BrandIconButton({ icon, label, onPress, badge }: { icon: IconName; label: string; onPress: () => void; badge?: number }) {
+  return (
+    <PressScale onPress={onPress} haptic="selection" scaleTo={0.9} hitSlop={4} style={s.brandIconBtn} accessibilityRole="button" accessibilityLabel={label}>
+      <Ionicons name={icon} size={22} color={palette.white} />
+      {!!badge && badge > 0 && <CountBubble count={badge} style={s.badge} />}
     </PressScale>
   );
 }
@@ -89,7 +139,7 @@ export function QuickChips({ chips, style }: { chips: QuickChip[]; style?: Style
           accessibilityState={{ selected: !!c.selected }}
           accessibilityLabel={c.label}
         >
-          {c.icon && <Ionicons name={c.icon} size={14} color={c.selected ? colors.green : colors.ink2} />}
+          {c.icon && <Ionicons name={c.icon} size={15} color={c.selected ? palette.white : colors.ink2} />}
           <Text style={[s.chipText, c.selected && s.chipTextOn]} numberOfLines={1}>{c.label}</Text>
         </PressScale>
       ))}
@@ -128,9 +178,44 @@ function AppHeader(_props: {
 
 export default memo(AppHeader);
 
+/**
+ * Home's top (owner's premium mockup, 2026-12-11): the green forest band with
+ * the white logo, search / updates / cart in white, then the white search bar
+ * and the chips riding the band's lower edge. It scrolls with the page.
+ */
+export const HomeHeader = memo(function HomeHeader({ chips }: { chips: QuickChip[] }) {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { cart, customer } = useApp();
+  const { unread } = useInbox();
+  useLightStatusBar();
+  return (
+    <View style={{ paddingTop: insets.top }}>
+      <BrandBackdrop fadeTo={colors.screen} ridgeAt={0.34} />
+      <View style={s.bar}>
+        <RNImage source={LOGO_ON_BRAND} style={s.logoBrand} resizeMode="contain" accessibilityRole="image" accessibilityLabel="Autobacs India" />
+        <View style={{ flex: 1 }} />
+        <BarIcon onBrand icon="search-outline" label="Search" onPress={() => router.push('/search')} />
+        {customer ? (
+          <BarIcon
+            onBrand
+            icon="notifications-outline"
+            label={unread ? `Updates, ${unread} unread` : 'Updates'}
+            onPress={() => router.push('/notifications')}
+            badge={unread}
+          />
+        ) : null}
+        <BarIcon onBrand icon="cart-outline" label={`Cart, ${cart.totalItems} items`} onPress={() => router.push('/(tabs)/cart')} badge={cart.totalItems} />
+      </View>
+      <SearchField floating style={{ marginHorizontal: spacing.lg, marginTop: spacing.xl }} />
+      <QuickChips chips={chips} style={{ paddingTop: spacing.lg, paddingBottom: spacing.xs }} />
+    </View>
+  );
+});
+
 const s = StyleSheet.create({
   wrap: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.line,
     zIndex: 2,
@@ -138,11 +223,12 @@ const s = StyleSheet.create({
   bar: { height: 56, flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: spacing.lg, paddingRight: spacing.sm },
   // The wordmark is 960×226; 32pt tall keeps "Powered By Autobacs India" legible.
   logo: { width: 136, height: 32 },
+  logoBrand: { width: 160, height: 38 },
   barIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: 4, right: 2 },
 
   titleRow: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm },
-  title: { fontFamily: font.extrabold, fontSize: 30, lineHeight: 36, letterSpacing: -0.5, color: colors.ink },
+  title: { fontFamily: font.extrabold, fontSize: fs(30), lineHeight: fs(36), letterSpacing: -0.5, color: colors.ink },
 
   search: {
     flexDirection: 'row',
@@ -153,21 +239,35 @@ const s = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.searchFill,
   },
-  searchText: { flex: 1, fontFamily: font.regular, fontSize: 15, color: colors.muted },
+  searchText: { flex: 1, fontFamily: font.regular, fontSize: fs(15), color: colors.muted },
+  searchFloatWrap: { borderRadius: radius.pill, ...elevation.e3 },
+  searchFloat: { height: 54, backgroundColor: colors.card, paddingLeft: spacing.lg + 2, paddingRight: 6 },
+  searchTextFloat: { fontSize: fs(15.5), color: colors.ink2 },
+  searchAction: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
+
+  brandHeader: { paddingBottom: spacing.xxxl },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
+  brandTitle: { fontFamily: font.extrabold, fontSize: fs(30), lineHeight: fs(36), letterSpacing: -0.5, color: palette.white },
+  brandSub: { fontFamily: font.medium, fontSize: fs(13), color: alpha(palette.white, 0.8), marginTop: 2 },
+  brandIconBtn: {
+    width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: alpha(palette.white, 0.14), borderWidth: 1, borderColor: alpha(palette.white, 0.22),
+  },
 
   chips: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    height: 34,
-    paddingHorizontal: 14,
+    height: 38,
+    paddingHorizontal: 16,
     borderRadius: radius.pill,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
+    ...elevation.e1,
   },
-  chipOn: { backgroundColor: colors.greenSoft, borderColor: colors.greenSoft },
-  chipText: { fontFamily: font.medium, fontSize: 13.5, color: colors.ink2 },
-  chipTextOn: { fontFamily: font.bold, color: colors.green },
+  chipOn: { backgroundColor: colors.green, borderColor: colors.green },
+  chipText: { fontFamily: font.medium, fontSize: fs(14), color: colors.ink2 },
+  chipTextOn: { fontFamily: font.bold, color: palette.white },
 });

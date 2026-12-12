@@ -5,7 +5,8 @@
  * here. An unknown code offers "Add as a new product" with the code filled in.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Platform, StyleSheet, Switch, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { router } from 'expo-router';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { useQuery } from '@tanstack/react-query';
@@ -16,7 +17,7 @@ import { itemsParam } from '../src/features/labels';
 import { AVAILABILITY, StatusChip } from '../src/features/status';
 import { useGodowns } from '../src/features/StockPickers';
 import { formatPaise } from '../src/lib/money';
-import { colors, radius, spacing } from '../src/theme';
+import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, ErrorState, Field, haptic, Loading, T, type InputHandle } from '../src/ui';
 
 export default function Scan() {
@@ -49,7 +50,7 @@ export default function Scan() {
   const matches = found.data?.matches ?? [];
 
   return (
-    <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
+    <KeyboardAwareScrollView bottomOffset={spacing.xl} contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
       {Platform.OS !== 'web' ? (
         <View style={styles.gun}>
           <View style={{ flex: 1 }}>
@@ -103,7 +104,7 @@ export default function Scan() {
           </>
         )
       ) : null}
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 
@@ -158,10 +159,10 @@ function ProductFacts({ l, variantId }: { l: Listing; variantId: string | null }
   );
 }
 
-const styles = StyleSheet.create({
-  camera: { height: 300, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.ink },
+const styles = themed(() => ({
+  camera: { height: 300, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.darkSurface },
   frame: { position: 'absolute', left: '12%', right: '12%', top: '35%', height: '30%', borderWidth: 2, borderColor: colors.white, borderRadius: radius.md },
   gun: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.card, borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.line },
   stock: { backgroundColor: colors.page, borderRadius: radius.md, padding: spacing.md, gap: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-});
+}));

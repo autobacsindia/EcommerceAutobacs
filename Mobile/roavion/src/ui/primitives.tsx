@@ -7,7 +7,7 @@ import { type ReactNode } from 'react';
 import { Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
-import { CHROME_FONT_SCALE, colors, elevation, font, inr, radius, spacing, type } from '../theme';
+import { CHROME_FONT_SCALE, isDark, colors, elevation, font, inr, radius, spacing, type, fs } from '../theme';
 import { PressScale, type HapticKind } from './motion';
 import { StripeLoader, Stripes } from './loaders';
 
@@ -34,7 +34,7 @@ export type ButtonVariant = 'primary' | 'green' | 'outline' | 'ghost' | 'light' 
 
 const BTN: Record<ButtonVariant, { bg: string; fg: string; border: string; onDarkLoader: boolean }> = {
   /** Ink-black pill — the default call to action ("Buy now", "Continue"). */
-  primary: { bg: colors.ink, fg: colors.white, border: colors.ink, onDarkLoader: true },
+  primary: { bg: colors.ink, fg: colors.onInk, border: colors.ink, onDarkLoader: !isDark },
   /** Brand green — use for the one green action on a screen ("Add to cart", "Pay"). */
   green: { bg: colors.green, fg: colors.white, border: colors.green, onDarkLoader: true },
   /** Hairline ink outline — secondary action. */
@@ -42,7 +42,7 @@ const BTN: Record<ButtonVariant, { bg: string; fg: string; border: string; onDar
   /** Text-only. */
   ghost: { bg: 'transparent', fg: colors.ink2, border: 'transparent', onDarkLoader: false },
   /** White pill on dark/photo backgrounds (hero CTA). */
-  light: { bg: colors.white, fg: colors.ink, border: colors.white, onDarkLoader: false },
+  light: { bg: colors.white, fg: colors.onAccent, border: colors.white, onDarkLoader: false },
   /** White outline on dark/video (Reels "Add to cart"). */
   outlineLight: { bg: 'transparent', fg: colors.white, border: colors.white, onDarkLoader: true },
 };
@@ -360,7 +360,7 @@ const BADGE: Record<BadgeTone, { bg: string; fg: string }> = {
   green: { bg: colors.greenSoft, fg: colors.green },
   red: { bg: colors.redSoft, fg: colors.red },
   grey: { bg: colors.page, fg: colors.muted },
-  ink: { bg: colors.ink, fg: colors.white },
+  ink: { bg: colors.ink, fg: colors.onInk },
   gold: { bg: colors.goldSoft, fg: colors.ink2 },
   solidGreen: { bg: colors.green, fg: colors.white },
   solidRed: { bg: colors.red, fg: colors.white },
@@ -502,9 +502,9 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
-    borderColor: colors.white,
+    borderColor: colors.card,
   },
-  bubbleText: { fontFamily: font.bold, fontSize: 10, color: colors.white, lineHeight: 13 },
+  bubbleText: { fontFamily: font.bold, fontSize: fs(10), color: colors.white, lineHeight: fs(13) },
 
   glass: {
     flexDirection: 'row',
@@ -517,18 +517,18 @@ const s = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
   },
-  chipText: { fontFamily: font.medium, fontSize: 13 },
-  chipAction: { fontFamily: font.bold, fontSize: 13 },
+  chipText: { fontFamily: font.medium, fontSize: fs(13) },
+  chipAction: { fontFamily: font.bold, fontSize: fs(13) },
 
   priceRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 },
   price: { fontFamily: font.bold },
   mrp: { fontFamily: font.regular, textDecorationLine: 'line-through' },
   off: { fontFamily: font.bold, color: colors.red },
-  festive: { fontFamily: font.bold, fontSize: 11, letterSpacing: 0.3, marginBottom: 2 },
+  festive: { fontFamily: font.bold, fontSize: fs(11), letterSpacing: 0.3, marginBottom: 2 },
 
   ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  ratingNum: { fontFamily: font.bold, fontSize: 12, marginLeft: 4 },
-  ratingCount: { fontFamily: font.regular, fontSize: 12, marginLeft: 2 },
+  ratingNum: { fontFamily: font.bold, fontSize: fs(12), marginLeft: 4 },
+  ratingCount: { fontFamily: font.regular, fontSize: fs(12), marginLeft: 2 },
 
   badge: {
     flexDirection: 'row',
@@ -539,12 +539,12 @@ const s = StyleSheet.create({
     borderRadius: radius.sm,
     alignSelf: 'flex-start',
   },
-  badgeText: { fontFamily: font.bold, fontSize: 11, letterSpacing: 0.2 },
+  badgeText: { fontFamily: font.bold, fontSize: fs(11), letterSpacing: 0.2 },
 
   section: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.md, marginBottom: spacing.md },
   overRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
   seeAll: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4 },
-  seeAllText: { fontFamily: font.semibold, fontSize: 13, color: colors.green },
+  seeAllText: { fontFamily: font.semibold, fontSize: fs(13), color: colors.green },
 
   card: {
     backgroundColor: colors.card,

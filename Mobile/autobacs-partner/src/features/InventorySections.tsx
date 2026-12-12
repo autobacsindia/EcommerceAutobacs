@@ -3,10 +3,10 @@
  * inventory: codes and tax, which cars it fits, MRP and warranty, size and
  * weight, and variants. Strings only; lib/inventoryForm turns them into API fields.
  */
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { InventoryErrors, InventoryForm } from '../lib/inventoryForm';
-import { colors, radius, spacing } from '../theme';
+import { colors, radius, spacing, themed } from '../theme';
 import { Button, Field, Section, T } from '../ui';
 import { BarcodeField } from './BarcodeField';
 
@@ -103,7 +103,7 @@ export function InventorySections({ form, onChange, errors, isNew }: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   variant: { borderBottomWidth: 1, borderColor: colors.line, paddingBottom: spacing.sm, marginBottom: spacing.sm },
   car: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, padding: spacing.sm, marginBottom: spacing.sm },
-});
+}));

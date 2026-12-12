@@ -12,13 +12,20 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { fetchCategories } from '../../src/api/catalogue';
-import AppHeader, { ScreenTitle, SearchField } from '../../src/components/AppHeader';
+import { BrandHeader, BrandIconButton, SearchField } from '../../src/components/AppHeader';
+import { StatusScrim } from '../../src/ui/BrandBackdrop';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useApp } from '../../src/store';
 import ProductListing from '../../src/components/ProductListing';
 import { DepartmentGrid } from '../../src/home/Collections';
 import { colors, spacing } from '../../src/theme';
 
 export default function ShopScreen() {
   const [slug, setSlug] = useState<string | null>(null);
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { cart } = useApp();
 
   const categories = useQuery({ queryKey: ['categories'], queryFn: () => fetchCategories() });
   // Top-level departments only: every sub-category would make a wall, not a grid.
@@ -28,11 +35,15 @@ export default function ShopScreen() {
   return (
     <View style={s.screen}>
       <ProductListing
-        stickyTop={<AppHeader />}
         topSlot={
           <>
-            <ScreenTitle title="Shop" />
-            <SearchField style={{ marginHorizontal: spacing.lg, marginBottom: spacing.sm }} />
+            <BrandHeader
+              title="Shop"
+              subtitle="Genuine parts for your car"
+              right={<BrandIconButton icon="cart-outline" label={`Cart, ${cart.totalItems} items`} badge={cart.totalItems} onPress={() => router.push('/(tabs)/cart')} />}
+            >
+              <SearchField floating style={{ marginHorizontal: spacing.lg, marginTop: spacing.lg }} />
+            </BrandHeader>
             <DepartmentGrid categories={parents} loading={categories.isLoading} />
           </>
         }
@@ -43,6 +54,7 @@ export default function ShopScreen() {
         chips={parents}
         onPickChip={setSlug}
       />
+      <StatusScrim height={insets.top} />
     </View>
   );
 }

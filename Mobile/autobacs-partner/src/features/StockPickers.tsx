@@ -3,14 +3,14 @@
  * the serial-number list a serial-tracked product's moves need.
  */
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api';
 import type { Godown, SerialUnit } from '../api/types';
 import { addSerial, addSerials, MAIN, openGodowns } from './godowns';
 import { godownsKey } from './listingCache';
-import { colors, radius, spacing } from '../theme';
+import { colors, radius, spacing, themed } from '../theme';
 import { Chips, Field, T } from '../ui';
 
 export const useGodowns = () => useQuery({ queryKey: godownsKey, queryFn: () => api.listGodowns(), staleTime: 60_000 });
@@ -85,8 +85,8 @@ export function SerialList({ value, onChange, label, hint, pick = [] }: {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card },
   offer: { borderStyle: 'dashed', borderColor: colors.green },
-});
+}));

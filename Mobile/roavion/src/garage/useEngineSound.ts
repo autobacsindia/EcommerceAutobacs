@@ -3,7 +3,8 @@
  *
  * - Once the garage has opened: the start-up plays, then the idle loops until
  *   the screen loses focus or unmounts; pauses while the app is in the background.
- * - Mute is remembered on this phone.
+ * - Mute is remembered on this phone; Settings → Sounds (off, or volume 0)
+ *   silences it too, and its volume sets how loud the engine is.
  * - Plays nicely with the phone: it honours the iPhone silent switch and mixes
  *   with (never stops) the customer's music or a call.
  */
@@ -13,6 +14,7 @@ import { useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { createEngineController, type EngineController } from './engineSound';
+import { effectiveVolume, getSettings, useSettings } from '../settings';
 
 const MUTE_KEY = 'roavion.garage.engineMuted';
 // Cut from our own Hilux recording by scripts/cut-engine-recording.mjs.
@@ -37,6 +39,7 @@ async function loadMuted(): Promise<boolean> {
 export function useEngineSound(ready: boolean) {
   const [muted, setMuted] = useState<boolean | null>(mutedCache);
   const [focused, setFocused] = useState(false);
+  const silenced = effectiveVolume(useSettings()) === 0;
   const engine = useRef<EngineController | null>(null);
 
   useEffect(() => {
@@ -52,6 +55,8 @@ export function useEngineSound(ready: boolean) {
         muted: true, // until the saved choice is read
       },
       START_IDLE_HANDOFF_MS,
+      undefined,
+      () => effectiveVolume(getSettings()),
     );
     const sub = AppState.addEventListener('change', (s) => engine.current?.update({ foreground: s === 'active' }));
     return () => {
@@ -71,8 +76,8 @@ export function useEngineSound(ready: boolean) {
   );
 
   useEffect(() => {
-    engine.current?.update({ open: focused && ready, muted: muted ?? true });
-  }, [focused, ready, muted]);
+    engine.current?.update({ open: focused && ready, muted: (muted ?? true) || silenced });
+  }, [focused, ready, muted, silenced]);
 
   const toggleMute = useCallback(() => {
     const next = !(muted ?? false);

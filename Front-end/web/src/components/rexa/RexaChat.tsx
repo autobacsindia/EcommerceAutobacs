@@ -28,7 +28,7 @@ import { trackContact } from '@/lib/contactTracking';
 import RexaText from './RexaText';
 import { MOOD_IMAGE, MOOD_LABEL, REXA_FULL_IMAGE, type RexaMood } from './rexaMoods';
 import { REXA, moodForDraft } from './rexaCharacter';
-import { isSoundOn, playRexaRev, setSoundOn } from './rexaSound';
+import { isSoundOn, playRexaHello, setSoundOn, stopRexaVoice } from './rexaSound';
 import {
   getRexaStatus, safeMore, streamRexa, type HistoryTurn, type RexaMore, type RexaCard, type RexaEvent, type RexaOrderLink, type RexaStatus,
 } from './rexaApi';
@@ -179,9 +179,11 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
 
   useEffect(() => { setSoundOnState(isSoundOn()); }, []);
 
-  // Her entrance: a throttle rev each time the chat opens (from a tap, so browsers allow it).
+  // Her entrance: she says hi in her own voice when the chat opens (from a tap, so
+  // browsers allow it), and stops talking when it closes.
   useEffect(() => {
-    if (open) playRexaRev();
+    if (open) playRexaHello();
+    else stopRexaVoice();
   }, [open]);
 
   // Who is asking (signed in?) — refreshed on open, so signing in shows "Hi Anu".
@@ -311,6 +313,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
     const next = !soundOn;
     setSoundOn(next);
     setSoundOnState(next);
+    if (!next) stopRexaVoice();
     capture('rexa_sound', { on: next });
   };
 
@@ -325,7 +328,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
   const signedIn = status?.signedIn === true;
   const firstName = status?.firstName;
   const typing = !busy && draft.trim().length > 0;
-  const phaseText = phase === 'looking' ? 'Checking the garage…' : phase === 'thinking' ? 'Cooking something up…' : typing ? 'Reading you… 👀' : REXA.tagline;
+  const phaseText = phase === 'looking' ? 'Raiding the warehouse…' : phase === 'thinking' ? 'Cooking something spicy…' : typing ? 'Ooh, typing… I’m watching 👀' : REXA.tagline;
   const loginHref = `/login?redirect=${encodeURIComponent(pathname || '/')}`;
   const teamLink = whatsappLink('Hi Autobacs India! I was chatting with Rexa on the website and need help.');
 

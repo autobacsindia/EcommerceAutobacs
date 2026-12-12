@@ -123,6 +123,7 @@ export default function MeScreen() {
         )}
       </Card>
       <Button label="Starred messages" variant="outline" icon="star-outline" onPress={() => router.push('/starred')} />
+      <Button label="Settings — dark mode, sounds, text size" variant="outline" icon="settings-outline" onPress={() => router.push('/settings')} />
       <Card style={{ gap: spacing.sm }}>
         <T kind="h2">Notifications</T>
         {permission === 'denied' ? (

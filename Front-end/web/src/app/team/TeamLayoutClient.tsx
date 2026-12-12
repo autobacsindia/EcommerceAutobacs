@@ -215,6 +215,8 @@ export default function TeamLayoutClient({
         // Every page: the menu is a slim icon strip that opens over the page on
         // hover, keyboard focus, or the menu button (phones, touch tablets).
         hoverRail
+        // "Find a page" box at the top of the menu (/ or Ctrl/⌘+K).
+        searchable
         // Tasks wants the room.
         tightPage={pathname === '/team/tasks' || pathname.startsWith('/team/tasks/')}
         heading={<h2 className="pn-title truncate text-lg text-gray-900 md:text-xl">{current?.label || `${teamLabel} Team`}</h2>}

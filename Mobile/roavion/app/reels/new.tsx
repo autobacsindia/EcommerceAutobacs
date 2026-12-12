@@ -8,9 +8,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -29,8 +26,9 @@ import { pickerErrorText } from '../../src/reels/videoType';
 import { reelKeys } from '../../src/reels/useReels';
 import { ProgressRing } from '../../src/reels/ProgressRing';
 import { useApp } from '../../src/store';
-import { alpha, colors, elevation, font, palette, radius, spacing, type } from '../../src/theme';
+import { alpha, colors, elevation, font, palette, radius, spacing, type, fs } from '../../src/theme';
 import { GlassChip, Overline, PremiumButton, Price, PressScale, StripeLoader, Stripes, haptic } from '../../src/ui';
+import { KeyboardPage } from '../../src/ui/KeyboardPage';
 
 const MAX_SECONDS = 60;
 /** Client-side guard only; the server's maxBytes (and its size check) is the real limit. */
@@ -286,123 +284,123 @@ export default function NewReelScreen() {
   const steps = [!!video, !!product, caption.trim().length > 0];
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
-      <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + 120 }} keyboardShouldPersistTaps="handled">
-        {REELS_MOCK && (
-          <View style={s.demoNote}>
-            <Ionicons name="information-circle" size={16} color={colors.ink2} />
-            <Text style={s.demoText}>Demo mode: nothing is uploaded. Your video stays on this phone.</Text>
-          </View>
-        )}
+    <KeyboardPage style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + 120 }}
+      footer={
+        <View style={[s.bar, { paddingBottom: insets.bottom + spacing.md }]}>
+          <PremiumButton
+            label={!video ? 'Add a video to continue' : !product ? 'Tag a product to continue' : 'Post for review'}
+            icon={canPost ? 'arrow-up-circle-outline' : undefined}
+            onPress={post}
+            disabled={!canPost}
+            full
+          />
+        </View>
+      }
+    >
+      {REELS_MOCK && (
+        <View style={s.demoNote}>
+          <Ionicons name="information-circle" size={16} color={colors.ink2} />
+          <Text style={s.demoText}>Demo mode: nothing is uploaded. Your video stays on this phone.</Text>
+        </View>
+      )}
 
-        {/* 1 — video */}
-        <StepHead n={1} title="Your video" done={steps[0]} />
-        {video ? (
-          <View style={s.previewRow}>
-            <View style={s.preview}>
-              <Preview uri={video.uri} />
-              <GlassChip icon="time-outline" label={`${Math.round(video.durationSec)}s`} style={s.duration} />
-            </View>
-            <View style={{ flex: 1, gap: spacing.md }}>
-              <View style={s.tip}>
-                <Ionicons name="sparkles-outline" size={16} color={colors.green} />
-                <Text style={s.help}>Looks good! Vertical videos with the product clearly in view do best.</Text>
-              </View>
-              <PremiumButton label="Change video" variant="outline" size="sm" icon="swap-horizontal" onPress={pick} />
-            </View>
+      {/* 1 — video */}
+      <StepHead n={1} title="Your video" done={steps[0]} />
+      {video ? (
+        <View style={s.previewRow}>
+          <View style={s.preview}>
+            <Preview uri={video.uri} />
+            <GlassChip icon="time-outline" label={`${Math.round(video.durationSec)}s`} style={s.duration} />
           </View>
-        ) : (
-          <View style={s.pickHero}>
-            <Stripes width={16} height={5} gap={4} onDark />
-            <Text style={s.pickTitle}>Show off the gear on your car</Text>
-            <Text style={s.pickBody}>Up to {MAX_SECONDS} seconds · under 100 MB · MP4, MOV or 3GP</Text>
-            <View style={s.pickRow}>
-              <PremiumButton label="Record" icon="videocam" variant="green" onPress={record} style={{ flex: 1 }} />
-              <PremiumButton label="Gallery" icon="images-outline" variant="light" onPress={pick} style={{ flex: 1 }} />
+          <View style={{ flex: 1, gap: spacing.md }}>
+            <View style={s.tip}>
+              <Ionicons name="sparkles-outline" size={16} color={colors.green} />
+              <Text style={s.help}>Looks good! Vertical videos with the product clearly in view do best.</Text>
             </View>
+            <PremiumButton label="Change video" variant="outline" size="sm" icon="swap-horizontal" onPress={pick} />
           </View>
-        )}
-
-        {/* 2 — product */}
-        <StepHead n={2} title="Tag the product" done={steps[1]} />
-        {product ? (
-          <View style={s.tagged}>
-            <Image source={{ uri: product.image }} style={s.tagImg} contentFit="contain" />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={s.tagTitle} numberOfLines={2}>{product.name}</Text>
-              <Price price={product.price} mrp={product.mrp} offPercent={product.discountPercent} size="sm" />
-            </View>
-            <PressScale onPress={() => setProduct(null)} hitSlop={10} haptic="selection" accessibilityLabel="Remove product">
-              <Ionicons name="close-circle" size={24} color={colors.chrome} />
-            </PressScale>
+        </View>
+      ) : (
+        <View style={s.pickHero}>
+          <Stripes width={16} height={5} gap={4} onDark />
+          <Text style={s.pickTitle}>Show off the gear on your car</Text>
+          <Text style={s.pickBody}>Up to {MAX_SECONDS} seconds · under 100 MB · MP4, MOV or 3GP</Text>
+          <View style={s.pickRow}>
+            <PremiumButton label="Record" icon="videocam" variant="green" onPress={record} style={{ flex: 1 }} />
+            <PremiumButton label="Gallery" icon="images-outline" variant="light" onPress={pick} style={{ flex: 1 }} />
           </View>
-        ) : (
-          <>
-            <View style={s.searchBox}>
-              <Ionicons name="search" size={18} color={colors.steel} />
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search Autobacs products"
-                placeholderTextColor={colors.steel}
-                style={s.searchInput}
-                returnKeyType="search"
-                autoCorrect={false}
-              />
-              {results.isFetching && <StripeLoader size="sm" label="Searching" />}
+        </View>
+      )}
+
+      {/* 2 — product */}
+      <StepHead n={2} title="Tag the product" done={steps[1]} />
+      {product ? (
+        <View style={s.tagged}>
+          <Image source={{ uri: product.image }} style={s.tagImg} contentFit="contain" />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={s.tagTitle} numberOfLines={2}>{product.name}</Text>
+            <Price price={product.price} mrp={product.mrp} offPercent={product.discountPercent} size="sm" />
+          </View>
+          <PressScale onPress={() => setProduct(null)} hitSlop={10} haptic="selection" accessibilityLabel="Remove product">
+            <Ionicons name="close-circle" size={24} color={colors.chrome} />
+          </PressScale>
+        </View>
+      ) : (
+        <>
+          <View style={s.searchBox}>
+            <Ionicons name="search" size={18} color={colors.steel} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search Autobacs products"
+              placeholderTextColor={colors.steel}
+              style={s.searchInput}
+              returnKeyType="search"
+              autoCorrect={false}
+            />
+            {results.isFetching && <StripeLoader size="sm" label="Searching" />}
+          </View>
+          {search.length < 2 && <Text style={s.hint}>Type at least 2 letters — e.g. “wiper” or “seat cover”.</Text>}
+          {search.length >= 2 && results.data && results.data.products.length === 0 && (
+            <Text style={s.hint}>No products match “{search}”.</Text>
+          )}
+          {results.isError && <Text style={[s.hint, { color: colors.red }]}>Search failed. Check your connection.</Text>}
+          {(results.data?.products ?? []).length > 0 && (
+            <View style={s.results}>
+              {(results.data?.products ?? []).map((p, i) => (
+                <PressScale
+                  key={p.id}
+                  haptic="selection"
+                  scaleTo={0.98}
+                  style={[s.result, i > 0 && s.resultDivider]}
+                  onPress={() => {
+                    setProduct(p);
+                    setQuery('');
+                  }}
+                  accessibilityLabel={`Tag ${p.name}`}
+                >
+                  <Image source={{ uri: p.image }} style={s.resultImg} contentFit="contain" />
+                  <Text style={s.resultTitle} numberOfLines={2}>{p.name}</Text>
+                  <Price price={p.price} size="sm" hideOff />
+                </PressScale>
+              ))}
             </View>
-            {search.length < 2 && <Text style={s.hint}>Type at least 2 letters — e.g. “wiper” or “seat cover”.</Text>}
-            {search.length >= 2 && results.data && results.data.products.length === 0 && (
-              <Text style={s.hint}>No products match “{search}”.</Text>
-            )}
-            {results.isError && <Text style={[s.hint, { color: colors.red }]}>Search failed. Check your connection.</Text>}
-            {(results.data?.products ?? []).length > 0 && (
-              <View style={s.results}>
-                {(results.data?.products ?? []).map((p, i) => (
-                  <PressScale
-                    key={p.id}
-                    haptic="selection"
-                    scaleTo={0.98}
-                    style={[s.result, i > 0 && s.resultDivider]}
-                    onPress={() => {
-                      setProduct(p);
-                      setQuery('');
-                    }}
-                    accessibilityLabel={`Tag ${p.name}`}
-                  >
-                    <Image source={{ uri: p.image }} style={s.resultImg} contentFit="contain" />
-                    <Text style={s.resultTitle} numberOfLines={2}>{p.name}</Text>
-                    <Price price={p.price} size="sm" hideOff />
-                  </PressScale>
-                ))}
-              </View>
-            )}
-          </>
-        )}
+          )}
+        </>
+      )}
 
-        {/* 3 — caption */}
-        <StepHead n={3} title="Caption" done={steps[2]} optional />
-        <TextInput
-          value={caption}
-          onChangeText={(t) => setCaption(t.slice(0, CAPTION_MAX))}
-          placeholder="What do you love about it?"
-          placeholderTextColor={colors.steel}
-          style={s.caption}
-          multiline
-        />
-        <Text style={[s.hint, { textAlign: 'right' }]}>{caption.length}/{CAPTION_MAX}</Text>
-      </ScrollView>
-
-      <View style={[s.bar, { paddingBottom: insets.bottom + spacing.md }]}>
-        <PremiumButton
-          label={!video ? 'Add a video to continue' : !product ? 'Tag a product to continue' : 'Post for review'}
-          icon={canPost ? 'arrow-up-circle-outline' : undefined}
-          onPress={post}
-          disabled={!canPost}
-          full
-        />
-      </View>
-    </KeyboardAvoidingView>
+      {/* 3 — caption */}
+      <StepHead n={3} title="Caption" done={steps[2]} optional />
+      <TextInput
+        value={caption}
+        onChangeText={(t) => setCaption(t.slice(0, CAPTION_MAX))}
+        placeholder="What do you love about it?"
+        placeholderTextColor={colors.steel}
+        style={s.caption}
+        multiline
+      />
+      <Text style={[s.hint, { textAlign: 'right' }]}>{caption.length}/{CAPTION_MAX}</Text>
+    </KeyboardPage>
   );
 }
 
@@ -425,23 +423,23 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
     backgroundColor: colors.goldSoft, padding: spacing.md, borderRadius: radius.md, marginBottom: spacing.sm,
   },
-  demoText: { flex: 1, fontFamily: font.medium, fontSize: 12.5, color: colors.ink2 },
+  demoText: { flex: 1, fontFamily: font.medium, fontSize: fs(12.5), color: colors.ink2 },
   stepHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.xl, marginBottom: spacing.md },
   stepNum: {
     width: 30, height: 30, borderRadius: 15, borderWidth: 1.5, borderColor: colors.chrome,
-    alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card,
   },
   stepNumDone: { backgroundColor: colors.green, borderColor: colors.green },
-  stepNumText: { fontFamily: font.heading, fontSize: 13, color: colors.ink2 },
-  hint: { fontFamily: font.regular, fontSize: 12, color: colors.muted, marginTop: spacing.sm },
-  help: { flex: 1, fontFamily: font.regular, fontSize: 13, color: colors.ink2, lineHeight: 18 },
+  stepNumText: { fontFamily: font.heading, fontSize: fs(13), color: colors.ink2 },
+  hint: { fontFamily: font.regular, fontSize: fs(12), color: colors.muted, marginTop: spacing.sm },
+  help: { flex: 1, fontFamily: font.regular, fontSize: fs(13), color: colors.ink2, lineHeight: fs(18) },
   tip: { flexDirection: 'row', gap: spacing.sm, backgroundColor: colors.greenFaint, borderRadius: radius.md, padding: spacing.md },
 
   pickHero: {
     backgroundColor: colors.carbon, borderRadius: radius.xl, padding: spacing.xl, gap: spacing.sm, overflow: 'hidden', ...elevation.e2,
   },
-  pickTitle: { fontFamily: font.heading, fontSize: 20, lineHeight: 26, color: colors.white, marginTop: spacing.sm },
-  pickBody: { fontFamily: font.regular, fontSize: 13, color: colors.onDarkMuted },
+  pickTitle: { fontFamily: font.heading, fontSize: fs(20), lineHeight: fs(26), color: colors.white, marginTop: spacing.sm },
+  pickBody: { fontFamily: font.regular, fontSize: fs(13), color: colors.onDarkMuted },
   pickRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
 
   previewRow: { flexDirection: 'row', gap: spacing.lg, alignItems: 'center' },
@@ -452,24 +450,24 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.card,
     borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, paddingHorizontal: spacing.lg, height: 50, ...elevation.e1,
   },
-  searchInput: { flex: 1, fontFamily: font.regular, fontSize: 15, color: colors.ink },
+  searchInput: { flex: 1, fontFamily: font.regular, fontSize: fs(15), color: colors.ink },
   results: { marginTop: spacing.md, backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
   result: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
   resultDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-  resultImg: { width: 48, height: 48, borderRadius: radius.sm, backgroundColor: colors.white },
-  resultTitle: { flex: 1, fontFamily: font.medium, fontSize: 13.5, lineHeight: 18, color: colors.ink },
+  resultImg: { width: 48, height: 48, borderRadius: radius.sm, backgroundColor: colors.card },
+  resultTitle: { flex: 1, fontFamily: font.medium, fontSize: fs(13.5), lineHeight: fs(18), color: colors.ink },
 
   tagged: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.card, padding: spacing.md,
     borderRadius: radius.lg, borderWidth: 1.5, borderColor: colors.green, ...elevation.e1,
   },
-  tagImg: { width: 56, height: 56, borderRadius: radius.sm, backgroundColor: colors.white },
-  tagOver: { fontFamily: font.medium, fontSize: 11.5, color: colors.muted },
-  tagTitle: { fontFamily: font.semibold, fontSize: 14, lineHeight: 19, color: colors.ink },
+  tagImg: { width: 56, height: 56, borderRadius: radius.sm, backgroundColor: colors.card },
+  tagOver: { fontFamily: font.medium, fontSize: fs(11.5), color: colors.muted },
+  tagTitle: { fontFamily: font.semibold, fontSize: fs(14), lineHeight: fs(19), color: colors.ink },
 
   caption: {
     minHeight: 110, backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line,
-    padding: spacing.lg, fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: colors.ink, textAlignVertical: 'top',
+    padding: spacing.lg, fontFamily: font.regular, fontSize: fs(15), lineHeight: fs(21), color: colors.ink, textAlignVertical: 'top',
   },
 
   bar: {
@@ -482,17 +480,17 @@ const s = StyleSheet.create({
   centerText: { textAlign: 'center', maxWidth: 320 },
   ringInner: { width: 144, height: 144, borderRadius: 72, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.carbon },
   ringShade: { ...StyleSheet.absoluteFill, backgroundColor: alpha(palette.ink, 0.45) },
-  ringPct: { fontFamily: font.extrabold, fontSize: 30, color: colors.white },
+  ringPct: { fontFamily: font.extrabold, fontSize: fs(30), color: colors.white },
 
   timeline: { flexDirection: 'row', marginTop: spacing.xl, alignSelf: 'stretch', justifyContent: 'space-between' },
   tlItem: { flex: 1, alignItems: 'center' },
   tlTrack: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', justifyContent: 'center' },
   tlDot: {
-    width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colors.chrome, backgroundColor: colors.white,
+    width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colors.chrome, backgroundColor: colors.card,
     alignItems: 'center', justifyContent: 'center', zIndex: 1,
   },
   tlDotDone: { backgroundColor: colors.green, borderColor: colors.green },
   tlDotNow: { borderColor: colors.green, borderWidth: 6 },
   tlLine: { position: 'absolute', left: '50%', right: '-50%', height: 2, backgroundColor: colors.line },
-  tlLabel: { fontFamily: font.medium, fontSize: 12, color: colors.ink2, marginTop: spacing.sm, textAlign: 'center' },
+  tlLabel: { fontFamily: font.medium, fontSize: fs(12), color: colors.ink2, marginTop: spacing.sm, textAlign: 'center' },
 });

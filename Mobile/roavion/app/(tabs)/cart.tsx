@@ -7,18 +7,17 @@
  */
 import { useCallback, useState } from 'react';
 import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BrandHeader } from '../../src/components/AppHeader';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Photo } from '../../src/components/ui';
-import { colors, font, inr, radius, spacing, type } from '../../src/theme';
+import { colors, font, inr, radius, spacing, type, fs } from '../../src/theme';
 import { ApiError } from '../../src/api/client';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, PressScale } from '../../src/ui';
 import { useApp } from '../../src/store';
 
 export default function CartScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { cart, cartBusy, cartError, refreshCart, setQuantity, removeItem, customer } = useApp();
   const [refreshing, setRefreshing] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -59,16 +58,12 @@ export default function CartScreen() {
 
   const soldOut = cart.items.some((i) => i.stock === 'out');
 
-  // WhatsApp-style large bold title.
+  // Premium green band with the title (owner's mockup, 2026-12-11).
   const header = (
-    <View style={[s.header, { paddingTop: insets.top + spacing.md }]}>
-      <Text style={s.title} accessibilityRole="header">Cart</Text>
-      {cart.items.length > 0 && (
-        <Text style={s.subtitle}>
-          {cart.totalItems} {cart.totalItems === 1 ? 'item' : 'items'}
-        </Text>
-      )}
-    </View>
+    <BrandHeader
+      title="Cart"
+      subtitle={cart.items.length > 0 ? `${cart.totalItems} ${cart.totalItems === 1 ? 'item' : 'items'}` : undefined}
+    />
   );
 
   if (!cart.items.length) {
@@ -225,33 +220,30 @@ export default function CartScreen() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white },
-  header: { backgroundColor: colors.white, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  title: { fontFamily: font.extrabold, fontSize: 30, color: colors.ink, letterSpacing: -0.5 },
-  subtitle: { ...type.small, color: colors.muted },
+  screen: { flex: 1, backgroundColor: colors.card },
 
-  list: { backgroundColor: colors.white, marginBottom: spacing.md },
+  list: { backgroundColor: colors.card, marginBottom: spacing.md },
   line: { flexDirection: 'row', gap: spacing.md, paddingVertical: spacing.md, alignItems: 'flex-start' },
   // Hairline divider inset past the photo, like chat rows.
   lineDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line, marginLeft: 0 },
   imageWrap: {
-    width: 56, height: 56, borderRadius: 28, overflow: 'hidden', backgroundColor: colors.white,
+    width: 56, height: 56, borderRadius: 28, overflow: 'hidden', backgroundColor: colors.card,
     borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
   },
   image: { width: 56, height: 56 },
   lineBody: { flex: 1, gap: 2 },
   lineTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
-  name: { flex: 1, fontFamily: font.semibold, fontSize: 15, lineHeight: 20, color: colors.ink },
+  name: { flex: 1, fontFamily: font.semibold, fontSize: fs(15), lineHeight: fs(20), color: colors.ink },
   unit: { ...type.small, color: colors.muted },
   outText: { color: colors.red, fontFamily: font.semibold },
   lowText: { color: colors.ink2, fontFamily: font.semibold },
-  lineTotal: { fontFamily: font.heading, fontSize: 15, color: colors.ink },
+  lineTotal: { fontFamily: font.heading, fontSize: fs(15), color: colors.ink },
   stepper: {
     flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', marginTop: spacing.sm,
     borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, padding: 2,
   },
   stepBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  qty: { fontFamily: font.bold, fontSize: 14, color: colors.ink, minWidth: 28, textAlign: 'center' },
+  qty: { fontFamily: font.bold, fontSize: fs(14), color: colors.ink, minWidth: 28, textAlign: 'center' },
 
   note: {
     flexDirection: 'row', gap: spacing.sm, alignItems: 'center', padding: spacing.md,
@@ -263,13 +255,13 @@ const s = StyleSheet.create({
   trustText: { ...type.tiny, color: colors.muted },
 
   bar: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.white,
+    position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.card,
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line,
     padding: spacing.lg, gap: spacing.md,
   },
   barRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   barWords: { flex: 1, minWidth: 0 },
-  barLabel: { fontFamily: font.semibold, fontSize: 15, color: colors.ink },
+  barLabel: { fontFamily: font.semibold, fontSize: fs(15), color: colors.ink },
   barHint: { ...type.caption, color: colors.muted },
   barHintRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
   stale: {
@@ -277,8 +269,8 @@ const s = StyleSheet.create({
     paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.md, backgroundColor: colors.goldSoft,
   },
   staleText: { ...type.caption, color: colors.ink2, flex: 1 },
-  staleAction: { fontFamily: font.bold, fontSize: 13, color: colors.green },
-  barTotal: { fontFamily: font.extrabold, fontSize: 22, color: colors.ink },
+  staleAction: { fontFamily: font.bold, fontSize: fs(13), color: colors.green },
+  barTotal: { fontFamily: font.extrabold, fontSize: fs(22), color: colors.ink },
   warnRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  warn: { fontFamily: font.medium, fontSize: 12, color: colors.red },
+  warn: { fontFamily: font.medium, fontSize: fs(12), color: colors.red },
 });

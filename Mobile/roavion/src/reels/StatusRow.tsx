@@ -11,7 +11,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import type { Reel } from '../api/reels';
-import { colors, font, spacing } from '../theme';
+import { colors, font, spacing, fs } from '../theme';
 import { PressScale, Shimmer } from '../ui';
 
 const TEAM_BADGE = require('../../assets/icon.png');
@@ -156,8 +156,8 @@ const s = StyleSheet.create({
   mine: { width: SIZE - 4, height: SIZE - 4, borderRadius: (SIZE - 4) / 2, backgroundColor: colors.page },
   plus: {
     position: 'absolute', right: 0, bottom: 0, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.green,
-    alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.white,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.card,
   },
-  initial: { fontFamily: font.heading, fontSize: 22, color: colors.white },
-  name: { fontFamily: font.medium, fontSize: 12, color: colors.ink, marginTop: 6, textAlign: 'center' },
+  initial: { fontFamily: font.heading, fontSize: fs(22), color: colors.white },
+  name: { fontFamily: font.medium, fontSize: fs(12), color: colors.ink, marginTop: 6, textAlign: 'center' },
 });

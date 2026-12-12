@@ -1,9 +1,25 @@
 /**
- * RV Chats design tokens (copied from the Autobacs Team app) — light, website-matched (the owner rejected dark
- * mobile designs). Matches the approved mockup (hr-mockups.html, 2026-11-22) and
- * the other Autobacs apps. Screens import from here; no screen hard-codes a hex.
+ * RV Chats design tokens. Light is the default and matches the website (the
+ * owner rejected dark-only designs); Dark is an opt-in from Settings, and
+ * "Same as phone" follows the phone when the app starts.
+ *
+ * Screens import `colors` from here; no screen hard-codes a hex. The palette is
+ * chosen ONCE, before any screen's StyleSheet is made, from the settings saved
+ * on the phone — so every screen is the same scheme (no half-dark screens). A
+ * change of theme restarts the app (app/settings.tsx).
+ *
+ * Token meanings (both schemes have every key — tests/theme.test.ts checks):
+ *   white    — always pure white: text and icons ON a green/red/dark fill
+ *   surface  — cards, sheets, headers, inputs (white in light, dark grey in dark)
+ *   ink/ink2/muted — text, strongest to softest
+ *   tint     — a faint wash on a surface (quoted message, link card)
+ *   track    — an empty progress bar / divider on a surface
+ *   chip     — the floating date chip over the chat wallpaper
  */
-export const palette = {
+import { Appearance } from 'react-native';
+import { bootSettings, type ThemeChoice } from './settings/settings';
+
+export const lightPalette = {
   green: '#0a5c33',
   greenDeep: '#084a29',
   greenOnDark: '#3fbf7f',
@@ -14,6 +30,15 @@ export const palette = {
   line: '#e3e7e5',
   page: '#f3f5f4',
   white: '#ffffff',
+  surface: '#ffffff',
+  tint: 'rgba(15,17,17,0.05)',
+  track: 'rgba(15,17,17,0.1)',
+  chip: 'rgba(255,255,255,0.92)',
+  /** Inline `code` text. */
+  code: '#b4235a',
+  backdrop: 'rgba(15,17,17,0.4)',
+  /** Shadows: always black (a light "ink" shadow would glow in dark mode). */
+  shadow: '#000000',
   warn: '#9a5b00',
   warnSoft: '#fff4e0',
   bad: '#b42318',
@@ -29,15 +54,71 @@ export const palette = {
   /** Face-check camera screen only (the camera preview needs a dark surround). */
   cam: '#1b2220',
   camText: '#c9d2ce',
-} as const;
+};
+
+export type Palette = typeof lightPalette;
+
+/** Dark: WhatsApp-like greys with the brand green lifted so it reads on dark. */
+export const darkPalette: Palette = {
+  green: '#1f8a55',
+  greenDeep: '#18744a',
+  greenOnDark: '#3fbf7f',
+  greenSoft: '#173a28',
+  ink: '#e9edef',
+  ink2: '#c9d1ce',
+  muted: '#93a19b',
+  line: '#2a3531',
+  page: '#0d1512',
+  white: '#ffffff',
+  surface: '#17211d',
+  tint: 'rgba(255,255,255,0.07)',
+  track: 'rgba(255,255,255,0.16)',
+  chip: 'rgba(30,42,37,0.92)',
+  code: '#ff8fb3',
+  backdrop: 'rgba(0,0,0,0.6)',
+  shadow: '#000000',
+  warn: '#f0b44c',
+  warnSoft: '#3a2c10',
+  bad: '#ff7b6e',
+  badSoft: '#3b1a18',
+  info: '#86aef0',
+  infoSoft: '#16243b',
+  read: '#53bdeb',
+  chatBg: '#0b1411',
+  bubbleMine: '#144d37',
+  bubbleTheirs: '#1f2c27',
+  cam: '#1b2220',
+  camText: '#c9d2ce',
+};
+
+export type Scheme = 'light' | 'dark';
+
+/** Light / Dark as chosen; "Same as phone" asks the phone (unknown → light). */
+export function resolveScheme(choice: ThemeChoice, phone: string | null | undefined): Scheme {
+  if (choice === 'dark') return 'dark';
+  if (choice === 'system') return phone === 'dark' ? 'dark' : 'light';
+  return 'light';
+}
+
+function bootScheme(): Scheme {
+  try {
+    return resolveScheme(bootSettings().theme, Appearance.getColorScheme());
+  } catch {
+    return 'light';
+  }
+}
+
+/** The scheme this run of the app uses (fixed until restart). */
+export const scheme: Scheme = bootScheme();
+export const palette: Palette = scheme === 'dark' ? darkPalette : lightPalette;
 
 export const colors = {
   ...palette,
   bg: palette.page,
-  card: palette.white,
+  card: palette.surface,
   primary: palette.green,
   onPrimary: palette.white,
-} as const;
+};
 
 export const radius = { sm: 8, md: 12, lg: 16, xl: 18, pill: 999 } as const;
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;

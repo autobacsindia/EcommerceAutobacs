@@ -335,7 +335,7 @@ function CartPageContent() {
         <div className="text-center py-12 px-6" data-fx-empty="">
           <ShoppingBag className="mx-auto h-16 w-16 text-ink-muted/50 mb-8" strokeWidth={1} />
           <Eyebrow className="mb-4">Your bag</Eyebrow>
-          <h2 className="text-[clamp(24px,3vw,36px)] font-bold leading-tight text-ink mb-4">Your cart is empty</h2>
+          <h1 className="text-[clamp(24px,3vw,36px)] font-bold leading-tight text-ink mb-4">Your cart is empty</h1>
           <p className="text-ink-muted font-display mb-8">Nothing here yet — let&apos;s find something.</p>
           <Link
             href="/products"

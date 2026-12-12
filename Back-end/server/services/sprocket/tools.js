@@ -16,6 +16,8 @@ import { STAFF_TEAM_LABELS, STAFF_TEAM_VALUES } from '../../config/staff.js';
 import { rankLeads } from './leadRank.js';
 import { lookupFacts } from './facts.js';
 import { FACT_TOPIC_VALUES } from '../../config/sprocket.js';
+import { hrRunners, TEAM_ATTENDANCE_VIEWS } from './hrTools.js';
+import { teamWork, TEAM_WORK_LISTS } from './workTools.js';
 
 /**
  * Sprocket's tools. READ ONLY, and every one runs as the signed-in person:
@@ -699,6 +701,49 @@ export const TOOL_DEFS = Object.freeze([
     },
   },
   {
+    name: 'team_work',
+    description: 'The work lists of each team\'s panel, read as this person (the panel\'s own access rules apply; a list outside their role comes back notAllowed). list: GTM sellers → "quotations" (status open | on_hold | approval | accepted | cancelled), "sales_orders" (status unpaid | paid | on_hold), "bank_transfers" (status pending = waiting for Accounts), "roav_points" (my points for a month, YYYY-MM), "google_reviews", "customer_decisions"; Accounts → "bank_transfers", "pay_later" (money owed after dispatch), "refunds", "gst_invoices" (status missing | unsent); Procurement → "procurement" (orders to source; status overdue | due_today), "supplier_enquiries", "deliveries"; Operations → "deliveries" (parcels; status overdue | due_today), "returns" (queue: review | pickup | inspect | supplier_pickup | supplier | refund | mine | all; no queue = counts per queue); Developer → "site_errors" (status open | resolved). search narrows by order number, customer or text. Returns a count, up to 8 items and refs to open them.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        list: { type: 'string', enum: [...TEAM_WORK_LISTS], maxLength: 20 },
+        status: str(20),
+        queue: str(20),
+        month: str(7),
+        search: str(60),
+      },
+      required: ['list'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'my_attendance',
+    description: 'The signed-in person\'s OWN attendance and leave: today (shift, clocked in or not, first in, late minutes), a month (present, absent, late days with dates, days they forgot to clock out, late marks and loss of pay from marks, overtime) and leave balances by type (in days) with their recent leave requests. month is YYYY-MM, default this month. Use for "was I late", "did I clock out yesterday", "my attendance this month", "how many leaves do I have".',
+    input_schema: {
+      type: 'object',
+      properties: { month: str(7) },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'team_attendance',
+    description: 'Attendance and leave of OTHER people, from the HR records. The server decides who is visible: HR and the admin see everyone (optional team filter), a team head their team, a manager their reports; others only their own team\'s leave calendar. view: "day" = who was present, late, not in or on leave on a date (default today); "missed_clock_out" = who did not clock out on a date (default yesterday; today also lists people still clocked in after their shift); "month_late" = who was late most in a month (YYYY-MM); "on_leave" = who is on leave from/to (default the next 7 days); "leave_requests" = leave waiting for this person\'s approval; "overtime" = overtime waiting for approval; "person" = one named person\'s month and leave balance. Dates are YYYY-MM-DD in India time. Leave reasons, salary and personal details are never returned.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        view: { type: 'string', enum: [...TEAM_ATTENDANCE_VIEWS], maxLength: 20 },
+        date: str(10),
+        from: str(10),
+        to: str(10),
+        month: str(7),
+        team: { type: 'string', enum: [...STAFF_TEAM_VALUES], maxLength: 20 },
+        name: str(60),
+      },
+      required: ['view'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'business_facts',
     description: 'The admin-kept facts sheet about the business: delivery time and charges, cash on delivery, returns and refunds, warranty, fitting service, store address and hours, payment options, GST bill. Optional topic narrows it; optional query ranks by words. Each fact has the owner team and the date it was last checked. The ONLY source for these answers — if it has nothing, say you are not sure and name the team to ask.',
     input_schema: {
@@ -713,6 +758,24 @@ export const TOOL_DEFS = Object.freeze([
 export const CALL_TOOL_NAMES = Object.freeze(['business_facts', 'search_products', 'vehicle_fitment', 'find_order']);
 export const CALL_TOOL_DEFS = Object.freeze(TOOL_DEFS.filter((t) => CALL_TOOL_NAMES.includes(t.name)));
 
+/**
+ * The chat tools offered to one person. A tool whose data their role can never
+ * see is left out, so the model is not tempted to call it and then explain a
+ * refusal. The services still check access on every call; this only trims the
+ * menu. Each variant is built once and reused, so its prompt prefix caches.
+ */
+const seesLeads = (u) => isAdmin(u) || teamOf(u) === 'sales' || (teamOf(u) === 'marketing' && isHead(u));
+const seesTeamIssues = (u) => isAdmin(u) || isHead(u);
+const toolSets = new Map();
+export function toolsFor(user) {
+  const key = `${seesLeads(user) ? 'L' : '-'}${seesTeamIssues(user) ? 'T' : '-'}`;
+  if (!toolSets.has(key)) {
+    toolSets.set(key, Object.freeze(TOOL_DEFS.filter((t) => (t.name !== 'my_leads' || key[0] === 'L')
+      && (t.name !== 'team_issues' || key[1] === 'T'))));
+  }
+  return toolSets.get(key);
+}
+
 const RUNNERS = {
   my_tasks: myTasks,
   my_follow_ups: myFollowUps,
@@ -725,6 +788,8 @@ const RUNNERS = {
   payments_summary: paymentsSummary,
   my_approvals: myApprovals,
   business_facts: lookupFacts,
+  ...hrRunners,
+  team_work: teamWork,
 };
 
 /**

@@ -29,7 +29,7 @@ import FitsMyCarBar from '../src/components/FitsMyCarBar';
 import { GridSkeleton, useGrid } from '../src/components/ProductListing';
 import { useApp } from '../src/store';
 import { carName } from '../src/garage/fitment';
-import { colors, elevation, font, radius, spacing, type } from '../src/theme';
+import { colors, elevation, font, radius, spacing, type, fs } from '../src/theme';
 import { EmptyState, ErrorState, IconButton, Overline, PressScale } from '../src/ui';
 
 export default function SearchScreen() {
@@ -300,9 +300,9 @@ const s = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     height: 46,
   },
-  input: { flex: 1, fontFamily: font.regular, fontSize: 15, color: colors.ink, padding: 0 },
+  input: { flex: 1, fontFamily: font.regular, fontSize: fs(15), color: colors.ink, padding: 0 },
   filterTitle: { flex: 1, paddingLeft: spacing.xs },
-  filterTitleText: { ...type.h1, fontSize: 20, lineHeight: 26 },
+  filterTitleText: { ...type.h1, fontSize: fs(20), lineHeight: fs(26) },
 
   column: { gap: spacing.md, paddingHorizontal: spacing.lg },
   content: { paddingBottom: spacing.xxl, gap: spacing.md },
@@ -326,15 +326,15 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  suggestionText: { fontFamily: font.medium, fontSize: 14.5, color: colors.ink },
+  suggestionText: { fontFamily: font.medium, fontSize: fs(14.5), color: colors.ink },
   suggestionSub: { ...type.caption, marginTop: 1 },
 
   idle: { padding: spacing.lg, paddingTop: spacing.xl },
-  idleTitle: { ...type.display, fontSize: 24, lineHeight: 30, marginTop: spacing.xs },
+  idleTitle: { ...type.display, fontSize: fs(24), lineHeight: fs(30), marginTop: spacing.xs },
   idleBody: { ...type.body, color: colors.muted, marginTop: spacing.xs },
   group: {
     fontFamily: font.bold,
-    fontSize: 11,
+    fontSize: fs(11),
     letterSpacing: 1.4,
     textTransform: 'uppercase',
     color: colors.steel,
@@ -351,5 +351,5 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
-  quickText: { fontFamily: font.medium, fontSize: 13.5, color: colors.ink2 },
+  quickText: { fontFamily: font.medium, fontSize: fs(13.5), color: colors.ink2 },
 });
