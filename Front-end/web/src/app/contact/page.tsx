@@ -8,11 +8,9 @@ import { RETURN_POLICY_QUESTION, RETURN_POLICY_SUMMARY } from '@/lib/constants';
 import ContactForm from '@/components/support/ContactForm';
 import StorePageHeader from '@/components/store/StorePageHeader';
 import { capture } from '@/lib/analytics';
+import { SUPPORT_EMAIL, SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_TEL, whatsappLink } from '@/lib/contactInfo';
 
-const SUPPORT_EMAIL = 'support@autobacsindia.com';
-const SUPPORT_PHONE_DISPLAY = '+91 98952 57905';
-const SUPPORT_PHONE_TEL = '+919895257905';
-const SUPPORT_WHATSAPP = 'https://wa.me/919895257905';
+const SUPPORT_WHATSAPP = whatsappLink();
 
 // lucide-react has no WhatsApp glyph; brand mark inlined.
 function WhatsAppIcon({ className }: { className?: string }) {

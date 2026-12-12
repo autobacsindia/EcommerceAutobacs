@@ -9,6 +9,9 @@
  * Set real values in the Railway dashboard (see .env.example COMPANY_*).
  */
 
+/** Customer support / sales number, display form. */
+export const SUPPORT_PHONE_DISPLAY = '+91 98954 13505';
+
 export const companyInfo = {
   // The BRAND every customer and staff member sees (emails, quotes, slips,
   // feeds, the invoice heading). Set COMPANY_NAME=Autobacs India in Railway.
@@ -21,7 +24,11 @@ export const companyInfo = {
   city: process.env.COMPANY_CITY || '',
   state: process.env.COMPANY_STATE || '',
   pincode: process.env.COMPANY_PINCODE || '',
-  phone: process.env.COMPANY_PHONE || '',
+  // The round-robin customer line (sales + support share every call). This
+  // default is the ONE place the backend keeps it; COMPANY_PHONE overrides it
+  // per environment. tests/contactNumberGuard.test.js fails if a retired
+  // customer number reappears in backend source.
+  phone: process.env.COMPANY_PHONE || SUPPORT_PHONE_DISPLAY,
   email: process.env.COMPANY_EMAIL || 'support@autobacsindia.com',
 };
 

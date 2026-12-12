@@ -4,6 +4,7 @@ import { buildPageMetadata } from '@/lib/pageSeo';
 import Link from 'next/link';
 import { RETURN_WINDOW_DAYS, RETURN_WINDOW_DAYS_OURS } from '@/lib/constants';
 import StorePageHeader from '@/components/store/StorePageHeader';
+import { SUPPORT_PHONE_DISPLAY } from '@/lib/contactInfo';
 
 // Admin-managed via /admin/seo (override -> this fallback -> site default).
 export const generateMetadata = (): Promise<Metadata> =>
@@ -81,7 +82,7 @@ export default function HelpPage() {
                   support@autobacsindia.com
                 </Link>
               </li>
-              <li className="text-ink/70 font-display">Phone: +91 9895257905</li>
+              <li className="text-ink/70 font-display">Phone: {SUPPORT_PHONE_DISPLAY}</li>
               <li className="text-ink/70 font-display">
                 Contact form:{' '}
                 <Link href="/contact" className="text-gold hover:text-ink transition-colors">Contact Us</Link>

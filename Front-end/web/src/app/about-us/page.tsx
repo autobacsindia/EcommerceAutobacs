@@ -16,6 +16,7 @@ import Eyebrow from '@/components/ui/Eyebrow';
 import Reveal from '@/components/ui/Reveal';
 import StoreButton from '@/components/ui/StoreButton';
 import { buildPageMetadata } from '@/lib/pageSeo';
+import { SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_TEL } from '@/lib/contactInfo';
 
 import StatCounters, { type Stat } from './StatCounters';
 import './about.css';
@@ -466,16 +467,10 @@ export default function AboutUsPage() {
           <Reveal delay={0.1}>
             <div className="mt-12 flex flex-col sm:flex-row gap-6 sm:items-center">
               <a
-                href="tel:+919895257905"
+                href={`tel:${SUPPORT_PHONE_TEL}`}
                 className="font-display text-xl text-gold hover:text-ink transition-colors"
               >
-                +91 98952 57905
-              </a>
-              <a
-                href="tel:+919895502139"
-                className="font-display text-xl text-gold hover:text-ink transition-colors"
-              >
-                +91 98955 02139
+                {SUPPORT_PHONE_DISPLAY}
               </a>
             </div>
           </Reveal>

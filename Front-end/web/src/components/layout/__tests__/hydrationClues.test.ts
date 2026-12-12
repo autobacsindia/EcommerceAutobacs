@@ -32,7 +32,7 @@ describe('hydrationClues', () => {
   it('counts what Chrome on iPhone and Safari inject into the text', () => {
     document.body.innerHTML =
       '<p>Delivered by <chrome_annotation>Tue 8 Dec</chrome_annotation> or <chrome_annotation>Fri 11 Dec</chrome_annotation></p>' +
-      '<p><a href="tel:98952" x-apple-data-detectors="true">98952 57905</a></p>';
+      '<p><a href="tel:98954" x-apple-data-detectors="true">98954 13505</a></p>';
     expect(hydrationClues()).toMatchObject({ annotations: 2, detectorLinks: 1 });
   });
 
