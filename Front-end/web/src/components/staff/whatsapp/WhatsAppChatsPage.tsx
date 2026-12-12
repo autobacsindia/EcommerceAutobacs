@@ -3,15 +3,15 @@
 import { useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Loader2, Pause, Play, UserRound } from 'lucide-react';
+import { AlertTriangle, Bot, Loader2, Pause, Play, UserRound } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import ReplyBox from './ReplyBox';
 import {
-  MODE_TEXT, STATE_LABEL, previewText, senderLabel, leadHref,
-  type ChatDetail, type ChatPage, type ChatPerson, type ChatRow, type ChatSummary, type ChatMessage,
+  MODE_TEXT, FIRST_REPLY_MODE_TEXT, STATE_LABEL, previewText, senderLabel, leadHref, firstReplyLine,
+  type ChatDetail, type ReplyStyle, type ChatPage, type ChatPerson, type ChatRow, type ChatSummary, type ChatMessage,
 } from './chatTypes';
 
 const pill = (on: boolean) => `rounded-full px-3 py-1.5 text-sm font-medium ${on ? 'bg-gray-900 text-white' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`;
@@ -86,7 +86,7 @@ function OwnerLine({ chat, onError }: { chat: ChatDetail; onError: (msg: string)
   );
 }
 
-function ChatView({ phone, assistantName }: { phone: string; assistantName: string }) {
+function ChatView({ phone, assistantName, style }: { phone: string; assistantName: string; style: ReplyStyle }) {
   const queryClient = useQueryClient();
   const inAdmin = usePathname()?.startsWith('/admin') ?? false;
   const [error, setError] = useState('');
@@ -105,6 +105,10 @@ function ChatView({ phone, assistantName }: { phone: string; assistantName: stri
     onError: (e: unknown) => setError(errorMessage(e, 'Could not change this chat. Please try again.')),
   });
   const chat = q.data?.chat;
+  // first_reply (the default): Sprocket sends ONE welcome per new chat; there is no
+  // assistant to "pause" afterwards, so the panel shows that welcome's status instead.
+  const firstReplyStyle = style === 'first_reply';
+  const welcome = firstReplyLine(chat?.firstReply, assistantName, formatDateTimeIST);
 
   if (q.isLoading) return <p className="flex items-center gap-2 p-6 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading chat…</p>;
   if (!chat) return <p role="alert" className="p-6 text-sm text-red-700">Could not load this chat.</p>;
@@ -124,18 +128,29 @@ function ChatView({ phone, assistantName }: { phone: string; assistantName: stri
           ) : <p className="mt-1 text-sm text-gray-500">No sales lead for this number yet.</p>}
           <OwnerLine chat={chat} onError={setError} />
         </div>
-        <button
-          type="button"
-          disabled={toggle.isPending}
-          onClick={() => toggle.mutate(chat.paused ? 'resume' : 'pause')}
-          className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-60"
-        >
-          {chat.paused ? <Play className="h-4 w-4" aria-hidden /> : <Pause className="h-4 w-4" aria-hidden />}
-          {chat.paused ? `Give back to ${assistantName}` : `Pause ${assistantName} on this chat`}
-        </button>
+        {/* first_reply: the only thing to stop is a welcome not sent yet. */}
+        {(!firstReplyStyle || (chat.firstReply?.state === 'scheduled' && !chat.paused)) && (
+          <button
+            type="button"
+            disabled={toggle.isPending}
+            onClick={() => toggle.mutate(chat.paused ? 'resume' : 'pause')}
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-60"
+          >
+            {chat.paused ? <Play className="h-4 w-4" aria-hidden /> : <Pause className="h-4 w-4" aria-hidden />}
+            {firstReplyStyle
+              ? `Don't send ${assistantName}'s welcome reply`
+              : (chat.paused ? `Give back to ${assistantName}` : `Pause ${assistantName} on this chat`)}
+          </button>
+        )}
       </header>
 
-      {chat.paused && (
+      {firstReplyStyle && welcome && (
+        <p className="flex items-start gap-2 bg-blue-50 p-3 text-sm text-blue-900">
+          <Bot className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span>{welcome}</span>
+        </p>
+      )}
+      {chat.paused && !firstReplyStyle && (
         <p className="flex items-start gap-2 bg-amber-50 p-3 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>
@@ -179,18 +194,22 @@ export default function WhatsAppChatsPage() {
   const rows: ChatRow[] = q.data?.pages.flatMap((p) => p.chats) ?? [];
   const name = summary.data?.assistantName || 'The assistant';
   const mode = summary.data?.mode;
+  const style: ReplyStyle = summary.data?.style ?? 'every_message';
+  const modeText = style === 'first_reply' ? FIRST_REPLY_MODE_TEXT : MODE_TEXT;
   const waiting = summary.data?.needsHuman ?? 0;
 
   return (
     <div>
       <h1 className="text-2xl font-bold text-gray-900">WhatsApp chats</h1>
       <p className="mb-4 text-sm text-gray-500">
-        Customers&apos; WhatsApp chats. Read and reply here; use the Waplify app only for WhatsApp calls. When you reply, {name} (the assistant) stays quiet on that chat.
+        Customers&apos; WhatsApp chats. Read and reply here; use the Waplify app only for WhatsApp calls. {style === 'first_reply'
+          ? <>Reply to a new chat yourself and {name} sends nothing.</>
+          : <>When you reply, {name} (the assistant) stays quiet on that chat.</>}
       </p>
 
       {mode && (
         <p className={`mb-4 rounded-lg p-3 text-sm ${mode === 'live' ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'}`}>
-          {MODE_TEXT[mode]?.replace('{name}', name) ?? mode}
+          {modeText[mode]?.replace('{name}', name) ?? mode}
         </p>
       )}
 
@@ -246,7 +265,7 @@ export default function WhatsAppChatsPage() {
 
         <div className="min-h-[24rem] overflow-hidden rounded-lg border border-gray-200 bg-white lg:h-[70vh]">
           {open
-            ? <ChatView key={open} phone={open} assistantName={name} />
+            ? <ChatView key={open} phone={open} assistantName={name} style={style} />
             : <p className="p-6 text-sm text-gray-500">Pick a chat to read it.</p>}
         </div>
       </div>

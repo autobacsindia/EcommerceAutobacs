@@ -41,13 +41,18 @@ export interface ChatLead {
   id: string;
   name: string;
   status: string;
+  /** Which leads sheet it is on: WhatsApp-only leads are kept off Website leads. */
+  channel?: 'website' | 'whatsapp';
   owner: { repId: string; name: string; userId: string | null } | null;
 }
 
 /** Where a chat's lead opens: the admin's own lead page, else the GTM leads sheet searched by number. */
 export function leadHref(lead: ChatLead, phone: string, inAdmin: boolean): string {
   if (inAdmin) return `/admin/leads/${encodeURIComponent(lead.id)}`;
-  const qs = new URLSearchParams({ q: phone.replace(/^\+91/, ''), status: 'all' });
+  const qs = new URLSearchParams({
+    q: phone.replace(/^\+91/, ''), status: 'all',
+    ...(lead.channel === 'whatsapp' ? { channel: 'whatsapp' } : {}),
+  });
   return `/team/leads?${qs}`;
 }
 
@@ -78,9 +83,43 @@ export interface ChatDetail extends Omit<ChatRow, 'preview' | 'lastInboundAt'> {
   /** The GTM head / admin may move the chat to someone else. */
   canMove?: boolean;
   reply?: ChatReplyState;
+  /** Sprocket's one welcome reply to this chat (AI_REPLY_STYLE=first_reply). */
+  firstReply?: FirstReply | null;
   messages: ChatMessage[];
 }
-export interface ChatSummary { mode: ChatMode; assistantName: string; needsHuman: number }
+export type ReplyStyle = 'first_reply' | 'every_message';
+export interface ChatSummary { mode: ChatMode; style?: ReplyStyle; assistantName: string; needsHuman: number }
+
+export interface FirstReply {
+  state: 'scheduled' | 'claimed' | 'sending' | 'sent' | 'skipped' | 'shadow' | 'failed';
+  dueAt: string | null;
+  at: string | null;
+  note: string | null;
+}
+
+/** One line for staff about Sprocket's welcome reply on this chat, or null. */
+export function firstReplyLine(fr: FirstReply | null | undefined, name: string, fmt: (iso: string) => string): string | null {
+  if (!fr) return null;
+  switch (fr.state) {
+    case 'scheduled':
+      return fr.dueAt
+        ? `${name} will send one welcome reply at ${fmt(fr.dueAt)} if nobody from the team answers first.`
+        : `${name} will send one welcome reply if nobody from the team answers first.`;
+    case 'claimed':
+    case 'sending':
+      return `${name} is sending the welcome reply now.`;
+    case 'sent':
+      return `${name} sent the welcome reply${fr.at ? ` at ${fmt(fr.at)}` : ''}. Everything after that is up to the team.`;
+    case 'shadow':
+      return `${name} only drafted the welcome reply (not sent).`;
+    case 'skipped':
+      return `${name} stayed quiet: ${fr.note || 'a team member is handling this chat.'}`;
+    case 'failed':
+      return `${name}'s welcome reply was not delivered. Please answer this customer.`;
+    default:
+      return null;
+  }
+}
 
 /** What staff read on a message that is not a plain sent / received one. */
 export const STATE_LABEL: Record<string, string> = {
@@ -112,6 +151,14 @@ export function newSendKey(): string {
 }
 
 /** The banner under the title. `{name}` is the assistant's name. */
+/** The banner when Sprocket sends one welcome per new chat (the default style). */
+export const FIRST_REPLY_MODE_TEXT: Record<ChatMode, string> = {
+  off: 'Automatic replies are off. Customers get no welcome message.',
+  shadow: 'Practice mode: {name} drafts one welcome reply per new chat here. Nothing is sent to customers.',
+  allowlist: 'Test mode: {name} sends one welcome reply only to the test numbers. For everyone else it drafts it here.',
+  live: '{name} sends ONE welcome reply to each new chat, only if nobody from the team answers first (5 minutes in office hours, at once when closed). After that, the team replies.',
+};
+
 export const MODE_TEXT: Record<ChatMode, string> = {
   off: '{name} is switched off. Customers get no automatic reply.',
   shadow: 'Practice mode: {name} only writes drafts here. Nothing is sent to customers.',
