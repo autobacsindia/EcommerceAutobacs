@@ -8,6 +8,7 @@ const WHY = [
   { title: 'Real users, day one', line: 'What you build is used by our own teams and customers the same week.' },
   { title: 'Own the problem', line: 'Whoever finds a problem fixes it or moves it forward. No waiting for permission.' },
   { title: 'Small team, wide work', line: 'Web, mobile, AI and operations, all in one place, in Kochi.' },
+  { title: 'New products to build', line: 'A trade platform for automotive stock, and our Sprocket and Rexa AI assistants.' },
 ];
 
 export default function CareersPage() {
@@ -16,10 +17,10 @@ export default function CareersPage() {
       <PageHero
         eyebrow="Careers"
         title="Build the systems an industry runs on."
-        intro="We hire engineers, designers and operators who like seeing their work used the same week. All open roles across the Roavion group are listed in one place."
+        intro="Roavcorp is where the Roavion group hires. We look for engineers, designers and operators who like seeing their work used the same week. All open roles across the group are listed in one place."
       />
       <Section>
-        <div className="grid gap-5 md:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2">
           {WHY.map((w) => (
             <div key={w.title} className="rounded-2xl border border-ink-100 p-7 shadow-card">
               <h2 className="text-lg font-semibold">{w.title}</h2>

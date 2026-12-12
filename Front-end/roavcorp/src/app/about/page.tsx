@@ -1,3 +1,4 @@
+import { GroupCards } from '@/components/GroupCards';
 import { Arrow, Button, Eyebrow, PageHero, Section } from '@/components/ui';
 import { SITE } from '@/content/site';
 import { pageMeta } from '@/lib/meta';
@@ -42,17 +43,22 @@ export default function AboutPage() {
         </div>
       </Section>
       <Section muted>
+        <Eyebrow>The {SITE.parent} group</Eyebrow>
+        <h2 className="mb-10 mt-3 text-3xl font-bold">Who does what.</h2>
+        <GroupCards />
+      </Section>
+      <Section>
         <Eyebrow>How we work</Eyebrow>
         <div className="mt-8 grid gap-5 sm:grid-cols-2">
           {PRINCIPLES.map((p) => (
-            <div key={p.title} className="rounded-2xl bg-white p-7 shadow-card">
+            <div key={p.title} className="rounded-2xl border border-ink-100 bg-white p-7 shadow-card">
               <h3 className="text-lg font-semibold">{p.title}</h3>
               <p className="mt-2 text-sm text-ink-600">{p.line}</p>
             </div>
           ))}
         </div>
       </Section>
-      <Section>
+      <Section muted>
         <dl className="grid gap-6 text-sm sm:grid-cols-3">
           <div>
             <dt className="text-ink-500">Part of</dt>
