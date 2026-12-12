@@ -13,7 +13,7 @@
 import {
   AlarmClock, BellRing, BookOpenCheck, Briefcase, Bug, Building2, Calculator, Car, ChartLine, Clapperboard,
   ClipboardCheck, Coins, CreditCard, Factory, FerrisWheel, Flame, FolderTree, Gift, Globe, GraduationCap, HandCoins,
-  Handshake, History, Home, Hourglass, IdCard, Images, Inbox, Landmark, LayoutDashboard, Lightbulb, ListTodo,
+  Handshake, History, Home, MapPin, Hourglass, IdCard, Images, Inbox, Landmark, LayoutDashboard, Lightbulb, ListTodo,
   MailCheck, Megaphone, MessageSquareQuote, MessagesSquare, Package, Percent, Printer, ReceiptText, ScanSearch, Settings, ShieldCheck,
   ShoppingBag, Sparkles, SquarePen, Star, Tag, Target, ThumbsUp, TicketPercent, Timer, Trophy, Truck, Undo2,
   UserMinus, UserRoundCog, Users, Wallet, Zap,
@@ -182,6 +182,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/promo-banners', label: 'Promo banner', icon: Megaphone },
       { href: '/admin/festival-theme', label: 'Festival theme', icon: Sparkles, keywords: 'christmas diwali' },
       { href: '/admin/media', label: 'Media library', icon: Images, keywords: 'images photos' },
+      { href: '/admin/installers', label: 'Installers', icon: MapPin, keywords: 'fitting partners dealers map installer finder' },
       { href: '/admin/careers', label: 'Careers', icon: GraduationCap, keywords: 'jobs hiring' },
       { href: '/admin/seo', label: 'Page SEO (Google)', icon: Globe, keywords: 'pages seo' },
       // Problems customers hit on the website (crashes, failed payments, careers uploads).

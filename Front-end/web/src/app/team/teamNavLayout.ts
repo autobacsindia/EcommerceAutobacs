@@ -84,7 +84,7 @@ const TEAM_GROUPS: Record<string, readonly Group[]> = {
     { title: 'Check every day', hrefs: [m('orders'), m('customer-messages'), m('site-errors'), m('leads'), m('consultation')] },
     { title: 'Catalogue', hrefs: [m('products'), m('brands'), m('categories'), m('vehicles')] },
     { title: 'Offers', hrefs: [m('coupons'), m('campaigns'), m('promo-banners'), m('festival-theme'), m('spin')] },
-    { title: 'Content', hrefs: [m('blog'), m('seo')] },
+    { title: 'Content', hrefs: [m('blog'), m('seo'), m('installers')] },
     { title: 'Money', hrefs: [m('extra-received')] },
   ],
   developer: [
