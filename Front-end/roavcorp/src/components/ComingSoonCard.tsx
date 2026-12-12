@@ -1,4 +1,6 @@
-/** The unnamed inventory platform. Name stays hidden until launch. */
+import { PRODUCTS, STOCK_PLATFORM } from '@/content/site';
+
+/** The unnamed stock platform. Name stays hidden until launch. */
 export function ComingSoonCard() {
   return (
     <div className="relative overflow-hidden rounded-3xl bg-ink-950 p-8 text-white md:p-12">
@@ -9,25 +11,39 @@ export function ComingSoonCard() {
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-azure-300" />
           Coming soon
         </span>
-        <h3 className="mt-6 max-w-xl text-3xl font-bold md:text-4xl">An inventory platform for warehouses and suppliers.</h3>
-        <p className="mt-4 max-w-xl text-ink-300">
-          One live view of stock across every warehouse and supplier: what’s in, what’s out, what’s on the way. Built on the same
-          system that already runs Autobacs India.
-        </p>
-        <ul className="mt-8 grid max-w-xl gap-3 text-sm text-ink-200 sm:grid-cols-2">
-          {['Live stock across locations', 'Supplier and warehouse in one place', 'Inward, dispatch and transfers', 'Built for Indian logistics'].map(
-            (item) => (
-              <li key={item} className="flex items-center gap-2">
-                <span aria-hidden className="text-azure-300">
-                  ✓
-                </span>
-                {item}
-              </li>
-            ),
-          )}
+        <h3 className="mt-6 max-w-2xl text-3xl font-bold md:text-4xl">{STOCK_PLATFORM.title}</h3>
+        <p className="mt-4 max-w-2xl text-ink-300">{STOCK_PLATFORM.intro}</p>
+        <ul className="mt-8 grid gap-5 sm:grid-cols-2">
+          {STOCK_PLATFORM.points.map((p) => (
+            <li key={p.title} className="flex gap-3">
+              <span aria-hidden className="text-azure-300">
+                ✓
+              </span>
+              <span>
+                <span className="block font-semibold text-white">{p.title}</span>
+                <span className="mt-1 block text-sm text-ink-300">{p.line}</span>
+              </span>
+            </li>
+          ))}
         </ul>
         <p className="mt-8 text-sm text-ink-400">Name and launch date coming soon.</p>
       </div>
+    </div>
+  );
+}
+
+/** Sprocket and Rexa: products already running at Autobacs India. */
+export function ProductCards() {
+  return (
+    <div className="grid gap-5 md:grid-cols-2">
+      {PRODUCTS.map((p) => (
+        <div key={p.name} className="rounded-2xl border border-ink-100 bg-white p-7 shadow-card">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-azure-600">{p.kind}</p>
+          <h3 className="mt-2 text-2xl font-bold">{p.name}</h3>
+          <p className="mt-2 text-sm text-ink-600">{p.line}</p>
+          <p className="mt-4 text-xs text-ink-500">Live at Autobacs India</p>
+        </div>
+      ))}
     </div>
   );
 }

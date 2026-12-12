@@ -32,7 +32,8 @@ export default function InvestorsPage() {
         <Eyebrow>Get in touch</Eyebrow>
         <h2 className="mt-3 text-3xl font-bold">Investor and partner enquiries</h2>
         <p className="mt-4 max-w-2xl text-ink-600">
-          Write to us with a short note about yourself or your firm. We reply within 2 working days.
+          Investment in the group is made through our parent company, {SITE.legalName}. Write to us with a short note about
+          yourself or your firm. We reply within 2 working days.
         </p>
         <div className="mt-8">
           <Button href={`mailto:${SITE.emails.investors}?subject=${encodeURIComponent('Investor enquiry – Roavcorp')}`}>

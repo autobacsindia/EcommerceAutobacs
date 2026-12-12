@@ -1,9 +1,9 @@
-import { ComingSoonCard } from '@/components/ComingSoonCard';
+import { ComingSoonCard, ProductCards } from '@/components/ComingSoonCard';
 import { Arrow, Button, Eyebrow, PageHero, Section } from '@/components/ui';
 import { CASE_STUDY } from '@/content/site';
 import { pageMeta } from '@/lib/meta';
 
-export const metadata = pageMeta('/brands', 'Brands', 'Products from Roavcorp, and the platforms we have built.');
+export const metadata = pageMeta('/brands', 'Brands', 'Products from Roavcorp: a trade platform for automotive stock, the Sprocket and Rexa AI assistants, and Autobacs India.');
 
 export default function BrandsPage() {
   return (
@@ -15,6 +15,9 @@ export default function BrandsPage() {
       />
       <Section>
         <ComingSoonCard />
+        <div className="mt-5">
+          <ProductCards />
+        </div>
       </Section>
       <Section muted>
         <Eyebrow>Built by Roavcorp</Eyebrow>
