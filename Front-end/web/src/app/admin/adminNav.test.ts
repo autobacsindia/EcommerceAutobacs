@@ -30,6 +30,8 @@ const OLD_MENU = [
   '/admin/customer-messages',
   // Added Dec 2026: the business facts Sprocket reads out on customer calls.
   '/admin/sprocket/facts',
+  // Added Dec 2026: fitting partners on the public Installer Finder map.
+  '/admin/installers',
 ];
 
 const hrefs = allAdminNavItems().map((i) => i.href);
