@@ -1,6 +1,7 @@
 /**
  * One task (Linear / ClickUp style): title and facts, accept, status, edit
- * (due date, priority, who does it — when the server says `can.edit`), steps
+ * (due date, priority, who does it — when the server says `can.edit`), who
+ * follows it (followers hear about its updates and comments without doing it), steps
  * with a progress bar (tick + add), sub-tasks, photos, updates with
  * @mentions and a photo, and the activity timeline.
  *
@@ -21,7 +22,8 @@ import { newClientId } from '../../src/lib/device';
 import { addDays, formatDay, formatWhen, istDate } from '../../src/lib/dates';
 import { historyIcon, historyText } from '../../src/lib/history';
 import { insertMention, mentionIds, mentionQuery, type Picked } from '../../src/lib/mentions';
-import { isImage } from '../../src/lib/tasks';
+import { followerCandidates, followerChange, followersLine, isImage } from '../../src/lib/tasks';
+import { useMe } from '../../src/auth/session';
 import { AuthImage } from '../../src/tasks/AuthImage';
 import { PhotoTaker } from '../../src/tasks/PhotoTaker';
 import { ChoosePhotoButton } from '../../src/ui/Attachments';
@@ -161,13 +163,15 @@ function Updates({ taskId, canComment }: { taskId: string; canComment: boolean }
 
 // ── edit panel (date / priority / people) ───────────────────────────────────
 
-function EditPanel({ t, start, onSaved, onFail }: { t: Task; start: 'date' | 'people'; onSaved: (n: Task) => void; onFail: (e: unknown) => void }) {
+type EditTab = 'date' | 'priority' | 'people' | 'followers';
+
+function EditPanel({ t, start, onSaved, onFail }: { t: Task; start: Exclude<EditTab, 'priority'>; onSaved: (n: Task | null) => void; onFail: (e: unknown) => void }) {
   const today = istDate();
-  const [tab, setTab] = useState<'date' | 'priority' | 'people'>(start);
+  const [tab, setTab] = useState<EditTab>(start);
   const [day, setDay] = useState(t.dueOn ?? '');
   const [find, setFind] = useState('');
   const [chosen, setChosen] = useState<Assignee[] | null>(null);
-  const people = usePeople(tab === 'people');
+  const people = usePeople(tab === 'people' || tab === 'followers');
   const current = chosen ?? (people.data ?? []).filter((p) => t.assignees.some((a) => a.id === p.id));
   const save = useMutation({
     mutationFn: (changes: Parameters<typeof tasksApi.update>[1]) => tasksApi.update(t, changes),
@@ -175,12 +179,28 @@ function EditPanel({ t, start, onSaved, onFail }: { t: Task; start: 'date' | 'pe
     onSuccess: onSaved,
     onError: onFail,
   });
-  const list = (people.data ?? []).filter((p) => `${p.name} ${p.teamLabel}`.toLowerCase().includes(find.trim().toLowerCase())).slice(0, 10);
+  const pool = tab === 'followers' ? followerCandidates(people.data ?? [], t.assignees) : (people.data ?? []);
+  const list = pool.filter((p) => `${p.name} ${p.teamLabel}`.toLowerCase().includes(find.trim().toLowerCase())).slice(0, 10);
+  // Followers by id, so someone already following who is not in the pick list is never dropped by a save.
+  const following = (t.followers ?? []).flatMap((f) => (f.id ? [f.id] : []));
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const nowFollowing = picked ?? following;
+  const nameOf = (id: string) => t.followers?.find((f) => f.id === id)?.name ?? people.data?.find((p) => p.id === id)?.name ?? '';
+  const follow = useMutation({
+    mutationFn: () => tasksApi.setFollowers(t.id, followerChange(following, nowFollowing)),
+    meta: { haptic: true },
+    onSuccess: onSaved,
+    onError: onFail,
+  });
+  const tabs: { value: EditTab; label: string }[] = [
+    { value: 'date', label: 'Due date' }, { value: 'priority', label: 'Priority' }, { value: 'people', label: 'People' },
+    ...(t.can.followers ? [{ value: 'followers' as const, label: 'Followers' }] : []),
+  ];
 
   return (
     <Animated.View entering={FadeInDown.duration(180)}>
       <Card style={{ gap: spacing.md, borderColor: colors.green }}>
-        <Segmented value={tab} onChange={setTab} options={[{ value: 'date', label: 'Due date' }, { value: 'priority', label: 'Priority' }, { value: 'people', label: 'People' }]} />
+        <Segmented value={tab} onChange={setTab} options={tabs} />
         {tab === 'date' ? (
           <View style={{ gap: spacing.sm }}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -198,6 +218,37 @@ function EditPanel({ t, start, onSaved, onFail }: { t: Task; start: 'date' | 'pe
             {PRIORITIES.map((p) => (
               <FilterChip key={p.value} label={p.label} icon="flag-outline" on={t.priority === p.value} onPress={() => { if (p.value !== t.priority && !save.isPending) save.mutate({ priority: p.value }); }} />
             ))}
+          </View>
+        ) : tab === 'followers' ? (
+          <View style={{ gap: spacing.sm }}>
+            <T kind="caption">Followers get this task’s updates and comments without doing it. Only the people here (and whoever does it or gave it) are told.</T>
+            {nowFollowing.length ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {nowFollowing.map((id) => (
+                  <Pressable key={id} onPress={() => setPicked(nowFollowing.filter((x) => x !== id))} accessibilityRole="button" accessibilityLabel={`${nameOf(id)}. Stop following`}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.bg, borderRadius: radius.pill, paddingRight: 10 }}>
+                    <Avatar name={nameOf(id) || '?'} size={26} /><T kind="small">{nameOf(id) || 'Someone'}</T><Ionicons name="close" size={13} color={colors.muted} />
+                  </Pressable>
+                ))}
+              </View>
+            ) : <T kind="small">Nobody follows it yet.</T>}
+            <SearchBar value={find} onChange={setFind} placeholder="Find a person or team" />
+            {people.isPending ? <T kind="small">Loading people…</T> : people.error ? <T kind="small" style={{ color: colors.bad }}>{errorMessage(people.error)}</T> : list.map((p) => {
+              const on = nowFollowing.includes(p.id);
+              return (
+                <Pressable key={p.id} onPress={() => setPicked(on ? nowFollowing.filter((x) => x !== p.id) : [...nowFollowing, p.id])} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}>
+                  <Avatar name={p.name} size={30} />
+                  <View style={{ flex: 1 }}><T kind="bodyBold">{p.name}</T><T kind="caption">{p.teamLabel}</T></View>
+                  <Ionicons name={on ? 'eye' : 'eye-outline'} size={22} color={on ? colors.green : colors.line} />
+                </Pressable>
+              );
+            })}
+            {(() => {
+              const c = followerChange(following, nowFollowing);
+              const n = c.add.length + c.remove.length;
+              return <Button label={n ? `Save followers (${nowFollowing.length})` : 'No changes yet'} variant="primary" loading={follow.isPending} disabled={!n} onPress={() => follow.mutate()} />;
+            })()}
           </View>
         ) : (
           <View style={{ gap: spacing.sm }}>
@@ -230,7 +281,8 @@ export default function TaskScreen() {
   const q = useQuery({ queryKey: taskKey(id), queryFn: () => tasksApi.task(id), enabled: !!id });
   const subs = useQuery({ queryKey: subtasksKey(id), queryFn: () => tasksApi.subtasks(id), enabled: !!id, retry: 0 });
   const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<'date' | 'people' | null>(edit === 'people' ? 'people' : null);
+  const [editing, setEditing] = useState<Exclude<EditTab, 'priority'> | null>(edit === 'people' ? 'people' : edit === 'followers' ? 'followers' : null);
+  const me = useMe();
   const [step, setStep] = useState('');
   const [celebrate, setCelebrate] = useState(false);
 
@@ -257,6 +309,16 @@ export default function TaskScreen() {
   const tick = useMutation({
     mutationFn: ({ itemId, done }: { itemId: string; done: boolean }) => tasksApi.tickStep(id, itemId, done),
     onSuccess: afterChange,
+    onError: onFail,
+  });
+  const followMe = useMutation({
+    mutationFn: (on: boolean) => tasksApi.setFollowers(id, on ? { add: [me.id] } : { remove: [me.id] }),
+    meta: { haptic: true },
+    onSuccess: async (next, on) => {
+      showToast({ text: on ? 'You’re following this task' : 'You stopped following it' });
+      if (!next) { await qc.invalidateQueries({ queryKey: TASKS_ROOT }); router.back(); return; }
+      await afterChange(next);
+    },
     onError: onFail,
   });
   const addStep = useMutation({
@@ -314,9 +376,33 @@ export default function TaskScreen() {
           <T kind="small" style={{ flex: 1 }}>{t.dueOn ? `${formatDay(t.dueOn)}${t.dueTime ? `, ${t.dueTime}` : ''}` : 'No date'}</T>
           {t.can.edit ? <Ionicons name="chevron-forward" size={16} color={colors.muted} /> : null}
         </Pressable>
+        {t.followers !== undefined ? (() => {
+          const iFollow = (t.followers ?? []).some((f) => f.id === me.id);
+          const iDo = t.assignees.some((a) => a.id === me.id);
+          const canPick = !!t.can.followers && t.bucket !== 'archived';
+          return (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Pressable disabled={!canPick} onPress={() => setEditing('followers')} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                accessibilityRole={canPick ? 'button' : undefined} accessibilityLabel={`Followers: ${followersLine(t.followers, 20)}${canPick ? '. Change' : ''}`}>
+                <T kind="caption" style={{ width: 64 }}>Followers</T>
+                {t.followers?.length ? <AvatarStack names={t.followers.map((f) => f.name)} max={4} size={24} /> : <Ionicons name="eye-outline" size={18} color={colors.muted} />}
+                <T kind="small" style={{ flex: 1 }} numberOfLines={1}>{followersLine(t.followers)}</T>
+                {canPick ? <Ionicons name={t.followers?.length ? 'chevron-forward' : 'add-circle-outline'} size={t.followers?.length ? 16 : 20} color={t.followers?.length ? colors.muted : colors.green} /> : null}
+              </Pressable>
+              {/* Anyone who sees it may follow it themselves (not the people doing it — they hear anyway). */}
+              {t.can.follow && !iDo && !canPick ? (
+                <Pressable onPress={() => followMe.mutate(!iFollow)} disabled={followMe.isPending} accessibilityRole="button" hitSlop={6}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: iFollow ? colors.greenSoft : colors.bg, opacity: followMe.isPending ? 0.5 : 1 }}>
+                  <Ionicons name={iFollow ? 'eye' : 'eye-outline'} size={15} color={colors.green} />
+                  <T kind="label" style={{ color: colors.green }}>{iFollow ? 'Following' : 'Follow'}</T>
+                </Pressable>
+              ) : null}
+            </View>
+          );
+        })() : null}
       </Card>
 
-      {editing ? <EditPanel key={editing} t={t} start={editing} onSaved={async (n) => { setEditing(null); showToast({ text: 'Saved' }); await afterChange(n); }} onFail={onFail} /> : null}
+      {editing ? <EditPanel key={editing} t={t} start={editing} onSaved={async (n) => { setEditing(null); showToast({ text: 'Saved' }); if (n) await afterChange(n); else await q.refetch(); }} onFail={onFail} /> : null}
 
       {error ? <Card style={{ borderColor: colors.bad }}><T style={{ color: colors.bad }}>{error}</T></Card> : null}
 

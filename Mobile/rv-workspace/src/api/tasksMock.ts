@@ -15,7 +15,8 @@ function row(n: number, title: string, dueOn: string | null, extra: Partial<Task
     id: `t${n}`, code: `T-${n}`, title, summary: '', status: 'todo', statusLabel: 'To do', priority: 'normal', priorityLabel: 'Normal',
     dueOn, dueTime: null, overdue: !!dueOn && dueOn < ist(), dueToday: dueOn === ist(), danger: false, needsAccept: false,
     assignees: [me], createdBy: head, project: null, checklist: { done: 0, total: 0 }, commentCount: 0, bucket: 'open', rev: 1,
-    can: { status: true, comment: true, checklist: true, accept: false, edit: false },
+    can: { status: true, comment: true, checklist: true, accept: false, edit: false, follow: true, followers: false },
+    followers: [],
     description: '', files: [], checklistItems: [],
     history: [{ at: new Date(Date.now() - 86_400_000).toISOString(), by: head.name, action: 'created', from: '', to: me.name }],
     ...extra,
@@ -56,8 +57,8 @@ export function createMockTasksApi(): TasksApi {
     }),
     row(103, 'Count stock in garage 2', ist(2), { needsAccept: true, can: { status: true, comment: true, checklist: true, accept: true, edit: false } }),
     row(104, 'Tidy the fitting bay', null, { priority: 'low', priorityLabel: 'Low' }),
-    row(105, 'Send GST invoice to Arjun Menon', ist(), { priority: 'urgent', priorityLabel: 'Urgent', status: 'in_progress', statusLabel: 'In progress', commentCount: 2, can: { status: true, comment: true, checklist: true, accept: false, edit: true } }),
-    row(106, 'Book courier pickup for AB-24112', ist(1), { priority: 'high', priorityLabel: 'High', createdBy: me, can: { status: true, comment: true, checklist: true, accept: false, edit: true } }),
+    row(105, 'Send GST invoice to Arjun Menon', ist(), { priority: 'urgent', priorityLabel: 'Urgent', status: 'in_progress', statusLabel: 'In progress', commentCount: 2, can: { status: true, comment: true, checklist: true, accept: false, edit: true, follow: true, followers: true }, followers: [head] }),
+    row(106, 'Book courier pickup for AB-24112', ist(1), { priority: 'high', priorityLabel: 'High', createdBy: me, can: { status: true, comment: true, checklist: true, accept: false, edit: true, follow: true, followers: true } }),
     row(107, 'Update Hilux roof rack photos', ist(4), { status: 'waiting', statusLabel: 'Waiting' }),
     row(108, 'Call back Fatima about seat colour', ist(), { status: 'done', statusLabel: 'Done', bucket: 'done' }),
     row(109, 'Check Razorpay link for AB-24109', ist(), { status: 'done', statusLabel: 'Done', bucket: 'done' }),
@@ -94,9 +95,10 @@ export function createMockTasksApi(): TasksApi {
         dueTime: input.dueTime ?? null, priority: input.priority ?? 'normal',
         priorityLabel: { urgent: 'Urgent', high: 'High', normal: 'Normal', low: 'Low' }[input.priority ?? 'normal'],
         createdBy: me, assignees: PEOPLE.filter((p) => (input.assigneeIds ?? ['u-me']).includes(p.id)).map(({ id, name }) => ({ id, name })),
+        followers: PEOPLE.filter((p) => (input.followerIds ?? []).includes(p.id)).map(({ id, name }) => ({ id, name })),
         checklistItems: (input.checklist ?? []).map((text, i) => ({ id: `s${n}-${i}`, text, done: false, doneAt: null, doneBy: '' })),
         checklist: { done: 0, total: input.checklist?.length ?? 0 },
-        can: { status: true, comment: true, checklist: true, accept: false, edit: true },
+        can: { status: true, comment: true, checklist: true, accept: false, edit: true, follow: true, followers: true },
       });
       tasks.unshift(t);
       return { ...t };
@@ -131,6 +133,16 @@ export function createMockTasksApi(): TasksApi {
       const x = find(t.id);
       Object.assign(x, { status, statusLabel: status === 'done' ? 'Done' : status === 'in_progress' ? 'In progress' : 'To do', bucket: status === 'done' ? 'done' : 'open', rev: x.rev + 1 });
       x.history = [{ at: new Date().toISOString(), by: me.name, action: 'status', from: '', to: x.statusLabel }, ...(x.history ?? [])];
+      return { ...x };
+    },
+    async setFollowers(taskId, { add = [], remove = [] }) {
+      await wait();
+      const x = find(taskId);
+      const kept = (x.followers ?? []).filter((f) => !f.id || !remove.includes(f.id));
+      const doing = new Set(x.assignees.map((a) => a.id));
+      const added = PEOPLE.filter((p) => add.includes(p.id) && !doing.has(p.id) && !kept.some((f) => f.id === p.id)).map(({ id, name }) => ({ id, name }));
+      x.followers = [...kept, ...added];
+      x.history = [...added.map((f) => ({ at: new Date().toISOString(), by: me.name, action: 'follower_added', from: '', to: f.name })), ...(x.history ?? [])];
       return { ...x };
     },
     async accept(t) { await wait(); const x = find(t.id); Object.assign(x, { needsAccept: false, rev: x.rev + 1 }); x.can.accept = false; return { ...x }; },
