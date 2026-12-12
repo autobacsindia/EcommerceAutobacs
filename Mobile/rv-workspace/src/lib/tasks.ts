@@ -104,3 +104,33 @@ export function boardColumns(open: TaskRow[], done: TaskRow[]): BoardColumn[] {
   const col = (key: TaskRow['status'], title: string) => ({ key, title, tasks: open.filter((t) => t.status === key) });
   return [col('todo', 'To do'), col('in_progress', 'In progress'), col('waiting', 'Waiting'), { key: 'done', title: 'Done', tasks: done }];
 }
+
+// ── followers ────────────────────────────────────────────────────────────────
+
+/**
+ * What to send to PATCH /staff/tasks/:id/followers to go from `before` to
+ * `after` (person ids). Only the difference travels, so two people editing the
+ * list at once do not wipe each other's picks.
+ */
+export function followerChange(before: string[], after: string[]): { add: string[]; remove: string[] } {
+  const was = new Set(before);
+  const now = new Set(after);
+  return { add: [...now].filter((x) => !was.has(x)), remove: [...was].filter((x) => !now.has(x)) };
+}
+
+/**
+ * Who may be picked as a follower: not someone already doing it (they hear
+ * about it anyway — the server drops them too).
+ */
+export function followerCandidates<P extends { id: string }>(people: P[], doing: { id: string | null }[]): P[] {
+  const busy = new Set(doing.map((d) => d.id));
+  return people.filter((p) => !busy.has(p.id));
+}
+
+/** The one line on the task card: "Nobody yet", "Asha", "Asha, Ravi +2". */
+export function followersLine(followers: { name: string }[] | undefined, max = 2): string {
+  const list = followers ?? [];
+  if (!list.length) return 'Nobody yet';
+  const shown = list.slice(0, max).map((f) => f.name).join(', ');
+  return list.length > max ? `${shown} +${list.length - max}` : shown;
+}
