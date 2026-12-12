@@ -96,16 +96,18 @@ export default function InstallersScreen() {
         </View>
       }
       renderItem={({ item }) => (
-        <PressScale onPress={() => pickFromList(item)} style={[s.row, item.slug === picked && s.rowOn]} accessibilityLabel={`${item.name}, ${item.city}. Show on map`}>
-          <Ionicons name="location" size={20} color={colors.green} />
-          <View style={{ flex: 1 }}>
-            <Text style={s.rowName} numberOfLines={1}>{item.name}</Text>
-            <Text style={s.rowSub} numberOfLines={1}>{[item.city, item.state].filter(Boolean).join(', ')}</Text>
-          </View>
-          <PressScale onPress={() => router.push(`/installers/${item.slug}`)} hitSlop={8} accessibilityLabel={`Details for ${item.name}`}>
+        <View style={[s.row, item.slug === picked && s.rowOn]}>
+          <PressScale onPress={() => pickFromList(item)} style={s.rowMain} accessibilityLabel={`${item.name}, ${item.city}. Show on map`}>
+            <Ionicons name="location" size={20} color={colors.green} />
+            <View style={{ flex: 1 }}>
+              <Text style={s.rowName} numberOfLines={1}>{item.name}</Text>
+              <Text style={s.rowSub} numberOfLines={1}>{[item.city, item.state].filter(Boolean).join(', ')}</Text>
+            </View>
+          </PressScale>
+          <PressScale onPress={() => router.push(`/installers/${item.slug}`)} hitSlop={8} style={s.rowGo} accessibilityLabel={`Details for ${item.name}`}>
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />
           </PressScale>
-        </PressScale>
+        </View>
       )}
     />
   );
@@ -126,11 +128,13 @@ function PickedCard({ it, onClose, onDetails }: { it: Installer; onClose: () => 
           <Ionicons name="close" size={20} color={colors.muted} />
         </PressScale>
       </View>
-      <View style={s.actions}>
-        <PremiumButton label="Directions" variant="green" size="sm" icon="navigate-outline" onPress={() => open(it.directionsUrl)} style={{ flex: 1 }} />
-        {tel ? <PremiumButton label="Call" variant="outline" size="sm" icon="call-outline" onPress={() => open(tel)} /> : null}
-        {wa ? <PremiumButton label="WhatsApp" variant="outline" size="sm" icon="logo-whatsapp" onPress={() => open(wa)} /> : null}
-      </View>
+      <PremiumButton label="Directions" variant="green" size="sm" icon="navigate-outline" onPress={() => open(it.directionsUrl)} full style={{ marginTop: spacing.xs }} />
+      {tel || wa ? (
+        <View style={s.actions}>
+          {tel ? <PremiumButton label="Call" variant="outline" size="sm" icon="call-outline" onPress={() => open(tel)} style={{ flex: 1 }} /> : null}
+          {wa ? <PremiumButton label="WhatsApp" variant="outline" size="sm" icon="logo-whatsapp" onPress={() => open(wa)} style={{ flex: 1 }} /> : null}
+        </View>
+      ) : null}
       <PremiumButton label="View details" variant="ghost" size="sm" iconRight="chevron-forward" onPress={onDetails} />
     </View>
   );
@@ -151,13 +155,15 @@ const s = StyleSheet.create({
   cardName: { fontFamily: font.heading, fontSize: fs(16), color: colors.ink },
   cardAddr: { fontFamily: font.regular, fontSize: fs(13), color: colors.muted, marginTop: 2 },
   cardSvc: { fontFamily: font.medium, fontSize: fs(12), color: colors.green, marginTop: 4 },
-  actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
+  actions: { flexDirection: 'row', gap: spacing.sm },
   count: { fontFamily: font.semibold, fontSize: fs(13), color: colors.muted, marginHorizontal: spacing.lg, marginTop: spacing.lg, marginBottom: spacing.sm },
   none: { fontFamily: font.regular, fontSize: fs(14), color: colors.muted, marginHorizontal: spacing.lg },
   row: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginHorizontal: spacing.lg, marginBottom: spacing.sm,
-    padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line,
+    flexDirection: 'row', alignItems: 'center', marginHorizontal: spacing.lg, marginBottom: spacing.sm,
+    borderRadius: radius.md, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line,
   },
+  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
+  rowGo: { paddingVertical: spacing.md, paddingHorizontal: spacing.md },
   rowOn: { borderColor: colors.green },
   rowName: { fontFamily: font.semibold, fontSize: fs(15), color: colors.ink },
   rowSub: { fontFamily: font.regular, fontSize: fs(13), color: colors.muted, marginTop: 2 },

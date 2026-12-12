@@ -56,7 +56,8 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribu
 var svg='<svg class="pin" viewBox="0 0 30 38"><path d="M15 1C7.3 1 1 7.2 1 14.9 1 25 15 37 15 37s14-12 14-22.1C29 7.2 22.7 1 15 1z" fill="'+G+'" stroke="#fff" stroke-width="2"/><circle cx="15" cy="15" r="5" fill="#fff"/></svg>';
 var pinIcon=L.divIcon({className:'',html:svg,iconSize:[30,38],iconAnchor:[15,37]});
 var onIcon=L.divIcon({className:'',html:svg.replace('class="pin"','class="pin on"'),iconSize:[30,38],iconAnchor:[15,37]});
-var layer=L.layerGroup().addTo(map), selected=null, me=null;
+var layer=L.layerGroup().addTo(map), selected=null, me=null, touched=false;
+map.on('dragstart',function(){touched=true;});
 function draw(){
   layer.clearLayers();
   var z=map.getZoom(), cells={};
@@ -68,13 +69,13 @@ function draw(){
     var g=cells[k];
     if(g.length===1){
       var p=g[0], m=L.marker([p.a,p.o],{icon:p.s===selected?onIcon:pinIcon,title:p.n,keyboard:false});
-      m.on('click',function(){selected=p.s;draw();send({type:'pick',slug:p.s});});
+      m.on('click',function(){touched=true;selected=p.s;draw();send({type:'pick',slug:p.s});});
       m.addTo(layer);
     }else{
       var lat=0,lng=0;g.forEach(function(p){lat+=p.a;lng+=p.o;});
       var size=g.length<10?36:g.length<100?42:50;
       var c=L.marker([lat/g.length,lng/g.length],{icon:L.divIcon({className:'',html:'<div class="cl" style="width:'+size+'px;height:'+size+'px">'+g.length+'</div>',iconSize:[size,size]})});
-      c.on('click',function(){map.fitBounds(L.latLngBounds(g.map(function(p){return [p.a,p.o];})).pad(0.3),{maxZoom:14});});
+      c.on('click',function(){touched=true;map.fitBounds(L.latLngBounds(g.map(function(p){return [p.a,p.o];})).pad(0.3),{maxZoom:14});});
       c.addTo(layer);
     }
   });
@@ -89,10 +90,10 @@ map.on('zoomend',draw);
 function handle(raw){
   var m;try{m=typeof raw==='string'?JSON.parse(raw):raw;}catch(e){return;}
   if(!m||typeof m!=='object')return;
-  if(m.type==='focus'){var p=P.filter(function(x){return x.s===m.slug;})[0];if(p){selected=p.s;map.setView([p.a,p.o],Math.max(map.getZoom(),13));draw();}}
+  if(m.type==='focus'){touched=true;var p=P.filter(function(x){return x.s===m.slug;})[0];if(p){selected=p.s;map.setView([p.a,p.o],Math.max(map.getZoom(),13));draw();}}
   if(m.type==='clear'){selected=null;draw();}
   if(m.type==='frame'){frame();}
-  if(m.type==='me'&&typeof m.lat==='number'&&typeof m.lng==='number'){
+  if(m.type==='me'&&typeof m.lat==='number'&&typeof m.lng==='number'){touched=true;
     if(me)map.removeLayer(me);
     me=L.circleMarker([m.lat,m.lng],{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);
     map.setView([m.lat,m.lng],11);
@@ -100,7 +101,10 @@ function handle(raw){
 }
 document.addEventListener('message',function(e){handle(e.data);});
 window.addEventListener('message',function(e){handle(e.data);});
-window.addEventListener('resize',function(){map.invalidateSize();});
+// The frame may get its real size after load (iframe, rotation): re-fit until the customer moves the map.
+function resized(){if(touched)map.invalidateSize();else frame();}
+if(window.ResizeObserver)new ResizeObserver(resized).observe(document.getElementById('m'));
+window.addEventListener('resize',resized);
 frame();draw();send({type:'ready'});
 })();
 </script></body></html>`;
