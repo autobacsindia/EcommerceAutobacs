@@ -77,3 +77,36 @@ it('the Follow-up filter walks its own index: a rare status reads a handful of r
   expect(none.sorted).toBe(false);
   expect(none.read).toBeLessThan(200);
 });
+
+/*
+  The date filter (2026-12-12). The fixture's 3,000 leads arrive one a minute from
+  1 Jan 2026 00:00 UTC, so 3 Jan (IST) holds 450 of them — a busy day. A one-day
+  pick must read about one page's worth, never the whole collection.
+  Measured: busy day by score 183 read (walks the score index, 15% match), newest
+  26; a quiet day (20 of 3,020) 20 read either way (the planner switches to the
+  createdAt index). No new index needed; these bounds guard it.
+*/
+describe('date filter', () => {
+  it.each([
+    ['by score', {}],
+    ['newest', { sort: 'newest' }],
+  ])('one day, %s: reads that day, not every lead', async (_label, extra) => {
+    const res = await planOf({ view: 'all', status: 'all', from: '2026-01-03', to: '2026-01-03', ...extra });
+    expect(res.page.leads.length).toBeGreaterThan(0);
+    expect(res.read).toBeLessThan(400);
+  });
+
+  it.each([
+    ['by score', {}],
+    ['newest', { sort: 'newest' }],
+  ])('a quiet day (20 of 3,020 leads), %s', async (_label, extra) => {
+    await Lead.collection.insertMany(Array.from({ length: 20 }, (_, i) => ({
+      identityKey: `q${i}`, name: `Quiet ${i}`, primarySource: 'consultation', status: 'new', leadScore: i,
+      assignedRep: null, createdAt: new Date(Date.UTC(2026, 2, 1, 6, i)), updatedAt: new Date(Date.UTC(2026, 2, 1, 6, i)),
+    })));
+    const res = await planOf({ view: 'all', status: 'all', from: '2026-03-01', to: '2026-03-01', ...extra });
+    expect(res.page.leads).toHaveLength(20);
+    // Measured 2026-12-12: 20 read either way (the planner takes the createdAt index).
+    expect(res.read).toBeLessThan(100);
+  });
+});
