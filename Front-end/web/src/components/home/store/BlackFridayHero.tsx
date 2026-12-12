@@ -11,6 +11,8 @@ import type { FestiveHeroPhoto } from './FestiveHome';
 import { useCardFeeWaivers } from '@/hooks/queries/useCardFeeWaivers';
 import BlackFridayHeroCard from './BlackFridayHeroCard';
 import { ChristmasScene } from './ChristmasDecor';
+import HeroRatingBadge from './HeroRatingBadge';
+import type { StoreReviewSummary } from './storeData';
 import { AlarmIcon, GiftIcon, HollySprig, PineRun } from '@/components/festival/ChristmasArt';
 
 /**
@@ -39,6 +41,7 @@ export default function BlackFridayHero({
   productTotal = 0,
   categoryCount,
   showSeal = false,
+  rating = null,
 }: {
   tokens: FestivalThemeTokens;
   theme: PublicFestivalTheme;
@@ -50,6 +53,8 @@ export default function BlackFridayHero({
   categoryCount: number;
   /** Only when checkout really waives shipping/packing/delivery (server flag). */
   showSeal?: boolean;
+  /** Site-wide review score for the hero's rating badge; none when null. */
+  rating?: StoreReviewSummary | null;
 }) {
   const copy = tokens.home;
   const [line1, line2, line3] = copy.heroTitle;
@@ -101,15 +106,20 @@ export default function BlackFridayHero({
             </Link>
           )}
           <p className="bfh-sub">{copy.heroSubtitle}</p>
-          {stats.length > 0 && (
-            <dl className="bfh-stats">
-              {stats.map((s) => (
-                <div key={s.label}>
-                  <dt>{s.label}</dt>
-                  <dd>{s.value}</dd>
-                </div>
-              ))}
-            </dl>
+          {(stats.length > 0 || rating) && (
+            <div className="hrb-row bfh-statrow">
+              {stats.length > 0 && (
+                <dl className="bfh-stats">
+                  {stats.map((s) => (
+                    <div key={s.label}>
+                      <dt>{s.label}</dt>
+                      <dd>{s.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              <HeroRatingBadge summary={rating} className="hrb-on-dark" />
+            </div>
           )}
           <div className="bfh-ctas">
             <Link href="/offers" className="bfh-btn bfh-btn-red" data-festive-tap>
