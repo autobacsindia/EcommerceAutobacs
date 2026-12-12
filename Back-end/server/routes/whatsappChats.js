@@ -6,7 +6,7 @@ import {
   canSeeChats, summary, listChats, getChat, pauseChat, resumeChat,
 } from '../services/rexa/chatPanelService.js';
 import { sendStaffReply, listReplyTemplates } from '../services/rexa/staffReplyService.js';
-import { moveChat, chatPeople } from '../services/rexa/chatOwnerService.js';
+import { moveChat, chatPeople, waplifyAgentLinks, linkWaplifyAgent } from '../services/rexa/chatOwnerService.js';
 
 /**
  * Customer WhatsApp chats for staff (/api/v1/staff/whatsapp-chats): what customers
@@ -51,6 +51,16 @@ router.get('/templates', asyncHandler(async (req, res) => {
 // GET /staff/whatsapp-chats/people — who the GTM head / admin can move a chat to
 router.get('/people', asyncHandler(async (req, res) => {
   res.json({ success: true, people: await chatPeople(req.user) });
+}));
+
+// GET /staff/whatsapp-chats/waplify-agents — GTM head / admin: Waplify agents and who is linked
+router.get('/waplify-agents', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await waplifyAgentLinks(req.user)) });
+}));
+
+// PUT /staff/whatsapp-chats/waplify-agents/:userId { agentId | null } — link / unlink (409 if taken)
+router.put('/waplify-agents/:userId', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await linkWaplifyAgent(req.user, req.params.userId, req.body?.agentId ?? null)) });
 }));
 
 // GET /staff/whatsapp-chats/:phone — one conversation

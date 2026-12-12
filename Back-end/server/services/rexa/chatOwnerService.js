@@ -4,7 +4,7 @@ import counterRepository from '../../repositories/counterRepository.js';
 import conversations from '../../repositories/whatsappConversationRepository.js';
 import userRepository from '../../repositories/userRepository.js';
 import { toE164India } from '../../utils/identity.js';
-import { STAFF_TEAMS, gtmRoleOf } from '../../config/staff.js';
+import { STAFF_TEAMS, gtmRoleOf, isCompanyEmail } from '../../config/staff.js';
 import { getWhatsAppConfig } from '../../config/whatsapp.js';
 import { listWaplifyAgents, assignWaplifyConversation, getWaplifyAssignment } from '../whatsapp/waplifyClient.js';
 import { leadForPhone, getChat } from './chatPanelService.js';
@@ -91,22 +91,37 @@ async function agents(cfg, { fetchImpl, now = new Date(), fresh = false } = {}) 
   return agentCache.agents;
 }
 
-/** Match by e-mail, else by a full name that is unique on both sides. */
+/*
+ * Matching a panel login to a Waplify agent, in this order (both directions):
+ *   1. the explicit link (staff.waplifyAgentId, set in the team screen);
+ *   2. the same real e-mail — never a company login's internal `.invalid` address;
+ *   3. the same full name, only when it is unique on both sides.
+ * A login linked to one agent is never matched to another by e-mail or name.
+ */
+const linkOf = (u) => String(u?.staff?.waplifyAgentId || '');
+const realEmail = (email) => (isCompanyEmail(email) ? '' : norm(email));
+
 function matchAgent(list, user) {
-  const email = norm(user.email);
-  const byEmail = email && list.find((a) => a.active && a.email === email);
+  const active = list.filter((a) => a.active);
+  const link = linkOf(user);
+  if (link) return active.find((a) => a.userId === link) || null;
+  const email = realEmail(user.email);
+  const byEmail = email && active.find((a) => a.email === email);
   if (byEmail) return byEmail;
   const name = norm(user.name);
-  const named = name ? list.filter((a) => a.active && norm(a.name) === name) : [];
+  const named = name ? active.filter((a) => norm(a.name) === name) : [];
   return named.length === 1 ? named[0] : null;
 }
 
 function matchUser(team, agent) {
-  const email = norm(agent.email);
-  const byEmail = email && team.find((u) => norm(u.email) === email);
+  const linked = team.find((u) => linkOf(u) === agent.userId);
+  if (linked) return linked;
+  const free = team.filter((u) => !linkOf(u));
+  const email = realEmail(agent.email);
+  const byEmail = email && free.find((u) => realEmail(u.email) === email);
   if (byEmail) return byEmail;
   const name = norm(agent.name);
-  const named = name ? team.filter((u) => norm(u.name) === name) : [];
+  const named = name ? free.filter((u) => norm(u.name) === name) : [];
   return named.length === 1 ? named[0] : null;
 }
 
@@ -140,7 +155,7 @@ export async function syncOwnerToWaplify(phone, user, { fetchImpl, now = new Dat
   try {
     const agent = matchAgent(await agents(cfg, { fetchImpl, now }), user);
     if (!agent) {
-      console.warn(`[SalesChat] ${user.name || 'The owner'} has no active Waplify agent with the same e-mail or name — chat ${tail(phone)} not assigned in Waplify`);
+      console.warn(`[SalesChat] ${user.name || 'The owner'} is not linked to an active Waplify agent (team screen) — chat ${tail(phone)} not assigned in Waplify`);
       return { result: 'no_agent' };
     }
     await assignWaplifyConversation({ to: phone, agentUserId: agent.userId, note: 'Assigned from the Autobacs sales panel' }, cfg, fetchImpl);
@@ -238,6 +253,63 @@ export async function claimIfUnowned(phone, user, now = new Date()) {
   return won;
 }
 
+// ── linking salespeople to Waplify agents (team screen) ──────────────────────
+
+/**
+ * GET /staff/whatsapp-chats/waplify-agents — for the GTM head / admin: Waplify's agents
+ * and, per GTM member, which agent they are (linked, or matched by e-mail / name).
+ */
+export async function waplifyAgentLinks(actor, opts = {}) {
+  if (!canMoveChats(actor)) throw fail('Only the GTM head or the admin can link Waplify agents.', 403);
+  return agentLinkReport(opts);
+}
+
+/** The same, without the permission check (the repair script). */
+export async function agentLinkReport({ fetchImpl, now = new Date() } = {}) {
+  const cfg = waplifyReadCfg();
+  if (!cfg) return { configured: false, agents: [], people: [] };
+  const list = (await agents(cfg, { fetchImpl, now, fresh: true })).filter((a) => a.active);
+  const team = await salesTeam();
+  const people = team.map((u) => {
+    const agent = matchAgent(list, u);
+    return {
+      userId: idOf(u),
+      name: u.name || '',
+      agentId: agent?.userId || null,
+      agentName: agent?.name || (linkOf(u) ? u.staff.waplifyAgentName || '' : ''),
+      // 'linked' = chosen in the team screen; 'auto' = matched by e-mail / name; null = not linked
+      how: linkOf(u) ? (agent ? 'linked' : 'missing') : (agent ? 'auto' : null),
+    };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+  const usedBy = new Map(people.filter((p) => p.agentId).map((p) => [p.agentId, p.name]));
+  return {
+    configured: true,
+    agents: list.map((a) => ({ agentId: a.userId, name: a.name, email: a.email, linkedTo: usedBy.get(a.userId) || null }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    people,
+  };
+}
+
+/** PUT /staff/whatsapp-chats/waplify-agents/:userId { agentId | null } — link or unlink. */
+export async function linkWaplifyAgent(actor, userId, agentId, { fetchImpl, now = new Date() } = {}) {
+  if (!canMoveChats(actor)) throw fail('Only the GTM head or the admin can link Waplify agents.', 403);
+  const target = (await salesTeam()).find((u) => idOf(u) === String(userId || '')) || null;
+  if (!target) throw fail('Only someone in the GTM team can be linked to a Waplify agent.', 400);
+  if (agentId == null || agentId === '') {
+    await userRepository.setWaplifyAgent(target._id, null);
+    return waplifyAgentLinks(actor, { fetchImpl, now });
+  }
+  const cfg = waplifyReadCfg();
+  if (!cfg) throw fail('Waplify is not set up, so there are no agents to link.', 503);
+  const agent = (await agents(cfg, { fetchImpl, now, fresh: true })).find((a) => a.active && a.userId === String(agentId));
+  if (!agent) throw fail('That Waplify agent no longer exists or is deactivated. Refresh and pick again.', 400);
+  const taken = await userRepository.findByWaplifyAgent(agent.userId, target._id);
+  if (taken) throw fail(`${agent.name || 'That agent'} is already linked to ${taken.name}. Unlink them first.`, 409);
+  await userRepository.setWaplifyAgent(target._id, agent.userId, agent.name);
+  console.log(`[SalesChat] ${idOf(target)} linked to Waplify agent ${agent.userId} by ${idOf(actor)}`);
+  return waplifyAgentLinks(actor, { fetchImpl, now });
+}
+
 /** The GTM people a head or admin can move a chat to. */
 export async function chatPeople(actor) {
   if (!canMoveChats(actor)) throw fail('Only the GTM head or the admin can move a chat.', 403);
@@ -257,7 +329,7 @@ export async function moveChat(rawPhone, actor, userId, { fetchImpl, now = new D
   // Waplify first: a move it refuses is not made here, so the two never disagree.
   const sync = await syncOwnerToWaplify(phone, target, { fetchImpl, now });
   if (sync.result === 'no_agent') {
-    throw fail(`${target.name || 'This person'} has no Waplify login with the same e-mail. Add them in Waplify (or fix the e-mail), then move the chat again.`, 409);
+    throw fail(`${target.name || 'This person'} is not linked to a Waplify agent. Pick their agent in the GTM team screen (Waplify agent column), then move the chat again.`, 409);
   }
   if (sync.result === 'failed') throw fail('Waplify did not accept the move. Nothing was changed. Try again in a minute.', 502);
   const c = await conversations.setOwner(phone, target, now, sync.agentId || null);
@@ -268,5 +340,5 @@ export async function moveChat(rawPhone, actor, userId, { fetchImpl, now = new D
 
 export default {
   chatOwner, assignOwnerIfNone, applyWaplifyAssignment, claimIfUnowned, moveChat, chatPeople, nextInTurn,
-  syncOwnerToWaplify, assignSyncOn, waplifyOwnerOf, canMoveChats,
+  syncOwnerToWaplify, assignSyncOn, waplifyOwnerOf, waplifyAgentLinks, agentLinkReport, linkWaplifyAgent, canMoveChats,
 };

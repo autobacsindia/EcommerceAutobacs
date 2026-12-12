@@ -11,6 +11,7 @@ import { ListClear, ListResultLine, ListSearch, ListSelect } from '@/components/
 // The team list lives in lib/staffTeams.ts. Imported for this file's own use and
 // re-exported, because several screens already import it from this module.
 import { STAFF_TEAM_LABELS, type StaffTeam } from '@/lib/staffTeams';
+import { WaplifyAgentCell, useWaplifyAgentLinks } from './whatsapp/WaplifyAgentPicker';
 
 export { STAFF_TEAM_LABELS };
 export type { StaffTeam };
@@ -272,6 +273,9 @@ export default function TeamMembersPanel({
 
   const isAdminView = user?.role === 'admin';
   const isGtm = (data?.team ?? team) === 'sales';
+  // GTM: the admin / head links each member to their Waplify inbox agent.
+  const showAgents = isGtm && (isAdminView || !!data?.canManage);
+  const agentLinks = useWaplifyAgentLinks(showAgents);
   const canRemove = (m: Member) =>
     !!data?.canManage && m.id !== user?._id && (isAdminView || !m.isHead);
 
@@ -290,6 +294,7 @@ export default function TeamMembersPanel({
       </div>
 
       {error && <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+      {agentLinks.error && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">Waplify agent: {agentLinks.error}</p>}
       {notice && <p className="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>}
       {warning && <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">{warning}</p>}
 
@@ -591,13 +596,14 @@ export default function TeamMembersPanel({
               <th className="px-4 py-3">Mobile</th>
               <th className="px-4 py-3">Role</th>
               <th className="px-4 py-3">Password</th>
+              {showAgents && <th className="px-4 py-3">Waplify agent</th>}
               <th className="px-4 py-3">Added</th>
               <th className="px-4 py-3" />
             </tr>
           </thead>
           <tbody className="divide-y">
             {loading && !data ? (
-              <tr><td colSpan={7} className="px-4 py-6 text-center text-gray-500">Loading…</td></tr>
+              <tr><td colSpan={showAgents ? 8 : 7} className="px-4 py-6 text-center text-gray-500">Loading…</td></tr>
             ) : members.length ? members.map((m) => (
               <tr key={m.id}>
                 <td className="px-4 py-3 font-medium text-gray-900">{m.name}</td>
@@ -620,6 +626,11 @@ export default function TeamMembersPanel({
                     ? <PasswordCell key={`${m.id}:${passwordVersion}`} member={m} />
                     : <span className="text-gray-400">—</span>}
                 </td>
+                {showAgents && (
+                  <td className="px-4 py-3">
+                    <WaplifyAgentCell userId={m.id} links={agentLinks.links} saving={agentLinks.saving === m.id} onSave={agentLinks.save} />
+                  </td>
+                )}
                 <td className="whitespace-nowrap px-4 py-3 text-gray-500">{formatDateIST(m.addedAt)}</td>
                 <td className="space-x-2 whitespace-nowrap px-4 py-3 text-right">
                   {isAdminView && m.id !== user?._id && (
@@ -658,7 +669,7 @@ export default function TeamMembersPanel({
                 </td>
               </tr>
             )) : (
-              <tr><td colSpan={7} className="px-4 py-6 text-center text-gray-500">
+              <tr><td colSpan={showAgents ? 8 : 7} className="px-4 py-6 text-center text-gray-500">
                 {membersFiltered ? 'No one matches — try fewer words or clear the filters.' : 'No one on this team yet.'}
               </td></tr>
             )}
