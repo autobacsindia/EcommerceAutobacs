@@ -44,8 +44,8 @@ describe('panel replies', () => {
   it('labels who wrote a message', () => {
     expect(senderLabel({ ...base, by: 'staff', staffName: 'Anu' }, 'Rexa')).toBe('Anu');
     expect(senderLabel({ ...base, by: 'staff' }, 'Rexa')).toBe('Team');
-    expect(senderLabel({ ...base, by: 'assistant' }, 'Rexa')).toBe('Rexa');
-    expect(senderLabel({ ...base, by: 'system' }, 'Rexa')).toBe('Automatic line');
+    expect(senderLabel({ ...base, by: 'assistant' }, 'Rexa')).toBe('AI · Rexa');
+    expect(senderLabel({ ...base, by: 'system' }, 'Rexa')).toBe('AI · automatic line');
     expect(senderLabel({ ...base, dir: 'in', by: 'customer' }, 'Rexa')).toBe('Customer');
   });
   it('fills a template preview and leaves blanks visible', () => {
@@ -86,5 +86,18 @@ describe('firstReplyLine (Sprocket welcome status)', () => {
     expect(firstReplyLine({ state: 'skipped', dueAt: null, at: null, note: 'A team member replied first. No automatic reply.' }, 'Sprocket', fmt))
       .toBe('Sprocket stayed quiet: A team member replied first. No automatic reply.');
     expect(firstReplyLine({ state: 'failed', dueAt: null, at: null, note: 'x' }, 'Sprocket', fmt)).toMatch(/Please answer/);
+  });
+});
+
+describe('AI messages are marked as AI', () => {
+  it('marks only what the AI (or its fixed line) wrote', async () => {
+    const { isAiMessage, SALESMAN_MODE_TEXT } = await import('./chatTypes');
+    expect(isAiMessage({ dir: 'out', by: 'assistant' })).toBe(true);
+    expect(isAiMessage({ dir: 'out', by: 'system' })).toBe(true);
+    expect(isAiMessage({ dir: 'out', by: 'staff' })).toBe(false);
+    expect(isAiMessage({ dir: 'in', by: 'customer' })).toBe(false);
+    expect(Object.keys(SALESMAN_MODE_TEXT).sort()).toEqual(['allowlist', 'live', 'off', 'shadow']);
+    expect(SALESMAN_MODE_TEXT.shadow).toMatch(/Nothing is sent/);
+    expect(SALESMAN_MODE_TEXT.live).toMatch(/\{min\} minutes/);
   });
 });

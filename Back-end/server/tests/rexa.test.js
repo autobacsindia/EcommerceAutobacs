@@ -273,10 +273,10 @@ describe('one reply per customer message', () => {
   it('a person replied from the panel while the model was writing: the assistant sends nothing', async () => {
     api.script.push(text('Hello Ravi!'));
     await say(RAVI, 'Hi');
-    const realGet = conversations.get;
-    const spy = jest.spyOn(conversations, 'get').mockImplementationOnce(async (p) => {
+    const realCommit = conversations.commitAiReply;
+    const spy = jest.spyOn(conversations, 'commitAiReply').mockImplementationOnce(async (p, ids, since) => {
       await conversations.claimStaffSend(p, 'panel-key-123', { text: 'Hi, Anu here', staffName: 'Anu' }, NOW);
-      return realGet(p);
+      return realCommit.call(conversations, p, ids, since);
     });
     expect(await reply(RAVI)).toEqual({ status: 'paused' });
     spy.mockRestore();

@@ -207,7 +207,7 @@ export const REXA_TOOL_DEFS = Object.freeze([
   },
   {
     name: 'hand_to_team',
-    description: 'Pass this chat to a person in the team. Use it when the customer asks for a person, has a complaint, a refund, return, cancellation or payment problem, a bulk or business order, a fitting or custom job, or when you are not sure. After calling it, tell the customer what the result says.',
+    description: 'Pass this chat to a person in the team. Use it when the customer asks for a person or for a discount or better price, has a complaint, a refund, return, cancellation or payment problem, a bulk or business order, a fitting or custom job, or when you are not sure. After calling it, tell the customer what the result says.',
     input_schema: {
       type: 'object',
       properties: {
