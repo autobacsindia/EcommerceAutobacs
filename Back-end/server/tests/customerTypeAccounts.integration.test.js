@@ -31,6 +31,20 @@ const BAD_CHECKSUM = '27AAPFU0939F1ZW';
 const COMPANY = { legalName: 'ABC Motors Pvt Ltd', tradeName: 'ABC Auto', gstin: GSTIN };
 
 const TEST_PASSWORD = 'SecurePass123!'; // fake, test-only
+
+// The audit row is written fire-and-forget (auditing must never block the
+// request), so on a busy CI runner it can land just after the response.
+// Wait briefly for it instead of reading once.
+async function auditRows(resourceId, want = 1, timeoutMs = 5000) {
+  const filter = { resource: 'User', resourceId: String(resourceId) };
+  const until = Date.now() + timeoutMs;
+  let rows = await AuditLog.find(filter).lean();
+  while (rows.length < want && Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 50));
+    rows = await AuditLog.find(filter).lean();
+  }
+  return rows;
+}
 let seq = 0;
 async function signIn(role, extra = {}) {
   seq += 1;
@@ -123,7 +137,7 @@ describe('the customer’s own type', () => {
     const u = await User.findById(user._id).lean();
     expect(u.buyerType).toBe('enterprise');
     expect(u.buyerTypeChanges.at(-1)).toMatchObject({ source: 'customer', from: 'individual', to: 'enterprise' });
-    expect(await AuditLog.countDocuments({ resource: 'User', resourceId: String(user._id) })).toBe(1);
+    expect(await auditRows(user._id)).toHaveLength(1);
   });
 
   it('business → personal is refused (403): only accounts can do that', async () => {
@@ -237,7 +251,7 @@ describe('accounts screen: /staff/customers', () => {
     const u = await User.findById(c._id).lean();
     expect(String(u.buyerTypeChanges[0].by)).toBe(String(fathima._id));
     expect(u.buyerTypeChanges[0].at).toBeInstanceOf(Date);
-    const log = await AuditLog.findOne({ resource: 'User', resourceId: String(c._id) }).lean();
+    const [log] = await auditRows(c._id);
     expect(log).toMatchObject({ action: 'UPDATE', details: expect.objectContaining({ from: 'individual', to: 'enterprise' }) });
     expect(String(log.user)).toBe(String(fathima._id));
   });

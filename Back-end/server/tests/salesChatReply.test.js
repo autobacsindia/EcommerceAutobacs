@@ -95,13 +95,27 @@ describe('inside the 24-hour window', () => {
 
     const c = await WhatsAppConversation.findById(RAVI).lean();
     const out = c.messages.find((m) => m.dir === 'out');
-    expect(out).toMatchObject({ by: 'staff', state: 'sent', waId: 'wamid.out1', staffName: expect.stringMatching(/^staff/) });
+    expect(out).toMatchObject({ by: 'staff', state: 'sent', waId: expect.stringMatching(/^wamid\.out\d+$/), staffName: expect.stringMatching(/^staff/) });
     expect(String(out.staff)).toBeTruthy();
     expect(c.paused).toBe(true);
     expect(c.handoff.reason).toBe('staff');
     expect(c.needsHuman).toBe(false);
     expect(res.body.chat.messages.at(-1)).toMatchObject({ by: 'staff', state: 'sent' });
     expect(res.body.chat.reply).toMatchObject({ allowed: true, windowOpen: true, optedOut: false });
+  });
+
+  it('AI_REPLY_STYLE=salesman: the reply does NOT pause the AI for good (it goes quiet on time instead)', async () => {
+    process.env.AI_REPLY_STYLE = 'salesman';
+    try {
+      await say();
+      const res = await send(sales, { text: 'Hi, which car is it for?', clientKey: key() });
+      expect(res.body.outcome).toBe('sent');
+      const c = await WhatsAppConversation.findById(RAVI).lean();
+      expect(c.paused).toBe(false);
+      expect(c.messages.find((m) => m.dir === 'out')).toMatchObject({ by: 'staff', state: 'sent' });
+    } finally {
+      delete process.env.AI_REPLY_STYLE;
+    }
   });
 
   it('a double-click (same send key, at the same time) sends ONE message', async () => {

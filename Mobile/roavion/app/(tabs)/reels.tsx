@@ -65,7 +65,7 @@ export default function ReelsTab() {
 
   const header = (
     <View>
-      <BrandHeader
+      <BrandHeader fadeTo={colors.card}
         title="Reels"
         subtitle="Watch it fitted. Shop it in a tap."
         right={

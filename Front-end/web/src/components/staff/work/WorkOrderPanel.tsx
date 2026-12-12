@@ -245,11 +245,11 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
       {/* Where every product stands, left to right, with who moved it and when. */}
       <OrderJourney order={o} showFacts={false} />
 
-      {/* Accounts sees the order read-only and decides on "Waiting for approval". */}
+      {/* Accounts sees the order read-only and decides on "Approvals". */}
       {asAccounts && (
         <p role="note" className="flex flex-wrap items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
           <Eye className="h-3.5 w-3.5" aria-hidden /> You&rsquo;re viewing as accounts — supplier details here are read-only (procurement records them).
-          <Link href="/team/approvals" className="font-semibold underline">Approve or reject on Waiting for approval</Link>
+          <Link href="/team/approvals" className="font-semibold underline">Approve or reject in Approvals</Link>
         </p>
       )}
 

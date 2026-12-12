@@ -196,10 +196,10 @@ it('accounts gets one "Refunds" item plus "Returns", and no "Return refunds" or 
 
 const TOP = ['Hot soup', 'Tasks', 'My delays', 'Team chat', 'Sprocket'];
 const MORE = ['Lessons', 'Training', 'Handover', 'Past members', 'My team', 'Help'];
-const MARKETING = ['Orders', 'Messages sent to customers', 'Website errors', 'Leads', 'Consultations', 'Products', 'Brands', 'Categories', 'Vehicles', 'Coupons', 'Campaigns', 'Promo banners', 'Festival theme', 'Spin to win', 'Blog & media', 'Page SEO', 'Extra payments received'];
+const MARKETING = ['Orders', 'Messages sent to customers', 'Website errors', 'Leads', 'Consultations', 'Products', 'Brands', 'Categories', 'Vehicles', 'Coupons', 'Campaigns', 'Promo banners', 'Festival theme', 'Spin to win', 'Blog & media', 'Page SEO', 'Installers', 'Extra payments received'];
 // The flat menu before this change (Dashboard aside): nobody may gain or lose a page.
 const OLD_TOP = ['Team chat', 'Sprocket', 'Tasks', 'My delays', 'Hot soup', 'Problems'];
-const OLD_MARKETING = ['Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Extra payments received', 'Blog & media', 'Page SEO', 'Coupons', 'Campaigns', 'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Messages sent to customers', 'Website errors'];
+const OLD_MARKETING = ['Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Extra payments received', 'Blog & media', 'Page SEO', 'Coupons', 'Campaigns', 'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Messages sent to customers', 'Website errors', 'Installers'];
 
 type Role = { name: string; args: [team: string, isHead?: boolean, canSell?: boolean]; visible: string[]; more: string[]; before: string[] };
 const ROLES: Role[] = [
@@ -230,9 +230,9 @@ const ROLES: Role[] = [
   },
   {
     name: 'Accounts', args: ['accounts'],
-    visible: [...TOP, 'Waiting for approval', 'Bank transfers', 'Extra charges', 'Refunds', 'GST invoices', 'Payments', 'Order processing', 'Returns', 'Delivered', 'B2B / B2C · Pay later', 'Extra payments received', 'Suppliers', 'Customers · B2B / B2C', 'Roav Points', 'Problems'],
+    visible: [...TOP, 'Approvals', 'Bank transfers', 'Extra charges', 'Refunds', 'GST invoices', 'Payments', 'Order processing', 'Returns', 'Delivered', 'B2B / B2C · Pay later', 'Extra payments received', 'Suppliers', 'Customers · B2B / B2C', 'Roav Points', 'Problems'],
     more: ['Past sales', ...MORE],
-    before: [...OLD_TOP, 'Waiting for approval', 'Refunds', 'Order processing', 'Delivered', 'GST invoices', 'Returns', 'Bank transfers', 'Extra charges', 'Extra payments received', 'B2B / B2C · Pay later', 'Customers · B2B / B2C', 'Past sales', 'Payments', 'Suppliers', 'Roav Points', ...MORE],
+    before: [...OLD_TOP, 'Approvals', 'Refunds', 'Order processing', 'Delivered', 'GST invoices', 'Returns', 'Bank transfers', 'Extra charges', 'Extra payments received', 'B2B / B2C · Pay later', 'Customers · B2B / B2C', 'Past sales', 'Payments', 'Suppliers', 'Roav Points', ...MORE],
   },
   {
     name: 'Operations', args: ['operations'],
@@ -248,9 +248,9 @@ const ROLES: Role[] = [
   },
   {
     name: 'Marketing head', args: ['marketing', true],
-    visible: [...TOP, 'Customer decisions', 'Returns', 'Meta leads', 'Google reviews', ...MARKETING, 'Problems', 'Payments'],
+    visible: [...TOP, 'Approvals', 'Customer decisions', 'Returns', 'Meta leads', 'Google reviews', ...MARKETING, 'Problems', 'Payments'],
     more: MORE,
-    before: [...OLD_TOP, 'Meta leads', ...OLD_MARKETING, 'Customer decisions', 'Returns', 'Payments', 'Google reviews', ...MORE],
+    before: [...OLD_TOP, 'Meta leads', ...OLD_MARKETING, 'Approvals', 'Customer decisions', 'Returns', 'Payments', 'Google reviews', ...MORE],
   },
   {
     name: 'Developer', args: ['developer'],

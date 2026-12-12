@@ -272,7 +272,7 @@ export default function AdminStockRequestsPage() {
                           {r.count}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-gray-600">{new Date(r.lastRequestedAt).toLocaleDateString()}</td>
+                      <td className="px-4 py-3 text-gray-600">{new Date(r.lastRequestedAt).toLocaleDateString('en-IN')}</td>
                     </tr>
                     {isOpen && (
                       <tr className="bg-gray-50/60">
@@ -313,10 +313,10 @@ export default function AdminStockRequestsPage() {
                                           '—'
                                         )}
                                       </td>
-                                      <td className="py-1.5 pr-4 text-gray-600">{new Date(req.createdAt).toLocaleString()}</td>
+                                      <td className="py-1.5 pr-4 text-gray-600">{new Date(req.createdAt).toLocaleString('en-IN')}</td>
                                       {status === 'notified' && (
                                         <td className="py-1.5 pr-4 text-gray-600">
-                                          {req.notifiedAt ? new Date(req.notifiedAt).toLocaleString() : '—'}
+                                          {req.notifiedAt ? new Date(req.notifiedAt).toLocaleString('en-IN') : '—'}
                                         </td>
                                       )}
                                       {kind === 'backorder' && (

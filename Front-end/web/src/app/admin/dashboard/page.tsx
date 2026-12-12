@@ -301,7 +301,7 @@ export default function AdminDashboardPage() {
             <ConnectionStatusIndicator />
             {lastUpdate && (
               <p className="text-sm text-gray-500 mt-1">
-                Last update: {lastUpdate.toLocaleTimeString()}
+                Last update: {lastUpdate.toLocaleTimeString('en-IN')}
               </p>
             )}
           </div>
@@ -484,7 +484,7 @@ export default function AdminDashboardPage() {
                     </div>
                     <div className="flex justify-between items-center text-xs text-gray-500">
                       <span>{msg.name}</span>
-                      <span>{new Date(msg.createdAt).toLocaleDateString()}</span>
+                      <span>{new Date(msg.createdAt).toLocaleDateString('en-IN')}</span>
                     </div>
                   </div>
                 ))}
@@ -517,7 +517,7 @@ export default function AdminDashboardPage() {
                       <p className="text-sm mt-1">{alert.message}</p>
                     </div>
                     <span className="text-xs">
-                      {new Date(alert.timestamp).toLocaleTimeString()}
+                      {new Date(alert.timestamp).toLocaleTimeString('en-IN')}
                     </span>
                   </div>
                 </div>

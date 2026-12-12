@@ -30,6 +30,8 @@ const OLD_MENU = [
   '/admin/customer-messages',
   // Added Dec 2026: the business facts Sprocket reads out on customer calls.
   '/admin/sprocket/facts',
+  // Added Dec 2026: fitting partners on the public Installer Finder map.
+  '/admin/installers',
 ];
 
 const hrefs = allAdminNavItems().map((i) => i.href);
@@ -54,7 +56,7 @@ it('lists each link once, with a unique label', () => {
 it('only the first group is untitled (always open); every other group has an icon and a hint', () => {
   const [home, ...rest] = ADMIN_NAV;
   expect(home.title).toBeUndefined();
-  expect(home.items.map((i) => i.href)).toEqual(['/admin', '/admin/overview', '/admin/lookup', '/admin/chat', '/admin/sprocket', '/admin/tasks']);
+  expect(home.items.map((i) => i.href)).toEqual(['/admin', '/admin/overview', '/admin/approvals', '/admin/lookup', '/admin/chat', '/admin/sprocket', '/admin/tasks']);
   for (const g of rest) {
     expect(g.title).toBeTruthy();
     expect(g.icon).toBeTruthy();

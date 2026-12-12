@@ -13,6 +13,7 @@ import MemberRosterPanel from '@/components/admin/campaigns/MemberRosterPanel';
 import ProductTierPanel from '@/components/admin/campaigns/ProductTierPanel';
 import RedemptionsPanel from '@/components/admin/campaigns/RedemptionsPanel';
 import { usePanel } from '@/lib/usePanel';
+import { DateField } from '@/components/ui/DateField';
 
 /**
  * Admin — campaign editor.
@@ -386,14 +387,14 @@ export default function AdminCampaignEditor() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className={label}>Starts</label>
-            <input type="date" className={field} value={toDateInput(value('startsAt') ?? null)}
-              onChange={(e) => set({ startsAt: e.target.value ? istStartOfDayISO(e.target.value) : null })} />
+            <DateField className={field} value={toDateInput(value('startsAt') ?? null)}
+              onChange={(v) => set({ startsAt: v ? istStartOfDayISO(v) : null })} />
             <p className="mt-1 text-xs text-gray-400">Opens at 00:00 IST on this date.</p>
           </div>
           <div>
             <label className={label}>Ends</label>
-            <input type="date" className={field} value={toDateInput(value('endsAt') ?? null)}
-              onChange={(e) => set({ endsAt: e.target.value ? istEndOfDayISO(e.target.value) : null })} />
+            <DateField className={field} value={toDateInput(value('endsAt') ?? null)}
+              onChange={(v) => set({ endsAt: v ? istEndOfDayISO(v) : null })} />
             <p className="mt-1 text-xs text-gray-400">Closes at 23:59 IST on this date. Required before the campaign can run.</p>
           </div>
           <div>

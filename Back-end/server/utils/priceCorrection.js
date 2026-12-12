@@ -6,6 +6,7 @@
  * touches the database.
  */
 import { CORRECTION_COMMITTED_STATUSES, CORRECTION_STATUS, DELIVERY_FEE_REASON } from '../config/priceCorrection.js';
+import { istDayKey } from './payLater.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const wholePaise = (n) => Math.max(0, Math.floor(Number(n) || 0));
@@ -67,3 +68,26 @@ export function correctionSharePaise(order, itemId, quantity) {
 export default {
   isFeeCorrection, committedFeeCorrectionsPaise, isCommittedCorrection, committedCorrections, committedCorrectionsPaise, paidCorrectionsPaise, correctionSharePaise,
 };
+
+/**
+ * Why a payout date cannot be used, compared by INDIAN CALENDAR DAY — or null when fine.
+ *
+ * The panel sends a date only ("2026-12-07"), which parses as midnight. Comparing that
+ * instant with the order's exact time refused a payout dated the same day as an order
+ * placed that afternoon. A payout on the order's own day is fine; the day before is a
+ * typing mistake. The same day-level rule stops "today" being called the future
+ * between midnight and 5:30 am IST.
+ *
+ * @param {Date} paidAt
+ * @param {Date|string|null} orderCreatedAt
+ * @param {Date} [now]
+ * @returns {'invalid'|'future'|'before_order'|null}
+ */
+export function payoutDateProblem(paidAt, orderCreatedAt, now = new Date()) {
+  if (!(paidAt instanceof Date) || Number.isNaN(paidAt.getTime())) return 'invalid';
+  const day = istDayKey(paidAt);
+  if (day > istDayKey(now)) return 'future';
+  const placed = orderCreatedAt ? new Date(orderCreatedAt) : null;
+  if (placed && !Number.isNaN(placed.getTime()) && day < istDayKey(placed)) return 'before_order';
+  return null;
+}

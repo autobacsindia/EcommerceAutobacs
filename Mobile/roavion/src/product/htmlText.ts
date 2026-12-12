@@ -39,3 +39,21 @@ export function htmlToText(html: string | null | undefined): string {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
+
+export type AboutBlock = { kind: 'heading' | 'para' | 'bullet'; text: string };
+
+/**
+ * Splits description text into blocks for display. A short line with no
+ * closing punctuation that is followed by more text reads as a sub-heading
+ * ("Heavy-Duty Tubular Construction"), so it is shown bold rather than run
+ * into the paragraph wall the website HTML flattens to.
+ */
+export function aboutBlocks(text: string): AboutBlock[] {
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  return lines.map((line, i) => {
+    if (line.startsWith('• ')) return { kind: 'bullet', text: line.slice(2).trim() };
+    const isLast = i === lines.length - 1;
+    const heading = !isLast && line.length <= 60 && !/[.!?:;,]$/.test(line) && line.split(' ').length <= 9;
+    return { kind: heading ? 'heading' : 'para', text: line };
+  });
+}

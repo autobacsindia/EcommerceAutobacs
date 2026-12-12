@@ -252,3 +252,42 @@ it('does not show the lead score number to sales staff (it only drives the "Hott
   expect(within(card).queryByText('51')).not.toBeInTheDocument();
   expect(within(card).queryByTitle(/Lead score/)).not.toBeInTheDocument();
 });
+
+describe('date filter and WhatsApp leads (2026-12-12)', () => {
+  const lastQuery = () => new URLSearchParams(listCalls()[listCalls().length - 1].split('?')[1]);
+
+  it('picking one day asks the SERVER for that India day (from = to), through the same paged query', async () => {
+    serve([{ leads: [LEAD()], nextCursor: null }]);
+    renderList();
+    await screen.findAllByTestId('lead-card');
+    fireEvent.change(screen.getByLabelText('Came in on: from'), { target: { value: '2026-12-06' } });
+    await waitFor(() => {
+      const qs = lastQuery();
+      expect(qs.get('from')).toBe('2026-12-06');
+      expect(qs.get('to')).toBe('2026-12-06');
+    });
+    // Picking an end day turns it into a range.
+    fireEvent.change(screen.getByLabelText('Came in on: to'), { target: { value: '2026-12-08' } });
+    await waitFor(() => expect(lastQuery().get('to')).toBe('2026-12-08'));
+    expect(lastQuery().get('from')).toBe('2026-12-06');
+  });
+
+  it('Website leads never asks for WhatsApp leads; ?channel=whatsapp (from a chat) does, with a way back', async () => {
+    serve([{ leads: [LEAD()], nextCursor: null }]);
+    renderList();
+    await screen.findAllByTestId('lead-card');
+    expect(lastQuery().get('channel')).toBeNull();
+    expect(screen.queryByText(/WhatsApp leads/)).not.toBeInTheDocument();
+  });
+
+  it('opened from a WhatsApp chat: shows the WhatsApp-only leads', async () => {
+    addressBar.reset('/team/leads', 'channel=whatsapp&q=9876543210&status=all');
+    serve([{ leads: [LEAD({ source: 'whatsapp_chat' })], nextCursor: null }]);
+    renderList();
+    await screen.findAllByTestId('lead-card');
+    expect(lastQuery().get('channel')).toBe('whatsapp');
+    expect(screen.getByText('WhatsApp leads')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Website leads' }));
+    await waitFor(() => expect(lastQuery().get('channel')).toBeNull());
+  });
+});

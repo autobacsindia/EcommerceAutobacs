@@ -311,7 +311,7 @@ describe('adding supplier credit on the Suppliers tab (per role)', () => {
     wrap(<SupplierCreditPanel supplierId="s1" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
     const form = screen.getByRole('form', { name: 'Edit Credit given to us' });
-    expect(within(form).getByLabelText('Date')).toHaveValue('2026-11-20');
+    expect(within(form).getByLabelText('Date')).toHaveValue('20/11/2026'); // shown day first
     fireEvent.change(within(form).getByLabelText('Amount (INR)'), { target: { value: '4500' } });
     fireEvent.change(within(form).getByLabelText('Why are you changing it?'), { target: { value: 'CN revised' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Save changes' }));

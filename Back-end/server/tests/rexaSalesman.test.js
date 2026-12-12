@@ -1,0 +1,328 @@
+/**
+ * AI_REPLY_STYLE=salesman — the 24-hour AI salesman (services/rexa/replyService.js).
+ * Claude and Waplify are doubles: no key, no network, NO WhatsApp message to anyone.
+ * Mongo is the real in-memory server.
+ *
+ * What must hold:
+ *   - a salesperson on the chat wins: a recent panel reply keeps the AI quiet, and it
+ *     answers once that person has been quiet AI_HUMAN_ACTIVE_MINUTES
+ *   - a person replying while the AI writes → the AI sends nothing (one atomic gate)
+ *   - a webhook retry → one stored message, one reply
+ *   - prices and stock only from the catalogue tools; a made-up price is never sent
+ *   - a discount or a complaint goes to a person (paused, "needs a person", a lead)
+ *   - AI_REPLY_MODE=off sends nothing
+ *   - it writes as the team, on Haiku by default
+ */
+import { jest } from '@jest/globals';
+
+jest.setTimeout(120000);
+
+class APIError extends Error { constructor(status, message = 'api error') { super(message); this.status = status; } }
+class APIConnectionError extends APIError { constructor() { super(undefined, 'connection'); } }
+class APIConnectionTimeoutError extends APIConnectionError {}
+class AuthenticationError extends APIError { constructor() { super(401); } }
+class PermissionDeniedError extends APIError { constructor() { super(403); } }
+class RateLimitError extends APIError { constructor() { super(429); } }
+
+const api = { calls: [], script: [] };
+const message = (content, extra = {}) => ({
+  model: 'claude-opus-5-5',
+  stop_reason: content.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn',
+  usage: { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 800 },
+  content,
+  ...extra,
+});
+const text = (t) => message([{ type: 'text', text: t }]);
+let toolN = 0;
+const useTool = (name, input = {}, lead = '') => {
+  toolN += 1;
+  return message([...(lead ? [{ type: 'text', text: lead }] : []), { type: 'tool_use', id: `toolu_${toolN}`, name, input }]);
+};
+const stream = (params, options) => {
+  api.calls.push({ params: JSON.parse(JSON.stringify(params)), options });
+  const next = api.script.length ? api.script.shift() : text('Hello! How can I help you today?');
+  const handlers = [];
+  return {
+    on(event, fn) { if (event === 'text') handlers.push(fn); return this; },
+    async finalMessage() {
+      if (next instanceof Error) throw next;
+      for (const b of next.content) if (b.type === 'text') handlers.forEach((fn) => fn(b.text));
+      return next;
+    },
+  };
+};
+class FakeAnthropic {
+  constructor(opts) { this.opts = opts; this.messages = { stream }; this.beta = { messages: { stream } }; }
+}
+Object.assign(FakeAnthropic, {
+  APIError, APIConnectionError, APIConnectionTimeoutError, AuthenticationError, PermissionDeniedError, RateLimitError,
+});
+jest.unstable_mockModule('@anthropic-ai/sdk', () => ({ default: FakeAnthropic }));
+
+const { default: Lead } = await import('../models/Lead.js');
+const { default: WhatsAppConversation } = await import('../models/WhatsAppConversation.js');
+const { default: SearchService } = await import('../services/searchService.js');
+const { default: conversations } = await import('../repositories/whatsappConversationRepository.js');
+const rexa = await import('../services/rexa/replyService.js');
+const limits = await import('../services/sprocket/limits.js');
+const { assistantConfig, _resetAssistantWarnings } = await import('../config/whatsappAssistant.js');
+const { _resetClient } = await import('../services/sprocket/claudeLoop.js');
+const { toE164India } = await import('../utils/identity.js');
+
+
+const SITE = 'https://shop.autobacs.test';
+const RAVI = '+919876543210';
+const MEENA = '+919812345678';
+const NOW = new Date('2026-12-07T06:00:00Z'); // Monday 11:30 IST
+
+const ENV = { ...process.env };
+const ENV_KEYS = [
+  'AI_REPLY_MODE', 'AI_REPLY_ALLOWLIST', 'AI_REPLY_NAME', 'AI_REPLY_MODEL', 'AI_REPLY_DAILY_PER_NUMBER',
+  'AI_REPLY_MONTHLY_BUDGET_USD', 'AI_REPLY_DEBOUNCE_MS', 'WHATSAPP_MODE', 'WHATSAPP_PROVIDER', 'WAPLIFY_API_KEY',
+  'WHATSAPP_TEST_RECIPIENTS', 'REDIS_URL', 'QUEUE_REDIS_URL', 'FRONTEND_URL', 'ANTHROPIC_API_KEY', 'AI_REPLY_STYLE',
+];
+
+// ── Waplify double ──────────────────────────────────────────────────────────
+const waplify = { sent: [], next: [] };
+const fetchImpl = async (url, init) => {
+  waplify.sent.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+  const r = waplify.next.length ? waplify.next.shift() : { status: 200, json: { status: 'success', message_id: `wamid.out${waplify.sent.length}` } };
+  if (r instanceof Error) throw r;
+  return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => r.json };
+};
+
+// ── catalogue double: what Atlas Search would return ────────────────────────
+const CATALOGUE = [
+  { name: 'Thar 7D Floor Mats', slug: 'thar-7d-floor-mats', price: 4499, originalPrice: 5999, stock: 'in', brand: { name: 'Autobacs' }, isActive: true },
+  { name: 'Thar Seat Covers Nappa', slug: 'thar-seat-covers-nappa', price: 12499, stock: 'out', brand: { name: 'Autobacs' }, isActive: true },
+  { name: 'Unpublished Draft Mat', slug: 'draft-mat', price: 99, stock: 'in', isActive: false },
+];
+
+let msgN = 0;
+const inbound = (phone, content, extra = {}) => {
+  msgN += 1;
+  return {
+    message_id: `wamid.in${msgN}`, contact_phone: phone.replace('+', ''), contact_name: 'Ravi K',
+    content, message_type: 'text', ...extra,
+  };
+};
+const say = (phone, content, extra) => rexa.acceptInbound(inbound(phone, content, extra), NOW);
+const reply = (phone, opts = {}) => rexa.processReply({ phone }, { now: NOW, fetchImpl, ...opts });
+const chat = (phone) => WhatsAppConversation.findById(phone).lean();
+const out = (c) => c.messages.filter((m) => m.dir === 'out');
+
+const liveEnv = () => {
+  process.env.AI_REPLY_MODE = 'live';
+  process.env.WHATSAPP_MODE = 'live';
+  process.env.WHATSAPP_PROVIDER = 'waplify';
+  process.env.WAPLIFY_API_KEY = 'wk-test-not-real';
+};
+
+const MIN = 60_000;
+const at = (ms) => new Date(NOW.getTime() + ms);
+const staffSays = (phone, when, name = 'Akash') => conversations.claimStaffSend(
+  phone, `k${Math.random().toString(36).slice(2, 10)}`, { text: 'Hi, which car is it for?', staffName: name, pause: false }, when,
+);
+
+beforeEach(() => {
+  for (const k of ENV_KEYS) delete process.env[k];
+  delete process.env.AI_HUMAN_ACTIVE_MINUTES;
+  process.env.AI_REPLY_STYLE = 'salesman';
+  process.env.ANTHROPIC_API_KEY = 'sk-test-not-real';
+  process.env.FRONTEND_URL = SITE;
+  api.calls.length = 0;
+  api.script.length = 0;
+  waplify.sent.length = 0;
+  waplify.next.length = 0;
+  limits._resetMemoryCounters();
+  _resetClient();
+  _resetAssistantWarnings();
+  jest.spyOn(SearchService, 'searchProducts').mockImplementation(async (params) => {
+    const q = String(params.q || '').toLowerCase();
+    const products = CATALOGUE.filter((p) => !q || q.split(/\s+/).some((w) => p.name.toLowerCase().includes(w)));
+    return { products, pagination: { total: products.length } };
+  });
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+});
+afterAll(() => { process.env = ENV; });
+
+describe('switches and defaults', () => {
+  it('AI_REPLY_MODE=off: the message is stored for the panel, but no model call and nothing sent', async () => {
+    expect(await say(RAVI, 'Thar mats?')).toBe('new');
+    expect(await reply(RAVI)).toEqual({ status: 'off' });
+    expect(api.calls).toHaveLength(0);
+    expect(waplify.sent).toHaveLength(0);
+    expect((await chat(RAVI)).messages[0].state).toBe('pending');
+  });
+
+  it('runs on Haiku unless AI_REPLY_MODEL says otherwise; 30 minutes is the human window', () => {
+    liveEnv();
+    const c = assistantConfig(toE164India);
+    expect(c.style).toBe('salesman');
+    expect(c.model).toBe('claude-haiku-5-5');
+    expect(c.humanActiveMs).toBe(30 * MIN);
+    process.env.AI_REPLY_MODEL = 'claude-sonnet-5-5';
+    process.env.AI_HUMAN_ACTIVE_MINUTES = '45';
+    expect(assistantConfig(toE164India)).toMatchObject({ model: 'claude-sonnet-5-5', humanActiveMs: 45 * MIN });
+  });
+
+  it('writes as the team, with the salesman instructions, on Haiku', async () => {
+    liveEnv();
+    api.script.push(text('Hi! Which car is it for, and what are you looking for?'));
+    await say(RAVI, 'Hi');
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    const call = api.calls[0].params;
+    expect(call.model).toBe('claude-haiku-5-5');
+    expect(call.system[0].text).toMatch(/You reply on WhatsApp for the sales team/);
+    expect(call.system[0].text).toMatch(/Never give yourself a personal name/);
+    expect(call.system[0].text).not.toMatch(/\{name\}/);
+    expect(waplify.sent).toHaveLength(1);
+  });
+});
+
+describe('the salesperson wins', () => {
+  beforeEach(liveEnv);
+
+  it('a salesperson replied 10 minutes ago: no AI reply now, the message waits', async () => {
+    await say(RAVI, 'Hi');
+    expect(await staffSays(RAVI, at(-10 * MIN))).toBe('new');
+    await say(RAVI, 'Do you have Thar mats?');
+    expect(await reply(RAVI)).toEqual({ status: 'human_active' });
+    expect(api.calls).toHaveLength(0);
+    expect(waplify.sent).toHaveLength(0);
+    const c = await chat(RAVI);
+    expect(c.messages.filter((m) => m.dir === 'in').at(-1).state).toBe('pending');
+    expect(c.paused).toBe(false);
+    expect(c.needsHuman).toBe(false);
+  });
+
+  it('the salesperson went quiet: once the window passes, the AI answers the waiting message', async () => {
+    await say(RAVI, 'Hi'); // a chat must exist before anyone can reply to it
+    await staffSays(RAVI, at(-10 * MIN));
+    await say(RAVI, 'Do you have Thar mats?');
+    expect(await reply(RAVI)).toEqual({ status: 'human_active' });
+    api.script.push(text('Yes, we have Thar mats. Which year is your Thar?'));
+    expect(await reply(RAVI, { now: at(21 * MIN) })).toMatchObject({ status: 'sent' });
+    expect(waplify.sent).toHaveLength(1);
+  });
+
+  it('the salesperson replied 40 minutes ago (away): the AI answers', async () => {
+    await say(RAVI, 'Hi');
+    expect(await staffSays(RAVI, at(-40 * MIN))).toBe('new');
+    await say(RAVI, 'Hello?');
+    api.script.push(text('Hi! How can we help you today? Which car do you drive?'));
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    expect(waplify.sent).toHaveLength(1);
+    expect(out(await chat(RAVI)).at(-1)).toMatchObject({ by: 'assistant', state: 'sent' });
+  });
+
+  it('nobody from the team ever replied: the AI answers', async () => {
+    api.script.push(text('Hi! Which car is it for?'));
+    await say(RAVI, 'Hi');
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+  });
+
+  it('the salesperson answered the message before the AI job ran: the AI sends nothing', async () => {
+    await say(RAVI, 'Hi');
+    await staffSays(RAVI, at(1000));
+    expect(await reply(RAVI, { now: at(5 * MIN) })).toEqual({ status: 'staff_replied' });
+    expect(api.calls).toHaveLength(0);
+    expect(waplify.sent).toHaveLength(0);
+    expect((await chat(RAVI)).messages.find((m) => m.dir === 'in').state).toBe('skipped');
+  });
+
+  it('the salesperson types while the AI is writing: the AI stops, nothing sent, chat not paused', async () => {
+    api.script.push(text('Hi! Which car is it for?'));
+    await say(RAVI, 'Hi');
+    const realCommit = conversations.commitAiReply;
+    const spy = jest.spyOn(conversations, 'commitAiReply').mockImplementationOnce(async (p, ids, since) => {
+      await staffSays(p, NOW);
+      return realCommit.call(conversations, p, ids, since);
+    });
+    expect(await reply(RAVI)).toEqual({ status: 'paused' });
+    spy.mockRestore();
+    expect(waplify.sent).toHaveLength(0);
+    const c = await chat(RAVI);
+    expect(c.paused).toBe(false);
+    expect(c.messages.find((m) => m.dir === 'in').state).toBe('skipped');
+    expect(out(c).map((m) => m.by)).toEqual(['staff']);
+  });
+
+  it('humanOnChat reads only team replies, and only the latest one', () => {
+    const config = { humanActiveMs: 30 * MIN };
+    const since = NOW;
+    const conv = (msgs) => ({ messages: msgs });
+    expect(rexa.humanOnChat(conv([{ dir: 'out', by: 'assistant', at: at(-MIN) }]), since, config, NOW)).toEqual({});
+    expect(rexa.humanOnChat(conv([
+      { dir: 'out', by: 'staff', staffName: 'Akash', at: at(-50 * MIN) },
+      { dir: 'out', by: 'staff', staffName: 'Abhijith', at: at(-5 * MIN) },
+    ]), since, config, NOW)).toMatchObject({ name: 'Abhijith', activeUntil: at(25 * MIN).getTime() });
+    expect(rexa.humanOnChat(conv([{ dir: 'out', by: 'staff', at: at(MIN) }]), since, config, NOW)).toMatchObject({ answered: true, name: 'A team member' });
+  });
+});
+
+describe('one reply per customer message', () => {
+  beforeEach(liveEnv);
+
+  it('the same webhook delivered twice: one stored message, one model call, one reply', async () => {
+    const msg = inbound(RAVI, 'Hi');
+    expect(await rexa.acceptInbound(msg, NOW)).toBe('new');
+    expect(await rexa.acceptInbound(msg, NOW)).toBe('duplicate');
+    api.script.push(text('Hi! Which car is it for?'));
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    expect(await reply(RAVI)).toEqual({ status: 'nothing' });
+    expect(api.calls).toHaveLength(1);
+    expect(waplify.sent).toHaveLength(1);
+    expect((await chat(RAVI)).messages.filter((m) => m.dir === 'in')).toHaveLength(1);
+  });
+});
+
+describe('prices and stock come only from the catalogue', () => {
+  beforeEach(liveEnv);
+
+  it('quotes the catalogue price and stock it looked up', async () => {
+    api.script.push(useTool('find_products', { query: 'Thar floor mats' }));
+    api.script.push(text(`The Thar 7D Floor Mats are ₹4,499 and in stock.\n${SITE}/products/thar-7d-floor-mats\nShall I check seat covers too?`));
+    await say(RAVI, 'Thar mats price?');
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    expect(waplify.sent[0].body.message).toMatch(/₹4,499/);
+  });
+
+  it('a price no lookup returned is held back; the customer gets the hand-over line and a person is told', async () => {
+    api.script.push(text('The Thar mats are ₹3,999 today.'));
+    await say(RAVI, 'Thar mats price?');
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent', handoff: 'unverified_reply' });
+    expect(waplify.sent[0].body.message).not.toMatch(/3,999/);
+    const c = await chat(RAVI);
+    expect(out(c).find((m) => m.state === 'blocked').text).toMatch(/3,999/);
+    expect(c.paused).toBe(true);
+    expect(c.needsHuman).toBe(true);
+  });
+});
+
+describe('a person takes over', () => {
+  beforeEach(liveEnv);
+
+  it('a discount request goes to a person: paused, needs a person, a sales lead', async () => {
+    api.script.push(useTool('hand_to_team', { reason: 'discount', summary: 'Wants a discount on Thar 7D mats' }));
+    api.script.push(text('Let me check that with our team. A team member will reply to you here shortly.'));
+    await say(RAVI, 'Any discount on the Thar mats?');
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent', handoff: 'discount' });
+    const c = await chat(RAVI);
+    expect(c).toMatchObject({ paused: true, needsHuman: true });
+    expect(c.handoff.reason).toBe('discount');
+    expect(await Lead.countDocuments({})).toBe(1);
+  });
+
+  it('a complaint goes to a person, and the AI says nothing more on that chat', async () => {
+    api.script.push(useTool('hand_to_team', { reason: 'complaint', summary: 'Mats arrived damaged' }));
+    api.script.push(text('Sorry about that. A team member will reply to you here shortly.'));
+    await say(RAVI, 'My mats arrived torn!');
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent', handoff: 'complaint' });
+    await say(RAVI, 'Hello??');
+    expect(await reply(RAVI)).toEqual({ status: 'paused' });
+    expect(waplify.sent).toHaveLength(1);
+  });
+});

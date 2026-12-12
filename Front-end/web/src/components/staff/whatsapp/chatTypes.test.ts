@@ -2,7 +2,7 @@
  * The chat list must never make a draft look like something the customer received.
  */
 import {
-  MODE_TEXT, previewText, senderLabel, fillTemplate, newSendKey, leadHref, type ChatRow,
+  MODE_TEXT, previewText, senderLabel, fillTemplate, newSendKey, leadHref, firstReplyLine, type ChatRow,
 } from './chatTypes';
 
 const row = (preview: ChatRow['preview']): ChatRow => ({
@@ -44,8 +44,8 @@ describe('panel replies', () => {
   it('labels who wrote a message', () => {
     expect(senderLabel({ ...base, by: 'staff', staffName: 'Anu' }, 'Rexa')).toBe('Anu');
     expect(senderLabel({ ...base, by: 'staff' }, 'Rexa')).toBe('Team');
-    expect(senderLabel({ ...base, by: 'assistant' }, 'Rexa')).toBe('Rexa');
-    expect(senderLabel({ ...base, by: 'system' }, 'Rexa')).toBe('Automatic line');
+    expect(senderLabel({ ...base, by: 'assistant' }, 'Rexa')).toBe('AI · Rexa');
+    expect(senderLabel({ ...base, by: 'system' }, 'Rexa')).toBe('AI · automatic line');
     expect(senderLabel({ ...base, dir: 'in', by: 'customer' }, 'Rexa')).toBe('Customer');
   });
   it('fills a template preview and leaves blanks visible', () => {
@@ -65,5 +65,39 @@ describe('leadHref', () => {
   });
   it('searches the GTM sheet by number (every status) in the team panel', () => {
     expect(leadHref(lead, '+919876543210', false)).toBe('/team/leads?q=9876543210&status=all');
+  });
+});
+
+describe('WhatsApp-only leads open on the WhatsApp leads sheet', () => {
+  it('adds channel=whatsapp only for a WhatsApp-only lead', () => {
+    const base = { id: 'abc123', name: 'Ravi', status: 'new', owner: null };
+    expect(leadHref({ ...base, channel: 'whatsapp' }, '+919876543210', false)).toBe('/team/leads?q=9876543210&status=all&channel=whatsapp');
+    expect(leadHref({ ...base, channel: 'website' }, '+919876543210', false)).toBe('/team/leads?q=9876543210&status=all');
+  });
+});
+
+describe('firstReplyLine (Sprocket welcome status)', () => {
+  const fmt = (iso: string) => `[${iso}]`;
+  it('says what Sprocket will do, did, or why it stayed quiet', () => {
+    expect(firstReplyLine(null, 'Sprocket', fmt)).toBeNull();
+    expect(firstReplyLine({ state: 'scheduled', dueAt: 'T1', at: null, note: null }, 'Sprocket', fmt))
+      .toBe('Sprocket will send one welcome reply at [T1] if nobody from the team answers first.');
+    expect(firstReplyLine({ state: 'sent', dueAt: null, at: 'T2', note: null }, 'Sprocket', fmt)).toMatch(/^Sprocket sent the welcome reply at \[T2\]/);
+    expect(firstReplyLine({ state: 'skipped', dueAt: null, at: null, note: 'A team member replied first. No automatic reply.' }, 'Sprocket', fmt))
+      .toBe('Sprocket stayed quiet: A team member replied first. No automatic reply.');
+    expect(firstReplyLine({ state: 'failed', dueAt: null, at: null, note: 'x' }, 'Sprocket', fmt)).toMatch(/Please answer/);
+  });
+});
+
+describe('AI messages are marked as AI', () => {
+  it('marks only what the AI (or its fixed line) wrote', async () => {
+    const { isAiMessage, SALESMAN_MODE_TEXT } = await import('./chatTypes');
+    expect(isAiMessage({ dir: 'out', by: 'assistant' })).toBe(true);
+    expect(isAiMessage({ dir: 'out', by: 'system' })).toBe(true);
+    expect(isAiMessage({ dir: 'out', by: 'staff' })).toBe(false);
+    expect(isAiMessage({ dir: 'in', by: 'customer' })).toBe(false);
+    expect(Object.keys(SALESMAN_MODE_TEXT).sort()).toEqual(['allowlist', 'live', 'off', 'shadow']);
+    expect(SALESMAN_MODE_TEXT.shadow).toMatch(/Nothing is sent/);
+    expect(SALESMAN_MODE_TEXT.live).toMatch(/\{min\} minutes/);
   });
 });

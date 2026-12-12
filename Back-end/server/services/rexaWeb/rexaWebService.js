@@ -7,6 +7,20 @@ import { takeDailyMessage, budgetExhausted, recordUsage } from '../sprocket/limi
 import { checkReply, amountsIn, numbersIn } from '../rexa/guard.js';
 import { REXA_WEB_TOOL_DEFS, runRexaWebTool, newWebToolContext } from './tools.js';
 import { webSystemBlocks } from './persona.js';
+import { resolvePublicFestivalTheme, isFestivalThemeLive } from '../festivalThemeService.js';
+
+/**
+ * Is the store's Christmas theme live right now? Mood only (Santa jokes), never
+ * money. Never throws: a festival read failure just means the regular Rexa.
+ */
+export async function isChristmasLive(now = new Date()) {
+  try {
+    const theme = await resolvePublicFestivalTheme();
+    return Boolean(theme && theme.themeKey === 'christmas' && isFestivalThemeLive({ ...theme, enabled: true }, now));
+  } catch {
+    return false;
+  }
+}
 
 /**
  * One website chat turn: limits → Claude loop (streamed) → price/link check →
@@ -155,10 +169,11 @@ export async function chat(user, ip, { message, history }, emit, { signal, now =
 
   const ctx = newWebToolContext({ userId: user?._id, now });
   const out = priceSafeStream(emit, ctx);
+  const christmas = await isChristmasLive(now);
   let result;
   try {
     result = await runLoop({
-      system: webSystemBlocks({ signedIn: Boolean(user), firstName: firstNameOf(user) }),
+      system: webSystemBlocks({ signedIn: Boolean(user), firstName: firstNameOf(user), christmas }),
       messages: [...cleanHistory(history), { role: 'user', content: text }],
       tools: REXA_WEB_TOOL_DEFS,
       runTool: (name, input) => runRexaWebTool(name, input, ctx),

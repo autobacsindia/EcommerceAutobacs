@@ -12,6 +12,7 @@ import { duration } from '@/lib/teamActivity';
 import { foreignTotals } from '@/components/payments/api';
 import EntityLink from '@/components/ui/EntityLink';
 import RefundsToPayNotice from '@/components/staff/returns/RefundsToPayNotice';
+import { DateField } from '@/components/ui/DateField';
 
 /**
  * Company overview — what every team is doing, on one page: today's numbers,
@@ -101,9 +102,8 @@ function DayPicker({ date, today, onChange }: { date: string; today: string; onC
       <button type="button" className={btn} onClick={() => onChange(addDays(date, -1))} disabled={date <= FIRST_DAY} aria-label="Previous day">
         <ChevronLeft className="h-4 w-4" /> <span className="hidden sm:inline">Prev</span>
       </button>
-      <input
-        type="date" aria-label="Day" value={date} min={FIRST_DAY} max={today}
-        onChange={(e) => { const v = e.target.value; if (YMD.test(v) && v <= today && v >= FIRST_DAY) onChange(v); }}
+      <DateField aria-label="Day" value={date} min={FIRST_DAY} max={today}
+        onChange={(v) => { if (YMD.test(v) && v <= today && v >= FIRST_DAY) onChange(v); }}
         className="h-9 rounded-lg border border-gray-300 bg-white px-2 text-sm text-gray-800"
       />
       <button type="button" className={btn} onClick={() => onChange(addDays(date, 1))} disabled={isToday} aria-label="Next day">

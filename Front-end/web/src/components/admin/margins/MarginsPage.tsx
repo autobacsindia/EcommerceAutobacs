@@ -20,6 +20,7 @@ import apiClient from '@/lib/api-client';
 import { adminKeys } from '@/hooks/queries/keys';
 import EntityLink from '@/components/ui/EntityLink';
 import { formatDateIST } from '@/lib/datetime';
+import { DateField } from '@/components/ui/DateField';
 
 type Totals = { sale: number; cost: number; margin: number; marginPct: number | null; lines: number; belowLines: number; minPct: number };
 type LineRow = {
@@ -271,8 +272,8 @@ export default function MarginsPage() {
       </div>
       <MinimumSetting />
       <div className="flex flex-wrap items-end gap-3 text-sm">
-        <label className="flex flex-col gap-1">From<input type="date" aria-label="From date" className={input} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label className="flex flex-col gap-1">To<input type="date" aria-label="To date" className={input} value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        <label className="flex flex-col gap-1">From<DateField aria-label="From date" className={input} value={from} onChange={(v) => setFrom(v)} /></label>
+        <label className="flex flex-col gap-1">To<DateField aria-label="To date" className={input} value={to} onChange={(v) => setTo(v)} /></label>
         {(from || to) && <button type="button" onClick={() => { setFrom(''); setTo(''); }} className="rounded-lg px-3 py-2 text-gray-700 hover:bg-gray-100">Clear dates</button>}
       </div>
       <TotalsBar from={from} to={to} />

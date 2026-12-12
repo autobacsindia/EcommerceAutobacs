@@ -12,6 +12,7 @@ import {
   TIME_NOTE_MAX, TIME_PAST_DAYS, durationProblem, formatClock, formatDueDay, formatDuration, minutesText, newClientId, parseDuration, todayIST,
   type RunningTimer, type Task, type TaskTimePage, type TimeEntry, type TimerState,
 } from './types';
+import { DateField } from '@/components/ui/DateField';
 
 /*
  * Time on tasks (phase 6b). Nothing here is optimistic: a timer shows as
@@ -242,7 +243,7 @@ function TimeForm({ taskId, entry, onDone }: { taskId: string; entry?: TimeEntry
         </label>
         <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
           Day
-          <input type="date" value={day} max={today} min={addDays(today, -TIME_PAST_DAYS)} onChange={(e) => setDay(e.target.value)} className={input} />
+          <DateField value={day} max={today} min={addDays(today, -TIME_PAST_DAYS)} onChange={(v) => setDay(v)} className={input} />
         </label>
         <label className="flex min-w-40 flex-1 flex-col gap-1 text-xs font-medium text-gray-600">
           Note (optional)

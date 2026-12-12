@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { describeHrError } from '@/lib/hr/errors';
 import type { Employee, EmployeeInput, EmploymentType } from '@/lib/hr/types';
 import { hrBtnGhost, hrBtnPrimary, hrInput } from './HrStates';
+import { DateField } from '@/components/ui/DateField';
 
 type Fields = {
   name: string; designation: string; phone: string; workEmail: string; joinDate: string;
@@ -101,7 +102,7 @@ export default function EmployeeForm({
         <Field label="Designation"><input value={f.designation} onChange={set('designation')} className={hrInput} /></Field>
         <Field label="Phone"><input value={f.phone} onChange={set('phone')} inputMode="tel" className={hrInput} /></Field>
         <Field label="Work email"><input type="email" value={f.workEmail} onChange={set('workEmail')} className={hrInput} /></Field>
-        <Field label="Joining date"><input type="date" value={f.joinDate} onChange={set('joinDate')} className={hrInput} /></Field>
+        <Field label="Joining date"><DateField value={f.joinDate} onChange={(v) => setF((p) => ({ ...p, joinDate: v }))} className={hrInput} /></Field>
         <Field label="Employment type">
           <select value={f.employmentType} onChange={set('employmentType')} className={hrInput}>
             <option value="full_time">Full time</option><option value="part_time">Part time</option>

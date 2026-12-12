@@ -13,10 +13,18 @@ const MAX_OUTBOUND_KEYS = 200;
 const pushMessage = (message) => ({ $each: [message], $slice: -MAX_STORED_MESSAGES });
 
 const LIST_FIELDS = {
-  contactName: 1, paused: 1, needsHuman: 1, handoff: 1, lastInboundAt: 1, lastMessageAt: 1, owner: 1, ownerName: 1,
+  contactName: 1, paused: 1, needsHuman: 1, handoff: 1, lastInboundAt: 1, lastMessageAt: 1, owner: 1, ownerName: 1, waplifyOwnerId: 1, waplifyOwnerName: 1,
   // The last message only — the list shows a one-line preview.
   messages: { $slice: -1 },
 };
+
+const ownerSet = (user, at, agentId) => ({
+  owner: user._id,
+  ownerName: String(user.name || '').slice(0, 100),
+  ownerAssignedAt: at,
+  ownerSyncedAt: at,
+  ...(agentId ? { waplifyOwnerId: String(agentId), waplifyOwnerName: String(user.name || '').slice(0, 100) } : {}),
+});
 
 const whatsappConversationRepository = {
   model: WhatsAppConversation,
@@ -84,6 +92,27 @@ const whatsappConversationRepository = {
     )
     : Promise.resolve(null)),
 
+  /**
+   * The last gate before an automatic reply goes out, in ONE atomic write: the chat is
+   * not paused and no team message arrived at or after `since` (the first unanswered
+   * customer message). Only then are the messages marked answered — before the send,
+   * so a retry can lose a reply but never send it twice.
+   * @returns {Promise<boolean>} false: a person got there first, send nothing.
+   */
+  async commitAiReply(phone, waIds, since) {
+    if (!waIds.length) return false;
+    const res = await WhatsAppConversation.updateOne(
+      {
+        _id: phone,
+        paused: { $ne: true },
+        messages: { $not: { $elemMatch: { dir: 'out', by: 'staff', at: { $gte: since } } } },
+      },
+      { $set: { 'messages.$[m].state': 'answered' } },
+      { arrayFilters: [{ 'm.dir': 'in', 'm.waId': { $in: waIds }, 'm.state': 'pending' }] },
+    );
+    return res.modifiedCount === 1;
+  },
+
   /** Append what we sent, drafted or blocked. */
   appendOutbound(phone, { by = 'assistant', text, state, waId, note, tools }, at = new Date()) {
     const message = {
@@ -104,7 +133,7 @@ const whatsappConversationRepository = {
    * person" clears — someone is answering). Only an existing chat.
    * @returns {Promise<'new'|'duplicate'>}
    */
-  async claimStaffSend(phone, key, { text, template, staff, staffName }, at = new Date()) {
+  async claimStaffSend(phone, key, { text, template, staff, staffName, pause = true }, at = new Date()) {
     const message = {
       dir: 'out', by: 'staff', text: String(text ?? '').slice(0, 4096), type: 'text', state: 'sending', at, key,
       ...(template ? { template: String(template).slice(0, 200) } : {}),
@@ -119,12 +148,76 @@ const whatsappConversationRepository = {
       },
     );
     if (!res.matchedCount) return 'duplicate';
+    // AI_REPLY_STYLE=salesman: no pause — the AI stays quiet while this reply is recent
+    // (the staff message itself is the signal) and picks the chat up once the person
+    // has been quiet AI_HUMAN_ACTIVE_MINUTES.
+    if (!pause) return 'new';
     // The assistant must not talk over a person. Keep an earlier hand-over's reason.
     await WhatsAppConversation.updateOne(
       { _id: phone, paused: { $ne: true } },
       { $set: { paused: true, handoff: { reason: 'staff', summary: `${staffName || 'Staff'} replied from the panel`, at, ...(staff ? { by: staff } : {}) } } },
     );
     return 'new';
+  },
+
+  // ── the one automatic welcome reply (services/rexa/firstReplyService.js) ──
+
+  /**
+   * Book the welcome reply for this chat: true for exactly ONE caller per chat, ever
+   * (the chat's 90-day life). Only a chat nobody has written to yet: no staff, assistant
+   * or system message already in it.
+   */
+  async scheduleFirstReply(phone, dueAt, now = new Date()) {
+    const res = await WhatsAppConversation.updateOne(
+      { _id: phone, 'firstReply.state': { $exists: false }, 'messages.dir': { $ne: 'out' } },
+      { $set: { firstReply: { state: 'scheduled', dueAt, at: now } } },
+    );
+    return res.modifiedCount === 1;
+  },
+
+  /**
+   * Take the scheduled welcome reply to write it. A claim older than `staleMs` (the
+   * worker died while writing) can be taken again — nothing was sent from `claimed`.
+   * @returns the chat (lean) or null when it is not this caller's to write.
+   */
+  claimFirstReply: (phone, now = new Date(), staleMs = REPLY_LEASE_MS) => WhatsAppConversation.findOneAndUpdate(
+    {
+      _id: phone,
+      $or: [
+        { 'firstReply.state': 'scheduled' },
+        { 'firstReply.state': 'claimed', 'firstReply.claimedAt': { $lte: new Date(now.getTime() - staleMs) } },
+      ],
+    },
+    { $set: { 'firstReply.state': 'claimed', 'firstReply.claimedAt': now } },
+    { new: true },
+  ).lean(),
+
+  /**
+   * The last gate before the provider call, in ONE atomic write: still ours, no person
+   * has paused the chat, and no team message is in it. Marked `sending` BEFORE the
+   * send, so a crash or retry can lose the welcome but never send it twice.
+   * @returns {Promise<boolean>}
+   */
+  async commitFirstReply(phone, now = new Date()) {
+    const res = await WhatsAppConversation.updateOne(
+      {
+        _id: phone,
+        'firstReply.state': 'claimed',
+        paused: { $ne: true },
+        messages: { $not: { $elemMatch: { dir: 'out', by: 'staff' } } },
+      },
+      { $set: { 'firstReply.state': 'sending', 'firstReply.at': now } },
+    );
+    return res.modifiedCount === 1;
+  },
+
+  /** Move the welcome reply on from `from` (one state or a list) to `state`. */
+  async settleFirstReply(phone, from, state, note = '', now = new Date()) {
+    const res = await WhatsAppConversation.updateOne(
+      { _id: phone, 'firstReply.state': { $in: [].concat(from) } },
+      { $set: { 'firstReply.state': state, 'firstReply.at': now, ...(note ? { 'firstReply.note': String(note).slice(0, 300) } : {}) } },
+    );
+    return res.modifiedCount === 1;
   },
 
   /** Record how a claimed staff send ended: sent (with the wamid), shadow or failed. */
@@ -165,23 +258,55 @@ const whatsappConversationRepository = {
   setLead: (phone, leadId) => WhatsAppConversation.updateOne({ _id: phone }, { $set: { lead: leadId } }),
 
   /**
-   * Give an UNOWNED chat to `user`. Compare-and-set on `owner: null`: of two
-   * simultaneous assignments exactly one wins. @returns true when this call set it.
+   * Give an UNOWNED chat to `user` (free in the panel AND in Waplify). Compare-and-set:
+   * of two simultaneous assignments exactly one wins. `agentId` = the Waplify agent it
+   * was mirrored to, when known. @returns true when this call set it.
    */
-  async setOwnerIfNone(phone, user, at = new Date()) {
+  async setOwnerIfNone(phone, user, at = new Date(), agentId = null) {
     const res = await WhatsAppConversation.updateOne(
-      { _id: phone, owner: null },
-      { $set: { owner: user._id, ownerName: String(user.name || '').slice(0, 100), ownerAssignedAt: at } },
+      { _id: phone, owner: null, waplifyOwnerId: { $in: [null, ''] } },
+      { $set: ownerSet(user, at, agentId) },
     );
     return res.modifiedCount === 1;
   },
 
-  /** Move a chat to `user` (the GTM head or the admin decided). */
-  setOwner: (phone, user, at = new Date()) => WhatsAppConversation.findOneAndUpdate(
+  /** Move a chat to `user` (the GTM head or the admin decided; already done in Waplify). */
+  setOwner: (phone, user, at = new Date(), agentId = null) => WhatsAppConversation.findOneAndUpdate(
     { _id: phone },
-    { $set: { owner: user._id, ownerName: String(user.name || '').slice(0, 100), ownerAssignedAt: at } },
+    { $set: ownerSet(user, at, agentId) },
     { new: true },
   ).lean(),
+
+  /**
+   * Apply an assignment Waplify reported (webhook or GET /assignment). `user` is the
+   * matching panel login or null (unassigned, or an agent with no panel login). Ignored
+   * when the chat already holds a newer assignment, so a late or retried event cannot
+   * undo a later move. @returns 'applied' | 'stale' | 'none' (no such chat)
+   */
+  async applyWaplifyOwner(phone, { user = null, agentId = null, agentName = '', at }) {
+    const res = await WhatsAppConversation.updateOne(
+      { _id: phone, $or: [{ ownerSyncedAt: null }, { ownerSyncedAt: { $lte: at } }] },
+      {
+        $set: {
+          owner: user?._id ?? null,
+          ownerName: String(user?.name || agentName || '').slice(0, 100),
+          ownerAssignedAt: agentId ? at : null,
+          waplifyOwnerId: agentId ? String(agentId) : null,
+          waplifyOwnerName: String(agentName || '').slice(0, 100),
+          ownerSyncedAt: at,
+        },
+      },
+    );
+    if (res.matchedCount === 1) return 'applied';
+    return (await WhatsAppConversation.exists({ _id: phone })) ? 'stale' : 'none';
+  },
+
+  /** Chats active since `since`, oldest id first, for the owner repair script. */
+  ownersPage: ({ since, afterId = null, limit }) => WhatsAppConversation.find({
+    lastMessageAt: { $gte: since },
+    ...(afterId ? { _id: { $gt: afterId } } : {}),
+  }).select('_id owner ownerName waplifyOwnerId waplifyOwnerName ownerSyncedAt lastMessageAt')
+    .sort({ _id: 1 }).limit(limit).lean(),
 
   /** Flag a chat for staff without pausing the assistant. */
   flagNeedsHuman: (phone) => WhatsAppConversation.updateOne({ _id: phone }, { $set: { needsHuman: true } }),

@@ -19,6 +19,7 @@ import {
 import type { SupplierRefundClaim } from './api';
 import { useSlipReader } from './slipReader';
 import SlipReadStatus, { SlipFieldTag, SlipSources } from './SlipReadStatus';
+import { DateField } from '@/components/ui/DateField';
 
 const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const label = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500';
@@ -231,7 +232,7 @@ function RecordRefundForm({ requestId, currency, left, onDone }: { requestId: st
           <input className={input} required type="number" min="0.01" max={left} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
         </label>
         <label className="block"><span className={label}>Date it came back<SlipFieldTag source={slip.tag('date', date)} /></span>
-          <input className={input} required type="date" max={istToday()} value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateField className={input} required max={istToday()} value={date} onChange={(v) => setDate(v)} />
         </label>
         <label className="block"><span className={label}>How</span>
           <select className={input} value={method} onChange={(e) => setMethod(e.target.value as RefundMethod)}>
@@ -357,7 +358,7 @@ function EditEntryForm({ e, onDone, onCancel }: { e: CreditEntry; onDone: (msg: 
         {!approved && repaid && (
           <div>
             <label className={label} htmlFor={id('date')}>{e.kind === 'repaid' ? 'Date received' : 'Date'}</label>
-            <input id={id('date')} className={input} required type="date" max={istToday()} value={date} onChange={(ev) => setDate(ev.target.value)} />
+            <DateField id={id('date')} className={input} required max={istToday()} value={date} onChange={(v) => setDate(v)} />
           </div>
         )}
       </div>
@@ -596,7 +597,7 @@ function AddEntryForm({ supplierId, balances, onDone, onCancel }: {
         </div>
         <div>
           <label className={label} htmlFor="cr-add-date">Date</label>
-          <input id="cr-add-date" className={input} required type="date" max={istToday()} value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateField id="cr-add-date" className={input} required max={istToday()} value={date} onChange={(v) => setDate(v)} />
         </div>
       </div>
       <div>
@@ -764,8 +765,8 @@ export default function SupplierCreditTab() {
       <section aria-label="Supplier credit report" className="space-y-2">
         <h2 className="text-lg font-semibold text-gray-900">Report</h2>
         <div className="flex flex-wrap items-end gap-2">
-          <div><label className={label} htmlFor="cr-from">From</label><input id="cr-from" type="date" className={input} value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></div>
-          <div><label className={label} htmlFor="cr-to">To</label><input id="cr-to" type="date" className={input} value={to} min={from} max={istToday()} onChange={(e) => setTo(e.target.value)} /></div>
+          <div><label className={label} htmlFor="cr-from">From</label><DateField id="cr-from" className={input} value={from} max={to} onChange={(v) => setFrom(v)} /></div>
+          <div><label className={label} htmlFor="cr-to">To</label><DateField id="cr-to" className={input} value={to} min={from} max={istToday()} onChange={(v) => setTo(v)} /></div>
           <a href={creditReportHref(from, to)} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
             <Download className="h-4 w-4" /> Download CSV
           </a>

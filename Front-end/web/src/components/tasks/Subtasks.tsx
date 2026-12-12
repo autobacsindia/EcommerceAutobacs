@@ -18,6 +18,7 @@ import {
   MAX_ASSIGNEES, SUBTASKS_MAX, isConflict, newClientId, peopleOf,
   type Subtask, type SubtaskList, type Task, type TaskStatus,
 } from './types';
+import { DateField } from '@/components/ui/DateField';
 
 /** After a sub-task changes: its row, its parent (the count), every list and the side menu counts. */
 function useRefreshSubtasks(parentId: string) {
@@ -116,10 +117,9 @@ function QuickSubtask({ parent, onAdded }: { parent: Task; onAdded: () => void }
           : <span className={chip}><UserPlus aria-hidden className="h-3.5 w-3.5" /> Me</span>}
       />
       {dating || dueOn ? (
-        <input
-          type="date"
+        <DateField
           value={dueOn}
-          onChange={(e) => setDueOn(e.target.value)}
+          onChange={(v) => setDueOn(v)}
           onBlur={() => setDating(false)}
           autoFocus={dating && !dueOn}
           aria-label="Sub-task due date"

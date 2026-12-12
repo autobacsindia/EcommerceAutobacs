@@ -25,6 +25,7 @@ import { LONG_TEXT_MAX, STAGE_TYPES, formatDueDay, isConflict, newClientId, type
 import { PROJECT_COLOURS, projectDot } from './ProjectPicker';
 import { ProjectDetailsPanel } from './ProjectDetails';
 import { SaveAsTemplate, TemplatePicker, fromTemplateMessage, type FromTemplate } from './JobTemplates';
+import { DateField } from '@/components/ui/DateField';
 
 export { PROJECT_COLOURS, projectDot, ProjectPicker, useProjectPick } from './ProjectPicker';
 
@@ -635,11 +636,11 @@ export function ProjectForm({ project, isAdmin, pickOwner = true, onDone, onCanc
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-xs font-medium text-gray-500">
             <span className="mb-1 block">Start date</span>
-            <input type="date" aria-label="Start date" value={startOn} max={dueOn || undefined} onChange={(e) => setStartOn(e.target.value)} className="w-full rounded-lg border border-gray-200 px-2 py-1.5 text-sm" />
+            <DateField aria-label="Start date" value={startOn} max={dueOn || undefined} onChange={(v) => setStartOn(v)} className="w-full rounded-lg border border-gray-200 px-2 py-1.5 text-sm" />
           </label>
           <label className="text-xs font-medium text-gray-500">
             <span className="mb-1 block">Deadline</span>
-            <input type="date" aria-label="Deadline" value={dueOn} min={startOn || undefined} onChange={(e) => setDueOn(e.target.value)} className="w-full rounded-lg border border-gray-200 px-2 py-1.5 text-sm" />
+            <DateField aria-label="Deadline" value={dueOn} min={startOn || undefined} onChange={(v) => setDueOn(v)} className="w-full rounded-lg border border-gray-200 px-2 py-1.5 text-sm" />
           </label>
         </div>
         {datesBackwards && <p role="alert" className="text-xs font-medium text-red-700">The start date is after the deadline.</p>}

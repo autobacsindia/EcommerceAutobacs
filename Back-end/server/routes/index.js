@@ -119,9 +119,11 @@ import procurementPartnerRoutes from './procurementPartners.js';
 import partnerRoutes from './partner.js';
 import pushRoutes from './push.js';
 import notificationRoutes from './notifications.js';
+import approvalsRoutes from './approvals.js';
 import redirectRoutes from './redirects.js';
 import reelRoutes from './reels.js';
 import adminReelRoutes from './adminReels.js';
+import installerRoutes from './installers.js';
 
 const apiRouter = express.Router();
 
@@ -152,6 +154,8 @@ apiRouter.use('/vehicles', publicBrowsingRateLimit, vehicleRoutes);
 apiRouter.use('/product-questions', publicBrowsingRateLimit, productQuestionRoutes);
 // Old-slug → new-slug map for renamed pages (frontend middleware 301s old URLs).
 apiRouter.use('/redirects', publicBrowsingRateLimit, redirectRoutes);
+// Installer Finder: public map list + detail; staff CRUD guarded in-route (routes/installers.js).
+apiRouter.use('/installers', publicBrowsingRateLimit, installerRoutes);
 
 // ============================================================================
 // USER DOMAIN
@@ -291,6 +295,8 @@ apiRouter.use('/procurement/partners', procurementPartnerRoutes); // Autobacs Pa
 apiRouter.use('/partner', partnerRoutes);
 apiRouter.use('/push', pushRoutes);
 apiRouter.use('/notifications', notificationRoutes);
+// The Approvals tab: every approval waiting on the caller (services/approvalsHubService.js).
+apiRouter.use('/approvals', approvalsRoutes);
 apiRouter.use('/admin', adminStatsRoutes);
 apiRouter.use('/admin', adminRevenueRoutes);
 // Margins on supplier buys (admin only, guarded in-route): /admin/margins/*

@@ -21,6 +21,7 @@ import type { RefundPreview, ReturnDetail } from './types';
 import { OFFLINE_REFUND_METHODS, type OfflineRefundMethod } from '@/lib/offlineRefund';
 import { input, primary, secondary } from './ui';
 import { PayoutForm, PayoutWaiting } from './RefundPayoutBox';
+import { DateField } from '@/components/ui/DateField';
 
 type PreviewRes = { success: boolean; preview: RefundPreview };
 
@@ -166,7 +167,7 @@ export default function ReturnRefundBox({ r }: { r: ReturnDetail }) {
                         <input className={input} placeholder="e.g. UTR 412345678901" value={reference} onChange={(e) => { setConfirming(false); setReference(e.target.value); }} />
                       </label>
                       <label className="block text-xs font-semibold text-gray-700">Date paid (optional)
-                        <input type="date" className={input} value={paidAt} onChange={(e) => setPaidAt(e.target.value)} />
+                        <DateField className={input} value={paidAt} onChange={(v) => setPaidAt(v)} />
                       </label>
                     </div>
                   )}

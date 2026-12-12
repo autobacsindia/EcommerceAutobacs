@@ -223,7 +223,7 @@ describe('sub-tasks under a task', () => {
     fireEvent.click(await screen.findByRole('option', { name: /Arun/ }));
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Search assignees' }), { key: 'Escape' });
     // The parent has no date: the sub-task may have none too (it starts in To Do); one is picked here.
-    fireEvent.click(screen.getByRole('button', { name: /Due date/ }));
+    fireEvent.click(within(box.closest('form')!).getByRole('button', { name: /Due date/ }));
     fireEvent.change(screen.getByLabelText('Sub-task due date'), { target: { value: todayIST() } });
     fireEvent.submit(box.closest('form')!);
     expect(await screen.findByText('Try again in a moment.')).toBeInTheDocument();

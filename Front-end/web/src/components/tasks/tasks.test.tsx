@@ -14,6 +14,7 @@ import { groupTasks } from './grouping';
 import { PeopleMenu, placePopover } from './AssigneePicker';
 import { addressBar } from '@/test-utils/addressBarMock';
 import AuthContext from '@/context/AuthContext';
+import { pickDay } from '@/test-utils/pickDay';
 
 const get = jest.fn();
 const post = jest.fn();
@@ -747,7 +748,8 @@ describe('one task', () => {
     await waitFor(() => expect(patch).toHaveBeenCalledWith('/staff/tasks/t1', expect.objectContaining({ assigneeIds: ['u2', 'u3', 'u1'] })));
     expect(patch.mock.calls.filter((c) => 'assigneeIds' in c[1])).toHaveLength(1);
     (window.confirm as jest.Mock).mockReturnValueOnce(false);
-    fireEvent.change(screen.getByLabelText('Due date'), { target: { value: '2020-01-01' } });
+    pickDay(screen.getByRole('button', { name: 'Due date' }), '2020-01-01');
+    expect(window.confirm).toHaveBeenCalled();
     expect(patch).not.toHaveBeenCalledWith('/staff/tasks/t1', expect.objectContaining({ dueOn: '2020-01-01' }));
   });
 
@@ -952,9 +954,12 @@ describe('the board card quick buttons', () => {
     patch.mockResolvedValue({ task: task({ rev: 4 }) });
     const card = await board([task()]);
     const field = within(card).getByLabelText('Due date for T-7');
-    fireEvent.change(field, { target: { value: '2026-11-20' } });
+    pickDay(field, '2026-11-20');
     await waitFor(() => expect(patch).toHaveBeenCalledWith('/staff/tasks/t1', { rev: 3, dueOn: '2026-11-20' }));
-    fireEvent.change(field, { target: { value: '' } });
+    // The quick button offers no "Clear": a date is only set or moved here.
+    fireEvent.click(field);
+    expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Choose a date' }), { key: 'Escape' });
     expect(patch).toHaveBeenCalledTimes(1);
     expect(opened()).toBe(false);
   });
@@ -1059,7 +1064,7 @@ describe('the list rows edit in place, like the board (and ClickUp)', () => {
   it('due date and priority change from the row too', async () => {
     patch.mockResolvedValue({ task: task({ rev: 4 }) });
     const r = await row([task()]);
-    fireEvent.change(within(r).getAllByLabelText('Due date for T-7')[0], { target: { value: '2026-11-20' } });
+    pickDay(within(r).getAllByLabelText('Due date for T-7')[0], '2026-11-20');
     await waitFor(() => expect(patch).toHaveBeenCalledWith('/staff/tasks/t1', { rev: 3, dueOn: '2026-11-20' }));
     fireEvent.click(within(r).getAllByRole('button', { name: 'Priority of T-7' })[0]);
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Urgent' }));

@@ -22,7 +22,7 @@ import SupplierEnquiry from '../models/SupplierEnquiry.js';
 import StaffProblem from '../models/StaffProblem.js';
 import Order from '../models/Order.js';
 import { gstInvoiceWaitingQuery } from '../config/gstInvoice.js';
-import { OPEN_LEAD_STATUSES } from '../config/leadConstants.js';
+import { OPEN_LEAD_STATUSES, WEBSITE_LEAD } from '../config/leadConstants.js';
 
 /** `{ [field]: value, _id }` → the filter for "strictly after it" on (field, _id) ascending. */
 function after(field, cursor) {
@@ -47,8 +47,11 @@ const hotSoupRepository = {
   metaLeads: (cursor, limit) => page(MetaLead, { nextFollowUpAt: { $type: 'date' }, followingUpBy: { $ne: null } }, 'nextFollowUpAt', cursor, limit,
     'name followingUpBy followingUpAt followUpStatusAt nextFollowUpAt'),
 
-  /** Open website leads created since `since` — `{ status, createdAt }`. */
-  leads: (cursor, limit, since) => page(Lead, { status: { $in: OPEN_LEAD_STATUSES }, createdAt: { $gte: since } }, 'createdAt', cursor, limit,
+  /**
+   * Open website leads created since `since` — `{ status, createdAt }`. WhatsApp-only
+   * leads are not here: the WhatsApp chats screen (chat owner) is where they are worked.
+   */
+  leads: (cursor, limit, since) => page(Lead, { status: { $in: OPEN_LEAD_STATUSES }, createdAt: { $gte: since }, ...WEBSITE_LEAD }, 'createdAt', cursor, limit,
     'name status assignedRep assignedAt lastContactedAt nextFollowUpAt createdAt'),
 
   /** The login behind each sales rep (a rep without one has `user: null`). */

@@ -18,6 +18,7 @@ import { useAssignees } from './TaskForm';
 import { AvatarStack, DuePill, PRIORITY_STYLE, StatusDot } from './ui';
 import { MAX_ASSIGNEES, TASK_PRIORITIES, TASK_STATUSES, formatDue, formatDueTime, peopleOf, type Task, type TaskPriority, type TaskStatus } from './types';
 import type { QuickEdit } from './hooks';
+import { DatePickerButton } from '@/components/ui/DateField';
 
 const stop = (e: SyntheticEvent) => e.stopPropagation();
 const qa = 'tk-qa relative inline-flex h-6 min-w-6 shrink-0 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-md px-1 text-[11px] font-semibold';
@@ -127,22 +128,15 @@ function CardMenu<V extends string>({ label, title, empty, tone, trigger, option
 export function QuickDate({ t, onSave, busy, variant = 'card' }: { t: Task; onSave: (patch: QuickEdit) => void; busy: boolean; variant?: QuickVariant }) {
   const done = t.status === 'done';
   const picker = t.can.edit && (
-    <input
-      type="date"
+    <DatePickerButton
       aria-label={`Due date for ${t.code}`}
-      value={t.dueOn ?? ''}
+      value={t.dueOn}
       disabled={busy}
-      onClick={(e) => {
-        e.stopPropagation();
-        // Opens the calendar from anywhere on the button (not only its corner icon).
-        try { e.currentTarget.showPicker?.(); } catch { /* older browser: the field still takes typing */ }
-      }}
-      onKeyDown={stop}
+      wrapperClassName="absolute inset-0"
+      className="h-full w-full cursor-pointer"
       // The quick button only sets or moves a date; taking one off is on the task page (where the rules allow it).
-      onChange={(e) => { if (e.target.value && e.target.value !== t.dueOn) onSave({ dueOn: e.target.value }); }}
-      required
-      className="tk-qa-date absolute inset-0 h-full! min-h-0! w-full cursor-pointer opacity-0"
-    />
+      onPick={(v) => { if (v && v !== t.dueOn) onSave({ dueOn: v }); }}
+    >{null}</DatePickerButton>
   );
   if (variant === 'cell') {
     return (

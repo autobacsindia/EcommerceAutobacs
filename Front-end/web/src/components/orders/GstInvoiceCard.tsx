@@ -10,6 +10,7 @@ import apiClient from '@/lib/api-client';
 import { postForm } from '@/lib/postForm';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateIST, formatDateTimeIST } from '@/lib/datetime';
+import { DateField } from '@/components/ui/DateField';
 
 /**
  * The REAL GST invoice for a dispatched order (accounts and the admin).
@@ -218,7 +219,7 @@ export default function GstInvoiceCard({ orderId }: { orderId: string }) {
             </label>
             <label className="block">
               <span className="text-xs text-gray-600">Invoice date</span>
-              <input type="date" className={input} value={date} max={todayIst()} onChange={(e) => setDate(e.target.value)} required />
+              <DateField className={input} value={date} max={todayIst()} onChange={(v) => setDate(v)} required />
             </label>
           </div>
           <label className="block">

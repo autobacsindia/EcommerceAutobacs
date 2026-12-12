@@ -77,6 +77,8 @@ export const PUBLIC_PREFIXES = [
   'autobacs/media',
   'autobacs/site',
   'autobacs/articles',
+  // Installer Finder photos (services/installerService.js), shown on /installers/<slug>.
+  'autobacs/installers',
   'autobacs/homepage asset',
   // Customer avatars. Public because that is what they already are: the avatar
   // url is stored on the user and rendered straight from the delivery host, so

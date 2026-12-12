@@ -117,6 +117,32 @@ describe('Cart API', () => {
     });
 
     /*
+      The cart page links each line to /products/<slug>. The populated product
+      carried no slug, so productUrl() fell back and EVERY cart line linked to the
+      generic /products list instead of its own page (live check 2026-12-12).
+    */
+    it('populates the product slug so cart lines can link to their product page', async () => {
+      await Cart.create({ user: userId, items: [{ product: productId, quantity: 1, price: product.price }] });
+
+      const res = await request(app)
+        .get('/api/v1/cart')
+        .set('Authorization', `Bearer ${userToken}`)
+        .expect(200);
+
+      expect(res.body.cart.items[0].product.slug).toBe(testProduct.slug);
+    });
+
+    it('returns the product slug on the add-to-cart response too', async () => {
+      const res = await request(app)
+        .post('/api/v1/cart/add')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ productId, quantity: 1 })
+        .expect(200);
+
+      expect(res.body.cart.items[0].product.slug).toBe(testProduct.slug);
+    });
+
+    /*
       A line keeps the price it was added at; the total is re-priced from the live
       catalogue. Without a flag the shopper saw ₹11,150 on the line under a total built
       from ₹11,950 and was never told (live check 2026-12-08).

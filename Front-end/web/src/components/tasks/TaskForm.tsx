@@ -16,6 +16,7 @@ import RichTextBox from '@/components/ui/RichTextBox';
 import { taskKeys } from '@/hooks/queries/keys';
 import { errorMessage } from '@/components/staff/sales/types';
 import { FOLLOWERS_MAX, LONG_TEXT_MAX, MAX_ASSIGNEES, TASK_PRIORITIES, estimateProblem, isPastDue, newClientId, parseDuration, type Assignee, type RepeatInput, type Task, type TaskPriority } from './types';
+import { DateField } from '@/components/ui/DateField';
 
 /** Shown under a due date that has already passed. */
 export function PastDueWarning({ dueOn, dueTime }: { dueOn: string; dueTime?: string | null }) {
@@ -309,14 +310,14 @@ export default function TaskForm({ onDone, onCancel, listTeam, defaultListId, de
           </label>
           <label className="text-xs font-medium text-gray-500">
             <span className="mb-1 flex items-center gap-1"><CalendarDays aria-hidden className="h-3.5 w-3.5" /> Due date {repeat ? <span className="text-red-600" aria-hidden>*</span> : <span className="font-normal text-gray-400">(optional)</span>}</span>
-            <input type="date" aria-label="Due date" required={!!repeat} value={form.dueOn} min={form.startOn || undefined} onChange={(e) => set({ dueOn: e.target.value, ...(e.target.value ? {} : { dueTime: null }) })} className="w-full rounded-lg border border-gray-200 px-2 py-1.5 text-sm" />
+            <DateField aria-label="Due date" required={!!repeat} value={form.dueOn} min={form.startOn || undefined} onChange={(v) => set({ dueOn: v, ...(v ? {} : { dueTime: null }) })} className="w-full rounded-lg border border-gray-200 px-2 py-1.5 text-sm" />
             {form.dueOn && (
               <DueTimeSelect value={form.dueTime} onChange={(dueTime) => set({ dueTime })} className="mt-1.5 w-full rounded-lg border border-gray-200 px-2 py-1.5 text-sm" />
             )}
           </label>
           <label className="text-xs font-medium text-gray-500">
             <span className="mb-1 flex items-center gap-1"><CalendarRange aria-hidden className="h-3.5 w-3.5" /> Start date</span>
-            <input type="date" aria-label="Start date" value={form.startOn} max={form.dueOn || undefined} onChange={(e) => set({ startOn: e.target.value })} className="w-full rounded-lg border border-gray-200 px-2 py-1.5 text-sm" />
+            <DateField aria-label="Start date" value={form.startOn} max={form.dueOn || undefined} onChange={(v) => set({ startOn: v })} className="w-full rounded-lg border border-gray-200 px-2 py-1.5 text-sm" />
           </label>
         </div>
         <PastDueWarning dueOn={form.dueOn} dueTime={form.dueTime} />

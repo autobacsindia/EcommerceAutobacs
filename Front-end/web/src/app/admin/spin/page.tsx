@@ -7,6 +7,7 @@ import { API_ENDPOINTS } from '@/lib/constants';
 import { formatDateTimeIST } from '@/lib/datetime';
 import type { SpinCampaign, SpinStatus } from '@/types/spin';
 import { usePanel } from '@/lib/usePanel';
+import { DateTimeField } from '@/components/ui/DateField';
 
 /**
  * Admin — Spin-to-Win campaigns.
@@ -165,19 +166,17 @@ export default function SpinCampaignsPage() {
             </label>
             <label className="text-sm">
               <span className="mb-1 block font-medium text-gray-700">Starts</span>
-              <input
-                type="datetime-local"
+              <DateTimeField
                 value={form.startsAt}
-                onChange={(e) => setForm({ ...form, startsAt: e.target.value })}
+                onChange={(v) => setForm({ ...form, startsAt: v })}
                 className="w-full rounded-lg border border-gray-300 px-3 py-2"
               />
             </label>
             <label className="text-sm">
               <span className="mb-1 block font-medium text-gray-700">Ends</span>
-              <input
-                type="datetime-local"
+              <DateTimeField
                 value={form.endsAt}
-                onChange={(e) => setForm({ ...form, endsAt: e.target.value })}
+                onChange={(v) => setForm({ ...form, endsAt: v })}
                 className="w-full rounded-lg border border-gray-300 px-3 py-2"
               />
             </label>

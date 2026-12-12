@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { OFFLINE_REFUND_METHODS, type OfflineRefundMethod } from '@/lib/offlineRefund';
+import { DateField } from '@/components/ui/DateField';
 
 /**
  * Recording a refund that was settled outside Razorpay, and withdrawing such a record.
@@ -159,12 +160,11 @@ export default function OfflineRefundDialog({
             <label htmlFor="offline-paid-at" className="block text-sm font-medium text-gray-700">
               When did it go back?
             </label>
-            <input
+            <DateField
               id="offline-paid-at"
-              type="date"
               value={paidAt}
               max={today()}
-              onChange={(e) => setPaidAt(e.target.value)}
+              onChange={(v) => setPaidAt(v)}
               className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
             />
           </div>

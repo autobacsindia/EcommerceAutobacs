@@ -15,6 +15,7 @@ import { getPayGroup, listPayGroups, payQueueKeys, sumRupees } from './suppliers
 import { formatDateIST } from '@/lib/datetime';
 import { useListParams } from '@/lib/hooks/useListParams';
 import { ListClear, ListResultLine, ListSearch, ListSelect } from '@/components/panel/ListControls';
+import { DateTimeField } from '@/components/ui/DateField';
 
 const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const label = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500';
@@ -146,7 +147,7 @@ function GroupDetail({ id, canPay, onBack }: { id: string; canPay: boolean; onBa
                 <div><label className={label} htmlFor="pb-ref">Reference (UTR / payout ID) — optional<SlipFieldTag source={slip.tag('reference', reference)} /></label>
                   <input id="pb-ref" className={input} maxLength={120} value={reference} onChange={(e) => setReference(e.target.value)} /></div>
                 <div className="sm:col-span-2"><label className={label} htmlFor="pb-at">Transaction date &amp; time (when the money was sent)<SlipFieldTag source={slip.tag('transactionAt', at)} /></label>
-                  <input id="pb-at" type="datetime-local" className={input} required max={toLocalInput()} value={at} onChange={(e) => setAt(e.target.value)} /></div>
+                  <DateTimeField id="pb-at" className={input} required max={toLocalInput()} value={at} onChange={(v) => setAt(v)} /></div>
               </div>
               <FilePicker files={proof} onChange={setProof} max={MAX_ATTACHMENTS} accept={PHOTO_OR_PDF} label="Attach payment screenshots" icon={<Paperclip className="h-4 w-4" />} onError={setError} />
               <SlipReadStatus slip={slip} expectedAmount={chosen.length ? total : undefined} />

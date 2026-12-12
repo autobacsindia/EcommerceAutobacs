@@ -228,7 +228,7 @@ export default function GarageScreen() {
                     accessibilityLabel={m}
                   >
                     <Ionicons name="car-sport-outline" size={18} color={on ? colors.green : colors.steel} />
-                    <Text style={[s.makeText, on && s.tileTextOn]} numberOfLines={1}>{m}</Text>
+                    <Text style={[s.makeText, m.length > 11 && s.makeTextLong, on && s.tileTextOn]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{m}</Text>
                     {on && (
                       <View style={s.tick}>
                         <Ionicons name="checkmark" size={10} color={colors.white} />
@@ -354,6 +354,7 @@ const s = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: spacing.xs, ...elevation.e1,
   },
   makeText: { fontFamily: font.semibold, fontSize: fs(12.5), color: colors.ink },
+  makeTextLong: { fontSize: fs(11) },
   tileOn: { backgroundColor: colors.greenFaint, borderColor: colors.green, borderWidth: 1.5 },
   tileTextOn: { color: colors.green },
   tick: {

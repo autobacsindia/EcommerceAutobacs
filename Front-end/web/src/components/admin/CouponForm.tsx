@@ -6,6 +6,7 @@ import apiClient from '@/lib/api';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { usePanel } from '@/lib/usePanel';
 import { useAllVehicles } from '@/hooks/queries/useVehicleMakes';
+import { DateTimeField } from '@/components/ui/DateField';
 
 export interface CouponFormValues {
   code: string;
@@ -187,11 +188,11 @@ export default function CouponForm({ initial, couponId }: { initial: CouponFormV
           </div>
           <div>
             <label className={label}>Starts at</label>
-            <input type="datetime-local" className={input} value={v.startsAt} onChange={(e) => set('startsAt', e.target.value)} />
+            <DateTimeField className={input} value={v.startsAt} onChange={(v) => set('startsAt', v)} />
           </div>
           <div>
             <label className={label}>Expires at</label>
-            <input type="datetime-local" className={input} value={v.expiresAt} onChange={(e) => set('expiresAt', e.target.value)} />
+            <DateTimeField className={input} value={v.expiresAt} onChange={(v) => set('expiresAt', v)} />
           </div>
         </div>
         <label className="flex items-center gap-2 mt-3 text-sm text-gray-700">

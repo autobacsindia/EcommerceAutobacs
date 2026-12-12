@@ -50,6 +50,7 @@ import {
 import { ZoomViewer } from '../../src/product/ZoomViewer';
 import { useSaved } from '../../src/product/useSaved';
 import { htmlToText } from '../../src/product/htmlText';
+import AboutText from '../../src/product/AboutText';
 
 /** True only when the product's own compatibility list names the saved car. */
 function fitsCar(p: Product, garage: Garage | null): boolean {
@@ -405,7 +406,7 @@ export default function ProductScreen() {
               <View style={s.block}>
                 <Overline>Overview</Overline>
                 <Text style={[type.h2, { marginTop: 4 }]}>About this product</Text>
-                <Text style={[type.body, s.para]}>{about}</Text>
+                <AboutText text={about} />
               </View>
             )}
 
@@ -625,7 +626,6 @@ const s = StyleSheet.create({
   reelBy: { fontFamily: font.bold, fontSize: fs(11), color: colors.white, padding: spacing.sm },
 
   block: { marginTop: spacing.xl },
-  para: { marginTop: spacing.sm, color: colors.ink2 },
   featureCard: {
     marginTop: spacing.md, backgroundColor: colors.card, borderRadius: radius.lg,
     borderWidth: 1, borderColor: colors.line, paddingHorizontal: spacing.lg,

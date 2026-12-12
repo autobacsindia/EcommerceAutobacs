@@ -236,7 +236,7 @@ export default function AdminUsersPage() {
                   </span>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                  {new Date(user.createdAt).toLocaleDateString()}
+                  {new Date(user.createdAt).toLocaleDateString('en-IN')}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                   <div className="flex gap-2">
@@ -367,7 +367,7 @@ export default function AdminUsersPage() {
               
               <div>
                 <label className="block text-sm font-medium text-gray-500 mb-1">Joined On</label>
-                <p className="text-gray-900">{new Date(selectedUser.createdAt).toLocaleDateString()}</p>
+                <p className="text-gray-900">{new Date(selectedUser.createdAt).toLocaleDateString('en-IN')}</p>
               </div>
             </div>
             

@@ -13,7 +13,7 @@
 import {
   AlarmClock, BellRing, BookOpenCheck, Briefcase, Bug, Building2, Calculator, Car, ChartLine, Clapperboard,
   ClipboardCheck, Coins, CreditCard, Factory, FerrisWheel, Flame, FolderTree, Gift, Globe, GraduationCap, HandCoins,
-  Handshake, History, Home, Hourglass, IdCard, Images, Inbox, Landmark, LayoutDashboard, Lightbulb, ListTodo,
+  Handshake, History, Home, MapPin, Hourglass, IdCard, Images, Inbox, Landmark, LayoutDashboard, Lightbulb, ListTodo,
   MailCheck, Megaphone, MessageSquareQuote, MessagesSquare, Package, Percent, Printer, ReceiptText, ScanSearch, Settings, ShieldCheck,
   ShoppingBag, Sparkles, SquarePen, Star, Tag, Target, ThumbsUp, TicketPercent, Timer, Trophy, Truck, Undo2,
   UserMinus, UserRoundCog, Users, Wallet, Zap,
@@ -46,6 +46,9 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       { href: '/admin', label: 'Dashboard', icon: LayoutDashboard, keywords: 'home start' },
       { href: '/admin/overview', label: 'Company overview', icon: Building2, keywords: 'summary today' },
+      // Every approval in one place (owner, 2026-12-12): orders waiting for approval, payments,
+      // discounts, refunds, supplier changes, leave, reviews… each with a count.
+      { href: '/admin/approvals', label: 'Approvals', icon: ClipboardCheck, keywords: 'approve waiting for approval accounts discounts bank transfers pending decide' },
       { href: '/admin/lookup', label: 'Find by ID', icon: ScanSearch, keywords: 'search lookup order id' },
       { href: '/admin/chat', label: 'Team Chat', icon: MessagesSquare, keywords: 'messages' },
       { href: '/admin/sprocket', label: 'Sprocket', icon: SprocketIcon, keywords: 'ai assistant briefing ask help' },
@@ -109,9 +112,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/revenue', label: 'Company revenue', icon: Landmark, keywords: 'sales income zoho' },
       { href: '/admin/margins', label: 'Margins', icon: Percent, keywords: 'profit' },
       { href: '/admin/analytics', label: 'Analytics', icon: ChartLine, keywords: 'reports charts' },
-      // What accounts decides — payments, supplier refunds / credit, supplier changes — across orders.
-      { href: '/admin/approvals', label: 'Waiting for approval', icon: ClipboardCheck, keywords: 'approve accounts' },
-      // GTM discounts above 10% waiting for approval (the GTM head approves them too).
+      // GTM discounts above 10% waiting for approval (the GTM head approves them too). Also a section of Approvals.
       { href: '/admin/discount-approvals', label: 'Discount approvals', icon: ShieldCheck },
       { href: '/admin/payments', label: 'Payments', icon: CreditCard, keywords: 'razorpay' },
       { href: '/admin/bank-transfers', label: 'Bank transfers', icon: Landmark, keywords: 'neft upi' },
@@ -181,6 +182,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/promo-banners', label: 'Promo banner', icon: Megaphone },
       { href: '/admin/festival-theme', label: 'Festival theme', icon: Sparkles, keywords: 'christmas diwali' },
       { href: '/admin/media', label: 'Media library', icon: Images, keywords: 'images photos' },
+      { href: '/admin/installers', label: 'Installers', icon: MapPin, keywords: 'fitting partners dealers map installer finder' },
       { href: '/admin/careers', label: 'Careers', icon: GraduationCap, keywords: 'jobs hiring' },
       { href: '/admin/seo', label: 'Page SEO (Google)', icon: Globe, keywords: 'pages seo' },
       // Problems customers hit on the website (crashes, failed payments, careers uploads).

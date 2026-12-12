@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { CalendarClock, History } from 'lucide-react';
 import { formatDateTimeIST } from '@/lib/datetime';
 import type { EtaState, WorkOrder, WorkRow } from './types';
+import { DateField } from '@/components/ui/DateField';
 
 /*
   Expected delivery date on a parcel in transit (Back-end utils/parcelEta.js).
@@ -111,8 +112,8 @@ export default function ParcelEta({ parcel, saving, onSave }: {
       {editing && (
         <form className="flex flex-wrap items-center gap-2" aria-label={`Expected delivery for parcel ${parcel.sequence}`}
           onSubmit={(e) => { e.preventDefault(); if (date) { onSave(date, current); setEditing(false); } }}>
-          <input type="date" required aria-label={`Expected delivery date for parcel ${parcel.sequence}`}
-            min={istDay()} max={istDay(ETA_MAX_DAYS)} value={date} onChange={(e) => setDate(e.target.value)}
+          <DateField required aria-label={`Expected delivery date for parcel ${parcel.sequence}`}
+            min={istDay()} max={istDay(ETA_MAX_DAYS)} value={date} onChange={(v) => setDate(v)}
             className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100" />
           <button type="submit" disabled={saving || !date} className={`${btn} bg-blue-600 text-white hover:bg-blue-700`}>Save date</button>
           <button type="button" className={`${btn} border border-gray-300 bg-white text-gray-800 hover:bg-gray-50`} onClick={() => setEditing(false)}>Cancel</button>

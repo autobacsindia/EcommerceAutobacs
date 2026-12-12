@@ -31,13 +31,14 @@ const ALLOWED_FOLDERS = {
   media:      "autobacs/media",
   promos:     "autobacs/promo-banners",
   spin:       "autobacs/spin-prizes",
+  installers: "autobacs/installers",
 };
 
 /**
  * The folders the marketing team may upload into: blog, media, banners, spin
  * prizes, and the catalogue (products, brands, categories, vehicles) it edits.
  */
-const MARKETING_FOLDERS = ["articles", "media", "promos", "spin", "products", "brands", "categories", "vehicles"];
+const MARKETING_FOLDERS = ["articles", "media", "promos", "spin", "products", "brands", "categories", "vehicles", "installers"];
 
 /** A 24-char hex Mongo ObjectId — the only per-entity subfolder we accept. */
 const OBJECT_ID = /^[a-f0-9]{24}$/i;

@@ -19,6 +19,7 @@ import { CalendarDays } from 'lucide-react';
 import { Dialog } from './Overlays';
 import { DEFAULT_TASK_RULES, DueRuleHint, dueCheck, useTaskRules } from './dueRules';
 import type { TaskPriority, TaskStatus } from './types';
+import { DateField } from '@/components/ui/DateField';
 
 /** Must a task with this status, in (or out of) a project, have a due date? */
 export const dueRequired = (status: TaskStatus, inProject: boolean) => !inProject && status !== 'todo';
@@ -75,13 +76,12 @@ function DueForm({ ask, onClose }: { ask: Ask; onClose: () => void }) {
           <span className="font-mono text-xs text-gray-500">{ask.t.code}</span> {ask.t.title} needs a due date to move to <strong>{ask.to}</strong>.
         </p>
       </div>
-      <input
-        type="date"
+      <DateField
         autoFocus
         required
         aria-label="Due date"
         value={dueOn}
-        onChange={(e) => setDueOn(e.target.value)}
+        onChange={(v) => setDueOn(v)}
         className="w-full rounded-lg border border-gray-300 px-2 py-1.5 text-sm"
       />
       <DueRuleHint dueOn={dueOn} priority={priority} personal={!!ask.t.personal} />

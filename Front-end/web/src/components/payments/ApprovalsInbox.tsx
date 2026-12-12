@@ -186,13 +186,8 @@ function ChangeRow({ c }: { c: SupplierChangeRow }) {
   );
 }
 
-/**
- * `focus`: a payment id from the address (`?focus=`, a link on an order page) —
- * that payment opens straight away, and its row is scrolled to and ringed when it
- * is on the loaded page. Opening works even when it is further down the list, or
- * already decided: the detail loads it by id and the server decides who may see it.
- */
-export default function ApprovalsInbox({ focus }: { focus?: string | null }) {
+/** Payments and expenses waiting for a decision (the Approvals tab embeds it). */
+export function PaymentApprovalsList({ focus }: { focus?: string | null }) {
   const focusId = cleanFocusId(focus);
   const [open, setOpen] = useState<string | null>(focusId || null);
   const payments = useInfiniteQuery({
@@ -201,49 +196,74 @@ export default function ApprovalsInbox({ focus }: { focus?: string | null }) {
     initialPageParam: '',
     getNextPageParam: (last) => last.nextCursor || undefined,
   });
+  const rows = payments.data?.pages.flatMap((p) => p.requests) ?? [];
+  useScrollToFocus(focusId, rows.some((r) => r.id === focusId));
+  return (
+    <>
+      {payments.isLoading ? <Loading /> : payments.isError ? <Failed /> : rows.length ? (
+        <ul className="space-y-2">{rows.map((r) => <PaymentRow key={r.id} r={r} focused={r.id === focusId} onOpen={() => setOpen(r.id)} />)}</ul>
+      ) : <Empty text="Nothing waiting." />}
+      <More q={payments} />
+      {open && <PaymentRequestDetail id={open} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+/** Supplier refund claims, refunds received and corrections waiting for a decision. */
+export function SupplierCreditApprovalsList() {
   const credit = useInfiniteQuery({
     queryKey: creditKeys.pending(),
     queryFn: ({ pageParam }) => getPendingCredit(pageParam),
     initialPageParam: '',
     getNextPageParam: (last) => last.nextAfter || undefined,
   });
+  const rows = credit.data?.pages.flatMap((p) => p.entries) ?? [];
+  return (
+    <>
+      {credit.isLoading ? <Loading /> : credit.isError ? <Failed /> : rows.length ? (
+        <ul className="space-y-2">{rows.map((e) => <EntryRow key={e.id} e={e} showSupplier />)}</ul>
+      ) : <Empty text="Nothing waiting." />}
+      <More q={credit} />
+    </>
+  );
+}
+
+/** Supplier changes procurement made, waiting for review. */
+export function SupplierChangeApprovalsList() {
   const changes = useInfiniteQuery({
     queryKey: approvalKeys.supplierChanges(),
     queryFn: ({ pageParam }) => getSupplierChanges(pageParam),
     initialPageParam: '',
     getNextPageParam: (last) => last.nextAfter || undefined,
   });
+  const rows = changes.data?.pages.flatMap((p) => p.changes) ?? [];
+  return (
+    <>
+      {changes.isLoading ? <Loading /> : changes.isError ? <Failed /> : rows.length ? (
+        <ul className="space-y-2">{rows.map((c) => <ChangeRow key={c.partId} c={c} />)}</ul>
+      ) : <Empty text="Nothing waiting." />}
+      <More q={changes} />
+    </>
+  );
+}
 
-  const paymentRows = payments.data?.pages.flatMap((p) => p.requests) ?? [];
-  const creditRows = credit.data?.pages.flatMap((p) => p.entries) ?? [];
-  const changeRows = changes.data?.pages.flatMap((p) => p.changes) ?? [];
-  const paymentCount = payments.data?.pages[0]?.summary?.count ?? (payments.data ? paymentRows.length : null);
-  useScrollToFocus(focusId, paymentRows.some((r) => r.id === focusId));
-
+/**
+ * The three lists with their headings, one under the other. `focus`: a payment id
+ * from the address (`?focus=`, a link on an order page) — that payment opens straight
+ * away, and its row is scrolled to and ringed when it is on the loaded page.
+ */
+export default function ApprovalsInbox({ focus }: { focus?: string | null }) {
   return (
     <div className="space-y-8">
-      <Section title="Payments & expenses" hint="Supplier payments and team expenses. Approve, and the admin pays. Decline needs a reason." count={paymentCount}>
-        {payments.isLoading ? <Loading /> : payments.isError ? <Failed /> : paymentRows.length ? (
-          <ul className="space-y-2">{paymentRows.map((r) => <PaymentRow key={r.id} r={r} focused={r.id === focusId} onOpen={() => setOpen(r.id)} />)}</ul>
-        ) : <Empty text="Nothing waiting." />}
-        <More q={payments} />
+      <Section title="Payments & expenses" hint="Supplier payments and team expenses. Approve, and the admin pays. Decline needs a reason." count={null}>
+        <PaymentApprovalsList focus={focus} />
       </Section>
-
-      <Section title="Supplier refunds & credit" hint="“Supplier must refund” claims, money suppliers gave back, and corrections — raised by procurement." count={credit.data ? creditRows.length : null}>
-        {credit.isLoading ? <Loading /> : credit.isError ? <Failed /> : creditRows.length ? (
-          <ul className="space-y-2">{creditRows.map((e) => <EntryRow key={e.id} e={e} showSupplier />)}</ul>
-        ) : <Empty text="Nothing waiting." />}
-        <More q={credit} />
+      <Section title="Supplier refunds & credit" hint="“Supplier must refund” claims, money suppliers gave back, and corrections — raised by procurement." count={null}>
+        <SupplierCreditApprovalsList />
       </Section>
-
-      <Section title="Supplier changes" hint="Procurement changed an item's supplier. The change is already in place — approve it, or reject it with a reason so procurement sorts it out." count={changes.data ? changeRows.length : null}>
-        {changes.isLoading ? <Loading /> : changes.isError ? <Failed /> : changeRows.length ? (
-          <ul className="space-y-2">{changeRows.map((c) => <ChangeRow key={c.partId} c={c} />)}</ul>
-        ) : <Empty text="Nothing waiting." />}
-        <More q={changes} />
+      <Section title="Supplier changes" hint="Procurement changed an item's supplier. The change is already in place — approve it, or reject it with a reason so procurement sorts it out." count={null}>
+        <SupplierChangeApprovalsList />
       </Section>
-
-      {open && <PaymentRequestDetail id={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }

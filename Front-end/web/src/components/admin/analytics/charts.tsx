@@ -25,7 +25,7 @@ type MoneyFmt = (n: number) => string;
 
 const shortDate = (iso: string) => {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
 };
 
 const compact = (n: number) => {

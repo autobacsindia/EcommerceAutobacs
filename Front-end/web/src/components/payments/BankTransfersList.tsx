@@ -13,6 +13,7 @@ import {
 } from '@/components/panel/ListControls';
 import BankTransferDetails, { BANK_TRANSFER_BADGE, type BankTransferStatus } from './BankTransferDetails';
 import EntityLink from '@/components/ui/EntityLink';
+import { DateField } from '@/components/ui/DateField';
 
 export { transferFileHref, type BankTransferStatus } from './BankTransferDetails';
 
@@ -156,7 +157,7 @@ function TransferCard({ t, onOpen }: { t: BankTransfer; onOpen: (id: string) => 
             <label className="block text-sm"><span className="mb-1 block font-medium text-gray-800">UTR / bank reference</span>
               <input value={fix.reference} onChange={(e) => setFix({ ...fix, reference: e.target.value })} required className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" /></label>
             <label className="block text-sm"><span className="mb-1 block font-medium text-gray-800">Date paid</span>
-              <input type="date" value={fix.paidOn} onChange={(e) => setFix({ ...fix, paidOn: e.target.value })} required className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" /></label>
+              <DateField value={fix.paidOn} onChange={(v) => setFix({ ...fix, paidOn: v })} required className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" /></label>
           </div>
           <label className="block text-sm"><span className="mb-1 block font-medium text-gray-800">Note</span>
             <textarea value={fix.note} onChange={(e) => setFix({ ...fix, note: e.target.value })} rows={2} maxLength={500} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" /></label>

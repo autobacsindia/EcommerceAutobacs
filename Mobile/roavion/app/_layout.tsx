@@ -98,6 +98,8 @@ export default function RootLayout() {
             <Stack.Screen name="profile" options={{ title: 'Edit profile' }} />
             <Stack.Screen name="addresses" options={{ title: 'My addresses' }} />
             <Stack.Screen name="saved" options={{ title: 'Saved items' }} />
+            <Stack.Screen name="installers/index" options={{ title: 'Find an installer' }} />
+            <Stack.Screen name="installers/[slug]" options={{ title: 'Installer' }} />
             <Stack.Screen name="order/[id]" options={{ title: 'Order' }} />
             <Stack.Screen name="notifications" options={{ title: 'Updates' }} />
             <Stack.Screen name="settings" options={{ title: 'Settings' }} />

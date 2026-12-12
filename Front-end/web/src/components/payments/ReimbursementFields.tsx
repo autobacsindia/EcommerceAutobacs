@@ -15,6 +15,7 @@ import apiClient from '@/lib/api-client';
 import { taskKeys } from '@/hooks/queries/keys';
 import type { Task, TaskPage } from '@/components/tasks/types';
 import { fuelPreview, kmText, rupees, type ReimbursementOptions, type ReimbursementType } from './api';
+import { DateField } from '@/components/ui/DateField';
 
 const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const label = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500';
@@ -76,7 +77,7 @@ export default function ReimbursementFields({ value, onChange, options, amount, 
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label className={label} htmlFor="rb-on">Date of expense</label>
-          <input id="rb-on" type="date" className={input} required max={todayIST()} value={value.on} onChange={set('on')} />
+          <DateField id="rb-on" className={input} required max={todayIST()} value={value.on} onChange={(v) => onChange({ ...value, on: v })} />
         </div>
         {fuel ? (
           <div>

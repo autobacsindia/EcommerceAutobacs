@@ -6,6 +6,7 @@ import { Hourglass, Loader2, Play } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { formatDateIST } from '@/lib/datetime';
 import { errorMessage, type SalesHold } from './types';
+import { DateField } from '@/components/ui/DateField';
 
 /** YYYY-MM-DD for today + `days`, in the browser's (the salesman's) own calendar. */
 export function dayFromToday(days: number): string {
@@ -54,7 +55,7 @@ export default function HoldControl({ base, hold, onDone, what }: {
         <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-gray-800">Follow up on</span>
-            <input type="date" value={until} min={dayFromToday(0)} max={dayFromToday(60)} onChange={(e) => setUntil(e.target.value)}
+            <DateField value={until} min={dayFromToday(0)} max={dayFromToday(60)} onChange={(v) => setUntil(v)}
               className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" />
           </label>
           <label className="block text-sm">

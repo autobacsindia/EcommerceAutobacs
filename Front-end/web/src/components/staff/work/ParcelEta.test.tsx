@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ParcelEta, { EtaBadge, EtaRowBadge, formatEtaDay, istDay } from './ParcelEta';
 import WorkOrderPanel from './WorkOrderPanel';
 import type { WorkOrder } from './types';
+import { formatDayFirst, dateInWords } from '@/lib/dayFirstDate';
 
 const get = jest.fn();
 const put = jest.fn();
@@ -32,8 +33,9 @@ describe('ParcelEta', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Set expected delivery' }));
     const input = screen.getByLabelText('Expected delivery date for parcel 1') as HTMLInputElement;
-    expect(input.min).toBe(istDay());
-    expect(input.max).toBe(istDay(60));
+    // Range today … +60 days: a day past it is refused, named in words.
+    fireEvent.change(input, { target: { value: istDay(61) } });
+    expect(screen.getByText(`Choose ${dateInWords(istDay(60))} or earlier.`)).toBeInTheDocument();
     fireEvent.change(input, { target: { value: istDay(3) } });
     fireEvent.click(screen.getByRole('button', { name: 'Save date' }));
 

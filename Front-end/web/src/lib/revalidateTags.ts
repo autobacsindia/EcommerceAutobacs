@@ -20,6 +20,8 @@ export const ALLOWED_PREFIXES = [
   'blog:',
   'careers:',
   'promo:',
+  // Installer Finder: installer:list and installer:<slug> (backend installerTags()).
+  'installer:',
 ] as const;
 
 export function isAllowedTag(tag: string): boolean {

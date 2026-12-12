@@ -8,6 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import apiClient from '@/lib/api';
 import { revalidateHome } from '@/lib/revalidateHome';
 import { CheckCircle, XCircle, Trash2, Search, Plus, Star, Quote } from 'lucide-react';
+import { DateField } from '@/components/ui/DateField';
 
 interface Review {
   _id: string;
@@ -463,7 +464,7 @@ export default function AdminReviewsPage() {
                         </button>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                        {new Date(review.createdAt).toLocaleDateString()}
+                        {new Date(review.createdAt).toLocaleDateString('en-IN')}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                         <div className="flex justify-end space-x-2">
@@ -667,7 +668,7 @@ export default function AdminReviewsPage() {
 
             <div className="mb-4">
               <label className="block text-sm font-medium text-gray-700 mb-1">Date (optional, for backdating)</label>
-              <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })}
+              <DateField value={form.date} onChange={(v) => setForm({ ...form, date: v })}
                 className="w-full rounded-md border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" />
             </div>
 

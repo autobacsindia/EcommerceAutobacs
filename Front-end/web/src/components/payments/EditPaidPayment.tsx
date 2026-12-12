@@ -7,6 +7,7 @@ import FilePicker from './FilePicker';
 import { useSlipReader } from './slipReader';
 import SlipReadStatus, { SlipFieldTag } from './SlipReadStatus';
 import { MAX_ATTACHMENTS, MAX_ATTACHMENTS_PER_RECORD, PHOTO_OR_PDF } from '@/lib/attachments';
+import { DateTimeField } from '@/components/ui/DateField';
 
 const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const label = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500';
@@ -94,7 +95,7 @@ export default function EditPaidPayment({ r, onDone, onCancel }: { r: PaymentReq
             <input id="ep-account" className={input} maxLength={80} value={account} onChange={(e) => setAccount(e.target.value)} placeholder={accountName(abroad)} /></div>
         )}
         <div className="sm:col-span-2"><label className={label} htmlFor="ep-at">Transaction date &amp; time<SlipFieldTag source={slip.tag('transactionAt', at)} /></label>
-          <input id="ep-at" type="datetime-local" className={input} max={toLocalInput()} value={at} onChange={(e) => setAt(e.target.value)} /></div>
+          <DateTimeField id="ep-at" className={input} max={toLocalInput()} value={at} onChange={(v) => setAt(v)} /></div>
       </div>
       {proofs.length > 0 && (
         <fieldset>

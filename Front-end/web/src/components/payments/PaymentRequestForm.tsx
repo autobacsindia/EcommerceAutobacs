@@ -21,6 +21,7 @@ import type { Supplier } from './suppliers';
 import RichTextBox from '@/components/ui/RichTextBox';
 import { newClientId } from '@/components/tasks/types';
 import { richTextToPlain } from '@/lib/richText';
+import { DateField } from '@/components/ui/DateField';
 
 /** The server takes up to five bills and one payee QR per request. */
 const MAX_BILLS = MAX_ATTACHMENTS;
@@ -452,7 +453,7 @@ export default function PaymentRequestForm({
         {setup && (
           <div>
             <label className={label} htmlFor="pr-completion">Supplier finishes making it on</label>
-            <input id="pr-completion" type="date" className={input} required value={completionDate} onChange={(e) => setCompletionDate(e.target.value)} />
+            <DateField id="pr-completion" className={input} required value={completionDate} onChange={(v) => setCompletionDate(v)} />
           </div>
         )}
       </div>

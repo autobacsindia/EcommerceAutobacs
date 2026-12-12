@@ -130,7 +130,7 @@ export default function AdminCouponsPage() {
                   </span>
                 </td>
                 <td className="px-4 py-3">{c.usedCount}{c.usageLimit != null ? ` / ${c.usageLimit}` : ''}</td>
-                <td className="px-4 py-3">{c.expiresAt ? new Date(c.expiresAt).toLocaleDateString() : '—'}</td>
+                <td className="px-4 py-3">{c.expiresAt ? new Date(c.expiresAt).toLocaleDateString('en-IN') : '—'}</td>
                 <td className="px-4 py-3">
                   <button onClick={() => toggleActive(c)} title="Toggle active">
                     {c.isActive ? <ToggleRight className="h-6 w-6 text-green-600" /> : <ToggleLeft className="h-6 w-6 text-gray-400" />}

@@ -84,7 +84,7 @@ describe('record page', () => {
   test('HR sees the private reason and dates, but no link to remove access (only an admin does that)', async () => {
     show(record({ reason: 'Moving city', resignedOn: '2026-11-01', createdByName: 'Hema', createdAt: '2026-11-02T10:00:00Z', can: manager }));
     expect(await screen.findByLabelText(/Reason/)).toHaveValue('Moving city');
-    expect(screen.getByLabelText('Resignation date')).toHaveValue('2026-11-01');
+    expect(screen.getByLabelText('Resignation date')).toHaveValue('01/11/2026'); // shown day first
     expect(screen.getByText(/Resigned 1 Nov 2026/)).toBeInTheDocument();
     expect(screen.getByText(/Recorded by Hema on 2 Nov 2026/)).toBeInTheDocument();
     expect(screen.queryByText('Remove access in My team')).not.toBeInTheDocument();

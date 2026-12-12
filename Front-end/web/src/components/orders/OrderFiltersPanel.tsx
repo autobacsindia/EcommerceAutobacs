@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Search, X, Filter, Calendar, Loader2 } from 'lucide-react';
 import { ORDER_STATUS_LABELS, UNPAID_PAYMENT_STATUSES } from '@/lib/constants';
+import { DateField } from '@/components/ui/DateField';
 
 export interface OrderFilters {
   search: string;
@@ -392,10 +393,9 @@ export default function OrderFiltersPanel({
             </label>
             <div className="relative">
               <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-500" />
-              <input
-                type="date"
+              <DateField
                 value={localFilters.startDate}
-                onChange={(e) => handleFilterChange('startDate', e.target.value)}
+                onChange={(v) => handleFilterChange('startDate', v)}
                 className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
             </div>
@@ -408,10 +408,9 @@ export default function OrderFiltersPanel({
             </label>
             <div className="relative">
               <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-500" />
-              <input
-                type="date"
+              <DateField
                 value={localFilters.endDate}
-                onChange={(e) => handleFilterChange('endDate', e.target.value)}
+                onChange={(v) => handleFilterChange('endDate', v)}
                 className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
             </div>

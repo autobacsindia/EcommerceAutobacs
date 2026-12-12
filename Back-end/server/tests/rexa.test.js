@@ -90,7 +90,7 @@ const ENV = { ...process.env };
 const ENV_KEYS = [
   'AI_REPLY_MODE', 'AI_REPLY_ALLOWLIST', 'AI_REPLY_NAME', 'AI_REPLY_MODEL', 'AI_REPLY_DAILY_PER_NUMBER',
   'AI_REPLY_MONTHLY_BUDGET_USD', 'AI_REPLY_DEBOUNCE_MS', 'WHATSAPP_MODE', 'WHATSAPP_PROVIDER', 'WAPLIFY_API_KEY',
-  'WHATSAPP_TEST_RECIPIENTS', 'REDIS_URL', 'QUEUE_REDIS_URL', 'FRONTEND_URL', 'ANTHROPIC_API_KEY',
+  'WHATSAPP_TEST_RECIPIENTS', 'REDIS_URL', 'QUEUE_REDIS_URL', 'FRONTEND_URL', 'ANTHROPIC_API_KEY', 'AI_REPLY_STYLE',
 ];
 
 // ── Waplify double ──────────────────────────────────────────────────────────
@@ -141,6 +141,9 @@ const orderFor = (phone, extra = {}) => Order.create({
 
 beforeEach(() => {
   for (const k of ENV_KEYS) delete process.env[k];
+  // These tests are Rexa answering every message; the default since 2026-12-12 is
+  // Sprocket's one welcome reply (tests/sprocketFirstReply.test.js).
+  process.env.AI_REPLY_STYLE = 'every_message';
   process.env.ANTHROPIC_API_KEY = 'sk-test-not-real';
   process.env.FRONTEND_URL = SITE;
   api.calls.length = 0;
@@ -270,10 +273,10 @@ describe('one reply per customer message', () => {
   it('a person replied from the panel while the model was writing: the assistant sends nothing', async () => {
     api.script.push(text('Hello Ravi!'));
     await say(RAVI, 'Hi');
-    const realGet = conversations.get;
-    const spy = jest.spyOn(conversations, 'get').mockImplementationOnce(async (p) => {
+    const realCommit = conversations.commitAiReply;
+    const spy = jest.spyOn(conversations, 'commitAiReply').mockImplementationOnce(async (p, ids, since) => {
       await conversations.claimStaffSend(p, 'panel-key-123', { text: 'Hi, Anu here', staffName: 'Anu' }, NOW);
-      return realGet(p);
+      return realCommit.call(conversations, p, ids, since);
     });
     expect(await reply(RAVI)).toEqual({ status: 'paused' });
     spy.mockRestore();

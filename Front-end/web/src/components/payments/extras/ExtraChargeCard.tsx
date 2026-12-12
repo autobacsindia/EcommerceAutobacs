@@ -19,6 +19,7 @@ import SlipReadStatus, { SlipFieldTag } from '@/components/payments/SlipReadStat
 import { MAX_ATTACHMENTS, PHOTO_OR_PDF } from '@/lib/attachments';
 import { extraKeys, extraTabOf, extraUrl, proofHref, receiptHref, toneOf, type ExtraCharge, type OrderLine } from './api';
 import RecordReceivedForm from './RecordReceivedForm';
+import { DateField } from '@/components/ui/DateField';
 
 const btn = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50';
 const primary = `${btn} bg-blue-600 text-white hover:bg-blue-700`;
@@ -228,7 +229,7 @@ export default function ExtraChargeCard({ extra, showOrder = false, focused = fa
         <form className="space-y-2" onSubmit={recordBank} aria-label="Record bank transfer for this extra">
           <input className={input} required placeholder="UTR / bank reference" value={utr} onChange={(e) => setUtr(e.target.value)} aria-label="UTR" />
           <SlipFieldTag source={slip.tag('reference', utr)} />
-          <input className={input} type="date" required value={paidOn} onChange={(e) => setPaidOn(e.target.value)} aria-label="Date the customer paid" />
+          <DateField className={input} required value={paidOn} onChange={(v) => setPaidOn(v)} aria-label="Date the customer paid" />
           <SlipFieldTag source={slip.tag('date', paidOn)} />
           <FilePicker files={files} onChange={setFiles} max={MAX_ATTACHMENTS} accept={PHOTO_OR_PDF} label="Attach receipt (PDF or photo)" icon={<Paperclip className="h-4 w-4" />} onError={setError} />
           <SlipReadStatus slip={slip} />

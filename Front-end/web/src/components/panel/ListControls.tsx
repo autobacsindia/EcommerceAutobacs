@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Search, X } from 'lucide-react';
+import { DateField } from '@/components/ui/DateField';
 
 /**
  * The pieces of a staff / admin list's search-and-filter bar. The server does
@@ -94,11 +95,11 @@ export function ListDateRange({ label, from, to, onChange, children }: {
     <fieldset className="flex flex-wrap items-center gap-1.5 text-sm text-gray-600">
       <legend className="sr-only">{label}</legend>
       {children}
-      <input type="date" aria-label={`${label}: from`} value={from} max={to || undefined}
-        onChange={(e) => onChange(e.target.value, to)} className={listField} />
+      <DateField aria-label={`${label}: from`} value={from} max={to || undefined}
+        onChange={(v) => onChange(v, to)} className={listField} />
       <span aria-hidden>to</span>
-      <input type="date" aria-label={`${label}: to`} value={to} min={from || undefined}
-        onChange={(e) => onChange(from, e.target.value)} className={listField} />
+      <DateField aria-label={`${label}: to`} value={to} min={from || undefined}
+        onChange={(v) => onChange(from, v)} className={listField} />
     </fieldset>
   );
 }

@@ -18,8 +18,8 @@ export default function useSafeDateFormatter(
     if (isMounted && date) {
       try {
         const dateObj = date instanceof Date ? date : new Date(date);
-        // Format date only on client to respect user locale
-        setFormattedDate(dateObj.toLocaleString(undefined, options));
+        // Format on the client only; day-first (en-IN) on every computer
+        setFormattedDate(dateObj.toLocaleString('en-IN', options));
       } catch (error) {
         // Fallback to ISO string if formatting fails
         setFormattedDate(new Date().toISOString());

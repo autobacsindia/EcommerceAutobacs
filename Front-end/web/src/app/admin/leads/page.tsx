@@ -14,6 +14,7 @@ import {
 import { formatDateIST, formatDateTimeIST, toIsoAttr } from '@/lib/datetime';
 import { usePanel } from '@/lib/usePanel';
 import { displayEmail } from '@/lib/internalEmail';
+import { DateField } from '@/components/ui/DateField';
 
 type Assignment = 'all' | 'unassigned';
 // Which segment of the pipeline to show. `active` (default) hides the passive
@@ -365,9 +366,9 @@ export default function AdminLeadsPage() {
         <div className="flex w-full flex-wrap items-center gap-3 border-t border-gray-100 pt-3">
           <label className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
             Created
-            <input type="date" value={createdFrom} onChange={(e) => setCreatedFrom(e.target.value)} className="rounded-lg border border-gray-300 px-2 py-1.5 text-sm" />
+            <DateField value={createdFrom} onChange={(v) => setCreatedFrom(v)} className="rounded-lg border border-gray-300 px-2 py-1.5 text-sm" />
             <span className="text-gray-400">to</span>
-            <input type="date" value={createdTo} onChange={(e) => setCreatedTo(e.target.value)} className="rounded-lg border border-gray-300 px-2 py-1.5 text-sm" />
+            <DateField value={createdTo} onChange={(v) => setCreatedTo(v)} className="rounded-lg border border-gray-300 px-2 py-1.5 text-sm" />
           </label>
           <label className="flex items-center gap-2 text-sm text-gray-600">
             <input type="checkbox" checked={followUpDue} onChange={(e) => setFollowUpDue(e.target.checked)} />

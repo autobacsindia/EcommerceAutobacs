@@ -99,6 +99,11 @@ const UserSchema = new mongoose.Schema({
       // GTM only (config/staff.js): 'lead' | 'executive' | 'support'. Unset = lead.
       subRole: { type: String, enum: ['lead', 'executive', 'support'], default: undefined },
       active: { type: Boolean, default: true },
+      // GTM only: the Waplify inbox agent this person is (set by the admin / GTM head in
+      // the team screen; services/rexa/chatOwnerService.js). Links WhatsApp chat owners
+      // across the panel and Waplify. The name is a snapshot for display.
+      waplifyAgentId: { type: String, default: undefined, maxlength: 100 },
+      waplifyAgentName: { type: String, default: undefined, maxlength: 100 },
       addedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
       addedAt: { type: Date, default: Date.now },
       deactivatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },

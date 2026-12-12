@@ -33,6 +33,7 @@ import VehicleFitYearsEditor from '@/components/admin/VehicleFitYearsEditor';
 import { fitYearInputError, toFitYearInputs, toFitYearPayload, type FitYearInput, type VehicleFitYear } from '@/lib/vehicleFitYears';
 import { EMPTY_SHIPPING_SIZE, firstShippingSizeError, shippingSizeToForm, shippingSizeToPayload, type ShippingSize, type ShippingSizeForm } from '@/lib/shippingSize';
 import { EMPTY_LISTED_SIZE, firstListedSizeError, listedSizeToForm, listedSizeToPayload, shippingClassToChoice, type ListedSize, type ListedSizeForm, type ShippingClass, type ShippingClassChoice, type ShippingClassSource } from '@/lib/shippingClass';
+import { DateTimeField } from '@/components/ui/DateField';
 
 type Category = CategoryOption;
 
@@ -997,12 +998,11 @@ export default function EditProductPage() {
               <label htmlFor="saleEndsAt" className="block text-sm font-medium text-gray-700 mb-1">
                 Sale ends at (optional)
               </label>
-              <input
+              <DateTimeField
                 id="saleEndsAt"
-                type="datetime-local"
                 name="saleEndsAt"
                 value={formData.saleEndsAt}
-                onChange={handleInputChange}
+                onChange={(v) => setFormData((prev) => ({ ...prev, saleEndsAt: v }))}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
               <p className="mt-1 text-xs text-gray-500">
@@ -1283,12 +1283,11 @@ export default function EditProductPage() {
                     <label htmlFor="offerStartDate" className="block text-sm font-medium text-gray-700 mb-1">
                       Offer Start Date
                     </label>
-                    <input
+                    <DateTimeField
                       id="offerStartDate"
-                      type="datetime-local"
                       name="offerStartDate"
                       value={formData.offerStartDate || ''}
-                      onChange={handleInputChange}
+                      onChange={(v) => setFormData((prev) => ({ ...prev, offerStartDate: v }))}
                       className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </div>
@@ -1296,12 +1295,11 @@ export default function EditProductPage() {
                     <label htmlFor="offerEndDate" className="block text-sm font-medium text-gray-700 mb-1">
                       Offer End Date
                     </label>
-                    <input
+                    <DateTimeField
                       id="offerEndDate"
-                      type="datetime-local"
                       name="offerEndDate"
                       value={formData.offerEndDate || ''}
-                      onChange={handleInputChange}
+                      onChange={(v) => setFormData((prev) => ({ ...prev, offerEndDate: v }))}
                       className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </div>

@@ -92,12 +92,40 @@ const WhatsAppConversationSchema = new mongoose.Schema(
     lead: { type: mongoose.Schema.Types.ObjectId, ref: 'Lead', default: null },
     leadSyncedAt: { type: Date, default: null },
 
-    // The salesperson who owns this chat (services/rexa/chatOwnerService.js): the lead's
-    // owner when it has one, else round-robin across the GTM team. Only they, the GTM
-    // head or the admin may reply. The name is a snapshot for the list.
+    // The salesperson who owns this chat — THE owner for every reader (panel, replies,
+    // AI auto-replies): read it with chatOwnerService.chatOwner(). Kept equal to the
+    // Waplify conversation's assignee (services/rexa/chatOwnerService.js): Waplify's
+    // assignment webhooks write it here, and a move made in the panel is made in Waplify
+    // first. Only the owner, the GTM head or the admin may reply. Name = list snapshot.
     owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     ownerName: { type: String, default: '', maxlength: 100 },
     ownerAssignedAt: { type: Date, default: null },
+    // The Waplify agent the conversation is assigned to, as Waplify last told us (null =
+    // unassigned there). When that agent has no matching panel login, `owner` is null but
+    // this still marks the chat as taken, so nobody in the panel grabs it by replying.
+    waplifyOwnerId: { type: String, default: null, maxlength: 100 },
+    waplifyOwnerName: { type: String, default: '', maxlength: 100 },
+    // Time of the newest assignment applied, from either side. A late or retried Waplify
+    // event older than this is ignored, so an old assignment never overwrites a newer one.
+    ownerSyncedAt: { type: Date, default: null },
+
+    /*
+      The one automatic welcome reply for this chat (AI_REPLY_STYLE=first_reply,
+      services/rexa/firstReplyService.js). Each step is one compare-and-set on
+      `state`, so a webhook retry, two quick messages or two workers send it once:
+        (absent) → scheduled → claimed → sending → sent
+                                       ↘ skipped (a person answered / STOP / paused)
+                                       ↘ shadow  (drafted only; AI_REPLY_MODE not sending)
+                             sending ↘ failed (the provider refused for good)
+      `sending` left behind by a crash MAY have gone out, so it is never sent again.
+    */
+    firstReply: {
+      state: { type: String, enum: ['scheduled', 'claimed', 'sending', 'sent', 'skipped', 'shadow', 'failed'] },
+      dueAt: Date,
+      claimedAt: Date,
+      at: Date,
+      note: { type: String, maxlength: 300 },
+    },
 
     // One reply at a time per number: a job holds this lease while it writes.
     replyLockUntil: { type: Date, default: null },

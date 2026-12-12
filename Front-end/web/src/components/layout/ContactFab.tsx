@@ -9,7 +9,8 @@ import { isHelpBotSuppressed, OPEN_HELP_BOT_EVENT } from '@/components/help/help
 import { SITE_URL } from '@/lib/siteUrl';
 import { SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_TEL, whatsappLink } from '@/lib/contactInfo';
 import { useRexaAvailability } from '@/components/rexa/rexaAvailability';
-import { MOOD_IMAGE } from '@/components/rexa/rexaMoods';
+import { moodImage } from '@/components/rexa/rexaMoods';
+import { useRexaLook } from '@/components/rexa/useRexaLook';
 
 /**
  * Not on staff/admin screens, nor in cart/checkout where it would compete with
@@ -67,6 +68,7 @@ function WhatsAppIcon({ className }: { className?: string }) {
  */
 export default function ContactFab() {
   const pathname = usePathname();
+  const rexaLook = useRexaLook();
   const { buyBarHeight, buyButtonsInView } = useFloatingClearance();
   // Rexa on → the phone Chat button wears her face and opens her (same event).
   const rexaOn = useRexaAvailability() === 'on';
@@ -135,7 +137,7 @@ export default function ContactFab() {
           {rexaOn ? (
             // 6 KB webp, already in cache from the help slot; fixed 44px box, so no layout shift.
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={MOOD_IMAGE.cool} alt="" width={44} height={44} className="h-full w-full object-cover" />
+            <img src={moodImage('cool', rexaLook)} alt="" width={44} height={44} className="h-full w-full object-cover" />
           ) : (
             <MessageCircle className="h-5 w-5" aria-hidden="true" />
           )}

@@ -45,7 +45,7 @@ function BarIcon({ icon, label, onPress, badge, onBrand }: { icon: IconName; lab
 export function SearchField({ style, floating }: { style?: StyleProp<ViewStyle>; /** White, lifted, with a "my car" button: sits on the green band. */ floating?: boolean }) {
   const router = useRouter();
   const { garage } = useApp();
-  const hint = garage ? `Search parts for your ${garage.model || garage.make}` : 'Search parts, brands or your car';
+  const hint = garage ? `Parts for your ${garage.model || garage.make}` : 'Search parts & brands';
   return (
     <View style={[floating && s.searchFloatWrap, style]}>
       <PressScale
@@ -79,12 +79,12 @@ export function SearchField({ style, floating }: { style?: StyleProp<ViewStyle>;
  * A tab screen's title on the green band (Shop, Cart, Account…): white title,
  * optional line under it and icons on the right. The band fades into the page.
  */
-export function BrandHeader({ title, subtitle, right, children }: { title: string; subtitle?: string; right?: ReactNode; children?: ReactNode }) {
+export function BrandHeader({ title, subtitle, right, children, fadeTo = colors.bg }: { title: string; subtitle?: string; right?: ReactNode; children?: ReactNode; /** The page colour under the band, so the fade has no seam. */ fadeTo?: string }) {
   const insets = useSafeAreaInsets();
   useLightStatusBar();
   return (
     <View style={[s.brandHeader, { paddingTop: insets.top + spacing.sm }]}>
-      <BrandBackdrop fadeTo={colors.bg} ridgeAt={0.42} scale={0.55} />
+      <BrandBackdrop fadeTo={fadeTo} ridgeAt={0.42} scale={0.55} />
       <View style={s.brandRow}>
         <View style={{ flex: 1 }}>
           <Text style={s.brandTitle} accessibilityRole="header" numberOfLines={1}>{title}</Text>

@@ -115,7 +115,7 @@ export default function KarmaBadge() {
                 <div key={e._id} className="flex items-center justify-between text-sm">
                   <div>
                     <span className="text-ink/70 font-display font-bold uppercase tracking-wide text-xs">{TYPE_LABEL[e.type] || e.type}</span>
-                    <span className="text-ink-muted font-display ml-2">{new Date(e.createdAt).toLocaleDateString()}</span>
+                    <span className="text-ink-muted font-display ml-2">{new Date(e.createdAt).toLocaleDateString('en-IN')}</span>
                   </div>
                   <span className={`font-display font-bold ${e.points >= 0 ? 'text-green-700' : 'text-red-600'}`}>
                     {e.points >= 0 ? '+' : ''}{e.points} pts

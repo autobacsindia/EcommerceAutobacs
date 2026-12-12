@@ -21,6 +21,7 @@ import { taskKeys } from '@/hooks/queries/keys';
 import { errorMessage } from '@/components/staff/sales/types';
 import { Dialog } from './Overlays';
 import { isConflict, type Project, type ProjectSlip, type SlipField, type SlipItem } from './types';
+import { DateField } from '@/components/ui/DateField';
 
 /** Where a slip opens: the server renders it as a PDF to print or save. */
 export const slipHref = (projectId: string, key: string) =>
@@ -112,7 +113,7 @@ function Box({ f, value, onChange }: { f: SlipField; value: string; onChange: (v
     <label htmlFor={id} className={`block min-w-0 ${f.type === 'textarea' ? 'sm:col-span-2' : ''}`}>
       <span className="mb-1 block text-xs font-medium text-gray-700">{f.label}</span>
       {f.type === 'textarea' ? <textarea {...common} rows={f.key === 'message' ? 6 : 3} maxLength={f.max ?? 1000} />
-        : f.type === 'date' ? <input {...common} type="date" />
+        : f.type === 'date' ? <DateField id={id} value={value} onChange={onChange} className={inputClass} />
           : (
             <input
               {...common}

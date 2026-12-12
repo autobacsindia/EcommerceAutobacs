@@ -13,6 +13,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import BankTransferForm from '@/components/staff/sales/BankTransferForm';
 import { resetSlipReaderForTests } from './slipReader';
 import type { SalesOrder } from '@/components/staff/sales/types';
+import { formatDayFirst, dateInWords } from '@/lib/dayFirstDate';
 
 jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn(), put: jest.fn() } }));
 jest.mock('@/lib/http/tokenManager', () => ({
@@ -57,7 +58,7 @@ afterEach(() => jest.restoreAllMocks());
 
 const slip = () => new File([new Uint8Array([0x25, 0x50, 0x44, 0x46, 1, 2, 3])], 'gpay.pdf', { type: 'application/pdf' });
 const utrBox = () => screen.getByPlaceholderText("From the customer's receipt") as HTMLInputElement;
-const dateBox = () => screen.getByDisplayValue(/\d{4}-\d{2}-\d{2}/) as HTMLInputElement;
+const dateBox = () => screen.getByDisplayValue(/\d{2}\/\d{2}\/\d{4}/) as HTMLInputElement; // shown day first
 
 async function attach() {
   const input = screen.getByLabelText(/Attach receipt/i);
@@ -70,7 +71,7 @@ it('fills the UTR and date from the slip, labelled to be checked, and sends the 
   await attach();
   await screen.findByText(/Read from slip — please check/);
   expect(utrBox().value).toBe('431122334455');
-  expect(dateBox().value).toBe(YESTERDAY);
+  expect(dateBox().value).toBe(formatDayFirst(YESTERDAY));
   expect(screen.getAllByText('read from slip — check')).toHaveLength(2);
   expect(screen.getByText(/Ravi Kumar → Autobacs India · Google Pay/)).toBeInTheDocument();
   const read = sent.find((s) => s.url.endsWith('/slip-reader/read'))!;
@@ -113,7 +114,7 @@ it('when reading fails, says so and the form works as before (no token sent)', a
   await waitFor(() => expect(screen.queryByText(/Reading the slip/)).not.toBeInTheDocument());
   expect(screen.queryByText(/Read from slip/)).not.toBeInTheDocument();
   expect(utrBox().value).toBe('');
-  expect(dateBox().value).toBe(TODAY);
+  expect(dateBox().value).toBe(formatDayFirst(TODAY));
   fireEvent.change(utrBox(), { target: { value: 'HDFCR520241021' } });
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Send to accounts/ })); });
   const save = sent.find((s) => s.url.includes('/bank-transfer'))!;

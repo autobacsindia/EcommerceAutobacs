@@ -8,6 +8,7 @@ import { useSlipReader } from '@/components/payments/slipReader';
 import SlipReadStatus, { SlipFieldTag } from '@/components/payments/SlipReadStatus';
 import { acceptsFile, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, mb, PHOTO_OR_PDF } from '@/lib/attachments';
 import { errorMessage, rupees, type SalesOrder } from './types';
+import { DateField } from '@/components/ui/DateField';
 
 /** Same as the server's MAX_TRANSFER_FILES (services/bankTransferService.js). */
 export const MAX_TRANSFER_FILES = MAX_ATTACHMENTS;
@@ -132,7 +133,7 @@ export default function BankTransferForm({ order, onDone, open, onOpenChange, sh
         </label>
         <label className="block text-sm">
           <span className="mb-1 block font-medium text-gray-800">Date paid<SlipFieldTag source={slip.tag('date', paidOn)} /></span>
-          <input type="date" value={paidOn} max={today()} onChange={(e) => setPaidOn(e.target.value)} required className={input} />
+          <DateField value={paidOn} max={today()} onChange={(v) => setPaidOn(v)} required className={input} />
         </label>
       </div>
 

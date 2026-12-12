@@ -13,6 +13,7 @@ import { dueBucket, groupTasks } from './grouping';
 import { cleanTag, todayIST, type Task } from './types';
 import { addDays } from './dueRules';
 import { addressBar } from '@/test-utils/addressBarMock';
+import { pickDay } from '@/test-utils/pickDay';
 
 const get = jest.fn();
 const post = jest.fn();
@@ -262,7 +263,7 @@ describe('tags and start dates on a task', () => {
     expect(await screen.findByText(/set the tags to kochi/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Remove tag kochi' }));
     await waitFor(() => expect(patch).toHaveBeenCalledWith('/staff/tasks/t1', { rev: 3, tags: [] }));
-    fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2099-10-20' } });
+    pickDay(screen.getByRole('button', { name: 'Start date' }), '2099-10-20');
     await waitFor(() => expect(patch).toHaveBeenCalledWith('/staff/tasks/t1', { rev: 4, startOn: '2099-10-20' }));
   });
 

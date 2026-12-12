@@ -82,7 +82,7 @@ export default function QuestionList({ productId, legacyQna = [] }: QuestionList
                 {item.date && (
                   <span className="flex items-center gap-1">
                     <Clock className="h-3 w-3" />
-                    {new Date(item.date).toLocaleDateString()}
+                    {new Date(item.date).toLocaleDateString('en-IN')}
                   </span>
                 )}
               </div>

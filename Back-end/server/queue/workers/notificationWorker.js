@@ -60,6 +60,7 @@ import { emailOrderStatusUpdate } from '../../services/orderStatusEmailService.j
 import { deliver as deliverGstInvoice, GST_INVOICE_JOB } from '../../services/gstInvoiceService.js';
 import { sendOrderWhatsApp, WHATSAPP_JOB } from '../../services/whatsapp/orderWhatsAppService.js';
 import { processReply, REPLY_JOB } from '../../services/rexa/replyService.js';
+import { processFirstReply, FIRST_REPLY_JOB } from '../../services/rexa/firstReplyService.js';
 import { emailOrderProgress, PROGRESS_EMAIL_JOB } from '../../services/orderProgressService.js';
 import { emailDeliveryUpdate } from '../../services/deliveryUpdateEmailService.js';
 import { emailAffiliateApproved, emailAffiliatePayoutSent } from '../../services/affiliateEmailService.js';
@@ -177,6 +178,17 @@ const handlers = {
     if (!['sent', 'shadow', 'nothing', 'off'].includes(res.status)) {
       console.log(`[Notifications] ${REPLY_JOB}: ${res.status}`);
     }
+    return res;
+  },
+
+  // Sprocket's ONE welcome reply to a new WhatsApp chat (services/rexa/firstReplyService.js).
+  // Idempotent on the chat's firstReply.state; RetryLater only when Waplify is busy.
+  [FIRST_REPLY_JOB]: async (job) => {
+    const res = await processFirstReply(
+      { phone: job.data.phone },
+      { finalAttempt: job.attemptsMade + 1 >= (job.opts?.attempts || 1) },
+    );
+    console.log(`[Notifications] ${FIRST_REPLY_JOB}: ${res.status}`);
     return res;
   },
 

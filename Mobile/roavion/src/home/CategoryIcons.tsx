@@ -13,7 +13,7 @@ import { PressScale, Shimmer } from '../ui';
 import { iconForCategory } from './rules';
 
 
-const TILE = 78;
+const TILE = 80;
 
 function CategoryIcons({ categories, loading }: { categories: Category[]; loading?: boolean }) {
   const router = useRouter();
@@ -45,7 +45,7 @@ function CategoryIcons({ categories, loading }: { categories: Category[]; loadin
           <View style={s.tile}>
             <MaterialCommunityIcons name={iconForCategory(c) as keyof typeof MaterialCommunityIcons.glyphMap} size={34} color={colors.green} />
           </View>
-          <Text style={s.label} numberOfLines={1}>{c.name}</Text>
+          <Text style={s.label} numberOfLines={2}>{c.name}</Text>
         </PressScale>
       ))}
     </ScrollView>
@@ -69,5 +69,5 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     ...elevation.e1,
   },
-  label: { marginTop: 8, fontFamily: font.medium, fontSize: fs(13), color: colors.ink, textAlign: 'center' },
+  label: { marginTop: 8, fontFamily: font.medium, fontSize: fs(12), lineHeight: fs(15), color: colors.ink, textAlign: 'center' },
 });

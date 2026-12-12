@@ -196,6 +196,8 @@ describe('Rexa website chat', () => {
     expect(api.calls[0].model).toBe('claude-haiku-5-5');
     expect(api.calls[0].tools.map((t) => t.name)).toEqual(['find_products', 'what_fits_my_car', 'my_orders', 'offer_team_contact']);
     expect(api.calls[0].system[1].text).toMatch(/guest/);
+    // No Christmas theme switched on: the regular Rexa, no Santa jokes.
+    expect(api.calls[0].system[1].text).not.toMatch(/Santa/);
   });
 
   it('never streams a rupee amount no tool returned, and replaces the answer', async () => {
@@ -391,6 +393,46 @@ describe('Rexa website tools (unit)', () => {
     s.end();
     expect(sent.join('')).toBe('Only ₹4,499 today, ');
     expect(s.blocked).toBe(true);
+  });
+});
+
+describe('Rexa web Christmas mood', () => {
+  it('adds the Santa note only when asked, in the uncached block, and it never names an offer', async () => {
+    const { webSystemBlocks, CHRISTMAS_NOTE } = await import('../services/rexaWeb/persona.js');
+    const plain = webSystemBlocks({ signedIn: false });
+    const xmas = webSystemBlocks({ signedIn: false, christmas: true });
+    // The cached prefix is identical, so the prompt cache still hits in December.
+    expect(xmas[0]).toEqual(plain[0]);
+    expect(plain[1].text).not.toMatch(/Santa/);
+    expect(xmas[1].text).toMatch(/guest/);
+    expect(xmas[1].text).toMatch(/Santa hat/);
+    expect(CHRISTMAS_NOTE).toMatch(/Never mention a sale, offer, discount/);
+    expect(CHRISTMAS_NOTE).toMatch(/something went wrong/);
+  });
+
+  beforeAll(async () => { await dbHandler.connect(); });
+  afterAll(async () => { await dbHandler.closeDatabase(); });
+
+  it('follows the admin festival switch: Christmas inside its dates only', async () => {
+    const { isChristmasLive } = await import('../services/rexaWeb/rexaWebService.js');
+    const { default: repo } = await import('../repositories/festivalThemeRepository.js');
+    const { invalidateCache } = await import('../middleware/cacheMiddleware.js');
+    const { FESTIVAL_THEME_CACHE_TAG } = await import('../services/festivalThemeService.js');
+    const set = async (cfg) => { await repo.update(cfg); await invalidateCache(FESTIVAL_THEME_CACHE_TAG); };
+    const day = 24 * 3600 * 1000;
+    const now = new Date();
+    try {
+      await set({ enabled: true, themeKey: 'christmas', startsAt: new Date(now - day), endsAt: new Date(+now + day) });
+      expect(await isChristmasLive(now)).toBe(true);
+      // After the end date (even with a cached "on"), she is back to normal.
+      expect(await isChristmasLive(new Date(+now + 2 * day))).toBe(false);
+      await set({ enabled: true, themeKey: 'diwali', startsAt: new Date(now - day), endsAt: new Date(+now + day) });
+      expect(await isChristmasLive(now)).toBe(false);
+      await set({ enabled: false, themeKey: 'christmas' });
+      expect(await isChristmasLive(now)).toBe(false);
+    } finally {
+      await set({ enabled: false });
+    }
   });
 });
 

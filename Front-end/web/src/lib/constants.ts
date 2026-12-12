@@ -233,6 +233,8 @@ export const API_ENDPOINTS = {
   DELIVERY_FEES_REMOTE_PINS_REMOVE: '/delivery-fees/admin/remote-pins/remove',
   STAFF_DELIVERY_FEES: '/staff/delivery-fees',             // procurement: rate card, rates only (no switches)
   FESTIVAL_OFFER_ADMIN: '/festival-offer/admin',          // admin read/update
+  INSTALLERS_ADMIN: '/installers/admin',                  // staff list/create (Installer Finder)
+  INSTALLER_ADMIN_BY_ID: (id: string) => `/installers/admin/${id}`,
   PROMO_BANNER_ACTIVE: '/promo-banners/active',           // public: the live banner
   PROMO_BANNERS_ADMIN: '/promo-banners/admin',            // admin list/create
   PROMO_BANNER_ADMIN_BY_ID: (id: string) => `/promo-banners/admin/${id}`,
@@ -359,10 +361,12 @@ export const PAYMENT_STATUS_COLORS: Record<string, string> = {
   expired: 'bg-gray-200 text-gray-600',
 };
 
-// Payment states considered "unpaid outcomes" — excluded from the default admin Orders
-// view (they live in the CRM Leads section) and surfaced by the "Unpaid / abandoned"
-// filter. Mirrors ORDERS_DEFAULT_PAYMENT_STATUSES in the backend orderController.
-export const UNPAID_PAYMENT_STATUSES = ['failed', 'cancelled', 'expired'] as const;
+// Payment states the "Unpaid / abandoned" filter shows. Failed / cancelled / expired are
+// left out of the default admin Orders view (they live in the CRM Leads section), and so
+// are orders still waiting for payment or approval (owner, 2026-12-12: those wait in the
+// Approvals tab) — `pending` here keeps a customer who left at payment findable.
+// Mirrors ORDERS_DEFAULT_* in the backend orderController.
+export const UNPAID_PAYMENT_STATUSES = ['pending', 'failed', 'cancelled', 'expired'] as const;
 
 // User Roles
 export const USER_ROLES = {

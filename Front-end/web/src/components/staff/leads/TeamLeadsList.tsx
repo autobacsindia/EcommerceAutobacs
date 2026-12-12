@@ -10,7 +10,7 @@ import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage, rupees } from '@/components/staff/sales/types';
 import { useListParams } from '@/lib/hooks/useListParams';
-import { ListClear, ListSearch, ListSelect, listField } from '@/components/panel/ListControls';
+import { ListClear, ListDateRange, ListSearch, ListSelect, listField } from '@/components/panel/ListControls';
 import {
   LEAD_SOURCE_COLORS, LEAD_SOURCE_LABELS, LEAD_STATUS_COLORS, LEAD_STATUS_LABELS,
   type LeadSourceType, type LeadStatus,
@@ -375,7 +375,11 @@ function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead; you: 
  * wrap this in <Suspense>.
  */
 export default function TeamLeadsList() {
-  const { values: v, set, clear } = useListParams({ view: 'all', rep: '', status: 'open', sort: 'score', q: '', followUp: '', open: '' });
+  const { values: v, set, clear } = useListParams({
+    view: 'all', rep: '', status: 'open', sort: 'score', q: '', followUp: '', open: '', from: '', to: '', channel: '',
+  });
+  // WhatsApp-only leads are not on Website leads; a chat's "Lead:" link opens them with ?channel=whatsapp.
+  const whatsapp = v.channel === 'whatsapp';
   const view = v.rep ? 'person' : (VIEWS.some((x) => x.value === v.view) ? v.view : 'all');
   const params: Record<string, string> = {
     view,
@@ -384,8 +388,12 @@ export default function TeamLeadsList() {
     ...(v.sort && v.sort !== 'score' ? { sort: v.sort } : {}),
     ...(v.followUp ? { followUp: v.followUp } : {}),
     ...(v.q ? { q: v.q } : {}),
+    // India days, filtered on the server (both ends included).
+    ...(v.from ? { from: v.from } : {}),
+    ...(v.to ? { to: v.to } : {}),
+    ...(whatsapp ? { channel: 'whatsapp' } : {}),
   };
-  const filtered = !!(v.q || v.rep || v.followUp || (v.status && v.status !== 'open'));
+  const filtered = !!(v.q || v.rep || v.followUp || v.from || v.to || (v.status && v.status !== 'open'));
 
   const q = useInfiniteQuery({
     queryKey: staffKeys.leadList(params),
@@ -409,6 +417,12 @@ export default function TeamLeadsList() {
 
   return (
     <div className="space-y-4">
+      {whatsapp && (
+        <p className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-green-50 p-3 text-sm text-green-900">
+          <span>Showing <strong>WhatsApp leads</strong> — people who only wrote to us on WhatsApp. They are not on Website leads.</span>
+          <button type="button" onClick={() => set({ channel: '' })} className="font-medium underline">Back to Website leads</button>
+        </p>
+      )}
       <div role="tablist" aria-label="Which leads" className="flex flex-wrap gap-2">
         {VIEWS.map((tab) => (
           <button key={tab.value} type="button" role="tab" aria-selected={view === tab.value} onClick={() => set({ view: tab.value, rep: '' })}
@@ -426,8 +440,13 @@ export default function TeamLeadsList() {
           <ListSelect label="Status" value={v.status || 'open'} onChange={(x) => set({ status: x })} options={STATUSES} />
           <ListSelect label="Follow-up" value={v.followUp} onChange={(x) => set({ followUp: x })} allLabel="Any follow-up" options={FOLLOW_UP_FILTERS} />
           <ListSelect label="Sort" value={v.sort || 'score'} onChange={(x) => set({ sort: x })} options={SORTS} />
+          {/* Picking only the first day shows that one day; pick a second day for a range. */}
+          <ListDateRange label="Came in on" from={v.from} to={v.to}
+            onChange={(from, to) => set({ from, to: from && !v.from && !to ? from : to })}>
+            <span>Came in</span>
+          </ListDateRange>
         </div>
-        {filtered && <div className="flex justify-end"><ListClear onClear={() => clear(['view', 'sort'])} /></div>}
+        {filtered && <div className="flex justify-end"><ListClear onClear={() => clear(['view', 'sort', 'channel'])} /></div>}
       </div>
 
       {!you.canFollowUp && q.isSuccess && (

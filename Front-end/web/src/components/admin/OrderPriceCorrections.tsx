@@ -21,6 +21,7 @@ import apiClient from '@/lib/api';
 import { priceCorrectionKeys } from '@/hooks/queries/keys';
 import { formatRupees } from '@/lib/formatRupees';
 import { formatLongDateIST } from '@/lib/datetime';
+import { DateField } from '@/components/ui/DateField';
 
 export const DELIVERY_FEE = 'delivery_fee';
 
@@ -293,7 +294,7 @@ function PayForm({ correction, methods, base, onClose, onDone }: {
       </label>
       <label className="block">
         <span className="text-xs text-gray-600">Date the money went back</span>
-        <input type="date" value={paidAt} max={today()} onChange={(e) => setPaidAt(e.target.value)} className="mt-1 w-full rounded border px-2 py-1.5" />
+        <DateField value={paidAt} max={today()} onChange={(v) => setPaidAt(v)} className="mt-1 w-full rounded border px-2 py-1.5" />
       </label>
       <label className="block">
         <span className="text-xs text-gray-600">Credit note number (optional)</span>

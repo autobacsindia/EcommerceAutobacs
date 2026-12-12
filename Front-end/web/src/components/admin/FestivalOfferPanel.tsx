@@ -6,6 +6,7 @@ import { API_ENDPOINTS } from '@/lib/constants';
 import { istInputToIso, isoToIstInput } from '@/lib/festival/istInput';
 import { formatDateTimeIST } from '@/lib/datetime';
 import type { FestivalOfferTier } from '@/lib/festival/festivalOffer';
+import { DateTimeField } from '@/components/ui/DateField';
 
 /**
  * Admin — the Diwali PRICE offer switch (separate from the decoration above it).
@@ -167,12 +168,12 @@ export default function FestivalOfferPanel({
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className={label} htmlFor="fo-start">Starts (IST)</label>
-            <input id="fo-start" type="datetime-local" className={input} value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
+            <DateTimeField id="fo-start" className={input} value={startsAt} onChange={(v) => setStartsAt(v)} />
             <p className={hint}>Leave empty to start as soon as you save.</p>
           </div>
           <div>
             <label className={label} htmlFor="fo-end">Ends (IST)</label>
-            <input id="fo-end" type="datetime-local" className={input} value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
+            <DateTimeField id="fo-end" className={input} value={endsAt} onChange={(v) => setEndsAt(v)} />
             <p className={hint}>Prices go back to normal by themselves at this time.</p>
           </div>
         </div>

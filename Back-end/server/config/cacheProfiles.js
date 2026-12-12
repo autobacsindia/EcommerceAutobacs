@@ -191,6 +191,12 @@ export const CACHE_PROFILES = {
   BRAND_LIST:     { edge: 'none', ttl: 600, tags: ['brands'], http: 'static-data' },
   BRAND_PRODUCTS: { edge: 'none', ttl: 300, tags: ['brands', 'products'], http: 'static-data' },
 
+  // ── Installers (Installer Finder) ─────────────────────────────────────────
+  // edge 'none': the list URL set is open (?state=&city=&cursor=), so it cannot be
+  // exact-URL purged; Redis is purged on every staff write (tag `installers`).
+  INSTALLER_LIST: { edge: 'none', ttl: 600, tags: ['installers'], http: 'static-data' },
+  INSTALLER_ITEM: { edge: 'none', ttl: 600, tags: ['installers'], http: 'static-data' },
+
   // ── Vehicles ──────────────────────────────────────────────────────────────
   VEHICLE_LIST:  { edge: 'ttl', edgeReason:
     'GET /vehicles is also requested as ?limit=1000, so the URL set is open and only VEHICLE_MAKES is purgeable. Carries no price; a vehicle added or renamed appears within s-maxage. Deleting one is the sharp edge (a stale grid links to a hard 404), which is why s-maxage stays at 300 here and deliberately gets no stale-while-revalidate extension.', ttl: 300,  tags: ['vehicles'], http: 'vehicle-data' },

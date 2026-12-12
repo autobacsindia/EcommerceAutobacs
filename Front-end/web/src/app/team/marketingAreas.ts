@@ -1,4 +1,4 @@
-import { BookOpen, Sparkles, Globe, Ticket, Megaphone, Gift, Image as ImageIcon, Target, MessageSquareText, ShoppingBag, Tag, FolderTree, Car, ReceiptText, Bug, Wallet, MailCheck } from 'lucide-react';
+import { BookOpen, Sparkles, Globe, Ticket, Megaphone, Gift, Image as ImageIcon, Target, MessageSquareText, ShoppingBag, Tag, FolderTree, Car, ReceiptText, Bug, Wallet, MailCheck, MapPin } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { MARKETING_BASE } from '@/lib/usePanel';
 
@@ -19,6 +19,7 @@ export const MARKETING_AREAS: MarketingArea[] = [
   { href: `${MARKETING_BASE}/orders`, label: 'Orders', text: 'Every order with its status, payment, coupon and source. View and export.', icon: ReceiptText },
   { href: `${MARKETING_BASE}/extra-received`, label: 'Extra payments received', text: 'Extra money customers paid outside the website, with screenshot and reason. The head adds it on the order.', icon: Wallet },
   { href: `${MARKETING_BASE}/blog`, label: 'Blog & media', text: 'Write blog posts and news, manage the gallery and videos, approve comments.', icon: BookOpen },
+  { href: `${MARKETING_BASE}/installers`, label: 'Installers', text: 'Fitting partners on the website\'s installer map and in the app.', icon: MapPin },
   { href: `${MARKETING_BASE}/seo`, label: 'Page SEO', text: 'Titles, descriptions and share images for the site\'s pages.', icon: Globe },
   { href: `${MARKETING_BASE}/coupons`, label: 'Coupons', text: 'Create discount codes and switch them on or off.', icon: Ticket },
   { href: `${MARKETING_BASE}/campaigns`, label: 'Campaigns', text: 'Festive and member campaigns: offers, product tiers and results.', icon: Megaphone },

@@ -9,6 +9,7 @@ import { API_ENDPOINTS } from '@/lib/constants';
 import { formatLongDateIST } from '@/lib/datetime';
 import { OTHER_CARRIER_CODE } from '@/lib/orderStatusUpdate';
 import { usePanel } from '@/lib/usePanel';
+import { DateField } from '@/components/ui/DateField';
 
 /**
  * Admin — the parcels an order left in.
@@ -421,11 +422,10 @@ export default function OrderShipments({ orderId, itemNames, rewardName, onChang
               <label htmlFor="parcel-eta" className="mb-1 block text-xs font-medium text-gray-600">
                 Estimated delivery <span className="text-gray-400">(optional)</span>
               </label>
-              <input
+              <DateField
                 id="parcel-eta"
-                type="date"
                 value={eta}
-                onChange={(e) => setEta(e.target.value)}
+                onChange={(v) => setEta(v)}
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
               />
             </div>
