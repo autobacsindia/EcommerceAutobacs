@@ -21,6 +21,7 @@ import OrderListFilters, { useOrderListParams } from '@/components/staff/OrderLi
 import { errorMessage, quotationHref, rupees, type SalesFilterOptions, type SalesOrder, type SalesOrderPage } from './types';
 import OrderTypeTag from '@/components/orders/OrderTypeTag';
 import PinButton from '@/components/staff/PinButton';
+import OrderExportButton from '@/components/staff/OrderExportButton';
 import CopyId from '@/components/ui/CopyId';
 import { streetLines } from '@/lib/deliveryAddress';
 
@@ -352,6 +353,8 @@ function OrdersList({ mode, stage }: { mode: Mode; stage?: Stage }) {
         className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-600 hover:text-gray-900 disabled:opacity-50">
         <RefreshCw className={`h-3.5 w-3.5 ${q.isFetching ? 'animate-spin' : ''}`} /> Refresh
       </button>
+      {/* The server decides which orders this person's export holds — the same ones this list shows. */}
+      <OrderExportButton />
     </OrderListFilters>
   );
 
