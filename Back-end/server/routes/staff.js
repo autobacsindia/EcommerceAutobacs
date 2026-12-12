@@ -8,8 +8,11 @@ import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
 import priceCorrections from '../services/priceCorrectionService.js';
 import { validateRequest } from '../middleware/validateRequest.js';
+import * as orderExport from '../services/orderExportService.js';
+import auditLogger from '../services/auditLogger.js';
 import {
   authenticatedUserRateLimit,
+  orderExportRateLimit,
   resetPasswordRateLimit,
   verifyEmailRateLimit,
 } from '../middleware/rateLimitMiddleware.js';
@@ -474,6 +477,39 @@ router.post('/sales/orders/:id/cancel', validateOrderIdParam, validateRequest, a
 //         orders (accounts, procurement, operations, sales head). No stage = all.
 router.get('/orders/paid', validatePaidOrdersQuery, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await listPaidSalesOrders(req.user, req.query)) });
+}));
+
+// @route  GET /staff/orders/export?from=YYYY-MM-DD&to=YYYY-MM-DD&format=csv|xlsx
+//         Every order created in the IST date range that this person's orders list
+//         shows (services/orderExportService.js decides the scope and the GSTIN), one
+//         row each, streamed. Range capped at a year; 404 NO_ORDERS when it is empty.
+router.get('/orders/export', orderExportRateLimit, asyncHandler(async (req, res) => {
+  const scope = orderExport.exportScopeFor(req.user); // 403 first: never say what exists to someone who can't see it
+  const range = orderExport.parseExportRange(req.query);
+  const format = orderExport.parseExportFormat(req.query.format);
+  const queries = orderExport.exportQuery(scope, range);
+  if (!(await orderExport.hasOrders(queries))) {
+    return res.status(404).json({ success: false, code: 'NO_ORDERS', message: 'No orders in this date range.' });
+  }
+  res.status(200);
+  res.set({
+    'Content-Type': format === 'csv' ? 'text/csv; charset=utf-8' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Content-Disposition': `attachment; filename="${orderExport.exportFileName(range, format)}"`,
+    // Customer names, phones and money: never cached by a browser or a proxy.
+    'Cache-Control': 'private, no-store',
+  });
+  const started = Date.now();
+  try {
+    const counts = await orderExport.writeOrderExport(res, { queries, scope, format });
+    auditLogger.logAction(req, 'EXPORT', 'Order', null, {
+      format, from: range.from, to: range.to, scope: scope.name, ...counts, ms: Date.now() - started,
+    });
+  } catch (err) {
+    // Headers are gone, so no JSON error is possible: cut the connection so the
+    // browser reports a failed download instead of saving a truncated file.
+    console.error(`[order-export] failed after ${Date.now() - started}ms (request ${req.id}):`, err.message);
+    res.destroy(err);
+  }
 }));
 
 // ── Personal order pins (services/orderPinService.js) ───────────────────────
