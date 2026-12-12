@@ -43,7 +43,7 @@ type Entries    = MetadataRoute.Sitemap;
  * empty list. Sources are isolated from each other for the same reason: a dead
  * blog API must not take the 933 product URLs down with it.
  */
-type Source = 'products' | 'categories' | 'articles' | 'brands' | 'vehicles';
+type Source = 'products' | 'categories' | 'articles' | 'brands' | 'vehicles' | 'installers';
 const cache = new Map<Source, { data: Entries; at: number }>();
 const CACHE_TTL = 86400000; // 24h
 
@@ -158,6 +158,8 @@ const MANAGED_PAGES: Array<[string, ChangeFreq, number]> = [
   ['/media',        'monthly', 0.4],
   ['/blog/gallery', 'weekly',  0.4],
   ['/blog/videos',  'weekly',  0.4],
+  // Installer Finder (map of fitting partners). Detail pages come from installerEntries().
+  ['/installers',   'weekly',  0.6],
 ];
 
 export const STATIC_ROUTES: Array<[string, ChangeFreq, number]> = [
@@ -239,6 +241,19 @@ async function brandEntries(): Promise<Entries> {
       lastModified: safeDate(b.updatedAt),
       changeFrequency: 'weekly' as ChangeFreq,
       priority: 0.6,
+    }));
+}
+
+/** Installer detail pages — active, not noindex, not demo (the endpoint filters). */
+async function installerEntries(): Promise<Entries> {
+  const data = await getJson<{ installers?: Array<{ slug: string; updatedAt?: string }> }>('/installers/sitemap', {});
+  return (data.installers ?? [])
+    .filter((i) => i.slug)
+    .map((i) => ({
+      url: `${BASE_URL}/installers/${encodeURIComponent(i.slug)}`,
+      lastModified: safeDate(i.updatedAt),
+      changeFrequency: 'monthly' as ChangeFreq,
+      priority: 0.5,
     }));
 }
 
@@ -344,12 +359,13 @@ async function articleEntries(): Promise<Entries> {
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const startedAt = Date.now();
 
-  const [products, categories, brands, vehicles, articles] = await Promise.all([
+  const [products, categories, brands, vehicles, articles, installers] = await Promise.all([
     collect('products', productEntries),
     collect('categories', categoryEntries),
     collect('brands', brandEntries),
     collect('vehicles', vehicleEntries),
     collect('articles', articleEntries),
+    collect('installers', installerEntries),
   ]);
 
   // Static first so dedup() can never let a fetched entry silently override a
@@ -361,6 +377,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...brands,
     ...vehicles,
     ...articles,
+    ...installers,
   ]);
 
   console.info('[SITEMAP_BUILT]', {
@@ -370,6 +387,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     brands: brands.length,
     vehicles: vehicles.length,
     articles: articles.length,
+    installers: installers.length,
     durationMs: Date.now() - startedAt,
   });
 

@@ -180,7 +180,8 @@
 .sh-bar a.is-active::after { content: ''; position: absolute; left: 6px; right: 6px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: #6fdc9c; }
 .sh-bar-all { font-weight: 700; }
 .sh-bar-sep { flex-shrink: 0; width: 1px; margin: 10px 6px; background: rgba(255, 255, 255, 0.25); }
-.sh-bar a.sh-bar-track { margin-left: auto; }
+.sh-bar a.sh-bar-installers { margin-left: auto; }
+.sh-bar a.sh-bar-track { margin-left: 0; }
 .sh-bar-burger { display: inline-flex; flex-direction: column; gap: 3px; width: 16px; }
 
 /* Drawer (All / phone menu) */
@@ -529,7 +530,7 @@
   .sh-bar { height: 44px; padding: 0 8px; }
   .sh-bar a { font-size: 14px; padding: 0 12px; }
   .sh-bar-all, .sh-bar-sep { display: none; }
-  .sh-bar a.sh-bar-track { margin-left: 0; }
+  .sh-bar a.sh-bar-track, .sh-bar a.sh-bar-installers { margin-left: 0; }
   .sh-header, .sh-chrome { position: static; }
 
   .sh-hero { height: auto; }

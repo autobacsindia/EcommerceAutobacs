@@ -4,6 +4,8 @@ import ProductRow from './ProductRow';
 import BrandStrip from './BrandStrip';
 import TrustStrip from './TrustStrip';
 import ReviewStrip from './ReviewStrip';
+import InstallerHomeSection from '@/components/installers/InstallerHomeSection';
+import '../../installers/installers.css';
 import { savingsAmount } from '@/lib/savings';
 import { CATEGORY_ROW_SIZE, MAX_CATEGORY_ROWS, MIN_ROW, discountPct, type StoreCategoryRow, type StoreHomeData, type StoreProduct } from './storeData';
 import { DealsShelf, FestiveHero, FestiveOffers, FestiveScope, FestiveSwitch, FestiveWish, GiftSection, type FestiveHeroPhoto } from './FestiveHome';
@@ -295,6 +297,7 @@ export default function StoreHome({
             now={renderedAt}
             googleReviewUrl={GOOGLE_REVIEW_URL}
           />
+          <InstallerHomeSection />
           {shelves.categoryRows.map((row) => (
             <ProductRow
               key={row.category.slug}

@@ -84,6 +84,7 @@ const PAGE_KEYWORDS: Record<string, string> = {
   'festival-theme': 'christmas diwali black friday look',
   blog: 'articles posts news media',
   seo: 'google titles meta descriptions',
+  installers: 'fitting partners dealers map installer finder',
   consultation: 'consultancy specialist requests',
   'customer-messages': 'email whatsapp sent failed notifications log',
   // HR panel (its own paths).
