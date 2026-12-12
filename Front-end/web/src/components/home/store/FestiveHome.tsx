@@ -10,7 +10,8 @@ import { festivalVars } from '@/components/festival/festivalStyle';
 import { isSaleEventTheme } from '@/lib/festival/themes';
 import { GIFT_BAND_LIMITS, type GiftTier } from './giftTiers';
 import BlackFridayHero from './BlackFridayHero';
-import type { StoreProduct } from './storeData';
+import type { StoreProduct, StoreReviewSummary } from './storeData';
+import HeroRatingBadge from './HeroRatingBadge';
 import type { StockStatus } from '@/lib/stock';
 import type { FestivalOfferSetting } from '@/lib/festival/festivalOffer';
 import { CarIcon, GiftIcon, TruckIcon } from '@/components/festival/ChristmasArt';
@@ -71,6 +72,7 @@ export function FestiveHero({
   productTotal = 0,
   categoryCount,
   freeDelivery = false,
+  rating = null,
 }: {
   photos: FestiveHeroPhoto[];
   maxOff: number;
@@ -80,6 +82,8 @@ export function FestiveHero({
   categoryCount: number;
   /** Server: checkout is waiving shipping/packing/delivery right now. Shows the seal. */
   freeDelivery?: boolean;
+  /** Site-wide review score for the hero's rating badge; none when null. */
+  rating?: StoreReviewSummary | null;
 }) {
   const festival = useFestival();
   const { formatPrice } = useCurrency();
@@ -96,6 +100,7 @@ export function FestiveHero({
         productTotal={productTotal}
         categoryCount={categoryCount}
         showSeal={freeDelivery}
+        rating={rating}
       />
     );
   }
@@ -120,15 +125,20 @@ export function FestiveHero({
             {before}<em>{accent}</em>{after}
           </h2>
           <p className="fxh-sub">{copy.heroSubtitle}</p>
-          {stats.length > 0 && (
-            <dl className="fxh-stats">
-              {stats.map((s) => (
-                <div key={s.label}>
-                  <dt>{s.label}</dt>
-                  <dd>{s.value}</dd>
-                </div>
-              ))}
-            </dl>
+          {(stats.length > 0 || rating) && (
+            <div className="hrb-row fxh-statrow">
+              {stats.length > 0 && (
+                <dl className="fxh-stats">
+                  {stats.map((s) => (
+                    <div key={s.label}>
+                      <dt>{s.label}</dt>
+                      <dd>{s.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              <HeroRatingBadge summary={rating} className="hrb-on-dark" />
+            </div>
           )}
           <div className="fxh-ctas">
             <Link href="/offers" className="fxh-btn fxh-btn-gold">

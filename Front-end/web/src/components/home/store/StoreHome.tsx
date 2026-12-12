@@ -249,6 +249,10 @@ export default function StoreHome({
   const renderedAt = data.renderedAt ?? Date.now();
   const slides = buildSlides(data);
   const festiveHero = buildFestiveHero(data, slides);
+  // The hero's rating badge links to the reviews section, so it shows only when
+  // that section renders (ReviewStrip needs at least one review) AND there is a
+  // trustworthy site-wide score (toReviewSummary: 10+ reviews).
+  const heroRating = data.reviews.length > 0 ? data.reviewSummary ?? null : null;
   const shelves = buildShelves(data, festive, festive ? festiveHero.photos.slice(0, 3).map((p) => p.href) : []);
   return (
     <FestiveScope className="sh sh-theme">
@@ -259,8 +263,8 @@ export default function StoreHome({
         {/* While the admin festival theme is live the banner carousel gives way to
             the festive hero; everything else stays where customers expect it. */}
         <FestiveSwitch
-          festive={<FestiveHero {...festiveHero} freeDelivery={freeDelivery} />}
-          normal={<HeroBanners slides={slides} />}
+          festive={<FestiveHero {...festiveHero} freeDelivery={freeDelivery} rating={heroRating} />}
+          normal={<HeroBanners slides={slides} rating={heroRating} />}
         />
         <div className="sh-content">
           <CategoryCards categories={data.categories} deals={shelves.topDeals} />

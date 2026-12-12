@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Img from '../redesign/Img';
+import HeroRatingBadge from './HeroRatingBadge';
+import type { StoreReviewSummary } from './storeData';
 
 export interface BannerSlide {
   id: string;
@@ -31,7 +33,14 @@ const SWIPE_PX = 40;
  * the live deals, the vehicle finder, the specialist service — so nothing on them
  * is invented. Auto-advances (paused on hover/focus, off for reduced motion).
  */
-export default function HeroBanners({ slides }: { slides: BannerSlide[] }) {
+export default function HeroBanners({
+  slides,
+  rating = null,
+}: {
+  slides: BannerSlide[];
+  /** Site-wide review score for the hero's rating badge; none when null. */
+  rating?: StoreReviewSummary | null;
+}) {
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
   const count = slides.length;
@@ -108,7 +117,13 @@ export default function HeroBanners({ slides }: { slides: BannerSlide[] }) {
               <p className="sh-slide-eyebrow">{s.eyebrow}</p>
               <h2 className="sh-slide-title">{s.title}</h2>
               <p className="sh-slide-sub">{s.subtitle}</p>
-              <Link href={s.href} className="sh-btn sh-btn-primary sh-btn-lg">{s.cta}</Link>
+              {/* The rating sits beside the button, not on its own line, so the
+                  slide keeps its fixed height. Hidden slides are inert, so only
+                  the visible slide's badge is reachable. */}
+              <div className="sh-slide-actions">
+                <Link href={s.href} className="sh-btn sh-btn-primary sh-btn-lg">{s.cta}</Link>
+                <HeroRatingBadge summary={rating} />
+              </div>
             </div>
             <div className={`sh-slide-art sh-slide-art-${Math.min(s.images.length, 3)}`}>
               {s.images.slice(0, 3).map((img, k) => (
