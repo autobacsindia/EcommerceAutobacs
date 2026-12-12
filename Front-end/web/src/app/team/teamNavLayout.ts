@@ -80,7 +80,7 @@ const TEAM_GROUPS: Record<string, readonly Group[]> = {
   ],
   // "Needs my action" is the head's own work (a member has none of these links).
   marketing: [
-    { title: 'Needs my action', hrefs: ['/team/decisions', '/team/returns', '/team/meta-leads', '/team/google-reviews'] },
+    { title: 'Needs my action', hrefs: ['/team/approvals', '/team/decisions', '/team/returns', '/team/meta-leads', '/team/google-reviews'] },
     { title: 'Check every day', hrefs: [m('orders'), m('customer-messages'), m('site-errors'), m('leads'), m('consultation')] },
     { title: 'Catalogue', hrefs: [m('products'), m('brands'), m('categories'), m('vehicles')] },
     { title: 'Offers', hrefs: [m('coupons'), m('campaigns'), m('promo-banners'), m('festival-theme'), m('spin')] },

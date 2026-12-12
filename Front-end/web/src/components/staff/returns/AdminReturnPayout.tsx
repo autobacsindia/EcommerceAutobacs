@@ -61,7 +61,7 @@ export default function AdminReturnPayout({ id, onChanged, onRoute, children }: 
     return (
       <>
         <p role="alert" className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
-          Could not check whether Accounts sent this refund to you for a bank transfer. Look under Waiting for approval → Customer refunds to pay before refunding here.
+          Could not check whether Accounts sent this refund to you for a bank transfer. Look under Approvals → Customer refunds to pay before refunding here.
         </p>
         {children}
       </>

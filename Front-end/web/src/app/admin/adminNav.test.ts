@@ -54,7 +54,7 @@ it('lists each link once, with a unique label', () => {
 it('only the first group is untitled (always open); every other group has an icon and a hint', () => {
   const [home, ...rest] = ADMIN_NAV;
   expect(home.title).toBeUndefined();
-  expect(home.items.map((i) => i.href)).toEqual(['/admin', '/admin/overview', '/admin/lookup', '/admin/chat', '/admin/sprocket', '/admin/tasks']);
+  expect(home.items.map((i) => i.href)).toEqual(['/admin', '/admin/overview', '/admin/approvals', '/admin/lookup', '/admin/chat', '/admin/sprocket', '/admin/tasks']);
   for (const g of rest) {
     expect(g.title).toBeTruthy();
     expect(g.icon).toBeTruthy();

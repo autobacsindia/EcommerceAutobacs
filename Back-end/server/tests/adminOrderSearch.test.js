@@ -136,6 +136,24 @@ describe('Orders Management search', () => {
     expect(totals(await search(admin, 'roof', '&paymentStatus=paid&seller=website').expect(200))).toEqual([15000]);
   });
 
+  // Owner, 2026-12-12: orders waiting for approval stay out of the Orders list
+  // (they wait in the Approvals tab), but the number still finds them.
+  it('an order waiting for approval is left out of the list, but found by its number', async () => {
+    await seed({ item: 'Roof rack', total: 15000 });
+    const waiting = await seed({ item: 'Roof box', total: 9000 });
+    await Order.collection.updateOne({ _id: waiting._id }, { $set: { paymentStatus: 'pending', status: 'awaiting_payment' } });
+    // Approved "ship before payment": processing, still unpaid — a real order, listed.
+    const payLater = await seed({ item: 'Roof light', total: 4000 });
+    await Order.collection.updateOne({ _id: payLater._id }, { $set: { paymentStatus: 'pending', status: 'processing' } });
+    const browse = await request(app).get(`${BASE}/orders/admin/all`).set('Authorization', `Bearer ${admin}`).expect(200);
+    expect(totals(browse)).toEqual([4000, 15000]);
+    expect(totals(await search(admin, `#${String(waiting._id).slice(-8)}`).expect(200))).toEqual([9000]);
+    // "Unpaid / abandoned" keeps unpaid checkouts reachable.
+    const unpaid = await request(app).get(`${BASE}/orders/admin/all?paymentStatus=pending,failed,cancelled,expired`)
+      .set('Authorization', `Bearer ${admin}`).expect(200);
+    expect(totals(unpaid)).toEqual([4000, 9000]);
+  });
+
   it('a very long paste is cut down rather than run as a huge pattern', async () => {
     await seed({ item: 'Roof rack', total: 15000 });
     const res = await search(admin, `roof${'x'.repeat(5000)}`).expect(200);

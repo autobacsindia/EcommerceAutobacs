@@ -28,7 +28,7 @@ export function PaymentStatusPill({ r }: { r: Pick<PaymentRef, 'id' | 'status' |
   const pill = `rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_TONE[r.status]}`;
   if (!href) return <span className={pill}>{r.statusLabel}</span>;
   return (
-    <Link href={href} title="Open it in Waiting for approval" className={`${pill} underline decoration-current/40 underline-offset-2 hover:decoration-current`}>
+    <Link href={href} title="Open it in Approvals" className={`${pill} underline decoration-current/40 underline-offset-2 hover:decoration-current`}>
       {r.statusLabel}
     </Link>
   );
