@@ -11,6 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage, type AttendanceStatus, type BreakKind, type PunchType } from '../../src/api';
 import { breaksLeft } from '../../src/alarms/plan';
+import { punchButtons } from '../../src/punch/actions';
 import { OnTimeAlarmsBanner } from '../../src/alarms/OnTimeAlarms';
 import { useEmployee } from '../../src/auth/session';
 import { usePunchQueue } from '../../src/punch/PunchProvider';
@@ -188,10 +189,8 @@ function PunchPanel({ s, now }: { s: AttendanceStatus; now: number }) {
     else router.push({ pathname: '/face/check', params: { purpose: 'punch', type, ...(breakKind ? { breakKind } : {}) } });
   };
   const breaks = breaksLeft(s.alarms);
-  const noBreaksLeft = !!breaks && breaks.left === 0;
 
-  const primary: PunchType | undefined = today.allowedTypes.find((t) => t === 'in' || t === 'out');
-  const breakType = today.allowedTypes.find((t) => t === 'break_start' || t === 'break_end');
+  const buttons = punchButtons(today.allowedTypes, breaks);
   const workedMin = firstIn && working ? Math.max(0, Math.floor((now - Date.parse(firstIn)) / 60_000) - (today.day?.breakMinutes ?? 0)) : today.day?.workedMinutes ?? 0;
 
   return (
@@ -216,40 +215,37 @@ function PunchPanel({ s, now }: { s: AttendanceStatus; now: number }) {
           <T>Set up your face once, then clock in with a quick look at the camera.</T>
           <BigButton label="Set up face check" icon="scan-outline" onPress={() => go('in')} />
         </View>
-      ) : primary ? (
-        <BigButton
-          label={primary === 'in' ? 'Clock in with face' : 'Clock out'}
-          icon={primary === 'in' ? 'scan-outline' : 'log-out-outline'}
-          dark={primary === 'out'}
-          onPress={() => go(primary)}
-        />
-      ) : null}
-      {!needsSetup && breakType === 'break_end' ? <Button label="End my break" onPress={() => go('break_end')} /> : null}
-      {!needsSetup && breakType === 'break_start' ? (
-        pickBreak ? (
-          <View style={{ gap: 8 }}>
-            <T kind="small">What is this break for?</T>
-            <Row style={{ gap: spacing.md }}>
-              <View style={{ flex: 1 }}>
-                <Button label="Lunch" icon="restaurant-outline" onPress={() => go('break_start', 'lunch')} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Button label="Tea" icon="cafe-outline" onPress={() => go('break_start', 'tea')} />
-              </View>
-            </Row>
-            <Button label="Cancel" variant="ghost" onPress={() => setPickBreak(false)} />
-          </View>
-        ) : (
-          <Button
-            label={noBreaksLeft ? 'No breaks left today' : 'Start a break'}
-            disabled={noBreaksLeft}
-            onPress={() => {
-              haptic.light();
-              setPickBreak(true);
-            }}
-          />
-        )
-      ) : null}
+      ) : (
+        <>
+          {buttons.main === 'break_start' && pickBreak ? (
+            <View style={{ gap: 8 }}>
+              <T kind="small">What is this break for?</T>
+              <Row style={{ gap: spacing.md }}>
+                <View style={{ flex: 1 }}>
+                  <Button label="Lunch" icon="restaurant-outline" onPress={() => go('break_start', 'lunch')} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button label="Tea" icon="cafe-outline" onPress={() => go('break_start', 'tea')} />
+                </View>
+              </Row>
+              <Button label="Cancel" variant="ghost" onPress={() => setPickBreak(false)} />
+            </View>
+          ) : buttons.main ? (
+            <BigButton
+              label={MAIN_LABEL[buttons.main]}
+              icon={MAIN_ICON[buttons.main]}
+              dark={buttons.main === 'out'}
+              onPress={() => {
+                if (buttons.main === 'break_start') {
+                  haptic.light();
+                  setPickBreak(true);
+                } else if (buttons.main) go(buttons.main);
+              }}
+            />
+          ) : null}
+          {buttons.others.includes('out') ? <Button label="Clock out" icon="log-out-outline" onPress={() => go('out')} /> : null}
+        </>
+      )}
       {breaks && working ? (
         <T kind="small" style={{ textAlign: 'center' }}>
           {breaks.used} of {breaks.perDay} breaks used · {s.alarms?.breaks.minutes ?? 30} min each
@@ -330,6 +326,19 @@ const toneColorsFor = () => ({
   bad: { bg: colors.badSoft, fg: colors.bad },
   info: { bg: colors.infoSoft, fg: colors.info },
 }) as const;
+
+const MAIN_LABEL: Record<PunchType, string> = {
+  in: 'Clock in with face',
+  out: 'Clock out',
+  break_start: 'Start a break',
+  break_end: 'End my break',
+};
+const MAIN_ICON: Record<PunchType, ComponentProps<typeof Ionicons>['name']> = {
+  in: 'scan-outline',
+  out: 'log-out-outline',
+  break_start: 'cafe-outline',
+  break_end: 'play-outline',
+};
 
 function BigButton({ label, icon, onPress, dark }: { label: string; icon: ComponentProps<typeof Ionicons>['name']; onPress: () => void; dark?: boolean }) {
   return (
