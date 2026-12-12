@@ -24,7 +24,7 @@ import { showToast } from '../../src/ui/toast';
 
 const PRIORITIES: { value: Priority; label: string; color: string }[] = [
   { value: 'urgent', label: 'Urgent', color: colors.bad },
-  { value: 'high', label: 'High', color: '#d97706' },
+  { value: 'high', label: 'High', color: colors.orange },
   { value: 'normal', label: 'Normal', color: colors.muted },
   { value: 'low', label: 'Low', color: colors.muted },
 ];

@@ -10,12 +10,13 @@
  * `Stack.Protected` removes the other screens entirely, so a deep link cannot
  * reach a screen the supplier's status does not allow.
  */
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { Text, View } from 'react-native';
-import { Stack, type ErrorBoundaryProps } from 'expo-router';
+import { router, Stack, usePathname, type ErrorBoundaryProps, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
@@ -23,11 +24,12 @@ import { ME_KEY, SessionProvider, useSession } from '../src/auth/session';
 import { openTarget, updatesKey } from '../src/features/updates';
 import { registerForPush, setForegroundHandler, usePush } from '../src/push/push';
 import { ApiError, errorMessage, IS_MOCK } from '../src/api';
-import { colors, font } from '../src/theme';
+import { colors, currentLook, font } from '../src/theme';
+import { getSettings, SettingsProvider, takeReturnPath, usePushSettingsChange, useSettings } from '../src/settings/SettingsProvider';
 import { Button, EmptyState, ErrorState, haptic, Logo, OfflineBanner, Screen } from '../src/ui';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
-setForegroundHandler();
+setForegroundHandler(getSettings);
 
 // The server says "set your own password first" (e.g. procurement reset it while
 // the app was open): reload /me so the gate shows the set-password screen.
@@ -63,12 +65,16 @@ export default function RootLayout() {
   if (!fontsLoaded) return null;
   return (
     <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <SessionProvider>
-          <StatusBar style="dark" />
-          <Gate />
-        </SessionProvider>
-      </QueryClientProvider>
+      {/* Feeds the keyboard's live height to every Screen, so the box being typed in stays above it. */}
+      <KeyboardProvider>
+        <QueryClientProvider client={queryClient}>
+          <SettingsProvider>
+            <SessionProvider>
+              <Gate />
+            </SessionProvider>
+          </SettingsProvider>
+        </QueryClientProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }
@@ -77,6 +83,18 @@ const ONBOARDING = new Set(['draft', 'changes_requested', 'in_review', 'rejected
 
 function Gate() {
   const { phase, account, accountError, retryAccount, signOut } = useSession();
+  const { lookKey } = useSettings();
+  const pathname = usePathname();
+  // After a look change re-mounted the screens, open Settings again (on top of
+  // the start screen, so Back still works) if that is where the change was made.
+  const shownKey = useRef(lookKey);
+  useEffect(() => {
+    if (shownKey.current === lookKey) return;
+    shownKey.current = lookKey;
+    const to = takeReturnPath();
+    if (to && pathname !== to) router.push(to as Href);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lookKey]);
 
   useEffect(() => {
     if (phase !== 'loading') SplashScreen.hideAsync().catch(() => {});
@@ -86,8 +104,12 @@ function Gate() {
   // waiting for review is told when procurement decides). Fails soft.
   const accountId = account?.id;
   useEffect(() => {
-    if (accountId) void registerForPush();
+    if (accountId) void registerForPush(getSettings());
   }, [accountId]);
+  // Settings → Notifications changed: tell the server now (on or off, muted kinds).
+  usePushSettingsChange((s) => {
+    if (accountId) void registerForPush(s);
+  });
   // A tap opens its screen only once those screens exist (approved); before
   // that the app opens on the onboarding/status screen, which shows the news.
   const canOpen = account?.status === 'approved' && account?.mustChangePassword !== true;
@@ -121,7 +143,10 @@ function Gate() {
 
   return (
     <>
+      <StatusBar style={currentLook().scheme === 'dark' ? 'light' : 'dark'} />
+      {/* A new look re-mounts the screens so every one of them renders with it (src/theme.ts). */}
       <Stack
+        key={lookKey}
         screenOptions={{
           headerStyle: { backgroundColor: colors.card },
           headerTintColor: colors.ink,
@@ -134,6 +159,8 @@ function Gate() {
         <Stack.Screen name="index" options={{ headerShown: false }} />
         {/* Help is plain information: reachable in every state, signed in or not. */}
         <Stack.Screen name="help" options={{ title: 'Help' }} />
+        {/* Settings too: appearance and text size matter before signing in. */}
+        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Protected guard={signedOut}>
           <Stack.Screen name="welcome" options={{ headerShown: false }} />
           <Stack.Screen name="sign-up" options={{ title: 'Create your account' }} />

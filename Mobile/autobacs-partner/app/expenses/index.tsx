@@ -3,14 +3,14 @@
  * it; Autobacs never does. Every total here is the server's report.
  */
 import { useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage, type Expense, type ExpenseCategory, type ExpenseReport } from '../../src/api';
 import { CATEGORY_LABEL, EXPENSE_CATEGORIES, METHOD_LABEL, barShares, dayLabel, monthLabel, shiftMonth, thisMonth } from '../../src/lib/expenses';
 import { formatPaise } from '../../src/lib/money';
-import { colors, radius, spacing } from '../../src/theme';
+import { colors, radius, spacing, themed } from '../../src/theme';
 import { Banner, Button, Card, Chips, EmptyState, Bone, ErrorState, SkeletonList, T } from '../../src/ui';
 
 export const expenseKeys = {
@@ -142,7 +142,7 @@ function Row({ e }: { e: Expense }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: colors.bg },
   monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   chart: { flexDirection: 'row', gap: spacing.sm, height: 110, alignItems: 'flex-end' },
@@ -154,4 +154,4 @@ const styles = StyleSheet.create({
   catBar: { height: 6, backgroundColor: colors.green, borderRadius: 3 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, padding: spacing.md },
   addBar: { position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: spacing.xl },
-});
+}));

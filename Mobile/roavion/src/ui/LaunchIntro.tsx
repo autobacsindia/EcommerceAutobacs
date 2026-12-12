@@ -23,7 +23,7 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import { colors, font, motion, palette } from '../theme';
+import { colors, font, motion, palette, fs } from '../theme';
 
 let played = false;
 
@@ -113,7 +113,7 @@ function Stripe({ i, color, t }: { i: number; color: string; t: { value: number 
 const s = StyleSheet.create({
   root: { backgroundColor: colors.void, alignItems: 'center', justifyContent: 'center', zIndex: 9999, elevation: 9999 },
   stripes: { flexDirection: 'row', gap: 6, marginTop: -BADGE * 0.32 },
-  word: { fontFamily: font.extrabold, fontSize: 20, letterSpacing: 8, color: colors.white, marginTop: 18, marginLeft: 8 },
+  word: { fontFamily: font.extrabold, fontSize: fs(20), letterSpacing: 8, color: colors.white, marginTop: 18, marginLeft: 8 },
   track: { position: 'absolute', bottom: '18%', width: 140, height: 2, borderRadius: 1, backgroundColor: colors.carbon2, overflow: 'hidden' },
   fill: { width: '100%', height: '100%', backgroundColor: colors.greenOnDark, transformOrigin: 'left' },
 });

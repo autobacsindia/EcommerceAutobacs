@@ -36,7 +36,7 @@ export default function Search() {
   const rows = useMemo(() => q.data?.pages.flatMap((p) => p.messages) ?? [], [q.data]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.white }}>
+    <View style={{ flex: 1, backgroundColor: colors.surface }}>
       <View style={styles.head}>
         <View style={styles.box}>
           <Ionicons name="search" size={16} color={colors.muted} />
@@ -81,7 +81,7 @@ export default function Search() {
 
 const styles = StyleSheet.create({
   // Same look as the search box on the Chats tab.
-  head: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.sm, backgroundColor: colors.white },
+  head: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.sm, backgroundColor: colors.surface },
   box: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.page, borderRadius: radius.pill, paddingHorizontal: 14 },
   input: { flex: 1, paddingVertical: 10, fontFamily: font.regular, fontSize: 15, color: colors.ink },
 });

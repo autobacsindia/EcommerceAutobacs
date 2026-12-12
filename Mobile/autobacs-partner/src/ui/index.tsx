@@ -5,7 +5,6 @@
 import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -20,8 +19,9 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
-import { colors, elevation, font, radius, spacing, type } from '../theme';
+import { SafeAreaView, useSafeAreaInsets, type Edge } from 'react-native-safe-area-context';
+import { KeyboardAvoidingView, KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
+import { colors, elevation, font, radius, spacing, type, themed } from '../theme';
 import { secureToggle } from '../features/secureField';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
@@ -91,21 +91,43 @@ export function Screen({
   /** Pinned bottom bar (primary actions). */
   footer?: ReactNode;
 }) {
+  const insets = useSafeAreaInsets();
+  // The footer sits under the scroll view; while typing it rides up with the keyboard, so the
+  // scroll view keeps the focused box that much higher (bottomOffset) to stay clear of it.
+  const footerSpace = footer ? FOOTER_HEIGHT : 0;
   return (
     <SafeAreaView style={styles.screen} edges={edges}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {scroll ? (
-          <ScrollView contentContainerStyle={[styles.content, contentStyle]} keyboardShouldPersistTaps="handled">
-            {children}
-          </ScrollView>
-        ) : (
+      {/* react-native-keyboard-controller behaves the same on both phones. RN's KeyboardAvoidingView
+          did nothing on Android (the app draws edge to edge, so the window no longer shrinks for the
+          keyboard) and the keyboard covered the box being typed in. The scroll view scrolls the
+          focused box into view just above the keyboard. */}
+      {scroll ? (
+        <KeyboardAwareScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={[styles.content, contentStyle]}
+          keyboardShouldPersistTaps="handled"
+          bottomOffset={spacing.xl + footerSpace}
+        >
+          {children}
+        </KeyboardAwareScrollView>
+      ) : (
+        // A fixed page (its own list inside): shrink it to the space above the keyboard instead.
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <View style={[{ flex: 1 }, contentStyle]}>{children}</View>
-        )}
-        {footer ? <View style={styles.footer}>{footer}</View> : null}
-      </KeyboardAvoidingView>
+          {footer ? <View style={styles.footer}>{footer}</View> : null}
+        </KeyboardAvoidingView>
+      )}
+      {scroll && footer ? (
+        <KeyboardStickyView offset={{ closed: 0, opened: edges.includes('bottom') ? insets.bottom : 0 }}>
+          <View style={styles.footer}>{footer}</View>
+        </KeyboardStickyView>
+      ) : null}
     </SafeAreaView>
   );
 }
+
+/** Roughly how tall a Screen footer (one pill button row) is, for keeping fields clear of it. */
+const FOOTER_HEIGHT = 80;
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return <View style={[styles.card, style]}>{children}</View>;
@@ -155,7 +177,7 @@ export function Button({
   small?: boolean;
 }) {
   const off = disabled || loading;
-  const fg = variant === 'primary' ? colors.white : variant === 'danger' ? colors.red : colors.green;
+  const fg = variant === 'primary' ? colors.onPrimary : variant === 'danger' ? colors.red : colors.green;
   return (
     <Pressable
       onPress={onPress}
@@ -294,10 +316,10 @@ export function Chips<V extends string | number>({
 
 type Tone = 'info' | 'warn' | 'error' | 'success';
 const toneColors: Record<Tone, { bg: string; fg: string; icon: IconName }> = {
-  info: { bg: colors.blueSoft, fg: colors.blue, icon: 'information-circle' },
-  warn: { bg: colors.goldSoft, fg: colors.gold, icon: 'alert-circle' },
-  error: { bg: colors.redSoft, fg: colors.red, icon: 'close-circle' },
-  success: { bg: colors.greenSoft, fg: colors.green, icon: 'checkmark-circle' },
+  info: { get bg() { return colors.blueSoft; }, get fg() { return colors.blue; }, icon: 'information-circle' },
+  warn: { get bg() { return colors.goldSoft; }, get fg() { return colors.gold; }, icon: 'alert-circle' },
+  error: { get bg() { return colors.redSoft; }, get fg() { return colors.red; }, icon: 'close-circle' },
+  success: { get bg() { return colors.greenSoft; }, get fg() { return colors.green; }, icon: 'checkmark-circle' },
 };
 
 export function Banner({ tone = 'info', title, children, style }: { tone?: Tone; title?: string; children?: ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -348,7 +370,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
   footer: {
@@ -381,7 +403,7 @@ const styles = StyleSheet.create({
   banner: { flexDirection: 'row', borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.lg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
   emptyIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
-});
+}));
 
 export { haptic } from './haptics';
 export { Bone, SkeletonDashboard, SkeletonList } from './Skeleton';

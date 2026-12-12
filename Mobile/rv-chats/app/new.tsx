@@ -55,7 +55,7 @@ export default function NewChat() {
 
   const grouping = picked.length > 0;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.white }}>
+    <View style={{ flex: 1, backgroundColor: colors.surface }}>
       <View style={styles.head}>
         <TextInput
           value={term}
@@ -104,7 +104,7 @@ export default function NewChat() {
 const styles = StyleSheet.create({
   head: { padding: spacing.md, gap: 6, borderBottomWidth: 1, borderBottomColor: colors.line, backgroundColor: colors.bg },
   input: {
-    backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 10,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 10,
     fontFamily: font.regular, fontSize: 15, color: colors.ink,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 10 },

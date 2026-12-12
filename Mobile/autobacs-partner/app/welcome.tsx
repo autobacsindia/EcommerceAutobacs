@@ -1,8 +1,8 @@
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Logo, Screen, T, type IconName } from '../src/ui';
-import { colors, radius, spacing } from '../src/theme';
+import { colors, radius, spacing, themed } from '../src/theme';
 
 const POINTS: { icon: IconName; title: string; body: string }[] = [
   { icon: 'pricetag-outline', title: 'You set your cost', body: 'Tell us what you want per unit, before GST. That is what you get paid.' },
@@ -45,7 +45,7 @@ export default function Welcome() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   point: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, padding: spacing.md },
   icon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },
-});
+}));

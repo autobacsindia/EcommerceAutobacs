@@ -6,8 +6,10 @@
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 import { hasNativeModule } from '../lib/nativeModule';
+import { getSettings } from '../settings/settings';
 
-const ok = () => Platform.OS !== 'web' && hasNativeModule('ExpoHaptics');
+/** Off in Settings → no vibration anywhere in the app. */
+const ok = () => Platform.OS !== 'web' && getSettings().vibration && hasNativeModule('ExpoHaptics');
 
 export function tapHaptic(): void {
   if (ok()) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});

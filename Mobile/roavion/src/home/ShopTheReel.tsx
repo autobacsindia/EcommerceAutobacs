@@ -23,7 +23,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import type { Reel } from '../api/reels';
 import { useReelFeed } from '../reels/useReels';
-import { alpha, colors, elevation, font, inr, radius, spacing, type } from '../theme';
+import { alpha, colors, elevation, font, inr, radius, spacing, type, fs } from '../theme';
 import { PressScale, SectionHeader, Shimmer } from '../ui';
 
 const BADGE = require('../../assets/icon.png');
@@ -307,8 +307,8 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   storyInitial: { backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
-  storyInitialText: { fontFamily: font.heading, fontSize: 22, color: colors.green },
-  storyName: { fontFamily: font.medium, fontSize: 11.5, color: colors.ink2, maxWidth: RING + 4 },
+  storyInitialText: { fontFamily: font.heading, fontSize: fs(22), color: colors.green },
+  storyName: { fontFamily: font.medium, fontSize: fs(11.5), color: colors.ink2, maxWidth: RING + 4 },
 
   row: { flexDirection: 'row', gap: GAP, paddingHorizontal: spacing.lg },
   card: { width: REEL_W, height: REEL_H, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.carbon },
@@ -324,8 +324,8 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { fontFamily: font.bold, fontSize: 10, color: colors.white },
-  handle: { flex: 1, fontFamily: font.medium, fontSize: 11, color: colors.white },
+  avatarText: { fontFamily: font.bold, fontSize: fs(10), color: colors.white },
+  handle: { flex: 1, fontFamily: font.medium, fontSize: fs(11), color: colors.white },
   play: {
     position: 'absolute',
     top: '42%',
@@ -340,7 +340,7 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   bottom: { position: 'absolute', left: spacing.sm, right: spacing.sm, bottom: spacing.sm, gap: 6 },
-  title: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: colors.white },
+  title: { fontFamily: font.medium, fontSize: fs(12), lineHeight: fs(16), color: colors.white },
   pricePill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -351,7 +351,7 @@ const s = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.green,
   },
-  priceText: { fontFamily: font.bold, fontSize: 12, color: colors.white },
+  priceText: { fontFamily: font.bold, fontSize: fs(12), color: colors.white },
 
   soon: {
     flexDirection: 'row',
@@ -379,5 +379,5 @@ const s = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.green,
   },
-  soonBtnText: { fontFamily: font.bold, fontSize: 13.5, color: colors.white },
+  soonBtnText: { fontFamily: font.bold, fontSize: fs(13.5), color: colors.white },
 });

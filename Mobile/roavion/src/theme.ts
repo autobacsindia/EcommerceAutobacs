@@ -11,143 +11,30 @@
  * (`mobile-premium-foundation.md`); this file is the source of truth.
  */
 
-// ── palette ──────────────────────────────────────────────────────────────────
+import { BOOT } from './settings';
+import { buildColors, buildSlideTones, palette } from './themeColors';
 
-/** The raw brand palette. Prefer the semantic names in `colors` in screens. */
-export const palette = {
-  // Autobacs green (logo "B", primary actions)
-  green: '#0a5c33',
-  greenDeep: '#084a29',
-  greenMid: '#0b6b3c',
-  /** Green that still reads on carbon / black backgrounds. */
-  greenOnDark: '#228a57',
-  greenSoft: '#e7f3ec',
-  greenFaint: '#f2f8f4',
-  /** Website hero "mint" slide (store.css `.sh-slide-mint`). */
-  greenMint: '#d9efe2',
+export { alpha, forest, mix, palette, type ColorTokens, type SlideTone } from './themeColors';
 
-  // Ink & carbon (wordmark, header, launch)
-  ink: '#0f1111',
-  carbon: '#121414',
-  carbon2: '#1d2121',
-  void: '#080808',
-
-  // Neutrals
-  white: '#ffffff',
-  page: '#f6f7f6',
-  /** Website page grey (store.css --bg); WhatsApp-style search pill fill. */
-  mist: '#eef1f0',
-  line: '#dfe3e2',
-  steel: '#707070',
-  muted: '#5f6363',
-  ink2: '#333838',
-  chrome: '#c4c4c4',
-
-  // Accents (used sparingly)
-  gold: '#f2a516',
-  red: '#cc0c39',
-
-  black: '#000000',
-} as const;
+/** Light or dark, fixed for this run of the app (Settings → Appearance; see src/settings). */
+export const scheme = BOOT.scheme;
+export const isDark = scheme === 'dark';
 
 /**
- * A brand colour at some opacity — the ONLY sanctioned way to get a scrim,
- * glass fill or soft tint. `alpha(palette.ink, 0.5)` → `rgba(15,17,17,0.5)`.
+ * Semantic colours for this run. Screens import `colors` and build their
+ * StyleSheets once, so a theme change shows after the app is reopened.
+ * Values: src/themeColors.ts.
  */
-export function alpha(hex: string, opacity: number): string {
-  const h = hex.replace('#', '');
-  const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h.slice(0, 6);
-  const n = parseInt(full, 16);
-  const a = Math.max(0, Math.min(1, opacity));
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
-}
+export const colors = buildColors(scheme);
+
+/** Website hero slide tones, for this run's scheme. */
+export const slideTones = buildSlideTones(scheme);
 
 /**
- * Semantic colours. The older names (`bg`, `card`, `header`, `greenDark`…) are
- * kept so every existing screen still compiles and simply picks up the new
- * values.
+ * Settings → Text size. Wrap every literal font size / line height:
+ * `fontSize: fs(15)`. "Normal" is ×1, so light-mode default output is unchanged.
  */
-export const colors = {
-  /** Brand green — key actions, prices in context, active states. */
-  green: palette.green,
-  greenDark: palette.greenDeep,
-  greenDeep: palette.greenDeep,
-  greenMid: palette.greenMid,
-  greenOnDark: palette.greenOnDark,
-  greenSoft: palette.greenSoft,
-  greenFaint: palette.greenFaint,
-
-  /** Text. */
-  ink: palette.ink,
-  ink2: palette.ink2,
-  muted: palette.muted,
-  grey: palette.steel,
-  steel: palette.steel,
-  chrome: palette.chrome,
-
-  /** Surfaces. */
-  bg: palette.page,
-  page: palette.page,
-  card: palette.white,
-  /** Inset fills: search fields, image wells. */
-  subtle: palette.page,
-  /** Hairline for cards and dividers (draw at StyleSheet.hairlineWidth or 1). */
-  line: palette.line,
-  /** Border for inputs / outline controls that must read as tappable. */
-  lineStrong: palette.chrome,
-
-  /** Dark chrome: header, tab bar, reels UI, launch. */
-  header: palette.carbon,
-  header2: palette.carbon2,
-  carbon: palette.carbon,
-  carbon2: palette.carbon2,
-  void: palette.void,
-
-  /** Status / accents. */
-  red: palette.red,
-  redSoft: alpha(palette.red, 0.08),
-  star: palette.gold,
-  gold: palette.gold,
-  goldSoft: alpha(palette.gold, 0.14),
-  success: palette.greenMid,
-
-  white: palette.white,
-  black: palette.black,
-
-  /** Overlays — always derived from ink/white, never a new hue. */
-  scrim: alpha(palette.ink, 0.45),
-  scrimStrong: alpha(palette.ink, 0.72),
-  glassLight: alpha(palette.white, 0.72),
-  glassDark: alpha(palette.carbon, 0.62),
-  onDarkMuted: alpha(palette.white, 0.72),
-  onDarkFaint: alpha(palette.white, 0.18),
-  pressedOnDark: alpha(palette.white, 0.22),
-  pressedOnLight: alpha(palette.green, 0.12),
-  skeleton: palette.line,
-  skeletonSheen: alpha(palette.white, 0.65),
-
-  /**
-   * WhatsApp-style surfaces (owner, 2026-11-22): white screens, a grey rounded
-   * search pill, green-tint selected chips / active tab (= `greenSoft`).
-   */
-  screen: palette.white,
-  searchFill: palette.mist,
-  /** Product photo well — the website's `.st-tile-media` grey. */
-  well: palette.page,
-  /** WhatsApp Status-style segmented ring around reel avatars. */
-  storyRing: palette.green,
-} as const;
-
-/**
- * Website hero slide tones (store.css `.sh-slide-green` / `-mint`); the third
- * website tone (sand) is off-palette, so the app uses a white/page wash.
- */
-export const slideTones = {
-  green: { from: palette.green, to: palette.greenDeep, ink: palette.white, muted: alpha(palette.white, 0.8) },
-  mint: { from: palette.greenMint, to: palette.greenFaint, ink: palette.ink, muted: palette.muted },
-  light: { from: palette.white, to: palette.page, ink: palette.ink, muted: palette.muted },
-} as const;
-export type SlideTone = keyof typeof slideTones;
+export const fs = (n: number): number => Math.round(n * BOOT.textScale * 2) / 2;
 
 /** The logo's three slanted stripes, in order. */
 export const stripes = [palette.green, palette.white, palette.steel] as const;
@@ -202,24 +89,24 @@ export const font = {
  */
 export const type = {
   /** Hero titles, launch, big empty-state titles. Montserrat 800 28/34. */
-  display: { fontFamily: font.extrabold, fontSize: 28, lineHeight: 34, letterSpacing: -0.4, color: colors.ink },
-  h1: { fontFamily: font.heading, fontSize: 22, lineHeight: 28, letterSpacing: -0.22, color: colors.ink },
-  h2: { fontFamily: font.heading, fontSize: 18, lineHeight: 24, letterSpacing: -0.15, color: colors.ink },
-  h3: { fontFamily: font.semibold, fontSize: 16, lineHeight: 22, color: colors.ink },
-  body: { fontFamily: font.regular, fontSize: 15, lineHeight: 22, color: colors.ink2 },
-  small: { fontFamily: font.regular, fontSize: 13, lineHeight: 18, color: colors.muted },
-  caption: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: colors.muted },
-  tiny: { fontFamily: font.medium, fontSize: 11, lineHeight: 15, color: colors.muted },
+  display: { fontFamily: font.extrabold, fontSize: fs(28), lineHeight: fs(34), letterSpacing: -0.4, color: colors.ink },
+  h1: { fontFamily: font.heading, fontSize: fs(22), lineHeight: fs(28), letterSpacing: -0.22, color: colors.ink },
+  h2: { fontFamily: font.heading, fontSize: fs(18), lineHeight: fs(24), letterSpacing: -0.15, color: colors.ink },
+  h3: { fontFamily: font.semibold, fontSize: fs(16), lineHeight: fs(22), color: colors.ink },
+  body: { fontFamily: font.regular, fontSize: fs(15), lineHeight: fs(22), color: colors.ink2 },
+  small: { fontFamily: font.regular, fontSize: fs(13), lineHeight: fs(18), color: colors.muted },
+  caption: { fontFamily: font.medium, fontSize: fs(12), lineHeight: fs(16), color: colors.muted },
+  tiny: { fontFamily: font.medium, fontSize: fs(11), lineHeight: fs(15), color: colors.muted },
   /** Letter-spaced caps above a title ("NEW ARRIVALS"). Pass UPPERCASE text or use <Overline>. */
   overline: {
     fontFamily: font.bold,
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: fs(11),
+    lineHeight: fs(14),
     letterSpacing: 1.6,
     textTransform: 'uppercase' as const,
     color: colors.green,
   },
-  price: { fontFamily: font.bold, fontSize: 18, color: colors.ink },
+  price: { fontFamily: font.bold, fontSize: fs(18), color: colors.ink },
 } as const;
 
 // ── elevation ───────────────────────────────────────────────────────────────

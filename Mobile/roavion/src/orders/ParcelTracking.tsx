@@ -13,7 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
 import { useQuery } from '@tanstack/react-query';
 import { fetchOrderParcels, type OrderDetail } from '../api/account';
-import { colors, font, radius, spacing, type } from '../theme';
+import { colors, font, radius, spacing, type, fs } from '../theme';
 import { PremiumButton, useToast } from '../ui';
 import { legacyParcel, parcelContents, parcelDateLine, parcelStatusText, stepTime, type Parcel, type ParcelStatus } from './parcels';
 
@@ -154,24 +154,24 @@ const s = StyleSheet.create({
     padding: spacing.lg, gap: spacing.md,
   },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, flexWrap: 'wrap' },
-  title: { fontFamily: font.semibold, fontSize: 15, color: colors.ink },
-  summary: { fontFamily: font.semibold, fontSize: 12.5, color: colors.green },
+  title: { fontFamily: font.semibold, fontSize: fs(15), color: colors.ink },
+  summary: { fontFamily: font.semibold, fontSize: fs(12.5), color: colors.green },
   muted: { ...type.caption, color: colors.muted },
   parcel: { gap: spacing.sm },
   parcelDivider: { paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-  parcelName: { fontFamily: font.semibold, fontSize: 13.5, color: colors.ink },
+  parcelName: { fontFamily: font.semibold, fontSize: fs(13.5), color: colors.ink },
   status: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  statusText: { fontFamily: font.semibold, fontSize: 13, color: colors.green },
+  statusText: { fontFamily: font.semibold, fontSize: fs(13), color: colors.green },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  rowText: { flex: 1, fontFamily: font.regular, fontSize: 13.5, color: colors.ink2 },
+  rowText: { flex: 1, fontFamily: font.regular, fontSize: fs(13.5), color: colors.ink2 },
   numberBox: { gap: 2, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.page },
-  number: { fontFamily: font.bold, fontSize: 16, letterSpacing: 0.5, color: colors.ink },
-  date: { fontFamily: font.medium, fontSize: 13.5, color: colors.ink },
+  number: { fontFamily: font.bold, fontSize: fs(16), letterSpacing: 0.5, color: colors.ink },
+  date: { fontFamily: font.medium, fontSize: fs(13.5), color: colors.ink },
   steps: { gap: spacing.sm, paddingLeft: 2 },
   step: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   stepDot: { width: 8, height: 8, borderRadius: 4, marginTop: 5, backgroundColor: colors.line },
   stepDotOn: { backgroundColor: colors.green },
-  stepText: { fontFamily: font.medium, fontSize: 13.5, color: colors.ink },
+  stepText: { fontFamily: font.medium, fontSize: fs(13.5), color: colors.ink },
   notYet: {
     gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.line,
   },

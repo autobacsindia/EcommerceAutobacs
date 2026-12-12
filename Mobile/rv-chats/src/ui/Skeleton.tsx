@@ -37,7 +37,7 @@ export function ChatListSkeleton({ rows = 8 }: { rows?: number }) {
 export function RowsSkeleton({ rows = 7, label = 'Loading' }: { rows?: number; label?: string }) {
   const pulse = usePulse();
   return (
-    <Animated.View style={[{ paddingTop: spacing.sm, backgroundColor: colors.white, flex: 1 }, pulse]} accessibilityLabel={label} accessibilityRole="progressbar">
+    <Animated.View style={[{ paddingTop: spacing.sm, backgroundColor: colors.surface, flex: 1 }, pulse]} accessibilityLabel={label} accessibilityRole="progressbar">
       {Array.from({ length: rows }, (_, i) => (
         <View key={i} style={styles.row}>
           <View style={styles.small} />
@@ -80,5 +80,5 @@ const styles = StyleSheet.create({
   small: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.line },
   line: { height: 11, borderRadius: 6, backgroundColor: colors.line },
   msgs: { flex: 1, justifyContent: 'flex-end', gap: 8, padding: spacing.md },
-  bubble: { borderRadius: 14, backgroundColor: colors.white },
+  bubble: { borderRadius: 14, backgroundColor: colors.surface },
 });

@@ -209,9 +209,9 @@ function Separator() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.white },
-  list: { backgroundColor: colors.white },
-  head: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.sm, gap: spacing.sm, backgroundColor: colors.white },
+  page: { flex: 1, backgroundColor: colors.surface },
+  list: { backgroundColor: colors.surface },
+  head: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.sm, gap: spacing.sm, backgroundColor: colors.surface },
   search: {
     flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.page,
     borderRadius: radius.pill, paddingHorizontal: 14,

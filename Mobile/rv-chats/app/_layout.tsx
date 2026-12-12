@@ -11,6 +11,7 @@ import { Text, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
+import * as SystemUI from 'expo-system-ui';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -28,12 +29,14 @@ import { registerForPush, setForegroundHandler, usePushTaps, usePushTokenRefresh
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
 import { useSaveDraftsInBackground } from '../src/lib/drafts';
 import { reportMissingNativeModules } from '../src/lib/nativeModule';
-import { colors, font, spacing } from '../src/theme';
+import { colors, font, scheme, spacing } from '../src/theme';
 import { Button, Card, Logo, Screen, T } from '../src/ui';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 setForegroundHandler();
 reportMissingNativeModules();
+// The window behind every screen (seen during transitions and under the keyboard) matches the scheme.
+void SystemUI.setBackgroundColorAsync(colors.bg).catch(() => {});
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -59,7 +62,7 @@ export default function RootLayout() {
         <KeyboardProvider>
           <QueryClientProvider client={queryClient}>
             <SessionProvider>
-              <StatusBar style="dark" />
+              <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
               <Gate />
               <ActionMenuHost />
               <UpdateBanner />
@@ -127,6 +130,7 @@ function Gate() {
           <Stack.Screen name="thread/[id]" options={{ title: 'Thread' }} />
           <Stack.Screen name="starred" options={{ title: 'Starred messages' }} />
           <Stack.Screen name="profile" options={{ title: 'Edit profile' }} />
+          <Stack.Screen name="settings" options={{ title: 'Settings' }} />
           <Stack.Screen name="info/[id]" options={{ title: 'Chat info' }} />
           <Stack.Screen name="new" options={{ title: 'New chat', presentation: 'modal' }} />
         </Stack.Protected>
@@ -143,7 +147,7 @@ function UpdateBanner() {
   return (
     <View
       style={{
-        position: 'absolute', left: 12, right: 12, bottom: 96, backgroundColor: colors.ink, borderRadius: 14,
+        position: 'absolute', left: 12, right: 12, bottom: 96, backgroundColor: colors.cam, borderRadius: 14,
         padding: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
       }}
     >

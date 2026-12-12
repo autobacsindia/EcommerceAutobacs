@@ -15,6 +15,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts, Montserrat_700Bold, Montserrat_800ExtraBold } from '@expo-google-fonts/montserrat';
 import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
@@ -22,7 +23,7 @@ import { SessionProvider, useSession } from '../src/auth/session';
 import { ApiError, errorMessage, IS_MOCK } from '../src/api';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
 import { usePush } from '../src/push/usePush';
-import { colors, font, spacing } from '../src/theme';
+import { colors, font, spacing, statusBarStyle } from '../src/theme';
 import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
 import { ToastHost } from '../src/ui/toast';
 import { MenuButton } from '../src/ui/MenuDrawer';
@@ -61,9 +62,11 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
     <SafeAreaProvider>
+      {/* Feeds the keyboard's live height to every Screen, so the box being typed in stays above it. */}
+      <KeyboardProvider>
       <QueryClientProvider client={queryClient}>
         <SessionProvider>
-          <StatusBar style="dark" />
+          <StatusBar style={statusBarStyle} />
           <Gate />
           <OfflineBanner />
           <UpdateBanner />
@@ -71,6 +74,7 @@ export default function RootLayout() {
           {IS_MOCK ? <DemoRibbon /> : null}
         </SessionProvider>
       </QueryClientProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
     </GestureHandlerRootView>
   );
@@ -149,6 +153,7 @@ function Gate() {
         <Stack.Screen name="jobs/[id]" options={{ title: 'Job' }} />
         <Stack.Screen name="inbox" options={{ title: 'Notifications' }} />
         <Stack.Screen name="notification-settings" options={{ title: 'Notification settings' }} />
+        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="tasks/new" options={{ title: 'New task', presentation: 'modal' }} />
         <Stack.Screen name="problems/index" options={{ title: 'Problems log' }} />
         <Stack.Screen name="problems/new" options={{ title: 'Report a problem' }} />
@@ -336,7 +341,7 @@ function UpdateBanner() {
   return (
     <View
       style={{
-        position: 'absolute', left: 12, right: 12, bottom: 96, backgroundColor: colors.ink, borderRadius: 14,
+        position: 'absolute', left: 12, right: 12, bottom: 96, backgroundColor: colors.snack, borderRadius: 14,
         padding: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
       }}
     >

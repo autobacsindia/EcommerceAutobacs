@@ -9,7 +9,7 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { submitReview } from '../api/reviews';
-import { colors, font, radius, spacing, type } from '../theme';
+import { colors, font, radius, spacing, type, fs } from '../theme';
 import { PremiumButton, Sheet, haptic, useToast } from '../ui';
 import {
   EMPTY_REVIEW, RATING_WORDS, REVIEW_COMMENT_MAX, REVIEW_TITLE_MAX, distributionBars, reviewDate, reviewFormProblem,
@@ -182,13 +182,13 @@ const s = StyleSheet.create({
 
   summary: { flexDirection: 'row', alignItems: 'center', gap: spacing.xl },
   average: { alignItems: 'center', gap: 4, minWidth: 96 },
-  averageNum: { fontFamily: font.heading, fontSize: 40, lineHeight: 46, color: colors.ink },
+  averageNum: { fontFamily: font.heading, fontSize: fs(40), lineHeight: fs(46), color: colors.ink },
   bars: { flex: 1, gap: 6 },
   barRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  barLabel: { width: 10, fontFamily: font.semibold, fontSize: 12, color: colors.ink2, textAlign: 'center' },
+  barLabel: { width: 10, fontFamily: font.semibold, fontSize: fs(12), color: colors.ink2, textAlign: 'center' },
   barTrack: { flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.line, overflow: 'hidden' },
   barFill: { height: 6, borderRadius: 3, backgroundColor: colors.star },
-  barCount: { width: 30, fontFamily: font.medium, fontSize: 12, color: colors.muted, textAlign: 'right' },
+  barCount: { width: 30, fontFamily: font.medium, fontSize: fs(12), color: colors.muted, textAlign: 'right' },
 
   review: {
     gap: spacing.sm, padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.card,
@@ -196,19 +196,19 @@ const s = StyleSheet.create({
   },
   reviewHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   verified: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  verifiedText: { fontFamily: font.semibold, fontSize: 11.5, color: colors.green },
-  reviewTitle: { fontFamily: font.semibold, fontSize: 14.5, color: colors.ink },
-  reviewBody: { fontFamily: font.regular, fontSize: 14, lineHeight: 21, color: colors.ink2 },
+  verifiedText: { fontFamily: font.semibold, fontSize: fs(11.5), color: colors.green },
+  reviewTitle: { fontFamily: font.semibold, fontSize: fs(14.5), color: colors.ink },
+  reviewBody: { fontFamily: font.regular, fontSize: fs(14), lineHeight: fs(21), color: colors.ink2 },
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   photo: { width: 64, height: 64, borderRadius: radius.md, backgroundColor: colors.line },
 
   sheetLead: { ...type.small, color: colors.ink2 },
-  label: { fontFamily: font.semibold, fontSize: 13, color: colors.ink, marginTop: spacing.lg, marginBottom: spacing.sm },
+  label: { fontFamily: font.semibold, fontSize: fs(13), color: colors.ink, marginTop: spacing.lg, marginBottom: spacing.sm },
   pickRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.xs },
   input: {
     minHeight: 46, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.page,
-    paddingHorizontal: spacing.md, paddingVertical: spacing.sm, fontFamily: font.regular, fontSize: 15, color: colors.ink,
+    paddingHorizontal: spacing.md, paddingVertical: spacing.sm, fontFamily: font.regular, fontSize: fs(15), color: colors.ink,
   },
   inputTall: { minHeight: 120 },
-  error: { fontFamily: font.medium, fontSize: 13, lineHeight: 18, color: colors.red, marginTop: spacing.sm },
+  error: { fontFamily: font.medium, fontSize: fs(13), lineHeight: fs(18), color: colors.red, marginTop: spacing.sm },
 });

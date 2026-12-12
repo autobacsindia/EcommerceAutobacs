@@ -1,5 +1,5 @@
 import { Platform, Pressable, Text, View } from 'react-native';
-import { router, Tabs } from 'expo-router';
+import { router, Tabs, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEmployee } from '../../src/auth/session';
@@ -43,6 +43,7 @@ function Header() {
     >
       <Logo />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Gear />
         <Bell />
       <Pressable
         onPress={() => router.navigate('/me')}
@@ -54,6 +55,27 @@ function Header() {
       </Pressable>
       </View>
     </View>
+  );
+}
+
+/** Settings: look, sounds, notifications, cache, help. */
+function Gear() {
+  return (
+    <Pressable
+      onPress={() => {
+        haptic.light();
+        router.push('/settings' as Href);
+      }}
+      accessibilityRole="button"
+      accessibilityLabel="Settings"
+      hitSlop={8}
+      style={({ pressed }) => ({
+        width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center',
+        backgroundColor: pressed ? colors.line : colors.card, borderWidth: 1, borderColor: colors.line,
+      })}
+    >
+      <Ionicons name="settings-outline" size={18} color={colors.ink} />
+    </Pressable>
   );
 }
 

@@ -37,7 +37,7 @@ export default function Mentions() {
       onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
       refreshControl={<RefreshControl {...pull} tintColor={colors.green} colors={[colors.green]} />}
       ListEmptyComponent={<EmptyState icon="at" title="No mentions yet" text="When someone @mentions you, your team or everyone, it shows here — even in chats you have muted." />}
-      style={{ backgroundColor: colors.white }}
+      style={{ backgroundColor: colors.surface }}
     />
   );
 }

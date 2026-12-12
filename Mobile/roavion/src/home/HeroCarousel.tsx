@@ -11,8 +11,9 @@
  *
  * Slide kinds:
  *   - `banner`: the admin's artwork, full-bleed, light (no dark scrim over it).
- *   - `tone`: website slide — tinted panel, eyebrow, title, subtitle, button,
- *     up to three product photos on white plates.
+ *   - `tone`: website slide, in the premium look (owner's mockup, 2026-12-11):
+ *     a deep green panel, eyebrow, title with any "N% off" in lime, subtitle,
+ *     lime button, and the first product photo large on the right.
  *   - `photo`: a category photo with a soft bottom fade and its name.
  *
  * Auto-advances every few seconds while Home is focused and the customer isn't
@@ -38,8 +39,9 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { alpha, colors, elevation, font, radius, slideTones, spacing, type, type SlideTone } from '../theme';
+import { alpha, colors, elevation, font, palette, radius, slideTones, spacing, type, type SlideTone, fs } from '../theme';
 import { PressScale, Shimmer, useReduceMotion } from '../ui';
+import { splitAccent } from './rules';
 
 export interface HeroPhoto {
   uri: string;
@@ -65,33 +67,30 @@ export type HeroSlide =
 
 const AUTO_ADVANCE_MS = 6000;
 const GUTTER = spacing.lg;
-/** Room kept under the photos for the page dots. */
-const PLATES_BOTTOM = spacing.lg + 6;
-/** The middle photo sits this much higher than the outer two. */
-const PLATE_STAGGER = spacing.sm;
 /** Enough height on a narrow phone for the words, the button and a row of photos. */
-const MIN_HERO_H = 290;
+const MIN_HERO_H = 268;
 
 /** Hero size from the window: wide card, capped so small phones still see the next row. */
 export function useHeroSize() {
   const { width, height } = useWindowDimensions();
   const w = width - GUTTER * 2;
-  const h = Math.round(Math.min(Math.max(w * 0.86, MIN_HERO_H), height * 0.46, 360));
+  const h = Math.round(Math.min(Math.max(w * 0.72, MIN_HERO_H), height * 0.42, 330));
   return { w, h };
 }
 
-function CtaPill({ label, onDark, onPress }: { label: string; onDark?: boolean; onPress: () => void }) {
+function CtaPill({ label, onDark, onPress, lime }: { label: string; onDark?: boolean; onPress: () => void; lime?: boolean }) {
+  const fg = lime ? palette.greenDeep : onDark ? palette.green : colors.white;
   return (
     <PressScale
       onPress={onPress}
       haptic="light"
       scaleTo={0.96}
-      style={[s.cta, onDark ? s.ctaOnDark : s.ctaOnLight]}
+      style={[s.cta, lime ? s.ctaLime : onDark ? s.ctaOnDark : s.ctaOnLight]}
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Text style={[s.ctaText, { color: onDark ? colors.green : colors.white }]}>{label}</Text>
-      <Ionicons name="arrow-forward" size={14} color={onDark ? colors.green : colors.white} />
+      <Text style={[s.ctaText, { color: fg }]} numberOfLines={1}>{label}</Text>
+      <Ionicons name="arrow-forward" size={15} color={fg} />
     </PressScale>
   );
 }
@@ -99,42 +98,42 @@ function CtaPill({ label, onDark, onPress }: { label: string; onDark?: boolean; 
 const ToneSlide = memo(function ToneSlide({ slide, w, h }: { slide: Extract<HeroSlide, { kind: 'tone' }>; w: number; h: number }) {
   const router = useRouter();
   const t = slideTones[slide.tone];
-  const onDark = slide.tone === 'green';
-  const photos = slide.photos.slice(0, 3);
-  // The photos take whatever height the words leave: the row fills the free
-  // space under the copy and each photo is a square of that height. Nothing is
-  // positioned by a fixed number, so on a short phone, or with large system
-  // text, the photos get smaller instead of sitting on top of the button.
+  const [before, accent, after] = splitAccent(slide.title);
+  const hero = slide.photos[0];
+  // Premium card (owner's mockup, 2026-12-11): deep green, words on the left,
+  // one big product photo on the right melting into the green, lime button.
   return (
     <View style={{ width: w, height: h }}>
       <LinearGradient colors={[t.from, t.to]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      {/* The website's soft white glow, top-right. */}
-      <View style={[s.glow, { backgroundColor: alpha(colors.white, onDark ? 0.08 : 0.55), width: w * 0.8, height: w * 0.8, borderRadius: w * 0.4 }]} />
-      <View style={s.copy}>
-        <Text style={[s.eyebrow, { color: onDark ? colors.greenSoft : colors.green }]} numberOfLines={1}>{slide.eyebrow}</Text>
-        <Text style={[s.title, { color: t.ink }]} numberOfLines={2}>{slide.title}</Text>
-        {!!slide.subtitle && <Text style={[s.sub, { color: t.muted }]} numberOfLines={2}>{slide.subtitle}</Text>}
-        <View style={{ marginTop: spacing.md, alignSelf: 'flex-start' }}>
-          <CtaPill label={slide.cta} onDark={onDark} onPress={() => router.push(slide.route as never)} />
-        </View>
-      </View>
-      <View style={s.platesArea}>
-        {photos.length > 0 && (
-          <View style={[s.plates, { maxHeight: Math.round(w * 0.25) }]}>
-            {photos.map((p, i) => (
-              <PressScale
-                key={`${p.route}-${i}`}
-                onPress={() => router.push(p.route as never)}
-                haptic="selection"
-                scaleTo={0.95}
-                style={[s.plate, i === 1 && s.plateRaised]}
-                accessibilityLabel={p.name}
-              >
-                <Image source={{ uri: p.uri }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" transition={200} />
-              </PressScale>
-            ))}
+      {hero && (
+        // Catalogue photos sit on white, so they go on a round white "spotlight"
+        // plate half off the right edge, with a soft halo, rather than full-bleed
+        // (a white backdrop washed out on the green).
+        <PressScale
+          onPress={() => router.push(hero.route as never)}
+          haptic="selection"
+          scaleTo={0.97}
+          style={[s.spot, { width: h * 0.64, height: h * 0.64, borderRadius: h * 0.32, right: -h * 0.17, bottom: h * 0.1 }]}
+          accessibilityLabel={hero.name}
+        >
+          <View style={[s.spotHalo, { borderRadius: h * 0.32 + 10 }]} pointerEvents="none" />
+          <View style={[s.spotPlate, { borderRadius: h * 0.32 }]}>
+            <Image source={{ uri: hero.uri }} style={s.spotImg} contentFit="contain" cachePolicy="memory-disk" transition={250} />
           </View>
-        )}
+        </PressScale>
+      )}
+      <View style={[s.glow, { backgroundColor: alpha(colors.white, 0.06), width: w * 0.8, height: w * 0.8, borderRadius: w * 0.4 }]} pointerEvents="none" />
+      <View style={s.copy} pointerEvents="box-none">
+        <Text style={[s.eyebrow, { color: alpha(palette.white, 0.92) }]} numberOfLines={1}>{slide.eyebrow}</Text>
+        <Text style={[s.title, { color: t.ink }]} numberOfLines={3}>
+          {before}
+          {accent ? <Text style={{ color: palette.lime }}>{accent}</Text> : null}
+          {after}
+        </Text>
+        {!!slide.subtitle && <Text style={[s.sub, { color: t.muted }]} numberOfLines={2}>{slide.subtitle}</Text>}
+        <View style={{ marginTop: spacing.lg, alignSelf: 'flex-start', width: w * 0.62 }}>
+          <CtaPill label={slide.cta} lime onPress={() => router.push(slide.route as never)} />
+        </View>
       </View>
     </View>
   );
@@ -147,7 +146,7 @@ const BannerSlide = memo(function BannerSlide({ slide, w, h }: { slide: Extract<
       onPress={() => router.push(slide.route as never)}
       haptic="light"
       scaleTo={0.99}
-      style={{ width: w, height: h, backgroundColor: colors.white }}
+      style={{ width: w, height: h, backgroundColor: colors.card }}
       accessibilityRole="button"
       accessibilityLabel={`${slide.title}. ${slide.cta}`}
     >
@@ -167,12 +166,12 @@ const PhotoSlide = memo(function PhotoSlide({ slide, w, h }: { slide: Extract<He
       <Image source={{ uri: slide.image }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={250} />
       <LinearGradient
         pointerEvents="none"
-        colors={[alpha(colors.ink, 0), alpha(colors.ink, 0.7)]}
+        colors={[alpha(palette.ink, 0), alpha(palette.ink, 0.7)]}
         locations={[0.35, 1]}
         style={StyleSheet.absoluteFill}
       />
       <View style={s.photoCopy}>
-        <Text style={[s.eyebrow, { color: colors.greenSoft }]}>{slide.eyebrow}</Text>
+        <Text style={[s.eyebrow, { color: palette.greenSoft }]}>{slide.eyebrow}</Text>
         <Text style={[s.title, { color: colors.white }]} numberOfLines={2}>{slide.title}</Text>
         <View style={{ marginTop: spacing.md, alignSelf: 'flex-start' }}>
           <CtaPill label={slide.cta} onDark onPress={() => router.push(slide.route as never)} />
@@ -248,8 +247,8 @@ export default function HeroCarousel({ slides }: { slides: HeroSlide[] }) {
   );
 
   if (!slides.length) return null;
-  const current = slides[Math.max(0, Math.min(index, slides.length - 1))];
-  const darkDots = current?.kind === 'tone' && current.tone !== 'green';
+  // Every slide is dark now (premium look), so the dots are always white.
+  const darkDots = false;
 
   return (
     <View style={[s.hero, { width: w, height: h }]}>
@@ -296,10 +295,20 @@ const s = StyleSheet.create({
   },
   glow: { position: 'absolute', top: '-30%', right: '-25%' },
 
-  copy: { paddingHorizontal: spacing.lg + 2, paddingTop: spacing.lg + 2, maxWidth: '92%' },
-  eyebrow: { fontFamily: font.bold, fontSize: 11, letterSpacing: 1.4, textTransform: 'uppercase' },
-  title: { ...type.h1, fontFamily: font.extrabold, fontSize: 23, lineHeight: 28, marginTop: spacing.xs },
-  sub: { ...type.small, marginTop: spacing.xs },
+  copy: { paddingHorizontal: spacing.lg + 4, paddingTop: spacing.xl, maxWidth: '64%' },
+  eyebrow: { fontFamily: font.bold, fontSize: fs(11.5), letterSpacing: 2.4, textTransform: 'uppercase' },
+  title: { ...type.h1, fontFamily: font.extrabold, fontSize: fs(26), lineHeight: fs(31), letterSpacing: -0.4, marginTop: spacing.sm },
+  sub: { ...type.small, fontSize: fs(13.5), lineHeight: fs(19), marginTop: spacing.sm },
+
+  spot: { position: 'absolute' },
+  spotHalo: { position: 'absolute', top: -10, left: -10, right: -10, bottom: -10, borderWidth: 10, borderColor: alpha(palette.white, 0.1) },
+  spotPlate: { flex: 1, overflow: 'hidden', backgroundColor: palette.white, borderWidth: 3, borderColor: alpha(palette.lime, 0.55), ...elevation.e3 },
+  spotImg: { position: 'absolute', top: '12%', left: '8%', right: '18%', bottom: '12%' },
+  thumbs: { position: 'absolute', left: spacing.lg + 4, bottom: spacing.xl + 4, flexDirection: 'row', gap: spacing.sm },
+  thumb: {
+    width: 46, height: 46, borderRadius: radius.md, overflow: 'hidden',
+    borderWidth: 1.5, borderColor: alpha(palette.white, 0.7), backgroundColor: colors.card,
+  },
 
   cta: {
     flexDirection: 'row',
@@ -310,31 +319,10 @@ const s = StyleSheet.create({
     borderRadius: radius.pill,
   },
   ctaOnLight: { backgroundColor: colors.green },
-  ctaOnDark: { backgroundColor: colors.white },
-  ctaText: { fontFamily: font.bold, fontSize: 13.5 },
+  ctaOnDark: { backgroundColor: palette.white },
+  ctaLime: { alignSelf: 'flex-start', backgroundColor: palette.lime, height: 44, paddingHorizontal: spacing.xl, ...elevation.e2 },
+  ctaText: { fontFamily: font.extrabold, fontSize: fs(14.5) },
 
-  // Fills the space under the words; the photos sit at its bottom-right. The
-  // top padding is the room the raised middle photo needs.
-  platesArea: {
-    flex: 1,
-    minHeight: 0,
-    justifyContent: 'flex-end',
-    alignItems: 'flex-end',
-    paddingRight: spacing.md,
-    paddingBottom: PLATES_BOTTOM,
-    paddingTop: spacing.sm + PLATE_STAGGER,
-  },
-  plates: { flexDirection: 'row', gap: spacing.sm, height: '100%' },
-  plate: {
-    height: '100%',
-    aspectRatio: 1,
-    borderRadius: radius.md,
-    backgroundColor: colors.white,
-    overflow: 'hidden',
-    ...elevation.e2,
-  },
-  // A transform, not a margin: it must not change the row's height.
-  plateRaised: { transform: [{ translateY: -PLATE_STAGGER }] },
 
   bannerCta: {
     position: 'absolute',
@@ -346,10 +334,10 @@ const s = StyleSheet.create({
     height: 32,
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     ...elevation.e1,
   },
-  bannerCtaText: { fontFamily: font.bold, fontSize: 12.5, color: colors.ink },
+  bannerCtaText: { fontFamily: font.bold, fontSize: fs(12.5), color: colors.ink },
 
   photoCopy: { position: 'absolute', left: spacing.lg + 2, right: spacing.lg + 2, bottom: spacing.lg + 8 },
 
@@ -364,7 +352,7 @@ const s = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: radius.pill,
   },
-  dotsOnDark: { backgroundColor: alpha(colors.ink, 0.28) },
+  dotsOnDark: { backgroundColor: alpha(palette.ink, 0.28) },
   dotsOnLight: { backgroundColor: alpha(colors.white, 0.7) },
   dot: { height: 6, borderRadius: 3 },
 });

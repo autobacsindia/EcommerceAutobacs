@@ -3,7 +3,7 @@
  * new enquiries, payments sent, account review. Opening the tab marks them read.
  */
 import { useCallback, useMemo, useState } from 'react';
-import { RefreshControl, SectionList, StyleSheet, View } from 'react-native';
+import { RefreshControl, SectionList, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,16 +12,16 @@ import { api, errorMessage, type Update } from '../../src/api';
 import { shortDate } from '../../src/features/enquiry';
 import { openTarget, updatesKey } from '../../src/features/updates';
 import { groupUpdates, newLabel } from '../../src/features/updateGroups';
-import { colors, elevation, radius, spacing } from '../../src/theme';
+import { colors, elevation, radius, spacing, themed } from '../../src/theme';
 import { EmptyState, ErrorState, FadeIn, haptic, Logo, PressableScale, SkeletonList, T, type IconName } from '../../src/ui';
 
 /** Icon + colour per kind, so a payment reads differently from a fix at a glance. */
 const KIND: Record<Update['kind'], { icon: IconName; fg: string; bg: string }> = {
-  account: { icon: 'business-outline', fg: colors.blue, bg: colors.blueSoft },
-  listing: { icon: 'cube-outline', fg: colors.green, bg: colors.greenSoft },
-  enquiry: { icon: 'chatbubbles-outline', fg: colors.green, bg: colors.greenSoft },
-  payment: { icon: 'wallet-outline', fg: colors.green, bg: colors.greenSoft },
-  stock: { icon: 'alert-circle-outline', fg: colors.gold, bg: colors.goldSoft },
+  account: { icon: 'business-outline', get fg() { return colors.blue; }, get bg() { return colors.blueSoft; } },
+  listing: { icon: 'cube-outline', get fg() { return colors.green; }, get bg() { return colors.greenSoft; } },
+  enquiry: { icon: 'chatbubbles-outline', get fg() { return colors.green; }, get bg() { return colors.greenSoft; } },
+  payment: { icon: 'wallet-outline', get fg() { return colors.green; }, get bg() { return colors.greenSoft; } },
+  stock: { icon: 'alert-circle-outline', get fg() { return colors.gold; }, get bg() { return colors.goldSoft; } },
 };
 const FALLBACK = KIND.listing;
 
@@ -132,7 +132,7 @@ function Row({ u, isNew }: { u: Update; isNew: boolean }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: colors.bg },
   header: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, marginBottom: spacing.xs },
@@ -142,4 +142,4 @@ const styles = StyleSheet.create({
   card: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start', backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, padding: spacing.md, ...elevation.e1 },
   icon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.green, marginTop: 6 },
-});
+}));

@@ -22,7 +22,7 @@ import type { Reel } from '../api/reels';
 import type { SlotState } from './usePlayerPool';
 import { ReelProductCard } from './ReelProductCard';
 import { useFollowing } from './localPrefs';
-import { alpha, colors, font, palette, radius, spacing } from '../theme';
+import { alpha, colors, font, palette, radius, spacing, fs } from '../theme';
 import { PressScale, StripeLoader, haptic, useReduceMotion } from '../ui';
 
 const DOUBLE_TAP_MS = 260;
@@ -440,17 +440,17 @@ const s = StyleSheet.create({
     alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.xl, paddingVertical: spacing.lg,
     borderRadius: radius.xl, backgroundColor: colors.glassDark, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.onDarkFaint,
   },
-  failText: { fontFamily: font.medium, fontSize: 14, color: colors.white },
+  failText: { fontFamily: font.medium, fontSize: fs(14), color: colors.white },
   retry: {
     flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.xs,
-    paddingHorizontal: spacing.lg, height: 38, borderRadius: radius.pill, backgroundColor: colors.white,
+    paddingHorizontal: spacing.lg, height: 38, borderRadius: radius.pill, backgroundColor: colors.card,
   },
-  retryText: { fontFamily: font.bold, fontSize: 13.5, color: colors.ink },
+  retryText: { fontFamily: font.bold, fontSize: fs(13.5), color: colors.ink },
   iconShadow: textShadow,
 
   progressWrap: { position: 'absolute', left: 0, right: 0 },
   progressTrack: { height: 2, backgroundColor: colors.onDarkFaint, overflow: 'hidden' },
-  progressFill: { height: 2, backgroundColor: colors.white },
+  progressFill: { height: 2, backgroundColor: colors.card },
 
   burst: { position: 'absolute', width: 120, height: 120 },
   burstCenter: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
@@ -460,7 +460,7 @@ const s = StyleSheet.create({
   info: { flex: 1, minWidth: 0, gap: spacing.sm },
   railCol: { alignItems: 'center', gap: spacing.lg, paddingBottom: 2 },
   rail: { alignItems: 'center', minWidth: 48 },
-  railText: { fontFamily: font.bold, fontSize: 11.5, color: colors.white, marginTop: 2, ...textShadow },
+  railText: { fontFamily: font.bold, fontSize: fs(11.5), color: colors.white, marginTop: 2, ...textShadow },
 
   creatorRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   avatarRing: { padding: 2, borderRadius: 22, borderWidth: 1.5, borderColor: colors.greenOnDark },
@@ -468,16 +468,16 @@ const s = StyleSheet.create({
     width: 34, height: 34, borderRadius: 17, backgroundColor: colors.green,
     alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
   },
-  avatarText: { fontFamily: font.heading, fontSize: 15, color: colors.white },
-  creator: { fontFamily: font.bold, fontSize: 15, color: colors.white, flexShrink: 1, ...textShadow },
+  avatarText: { fontFamily: font.heading, fontSize: fs(15), color: colors.white },
+  creator: { fontFamily: font.bold, fontSize: fs(15), color: colors.white, flexShrink: 1, ...textShadow },
   // Instagram's outline Follow.
   follow: {
     height: 28, paddingHorizontal: spacing.md, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center',
     borderWidth: 1, borderColor: alpha(palette.white, 0.85), backgroundColor: 'transparent',
   },
   following: { borderColor: colors.onDarkFaint },
-  followText: { fontFamily: font.bold, fontSize: 12.5, color: colors.white },
+  followText: { fontFamily: font.bold, fontSize: fs(12.5), color: colors.white },
   followingText: { color: colors.onDarkMuted },
-  more: { fontFamily: font.semibold, fontSize: 13.5, color: alpha(palette.white, 0.75), marginTop: 1 },
-  caption: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: alpha(palette.white, 0.94), ...textShadow },
+  more: { fontFamily: font.semibold, fontSize: fs(13.5), color: alpha(palette.white, 0.75), marginTop: 1 },
+  caption: { fontFamily: font.regular, fontSize: fs(14), lineHeight: fs(19), color: alpha(palette.white, 0.94), ...textShadow },
 });

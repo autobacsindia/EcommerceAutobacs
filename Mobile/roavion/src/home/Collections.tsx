@@ -15,7 +15,7 @@ import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import type { Category, Product } from '../api/catalogue';
-import { colors, elevation, font, radius, spacing, type } from '../theme';
+import { colors, elevation, font, radius, spacing, type, fs } from '../theme';
 import { PressScale, SectionHeader, Shimmer } from '../ui';
 
 const GAP = spacing.md;
@@ -180,9 +180,9 @@ const s = StyleSheet.create({
   quadGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, rowGap: spacing.md },
   quadMedia: { borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.well, alignItems: 'center', justifyContent: 'center' },
   quadContain: { width: '86%', height: '86%' },
-  quadLabel: { fontFamily: font.medium, fontSize: 12.5, color: colors.ink2, marginTop: 6 },
+  quadLabel: { fontFamily: font.medium, fontSize: fs(12.5), color: colors.ink2, marginTop: 6 },
   quadMore: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: spacing.md, alignSelf: 'flex-start' },
-  quadMoreText: { fontFamily: font.bold, fontSize: 13, color: colors.green },
+  quadMoreText: { fontFamily: font.bold, fontSize: fs(13), color: colors.green },
 
   deptSection: { marginTop: spacing.lg },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, rowGap: spacing.lg, paddingHorizontal: spacing.lg },
@@ -197,5 +197,5 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     ...elevation.e1,
   },
-  deptName: { fontFamily: font.medium, fontSize: 12.5, lineHeight: 16, color: colors.ink, textAlign: 'center' },
+  deptName: { fontFamily: font.medium, fontSize: fs(12.5), lineHeight: fs(16), color: colors.ink, textAlign: 'center' },
 });

@@ -15,7 +15,7 @@ import { memo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { alpha, colors, elevation, font, radius, spacing } from '../theme';
+import { alpha, colors, elevation, font, radius, spacing, fs } from '../theme';
 import type { Product } from '../api/catalogue';
 import { useApp } from '../store';
 import { Photo } from './ui';
@@ -183,16 +183,16 @@ const s = StyleSheet.create({
 
   dealLine: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 20 },
   offChip: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: colors.red },
-  offChipText: { fontFamily: font.bold, fontSize: 11, color: colors.white },
-  dealLabel: { fontFamily: font.bold, fontSize: 11.5, color: colors.red },
+  offChipText: { fontFamily: font.bold, fontSize: fs(11), color: colors.white },
+  dealLabel: { fontFamily: font.bold, fontSize: fs(11.5), color: colors.red },
 
   soldOverlay: {
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: alpha(colors.white, 0.72),
+    backgroundColor: alpha(colors.card, 0.72),
   },
-  soldOverlayText: { fontFamily: font.bold, fontSize: 12, color: colors.red },
+  soldOverlayText: { fontFamily: font.bold, fontSize: fs(12), color: colors.red },
 
   add: {
     width: 36,
@@ -215,7 +215,7 @@ const s = StyleSheet.create({
   rowImage: { width: 92, height: 92 },
   rowBody: { flex: 1, gap: 4, justifyContent: 'center' },
 
-  brand: { fontFamily: font.bold, fontSize: 10, letterSpacing: 1.2, textTransform: 'uppercase', color: colors.steel },
-  name: { fontFamily: font.medium, fontSize: 13.5, lineHeight: 18.5, color: colors.ink, minHeight: 37 },
-  soldOut: { fontFamily: font.bold, fontSize: 11.5, color: colors.red },
+  brand: { fontFamily: font.bold, fontSize: fs(10), letterSpacing: 1.2, textTransform: 'uppercase', color: colors.steel },
+  name: { fontFamily: font.medium, fontSize: fs(13.5), lineHeight: fs(18.5), color: colors.ink, minHeight: 37 },
+  soldOut: { fontFamily: font.bold, fontSize: fs(11.5), color: colors.red },
 });

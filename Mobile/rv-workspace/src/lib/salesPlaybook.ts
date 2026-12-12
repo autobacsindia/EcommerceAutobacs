@@ -230,7 +230,7 @@ export const OBJECTIONS: Objection[] = [
     says: 'Do you have COD?',
     means: 'They want to feel safe before paying.',
     askFirst: '',
-    answer: `The product is paid in advance — by card, UPI, net banking or EMI on our secure checkout, or by bank transfer or UPI QR through me. You are protected: if the fault is ours, you can return it within ${RETURN_WINDOW_DAYS_OURS} days for a full refund. If a delivery charge applies, you see it before you pay, or you pay it to the courier on delivery.`,
+    answer: `The product is paid in advance — by card, UPI, net banking or EMI on our secure checkout, or by bank transfer or UPI QR through me. You are protected: if the fault is ours, you can return it within ${RETURN_WINDOW_DAYS_OURS} days for a full refund. If a delivery charge applies, you see it before you pay and it is paid with the order — nothing is collected at the door.`,
   },
   {
     says: 'Can you give a discount?',

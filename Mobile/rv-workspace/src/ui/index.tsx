@@ -6,11 +6,8 @@ import { useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Image,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -22,6 +19,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
+import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { colors, font, radius, shadow, spacing, type } from '../theme';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
@@ -92,21 +90,27 @@ export function Screen({
 }) {
   return (
     <SafeAreaView style={styles.screen} edges={edges}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {scroll ? (
-          <ScrollView
-            contentContainerStyle={[styles.content, contentStyle]}
-            keyboardShouldPersistTaps="handled"
-            refreshControl={
-              onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.green} /> : undefined
-            }
-          >
-            {children}
-          </ScrollView>
-        ) : (
+      {/* react-native-keyboard-controller behaves the same on both phones. RN's KeyboardAvoidingView
+          did nothing on Android (the app draws edge to edge, so the window no longer shrinks for the
+          keyboard) and the keyboard covered the box being typed in. The scroll view scrolls the
+          focused box into view just above the keyboard; a fixed page (a chat) shrinks instead, so
+          its composer sits right on top of the keyboard. */}
+      {scroll ? (
+        <KeyboardAwareScrollView
+          contentContainerStyle={[styles.content, contentStyle]}
+          keyboardShouldPersistTaps="handled"
+          bottomOffset={spacing.xl}
+          refreshControl={
+            onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.green} /> : undefined
+          }
+        >
+          {children}
+        </KeyboardAwareScrollView>
+      ) : (
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <View style={[{ flex: 1 }, contentStyle]}>{children}</View>
-        )}
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      )}
     </SafeAreaView>
   );
 }

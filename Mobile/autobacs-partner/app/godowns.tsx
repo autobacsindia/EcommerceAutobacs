@@ -3,7 +3,8 @@
  * empty) and reopen. Units are the server's count of what each one holds.
  */
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../src/api';
 import type { Godown } from '../src/api/types';
@@ -27,7 +28,7 @@ export default function Godowns() {
   const error = add.error ?? update.error;
 
   return (
-    <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
+    <KeyboardAwareScrollView bottomOffset={spacing.xl} contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
       <T kind="small">Keep stock in more than one place? Add each godown or shop here. Then choose the godown when you receive, sell, count or move stock.</T>
       {error ? <Banner tone="error">{errorMessage(error)}</Banner> : null}
       {godowns.data.map((g) => (
@@ -65,7 +66,7 @@ export default function Godowns() {
         <Button label="Add godown" icon="add" disabled={!name.trim()} loading={add.isPending} onPress={() => add.mutate()} />
       </Card>
       <T kind="caption" style={{ color: colors.muted }}>A godown with stock cannot be closed. Move its stock first, or count it to 0.</T>
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 

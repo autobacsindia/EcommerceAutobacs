@@ -1,5 +1,6 @@
 /** One product: status + what procurement said, photos, details, stock, actions. */
 import { RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,7 +14,7 @@ import { StockCard } from '../../../src/features/StockCard';
 import { fitmentLabel } from '../../../src/lib/inventoryForm';
 import { formatPaise, supplierPayout } from '../../../src/lib/money';
 import { confirm } from '../../../src/lib/dialog';
-import { colors, radius, spacing } from '../../../src/theme';
+import { colors, radius, spacing, themed } from '../../../src/theme';
 import { itemsParam } from '../../../src/features/labels';
 import { Banner, Button, Card, Divider, ErrorState, Loading, T } from '../../../src/ui';
 
@@ -59,10 +60,9 @@ export default function ListingDetail() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['bottom']}>
       <Stack.Screen options={{ title: s.label, headerRight: canEdit ? () => <Button small variant="ghost" label="Edit" onPress={() => router.push({ pathname: '/listing/[id]/edit', params: { id } })} /> : undefined }} />
-      <ScrollView
+      <KeyboardAwareScrollView bottomOffset={spacing.xl}
         contentContainerStyle={{ paddingBottom: spacing.xxl }}
         keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
         refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={colors.green} />}
       >
         {l.images.length ? (
@@ -165,7 +165,7 @@ export default function ListingDetail() {
             ) : null}
           </View>
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }
@@ -182,8 +182,8 @@ function Detail({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   noPhoto: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.page, gap: 6 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, flexWrap: 'wrap' },
   detail: { flexDirection: 'row', paddingVertical: 6, borderRadius: radius.sm },
-});
+}));

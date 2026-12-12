@@ -8,7 +8,7 @@
  * refuses. Saving is single-flight: the button is disabled until it answers.
  */
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,8 +17,9 @@ import { Field, FormMessage } from '../src/account/AuthShell';
 import { addressProblem, fetchAddresses, MAX_ADDRESSES, saveAddresses, type SavedAddress } from '../src/api/profile';
 import { ADDRESS_FIELD_TEXT, ADDRESS_LIMITS, streetLines } from '../src/deliveryAddress';
 import { useApp } from '../src/store';
-import { colors, elevation, font, radius, spacing, type } from '../src/theme';
+import { colors, elevation, font, radius, spacing, type, fs } from '../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, PressScale, useToast } from '../src/ui';
+import { KeyboardPage } from '../src/ui/KeyboardPage';
 
 const BLANK: SavedAddress = { fullName: '', phone: '', houseNumber: '', addressLine1: '', landmark: '', city: '', state: '', postalCode: '' };
 
@@ -101,28 +102,27 @@ export default function AddressesScreen() {
 
   if (editing !== null) {
     return (
-      <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
-        <Stack.Screen options={{ title: editing === 'new' ? 'New address' : 'Edit address' }} />
-        <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + spacing.xxl }} keyboardShouldPersistTaps="handled">
-          {FORM.map((f) => (
-            <Field
-              key={f.key}
-              label={f.label}
-              placeholder={f.placeholder}
-              value={draft[f.key] ?? ''}
-              onChangeText={(v) => setDraft((d) => ({ ...d, [f.key]: v }))}
-              maxLength={f.max}
-              keyboardType={f.key === 'phone' ? 'phone-pad' : f.key === 'postalCode' ? 'number-pad' : 'default'}
-              autoCapitalize={f.key === 'postalCode' || f.key === 'phone' ? 'none' : 'words'}
-            />
-          ))}
-          <FormMessage text={error} tone="error" />
-          <View style={s.formButtons}>
-            <PremiumButton label="Cancel" variant="outline" onPress={() => setEditing(null)} disabled={save.isPending} style={{ flex: 1 }} />
-            <PremiumButton label="Save" variant="green" onPress={submit} loading={save.isPending} disabled={save.isPending} style={{ flex: 1 }} />
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+      <KeyboardPage style={s.screen} contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + spacing.xxl }}
+        header={<Stack.Screen options={{ title: editing === 'new' ? 'New address' : 'Edit address' }} />}
+      >
+        {FORM.map((f) => (
+          <Field
+            key={f.key}
+            label={f.label}
+            placeholder={f.placeholder}
+            value={draft[f.key] ?? ''}
+            onChangeText={(v) => setDraft((d) => ({ ...d, [f.key]: v }))}
+            maxLength={f.max}
+            keyboardType={f.key === 'phone' ? 'phone-pad' : f.key === 'postalCode' ? 'number-pad' : 'default'}
+            autoCapitalize={f.key === 'postalCode' || f.key === 'phone' ? 'none' : 'words'}
+          />
+        ))}
+        <FormMessage text={error} tone="error" />
+        <View style={s.formButtons}>
+          <PremiumButton label="Cancel" variant="outline" onPress={() => setEditing(null)} disabled={save.isPending} style={{ flex: 1 }} />
+          <PremiumButton label="Save" variant="green" onPress={submit} loading={save.isPending} disabled={save.isPending} style={{ flex: 1 }} />
+        </View>
+      </KeyboardPage>
     );
   }
 
@@ -171,17 +171,17 @@ export default function AddressesScreen() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  card: { backgroundColor: colors.white, borderRadius: radius.lg, padding: spacing.lg, ...elevation.e1 },
+  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: spacing.lg, ...elevation.e1 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: 4 },
-  name: { flex: 1, fontFamily: font.bold, fontSize: 15, color: colors.ink },
+  name: { flex: 1, fontFamily: font.bold, fontSize: fs(15), color: colors.ink },
   defaultPill: {
-    fontFamily: font.semibold, fontSize: 11, color: colors.green, backgroundColor: colors.greenSoft,
+    fontFamily: font.semibold, fontSize: fs(11), color: colors.green, backgroundColor: colors.greenSoft,
     paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, overflow: 'hidden',
   },
   line: { ...type.small, color: colors.ink2, marginTop: 2 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg, marginTop: spacing.md },
   action: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32 },
-  actionText: { fontFamily: font.semibold, fontSize: 13, color: colors.green },
+  actionText: { fontFamily: font.semibold, fontSize: fs(13), color: colors.green },
   formButtons: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg },
   limit: { ...type.small, color: colors.muted, textAlign: 'center' },
 });

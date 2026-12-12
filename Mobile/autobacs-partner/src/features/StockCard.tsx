@@ -8,7 +8,7 @@
  * is not counted twice.
  */
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, type Listing, type StockMove, type StockMoveInput } from '../api';
@@ -17,16 +17,16 @@ import { shortDate } from './enquiry';
 import { afterStockMove, serialsRoot, storeListing } from './listingCache';
 import { godownLabel, heldAt, MAIN, openGodowns, stockLines } from './godowns';
 import { GodownChips, hasGodowns, SerialList, useGodowns } from './StockPickers';
-import { colors, radius, spacing } from '../theme';
+import { colors, radius, spacing, themed } from '../theme';
 import { Banner, Button, Card, Chips, Field, T } from '../ui';
 
 export const stockMovesKey = (listingId: string | null) => ['stock-moves', listingId ?? 'all'] as const;
 
 const STATE: Record<Listing['stock']['state'], { label: string; color: string; bg: string }> = {
-  untracked: { label: 'Not counted yet', color: colors.muted, bg: colors.page },
-  ok: { label: 'In stock', color: colors.green, bg: colors.greenSoft },
-  low: { label: 'Running low', color: colors.gold, bg: colors.goldSoft },
-  out: { label: 'None left', color: colors.red, bg: colors.redSoft },
+  untracked: { label: 'Not counted yet', get color() { return colors.muted; }, get bg() { return colors.page; } },
+  ok: { label: 'In stock', get color() { return colors.green; }, get bg() { return colors.greenSoft; } },
+  low: { label: 'Running low', get color() { return colors.gold; }, get bg() { return colors.goldSoft; } },
+  out: { label: 'None left', get color() { return colors.red; }, get bg() { return colors.redSoft; } },
 };
 
 const newKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -226,8 +226,8 @@ export function MoveRow({ m, showTitle = false }: { m: StockMove; showTitle?: bo
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   chip: { borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3 },
   form: { gap: spacing.sm, backgroundColor: colors.page, borderRadius: radius.md, padding: spacing.md },
-});
+}));

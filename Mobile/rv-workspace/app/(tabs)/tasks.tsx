@@ -120,7 +120,7 @@ function BoardView({ filter }: { filter: TaskFilter }) {
     <>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={colW + 10} decelerationRate="fast" contentContainerStyle={{ gap: 10, paddingRight: spacing.lg }} style={{ marginRight: -spacing.lg }}>
         {cols.map((c) => (
-          <View key={c.key} style={{ width: colW, backgroundColor: '#eceff0', borderRadius: radius.lg, padding: 8, gap: 8 }}>
+          <View key={c.key} style={{ width: colW, backgroundColor: colors.track, borderRadius: radius.lg, padding: 8, gap: 8 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, paddingTop: 2 }}>
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tone[c.key] }} />
               <Text style={{ fontFamily: font.heading, fontSize: 14, color: colors.ink }}>{c.title}</Text>
@@ -275,7 +275,7 @@ export default function TasksTab() {
           }
         }}
       >
-        <View style={{ flexDirection: 'row', backgroundColor: '#e8ecea', borderRadius: radius.md, padding: 3 }}>
+        <View style={{ flexDirection: 'row', backgroundColor: colors.track, borderRadius: radius.md, padding: 3 }}>
           {VIEWS.map((v) => {
             const on = v.value === view;
             return (

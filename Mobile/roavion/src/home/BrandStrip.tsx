@@ -10,7 +10,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { useQuery } from '@tanstack/react-query';
 import { fetchBrands, type Brand } from '../api/catalogue';
-import { colors, elevation, font, radius, spacing } from '../theme';
+import { colors, elevation, font, radius, spacing, fs } from '../theme';
 import { PressScale, SectionHeader, Shimmer, useReduceMotion } from '../ui';
 
 const ITEM_W = 116;
@@ -106,5 +106,5 @@ const s = StyleSheet.create({
     ...elevation.e1,
   },
   logo: { width: '100%', height: 46 },
-  name: { fontFamily: font.heading, fontSize: 12.5, color: colors.ink2, textAlign: 'center' },
+  name: { fontFamily: font.heading, fontSize: fs(12.5), color: colors.ink2, textAlign: 'center' },
 });

@@ -9,7 +9,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, font, radius, spacing, type } from '../theme';
+import { colors, font, radius, spacing, type, fs } from '../theme';
 import { PremiumButton } from '../ui';
 import { dismissPrompt, enablePush, permissionState, wasPromptDismissed } from './push';
 import { shouldOfferPush } from './pushRules';
@@ -83,7 +83,7 @@ const s = StyleSheet.create({
     borderRadius: radius.lg,
     backgroundColor: colors.greenFaint,
   },
-  title: { fontFamily: font.semibold, fontSize: 15, color: colors.ink },
+  title: { fontFamily: font.semibold, fontSize: fs(15), color: colors.ink },
   body: { ...type.small },
   row: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
 });

@@ -235,13 +235,13 @@ function ChatIntro({ channel, online, empty }: { channel: Channel; online: boole
 }
 
 const styles = StyleSheet.create({
-  updatesNote: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, backgroundColor: colors.white, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+  updatesNote: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, backgroundColor: colors.surface, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   updatesNoteText: { fontFamily: font.regular, fontSize: 13, color: colors.muted, textAlign: 'center' },
   callBtns: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   callBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   intro: {
     alignSelf: 'center', alignItems: 'center', gap: 4, marginHorizontal: spacing.xl, marginTop: spacing.xl, marginBottom: spacing.md,
-    paddingVertical: spacing.lg, paddingHorizontal: spacing.xl, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.75)', maxWidth: 340,
+    paddingVertical: spacing.lg, paddingHorizontal: spacing.xl, borderRadius: 18, backgroundColor: colors.chip, maxWidth: 340,
   },
   introName: { fontFamily: font.heading, fontSize: 17, color: colors.ink, marginTop: 6, textAlign: 'center' },
   introSub: { fontFamily: font.medium, fontSize: 13, color: colors.muted, textAlign: 'center' },

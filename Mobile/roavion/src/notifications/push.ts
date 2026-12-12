@@ -102,6 +102,15 @@ export async function disablePushForThisPhone(): Promise<void> {
   }
 }
 
+/** Settings: is this phone registered for the signed-in customer's alerts? Never throws. */
+export async function isRegisteredOnThisPhone(): Promise<boolean> {
+  try {
+    return (await permissionState()) === 'granted' && !!(await SecureStore.getItemAsync(TOKEN_KEY));
+  } catch {
+    return false;
+  }
+}
+
 export async function wasPromptDismissed(): Promise<boolean> {
   try {
     return (await SecureStore.getItemAsync(DISMISSED_KEY)) === '1';

@@ -8,7 +8,8 @@
  * app's scanner looks for, so a printed label scans straight back in.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Platform, Pressable, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
@@ -18,7 +19,7 @@ import {
   clampCopies, FORMATS, formatOf, LABEL_MAX_ITEMS, mergeRows, parseItemsParam, rowsFor, sameRow, sheetCount, type LabelRow,
 } from '../src/features/labels';
 import { listingKey } from '../src/features/listingCache';
-import { colors, radius, spacing } from '../src/theme';
+import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, Chips, Field, T } from '../src/ui';
 
 export default function LabelsScreen() {
@@ -80,7 +81,7 @@ export default function LabelsScreen() {
   const problemFor = (r: LabelRow) => problems.find((p) => sameRow(p, r));
 
   return (
-    <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
+    <KeyboardAwareScrollView bottomOffset={spacing.xl} contentContainerStyle={{ padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
       <Card style={{ gap: spacing.sm }}>
         <T kind="label">Label size</T>
         <Chips scroll value={format} onChange={(f) => { setFormat(f); setSkip(0); changed(); }} options={FORMATS.map(({ value, label }) => ({ value, label }))} />
@@ -153,7 +154,7 @@ export default function LabelsScreen() {
       <Button label={count.labels ? `Make ${count.labels} label${count.labels === 1 ? '' : 's'} · ${count.pages} ${per > 1 ? 'sheet' : 'page'}${count.pages === 1 ? '' : 's'}` : 'Make labels'}
         icon="barcode-outline" loading={make.isPending} disabled={!rows.length || missing > 0 || count.labels > 1000} onPress={() => make.mutate()} />
       {count.labels > 1000 ? <T kind="small" style={{ color: colors.red }}>Up to 1,000 labels at a time.</T> : null}
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 
@@ -171,10 +172,10 @@ function Stepper({ value, min, max, label, onChange }: { value: number; min: num
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   item: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.line },
   result: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 8 },
   stepper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.line, borderRadius: radius.md },
   iconBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-});
+}));

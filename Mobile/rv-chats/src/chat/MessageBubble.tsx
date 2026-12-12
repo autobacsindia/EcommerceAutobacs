@@ -3,15 +3,16 @@
  * left in white with the sender's name (in groups). System posts ("Autobacs
  * update") are a centred card. Long-press opens the actions (ChatActions).
  */
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Message } from '../api/types';
-import { avatarColor, clock, senderName } from '../lib/format';
+import { clock, nameColor, senderName } from '../lib/format';
 import { fileIcon, isVoice, prettySize } from '../lib/files';
 import { voice } from './voiceGate';
 import { RichText } from './RichText';
-import { colors, font, radius, spacing } from '../theme';
+import { colors, font, radius, scheme, spacing } from '../theme';
+import { CHAT_TEXT, useSettings } from '../settings/settings';
 import { ChatImage, ReadTick } from '../ui/chat';
 import { tickFor } from '../lib/timeline';
 import { openChatFile } from './openFile';
@@ -44,12 +45,16 @@ type Props = {
 function Bubble({
   m, mine, showName, first = true, maxWidth, names, meId, onLongPress, onOpenThread, onReact, onRetry, onDiscard, onOpenQuote, highlight, othersReadSeq,
 }: Props) {
+  const size = useSettings().textSize;
+  const textSize = CHAT_TEXT[size];
+  // One object per size, so the memoised RichText is not redrawn on every bubble render.
+  const richStyle = useMemo(() => ({ ...styles.text, ...CHAT_TEXT[size] }), [size]);
   if (m.kind === 'system') {
     return (
       <View style={styles.systemWrap}>
         <View style={styles.system}>
           <Text style={styles.systemTitle}>Autobacs update</Text>
-          <Text style={styles.text}>{m.text}</Text>
+          <Text style={[styles.text, textSize]}>{m.text}</Text>
           <Text style={styles.time}>{clock(m.createdAt)}</Text>
         </View>
       </View>
@@ -72,7 +77,7 @@ function Bubble({
           m.pending === 'failed' && styles.failed,
         ]}
       >
-        {showName && !mine ? <Text style={[styles.name, { color: avatarColor(senderName(m)) }]}>{senderName(m)}</Text> : null}
+        {showName && !mine ? <Text style={[styles.name, { color: nameColor(senderName(m), scheme === 'dark') }]}>{senderName(m)}</Text> : null}
         {m.forwarded ? (
           <Text style={styles.meta}>
             <Ionicons name="arrow-redo-outline" size={11} /> Forwarded
@@ -91,7 +96,7 @@ function Bubble({
           </Pressable>
         ) : null}
         {m.deleted ? (
-          <Text style={[styles.text, styles.deleted]}>
+          <Text style={[styles.text, textSize, styles.deleted]}>
             <Ionicons name="ban-outline" size={13} /> This message was deleted
           </Text>
         ) : (
@@ -124,7 +129,7 @@ function Bubble({
             {m.poll ? (
               <PollCard m={m} poll={m.poll} meId={meId} />
             ) : m.text ? (
-              <RichText text={m.text} names={names} style={styles.text} />
+              <RichText text={m.text} names={names} style={richStyle} />
             ) : null}
             {m.preview ? <LinkCard preview={m.preview} /> : null}
           </>
@@ -235,7 +240,7 @@ const styles = StyleSheet.create({
   // WhatsApp-style: no outline, a hairline shadow, the corner nearest the sender squared off.
   bubble: {
     maxWidth: '82%', borderRadius: 14, paddingHorizontal: 10, paddingTop: 6, paddingBottom: 4,
-    elevation: 1, shadowColor: colors.ink, shadowOpacity: 0.08, shadowRadius: 1, shadowOffset: { width: 0, height: 1 },
+    elevation: 1, shadowColor: colors.shadow, shadowOpacity: 0.08, shadowRadius: 1, shadowOffset: { width: 0, height: 1 },
   },
   mine: { backgroundColor: colors.bubbleMine },
   theirs: { backgroundColor: colors.bubbleTheirs },
@@ -263,20 +268,20 @@ const styles = StyleSheet.create({
   quoteBy: { fontFamily: font.bold, fontSize: 12, color: colors.green },
   file: {
     flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: radius.sm,
-    backgroundColor: 'rgba(15,17,17,0.05)', marginBottom: 4, width: 230, maxWidth: '100%',
+    backgroundColor: colors.tint, marginBottom: 4, width: 230, maxWidth: '100%',
   },
-  card: { borderLeftWidth: 3, borderLeftColor: colors.info, backgroundColor: 'rgba(15,17,17,0.05)', borderRadius: 6, padding: 6, marginTop: 4, gap: 1 },
+  card: { borderLeftWidth: 3, borderLeftColor: colors.info, backgroundColor: colors.tint, borderRadius: 6, padding: 6, marginTop: 4, gap: 1 },
   cardTitle: { fontFamily: font.bold, fontSize: 13.5, color: colors.ink },
   fileName: { fontFamily: font.medium, fontSize: 14, color: colors.ink },
   reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: -2, maxWidth: '82%', paddingHorizontal: 6 },
   reaction: {
-    borderWidth: 1, borderColor: colors.white, backgroundColor: colors.white, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2,
-    elevation: 1, shadowColor: colors.ink, shadowOpacity: 0.1, shadowRadius: 1, shadowOffset: { width: 0, height: 1 },
+    borderWidth: 1, borderColor: colors.surface, backgroundColor: colors.surface, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2,
+    elevation: 1, shadowColor: colors.shadow, shadowOpacity: 0.1, shadowRadius: 1, shadowOffset: { width: 0, height: 1 },
   },
   reactionOn: { borderColor: colors.green, backgroundColor: colors.greenSoft },
   threadLink: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3, paddingVertical: 2 },
   threadText: { fontFamily: font.bold, fontSize: 12.5, color: colors.green },
   systemWrap: { alignItems: 'center', paddingHorizontal: spacing.lg, marginVertical: 6 },
-  system: { backgroundColor: colors.infoSoft, borderRadius: radius.md, padding: 10, maxWidth: '92%', gap: 2, elevation: 1, shadowColor: colors.ink, shadowOpacity: 0.06, shadowRadius: 1, shadowOffset: { width: 0, height: 1 } },
+  system: { backgroundColor: colors.infoSoft, borderRadius: radius.md, padding: 10, maxWidth: '92%', gap: 2, elevation: 1, shadowColor: colors.shadow, shadowOpacity: 0.06, shadowRadius: 1, shadowOffset: { width: 0, height: 1 } },
   systemTitle: { fontFamily: font.bold, fontSize: 12, color: colors.info },
 });

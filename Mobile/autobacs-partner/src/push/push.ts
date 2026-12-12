@@ -12,6 +12,11 @@
  *                       a push that arrives while open refreshes the Updates feed
  *   setAppBadge()       the number on the app icon = unread in the Updates tab
  *
+ * Settings (src/settings): "Notifications off" removes this phone from the
+ * server's list; a kind turned off is sent as `muted` so the server skips it
+ * for this phone; while the app is open, our own chime plays at the app's
+ * volume instead of the phone's notification sound.
+ *
  * Config, none of it committed: `extra.eas.projectId` (EAS_PROJECT_ID) and the
  * Android `googleServicesFile` (GOOGLE_SERVICES_FILE) come from app.config.js.
  */
@@ -22,6 +27,9 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import type { NotificationResponse } from 'expo-notifications';
 import { api } from '../api';
 import { badgeCount, pushTarget, type PushTarget } from './routes';
+import { alertAllowed, mutedKinds, type Settings } from '../settings/settings';
+import { playAlert } from '../sound/alertSound';
+import { haptic } from '../ui/haptics';
 
 type NotificationsModule = typeof import('expo-notifications');
 type DeviceModule = typeof import('expo-device');
@@ -72,23 +80,41 @@ function projectId(): string | undefined {
 
 let handlerSet = false;
 
-/** Show a notification while the app is open too. The icon badge is ours to set (setAppBadge). */
-export function setForegroundHandler(): void {
+/**
+ * While the app is open: show the banner for kinds the supplier wants, with
+ * the app's own chime (at the Settings volume) and buzz instead of the phone's
+ * notification sound. The icon badge is ours to set (setAppBadge).
+ */
+export function setForegroundHandler(settings: () => Settings): void {
   const N = notifications();
   if (handlerSet || !N) return;
   handlerSet = true;
   N.setNotificationHandler({
-    handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+    handleNotification: async (n) => {
+      const s = settings();
+      const kind = (n.request.content.data as { kind?: unknown } | undefined)?.kind;
+      const show = alertAllowed(s, kind);
+      if (show) {
+        if (s.sound) playAlert(s.volume);
+        if (s.vibration) haptic.success();
+      }
+      return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: false, shouldSetBadge: false };
+    },
   });
 }
 
-export type PushResult = 'registered' | 'unsupported' | 'not-configured' | 'denied' | 'failed';
+export type PushResult = 'registered' | 'off' | 'unsupported' | 'not-configured' | 'denied' | 'failed';
 
 /** This install's token, remembered for sign-out (the server removes by token). */
 let lastToken: string | null = null;
 
-export async function registerForPush(): Promise<PushResult> {
+/** On every launch and after a Settings change. Notifications off → this phone is removed instead. */
+export async function registerForPush(settings: Settings): Promise<PushResult> {
   const N = notifications();
+  if (!settings.notifications) {
+    await forgetThisPhone(N);
+    return 'off';
+  }
   if (!N || !isRealDevice()) return 'unsupported';
   const id = projectId();
   // No EAS project / Firebase yet: don't even ask for permission — a prompt
@@ -104,11 +130,30 @@ export async function registerForPush(): Promise<PushResult> {
     if (status !== 'granted') return 'denied';
     const { data: token } = await N.getExpoPushTokenAsync({ projectId: id });
     lastToken = token;
-    await api.registerPush({ token, platform: Platform.OS === 'ios' ? 'ios' : 'android' });
+    const muted = mutedKinds(settings);
+    // `muted` only when set, so an older server (which refuses unknown fields) still registers everyone else.
+    await api.registerPush({ token, platform: Platform.OS === 'ios' ? 'ios' : 'android', ...(muted.length ? { muted } : {}) });
     return 'registered';
   } catch {
     return 'failed';
   }
+}
+
+/**
+ * Notifications turned off: take this phone off the server's list. After a
+ * restart we no longer hold the token, so ask for it again — only when the
+ * phone already gave permission (never prompts).
+ */
+async function forgetThisPhone(N: NotificationsModule | null): Promise<void> {
+  const id = projectId();
+  if (!lastToken && N && id && isRealDevice()) {
+    try {
+      if ((await N.getPermissionsAsync()).status === 'granted') lastToken = (await N.getExpoPushTokenAsync({ projectId: id })).data;
+    } catch {
+      // Offline: the server drops it when Expo reports it gone or after STALE_DAYS.
+    }
+  }
+  await unregisterPush();
 }
 
 const SIGN_OUT_WAIT_MS = 3000;

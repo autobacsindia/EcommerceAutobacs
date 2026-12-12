@@ -77,7 +77,7 @@ export function SwipeToReply({ children, onReply, enabled = true }: { children: 
 const styles = StyleSheet.create({
   icon: { position: 'absolute', left: 14, top: 0, bottom: 0, justifyContent: 'center' },
   iconBg: {
-    width: 30, height: 30, borderRadius: 15, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center',
-    elevation: 1, shadowColor: colors.ink, shadowOpacity: 0.12, shadowRadius: 2, shadowOffset: { width: 0, height: 1 },
+    width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center',
+    elevation: 1, shadowColor: colors.shadow, shadowOpacity: 0.12, shadowRadius: 2, shadowOffset: { width: 0, height: 1 },
   },
 });

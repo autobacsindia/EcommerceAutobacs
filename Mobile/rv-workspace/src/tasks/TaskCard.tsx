@@ -18,7 +18,7 @@ import { AvatarStack, PressScale } from '../ui/premium';
 import { useTaskActions } from './useTaskActions';
 
 const PRIORITY_COLOR: Record<TaskRow['priority'], string> = {
-  urgent: colors.bad, high: '#d97706', normal: colors.line, low: colors.line,
+  urgent: colors.bad, high: colors.orange, normal: colors.line, low: colors.line,
 };
 const STATUS_ICON: Record<TaskRow['status'], { name: keyof typeof Ionicons.glyphMap; color: string }> = {
   todo: { name: 'ellipse-outline', color: colors.muted },

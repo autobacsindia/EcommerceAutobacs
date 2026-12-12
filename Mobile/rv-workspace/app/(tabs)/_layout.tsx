@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccess } from '../../src/auth/session';
 import { colors, font, shadow } from '../../src/theme';
 import { Logo, type IconName } from '../../src/ui';
-import { Bell, MeButton } from '../../src/ui/Hero';
+import { Bell, MeButton, SettingsButton } from '../../src/ui/Hero';
 import { MenuButton } from '../../src/ui/MenuDrawer';
 import { haptic } from '../../src/ui/haptics';
 
@@ -45,6 +45,7 @@ function Header() {
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Bell />
+        <SettingsButton />
         <MeButton />
       </View>
     </View>

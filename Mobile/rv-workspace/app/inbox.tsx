@@ -46,7 +46,7 @@ function Line({ n, last, onOpen, onToggle }: { n: Notice; last: boolean; onOpen:
       accessibilityLabel={`${n.read ? '' : 'Unread. '}${n.title}. ${n.body}`}
       style={{
         flexDirection: 'row', gap: 12, paddingVertical: 12, paddingHorizontal: 12,
-        backgroundColor: n.read ? colors.card : '#f6fbf8',
+        backgroundColor: n.read ? colors.card : colors.unread,
         borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.line,
       }}
     >

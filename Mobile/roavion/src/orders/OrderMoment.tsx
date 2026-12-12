@@ -12,7 +12,7 @@
  *   • the team's note is plain text, never put into the drawing
  */
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, font, radius, spacing, type } from '../theme';
+import { colors, font, radius, spacing, type, fs } from '../theme';
 import { useReduceMotion } from '../ui';
 import { momentCopy, momentSignature, type MomentTone, type OrderMomentData } from './momentCopy';
 import { usePlayOnce } from './momentMemory';
@@ -92,9 +92,9 @@ const s = StyleSheet.create({
   scene: { width: '100%', aspectRatio: 16 / 9, backgroundColor: SCENE_BG },
   words: { padding: spacing.lg, gap: spacing.sm },
   chip: { alignSelf: 'flex-start', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3 },
-  chipText: { fontFamily: font.semibold, fontSize: 11, letterSpacing: 0.9 },
-  title: { ...type.h1, fontSize: 20, lineHeight: 26 },
-  body: { ...type.small, fontSize: 14, lineHeight: 20 },
+  chipText: { fontFamily: font.semibold, fontSize: fs(11), letterSpacing: 0.9 },
+  title: { ...type.h1, fontSize: fs(20), lineHeight: fs(26) },
+  body: { ...type.small, fontSize: fs(14), lineHeight: fs(20) },
   note: {
     borderLeftWidth: 2,
     borderLeftColor: colors.gold,
@@ -103,7 +103,7 @@ const s = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
-  noteText: { ...type.small, fontSize: 14, lineHeight: 20, color: colors.ink },
+  noteText: { ...type.small, fontSize: fs(14), lineHeight: fs(20), color: colors.ink },
   noteLead: { color: colors.muted },
   updated: { ...type.caption },
   steps: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: spacing.xs },
@@ -116,7 +116,7 @@ const s = StyleSheet.create({
   },
   stepNow: { borderColor: colors.green, backgroundColor: colors.greenSoft },
   stepDone: { backgroundColor: colors.page },
-  stepText: { fontFamily: font.medium, fontSize: 12, color: colors.ink },
+  stepText: { fontFamily: font.medium, fontSize: fs(12), color: colors.ink },
   stepTextNow: { fontFamily: font.bold, color: colors.green },
   stepTextTodo: { color: colors.muted },
 });

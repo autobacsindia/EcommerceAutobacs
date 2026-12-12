@@ -67,8 +67,9 @@ class AlarmToneModule : Module() {
         sound,
         AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
       )
-      enableVibration(true)
-      vibrationPattern = vibration.map { it.toLong() }.toLongArray()
+      // An empty pattern = "Vibration off" in Settings.
+      enableVibration(vibration.isNotEmpty())
+      if (vibration.isNotEmpty()) vibrationPattern = vibration.map { it.toLong() }.toLongArray()
       setBypassDnd(true)
       lockscreenVisibility = Notification.VISIBILITY_PUBLIC
     }

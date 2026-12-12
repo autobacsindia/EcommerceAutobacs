@@ -47,7 +47,7 @@ import {
 } from './ListingControls';
 import { useHeaderScroll, useScrollToTop } from './useHeaderScroll';
 import { useApp } from '../store';
-import { colors, font, spacing, type } from '../theme';
+import { colors, font, spacing, type, fs } from '../theme';
 import { EmptyState, ErrorState, Overline, PressScale, ProductCardSkeleton, Shimmer, StripeLoader } from '../ui';
 
 const PAGE_SIZE = 20;
@@ -394,7 +394,7 @@ const s = StyleSheet.create({
   },
   // Montserrat 700 at 23/28 with -0.23 tracking — the site's own page h1.
   pageTitle: { ...type.h1 },
-  pageBlurb: { ...type.body, fontSize: 14, lineHeight: 20 },
+  pageBlurb: { ...type.body, fontSize: fs(14), lineHeight: fs(20) },
 
   chipRow: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm },
   chip: {
@@ -408,7 +408,7 @@ const s = StyleSheet.create({
   },
   // WhatsApp-style selected chip: soft green tint, green bold label.
   chipOn: { backgroundColor: colors.greenSoft, borderColor: colors.greenSoft },
-  chipText: { fontFamily: font.medium, fontSize: 13.5, color: colors.ink2 },
+  chipText: { fontFamily: font.medium, fontSize: fs(13.5), color: colors.ink2 },
   chipTextOn: { fontFamily: font.bold, color: colors.green },
 
   footer: { paddingVertical: spacing.xl },
@@ -419,7 +419,7 @@ const s = StyleSheet.create({
     textAlign: 'center',
     paddingVertical: spacing.xl,
     fontFamily: font.regular,
-    fontSize: 13,
+    fontSize: fs(13),
     color: colors.muted,
   },
 });
