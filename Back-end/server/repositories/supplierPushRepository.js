@@ -9,9 +9,9 @@ import SupplierPushState from '../models/SupplierPushState.js';
 export default {
   // ── phones ──
   /** Upsert by token: a phone that signs in as another supplier moves to them. */
-  saveDevice: (account, token, platform) => SupplierPushDevice.updateOne(
+  saveDevice: (account, token, platform, muted = []) => SupplierPushDevice.updateOne(
     { token },
-    { $set: { account, platform }, $currentDate: { updatedAt: true } },
+    { $set: { account, platform, muted }, $currentDate: { updatedAt: true } },
     { upsert: true },
   ),
   /** Drop all but the newest `keep` phones of one supplier. */
@@ -24,7 +24,7 @@ export default {
   removeTokens: (tokens) => SupplierPushDevice.deleteMany({ token: { $in: tokens } }),
   removeStale: (before) => SupplierPushDevice.deleteMany({ updatedAt: { $lt: before } }),
   /** Every phone, grouped by supplier order, bounded. */
-  listDevices: (limit) => SupplierPushDevice.find({}, { account: 1, token: 1 }).sort({ account: 1 }).limit(limit).lean(),
+  listDevices: (limit) => SupplierPushDevice.find({}, { account: 1, token: 1, muted: 1 }).sort({ account: 1 }).limit(limit).lean(),
 
   // ── sent state ──
   findState: (account) => SupplierPushState.findOne({ account }).lean(),

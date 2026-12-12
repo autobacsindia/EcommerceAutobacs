@@ -3,14 +3,14 @@
  * newest first, cursor-paged. Open (waiting + replied) by default.
  */
 import { useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { router } from 'expo-router';
 import { ReplyDeadline } from '../../src/features/ReplyDeadline';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { api, errorMessage, type EnquiryFilter, type EnquirySummary } from '../../src/api';
 import { ENQUIRY_STATE, enquiriesKey, shortDate } from '../../src/features/enquiry';
-import { colors, elevation, radius, spacing } from '../../src/theme';
+import { colors, elevation, radius, spacing, themed } from '../../src/theme';
 import { Banner, Button, Chips, EmptyState, ErrorState, FadeIn, Logo, SkeletonList, T } from '../../src/ui';
 
 const FILTERS: { value: EnquiryFilter; label: string }[] = [
@@ -128,9 +128,9 @@ function Row({ e }: { e: EnquirySummary }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: colors.bg },
   header: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, flexDirection: 'row', alignItems: 'center' },
   card: { backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, padding: spacing.md, gap: 2, ...elevation.e1 },
   chip: { borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3 },
-});
+}));

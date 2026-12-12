@@ -6,7 +6,7 @@
  * never moves the status itself.
  */
 import { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -15,7 +15,7 @@ import { mockAdmin } from '../src/api/mock';
 import { ME_KEY, useAccount, useSession } from '../src/auth/session';
 import { choosePhotoSource, pickPhoto } from '../src/lib/pickPhoto';
 import { checkOnboarding, digitsOnly, normalizePhone, normalizeUpper, type OnboardingFields } from '../src/lib/validate';
-import { colors, radius, spacing } from '../src/theme';
+import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, EmptyState, Field, Logo, Screen, Section, T } from '../src/ui';
 
 export default function Onboarding() {
@@ -307,7 +307,7 @@ function MockControls() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   doc: {
     flexDirection: 'row',
@@ -319,4 +319,4 @@ const styles = StyleSheet.create({
     borderColor: colors.chrome,
   },
   summary: { backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, padding: spacing.md, gap: 2 },
-});
+}));

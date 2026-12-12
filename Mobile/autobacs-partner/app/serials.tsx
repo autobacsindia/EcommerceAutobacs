@@ -13,7 +13,7 @@ import { api, errorMessage } from '../src/api';
 import { serialsRoot } from '../src/features/listingCache';
 import { shortDate } from '../src/features/enquiry';
 import { SERIAL_STATUS_TEXT, warrantyText } from '../src/features/godowns';
-import { colors, radius, spacing } from '../src/theme';
+import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, ErrorState, Field, haptic, Loading, T } from '../src/ui';
 
 const REASON: Record<string, string> = {
@@ -90,7 +90,7 @@ export default function FindSerial() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 3 },
-  camera: { height: 260, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.ink },
-});
+  camera: { height: 260, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.darkSurface },
+}));

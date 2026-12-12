@@ -10,12 +10,16 @@ import mongoose from 'mongoose';
  * supplier's updates. Sign-out removes the row; Expo answering
  * `DeviceNotRegistered` removes it at once; the push sweep removes rows the app
  * has not re-registered for STALE_DAYS (it re-registers on every launch).
+ * `muted` is the phone's own choice, sent with every registration.
  */
 const SupplierPushDeviceSchema = new mongoose.Schema(
   {
     account: { type: mongoose.Schema.Types.ObjectId, ref: 'SupplierAccount', required: true },
     token: { type: String, required: true, maxlength: 250 },
     platform: { type: String, enum: ['ios', 'android'], required: true },
+    // Kinds of update this phone turned off in the app's Settings (push.MUTABLE_KINDS).
+    // The Updates tab still lists them; only the pop-up is skipped for this phone.
+    muted: { type: [String], default: undefined },
   },
   { timestamps: true },
 );

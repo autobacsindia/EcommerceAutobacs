@@ -20,7 +20,7 @@ import {
   currentQty, deltaLabel, matchCode, MODE, moveFor, parseMode, parseQty, receivedLabelItems, summarize,
   type Hit, type SessionLine,
 } from '../src/features/stockSession';
-import { colors, radius, spacing } from '../src/theme';
+import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, Chips, ErrorState, Field, haptic, Loading, T, type InputHandle } from '../src/ui';
 
 const newKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -193,9 +193,9 @@ export default function StockSession() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   gun: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  camera: { height: 320, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.ink },
+  camera: { height: 320, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.darkSurface },
   frame: { position: 'absolute', left: '12%', right: '12%', top: '35%', height: '30%', borderWidth: 2, borderColor: colors.white, borderRadius: radius.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 4 },
-});
+}));

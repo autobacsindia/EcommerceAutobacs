@@ -4,7 +4,7 @@
  * cost), their products by status, and what Autobacs owes them. Every number
  * is the server's (GET /partner/dashboard).
  */
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -14,7 +14,7 @@ import { useSession } from '../../src/auth/session';
 import { MoveRow } from '../../src/features/StockCard';
 import { dashboardKey } from '../../src/features/listingCache';
 import { formatPaise } from '../../src/lib/money';
-import { colors, elevation, radius, spacing } from '../../src/theme';
+import { colors, elevation, radius, spacing, themed } from '../../src/theme';
 import { Button, Card, ErrorState, FadeIn, haptic, Logo, PressableScale, SkeletonDashboard, T, type IconName } from '../../src/ui';
 
 export default function Home() {
@@ -37,9 +37,14 @@ export default function Home() {
       >
         <View style={{ paddingVertical: spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Logo size={34} />
-          <Pressable onPress={() => router.navigate('/profile')} style={styles.me} accessibilityRole="button" accessibilityLabel="Profile and help" hitSlop={8}>
-            <Ionicons name="business-outline" size={20} color={colors.green} />
-          </Pressable>
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Pressable onPress={() => router.push('/settings')} style={styles.me} accessibilityRole="button" accessibilityLabel="Settings" hitSlop={8}>
+              <Ionicons name="settings-outline" size={20} color={colors.green} />
+            </Pressable>
+            <Pressable onPress={() => router.navigate('/profile')} style={styles.me} accessibilityRole="button" accessibilityLabel="Profile and help" hitSlop={8}>
+              <Ionicons name="business-outline" size={20} color={colors.green} />
+            </Pressable>
+          </View>
         </View>
         <T kind="small">Hello{account?.contactName ? `, ${account.contactName.split(' ')[0]}` : ''}</T>
         <T kind="display" style={{ fontSize: 26, marginBottom: spacing.md }} numberOfLines={1}>
@@ -185,7 +190,7 @@ function Stat({ n, label, color }: { n: number; label: string; color: string }) 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: colors.bg },
   me: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
   todo: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 8 },
@@ -195,4 +200,4 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', justifyContent: 'space-between' },
   lowRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 8 },
   pill: { borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3 },
-});
+}));

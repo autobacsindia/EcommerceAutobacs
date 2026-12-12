@@ -1,5 +1,5 @@
 /** Company, documents, bank (last 4 only), sign out, sign out everywhere. */
-import { StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { SUPPORT } from '../../src/lib/support';
 import { confirm } from '../../src/lib/dialog';
@@ -8,7 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMutation } from '@tanstack/react-query';
 import { api, errorMessage } from '../../src/api';
 import { useAccount, useSession } from '../../src/auth/session';
-import { colors, spacing } from '../../src/theme';
+import { colors, spacing, themed } from '../../src/theme';
 import { Banner, Button, Divider, Logo, Screen, Section, T } from '../../src/ui';
 
 
@@ -33,7 +33,12 @@ export default function Profile() {
 
   return (
     <Screen edges={['top']}>
-      <Logo size={34} />
+      <View style={styles.top}>
+        <Logo size={34} />
+        <Pressable onPress={() => router.push('/settings')} style={styles.gear} accessibilityRole="button" accessibilityLabel="Settings" hitSlop={8}>
+          <Ionicons name="settings-outline" size={20} color={colors.green} />
+        </Pressable>
+      </View>
       <T kind="display" style={{ fontSize: 26, marginTop: spacing.lg, marginBottom: spacing.lg }}>
         Profile
       </T>
@@ -59,6 +64,7 @@ export default function Profile() {
       </Section>
 
       <Section title="Help" hint={`Questions about an enquiry, a payment or a product check: ${SUPPORT.email}`}>
+        <Button label="Settings" variant="ghost" icon="settings-outline" onPress={() => router.push('/settings')} />
         <Button label="Godowns" variant="ghost" icon="business-outline" onPress={() => router.push('/godowns')} />
         <Button label="Help and contact" variant="ghost" icon="help-circle-outline" onPress={() => router.push('/help')} />
       </Section>
@@ -98,6 +104,8 @@ function Doc({ label, ok }: { label: string; ok: boolean }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
-});
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  gear: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
+}));

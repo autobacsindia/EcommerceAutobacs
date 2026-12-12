@@ -8,7 +8,7 @@
  * app's scanner looks for, so a printed label scans straight back in.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Platform, Pressable, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,7 +19,7 @@ import {
   clampCopies, FORMATS, formatOf, LABEL_MAX_ITEMS, mergeRows, parseItemsParam, rowsFor, sameRow, sheetCount, type LabelRow,
 } from '../src/features/labels';
 import { listingKey } from '../src/features/listingCache';
-import { colors, radius, spacing } from '../src/theme';
+import { colors, radius, spacing, themed } from '../src/theme';
 import { Banner, Button, Card, Chips, Field, T } from '../src/ui';
 
 export default function LabelsScreen() {
@@ -172,10 +172,10 @@ function Stepper({ value, min, max, label, onChange }: { value: number; min: num
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   item: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.line },
   result: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 8 },
   stepper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.line, borderRadius: radius.md },
   iconBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-});
+}));

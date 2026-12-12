@@ -17,7 +17,7 @@ import { ENQUIRY_STATE, enquiryKey, refreshEnquiries, shortDate, unitSingular } 
 import { buildReply, cannotSupply, formFromReply, type Answer, type ItemForm } from '../../src/lib/enquiryReply';
 import { formatPaise, GST_RATES } from '../../src/lib/money';
 import { confirm } from '../../src/lib/dialog';
-import { colors, radius, spacing } from '../../src/theme';
+import { colors, radius, spacing, themed } from '../../src/theme';
 import { Banner, Button, Card, Chips, Divider, ErrorState, Field, Loading, T } from '../../src/ui';
 
 const ANSWERS: { value: Answer; label: string }[] = [
@@ -230,9 +230,9 @@ function Line({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   chip: { alignSelf: 'flex-start', borderRadius: 99, paddingHorizontal: 10, paddingVertical: 3 },
   thumb: { width: 56, height: 56, borderRadius: radius.md, backgroundColor: colors.page },
   switchRow: { flexDirection: 'row', alignItems: 'center', marginVertical: spacing.md },
   answer: { marginTop: spacing.md, paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, gap: 2 },
-});
+}));
