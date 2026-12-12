@@ -16,7 +16,7 @@
 **Couldn't test:**
 - **The Razorpay popup itself.** The local `.env` has placeholder Razorpay keys (`rzp_test_your…`), not real test-mode keys. So there was no popup, no test card or UPI, no "payment failed" or "closed popup" run, and no real OTP or bank pages. These cases were checked in code only.
 - **Live webhook delivery.**
-- **Prod order data.** Stuck orders, failure reasons and the customer error log need a read-only script run against prod. It is written but **not run**, waiting for your OK (see the last section).
+- **Prod order data** was checked read-only after your OK (see "Prod data" below).
 - **Phone timings on the live site.** Chrome can't go narrower than 500 px. The 11 Dec notes already have phone timings for the other pages.
 - **Sentry.** No access from this Mac.
 
@@ -199,17 +199,36 @@ These are website-only changes, not money logic.
 
 ---
 
+## Prod data (read-only, 12 Dec, last 30 days, website orders)
+
+Run with the owner's OK through `railway run`. The script is native-driver, reads only, and prints counts and order ids only.
+
+| Check | Result |
+|---|---|
+| Website orders | 125 |
+| Paid | 25 (24 paid + 1 refunded), so **about 1 in 5 orders gets paid** |
+| Not paid | 51 expired, 42 cancelled, 10 failed |
+| **Paid but still "awaiting payment"** | **0** |
+| **Razorpay payment taken but order not paid** | **0** |
+| Unpaid orders older than 1 h still "pending" | 0 (the sweep and expiry are clearing them) |
+| **Unpaid orders with no payment attempt at all** | **93 of 100**: the customer closed the payment window, or it never opened |
+| Orders of ₹1 lakh or more | 10 placed, **0 paid** |
+| Captured payments by method | UPI 12, credit card 8 (+2 refunded), EMI 3 (+1 refunded), netbanking 1 |
+| Customer error reports, last 14 days | "closed the payment window" 18× (filed as noise); bank declines: not eligible 2×, insufficient funds 2×, card not enrolled 1×, debit instrument blocked 1×. **No site errors on checkout or verify.** |
+| Webhook events, last 24 h | none recorded (no payments in that window) |
+
+**What this means:**
+- The money-safety layer is holding in practice. No customer is currently paid-but-unconfirmed, so Top #1 and #4 are risks, not current incidents.
+- The biggest real loss is people who reach the payment window and leave: 93% of unpaid orders. Each of them gets an emptied cart (Top #2).
+- On big tickets, 0 of 10 were paid in 30 days.
+
+Fixing Top #2 (keep the cart, stay on Review with "Try again") is the change most likely to win back orders.
+
+One gap: the 8 recorded attempts carried empty fields in this query (field names differ from what was assumed), so per-attempt failure reasons weren't broken down. The bank-decline list above comes from the error log instead.
+
 ## Waiting on you
 
-1. **Read-only prod data check.** A script is ready (native driver, read-only, counts and order ids only, no names, phones or emails). Run through `railway run`, it shows:
-   - paid orders stuck in "awaiting payment"
-   - pending orders over 1 h
-   - captured payments whose order isn't paid
-   - last-30-day payment status by method
-   - webhook events in the last 24 h
-   - checkout/payment error reports in the last 14 days
-
-   It was tested against the test cluster. **Not run on prod without your OK.**
+1. ~~Read-only prod data check~~: done 12 Dec, see "Prod data".
 2. **Razorpay test-mode keys** (`rzp_test_…` + webhook secret) for the local `.env`, if you want the popup cases tested: failed card, closed popup, slow UPI, duplicate webhook from the Razorpay dashboard.
 3. **Which fixes to make.** Everything in Top 1–4 touches payments, order state or the cart-at-order-creation rule, so none of it gets changed without your yes.
 
