@@ -5,6 +5,7 @@ import { CURRENT_TERMS_VERSION } from '@/lib/legal/legalVersions';
 import { formatLongDateIST } from '@/lib/datetime';
 import { LEGAL_LINKS, COMPANY_LEGAL_NAME, BRAND_NAME } from '@/lib/constants';
 import StorePageHeader from '@/components/store/StorePageHeader';
+import { SUPPORT_PHONE_DISPLAY } from '@/lib/contactInfo';
 
 // Server component on purpose. This page has no hooks and no event handlers, so
 // the `'use client'` it used to carry bought nothing — and cost real SEO: a client
@@ -184,7 +185,7 @@ export default function TermsPage() {
         <p>
           If you have any questions about these Terms and Conditions, please contact us at {BRAND_NAME} ({COMPANY_LEGAL_NAME}) —
           Email:{' '}<Link href="mailto:support@autobacsindia.com" className="text-gold hover:text-ink transition-colors">support@autobacsindia.com</Link>
-          {' '}— Phone: +91 9895257905
+          {' '}— Phone: {SUPPORT_PHONE_DISPLAY}
         </p>
       ),
     },

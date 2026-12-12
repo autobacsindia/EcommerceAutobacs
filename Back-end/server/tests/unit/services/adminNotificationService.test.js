@@ -139,7 +139,7 @@ describe('emailAdminConsultationAlert', () => {
   const makeConsult = (over = {}) => ({
     _id: 'c1',
     name: 'Ravi',
-    whatsapp: '+91 98952 57905',
+    whatsapp: '+91 98765 43210',
     city: 'Kochi',
     makeModel: 'Toyota Fortuner',
     vehicleNumber: 'KL07AB1234',
@@ -165,7 +165,7 @@ describe('emailAdminConsultationAlert', () => {
     expect(arg.subject).toContain('Ravi');
     expect(arg.subject).toContain('Toyota Fortuner');
     expect(arg.text).toContain('Suspension Setup');
-    expect(arg.html).toContain('https://wa.me/919895257905');
+    expect(arg.html).toContain('https://wa.me/919876543210');
     expect(arg.html).toContain('/admin/consultation');
   });
 
@@ -250,7 +250,7 @@ const makeOrder = (over = {}) => ({
   ],
   shippingAddress: {
     fullName: 'Asha Menon',
-    phone: '+91 98952 57905',
+    phone: '+91 98765 43210',
     city: 'Kochi',
     state: 'Kerala',
     postalCode: '682001',

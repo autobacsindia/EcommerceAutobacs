@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Truck, Clock, MapPin, CreditCard } from 'lucide-react';
 import StorePageHeader from '@/components/store/StorePageHeader';
+import { SUPPORT_PHONE_DISPLAY } from '@/lib/contactInfo';
 import { useDeliveryFeesPublic } from '@/hooks/queries/useDeliveryFeesPublic';
 
 export default function ShippingPage() {
@@ -212,7 +213,7 @@ export default function ShippingPage() {
                   <Link href="mailto:support@autobacsindia.com" className="text-gold hover:text-ink transition-colors">
                     support@autobacsindia.com
                   </Link>
-                  {' '}— Phone: +91 9895257905
+                  {' '}— Phone: {SUPPORT_PHONE_DISPLAY}
                 </p>
               </div>
             </div>

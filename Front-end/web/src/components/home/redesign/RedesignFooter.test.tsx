@@ -37,6 +37,6 @@ it('adds the contact strip with the published numbers', () => {
   const strip = container.querySelector('.footer-contact') as HTMLElement;
   expect(within(strip).getByRole('link', { name: /call us/i })).toHaveAttribute('href', `tel:${SUPPORT_PHONE_TEL}`);
   expect(within(strip).getByRole('link', { name: /email/i })).toHaveAttribute('href', `mailto:${SUPPORT_EMAIL}`);
-  expect(within(strip).getByRole('link', { name: /whatsapp/i }).getAttribute('href')).toMatch(/^https:\/\/wa\.me\/919895257905/);
+  expect(within(strip).getByRole('link', { name: /whatsapp/i }).getAttribute('href')).toMatch(/^https:\/\/wa\.me\/919895413505/);
   expect(within(strip).getByRole('link', { name: /consult a specialist/i })).toHaveAttribute('href', '/consultation');
 });

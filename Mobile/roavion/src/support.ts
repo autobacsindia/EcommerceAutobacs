@@ -3,7 +3,8 @@ import Constants from 'expo-constants';
 
 export const SITE = (Constants.expoConfig?.extra as { siteUrl?: string } | undefined)?.siteUrl ?? 'https://www.autobacsindia.com';
 export const SUPPORT_EMAIL = 'support@autobacsindia.com';
-export const SUPPORT_PHONE = '+919895257905';
+/** Round-robin customer line (sales + support). Same number as the website's lib/contactInfo.ts. */
+export const SUPPORT_PHONE = '+919895413505';
 export const WHATSAPP_URL = `https://wa.me/${SUPPORT_PHONE.replace('+', '')}`;
 export const PRIVACY_URL = `${SITE}/privacy`;
 
