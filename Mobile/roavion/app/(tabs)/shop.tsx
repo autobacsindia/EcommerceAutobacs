@@ -37,7 +37,7 @@ export default function ShopScreen() {
       <ProductListing
         topSlot={
           <>
-            <BrandHeader
+            <BrandHeader fadeTo={colors.screen}
               title="Shop"
               subtitle="Genuine parts for your car"
               right={<BrandIconButton icon="cart-outline" label={`Cart, ${cart.totalItems} items`} badge={cart.totalItems} onPress={() => router.push('/(tabs)/cart')} />}

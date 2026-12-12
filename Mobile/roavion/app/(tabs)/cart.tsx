@@ -60,7 +60,7 @@ export default function CartScreen() {
 
   // Premium green band with the title (owner's mockup, 2026-12-11).
   const header = (
-    <BrandHeader
+    <BrandHeader fadeTo={colors.card}
       title="Cart"
       subtitle={cart.items.length > 0 ? `${cart.totalItems} ${cart.totalItems === 1 ? 'item' : 'items'}` : undefined}
     />

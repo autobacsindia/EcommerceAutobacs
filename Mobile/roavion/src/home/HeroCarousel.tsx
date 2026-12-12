@@ -68,13 +68,13 @@ export type HeroSlide =
 const AUTO_ADVANCE_MS = 6000;
 const GUTTER = spacing.lg;
 /** Enough height on a narrow phone for the words, the button and a row of photos. */
-const MIN_HERO_H = 268;
+const MIN_HERO_H = 250;
 
 /** Hero size from the window: wide card, capped so small phones still see the next row. */
 export function useHeroSize() {
   const { width, height } = useWindowDimensions();
   const w = width - GUTTER * 2;
-  const h = Math.round(Math.min(Math.max(w * 0.72, MIN_HERO_H), height * 0.42, 330));
+  const h = Math.round(Math.min(Math.max(w * 0.74, MIN_HERO_H), height * 0.4, 300));
   return { w, h };
 }
 
@@ -100,38 +100,49 @@ const ToneSlide = memo(function ToneSlide({ slide, w, h }: { slide: Extract<Hero
   const t = slideTones[slide.tone];
   const [before, accent, after] = splitAccent(slide.title);
   const hero = slide.photos[0];
-  // Premium card (owner's mockup, 2026-12-11): deep green, words on the left,
-  // one big product photo on the right melting into the green, lime button.
+  // Premium card (owner's mockup, 2026-12-11; phone feedback 2026-12-12): deep
+  // green, the product on a rounded-square white plate in the top-right corner,
+  // the eyebrow and title beside it, and the subtitle and lime button running
+  // the full width below. Catalogue photos are square, so a rounded square
+  // shows the whole photo; a circle either cut it off (it also hung off the
+  // card's edge) or left a grey square floating inside the ring.
+  const d = Math.round(Math.min(w * 0.3, h * 0.42, 128));
+  const narrow = w < 340;
   return (
     <View style={{ width: w, height: h }}>
       <LinearGradient colors={[t.from, t.to]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+      <View style={[s.glow, { backgroundColor: alpha(colors.white, 0.06), width: w * 0.8, height: w * 0.8, borderRadius: w * 0.4 }]} pointerEvents="none" />
       {hero && (
-        // Catalogue photos sit on white, so they go on a round white "spotlight"
-        // plate half off the right edge, with a soft halo, rather than full-bleed
-        // (a white backdrop washed out on the green).
         <PressScale
           onPress={() => router.push(hero.route as never)}
           haptic="selection"
           scaleTo={0.97}
-          style={[s.spot, { width: h * 0.64, height: h * 0.64, borderRadius: h * 0.32, right: -h * 0.17, bottom: h * 0.1 }]}
+          style={[s.spot, { width: d, height: d, borderRadius: d * 0.24 }]}
           accessibilityLabel={hero.name}
         >
-          <View style={[s.spotHalo, { borderRadius: h * 0.32 + 10 }]} pointerEvents="none" />
-          <View style={[s.spotPlate, { borderRadius: h * 0.32 }]}>
+          <View style={[s.spotHalo, { borderRadius: d * 0.24 + 8 }]} pointerEvents="none" />
+          <View style={[s.spotPlate, { borderRadius: d * 0.24 }]}>
             <Image source={{ uri: hero.uri }} style={s.spotImg} contentFit="contain" cachePolicy="memory-disk" transition={250} />
           </View>
         </PressScale>
       )}
-      <View style={[s.glow, { backgroundColor: alpha(colors.white, 0.06), width: w * 0.8, height: w * 0.8, borderRadius: w * 0.4 }]} pointerEvents="none" />
       <View style={s.copy} pointerEvents="box-none">
-        <Text style={[s.eyebrow, { color: alpha(palette.white, 0.92) }]} numberOfLines={1}>{slide.eyebrow}</Text>
-        <Text style={[s.title, { color: t.ink }]} numberOfLines={3}>
-          {before}
-          {accent ? <Text style={{ color: palette.lime }}>{accent}</Text> : null}
-          {after}
-        </Text>
+        <View style={{ minHeight: hero ? d : 0, paddingRight: hero ? d + spacing.md : 0, justifyContent: 'center' }}>
+          <Text style={[s.eyebrow, { color: alpha(palette.white, 0.92) }]} numberOfLines={1}>{slide.eyebrow}</Text>
+          <Text
+            style={[s.title, { color: t.ink }, narrow && s.titleNarrow]}
+            numberOfLines={3}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+          >
+            {before}
+            {accent ? <Text style={{ color: palette.lime }}>{accent}</Text> : null}
+            {after}
+          </Text>
+        </View>
         {!!slide.subtitle && <Text style={[s.sub, { color: t.muted }]} numberOfLines={2}>{slide.subtitle}</Text>}
-        <View style={{ marginTop: spacing.lg, alignSelf: 'flex-start', width: w * 0.62 }}>
+        <View style={{ flex: 1 }} />
+        <View style={{ marginTop: spacing.md, alignSelf: 'flex-start', minWidth: Math.min(w * 0.6, 240) }}>
           <CtaPill label={slide.cta} lime onPress={() => router.push(slide.route as never)} />
         </View>
       </View>
@@ -295,15 +306,16 @@ const s = StyleSheet.create({
   },
   glow: { position: 'absolute', top: '-30%', right: '-25%' },
 
-  copy: { paddingHorizontal: spacing.lg + 4, paddingTop: spacing.xl, maxWidth: '64%' },
+  copy: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.lg + 2, paddingTop: spacing.lg + 2, paddingBottom: spacing.xl + 6 },
   eyebrow: { fontFamily: font.bold, fontSize: fs(11.5), letterSpacing: 2.4, textTransform: 'uppercase' },
-  title: { ...type.h1, fontFamily: font.extrabold, fontSize: fs(26), lineHeight: fs(31), letterSpacing: -0.4, marginTop: spacing.sm },
+  title: { ...type.h1, fontFamily: font.extrabold, fontSize: fs(24), lineHeight: fs(29), letterSpacing: -0.4, marginTop: spacing.sm },
   sub: { ...type.small, fontSize: fs(13.5), lineHeight: fs(19), marginTop: spacing.sm },
 
-  spot: { position: 'absolute' },
-  spotHalo: { position: 'absolute', top: -10, left: -10, right: -10, bottom: -10, borderWidth: 10, borderColor: alpha(palette.white, 0.1) },
-  spotPlate: { flex: 1, overflow: 'hidden', backgroundColor: palette.white, borderWidth: 3, borderColor: alpha(palette.lime, 0.55), ...elevation.e3 },
-  spotImg: { position: 'absolute', top: '12%', left: '8%', right: '18%', bottom: '12%' },
+  spot: { position: 'absolute', top: spacing.lg + 2, right: spacing.lg + 2 },
+  titleNarrow: { fontSize: fs(22), lineHeight: fs(27) },
+  spotHalo: { position: 'absolute', top: -8, left: -8, right: -8, bottom: -8, borderWidth: 8, borderColor: alpha(palette.white, 0.1) },
+  spotPlate: { flex: 1, overflow: 'hidden', backgroundColor: palette.white, borderWidth: 2, borderColor: alpha(palette.lime, 0.6), ...elevation.e3 },
+  spotImg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   thumbs: { position: 'absolute', left: spacing.lg + 4, bottom: spacing.xl + 4, flexDirection: 'row', gap: spacing.sm },
   thumb: {
     width: 46, height: 46, borderRadius: radius.md, overflow: 'hidden',
