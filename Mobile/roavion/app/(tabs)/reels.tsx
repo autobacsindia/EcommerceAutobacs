@@ -11,7 +11,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,15 +19,15 @@ import { ApiError } from '../../src/api/client';
 import { useReelFeed } from '../../src/reels/useReels';
 import { StatusRow, groupByCreator, type CreatorGroup } from '../../src/reels/StatusRow';
 import { useApp } from '../../src/store';
+import { BrandHeader, BrandIconButton } from '../../src/components/AppHeader';
 import { alpha, colors, elevation, font, palette, radius, spacing, type, fs } from '../../src/theme';
-import { ErrorState, IconButton, PremiumButton, Price, PressScale, Shimmer } from '../../src/ui';
+import { ErrorState, PremiumButton, Price, PressScale, Shimmer } from '../../src/ui';
 
 const TEAM_BADGE = require('../../assets/icon.png');
 const GAP = spacing.sm + 2;
 
 export default function ReelsTab() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { customer } = useApp();
   const feed = useReelFeed();
@@ -66,18 +65,21 @@ export default function ReelsTab() {
 
   const header = (
     <View>
-      <View style={[s.titleRow, { paddingTop: insets.top + spacing.md }]}>
-        <Text style={s.title} accessibilityRole="header">Reels</Text>
-        {REELS_MOCK && (
-          <View style={s.demo}>
-            <Text style={s.demoText}>DEMO</Text>
+      <BrandHeader
+        title="Reels"
+        subtitle="Watch it fitted. Shop it in a tap."
+        right={
+          <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
+            {REELS_MOCK && (
+              <View style={s.demo}>
+                <Text style={s.demoText}>DEMO</Text>
+              </View>
+            )}
+            {customer && <BrandIconButton icon="bookmark-outline" label="Saved reels" onPress={() => router.push('/reels/saved')} />}
+            {customer && <BrandIconButton icon="albums-outline" label="My reels" onPress={() => router.push('/reels/mine')} />}
           </View>
-        )}
-        <View style={{ flex: 1 }} />
-        {customer && <IconButton icon="bookmark-outline" label="Saved reels" tone="plain" onPress={() => router.push('/reels/saved')} />}
-        {customer && <IconButton icon="albums-outline" label="My reels" tone="plain" onPress={() => router.push('/reels/mine')} />}
-      </View>
-
+        }
+      />
       <Text style={s.section}>Creators</Text>
       <StatusRow groups={groups} loading={loading} onOpen={openGroup} onPost={onPost} myInitial={myInitial} />
       <View style={s.divider} />

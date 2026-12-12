@@ -7,8 +7,8 @@
  */
 import { useCallback, useState } from 'react';
 import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BrandHeader } from '../../src/components/AppHeader';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Photo } from '../../src/components/ui';
 import { colors, font, inr, radius, spacing, type, fs } from '../../src/theme';
@@ -18,7 +18,6 @@ import { useApp } from '../../src/store';
 
 export default function CartScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { cart, cartBusy, cartError, refreshCart, setQuantity, removeItem, customer } = useApp();
   const [refreshing, setRefreshing] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -59,16 +58,12 @@ export default function CartScreen() {
 
   const soldOut = cart.items.some((i) => i.stock === 'out');
 
-  // WhatsApp-style large bold title.
+  // Premium green band with the title (owner's mockup, 2026-12-11).
   const header = (
-    <View style={[s.header, { paddingTop: insets.top + spacing.md }]}>
-      <Text style={s.title} accessibilityRole="header">Cart</Text>
-      {cart.items.length > 0 && (
-        <Text style={s.subtitle}>
-          {cart.totalItems} {cart.totalItems === 1 ? 'item' : 'items'}
-        </Text>
-      )}
-    </View>
+    <BrandHeader
+      title="Cart"
+      subtitle={cart.items.length > 0 ? `${cart.totalItems} ${cart.totalItems === 1 ? 'item' : 'items'}` : undefined}
+    />
   );
 
   if (!cart.items.length) {
@@ -226,9 +221,6 @@ export default function CartScreen() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.card },
-  header: { backgroundColor: colors.card, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  title: { fontFamily: font.extrabold, fontSize: fs(30), color: colors.ink, letterSpacing: -0.5 },
-  subtitle: { ...type.small, color: colors.muted },
 
   list: { backgroundColor: colors.card, marginBottom: spacing.md },
   line: { flexDirection: 'row', gap: spacing.md, paddingVertical: spacing.md, alignItems: 'flex-start' },

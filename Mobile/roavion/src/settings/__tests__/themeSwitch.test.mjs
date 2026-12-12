@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildColors, buildSlideTones, palette } from '../../themeColors.ts';
+import { buildColors, buildSlideTones, forest, palette } from '../../themeColors.ts';
 
 const light = buildColors('light');
 const dark = buildColors('dark');
@@ -70,4 +70,14 @@ test('dark hero slides never use the light washes', () => {
   const t = buildSlideTones('dark');
   assert.notEqual(t.light.from, palette.white);
   assert.notEqual(t.mint.from, palette.greenMint);
+});
+
+test('premium look: lime words and button read on every hero green, white on the forest band', () => {
+  for (const tone of Object.values(buildSlideTones('light'))) {
+    assert.ok(contrast(palette.lime, tone.from) >= 3, `lime on ${tone.from}`);
+    assert.ok(contrast(palette.white, tone.to) >= 4.5, `white on ${tone.to}`);
+  }
+  assert.ok(contrast(palette.greenDeep, palette.lime) >= 4.5, 'button text on lime');
+  assert.ok(contrast(palette.white, forest.top) >= 7, 'title on band');
+  assert.ok(contrast(palette.white, forest.low) >= 4.5, 'icons on band foot');
 });
