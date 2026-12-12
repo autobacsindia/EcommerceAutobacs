@@ -63,13 +63,20 @@ export default function InstallerFinder({ installers, supportWhatsappHref }: {
   const clear = () => { setState(''); setCity(''); setQuery(''); setMe(null); setSelected(null); setLocate('idle'); };
   const filtered = Boolean(state || city || query || me);
 
+  // Before the first installer is added, still show the map of India (no pins)
+  // so the page looks like what it is, with a note and a WhatsApp fallback.
   if (installers.length === 0) {
     return (
-      <section className="st-card if-empty">
-        <h2 className="if-h2">Installers are being added</h2>
-        <p>We&apos;re bringing fitting partners onto the map across India. Tell us your city and we&apos;ll find you one.</p>
-        <a className="sh-btn sh-btn-wa" href={supportWhatsappHref} target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a>
-      </section>
+      <div className="if-finder">
+        <section className="st-card if-empty">
+          <h2 className="if-h2">Installers are being added</h2>
+          <p>We&apos;re bringing fitting partners onto the map across India. Tell us your city and we&apos;ll find you one.</p>
+          <a className="sh-btn sh-btn-wa" href={supportWhatsappHref} target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a>
+        </section>
+        <div className="if-map-solo">
+          <InstallerMap installers={[]} selectedSlug={null} onSelect={setSelected} userLocation={null} fitKey="empty" height="100%" />
+        </div>
+      </div>
     );
   }
 
