@@ -35,10 +35,18 @@ const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 export const canReplyToChat = (user, conv) => {
   if (!canSeeChats(user)) return false;
   if (user.role === 'admin' || gtmRoleOf(user) === 'head') return true;
-  return !conv?.owner || idOf(conv.owner) === idOf(user._id);
+  // Unowned = free for any GTM member — unless Waplify has it with an agent who has no
+  // panel login (then only the head / admin, so a reply cannot take it from them).
+  if (!conv?.owner) return !conv?.waplifyOwnerId;
+  return idOf(conv.owner) === idOf(user._id);
 };
 const canMove = (user) => user?.role === 'admin' || gtmRoleOf(user) === 'head';
-const ownerOf = (c) => (c.owner ? { id: idOf(c.owner), name: c.ownerName || '' } : null);
+const ownerOf = (c) => {
+  if (c.owner) return { id: idOf(c.owner), name: c.ownerName || '' };
+  // Assigned in Waplify to someone with no panel login: show who, so nobody grabs it.
+  if (c.waplifyOwnerId) return { id: '', name: `${c.waplifyOwnerName || 'A Waplify agent'} (Waplify only)` };
+  return null;
+};
 
 /** Meta's customer-service window: free text only within 24 h of the customer's last message. */
 export const WINDOW_MS = 24 * 60 * 60 * 1000;
