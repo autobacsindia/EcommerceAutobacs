@@ -99,6 +99,24 @@ const WhatsAppConversationSchema = new mongoose.Schema(
     ownerName: { type: String, default: '', maxlength: 100 },
     ownerAssignedAt: { type: Date, default: null },
 
+    /*
+      The one automatic welcome reply for this chat (AI_REPLY_STYLE=first_reply,
+      services/rexa/firstReplyService.js). Each step is one compare-and-set on
+      `state`, so a webhook retry, two quick messages or two workers send it once:
+        (absent) → scheduled → claimed → sending → sent
+                                       ↘ skipped (a person answered / STOP / paused)
+                                       ↘ shadow  (drafted only; AI_REPLY_MODE not sending)
+                             sending ↘ failed (the provider refused for good)
+      `sending` left behind by a crash MAY have gone out, so it is never sent again.
+    */
+    firstReply: {
+      state: { type: String, enum: ['scheduled', 'claimed', 'sending', 'sent', 'skipped', 'shadow', 'failed'] },
+      dueAt: Date,
+      claimedAt: Date,
+      at: Date,
+      note: { type: String, maxlength: 300 },
+    },
+
     // One reply at a time per number: a job holds this lease while it writes.
     replyLockUntil: { type: Date, default: null },
 

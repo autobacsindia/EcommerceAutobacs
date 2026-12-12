@@ -1,7 +1,7 @@
 import conversations from '../../repositories/whatsappConversationRepository.js';
 import leadRepository from '../../repositories/leadRepository.js';
 import { toE164India, normalizePhone } from '../../utils/identity.js';
-import { OPEN_LEAD_STATUSES } from '../../config/leadConstants.js';
+import { OPEN_LEAD_STATUSES, isWhatsAppOnlyLead } from '../../config/leadConstants.js';
 import { assistantConfig, HANDOFF_LABELS } from '../../config/whatsappAssistant.js';
 import { STAFF_TEAMS, gtmRoleOf } from '../../config/staff.js';
 import { isOptedOut } from '../whatsapp/optOutService.js';
@@ -62,6 +62,8 @@ export async function leadForPhone(phone) {
     id: String(lead._id),
     name: lead.name || '',
     status: lead.status,
+    // Only WhatsApp signals → it is on the WhatsApp leads sheet, not Website leads.
+    channel: isWhatsAppOnlyLead(lead) ? 'whatsapp' : 'website',
     owner: lead.assignedRep ? { repId: String(lead.assignedRep._id), name: lead.assignedRep.name || '', userId: lead.assignedRep.user ? String(lead.assignedRep.user) : null } : null,
   };
 }
@@ -141,6 +143,8 @@ export async function summary() {
   const config = assistantConfig(toE164India);
   return {
     mode: config.mode,
+    // first_reply: Sprocket sends ONE welcome per new chat; every_message: Rexa answers each message.
+    style: config.style,
     assistantName: config.assistantName,
     needsHuman: await conversations.countNeedsHuman(),
   };
@@ -181,6 +185,10 @@ export async function getChat(rawPhone, { user = null, now = new Date() } = {}) 
     lastInboundAt: c.lastInboundAt || null,
     lead: await leadForPhone(phone),
     owner: ownerOf(c),
+    // Sprocket's one welcome reply: scheduled (with when), sent, skipped (and why)…
+    firstReply: c.firstReply?.state
+      ? { state: c.firstReply.state, dueAt: c.firstReply.dueAt || null, at: c.firstReply.at || null, note: c.firstReply.note || null }
+      : null,
     canMove: !!user && canMove(user),
     reply: {
       allowed: !!user && canReplyToChat(user, c),

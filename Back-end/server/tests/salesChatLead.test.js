@@ -47,9 +47,22 @@ describe('chat → lead', () => {
     const res = await get(token, `/whatsapp-chats/${encodeURIComponent(RAVI)}`);
     expect(res.status).toBe(200);
     expect(res.body.chat.lead).toEqual({
-      id: String(lead._id), name: 'Ravi', status: 'contacted',
+      id: String(lead._id), name: 'Ravi', status: 'contacted', channel: 'website',
       owner: { repId: String(rep._id), name: 'Anu', userId: String(user._id) },
     });
+  });
+
+  it('still finds a WhatsApp-only lead (hidden from Website leads), marked as whatsapp', async () => {
+    const { token } = await login('staff', { team: 'sales' });
+    const lead = await Lead.create({
+      identityKey: 'phone:9876543210', name: 'Ravi', phone: '9876543210', status: 'new',
+      sources: [{ type: 'whatsapp_chat' }],
+    });
+    await conversations.recordInbound(RAVI, { waId: 'wamid.1', text: 'hi' });
+
+    const res = await get(token, `/whatsapp-chats/${encodeURIComponent(RAVI)}`);
+    expect(res.status).toBe(200);
+    expect(res.body.chat.lead).toMatchObject({ id: String(lead._id), channel: 'whatsapp' });
   });
 
   it('an open lead wins over a newer closed one; no lead → null', async () => {

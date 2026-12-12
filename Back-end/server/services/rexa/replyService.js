@@ -83,8 +83,10 @@ export async function acceptInbound(msg, now = new Date()) {
     at: now,
   });
   // Stored whatever the assistant's mode: the sales panel is where people read and
-  // answer these chats. Only the automatic reply waits on AI_REPLY_MODE.
-  if (config.mode !== 'off') enqueueReply(phone, waId, config.debounceMs);
+  // answer these chats. Only the automatic reply waits on AI_REPLY_MODE — and with
+  // AI_REPLY_STYLE=first_reply (the default) the webhook books Sprocket's ONE welcome
+  // reply instead (services/rexa/firstReplyService.js); Rexa stays quiet.
+  if (config.mode !== 'off' && config.style === 'every_message') enqueueReply(phone, waId, config.debounceMs);
   return outcome;
 }
 
@@ -244,6 +246,8 @@ async function deliver(phone, conv, ids, { text, by, handoff, tools }, plan, { f
 export async function processReply({ phone }, { finalAttempt = false, now = new Date(), fetchImpl } = {}) {
   const config = assistantConfig(toE164India);
   if (config.mode === 'off') return { status: 'off' };
+  // first_reply: a Rexa job queued before the switch must not reply on top of Sprocket.
+  if (config.style !== 'every_message') return { status: 'off' };
 
   const conv = await conversations.acquireLease(phone, now);
   if (!conv) {

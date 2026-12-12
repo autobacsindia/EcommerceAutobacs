@@ -34,10 +34,10 @@ import salesRepRepository from '../repositories/salesRepRepository.js';
 import userRepository from '../repositories/userRepository.js';
 import { STAFF_TEAMS, gtmRoleOf } from '../config/staff.js';
 import {
-  LEAD_STATUSES, OPEN_LEAD_STATUSES, NURTURE_SOURCE, LEAD_QUIET_DAYS,
+  LEAD_STATUSES, OPEN_LEAD_STATUSES, NURTURE_SOURCE, LEAD_QUIET_DAYS, WEBSITE_LEAD, WHATSAPP_ONLY_LEAD,
   FOLLOW_UP_STATUSES, FOLLOW_UP_STATUS_KEYS, FOLLOW_UP_NOTE_MAX,
 } from '../config/leadConstants.js';
-import { and, keysetPage, plainQuery, searchWords, searchClauses, isObjectId } from '../utils/listQuery.js';
+import { and, keysetPage, plainQuery, searchWords, searchClauses, isObjectId, istDayStart, istRange } from '../utils/listQuery.js';
 import { phoneSearchPattern, normalizePhone, normalizeEmail } from '../utils/identity.js';
 import { cleanRichTextWithin, richTextToPlain } from '../utils/richText.js';
 import { canSeeChats, chatForLeadPhone } from './rexa/chatPanelService.js';
@@ -232,7 +232,37 @@ function searchClause(q) {
 }
 
 /**
- * GET /staff/leads?view=all|free|mine|person&rep=&status=open|all|new|…&q=&sort=score|newest|updated&cursor=
+ * Which sheet: `website` (the default — every lead with a website signal) or
+ * `whatsapp` (leads whose only signal is a WhatsApp chat). The WhatsApp sheet is not
+ * a menu tab: the WhatsApp chats screen links to it from a chat's lead, so the lead's
+ * history and Follow up are still one click away. See config/leadConstants.js.
+ */
+export const TEAM_LEAD_CHANNELS = ['website', 'whatsapp'];
+const channelClause = (channel) => (channel === 'whatsapp' ? WHATSAPP_ONLY_LEAD : WEBSITE_LEAD);
+
+/** A picked range longer than this is refused: the sheet is a worklist, not a report. */
+export const TEAM_LEAD_MAX_RANGE_DAYS = 366;
+
+/**
+ * ?from=YYYY-MM-DD&to=YYYY-MM-DD → leads that came in on those India days (both ends
+ * included; one day = from and to the same). Either end alone is open-ended.
+ * Applied in the query itself, so cursor pages stay correct and bounded.
+ */
+function dateClause(from, to) {
+  if (!from && !to) return null;
+  if ((from && !istDayStart(from)) || (to && !istDayStart(to))) throw fail('Pick a real date.', 400);
+  const start = istDayStart(from);
+  const end = istDayStart(to);
+  if (start && end) {
+    if (end < start) throw fail('The end date is before the start date.', 400);
+    if ((end - start) / 86_400_000 >= TEAM_LEAD_MAX_RANGE_DAYS) throw fail(`Pick at most ${TEAM_LEAD_MAX_RANGE_DAYS} days.`, 400);
+  }
+  return { createdAt: istRange(from, to) };
+}
+
+/**
+ * GET /staff/leads?view=all|free|mine|person&rep=&status=open|all|new|…&q=&sort=score|newest|updated
+ *   &channel=website|whatsapp&from=YYYY-MM-DD&to=YYYY-MM-DD&cursor=
  * Keyset-paged (never skip). Dormant sign-ups (the admin "Nurture" bucket) are not
  * on the sheet: they are a marketing list, not people to ring.
  */
@@ -255,6 +285,9 @@ export async function listTeamLeads(actor, params = {}) {
 
   const query = and(
     { primarySource: { $ne: NURTURE_SOURCE } },
+    // WhatsApp-only leads live on the WhatsApp chats screen, not on Website leads.
+    channelClause(f.channel),
+    dateClause(f.from, f.to),
     statusClause(f.status),
     owner,
     followUpClause(f.followUp),

@@ -55,6 +55,32 @@ export const FOLLOW_UP_NOTE_MAX = 500;
 // won/lost are closed and excluded. Single source of truth for the triplet.
 export const OPEN_LEAD_STATUSES = ['new', 'contacted', 'qualified'];
 
+/*
+  WhatsApp leads vs Website leads (owner, 2026-12-12: "keep WhatsApp leads out of
+  Website leads"). A lead whose ONLY signals are WhatsApp chats came in on
+  WhatsApp: it is worked from the WhatsApp chats screen (the chat has an owner
+  there) and is not on the Website leads sheet, its hot-soup alerts or its counts.
+  A person who ALSO did something on the website (a consultation, a cart, a
+  failed payment…) stays on Website leads — that signal is the website's.
+
+  Display and filtering only: no lead is changed, moved or deleted. A lead with no
+  sources at all (none exist today) counts as a website lead, so nothing vanishes.
+
+  `$nor`, not `$or`: these are merged into filters that already carry their own
+  `$or` (keyset cursors), and two `$or` keys in one object would overwrite.
+*/
+export const WHATSAPP_SOURCE = 'whatsapp_chat';
+export const WHATSAPP_ONLY_LEAD = Object.freeze({
+  'sources.type': WHATSAPP_SOURCE,
+  sources: { $not: { $elemMatch: { type: { $ne: WHATSAPP_SOURCE } } } },
+});
+export const WEBSITE_LEAD = Object.freeze({ $nor: [WHATSAPP_ONLY_LEAD] });
+/** The same rule for one lead already in memory. */
+export const isWhatsAppOnlyLead = (lead) => {
+  const types = (lead?.sources || []).map((s) => s?.type);
+  return types.length > 0 && types.every((t) => t === WHATSAPP_SOURCE);
+};
+
 // Source types that represent a fresh, rep-workable action BY THE PERSON. When a
 // new one of these lands on a CLOSED lead (won/lost), it starts a new sales cycle
 // (reopen-with-history). `dormant_user` is deliberately EXCLUDED: it's a passive,
