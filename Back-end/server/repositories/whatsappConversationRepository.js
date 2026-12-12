@@ -127,6 +127,66 @@ const whatsappConversationRepository = {
     return 'new';
   },
 
+  // ── the one automatic welcome reply (services/rexa/firstReplyService.js) ──
+
+  /**
+   * Book the welcome reply for this chat: true for exactly ONE caller per chat, ever
+   * (the chat's 90-day life). Only a chat nobody has written to yet: no staff, assistant
+   * or system message already in it.
+   */
+  async scheduleFirstReply(phone, dueAt, now = new Date()) {
+    const res = await WhatsAppConversation.updateOne(
+      { _id: phone, 'firstReply.state': { $exists: false }, 'messages.dir': { $ne: 'out' } },
+      { $set: { firstReply: { state: 'scheduled', dueAt, at: now } } },
+    );
+    return res.modifiedCount === 1;
+  },
+
+  /**
+   * Take the scheduled welcome reply to write it. A claim older than `staleMs` (the
+   * worker died while writing) can be taken again — nothing was sent from `claimed`.
+   * @returns the chat (lean) or null when it is not this caller's to write.
+   */
+  claimFirstReply: (phone, now = new Date(), staleMs = REPLY_LEASE_MS) => WhatsAppConversation.findOneAndUpdate(
+    {
+      _id: phone,
+      $or: [
+        { 'firstReply.state': 'scheduled' },
+        { 'firstReply.state': 'claimed', 'firstReply.claimedAt': { $lte: new Date(now.getTime() - staleMs) } },
+      ],
+    },
+    { $set: { 'firstReply.state': 'claimed', 'firstReply.claimedAt': now } },
+    { new: true },
+  ).lean(),
+
+  /**
+   * The last gate before the provider call, in ONE atomic write: still ours, no person
+   * has paused the chat, and no team message is in it. Marked `sending` BEFORE the
+   * send, so a crash or retry can lose the welcome but never send it twice.
+   * @returns {Promise<boolean>}
+   */
+  async commitFirstReply(phone, now = new Date()) {
+    const res = await WhatsAppConversation.updateOne(
+      {
+        _id: phone,
+        'firstReply.state': 'claimed',
+        paused: { $ne: true },
+        messages: { $not: { $elemMatch: { dir: 'out', by: 'staff' } } },
+      },
+      { $set: { 'firstReply.state': 'sending', 'firstReply.at': now } },
+    );
+    return res.modifiedCount === 1;
+  },
+
+  /** Move the welcome reply on from `from` (one state or a list) to `state`. */
+  async settleFirstReply(phone, from, state, note = '', now = new Date()) {
+    const res = await WhatsAppConversation.updateOne(
+      { _id: phone, 'firstReply.state': { $in: [].concat(from) } },
+      { $set: { 'firstReply.state': state, 'firstReply.at': now, ...(note ? { 'firstReply.note': String(note).slice(0, 300) } : {}) } },
+    );
+    return res.modifiedCount === 1;
+  },
+
   /** Record how a claimed staff send ended: sent (with the wamid), shadow or failed. */
   settleStaffSend: (phone, key, { state, waId, note }) => WhatsAppConversation.updateOne(
     { _id: phone },

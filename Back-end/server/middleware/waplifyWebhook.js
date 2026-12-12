@@ -22,7 +22,8 @@
  *     panel and handed to the customer assistant (services/rexa/replyService.js),
  *     which does not answer while AI_REPLY_MODE is off; a first sighting also creates
  *     or refreshes the sales lead (services/rexa/enquiryLeadService.js, never fails
- *     the webhook). Message content is never logged.
+ *     the webhook). A brand-new chat also books Sprocket's one welcome reply
+ *     (services/rexa/firstReplyService.js). Message content is never logged.
  * Anything else → 200 and ignored, so Waplify does not retry it.
  *
  * Waplify retries on 429/5xx/timeouts, so a database blip answers 500. Re-applying is
@@ -36,6 +37,7 @@ import { handleReply } from '../services/whatsapp/optOutService.js';
 import { acceptInbound } from '../services/rexa/replyService.js';
 import { syncEnquiryLead } from '../services/rexa/enquiryLeadService.js';
 import { assignOwnerIfNone } from '../services/rexa/chatOwnerService.js';
+import { scheduleFirstReply } from '../services/rexa/firstReplyService.js';
 
 const STATUS_EVENTS = Object.freeze({
   'message.sent': 'sent',
@@ -96,6 +98,9 @@ export default async function waplifyWebhook(req, res, next) {
             await syncEnquiryLead(msg);
             // After the lead, so a lead that already has an owner gives the chat to them.
             await assignOwnerIfNone(msg.contact_phone);
+            // A brand-new chat books Sprocket's ONE welcome reply (once per chat,
+            // atomic; nothing when a person already wrote or the reply is off).
+            await scheduleFirstReply(msg.contact_phone);
           }
         }
       }

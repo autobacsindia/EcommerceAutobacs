@@ -23,6 +23,31 @@ import { DEFAULT_SPROCKET_MODEL } from './sprocket.js';
 
 export const AI_REPLY_MODES = Object.freeze(['off', 'shadow', 'allowlist', 'live']);
 
+/**
+ * AI_REPLY_STYLE — WHAT the automatic reply is (AI_REPLY_MODE above still decides
+ * whether anything is sent at all):
+ *   first_reply    (default, owner 2026-12-12) ONE welcome message per new chat,
+ *                  written by Sprocket in the team's voice, and only if nobody from
+ *                  the team answered first. Rexa's per-message replies are off.
+ *                  See services/rexa/firstReplyService.js.
+ *   every_message  the earlier behaviour: Rexa answers every customer message.
+ * Exactly one of the two runs, never both, so a customer never gets two automatic
+ * replies to one message. Anything unrecognised → first_reply.
+ */
+export const AI_REPLY_STYLES = Object.freeze(['first_reply', 'every_message']);
+
+/** Inside office hours: wait this long for a person to answer before Sprocket does. */
+export const DEFAULT_FIRST_REPLY_WAIT_MS = 5 * 60 * 1000;
+
+/**
+ * Outside office hours nobody is coming, so Sprocket answers almost at once — after a
+ * short pause, so "hi" + "do you have mats for Thar" are read as one enquiry.
+ */
+export const FIRST_REPLY_CLOSED_WAIT_MS = 30 * 1000;
+
+/** What the team panel calls the first-reply writer. */
+export const FIRST_REPLY_NAME = 'Sprocket';
+
 /** What customers call the assistant. */
 export const DEFAULT_ASSISTANT_NAME = 'Rexa';
 
@@ -117,6 +142,15 @@ export function getAiReplyMode() {
   return 'off';
 }
 
+/** first_reply | every_message. */
+export function getAiReplyStyle() {
+  const raw = String(process.env.AI_REPLY_STYLE || '').trim().toLowerCase();
+  if (!raw) return 'first_reply';
+  if (AI_REPLY_STYLES.includes(raw)) return raw;
+  warnOnce(`style:${raw}`, `[Rexa] AI_REPLY_STYLE="${raw}" not recognised — using first_reply`);
+  return 'first_reply';
+}
+
 /**
  * @param {(phone: string) => string|null} toE164
  * @returns {object} config; `mode: 'off'` when the assistant must do nothing.
@@ -134,11 +168,20 @@ export function assistantConfig(toE164) {
       .map((s) => (toE164 ? toE164(s.trim()) : s.trim()))
       .filter(Boolean),
   );
+  const style = getAiReplyStyle();
   return {
     mode,
+    style,
     allowlist,
-    assistantName: String(process.env.AI_REPLY_NAME || '').trim().slice(0, 30) || DEFAULT_ASSISTANT_NAME,
+    // first_reply: the panel says "Sprocket" (it writes as the team, never by name).
+    assistantName: style === 'first_reply'
+      ? FIRST_REPLY_NAME
+      : String(process.env.AI_REPLY_NAME || '').trim().slice(0, 30) || DEFAULT_ASSISTANT_NAME,
     model: String(process.env.AI_REPLY_MODEL || '').trim() || DEFAULT_SPROCKET_MODEL,
+    // The first reply is Sprocket's: it follows SPROCKET_MODEL (Haiku on Railway).
+    firstReplyModel: String(process.env.SPROCKET_MODEL || '').trim()
+      || String(process.env.AI_REPLY_MODEL || '').trim() || DEFAULT_SPROCKET_MODEL,
+    firstReplyWaitMs: Math.floor(num(Number(process.env.AI_FIRST_REPLY_WAIT_MINUTES) * 60_000, DEFAULT_FIRST_REPLY_WAIT_MS)),
     effort: EFFORTS.includes(process.env.AI_REPLY_EFFORT) ? process.env.AI_REPLY_EFFORT : 'low',
     maxTokens: Math.floor(num(process.env.AI_REPLY_MAX_TOKENS, DEFAULT_MAX_TOKENS)),
     maxToolRounds: Math.floor(num(process.env.AI_REPLY_MAX_TOOL_ROUNDS, DEFAULT_MAX_TOOL_ROUNDS)),
