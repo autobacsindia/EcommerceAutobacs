@@ -7,7 +7,7 @@ import { type ReactNode } from 'react';
 import { Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
-import { CHROME_FONT_SCALE, isDark, colors, elevation, font, inr, radius, spacing, type, fs } from '../theme';
+import { CHROME_FONT_SCALE, colors, elevation, font, inr, radius, spacing, type, fs } from '../theme';
 import { PressScale, type HapticKind } from './motion';
 import { StripeLoader, Stripes } from './loaders';
 
@@ -33,8 +33,9 @@ export function Overline({ children, onDark, style }: { children: ReactNode; onD
 export type ButtonVariant = 'primary' | 'green' | 'outline' | 'ghost' | 'light' | 'outlineLight';
 
 const BTN: Record<ButtonVariant, { bg: string; fg: string; border: string; onDarkLoader: boolean }> = {
-  /** Ink-black pill — the default call to action ("Buy now", "Continue"). */
-  primary: { bg: colors.ink, fg: colors.onInk, border: colors.ink, onDarkLoader: !isDark },
+  /** Brand-green pill — the default call to action ("Continue", "Try again").
+   *  Was ink-black; the premium look (owner, 2026-12-12) makes green the action colour. */
+  primary: { bg: colors.green, fg: colors.white, border: colors.green, onDarkLoader: true },
   /** Brand green — use for the one green action on a screen ("Add to cart", "Pay"). */
   green: { bg: colors.green, fg: colors.white, border: colors.green, onDarkLoader: true },
   /** Hairline ink outline — secondary action. */

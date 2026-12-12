@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { htmlToText } from '../htmlText.ts';
+import { aboutBlocks, htmlToText } from '../htmlText.ts';
 
 test('headings and paragraphs stay apart', () => {
   const html = '<h3>Nitro Gas Technology</h3><p>Gas-charged shocks reduce fade.</p><h3>Smoother Ride</h3><p>Better control.</p>';
@@ -27,4 +27,14 @@ test('plain text and empty input pass through', () => {
   assert.equal(htmlToText(''), '');
   assert.equal(htmlToText(null), '');
   assert.equal(htmlToText(undefined), '');
+});
+
+test('aboutBlocks: short unpunctuated lines become headings, sentences stay paragraphs', () => {
+  const b = aboutBlocks('Heavy-Duty Tubular Construction\nStrong tubular metal is built for durability.\n• Fits Bolero\nMade for the Bolero');
+  assert.deepEqual(b.map((x) => x.kind), ['heading', 'para', 'bullet', 'para']);
+  assert.equal(b[2].text, 'Fits Bolero');
+});
+
+test('aboutBlocks: empty text gives no blocks', () => {
+  assert.deepEqual(aboutBlocks(''), []);
 });
