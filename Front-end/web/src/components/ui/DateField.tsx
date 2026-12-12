@@ -5,7 +5,6 @@ import {
   type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   MONTH_NAMES, autoSlash, dateInWords, daysInMonth, formatDayFirst, isoDay, parseDayFirst,
   rangeProblem, splitIso, timeInWords, todayIso,
@@ -25,6 +24,14 @@ import {
  * block form submission like the native ones, and `name` posts the ISO value.
  */
 
+/* Inline icons: no icon-library import, so a test that stubs that library cannot break the box. */
+const svgProps = { 'aria-hidden': true, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+const CalendarDays = ({ className }: { className?: string }) => (
+  <svg {...svgProps} className={className}><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
+);
+const ChevronLeft = ({ className }: { className?: string }) => <svg {...svgProps} className={className}><path d="m15 18-6-6 6-6" /></svg>;
+const ChevronRight = ({ className }: { className?: string }) => <svg {...svgProps} className={className}><path d="m9 18 6-6-6-6" /></svg>;
+
 type BaseProps = Omit<InputHTMLAttributes<HTMLInputElement>,
   'type' | 'value' | 'defaultValue' | 'onChange' | 'min' | 'max' | 'size'>;
 
@@ -41,6 +48,8 @@ export type DateFieldProps = BaseProps & {
   wrapperClassName?: string;
   /** Hide the "8 December 2026" line (e.g. when a parent shows its own words). */
   hideWords?: boolean;
+  /** Internal (DateTimeField): a pasted `YYYY-MM-DDTHH:mm` hands its time here. */
+  onTimePasted?: (time: string) => void;
 };
 
 const EXAMPLE = 'e.g. 08/12/2026';
@@ -48,7 +57,7 @@ const INVALID = `Not a real date. Type day/month/year, ${EXAMPLE}.`;
 
 export function DateField({
   value, defaultValue, onChange, min, max, className = '', wrapperClassName = '', hideWords = false,
-  id, name, disabled, readOnly, required, onBlur, placeholder = 'DD/MM/YYYY', ...rest
+  id, name, disabled, readOnly, required, onBlur, placeholder = 'DD/MM/YYYY', onTimePasted, ...rest
 }: DateFieldProps) {
   const controlled = value !== undefined;
   const autoId = useId();
@@ -89,6 +98,14 @@ export function DateField({
   };
 
   const onType = (raw: string) => {
+    // A whole ISO date-time pasted in (2026-12-08T15:30): the day goes here, the time to its box.
+    const stamp = onTimePasted ? /^\s*(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/.exec(raw) : null;
+    if (stamp && parseDayFirst(stamp[1])) {
+      onTimePasted?.(stamp[2]); // first, so the parent sends day + time together
+      setText(formatDayFirst(stamp[1]));
+      send(stamp[1]);
+      return;
+    }
     // A typed "/" right after the one we added for them is swallowed, not doubled.
     const cleaned = raw.replace(/[^\d/.\- ]/g, '').replace(/([/.\- ])[/.\- ]+/g, '$1');
     const nextText = autoSlash(cleaned, text).slice(0, 10);
@@ -141,7 +158,7 @@ export function DateField({
           onClick={() => setOpen((o) => !o)}
           className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-gray-500 hover:text-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-current disabled:opacity-40"
         >
-          <CalendarDays className="h-4 w-4" aria-hidden="true" />
+          <CalendarDays className="h-4 w-4" />
         </button>
       </div>
       {name ? <input type="hidden" name={name} value={iso} /> : null}
@@ -286,7 +303,7 @@ function CalendarPopup({ anchorRef, selected, min, max, onPick, onClose, onClear
     >
       <div className="mb-2 flex items-center gap-1">
         <button type="button" aria-label="Previous month" onClick={() => setFocusDay(shiftMonth(focusDay, -1))}
-          className="rounded p-1 hover:bg-gray-100"><ChevronLeft className="h-4 w-4" aria-hidden="true" /></button>
+          className="rounded p-1 hover:bg-gray-100"><ChevronLeft className="h-4 w-4" /></button>
         <select aria-label="Month" value={p.month} onChange={(e) => setFocusDay(isoDay(p.year, Number(e.target.value), Math.min(p.day, daysInMonth(p.year, Number(e.target.value)))))}
           className="flex-1 rounded border border-gray-200 bg-white px-1 py-0.5 text-sm">
           {MONTH_NAMES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
@@ -296,7 +313,7 @@ function CalendarPopup({ anchorRef, selected, min, max, onPick, onClose, onClear
           {years.map((y) => <option key={y} value={y}>{y}</option>)}
         </select>
         <button type="button" aria-label="Next month" onClick={() => setFocusDay(shiftMonth(focusDay, 1))}
-          className="rounded p-1 hover:bg-gray-100"><ChevronRight className="h-4 w-4" aria-hidden="true" /></button>
+          className="rounded p-1 hover:bg-gray-100"><ChevronRight className="h-4 w-4" /></button>
       </div>
       <div ref={gridRef} role="grid" aria-label={`${MONTH_NAMES[p.month - 1]} ${p.year}`}>
         <div role="row" className="grid grid-cols-7 text-center text-[11px] font-medium text-gray-500">
@@ -420,6 +437,7 @@ export function DateTimeField({
   const [time, setTime] = useState(() => full.slice(11, 16));
   const lastSent = useRef(full);
   const timeRef = useRef<HTMLInputElement>(null);
+  const pastedTime = useRef<string | null>(null);
 
   useEffect(() => {
     if (full !== lastSent.current) {
@@ -455,7 +473,13 @@ export function DateTimeField({
           disabled={disabled}
           readOnly={readOnly}
           hideWords
-          onChange={(d) => { setDay(d); send(d, time); }}
+          onChange={(d) => {
+            const t = pastedTime.current ?? time;
+            pastedTime.current = null;
+            setDay(d);
+            send(d, t);
+          }}
+          onTimePasted={(t) => { pastedTime.current = t; setTime(t); }}
         />
         <input
           ref={timeRef}

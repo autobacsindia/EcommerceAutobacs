@@ -9,6 +9,7 @@ import HoldControl, { dayFromToday } from './HoldControl';
 import SalesOrdersList from './SalesOrdersList';
 import QuotationsList from './QuotationsList';
 import { addressBar } from '@/test-utils/addressBarMock';
+import { formatDayFirst } from '@/lib/dayFirstDate';
 
 const get = jest.fn();
 const post = jest.fn();
@@ -31,7 +32,7 @@ describe('HoldControl', () => {
     wrap(<HoldControl base="/staff/sales/quotations/q1" hold={null} what="quotation" onDone={onDone} />);
 
     fireEvent.click(screen.getByRole('button', { name: /On hold – customer thinking/ }));
-    expect(screen.getByLabelText('Follow up on')).toHaveValue(dayFromToday(3));
+    expect(screen.getByLabelText('Follow up on')).toHaveValue(formatDayFirst(dayFromToday(3)));
     fireEvent.change(screen.getByLabelText(/Note/), { target: { value: ' Asking his brother ' } });
     fireEvent.click(screen.getByRole('button', { name: /Put on hold/ }));
 

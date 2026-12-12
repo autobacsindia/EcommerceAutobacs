@@ -87,7 +87,7 @@ it('a shared link opens with its filters, and "Recently paid" is offered on the 
   expect(screen.getByRole('button', { name: 'Paid' })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByRole('combobox', { name: 'Sort' })).toHaveValue('paid_recent');
   expect(screen.getByRole('combobox', { name: 'Paid by' })).toHaveValue('bank');
-  expect(screen.getByLabelText('Dates: from')).toHaveValue('2026-10-01');
+  expect(screen.getByLabelText('Dates: from')).toHaveValue('01/10/2026'); // shown day first
 });
 
 it('"Recently paid" from an old link is not sent for a list that is not paid', async () => {

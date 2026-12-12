@@ -179,6 +179,15 @@ describe('DateTimeField', () => {
     expect(screen.getByText('8 December 2026, 3:30 pm')).toBeInTheDocument();
   });
 
+  it('a pasted ISO date-time fills both boxes at once', () => {
+    const seen: string[] = [];
+    render(<DateTimeField aria-label="Starts" value="" onChange={(n) => seen.push(n)} />);
+    fireEvent.change(screen.getByLabelText('Starts'), { target: { value: '2026-12-08T15:30' } });
+    expect(seen).toEqual(['2026-12-08T15:30']);
+    expect(screen.getByLabelText('Starts')).toHaveValue('08/12/2026');
+    expect(screen.getByLabelText('Time')).toHaveValue('15:30');
+  });
+
   it('shows an existing value', () => {
     render(<DateTimeField aria-label="Ends" value="2026-08-12T09:05" onChange={() => {}} />);
     expect(screen.getByLabelText('Ends')).toHaveValue('12/08/2026');
