@@ -12,6 +12,7 @@ import {
   type DelayControl, type DelayFilters, type DelayPersonRow, type DelayRanking as Ranking,
   TEAM_LABELS, filterParams, officeDuration,
 } from './types';
+import { DateField } from '@/components/ui/DateField';
 
 /*
   Who is holding the most late work — one row per owner, most late steps first,
@@ -45,11 +46,11 @@ export function DelayFiltersBar({ value, onChange, showTeam }: { value: DelayFil
       </label>
       <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
         Due from
-        <input type="date" aria-label="Due from" className={field} value={value.from || ''} onChange={(e) => onChange({ ...value, from: e.target.value })} />
+        <DateField aria-label="Due from" className={field} value={value.from || ''} onChange={(v) => onChange({ ...value, from: v })} />
       </label>
       <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
         Due to
-        <input type="date" aria-label="Due to" className={field} value={value.to || ''} onChange={(e) => onChange({ ...value, to: e.target.value })} />
+        <DateField aria-label="Due to" className={field} value={value.to || ''} onChange={(v) => onChange({ ...value, to: v })} />
       </label>
       {(value.team || value.control || value.from || value.to) && (
         <button type="button" onClick={() => onChange({})} className="pb-2 text-xs font-medium text-blue-700 hover:underline">Clear</button>

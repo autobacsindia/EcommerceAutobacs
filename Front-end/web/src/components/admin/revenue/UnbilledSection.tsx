@@ -7,6 +7,7 @@ import { adminKeys } from '@/hooks/queries/keys';
 import { formatCurrency } from '@/lib/utils';
 import { errorMessage } from '@/components/staff/sales/types';
 import { orderRef, type RevenuePeriod, type UnbilledDecision, type UnbilledRow, type UnbilledState } from './types';
+import { DateField } from '@/components/ui/DateField';
 
 const dateIN = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 /** Today in IST as yyyy-mm-dd — the latest date the form accepts (the server checks too). */
@@ -223,7 +224,7 @@ function AddForm({ onDone }: { onDone: () => void }) {
     >
       <label className="block">Customer<input required maxLength={200} value={f.customerName} onChange={set('customerName')} className={input} /></label>
       <label className="block">Amount received (₹, incl. GST)<input required type="number" min="1" step="0.01" inputMode="decimal" value={f.amount} onChange={set('amount')} className={input} /></label>
-      <label className="block">Date received<input required type="date" max={todayIST()} value={f.receivedAt} onChange={set('receivedAt')} className={input} /></label>
+      <label className="block">Date received<DateField required max={todayIST()} value={f.receivedAt} onChange={(v) => setF((p) => ({ ...p, receivedAt: v }))} className={input} /></label>
       <label className="block">How it was paid (optional)<input maxLength={60} placeholder="Bank transfer, UPI, cash…" value={f.mode} onChange={set('mode')} className={input} /></label>
       <label className="block sm:col-span-2">Proof<input required maxLength={500} placeholder="ClickUp link, quote number or bank reference" value={f.proof} onChange={set('proof')} className={input} /></label>
       <label className="block sm:col-span-2">Note (optional)<input maxLength={500} value={f.note} onChange={set('note')} className={input} /></label>

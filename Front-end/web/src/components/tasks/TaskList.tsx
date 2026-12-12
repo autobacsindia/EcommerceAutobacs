@@ -18,6 +18,7 @@ import {
   MAX_ASSIGNEES, TASK_PRIORITIES, TAGS_MAX, cleanTag, confirmComplete, formatDueDay, formatDuration, listOf, newClientId, peopleOf, projectListOf, projectOf,
   type ProjectStage, type Task, type TaskFilters, type TaskGroupBy, type TaskPriority, type TaskStatus,
 } from './types';
+import { DateField } from '@/components/ui/DateField';
 
 /** The round tick at the start of a row: one click marks the task done (or opens it again). */
 export function CompleteButton({ t, onToggle, busy }: { t: Task; onToggle: () => void; busy: boolean }) {
@@ -240,10 +241,9 @@ function QuickChips({ extras, ids, onChange, noPeople = false }: { extras: Quick
       />
       )}
       {dating || extras.dueOn ? (
-        <input
-          type="date"
+        <DateField
           value={extras.dueOn || ''}
-          onChange={(e) => onChange({ dueOn: e.target.value || null })}
+          onChange={(v) => onChange({ dueOn: v || null })}
           onBlur={() => setDating(false)}
           autoFocus={dating && !extras.dueOn}
           aria-label="Due date"
@@ -372,10 +372,9 @@ export function QuickAdd({ status, assigneeId, listId, projectId, projectListId,
         />
         {!board && (
           // The list's quick add offers the date beside the name (optional in To Do and in a project).
-          <input
-            type="date"
+          <DateField
             value={extras.dueOn || ''}
-            onChange={(e) => setExtras((x) => ({ ...x, dueOn: e.target.value || null }))}
+            onChange={(v) => setExtras((x) => ({ ...x, dueOn: v || null }))}
             aria-label="Due date"
             title={needsDue || extras.dueOn ? 'Due date' : 'Due date (optional)'}
             required={dueRequired(status, !!projectId)}

@@ -26,6 +26,7 @@ import { SupplierRefundLine } from './SupplierCredit';
 import { CreditControl, CreditSum } from './RequestCredit';
 import RichText from '@/components/ui/RichText';
 import { heldByText } from './HoldLine';
+import { DateTimeField } from '@/components/ui/DateField';
 
 /** The server takes up to three payment screenshots per payment. */
 const MAX_PROOFS = MAX_ATTACHMENTS;
@@ -474,7 +475,7 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
                       <input aria-label="Payment reference" className={input} value={pay.reference} onChange={(e) => setPay({ ...pay, reference: e.target.value })} placeholder="Payout ID / UTR (optional)" />
                       <SlipFieldTag source={slip.tag('reference', pay.reference)} />
                       <label className="text-xs text-gray-600 sm:col-span-2">Transaction date &amp; time (when the money was sent)<SlipFieldTag source={slip.tag('transactionAt', pay.at)} />
-                        <input type="datetime-local" aria-label="Transaction date and time" className={`${input} mt-1`} max={toLocalInput()} required value={pay.at} onChange={(e) => setPay({ ...pay, at: e.target.value })} />
+                        <DateTimeField aria-label="Transaction date and time" className={`${input} mt-1`} max={toLocalInput()} required value={pay.at} onChange={(v) => setPay({ ...pay, at: v })} />
                       </label>
                     </div>
                     <div className="text-sm">

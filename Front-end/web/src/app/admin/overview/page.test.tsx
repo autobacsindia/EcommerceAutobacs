@@ -82,8 +82,9 @@ it('opens on today: Next and Today are off, the date can\'t go past today', asyn
   expect(screen.getByRole('button', { name: 'Next day' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Today' })).toBeDisabled();
   const input = screen.getByLabelText('Day');
-  expect(input).toHaveValue('2026-10-15');
-  expect(input).toHaveAttribute('max', '2026-10-15');
+  expect(input).toHaveValue('15/10/2026'); // shown day first
+  fireEvent.change(input, { target: { value: '16/10/2026' } });
+  expect(screen.getByText('Choose 15 October 2026 or earlier.')).toBeInTheDocument();
   expect(screen.queryByText(/Now — not for this date/)).not.toBeInTheDocument();
   expect(within(screen.getByRole('region', { name: 'Teams' })).getByText('2 today · 9 actions this week')).toBeInTheDocument();
 

@@ -7,6 +7,7 @@ import {
   type EntryFilters, type IncentiveEntry,
 } from '@/lib/incentives';
 import EntityLink from '@/components/ui/EntityLink';
+import { DateField } from '@/components/ui/DateField';
 
 /**
  * Every Roav Points entry, for everyone: who, how many points, the order (or
@@ -43,11 +44,11 @@ export default function RoavPointsEntries() {
       <div className="flex flex-wrap items-end gap-3 rounded-lg border border-gray-200 bg-white p-3 text-sm">
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-gray-500">From</span>
-          <input type="date" value={filters.from} max={filters.to} onChange={(e) => e.target.value && set({ from: e.target.value })} className="rounded-lg border border-gray-300 px-2 py-1.5" />
+          <DateField value={filters.from} max={filters.to} onChange={(v) => v && set({ from: v })} className="rounded-lg border border-gray-300 px-2 py-1.5" />
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-gray-500">To</span>
-          <input type="date" value={filters.to} min={filters.from} onChange={(e) => e.target.value && set({ to: e.target.value })} className="rounded-lg border border-gray-300 px-2 py-1.5" />
+          <DateField value={filters.to} min={filters.from} onChange={(v) => v && set({ to: v })} className="rounded-lg border border-gray-300 px-2 py-1.5" />
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-gray-500">Person</span>

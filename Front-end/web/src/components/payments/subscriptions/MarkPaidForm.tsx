@@ -9,6 +9,7 @@ import SlipReadStatus, { SlipFieldTag } from '../SlipReadStatus';
 import { useSlipReader } from '../slipReader';
 import { errorMessage } from '../api';
 import { billText, dayText, looksLikeCardNumber, markPaid, type PaidVia, type Subscription } from './api';
+import { DateField } from '@/components/ui/DateField';
 
 const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const label = 'mb-1 block text-sm font-medium text-gray-800';
@@ -145,7 +146,7 @@ export default function MarkPaidForm({ item: s, onCancel, onDone }: {
             </div>
             <div>
               <label className={label} htmlFor="sd-on">Paid on<SlipFieldTag source={slip.tag('date', paidOn)} /></label>
-              <input id="sd-on" type="date" className={input} max={todayIst()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+              <DateField id="sd-on" className={input} max={todayIst()} value={paidOn} onChange={(v) => setPaidOn(v)} />
             </div>
             <div>
               <label className={label} htmlFor="sd-ref">Reference / UTR<SlipFieldTag source={slip.tag('reference', reference)} /></label>

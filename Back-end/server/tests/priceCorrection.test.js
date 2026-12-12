@@ -468,6 +468,28 @@ it('pay: the record and the Payment row land together; a failed Payment write is
   expect((await Payment.findById(o.paymentId).lean()).refundAmount).toBe(800);
 });
 
+it('pay: a payout dated the order\'s own day is allowed; the day before is refused (IST days)', async () => {
+  const istDay = (d) => new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10);
+  // Order placed yesterday at 3 pm IST; the panel sends the payout date only.
+  const yesterday = new Date(Date.now() - 86400000);
+  const placedAt = new Date(`${istDay(yesterday)}T15:00:00+05:30`);
+  const dayBefore = istDay(new Date(placedAt.getTime() - 86400000));
+  const admin = await login('admin');
+
+  const o = await paidOrder({ withPayment: false });
+  await Order.collection.updateOne({ _id: new mongoose.Types.ObjectId(o.id) }, { $set: { createdAt: placedAt } });
+  const id = (await raise(admin, o.id, form(o.lineA, 800)).expect(201)).body.correction.id;
+  await act(admin, o.id, id, 'approve').expect(200);
+
+  const early = await act(admin, o.id, id, 'pay', { ...utr, paidAt: dayBefore });
+  expect(early.status).toBe(400);
+  expect(early.body.message).toMatch(/before this order was placed/);
+
+  const same = await act(admin, o.id, id, 'pay', { ...utr, paidAt: istDay(placedAt) });
+  expect(same.status).toBe(200);
+  expect(same.body.correction.status).toBe('paid');
+});
+
 it('pay: two people recording the same payout at once count it on the Payment row once', async () => {
   const o = await paidOrder();
   const admin = await login('admin');

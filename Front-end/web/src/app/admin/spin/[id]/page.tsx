@@ -11,6 +11,7 @@ import { PREVIEW_TOOLS_ENABLED } from '@/lib/previewTools';
 import { formatDateTimeIST } from '@/lib/datetime';
 import type { SpinCampaign, SpinPrize, OddsPreview, PublishFieldError, PrizeKind } from '@/types/spin';
 import { usePanel } from '@/lib/usePanel';
+import { DateTimeField } from '@/components/ui/DateField';
 
 /**
  * Admin — one Spin-to-Win campaign: its prizes, its real odds, and the publish gate.
@@ -50,7 +51,7 @@ const emptyPrize = () => ({
   imageUrl: null as string | null,
 });
 
-/** ISO → the value a <input type="datetime-local"> expects, in the admin's own timezone. */
+/** ISO → the value a <DateTimeField> expects, in the admin's own timezone. */
 const toLocalInput = (iso: string | null | undefined) => {
   if (!iso) return '';
   const d = new Date(iso);
@@ -516,19 +517,17 @@ export default function SpinCampaignDetailPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <label className="text-sm">
             <span className="mb-1 block font-medium text-gray-700">Starts</span>
-            <input
-              type="datetime-local"
+            <DateTimeField
               value={settings.startsAt}
-              onChange={(e) => setSettings({ ...settings, startsAt: e.target.value })}
+              onChange={(v) => setSettings({ ...settings, startsAt: v })}
               className="w-full rounded-lg border border-gray-300 px-3 py-2"
             />
           </label>
           <label className="text-sm">
             <span className="mb-1 block font-medium text-gray-700">Ends</span>
-            <input
-              type="datetime-local"
+            <DateTimeField
               value={settings.endsAt}
-              onChange={(e) => setSettings({ ...settings, endsAt: e.target.value })}
+              onChange={(v) => setSettings({ ...settings, endsAt: v })}
               className="w-full rounded-lg border border-gray-300 px-3 py-2"
             />
           </label>

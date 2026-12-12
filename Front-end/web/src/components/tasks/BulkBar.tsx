@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Trash2, CalendarClock, CircleDot, Flag, Tag, User, X } from 'lucide-react';
 import { useAssignees } from './TaskForm';
 import { useBulkUpdate } from './hooks';
@@ -8,6 +8,7 @@ import {
   BULK_MAX, TASK_PRIORITIES, TASK_STATUSES, cleanTag, isPastDay, personLabel,
   type BulkChange, type Task, type TaskPriority, type TaskStatus,
 } from './types';
+import { DatePickerButton } from '@/components/ui/DateField';
 
 /*
   The bar is dark on the light theme and light on the dark one (the panel
@@ -18,11 +19,6 @@ import {
 const control = 'h-8 cursor-pointer rounded-lg border-0! bg-transparent! pl-1 pr-6 text-sm font-medium text-inherit! hover:bg-white/10! focus:outline-none focus:ring-2 focus:ring-white/40';
 const action = 'inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium hover:bg-white/10 disabled:opacity-40';
 
-/** Open a date input's picker; older browsers without showPicker() get focus + click. */
-function openPicker(el: HTMLInputElement | null) {
-  if (!el) return;
-  try { el.showPicker(); } catch { el.focus(); el.click(); }
-}
 
 /**
  * "3 selected": change status, person, due date, priority or tags of every ticked
@@ -34,7 +30,6 @@ export default function BulkBar({ tasks, onClear, canChangeAssignee }: { tasks: 
   const people = useAssignees();
   const [tagging, setTagging] = useState(false);
   const [tag, setTag] = useState('');
-  const dateRef = useRef<HTMLInputElement>(null);
   if (tasks.length === 0) return null;
 
   const tooMany = tasks.length > BULK_MAX;
@@ -79,24 +74,16 @@ export default function BulkBar({ tasks, onClear, canChangeAssignee }: { tasks: 
         </label>
       )}
 
-      <span className="relative inline-flex">
-        <button type="button" disabled={busy} onClick={() => openPicker(dateRef.current)} className={action}><CalendarClock aria-hidden className="h-4 w-4" /> Due</button>
-        {/* The browser's own date picker, opened by the button; invisible itself. */}
-        <input
-          ref={dateRef}
-          type="date"
-          tabIndex={-1}
-          aria-label="Set due date"
-          onChange={(e) => {
-            const v = e.target.value;
-            e.target.value = '';
-            if (!v) return;
-            if (isPastDay(v) && !window.confirm('This date has already passed, so these tasks will show as late. Use it anyway?')) return;
-            apply({ dueOn: v });
-          }}
-          className="pointer-events-none absolute bottom-0 left-0 h-0 w-0 opacity-0"
-        />
-      </span>
+      <DatePickerButton
+        aria-label="Set due date"
+        disabled={busy}
+        className={action}
+        onPick={(v) => {
+          if (!v) return;
+          if (isPastDay(v) && !window.confirm('This date has already passed, so these tasks will show as late. Use it anyway?')) return;
+          apply({ dueOn: v });
+        }}
+      ><CalendarClock aria-hidden className="h-4 w-4" /> Due</DatePickerButton>
 
       <label className="inline-flex items-center gap-1 rounded-lg pl-2 hover:bg-white/10" title="Priority">
         <Flag aria-hidden className="h-4 w-4" />

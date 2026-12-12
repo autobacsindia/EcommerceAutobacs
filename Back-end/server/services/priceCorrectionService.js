@@ -48,7 +48,7 @@ import { syncOrderPaymentStatus } from './orderPaymentStatusService.js';
 import AppError from '../utils/AppError.js';
 import { matchOrderLine, refundableForLines, remainingRefundable } from './refundMathService.js';
 import { liveQuantityByItem } from '../utils/orderCancellation.js';
-import { committedCorrectionsPaise, committedFeeCorrectionsPaise, isFeeCorrection } from '../utils/priceCorrection.js';
+import { committedCorrectionsPaise, committedFeeCorrectionsPaise, isFeeCorrection, payoutDateProblem } from '../utils/priceCorrection.js';
 import { knownGatewayRefundIds } from '../utils/refundReconcile.js';
 import { gstSplitPaise } from '../utils/extraCharge.js';
 import { isSplitPaid } from '../utils/splitPayment.js';
@@ -550,7 +550,7 @@ export async function pay(actor, orderId, correctionId, body = {}, req) {
     throw fail('For a Razorpay refund, the reference is the Razorpay refund id (it starts with rfnd_).', 400);
   }
   const paidAt = body.paidAt ? new Date(body.paidAt) : new Date();
-  if (Number.isNaN(paidAt.getTime()) || paidAt.getTime() > Date.now()) throw fail('The payout date is not valid, or is in the future.', 400);
+  if (payoutDateProblem(paidAt, null)) throw fail('The payout date is not valid, or is in the future.', 400);
   const creditNoteNo = clean(body.creditNoteNo, MAX_CREDIT_NOTE_CHARS);
 
   const order = await loadOrder(orderId);
@@ -565,8 +565,9 @@ export async function pay(actor, orderId, correctionId, body = {}, req) {
         : `This correction was ${c.status} — there is nothing to pay.`, 409);
   }
   if (!can.send(actor, fromPaise(c.amountPaise))) throw fail(LIMIT_MESSAGE(), 403);
-  // Money cannot have gone back before the order existed: a date before it is a typing mistake.
-  if (order.createdAt && paidAt.getTime() < new Date(order.createdAt).getTime()) {
+  // Money cannot have gone back before the order existed: a day before it is a typing
+  // mistake. Compared by IST calendar day, so a payout dated the order's own day is fine.
+  if (payoutDateProblem(paidAt, order.createdAt) === 'before_order') {
     throw fail('The payout date is before this order was placed. Check the date.', 400);
   }
   // One payout, one record: the same reference on another correction of this order is a second entry of the same money.

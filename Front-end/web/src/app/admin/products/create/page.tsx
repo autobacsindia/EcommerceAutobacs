@@ -23,6 +23,7 @@ import VehicleFitYearsEditor from '@/components/admin/VehicleFitYearsEditor';
 import { fitYearInputError, toFitYearPayload, type FitYearInput } from '@/lib/vehicleFitYears';
 import { EMPTY_SHIPPING_SIZE, firstShippingSizeError, shippingSizeToPayload, type ShippingSizeForm } from '@/lib/shippingSize';
 import { EMPTY_LISTED_SIZE, firstListedSizeError, listedSizeToPayload, type ListedSizeForm, type ShippingClassChoice } from '@/lib/shippingClass';
+import { DateTimeField } from '@/components/ui/DateField';
 
 type Category = CategoryOption;
 
@@ -484,12 +485,11 @@ export default function CreateProductPage() {
               <label htmlFor="saleEndsAt" className="block text-sm font-medium text-gray-700 mb-1">
                 Sale ends at (optional)
               </label>
-              <input
+              <DateTimeField
                 id="saleEndsAt"
-                type="datetime-local"
                 name="saleEndsAt"
                 value={formData.saleEndsAt}
-                onChange={handleInputChange}
+                onChange={(v) => setFormData((prev) => ({ ...prev, saleEndsAt: v }))}
                 min={new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               />

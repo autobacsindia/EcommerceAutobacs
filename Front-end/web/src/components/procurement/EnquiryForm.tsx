@@ -16,6 +16,7 @@ import {
   type Enquiry, type EnquiryInput, type EnquiryPhoto, type Unit,
 } from './enquiry';
 import { parseRupees } from './pricing';
+import { DateField } from '@/components/ui/DateField';
 
 /**
  * Write (or edit) a supplier price enquiry: items, details, which suppliers.
@@ -148,7 +149,7 @@ export default function EnquiryForm({ base, enquiry, prefill }: {
           <h2 className="text-base font-semibold text-gray-900">Details</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <div><label className={label} htmlFor="enq-needed">Needed by</label>
-              <input id="enq-needed" type="date" className={input} value={details.neededBy} onChange={(e) => setDetails((d) => ({ ...d, neededBy: e.target.value }))} /></div>
+              <DateField id="enq-needed" className={input} value={details.neededBy} onChange={(v) => setDetails((d) => ({ ...d, neededBy: v }))} /></div>
             <div><label className={label} htmlFor="enq-deliver">Deliver to</label>
               <input id="enq-deliver" className={input} maxLength={200} value={details.deliverTo} placeholder="e.g. Kochi, Kerala" onChange={(e) => setDetails((d) => ({ ...d, deliverTo: e.target.value }))} /></div>
           </div>

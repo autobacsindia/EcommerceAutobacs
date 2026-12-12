@@ -12,6 +12,7 @@ import {
 } from './api';
 import RichTextBox from '@/components/ui/RichTextBox';
 import { richTextToPlain } from '@/lib/richText';
+import { DateField } from '@/components/ui/DateField';
 
 const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const label = 'block text-sm font-medium text-gray-800';
@@ -146,7 +147,7 @@ export default function SubscriptionForm({ item, onCancel, onDone }: {
           </select>
         </label>
         <label className={label}>{d.kind === 'one_time' ? 'Due date' : 'Next due date'}
-          <input type="date" className={`${input} mt-1`} value={d.dueDate} onChange={(e) => set({ dueDate: e.target.value })} />
+          <DateField className={`${input} mt-1`} value={d.dueDate} onChange={(v) => set({ dueDate: v })} />
         </label>
         {d.kind !== 'one_time' && (
           <div className="sm:col-span-2">

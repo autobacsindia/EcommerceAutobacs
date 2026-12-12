@@ -5,6 +5,7 @@ import {
   autoRoundOff, emptyRow, rupeesInWords, rupeesText,
   type CustomDraft, type CustomFigures, type CustomOptions, type CustomRowDraft,
 } from './customPayment';
+import { DateField } from '@/components/ui/DateField';
 
 const input = 'w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const label = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500';
@@ -37,7 +38,7 @@ export default function CustomPaymentFields({ value, onChange, options, figures:
       <div className="grid gap-3 sm:grid-cols-3">
         <div>
           <label className={label} htmlFor="cp-on">Date</label>
-          <input id="cp-on" type="date" className={input} required value={d.on} onChange={(e) => set('on', e.target.value)} />
+          <DateField id="cp-on" className={input} required value={d.on} onChange={(v) => set('on', v)} />
         </div>
         <div>
           <label className={label} htmlFor="cp-mode">Payment mode</label>

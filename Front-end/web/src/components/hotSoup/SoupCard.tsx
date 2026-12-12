@@ -9,6 +9,7 @@ import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import { soupKeys } from './keys';
 import { HEAT_STYLE, heldFor, holderLabel, TEAMS, type Reason, type SoupItem } from './types';
+import { DateTimeField } from '@/components/ui/DateField';
 
 const btn = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50';
 const field = 'rounded-lg border border-gray-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
@@ -49,7 +50,7 @@ export function ReasonForm({ item, reasons, onDone }: { item: SoupItem; reasons:
       </label>
       <label className="flex flex-col gap-1 text-xs font-medium text-gray-700">
         Follow up on
-        <input aria-label="Follow up on" type="datetime-local" className={field} value={nextAt} onChange={(e) => setNextAt(e.target.value)} />
+        <DateTimeField aria-label="Follow up on" className={field} value={nextAt} onChange={(v) => setNextAt(v)} />
       </label>
       <div className="flex gap-2 sm:col-span-3">
         <button type="submit" disabled={!code || needsNote || save.isPending} className={`${btn} bg-blue-600 text-white hover:bg-blue-700`}>

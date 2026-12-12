@@ -21,6 +21,7 @@ import { staffKeys } from '@/hooks/queries/keys';
 import { errorMessage, rupees } from '@/components/staff/sales/types';
 import type { Payout, ReturnDetail } from './types';
 import { danger, input, primary, secondary } from './ui';
+import { DateField } from '@/components/ui/DateField';
 
 export const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 const ACCOUNT_RE = /^\d{6,18}$/;
@@ -195,7 +196,7 @@ export function PayoutWaiting({ r, payout }: { r: ReturnDetail; payout: Payout }
             <input className={input} placeholder="e.g. UTR 412345678901" value={reference} onChange={(e) => { setConfirming(false); setReference(e.target.value); }} />
           </label>
           <label className={label}>Date paid
-            <input type="date" className={input} value={paidAt} onChange={(e) => setPaidAt(e.target.value)} />
+            <DateField className={input} value={paidAt} onChange={(v) => setPaidAt(v)} />
           </label>
           {confirming ? (
             <div className="space-y-2" role="group" aria-label="Confirm the payment">

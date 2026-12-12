@@ -38,6 +38,7 @@ import {
   type Project, type ProjectUpdate, type ProjectUpdateAuthor, type ProjectUpdateFilters,
   type ProjectUpdatePage, type ProjectUpdateVersion,
 } from './types';
+import { DateField } from '@/components/ui/DateField';
 
 const updatesPath = (id: string) => `/staff/tasks/projects/${encodeURIComponent(id)}/updates`;
 const DIRECT = { videoMax: DIRECT_VIDEO_MAX_BYTES, noTotal: true } as const;
@@ -380,10 +381,10 @@ function Toolbar({ projectId, value, onChange }: {
         <input type="checkbox" checked={value.media} onChange={(e) => set({ media: e.target.checked })} /> Photos / videos only
       </label>
       <label className="inline-flex items-center gap-1 text-sm text-gray-600">
-        From <input type="date" value={value.from} max={value.to || undefined} onChange={(e) => set({ from: e.target.value })} aria-label="From date" className={field} />
+        From <DateField value={value.from} max={value.to || undefined} onChange={(v) => set({ from: v })} aria-label="From date" className={field} />
       </label>
       <label className="inline-flex items-center gap-1 text-sm text-gray-600">
-        To <input type="date" value={value.to} min={value.from || undefined} onChange={(e) => set({ to: e.target.value })} aria-label="To date" className={field} />
+        To <DateField value={value.to} min={value.from || undefined} onChange={(v) => set({ to: v })} aria-label="To date" className={field} />
       </label>
       <label className="sr-only" htmlFor={`upd-sort-${projectId}`}>Order</label>
       <select id={`upd-sort-${projectId}`} value={value.sort} onChange={(e) => set({ sort: e.target.value as ProjectUpdateFilters['sort'] })} className={field}>

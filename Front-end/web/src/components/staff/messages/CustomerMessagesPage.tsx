@@ -9,6 +9,7 @@ import { useListParams } from '@/lib/hooks/useListParams';
 import { adminKeys } from '@/hooks/queries/keys';
 import EntityLink from '@/components/ui/EntityLink';
 import { ListClear, ListDateRange, ListSearch, ListSelect, listField } from '@/components/panel/ListControls';
+import { DateField } from '@/components/ui/DateField';
 
 /**
  * "Messages sent to customers" — every email and WhatsApp message to a customer,
@@ -202,8 +203,8 @@ function CustomerMessages() {
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-600">
           <label className="flex items-center gap-1.5">One day
-            <input type="date" aria-label="One day" value={v.when === 'day' ? v.day : ''}
-              onChange={(e) => set(e.target.value ? { when: 'day', day: e.target.value, month: '', from: '', to: '' } : { when: 'today', day: '' })}
+            <DateField aria-label="One day" value={v.when === 'day' ? v.day : ''}
+              onChange={(v) => set(v ? { when: 'day', day: v, month: '', from: '', to: '' } : { when: 'today', day: '' })}
               className={listField} />
           </label>
           <label className="flex items-center gap-1.5">One month

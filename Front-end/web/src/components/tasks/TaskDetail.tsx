@@ -37,6 +37,7 @@ import {
   FOLLOWERS_MAX, LONG_TEXT_MAX, MAX_ASSIGNEES, TASK_PRIORITIES, TASK_STATUSES, confirmComplete, stageOf, estimateProblem, formatDueDay, formatDueKey, formatDuration, isConflict, isPastDue, minutesText, newClientId, parseDuration, peopleOf,
   type Assignee, type ChecklistItem, type CommentPage, type Person, type RepeatInput, type Task, type TaskComment, type TaskPriority, type TaskStatus,
 } from './types';
+import { DatePickerButton } from '@/components/ui/DateField';
 
 type Patch = Partial<{
   title: string; description: string; priority: TaskPriority; dueOn: string | null; dueTime: string | null; startOn: string | null; tags: string[];
@@ -238,22 +239,20 @@ function DateField({ value, label, min, max, onChange, extra, empty = 'Empty' }:
   /** What shows with no date. */
   empty?: string;
 }) {
-  const ref = useRef<HTMLInputElement>(null);
   return (
     <span className="flex flex-wrap items-center gap-2">
       <span className="relative inline-flex rounded-md px-1.5 py-1 hover:bg-gray-50 focus-within:ring-2 focus-within:ring-blue-100">
         <span className={value ? 'text-gray-900' : 'text-gray-400'}>{value ? formatDueDay(value) : empty}</span>
-        <input
-          ref={ref}
-          type="date"
-          value={value || ''}
+        <DatePickerButton
+          value={value}
           min={min}
           max={max}
-          onChange={(e) => onChange(e.target.value)}
-          onClick={() => { try { ref.current?.showPicker?.(); } catch { /* a browser without it opens on its own */ } }}
+          onPick={onChange}
+          onClear={() => onChange('')}
           aria-label={label}
-          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-        />
+          wrapperClassName="absolute inset-0"
+          className="h-full w-full cursor-pointer"
+        >{null}</DatePickerButton>
       </span>
       {extra}
     </span>
