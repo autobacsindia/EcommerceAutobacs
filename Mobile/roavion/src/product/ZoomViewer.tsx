@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { colors, font, motion, spacing } from '../theme';
+import { colors, font, motion, spacing, fs } from '../theme';
 import { IconButton } from '../ui';
 
 const MAX = 4;
@@ -154,6 +154,6 @@ const s = StyleSheet.create({
     position: 'absolute', left: spacing.lg, right: spacing.lg,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
-  count: { fontFamily: font.semibold, fontSize: 14, color: colors.white },
-  hint: { position: 'absolute', alignSelf: 'center', fontFamily: font.regular, fontSize: 12, color: colors.onDarkMuted },
+  count: { fontFamily: font.semibold, fontSize: fs(14), color: colors.white },
+  hint: { position: 'absolute', alignSelf: 'center', fontFamily: font.regular, fontSize: fs(12), color: colors.onDarkMuted },
 });

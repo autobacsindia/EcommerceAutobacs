@@ -40,7 +40,7 @@ import {
   type WheelChoice, type WheelField, type WheelSetup,
 } from '../src/garage/wheels';
 import { useApp } from '../src/store';
-import { alpha, colors, font, inr, radius, spacing, type } from '../src/theme';
+import { alpha, colors, font, inr, radius, spacing, type, fs } from '../src/theme';
 import { EmptyState, IconButton, PremiumButton, PressScale, Sheet, StripeLoader, Stripes, useReduceMotion, useToast } from '../src/ui';
 
 const PAGE = 20;
@@ -794,13 +794,13 @@ function StageTool({ icon, label, on, a11y, onPress }: { icon: ComponentProps<ty
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: STAGE_BG },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  loadingText: { fontFamily: font.medium, fontSize: 12, color: colors.onDarkMuted, marginTop: spacing.sm },
+  loadingText: { fontFamily: font.medium, fontSize: fs(12), color: colors.onDarkMuted, marginTop: spacing.sm },
 
   header: { position: 'absolute', top: 0, left: 0, right: 0 },
   headerRow: { height: HEADER_H, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md },
   overRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  over: { fontFamily: font.bold, fontSize: 11, letterSpacing: 1.6, textTransform: 'uppercase', color: colors.onDarkMuted },
-  title: { fontFamily: font.heading, fontSize: 20, lineHeight: 26, color: colors.white },
+  over: { fontFamily: font.bold, fontSize: fs(11), letterSpacing: 1.6, textTransform: 'uppercase', color: colors.onDarkMuted },
+  title: { fontFamily: font.heading, fontSize: fs(20), lineHeight: fs(26), color: colors.white },
 
   panel: { position: 'absolute', left: 0, right: 0, bottom: 0 },
 
@@ -811,18 +811,18 @@ const s = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth, borderColor: colors.onDarkFaint,
   },
   toolCircleOn: { backgroundColor: alpha(colors.greenDeep, 0.9), borderColor: colors.greenOnDark },
-  toolText: { fontFamily: font.medium, fontSize: 10.5, letterSpacing: 0.4, color: alpha(colors.white, 0.75) },
+  toolText: { fontFamily: font.medium, fontSize: fs(10.5), letterSpacing: 0.4, color: alpha(colors.white, 0.75) },
   toolTextOn: { fontFamily: font.bold, color: colors.white },
   badge: {
     position: 'absolute', alignSelf: 'center', paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.pill,
     backgroundColor: alpha(colors.void, 0.7), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.onDarkFaint,
   },
-  badgeText: { fontFamily: font.bold, fontSize: 11, letterSpacing: 1.6, color: colors.white },
+  badgeText: { fontFamily: font.bold, fontSize: fs(11), letterSpacing: 1.6, color: colors.white },
   fade: { position: 'absolute', left: 0, right: 0, top: 0, height: 150 },
 
   options: { height: 150, justifyContent: 'flex-end' },
   optionsCenter: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl },
-  note: { fontFamily: font.medium, fontSize: 12.5, color: colors.onDarkMuted, textAlign: 'center' },
+  note: { fontFamily: font.medium, fontSize: fs(12.5), color: colors.onDarkMuted, textAlign: 'center' },
   rail: { paddingHorizontal: spacing.lg, gap: spacing.sm, alignItems: 'flex-end' },
   card: {
     width: CARD_W, borderRadius: radius.lg, padding: spacing.sm, backgroundColor: alpha(colors.carbon, 0.78),
@@ -836,9 +836,9 @@ const s = StyleSheet.create({
     backgroundColor: alpha(colors.ink, 0.7), alignItems: 'center', justifyContent: 'center',
   },
   cardMarkOn: { backgroundColor: colors.greenMid },
-  cardName: { fontFamily: font.medium, fontSize: 11.5, lineHeight: 15, color: colors.white, marginTop: 6, minHeight: 30 },
+  cardName: { fontFamily: font.medium, fontSize: fs(11.5), lineHeight: fs(15), color: colors.white, marginTop: 6, minHeight: 30 },
   cardFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, marginTop: 2 },
-  cardPrice: { flex: 1, fontFamily: font.bold, fontSize: 12.5, color: colors.white },
+  cardPrice: { flex: 1, fontFamily: font.bold, fontSize: fs(12.5), color: colors.white },
 
   versionsRow: { paddingBottom: spacing.xs },
   chips: { paddingHorizontal: spacing.lg, gap: spacing.xs, alignItems: 'center' },
@@ -847,7 +847,7 @@ const s = StyleSheet.create({
     backgroundColor: alpha(colors.carbon, 0.78), borderWidth: 1, borderColor: colors.onDarkFaint,
   },
   chipOn: { backgroundColor: alpha(colors.greenDeep, 0.9), borderColor: colors.greenOnDark },
-  chipText: { fontFamily: font.medium, fontSize: 12.5, color: alpha(colors.white, 0.8) },
+  chipText: { fontFamily: font.medium, fontSize: fs(12.5), color: alpha(colors.white, 0.8) },
   chipTextOn: { fontFamily: font.bold, color: colors.white },
   finishes: { flexDirection: 'row', gap: 6, marginLeft: spacing.sm, paddingLeft: spacing.sm, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.onDarkFaint },
   finishRing: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
@@ -857,18 +857,18 @@ const s = StyleSheet.create({
   variants: { flexDirection: 'row', padding: 3, borderRadius: radius.pill, backgroundColor: colors.glassDark, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.onDarkFaint },
   variant: { paddingHorizontal: spacing.md, height: 28, borderRadius: radius.pill, justifyContent: 'center' },
   variantOn: { backgroundColor: colors.white },
-  variantText: { fontFamily: font.semibold, fontSize: 12.5, color: alpha(colors.white, 0.8) },
+  variantText: { fontFamily: font.semibold, fontSize: fs(12.5), color: alpha(colors.white, 0.8) },
   variantTextOn: { color: colors.ink },
   soonNote: {
-    fontFamily: font.medium, fontSize: 11, color: colors.white, paddingHorizontal: spacing.sm, paddingVertical: 3,
+    fontFamily: font.medium, fontSize: fs(11), color: colors.white, paddingHorizontal: spacing.sm, paddingVertical: 3,
     borderRadius: radius.pill, backgroundColor: alpha(colors.void, 0.55), overflow: 'hidden',
   },
   version: {
     width: 108, borderRadius: radius.lg, padding: spacing.sm, backgroundColor: alpha(colors.carbon, 0.78),
     borderWidth: 1, borderColor: colors.onDarkFaint, gap: 3,
   },
-  versionLabel: { fontFamily: font.bold, fontSize: 12.5, color: colors.white, marginTop: 2 },
-  versionNote: { fontFamily: font.regular, fontSize: 10.5, lineHeight: 13, color: colors.onDarkMuted, minHeight: 26 },
+  versionLabel: { fontFamily: font.bold, fontSize: fs(12.5), color: colors.white, marginTop: 2 },
+  versionNote: { fontFamily: font.regular, fontSize: fs(10.5), lineHeight: fs(13), color: colors.onDarkMuted, minHeight: 26 },
   swatch: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, borderColor: colors.onDarkFaint },
   wheelIcon: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.greenFaint },
 
@@ -877,15 +877,15 @@ const s = StyleSheet.create({
   paintRing: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
   paintRingOn: { borderColor: colors.white },
   paintFill: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: colors.onDarkFaint },
-  paintLabel: { fontFamily: font.medium, fontSize: 11.5, color: colors.onDarkMuted },
+  paintLabel: { fontFamily: font.medium, fontSize: fs(11.5), color: colors.onDarkMuted },
   paintLabelOn: { fontFamily: font.bold, color: colors.white },
 
   controls: { backgroundColor: alpha(colors.void, 0.82), paddingTop: spacing.sm },
-  disclaimer: { fontFamily: font.regular, fontSize: 10.5, color: alpha(colors.white, 0.55), textAlign: 'center', paddingHorizontal: spacing.lg },
+  disclaimer: { fontFamily: font.regular, fontSize: fs(10.5), color: alpha(colors.white, 0.55), textAlign: 'center', paddingHorizontal: spacing.lg },
   stepper: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.sm, marginTop: 2 },
   stepMid: { flex: 1, alignItems: 'center', gap: 6 },
   stepTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  stepTitle: { fontFamily: font.semibold, fontSize: 15, color: colors.white },
+  stepTitle: { fontFamily: font.semibold, fontSize: fs(15), color: colors.white },
   pips: { flexDirection: 'row', gap: 5 },
   pip: { width: 14, height: 2, borderRadius: 1, backgroundColor: colors.onDarkFaint },
   pipOn: { backgroundColor: colors.greenOnDark },
@@ -896,20 +896,20 @@ const s = StyleSheet.create({
     borderColor: colors.onDarkFaint,
   },
   groupTab: { flex: 1, height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  groupText: { fontFamily: font.medium, fontSize: 12, letterSpacing: 1, textTransform: 'uppercase', color: alpha(colors.white, 0.55) },
-  groupTextOn: { fontFamily: font.bold, fontSize: 14, color: colors.white },
+  groupText: { fontFamily: font.medium, fontSize: fs(12), letterSpacing: 1, textTransform: 'uppercase', color: alpha(colors.white, 0.55) },
+  groupTextOn: { fontFamily: font.bold, fontSize: fs(14), color: colors.white },
 
   actions: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   buildBtn: { flex: 1, height: 50, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.white, alignItems: 'center', justifyContent: 'center' },
-  buildBtnText: { fontFamily: font.bold, fontSize: 14, color: colors.white },
+  buildBtnText: { fontFamily: font.bold, fontSize: fs(14), color: colors.white },
 
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   rowImg: { width: 56, height: 56, borderRadius: radius.md, backgroundColor: colors.well },
   rowSlot: { ...type.tiny, color: colors.green },
-  rowName: { fontFamily: font.medium, fontSize: 13.5, lineHeight: 18, color: colors.ink },
+  rowName: { fontFamily: font.medium, fontSize: fs(13.5), lineHeight: fs(18), color: colors.ink },
   rowNote: { ...type.tiny, marginTop: 2 },
   rowNoteWarn: { color: colors.red, fontFamily: font.semibold },
-  rowLink: { fontFamily: font.bold, fontSize: 12.5, color: colors.green, marginTop: 4 },
+  rowLink: { fontFamily: font.bold, fontSize: fs(12.5), color: colors.green, marginTop: 4 },
   sheetNote: { ...type.small, marginTop: spacing.lg, textAlign: 'center' },
   result: {
     flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, padding: spacing.md, marginBottom: spacing.sm,
@@ -919,5 +919,5 @@ const s = StyleSheet.create({
   resultText: { ...type.small, flex: 1, color: colors.ink, fontFamily: font.semibold },
   looksNote: { ...type.tiny, textAlign: 'center', marginBottom: spacing.sm },
   clear: { alignSelf: 'center', padding: spacing.md },
-  clearText: { fontFamily: font.medium, fontSize: 13, color: colors.muted, textDecorationLine: 'underline' },
+  clearText: { fontFamily: font.medium, fontSize: fs(13), color: colors.muted, textDecorationLine: 'underline' },
 });

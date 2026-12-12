@@ -10,11 +10,12 @@ import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { CHROME_FONT_SCALE, colors, font, radius, spacing, type } from '../theme';
+import { CHROME_FONT_SCALE, colors, font, radius, spacing, type, fs, isDark } from '../theme';
 import { IconButton, PressScale, Stripes } from '../ui';
 import { KeyboardPage } from '../ui/KeyboardPage';
 
-const LOGO = require('../../assets/autobacs-logo.png');
+// Dark mode: the same logo with the black wordmark in white (assets/autobacs-logo-dark.png).
+const LOGO = isDark ? require('../../assets/autobacs-logo-dark.png') : require('../../assets/autobacs-logo.png');
 
 export function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   const router = useRouter();
@@ -100,8 +101,8 @@ export function FormMessage({ text, tone }: { text: string; tone: 'error' | 'not
 
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.white },
-  band: { backgroundColor: colors.white, paddingHorizontal: spacing.xl, paddingBottom: spacing.xxl + spacing.lg, overflow: 'hidden' },
+  screen: { flex: 1, backgroundColor: colors.card },
+  band: { backgroundColor: colors.card, paddingHorizontal: spacing.xl, paddingBottom: spacing.xxl + spacing.lg, overflow: 'hidden' },
   bigStripes: { position: 'absolute', right: -10, top: 30, opacity: 0.1 },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xl },
   logo: { width: 150, height: 35 },
@@ -111,14 +112,14 @@ const s = StyleSheet.create({
     flex: 1, backgroundColor: colors.bg, marginTop: -spacing.xl, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl,
     paddingHorizontal: spacing.xl, paddingTop: spacing.xl,
   },
-  label: { fontFamily: font.semibold, fontSize: 13, color: colors.ink2, marginBottom: 6 },
+  label: { fontFamily: font.semibold, fontSize: fs(13), color: colors.ink2, marginBottom: 6 },
   inputWrap: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 52, paddingHorizontal: spacing.lg,
-    backgroundColor: colors.white, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line,
+    backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line,
   },
   inputFocus: { borderColor: colors.green, borderWidth: 1.5 },
-  input: { flex: 1, paddingVertical: 12, fontFamily: font.regular, fontSize: 15, color: colors.ink },
-  show: { fontFamily: font.semibold, fontSize: 13, color: colors.green },
+  input: { flex: 1, paddingVertical: 12, fontFamily: font.regular, fontSize: fs(15), color: colors.ink },
+  show: { fontFamily: font.semibold, fontSize: fs(13), color: colors.green },
   msg: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, marginBottom: spacing.sm },
-  msgText: { flex: 1, fontFamily: font.medium, fontSize: 13, lineHeight: 18 },
+  msgText: { flex: 1, fontFamily: font.medium, fontSize: fs(13), lineHeight: fs(18) },
 });

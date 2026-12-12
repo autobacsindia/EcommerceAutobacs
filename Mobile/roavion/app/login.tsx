@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { colors, font, spacing, type } from '../src/theme';
+import { colors, font, spacing, type, fs } from '../src/theme';
 import { PremiumButton, PressScale } from '../src/ui';
 import { AuthShell, Field, FormMessage } from '../src/account/AuthShell';
 import { useApp } from '../src/store';
@@ -115,7 +115,7 @@ export default function LoginScreen() {
 
 const s = StyleSheet.create({
   forgot: { alignSelf: 'flex-end', marginTop: -spacing.sm, marginBottom: spacing.lg, paddingVertical: spacing.xs },
-  linkText: { fontFamily: font.semibold, fontSize: 14, color: colors.green },
+  linkText: { fontFamily: font.semibold, fontSize: fs(14), color: colors.green },
   footer: { flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', marginTop: spacing.xxl },
   footText: { ...type.small, color: colors.muted },
 });

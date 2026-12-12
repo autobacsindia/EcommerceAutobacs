@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
-import { CHROME_FONT_SCALE, colors, font, spacing } from '../theme';
+import { CHROME_FONT_SCALE, colors, font, spacing, fs } from '../theme';
 import { trackerProgress, trackerSteps } from './tracker';
 
 const DOT = 18;
@@ -95,7 +95,7 @@ const s = StyleSheet.create({
   lineFill: { height: 3, backgroundColor: colors.green },
   dots: { flexDirection: 'row', justifyContent: 'space-between' },
   dot: {
-    width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: colors.white,
+    width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: colors.card,
     borderWidth: 2, borderColor: colors.line, alignItems: 'center', justifyContent: 'center',
   },
   dotDone: { backgroundColor: colors.green, borderColor: colors.green },
@@ -104,9 +104,9 @@ const s = StyleSheet.create({
   labelSlot: { width: DOT, height: 16, overflow: 'visible' },
   label: {
     position: 'absolute', top: 0, width: LABEL_W, maxWidth: LABEL_W, left: (DOT - LABEL_W) / 2,
-    textAlign: 'center', fontFamily: font.regular, fontSize: 11.5, lineHeight: 16, color: colors.muted,
+    textAlign: 'center', fontFamily: font.regular, fontSize: fs(11.5), lineHeight: fs(16), color: colors.muted,
   },
-  labelTight: { fontSize: 10.5, letterSpacing: -0.1 },
+  labelTight: { fontSize: fs(10.5), letterSpacing: -0.1 },
   labelFirst: { left: 0, textAlign: 'left' },
   labelLast: { left: DOT - LABEL_W, textAlign: 'right' },
   labelOn: { fontFamily: font.semibold, color: colors.ink },

@@ -38,7 +38,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { alpha, colors, elevation, font, radius, slideTones, spacing, type, type SlideTone } from '../theme';
+import { alpha, colors, elevation, font, isDark, palette, radius, slideTones, spacing, type, type SlideTone, fs } from '../theme';
 import { PressScale, Shimmer, useReduceMotion } from '../ui';
 
 export interface HeroPhoto {
@@ -90,7 +90,7 @@ function CtaPill({ label, onDark, onPress }: { label: string; onDark?: boolean; 
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Text style={[s.ctaText, { color: onDark ? colors.green : colors.white }]}>{label}</Text>
+      <Text style={[s.ctaText, { color: onDark ? palette.green : colors.white }]}>{label}</Text>
       <Ionicons name="arrow-forward" size={14} color={onDark ? colors.green : colors.white} />
     </PressScale>
   );
@@ -99,7 +99,8 @@ function CtaPill({ label, onDark, onPress }: { label: string; onDark?: boolean; 
 const ToneSlide = memo(function ToneSlide({ slide, w, h }: { slide: Extract<HeroSlide, { kind: 'tone' }>; w: number; h: number }) {
   const router = useRouter();
   const t = slideTones[slide.tone];
-  const onDark = slide.tone === 'green';
+  // In dark mode every slide is a dark wash, so all of them take the on-dark styling.
+  const onDark = slide.tone === 'green' || isDark;
   const photos = slide.photos.slice(0, 3);
   // The photos take whatever height the words leave: the row fills the free
   // space under the copy and each photo is a square of that height. Nothing is
@@ -111,7 +112,7 @@ const ToneSlide = memo(function ToneSlide({ slide, w, h }: { slide: Extract<Hero
       {/* The website's soft white glow, top-right. */}
       <View style={[s.glow, { backgroundColor: alpha(colors.white, onDark ? 0.08 : 0.55), width: w * 0.8, height: w * 0.8, borderRadius: w * 0.4 }]} />
       <View style={s.copy}>
-        <Text style={[s.eyebrow, { color: onDark ? colors.greenSoft : colors.green }]} numberOfLines={1}>{slide.eyebrow}</Text>
+        <Text style={[s.eyebrow, { color: onDark ? palette.greenSoft : colors.green }]} numberOfLines={1}>{slide.eyebrow}</Text>
         <Text style={[s.title, { color: t.ink }]} numberOfLines={2}>{slide.title}</Text>
         {!!slide.subtitle && <Text style={[s.sub, { color: t.muted }]} numberOfLines={2}>{slide.subtitle}</Text>}
         <View style={{ marginTop: spacing.md, alignSelf: 'flex-start' }}>
@@ -147,7 +148,7 @@ const BannerSlide = memo(function BannerSlide({ slide, w, h }: { slide: Extract<
       onPress={() => router.push(slide.route as never)}
       haptic="light"
       scaleTo={0.99}
-      style={{ width: w, height: h, backgroundColor: colors.white }}
+      style={{ width: w, height: h, backgroundColor: colors.card }}
       accessibilityRole="button"
       accessibilityLabel={`${slide.title}. ${slide.cta}`}
     >
@@ -167,12 +168,12 @@ const PhotoSlide = memo(function PhotoSlide({ slide, w, h }: { slide: Extract<He
       <Image source={{ uri: slide.image }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={250} />
       <LinearGradient
         pointerEvents="none"
-        colors={[alpha(colors.ink, 0), alpha(colors.ink, 0.7)]}
+        colors={[alpha(palette.ink, 0), alpha(palette.ink, 0.7)]}
         locations={[0.35, 1]}
         style={StyleSheet.absoluteFill}
       />
       <View style={s.photoCopy}>
-        <Text style={[s.eyebrow, { color: colors.greenSoft }]}>{slide.eyebrow}</Text>
+        <Text style={[s.eyebrow, { color: palette.greenSoft }]}>{slide.eyebrow}</Text>
         <Text style={[s.title, { color: colors.white }]} numberOfLines={2}>{slide.title}</Text>
         <View style={{ marginTop: spacing.md, alignSelf: 'flex-start' }}>
           <CtaPill label={slide.cta} onDark onPress={() => router.push(slide.route as never)} />
@@ -297,8 +298,8 @@ const s = StyleSheet.create({
   glow: { position: 'absolute', top: '-30%', right: '-25%' },
 
   copy: { paddingHorizontal: spacing.lg + 2, paddingTop: spacing.lg + 2, maxWidth: '92%' },
-  eyebrow: { fontFamily: font.bold, fontSize: 11, letterSpacing: 1.4, textTransform: 'uppercase' },
-  title: { ...type.h1, fontFamily: font.extrabold, fontSize: 23, lineHeight: 28, marginTop: spacing.xs },
+  eyebrow: { fontFamily: font.bold, fontSize: fs(11), letterSpacing: 1.4, textTransform: 'uppercase' },
+  title: { ...type.h1, fontFamily: font.extrabold, fontSize: fs(23), lineHeight: fs(28), marginTop: spacing.xs },
   sub: { ...type.small, marginTop: spacing.xs },
 
   cta: {
@@ -310,8 +311,8 @@ const s = StyleSheet.create({
     borderRadius: radius.pill,
   },
   ctaOnLight: { backgroundColor: colors.green },
-  ctaOnDark: { backgroundColor: colors.white },
-  ctaText: { fontFamily: font.bold, fontSize: 13.5 },
+  ctaOnDark: { backgroundColor: palette.white },
+  ctaText: { fontFamily: font.bold, fontSize: fs(13.5) },
 
   // Fills the space under the words; the photos sit at its bottom-right. The
   // top padding is the room the raised middle photo needs.
@@ -329,7 +330,7 @@ const s = StyleSheet.create({
     height: '100%',
     aspectRatio: 1,
     borderRadius: radius.md,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     overflow: 'hidden',
     ...elevation.e2,
   },
@@ -346,10 +347,10 @@ const s = StyleSheet.create({
     height: 32,
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     ...elevation.e1,
   },
-  bannerCtaText: { fontFamily: font.bold, fontSize: 12.5, color: colors.ink },
+  bannerCtaText: { fontFamily: font.bold, fontSize: fs(12.5), color: colors.ink },
 
   photoCopy: { position: 'absolute', left: spacing.lg + 2, right: spacing.lg + 2, bottom: spacing.lg + 8 },
 
@@ -364,7 +365,7 @@ const s = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: radius.pill,
   },
-  dotsOnDark: { backgroundColor: alpha(colors.ink, 0.28) },
+  dotsOnDark: { backgroundColor: alpha(palette.ink, 0.28) },
   dotsOnLight: { backgroundColor: alpha(colors.white, 0.7) },
   dot: { height: 6, borderRadius: 3 },
 });

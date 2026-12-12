@@ -17,7 +17,7 @@ import { Field, FormMessage } from '../src/account/AuthShell';
 import { addressProblem, fetchAddresses, MAX_ADDRESSES, saveAddresses, type SavedAddress } from '../src/api/profile';
 import { ADDRESS_FIELD_TEXT, ADDRESS_LIMITS, streetLines } from '../src/deliveryAddress';
 import { useApp } from '../src/store';
-import { colors, elevation, font, radius, spacing, type } from '../src/theme';
+import { colors, elevation, font, radius, spacing, type, fs } from '../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, PressScale, useToast } from '../src/ui';
 import { KeyboardPage } from '../src/ui/KeyboardPage';
 
@@ -171,17 +171,17 @@ export default function AddressesScreen() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  card: { backgroundColor: colors.white, borderRadius: radius.lg, padding: spacing.lg, ...elevation.e1 },
+  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: spacing.lg, ...elevation.e1 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: 4 },
-  name: { flex: 1, fontFamily: font.bold, fontSize: 15, color: colors.ink },
+  name: { flex: 1, fontFamily: font.bold, fontSize: fs(15), color: colors.ink },
   defaultPill: {
-    fontFamily: font.semibold, fontSize: 11, color: colors.green, backgroundColor: colors.greenSoft,
+    fontFamily: font.semibold, fontSize: fs(11), color: colors.green, backgroundColor: colors.greenSoft,
     paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, overflow: 'hidden',
   },
   line: { ...type.small, color: colors.ink2, marginTop: 2 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg, marginTop: spacing.md },
   action: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32 },
-  actionText: { fontFamily: font.semibold, fontSize: 13, color: colors.green },
+  actionText: { fontFamily: font.semibold, fontSize: fs(13), color: colors.green },
   formButtons: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.lg },
   limit: { ...type.small, color: colors.muted, textAlign: 'center' },
 });

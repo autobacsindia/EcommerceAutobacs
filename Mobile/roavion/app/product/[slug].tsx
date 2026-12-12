@@ -15,7 +15,6 @@
  */
 import { useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
-import * as Haptics from 'expo-haptics';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
@@ -29,9 +28,10 @@ import { Photo } from '../../src/components/ui';
 import { useReelFeed } from '../../src/reels/useReels';
 import { BackInStockButton } from '../../src/product/BackInStockButton';
 import { ProductReviews } from '../../src/reviews/ProductReviews';
-import { alpha, colors, elevation, font, inr, palette, radius, spacing, type } from '../../src/theme';
+import { alpha, colors, elevation, font, inr, palette, radius, spacing, type, fs } from '../../src/theme';
 import { useApp, type Garage } from '../../src/store';
 import {
+  haptic,
   Badge,
   EmptyState,
   ErrorState,
@@ -176,7 +176,7 @@ export default function ProductScreen() {
 
   /** Tapped Add/Buy without an option: take them to the picker instead of an error. */
   const askForOption = () => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+    haptic.warning();
     // pickerY is measured inside the body block, which starts under the gallery.
     scrollRef.current?.scrollTo({ y: Math.max(0, galleryH + insets.top + pickerY - spacing.xl), animated: true });
     toast.show({ message: `Choose a ${optionName} first`, icon: 'options-outline', duration: 2000 });
@@ -194,16 +194,16 @@ export default function ProductScreen() {
   };
 
   const fail = (err: unknown) => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+    haptic.error();
     Alert.alert('Not added', err instanceof ApiError ? err.message : 'Could not add to cart. Please try again.');
   };
 
   const onAdd = async () => {
     if (needsOption && !variant) return askForOption();
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    haptic.light();
     try {
       await addItem(p.id, 1, variant?.id ?? null);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      haptic.success();
       showAdded();
     } catch (err) {
       fail(err);
@@ -212,7 +212,7 @@ export default function ProductScreen() {
 
   const onBuy = async () => {
     if (needsOption && !variant) return askForOption();
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    haptic.medium();
     setBuying(true);
     try {
       await addItem(p.id, 1, variant?.id ?? null);
@@ -556,7 +556,7 @@ export default function ProductScreen() {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  gallery: { backgroundColor: colors.white },
+  gallery: { backgroundColor: colors.card },
   galleryFade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 56 },
   galleryFoot: {
     position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: spacing.md,
@@ -568,7 +568,7 @@ const s = StyleSheet.create({
 
   topBar: {
     position: 'absolute', top: 0, left: 0, right: 0,
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line,
   },
   floatLeft: { position: 'absolute', left: spacing.lg },
@@ -580,39 +580,39 @@ const s = StyleSheet.create({
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.sm, flexWrap: 'wrap' },
   taxNote: { ...type.caption, color: colors.muted, marginTop: spacing.xs },
   fromRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, marginTop: spacing.lg },
-  fromText: { fontFamily: font.medium, fontSize: 14, color: colors.muted, marginBottom: 4 },
+  fromText: { fontFamily: font.medium, fontSize: fs(14), color: colors.muted, marginBottom: 4 },
   summary: { marginTop: spacing.md, color: colors.ink2 },
 
   picker: { marginTop: spacing.lg },
-  pickerTitle: { fontFamily: font.semibold, fontSize: 14, color: colors.ink },
+  pickerTitle: { fontFamily: font.semibold, fontSize: fs(14), color: colors.ink },
   pickerChosen: { fontFamily: font.regular, color: colors.muted },
   optionWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
   option: {
     minWidth: 96, maxWidth: '100%', minHeight: 56, paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
-    borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, justifyContent: 'center',
+    borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card, justifyContent: 'center',
   },
   optionOn: { borderColor: colors.green, borderWidth: 2, backgroundColor: colors.greenFaint },
   optionOut: { backgroundColor: colors.page },
-  optionLabel: { fontFamily: font.medium, fontSize: 13.5, color: colors.ink },
+  optionLabel: { fontFamily: font.medium, fontSize: fs(13.5), color: colors.ink },
   optionLabelOn: { fontFamily: font.semibold, color: colors.green },
   optionLabelOut: { color: colors.muted, textDecorationLine: 'line-through' },
-  optionPrice: { fontFamily: font.semibold, fontSize: 12.5, color: colors.ink2, marginTop: 2 },
+  optionPrice: { fontFamily: font.semibold, fontSize: fs(12.5), color: colors.ink2, marginTop: 2 },
 
   specRow: { flexDirection: 'row', gap: spacing.md, paddingVertical: spacing.md },
-  specKey: { width: '40%', fontFamily: font.medium, fontSize: 13.5, color: colors.muted },
-  specVal: { flex: 1, fontFamily: font.medium, fontSize: 13.5, color: colors.ink },
+  specKey: { width: '40%', fontFamily: font.medium, fontSize: fs(13.5), color: colors.muted },
+  specVal: { flex: 1, fontFamily: font.medium, fontSize: fs(13.5), color: colors.ink },
 
   soldOut: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  soldOutTitle: { fontFamily: font.semibold, fontSize: 14, color: colors.ink },
+  soldOutTitle: { fontFamily: font.semibold, fontSize: fs(14), color: colors.ink },
   soldOutText: { ...type.caption, color: colors.muted },
 
   trustRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.lg },
   trust: {
     flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.md, height: 34,
-    borderRadius: radius.pill, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line,
+    borderRadius: radius.pill, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line,
   },
   trustGreen: { backgroundColor: colors.greenSoft, borderColor: colors.greenSoft },
-  trustText: { fontFamily: font.medium, fontSize: 12.5, color: colors.ink2 },
+  trustText: { fontFamily: font.medium, fontSize: fs(12.5), color: colors.ink2 },
 
   section: { marginTop: spacing.xl },
   reelRow: { paddingHorizontal: spacing.lg, gap: spacing.sm },
@@ -622,12 +622,12 @@ const s = StyleSheet.create({
     position: 'absolute', top: 8, right: 8, width: 26, height: 26, borderRadius: 13,
     backgroundColor: colors.glassDark, alignItems: 'center', justifyContent: 'center',
   },
-  reelBy: { fontFamily: font.bold, fontSize: 11, color: colors.white, padding: spacing.sm },
+  reelBy: { fontFamily: font.bold, fontSize: fs(11), color: colors.white, padding: spacing.sm },
 
   block: { marginTop: spacing.xl },
   para: { marginTop: spacing.sm, color: colors.ink2 },
   featureCard: {
-    marginTop: spacing.md, backgroundColor: colors.white, borderRadius: radius.lg,
+    marginTop: spacing.md, backgroundColor: colors.card, borderRadius: radius.lg,
     borderWidth: 1, borderColor: colors.line, paddingHorizontal: spacing.lg,
   },
   bullet: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start', paddingVertical: spacing.md },
@@ -642,12 +642,12 @@ const s = StyleSheet.create({
     flex: 1, alignItems: 'center', gap: 2, paddingVertical: spacing.lg, borderRadius: radius.lg,
     backgroundColor: colors.greenFaint,
   },
-  assureTitle: { fontFamily: font.semibold, fontSize: 13, color: colors.ink, marginTop: spacing.xs },
-  assureText: { fontFamily: font.regular, fontSize: 11.5, color: colors.muted },
+  assureTitle: { fontFamily: font.semibold, fontSize: fs(13), color: colors.ink, marginTop: spacing.xs },
+  assureText: { fontFamily: font.regular, fontSize: fs(11.5), color: colors.muted },
 
   bar: {
     position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center',
-    gap: spacing.md, backgroundColor: colors.white, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line,
+    gap: spacing.md, backgroundColor: colors.card, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line,
     paddingHorizontal: spacing.lg, paddingTop: spacing.md, ...elevation.e3,
   },
 });

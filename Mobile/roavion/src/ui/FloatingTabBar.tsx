@@ -24,7 +24,7 @@ import { Keyboard, Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ComponentProps } from 'react';
 import type { Tabs } from 'expo-router';
-import { CHROME_FONT_SCALE, colors, font } from '../theme';
+import { CHROME_FONT_SCALE, colors, font, fs } from '../theme';
 import { PressScale, haptic } from './motion';
 import { CountBubble } from './primitives';
 
@@ -115,7 +115,7 @@ export function FloatingTabBar({
 const s = StyleSheet.create({
   bar: {
     flexDirection: 'row',
-    backgroundColor: colors.white,
+    backgroundColor: colors.card,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.line,
     paddingTop: 8,
@@ -125,7 +125,7 @@ const s = StyleSheet.create({
   // WhatsApp's active-tab indicator: a 64×32 tinted pill behind the icon.
   pill: { width: 60, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   pillOn: { backgroundColor: colors.greenSoft },
-  label: { fontFamily: font.medium, fontSize: 11.5, color: colors.ink2 },
+  label: { fontFamily: font.medium, fontSize: fs(11.5), color: colors.ink2 },
   labelOn: { fontFamily: font.bold, color: colors.ink },
   badge: { position: 'absolute', top: -3, right: 6 },
 });

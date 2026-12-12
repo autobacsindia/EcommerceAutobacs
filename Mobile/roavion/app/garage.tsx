@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { fetchVehicles } from '../src/api/catalogue';
-import { colors, elevation, font, radius, spacing, type } from '../src/theme';
+import { colors, elevation, font, radius, spacing, type, fs } from '../src/theme';
 import { EmptyState, ErrorState, IconButton, Overline, PremiumButton, PressScale, SectionHeader, Shimmer, Stripes } from '../src/ui';
 import { DEFAULT_SHOWROOM_CAR, showroomCarFor } from '../src/garage/slots';
 import { vehicleKey, vehicleName } from '../src/garage/vehicles';
@@ -330,13 +330,13 @@ const s = StyleSheet.create({
   carModel: { ...type.body, color: colors.onDarkMuted },
   soon: { ...type.small, color: colors.onDarkMuted, marginTop: spacing.lg },
   clear: { marginTop: spacing.md, alignSelf: 'center', padding: spacing.xs },
-  clearText: { fontFamily: font.medium, fontSize: 13, color: colors.onDarkMuted, textDecorationLine: 'underline' },
+  clearText: { fontFamily: font.medium, fontSize: fs(13), color: colors.onDarkMuted, textDecorationLine: 'underline' },
 
   showroom: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, marginBottom: spacing.xl,
     backgroundColor: colors.greenFaint, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.greenSoft,
   },
-  showroomIcon: { width: 44, height: 44, borderRadius: radius.lg, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  showroomIcon: { width: 44, height: 44, borderRadius: radius.lg, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
   showroomTitle: { ...type.h3, marginTop: 2 },
   showroomBody: { ...type.small },
 
@@ -345,15 +345,15 @@ const s = StyleSheet.create({
   myRow: { paddingHorizontal: spacing.lg, gap: spacing.sm, paddingTop: spacing.md },
   myChip: {
     flexDirection: 'row', alignItems: 'center', gap: 6, height: 42, paddingHorizontal: spacing.md, borderRadius: radius.pill,
-    backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, maxWidth: 220,
+    backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, maxWidth: 220,
   },
-  myText: { fontFamily: font.semibold, fontSize: 13, color: colors.ink, flexShrink: 1 },
+  myText: { fontFamily: font.semibold, fontSize: fs(13), color: colors.ink, flexShrink: 1 },
   addChip: { borderStyle: 'dashed', borderColor: colors.green },
   makeTile: {
-    height: 64, borderRadius: radius.lg, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line,
+    height: 64, borderRadius: radius.lg, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line,
     alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: spacing.xs, ...elevation.e1,
   },
-  makeText: { fontFamily: font.semibold, fontSize: 12.5, color: colors.ink },
+  makeText: { fontFamily: font.semibold, fontSize: fs(12.5), color: colors.ink },
   tileOn: { backgroundColor: colors.greenFaint, borderColor: colors.green, borderWidth: 1.5 },
   tileTextOn: { color: colors.green },
   tick: {
@@ -361,14 +361,14 @@ const s = StyleSheet.create({
     backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center',
   },
   modelPill: {
-    flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.white, borderRadius: radius.pill,
+    flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.card, borderRadius: radius.pill,
     borderWidth: 1, borderColor: colors.line, paddingLeft: spacing.lg, paddingRight: spacing.md, height: 40,
   },
-  modelText: { fontFamily: font.medium, fontSize: 13.5, color: colors.ink },
+  modelText: { fontFamily: font.medium, fontSize: fs(13.5), color: colors.ink },
 
   help: {
     flexDirection: 'row', gap: spacing.md, alignItems: 'center', marginTop: spacing.xl, padding: spacing.lg,
     backgroundColor: colors.greenFaint, borderRadius: radius.lg,
   },
-  helpIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  helpIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
 });

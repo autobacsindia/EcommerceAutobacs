@@ -14,7 +14,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../store';
 import { carName } from '../garage/fitment';
-import { colors, font, radius, spacing } from '../theme';
+import { colors, font, radius, spacing, fs } from '../theme';
 import { PressScale } from '../ui';
 
 export default function FitsMyCarBar({ on, onToggle }: { on: boolean; onToggle: () => void }) {
@@ -81,9 +81,9 @@ const s = StyleSheet.create({
   addBar: { borderStyle: 'dashed' },
   textCol: { flex: 1 },
   flex: { flex: 1 },
-  title: { fontFamily: font.bold, fontSize: 14, color: colors.ink },
+  title: { fontFamily: font.bold, fontSize: fs(14), color: colors.ink },
   titleOn: { color: colors.white },
-  sub: { fontFamily: font.regular, fontSize: 12, color: colors.muted },
+  sub: { fontFamily: font.regular, fontSize: fs(12), color: colors.muted },
 
   switch: {
     width: 38,
@@ -94,6 +94,6 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   switchOn: { backgroundColor: colors.greenOnDark },
-  knob: { width: 18, height: 18, borderRadius: 9, backgroundColor: colors.white },
+  knob: { width: 18, height: 18, borderRadius: 9, backgroundColor: colors.card },
   knobOn: { alignSelf: 'flex-end' },
 });

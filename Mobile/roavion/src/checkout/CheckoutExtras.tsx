@@ -9,7 +9,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, font, radius, spacing, type } from '../theme';
+import { colors, font, radius, spacing, type, fs } from '../theme';
 import { StripeLoader, haptic, useToast } from '../ui';
 import { useApp } from '../store';
 import type { Karma } from '../api/loyalty';
@@ -170,38 +170,38 @@ export function QuoteRows({ quote, loading }: { quote: CheckoutQuote; loading: b
 
 const s = StyleSheet.create({
   block: { marginTop: spacing.lg, paddingTop: spacing.lg, borderTopWidth: 1, borderTopColor: colors.line, gap: spacing.sm },
-  blockTitle: { fontFamily: font.semibold, fontSize: 14, color: colors.ink },
+  blockTitle: { fontFamily: font.semibold, fontSize: fs(14), color: colors.ink },
   blockSub: { ...type.caption, color: colors.muted },
-  blockError: { fontFamily: font.medium, fontSize: 12.5, lineHeight: 18, color: colors.red },
+  blockError: { fontFamily: font.medium, fontSize: fs(12.5), lineHeight: fs(18), color: colors.red },
 
   promoRow: { flexDirection: 'row', gap: spacing.sm },
   promoInput: {
     flex: 1, height: 46, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.page,
-    paddingHorizontal: spacing.md, fontFamily: font.semibold, fontSize: 15, color: colors.ink,
+    paddingHorizontal: spacing.md, fontFamily: font.semibold, fontSize: fs(15), color: colors.ink,
   },
   applyBtn: {
     height: 46, minWidth: 84, paddingHorizontal: spacing.lg, borderRadius: radius.md, backgroundColor: colors.green,
     alignItems: 'center', justifyContent: 'center',
   },
   applyBtnOff: { backgroundColor: colors.line },
-  applyText: { fontFamily: font.bold, fontSize: 14, color: colors.white },
+  applyText: { fontFamily: font.bold, fontSize: fs(14), color: colors.white },
   applied: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 46, paddingHorizontal: spacing.md,
     borderRadius: radius.md, backgroundColor: colors.greenFaint, borderWidth: 1, borderColor: colors.greenSoft,
   },
-  appliedText: { flex: 1, fontFamily: font.semibold, fontSize: 14, color: colors.ink },
-  remove: { fontFamily: font.semibold, fontSize: 13, color: colors.red },
+  appliedText: { flex: 1, fontFamily: font.semibold, fontSize: fs(14), color: colors.ink },
+  remove: { fontFamily: font.semibold, fontSize: fs(13), color: colors.red },
 
   karmaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
 
   rows: { marginTop: spacing.lg, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.line, gap: 8 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md },
-  rowLabel: { fontFamily: font.regular, fontSize: 13.5, color: colors.ink2, flexShrink: 1 },
-  rowValue: { fontFamily: font.semibold, fontSize: 13.5, color: colors.ink },
+  rowLabel: { fontFamily: font.regular, fontSize: fs(13.5), color: colors.ink2, flexShrink: 1 },
+  rowValue: { fontFamily: font.semibold, fontSize: fs(13.5), color: colors.ink },
   totalRow: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.sm,
     paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.line,
   },
-  totalLabel: { fontFamily: font.semibold, fontSize: 15, color: colors.ink },
-  totalValue: { fontFamily: font.heading, fontSize: 18, color: colors.ink },
+  totalLabel: { fontFamily: font.semibold, fontSize: fs(15), color: colors.ink },
+  totalValue: { fontFamily: font.heading, fontSize: fs(18), color: colors.ink },
 });

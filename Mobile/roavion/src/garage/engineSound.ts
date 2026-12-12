@@ -67,12 +67,14 @@ const realTimers: EngineTimers = {
  * @param sounds makes loaded players; called lazily, only when needed.
  * @param idleAfterMs when the idle loop comes in, from the start of the start-up
  *   (a little before the start-up ends, so the two overlap).
+ * @param volume read when a sound is made: Settings → Sounds volume (0–1).
  */
 export function createEngineController(
   sounds: EngineSounds,
   initial: EngineState,
   idleAfterMs: number,
   timers: EngineTimers = realTimers,
+  volume: () => number = () => ENGINE_VOLUME,
 ): EngineController {
   let state = { ...initial };
   let start: EnginePlayer | null = null;
@@ -111,7 +113,7 @@ export function createEngineController(
   const make = (factory: () => EnginePlayer, loop: boolean): EnginePlayer => {
     const p = factory();
     p.loop = loop;
-    p.volume = ENGINE_VOLUME;
+    p.volume = volume();
     return p;
   };
 

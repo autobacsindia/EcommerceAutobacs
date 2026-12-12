@@ -22,7 +22,7 @@ import { OrderTracker } from '../../src/orders/OrderTracker';
 import { ParcelTracking } from '../../src/orders/ParcelTracking';
 import { orderStatus, paymentLabel } from '../../src/orders/orderStatus';
 import { useApp } from '../../src/store';
-import { colors, font, inr, radius, spacing, type } from '../../src/theme';
+import { colors, font, inr, radius, spacing, type, fs } from '../../src/theme';
 import { EmptyState, ErrorState, ListSkeleton, PremiumButton, Sheet, StripeLoader, haptic, useToast } from '../../src/ui';
 
 export default function OrderScreen() {
@@ -326,11 +326,11 @@ const s = StyleSheet.create({
   muted: { ...type.caption, color: colors.muted },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: radius.pill },
   pillDot: { width: 6, height: 6, borderRadius: 3 },
-  pillText: { fontFamily: font.semibold, fontSize: 11.5 },
+  pillText: { fontFamily: font.semibold, fontSize: fs(11.5) },
   line: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingTop: spacing.md },
   lineDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   thumb: { width: 52, height: 52, borderRadius: radius.sm, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  itemName: { fontFamily: font.semibold, fontSize: 14, color: colors.ink },
+  itemName: { fontFamily: font.semibold, fontSize: fs(14), color: colors.ink },
   totalRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -340,26 +340,26 @@ const s = StyleSheet.create({
     paddingTop: spacing.md,
   },
   totalLabel: { ...type.h3 },
-  total: { fontFamily: font.heading, fontSize: 17, color: colors.ink },
+  total: { fontFamily: font.heading, fontSize: fs(17), color: colors.ink },
   buyAgain: {
     flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', marginTop: 4,
     paddingHorizontal: spacing.md, minHeight: 32, borderRadius: radius.pill,
     borderWidth: 1, borderColor: colors.greenSoft, backgroundColor: colors.greenFaint,
   },
   returnRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
-  returnText: { fontFamily: font.medium, fontSize: 13.5, color: colors.ink },
-  buyAgainText: { fontFamily: font.semibold, fontSize: 12.5, color: colors.green },
+  returnText: { fontFamily: font.medium, fontSize: fs(13.5), color: colors.ink },
+  buyAgainText: { fontFamily: font.semibold, fontSize: fs(12.5), color: colors.green },
   sheetLead: { ...type.small, color: colors.ink2, marginBottom: spacing.md },
-  sheetLabel: { fontFamily: font.semibold, fontSize: 13, color: colors.ink, marginTop: spacing.md, marginBottom: spacing.sm },
+  sheetLabel: { fontFamily: font.semibold, fontSize: fs(13), color: colors.ink, marginTop: spacing.md, marginBottom: spacing.sm },
   reason: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48, paddingHorizontal: spacing.md,
     borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, marginBottom: spacing.sm,
   },
   reasonOn: { borderColor: colors.green, backgroundColor: colors.greenFaint },
-  reasonText: { flex: 1, fontFamily: font.medium, fontSize: 14, color: colors.ink },
+  reasonText: { flex: 1, fontFamily: font.medium, fontSize: fs(14), color: colors.ink },
   notes: {
     minHeight: 76, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.page,
-    padding: spacing.md, fontFamily: font.regular, fontSize: 14, color: colors.ink, textAlignVertical: 'top',
+    padding: spacing.md, fontFamily: font.regular, fontSize: fs(14), color: colors.ink, textAlignVertical: 'top',
   },
-  sheetError: { fontFamily: font.medium, fontSize: 13, lineHeight: 19, color: colors.red, marginTop: spacing.md },
+  sheetError: { fontFamily: font.medium, fontSize: fs(13), lineHeight: fs(19), color: colors.red, marginTop: spacing.md },
 });

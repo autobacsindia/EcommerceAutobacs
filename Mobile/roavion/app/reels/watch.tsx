@@ -38,9 +38,11 @@ import { POOL_SIZE, usePlayerPool } from '../../src/reels/usePlayerPool';
 import { useLikeReel, useReelFeed, useSaveReel } from '../../src/reels/useReels';
 import { toggleFollow } from '../../src/reels/localPrefs';
 import { ReelFeedSkeleton } from '../../src/reels/ReelFeedSkeleton';
+import { useNetworkState } from 'expo-network';
+import { getSettings, shouldAutoplay, useSettings } from '../../src/settings';
 import { ApiError } from '../../src/api/client';
 import { useApp } from '../../src/store';
-import { alpha, colors, font, palette, spacing } from '../../src/theme';
+import { alpha, colors, font, palette, spacing, fs } from '../../src/theme';
 import { EmptyState, ErrorState, IconButton, StateLayout, StripeLoader, haptic, useToast } from '../../src/ui';
 
 type Row = { kind: 'reel'; reel: Reel } | { kind: 'end' };
@@ -69,7 +71,11 @@ export default function ReelsViewer() {
   const [focused, setFocused] = useState(true);
   const [appActive, setAppActive] = useState(true);
   const [paused, setPaused] = useState(false);
-  const [muted, setMuted] = useState(false);
+  // Settings → Reels: start muted or with sound; autoplay only on Wi-Fi.
+  const [muted, setMuted] = useState(() => getSettings().reelsSound === 'muted');
+  const { reelsWifiOnly } = useSettings();
+  const network = useNetworkState();
+  const autoplay = shouldAutoplay(reelsWifiOnly, network.type);
   const [busy, setBusy] = useState<{ id: string; kind: 'add' | 'buy' } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const toast = useToast();
@@ -115,12 +121,19 @@ export default function ReelsViewer() {
   useEffect(() => applyMute(muted), [muted, applyMute]);
   useEffect(() => () => pauseAll(), [pauseAll]);
 
-  // A new reel starts from the top, unpaused.
+  // A new reel starts from the top: playing, or waiting for a tap when
+  // "Wi-Fi only" is on and this is mobile data.
   const { restart } = pool;
   const [shownActive, setShownActive] = useState(-1);
   if (shownActive !== active) {
     setShownActive(active);
-    setPaused(false);
+    setPaused(!autoplay);
+  }
+  // The connection type arrives a moment after opening (or Wi-Fi comes back): play then.
+  const [shownAutoplay, setShownAutoplay] = useState(autoplay);
+  if (shownAutoplay !== autoplay) {
+    setShownAutoplay(autoplay);
+    if (autoplay) setPaused(false);
   }
   useEffect(() => {
     if (active < reels.length) restart(active);
@@ -485,11 +498,11 @@ const s = StyleSheet.create({
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginLeft: -spacing.sm },
   headerTitle: {
-    fontFamily: font.extrabold, fontSize: 24, color: colors.white, letterSpacing: -0.4,
+    fontFamily: font.extrabold, fontSize: fs(24), color: colors.white, letterSpacing: -0.4,
     textShadowColor: alpha(palette.black, 0.4), textShadowRadius: 6,
   },
   demo: { backgroundColor: colors.gold, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
-  demoText: { fontFamily: font.bold, fontSize: 10, color: colors.ink, letterSpacing: 0.8 },
+  demoText: { fontFamily: font.bold, fontSize: fs(10), color: colors.onAccent, letterSpacing: 0.8 },
   endPage: { backgroundColor: colors.carbon },
   footerRetry: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.carbon },
   moreSpinner: { position: 'absolute', bottom: 24, alignSelf: 'center' },

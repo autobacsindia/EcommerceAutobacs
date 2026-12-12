@@ -14,7 +14,7 @@ import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-nati
 import Animated, { FadeIn, FadeOut, SlideInUp, SlideOutUp, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, elevation, font, radius, spacing } from '../theme';
+import { colors, elevation, font, radius, spacing, fs } from '../theme';
 import { haptic } from './motion';
 
 type ToastTone = 'default' | 'success' | 'error';
@@ -116,9 +116,9 @@ const s = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     borderRadius: radius.lg,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.inverseSurface,
     ...elevation.e3,
   },
-  msg: { flex: 1, fontFamily: font.medium, fontSize: 14, lineHeight: 19, color: colors.white },
-  action: { fontFamily: font.bold, fontSize: 14, color: colors.greenOnDark },
+  msg: { flex: 1, fontFamily: font.medium, fontSize: fs(14), lineHeight: fs(19), color: colors.white },
+  action: { fontFamily: font.bold, fontSize: fs(14), color: colors.greenOnDark },
 });
