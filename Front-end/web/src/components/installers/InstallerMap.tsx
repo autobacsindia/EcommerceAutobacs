@@ -112,12 +112,16 @@ export default function InstallerMap({
       zoom: INDIA_ZOOM,
       minZoom: 4,
       maxZoom: 18,
+      zoomSnap: 0.5, // half steps: the whole of India fills the box instead of floating small
       scrollWheelZoom: false, // the page scrolls past the map; pinch / buttons still zoom
       worldCopyJump: false,
     });
     L.tileLayer(TILE_URL, { maxZoom: 19, attribution: TILE_ATTRIBUTION }).addTo(m);
     layer.current = L.layerGroup().addTo(m);
     m.on('zoomend', () => setZoom(m.getZoom()));
+    // Keep tiles filling the box when the layout changes size (rotate, resize).
+    const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => m.invalidateSize({ animate: false })) : null;
+    resize?.observe(box.current);
     // A click on the map (not a pin) turns wheel zoom on — the visitor is now "in" the map.
     m.on('click', (e: Leaflet.LeafletMouseEvent) => {
       m.scrollWheelZoom.enable();
@@ -125,7 +129,7 @@ export default function InstallerMap({
     });
     map.current = m;
     const pins = markers.current;
-    return () => { m.remove(); map.current = null; layer.current = null; pins.clear(); me.current = null; };
+    return () => { resize?.disconnect(); m.remove(); map.current = null; layer.current = null; pins.clear(); me.current = null; };
   }, [L]);
 
   // Draw pins and clusters for this zoom.
@@ -174,6 +178,9 @@ export default function InstallerMap({
   useEffect(() => {
     const m = map.current;
     if (!L || !m) return;
+    // The box may have been sized after the map was made (CSS grid, lazy load):
+    // measure again first, or the fit is computed for the wrong size.
+    m.invalidateSize({ animate: false });
     const pts: Array<[number, number]> = installers.map((i) => [i.lat, i.lng]);
     if (userLocation) {
       // Near me: the visitor plus their three nearest installers (the list is already sorted).
@@ -182,7 +189,7 @@ export default function InstallerMap({
     } else if (pts.length === 1) {
       m.setView(pts[0], single ? 15 : 13, { animate: !single });
     } else if (pts.length > 1) {
-      m.fitBounds(L.latLngBounds(pts).pad(0.1), { maxZoom: 12, animate: true });
+      m.fitBounds(L.latLngBounds(pts).pad(0.05), { maxZoom: 12, animate: true });
     } else {
       m.setView([INDIA_CENTER.lat, INDIA_CENTER.lng], INDIA_ZOOM);
     }
