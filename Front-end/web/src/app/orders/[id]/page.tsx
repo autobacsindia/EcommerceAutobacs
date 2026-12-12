@@ -8,6 +8,7 @@ import CopyId from '@/components/ui/CopyId';
 import { toast } from 'react-hot-toast';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
+import { canRefillCartFromOrder, isUnpaidCheckoutExpired, refillLines } from '@/lib/orders/unpaidOrderRefill';
 import apiClient from '@/lib/api';
 import orderService from '@/lib/services/orderService';
 import { API_ENDPOINTS, PAYMENT_METHOD_LABELS, RETURN_WINDOW_DAYS_OURS, cancellationReasonLabel } from '@/lib/constants';
@@ -75,6 +76,8 @@ interface OrderDetail {
   tax: number;
   discount: number;
   paymentStatus?: string;
+  /** Set when an unpaid checkout's coupon/offer/points holds were handed back (~2 h): it can no longer be paid. */
+  holdsReleasedAt?: string | null;
   /** A Razorpay offer at checkout: the customer paid less than totalAmount. */
   gatewayOffer?: GatewayOffer | null;
   extraCharges?: CustomerExtra[];
@@ -361,9 +364,45 @@ export default function OrderDetailPage() {
     }
   };
 
+  /*
+    Put the whole unpaid order back in the cart, each line at its own quantity and
+    exact model. The cart prices every line from the live catalogue, so nothing here
+    decides an amount; a line the server refuses (gone, out of stock) is reported and
+    the rest still go in.
+  */
+  const [refilling, setRefilling] = useState(false);
+  const handleRefillCart = async () => {
+    if (!order || refilling) return;
+    setRefilling(true);
+    let added = 0;
+    let failed = 0;
+    try {
+      for (const line of refillLines(order)) {
+        try {
+          await addToCart(line.productId, line.quantity, undefined, line.variantId);
+          added += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+    } finally {
+      setRefilling(false);
+    }
+    if (added === 0) {
+      toast.error('These items can’t be added right now — they may be out of stock.');
+      return;
+    }
+    if (failed > 0) toast(`${added} item(s) added. ${failed} couldn’t be added — they may be out of stock.`, { icon: 'ℹ️' });
+    else toast.success('Items are back in your cart');
+    router.push('/cart');
+  };
+
   const handleWriteReview = (item: any) => { setSelectedItemForReview(item); setShowReviewDialog(true); };
 
   const canRetryPayment = (order: OrderDetail) => {
+    // The server refuses these ("This checkout expired…"); offering the button only to
+    // fail sent customers in a loop. "Put items back in cart" is shown instead.
+    if (isUnpaidCheckoutExpired(order)) return false;
     const orderStatus = order.status.toLowerCase();
     if (['delivered', 'cancelled', 'returned', 'shipped'].includes(orderStatus)) return false;
     if (order.payment && typeof order.payment === 'object') {
@@ -586,6 +625,12 @@ export default function OrderDetailPage() {
         <div className={cardClass}>
           <h2 className="text-[12px] font-display font-bold text-ink-muted uppercase tracking-[0.12em] mb-4">Available Actions</h2>
           <div className="flex flex-wrap gap-3">
+            {canRefillCartFromOrder(order) && (
+              <button onClick={handleRefillCart} disabled={refilling} className="flex items-center gap-2 px-4 py-2 bg-gold hover:opacity-90 text-white rounded-full font-display font-bold text-[15px] transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                {refilling ? <div className="w-4 h-4 border-2 border-hairline border-t-transparent rounded-full animate-spin" /> : <ShoppingCart className="h-4 w-4" />}
+                Put all items back in cart
+              </button>
+            )}
             {canRetryPayment(order) && (
               <button onClick={handleRetryPayment} disabled={isPaymentProcessing} className="flex items-center gap-2 px-4 py-2 bg-gold hover:opacity-90 text-white rounded-full font-display font-bold text-[15px] transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                 {isPaymentProcessing ? <div className="w-4 h-4 border-2 border-hairline border-t-transparent rounded-full animate-spin" /> : <RefreshCcw className="h-4 w-4" />}
