@@ -909,6 +909,15 @@ function AdminOrdersPageInner() {
                             </option>
                           ))}
                         </select>
+                      </>
+                    )}
+                    {/*
+                      Notes under the status — for BOTH panels. They used to sit inside the
+                      admin's dropdown branch only, so the Marketing head (read-only pill)
+                      saw no GSTIN, no "by Admin", no parcel or return progress.
+                    */}
+                    {order.status !== 'awaiting_payment' && (
+                      <>
                         {/*
                           Split-order progress. Without it a 1-of-3-delivered order read
                           exactly like a 0-of-3 one: the dropdown shows `Shipped` for
