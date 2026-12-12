@@ -1,7 +1,10 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import RexaChat, { historyFrom, STARTERS, RIDES, CHAT_STORAGE_KEY, type Turn } from './RexaChat';
-import { moodForDraft } from './rexaCharacter';
+import RexaChat, { historyFrom, moodAfterReply, STARTERS, RIDES, CHAT_STORAGE_KEY, type Turn } from './RexaChat';
+import { moodForDraft, wordsFor, REXA } from './rexaCharacter';
+import { MOOD_IMAGE, XMAS_MOOD_IMAGE, XMAS_SPIN, moodImage } from './rexaMoods';
+import RexaDancer, { SPIN_FRAME_MS } from './RexaDancer';
+import { FestivalThemeProvider } from '@/components/festival/FestivalThemeContext';
 import { safeMore } from './rexaApi';
 import { playRexaHello, pickRexaVoice, _resetRexaSound, SOUND_STORAGE_KEY } from './rexaSound';
 import RexaText from './RexaText';
@@ -117,7 +120,7 @@ describe('RexaChat', () => {
     expect(mood()).toBe('greeting');
   });
 
-  it('streams the answer, shows server-built product cards with their price, and ends happy', async () => {
+  it('streams the answer, shows server-built product cards with their price, and ends excited', async () => {
     serve(
       ev('status', { phase: 'thinking' })
       + ev('status', { phase: 'looking', tool: 'what_fits_my_car' })
@@ -141,7 +144,7 @@ describe('RexaChat', () => {
     expect(seeAll).toHaveTextContent('Show all results');
     expect(screen.getByRole('link', { name: /See all results/ })).toHaveAttribute('href', '/products/search?q=Thar%20floor%20mats');
     expect(card).toHaveTextContent('In stock');
-    await waitFor(() => expect(screen.getByTestId('rexa-mood')).toHaveAttribute('data-mood', 'happy'));
+    await waitFor(() => expect(screen.getByTestId('rexa-mood')).toHaveAttribute('data-mood', 'wow'));
     // The question went with the CSRF header, and no history on the first turn.
     const [, init] = fetchMock.mock.calls.find(([u]) => String(u).includes('/rexa/chat/stream'))!;
     expect(init.headers['X-XSRF-TOKEN']).toBe('t');
@@ -278,7 +281,14 @@ describe('moodForDraft', () => {
     ['Toyota Fortuner bull bar', 'oh'],
     ['BMW X5', 'oh'],
     ['lift kit for thar', 'cool'],
-    ['how much is it', 'greeting'],
+    ['how much is it', 'sass'],
+    ['omg this is awesome', 'wow'],
+    ['amazon has it cheaper elsewhere', 'mad'],
+    ['my stock bumper is sad', 'sass'],
+    ['is it in stock', 'thinking'],
+    ['ok', 'meh'],
+    ['hmm.', 'meh'],
+    ['merry christmas rexa', 'greeting'],
     ['track my order', 'looking'],
     ['hey', 'happy'],
     ['refund please', 'sorry'],
@@ -337,5 +347,115 @@ describe('safeMore', () => {
     expect(safeMore({ href: 'https://evil.example/products/search?q=x', total: 3 })).toBeNull();
     expect(safeMore({ href: '//evil.example', total: 3 })).toBeNull();
     expect(safeMore(undefined)).toBeNull();
+  });
+});
+
+describe('moodAfterReply', () => {
+  it('sorry stays sorry, products found = excited, otherwise a mix of good vibes', () => {
+    expect(moodAfterReply({ sorry: true, cards: 3, id: 2 })).toBe('sorry');
+    expect(moodAfterReply({ sorry: false, cards: 2, id: 2 })).toBe('wow');
+    const seen = new Set([0, 1, 2, 3, 4].map((id) => moodAfterReply({ sorry: false, cards: 0, id })));
+    expect(seen.size).toBe(5);
+    expect(seen.has('sorry')).toBe(false);
+  });
+});
+
+describe('Rexa looks', () => {
+  it('has a Santa face for every mood, and the regular look covers every mood too', () => {
+    for (const mood of Object.keys(MOOD_IMAGE) as (keyof typeof MOOD_IMAGE)[]) {
+      expect(moodImage(mood, 'christmas')).toMatch(/^\/images\/rexa\/xmas\/[a-z-]+\.webp$/);
+      expect(moodImage(mood)).toBe(MOOD_IMAGE[mood]);
+    }
+    expect(Object.keys(XMAS_MOOD_IMAGE)).toHaveLength(13);
+  });
+
+  it('a full spin starts and ends facing front, and shows both sides', () => {
+    expect(XMAS_SPIN[0]).toEqual(XMAS_SPIN.at(-1));
+    expect(XMAS_SPIN.some((f) => f.src.endsWith('back.webp'))).toBe(true);
+    expect(XMAS_SPIN.some((f) => f.flip)).toBe(true);
+  });
+
+  it('her Christmas words never name a price, an offer or a discount', () => {
+    const x = wordsFor('christmas');
+    const all = [x.tagline, x.greeting(), x.greeting('Anu'), x.intro(true), x.intro(false), x.placeholder, ...x.starters].join(' ');
+    expect(all).not.toMatch(/₹|rs\.?\s?\d|%|\boffer|discount|sale|free|deal|coupon/i);
+    expect(wordsFor('regular')).toBe(REXA);
+  });
+});
+
+const theme = (offsetStart: number, offsetEnd: number, themeKey = 'christmas') => ({
+  themeKey,
+  startsAt: new Date(Date.now() + offsetStart).toISOString(),
+  endsAt: new Date(Date.now() + offsetEnd).toISOString(),
+  live: true,
+});
+const DAY = 24 * 3600 * 1000;
+
+describe('Santa Rexa follows the Christmas theme dates', () => {
+  async function openWith(t: ReturnType<typeof theme> | null) {
+    render(
+      <FestivalThemeProvider theme={t} initialLive={!!t}>
+        <RexaChat />
+      </FestivalThemeProvider>,
+    );
+    act(() => { window.dispatchEvent(new Event(OPEN_HELP_BOT_EVENT)); });
+    return screen.findByTestId('rexa-panel');
+  }
+
+  it('wears the Santa hat, dances and talks Christmas while the theme is live', async () => {
+    serve('');
+    await openWith(theme(-DAY, DAY));
+    expect(screen.getByTestId('rexa-mood').querySelector('img')!.getAttribute('src')).toMatch(/\/xmas\//);
+    expect(screen.getByTestId('rexa-dancer')).toHaveAttribute('data-look', 'christmas');
+    expect(screen.getByText(/Ho ho ho, rider/)).toBeInTheDocument();
+    expect(screen.getByText('Sleigh my Hilux 🎄🔥')).toBeInTheDocument();
+  });
+
+  it('is back in her regular jacket once the end date has passed', async () => {
+    serve('');
+    await openWith(theme(-2 * DAY, -1000));
+    await waitFor(() => expect(screen.getByTestId('rexa-mood').querySelector('img')!.getAttribute('src')).toBe('/images/rexa/wink.webp'));
+    expect(screen.queryByTestId('rexa-dancer')).not.toBeInTheDocument();
+    expect(screen.getByText('Yo rider, I’m Rexa 😎')).toBeInTheDocument();
+  });
+
+  it('another festival (Diwali) keeps her regular look', async () => {
+    serve('');
+    await openWith(theme(-DAY, DAY, 'diwali'));
+    expect(screen.getByTestId('rexa-mood').querySelector('img')!.getAttribute('src')).not.toMatch(/xmas/);
+  });
+
+  it('the phone chat button wears the Santa face too', () => {
+    act(() => setRexaAvailability('on'));
+    render(<FestivalThemeProvider theme={theme(-DAY, DAY)} initialLive><ContactFab /></FestivalThemeProvider>);
+    expect(screen.getByTestId('contact-fab-chat').querySelector('img')).toHaveAttribute('src', '/images/rexa/xmas/cool.webp');
+  });
+});
+
+describe('RexaDancer', () => {
+  afterEach(() => { jest.useRealTimers(); });
+
+  it('spins all the way round on tap and lands facing front', () => {
+    jest.useFakeTimers();
+    window.matchMedia = (() => ({ matches: false })) as unknown as typeof window.matchMedia;
+    render(<RexaDancer look="christmas" />);
+    const d = screen.getByTestId('rexa-dancer');
+    fireEvent.click(d);
+    expect(d).toHaveAttribute('data-spinning', 'true');
+    act(() => { jest.advanceTimersByTime(SPIN_FRAME_MS * 3); });
+    expect(d).toHaveAttribute('data-frame', '3');
+    act(() => { jest.advanceTimersByTime(SPIN_FRAME_MS * (XMAS_SPIN.length - 3)); });
+    expect(d).toHaveAttribute('data-frame', '0');
+    expect(d).toHaveAttribute('data-spinning', 'false');
+  });
+
+  it('stands still for reduced motion', () => {
+    jest.useFakeTimers();
+    window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
+    render(<RexaDancer look="christmas" />);
+    fireEvent.click(screen.getByTestId('rexa-dancer'));
+    act(() => { jest.advanceTimersByTime(10000); });
+    expect(screen.getByTestId('rexa-dancer')).toHaveAttribute('data-spinning', 'false');
+    expect(screen.getByTestId('rexa-dancer')).toHaveAttribute('data-frame', '0');
   });
 });

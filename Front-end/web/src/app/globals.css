@@ -850,3 +850,16 @@ html[data-festival-style='christmas'] .st-h3::before { content: none; }
 
 /* Rexa chat panel / welcome entrance (components/rexa). Used via motion-safe: only. */
 @keyframes rexa-in { from { opacity: 0; transform: translateY(16px) scale(.98); } to { opacity: 1; transform: none; } }
+/* Rexa dancing: hip sway + bounce (RexaDancer), the hop while she spins, her
+   head bob on the launcher, and a 3D head-turn pop when her face changes. */
+@keyframes rexa-groove {
+  0%, 100% { transform: rotate(-3deg) translateY(0); }
+  25% { transform: rotate(0deg) translateY(-6px) scaleY(1.01); }
+  50% { transform: rotate(3deg) translateY(0); }
+  75% { transform: rotate(0deg) translateY(-6px) scaleY(1.01); }
+}
+@keyframes rexa-hop { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
+@keyframes rexa-shadow { 0%, 50%, 100% { transform: translateX(-50%) scaleX(1); opacity: .9; } 25%, 75% { transform: translateX(-50%) scaleX(.8); opacity: .6; } }
+@keyframes rexa-bob { 0%, 100% { transform: rotate(-5deg) translateY(0); } 50% { transform: rotate(5deg) translateY(-2px); } }
+@keyframes rexa-pop { 0% { transform: perspective(240px) rotateY(70deg) scale(.85); } 60% { transform: perspective(240px) rotateY(-12deg) scale(1.04); } 100% { transform: none; } }
+@keyframes rexa-snow { 0% { transform: translateY(-10px) rotate(0); opacity: 0; } 15% { opacity: .9; } 100% { transform: translateY(190px) rotate(180deg); opacity: 0; } }
