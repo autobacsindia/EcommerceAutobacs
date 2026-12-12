@@ -26,8 +26,10 @@ import { formatRupees } from '@/lib/formatRupees';
 import { capture } from '@/lib/analytics';
 import { trackContact } from '@/lib/contactTracking';
 import RexaText from './RexaText';
-import { MOOD_IMAGE, MOOD_LABEL, REXA_FULL_IMAGE, type RexaMood } from './rexaMoods';
-import { REXA, moodForDraft } from './rexaCharacter';
+import { MOOD_LABEL, REXA_FULL_IMAGE, moodImage, type RexaLook, type RexaMood } from './rexaMoods';
+import { REXA, moodForDraft, wordsFor } from './rexaCharacter';
+import RexaDancer from './RexaDancer';
+import { useRexaLook } from './useRexaLook';
 import { isSoundOn, playRexaHello, setSoundOn, stopRexaVoice } from './rexaSound';
 import {
   getRexaStatus, safeMore, streamRexa, type HistoryTurn, type RexaMore, type RexaCard, type RexaEvent, type RexaOrderLink, type RexaStatus,
@@ -48,6 +50,14 @@ export type Turn = {
 };
 
 export const STARTERS = REXA.starters;
+
+/** Her face after a good answer: never the same vibe every time. */
+const CHEER: RexaMood[] = ['happy', 'sass', 'laugh', 'cool', 'greeting'];
+export function moodAfterReply({ sorry, cards, id }: { sorry: boolean; cards: number; id: number }): RexaMood {
+  if (sorry) return 'sorry';
+  if (cards > 0) return 'wow';
+  return CHEER[Math.abs(id) % CHEER.length];
+}
 export const RIDES = REXA.rides;
 
 export const CHAT_STORAGE_KEY = 'rexa:chat';
@@ -81,15 +91,17 @@ export function historyFrom(turns: Turn[]): HistoryTurn[] {
     .map((t) => ({ role: t.from === 'you' ? 'user' : 'assistant', text: t.text.slice(0, 800) }));
 }
 
-function Face({ mood, size, className = '' }: { mood: RexaMood; size: number; className?: string }) {
+/** Her face. `pop`: a quick 3D head-turn each time the mood changes. */
+function Face({ mood, size, look, pop = false, className = '' }: { mood: RexaMood; size: number; look: RexaLook; pop?: boolean; className?: string }) {
   return (
     <Image
-      src={MOOD_IMAGE[mood]}
+      key={pop ? mood : undefined}
+      src={moodImage(mood, look)}
       alt={MOOD_LABEL[mood]}
       width={size}
       height={size}
       sizes={`${size}px`}
-      className={`rounded-full object-cover ${className}`}
+      className={`rounded-full object-cover ${pop ? 'motion-safe:animate-[rexa-pop_420ms_cubic-bezier(0.2,0.8,0.2,1)]' : ''} ${className}`}
     />
   );
 }
@@ -146,6 +158,8 @@ function TypingDots() {
 
 export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus | null }) {
   const pathname = usePathname();
+  const look = useRexaLook();
+  const words = wordsFor(look);
   const [open, setOpen] = useState(false);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState('');
@@ -254,6 +268,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     let finalMood: RexaMood = 'happy';
+    let cardCount = 0;
     const onEvent = (e: RexaEvent) => {
       switch (e.event) {
         case 'status':
@@ -266,6 +281,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
           update(botId, (t) => ({ ...t, text: e.data.text }));
           break;
         case 'cards':
+          cardCount = e.data.products?.length ?? 0;
           update(botId, (t) => ({ ...t, cards: e.data.products, more: safeMore(e.data.more) }));
           break;
         case 'orders':
@@ -275,7 +291,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
           update(botId, (t) => ({ ...t, team: t.team || e.data.team, signIn: t.signIn || e.data.signIn }));
           break;
         case 'done':
-          finalMood = e.data.mood === 'sorry' ? 'sorry' : 'happy';
+          finalMood = moodAfterReply({ sorry: e.data.mood === 'sorry', cards: cardCount, id: botId });
           break;
         case 'error':
           finalMood = 'oh';
@@ -328,7 +344,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
   const signedIn = status?.signedIn === true;
   const firstName = status?.firstName;
   const typing = !busy && draft.trim().length > 0;
-  const phaseText = phase === 'looking' ? 'Raiding the warehouse…' : phase === 'thinking' ? 'Cooking something spicy…' : typing ? 'Ooh, typing… I’m watching 👀' : REXA.tagline;
+  const phaseText = phase === 'looking' ? 'Raiding the warehouse…' : phase === 'thinking' ? 'Cooking something spicy…' : typing ? 'Ooh, typing… I’m watching 👀' : words.tagline;
   const loginHref = `/login?redirect=${encodeURIComponent(pathname || '/')}`;
   const teamLink = whatsappLink('Hi Autobacs India! I was chatting with Rexa on the website and need help.');
 
@@ -358,7 +374,11 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
           <span className="relative h-[58px] w-[58px] overflow-hidden rounded-full bg-white ring-2 ring-white shadow-xl shadow-black/30 transition motion-safe:group-hover:scale-105">
             {open
               ? <span className="flex h-full w-full items-center justify-center bg-[#0f1111] text-[#fff]"><X className="h-6 w-6" aria-hidden="true" /></span>
-              : <Face mood={hovered ? 'greeting' : 'cool'} size={58} />}
+              : (
+                <span className="block h-full w-full origin-bottom motion-safe:animate-[rexa-bob_2.4s_ease-in-out_infinite]">
+                  <Face mood={hovered ? 'greeting' : 'cool'} size={58} look={look} pop />
+                </span>
+              )}
           </span>
           {!open && <span aria-hidden="true" className="absolute bottom-0.5 right-0.5 h-3.5 w-3.5 rounded-full bg-emerald-500 ring-2 ring-white" />}
         </span>
@@ -377,7 +397,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
           <div className="relative flex items-center gap-3 bg-gradient-to-br from-[#0f1111] via-[#1b1c20] to-[#2a0d0f] px-4 pb-3.5 pt-[calc(14px_+_env(safe-area-inset-top))] text-[#fff] sm:pt-3.5">
             <span aria-hidden="true" className="pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full bg-[#d8232a]/30 blur-3xl" />
             <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full ring-2 ring-white/80 shadow-lg" data-testid="rexa-mood" data-mood={mood}>
-              <Face mood={mood} size={48} className="transition-opacity duration-200" />
+              <Face mood={mood} size={48} look={look} pop />
             </span>
             <div className="relative min-w-0 flex-1">
               <p className="flex items-center gap-1.5 text-[15px] font-bold tracking-tight">
@@ -416,15 +436,27 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
               <div className="flex flex-col items-center pt-1 text-center">
                 <div className="relative">
                   <span aria-hidden="true" className="absolute -inset-6 rounded-full bg-[radial-gradient(closest-side,rgba(216,35,42,0.28),transparent)] blur-md" />
-                  <div className="relative h-[150px] w-[88px] overflow-hidden rounded-[22px] bg-[#c9c9ce] shadow-[0_18px_40px_-14px_rgba(15,17,17,0.55)] ring-4 ring-white [@media(min-height:860px)]:h-[190px] [@media(min-height:860px)]:w-[111px]">
-                    <Image src={REXA_FULL_IMAGE} alt="Rexa, the Autobacs shopping assistant" fill sizes="111px" className="object-cover motion-safe:animate-[rexa-in_500ms_ease-out]" />
-                  </div>
+                  {look === 'christmas' ? (
+                    <>
+                      {/* Santa Rexa: dances and spins (turn-around sprite), with a little snow. */}
+                      <span aria-hidden="true" className="pointer-events-none absolute -inset-x-8 -top-2 bottom-0 overflow-hidden">
+                        {[8, 26, 48, 70, 88].map((left, i) => (
+                          <span key={left} className="absolute top-0 text-[10px] text-sky-200 opacity-0 motion-safe:animate-[rexa-snow_3.4s_linear_infinite]" style={{ left: `${left}%`, animationDelay: `${i * 0.7}s` }}>❄</span>
+                        ))}
+                      </span>
+                      <RexaDancer look="christmas" className="h-[160px] w-[78px] motion-safe:animate-[rexa-in_500ms_ease-out] [@media(min-height:860px)]:h-[196px] [@media(min-height:860px)]:w-[96px]" />
+                    </>
+                  ) : (
+                    <div className="relative h-[150px] w-[88px] origin-bottom overflow-hidden rounded-[22px] bg-[#c9c9ce] shadow-[0_18px_40px_-14px_rgba(15,17,17,0.55)] ring-4 ring-white motion-safe:animate-[rexa-groove_2.4s_ease-in-out_infinite] [@media(min-height:860px)]:h-[190px] [@media(min-height:860px)]:w-[111px]">
+                      <Image src={REXA_FULL_IMAGE} alt="Rexa, the Autobacs shopping assistant" fill sizes="111px" className="object-cover" />
+                    </div>
+                  )}
                 </div>
                 <h2 className="mt-4 text-xl font-bold tracking-tight text-ink">
-                  {REXA.greeting(firstName ?? undefined)}
+                  {words.greeting(firstName ?? undefined)}
                 </h2>
                 <p className="mt-1 max-w-[19rem] text-sm leading-relaxed text-neutral-600">
-                  {REXA.intro(signedIn)}
+                  {words.intro(signedIn)}
                 </p>
                 <p className="mt-4 text-[10.5px] font-bold uppercase tracking-[0.18em] text-neutral-400">Pick your ride</p>
                 <div className="mt-2 flex flex-wrap justify-center gap-1.5" data-testid="rexa-rides">
@@ -440,7 +472,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
                   ))}
                 </div>
                 <div className="mt-3 flex w-full flex-col gap-2">
-                  {STARTERS.map((s) => (
+                  {words.starters.map((s) => (
                     <button
                       key={s}
                       type="button"
@@ -463,7 +495,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
                       <>
                         <div className="flex items-end gap-2">
                           <span className="h-8 w-8 shrink-0 overflow-hidden rounded-full ring-2 ring-white shadow">
-                            <Face mood={t.pending ? mood : (t.mood || 'idle')} size={32} />
+                            <Face mood={t.pending ? mood : (t.mood || 'idle')} size={32} look={look} />
                           </span>
                           <div
                             className={`max-w-[85%] rounded-[20px] rounded-bl-md px-4 py-2.5 text-sm leading-relaxed shadow-sm ring-1 ${
@@ -554,7 +586,7 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(draft); }
                 }}
-                placeholder={REXA.placeholder}
+                placeholder={words.placeholder}
                 aria-label="Ask Rexa a question"
                 className="max-h-28 min-h-[36px] flex-1 resize-none bg-transparent py-2 text-[16px] text-ink placeholder:text-neutral-400 focus:outline-none sm:text-sm"
               />
