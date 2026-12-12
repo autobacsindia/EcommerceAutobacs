@@ -54,7 +54,7 @@ export function demoInstallers() {
     const name = `Demo installer — ${city}${CITIES.filter((c) => c[0] === city).length > 1 ? ` ${i + 1}` : ''}`;
     return {
       name,
-      slug: slugify(`demo ${name}`),
+      slug: slugify(name),
       description: 'Sample data for development. Not a real business.',
       address: `${i + 1} Sample Street, ${city}`,
       city, state, pincode, lat, lng,
