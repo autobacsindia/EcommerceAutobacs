@@ -59,6 +59,15 @@ export const categoryTags = (category) => [
 export const careersTags = () => ['careers:list'];
 
 /**
+ * Tags for an Installer write: the /installers list (map + home section) and the
+ * detail page of every slug the write touched (old and new on a rename).
+ */
+export const installerTags = (slugs = []) => [
+  'installer:list',
+  ...[...new Set(slugs.filter(Boolean))].map((slug) => `installer:${slug}`),
+];
+
+/**
  * Tags for a promo-banner write.
  *
  * One tag, because there is one banner: it is fetched server-side in the root
