@@ -167,6 +167,7 @@ export default function AccountScreen() {
             { icon: 'logo-whatsapp', label: 'WhatsApp a specialist', onPress: () => open(WHATSAPP_URL) },
             { icon: 'mail-outline', label: 'Email support', onPress: () => open(`mailto:${SUPPORT_EMAIL}`) },
             { icon: 'cube-outline', label: 'Track an order', onPress: () => open(`${SITE}/track`) },
+            { icon: 'map-outline', label: 'Find an installer', onPress: () => router.push('/installers') },
           ]}
         />
 
