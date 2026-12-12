@@ -223,3 +223,68 @@ describe('useRazorpay funnel analytics', () => {
     expect(reporter.reportClientError.mock.calls[0][0]).toMatchObject({ feature: 'payment', step: 'verify', orderId: 'ord_1', context: { httpStatus: 400 } });
   });
 });
+
+/*
+  Payment audit 12 Dec 2026, fix #2: the window never opened. The order already exists
+  (and the server emptied the cart), so the hook must (a) say so in plain words, (b) tag
+  the error so checkout can retry the SAME order, and (c) not stay "in progress".
+*/
+describe('useRazorpay — the payment window never opened', () => {
+  const failCreateOrder = (status: number, message: string) =>
+    post.mockRejectedValueOnce(Object.assign(new Error(message), { status }));
+
+  it('a gateway/server error becomes a retryable PAYMENT_NOT_OPENED with plain wording', async () => {
+    failCreateOrder(500, 'Failed to create Razorpay order: Authentication failed');
+    const onFailure = jest.fn();
+    const { result } = renderHook(() => useRazorpay({ onSuccess: jest.fn(), onFailure }));
+
+    await act(async () => { await result.current.processPayment('ord_1', 1, USER); });
+
+    const err = onFailure.mock.calls[0][0];
+    expect(err).toMatchObject({ code: 'PAYMENT_NOT_OPENED', orderId: 'ord_1', retryable: true });
+    expect(err.message).toMatch(/couldn't open the payment window/i);
+    expect(err.message).not.toMatch(/Razorpay|Authentication/);
+    // Staff still see the real cause on Website errors.
+    expect(reporter.reportClientError).toHaveBeenCalledWith(
+      expect.objectContaining({ step: 'open', message: 'Failed to create Razorpay order: Authentication failed' })
+    );
+    expect(opened).toHaveLength(0);
+  });
+
+  it('is not left "in progress": the retry really runs and opens the window', async () => {
+    failCreateOrder(503, 'Service unavailable');
+    const { result } = renderHook(() => useRazorpay({ onSuccess: jest.fn(), onFailure: jest.fn() }));
+
+    await act(async () => { await result.current.processPayment('ord_1', 1, USER); });
+    expect(result.current.isProcessing).toBe(false);
+
+    await act(async () => { await result.current.processPayment('ord_1', 1, USER); });
+    expect(opened).toHaveLength(1);
+    expect(post).toHaveBeenLastCalledWith('/razorpay/create-order', expect.objectContaining({ orderId: 'ord_1' }));
+  });
+
+  it("a 409 (checkout expired / cancelled / already paid) keeps the server's words and is not retryable", async () => {
+    failCreateOrder(409, 'This checkout expired. Please place the order again — your offer is still yours to use.');
+    const onFailure = jest.fn();
+    const { result } = renderHook(() => useRazorpay({ onSuccess: jest.fn(), onFailure }));
+
+    await act(async () => { await result.current.processPayment('ord_1', 1, USER); });
+
+    expect(onFailure.mock.calls[0][0]).toMatchObject({
+      code: 'PAYMENT_NOT_OPENED',
+      retryable: false,
+      message: 'This checkout expired. Please place the order again — your offer is still yours to use.',
+    });
+  });
+
+  it('closing the window is still "Payment cancelled", not "did not open"', async () => {
+    const onFailure = jest.fn();
+    const { result } = renderHook(() => useRazorpay({ onSuccess: jest.fn(), onFailure }));
+    await act(async () => { await result.current.processPayment('ord_1', 1, USER); });
+
+    await act(async () => { await instances[0].opts.modal.ondismiss(); });
+
+    expect(onFailure).toHaveBeenCalledWith(expect.objectContaining({ message: 'Payment cancelled' }));
+    expect(onFailure.mock.calls[0][0].code).toBeUndefined();
+  });
+});
