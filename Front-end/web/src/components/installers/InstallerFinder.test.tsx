@@ -75,6 +75,11 @@ it('explains a blocked location and keeps the list usable', () => {
   expect(cards()).toHaveLength(3);
 });
 
+it('still shows the map of India (no pins) before any installer exists', () => {
+  render(<InstallerFinder installers={[]} supportWhatsappHref={WA} />);
+  expect(screen.getByTestId('map')).toHaveAttribute('data-count', '0');
+});
+
 it('shows a friendly empty state (with WhatsApp) before any installer exists', () => {
   render(<InstallerFinder installers={[]} supportWhatsappHref={WA} />);
   expect(screen.getByText('Installers are being added')).toBeInTheDocument();

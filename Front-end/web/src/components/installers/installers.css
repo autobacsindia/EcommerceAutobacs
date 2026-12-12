@@ -41,6 +41,7 @@
 .sh-theme .if-act-wa { background: #25d366; border-color: #25d366; color: #0b1a10; }
 .sh-theme .if-none, .sh-theme .if-empty { padding: 20px; font-size: 15px; color: var(--ink-2); }
 .sh-theme .if-empty p { margin: 0 0 14px; }
+.sh-theme .if-map-solo { height: min(560px, calc(100vh - 200px)); min-height: 360px; margin-top: 14px; }
 
 /* ── Pins & clusters (Leaflet divIcons) ── */
 .if-pin-wrap, .if-cluster-wrap { background: none; border: 0; }
@@ -99,6 +100,7 @@
   .sh-theme .if-near { grid-column: 1 / -1; }
   .sh-theme .if-layout, .sh-theme .if-detail { grid-template-columns: minmax(0, 1fr); }
   .sh-theme .if-map-col { position: relative; top: 0; height: 360px; min-height: 0; }
+  .sh-theme .if-map-solo { height: 360px; min-height: 0; }
   .sh-theme .if-list { max-height: none; overflow: visible; }
   .sh-theme .if-home { grid-template-columns: minmax(0, 1fr); }
   .sh-theme .if-home-text { padding: 22px 18px 6px; }
