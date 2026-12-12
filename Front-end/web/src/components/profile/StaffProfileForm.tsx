@@ -14,6 +14,7 @@ import apiClient from '@/lib/api-client';
 import { useAuth } from '@/context/AuthContext';
 import { chatKeys, profileKeys } from '@/hooks/queries/keys';
 import PhotoEditor from './PhotoEditor';
+import { DateField } from '@/components/ui/DateField';
 
 export type MyProfile = {
   name: string;
@@ -141,7 +142,7 @@ export default function StaffProfileForm({ passwordHref }: { passwordHref?: stri
           </label>
           <label className="block">
             {label('Date of birth', '(optional)')}
-            <input className={input} type="date" value={form.dateOfBirth} onChange={set('dateOfBirth')} max={todayIso()} min="1900-01-01" />
+            <DateField className={input} value={form.dateOfBirth} onChange={(v) => { setSaved(false); setForm({ ...form, dateOfBirth: v }); }} max={todayIso()} min="1900-01-01" />
           </label>
           <div className="hidden sm:block" />
           <label className="block">

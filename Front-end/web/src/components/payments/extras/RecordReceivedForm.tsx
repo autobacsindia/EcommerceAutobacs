@@ -9,6 +9,7 @@ import FilePicker from '@/components/payments/FilePicker';
 import { postForm } from '@/components/payments/api';
 import { MAX_ATTACHMENTS, PHOTO_OR_PDF } from '@/lib/attachments';
 import { RECEIVED_PURPOSE_OPTIONS, extraKeys, extraUrl, newClientKey, type ExtraCharge, type OrderLine, type ReceivedPurpose } from './api';
+import { DateField } from '@/components/ui/DateField';
 
 const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 /** Today in India, as the date input wants it. */
@@ -116,7 +117,7 @@ export default function RecordReceivedForm({ orderId, items = [], editing, onClo
         </div>
         <div>
           <label htmlFor="received-on" className="mb-1 block text-xs font-medium text-gray-700">Date the customer paid</label>
-          <input id="received-on" className={input} type="date" required max={todayIst()} value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} />
+          <DateField id="received-on" className={input} required max={todayIst()} value={receivedOn} onChange={(v) => setReceivedOn(v)} />
         </div>
       </div>
       <div>

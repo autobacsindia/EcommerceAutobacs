@@ -27,6 +27,7 @@ import { errorMessage } from '@/components/staff/sales/types';
 import { LATE_REASONS, formatDueKey, timeIST, todayIST, waitingForText, type LateReason, type Task } from './types';
 import { DueTimeSelect } from './ui';
 import { useRefreshTasks } from './hooks';
+import { DateField } from '@/components/ui/DateField';
 
 const NOTE_MIN = 5;
 const NOTE_MAX = 500;
@@ -160,7 +161,7 @@ function AskForm({ task, kind, onCancel }: { task: Task; kind: AskKind; onCancel
       <div className="flex flex-wrap items-end gap-2">
         <div>
           <label htmlFor={id('date')} className="block text-sm font-medium">New date</label>
-          <input id={id('date')} type="date" min={todayIST()} value={dueOn} onChange={(e) => setDueOn(e.target.value)} className={field} />
+          <DateField id={id('date')} min={todayIST()} value={dueOn} onChange={(v) => setDueOn(v)} className={field} />
         </div>
         <DueTimeSelect value={dueTime} onChange={setDueTime} label="New time" className="rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900" />
       </div>
@@ -212,7 +213,7 @@ function DecideForm({ task }: { task: Task }) {
         <div className="flex flex-wrap items-end gap-2">
           <div>
             <label htmlFor={`late-other-${task.id}`} className="block text-sm font-medium">Your date</label>
-            <input id={`late-other-${task.id}`} type="date" min={todayIST()} value={dueOn} onChange={(e) => setDueOn(e.target.value)} className="rounded-md border border-amber-300 bg-white px-2 py-1.5 text-sm" />
+            <DateField id={`late-other-${task.id}`} min={todayIST()} value={dueOn} onChange={(v) => setDueOn(v)} className="rounded-md border border-amber-300 bg-white px-2 py-1.5 text-sm" />
           </div>
           <DueTimeSelect value={dueTime} onChange={setDueTime} label="Your time" className="rounded-md border border-amber-300 bg-white px-2 py-1.5 text-sm" />
         </div>

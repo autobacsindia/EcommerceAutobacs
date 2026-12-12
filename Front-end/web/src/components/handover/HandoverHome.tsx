@@ -9,6 +9,7 @@ import { useTrainingMeta } from '@/components/training/hooks';
 import { field, primaryButton, quietButton } from '@/components/training/types';
 import { useDeparturePages, useMyHandovers, useRecordablePeople, useRecordDeparture } from './hooks';
 import { dayLabel, timing, type Departure } from './types';
+import { DateField } from '@/components/ui/DateField';
 
 function Row({ d, base, title }: { d: Departure; base: string; title: string }) {
   const t = timing(d);
@@ -58,11 +59,11 @@ function RecordForm({ base, onClose }: { base: string; onClose: () => void }) {
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="d-resigned" className="mb-1 block text-sm font-medium text-gray-800">Resignation date</label>
-          <input id="d-resigned" type="date" className={field} value={resignedOn} onChange={(e) => setResignedOn(e.target.value)} />
+          <DateField id="d-resigned" className={field} value={resignedOn} onChange={(v) => setResignedOn(v)} />
         </div>
         <div>
           <label htmlFor="d-day" className="mb-1 block text-sm font-medium text-gray-800">Last working day</label>
-          <input id="d-day" type="date" className={field} value={lastDay} onChange={(e) => setLastDay(e.target.value)} />
+          <DateField id="d-day" className={field} value={lastDay} onChange={(v) => setLastDay(v)} />
         </div>
       </div>
       <div>

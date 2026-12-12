@@ -9,6 +9,7 @@ import { errorMessage, rupees, type SalesProduct } from '@/components/staff/sale
 import {
   CHANNELS, PAYMENT_METHODS, type PastSale, type PastSaleSeller, type Viewer,
 } from './types';
+import { DateField } from '@/components/ui/DateField';
 
 const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const label = 'mb-1 block text-xs font-medium text-gray-700';
@@ -177,7 +178,7 @@ export default function PastSaleForm({ sale, viewer, onDone, onCancel }: {
 
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm"><span className={label}>Sale date *</span>
-          <input type="date" required max={todayIST()} min="2000-01-01" value={f.saleDate} onChange={set('saleDate')} className={input} />
+          <DateField required max={todayIST()} min="2000-01-01" value={f.saleDate} onChange={(v) => setF((p) => ({ ...p, saleDate: v }))} className={input} />
         </label>
         <label className="text-sm"><span className={label}>Bill / invoice number</span>
           <input value={f.invoiceNo} onChange={set('invoiceNo')} maxLength={60} placeholder="e.g. AB/2024/0315" className={input} />

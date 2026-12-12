@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { fromIstInput, nextChoices, toIstInput } from './nextFollowUp';
+import { DateTimeField } from '@/components/ui/DateField';
 
 /**
  * Quick choices plus a date-and-time box, all in India time. Reports an ISO
@@ -33,8 +34,8 @@ export default function NextFollowUpPicker({ id, value, onChange, label = 'Next 
         ))}
       </div>
       <label htmlFor={id} className="mt-2 block text-xs text-gray-600">Or pick a date and time (India time)</label>
-      <input id={id} type="datetime-local" min={min} value={custom}
-        onChange={(e) => { setCustom(e.target.value); onChange(fromIstInput(e.target.value)); }}
+      <DateTimeField id={id} min={min} value={custom}
+        onChange={(v) => { setCustom(v); onChange(fromIstInput(v)); }}
         className="mt-1 w-full max-w-xs rounded-lg border border-gray-300 px-3 py-1.5 text-sm" />
       {value && <p className="mt-1 text-xs text-gray-600">Due {formatDateTimeIST(value)}. A time outside 10 am – 7 pm (Mon – Sat) moves to the next opening.</p>}
     </fieldset>

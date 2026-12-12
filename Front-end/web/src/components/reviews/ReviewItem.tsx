@@ -34,7 +34,7 @@ const ReviewItem: React.FC<ReviewItemProps> = ({
   onHelpful,
 }) => {
   const formatDate = (dateString: string) =>
-    new Date(dateString).toLocaleDateString(undefined, {
+    new Date(dateString).toLocaleDateString('en-IN', {
       year: 'numeric',
       month: 'long',
       day: 'numeric',

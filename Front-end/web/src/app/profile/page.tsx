@@ -261,7 +261,7 @@ export default function ProfilePage() {
                   {verificationStatus?.isVerified && (
                     <span
                       className="inline-flex shrink-0 text-green-700"
-                      title={verificationStatus.verifiedAt ? `Email verified on ${new Date(verificationStatus.verifiedAt).toLocaleDateString()}` : 'Email verified'}
+                      title={verificationStatus.verifiedAt ? `Email verified on ${new Date(verificationStatus.verifiedAt).toLocaleDateString('en-IN')}` : 'Email verified'}
                       aria-label="Email verified"
                     >
                       <CheckCircle2 className="h-4 w-4" />

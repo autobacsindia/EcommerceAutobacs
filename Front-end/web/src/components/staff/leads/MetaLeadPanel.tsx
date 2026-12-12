@@ -8,6 +8,7 @@ import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST, formatIsoDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import { metaLeadDate, readableSheetLabel, readableSheetValue, type MetaLead, type MetaLeadDetail, type MetaLeadYou } from './metaLeadTypes';
+import { DateTimeField } from '@/components/ui/DateField';
 
 type TextField = 'name' | 'phone' | 'email' | 'product' | 'campaign' | 'salesPerson' | 'status' | 'followUp1' | 'followUp2';
 
@@ -106,7 +107,7 @@ export default function MetaLeadPanel({ lead, onClose }: { lead: MetaLead; onClo
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block text-sm font-medium text-gray-800 sm:col-span-2">
                   Date (India time)
-                  <input type="datetime-local" className={inputClass} value={date ?? toInput(base.leadDate)} onChange={(e) => setDate(e.target.value)} />
+                  <DateTimeField className={inputClass} value={date ?? toInput(base.leadDate)} onChange={(v) => setDate(v)} />
                   {!base.leadDate && base.dateRaw && <span className="mt-1 block text-xs text-amber-700">In the sheet as: {base.dateRaw}</span>}
                 </label>
                 {TEXT_FIELDS.map((f) => (

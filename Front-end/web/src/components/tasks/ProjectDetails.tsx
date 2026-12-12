@@ -22,6 +22,7 @@ import { SlipMenu } from './SlipMenu';
 export { slipHref, SlipMenu } from './SlipMenu';
 import { LONG_TEXT_MAX, formatDueDay, isConflict, type Project, type ProjectDetails, type ProjectField, type ProjectTemplate, type ProjectTemplates } from './types';
 import EntityLink from '@/components/ui/EntityLink';
+import { DateField } from '@/components/ui/DateField';
 
 const rupees = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
@@ -165,7 +166,7 @@ function FieldInput({ f, value, onChange }: { f: ProjectField; value: string; on
       {f.type === 'textarea' ? (
         <textarea {...common} rows={3} maxLength={LONG_TEXT_MAX} />
       ) : f.type === 'date' ? (
-        <input {...common} type="date" />
+        <DateField id={id} value={value} required={f.required} onChange={onChange} className={inputClass} />
       ) : (
         <input
           {...common}

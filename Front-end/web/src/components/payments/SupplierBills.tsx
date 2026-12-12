@@ -16,6 +16,7 @@ import {
   addBill, billFileHref, billKeys, cancelBill, dueText, editBill, getBill, getOwedBySupplier, listBills, payBill,
   type BillFilters, type SupplierBill,
 } from './supplierBillsApi';
+import { DateField } from '@/components/ui/DateField';
 
 const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const label = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500';
@@ -443,11 +444,11 @@ function BillForm({ bill, onCancel, onDone }: { bill?: SupplierBill; onCancel: (
         </div>
         <div>
           <label htmlFor={`${id}-billdate`} className={label}>Bill date (optional)</label>
-          <input id={`${id}-billdate`} type="date" max={today} className={input} value={billDate} onChange={(e) => setBillDate(e.target.value)} />
+          <DateField id={`${id}-billdate`} max={today} className={input} value={billDate} onChange={(v) => setBillDate(v)} />
         </div>
         <div>
           <label htmlFor={`${id}-due`} className={label}>Pay by (due date, optional)</label>
-          <input id={`${id}-due`} type="date" className={input} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          <DateField id={`${id}-due`} className={input} value={dueDate} onChange={(v) => setDueDate(v)} />
         </div>
       </div>
       <div>

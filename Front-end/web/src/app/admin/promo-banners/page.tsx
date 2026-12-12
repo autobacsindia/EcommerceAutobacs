@@ -7,6 +7,7 @@ import { API_ENDPOINTS } from '@/lib/constants';
 import { uploadImageToCloudinary } from '@/lib/cloudinaryUpload';
 import { PROMO_SLOT_SPECS, promoAspectRatio, PROMO_MAX_HEIGHT } from '@/components/layout/PromoBanner';
 import { usePanel } from '@/lib/usePanel';
+import { DateTimeField } from '@/components/ui/DateField';
 
 /**
  * Admin — site-wide promo banner.
@@ -453,13 +454,13 @@ export default function AdminPromoBannersPage() {
             </div>
             <div>
               <label className={label}>Starts (optional)</label>
-              <input type="datetime-local" className={input} value={draft.startsAt}
-                onChange={(e) => set('startsAt', e.target.value)} />
+              <DateTimeField className={input} value={draft.startsAt}
+                onChange={(v) => set('startsAt', v)} />
             </div>
             <div>
               <label className={label}>Ends (optional)</label>
-              <input type="datetime-local" className={input} value={draft.endsAt}
-                onChange={(e) => set('endsAt', e.target.value)} />
+              <DateTimeField className={input} value={draft.endsAt}
+                onChange={(v) => set('endsAt', v)} />
             </div>
           </div>
           <p className={hint}>

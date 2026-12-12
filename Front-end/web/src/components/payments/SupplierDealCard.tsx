@@ -10,6 +10,7 @@ import { dayText, errorMessage, money, paymentKeys, rupees, slipHref, STATUS_TON
 import PaymentRequestForm from './PaymentRequestForm';
 import PaymentRequestDetail from './PaymentRequestDetail';
 import { PaymentNumber, PaymentProofLinks, PaymentStatusPill } from './PaymentLinks';
+import { DateField } from '@/components/ui/DateField';
 
 type Line = WorkOrder['lines'][number];
 
@@ -87,7 +88,7 @@ function EditDealForm({ deal, onDone, onCancel }: { deal: SupplierDeal; onDone: 
         </div>
         <div>
           <label className={label} htmlFor="deal-edit-end">Completion date</label>
-          <input id="deal-edit-end" type="date" className={input} min={deal.startDate || undefined} value={form.completionDate} onChange={set('completionDate')} />
+          <DateField id="deal-edit-end" className={input} min={deal.startDate || undefined} value={form.completionDate} onChange={(v) => setForm({ ...form, completionDate: v })} />
         </div>
       </div>
       <div>

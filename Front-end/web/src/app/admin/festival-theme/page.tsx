@@ -7,6 +7,7 @@ import { FESTIVAL_THEMES } from '@/lib/festival/themes';
 import { istInputToIso, isoToIstInput } from '@/lib/festival/istInput';
 import { formatDateTimeIST } from '@/lib/datetime';
 import FestivalOfferPanel from '@/components/admin/FestivalOfferPanel';
+import { DateTimeField } from '@/components/ui/DateField';
 
 /**
  * Admin — festival theme: Diwali, Black Friday or Christmas (decoration, cursor, deal badges,
@@ -133,12 +134,12 @@ export default function AdminFestivalThemePage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className={label} htmlFor="fx-start">Starts (IST)</label>
-            <input id="fx-start" type="datetime-local" className={input} value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
+            <DateTimeField id="fx-start" className={input} value={startsAt} onChange={(v) => setStartsAt(v)} />
             <p className={hint}>Leave empty to start as soon as you save.</p>
           </div>
           <div>
             <label className={label} htmlFor="fx-end">Ends (IST)</label>
-            <input id="fx-end" type="datetime-local" className={input} value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
+            <DateTimeField id="fx-end" className={input} value={endsAt} onChange={(v) => setEndsAt(v)} />
             <p className={hint}>The countdown counts to this time. Leave empty for no end (no countdown).</p>
           </div>
         </div>

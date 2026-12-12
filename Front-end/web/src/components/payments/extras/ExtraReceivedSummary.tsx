@@ -8,6 +8,7 @@ import EntityLink from '@/components/ui/EntityLink';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage, rupees } from '@/components/staff/sales/types';
 import { extraKeys, proofHref, type ReceivedPage } from './api';
+import { DateField } from '@/components/ui/DateField';
 
 const input = 'rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100';
 
@@ -41,10 +42,10 @@ export default function ExtraReceivedSummary() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-xs font-medium text-gray-700">Added from
-          <input type="date" className={`${input} mt-1 block`} value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Added from" />
+          <DateField className={`${input} mt-1 block`} value={from} onChange={(v) => setFrom(v)} aria-label="Added from" />
         </label>
         <label className="text-xs font-medium text-gray-700">to
-          <input type="date" className={`${input} mt-1 block`} value={to} onChange={(e) => setTo(e.target.value)} aria-label="Added to" />
+          <DateField className={`${input} mt-1 block`} value={to} onChange={(v) => setTo(v)} aria-label="Added to" />
         </label>
         {(from || to) && <button type="button" className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" onClick={() => { setFrom(''); setTo(''); }}>Clear</button>}
       </div>

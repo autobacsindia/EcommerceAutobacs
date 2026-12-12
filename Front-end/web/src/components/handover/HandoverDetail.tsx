@@ -11,6 +11,7 @@ import { field, primaryButton, quietButton } from '@/components/training/types';
 import WorkPanel from './WorkPanel';
 import { useCancelDeparture, useDeparture, useRecordablePeople, useUpdateDeparture } from './hooks';
 import { dayLabel, timing, type Departure } from './types';
+import { DateField } from '@/components/ui/DateField';
 
 function Details({ d, base }: { d: Departure; base: string }) {
   const update = useUpdateDeparture(d.id);
@@ -31,11 +32,11 @@ function Details({ d, base }: { d: Departure; base: string }) {
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="e-resigned" className="mb-1 block text-sm font-medium text-gray-800">Resignation date</label>
-          <input id="e-resigned" type="date" className={field} value={resignedOn} onChange={(e) => setResignedOn(e.target.value)} />
+          <DateField id="e-resigned" className={field} value={resignedOn} onChange={(v) => setResignedOn(v)} />
         </div>
         <div>
           <label htmlFor="e-day" className="mb-1 block text-sm font-medium text-gray-800">Last working day</label>
-          <input id="e-day" type="date" className={field} value={lastDay} onChange={(e) => setLastDay(e.target.value)} />
+          <DateField id="e-day" className={field} value={lastDay} onChange={(v) => setLastDay(v)} />
         </div>
         <div>
           <label htmlFor="e-next" className="mb-1 block text-sm font-medium text-gray-800">Who takes over</label>
