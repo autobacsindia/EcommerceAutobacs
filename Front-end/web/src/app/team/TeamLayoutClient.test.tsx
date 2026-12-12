@@ -230,9 +230,9 @@ const ROLES: Role[] = [
   },
   {
     name: 'Accounts', args: ['accounts'],
-    visible: [...TOP, 'Waiting for approval', 'Bank transfers', 'Extra charges', 'Refunds', 'GST invoices', 'Payments', 'Order processing', 'Returns', 'Delivered', 'B2B / B2C · Pay later', 'Extra payments received', 'Suppliers', 'Customers · B2B / B2C', 'Roav Points', 'Problems'],
+    visible: [...TOP, 'Approvals', 'Bank transfers', 'Extra charges', 'Refunds', 'GST invoices', 'Payments', 'Order processing', 'Returns', 'Delivered', 'B2B / B2C · Pay later', 'Extra payments received', 'Suppliers', 'Customers · B2B / B2C', 'Roav Points', 'Problems'],
     more: ['Past sales', ...MORE],
-    before: [...OLD_TOP, 'Waiting for approval', 'Refunds', 'Order processing', 'Delivered', 'GST invoices', 'Returns', 'Bank transfers', 'Extra charges', 'Extra payments received', 'B2B / B2C · Pay later', 'Customers · B2B / B2C', 'Past sales', 'Payments', 'Suppliers', 'Roav Points', ...MORE],
+    before: [...OLD_TOP, 'Approvals', 'Refunds', 'Order processing', 'Delivered', 'GST invoices', 'Returns', 'Bank transfers', 'Extra charges', 'Extra payments received', 'B2B / B2C · Pay later', 'Customers · B2B / B2C', 'Past sales', 'Payments', 'Suppliers', 'Roav Points', ...MORE],
   },
   {
     name: 'Operations', args: ['operations'],
@@ -248,9 +248,9 @@ const ROLES: Role[] = [
   },
   {
     name: 'Marketing head', args: ['marketing', true],
-    visible: [...TOP, 'Customer decisions', 'Returns', 'Meta leads', 'Google reviews', ...MARKETING, 'Problems', 'Payments'],
+    visible: [...TOP, 'Approvals', 'Customer decisions', 'Returns', 'Meta leads', 'Google reviews', ...MARKETING, 'Problems', 'Payments'],
     more: MORE,
-    before: [...OLD_TOP, 'Meta leads', ...OLD_MARKETING, 'Customer decisions', 'Returns', 'Payments', 'Google reviews', ...MORE],
+    before: [...OLD_TOP, 'Meta leads', ...OLD_MARKETING, 'Approvals', 'Customer decisions', 'Returns', 'Payments', 'Google reviews', ...MORE],
   },
   {
     name: 'Developer', args: ['developer'],

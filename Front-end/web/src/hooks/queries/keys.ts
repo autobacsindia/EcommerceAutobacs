@@ -422,6 +422,8 @@ export const overviewKeys = { all: ['admin-overview'] as const };
 export const priceCorrectionKeys = {
   all: ['price-corrections'] as const,
   forOrder: (orderId: string) => ['price-corrections', 'order', orderId] as const,
+  /** GET /staff/price-corrections?tab=approval — the queue across orders (Approvals tab). */
+  approvalQueue: () => ['price-corrections', 'queue', 'approval'] as const,
 };
 /** Admin → Payments → "To pay": everything the admin has to pay (GET /admin/to-pay). */
 export const toPayKeys = {
@@ -440,6 +442,8 @@ export const customerReturnKeys = {
 export const approvalKeys = {
   all: ['approvals'] as const,
   supplierChanges: () => [...approvalKeys.all, 'supplier-changes'] as const,
+  /** GET /approvals/summary — the Approvals tab's sections and counts. */
+  summary: () => [...approvalKeys.all, 'summary'] as const,
 };
 
 export const notificationKeys = { all: ['notifications'] as const, summary: () => ['notifications', 'summary'] as const };

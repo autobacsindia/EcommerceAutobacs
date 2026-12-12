@@ -46,6 +46,9 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       { href: '/admin', label: 'Dashboard', icon: LayoutDashboard, keywords: 'home start' },
       { href: '/admin/overview', label: 'Company overview', icon: Building2, keywords: 'summary today' },
+      // Every approval in one place (owner, 2026-12-12): orders waiting for approval, payments,
+      // discounts, refunds, supplier changes, leave, reviews… each with a count.
+      { href: '/admin/approvals', label: 'Approvals', icon: ClipboardCheck, keywords: 'approve waiting for approval accounts discounts bank transfers pending decide' },
       { href: '/admin/lookup', label: 'Find by ID', icon: ScanSearch, keywords: 'search lookup order id' },
       { href: '/admin/chat', label: 'Team Chat', icon: MessagesSquare, keywords: 'messages' },
       { href: '/admin/sprocket', label: 'Sprocket', icon: SprocketIcon, keywords: 'ai assistant briefing ask help' },
@@ -109,9 +112,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/revenue', label: 'Company revenue', icon: Landmark, keywords: 'sales income zoho' },
       { href: '/admin/margins', label: 'Margins', icon: Percent, keywords: 'profit' },
       { href: '/admin/analytics', label: 'Analytics', icon: ChartLine, keywords: 'reports charts' },
-      // What accounts decides — payments, supplier refunds / credit, supplier changes — across orders.
-      { href: '/admin/approvals', label: 'Waiting for approval', icon: ClipboardCheck, keywords: 'approve accounts' },
-      // GTM discounts above 10% waiting for approval (the GTM head approves them too).
+      // GTM discounts above 10% waiting for approval (the GTM head approves them too). Also a section of Approvals.
       { href: '/admin/discount-approvals', label: 'Discount approvals', icon: ShieldCheck },
       { href: '/admin/payments', label: 'Payments', icon: CreditCard, keywords: 'razorpay' },
       { href: '/admin/bank-transfers', label: 'Bank transfers', icon: Landmark, keywords: 'neft upi' },
