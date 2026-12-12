@@ -21,9 +21,11 @@ jest.mock('@/lib/api');
 // factory built a fresh jest.fn() per call, so `push` could never be observed.
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
+// lib/usePanel reads the path to pick admin vs the marketing panel; a test can
+// switch it to render this screen as the Marketing head sees it.
+let mockPathname = '/admin/orders';
 jest.mock('next/navigation', () => ({
-  // lib/usePanel reads the path to pick admin vs the marketing panel.
-  usePathname: () => '/admin/orders',
+  usePathname: () => mockPathname,
   useRouter: () => ({
     push: mockPush,
     // Filter changes use replace(), not push() — see updateURL in the page.
@@ -195,6 +197,33 @@ describe('AdminOrdersPage', () => {
     const retail = screen.getByText(/ORD-002/).closest('tr')!;
     expect(within(retail).queryByText(/GSTIN/)).not.toBeInTheDocument();
     expect(within(retail).queryByText('Business (GST)')).not.toBeInTheDocument();
+  });
+
+  // Regression: the Marketing panel re-uses this screen read-only, and the notes under
+  // Status (Business (GST) + GSTIN, cancelled by, return in progress…) were drawn only
+  // inside the admin's status dropdown branch — so the Marketing head saw a bare pill.
+  it('shows the same status notes (GSTIN, cancelled by) in the read-only Marketing panel', async () => {
+    const gstin = '32AAACR5055K1ZG';
+    mockPathname = '/team/marketing/orders';
+    try {
+      (apiClient.get as jest.Mock).mockImplementation(() => Promise.resolve({
+        ...mockOrders,
+        orders: [
+          { ...mockOrders.orders[0], status: 'shipped', buyer: { type: 'enterprise', gstin } },
+          { ...mockOrders.orders[1], status: 'cancelled', cancelledBy: 'admin', buyer: { type: 'individual' } },
+        ],
+      }));
+      renderPage();
+      await waitFor(() => expect(screen.getByText(/ORD-002/)).toBeInTheDocument());
+      const business = screen.getByText(/ORD-001/).closest('tr')!;
+      expect(within(business).getByText('Business (GST)')).toBeInTheDocument();
+      expect(within(business).getByText(`GSTIN ${gstin}`)).toBeInTheDocument();
+      const cancelled = screen.getByText(/ORD-002/).closest('tr')!;
+      expect(within(cancelled).getByText(/by Admin/i)).toBeInTheDocument();
+      expect(within(cancelled).queryByText(/GSTIN/)).not.toBeInTheDocument();
+    } finally {
+      mockPathname = '/admin/orders';
+    }
   });
 
   it('tags every customer order in the table as a purchase order', async () => {
