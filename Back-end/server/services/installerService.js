@@ -21,6 +21,7 @@ import { escapeRegex, keysetPage, MAX_SEARCH, isObjectId } from '../utils/listQu
 import { invalidateCache } from '../middleware/cacheMiddleware.js';
 import { revalidateFrontendTags } from './frontendRevalidator.js';
 import { installerTags } from '../utils/nextTags.js';
+import { slugify } from '../utils/installerSlug.js';
 
 export const INSTALLER_CACHE_TAG = 'installers';
 export const DEFAULT_PAGE = 200;
@@ -51,16 +52,7 @@ export class InstallerInputError extends Error {
 
 const plain = (v, max) => String(v ?? '').replace(/[<>]/g, '').trim().slice(0, max);
 
-export function slugify(text) {
-  return String(text || '')
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 140)
-    .replace(/-+$/g, '');
-}
+export { slugify };
 
 /** A tag list from an array or a comma/newline string: trimmed, de-duplicated (case-insensitively), capped. */
 export function tagList(value) {

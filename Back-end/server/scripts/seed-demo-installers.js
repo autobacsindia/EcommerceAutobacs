@@ -15,7 +15,7 @@
  */
 import mongoose from 'mongoose';
 import Installer from '../models/Installer.js';
-import { slugify } from '../services/installerService.js';
+import { slugify } from '../utils/installerSlug.js';
 
 const APPLY = process.argv.includes('--apply');
 const REMOVE = process.argv.includes('--remove');
@@ -98,7 +98,7 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
-  main().catch(async (err) => {
+  main().then(() => process.exit(0)).catch(async (err) => {
     console.error('[seed-demo-installers] failed:', err.message);
     await mongoose.disconnect().catch(() => {});
     process.exit(1);
