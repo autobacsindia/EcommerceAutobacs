@@ -90,7 +90,10 @@ const router = express.Router();
 // here for effectivePrice(): without them a sale that has ENDED still read as the
 // live price, so the cart's "price changed" check (utils/cartSerializer.js) would
 // miss exactly the change the pricing service is about to charge.
-const CART_PRODUCT_FIELDS = 'name price originalPrice saleEndsAt images stock isActive productType variants wpId';
+//
+// `slug` is how every cart line links to its product page (web productUrl(), the
+// phone app's cart). Without it each line fell back to the generic /products list.
+const CART_PRODUCT_FIELDS = 'name slug price originalPrice saleEndsAt images stock isActive productType variants wpId';
 
 /**
  * The response shape for a visitor who has no cart document yet.
