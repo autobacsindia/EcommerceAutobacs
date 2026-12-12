@@ -123,6 +123,7 @@ import approvalsRoutes from './approvals.js';
 import redirectRoutes from './redirects.js';
 import reelRoutes from './reels.js';
 import adminReelRoutes from './adminReels.js';
+import installerRoutes from './installers.js';
 
 const apiRouter = express.Router();
 
@@ -153,6 +154,8 @@ apiRouter.use('/vehicles', publicBrowsingRateLimit, vehicleRoutes);
 apiRouter.use('/product-questions', publicBrowsingRateLimit, productQuestionRoutes);
 // Old-slug → new-slug map for renamed pages (frontend middleware 301s old URLs).
 apiRouter.use('/redirects', publicBrowsingRateLimit, redirectRoutes);
+// Installer Finder: public map list + detail; staff CRUD guarded in-route (routes/installers.js).
+apiRouter.use('/installers', publicBrowsingRateLimit, installerRoutes);
 
 // ============================================================================
 // USER DOMAIN
