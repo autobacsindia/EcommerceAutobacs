@@ -1,3 +1,43 @@
+// sanitize-html's own (nested) copies of htmlparser2 12 and its dom* helpers ship
+// ESM only, yet sanitize-html require()s them. See `transform`. Only these nested
+// copies are compiled: cheerio's top-level copies are dual-format and are imported as
+// ESM, so compiling them to CommonJS would drop their named exports. If npm ever hoists
+// these to the top level, the sanitizer tests fail loudly with "Must use import".
+const ESM_ONLY_DEPS = [
+  'htmlparser2',
+  'domhandler',
+  'domutils',
+  'domelementtype',
+  'dom-serializer',
+  'entities',
+];
+const ESM_ONLY_DEPS_DIR = `/node_modules/sanitize-html/node_modules/(?:${ESM_ONLY_DEPS.join('|')})/`;
+const ESM_ONLY_DEPS_PATTERN = `${ESM_ONLY_DEPS_DIR}.+\\.js$`;
+
+// Jest supports require(esm) natively from Node 24.9 — there the files must stay ESM,
+// and compiling them to CommonJS breaks them ("exports is not defined").
+const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
+const jestHasNativeRequireEsm = nodeMajor > 24 || (nodeMajor === 24 && nodeMinor >= 9);
+
+const esmOnlyDepsTransform = jestHasNativeRequireEsm
+  ? { transform: {} }
+  : {
+      transform: {
+        [ESM_ONLY_DEPS_PATTERN]: [
+          'babel-jest',
+          {
+            babelrc: false,
+            configFile: false,
+            plugins: [
+              '@babel/plugin-transform-export-namespace-from',
+              '@babel/plugin-transform-modules-commonjs',
+            ],
+          },
+        ],
+      },
+      transformIgnorePatterns: [`^(?!.*${ESM_ONLY_DEPS_DIR}).*/node_modules/`],
+    };
+
 export default {
   testTimeout: 300000,
   testEnvironment: 'node',
@@ -24,8 +64,14 @@ export default {
   globalSetup: '<rootDir>/tests/globalSetup.js',
   globalTeardown: '<rootDir>/tests/globalTeardown.js',
   
-  // ESM configuration
-  transform: {},
+  // ESM configuration. Our own source is native ESM and is never transformed.
+  //
+  // The one exception: sanitize-html (CommonJS) `require()`s htmlparser2 12 and its
+  // dom* helpers, which ship ESM only. Node 20.19+ runs that natively (production is
+  // fine), but Jest's CommonJS loader only gained require(esm) on Node 24.9+, and CI
+  // runs Node 20. So those six packages — and nothing else — are compiled to CommonJS
+  // for tests on Node < 24.9. Drop this once CI is on Node 24.9+.
+  ...esmOnlyDepsTransform,
   
   // Test file patterns
   testMatch: [
