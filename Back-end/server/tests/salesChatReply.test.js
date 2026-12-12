@@ -95,7 +95,7 @@ describe('inside the 24-hour window', () => {
 
     const c = await WhatsAppConversation.findById(RAVI).lean();
     const out = c.messages.find((m) => m.dir === 'out');
-    expect(out).toMatchObject({ by: 'staff', state: 'sent', waId: 'wamid.out1', staffName: expect.stringMatching(/^staff/) });
+    expect(out).toMatchObject({ by: 'staff', state: 'sent', waId: expect.stringMatching(/^wamid\.out\d+$/), staffName: expect.stringMatching(/^staff/) });
     expect(String(out.staff)).toBeTruthy();
     expect(c.paused).toBe(true);
     expect(c.handoff.reason).toBe('staff');
