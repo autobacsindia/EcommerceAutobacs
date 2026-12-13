@@ -198,13 +198,15 @@ describe('the salesperson wins', () => {
     expect(c.needsHuman).toBe(false);
   });
 
-  it('the salesperson went quiet: once the window passes, the AI answers the waiting message', async () => {
+  it('the salesperson is away: after ONE minute with no answer from them, the AI answers', async () => {
+    // Owner 2026-12-13: not 30 minutes — one minute, then reply.
     await say(RAVI, 'Hi'); // a chat must exist before anyone can reply to it
     await staffSays(RAVI, at(-10 * MIN));
     await say(RAVI, 'Do you have Thar mats?');
     expect(await reply(RAVI)).toEqual({ status: 'human_active' });
+    expect(await reply(RAVI, { now: at(40 * 1000) })).toEqual({ status: 'human_active' });
     api.script.push(text('Yes, we have Thar mats. Which year is your Thar?'));
-    expect(await reply(RAVI, { now: at(21 * MIN) })).toMatchObject({ status: 'sent' });
+    expect(await reply(RAVI, { now: at(61 * 1000) })).toMatchObject({ status: 'sent' });
     expect(waplify.sent).toHaveLength(1);
   });
 

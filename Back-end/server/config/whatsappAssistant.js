@@ -32,12 +32,12 @@ export const AI_REPLY_MODES = Object.freeze(['off', 'shadow', 'allowlist', 'live
  *                  See services/rexa/firstReplyService.js.
  *   every_message  the earlier behaviour: Rexa answers every customer message.
  *   salesman       (owner 2026-12-12) the 24-hour AI salesman: answers every customer
- *                  message AS THE TEAM, but only while no salesperson is on the chat —
- *                  a team reply from the panel in the last AI_HUMAN_ACTIVE_MINUTES
- *                  (default 30) keeps it quiet, and in office hours it first waits
- *                  AI_FIRST_REPLY_WAIT_MINUTES (default 5) for a person to answer.
- *                  A panel reply does NOT pause it for good: once the salesperson has
- *                  been quiet that long, it picks the chat up again.
+ *                  message AS THE TEAM. Owner 2026-12-13: it answers AT ONCE (only the
+ *                  few-second debounce) when no salesperson is on the chat. If a team
+ *                  member replied in the last AI_HUMAN_ACTIVE_MINUTES (default 30), it
+ *                  gives them STAFF_AWAY_WAIT_MS (1 minute) to answer the new message
+ *                  first, then replies itself. A salesperson who wants the chat to
+ *                  themselves presses Pause (hold) in the panel.
  * Exactly one style runs, never two, so a customer never gets two automatic
  * replies to one message. Anything unrecognised → first_reply.
  */
@@ -45,6 +45,12 @@ export const AI_REPLY_STYLES = Object.freeze(['first_reply', 'every_message', 's
 
 /** salesman: a team reply this recent means a person is on the chat — the AI stays quiet. */
 export const DEFAULT_HUMAN_ACTIVE_MS = 30 * 60 * 1000;
+
+/**
+ * salesman: a team member was on this chat recently but has not answered the newest
+ * customer message within this long — they are away, so the AI answers.
+ */
+export const STAFF_AWAY_WAIT_MS = 60 * 1000;
 
 /** salesman: Haiku unless AI_REPLY_MODEL says otherwise (owner: keep the cost down). */
 export const SALESMAN_DEFAULT_MODEL = 'claude-haiku-5-5';
