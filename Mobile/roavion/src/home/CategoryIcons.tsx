@@ -1,6 +1,7 @@
 /**
- * Category shortcuts under the hero (owner's premium mockup, 2026-12-11): a
- * row of soft green tiles, each with a line icon and the category name.
+ * Category shortcuts riding the bottom of the green header (owner's final
+ * mockup, 2026-12-13): a row of white tiles, each with a green line icon and
+ * the category name under it.
  * Live categories, scrolls sideways; an unknown category gets a generic icon.
  */
 import { memo } from 'react';
@@ -13,7 +14,7 @@ import { PressScale, Shimmer } from '../ui';
 import { iconForCategory } from './rules';
 
 
-const TILE = 80;
+const TILE = 66;
 
 function CategoryIcons({ categories, loading }: { categories: Category[]; loading?: boolean }) {
   const router = useRouter();
@@ -22,7 +23,7 @@ function CategoryIcons({ categories, loading }: { categories: Category[]; loadin
       <View style={[s.row, { paddingHorizontal: spacing.lg }]}>
         {[0, 1, 2, 3].map((i) => (
           <View key={i} style={s.item}>
-            <Shimmer width={TILE} height={TILE - 14} radius={radius.lg} />
+            <Shimmer width={TILE} height={TILE - 8} radius={radius.lg} />
             <Shimmer width={56} height={10} style={{ marginTop: 8 }} />
           </View>
         ))}
@@ -43,7 +44,7 @@ function CategoryIcons({ categories, loading }: { categories: Category[]; loadin
           accessibilityLabel={c.name}
         >
           <View style={s.tile}>
-            <MaterialCommunityIcons name={iconForCategory(c) as keyof typeof MaterialCommunityIcons.glyphMap} size={34} color={colors.green} />
+            <MaterialCommunityIcons name={iconForCategory(c) as keyof typeof MaterialCommunityIcons.glyphMap} size={30} color={colors.green} />
           </View>
           <Text style={s.label} numberOfLines={2}>{c.name}</Text>
         </PressScale>
@@ -55,19 +56,19 @@ function CategoryIcons({ categories, loading }: { categories: Category[]; loadin
 export default memo(CategoryIcons);
 
 const s = StyleSheet.create({
-  wrap: { marginTop: spacing.xl },
-  row: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 4 },
-  item: { width: TILE, alignItems: 'center' },
+  wrap: { marginTop: spacing.lg },
+  row: { flexDirection: 'row', gap: spacing.sm + 2, paddingHorizontal: spacing.lg, paddingTop: 2, paddingBottom: 6 },
+  item: { width: TILE + 8, alignItems: 'center' },
   tile: {
     width: TILE,
-    height: TILE - 14,
+    height: TILE - 8,
     borderRadius: radius.lg,
-    backgroundColor: colors.greenFaint,
+    backgroundColor: colors.card,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.greenSoft,
+    borderColor: colors.line,
     alignItems: 'center',
     justifyContent: 'center',
-    ...elevation.e1,
+    ...elevation.e2,
   },
-  label: { marginTop: 8, fontFamily: font.medium, fontSize: fs(12), lineHeight: fs(15), color: colors.ink, textAlign: 'center' },
+  label: { marginTop: 6, fontFamily: font.medium, fontSize: fs(12), lineHeight: fs(15), color: colors.ink, textAlign: 'center' },
 });

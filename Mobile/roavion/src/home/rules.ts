@@ -16,19 +16,19 @@ const ICONS: [RegExp, string][] = [
   [/wheel|tyre|tire|rim/, 'tire'],
   [/tail.?lamp/, 'car-parking-lights'],
   [/light|lamp|led/, 'car-light-high'],
-  [/body.?kit|bumper/, 'car-side'],
-  [/brake/, 'car-brake-alert'],
+  [/body.?kit|bumper/, 'car-sports'],
+  [/brake/, 'disc'],
   [/audio|speaker|sound/, 'speaker'],
   [/recliner|seat/, 'seat-recline-extra'],
   [/interior/, 'car-seat'],
-  [/exterior/, 'car-door'],
+  [/exterior/, 'car-side'],
   [/perform|turbo|exhaust/, 'car-turbocharger'],
   [/fridge/, 'fridge-outline'],
   [/protect|guard/, 'shield-car'],
   [/roof|tent/, 'tent'],
   [/winch|recovery/, 'hook'],
   [/care|clean|wash/, 'car-wash'],
-  [/accessor/, 'car-cog'],
+  [/accessor/, 'car-outline'],
 ];
 
 export function iconForCategory(c: { slug: string; name: string }): string {
@@ -36,3 +36,18 @@ export function iconForCategory(c: { slug: string; name: string }): string {
   return ICONS.find(([re]) => re.test(key))?.[1] ?? 'car-wrench';
 }
 
+
+/**
+ * The "Deliver to …" line on Home (owner's mockup, 2026-12-13): the default
+ * saved address as "City, State – PIN", else the first one, else null (the
+ * header then asks the shopper to add one). Display only.
+ */
+export function deliverLabel(addresses: { city?: string; state?: string; postalCode?: string; isDefault?: boolean }[] | null | undefined): string | null {
+  const list = addresses ?? [];
+  const a = list.find((x) => x.isDefault) ?? list[0];
+  if (!a) return null;
+  const place = [a.city, a.state].map((x) => (x ?? '').trim()).filter(Boolean).join(', ');
+  const pin = (a.postalCode ?? '').trim();
+  if (!place && !pin) return null;
+  return place && pin ? `${place} – ${pin}` : place || pin;
+}

@@ -1,37 +1,34 @@
 /**
- * Home — premium look (owner's mockup, 2026-12-11): a green forest band with
- * the white logo and icons, a floating white search bar, filter chips
- * ("All / Fits my car / Offers / departments"), then the website's hero
- * banners, a Status-style reels row, the website's category cards and the
- * product rails — all on a clean white page.
+ * Home — owner's final mockup (2026-12-13): a deep green header with the
+ * website's logo, search / updates / cart, "Deliver to …", a white search bar
+ * with "Select Vehicle", and the category icons; then a full-bleed photo hero,
+ * the reels row (stories and reel cards together), "Shop by Category" photo
+ * tiles and the "Today's Deals" bar, followed by the product rails. Rexa floats
+ * over the tab bar (mounted in the tabs layout).
  *
- * Top to bottom: hero carousel (admin promo banner + the website's Today's
- * Deals / Shop by vehicle / New arrivals slides, or category photos when there
- * are none), reels Status row + "Shop the reel", category cards, "Fits your
- * car" (or Best sellers with an add-your-car prompt), today's deals, brands,
- * best sellers, new arrivals.
- *
- * Every row is live catalogue data. A row with nothing in it is not rendered,
- * and while data loads each row shows a skeleton in the shape of what is
- * coming. Nothing here computes a price: cards show what the server sent, and
- * the hero's "Up to N% off" is the largest discount the server reported.
+ * Every row is live catalogue data except the hero's lifestyle photos. A row
+ * with nothing in it is not rendered, and while data loads each row shows a
+ * skeleton. Nothing here computes a price: cards show what the server sent.
  */
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Animated, RefreshControl, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQueries } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { fetchActiveBanner, fetchCategories, fetchOffers, fetchProducts, type Category, type Product } from '../../src/api/catalogue';
-import { HomeHeader, type QuickChip } from '../../src/components/AppHeader';
+import { fetchActiveBanner, fetchCategories, fetchOffers, fetchProducts, type Category } from '../../src/api/catalogue';
+import { HomeHeader } from '../../src/components/AppHeader';
 import CategoryIcons from '../../src/home/CategoryIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ScrollTopButton from '../../src/components/ScrollTopButton';
+import { RexaLauncher } from '../../src/rexa';
 import { useHeaderScroll, useScrollToTop } from '../../src/components/useHeaderScroll';
-import HeroCarousel, { HeroSkeleton, type HeroPhoto, type HeroSlide } from '../../src/home/HeroCarousel';
+import HeroCarousel, { type HeroSlide } from '../../src/home/HeroCarousel';
 import ShopTheReel from '../../src/home/ShopTheReel';
 import ProductRail from '../../src/home/ProductRail';
 import BrandStrip from '../../src/home/BrandStrip';
-import { CategoryQuads } from '../../src/home/Collections';
+import CategoryPhotos from '../../src/home/CategoryPhotos';
+import DealsBar from '../../src/home/DealsBar';
+import { useChristmasLook } from '../../src/home/useChristmasLook';
 import { colors, font, forest, radius, spacing, type, fs } from '../../src/theme';
 import { PressScale, Stripes } from '../../src/ui';
 import { useApp } from '../../src/store';
@@ -46,85 +43,44 @@ function bannerRoute(linkPath?: string | null): string {
   return '/category/offers';
 }
 
+/** Rexa floats just above the tab bar (the screen already ends at the bar). */
+const REXA_BOTTOM = 12;
+
+const HERO_UPGRADE = require('../../assets/hero-upgrade.jpg');
+const HERO_CHRISTMAS = require('../../assets/hero-christmas.webp');
+const HERO_VEHICLE = require('../../assets/hero-vehicle.webp');
+
 /**
- * The website's hero slides (Front-end/web `StoreHome.buildSlides`), at phone
- * size. Photos are handed out ACROSS slides so two slides never show the same
- * three products — the same rule the website follows.
+ * Hero slides (owner's final mockup, 2026-12-13): full-bleed photo banners —
+ * "Upgrade Your Drive", the admin's promo banner when one is on, the website's
+ * Christmas banner while the festival theme is live, and "Parts that fit your
+ * car". Words only; no price or discount is stated here.
  */
 function buildHeroSlides(input: {
   banner: { image: string; title: string; route: string } | null;
-  deals: Product[];
-  popular: Product[];
-  newest: Product[];
-  categories: Category[];
+  christmas: boolean;
   car: { name: string; route: string } | null;
 }): HeroSlide[] {
-  const used = new Set<string>();
-  const photos = (pool: Product[]): HeroPhoto[] => {
-    const chosen: Product[] = [];
-    for (const p of pool) {
-      if (chosen.length >= 3) break;
-      if (!p.image || used.has(p.id)) continue;
-      chosen.push(p);
-      used.add(p.id);
-    }
-    return chosen.map((p) => ({ uri: p.image as string, route: `/product/${p.slug}`, name: p.name }));
-  };
-
-  const out: HeroSlide[] = [];
+  const out: HeroSlide[] = [
+    {
+      kind: 'feature', key: 'upgrade', image: HERO_UPGRADE, title: 'Upgrade Your', accent: 'Drive',
+      subtitle: 'Premium car parts & accessories for every journey.', cta: 'Explore Now', route: '/(tabs)/shop',
+    },
+  ];
   if (input.banner) {
     out.push({ kind: 'banner', key: 'banner', image: input.banner.image, title: input.banner.title, cta: 'Shop the offer', route: input.banner.route });
   }
-
-  const maxOff = input.deals.reduce((m, p) => Math.max(m, p.discountPercent || 0), 0);
-  const hasDeals = input.deals.length >= 3 && maxOff > 0;
-  if (hasDeals) {
+  if (input.christmas) {
     out.push({
-      kind: 'tone',
-      key: 'deals',
-      tone: 'green',
-      eyebrow: "Today's deals",
-      title: `Up to ${maxOff}% off on top upgrades`,
-      subtitle: 'Suspension, body kits, lighting and more.',
-      cta: 'Shop the deals',
-      route: '/category/offers',
-      photos: photos(input.deals.filter((d) => d.discountPercent > 0)),
+      kind: 'feature', key: 'christmas', image: HERO_CHRISTMAS, title: 'Merry', accent: 'Christmas',
+      subtitle: 'Gift your ride an upgrade this season.', cta: 'Shop now', route: '/category/offers',
     });
   }
-
   out.push({
-    kind: 'tone',
-    key: 'vehicle',
-    tone: 'mint',
-    eyebrow: 'Shop by vehicle',
-    title: input.car ? `Parts that fit your ${input.car.name}` : 'Parts that fit your car',
-    subtitle: 'Choose your make and model — see only the upgrades that fit it.',
-    cta: input.car ? 'Find my parts' : 'Add my car',
-    route: input.car ? input.car.route : '/garage',
-    photos: photos(input.popular.length >= 3 ? input.popular : input.newest),
+    kind: 'feature', key: 'vehicle', image: HERO_VEHICLE, title: 'Parts that fit your', accent: input.car ? input.car.name : 'car',
+    subtitle: input.car ? 'Only the upgrades made for it.' : 'Pick your make and model, see only what fits.',
+    cta: input.car ? 'Find my parts' : 'Select Vehicle', route: input.car ? input.car.route : '/garage',
   });
-
-  const hasNew = input.newest.length >= 3;
-  if (hasNew) {
-    out.push({
-      kind: 'tone',
-      key: 'new',
-      tone: 'light',
-      eyebrow: 'Just landed',
-      title: 'New arrivals this week',
-      subtitle: 'Fresh additions from brands you trust.',
-      cta: 'See what\u2019s new',
-      route: '/(tabs)/shop',
-      photos: photos(input.newest),
-    });
-  }
-
-  // No banner and no catalogue slides: build the hero from category photos.
-  if (!input.banner && !hasDeals && !hasNew) {
-    for (const c of input.categories.filter((x) => !!x.image).slice(0, 3)) {
-      out.push({ kind: 'photo', key: `cat-${c.id}`, image: c.image, eyebrow: 'Shop by category', title: c.name, cta: 'Explore', route: `/category/${c.slug}` });
-    }
-  }
   return out;
 }
 
@@ -186,35 +142,16 @@ export default function HomeScreen() {
     ? `/search?vehicleMake=${encodeURIComponent(garage.make)}${garage.model ? `&vehicleModel=${encodeURIComponent(garage.model)}` : ''}`
     : null;
 
+  const christmas = useChristmasLook();
   const heroSlides: HeroSlide[] = useMemo(() => {
     const b = banner.data;
     const image = b ? b.mobileImageUrl || b.imageUrl : null;
     return buildHeroSlides({
       banner: b && image ? { image, title: b.title || "Today's offers", route: bannerRoute(b.linkPath) } : null,
-      deals: deals.data ?? [],
-      popular: popular.data?.products ?? [],
-      newest: newest.data?.products ?? [],
-      categories: topCategories,
+      christmas,
       car: carName && carQuery ? { name: carName, route: carQuery } : null,
     });
-  }, [banner.data, deals.data, popular.data, newest.data, topCategories, carName, carQuery]);
-
-  // WhatsApp's "All / Unread / Favourites" row, as shop shortcuts. "All" is
-  // where you are; the rest open the matching listing.
-  const chips: QuickChip[] = useMemo(
-    () => [
-      { key: 'all', label: 'All', selected: true, onPress: () => scrollToTop() },
-      {
-        key: 'car',
-        label: carName ? `Fits my ${carName}` : 'Add my car',
-        icon: 'car-sport-outline',
-        onPress: () => router.push((carQuery ?? '/garage') as never),
-      },
-      { key: 'offers', label: 'Offers', icon: 'pricetag-outline', onPress: () => router.push('/category/offers') },
-      ...topCategories.slice(0, 8).map((c) => ({ key: c.id, label: c.name, onPress: () => router.push(`/category/${c.slug}`) })),
-    ],
-    [carName, carQuery, router, scrollToTop, topCategories],
-  );
+  }, [banner.data, christmas, carName, carQuery]);
 
   return (
     <View style={s.screen}>
@@ -226,21 +163,20 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.green} colors={[colors.green]} />}
       >
-        <HomeHeader chips={chips} />
+        <HomeHeader>
+          <CategoryIcons categories={topCategories} loading={categories.isLoading} />
+        </HomeHeader>
 
         <View style={{ marginTop: spacing.lg }}>
-          {deals.isLoading || banner.isLoading || (popular.isLoading && newest.isLoading) ? (
-            <HeroSkeleton />
-          ) : (
-            <HeroCarousel slides={heroSlides} />
-          )}
+          {/* The photo slides ship with the app, so the hero never waits on the network; the admin banner joins when it loads. */}
+          <HeroCarousel slides={heroSlides} />
         </View>
-
-        <CategoryIcons categories={topCategories} loading={categories.isLoading} />
 
         <ShopTheReel />
 
-        <CategoryQuads categories={topCategories} deals={deals.data ?? []} loading={categories.isLoading} />
+        <CategoryPhotos categories={topCategories} loading={categories.isLoading} />
+
+        <DealsBar style={{ marginTop: spacing.xxl }} />
 
         {carName && carQuery ? (
           <ProductRail
@@ -288,7 +224,8 @@ export default function HomeScreen() {
 
       {/* The green band scrolls away; keep the clock and battery on green. */}
       <View pointerEvents="none" style={[s.statusScrim, { height: insets.top }]} />
-      <ScrollTopButton visible={showTop} onPress={scrollToTop} />
+      <ScrollTopButton visible={showTop} onPress={scrollToTop} bottom={REXA_BOTTOM + 74} />
+      <RexaLauncher bottom={REXA_BOTTOM} />
     </View>
   );
 }
