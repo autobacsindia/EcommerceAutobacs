@@ -16,6 +16,11 @@ interface CartItem {
   product: {
     _id: string;
     name: string;
+    /**
+     * The product page's slug. The cart and checkout link each line to its page
+     * with productUrl(); without it every line fell back to the /products list.
+     */
+    slug?: string | null;
     price: number;
     images: ProductImage[] | string;
     stock: StockStatus;
@@ -56,6 +61,7 @@ const mapServerCart = (serverCart: any): Cart => ({
     product: {
       _id: item.product._id,
       name: item.product.name,
+      slug: item.product.slug ?? null,
       price: item.product.price,
       images: Array.isArray(item.product.images) ? item.product.images : [],
       stock: item.product.stock,
