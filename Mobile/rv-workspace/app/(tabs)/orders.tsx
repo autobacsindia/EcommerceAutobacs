@@ -2,6 +2,8 @@
  * Orders tab — the lists this person has on RV web (lib/roles.ts):
  *   sellers        My orders (GTM head: Team orders) · On hold
  *   paid teams     Processing · Delivered (accounts, procurement, operations, GTM head)
+ *   marketing team Every order, read only (the Marketing panel's Orders list —
+ *                  the server's adminOrMarketing on /orders/admin/all)
  * Every amount is the server's own number. Cursor pages ("Show more"), newest
  * paid first, searchable by order number / customer like the panel.
  */
@@ -19,6 +21,7 @@ import { orderListLabel } from '../../src/lib/roles';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, ErrorState, Field, Li, Screen, Segmented, T } from '../../src/ui';
 import { ListSkeleton } from '../../src/ui/kit';
+import { MarketingOrdersList } from '../marketing/orders';
 
 const ordersKey = (list: OrderList, q: string) => ['orders', list, q] as const;
 
@@ -82,6 +85,13 @@ function OrderListView({ list, q }: { list: OrderList; q: string }) {
 }
 
 export default function OrdersTab() {
+  const { orderLists, marketing } = useAccess();
+  // The marketing team has no working order list; its tab is the read-only list of every order.
+  if (orderLists.length === 0 && marketing) return <MarketingOrdersList />;
+  return <WorkingOrders />;
+}
+
+function WorkingOrders() {
   const me = useMe();
   const { orderLists } = useAccess();
   const [list, setList] = useState<OrderList>(orderLists[0] ?? 'processing');

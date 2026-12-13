@@ -58,7 +58,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'customer-messages', group: 'sales', icon: 'mail-open-outline', label: 'Messages to customers', hint: 'Every email and WhatsApp to a customer — sent, failed or not sent, and why', href: '/customer-messages', show: access.marketing },
     { id: 'marketing', group: 'sales', icon: 'megaphone-outline', label: 'Marketing', hint: 'Products, coupons, banners, festival look, leads, orders', href: '/marketing', show: access.marketing },
     // ── orders and delivery ──
-    { id: 'orders', group: 'orders', icon: 'receipt-outline', label: 'Orders', hint: 'Status, parcels and tracking', href: '/orders', show: access.orderLists.length > 0 },
+    { id: 'orders', group: 'orders', icon: 'receipt-outline', label: 'Orders', hint: 'Status, parcels and tracking', href: '/orders', show: access.orderLists.length > 0 || access.marketing },
     ...access.workQueues.filter((q) => q !== 'refunds').map((q) => ({
       id: `queue-${q}`, group: 'orders' as const, icon: QUEUE_ICON[q], label: WORK_QUEUE_LABELS[q], hint: QUEUE_HINT[q],
       href: { pathname: '/work-queue', params: { queue: q } } as Href, show: true,
