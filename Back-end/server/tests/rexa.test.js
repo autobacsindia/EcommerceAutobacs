@@ -237,6 +237,19 @@ describe('one reply per customer message', () => {
     expect((await chat(RAVI)).messages).toHaveLength(1);
   });
 
+  it('two DIFFERENT first messages racing to create the chat are both stored', async () => {
+    // Release #1126 CI: the losing insert hit the primary key and was dropped as a duplicate.
+    for (let i = 0; i < 20; i += 1) {
+      const phone = `+9198000${String(i).padStart(5, '0')}`;
+      const results = await Promise.all([
+        conversations.recordInbound(phone, { waId: `wamid.a${i}`, text: 'hi' }),
+        conversations.recordInbound(phone, { waId: `wamid.b${i}`, text: 'do you have mats' }),
+      ]);
+      expect(results).toEqual(['new', 'new']);
+      expect((await chat(phone)).messages).toHaveLength(2);
+    }
+  });
+
   it('several quick messages get ONE reply, and the model sees all of them', async () => {
     await say(RAVI, 'Hi');
     await say(RAVI, 'do you have floor mats');
