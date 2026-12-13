@@ -8,6 +8,7 @@ import { getWhatsAppConfig } from '../../config/whatsapp.js';
 import { isWithinSupportHours } from '../../config/supportHours.js';
 import {
   assistantConfig, deliveryFor, MAX_INBOUND_CHARS, HISTORY_MESSAGES_IN_PROMPT, FIRST_REPLY_CLOSED_WAIT_MS,
+  SOFT_HANDOFF_REASONS,
 } from '../../config/whatsappAssistant.js';
 import { personaFor, STORE_FACTS, FIXED_REPLIES, HOURS_TEXT } from '../../config/rexaPersona.js';
 import { runLoop, SprocketError } from '../sprocket/claudeLoop.js';
@@ -192,7 +193,10 @@ export function deliveryPlan(config, phone) {
   return { send: true, channel };
 }
 
-/** Pause the assistant on this chat and put the customer on the leads sheet. */
+/**
+ * Put the customer on the leads sheet and tell the team. A soft hand-over (a product
+ * check) leaves the assistant on; every other reason pauses it on this chat.
+ */
 async function handOver(phone, conv, { reason, summary }) {
   let lead = null;
   try {
@@ -201,6 +205,10 @@ async function handOver(phone, conv, { reason, summary }) {
     // The pause matters more than the lead: staff still see the chat in the panel.
     console.error(`[Rexa] Could not create the lead for ${tail(phone)}:`, err.message);
     Sentry.captureException(err, { tags: { component: 'rexa', step: 'lead' } });
+  }
+  if (SOFT_HANDOFF_REASONS.includes(reason)) {
+    await conversations.flagForTeam(phone, { reason, summary, lead: lead?._id || null });
+    return;
   }
   await conversations.pause(phone, { reason, summary, lead: lead?._id || null });
 }
