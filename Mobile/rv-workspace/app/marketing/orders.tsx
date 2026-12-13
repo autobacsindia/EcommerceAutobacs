@@ -47,7 +47,8 @@ function OrderCard({ o }: { o: SiteOrderRow }) {
   );
 }
 
-export default function MarketingOrders() {
+/** The list itself — also the marketing team's Orders tab ((tabs)/orders.tsx). */
+export function MarketingOrdersList() {
   const qc = useQueryClient();
   const [text, setText] = useState('');
   const search = useDebounced(text.trim());
@@ -61,7 +62,6 @@ export default function MarketingOrders() {
   const total = query.data?.pages[0]?.total;
   return (
     <Screen {...pull}>
-      <Stack.Screen options={{ title: 'Orders' }} />
       <Field label="Search" placeholder="Order number, name, phone or email" value={text} onChangeText={setText} autoCorrect={false} autoCapitalize="none" returnKeyType="search" />
       {typeof total === 'number' ? <T kind="caption">{total} order{total === 1 ? '' : 's'} · newest first · to look at only — open an order on RV web.</T> : null}
       <PagedList
@@ -72,5 +72,14 @@ export default function MarketingOrders() {
         render={(rows) => <View style={{ gap: spacing.sm }}>{rows.map((o) => <OrderCard key={o._id} o={o} />)}</View>}
       />
     </Screen>
+  );
+}
+
+export default function MarketingOrders() {
+  return (
+    <>
+      <Stack.Screen options={{ title: 'Orders' }} />
+      <MarketingOrdersList />
+    </>
   );
 }

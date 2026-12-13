@@ -2,7 +2,7 @@
  * Bottom tabs, per role (lib/roles.ts — the same rules as RV web's menu):
  *   Home    everyone (today's numbers + every section this person has)
  *   Tasks   everyone (my tasks + jobs)
- *   Orders  sellers, accounts, procurement, operations, GTM head, admin
+ *   Orders  sellers, accounts, procurement, operations, GTM head, marketing team (every order, read only), admin
  *   Leads   GTM (website + Meta), marketing head (Meta), admin
  *   Me      everyone (profile, sign out, version)
  * A hidden tab also blocks navigating to it (href null).
@@ -94,7 +94,7 @@ export default function TabsLayout() {
   const shown: Record<TabName, boolean> = {
     index: true,
     tasks: access.tasks,
-    orders: access.orderLists.length > 0,
+    orders: access.orderLists.length > 0 || access.marketing,
     leads: access.websiteLeads || access.metaLeads,
     me: true,
   };
