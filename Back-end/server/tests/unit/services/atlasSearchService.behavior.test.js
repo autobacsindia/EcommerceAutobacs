@@ -83,9 +83,10 @@ describe('readiness probe stays off the request path', () => {
     }));
   };
   const readyIndex = [{ name: atlasSearchService.indexName, status: 'READY' }];
+  // Old enough to be past both re-check windows (30 s not ready, 5 min READY).
   const expireAnswer = (ready) => {
     atlasSearchService.readiness = {
-      ...atlasSearchService.readiness, ready, status: ready ? 'READY' : 'FAILED', lastChecked: Date.now() - 31_000,
+      ...atlasSearchService.readiness, ready, status: ready ? 'READY' : 'FAILED', lastChecked: Date.now() - 6 * 60_000,
     };
   };
 
@@ -131,6 +132,55 @@ describe('readiness probe stays off the request path', () => {
     expect(settled).toBe(false);
     release();
     await expect(call).resolves.toBe(true);
+  });
+});
+
+describe('readiness re-check cadence (listSearchIndexes is ~770 ms a call)', () => {
+  let probeSpy;
+  const answered = (ready, ageMs) => {
+    atlasSearchService.readiness = {
+      ...atlasSearchService.readiness, ready, status: ready ? 'READY' : 'BUILDING', lastChecked: Date.now() - ageMs,
+    };
+  };
+  beforeEach(() => {
+    probeSpy = jest.spyOn(Product.collection, 'listSearchIndexes').mockImplementation(() => ({
+      toArray: async () => [{ name: atlasSearchService.indexName, status: 'READY' }],
+    }));
+  });
+  afterEach(() => probeSpy.mockRestore());
+
+  it('trusts a READY answer for minutes, not 30 seconds', async () => {
+    answered(true, 4 * 60_000);
+    await expect(atlasSearchService.isConnected()).resolves.toBe(true);
+    expect(probeSpy).not.toHaveBeenCalled();
+  });
+
+  it('re-checks a READY answer once it is over five minutes old', async () => {
+    answered(true, 5 * 60_000 + 1000);
+    await atlasSearchService.isConnected();
+    await atlasSearchService.readinessProbe;
+    expect(probeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('still re-checks a NOT-ready index every 30 seconds, so recovery is quick', async () => {
+    answered(false, 31_000);
+    await atlasSearchService.isConnected();
+    await atlasSearchService.readinessProbe;
+    expect(probeSpy).toHaveBeenCalledTimes(1);
+    await expect(atlasSearchService.isConnected()).resolves.toBe(true);
+  });
+
+  it('a failed $search makes the next call re-check, at most once per 30 s', async () => {
+    answered(true, 40_000);
+    atlasSearchService.invalidateReadiness();
+    await atlasSearchService.isConnected();
+    await atlasSearchService.readinessProbe;
+    expect(probeSpy).toHaveBeenCalledTimes(1);
+
+    // Fresh answer now: further errors inside 30 s do not trigger more probes.
+    atlasSearchService.invalidateReadiness();
+    await atlasSearchService.isConnected();
+    expect(probeSpy).toHaveBeenCalledTimes(1);
   });
 });
 
