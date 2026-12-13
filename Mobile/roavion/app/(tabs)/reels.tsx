@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
+import { SizedImage } from '../../src/media/SizedImage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { REELS_MOCK, type Reel } from '../../src/api/reels';
@@ -117,7 +118,7 @@ export default function ReelsTab() {
     <PressScale onPress={() => watch(item)} haptic="selection" scaleTo={0.97} style={[s.tile, { width: tileW }]} accessibilityLabel={`Watch reel by ${item.creator.name}${item.product ? `, ${item.product.title}` : ''}`}>
       <View style={[s.poster, { height: Math.round(tileW * 1.45) }]}>
         {(item.posterUrl || item.product?.image) ? (
-          <Image source={{ uri: (item.posterUrl || item.product?.image) ?? undefined }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} cachePolicy="memory-disk" recyclingKey={item.id} />
+          <SizedImage uri={item.posterUrl || item.product?.image} size={200} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} cachePolicy="memory-disk" recyclingKey={item.id} />
         ) : null}
         <LinearGradient colors={[alpha(palette.black, 0), alpha(palette.black, 0.55)]} style={s.posterScrim} pointerEvents="none" />
         <View style={s.play}>

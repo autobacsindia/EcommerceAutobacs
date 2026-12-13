@@ -37,6 +37,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
+import { SizedImage } from '../media/SizedImage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { alpha, colors, elevation, font, palette, radius, slideTones, spacing, type, type SlideTone, fs } from '../theme';
@@ -129,7 +130,7 @@ const ToneSlide = memo(function ToneSlide({ slide, w, h }: { slide: Extract<Hero
         >
           <View style={[s.spotHalo, { borderRadius: d * 0.24 + 8 }]} pointerEvents="none" />
           <View style={[s.spotPlate, { borderRadius: d * 0.24 }]}>
-            <Image source={{ uri: hero.uri }} style={s.spotImg} contentFit="contain" cachePolicy="memory-disk" transition={250} />
+            <SizedImage uri={hero.uri} size={220} style={s.spotImg} contentFit="contain" cachePolicy="memory-disk" transition={250} />
           </View>
         </PressScale>
       )}

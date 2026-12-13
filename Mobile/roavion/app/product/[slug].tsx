@@ -18,7 +18,7 @@ import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWind
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
-import { Image } from 'expo-image';
+import { SizedImage } from '../../src/media/SizedImage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { ApiError } from '../../src/api/client';
@@ -388,7 +388,7 @@ export default function ProductScreen() {
                   >
                     {/* No poster on R2 reels yet: fall back to the product photo. */}
                     {(r.posterUrl || r.product?.image) ? (
-                      <Image source={{ uri: (r.posterUrl || r.product?.image) ?? undefined }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
+                      <SizedImage uri={r.posterUrl || r.product?.image} size={140} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
                     ) : null}
                     <LinearGradient colors={[alpha(palette.ink, 0), colors.scrimStrong]} style={s.reelScrim} pointerEvents="none" />
                     <View style={s.reelPlay}>
