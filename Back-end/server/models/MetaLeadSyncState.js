@@ -19,6 +19,10 @@ const MetaLeadSyncStateSchema = new mongoose.Schema(
     skippedTabs: { type: [String], default: [] },
     // Panel -> sheet writes (services/metaLeadSheetWriter.js): last outcome, what is waiting.
     writeBack: { type: mongoose.Schema.Types.Mixed, default: {} },
+    // The sheet as the last fully-landed run saw it, and when a full pass last ran:
+    // the scheduled run skips reading every lead while both still hold.
+    sheetFingerprint: { type: String, default: '' },
+    lastFullSyncAt: { type: Date, default: null },
   },
   { timestamps: true },
 );
