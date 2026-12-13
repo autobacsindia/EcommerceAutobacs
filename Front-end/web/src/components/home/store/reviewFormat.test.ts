@@ -40,6 +40,10 @@ describe('toReviewSummary', () => {
   it('rounds the average to one decimal', () => {
     expect(toReviewSummary({ average: 4.8667, count: 120 })).toEqual({ average: 4.9, count: 120 });
   });
+  it("shows the score for today's 9 reviews (owner, 13 Dec)", () => {
+    expect(toReviewSummary({ average: 5, count: 9 })).toEqual({ average: 5, count: 9 });
+  });
+
   it(`hides the score below ${MIN_SUMMARY_REVIEWS} reviews, so "5.0 from 2" never shows`, () => {
     expect(toReviewSummary({ average: 5, count: MIN_SUMMARY_REVIEWS - 1 })).toBeNull();
     expect(toReviewSummary({ average: 5, count: MIN_SUMMARY_REVIEWS })).not.toBeNull();
