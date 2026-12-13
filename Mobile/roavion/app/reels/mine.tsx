@@ -6,7 +6,7 @@
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
+import { SizedImage } from '../../src/media/SizedImage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import type { Reel, ReelStatus } from '../../src/api/reels';
@@ -43,7 +43,7 @@ function Tile({ reel, width }: { reel: Reel; width: number }) {
     <View style={{ width }}>
       <View style={[s.thumb, { height: Math.round(width * (16 / 9)) }]}>
         {poster ? (
-          <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} cachePolicy="memory-disk" recyclingKey={reel.id} />
+          <SizedImage uri={poster} size={200} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} cachePolicy="memory-disk" recyclingKey={reel.id} />
         ) : null}
         <LinearGradient colors={[alpha(palette.black, 0.35), alpha(palette.black, 0), alpha(palette.black, 0.6)]} locations={[0, 0.4, 1]} style={StyleSheet.absoluteFill} />
         <View style={s.thumbTop}>

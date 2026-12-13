@@ -19,6 +19,7 @@ import { memo, useCallback, useMemo, type ReactNode } from 'react';
 import { FlatList, StyleSheet, Text, View, type ListRenderItemInfo } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
+import { SizedImage } from '../media/SizedImage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import type { Reel } from '../api/reels';
@@ -159,7 +160,7 @@ const ReelCard = memo(function ReelCard({ reel, onOpen }: { reel: Reel; onOpen: 
       accessibilityLabel={`Reel by ${name}${p ? `, ${p.title}` : ''}`}
     >
       {poster ? (
-        <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={200} recyclingKey={reel.id} />
+        <SizedImage uri={poster} size={REEL_W} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={200} recyclingKey={reel.id} />
       ) : null}
       <LinearGradient
         colors={[alpha(colors.void, 0.35), alpha(colors.void, 0), alpha(colors.void, 0.85)]}
