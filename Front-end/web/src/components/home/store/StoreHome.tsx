@@ -253,7 +253,7 @@ export default function StoreHome({
   const festiveHero = buildFestiveHero(data, slides);
   // The hero's rating badge links to the reviews section, so it shows only when
   // that section renders (ReviewStrip needs at least one review) AND there is a
-  // trustworthy site-wide score (toReviewSummary: 10+ reviews).
+  // trustworthy site-wide score (toReviewSummary: MIN_SUMMARY_REVIEWS+ reviews).
   const heroRating = data.reviews.length > 0 ? data.reviewSummary ?? null : null;
   const shelves = buildShelves(data, festive, festive ? festiveHero.photos.slice(0, 3).map((p) => p.href) : []);
   return (

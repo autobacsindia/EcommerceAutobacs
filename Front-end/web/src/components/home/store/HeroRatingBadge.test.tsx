@@ -1,7 +1,7 @@
 /**
  * The hero's star-rating badge. What must never regress:
  *  - it shows the real average and NEVER the review count (owner's rule);
- *  - no score (fewer than 10 reviews) or no reviews section → no badge at all;
+ *  - no score (fewer than MIN_SUMMARY_REVIEWS reviews) or no reviews section → no badge at all;
  *  - it is one link to #reviews, with a clear accessible name;
  *  - the click scrolls smoothly, or instantly for reduced motion.
  * Also checked on the whole home page, in each of the three hero variants
