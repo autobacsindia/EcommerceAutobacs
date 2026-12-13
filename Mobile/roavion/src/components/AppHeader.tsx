@@ -16,18 +16,21 @@
 import { memo, type ReactNode } from 'react';
 import { Image as RNImage, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { alpha, colors, elevation, font, palette, radius, spacing, fs, isDark } from '../theme';
+import { alpha, colors, elevation, font, forest, palette, radius, spacing, fs, isDark } from '../theme';
 import { useApp } from '../store';
 import { CountBubble, PressScale } from '../ui';
 import { BrandBackdrop, useLightStatusBar } from '../ui/BrandBackdrop';
 import { useInbox } from '../notifications/useInbox';
+import { fetchAddresses } from '../api/profile';
+import { deliverLabel } from '../home/rules';
 
 // Dark mode: the same logo with the black wordmark in white (assets/autobacs-logo-dark.png).
 const LOGO = isDark ? require('../../assets/autobacs-logo-dark.png') : require('../../assets/autobacs-logo.png');
-/** The white-wordmark logo, for the green band in both schemes. */
-const LOGO_ON_BRAND = require('../../assets/autobacs-logo-dark.png');
+/** The website's own white logo (Front-end/web/public/images/autobacs-logo-v2-white.png), for the green band. */
+const LOGO_WEBSITE = require('../../assets/autobacs-logo-v2-white.png');
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -179,36 +182,108 @@ function AppHeader(_props: {
 export default memo(AppHeader);
 
 /**
- * Home's top (owner's premium mockup, 2026-12-11): the green forest band with
- * the white logo, search / updates / cart in white, then the white search bar
- * and the chips riding the band's lower edge. It scrolls with the page.
+ * Home's top (owner's final mockup, 2026-12-13): deep green band with the
+ * website's white logo and search / updates / cart; a "Deliver to …" line
+ * (the default saved address); a white search bar with a "Select Vehicle"
+ * button; then the category icons riding the band's lower edge. It scrolls
+ * with the page.
  */
-export const HomeHeader = memo(function HomeHeader({ chips }: { chips: QuickChip[] }) {
+export const HomeHeader = memo(function HomeHeader({ children }: { children?: ReactNode }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { cart, customer } = useApp();
+  const { cart, customer, garage } = useApp();
   const { unread } = useInbox();
   useLightStatusBar();
+  const addresses = useQuery({
+    queryKey: ['addresses'],
+    queryFn: ({ signal }) => fetchAddresses(signal),
+    enabled: !!customer,
+    staleTime: 5 * 60_000,
+  });
+  const deliverTo = customer ? deliverLabel(addresses.data) : null;
+  const car = garage ? garage.model || garage.make : null;
   return (
     <View style={{ paddingTop: insets.top }}>
-      <BrandBackdrop fadeTo={colors.screen} ridgeAt={0.34} />
+      <BrandBackdrop fadeTo={colors.screen} ridgeAt={0.3} scale={0.8} />
       <View style={s.bar}>
-        <RNImage source={LOGO_ON_BRAND} style={s.logoBrand} resizeMode="contain" accessibilityRole="image" accessibilityLabel="Autobacs India" />
+        <RNImage source={LOGO_WEBSITE} style={s.logoBrand} resizeMode="contain" accessibilityRole="image" accessibilityLabel="Autobacs India" />
         <View style={{ flex: 1 }} />
         <BarIcon onBrand icon="search-outline" label="Search" onPress={() => router.push('/search')} />
-        {customer ? (
-          <BarIcon
-            onBrand
-            icon="notifications-outline"
-            label={unread ? `Updates, ${unread} unread` : 'Updates'}
-            onPress={() => router.push('/notifications')}
-            badge={unread}
-          />
-        ) : null}
-        <BarIcon onBrand icon="cart-outline" label={`Cart, ${cart.totalItems} items`} onPress={() => router.push('/(tabs)/cart')} badge={cart.totalItems} />
+        <PressScale
+          onPress={() => router.push(customer ? '/notifications' : '/login')}
+          haptic="selection"
+          scaleTo={0.9}
+          hitSlop={4}
+          style={s.barIcon}
+          accessibilityRole="button"
+          accessibilityLabel={unread ? `Updates, ${unread} unread` : 'Updates'}
+        >
+          <Ionicons name="notifications-outline" size={25} color={palette.white} />
+          {!!unread && <View style={s.dot} />}
+        </PressScale>
+        <PressScale
+          onPress={() => router.push('/(tabs)/cart')}
+          haptic="selection"
+          scaleTo={0.9}
+          hitSlop={4}
+          style={s.barIcon}
+          accessibilityRole="button"
+          accessibilityLabel={`Cart, ${cart.totalItems} items`}
+        >
+          <Ionicons name="cart-outline" size={26} color={palette.white} />
+          {cart.totalItems > 0 && (
+            <View style={s.limeBadge}>
+              <Text style={s.limeBadgeText}>{cart.totalItems > 99 ? '99+' : cart.totalItems}</Text>
+            </View>
+          )}
+        </PressScale>
       </View>
-      <SearchField floating style={{ marginHorizontal: spacing.lg, marginTop: spacing.xl }} />
-      <QuickChips chips={chips} style={{ paddingTop: spacing.lg, paddingBottom: spacing.xs }} />
+
+      <PressScale
+        onPress={() => router.push(customer ? '/addresses' : '/login')}
+        haptic="selection"
+        scaleTo={0.985}
+        style={s.deliver}
+        accessibilityRole="button"
+        accessibilityLabel={deliverTo ? `Deliver to ${deliverTo}. Change address` : 'Add a delivery address'}
+      >
+        <Ionicons name="location" size={18} color={palette.white} />
+        <Text style={s.deliverText} numberOfLines={1}>
+          {deliverTo ? 'Deliver to ' : ''}
+          <Text style={s.deliverStrong}>{deliverTo ?? (customer ? 'Add a delivery address' : 'Sign in to set your delivery address')}</Text>
+        </Text>
+        <Ionicons name="chevron-down" size={17} color={palette.white} />
+      </PressScale>
+
+      <View style={s.homeSearchWrap}>
+        <View style={[s.search, s.searchFloat, s.homeSearch]}>
+          <PressScale
+            onPress={() => router.push('/search')}
+            haptic="selection"
+            scaleTo={0.985}
+            style={s.searchHit}
+            accessibilityRole="search"
+            accessibilityLabel="Find parts for your car"
+          >
+            <Ionicons name="search" size={20} color={colors.ink2} />
+            <Text style={[s.searchText, s.searchTextFloat, s.homeSearchText]} numberOfLines={1}>Find parts for your car</Text>
+          </PressScale>
+          <View style={s.searchDivider} />
+          <PressScale
+            onPress={() => router.push('/garage')}
+            haptic="light"
+            scaleTo={0.95}
+            style={s.vehicle}
+            accessibilityRole="button"
+            accessibilityLabel={car ? `Vehicle: ${car}. Change` : 'Select vehicle'}
+          >
+            <Ionicons name="car-outline" size={19} color={colors.green} />
+            <Text style={s.vehicleText} numberOfLines={1}>{car ?? 'Select Vehicle'}</Text>
+            <Ionicons name="chevron-down" size={14} color={colors.green} />
+          </PressScale>
+        </View>
+      </View>
+      {children}
     </View>
   );
 });
@@ -223,7 +298,29 @@ const s = StyleSheet.create({
   bar: { height: 56, flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: spacing.lg, paddingRight: spacing.sm },
   // The wordmark is 960×226; 32pt tall keeps "Powered By Autobacs India" legible.
   logo: { width: 136, height: 32 },
-  logoBrand: { width: 160, height: 38 },
+  logoBrand: { width: 150, height: 36 },
+  dot: { position: 'absolute', top: 9, right: 9, width: 10, height: 10, borderRadius: 5, backgroundColor: palette.lime, borderWidth: 1.5, borderColor: forest.top },
+  limeBadge: {
+    position: 'absolute', top: 3, right: 0, minWidth: 19, height: 19, borderRadius: 10, paddingHorizontal: 4,
+    backgroundColor: palette.lime, alignItems: 'center', justifyContent: 'center',
+  },
+  limeBadgeText: { fontFamily: font.bold, fontSize: 11, color: palette.greenDeep },
+  deliver: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
+    marginHorizontal: spacing.lg, marginTop: spacing.xs, height: 42, paddingHorizontal: spacing.md + 2,
+    borderRadius: radius.pill, backgroundColor: alpha(palette.white, 0.1), borderWidth: 1, borderColor: alpha(palette.white, 0.14),
+  },
+  deliverText: { flex: 1, fontFamily: font.regular, fontSize: fs(14.5), color: alpha(palette.white, 0.9) },
+  deliverStrong: { fontFamily: font.bold, color: palette.white },
+  searchHit: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, height: '100%' },
+  searchDivider: { width: StyleSheet.hairlineWidth * 2, height: 26, backgroundColor: colors.line, marginHorizontal: 6 },
+  vehicle: {
+    flexDirection: 'row', alignItems: 'center', gap: 4, height: 40, maxWidth: 148, paddingHorizontal: 10,
+    borderRadius: radius.pill, backgroundColor: colors.greenSoft,
+  },
+  vehicleText: { flexShrink: 1, fontFamily: font.bold, fontSize: fs(12.5), color: colors.green },
+  homeSearch: { paddingLeft: 14, paddingRight: 7 },
+  homeSearchText: { fontSize: fs(14), color: colors.muted },
   barIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: 4, right: 2 },
 
@@ -241,6 +338,7 @@ const s = StyleSheet.create({
   },
   searchText: { flex: 1, fontFamily: font.regular, fontSize: fs(15), color: colors.muted },
   searchFloatWrap: { borderRadius: radius.pill, ...elevation.e3 },
+  homeSearchWrap: { borderRadius: radius.pill, marginHorizontal: spacing.lg, marginTop: spacing.md, ...elevation.e3 },
   searchFloat: { height: 54, backgroundColor: colors.card, paddingLeft: spacing.lg + 2, paddingRight: 6 },
   searchTextFloat: { fontSize: fs(15.5), color: colors.ink2 },
   searchAction: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },

@@ -210,15 +210,19 @@ type Options = {
   body?: unknown;
   /** Abort signal so a screen that unmounts stops its in-flight request. */
   signal?: AbortSignal;
+  /** Return the body as text instead of JSON (Rexa's answer is Server-Sent Events). */
+  raw?: boolean;
+  /** Overrides the read/write timeout (ms). */
+  timeoutMs?: number;
 };
 
 async function request<T>(path: string, options: Options = {}, retried = false, replayed = false): Promise<T> {
   await ready();
-  const { method = 'GET', body, signal } = options;
+  const { method = 'GET', body, signal, raw = false, timeoutMs } = options;
   const writes = method !== 'GET';
 
   const headers: Record<string, string> = {
-    Accept: 'application/json',
+    Accept: raw ? 'text/event-stream' : 'application/json',
     'x-session-id': sessionId!,
     ...CLIENT_HEADERS,
   };
@@ -245,7 +249,7 @@ async function request<T>(path: string, options: Options = {}, retried = false, 
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
         signal,
       },
-      writes ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS,
+      timeoutMs ?? (writes ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS),
     );
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') throw err;
@@ -292,6 +296,7 @@ async function request<T>(path: string, options: Options = {}, retried = false, 
       payload.code,
     );
   }
+  if (raw) return text as T;
   return (data ?? {}) as T;
 }
 
@@ -315,6 +320,9 @@ export const api = {
   post: <T>(path: string, body?: unknown, signal?: AbortSignal) => request<T>(path, { method: 'POST', body, signal }),
   put: <T>(path: string, body?: unknown, signal?: AbortSignal) => request<T>(path, { method: 'PUT', body, signal }),
   del: <T>(path: string, signal?: AbortSignal) => request<T>(path, { method: 'DELETE', signal }),
+  /** POST that resolves to the raw response text (same auth, CSRF and refresh as `post`). */
+  postRaw: (path: string, body?: unknown, signal?: AbortSignal, timeoutMs?: number) =>
+    request<string>(path, { method: 'POST', body, signal, raw: true, timeoutMs }),
 };
 
 export { API_URL };
