@@ -17,6 +17,7 @@ import { WhatsAppSendError } from '../whatsapp/whatsappClient.js';
 import { isOptedOut } from '../whatsapp/optOutService.js';
 import { REXA_TOOL_DEFS, runRexaTool, newToolContext } from './tools.js';
 import { checkReply, tidyReply } from './guard.js';
+import { isGreetingOnly, isFirstContact, dropOpeningGreeting } from './greeting.js';
 
 /**
  * Rexa — replies to customers on WhatsApp.
@@ -129,7 +130,7 @@ const IST_DATE = new Intl.DateTimeFormat('en-IN', {
  * The customer's WhatsApp display name is deliberately NOT here: they choose it, and
  * the system prompt is no place for text a stranger controls.
  */
-export function systemBlocks(config, { teamOpen, now = new Date() }) {
+export function systemBlocks(config, { teamOpen, now = new Date(), firstContact = false }) {
   const origin = storefrontOrigin();
   return [
     { type: 'text', text: `${personaFor(config.assistantName, config.style)}\n\n${STORE_FACTS}`, cache_control: { type: 'ephemeral' } },
@@ -139,10 +140,15 @@ export function systemBlocks(config, { teamOpen, now = new Date() }) {
         `Today is ${IST_DATE.format(now)} (India time).`,
         `The team is ${teamOpen ? 'open right now' : 'closed right now'}. Team hours: ${HOURS_TEXT}.`,
         origin ? `The website is ${origin}` : 'The website address is unavailable right now. Do not write any link.',
+        ...(firstContact ? [FIRST_CONTACT_NOTE] : []),
       ].join('\n'),
     },
   ];
 }
+
+/** salesman: Waplify's welcome already greeted this customer — no second greeting. */
+export const FIRST_CONTACT_NOTE = 'This is the customer\'s first message. Our WhatsApp welcome message has already greeted them, so do not greet, welcome or introduce yourself. Start straight with the answer.';
+export const GREETING_ONLY_NOTE = 'Waplify\'s welcome covers this. No AI reply.';
 
 const MEDIA_NOTE = '[The customer also sent a photo, voice note or file. You cannot see it. If it matters, hand over to the team.]';
 
@@ -328,6 +334,14 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
     }
   }
 
+  // salesman: Waplify's welcome answers a chat's first message. A bare "Hi" gets nothing
+  // more from us; a real question is answered, without a second greeting.
+  const firstContact = config.style === 'salesman' && isFirstContact(conv, ids);
+  if (firstContact && pending.every((m) => m.type === 'text' && isGreetingOnly(m.text))) {
+    await conversations.markInbound(phone, ids, 'skipped', GREETING_ONLY_NOTE);
+    return { status: 'greeting_only' };
+  }
+
   const plan = deliveryPlan(config, phone);
   const teamOpen = isWithinSupportHours(now);
   const opts = { finalAttempt, fetchImpl, since };
@@ -358,7 +372,7 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
   let out;
   try {
     out = await runLoop({
-      system: systemBlocks(config, { teamOpen, now }),
+      system: systemBlocks(config, { teamOpen, now, firstContact }),
       messages: buildMessages(history, pending),
       tools: REXA_TOOL_DEFS,
       runTool: (name, input) => runRexaTool(name, input, ctx),
@@ -370,7 +384,8 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
   }
   await recordUsage({ costUsd: out.costUsd, usage: out.usage, kind: 'whatsapp' }, config, now);
 
-  const draft = tidyReply(out.finalText);
+  const tidy = tidyReply(out.finalText);
+  const draft = firstContact && tidy ? dropOpeningGreeting(tidy) : tidy;
   if (out.stopReason === 'refusal' || !draft) {
     return fixed('handover', 'no_answer', 'The assistant could not write a reply.');
   }

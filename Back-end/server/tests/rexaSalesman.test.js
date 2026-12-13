@@ -170,8 +170,8 @@ describe('switches and defaults', () => {
 
   it('writes as the team, with the salesman instructions, on Haiku', async () => {
     liveEnv();
-    api.script.push(text('Hi! Which car is it for, and what are you looking for?'));
-    await say(RAVI, 'Hi');
+    api.script.push(text('Which car is it for, and what are you looking for?'));
+    await say(RAVI, 'Need floor mats');
     expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
     const call = api.calls[0].params;
     expect(call.model).toBe('claude-haiku-5-5');
@@ -219,8 +219,8 @@ describe('the salesperson wins', () => {
   });
 
   it('nobody from the team ever replied: the AI answers', async () => {
-    api.script.push(text('Hi! Which car is it for?'));
-    await say(RAVI, 'Hi');
+    api.script.push(text('Which car is it for?'));
+    await say(RAVI, 'Need seat covers');
     expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
   });
 
@@ -234,8 +234,8 @@ describe('the salesperson wins', () => {
   });
 
   it('the salesperson types while the AI is writing: the AI stops, nothing sent, chat not paused', async () => {
-    api.script.push(text('Hi! Which car is it for?'));
-    await say(RAVI, 'Hi');
+    api.script.push(text('Which car is it for?'));
+    await say(RAVI, 'Need seat covers');
     const realCommit = conversations.commitAiReply;
     const spy = jest.spyOn(conversations, 'commitAiReply').mockImplementationOnce(async (p, ids, since) => {
       await staffSays(p, NOW);
@@ -267,7 +267,7 @@ describe('one reply per customer message', () => {
   beforeEach(liveEnv);
 
   it('the same webhook delivered twice: one stored message, one model call, one reply', async () => {
-    const msg = inbound(RAVI, 'Hi');
+    const msg = inbound(RAVI, 'Need seat covers');
     expect(await rexa.acceptInbound(msg, NOW)).toBe('new');
     expect(await rexa.acceptInbound(msg, NOW)).toBe('duplicate');
     api.script.push(text('Hi! Which car is it for?'));
@@ -324,5 +324,85 @@ describe('a person takes over', () => {
     await say(RAVI, 'Hello??');
     expect(await reply(RAVI)).toEqual({ status: 'paused' });
     expect(waplify.sent).toHaveLength(1);
+  });
+});
+
+describe('no double greeting: Waplify\'s welcome answers the first message', () => {
+  beforeEach(liveEnv);
+
+  it.each(['Hi', 'hlo', 'Hiii 👋', 'Hello sir', 'Good morning!', '👍', 'namaskaram'])(
+    'a new chat that only says %j: nothing sent, no model call, a clear note for the panel',
+    async (greeting) => {
+      await say(RAVI, greeting);
+      expect(await reply(RAVI)).toEqual({ status: 'greeting_only' });
+      expect(api.calls).toHaveLength(0);
+      expect(waplify.sent).toHaveLength(0);
+      const c = await chat(RAVI);
+      expect(c.messages.find((m) => m.dir === 'in')).toMatchObject({
+        state: 'skipped', note: "Waplify's welcome covers this. No AI reply.",
+      });
+      expect(out(c)).toHaveLength(0);
+      expect(c.needsHuman).toBe(false);
+    },
+  );
+
+  it('"Hi" then "Thar mats?" before the job runs: answered once, as one question', async () => {
+    await say(RAVI, 'Hi');
+    await say(RAVI, 'Thar mats?');
+    api.script.push(text('Yes, we have Thar 7D Floor Mats. Which year is your Thar?'));
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    expect(api.calls).toHaveLength(1);
+  });
+
+  it('a first message with a real question is answered, without a greeting', async () => {
+    api.script.push(text('Hi there, welcome to Autobacs India! We have Thar 7D Floor Mats. Which year is your Thar?'));
+    await say(RAVI, 'Hi, do you have floor mats for Thar?');
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    expect(api.calls[0].params.system[1].text).toMatch(/do not greet, welcome or introduce yourself/);
+    expect(waplify.sent).toHaveLength(1);
+    const sent = out(await chat(RAVI)).at(-1).text;
+    expect(sent).toBe('We have Thar 7D Floor Mats. Which year is your Thar?');
+  });
+
+  it('a later "hi" in an existing chat: normal behaviour, answered, greeting left alone', async () => {
+    api.script.push(text('Which car is it for?'));
+    await say(RAVI, 'Need seat covers');
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    api.script.push(text('Hi again! Did you find the seat covers?'));
+    await say(RAVI, 'hi');
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    expect(api.calls).toHaveLength(2);
+    expect(api.calls[1].params.system[1].text).not.toMatch(/first message/);
+    expect(out(await chat(RAVI)).at(-1).text).toBe('Hi again! Did you find the seat covers?');
+  });
+
+  it('after a salesperson\'s reply, a "hi" is not a first contact (the human window still rules)', async () => {
+    await say(RAVI, 'Need seat covers');
+    await staffSays(RAVI, at(-40 * MIN));
+    await say(RAVI, 'hi');
+    api.script.push(text('Which car is it for?'));
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+  });
+});
+
+describe('greeting helpers', () => {
+  it('isGreetingOnly: greetings and emoji yes; any real word, number or long text no', async () => {
+    const { isGreetingOnly } = await import('../services/rexa/greeting.js');
+    for (const t of ['Hi', 'HELLO!!', 'hlo', 'heyyy', 'hi sir', 'Hello team Autobacs', '🙏', '', 'gm', 'vanakkam']) {
+      expect([t, isGreetingOnly(t)]).toEqual([t, true]);
+    }
+    for (const t of ['hi price?', 'Thar mats', 'hi 9876543210', 'order status', 'hi hi hi hi hi hi hi hi hi hi hi hi hi hi']) {
+      expect([t, isGreetingOnly(t)]).toEqual([t, false]);
+    }
+  });
+
+  it('dropOpeningGreeting: drops only a greeting opening, never the whole reply', async () => {
+    const { dropOpeningGreeting } = await import('../services/rexa/greeting.js');
+    expect(dropOpeningGreeting('Hello! Welcome to Autobacs. Mats are ₹4,499.')).toBe('Mats are ₹4,499.');
+    expect(dropOpeningGreeting('Hi, which car is it for?')).toBe('Which car is it for?');
+    expect(dropOpeningGreeting('Thanks for reaching out to Autobacs! Which car?')).toBe('Which car?');
+    expect(dropOpeningGreeting('Mats are ₹4,499. Hi-grip rubber.')).toBe('Mats are ₹4,499. Hi-grip rubber.');
+    expect(dropOpeningGreeting('Hi!')).toBe('Hi!');
+    expect(dropOpeningGreeting('Hi Ravi, the mats fit your Thar.')).toBe('Hi Ravi, the mats fit your Thar.');
   });
 });
