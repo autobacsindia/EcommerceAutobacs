@@ -2,7 +2,7 @@ import orderRepository from '../../repositories/orderRepository.js';
 import { storefrontOrigin, trackOrderUrl } from '../../utils/storefrontUrl.js';
 import { orderRef } from '../whatsapp/orderWhatsAppService.js';
 import { RefBook, scrub, searchProducts, vehicleFitment } from '../sprocket/tools.js';
-import { MODEL_HANDOFF_REASONS } from '../../config/whatsappAssistant.js';
+import { MODEL_HANDOFF_REASONS, SOFT_HANDOFF_REASONS } from '../../config/whatsappAssistant.js';
 
 /**
  * Rexa's tools — what the customer WhatsApp assistant may look up.
@@ -161,6 +161,13 @@ async function myOrders(input, ctx) {
 async function handToTeam(input, ctx) {
   // Recorded only. The reply service does the hand-over after the reply is checked.
   ctx.handoff = { reason: input.reason, summary: scrub(input.summary, 300) };
+  if (SOFT_HANDOFF_REASONS.includes(input.reason)) {
+    return {
+      ok: true,
+      teamIsOpenNow: ctx.teamOpen,
+      tellCustomer: 'Tell the customer in one short line that our team will check our inventory and confirm. Then keep helping: offer similar products from the catalogue with their links, or ask what else they need. Do not promise a time.',
+    };
+  }
   return {
     ok: true,
     teamIsOpenNow: ctx.teamOpen,
@@ -207,7 +214,7 @@ export const REXA_TOOL_DEFS = Object.freeze([
   },
   {
     name: 'hand_to_team',
-    description: 'Pass this chat to a person in the team. Use it when the customer asks for a person or for a discount or better price, has a complaint, a refund, return, cancellation or payment problem, a bulk or business order, a fitting or custom job, or when you are not sure. After calling it, tell the customer what the result says.',
+    description: 'Pass this chat to a person in the team. Use it when the customer asks for a person or for a discount or better price, has a complaint, a refund, return, cancellation or payment problem, a bulk or business order, a fitting or custom job, or when you are not sure. For a product that is not in the catalogue, or a fit the catalogue cannot confirm, use reason product_enquiry: the team checks our inventory and you KEEP helping the customer with anything else. After calling it, tell the customer what the result says.',
     input_schema: {
       type: 'object',
       properties: {

@@ -311,6 +311,17 @@ const whatsappConversationRepository = {
   /** Flag a chat for staff without pausing the assistant. */
   flagNeedsHuman: (phone) => WhatsAppConversation.updateOne({ _id: phone }, { $set: { needsHuman: true } }),
 
+  /** Tell staff about a request (needs-human + hand-over details) WITHOUT pausing the assistant. */
+  flagForTeam: (phone, { reason, summary = '', lead = null }, at = new Date()) => WhatsAppConversation.updateOne(
+    { _id: phone },
+    {
+      $set: {
+        needsHuman: true,
+        handoff: { reason, summary: String(summary).slice(0, 400), at, ...(lead ? { lead } : {}) },
+      },
+    },
+  ),
+
   /** Hand the chat to a person: the assistant goes quiet until staff resume it. */
   pause: (phone, { reason, summary = '', lead = null, by = null }, at = new Date()) => WhatsAppConversation.findOneAndUpdate(
     { _id: phone },

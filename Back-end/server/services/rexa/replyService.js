@@ -7,7 +7,8 @@ import { storefrontOrigin } from '../../utils/storefrontUrl.js';
 import { getWhatsAppConfig } from '../../config/whatsapp.js';
 import { isWithinSupportHours } from '../../config/supportHours.js';
 import {
-  assistantConfig, deliveryFor, MAX_INBOUND_CHARS, HISTORY_MESSAGES_IN_PROMPT, FIRST_REPLY_CLOSED_WAIT_MS,
+  assistantConfig, deliveryFor, MAX_INBOUND_CHARS, HISTORY_MESSAGES_IN_PROMPT,
+  SOFT_HANDOFF_REASONS, STAFF_AWAY_WAIT_MS,
 } from '../../config/whatsappAssistant.js';
 import { personaFor, STORE_FACTS, FIXED_REPLIES, HOURS_TEXT } from '../../config/rexaPersona.js';
 import { runLoop, SprocketError } from '../sprocket/claudeLoop.js';
@@ -88,11 +89,9 @@ export async function acceptInbound(msg, now = new Date()) {
   // AI_REPLY_STYLE=first_reply (the default) the webhook books Sprocket's ONE welcome
   // reply instead (services/rexa/firstReplyService.js); Rexa stays quiet.
   if (config.mode !== 'off' && config.style === 'every_message') enqueueReply(phone, waId, config.debounceMs);
-  // salesman: in office hours give a person AI_FIRST_REPLY_WAIT_MINUTES to answer first;
-  // closed, a short pause folds "hi" + the question into one reply.
-  if (config.mode !== 'off' && config.style === 'salesman') {
-    enqueueReply(phone, waId, isWithinSupportHours(now) ? config.firstReplyWaitMs : FIRST_REPLY_CLOSED_WAIT_MS);
-  }
+  // salesman: answer at once (the debounce folds "hi" + the question into one reply).
+  // If a salesperson was on the chat recently, answer() gives them a minute first.
+  if (config.mode !== 'off' && config.style === 'salesman') enqueueReply(phone, waId, config.debounceMs);
   return outcome;
 }
 
@@ -192,7 +191,10 @@ export function deliveryPlan(config, phone) {
   return { send: true, channel };
 }
 
-/** Pause the assistant on this chat and put the customer on the leads sheet. */
+/**
+ * Put the customer on the leads sheet and tell the team. A soft hand-over (a product
+ * check) leaves the assistant on; every other reason pauses it on this chat.
+ */
 async function handOver(phone, conv, { reason, summary }) {
   let lead = null;
   try {
@@ -201,6 +203,10 @@ async function handOver(phone, conv, { reason, summary }) {
     // The pause matters more than the lead: staff still see the chat in the panel.
     console.error(`[Rexa] Could not create the lead for ${tail(phone)}:`, err.message);
     Sentry.captureException(err, { tags: { component: 'rexa', step: 'lead' } });
+  }
+  if (SOFT_HANDOFF_REASONS.includes(reason)) {
+    await conversations.flagForTeam(phone, { reason, summary, lead: lead?._id || null });
+    return;
   }
   await conversations.pause(phone, { reason, summary, lead: lead?._id || null });
 }
@@ -327,10 +333,14 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
       return { status: 'staff_replied' };
     }
     if (human.activeUntil) {
-      // Leave the messages unanswered and look again when the person has been quiet
-      // long enough. A new team reply moves that time, so the job id carries it.
-      enqueueReply(phone, pending[pending.length - 1].waId, human.activeUntil - now.getTime() + 1000, `h${human.lastAt}`);
-      return { status: 'human_active' };
+      // A salesperson was on this chat recently: give them a minute to answer the newest
+      // message. If they have not by then, they are away and the AI answers.
+      const newest = pending[pending.length - 1];
+      const waitLeft = new Date(newest.at).getTime() + STAFF_AWAY_WAIT_MS - now.getTime();
+      if (waitLeft > 0) {
+        enqueueReply(phone, newest.waId, waitLeft + 1000, `h${human.lastAt}`);
+        return { status: 'human_active' };
+      }
     }
   }
 
