@@ -18,7 +18,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Image } from 'expo-image';
+import { SizedImage } from '../media/SizedImage';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, {
   FadeIn, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
@@ -392,7 +392,7 @@ function CardView({ card, onGo }: { card: RexaCard; onGo: (route: string) => voi
     >
       <LinearGradient colors={['#fafafa', '#f5f5f5']} style={s.cardImgBox}>
         {card.image ? (
-          <Image source={{ uri: card.image }} contentFit="contain" style={s.cardImg} cachePolicy="memory-disk" />
+          <SizedImage uri={card.image} size={180} contentFit="contain" style={s.cardImg} cachePolicy="memory-disk" />
         ) : (
           <Ionicons name="cube-outline" size={32} color="#d4d4d4" />
         )}

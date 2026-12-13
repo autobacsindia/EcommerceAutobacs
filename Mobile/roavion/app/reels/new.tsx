@@ -17,7 +17,7 @@ import { Stack, useNavigation, useRouter, usePreventRemove } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
-import { Image } from 'expo-image';
+import { SizedImage } from '../../src/media/SizedImage';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
 import { fetchProducts, type Product } from '../../src/api/catalogue';
@@ -262,7 +262,7 @@ export default function NewReelScreen() {
         </Text>
         {product && (
           <View style={[s.tagged, { marginTop: spacing.xl, alignSelf: 'stretch' }]}>
-            <Image source={{ uri: product.image }} style={s.tagImg} contentFit="contain" />
+            <SizedImage uri={product.image} size={64} style={s.tagImg} contentFit="contain" />
             <View style={{ flex: 1 }}>
               <Text style={s.tagOver}>Tagged product</Text>
               <Text style={s.tagTitle} numberOfLines={1}>{product.name}</Text>
@@ -336,7 +336,7 @@ export default function NewReelScreen() {
       <StepHead n={2} title="Tag the product" done={steps[1]} />
       {product ? (
         <View style={s.tagged}>
-          <Image source={{ uri: product.image }} style={s.tagImg} contentFit="contain" />
+          <SizedImage uri={product.image} size={64} style={s.tagImg} contentFit="contain" />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={s.tagTitle} numberOfLines={2}>{product.name}</Text>
             <Price price={product.price} mrp={product.mrp} offPercent={product.discountPercent} size="sm" />
@@ -379,7 +379,7 @@ export default function NewReelScreen() {
                   }}
                   accessibilityLabel={`Tag ${p.name}`}
                 >
-                  <Image source={{ uri: p.image }} style={s.resultImg} contentFit="contain" />
+                  <SizedImage uri={p.image} size={64} style={s.resultImg} contentFit="contain" />
                   <Text style={s.resultTitle} numberOfLines={2}>{p.name}</Text>
                   <Price price={p.price} size="sm" hideOff />
                 </PressScale>

@@ -6,7 +6,7 @@
 import { memo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Image } from 'expo-image';
+import { SizedImage } from '../media/SizedImage';
 import type { Category } from '../api/catalogue';
 import { colors, elevation, font, fs, radius, spacing } from '../theme';
 import { PressScale, SectionHeader, Shimmer } from '../ui';
@@ -34,7 +34,7 @@ function CategoryPhotos({ categories, loading }: { categories: Category[]; loadi
                 accessibilityRole="button"
                 accessibilityLabel={c.name}
               >
-                <Image source={{ uri: c.image }} style={s.photo} contentFit="cover" cachePolicy="memory-disk" transition={200} recyclingKey={c.id} />
+                <SizedImage uri={c.image} size={W} style={s.photo} contentFit="cover" cachePolicy="memory-disk" transition={200} recyclingKey={c.id} />
                 <View style={s.labelBox}>
                   <Text style={s.label} numberOfLines={2}>{c.name}</Text>
                 </View>
