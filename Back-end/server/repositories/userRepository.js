@@ -281,7 +281,7 @@ class UserRepository extends BaseRepository {
 
   /** The login linked to an HR profile, for display (no secrets). */
   async findLoginSummary(id) {
-    return User.findById(id).select('name email username role companyAccount staff.team staff.active').lean();
+    return User.findById(id).select('name email username role companyAccount staff.team staff.active staff.waplifyAgentId').lean();
   }
 
   /** Fresh role/staff/session state for re-checking a long-lived chat stream. */
