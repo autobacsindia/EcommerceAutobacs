@@ -466,6 +466,24 @@ describe('a price or link is never made up', () => {
     expect(checkReply(`${SITE}/track?number=TRK1 again`, { earlierReplies: [`Track it: ${SITE}/track?number=TRK1`] })).toEqual({ ok: true });
   });
 
+  it('Autobacs is the seller: a reply that talks about suppliers or sourcing is held back', () => {
+    // The live reply of 2026-12-13 that the owner flagged.
+    const flagged = "We can often source parts that aren't on the website, so our team can check with suppliers.";
+    expect(checkReply(flagged, known)).toMatchObject({ ok: false, problem: 'seller' });
+    for (const r of ['Our vendor is out of stock.', 'The distributor ships it next week.', 'We are sourcing more.', 'We can source it for you.']) {
+      expect(checkReply(r, known)).toMatchObject({ ok: false, problem: 'seller' });
+    }
+    // Ordinary words that only look close stay allowed.
+    expect(checkReply("We don't have Creta floor mats listed right now. I've passed this to our team to check for you.", known)).toEqual({ ok: true });
+    expect(checkReply("We don't have it listed right now. Our team will check our inventory and confirm.", known)).toEqual({ ok: true });
+    expect(checkReply('This is the only source of truth for fitment: the team will confirm.', known)).toEqual({ ok: true });
+  });
+
+  it('both personas tell the AI never to mention suppliers', async () => {
+    const { PERSONA, SALESMAN_PERSONA } = await import('../config/rexaPersona.js');
+    for (const p of [PERSONA, SALESMAN_PERSONA]) expect(p).toMatch(/Never mention suppliers, vendors, distributors/);
+  });
+
   it('a price said earlier in the chat may be repeated', () => {
     expect(checkReply('Yes, still ₹4,499.', { earlierReplies: ['The mats are ₹4,499.'] })).toEqual({ ok: true });
   });

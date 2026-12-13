@@ -33,6 +33,12 @@ describe('what is listed', () => {
     }
   });
 
+  it('gives the marketing team (head too) Orders — the read-only list of every order', () => {
+    expect(menu(staff('marketing', true)).map((s) => s.id)).toContain('orders');
+    expect(menu(staff('marketing')).map((s) => s.id)).toContain('orders');
+    expect(menu(staff('developer')).map((s) => s.id)).not.toContain('orders');
+  });
+
   it('follows the role rules: no approvals for sales, no new quotation for the admin', () => {
     expect(menu(staff('sales')).map((s) => s.id)).not.toContain('approvals');
     expect(menu(staff('accounts')).map((s) => s.id)).toContain('approvals');

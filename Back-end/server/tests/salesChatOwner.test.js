@@ -382,6 +382,38 @@ describe('one owner on both sides', () => {
     waplify.assignment['919811111130'] = { assigned_to: 'wa-7', assigned_to_name: 'Anu' };
     expect((await repairOwners(quiet)).rows).toEqual([]);
   });
+  it('--keep-panel-owner uses the team-screen link, so a company login whose name differs from Waplify is still assigned', async () => {
+    waplifyOn('live');
+    const c = await person('staff', { team: 'sales' });
+    await User.updateOne({ _id: c.user._id }, { $set: { 'staff.waplifyAgentId': 'wa-7' } }); // linked; name is not "Anu"
+    const shared = '+919811111132';
+    await conversations.recordInbound(shared, { waId: 'wamid.shared2', text: 'hi' });
+    await conversations.setOwnerIfNone(shared, c.user);
+    waplify.assignment['919811111132'] = { assigned_to: 'wa-shared', assigned_to_name: 'Company' };
+    const out = await repairOwners({ delayMs: 0, log: () => {}, keepPanelOwner: true, apply: true });
+    expect(out.rows[0].action).toMatch(/\[synced\]$/);
+    expect(calls('/assign').at(-1).body).toMatchObject({ user_id: 'wa-7' });
+  });
+
+  it('--keep-panel-owner: a chat on a Waplify agent with no panel login keeps its salesperson and is assigned to them in Waplify', async () => {
+    waplifyOn('live');
+    const b = await person('staff', { team: 'sales' });
+    asAgent(b.user);
+    const shared = '+919811111131';
+    await conversations.recordInbound(shared, { waId: 'wamid.shared', text: 'hi' });
+    await conversations.setOwnerIfNone(shared, b.user);
+    waplify.assignment['919811111131'] = { assigned_to: 'wa-shared', assigned_to_name: 'Company' };
+    const quiet = { delayMs: 0, log: () => {} };
+
+    const dry = await repairOwners({ ...quiet, keepPanelOwner: true });
+    expect(dry.rows).toHaveLength(1);
+    expect(dry.rows[0].action).toMatch(/^Waplify → /);
+    expect(calls('/assign')).toHaveLength(0);
+
+    await repairOwners({ ...quiet, keepPanelOwner: true, apply: true });
+    expect((await chatOwner(shared)).userId).toBe(String(b.user._id)); // salesperson kept
+    expect(calls('/assign').at(-1).body).toMatchObject({ user_id: 'wa-7' });
+  });
 });
 
 describe('linking salespeople to Waplify agents (team screen)', () => {

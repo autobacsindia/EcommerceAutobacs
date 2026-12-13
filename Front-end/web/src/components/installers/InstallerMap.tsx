@@ -22,6 +22,8 @@ import {
 const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const TILE_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>';
 /** At or past this zoom every pin is drawn on its own, even when two touch. */
+/** The mainland, top to bottom and Gujarat to Arunachal. */
+const INDIA_FRAME: [[number, number], [number, number]] = [[8.0, 68.2], [35.5, 97.4]];
 const NO_CLUSTER_ZOOM = 14;
 
 export interface InstallerMapProps {
@@ -191,7 +193,8 @@ export default function InstallerMap({
     } else if (pts.length > 1) {
       m.fitBounds(L.latLngBounds(pts).pad(0.05), { maxZoom: 12, animate: true });
     } else {
-      m.setView([INDIA_CENTER.lat, INDIA_CENTER.lng], INDIA_ZOOM);
+      // No pins (none added yet, or nothing matches): show the whole country, Kashmir to Kanyakumari.
+      m.fitBounds(INDIA_FRAME);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fitKey is the deliberate trigger
   }, [L, fitKey, userLocation, single]);

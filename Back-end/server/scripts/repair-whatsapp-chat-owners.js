@@ -15,7 +15,9 @@
  *                                         (only with WHATSAPP_MODE=live).
  * First it lists who is NOT linked: GTM members with no Waplify agent, and Waplify agents
  * no GTM member is linked to. Link them in the team screen (Waplify agent column) BEFORE
- * --apply — a chat whose Waplify agent has no panel login stays "Waplify only".
+ * --apply — a chat whose Waplify agent has no panel login stays "Waplify only", unless
+ * --keep-panel-owner: then the panel's owner keeps it and is assigned in Waplify (for chats
+ * parked on a shared company agent such as "Autobacs India").
  *
  * One Waplify call per chat, spaced out (--delay-ms, default 250) to stay under its rate
  * limit. Read-only without --apply.
@@ -64,7 +66,7 @@ export async function unlinkedReport({ fetchImpl, now = new Date(), log = consol
  * @returns {Promise<{checked: number, rows: object[], failed: number}>} rows = the mismatches
  */
 export async function repairOwners({
-  apply = false, days = 90, delayMs = 250, now = new Date(), fetchImpl, sleep = defaultSleep, log = console.log,
+  apply = false, keepPanelOwner = false, days = 90, delayMs = 250, now = new Date(), fetchImpl, sleep = defaultSleep, log = console.log,
 } = {}) {
   const since = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
   const rows = [];
@@ -100,7 +102,8 @@ export async function repairOwners({
         action: '',
         before: { owner: panelId || null, ownerName: c.ownerName || '', waplifyOwnerId: c.waplifyOwnerId || null },
       };
-      if (w.assignedTo) {
+      const keepPanel = keepPanelOwner && w.assignedTo && !w.user && panelId;
+      if (w.assignedTo && !keepPanel) {
         row.action = w.user ? `panel → ${w.user.name}` : 'panel → (Waplify only: no panel login with that e-mail/name)';
         if (samePerson) row.action = 'record Waplify agent id';
         if (apply) {
@@ -138,7 +141,7 @@ async function main() {
   console.log(`[repair-whatsapp-chat-owners] ${apply ? 'APPLY' : 'DRY RUN (add --apply to repair)'}`);
   await unlinkedReport();
   const { checked, rows, failed } = await repairOwners({
-    apply, days: argOf('days', 90), delayMs: argOf('delay-ms', 250),
+    apply, keepPanelOwner: argv.includes('--keep-panel-owner'), days: argOf('days', 90), delayMs: argOf('delay-ms', 250),
   });
   console.log(`[repair-whatsapp-chat-owners] checked ${checked} chats: ${rows.length} differ, ${failed} could not be read`);
   if (apply && rows.length) {

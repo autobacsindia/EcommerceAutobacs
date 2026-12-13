@@ -51,7 +51,7 @@ function Panel({ onClose }: { onClose: () => void }) {
   const tabs: Tab[] = [
     { href: '/', label: 'Home', icon: 'home-outline', show: true },
     { href: '/tasks', label: 'Tasks', icon: 'checkbox-outline', show: access.tasks },
-    { href: '/orders', label: 'Orders', icon: 'receipt-outline', show: access.orderLists.length > 0 },
+    { href: '/orders', label: 'Orders', icon: 'receipt-outline', show: access.orderLists.length > 0 || access.marketing },
     { href: '/leads', label: 'Leads', icon: 'call-outline', show: access.websiteLeads || access.metaLeads },
     { href: '/inbox', label: 'Alerts', icon: 'notifications-outline', show: true },
     { href: '/me', label: 'Me', icon: 'person-circle-outline', show: true },

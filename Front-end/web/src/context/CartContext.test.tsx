@@ -4,6 +4,7 @@ import { CartProvider, useCart } from './CartContext';
 import apiClient from '@/lib/api';
 import { useAuth } from './AuthContext';
 import { API_ENDPOINTS } from '@/lib/constants';
+import { productUrl } from '@/lib/types';
 
 // Mock dependencies
 jest.mock('@/lib/api', () => ({
@@ -275,6 +276,30 @@ describe('CartContext', () => {
    * mapping the response — so every downstream event had nothing to match
    * against a catalogue offer.
    */
+  it('keeps each line\'s product slug so the cart links to the product page, not /products', async () => {
+    (apiClient.get as jest.Mock).mockResolvedValue({
+      success: true,
+      cart: {
+        ...mockCartData,
+        items: [{ ...mockCartData.items[0], product: { ...mockCartData.items[0].product, slug: 'test-product' } }],
+      },
+    });
+    const LinkProbe = () => {
+      const { cart } = useCart();
+      return (
+        <div data-testid="links">
+          {(cart?.items ?? []).map((i) => productUrl(i.product, '/products')).join(',')}
+        </div>
+      );
+    };
+    render(
+      <CartProvider>
+        <LinkProbe />
+      </CartProvider>
+    );
+    await waitFor(() => expect(screen.getByTestId('links')).toHaveTextContent('/products/test-product'));
+  });
+
   describe('ad-platform add_to_cart', () => {
     /** Server cart shaped like cartSerializer's output (catalogue id per line). */
     const cartWithContentId = (metaContentId: string | null, quantity = 1, price = 100) => ({

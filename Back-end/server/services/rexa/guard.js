@@ -11,6 +11,9 @@ import { MAX_REPLY_CHARS } from '../../config/whatsappAssistant.js';
  *          check then). A made-up price, a rounded one or a sum fails.
  *   link   every web address must be one a tool returned in this reply, one already
  *          said earlier in this chat, or the store's own site.
+ *   seller to the customer Autobacs is the seller of everything (owner 2026-12-13: "like
+ *          Amazon"). A reply that talks about suppliers, vendors, distributors or
+ *          sourcing goes to a person instead.
  *
  * Known limit, stated on purpose: a price written with no currency mark at all
  * ("it is 4500") is not seen as a price. The persona requires the ₹ form.
@@ -22,6 +25,8 @@ const AMOUNT_PATTERNS = [
   /([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:\/-|rupees?\b|രൂപ|रुपये|रुपए|ரூபாய்)/gi,
 ];
 const NUMBER = /[0-9][0-9,]*(?:\.[0-9]+)?/g;
+// supplier(s) · vendor(s) · distributor(s) · wholesaler(s) · "source it/them/parts" · sourcing
+const SELLER_TALK = /\b(?:suppliers?|vendors?|distributors?|wholesalers?|sourcing|source (?:it|them|this|that|parts?|products?|items?))\b/i;
 const LINK = /\b(?:https?:\/\/|www\.)[^\s<>()[\]{}"'`]+/gi;
 
 const toNumber = (s) => {
@@ -64,9 +69,12 @@ export function linksIn(text) {
  * @param {string[]} known.toolResults - JSON of every tool result in this reply
  * @param {Iterable<string>} known.toolLinks - links tools returned in this reply
  * @param {string[]} known.earlierReplies - the assistant's earlier replies in this chat
- * @returns {{ ok: true } | { ok: false, problem: 'price'|'link', detail: string }}
+ * @returns {{ ok: true } | { ok: false, problem: 'price'|'link'|'seller', detail: string }}
  */
 export function checkReply(reply, { toolResults = [], toolLinks = [], earlierReplies = [] } = {}) {
+  const seller = String(reply ?? '').match(SELLER_TALK);
+  if (seller) return { ok: false, problem: 'seller', detail: `mentions "${seller[0]}"` };
+
   const allowedAmounts = new Set();
   for (const r of toolResults) for (const n of numbersIn(r)) allowedAmounts.add(n);
   for (const r of earlierReplies) for (const n of amountsIn(r)) allowedAmounts.add(n);

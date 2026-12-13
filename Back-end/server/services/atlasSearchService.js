@@ -1194,6 +1194,22 @@ function zeroResultKey(date = new Date()) {
 /** Retention for both analytics sets. Refreshed on write, so no sweeper job. */
 const ANALYTICS_TTL_SECONDS = 90 * 24 * 60 * 60;
 
+/*
+  How long a readiness answer stands before the background probe re-checks it.
+
+  listSearchIndexes is the single most expensive thing this app asks of the
+  cluster: Atlas Query Insights (2026-12-13) put it at 768 ms a call and 44.8
+  minutes of execution time a day — ~70% of all recorded query time, and most of
+  the "slow queries" count — because each replica re-checked every 30 s. A READY
+  index only stops being READY when someone redeploys its definition or Atlas
+  restarts mongot, and a failing $search already re-checks at once through
+  invalidateReadiness() (searchService calls it when the engine errors). So a
+  READY answer is trusted for 5 minutes; anything else is re-checked every 30 s,
+  so a recovering index is picked up as quickly as before.
+*/
+const READY_RECHECK_MS = Number(process.env.ATLAS_SEARCH_READY_RECHECK_MS) || 5 * 60_000;
+const NOT_READY_RECHECK_MS = 30_000;
+
 class AtlasSearchService {
   constructor() {
     // Unlike Elasticsearch there is no separate cluster to reach, no credentials
@@ -1238,7 +1254,7 @@ class AtlasSearchService {
     if (mongoose.connection?.readyState !== 1) return false;
 
     const now = Date.now();
-    if (this.readiness.lastChecked && now - this.readiness.lastChecked < this.readiness.cacheTimeout) {
+    if (this.readiness.lastChecked && now - this.readiness.lastChecked < this.recheckAfterMs()) {
       return this.readiness.ready;
     }
 
@@ -1248,6 +1264,23 @@ class AtlasSearchService {
       return this.readiness.ready;
     }
     return this.refreshReadiness();
+  }
+
+  /** A READY answer stands for READY_RECHECK_MS; anything else for NOT_READY_RECHECK_MS. */
+  recheckAfterMs() {
+    return this.readiness.ready ? READY_RECHECK_MS : NOT_READY_RECHECK_MS;
+  }
+
+  /**
+   * A $search just failed: re-check readiness on the next call instead of trusting
+   * a READY answer for up to five minutes. Throttled to one probe per 30 s, so an
+   * error on every request cannot turn into a listSearchIndexes per request.
+   */
+  invalidateReadiness(now = Date.now()) {
+    const { lastChecked } = this.readiness;
+    if (lastChecked && now - lastChecked >= NOT_READY_RECHECK_MS) {
+      this.readiness = { ...this.readiness, lastChecked: 1 };
+    }
   }
 
   /** Single-flight: concurrent callers share one in-flight probe. */

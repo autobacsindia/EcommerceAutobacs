@@ -14,6 +14,7 @@
  * Writes are guarded by the row's `revision`, so a person's edit landing mid-run
  * makes that one update miss (the next run catches up) instead of being overwritten.
  */
+import { createHash } from 'crypto';
 import * as Sentry from '@sentry/node';
 import metaLeadRepository from '../repositories/metaLeadRepository.js';
 import { readAllTabs, readServiceAccount } from './googleSheetsClient.js';
@@ -22,6 +23,13 @@ import { normalizePhone } from '../utils/identity.js';
 
 export const META_LEADS_UNDATED = new Date(0);
 const WRITE_BATCH = 500;
+// The scheduled run skips the database when the sheet has not changed since the
+// last run that fully landed, but still does a full pass at least this often, as
+// a safety net for anything that changes saved rows without touching the sheet.
+const FULL_SYNC_EVERY_MS = (Number(process.env.META_LEADS_FULL_SYNC_MINUTES) || 60) * 60_000;
+
+/** A fingerprint of everything the sheet said this run (names, ids and cells of every tab). */
+export const sheetFingerprint = (tabs) => createHash('sha256').update(JSON.stringify(tabs)).digest('hex');
 // Sheet-owned columns, each named as editedFields names them.
 const COLUMNS = ['name', 'phone', 'email', 'product', 'campaign', 'salesPerson', 'status', 'followUp1', 'followUp2'];
 
@@ -164,11 +172,24 @@ function nextLayouts(reports, previous, now) {
  * @param {{ apply?: boolean, readTabs?: Function }} options `apply: false` reports without writing.
  * @returns the per-tab report and totals.
  */
-export async function syncMetaLeadsFromSheet({ apply = true, readTabs = readAllTabs } = {}) {
+export async function syncMetaLeadsFromSheet({ apply = true, readTabs = readAllTabs, skipIfUnchanged = false, now: clock = () => new Date() } = {}) {
   const sheetId = process.env.META_LEADS_SHEET_ID;
   if (!sheetId) throw new Error('META_LEADS_SHEET_ID is not set');
 
   const tabs = await readTabs(sheetId);
+  const fingerprint = sheetFingerprint(tabs);
+  if (apply && skipIfUnchanged) {
+    // Reading every saved lead costs ~4 MB of Atlas transfer per run, every five
+    // minutes, around the clock. When the sheet is exactly what the last landed
+    // run saw, the result is already in the database: record the check and stop.
+    const state = await metaLeadRepository.getState();
+    const at = clock();
+    const fresh = state?.lastFullSyncAt && at - new Date(state.lastFullSyncAt) < FULL_SYNC_EVERY_MS;
+    if (fresh && state.sheetFingerprint === fingerprint) {
+      await metaLeadRepository.saveState({ lastAttemptAt: at, lastSuccessAt: at, lastError: '' });
+      return { reports: [], totals: { skipped: true, added: 0, updated: 0, removed: 0, unrecognisedRows: 0 }, shifted: [] };
+    }
+  }
   const seen = new Set();
   const parsed = tabs.map((t) => parseTab(t, seen));
   const rows = parsed.flatMap((p) => p.rows);
@@ -176,12 +197,19 @@ export async function syncMetaLeadsFromSheet({ apply = true, readTabs = readAllT
   const existing = await metaLeadRepository.findAllForSync();
   keepTypedRowIdentity(rows, existing);
   const { ops, added, updated } = plan(rows, existing);
-  const now = new Date();
+  const now = clock();
   const removedOps = markRemoved(rows, existing, reports, now);
   const writes = [...ops, ...removedOps];
 
+  // Did every write land? An update guarded by `revision` misses when a person
+  // saved mid-run; then the next run must do the full pass again, not skip.
+  let landed = true;
   if (apply) {
-    for (let i = 0; i < writes.length; i += WRITE_BATCH) await metaLeadRepository.bulkWrite(writes.slice(i, i + WRITE_BATCH));
+    for (let i = 0; i < writes.length; i += WRITE_BATCH) {
+      const batch = writes.slice(i, i + WRITE_BATCH);
+      const res = await metaLeadRepository.bulkWrite(batch);
+      if (!res || (res.matchedCount ?? 0) + (res.upsertedCount ?? 0) < batch.length) landed = false;
+    }
   }
 
   const totals = {
@@ -206,6 +234,8 @@ export async function syncMetaLeadsFromSheet({ apply = true, readTabs = readAllT
       layouts: next.layouts,
       skippedTabs: reports.filter((r) => r.unrecognised).map((r) => r.tab),
       summary: totals,
+      sheetFingerprint: landed ? fingerprint : '',
+      lastFullSyncAt: now,
     });
   }
   return { reports, totals, shifted };
@@ -216,7 +246,7 @@ export async function runScheduledMetaLeadSync() {
   if (!process.env.META_LEADS_SHEET_ID || !process.env.GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON) return null;
   try {
     readServiceAccount();
-    const { totals, shifted } = await syncMetaLeadsFromSheet();
+    const { totals, shifted } = await syncMetaLeadsFromSheet({ skipIfUnchanged: true });
     if (totals.added || totals.updated || totals.removed) console.log(`[MetaLeadSync] added ${totals.added}, updated ${totals.updated}, left the sheet ${totals.removed}`);
     if (totals.unrecognisedRows) Sentry.captureMessage(`[MetaLeadSync] ${totals.unrecognisedRows} rows on tabs with unrecognised columns were not imported`, 'warning');
     if (shifted.length) Sentry.captureMessage(`[MetaLeadSync] columns inserted or moved on ${shifted.length} tab(s); sales columns are read by position`, 'warning');

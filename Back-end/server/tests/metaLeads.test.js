@@ -205,6 +205,64 @@ describe('sync', () => {
     delete process.env.GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON;
     expect(await runScheduledMetaLeadSync()).toBeNull();
   });
+
+  describe('scheduled run skips the database when the sheet has not changed', () => {
+    const at = (min) => () => new Date(Date.UTC(2026, 11, 13, 0, min));
+    const scheduled = (t, min) => syncMetaLeadsFromSheet({ readTabs: async () => t, skipIfUnchanged: true, now: at(min) });
+    const countReads = async (fn) => {
+      const real = repo.findAllForSync;
+      let reads = 0;
+      repo.findAllForSync = async (...a) => { reads += 1; return real(...a); };
+      try { await fn(); } finally { repo.findAllForSync = real; }
+      return reads;
+    };
+
+    test('same sheet within the hour: no lead is read, the check is still recorded', async () => {
+      await scheduled(tabs(jimny, web), 0);
+      let result;
+      expect(await countReads(async () => { result = await scheduled(tabs(jimny, web), 5); })).toBe(0);
+      expect(result.totals).toMatchObject({ skipped: true, added: 0, updated: 0 });
+      const state = await repo.getState();
+      expect(state.lastSuccessAt.toISOString()).toBe(at(5)().toISOString());
+      expect(state.lastFullSyncAt.toISOString()).toBe(at(0)().toISOString());
+    });
+
+    test('a changed cell runs the full pass and saves it', async () => {
+      await scheduled(tabs(jimny, web), 0);
+      const next = [metaRow('l:1', 'Asha K', '9876543210'), metaRow('l:2', 'Ben', '9876543211')];
+      expect(await countReads(() => scheduled(tabs(next, web), 5))).toBe(1);
+      expect((await MetaLead.findOne({ sheetKey: 'l:1' })).name).toBe('Asha K');
+    });
+
+    test('an unchanged sheet still gets a full pass once the hour is up', async () => {
+      await scheduled(tabs(jimny, web), 0);
+      await MetaLead.deleteOne({ sheetKey: 'l:2' });
+      expect(await countReads(() => scheduled(tabs(jimny, web), 30))).toBe(0);
+      expect(await countReads(() => scheduled(tabs(jimny, web), 61))).toBe(1);
+      expect(await MetaLead.exists({ sheetKey: 'l:2' })).toBeTruthy();
+    });
+
+    test('a run that lost to an edit is not skipped next time', async () => {
+      await scheduled(tabs(jimny, web), 0);
+      const doc = await MetaLead.findOne({ sheetKey: 'l:1' }).lean();
+      const changed = tabs([metaRow('l:1', 'Sheet value', '9876543210'), metaRow('l:2', 'Ben', '9876543211')], web);
+      const realFind = repo.findAllForSync;
+      repo.findAllForSync = async (keys) => {
+        const m = await realFind(keys);
+        await MetaLead.updateOne({ _id: doc._id }, { $set: { name: 'By hand' }, $inc: { revision: 1 } });
+        return m;
+      };
+      try { await scheduled(changed, 5); } finally { repo.findAllForSync = realFind; }
+      expect((await repo.getState()).sheetFingerprint).toBe('');
+      expect(await countReads(() => scheduled(changed, 10))).toBe(1);
+      expect((await MetaLead.findById(doc._id)).name).toBe('Sheet value');
+    });
+
+    test('scripts and manual runs (no skipIfUnchanged) always do the full pass', async () => {
+      await scheduled(tabs(jimny, web), 0);
+      expect(await countReads(() => sync(tabs(jimny, web)))).toBe(1);
+    });
+  });
 });
 
 describe('sync keeps the right lead', () => {
