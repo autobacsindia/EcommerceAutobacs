@@ -352,6 +352,7 @@ class SearchService {
       } catch (error) {
         // Never fail the sidebar because the engine did — fall through to Mongo.
         recordSearchPath('fallbackEsError');
+        getSearchEngine().invalidateReadiness?.();
         console.error('[SearchService] Atlas facets failed, falling back to MongoDB:', error.message);
       }
     }
@@ -681,6 +682,7 @@ class SearchService {
         recordSearchPath('fallbackEsZeroHit');
       } catch (error) {
         recordSearchPath('fallbackEsError');
+        getSearchEngine().invalidateReadiness?.();
         console.error('Elasticsearch search failed, falling back to MongoDB:', error);
       }
     } else {
