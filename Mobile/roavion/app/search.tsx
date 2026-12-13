@@ -15,7 +15,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
+import { SizedImage } from '../src/media/SizedImage';
 import { fetchCategories, fetchFacets, fetchProducts, fetchSuggestions } from '../src/api/catalogue';
 import {
   EMPTY_FILTERS,
@@ -189,7 +189,7 @@ export default function SearchScreen() {
               >
                 <View style={s.suggestThumb}>
                   {item.imageUrl ? (
-                    <Image source={{ uri: item.imageUrl }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" />
+                    <SizedImage uri={item.imageUrl} size={64} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" />
                   ) : (
                     <Ionicons name={item.type === 'product' ? 'cube-outline' : 'search'} size={16} color={colors.green} />
                   )}

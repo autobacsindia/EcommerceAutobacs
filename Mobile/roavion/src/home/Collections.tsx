@@ -13,6 +13,7 @@ import { memo, useCallback } from 'react';
 import { FlatList, StyleSheet, Text, View, useWindowDimensions, type ListRenderItemInfo } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
+import { SizedImage } from '../media/SizedImage';
 import { Ionicons } from '@expo/vector-icons';
 import type { Category, Product } from '../api/catalogue';
 import { colors, elevation, font, radius, spacing, type, fs } from '../theme';
@@ -130,7 +131,7 @@ function DeptTile({ cat, size, onOpen }: { cat: Category; size: number; onOpen: 
     <PressScale onPress={() => onOpen(cat.slug)} haptic="selection" style={[s.dept, { width: size }]} accessibilityLabel={cat.name}>
       <View style={[s.deptImgWrap, { height: size }]}>
         {cat.image ? (
-          <Image source={{ uri: cat.image }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={200} />
+          <SizedImage uri={cat.image} size={360} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={200} />
         ) : (
           <Ionicons name="grid-outline" size={24} color={colors.green} />
         )}

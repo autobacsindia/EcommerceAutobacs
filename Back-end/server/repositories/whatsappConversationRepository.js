@@ -38,24 +38,25 @@ const whatsappConversationRepository = {
     const message = {
       dir: 'in', by: 'customer', text: String(text ?? '').slice(0, 4096), type, waId, state: 'pending', at,
     };
+    const filter = { _id: phone, inboundIds: { $ne: waId } };
+    const update = {
+      $push: { messages: pushMessage(message), inboundIds: { $each: [waId], $slice: -MAX_INBOUND_IDS } },
+      $set: {
+        lastInboundAt: at, lastMessageAt: at, expiresAt: expiryFrom(at),
+        ...(name ? { contactName: String(name).slice(0, 100) } : {}),
+      },
+    };
     try {
-      const res = await WhatsAppConversation.updateOne(
-        { _id: phone, inboundIds: { $ne: waId } },
-        {
-          $push: { messages: pushMessage(message), inboundIds: { $each: [waId], $slice: -MAX_INBOUND_IDS } },
-          $set: {
-            lastInboundAt: at, lastMessageAt: at, expiresAt: expiryFrom(at),
-            ...(name ? { contactName: String(name).slice(0, 100) } : {}),
-          },
-        },
-        { upsert: true },
-      );
+      const res = await WhatsAppConversation.updateOne(filter, update, { upsert: true });
       return res.matchedCount || res.upsertedCount ? 'new' : 'duplicate';
     } catch (err) {
-      // The chat exists and already holds this id: the filter did not match, the
-      // upsert tried to insert the same _id, and the primary key refused it.
-      if (err?.code === 11000) return 'duplicate';
-      throw err;
+      if (err?.code !== 11000) throw err;
+      // The insert lost on the primary key. Either the chat already holds this id
+      // (a real duplicate), or a DIFFERENT first message created the chat at the same
+      // moment — then this one must still be stored. The chat exists now, so a plain
+      // update settles which: it matches only if this id is not there yet.
+      const retry = await WhatsAppConversation.updateOne(filter, update);
+      return retry.matchedCount ? 'new' : 'duplicate';
     }
   },
 
@@ -310,6 +311,17 @@ const whatsappConversationRepository = {
 
   /** Flag a chat for staff without pausing the assistant. */
   flagNeedsHuman: (phone) => WhatsAppConversation.updateOne({ _id: phone }, { $set: { needsHuman: true } }),
+
+  /** Tell staff about a request (needs-human + hand-over details) WITHOUT pausing the assistant. */
+  flagForTeam: (phone, { reason, summary = '', lead = null }, at = new Date()) => WhatsAppConversation.updateOne(
+    { _id: phone },
+    {
+      $set: {
+        needsHuman: true,
+        handoff: { reason, summary: String(summary).slice(0, 400), at, ...(lead ? { lead } : {}) },
+      },
+    },
+  ),
 
   /** Hand the chat to a person: the assistant goes quiet until staff resume it. */
   pause: (phone, { reason, summary = '', lead = null, by = null }, at = new Date()) => WhatsAppConversation.findOneAndUpdate(

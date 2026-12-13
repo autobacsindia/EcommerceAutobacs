@@ -342,7 +342,7 @@ export async function getStoreHomeData(): Promise<StoreHomeData> {
  * badge reads as made up, so below MIN_SUMMARY_REVIEWS the header shows no
  * score at all. Exported for its test.
  */
-export const MIN_SUMMARY_REVIEWS = 10;
+export const MIN_SUMMARY_REVIEWS = 5;
 export function toReviewSummary(raw: { average?: number; count?: number } | null | undefined): StoreReviewSummary | null {
   const average = Number(raw?.average);
   const count = Math.floor(Number(raw?.count));

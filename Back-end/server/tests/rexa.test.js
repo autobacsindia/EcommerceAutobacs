@@ -237,6 +237,19 @@ describe('one reply per customer message', () => {
     expect((await chat(RAVI)).messages).toHaveLength(1);
   });
 
+  it('two DIFFERENT first messages racing to create the chat are both stored', async () => {
+    // Release #1126 CI: the losing insert hit the primary key and was dropped as a duplicate.
+    for (let i = 0; i < 20; i += 1) {
+      const phone = `+9198000${String(i).padStart(5, '0')}`;
+      const results = await Promise.all([
+        conversations.recordInbound(phone, { waId: `wamid.a${i}`, text: 'hi' }),
+        conversations.recordInbound(phone, { waId: `wamid.b${i}`, text: 'do you have mats' }),
+      ]);
+      expect(results).toEqual(['new', 'new']);
+      expect((await chat(phone)).messages).toHaveLength(2);
+    }
+  });
+
   it('several quick messages get ONE reply, and the model sees all of them', async () => {
     await say(RAVI, 'Hi');
     await say(RAVI, 'do you have floor mats');
@@ -617,6 +630,37 @@ describe('hand-off to a person', () => {
     expect(await chat(RAVI)).toMatchObject({ paused: false, needsHuman: false });
     await say(RAVI, 'thanks. do you have seat covers?');
     expect(await reply(RAVI)).toMatchObject({ status: 'sent', handoff: null });
+  });
+
+  it('a product the catalogue does not list: the team is told, a lead is made, and the assistant keeps answering', async () => {
+    // Live 2026-12-13: "not listed, our team will check" paused the chat and the
+    // customer's next question ("suspension for hilux?") got no reply at all.
+    api.script.push(
+      useTool('hand_to_team', { reason: 'product_enquiry', summary: 'Wants floor mats for a 2022 Creta (not listed).' }),
+      text("We don't have Creta floor mats listed right now. Our team will check our inventory and confirm."),
+    );
+    await say(RAVI, 'Do you have floor mats for a 2022 creta');
+    expect(await reply(RAVI)).toEqual({ status: 'sent', handoff: 'product_enquiry' });
+
+    const c = await chat(RAVI);
+    expect(c).toMatchObject({ paused: false, needsHuman: true, handoff: { reason: 'product_enquiry' } });
+    const leads = await Lead.find({}).lean();
+    expect(leads).toHaveLength(1);
+    expect(String(c.handoff.lead)).toBe(String(leads[0]._id));
+
+    api.calls.length = 0;
+    await say(RAVI, 'do you have suspension for hilux');
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    expect(api.calls.length).toBeGreaterThan(0);
+    expect(waplify.sent).toHaveLength(2);
+  });
+
+  it('the product-check result tells the model to keep helping; a refund hand-over does not', async () => {
+    const { runRexaTool, newToolContext } = await import('../services/rexa/tools.js');
+    const soft = await runRexaTool('hand_to_team', { reason: 'product_enquiry', summary: 'x' }, newToolContext({ phone: RAVI, teamOpen: false }));
+    expect(JSON.stringify(soft)).toMatch(/keep helping/i);
+    const hard = await runRexaTool('hand_to_team', { reason: 'refund_or_return', summary: 'x' }, newToolContext({ phone: RAVI, teamOpen: false }));
+    expect(JSON.stringify(hard)).not.toMatch(/keep helping/i);
   });
 
   it('a photo or voice note alone: fixed line, hand-over, no model call', async () => {

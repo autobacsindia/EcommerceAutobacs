@@ -19,6 +19,7 @@ import { memo, useCallback, useMemo, type ReactNode } from 'react';
 import { FlatList, StyleSheet, Text, View, type ListRenderItemInfo } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
+import { SizedImage } from '../media/SizedImage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import type { Reel } from '../api/reels';
@@ -29,9 +30,9 @@ import { PressScale, SectionHeader, Shimmer } from '../ui';
 const BADGE = require('../../assets/icon.png');
 const TEAM_NAME = 'Autobacs India';
 
-export const REEL_W = 138;
-export const REEL_H = Math.round((REEL_W * 16) / 9);
-const GAP = spacing.md;
+export const REEL_W = 118;
+/** Owner's final mockup (2026-12-13): shorter cards that share one row with the stories. */
+export const REEL_H = Math.round(REEL_W * 1.55);
 const STORY = 66;
 
 // ── stories row ─────────────────────────────────────────────────────────────
@@ -109,25 +110,18 @@ function ReelStories({ reels, onOpen }: { reels: Reel[]; onOpen: (id: string | n
   const router = useRouter();
   const stories = useMemo(() => storiesFrom(reels), [reels]);
   return (
-    <FlatList
-      horizontal
-      data={stories}
-      keyExtractor={(x) => x.key}
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={s.stories}
-      ListHeaderComponent={
-        <PressScale onPress={() => router.push('/reels/new')} haptic="light" style={s.story} accessibilityLabel="Post a reel">
-          <View style={s.postWrap}>
-            <Image source={BADGE} style={s.storyImg} contentFit="cover" />
-            <View style={s.postPlus}>
-              <Ionicons name="add" size={16} color={colors.white} />
-            </View>
+    <View style={s.storiesInline}>
+      <PressScale onPress={() => router.push('/reels/new')} haptic="light" style={s.story} accessibilityLabel="Post a reel">
+        <View style={s.postRing}>
+          <View style={s.postPlusBig}>
+            <Ionicons name="add" size={24} color={colors.white} />
           </View>
-          <Text style={s.storyName} numberOfLines={1}>Post a reel</Text>
-        </PressScale>
-      }
-      renderItem={({ item }) => (
+        </View>
+        <Text style={s.storyName} numberOfLines={2}>Post a reel</Text>
+      </PressScale>
+      {stories.map((item) => (
         <PressScale
+          key={item.key}
           onPress={() => onOpen(item.firstReelId)}
           haptic="selection"
           style={s.story}
@@ -136,10 +130,17 @@ function ReelStories({ reels, onOpen }: { reels: Reel[]; onOpen: (id: string | n
           <SegmentedRing segments={item.count}>
             <Avatar story={item} />
           </SegmentedRing>
-          <Text style={s.storyName} numberOfLines={1}>{item.team ? 'Autobacs' : item.name}</Text>
+          <Text style={s.storyName} numberOfLines={2}>{item.team ? 'Autobacs' : item.name}</Text>
         </PressScale>
-      )}
-    />
+      ))}
+    </View>
+  );
+}
+
+/** Stories alone (no reels yet), in their own scroll row. */
+function ReelStoriesRow(props: { reels: Reel[]; onOpen: (id: string | null) => void }) {
+  return (
+    <FlatList horizontal data={[0]} keyExtractor={() => 'stories'} showsHorizontalScrollIndicator={false} contentContainerStyle={[s.row, { paddingBottom: spacing.lg }]} renderItem={() => <ReelStories {...props} />} />
   );
 }
 
@@ -159,7 +160,7 @@ const ReelCard = memo(function ReelCard({ reel, onOpen }: { reel: Reel; onOpen: 
       accessibilityLabel={`Reel by ${name}${p ? `, ${p.title}` : ''}`}
     >
       {poster ? (
-        <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={200} recyclingKey={reel.id} />
+        <SizedImage uri={poster} size={REEL_W} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={200} recyclingKey={reel.id} />
       ) : null}
       <LinearGradient
         colors={[alpha(colors.void, 0.35), alpha(colors.void, 0), alpha(colors.void, 0.85)]}
@@ -167,18 +168,6 @@ const ReelCard = memo(function ReelCard({ reel, onOpen }: { reel: Reel; onOpen: 
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />
-      <View style={s.top}>
-        <View style={s.avatar}>
-          {team ? (
-            <Image source={BADGE} style={StyleSheet.absoluteFill} contentFit="cover" />
-          ) : reel.creator.avatarUrl ? (
-            <Image source={{ uri: reel.creator.avatarUrl }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />
-          ) : (
-            <Text style={s.avatarText}>{name.slice(0, 1).toUpperCase()}</Text>
-          )}
-        </View>
-        <Text style={s.handle} numberOfLines={1}>{name}</Text>
-      </View>
       <View style={s.play}>
         <Ionicons name="play" size={14} color={colors.white} style={{ marginLeft: 2 }} />
       </View>
@@ -237,39 +226,31 @@ export default function ShopTheReel() {
         onAction={empty ? undefined : () => router.push('/(tabs)/reels')}
       />
       {feed.isPending ? (
+        <View style={s.row}>
+          {[0, 1, 2].map((i) => (
+            <Shimmer key={i} width={STORY} height={STORY} radius={STORY / 2} />
+          ))}
+          {[0, 1].map((i) => (
+            <Shimmer key={`c${i}`} width={REEL_W} height={REEL_H} radius={radius.lg} />
+          ))}
+        </View>
+      ) : empty ? (
         <>
-          <View style={s.stories}>
-            {[0, 1, 2, 3, 4].map((i) => (
-              <Shimmer key={i} width={STORY} height={STORY} radius={STORY / 2} />
-            ))}
-          </View>
-          <View style={s.row}>
-            {[0, 1, 2].map((i) => (
-              <Shimmer key={i} width={REEL_W} height={REEL_H} radius={radius.lg} />
-            ))}
-          </View>
+          <ReelStoriesRow reels={reels} onOpen={open} />
+          <ComingSoon />
         </>
       ) : (
-        <>
-          <ReelStories reels={reels} onOpen={open} />
-          {empty ? (
-            <ComingSoon />
-          ) : (
-            <FlatList
-              horizontal
-              data={reels}
-              keyExtractor={(r) => r.id}
-              renderItem={renderItem}
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={s.row}
-              initialNumToRender={3}
-              windowSize={3}
-              decelerationRate="fast"
-              snapToInterval={REEL_W + GAP}
-              getItemLayout={(_, i) => ({ length: REEL_W + GAP, offset: (REEL_W + GAP) * i, index: i })}
-            />
-          )}
-        </>
+        <FlatList
+          horizontal
+          data={reels}
+          keyExtractor={(r) => r.id}
+          renderItem={renderItem}
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.row}
+          ListHeaderComponent={<ReelStories reels={reels} onOpen={open} />}
+          initialNumToRender={4}
+          windowSize={3}
+        />
       )}
     </View>
   );
@@ -279,6 +260,12 @@ const s = StyleSheet.create({
   section: { marginTop: spacing.xxl },
 
   stories: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
+  storiesInline: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', height: REEL_H, marginRight: spacing.xs },
+  postRing: {
+    width: RING, height: RING, borderRadius: RING / 2, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.chrome,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  postPlusBig: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
   story: { width: RING + 4, alignItems: 'center', gap: 6 },
   ring: {
     width: RING,
@@ -308,10 +295,10 @@ const s = StyleSheet.create({
   },
   storyInitial: { backgroundColor: colors.greenSoft, alignItems: 'center', justifyContent: 'center' },
   storyInitialText: { fontFamily: font.heading, fontSize: fs(22), color: colors.green },
-  storyName: { fontFamily: font.medium, fontSize: fs(11.5), color: colors.ink2, maxWidth: RING + 4 },
+  storyName: { fontFamily: font.medium, fontSize: fs(11.5), lineHeight: fs(14), color: colors.ink2, maxWidth: RING + 4, textAlign: 'center' },
 
-  row: { flexDirection: 'row', gap: GAP, paddingHorizontal: spacing.lg },
-  card: { width: REEL_W, height: REEL_H, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.carbon },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm + 2, paddingHorizontal: spacing.lg },
+  card: { width: REEL_W, height: REEL_H, borderRadius: radius.lg + 2, overflow: 'hidden', backgroundColor: colors.carbon, ...elevation.e2 },
   top: { position: 'absolute', top: spacing.sm, left: spacing.sm, right: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: 6 },
   avatar: {
     width: 24,
@@ -349,7 +336,9 @@ const s = StyleSheet.create({
     paddingHorizontal: 8,
     height: 24,
     borderRadius: radius.pill,
-    backgroundColor: colors.green,
+    backgroundColor: alpha(colors.void, 0.62),
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: alpha(colors.white, 0.25),
   },
   priceText: { fontFamily: font.bold, fontSize: fs(12), color: colors.white },
 
