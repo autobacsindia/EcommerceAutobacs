@@ -6,6 +6,7 @@
  */
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image, type ImageStyle } from 'expo-image';
+import { useSizedImage } from '../media/useSizedImage';
 import { Ionicons } from '@expo/vector-icons';
 import { CHROME_FONT_SCALE, colors, font, radius, spacing, type, fs } from '../theme';
 import {
@@ -211,8 +212,35 @@ export function Badge({ text, tone = 'green' }: { text: string; tone?: BadgeTone
   return <PBadge text={text} tone={tone} />;
 }
 
-/** Product photo with a quiet placeholder while it loads or when missing. */
-export function Photo({ uri, style, contentFit = 'contain' }: { uri?: string; style?: StyleProp<ImageStyle>; contentFit?: 'cover' | 'contain' }) {
+/** Slot size when a style gives no numeric width/height (a half-width card). */
+const PHOTO_DEFAULT_PT = 220;
+
+/** Widest numeric side of a style, for picking the image copy. */
+function slotPoints(style: StyleProp<ImageStyle>, size?: number): number {
+  if (size) return size;
+  const f = (StyleSheet.flatten(style) ?? {}) as { width?: unknown; height?: unknown };
+  const n = [f.width, f.height].filter((v): v is number => typeof v === 'number' && v > 0);
+  return n.length ? Math.max(...n) : PHOTO_DEFAULT_PT;
+}
+
+/**
+ * Product photo with a quiet placeholder while it loads or when missing.
+ * Downloads the CDN's right-sized copy for the slot (10–50 KB) instead of the
+ * 2 MB original, falling back to the original if no copy exists. `size` (in
+ * points) overrides the width read from the style.
+ */
+export function Photo({
+  uri,
+  style,
+  contentFit = 'contain',
+  size,
+}: {
+  uri?: string;
+  style?: StyleProp<ImageStyle>;
+  contentFit?: 'cover' | 'contain';
+  size?: number;
+}) {
+  const img = useSizedImage(uri, slotPoints(style, size));
   if (!uri) {
     return (
       <View style={[s.photoEmpty, style as StyleProp<ViewStyle>]}>
@@ -222,11 +250,13 @@ export function Photo({ uri, style, contentFit = 'contain' }: { uri?: string; st
   }
   return (
     <Image
-      source={{ uri }}
+      source={img.source}
+      onError={img.onError}
       style={[{ backgroundColor: colors.card }, style]}
       contentFit={contentFit}
       transition={180}
       cachePolicy="memory-disk"
+      recyclingKey={uri}
     />
   );
 }

@@ -9,7 +9,7 @@
  * variants say "Choose option" and open the product page.
  */
 import { StyleSheet, Text, View } from 'react-native';
-import { Image } from 'expo-image';
+import { SizedImage } from '../media/SizedImage';
 import { Ionicons } from '@expo/vector-icons';
 import type { ReelProduct } from '../api/reels';
 import { colors, elevation, font, radius, spacing, fs } from '../theme';
@@ -44,7 +44,7 @@ export function ReelProductCard({
 
       <PressScale onPress={onOpen} haptic="selection" scaleTo={0.98} style={s.top} accessibilityLabel={`Open ${product.title}`}>
         <View style={s.photoWell}>
-          <Image source={{ uri: product.image ?? undefined }} style={s.photo} contentFit="contain" transition={200} cachePolicy="memory-disk" />
+          <SizedImage uri={product.image} size={96} style={s.photo} contentFit="contain" transition={200} cachePolicy="memory-disk" />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={s.title} numberOfLines={1}>{product.title}</Text>
