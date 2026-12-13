@@ -15,8 +15,33 @@ export const QUERY_TIMEOUTS = {
   import:      parseInt(process.env.MONGO_TIMEOUT_IMPORT_MS)      || 30000,
 };
 
+/**
+ * Wire compression between the app and Atlas.
+ *
+ * Atlas bills Data Transfer per byte leaving the cluster, and Railway is outside
+ * AWS, so every reply is internet egress. Measured on prod (2026-12-13): the same
+ * read of 2,180 documents was 5,127 KB on the wire uncompressed and 558 KB with
+ * zlib (-89%), and finished faster. Atlas supports zlib/snappy/zstd; the driver
+ * has zlib built in, while snappy and zstd need optional native modules. Listing
+ * one that is not installed does NOT fall back — it clears the connection pool on
+ * the first command — so only zlib is allowed here.
+ *
+ * MONGO_COMPRESSORS: unset → zlib; "none"/"off" → no compression (escape hatch).
+ */
+const SUPPORTED_COMPRESSORS = new Set(['zlib']);
+export function wireCompressors(raw = process.env.MONGO_COMPRESSORS) {
+  const value = String(raw ?? 'zlib').trim().toLowerCase();
+  if (!value || value === 'none' || value === 'off') return [];
+  const wanted = value.split(',').map((c) => c.trim()).filter(Boolean);
+  const unsupported = wanted.filter((c) => !SUPPORTED_COMPRESSORS.has(c));
+  if (unsupported.length) console.warn(`[MongoDB] MONGO_COMPRESSORS: ignoring ${unsupported.join(', ')} (only zlib is installed)`);
+  return wanted.filter((c) => SUPPORTED_COMPRESSORS.has(c));
+}
+const compressors = wireCompressors();
+
 // Mongoose connection options with enhanced SSL/TLS support
 const mongooseOptions = {
+  ...(compressors.length ? { compressors } : {}),
   serverSelectionTimeoutMS: 5000,  // 5s — fail fast if Atlas nodes are unreachable; connectWithRetry handles startup retries
   socketTimeoutMS: 45000,
   connectTimeoutMS: 30000,
