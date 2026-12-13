@@ -18,7 +18,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, elevation } from '../theme';
 import { PressScale } from '../ui';
 
-export default function ScrollTopButton({ visible, onPress }: { visible: boolean; onPress: () => void }) {
+/** `bottom` lifts it, e.g. above Rexa's launcher on Home. */
+export default function ScrollTopButton({ visible, onPress, bottom }: { visible: boolean; onPress: () => void; bottom?: number }) {
   // Created once; see the note in useHeaderScroll on why this is not a ref.
   const [anim] = useState(() => new Animated.Value(0));
 
@@ -37,6 +38,7 @@ export default function ScrollTopButton({ visible, onPress }: { visible: boolean
       importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}
       style={[
         s.wrap,
+        bottom != null && { bottom },
         {
           opacity: anim,
           transform: [{ scale: anim.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }],

@@ -1,5 +1,8 @@
 /**
- * Bottom tab bar — WhatsApp / Material 3 style (owner, 2026-11-22).
+ * Bottom tab bar — floating white card (owner's final mockup, 2026-12-13):
+ * rounded, lifted off the page with a soft shadow; the ACTIVE tab is a solid
+ * green pill with its icon and label in white. Earlier (2026-11-22) it was a
+ * WhatsApp-style flat bar; the notes below still describe the plumbing.
  *
  *   <Tabs tabBar={(p) => <FloatingTabBar {...p} />} …>
  *
@@ -24,13 +27,13 @@ import { Keyboard, Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ComponentProps } from 'react';
 import type { Tabs } from 'expo-router';
-import { CHROME_FONT_SCALE, colors, font, fs } from '../theme';
+import { CHROME_FONT_SCALE, colors, elevation, font, fs, palette } from '../theme';
 import { PressScale, haptic } from './motion';
 import { CountBubble } from './primitives';
 
 /** Height of the bar itself (above the bottom inset). */
-export const TAB_BAR_HEIGHT = 64;
-const MIN_BOTTOM = 6;
+export const TAB_BAR_HEIGHT = 70;
+const MIN_BOTTOM = 8;
 
 /** Props expo-router's <Tabs tabBar> passes in (derived so we don't import router internals). */
 export type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
@@ -73,7 +76,8 @@ export function FloatingTabBar({
   if (kb || flat?.display === 'none') return null;
 
   return (
-    <View style={[s.bar, { paddingBottom: Math.max(insets.bottom, MIN_BOTTOM) }]} accessibilityRole="tablist">
+    <View style={[s.outer, { paddingBottom: Math.max(insets.bottom, MIN_BOTTOM) }]}>
+    <View style={s.bar} accessibilityRole="tablist">
       {state.routes.map((route, index) => {
         if (hiddenRoutes?.includes(route.name)) return null;
         const { options } = descriptors[route.key];
@@ -85,7 +89,7 @@ export function FloatingTabBar({
           if (!isFocused && !ev.defaultPrevented) navigateToTab(route.key);
         };
         const onLongPress = () => emitter.emit({ type: 'tabLongPress', target: route.key });
-        const color = isFocused ? colors.green : colors.ink2;
+        const color = isFocused ? palette.white : colors.ink2;
         const badge = typeof options.tabBarBadge === 'number' ? options.tabBarBadge : 0;
         return (
           <PressScale
@@ -93,13 +97,13 @@ export function FloatingTabBar({
             onPress={onPress}
             onLongPress={onLongPress}
             scaleTo={0.92}
-            style={s.item}
+            style={[s.item, isFocused && s.itemOn]}
             accessibilityRole="tab"
             accessibilityState={{ selected: isFocused }}
             accessibilityLabel={options.tabBarAccessibilityLabel ?? `${label}, tab`}
           >
-            <View style={[s.pill, isFocused && s.pillOn]}>
-              {options.tabBarIcon?.({ focused: isFocused, color, size: 22 })}
+            <View style={s.pill}>
+              {options.tabBarIcon?.({ focused: isFocused, color, size: 23 })}
               {badge > 0 && <CountBubble count={badge} style={s.badge} />}
             </View>
             <Text style={[s.label, isFocused && s.labelOn]} numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_SCALE}>
@@ -109,23 +113,27 @@ export function FloatingTabBar({
         );
       })}
     </View>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
+  outer: { backgroundColor: colors.screen, paddingHorizontal: 10, paddingTop: 4 },
   bar: {
     flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: colors.card,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
-    paddingTop: 8,
-    minHeight: TAB_BAR_HEIGHT,
+    borderRadius: 26,
+    padding: 6,
+    height: TAB_BAR_HEIGHT - 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+    ...elevation.e3,
   },
-  item: { flex: 1, alignItems: 'center', justifyContent: 'flex-start', gap: 4 },
-  // WhatsApp's active-tab indicator: a 64×32 tinted pill behind the icon.
-  pill: { width: 60, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  pillOn: { backgroundColor: colors.greenSoft },
+  item: { flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center', gap: 1, borderRadius: 20 },
+  itemOn: { backgroundColor: colors.green },
+  pill: { height: 26, alignItems: 'center', justifyContent: 'center' },
   label: { fontFamily: font.medium, fontSize: fs(11.5), color: colors.ink2 },
-  labelOn: { fontFamily: font.bold, color: colors.ink },
-  badge: { position: 'absolute', top: -3, right: 6 },
+  labelOn: { fontFamily: font.bold, color: palette.white },
+  badge: { position: 'absolute', top: -4, right: -12 },
 });
