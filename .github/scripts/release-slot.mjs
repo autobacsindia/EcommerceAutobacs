@@ -99,6 +99,9 @@ export function resolveRun({ event, schedule, inputMode }) {
 }
 
 function isAcceptedFullRun(run) {
+  // A run parked for approval ("action_required") never started: it tested nothing, so it
+  // must not shadow a real full run. The bot-opened Release PR gets these on every push.
+  if (run.conclusion === 'action_required') return false;
   if (run.event === 'workflow_dispatch') return true;
   if (run.event === 'pull_request') {
     return (run.pull_requests || []).some((pr) => pr.base?.ref === 'main');

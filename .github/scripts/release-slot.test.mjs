@@ -65,6 +65,20 @@ test('gate: a pull_request run counts only when its base is main', () => {
   assert.equal(evaluateGate({ runs: toMain, checkRuns: greenChecks() }).state, 'green');
 });
 
+test('gate: a newer run that never ran (waiting for approval) does not hide a green full run', () => {
+  // The Release PR is opened by github-actions[bot]; GitHub parks its pull_request runs as
+  // "action_required" (never started). They are newer than the dispatched full runs.
+  const t = (s) => new Date(Date.parse('2026-12-14T12:12:00Z') + s * 1000).toISOString();
+  const dispatched = greenRuns().map((r) => ({ ...r, created_at: t(0) }));
+  const parked = greenRuns().map((r, i) => ({
+    ...r, id: 900 + i, event: 'pull_request', pull_requests: [{ base: { ref: 'main' } }],
+    status: 'completed', conclusion: 'action_required', created_at: t(30),
+  }));
+  assert.equal(evaluateGate({ runs: [...dispatched, ...parked], checkRuns: greenChecks() }).state, 'green');
+  // ...but parked runs alone are not a pass
+  assert.equal(evaluateGate({ runs: parked, checkRuns: greenChecks() }).state, 'missing');
+});
+
 test('gate: running → pending; failed → failed; failure beats pending', () => {
   const running = greenRuns(); running[1] = { ...running[1], status: 'in_progress', conclusion: null };
   assert.equal(evaluateGate({ runs: running, checkRuns: greenChecks() }).state, 'pending');
