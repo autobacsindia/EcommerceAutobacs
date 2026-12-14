@@ -100,7 +100,7 @@
     "postcss": "^8.5.35",
     "tailwindcss": "^4.2.1",
     "ts-jest": "^29.4.14",
-    "typescript": "^5"
+    "typescript": "^7"
   },
   "overrides": {
     "dompurify": "^3.4.17",
