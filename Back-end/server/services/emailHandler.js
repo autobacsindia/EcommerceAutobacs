@@ -595,6 +595,18 @@ class EmailHandler {
   }
 
   /**
+   * "Your delivery is running late" — provider-only; when to send, the once-only key
+   * and the daily limit live in parcelDelayNoticeService.
+   */
+  async sendOrderDelayed({ to, order, user = null, shipment, key, logKey = '' }) {
+    const { orderDelayEmail } = await import('../utils/orderDelayEmail.js');
+    const { companyInfo } = await import('../config/company.js');
+    const { subject, text, html } = orderDelayEmail({ order, user, shipment, key, company: companyInfo });
+    const track = emailTrack('order_delayed', { order, user, key: logKey });
+    return this.sendEmail({ to, subject, text, html, track });
+  }
+
+  /**
    * Send the post-delivery review-request email with a CTA per purchased product.
    * The order, user and reviewable product list are pre-built by reviewRequestService,
    * so this stays provider-only (no DB access).

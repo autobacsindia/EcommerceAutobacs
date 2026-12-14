@@ -513,6 +513,20 @@ describe('resolution', () => {
     expect((await listDelays({ ownerId: String(buyer._id), state: 'resolved' })).items).toHaveLength(1);
   });
 
+  it('admins get no follow-up pop-up, even from a line written before 2026-12-14; staff still do', async () => {
+    const at = ist('2026-11-23 14:00');
+    const line = (u, key, sec) => StaffTaskInbox.create({
+      _id: mongoose.Types.ObjectId.createFromTime(Math.floor(at.getTime() / 1000) + sec),
+      user: u._id, key, kind: 'followup_escalated', state: 'alert', title: 'PR-0233 · Payment — admin to pay', text: 'Admin to act\'s step is 4h late. Expense ₹400',
+    });
+    await line(admin, 'fu-admin', 1);
+    await line(head, 'fu-head', 2);
+    expect(await inbox.recentAlerts(admin, ist('2026-11-23 14:10'))).toEqual([]);
+    expect((await inbox.recentAlerts(head, ist('2026-11-23 14:10'))).map((a) => a.kind)).toEqual(['followup_escalated']);
+    // The line itself stays in the admin's Inbox (quiet), untouched.
+    expect((await lines(admin)).map((l) => l.state)).toEqual(['alert']);
+  });
+
   it('a closed order resolves its rows', async () => {
     const { order } = await openOrder({ entered: '2026-11-23 09:40' });
     await sweep('2026-11-23 11:45');

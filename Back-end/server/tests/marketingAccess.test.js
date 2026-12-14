@@ -257,9 +257,24 @@ describe('Marketing team access', () => {
     });
 
     it('other teams cannot sign uploads at all', async () => {
+      await createUser({ email: 'sales@autobacs.test', role: 'staff', staff: { team: 'sales' } });
+      const s = await signIn('sales@autobacs.test');
+      expect((await s.post('/uploads/signature', { folder: 'articles' })).status).toBe(403);
+    });
+
+    it('operations may sign installer photos only (it runs the installer map)', async () => {
       await createUser({ email: 'ops@autobacs.test', role: 'staff', staff: { team: 'operations' } });
       const s = await signIn('ops@autobacs.test');
-      expect((await s.post('/uploads/signature', { folder: 'articles' })).status).toBe(403);
+      expect((await s.post('/uploads/signature', { folder: 'installers' })).status).not.toBe(403);
+      for (const folder of ['articles', 'products', 'media']) {
+        expect({ folder, status: (await s.post('/uploads/signature', { folder })).status }).toEqual({ folder, status: 403 });
+      }
+    });
+
+    it('marketing no longer signs installer photos', async () => {
+      await marketer();
+      const s = await signIn('mk@autobacs.test');
+      expect((await s.post('/uploads/signature', { folder: 'installers' })).status).toBe(403);
     });
   });
 });

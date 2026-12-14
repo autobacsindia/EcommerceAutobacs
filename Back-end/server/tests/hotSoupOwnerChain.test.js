@@ -83,14 +83,15 @@ describe('admin-only and head-only steps (owner, 2026-12-05)', () => {
   const boss = admin('Vyshnav');
   const discount = (extra = {}) => step('sales', null, { stage: 'quotation.discount_approval', ...extra });
 
-  it('an admin-only step reads "Admin to act": held by nobody, reminds nobody, escalates to admins', async () => {
+  it('an admin-only step reads "Admin to act": held by nobody, alerts nobody — not even the admins', async () => {
     const p = await people([sam, sana, boss]);
     const owner = resolveOwner(step('admins', null, { stage: 'payment_request.admin_pay' }), p);
     expect(owner).toEqual({ user: null, name: 'Admin to act', team: 'admins', source: 'admin_to_act' });
     expect(holderName(owner)).toBe('Admin to act');
     expect(holdersOf(owner, p)).toEqual([]);
     expect(recipientsFor('remind', owner, 'admins', p, 'payment_request.admin_pay')).toEqual([]);
-    expect(recipientsFor('head', owner, 'admins', p, 'payment_request.admin_pay').map((u) => u.name)).toEqual(['Vyshnav']);
+    // Owner, 2026-12-14: no late pop-up for the admin (it is on their bell and board).
+    for (const level of ['head', 'admin']) expect(recipientsFor(level, owner, 'admins', p, 'payment_request.admin_pay')).toEqual([]);
   });
 
   it('a head-only step goes to the head, and never to the team when there is no head', async () => {
@@ -100,8 +101,8 @@ describe('admin-only and head-only steps (owner, 2026-12-05)', () => {
     expect(owner).toMatchObject({ user: null, name: 'Admin to act', team: 'sales', source: 'admin_to_act' });
     expect(holdersOf(owner, noHead)).toEqual([]);
     expect(recipientsFor('due', owner, 'sales', noHead, 'quotation.discount_approval')).toEqual([]);
-    // Nobody else can approve it: it is the admin's approval, so it still escalates to them.
-    expect(recipientsFor('head', owner, 'sales', noHead, 'quotation.discount_approval').map((u) => u.name)).toEqual(['Vyshnav']);
+    // Only the admin can approve it, but the admin gets no late pop-up (it is on their Approvals tab).
+    for (const level of ['head', 'admin']) expect(recipientsFor(level, owner, 'sales', noHead, 'quotation.discount_approval')).toEqual([]);
     // An ordinary sales step with no head still goes to the members.
     expect(resolveOwner(step('sales', null), noHead).source).toBe('team');
   });
@@ -126,7 +127,7 @@ describe('admin-only and head-only steps (owner, 2026-12-05)', () => {
   });
 });
 
-describe('admins never hold and are never reminded; only their own approvals escalate to them', () => {
+describe('admins never hold, are never reminded and get no late-step alert at all', () => {
   const nevin = staff('Nevin', 'operations', { isHead: true });
   const boss = admin('Vyshnav');
 
@@ -155,13 +156,25 @@ describe('admins never hold and are never reminded; only their own approvals esc
     expect(recipientsFor('due', { user: null, source: 'admins' }, 'operations', p2)).toEqual([nevin]);
   });
 
-  it('a step only an admin can do (an approval, team "admins") still escalates to the admins', async () => {
+  it('a step only an admin can do (pay this, a leave clash) alerts nobody at any level (owner, 2026-12-14)', async () => {
     const p = await people([nevin, boss]);
-    for (const level of ['remind', 'due']) expect(recipientsFor(level, { user: null, source: 'unassigned' }, 'admins', p)).toEqual([]);
-    expect(recipientsFor('head', { user: null, source: 'unassigned' }, 'admins', p)).toEqual([boss]);
-    expect(recipientsFor('admin', { user: null, source: 'unassigned' }, 'admins', p)).toEqual([boss]);
+    for (const level of ['remind', 'due', 'head', 'admin']) {
+      expect(recipientsFor(level, { user: null, source: 'unassigned' }, 'admins', p, 'payment_request.admin_pay')).toEqual([]);
+      expect(recipientsFor(level, { user: null, name: 'Admin to act', team: 'admins', source: 'admin_to_act' }, 'admins', p, 'leave.management')).toEqual([]);
+    }
     // An ordinary team's step: the admin level reaches nobody.
     expect(recipientsFor('admin', { user: null, source: 'unassigned' }, 'operations', p)).toEqual([]);
+  });
+
+  it('other teams are unchanged: a late Accounts check still reaches the Accounts holder and head, never the admin', async () => {
+    const asha = staff('Asha', 'accounts');
+    const ravi = staff('Ravi', 'accounts', { isHead: true });
+    const p = await people([asha, ravi, boss]);
+    const owner = resolveOwner(step('accounts', asha, { stage: 'payment_request.accounts_check' }), p);
+    expect(owner).toMatchObject({ user: asha._id });
+    expect(recipientsFor('due', owner, 'accounts', p, 'payment_request.accounts_check')).toEqual([asha]);
+    expect(recipientsFor('head', owner, 'accounts', p, 'payment_request.accounts_check')).toEqual([ravi]);
+    expect(recipientsFor('admin', owner, 'accounts', p, 'payment_request.accounts_check')).toEqual([]);
   });
 
   it('escalation wording names the holder, never "you"', () => {

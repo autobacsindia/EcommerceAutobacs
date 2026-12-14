@@ -26,7 +26,9 @@ export type LineAction =
   /** Procurement may split the item across suppliers / change a supplier (Back-end supplierPartsService). */
   | 'supplier_parts'
   // Accounts (or the admin): a supplier change on this line waits for their review.
-  | 'supplier_review';
+  | 'supplier_review'
+  /** Split across 2+ suppliers: a paid part can be dispatched on its own (POST /ship with partId). */
+  | 'ship_part';
 
 /**
  * One supplier part of an order line (Back-end utils/supplierParts.js partsView).
@@ -53,6 +55,15 @@ export type SupplierPart = {
   reason: string;
   /** Accounts' review of this change (null: made before reviews existed, or not a change). */
   review?: { status: 'pending' | 'approved' | 'rejected'; byName: string; at: string | null; note: string } | null;
+  /** Active part of a line shipped part by part (shipByPart): "Part N" on the panel. */
+  partNo?: number;
+  /** Units of this part still to dispatch (0 once its parcel has gone). */
+  unshipped?: number;
+  /** This part's parcel (null: not dispatched yet). Edit / deliver it under Parcels. */
+  parcel?: {
+    id: string; sequence: number; status: 'packed' | 'shipped' | 'delivered' | 'lost';
+    courier: string; trackingNumber: string; shippedAt: string | null; deliveredAt: string | null;
+  } | null;
 };
 
 /** A parcel in transit against its expected delivery date (Back-end utils/parcelEta.js). */
@@ -132,6 +143,8 @@ export type WorkOrder = Omit<WorkRow, 'lines'> & {
     supplierParts?: SupplierPart[];
     /** A split line waiting for some parts to be paid before it can ship ('' when none). */
     partsWaiting?: string;
+    /** Bought from 2+ suppliers: each part is dispatched on its own. Absent from an older server. */
+    shipByPart?: boolean;
   })[];
   parcels: {
     id: string;
@@ -145,7 +158,8 @@ export type WorkOrder = Omit<WorkRow, 'lines'> & {
     trackingNumber: string;
     shippedAt: string | null;
     deliveredAt: string | null;
-    items: { name: string; quantity: number }[];
+    /** `part`: one supplier's part of a split item ("Part 2 of 2 · Comfort Shackles"). */
+    items: { name: string; quantity: number; part?: string }[];
     /** Marked delivered by mistake: operations / admin can put it back in transit. */
     canUndoDelivered?: boolean;
     /** The first proof — the WhatsApp message promises a photo only when there is one. */

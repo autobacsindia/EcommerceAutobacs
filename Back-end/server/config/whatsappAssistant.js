@@ -119,7 +119,7 @@ export const MODEL_HANDOFF_REASONS = Object.freeze([
  * unanswered). The team is told and the lead is made, but the assistant keeps
  * answering the customer's other product questions. Every other reason pauses it.
  */
-export const SOFT_HANDOFF_REASONS = Object.freeze(['product_enquiry']);
+export const SOFT_HANDOFF_REASONS = Object.freeze(['product_enquiry', 'media']);
 export const HANDOFF_REASONS = Object.freeze([
   ...MODEL_HANDOFF_REASONS,
   'media', // a photo / voice note / document the assistant cannot read

@@ -16,7 +16,10 @@
  */
 import express from 'express';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
-import { protect, admin, adminOrMarketing } from '../middleware/authMiddleware.js';
+import { protect, admin, adminOrTeams } from '../middleware/authMiddleware.js';
+
+// The Operations team adds and edits installers (owner, 2026-12-14); admins too. Delete stays admin-only.
+const installerStaff = adminOrTeams('operations');
 import { httpCache } from '../middleware/httpCache.js';
 import { plainQuery } from '../utils/listQuery.js';
 import {
@@ -46,26 +49,26 @@ const withInputErrors = (fn) => asyncHandler(async (req, res, next) => {
 });
 
 // ── Staff panel ─────────────────────────────────────────────────────────────
-router.get('/admin', protect, adminOrMarketing, asyncHandler(async (req, res) => {
+router.get('/admin', protect, installerStaff, asyncHandler(async (req, res) => {
   const { q, status, cursor, limit } = plainQuery(req.query);
   const page = await adminList({ q, status, cursor, limit });
   res.set('Cache-Control', 'private, no-store');
   res.json({ success: true, ...page });
 }));
 
-router.get('/admin/:id', protect, adminOrMarketing, asyncHandler(async (req, res) => {
+router.get('/admin/:id', protect, installerStaff, asyncHandler(async (req, res) => {
   const installer = await adminGet(req.params.id);
   if (!installer) return res.status(404).json({ success: false, message: 'Installer not found' });
   res.set('Cache-Control', 'private, no-store');
   res.json({ success: true, installer });
 }));
 
-router.post('/admin', protect, adminOrMarketing, withInputErrors(async (req, res) => {
+router.post('/admin', protect, installerStaff, withInputErrors(async (req, res) => {
   const installer = await createInstaller(req.body || {});
   res.status(201).json({ success: true, installer });
 }));
 
-router.put('/admin/:id', protect, adminOrMarketing, withInputErrors(async (req, res) => {
+router.put('/admin/:id', protect, installerStaff, withInputErrors(async (req, res) => {
   const installer = await updateInstaller(req.params.id, req.body || {});
   if (!installer) return res.status(404).json({ success: false, message: 'Installer not found' });
   res.json({ success: true, installer });
