@@ -23,6 +23,13 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(deps)"
+    ignore:
+      # Express 5 is a migration, not a bump (closed #1134): req.query becomes a
+      # read-only getter (our sanitizers reassign it — hidden in tests because the
+      # mongo sanitizer skips NODE_ENV=test), the default query parser changes, and
+      # path-to-regexp v8 rejects `*` routes. Remove this once that migration lands.
+      - dependency-name: "express"
+        update-types: ["version-update:semver-major"]
     groups:
       backend-deps:
         # One PR for all non-major bumps; majors still come as individual PRs
