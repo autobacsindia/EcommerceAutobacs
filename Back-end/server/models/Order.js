@@ -174,6 +174,22 @@ const OrderSchema = new mongoose.Schema({
     }, { _id: false }),
     default: undefined,
   },
+  /*
+    The salesman coupon this website order was priced with (models/Coupon.js
+    `salesUser`), snapshotted at creation. Attribution only — no money: the
+    discount is already inside `discount`/`couponDiscount`. On the VERIFIED
+    payment (razorpayService.processPaymentSuccess) `seller` becomes `salesUser`
+    when the order has none, so an unpaid order never carries a seller.
+  */
+  salesCoupon: {
+    type: new mongoose.Schema({
+      coupon: { type: mongoose.Schema.Types.ObjectId, ref: "Coupon", required: true },
+      code: { type: String, required: true },
+      seller: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+      sellerName: { type: String, default: '' },
+    }, { _id: false }),
+    default: undefined,
+  },
   // Who credited this website order to a salesman, when, and the proof
   // (services/orderAttributionService.js). A permanent record: entries are never
   // removed. `from`/`to` null = "no one". No `changeId` = made before proof was required.

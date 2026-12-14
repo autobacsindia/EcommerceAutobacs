@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { AlarmClock, MessageCircle, BookOpen, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageSquareQuote, ThumbsUp, IndianRupee, ClipboardCheck, UserCog, Bug, Building2, Lightbulb, Flame, MapPin } from 'lucide-react';
+import { AlarmClock, MessageCircle, BookOpen, BookOpenCheck, GraduationCap, Handshake, LayoutDashboard, Users, KeyRound, Banknote, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, Wallet, Truck, MessagesSquare, Landmark, Factory, ListTodo, LifeBuoy, History, Undo2, Contact, Megaphone, UserMinus, Coins, Hourglass, Star, Trophy, Calculator, MessageSquareQuote, ThumbsUp, IndianRupee, ClipboardCheck, UserCog, Bug, Building2, Lightbulb, Flame, MapPin, TicketPercent } from 'lucide-react';
 import SprocketIcon from '@/components/sprocket/SprocketIcon';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -72,6 +72,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
       { href: '/team/sales/new', label: 'New quotation', icon: PlusCircle },
       { href: '/team/sales/pay-first', label: 'Payment first', icon: Banknote },
       { href: '/team/sales/quotations', label: 'Quotations', icon: FileText },
+      // One-time coupon for a customer who buys on the website (credited to the seller when paid).
+      { href: '/team/sales/coupons', label: 'Coupons', icon: TicketPercent },
       { href: '/team/sales', label: isHead ? 'Team orders' : 'My orders', icon: ReceiptText },
       { href: '/team/decisions', label: 'Customer decisions', icon: PhoneCall },
     );
