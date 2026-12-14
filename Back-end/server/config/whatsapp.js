@@ -59,12 +59,16 @@ const DEFAULT_DAILY_LIMIT = 2000;
  *   packed          {{1}} name, {{2}} order ref, {{3}} order link
  *   courier_booked  {{1}} name, {{2}} order ref, {{3}} courier, {{4}} tracking no., {{5}} tracking link
  *   still_on_it     {{1}} name, {{2}} order ref, {{3}} where it is (one line), {{4}} order link
+ *   delayed         {{1}} name, {{2}} order ref, {{3}} expected delivery (a date, or
+ *                   "to be confirmed — we will update you soon"), {{4}} contact link
+ *                   (services/parcelDelayNoticeService.js; text in the PR / owner notes)
  */
 export const OPTIONAL_TEMPLATE_ENV = {
   preparing: 'WHATSAPP_TEMPLATE_ORDER_PREPARING',
   packed: 'WHATSAPP_TEMPLATE_ORDER_PACKED',
   courier_booked: 'WHATSAPP_TEMPLATE_COURIER_BOOKED',
   still_on_it: 'WHATSAPP_TEMPLATE_STILL_ON_IT',
+  delayed: 'WHATSAPP_TEMPLATE_ORDER_DELAYED',
 };
 
 const DEFAULT_GRAPH_VERSION = 'v23.0';
