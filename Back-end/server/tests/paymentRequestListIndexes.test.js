@@ -4,7 +4,7 @@
  * sort read all 84,012 paid rows per page (66–92 ms); the indexes read 26.
  *
  * If this fails, a sort or the query shape changed so that the planner no longer
- * walks payment_request_status_amount / payment_request_status_paid — check the
+ * walks payment_request_status_amount / payment_request_status_txn — check the
  * sort spec in services/paymentRequestService.js (LIST_SORTS) against the index.
  */
 import mongoose from 'mongoose';
@@ -52,7 +52,9 @@ beforeAll(async () => {
       number: `PR-${String(i).padStart(5, '0')}`, kind: 'expense', status, team: ['marketing', 'operations', 'sales'][i % 3],
       requestedBy: new mongoose.Types.ObjectId(), requestedByName: 'x', amount: 100 + ((i * 7919) % 50000), category: 'fuel',
       payee: { name: 'x', method: 'upi' }, files: [], history: [],
-      payment: status === 'paid' ? { paidAt: new Date(t0 + ((i * 104729) % 1e10)) } : { paidAt: null },
+      payment: status === 'paid'
+        ? { paidAt: new Date(t0 + ((i * 104729) % 1e10)), transactionAt: new Date(t0 + ((i * 104729) % 1e10) - 3600e3) }
+        : { paidAt: null },
       createdAt: new Date(t0 + i * 60_000), updatedAt: new Date(),
     };
   }));
@@ -64,9 +66,10 @@ describe('Payments list sorts use an index (no in-memory sort, no scan)', () => 
     ['paid, amount high → low', { status: 'paid', sort: 'amount_desc' }, 'payment_request_status_amount'],
     ['paid, amount low → high', { status: 'paid', sort: 'amount_asc' }, 'payment_request_status_amount'],
     ['to pay (two statuses), amount high → low', { status: 'to_pay', sort: 'amount_desc' }, 'payment_request_status_amount'],
-    ['paid, recently paid', { status: 'paid', sort: 'paid_recent' }, 'payment_request_status_paid'],
+    ['paid, latest payment first', { status: 'paid', sort: 'paid_recent' }, 'payment_request_status_txn'],
+    ['paid tab as it opens (latest payment first)', { status: 'paid' }, 'payment_request_status_txn'],
     ['to approve, oldest', { status: 'to_approve', sort: 'oldest' }, 'payment_request_status'],
-    ['paid, newest', { status: 'paid' }, 'payment_request_status'],
+    ['paid, newest (raised)', { status: 'paid', sort: 'newest' }, 'payment_request_status'],
   ])('%s', async (_, filters, index) => {
     const p = await explainFor(filters);
     expect(p.scans).toBe(false);
@@ -78,7 +81,7 @@ describe('Payments list sorts use an index (no in-memory sort, no scan)', () => 
     const row = await PaymentRequest.findOne({ status: 'paid' }).lean();
     for (const [filters, index] of [
       [{ status: 'paid', sort: 'amount_desc' }, 'payment_request_status_amount'],
-      [{ status: 'paid', sort: 'paid_recent' }, 'payment_request_status_paid'],
+      [{ status: 'paid', sort: 'paid_recent' }, 'payment_request_status_txn'],
     ]) {
       const p = await explainFor(filters, row);
       expect(p.sortsInMemory).toBe(false);

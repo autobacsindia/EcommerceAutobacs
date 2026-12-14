@@ -96,6 +96,20 @@ const CouponSchema = new mongoose.Schema({
    */
   affiliate: { type: mongoose.Schema.Types.ObjectId, ref: "Affiliate", default: null },
 
+  /**
+   * Set when a GTM SALESPERSON made this coupon for one customer
+   * (services/salesCouponService.js): one-time, for the products they picked.
+   *
+   * The coupon is the money path like any other (pricingService validates it at
+   * apply and again at checkout; the guarded usageLimit of 1 makes it single-use).
+   * This field only says WHO sold it: the order that uses it snapshots the seller
+   * (Order.salesCoupon), and on the verified payment the order is credited to them
+   * (Order.salesUser) — the same credit admin's "Sold by" gives, so Roav Points and
+   * sales counts follow without a second path. A seller who is no longer an active
+   * GTM seller makes the coupon refuse (pricingService._evaluateCoupon).
+   */
+  salesUser: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+
   // ── Usage limits ────────────────────────────────────────────────────────────
   usageLimit: { type: Number, min: 0, default: null },        // global cap, null = unlimited
   usageLimitPerUser: { type: Number, min: 0, default: null }, // per-user cap, null = unlimited

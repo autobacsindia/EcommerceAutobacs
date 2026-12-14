@@ -196,25 +196,25 @@ it('accounts gets one "Refunds" item plus "Returns", and no "Return refunds" or 
 
 const TOP = ['Hot soup', 'Tasks', 'My delays', 'Team chat', 'Sprocket'];
 const MORE = ['Lessons', 'Training', 'Handover', 'Past members', 'My team', 'Help'];
-const MARKETING = ['Orders', 'Messages sent to customers', 'Website errors', 'Leads', 'Consultations', 'Products', 'Brands', 'Categories', 'Vehicles', 'Coupons', 'Campaigns', 'Promo banners', 'Festival theme', 'Spin to win', 'Blog & media', 'Page SEO', 'Installers', 'Extra payments received'];
+const MARKETING = ['Orders', 'Messages sent to customers', 'Website errors', 'Leads', 'Consultations', 'Products', 'Brands', 'Categories', 'Vehicles', 'Coupons', 'Campaigns', 'Promo banners', 'Festival theme', 'Spin to win', 'Blog & media', 'Page SEO', 'Extra payments received'];
 // The flat menu before this change (Dashboard aside): nobody may gain or lose a page.
 const OLD_TOP = ['Team chat', 'Sprocket', 'Tasks', 'My delays', 'Hot soup', 'Problems'];
-const OLD_MARKETING = ['Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Extra payments received', 'Blog & media', 'Page SEO', 'Coupons', 'Campaigns', 'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Messages sent to customers', 'Website errors', 'Installers'];
+const OLD_MARKETING = ['Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Extra payments received', 'Blog & media', 'Page SEO', 'Coupons', 'Campaigns', 'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Messages sent to customers', 'Website errors'];
 
 type Role = { name: string; args: [team: string, isHead?: boolean, canSell?: boolean]; visible: string[]; more: string[]; before: string[] };
 const ROLES: Role[] = [
   {
     name: 'GTM lead / executive', args: ['sales', false, true],
-    visible: [...TOP, 'Website leads', 'Meta leads', 'WhatsApp chats', 'Sales playbook', 'New quotation', 'Quotations', 'Payment first', 'My orders', 'Customer decisions', 'Bank transfers', 'Extra charges', 'Returns', 'My Roav Points', 'Google reviews', 'Problems', 'Payments'],
+    visible: [...TOP, 'Website leads', 'Meta leads', 'WhatsApp chats', 'Sales playbook', 'New quotation', 'Quotations', 'Coupons', 'Payment first', 'My orders', 'Customer decisions', 'Bank transfers', 'Extra charges', 'Returns', 'My Roav Points', 'Google reviews', 'Problems', 'Payments'],
     more: ['Past sales', ...MORE],
-    before: [...OLD_TOP, 'Website leads', 'Meta leads', 'WhatsApp chats', 'Sales playbook', 'New quotation', 'Payment first', 'Quotations', 'My orders', 'Customer decisions', 'Returns', 'Bank transfers', 'Extra charges', 'Past sales', 'Payments', 'My Roav Points', 'Google reviews', ...MORE],
+    before: [...OLD_TOP, 'Website leads', 'Meta leads', 'WhatsApp chats', 'Sales playbook', 'New quotation', 'Payment first', 'Quotations', 'Coupons', 'My orders', 'Customer decisions', 'Returns', 'Bank transfers', 'Extra charges', 'Past sales', 'Payments', 'My Roav Points', 'Google reviews', ...MORE],
   },
   {
     name: 'GTM head', args: ['sales', true, true],
-    visible: [...TOP, 'Website leads', 'Meta leads', 'WhatsApp chats', 'Sales playbook', 'New quotation', 'Quotations', 'Payment first', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Bank transfers', 'Extra charges', 'Returns', 'B2B / B2C · Pay later', 'My Roav Points', 'Google reviews', 'Problems', 'Payments'],
+    visible: [...TOP, 'Website leads', 'Meta leads', 'WhatsApp chats', 'Sales playbook', 'New quotation', 'Quotations', 'Coupons', 'Payment first', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Bank transfers', 'Extra charges', 'Returns', 'B2B / B2C · Pay later', 'My Roav Points', 'Google reviews', 'Problems', 'Payments'],
     // Only the GTM head also gets the customer service ratings (read only).
     more: ['Past sales', ...MORE.slice(0, 4), 'Service ratings', ...MORE.slice(4)],
-    before: [...OLD_TOP, 'Website leads', 'Meta leads', 'WhatsApp chats', 'Sales playbook', 'New quotation', 'Payment first', 'Quotations', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Returns', 'Bank transfers', 'Extra charges', 'B2B / B2C · Pay later', 'Past sales', 'Payments', 'My Roav Points', 'Google reviews', 'Service ratings', ...MORE],
+    before: [...OLD_TOP, 'Website leads', 'Meta leads', 'WhatsApp chats', 'Sales playbook', 'New quotation', 'Payment first', 'Quotations', 'Coupons', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Returns', 'Bank transfers', 'Extra charges', 'B2B / B2C · Pay later', 'Past sales', 'Payments', 'My Roav Points', 'Google reviews', 'Service ratings', ...MORE],
   },
   {
     name: 'GTM customer support', args: ['sales', false, false],
@@ -236,9 +236,9 @@ const ROLES: Role[] = [
   },
   {
     name: 'Operations', args: ['operations'],
-    visible: [...TOP, 'Deliveries', 'Order processing', 'Returns', 'Delivered', 'Problems', 'Payments'],
+    visible: [...TOP, 'Deliveries', 'Order processing', 'Returns', 'Delivered', 'Installers', 'Problems', 'Payments'],
     more: MORE,
-    before: [...OLD_TOP, 'Deliveries', 'Order processing', 'Delivered', 'Returns', 'Payments', ...MORE],
+    before: [...OLD_TOP, 'Deliveries', 'Order processing', 'Delivered', 'Installers', 'Returns', 'Payments', ...MORE],
   },
   {
     name: 'Marketing member', args: ['marketing'],
@@ -314,7 +314,7 @@ it('each team sees its own headings, in order, once the menu is open; a group wi
   // Customer support has no selling tools, so no "Selling" or "After the sale".
   expect(headings('sales', false, false)).toEqual(['Leads', 'Rewards', 'Other']);
   expect(headings('procurement')).toEqual(['Orders', 'Suppliers', 'Tools', 'Other']);
-  expect(headings('operations')).toEqual(['Orders', 'Other']);
+  expect(headings('operations')).toEqual(['Orders', 'Website', 'Other']);
   // "Needs my action" is the marketing head's only.
   expect(headings('marketing')).toEqual(['Check every day', 'Catalogue', 'Offers', 'Content', 'Money', 'Other']);
   expect(headings('marketing', true)).toEqual(['Needs my action', 'Check every day', 'Catalogue', 'Offers', 'Content', 'Money', 'Other']);

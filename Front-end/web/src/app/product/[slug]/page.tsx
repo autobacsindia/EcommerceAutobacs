@@ -27,7 +27,7 @@ export default async function LegacyProductPage({ params }: { params: Promise<{ 
   const product = await fetchEntityOrNull<{ slug?: string }>(
     `${getServerApiBase()}/products/slug/${encodeURIComponent(slug)}`,
     (body: any) => body?.product ?? null,
-    { headers: internalApiHeaders(), next: { revalidate: 60, tags: [`product:${slug}`] } },
+    { headers: internalApiHeaders(), next: { revalidate: 900, tags: [`product:${slug}`] } },
   );
   if (product?.slug) permanentRedirect(`/products/${product.slug}`);
 

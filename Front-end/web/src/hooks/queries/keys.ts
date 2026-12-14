@@ -218,6 +218,8 @@ export const staffKeys = {
    */
   paidOrders: (stage?: 'processing' | 'delivered', filters: object = {}) =>
     [...staffKeys.orders(), 'paid', stage ?? 'all', filters] as const,
+  /** The signed-in GTM seller's one-time coupons (GTM panel → Coupons). Invalidate after making one. */
+  salesCoupons: () => [...staffKeys.all, 'sales-coupons'] as const,
   salesProducts: (q: string) => [...staffKeys.all, 'sales-products', q.trim().toLowerCase()] as const,
   /**
    * Bank transfers waiting for / checked by accounts. Under orders(): confirming one

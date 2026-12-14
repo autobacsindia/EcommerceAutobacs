@@ -911,7 +911,7 @@ router.put(
   }),
 );
 
-// @route  POST /staff/work/orders/:id/ship  multipart: photo[] (1–20), itemIds?, courierCode?, courierName?, courierUrl?, trackingNumber? — procurement
+// @route  POST /staff/work/orders/:id/ship  multipart: partId? (one supplier part), photo[] (1–20), itemIds?, courierCode?, courierName?, courierUrl?, trackingNumber? — procurement
 router.post(
   '/work/orders/:id/ship',
   concurrentUploadGuard,
@@ -921,8 +921,8 @@ router.post(
   validateShipWithProof,
   validateRequest,
   asyncHandler(async (req, res) => {
-    const { itemIds = [], courierCode, courierName, courierUrl, trackingNumber } = req.body;
-    res.json({ success: true, order: await shipWithProof(req.user, req.params.id, { itemIds, courierCode, courierName, courierUrl, trackingNumber }, req.files || [], req) });
+    const { itemIds = [], courierCode, courierName, courierUrl, trackingNumber, partId } = req.body;
+    res.json({ success: true, order: await shipWithProof(req.user, req.params.id, { itemIds, courierCode, courierName, courierUrl, trackingNumber, partId }, req.files || [], req) });
   }),
 );
 

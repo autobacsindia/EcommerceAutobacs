@@ -146,7 +146,10 @@ describe('My orders', () => {
     ['the head, one salesman', head, { seller: String(rep._id) }],
   ])('%s reads only that seller\'s orders, from { salesUser, listDate }, page 1 and page 2', async (_, actor, params) => {
     const plans = await twoPages('orders', (p) => sales.listSalesOrders(actor, p), params);
-    expect(plans).toHaveLength(2);
+    // Page 2 is the last, short page of a newest-first list: it also asks for the
+    // orders with no listDate (utils/listQuery.js withOtherClass) — the same index.
+    expect(plans.length).toBeGreaterThanOrEqual(2);
+    expect(plans.length).toBeLessThanOrEqual(3);
     for (const p of plans) {
       expect(p.plan).toBe('IXSCAN { salesUser: 1, listDate: -1, _id: -1 }');
       expect(p.read).toBeLessThanOrEqual(ownOrders);

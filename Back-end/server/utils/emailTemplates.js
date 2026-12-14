@@ -11,6 +11,7 @@ import { deliveryFeeBreakdown } from './deliveryFeeBreakdown.js';
 import { saleEventName } from '../config/festivalThemes.js';
 import { streetLines } from './deliveryAddress.js';
 import { deliveryEstimateText } from './deliveryEstimateText.js';
+import { deliveredQuantityByItem } from './orderFulfilment.js';
 
 /**
  * The plain-text name of one display line, WITH its variant.
@@ -25,7 +26,17 @@ import { deliveryEstimateText } from './deliveryEstimateText.js';
  * bug was four separate copies of the same expression, and a fix applied to three
  * of them would look correct.
  */
-const lineName = (line) => variantDisplayName(line?.name, line?.variantLabel);
+// `partNote`: one supplier's part of an item shipped part by part ("Part 1 of 2 · Item").
+const lineName = (line) => {
+  const name = variantDisplayName(line?.name, line?.variantLabel);
+  return line?.partNote ? `${name} — ${line.partNote}` : name;
+};
+
+/** "Part 1 of 2 · Comfort Shackles" from a part parcel's line snapshot. */
+const partNoteOf = (l) => {
+  const no = l.partNo && l.partCount ? `Part ${l.partNo} of ${l.partCount}` : 'Part';
+  return l.partWhat ? `${no} · ${l.partWhat}` : no;
+};
 
 /**
  * Escape a value for safe interpolation into HTML text/attribute contexts.
@@ -1139,10 +1150,13 @@ export const orderStatusEmail = ({ order, user = null, status, company = {}, pay
   */
   const parcelLines = shipment
     ? (() => {
-        const qty = new Map((shipment.lines || []).map((l) => [String(l.itemId), l.quantity]));
+        const byItem = new Map((shipment.lines || []).map((l) => [String(l.itemId), l]));
         const inThisBox = allLines
-          .filter((line) => line.kind === 'sale' && qty.has(String(line.itemId)))
-          .map((line) => ({ ...line, quantity: qty.get(String(line.itemId)) }));
+          .filter((line) => line.kind === 'sale' && byItem.has(String(line.itemId)))
+          .map((line) => {
+            const l = byItem.get(String(line.itemId));
+            return { ...line, quantity: l.quantity, ...(l.partId ? { partNote: partNoteOf(l) } : {}) };
+          });
         // The gift travels in exactly one parcel; only that parcel's email lists it.
         if (shipment.includesReward) {
           const gift = allLines.find((line) => line.kind === 'reward');
@@ -1166,24 +1180,27 @@ export const orderStatusEmail = ({ order, user = null, status, company = {}, pay
   */
   const stillToCome = shipment
     ? (() => {
-        const thisParcel = new Map((shipment.lines || []).map((l) => [String(l.itemId), l.quantity || 0]));
-        const deliveredElsewhere = new Map();
-        for (const sh of order.shipments || []) {
-          if (String(sh._id) === String(shipment._id)) continue;
-          if (sh.status !== 'delivered') continue;
-          for (const l of sh.lines || []) {
-            deliveredElsewhere.set(
-              String(l.itemId),
-              (deliveredElsewhere.get(String(l.itemId)) || 0) + (l.quantity || 0));
-          }
-        }
+        /*
+          What the customer has once this box lands: this box plus every parcel already
+          delivered, counted as if all had arrived. The same part-aware count as the
+          order's own (utils/orderFulfilment.js), so for an item shipped part by part,
+          one supplier's part in this box does not make the whole item "not to come".
+        */
+        const sameBox = (sh) => String(sh._id) === String(shipment._id);
+        const others = (order.shipments || []).filter((sh) => !sameBox(sh));
+        const received = deliveredQuantityByItem({
+          items: order.items,
+          workflow: order.workflow,
+          shipments: [...others, { ...(shipment.toObject?.() ?? shipment), status: 'delivered' }],
+        });
+        // Items this box carries one part of: what is still coming is the other part(s).
+        const partItems = new Set((shipment.lines || []).filter((l) => l.partId).map((l) => String(l.itemId)));
         const pending = allLines
           .filter((line) => line.kind === 'sale')
           .map((line) => ({
             ...line,
-            quantity: line.quantity
-              - (thisParcel.get(String(line.itemId)) || 0)
-              - (deliveredElsewhere.get(String(line.itemId)) || 0),
+            quantity: line.quantity - (received.get(String(line.itemId)) || 0),
+            ...(partItems.has(String(line.itemId)) ? { partNote: 'the remaining part(s)' } : {}),
           }))
           .filter((line) => line.quantity > 0);
 
