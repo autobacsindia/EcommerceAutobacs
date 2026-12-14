@@ -77,12 +77,13 @@ it('search waits for a pause, then goes into the address and to the server', asy
   await waitFor(() => expect(lastList().get('q')).toBe('utr998'));
 });
 
-it('a shared link opens with its filters, and "Recently paid" is offered on the paid list', async () => {
+it('a shared link opens with its filters, and "Latest payment first" is offered on the paid list', async () => {
   addressBar.search = 'status=paid&method=bank&from=2026-10-01&to=2026-10-31&dateOf=paid&min=1000&sort=paid_recent&team=marketing';
   renderList();
   await screen.findByText(/PR-0007/);
   expect(Object.fromEntries(lastList())).toEqual({
-    status: 'paid', method: 'bank', from: '2026-10-01', to: '2026-10-31', dateOf: 'paid', min: '1000', sort: 'paid_recent', team: 'marketing',
+    // paid_recent is the paid list's own default on the server: nothing to send.
+    status: 'paid', method: 'bank', from: '2026-10-01', to: '2026-10-31', dateOf: 'paid', min: '1000', team: 'marketing',
   });
   expect(screen.getByRole('button', { name: 'Paid' })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByRole('combobox', { name: 'Sort' })).toHaveValue('paid_recent');
@@ -90,12 +91,31 @@ it('a shared link opens with its filters, and "Recently paid" is offered on the 
   expect(screen.getByLabelText('Dates: from')).toHaveValue('01/10/2026'); // shown day first
 });
 
-it('"Recently paid" from an old link is not sent for a list that is not paid', async () => {
+it('"Latest payment first" from an old link is not sent for a list that is not paid', async () => {
   addressBar.search = 'status=to_approve&sort=paid_recent';
   renderList();
   await screen.findByText(/PR-0007/);
   expect(lastList().get('sort')).toBeNull();
-  expect(screen.queryByRole('option', { name: 'Recently paid' })).toBeNull();
+  expect(screen.queryByRole('option', { name: 'Latest payment first' })).toBeNull();
+  expect(screen.getByRole('combobox', { name: 'Sort' })).toHaveValue('newest');
+});
+
+// Accounts (2026-12-14): already-paid payments, latest payment done on top.
+it('the Paid tab opens on "Latest payment first"; Newest first is still one pick away', async () => {
+  renderList();
+  await screen.findByText(/PR-0007/);
+  fireEvent.click(screen.getByRole('button', { name: 'Paid' }));
+  await waitFor(() => expect(Object.fromEntries(lastList())).toEqual({ status: 'paid' }));
+  expect(screen.getByRole('combobox', { name: 'Sort' })).toHaveValue('paid_recent');
+
+  fireEvent.change(screen.getByRole('combobox', { name: 'Sort' }), { target: { value: 'newest' } });
+  await waitFor(() => expect(Object.fromEntries(lastList())).toEqual({ status: 'paid', sort: 'newest' }));
+
+  // Back on another tab, an old paid-only choice never follows along.
+  fireEvent.change(screen.getByRole('combobox', { name: 'Sort' }), { target: { value: 'paid_recent' } });
+  fireEvent.click(screen.getByRole('button', { name: 'To approve' }));
+  await waitFor(() => expect(Object.fromEntries(lastList())).toEqual({ status: 'to_approve' }));
+  expect(screen.getByRole('combobox', { name: 'Sort' })).toHaveValue('newest');
 });
 
 it('a status the page does not offer falls back to its own start', async () => {

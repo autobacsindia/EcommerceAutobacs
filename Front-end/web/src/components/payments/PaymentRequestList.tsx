@@ -27,7 +27,8 @@ const SORTS = [
   { value: 'amount_desc', label: 'Amount: high to low' },
   { value: 'amount_asc', label: 'Amount: low to high' },
 ] as const;
-const PAID_SORT = { value: 'paid_recent', label: 'Recently paid' } as const;
+// The Paid tab opens on this (Accounts, 2026-12-14): by when the money moved, latest on top.
+const PAID_SORT = { value: 'paid_recent', label: 'Latest payment first' } as const;
 const KINDS = [{ value: 'supplier', label: 'Supplier payments' }, { value: 'expense', label: 'Expenses' }] as const;
 const PAID_BY = [
   { value: 'bank', label: 'Bank transfer' }, { value: 'upi', label: 'UPI' },
@@ -58,7 +59,8 @@ export default function PaymentRequestList({
   teams?: { value: string; label: string }[];
 }) {
   const { values: v, set, clear } = useListParams({
-    status: initial, sort: 'newest', dateOf: 'raised',
+    // '' = the tab's own default sort (tabSort below), so the Paid tab can open on another one.
+    status: initial, sort: '', dateOf: 'raised',
     q: '', team: '', kind: '', category: '', by: '', method: '', from: '', to: '', min: '', max: '',
     // The payment open on top of the list — in the address, so a link elsewhere in the
     // panel (an order, a bill, a message) opens that exact payment (lib/entityLinks.ts).
@@ -73,10 +75,14 @@ export default function PaymentRequestList({
   // A status the buttons do not offer (an old link) falls back to the page's own start.
   const status = filters.some((f) => f.value === v.status) ? v.status : initial;
   const paidList = status === 'paid';
-  const sort = v.sort === PAID_SORT.value && !paidList ? 'newest' : v.sort;
+  // The server opens the paid list on "latest payment first" and every other on newest
+  // (paymentRequestService.listSort): only a different choice needs sending.
+  const tabSort = paidList ? PAID_SORT.value : 'newest';
+  const offered: readonly string[] = [...SORTS.map((x) => x.value), ...(paidList ? [PAID_SORT.value] : [])];
+  const sort = offered.includes(v.sort) ? v.sort : tabSort;
   const params: Record<string, string> = {
     ...(status !== 'all' ? { status } : {}),
-    ...(sort !== 'newest' ? { sort } : {}),
+    ...(sort !== tabSort ? { sort } : {}),
     ...Object.fromEntries(FILTER_KEYS.filter((k) => v[k]).map((k) => [k, v[k]])),
     ...(v.from || v.to ? { dateOf: v.dateOf } : {}),
   };
@@ -105,7 +111,7 @@ export default function PaymentRequestList({
       <div className="flex flex-wrap items-center gap-2">
         {filters.map((f) => (
           <button key={f.value} type="button" aria-pressed={status === f.value}
-            onClick={() => set({ status: f.value, ...(f.value !== 'paid' && v.sort === PAID_SORT.value ? { sort: 'newest' } : {}) })}
+            onClick={() => set({ status: f.value, ...(f.value !== 'paid' && v.sort === PAID_SORT.value ? { sort: '' } : {}) })}
             className={`rounded-lg border px-3 py-1.5 text-sm ${status === f.value ? 'border-blue-600 bg-blue-50 font-medium text-blue-700' : 'border-gray-300 text-gray-700 hover:bg-gray-50'}`}>
             {f.label}
           </button>
