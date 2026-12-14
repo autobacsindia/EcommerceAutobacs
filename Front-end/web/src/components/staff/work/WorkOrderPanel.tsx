@@ -384,6 +384,11 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
         <OwnStockForm key={`own-${o.lines.map((l) => `${l.itemId}:${l.stage}`).join('|')}`} order={o} onShipped={done} onError={setError} />
       )}
 
+      {/* Split across suppliers: each supplier part has its own dispatch (proof, courier, tracking). */}
+      {o.lines.filter((l) => l.shipByPart && (l.supplierParts ?? []).some((p) => p.status === 'active' && (p.parcel || (p.unshipped ?? 0) > 0))).map((l) => (
+        <PartDispatch key={`parts-${l.itemId}-${l.stage}`} order={o} line={l} onShipped={done} onError={setError} />
+      ))}
+
       {o.canShip && (
         // Keyed on the lines' stages so the form starts fresh whenever the order moves.
         <ShipForm key={`${o.lines.map((l) => `${l.itemId}:${l.stage}`).join('|')}#${[...heldBack.keys()].join('|')}`}
@@ -420,7 +425,7 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
                     Parcel {p.sequence} · <span className={p.status === 'delivered' ? 'text-green-700' : p.status === 'lost' ? 'text-red-700' : 'text-sky-700'}>{p.status === 'shipped' ? 'In transit' : p.status[0].toUpperCase() + p.status.slice(1)}</span>
                   </p>
                   <TrackingIdDisplay className="text-gray-700" partner={p.courier} trackingNumber={p.trackingNumber} url={p.courierUrl} />
-                  <p className="text-xs text-gray-500">{p.items.map((i) => `${i.name} × ${i.quantity}`).join(', ')}</p>
+                  <p className="text-xs text-gray-500">{p.items.map((i) => `${i.name}${i.part ? ` (${i.part})` : ''} × ${i.quantity}`).join(', ')}</p>
                   <p className="text-xs text-gray-500">
                     {p.shippedAt && `Shipped ${formatDateTimeIST(p.shippedAt)}`}{p.deliveredAt && ` · Delivered ${formatDateTimeIST(p.deliveredAt)}`}
                   </p>
@@ -767,6 +772,122 @@ function ShipForm({ order, held, heldPay, onShipped, onError }: { order: WorkOrd
         {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
         {shippable.length > 1 && allChosen ? 'Upload proof & ship all items'
           : shippable.length > 1 ? `Upload proof & ship ${selected.length} of ${shippable.length} items` : 'Upload proof & mark shipped'}
+      </button>
+    </form>
+  );
+}
+
+type WorkLine = WorkOrder['lines'][number];
+type ActivePart = NonNullable<WorkLine['supplierParts']>[number];
+
+/**
+ * An item bought from two or more suppliers: each supplier ships its own part, so each
+ * part gets its own "Ready to dispatch" — the supplier's proof, courier and tracking
+ * number — and its own parcel. The item reads shipped once every part has gone.
+ */
+function PartDispatch({ order, line, onShipped, onError }: { order: WorkOrder; line: WorkLine; onShipped: (r: OrderResponse) => void; onError: (m: string) => void }) {
+  const active = (line.supplierParts ?? []).filter((p) => p.status === 'active');
+  const shipped = active.filter((p) => p.parcel).length;
+  const mayShip = line.actions.includes('ship_part');
+  const title = `${line.name}${line.variantLabel ? ` — ${line.variantLabel}` : ''}`;
+  return (
+    <section aria-label={`Dispatch by supplier part: ${title}`} className="space-y-3 rounded-lg border border-blue-200 bg-blue-50/40 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="flex items-center gap-2 font-semibold text-gray-900"><Truck className="h-4 w-4" /> Ready to dispatch — each supplier part separately</p>
+        <span className="rounded-full bg-white px-2 py-0.5 text-xs font-medium text-gray-700 ring-1 ring-gray-200">{shipped} of {active.length} parts shipped</span>
+      </div>
+      <p className="text-xs text-gray-600">{title} comes from {active.length} suppliers. Upload each supplier&apos;s proof and tracking number when their part leaves.</p>
+      <ul className="space-y-2">
+        {active.map((p) => (
+          <li key={p.id} className="rounded-lg border border-gray-200 bg-white p-3">
+            <PartDispatchRow order={order} line={line} part={p} mayShip={mayShip} onShipped={onShipped} onError={onError} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function PartDispatchRow({ order, line, part, mayShip, onShipped, onError }: { order: WorkOrder; line: WorkLine; part: ActivePart; mayShip: boolean; onShipped: (r: OrderResponse) => void; onError: (m: string) => void }) {
+  const [files, setFiles] = useState<File[]>([]);
+  const [partner, setPartner] = useState<DeliveryPartnerValue>(EMPTY_PARTNER);
+  const [tracking, setTracking] = useState('');
+  const [busy, setBusy] = useState(false);
+  const partners = useDeliveryPartners();
+  const name = `Part ${part.partNo ?? ''}${part.what ? ` · ${part.what}` : ''}`;
+  const from = part.supplierName ? ` from ${part.supplierName}` : '';
+  const head = <p className="text-sm font-medium text-gray-900">{name}<span className="font-normal text-gray-600">{from}</span></p>;
+
+  if (part.parcel) {
+    const p = part.parcel;
+    return (
+      <div className="space-y-0.5">
+        {head}
+        <p className="flex flex-wrap items-center gap-1 text-xs text-green-800">
+          <CheckCircle2 className="h-3.5 w-3.5" />
+          {p.status === 'delivered' ? 'Delivered' : p.status === 'packed' ? 'Packed' : 'Shipped'} · Parcel {p.sequence}
+          {p.courier && <> · {p.courier}</>}
+          {p.trackingNumber ? <> · {p.trackingNumber}</> : <> · no tracking number yet</>}
+        </p>
+        <p className="text-xs text-gray-500">To change the courier or tracking number, edit Parcel {p.sequence} under Parcels.</p>
+      </div>
+    );
+  }
+  if (part.state !== 'ordered') {
+    return (
+      <div className="space-y-0.5">
+        {head}
+        <p className="text-xs text-amber-900">
+          {part.state === 'payment_pending' ? `Supplier payment ${part.paymentRef || ''} not paid yet` : 'Not ordered from the supplier yet'} — ship this part once it is paid.
+        </p>
+      </div>
+    );
+  }
+  if (!mayShip) {
+    return <div className="space-y-0.5">{head}<p className="text-xs text-gray-600">Ordered — waiting for the supplier to dispatch.</p></div>;
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!files.length) { onError('Add a photo of the parcel, the courier receipt, or the supplier\'s screenshot.'); return; }
+    const problem = partnerProblem(partner);
+    if (problem) { onError(problem); return; }
+    setBusy(true);
+    try {
+      const form = new FormData();
+      for (const f of files) form.append('photo', f, f.name);
+      form.append('itemIds', JSON.stringify([line.itemId]));
+      form.append('partId', part.id);
+      appendPartner(form, partner, partners.data ?? []);
+      if (tracking.trim()) form.append('trackingNumber', tracking.trim());
+      onShipped(await postForm<OrderResponse>(`/staff/work/orders/${order.id}/ship`, form));
+      setFiles([]); setPartner(EMPTY_PARTNER); setTracking('');
+    } catch (err) {
+      onError(errorMessage(err, 'Could not upload the proof. Please try again.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-2" aria-label={`Dispatch ${name}`}>
+      {head}
+      <div>
+        <p className="mb-1 text-xs font-medium text-gray-700">Photos of this part&apos;s parcel / courier receipt, or the supplier&apos;s screenshots</p>
+        <FilePicker files={files} onChange={setFiles} max={MAX_ATTACHMENTS} accept={PHOTO_OR_PDF}
+          label="Add photo or PDF" inputLabel={`Dispatch photo for part ${part.partNo ?? ''}`} icon={<Camera className="h-4 w-4" />} onError={onError} />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <DeliveryPartnerField value={partner} onChange={setPartner} options={partners.data ?? []}
+          loading={partners.isLoading} label="Delivery partner (if known)" inputClassName={input} />
+        <label className="block">
+          <span className="mb-1 block text-xs font-medium text-gray-700">Tracking number (if on the photo)</span>
+          <input className={input} maxLength={80} value={tracking} onChange={(e) => setTracking(e.target.value)} />
+        </label>
+      </div>
+      <button type="submit" disabled={busy || !files.length} className={primary}>
+        {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+        Upload proof &amp; mark part {part.partNo ?? ''} shipped
       </button>
     </form>
   );

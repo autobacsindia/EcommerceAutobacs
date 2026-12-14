@@ -236,6 +236,8 @@ function lineActions(u, order, line) {
     }
   }
   if (line.split) splitLineActions(line, out);
+  // Each supplier part of a part-shipped line has its own dispatch (shipWithProof + partId).
+  if (line.shipByPart && can.procurement(u) && (line.supplierParts || []).some((p) => p.state === 'ordered' && p.unshipped > 0)) out.push('ship_part');
   if (can.procurement(u) && PART_STAGES.has(line.stage)) out.push('supplier_parts');
   // Accounts (or the admin) reviews a supplier change still waiting on this line.
   if (can.accounts(u) && (line.parts || []).some((p) => p.reviewStatus === 'pending')) out.push('supplier_review');
@@ -261,7 +263,8 @@ function splitLineActions(line, out) {
   const drop = new Set(['in_stock', 'ordered']);
   const parts = (line.supplierParts || []).filter((p) => p.status === 'active');
   if (parts.some((p) => p.state === 'ordered' || p.state === 'payment_pending')) drop.add('own_stock');
-  if (line.partsWaiting) drop.add('ship');
+  // Waiting for a part's payment, or dispatched part by part ('ship_part'): never one whole-item parcel.
+  if (line.partsWaiting || line.shipByPart) drop.add('ship');
   for (let i = out.length - 1; i >= 0; i -= 1) if (drop.has(out[i])) out.splice(i, 1);
 }
 
@@ -433,6 +436,8 @@ function detail(u, o, refunds = null, extras = []) {
         split: !!wl?.split,
         supplierParts: wl?.supplierParts || [],
         partsWaiting: wl?.partsWaiting || '',
+        // Two or more suppliers: each part is dispatched on its own (supplierParts[].parcel).
+        shipByPart: !!wl?.shipByPart,
         refundRequestedAt: wl?.refundRequestedAt || null,
         accountsApprovedAt: wl?.accountsApprovedAt || null,
         unshipped: unshippedQuantity(o, l.itemId),
@@ -451,7 +456,12 @@ function detail(u, o, refunds = null, extras = []) {
       trackingNumber: s.trackingNumber || '',
       shippedAt: s.shippedAt || null,
       deliveredAt: s.deliveredAt || null,
-      items: (s.lines || []).map((l) => ({ name: names.get(idOf(l.itemId)) || 'Item', quantity: l.quantity })),
+      items: (s.lines || []).map((l) => ({
+        name: names.get(idOf(l.itemId)) || 'Item',
+        quantity: l.quantity,
+        // One supplier's part of a split item: "Part 2 of 2 · Comfort Shackles".
+        ...(l.partId ? { part: partLabel(l) } : {}),
+      })),
       // photoUrl: the first proof (the WhatsApp "we shared a photo" line keys off it).
       photoUrl: parcelProofs(s).length ? photoPath(idOf(o._id), idOf(s._id)) : null,
       photos: parcelProofs(s).map(({ id, ref }) => ({
@@ -1189,7 +1199,8 @@ export async function setPaymentInitiated(actor) {
 function parcelLines(o, stages, itemIds, refusal) {
   const view = workflowView(o);
   // A line bought from several suppliers waits until every active part is paid.
-  const eligible = view.lines.filter((l) => stages.has(l.stage) && !l.partsWaiting);
+  // One bought from two or more suppliers ships part by part, never in a whole-item parcel.
+  const eligible = view.lines.filter((l) => stages.has(l.stage) && !l.partsWaiting && !l.shipByPart);
   const wanted = itemIds.length ? eligible.filter((l) => itemIds.map(String).includes(l.itemId)) : eligible;
   if (itemIds.length && wanted.length !== new Set(itemIds.map(String)).size) throw fail(refusal, 409);
   const lines = wanted
@@ -1205,7 +1216,7 @@ function parcelLines(o, stages, itemIds, refusal) {
  * rolls the order status up), and record it. The proofs are removed again if the
  * parcel cannot be recorded.
  */
-async function createTeamParcel(actor, orderId, { lines, proofs = [], carrier, tracking, includesReward, notes, action }) {
+async function createTeamParcel(actor, orderId, { lines, proofs = [], carrier, tracking, includesReward, notes, action, itemId, partNote }) {
   const stored = await storeProofs(proofs, orderId, actor);
 
   const result = await shipmentService.createShipment(orderId, {
@@ -1222,8 +1233,10 @@ async function createTeamParcel(actor, orderId, { lines, proofs = [], carrier, t
     throw fail(result.message || 'Could not record the shipment.', 409);
   }
 
+  const how = [carrier?.name, tracking].filter(Boolean).join(' · ') || 'Photo only';
   await orderRepository.pushWorkflowEvent(orderId, event(actor, action, {
-    note: [carrier?.name, tracking].filter(Boolean).join(' · ') || 'Photo only',
+    ...(itemId ? { itemId } : {}),
+    note: partNote ? `${partNote} — ${how}` : how,
   }));
   return result.shipment;
 }
@@ -1233,12 +1246,13 @@ async function createTeamParcel(actor, orderId, { lines, proofs = [], carrier, t
  * tracking when known). Creates a parcel for the chosen items through
  * shipmentService, which emails the customer exactly as an admin shipment does.
  */
-export async function shipWithProof(actor, orderId, { itemIds = [], courierCode, courierName, courierUrl, trackingNumber } = {}, files = [], req) {
+export async function shipWithProof(actor, orderId, { itemIds = [], courierCode, courierName, courierUrl, trackingNumber, partId } = {}, files = [], req) {
   if (!can.procurement(actor)) throw fail('Only the procurement team can upload shipping proof.', 403);
   const tracking = String(trackingNumber || '').trim().slice(0, 80);
   const carrier = teamCarrier({ courierCode, courierName, courierUrl }, tracking);
   const proofs = checkProofs(files);
   if (!proofs.length) throw fail('Add a photo of the parcel, the courier receipt, or the supplier\'s screenshot.', 400);
+  if (partId) return shipSupplierPart(actor, orderId, { itemIds, partId, carrier, tracking, proofs }, req);
 
   const o = await orderRepository.findForWorkflow(orderId);
   if (!o?.workflow?.enteredAt) throw fail('Order not found in the team workflow.', 404);
@@ -1277,6 +1291,63 @@ export async function shipWithProof(actor, orderId, { itemIds = [], courierCode,
   enqueue('send-team-shipped-alert', { orderId: String(orderId), shipmentId: String(shipment._id) });
   auditLogger.logAction(req, 'UPDATE', 'Order', orderId, {
     change: 'team_shipped', shipmentId: String(shipment._id), lines: lines.length,
+  });
+  return getOrder(actor, orderId);
+}
+
+/** "Part 2 of 2 · Comfort Shackles" — a part parcel line, from its snapshot. */
+export function partLabel(line) {
+  const no = line.partNo && line.partCount ? `Part ${line.partNo} of ${line.partCount}` : line.partNo ? `Part ${line.partNo}` : 'Part';
+  return line.partWhat ? `${no} · ${line.partWhat}` : no;
+}
+
+/**
+ * Procurement: ONE supplier of an item bought from several has dispatched its part.
+ * Its own parcel — the supplier's proof, courier and tracking number — so each part
+ * is followed, edited and delivered on its own, and the customer gets one shipped
+ * message per part. The item reads shipped only once every part has gone
+ * (utils/orderFulfilment.js). Only a paid part ships: a part whose payment is still
+ * waiting reads "payment_pending", not "ordered".
+ *
+ * A double press or two people at once create ONE parcel: shipmentService's
+ * compare-and-set re-checks what this part still owes, and the loser is refused.
+ */
+async function shipSupplierPart(actor, orderId, { itemIds, partId, carrier, tracking, proofs }, req) {
+  if (itemIds.length !== 1) throw fail('Choose the one item this supplier part belongs to.', 400);
+  const itemId = String(itemIds[0]);
+  const o = await orderRepository.findForWorkflow(orderId);
+  if (!o?.workflow?.enteredAt) throw fail('Order not found in the team workflow.', 404);
+  const line = workflowView(o)?.lines.find((l) => l.itemId === itemId);
+  if (!line?.shipByPart) throw fail('This item is not split across suppliers. Refresh and try again.', 409);
+  const active = line.supplierParts.filter((p) => p.status === 'active');
+  const part = active.find((p) => p.id === String(partId));
+  if (!part) throw fail('That supplier part is no longer on this item. Refresh and try again.', 409);
+  const name = `Part ${part.partNo}${part.what ? ` (${part.what})` : ''}`;
+  if (!part.unshipped) throw fail(`${name} has already been shipped. Edit its parcel below to change the tracking.`, 409);
+  if (part.state !== 'ordered') {
+    throw fail(`${name} from ${part.supplierName || 'the supplier'} is not paid yet — ship it once its supplier payment is paid.`, 409);
+  }
+
+  const shipment = await createTeamParcel(actor, orderId, {
+    lines: [{
+      itemId, quantity: part.unshipped,
+      partId: part.id, partNo: part.partNo, partCount: active.length, partWhat: part.what || undefined,
+    }],
+    proofs,
+    carrier,
+    tracking,
+    // Drop-shipped by a supplier: a free gift owed is sent separately by the admin.
+    includesReward: false,
+    notes: `Supplier proof for part ${part.partNo} of ${active.length} uploaded in the team panel by ${actor.name}`,
+    action: 'shipped',
+    itemId,
+    partNote: `Part ${part.partNo} of ${active.length}${part.what ? ` · ${part.what}` : ''}${part.supplierName ? ` from ${part.supplierName}` : ''}`,
+  });
+
+  await refreshOpen(orderId);
+  enqueue('send-team-shipped-alert', { orderId: String(orderId), shipmentId: String(shipment._id) });
+  auditLogger.logAction(req, 'UPDATE', 'Order', orderId, {
+    change: 'team_shipped_part', shipmentId: String(shipment._id), itemId, partId: part.id,
   });
   return getOrder(actor, orderId);
 }
