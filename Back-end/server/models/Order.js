@@ -1111,6 +1111,20 @@ const OrderSchema = new mongoose.Schema({
     lines: [{
       itemId: { type: mongoose.Schema.Types.ObjectId, required: true },
       quantity: { type: Number, required: true, min: 1 },
+      /*
+        Set only when this box carries ONE supplier part of an item bought from
+        several suppliers (workflow.lines[].parts, utils/supplierParts.js): each
+        supplier ships its part in its own parcel, with its own courier and AWB.
+        The item counts as shipped / delivered only once every active part has
+        (utils/orderFulfilment.js). Snapshot of the part as it was when it left —
+        `partNo`/`partCount`/`partWhat` are for the customer's and the email's
+        wording and for readers that do not load the workflow. Absent on every
+        other parcel, so nothing that predates part dispatch changes.
+      */
+      partId: { type: mongoose.Schema.Types.ObjectId, default: undefined },
+      partNo: { type: Number, default: undefined },
+      partCount: { type: Number, default: undefined },
+      partWhat: { type: String, trim: true, maxlength: 120, default: undefined },
       _id: false
     }],
     /**

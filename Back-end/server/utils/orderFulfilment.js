@@ -25,6 +25,7 @@
  */
 
 import { owesGoodie } from './orderLines.js';
+import { activeParts } from './supplierParts.js';
 
 /** A shipment that has left the building (or is about to). */
 export const SHIPMENT_STATUS = Object.freeze({
@@ -48,6 +49,61 @@ const COMMITTED = new Set([SHIPMENT_STATUS.PACKED, SHIPMENT_STATUS.SHIPPED, SHIP
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 
 /**
+ * The active supplier parts of an item, by id — or null when the order carries no
+ * workflow for it (a reader that projected it away, or an item never split).
+ * See utils/supplierParts.js.
+ */
+const activePartIds = (order, itemId) => {
+  const line = (order?.workflow?.lines || []).find((l) => idOf(l.itemId) === itemId);
+  if (!Array.isArray(line?.parts) || !line.parts.length) return null;
+  return activeParts(line.parts).map((p) => idOf(p._id));
+};
+
+/**
+ * Each item's parcels in the given states, split into whole-item units and, for an
+ * item bought from several suppliers and shipped part by part, units per part.
+ *
+ * @returns {Map<string, {whole: number, parts: Map<string, number>, partCount: number}>}
+ */
+const tallyByItem = (order, states) => {
+  const totals = new Map();
+  for (const shipment of order?.shipments || []) {
+    if (!states.has(shipment.status)) continue;
+    for (const line of shipment.lines || []) {
+      const key = idOf(line.itemId);
+      const t = totals.get(key) || { whole: 0, parts: new Map(), partCount: 0 };
+      if (line.partId) {
+        const part = idOf(line.partId);
+        t.parts.set(part, (t.parts.get(part) || 0) + (line.quantity || 0));
+        t.partCount = Math.max(t.partCount, line.partCount || 0);
+      } else {
+        t.whole += line.quantity || 0;
+      }
+      totals.set(key, t);
+    }
+  }
+  return totals;
+};
+
+/**
+ * Units of an item made whole by its part parcels: a unit counts only once EVERY
+ * part of it has gone (or arrived) — "1 of 2 parts shipped" is not a shipped item.
+ * The parts required are the item's active parts when the workflow is loaded; else
+ * the part count recorded on the parcels (so a reader without the workflow still
+ * never counts one part as the whole item).
+ */
+const unitsFromParts = (order, itemId, tally) => {
+  if (!tally.parts.size) return 0;
+  const required = activePartIds(order, itemId);
+  if (required) {
+    if (!required.length) return 0;
+    return Math.min(...required.map((p) => tally.parts.get(p) || 0));
+  }
+  if (tally.parts.size < Math.max(tally.partCount, 1)) return 0;
+  return Math.min(...tally.parts.values());
+};
+
+/**
  * Quantity of each order item accounted for by shipments in the given states.
  *
  * @param {object} order
@@ -56,14 +112,33 @@ const idOf = (v) => (v == null ? '' : String(v._id ?? v));
  */
 const quantityByItem = (order, states) => {
   const totals = new Map();
-  for (const shipment of order?.shipments || []) {
-    if (!states.has(shipment.status)) continue;
-    for (const line of shipment.lines || []) {
-      const key = idOf(line.itemId);
-      totals.set(key, (totals.get(key) || 0) + (line.quantity || 0));
-    }
+  for (const [itemId, t] of tallyByItem(order, states)) {
+    totals.set(itemId, t.whole + unitsFromParts(order, itemId, t));
   }
   return totals;
+};
+
+/**
+ * Per supplier part of one item: units in parcels in the given states.
+ * @returns {Map<string, number>} partId → quantity
+ */
+export const partQuantities = (order, itemId, states = COMMITTED) =>
+  tallyByItem(order, states).get(idOf(itemId))?.parts || new Map();
+
+/** Units of an item in whole-item parcels (not part parcels) in the given states. */
+const wholeQuantity = (order, itemId, states = COMMITTED) =>
+  tallyByItem(order, states).get(idOf(itemId))?.whole || 0;
+
+/**
+ * Units of ONE supplier part still to ship: live units, less whole-item parcels
+ * (which carried every part), less this part's own parcels.
+ */
+export const remainingForPart = (order, itemId, partId) => {
+  const id = idOf(itemId);
+  const item = (order?.items || []).find((i) => idOf(i._id) === id);
+  if (!item) return 0;
+  const live = (item.quantity || 0) - (cancelledQuantityByItem(order).get(id) || 0);
+  return Math.max(0, live - wholeQuantity(order, id) - (partQuantities(order, id).get(idOf(partId)) || 0));
 };
 
 /** Quantity of each item already committed to a parcel (packed/shipped/delivered). */
@@ -252,6 +327,16 @@ export const rollUpStatus = (order) => {
  */
 export const deliveredAtForItem = (order, itemId) => {
   const id = idOf(itemId);
+  // Shipped part by part (one parcel per supplier): it arrived when the LAST part
+  // did — part 1 on the doorstep is not the item, and its return window must not
+  // start yet.
+  const byParts = (order?.shipments || []).some((s) =>
+    (s.lines || []).some((l) => l.partId && idOf(l.itemId) === id));
+  if (byParts) {
+    const item = (order?.items || []).find((i) => idOf(i._id) === id);
+    const live = (item?.quantity || 0) - (cancelledQuantityByItem(order).get(id) || 0);
+    if ((deliveredQuantityByItem(order).get(id) || 0) < live) return null;
+  }
   const dates = (order?.shipments || [])
     .filter((s) =>
       s.status === SHIPMENT_STATUS.DELIVERED &&
@@ -366,10 +451,12 @@ export const validateProposedShipment = (order, proposed) => {
 
   for (const line of lines) {
     const id = idOf(line.itemId);
-    if (seen.has(id)) {
+    const part = line.partId ? idOf(line.partId) : '';
+    const key = part ? `${id}:${part}` : id;
+    if (seen.has(key) || seen.has(id) || (!part && [...seen].some((k) => k.startsWith(`${id}:`)))) {
       return { valid: false, message: `Item ${id} appears twice in the same shipment.` };
     }
-    seen.add(id);
+    seen.add(key);
 
     const qty = Number(line.quantity);
     if (!Number.isInteger(qty) || qty < 1) {
@@ -377,6 +464,23 @@ export const validateProposedShipment = (order, proposed) => {
     }
     if (!(order.items || []).some((i) => idOf(i._id) === id)) {
       return { valid: false, message: `Item ${id} is not part of this order.` };
+    }
+    if (part) {
+      // One supplier's part of an item bought from several: it must be an active
+      // part (when the workflow is loaded), and only its own units are owed.
+      const active = activePartIds(order, id);
+      if (active && !active.includes(part)) {
+        return { valid: false, message: 'That supplier part is no longer on this item. Refresh and try again.' };
+      }
+      const partLeft = remainingForPart(order, id, part);
+      if (qty > partLeft) {
+        return { valid: false, message: partLeft ? `Cannot ship ${qty} of this part — only ${partLeft} left to ship.` : 'This supplier part has already been shipped.' };
+      }
+      continue;
+    }
+    // A whole-item parcel after part parcels went would ship those parts twice.
+    if (partQuantities(order, id).size) {
+      return { valid: false, message: 'This item is being shipped part by part — ship each supplier part on its own.' };
     }
     const left = remaining.get(id) || 0;
     if (qty > left) {
@@ -403,6 +507,7 @@ export default {
   SHIPMENT_STATUS, SHIPMENT_STATUSES,
   shippedQuantityByItem, deliveredQuantityByItem, remainingToShip,
   deliveredAtForItem, deliveredAtForReward, isItemDelivered,
+  partQuantities, remainingForPart,
   rewardShipped, rewardDelivered, isFullyShipped, isFullyDelivered,
   hasShippedAnything, rollUpStatus, fulfilmentSummary, validateProposedShipment,
 };
