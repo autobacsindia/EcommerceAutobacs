@@ -826,7 +826,7 @@ class CronService {
         }
       }
       const result = await postEtaReminders(now);
-      console.log(`[CronService] Delivery-date reminders: due=${result.due} posted=${result.posted} failed=${result.failed}`);
+      console.log(`[CronService] Delivery-date reminders: due=${result.due} posted=${result.posted} failed=${result.failed}${result.missing ? ` no-date=${result.missing} nudged=${result.nudged}` : ""}`);
       // Some did not post: let a later run today post those (the rest are not repeated).
       if (result.failed && this.redis) await this.redis.del(marker).catch(() => {});
       return result;

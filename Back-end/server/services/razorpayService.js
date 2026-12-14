@@ -28,6 +28,7 @@ import { describeGatewayRefundError, gatewayDescription } from '../utils/gateway
 import { unrecordedGatewayRefunds, sumPaise } from '../utils/refundReconcile.js';
 import { fromPaise } from '../utils/money.js';
 import { syncOrderPaymentStatus } from './orderPaymentStatusService.js';
+import { creditSalesCoupon } from '../utils/salesCouponCredit.js';
 
 // Bounds on the refund listings below. A payment has a handful of refunds at most; the
 // account-wide fallback scans every refund created since the payment, which for this
@@ -451,10 +452,12 @@ class RazorpayService {
             return;
           }
           // Self-heal the order axis if a prior partial run left it unlinked/unpaid.
-          if (String(order.payment) !== String(existing._id) || order.paymentStatus !== 'paid' || (gatewayOffer && !order.gatewayOffer) || !order.paymentVerification?.verifiedAt) {
+          if (String(order.payment) !== String(existing._id) || order.paymentStatus !== 'paid' || (gatewayOffer && !order.gatewayOffer) || !order.paymentVerification?.verifiedAt
+            || (order.salesCoupon?.seller && !order.salesUser)) {
             order.payment = existing._id;
             order.paymentStatus = 'paid';
             stampRazorpayVerified(order, paymentData.id);
+            creditSalesCoupon(order);
             if (gatewayOffer && !order.gatewayOffer) order.gatewayOffer = gatewayOffer;
             await orderRepository.save(order, session);
           }
@@ -532,6 +535,8 @@ class RazorpayService {
         // Payment axis is authoritative here — set it directly (idempotent on retry).
         order.paymentStatus = 'paid';
         stampRazorpayVerified(order, paymentData.id);
+        // A salesman coupon priced this order → credit the seller now that it is paid.
+        creditSalesCoupon(order);
         if (gatewayOffer) order.gatewayOffer = gatewayOffer;
         await orderRepository.save(order, session);
 

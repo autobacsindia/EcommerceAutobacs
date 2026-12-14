@@ -11,9 +11,9 @@
  * Pure functions: no I/O.
  */
 
-import { shippedQuantityByItem, deliveredQuantityByItem, SHIPMENT_STATUS } from './orderFulfilment.js';
+import { shippedQuantityByItem, deliveredQuantityByItem, SHIPMENT_STATUS, remainingForPart, committedTally } from './orderFulfilment.js';
 import { cancelledQuantityByItem } from './orderCancellation.js';
-import { isSplit, partsState, partsView, waitingText } from './supplierParts.js';
+import { isSplit, partsState, partsView, waitingText, activeParts } from './supplierParts.js';
 
 export const STOCK = Object.freeze({
   PENDING: 'pending',
@@ -238,6 +238,44 @@ export function lineStage(order, wfLine, quantities = null) {
   }
 }
 
+/**
+ * Bought from two or more suppliers at once: each supplier ships its own part, so
+ * the line is dispatched PART BY PART — one parcel per part, with its own proof,
+ * courier and tracking number. A line split once but now down to one active part
+ * (a supplier changed) ships like any other line.
+ */
+export const shipsByPart = (wfLine) => isSplit(wfLine) && activeParts(wfLine.parts).length > 1;
+
+/**
+ * Each active part's parcel on a part-shipped line: partId → the newest parcel that
+ * carries it and is not lost (null when it has none yet).
+ */
+export function partParcels(order, itemId) {
+  const id = idOf(itemId);
+  const out = new Map();
+  for (const s of order?.shipments || []) {
+    if (s.status === SHIPMENT_STATUS.LOST) continue;
+    for (const l of s.lines || []) {
+      if (!l.partId || idOf(l.itemId) !== id) continue;
+      const prev = out.get(idOf(l.partId));
+      if (!prev || (s.sequence || 0) > (prev.sequence || 0)) out.set(idOf(l.partId), s);
+    }
+  }
+  return out;
+}
+
+/** "(1 of 2 parts shipped)" / "(1 of 2 parts delivered)" while a part-shipped line is part way. */
+function partsShipNote(wfLine, stage, parcels) {
+  const active = activeParts(wfLine.parts);
+  const went = active.filter((p) => parcels.has(idOf(p._id))).length;
+  if (stage === STAGE.SHIPPED) {
+    const arrived = active.filter((p) => parcels.get(idOf(p._id))?.status === SHIPMENT_STATUS.DELIVERED).length;
+    return arrived > 0 && arrived < active.length ? ` (${arrived} of ${active.length} parts delivered)` : '';
+  }
+  if (stage === STAGE.DELIVERED || stage === STAGE.CANCELLED) return '';
+  return went > 0 ? ` (${went} of ${active.length} parts shipped)` : '';
+}
+
 /** Units of a line still owed and not yet in a parcel — what a proof upload would ship. */
 export function unshippedQuantity(order, itemId) {
   const id = idOf(itemId);
@@ -261,6 +299,9 @@ export function workflowView(order, { returnRefund = RETURN_REFUND.UNKNOWN } = {
     delivered: deliveredQuantityByItem(order),
     cancelled: cancelledQuantityByItem(order),
   };
+  // Counted once per order, and only if some line ships part by part.
+  let committed = null;
+  const tally = () => (committed ??= committedTally(order));
   const finished = FINISHED_ORDER_STATUSES.has(order.status);
   const returned = order.status === 'returned';
   // A cancelled line's label says where ITS refund stands; the order's one pill says the
@@ -289,18 +330,43 @@ export function workflowView(order, { returnRefund = RETURN_REFUND.UNKNOWN } = {
     if (stage === STAGE.CANCELLED) cancelStates.push(cancelRefundState(order, l.itemId));
     const split = isSplit(l) && !finished;
     const parts = split ? partsState(l.parts) : null;
-    // "Payment Pending (1 of 2 parts)": how far a split line's parts have got.
-    const partsNote = parts && parts.active.length > 1 && [STAGE.PAYMENT_PENDING, STAGE.TO_SHIP].includes(stage)
-      ? ` (${parts.active.length - parts.waiting.length} of ${parts.active.length} parts ordered)` : '';
+    const byPart = shipsByPart(l);
+    // How far a part-shipped line's parcels have got wins; else "(1 of 2 parts ordered)".
+    const parcels = byPart ? partParcels(order, l.itemId) : null;
+    const shipNote = byPart && !finished ? partsShipNote(l, stage, parcels) : '';
+    const partsNote = shipNote || (parts && parts.active.length > 1 && [STAGE.PAYMENT_PENDING, STAGE.TO_SHIP].includes(stage)
+      ? ` (${parts.active.length - parts.waiting.length} of ${parts.active.length} parts ordered)` : '');
+    let partNo = 0;
     return {
       ...l,
       itemId: idOf(l.itemId),
       stage,
       stageLabel: `${labelOf(stage, l.itemId)}${partsNote}`,
       split: isSplit(l),
-      supplierParts: partsView(l),
+      shipByPart: byPart,
+      supplierParts: partsView(l).map((p) => {
+        if (!byPart || p.status !== 'active') return p;
+        partNo += 1;
+        const parcel = parcels.get(p.id);
+        return {
+          ...p,
+          partNo,
+          // Units of this part still to dispatch (0 once its parcel has gone).
+          unshipped: finished ? 0 : remainingForPart(order, l.itemId, p.id, { tally: tally(), cancelled: quantities.cancelled }),
+          parcel: parcel ? {
+            id: idOf(parcel._id),
+            sequence: parcel.sequence,
+            status: parcel.status,
+            courier: parcel.carrier?.name || '',
+            trackingNumber: parcel.trackingNumber || '',
+            shippedAt: parcel.shippedAt || null,
+            deliveredAt: parcel.deliveredAt || null,
+          } : null,
+        };
+      }),
       // A split line ships only once EVERY active part is paid: what it still waits for.
-      partsWaiting: parts && !parts.allOrdered && [STAGE.TO_SHIP, STAGE.PAYMENT_PENDING].includes(stage) ? waitingText(l.parts) || 'a supplier part' : '',
+      // Not for a part-shipped line: each paid part goes on its own meanwhile.
+      partsWaiting: !byPart && parts && !parts.allOrdered && [STAGE.TO_SHIP, STAGE.PAYMENT_PENDING].includes(stage) ? waitingText(l.parts) || 'a supplier part' : '',
     };
   });
 

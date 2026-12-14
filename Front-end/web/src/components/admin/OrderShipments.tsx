@@ -10,6 +10,7 @@ import { formatLongDateIST } from '@/lib/datetime';
 import { OTHER_CARRIER_CODE } from '@/lib/orderStatusUpdate';
 import { usePanel } from '@/lib/usePanel';
 import { DateField } from '@/components/ui/DateField';
+import { parcelPartLabel, type ParcelPartFields } from '@/lib/parcelPart';
 
 /**
  * Admin — the parcels an order left in.
@@ -32,7 +33,7 @@ interface Carrier {
   custom?: boolean;
 }
 
-interface ShipmentLine {
+interface ShipmentLine extends ParcelPartFields {
   itemId: string;
   quantity: number;
 }
@@ -286,8 +287,8 @@ export default function OrderShipments({ orderId, itemNames, rewardName, onChang
   */
   const describe = (shipment: Shipment) => {
     const parts = shipment.lines.map((l) => ({
-      key: String(l.itemId),
-      label: `${itemNames[String(l.itemId)] || 'Item'} × ${l.quantity}`,
+      key: l.partId ? `${l.itemId}:${l.partId}` : String(l.itemId),
+      label: `${itemNames[String(l.itemId)] || 'Item'}${parcelPartLabel(l) ? ` (${parcelPartLabel(l)})` : ''} × ${l.quantity}`,
     }));
     if (shipment.includesReward && rewardName) {
       parts.push({ key: 'reward', label: `🎁 ${rewardName} × 1` });

@@ -44,6 +44,7 @@ import { sendTemplate, LOG_PROVIDER } from './provider.js';
 import { isOptedOut } from './optOutService.js';
 import { takeDailySlot } from './dailyLimit.js';
 import { STILL_ON_IT_LINES } from '../../utils/orderProgressEmail.js';
+import { delayDateLine, parseDelayKey } from '../../utils/parcelDelay.js';
 import { enqueueOrderPush } from '../appPush/orderPush.js';
 import { customerSnapshot } from '../customerMessageLog.js';
 import returnRequestRepository from '../../repositories/returnRequestRepository.js';
@@ -57,6 +58,9 @@ const LOG_EVENT = {
   shipped: 'order_shipped',
   out_for_delivery: 'order_out_for_delivery',
   delivery_failed: 'order_delivery_failed',
+  // A parcel running late (services/parcelDelayNoticeService.js). Sent only once its
+  // template is approved at Meta and named in Railway (WHATSAPP_TEMPLATE_ORDER_DELAYED).
+  delayed: 'order_delayed',
   delivered: 'order_delivered',
   cancelled: 'order_cancelled',
   payment_failed: 'payment_failed',
@@ -142,6 +146,11 @@ export function buildTemplateParams(order, status, { shipment = null, user = nul
       return [name, ref, trackLink];
     case 'delivered':
       return [name, ref, `${origin}/contact`];
+    case 'delayed':
+      // `stage` carries the delay key ('date-…' / 'late-…'): the message says what
+      // was decided, never a staff-only reason.
+      if (!parseDelayKey(stage)) return null;
+      return [name, ref, delayDateLine(stage), `${origin}/contact`];
     case 'cancelled':
       return [name, ref, cancelReason(order)];
     case 'payment_failed':

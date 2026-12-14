@@ -186,7 +186,8 @@ describe('filters', () => {
     ['to_pay', ['PR-0003', 'PR-0002']],
     ['open', ['PR-0003', 'PR-0002', 'PR-0001']],
     ['on_hold', ['PR-0003']],
-    ['paid', ['PR-0005', 'PR-0004']],
+    // Latest payment first: PR-0004's money moved on 1 Nov; PR-0005 has no transaction time.
+    ['paid', ['PR-0004', 'PR-0005']],
     ['declined', ['PR-0006']],
     ['cancelled', ['PR-0007']],
   ])('status %s', async (status, expected) => {
@@ -240,10 +241,10 @@ describe('filters', () => {
 
 describe('sort', () => {
   beforeEach(() => seed(
-    doc({ amount: 300, status: 'paid', payment: { paidAt: new Date(T0 + 5e6) } }),
-    doc({ amount: 900, status: 'paid', payment: { paidAt: new Date(T0 + 1e6) } }),
+    doc({ amount: 300, status: 'paid', payment: { paidAt: new Date(T0 + 5e6), transactionAt: new Date(T0 + 5e6) } }),
+    doc({ amount: 900, status: 'paid', payment: { paidAt: new Date(T0 + 1e6), transactionAt: new Date(T0 + 1e6) } }),
     doc({ amount: 100 }),
-    doc({ amount: 600, status: 'paid', payment: { paidAt: new Date(T0 + 9e6) } }),
+    doc({ amount: 600, status: 'paid', payment: { paidAt: new Date(T0 + 9e6), transactionAt: new Date(T0 + 9e6) } }),
   ));
 
   it.each([
@@ -261,6 +262,20 @@ describe('sort', () => {
     expect(numbers(await pr.list(admin, { status: 'paid', sort: 'paid_recent' }))).toEqual(['PR-0004', 'PR-0001', 'PR-0002']);
   });
 
+  it('the paid list opens on latest payment first; newest (raised) only when asked', async () => {
+    const opened = await pr.list(admin, { status: 'paid' });
+    expect(opened.sort).toBe('paid_recent');
+    expect(numbers(opened)).toEqual(['PR-0004', 'PR-0001', 'PR-0002']);
+    const raised = await pr.list(admin, { status: 'paid', sort: 'newest' });
+    expect(raised.sort).toBe('newest');
+    expect(numbers(raised)).toEqual(['PR-0004', 'PR-0002', 'PR-0001']);
+  });
+
+  it('every other tab still opens on newest', async () => {
+    expect((await pr.list(admin, {})).sort).toBe('newest');
+    expect((await pr.list(admin, { status: 'to_pay' })).sort).toBe('newest');
+  });
+
   it('recently paid anywhere else falls back to newest', async () => {
     const res = await pr.list(admin, { sort: 'paid_recent' });
     expect(res.sort).toBe('newest');
@@ -269,6 +284,59 @@ describe('sort', () => {
 
   it('an unknown sort is newest', async () => {
     expect((await pr.list(admin, { sort: 'random' })).sort).toBe('newest');
+  });
+});
+
+/*
+  Accounts (2026-12-14): "the payments already paid should be in the manner of
+  latest payments done". The money's time (transactionAt) decides, not when the
+  request was raised or when the payment was recorded here (paidAt).
+*/
+describe('paid list: latest payment done first', () => {
+  const at = (h) => new Date(T0 + h * 3600e3);
+  const paid = (h, recordedH, over = {}) => doc({
+    status: 'paid', ...over,
+    payment: { paidAt: at(recordedH), ...(h == null ? {} : { transactionAt: at(h) }) },
+  });
+
+  it('orders by when the money moved, not when raised or recorded', async () => {
+    await seed(
+      paid(10, 100), // raised first; paid at hour 10 but recorded much later
+      paid(30, 31), // paid last
+      paid(20, 20), // raised last
+    );
+    expect(numbers(await pr.list(admin, { status: 'paid' }))).toEqual(['PR-0002', 'PR-0003', 'PR-0001']);
+  });
+
+  it('an old payment with no transaction time lists after the dated ones, newest record first', async () => {
+    await seed(paid(null, 50), paid(5, 6), paid(null, 60), paid(40, 41));
+    expect(numbers(await pr.list(admin, { status: 'paid' }))).toEqual(['PR-0004', 'PR-0002', 'PR-0003', 'PR-0001']);
+  });
+
+  it('a payment whose time is edited moves to its new place', async () => {
+    await seed(paid(10, 10), paid(20, 20));
+    await PaymentRequest.collection.updateOne({ number: 'PR-0001' }, { $set: { 'payment.transactionAt': at(30) } });
+    expect(numbers(await pr.list(admin, { status: 'paid' }))).toEqual(['PR-0001', 'PR-0002']);
+  });
+
+  it('pages: every paid row once, in order, across ties and rows with no time, filters kept', async () => {
+    // 70 paid (some share a time, 7 have none) + 10 unpaid that must never show.
+    await seed(
+      ...Array.from({ length: 70 }, (_, i) => paid(i % 10 === 3 ? null : i % 20, 50 + (i % 4), { team: i % 2 ? 'marketing' : 'sales' })),
+      ...Array.from({ length: 10 }, () => doc({ status: 'approved' })),
+    );
+    const rows = await all(admin, { status: 'paid' });
+    expect(rows).toHaveLength(70);
+    expect(new Set(rows.map((r) => r.id)).size).toBe(70);
+    const raw = await PaymentRequest.collection.find({}, { projection: { 'payment.transactionAt': 1 } }).toArray();
+    const tx = new Map(raw.map((r) => [String(r._id), r.payment?.transactionAt ? r.payment.transactionAt.getTime() : -Infinity]));
+    const times = rows.map((r) => tx.get(String(r.id)));
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+    expect(times.slice(-7).every((t) => t === -Infinity)).toBe(true);
+
+    const mine = await all(marketing, { status: 'paid' });
+    expect(mine).toHaveLength(35);
+    expect(mine.every((r) => r.team === 'marketing' && r.status === 'paid')).toBe(true);
   });
 });
 

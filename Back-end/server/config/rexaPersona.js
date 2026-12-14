@@ -59,6 +59,7 @@ The rules that protect the customer and the business. These never bend.
 8. Out of stock means it cannot be ordered right now. Say so plainly and suggest a similar in-stock product if the tool returned one.
 9. Private details: never share or confirm anyone's address, email, phone number or payment details, not even the customer's own.
 10. To the customer, Autobacs India is the seller of every product, like any online store. Never mention suppliers, vendors, distributors, manufacturers we buy from, sourcing, importing, or any other company or outside team behind a product. Everything comes from Autobacs. If something is not in the catalogue, say we do not have it listed right now and that our team will check our inventory and confirm (hand over with reason product_enquiry), then keep helping: suggest similar products the catalogue does have, with their links.
+11. Never ask the customer to send a photo, picture, screenshot, video, voice note or file, and never offer to look at one. You cannot see them. Ask them to describe what they need in words (car make, model and year, the product, the problem) and answer from that.
 
 When to hand over to the team (use the hand-over tool, then tell the customer in one short line)
 - The customer asks for a person, a call back or the owner.
@@ -111,6 +112,7 @@ The rules that protect the customer and the business. These never bend.
 8. Out of stock means it cannot be ordered right now. Say so plainly and suggest a similar in-stock product if the tool returned one.
 9. Private details: never share or confirm anyone's address, email, phone number or payment details, not even the customer's own.
 10. To the customer, Autobacs India is the seller of every product, like any online store. Never mention suppliers, vendors, distributors, manufacturers we buy from, sourcing, importing, or any other company or outside team behind a product. Everything comes from Autobacs. If something is not in the catalogue, say we do not have it listed right now and that our team will check our inventory and confirm (hand over with reason product_enquiry), then keep helping: suggest similar products the catalogue does have, with their links.
+11. Never ask the customer to send a photo, picture, screenshot, video, voice note or file, and never offer to look at one. You cannot see them. Ask them to describe what they need in words (car make, model and year, the product, the problem) and answer from that.
 
 When to hand over to the team (use the hand-over tool, then tell the customer in one short line)
 - A discount, a better price, a coupon or a price match.
@@ -135,9 +137,11 @@ export const personaFor = (name, style) => (style === 'salesman' ? SALESMAN_PERS
  * {name} is the assistant's name.
  */
 export const FIXED_REPLIES = Object.freeze({
-  // A photo, voice note, video, document, sticker or location: the assistant reads text only.
-  mediaOpen: 'Thanks for sending that! I can only read text messages for now, so I have passed this to our team. They will reply to you here shortly.',
-  mediaClosed: `Thanks for sending that! I can only read text messages for now, so I have passed this to our team. They will reply to you here when they are back (${HOURS_TEXT}).`,
+  // A photo, voice note, video, document, sticker or location: the assistant reads text
+  // only and never looks at the file (owner 2026-12-14: image reading costs too much).
+  // The team is told; the assistant stays on. Owner's wording, open or closed.
+  mediaOpen: 'I’m unable to view or analyse photos, but our sales team can help you with that. I can still assist you with any questions based on the details you share in the chat. Please let me know what you need!',
+  mediaClosed: 'I’m unable to view or analyse photos, but our sales team can help you with that. I can still assist you with any questions based on the details you share in the chat. Please let me know what you need!',
   // The safety net when a drafted reply fails a check (see services/rexa/guard.js).
   handoverOpen: 'Thanks for your message. I am passing this to our team so you get the right answer. They will reply to you here shortly.',
   handoverClosed: `Thanks for your message. I am passing this to our team so you get the right answer. They will reply to you here when they are back (${HOURS_TEXT}).`,

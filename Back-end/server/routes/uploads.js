@@ -10,7 +10,7 @@
  */
 import express from "express";
 import { asyncHandler } from "../middleware/errorMiddleware.js";
-import { protect, adminOrMarketing } from "../middleware/authMiddleware.js";
+import { protect, adminOrTeams } from "../middleware/authMiddleware.js";
 import { generateUploadSignature, deleteManyFromCloudinary } from "../utils/cloudinaryHelpers.js";
 import { storageProvider } from "../config/storage.js";
 import { enqueueVariantGeneration } from "../queue/queues.js";
@@ -38,7 +38,16 @@ const ALLOWED_FOLDERS = {
  * The folders the marketing team may upload into: blog, media, banners, spin
  * prizes, and the catalogue (products, brands, categories, vehicles) it edits.
  */
-const MARKETING_FOLDERS = ["articles", "media", "promos", "spin", "products", "brands", "categories", "vehicles", "installers"];
+const MARKETING_FOLDERS = ["articles", "media", "promos", "spin", "products", "brands", "categories", "vehicles"];
+
+/**
+ * The folders each team may upload into. Operations manages the installer map
+ * (owner, 2026-12-14), so it gets installer photos and nothing else.
+ */
+const TEAM_FOLDERS = { marketing: MARKETING_FOLDERS, operations: ["installers"] };
+const uploaders = adminOrTeams(...Object.keys(TEAM_FOLDERS));
+/** Folder keys this user may write to; admins pass every check before this is read. */
+const foldersFor = (user) => TEAM_FOLDERS[user?.staff?.team] ?? [];
 
 /** A 24-char hex Mongo ObjectId — the only per-entity subfolder we accept. */
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
@@ -49,12 +58,12 @@ const OBJECT_ID = /^[a-f0-9]{24}$/i;
 router.post(
   "/signature",
   protect,
-  adminOrMarketing,
+  uploaders,
   asyncHandler(async (req, res) => {
     const key = typeof req.body?.folder === "string" ? req.body.folder : "products";
     // Marketing uploads only into its own areas — never catalogue imagery, and
     // never by falling back to the products folder on an unknown key.
-    if (req.user.role !== "admin" && !MARKETING_FOLDERS.includes(key)) {
+    if (req.user.role !== "admin" && !foldersFor(req.user).includes(key)) {
       return res.status(403).json({ success: false, message: "You can't upload images into that folder." });
     }
     let folder = ALLOWED_FOLDERS[key] || ALLOWED_FOLDERS.products;
@@ -110,14 +119,14 @@ router.post(
 router.post(
   "/cleanup",
   protect,
-  adminOrMarketing,
+  uploaders,
   asyncHandler(async (req, res) => {
     const raw = Array.isArray(req.body?.publicIds) ? req.body.publicIds : [];
     // Marketing may only tidy up the folders it can upload into — never catalogue
     // imagery. A trailing "/" stops "autobacs/media" matching "autobacs/media-x".
     const prefixes = req.user.role === "admin"
       ? ["autobacs/"]
-      : MARKETING_FOLDERS.map((k) => `${ALLOWED_FOLDERS[k]}/`);
+      : foldersFor(req.user).map((k) => `${ALLOWED_FOLDERS[k]}/`);
     // Only our own folders, capped — never let a client delete an arbitrary asset.
     const ids = raw
       .filter((id) => typeof id === "string" && !id.includes("..") && prefixes.some((p) => id.startsWith(p)))

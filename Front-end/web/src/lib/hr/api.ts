@@ -10,6 +10,7 @@
 import apiClient from '@/lib/api-client';
 import { ApiError } from '@/lib/api-types';
 import type {
+  EmployeeDevice,
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
   AttendanceReason, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OvertimeDecision, OvertimeItem, Page, Payslip, PayrollRun, PolicySettingsInput,
   SalaryInput, SalaryStructure, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
@@ -87,6 +88,11 @@ export const hrApi = {
     apiClient.patch<{ shift: Shift }>(`/hr/shifts/${seg(id)}`, { ...input, rev, reason }, WRITE),
   updatePolicy: (rev: number, input: PolicySettingsInput, reason = '') =>
     apiClient.patch<{ settings: HrSettings }>('/hr/settings', { ...input, rev, reason }, WRITE),
+  /** Phones this employee punches from: the active one and any waiting for HR. */
+  employeeDevices: (id: string) => apiClient.get<{ items: EmployeeDevice[] }>(`/hr/employees/${seg(id)}/devices`),
+  /** Approve a phone parked as "waiting for HR" (a second phone change inside the cooldown). */
+  approveDevice: (id: string, deviceId: string) =>
+    apiClient.post<{ device: EmployeeDevice }>(`/hr/employees/${seg(id)}/devices/${seg(deviceId)}/approve`, {}, WRITE),
   /** One employee's month: days + the counts they are paid on (all server-computed). */
   employeeMonth: (id: string, month: string) =>
     apiClient.get<EmployeeMonth>(`/hr/employees/${seg(id)}/attendance${qs({ month })}`),
