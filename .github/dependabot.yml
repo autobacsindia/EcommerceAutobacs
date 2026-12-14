@@ -30,6 +30,17 @@ updates:
       # path-to-regexp v8 rejects `*` routes. Remove this once that migration lands.
       - dependency-name: "express"
         update-types: ["version-update:semver-major"]
+      # ioredis 6 defaults to RESP3 and we hand our own clients to BullMQ, which
+      # still pins ioredis 5; CI has no real Redis, so it cannot catch a break
+      # (closed #1156). Revisit when BullMQ supports ioredis 6.
+      - dependency-name: "ioredis"
+        update-types: ["version-update:semver-major"]
+      # Sentry 11 must move node + profiling-node together and changes PII
+      # collection defaults (dataCollection) — a planned migration (closed #1155).
+      - dependency-name: "@sentry/node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@sentry/profiling-node"
+        update-types: ["version-update:semver-major"]
     groups:
       backend-deps:
         # One PR for all non-major bumps; majors still come as individual PRs
@@ -56,6 +67,11 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(deps)"
+    ignore:
+      # TypeScript 7 (native rewrite) breaks Next.js 15 loading next.config.ts
+      # (closed #1157). Revisit when Next.js supports TS 7.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       frontend-deps:
         update-types:
