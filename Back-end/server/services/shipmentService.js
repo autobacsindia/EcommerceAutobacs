@@ -109,6 +109,13 @@ class ShipmentService {
       const lines = source.map((l) => ({
         itemId: String(l.itemId),
         quantity: Number(l.quantity),
+        // One supplier's part of a split item (utils/orderFulfilment.js): snapshot.
+        ...(l.partId ? {
+          partId: String(l.partId),
+          partNo: l.partNo || undefined,
+          partCount: l.partCount || undefined,
+          partWhat: l.partWhat || undefined,
+        } : {}),
       }));
 
       /*
@@ -120,10 +127,16 @@ class ShipmentService {
         "put the goodie in" the moment a parcel completes it, and validation then
         rejects the whole shipment with "this order has no goodie to send".
       */
+      // Measured on the order as it would be with this box shipped, so a box that
+      // carries one supplier part of an item does not count as finishing it.
       const completesOrder =
         outstanding.length > 0 &&
-        outstanding.every((o) =>
-          lines.some((l) => l.itemId === o.itemId && l.quantity >= o.quantity));
+        remainingToShip({
+          items: order.items,
+          cancellations: order.cancellations,
+          workflow: order.workflow,
+          shipments: [...(order.shipments || []), { status: SHIPMENT_STATUS.SHIPPED, lines }],
+        }).length === 0;
       const includesReward =
         payload.includesReward ?? (completesOrder && owesGoodie(order) && !rewardShipped(order));
 

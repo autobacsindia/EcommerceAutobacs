@@ -1285,6 +1285,28 @@ class OrderRepository extends BaseRepository {
     return res.modifiedCount > 0;
   }
 
+  /**
+   * Conditional write to one in-transit parcel's `delayNotice`
+   * (services/parcelDelayNoticeService.js). `cond` keys are relative to
+   * delayNotice ('$or' allowed, one level); true when the parcel matched and changed.
+   */
+  async updateDelayNoticeIf(orderId, shipmentId, cond, { set = {}, unset = {} } = {}) {
+    const rel = (c) => Object.fromEntries(Object.entries(c).map(([k, v]) => (k === '$or'
+      ? [k, v.map(rel)]
+      : [`delayNotice.${k}`, v])));
+    const filter = {
+      _id: orderId,
+      shipments: { $elemMatch: { _id: new mongoose.Types.ObjectId(String(shipmentId)), status: 'shipped', ...rel(cond) } },
+    };
+    const path = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [`shipments.$.delayNotice.${k}`, v]));
+    const update = {
+      ...(Object.keys(set).length ? { $set: path(set) } : {}),
+      ...(Object.keys(unset).length ? { $unset: path(unset) } : {}),
+    };
+    const res = await Order.updateOne(filter, update);
+    return res.modifiedCount > 0;
+  }
+
   async updateShipmentIf(orderId, shipmentId, expect, set, event, { unset = {} } = {}) {
     const match = Object.fromEntries(Object.entries(expect).map(([k, v]) => [k, v]));
     return Order.findOneAndUpdate(

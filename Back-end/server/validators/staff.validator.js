@@ -521,6 +521,8 @@ export const validateShipWithProof = [
   ...deliveryPartnerFields(),
   body('courierName').optional({ values: 'falsy' }).isString().trim().isLength({ max: 80 }).withMessage('Courier name is too long'),
   body('trackingNumber').optional({ values: 'falsy' }).isString().trim().isLength({ max: 80 }).withMessage('Tracking number is too long'),
+  // One supplier's part of an item bought from several (that item is then the only one in itemIds).
+  body('partId').optional({ values: 'falsy' }).isMongoId().withMessage('Invalid supplier part'),
 ];
 
 /** Our own warehouse: no supplier proof, but the courier and tracking number are required. */

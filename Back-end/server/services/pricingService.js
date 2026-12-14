@@ -38,6 +38,7 @@ import { applyFestivalOffer, resolveFestivalSetting } from '../utils/festivalOff
 import { isOfferLiveForPricing } from './festivalOfferService.js';
 import { loadAccountType, B2B_NO_OFFERS_MESSAGE, B2B_OFFER_ERROR_CODE } from './customerTypeService.js';
 import { BUYER_TYPES } from '../config/buyer.js';
+import { canSell } from '../config/staff.js';
 import deliveryFeeService, { OFFER_ERROR } from './deliveryFeeService.js';
 
 /** Shown when a delivery-dependent saving (free-delivery coupon) is tried before a PIN. */
@@ -105,7 +106,7 @@ export { effectivePrice };
  * scoping/pricing fields) and the raw delivery-fee block kept for the order snapshot.
  */
 export function toPublicQuote(quote) {
-  const { orderItems: _orderItems, deliveryFeeBlock: _block, ...publicQuote } = quote;
+  const { orderItems: _orderItems, deliveryFeeBlock: _block, salesSeller: _seller, ...publicQuote } = quote;
   return publicQuote;
 }
 
@@ -459,6 +460,18 @@ class PricingService {
       hard 400 at checkout. Ordinary coupons skip this entirely — `coupon.affiliate` is
       null and nothing below changes.
     */
+    /*
+      ── Salesman coupon gate (only for coupons a GTM salesperson made) ─────────
+      The seller must still be an active GTM seller: a resigned or moved salesperson's
+      unused coupons stop working, the same way suspending an affiliate stops theirs.
+      The seller is reported back so the order can snapshot who sold it.
+    */
+    let seller = null;
+    if (coupon.salesUser) {
+      seller = await userRepository.getSellerIdentity(coupon.salesUser, session);
+      if (!seller || !canSell(seller)) throw new CouponRejected(REASON.INACTIVE);
+    }
+
     if (coupon.affiliate) {
       const veto = await affiliateCouponGate(
         coupon,
@@ -525,7 +538,7 @@ class PricingService {
       freeShipping = true;
     }
 
-    return { coupon, goodsDiscountPaise, freeShipping, campaign, campaignTier, productTierPricing };
+    return { coupon, goodsDiscountPaise, freeShipping, campaign, campaignTier, productTierPricing, seller };
   }
 
   /**
@@ -585,6 +598,7 @@ class PricingService {
     let goodsCouponPaise = 0;
     let couponFreeShipping = false;
     let appliedCoupon = null;
+    let salesSeller = null;
     let couponError = null;
     let couponErrorCode = null;
     let appliedCampaign = null;
@@ -597,12 +611,15 @@ class PricingService {
       couponErrorCode = B2B_OFFER_ERROR_CODE;
     } else if (couponCode && String(couponCode).trim()) {
       try {
-        const { coupon, goodsDiscountPaise, freeShipping, campaign, campaignTier, productTierPricing } =
+        const { coupon, goodsDiscountPaise, freeShipping, campaign, campaignTier, productTierPricing, seller } =
           await this._evaluateCoupon(couponCode, orderItems, userId, session, new Date(), buyer);
         goodsCouponPaise = goodsDiscountPaise;
         // Resolved against the delivery fees once they are known (below).
         couponFreeShipping = Boolean(freeShipping);
         appliedCoupon = { code: coupon.code, type: coupon.type, value: coupon.value };
+        // A salesman coupon names its seller (attribution only — orderService snapshots it;
+        // toPublicQuote keeps it off the browser).
+        if (seller) salesSeller = { coupon: coupon._id, code: coupon.code, id: seller._id, name: seller.name || '' };
         /*
           Reported for EITHER ladder. This field is not merely display: orderService
           keys `_applyCampaign` off it, and that is what consumes the campaign's
@@ -798,6 +815,9 @@ class PricingService {
       tax: fromPaise(taxPaise),
       totalAmount: fromPaise(totalPaise),
       appliedCoupon,
+      // Internal: the salesman coupon's seller, only while that coupon actually priced
+      // this cart (stripped from public quotes by toPublicQuote).
+      salesSeller: appliedCoupon ? salesSeller : null,
       appliedCampaign,
       /*
         Per-line breakdown — present only for a product-tier campaign, null otherwise.

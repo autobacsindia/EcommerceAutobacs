@@ -278,6 +278,19 @@ class OrderService {
               the live affiliate — so changing someone's rate never reprices old orders.
             */
             ...(affiliateAttribution && { affiliate: affiliateAttribution }),
+            /*
+              A GTM salesman coupon priced this cart: snapshot who sold it. No money —
+              the discount is already in `discount`. The order is credited to them
+              (salesUser) only on the verified payment, in razorpayService.
+            */
+            ...(quote.salesSeller && {
+              salesCoupon: {
+                coupon: quote.salesSeller.coupon,
+                code: quote.salesSeller.code,
+                seller: quote.salesSeller.id,
+                sellerName: quote.salesSeller.name,
+              },
+            }),
             // Buyer identity + legal acceptance are resolved by the CALLER via
             // services/buyerService.js and passed in already validated. They are
             // spread conditionally so an individual order carries no empty

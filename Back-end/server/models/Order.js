@@ -174,6 +174,22 @@ const OrderSchema = new mongoose.Schema({
     }, { _id: false }),
     default: undefined,
   },
+  /*
+    The salesman coupon this website order was priced with (models/Coupon.js
+    `salesUser`), snapshotted at creation. Attribution only — no money: the
+    discount is already inside `discount`/`couponDiscount`. On the VERIFIED
+    payment (razorpayService.processPaymentSuccess) `seller` becomes `salesUser`
+    when the order has none, so an unpaid order never carries a seller.
+  */
+  salesCoupon: {
+    type: new mongoose.Schema({
+      coupon: { type: mongoose.Schema.Types.ObjectId, ref: "Coupon", required: true },
+      code: { type: String, required: true },
+      seller: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+      sellerName: { type: String, default: '' },
+    }, { _id: false }),
+    default: undefined,
+  },
   // Who credited this website order to a salesman, when, and the proof
   // (services/orderAttributionService.js). A permanent record: entries are never
   // removed. `from`/`to` null = "no one". No `changeId` = made before proof was required.
@@ -1095,6 +1111,20 @@ const OrderSchema = new mongoose.Schema({
     lines: [{
       itemId: { type: mongoose.Schema.Types.ObjectId, required: true },
       quantity: { type: Number, required: true, min: 1 },
+      /*
+        Set only when this box carries ONE supplier part of an item bought from
+        several suppliers (workflow.lines[].parts, utils/supplierParts.js): each
+        supplier ships its part in its own parcel, with its own courier and AWB.
+        The item counts as shipped / delivered only once every active part has
+        (utils/orderFulfilment.js). Snapshot of the part as it was when it left —
+        `partNo`/`partCount`/`partWhat` are for the customer's and the email's
+        wording and for readers that do not load the workflow. Absent on every
+        other parcel, so nothing that predates part dispatch changes.
+      */
+      partId: { type: mongoose.Schema.Types.ObjectId, default: undefined },
+      partNo: { type: Number, default: undefined },
+      partCount: { type: Number, default: undefined },
+      partWhat: { type: String, trim: true, maxlength: 120, default: undefined },
       _id: false
     }],
     /**
@@ -1176,6 +1206,24 @@ const OrderSchema = new mongoose.Schema({
       hash: String,
       sentAt: Date,
       claimHash: String,
+      claimedAt: Date
+    },
+    /*
+      The last "your order is running late" message the customer got about this
+      parcel — services/parcelDelayNoticeService.js. `key` is what was said
+      ('date-YYYY-MM-DD' = new expected date, 'late-YYYY-MM-DD' = that date has
+      passed), `day` the date it was about, `sentDay` the India day it went out
+      (at most one per parcel per day). `claimKey`/`claimedAt` is a short lease so
+      two workers cannot both send. Customer-facing content only: the staff-only
+      overdue reason is never part of it.
+    */
+    delayNotice: {
+      key: String,
+      day: String,
+      kind: String,
+      sentAt: Date,
+      sentDay: String,
+      claimKey: String,
       claimedAt: Date
     },
     estimatedDelivery: Date,

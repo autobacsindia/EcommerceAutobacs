@@ -69,6 +69,7 @@ import hotSoupRoutes from './hotSoup.js';
 import sprocketRoutes from './sprocket.js';
 import rexaWebRoutes from './rexaWeb.js';
 import whatsappChatsRoutes from './whatsappChats.js';
+import salesCouponRoutes from './salesCoupons.js';
 import hrRoutes from './hr/index.js';
 import chatRoutes from './chat.js';
 import warehouseRoutes from './warehouses.js';
@@ -232,6 +233,8 @@ apiRouter.use('/staff/hot-soup', hotSoupRoutes);
 apiRouter.use('/staff/sprocket', sprocketRoutes);
 // Customer WhatsApp chats (the assistant's conversations): own gate, GTM + admin only.
 apiRouter.use('/staff/whatsapp-chats', whatsappChatsRoutes);
+// GTM one-time salesman coupons: own gate (canSell) inside, before the /staff router.
+apiRouter.use('/staff/sales-coupons', salesCouponRoutes);
 apiRouter.use('/staff', staffRoutes);
 // HR system (docs/ADR-hr-system.md): employee profiles, attendance, leave, payroll.
 // protect + per-user limiter inside; role checks on every route (middleware/hrAuth.js).

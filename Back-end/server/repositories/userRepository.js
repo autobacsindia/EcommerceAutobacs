@@ -133,6 +133,13 @@ class UserRepository extends BaseRepository {
    * be handed a document missing `isVerified` (which would read as "unverified" and
    * silently deny a legitimate invitee).
    */
+  /** Who a salesman coupon credits: just enough to run config/staff.js canSell(). */
+  async getSellerIdentity(userId, session = null) {
+    let q = User.findById(userId).select('name role staff').lean();
+    if (session) q = q.session(session);
+    return q;
+  }
+
   async getCampaignIdentity(userId, session = null) {
     let q = User.findById(userId).select('email isVerified').lean();
     if (session) q = q.session(session);

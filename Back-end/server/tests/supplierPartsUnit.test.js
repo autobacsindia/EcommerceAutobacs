@@ -153,7 +153,11 @@ describe('teamWorkflow — a split line follows its parts', () => {
     const onePaid = partPaymentPaid(oneRaised, { partId: parts[0]._id });
     const v = workflowView(order(onePaid)).lines[0];
     expect(v).toMatchObject({ stage: STAGE.TO_SHIP, stageLabel: 'In Stock (1 of 2 parts ordered)', split: true });
-    expect(v.partsWaiting).toBe('Mount from B (not paid yet)');
+    // Two suppliers ship separately: the paid part does not wait for the other (shipsByPart).
+    expect(v).toMatchObject({ shipByPart: true, partsWaiting: '' });
+    expect(v.supplierParts.map((p) => [p.partNo, p.state, p.unshipped, p.parcel])).toEqual([
+      [1, 'ordered', 1, null], [2, 'to_order', 1, null],
+    ]);
     const allPaid = partPaymentPaid(partPaymentRaised(onePaid, { partId: parts[1]._id, ref: 'PR-2' }), { partId: parts[1]._id });
     const done = workflowView(order(allPaid)).lines[0];
     expect(done).toMatchObject({ stage: STAGE.WITH_SUPPLIER, partsWaiting: '' });

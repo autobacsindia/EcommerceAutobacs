@@ -5,7 +5,9 @@
  *
  * What must hold:
  *   - an order line can be split across suppliers; each part has its own payment
- *     (PR) and status; a split line ships only once EVERY active part is paid
+ *     (PR) and status; with 2+ suppliers each paid part is dispatched on its own
+ *     (its own parcel: proof, courier, tracking) and the item is shipped only once
+ *     every active part has gone (tests "dispatch per supplier part" below)
  *   - changing a supplier needs a reason; the old supplier stays as history (never
  *     deleted), with who / when / why, in the order history and the audit log
  *   - a waiting PR on the old supplier is cancelled the normal way; an approved one
@@ -49,6 +51,7 @@ const { default: AuditLog } = await import('../models/AuditLog.js');
 const { default: orderStatusService } = await import('../services/orderStatusService.js');
 const wf = await import('../services/teamWorkflowService.js');
 const { default: orderRepository } = await import('../repositories/orderRepository.js');
+const { default: shipmentService } = await import('../services/shipmentService.js');
 
 const BASE = '/api/v1';
 const PW = 'SecurePass123!';
@@ -146,7 +149,9 @@ describe('Supplier parts', () => {
     // No manual "ordered" / ship until the parts are paid.
     expect(line.actions).not.toContain('ship');
     expect(line.actions).not.toContain('ordered');
-    expect(line.partsWaiting).toMatch(/Jerry can from Trek N Trade.*Locking mount from Mount Co/);
+    // Two suppliers: each part is dispatched on its own once paid (no whole-item wait).
+    expect(line).toMatchObject({ shipByPart: true, partsWaiting: '' });
+    expect(line.actions).not.toContain('ship_part'); // nothing paid yet
     expect(res.body.order.history.some((h) => h.code === 'part_added' && h.by === 'Aromal S')).toBe(true);
   });
 
@@ -178,15 +183,131 @@ describe('Supplier parts', () => {
     line = await lineOf();
     expect(line.stage).toBe('payment_pending'); // the mount still waits
     expect(line.supplierParts.map((p) => p.state)).toEqual(['ordered', 'payment_pending']);
+    // Never one whole-item parcel for a 2-supplier item; the paid part may go alone.
     expect((await ship()).status).toBe(409);
+    expect(line.actions).toContain('ship_part');
+    expect((await shipPart(mount.id)).status).toBe(409); // not paid yet
 
     await approve(prMount.body.request.id);
     await pay(prMount.body.request.id);
     line = await lineOf();
-    expect(line).toMatchObject({ stage: 'with_supplier', partsWaiting: '' });
-    expect(line.actions).toContain('ship');
-    expect((await ship()).status).toBe(200);
+    expect(line).toMatchObject({ stage: 'with_supplier', partsWaiting: '', shipByPart: true });
+    expect(line.actions).not.toContain('ship');
+    expect((await ship()).status).toBe(409);
+    expect((await shipPart(can.id)).status).toBe(200);
+    expect((await shipPart(mount.id)).status).toBe(200);
     expect((await lineOf()).stage).toBe('shipped');
+  });
+
+  // ── Dispatch per supplier part (Aromal S, 12 Dec: "tracking for part 1 and part 2 required separately") ──
+
+  /** Two parts, both raised, approved and paid. */
+  async function twoPaidParts() {
+    await addPart('RK NEW POPULAR', 'Item');
+    const [p1, p2] = (await addPart('India Motor Stores', 'Comfort Shackles')).body.order.lines[0].supplierParts;
+    for (const [part, name] of [[p1, 'RK NEW POPULAR'], [p2, 'India Motor Stores']]) {
+      const pr = await raise({ partId: part.id, payee: bank(name) });
+      expect(pr.status).toBe(201);
+      await approve(pr.body.request.id);
+      expect((await pay(pr.body.request.id)).status).toBe(200);
+    }
+    return [p1, p2];
+  }
+  const shipPart = (partId, fields = {}) => procurement.session.form(`/staff/work/orders/${id}/ship`,
+    { itemIds: [item], partId, ...fields }, [{ field: 'photo', buffer: JPEG, name: 'p.jpg', type: 'image/jpeg' }]);
+
+  it('two parts shipped separately: one parcel each, own courier + tracking; item shipped only when both went', async () => {
+    const [p1, p2] = await twoPaidParts();
+    const emailSpy = jest.spyOn(shipmentService, '_enqueueShipmentEmail');
+
+    const r1 = await shipPart(p1.id, { courierName: 'DTDC', trackingNumber: 'D123456' });
+    expect(r1.status).toBe(200);
+    let o = r1.body.order;
+    let line = o.lines[0];
+    expect(line.stage).toBe('with_supplier');
+    expect(line.stageLabel).toBe('Ordered From Supplier (1 of 2 parts shipped)');
+    expect(line.unshipped).toBe(1); // the item is not shipped yet
+    expect(activeParts(line).map((p) => [p.partNo, p.parcel?.trackingNumber ?? null, p.unshipped])).toEqual([
+      [1, 'D123456', 0], [2, null, 1],
+    ]);
+    expect(o.parcels).toHaveLength(1);
+    expect(o.parcels[0].items).toEqual([{ name: expect.any(String), quantity: 1, part: 'Part 1 of 2 · Item' }]);
+    // The order is shipped (a parcel is moving) — the item still waits for part 2.
+    let db = await Order.findById(id).lean();
+    expect(db.status).toBe('shipped');
+    expect(db.shipments[0].lines[0]).toMatchObject({ partNo: 1, partCount: 2, partWhat: 'Item' });
+
+    // Same part again → refused, nothing new.
+    expect((await shipPart(p1.id, { trackingNumber: 'AGAIN' })).status).toBe(409);
+
+    const r2 = await shipPart(p2.id, { courierName: 'Delhivery', trackingNumber: '456789' });
+    expect(r2.status).toBe(200);
+    o = r2.body.order;
+    line = o.lines[0];
+    expect(line.stage).toBe('shipped');
+    expect(line.unshipped).toBe(0);
+    expect(o.parcels.map((p) => [p.sequence, p.courier, p.trackingNumber, p.items[0].part])).toEqual([
+      [1, 'DTDC', 'D123456', 'Part 1 of 2 · Item'], [2, 'Delhivery', '456789', 'Part 2 of 2 · Comfort Shackles'],
+    ]);
+    // One shipped email per parcel, keyed by parcel — never two for one part.
+    const emails = emailSpy.mock.calls.filter(([, , kind]) => kind === 'shipped');
+    expect(emails).toHaveLength(2);
+    expect(new Set(emails.map(([, shipmentId]) => shipmentId)).size).toBe(2);
+    emailSpy.mockRestore();
+
+    // Delivered: part 1 arrives first — the item (and order) is not delivered until part 2 does.
+    db = await Order.findById(id).lean();
+    const [s1, s2] = db.shipments.map((s) => String(s._id));
+    expect((await wf.markDelivered(admin.user, id, { shipmentId: s1 }, req))).toBeTruthy();
+    line = await lineOf();
+    expect(line.stage).toBe('shipped');
+    expect(line.stageLabel).toBe('Dispatched (1 of 2 parts delivered)');
+    expect((await Order.findById(id).lean()).status).toBe('shipped');
+    await wf.markDelivered(admin.user, id, { shipmentId: s2 }, req);
+    expect((await Order.findById(id).lean()).status).toBe('delivered');
+  });
+
+  it('one shipped, one pending payment: the paid one goes, the other waits with why', async () => {
+    await addPart('RK NEW POPULAR', 'Item');
+    const [p1, p2] = (await addPart('India Motor Stores', 'Comfort Shackles')).body.order.lines[0].supplierParts;
+    const pr1 = await raise({ partId: p1.id, payee: bank('RK NEW POPULAR') });
+    await approve(pr1.body.request.id);
+    await pay(pr1.body.request.id);
+    await raise({ partId: p2.id, payee: bank('India Motor Stores') }); // submitted, not paid
+
+    expect((await shipPart(p1.id, { trackingNumber: 'D1' })).status).toBe(200);
+    const refused = await shipPart(p2.id, { trackingNumber: 'D2' });
+    expect(refused.status).toBe(409);
+    expect(refused.body.message).toMatch(/Part 2 \(Comfort Shackles\) from India Motor Stores is not paid yet/);
+    const line = await lineOf();
+    expect(line.stage).toBe('payment_pending');
+    expect(line.stageLabel).toBe('Payment Pending (1 of 2 parts shipped)');
+    expect((await Order.findById(id).lean()).shipments).toHaveLength(1);
+  });
+
+  it('edit tracking on one part changes only that part\'s parcel', async () => {
+    const [p1, p2] = await twoPaidParts();
+    await shipPart(p1.id, { trackingNumber: 'D1' });
+    await shipPart(p2.id, { trackingNumber: 'D2' });
+    const db = await Order.findById(id).lean();
+    const edited = await wf.editShipment(procurement.user, id, String(db.shipments[1]._id), { trackingNumber: 'D2-FIXED' }, [], req);
+    const parts = activeParts(edited.lines[0]);
+    expect(parts.map((p) => p.parcel.trackingNumber)).toEqual(['D1', 'D2-FIXED']);
+    expect(edited.lines[0].stage).toBe('shipped');
+  });
+
+  it('two presses at once on the same part make ONE parcel', async () => {
+    const [p1] = await twoPaidParts();
+    const res = await Promise.all([shipPart(p1.id, { trackingNumber: 'A' }), shipPart(p1.id, { trackingNumber: 'B' })]);
+    expect(res.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await Order.findById(id).lean()).shipments).toHaveLength(1);
+  });
+
+  it('a part id that is not on this item, or on an unsplit item, is refused', async () => {
+    expect((await shipPart(String(new mongoose.Types.ObjectId()))).status).toBe(409); // never split
+    await twoPaidParts();
+    expect((await shipPart(String(new mongoose.Types.ObjectId()))).status).toBe(409);
+    expect((await Order.findById(id).lean()).shipments).toHaveLength(0);
   });
 
   it('change after a PAID supplier refunded: old kept as history, PR stays paid, "Supplier must refund" opens', async () => {
