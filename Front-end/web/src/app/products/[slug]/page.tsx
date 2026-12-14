@@ -37,8 +37,11 @@ export async function generateStaticParams() {
 const getProductForMetadata = cache(async (slug: string) => {
   try {
     // Slug-only lookup — ObjectId URLs are permanently redirected by the backend
-    // revalidate 60s: keeps the page cached but shrinks the window between an
-    // admin SEO/content edit and it appearing publicly (was 3600 = up to 1h).
+    // revalidate 900s is only the backstop. Every product write path (admin
+    // edit, CSV import, festival offer, supplier sync) pushes `product:<slug>`
+    // to /api/revalidate via the backend's nextTags.productTags, so edits show
+    // within seconds. 60s cost ~4M ISR writes/month on Vercel for nothing.
+    // Checkout re-prices server-side, so a stale page can never mis-charge.
     return await fetchEntityOrNull<any>(
       `${getServerApiBase()}/products/slug/${encodeURIComponent(slug)}`,
       (body: any) => body?.product ?? null,
@@ -47,7 +50,7 @@ const getProductForMetadata = cache(async (slug: string) => {
       // shares one 300/min per-IP bucket and starts taking 429s under load —
       // which, now that a 429 is no longer silently treated as "missing", fails
       // the build rather than caching a 404. This route was missing it.
-      { headers: internalApiHeaders(), next: { revalidate: 60, tags: [`product:${slug}`] } },
+      { headers: internalApiHeaders(), next: { revalidate: 900, tags: [`product:${slug}`] } },
     );
   } catch (error) {
     // Rethrown on purpose. Swallowing this into `null` made a transient 429 or

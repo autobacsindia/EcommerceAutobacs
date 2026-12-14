@@ -160,8 +160,8 @@ export function afterClause(sort, after) {
   //
   // Deliberately NOT $or'd with the dated rows. Admitting both in one query is the
   // shape the note above measured at 16,000 rows read and a sort in memory, and
-  // tests/teamListIndexes.test.js fails on it. The valueless rows are reached as
-  // the tail of a page that starts in the dated rows, not by widening the query.
+  // tests/teamListIndexes.test.js fails on it. The valueless rows are reached by a
+  // second read when the dated rows run out mid-page (withOtherClass, below).
   //
   // This one page does still sort in memory: the index entry for a missing field
   // is null, so the bounds are not the single interval that would let the walk
@@ -256,6 +256,28 @@ export function plainQuery(query = {}) {
   return out;
 }
 
+/*
+  A sort with a `fallback` meets two classes of rows: those with a value for its
+  field, and those with none (MongoDB sorts the valueless below every value). A
+  page that starts after a cursor reads ONE class (afterClause), so when that class
+  runs out mid-page the rest of the page is the other class, from its start:
+    newest first: the dated rows ran out → the valueless rows, highest _id first
+    oldest first: the valueless rows ran out → the dated rows, oldest first
+  Without this, a valueless row was only ever reached on page 1 — paid payments
+  with no transaction time vanished from page 2 on (tests/paymentRequestList.test.js).
+  A second bounded, index-backed read, only on the short page that ends a class.
+*/
+async function withOtherClass({ query, sort, after, rows, limit, find }) {
+  if (!after || !(sort.fallback || []).length || rows.length >= limit) return rows;
+  const desc = sort.dir < 0;
+  const inDated = after.value !== null;
+  if (desc !== inDated) return rows; // already in the class that comes last
+  const other = desc ? { [sort.field]: null } : { [sort.field]: { $ne: null } };
+  const more = await find(and(query, other), { sort: sortSpec(sort), limit: limit - rows.length });
+  const seen = new Set(rows.map((r) => String(r._id)));
+  return [...rows, ...more.filter((r) => !seen.has(String(r._id)))];
+}
+
 /**
  * One keyset page of a list, plus — on the first page only — how many match.
  *
@@ -268,10 +290,11 @@ export function plainQuery(query = {}) {
 export async function keysetPage({ query, sorts, sortName, cursor, pageSize, find, count = null }) {
   const sort = sorts[sortName];
   const after = decodeCursor(sortName, sort, cursor);
-  const [rows, summary] = await Promise.all([
+  const [first, summary] = await Promise.all([
     find(and(query, afterClause(sort, after)), { sort: sortSpec(sort), limit: pageSize + 1 }),
     after || !count ? null : count(query),
   ]);
+  const rows = await withOtherClass({ query, sort, after, rows: first, limit: pageSize + 1, find });
   const items = rows.slice(0, pageSize);
   return {
     items,

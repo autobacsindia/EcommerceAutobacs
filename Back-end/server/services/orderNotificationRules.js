@@ -52,7 +52,7 @@ export const notificationKey = (status, shipmentId = null, occurrence = null) =>
  * something that has stopped being the case.
  *   payment_failed  — sent after a delay (see razorpayService.handlePaymentFailure);
  *                     a customer who retried and paid in the meantime gets nothing.
- *   out_for_delivery / delivery_failed — only while the parcel is still in transit;
+ *   out_for_delivery / delivery_failed / delayed — only while the parcel is still in transit;
  *                     once it is delivered (or lost) the step is old news.
  *   preparing / packed / courier_booked / still_on_it — see progressStillRelevant.
  * Every other status was true when it was enqueued and stays true.
@@ -63,7 +63,7 @@ export const stillRelevant = (order, status, shipment, occurrence = null) => {
   if (status === 'payment_failed') {
     return order.status === 'awaiting_payment' && order.paymentStatus !== 'paid';
   }
-  if (status === 'out_for_delivery' || status === 'delivery_failed') {
+  if (status === 'out_for_delivery' || status === 'delivery_failed' || status === 'delayed') {
     return shipment?.status === 'shipped';
   }
   if (PROGRESS_EVENTS.has(status)) return progressStillRelevant(order, status, shipment, occurrence);

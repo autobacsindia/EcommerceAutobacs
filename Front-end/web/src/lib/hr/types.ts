@@ -441,3 +441,15 @@ export type StaffLogin = {
   /** The profile that already has this login, if any. */
   linkedTo?: { id: string; name: string; employeeCode: string } | null;
 };
+
+/** GET /hr/employees/:id/devices — a phone the employee punches from (services/hr/attendance/devices.js shapeDevice). */
+export type EmployeeDevice = {
+  deviceId: string;
+  platform: 'ios' | 'android';
+  model: string;
+  active: boolean;
+  pendingApproval: boolean;
+  boundAt: string;
+  approvedBy: string | null;
+  revokedAt: string | null;
+};

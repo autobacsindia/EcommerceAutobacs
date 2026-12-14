@@ -149,7 +149,7 @@ export function systemBlocks(config, { teamOpen, now = new Date(), firstContact 
 export const FIRST_CONTACT_NOTE = 'This is the customer\'s first message. Our WhatsApp welcome message has already greeted them, so do not greet, welcome or introduce yourself. Start straight with the answer.';
 export const GREETING_ONLY_NOTE = 'Waplify\'s welcome covers this. No AI reply.';
 
-const MEDIA_NOTE = '[The customer also sent a photo, voice note or file. You cannot see it. If it matters, hand over to the team.]';
+const MEDIA_NOTE = `[The customer also sent a photo, voice note or file. You cannot see it and must not ask for another. Answer their text. If the file seems to matter, say: "${FIXED_REPLIES.mediaOpen}"]`;
 
 /** Stored chat → API messages: customer = user, assistant = assistant, merged, starting on a user turn. */
 export function buildMessages(history, pending) {

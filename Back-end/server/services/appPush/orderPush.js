@@ -22,6 +22,7 @@ import orderRepository from '../../repositories/orderRepository.js';
 import * as queues from '../../queue/queues.js';
 import { notificationKey, stillRelevant, paymentFailedEmailDelayMs } from '../orderNotificationRules.js';
 import { STILL_ON_IT_LINES } from '../../utils/orderProgressEmail.js';
+import { parseDelayKey, delayDayLabel, DELAY_KIND } from '../../utils/parcelDelay.js';
 import { sendOnce } from './appPushService.js';
 import { saveToInbox } from './appInboxService.js';
 
@@ -29,6 +30,16 @@ export const ORDER_PUSH_JOB = 'send-order-push';
 
 const ref = (order) => `AB-${String(order._id).slice(-8).toUpperCase()}`;
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+/** delayed: `stage` is the delay key; null (no push) for anything else. */
+function delayedCopy(r, key) {
+  const d = parseDelayKey(key);
+  if (!d) return undefined;
+  const when = d.kind === DELAY_KIND.NEW_DATE
+    ? `It's now expected by ${delayDayLabel(d.day)}.`
+    : "We'll update you with a new date soon.";
+  return ['Your delivery is running late', `Sorry — ${r} is taking longer than expected. ${when}`];
+}
 
 /** The title + body for one event, or null for an event we don't notify. */
 export function buildOrderPushMessage(order, status, { shipment = null, amount = null, stage = null } = {}) {
@@ -50,6 +61,7 @@ export function buildOrderPushMessage(order, status, { shipment = null, amount =
     refund_initiated: ['Refund started', `Your refund of ${inr(refund)} for ${r} is on its way.`],
     refunded: ['Refund done', `${inr(refund)} for ${r} has been refunded to you.`],
     still_on_it: ['Still on it', `${r}: ${STILL_ON_IT_LINES[stage] || 'our team is working on it'}.`],
+    delayed: delayedCopy(r, stage),
   }[status];
   if (!copy) return null;
   const id = String(order._id);
@@ -87,7 +99,7 @@ export async function sendOrderPush(orderId, status, opts = {}, deps = {}) {
 /** Events with a push message (the same set as WHATSAPP_EVENTS). */
 export const ORDER_PUSH_EVENTS = new Set([
   'confirmed', 'preparing', 'packed', 'courier_booked', 'shipped', 'out_for_delivery', 'delivery_failed',
-  'delivered', 'cancelled', 'payment_failed', 'refund_initiated', 'refunded', 'still_on_it',
+  'delivered', 'cancelled', 'payment_failed', 'refund_initiated', 'refunded', 'still_on_it', 'delayed',
 ]);
 
 /**

@@ -7,6 +7,7 @@ import apiClient from '@/lib/api';
 import { API_ENDPOINTS } from '@/lib/constants';
 import { formatLongDateIST } from '@/lib/datetime';
 import ParcelSteps, { type ParcelStep } from './ParcelSteps';
+import { parcelPartLabel, type ParcelPartFields } from '@/lib/parcelPart';
 
 /**
  * Customer — "where are my things?" for an order that shipped in more than one box.
@@ -18,7 +19,7 @@ import ParcelSteps, { type ParcelStep } from './ParcelSteps';
  * where a customer opening a short box otherwise assumes something was lost.
  */
 
-interface ShipmentLine {
+interface ShipmentLine extends ParcelPartFields {
   itemId: string;
   quantity: number;
 }
@@ -101,10 +102,14 @@ export default function OrderParcels({ orderId, itemNames, rewardName, cardClass
     React would drop one of them silently.
   */
   const contentsOf = (shipment: Shipment) => {
-    const parts = shipment.lines.map((l) => ({
-      key: String(l.itemId),
-      label: `${itemNames[String(l.itemId)] || 'Item'} × ${l.quantity}`,
-    }));
+    const parts = shipment.lines.map((l) => {
+      // One supplier's part of an item shipped part by part: say which part.
+      const part = parcelPartLabel(l);
+      return {
+        key: part ? `${l.itemId}:${l.partId}` : String(l.itemId),
+        label: `${itemNames[String(l.itemId)] || 'Item'}${part ? ` (${part})` : ''} × ${l.quantity}`,
+      };
+    });
     if (shipment.includesReward && rewardName) {
       parts.push({ key: 'reward', label: `🎁 ${rewardName} × 1` });
     }

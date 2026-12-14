@@ -102,7 +102,7 @@ export function refusalHelp(code: string | undefined): string | null {
     case 'not_enrolled':
       return 'Set up your face first.';
     case 'device_blocked':
-      return 'This phone is not approved yet. Ask HR to approve it.';
+      return 'This phone is not approved yet. Ask HR to approve it in the HR panel: Employees, your name, Phones.';
     case 'manual_attendance':
       return 'HR marks your attendance by hand. You do not need to clock in.';
     default:

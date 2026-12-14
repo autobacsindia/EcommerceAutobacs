@@ -21,8 +21,9 @@
  *           Unassigned, for an admin to assign it.
  *   head    the owner's OWN team head(s), never the owner themself → else nobody
  *   admin   nobody (kept as a level for the record; admins are not alerted)
- *   Except a step only an admin can act on (team 'admins' — "pay this", a leave
- *   clash — or "Admin to act"): its head and admin levels go to the admins.
+ *   A step only an admin can act on (team 'admins' — "pay this", a leave clash —
+ *   or "Admin to act") alerts nobody at any level: admins get no late pop-ups at
+ *   all (owner, 2026-12-14) and see it on the board / bell / Approvals instead.
  * Within one ladder cycle nobody hears twice.
  *
  * Old rows: before this rule a step with nobody to hold it was stored with the
@@ -74,8 +75,8 @@ const UNASSIGNED = Object.freeze({ user: null, name: 'Unassigned', team: '', sou
 /**
  * A step only an admin can do now (admin-only work, or a head-only step with no
  * head who may do it). A label, not a holder: admin never holds soup (owner,
- * 2026-12-05). Nobody is reminded; the admin sees it on the board and hears the
- * late escalation. Not an "Assign to…" source: no staff member could do it.
+ * 2026-12-05). Nobody is reminded or alerted, admins included (owner, 2026-12-14); the
+ * admin sees it on the board, the bell and the Approvals tab. Not an "Assign to…" source: no staff member could do it.
  */
 export const ADMIN_TO_ACT_SOURCE = 'admin_to_act';
 const adminToAct = (team) => ({ user: null, name: 'Admin to act', team, source: ADMIN_TO_ACT_SOURCE });
@@ -147,12 +148,23 @@ export function holdersOf(owner, people) {
  * `owner` is the row's owner snapshot (ownerAtLate once late); `team` the step's team.
  */
 export function recipientsFor(level, owner, team, people, stage = '') {
+  return withoutAdmins(recipientsBeforeFilter(level, owner, team, people, stage));
+}
+
+/** Belt and braces: whatever the chain says, a late-step alert never reaches an admin. */
+const withoutAdmins = (list) => list.filter((u) => u?.role !== 'admin');
+
+function recipientsBeforeFilter(level, owner, team, people, stage) {
   const eff = effectiveOwner(owner, team, people, stage);
   if (level === 'remind' || level === 'due') return holdersOf(eff, people);
   // A step only an admin can act on — admin-only work (team 'admins': pay this,
-  // a leave clash) or "Admin to act" (a head-only approval with no head) — still
-  // reaches the admins when it runs late: it IS their approval.
-  if (team === ADMINS_TEAM || eff.source === ADMIN_TO_ACT_SOURCE) return level === 'admin' || level === 'head' ? people.admins : [];
+  // a leave clash) or "Admin to act" (a head-only approval with no head) — reaches
+  // NOBODY when it runs late (owner, 2026-12-14: "the Admin team doesn't want these
+  // distractions"). The admin already sees it without a pop-up: the bell counts
+  // payments waiting to be paid, the Approvals tab lists approvals, and the
+  // hot-soup board shows every late step. No staff member may do it either, so
+  // there is nobody else to tell.
+  if (team === ADMINS_TEAM || eff.source === ADMIN_TO_ACT_SOURCE) return [];
   // Owner, 2026-12-05: otherwise admins are not told about late hot-soup /
   // follow-up steps. With no head it reaches nobody and waits on the admin's board.
   if (level === 'head') {
