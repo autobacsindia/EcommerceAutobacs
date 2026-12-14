@@ -474,6 +474,67 @@ describe('WorkOrderPanel', () => {
     expect(screen.getByRole('button', { name: 'Request payment to Mount Co' })).toBeInTheDocument();
   });
 
+  describe('dispatch per supplier part', () => {
+    const sp = (over: Record<string, unknown>) => ({
+      what: '', supplierName: '', status: 'active' as const, state: 'ordered' as const, paymentRef: '', orderedAt: null, createdAt: null,
+      createdByName: '', replacedAt: null, replacedByName: '', replacedWith: null, replaces: null, reasonCode: '', reason: '',
+      parcel: null, unshipped: 1, ...over,
+    });
+    const split = (parts: ReturnType<typeof sp>[], actions: string[] = ['ship_part']): WorkOrder => ({
+      ...base, canShip: true, lines: [{
+        ...base.lines[0], name: 'Profender Thunder Series Suspension Kit', stage: 'with_supplier' as const,
+        stageLabel: 'Ordered From Supplier (1 of 2 parts shipped)', split: true, shipByPart: true, partsWaiting: '',
+        actions: actions as WorkOrder['lines'][number]['actions'], supplierParts: parts as WorkOrder['lines'][number]['supplierParts'],
+      }],
+    });
+
+    it('each part has its own block: part 1 shows its tracking, part 2 uploads with its partId', async () => {
+      get.mockImplementation((url: string) => Promise.resolve(url.startsWith('/payment-requests/order/')
+        ? { requests: [], deals: [] }
+        : { success: true, order: split([
+          sp({ id: 'p1', partNo: 1, what: 'Item', supplierName: 'RK NEW POPULAR', unshipped: 0,
+            parcel: { id: 's1', sequence: 1, status: 'shipped', courier: 'DTDC', trackingNumber: 'D123456', shippedAt: null, deliveredAt: null } }),
+          sp({ id: 'p2', partNo: 2, what: 'Comfort Shackles', supplierName: 'India Motor Stores' }),
+        ]) }));
+      const fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true, order: base }) });
+      global.fetch = fetchMock as unknown as typeof fetch;
+      renderPanel();
+
+      const box = await screen.findByRole('region', { name: /Dispatch by supplier part/ });
+      expect(box).toHaveTextContent('1 of 2 parts shipped');
+      expect(box).toHaveTextContent('Shipped · Parcel 1 · DTDC · D123456');
+      // No whole-item "Ready to dispatch — from the supplier" form for this item.
+      expect(screen.queryByRole('button', { name: 'Upload proof & mark shipped' })).not.toBeInTheDocument();
+
+      const form = within(box).getByRole('form', { name: 'Dispatch Part 2 · Comfort Shackles' });
+      const photo = new File([new Uint8Array([0xff, 0xd8])], 'p.jpg', { type: 'image/jpeg' });
+      fireEvent.change(within(form).getByLabelText('Dispatch photo for part 2'), { target: { files: [photo] } });
+      fireEvent.change(within(form).getByLabelText('Tracking number (if on the photo)'), { target: { value: '456789' } });
+      fireEvent.click(await within(form).findByRole('button', { name: 'Upload proof & mark part 2 shipped' }));
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/staff/work/orders/o1/ship');
+      const sent = fetchMock.mock.calls[0][1].body as FormData;
+      expect(sent.get('partId')).toBe('p2');
+      expect(sent.get('itemIds')).toBe(JSON.stringify(['i1']));
+      expect(sent.get('trackingNumber')).toBe('456789');
+    });
+
+    it('a part not paid yet says why and has no upload', async () => {
+      get.mockImplementation((url: string) => Promise.resolve(url.startsWith('/payment-requests/order/')
+        ? { requests: [], deals: [] }
+        : { success: true, order: split([
+          sp({ id: 'p1', partNo: 1, what: 'Item', supplierName: 'RK NEW POPULAR' }),
+          sp({ id: 'p2', partNo: 2, what: 'Comfort Shackles', supplierName: 'India Motor Stores', state: 'payment_pending', paymentRef: 'PR-0237' }),
+        ]) }));
+      renderPanel();
+      const box = await screen.findByRole('region', { name: /Dispatch by supplier part/ });
+      expect(box).toHaveTextContent('0 of 2 parts shipped');
+      expect(box).toHaveTextContent('Supplier payment PR-0237 not paid yet — ship this part once it is paid.');
+      expect(within(box).getAllByRole('form')).toHaveLength(1);
+    });
+  });
+
   it('records "Our warehouse" on an item', async () => {
     get.mockResolvedValue({ success: true, order: { ...base, lines: [{ ...base.lines[0], actions: ['in_stock', 'own_stock', 'ordered', 'out_of_stock'] }] } });
     post.mockResolvedValue({ success: true, order: base });

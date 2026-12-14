@@ -153,7 +153,9 @@ export async function recentAlerts(user, now = new Date()) {
   const since = new Date(now.getTime() - ALERT_WINDOW_HOURS * 3600_000);
   const [work, followUps] = await Promise.all([
     staffTaskInboxRepository.recentUnread(user._id, ALERT_KINDS, since, ALERTS_MAX),
-    staffTaskInboxRepository.recentFollowUpAlerts(user._id, since, ALERTS_MAX),
+    // Admins get no late-step pop-ups (owner, 2026-12-14): this also silences lines
+    // sent before the change. They stay in the admin's Inbox, unread, as before.
+    user.role === 'admin' ? [] : staffTaskInboxRepository.recentFollowUpAlerts(user._id, since, ALERTS_MAX),
   ]);
   const rows = [...work, ...followUps]
     .sort((a, b) => (String(b._id) > String(a._id) ? 1 : String(b._id) < String(a._id) ? -1 : 0))

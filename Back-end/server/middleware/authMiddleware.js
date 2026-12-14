@@ -154,6 +154,21 @@ export const adminOrMarketing = (req, res, next) => {
   return res.status(403).json({ success: false, message: 'Not authorized' });
 };
 
+/** Is this user an ACTIVE staff member of one of `teams`? */
+export const isActiveStaffOf = (user, teams) =>
+  user?.role === 'staff' && user.staff?.active === true && teams.includes(user.staff.team);
+
+/**
+ * Admin (with the admin checks) or an active member of one of `teams`. Run after
+ * `protect`. Use it where a screen belongs to one team rather than adding another
+ * `adminOrX` per team.
+ */
+export const adminOrTeams = (...teams) => (req, res, next) => {
+  if (req.user?.role === 'admin') return admin(req, res, next);
+  if (isActiveStaffOf(req.user, teams)) return next();
+  return res.status(403).json({ success: false, message: 'Not authorized' });
+};
+
 // Staff-panel gate: an ACTIVE staff member, or an admin. Run after `protect`.
 //
 // This is a separate gate on purpose — `admin` above stays admin-only, so none of

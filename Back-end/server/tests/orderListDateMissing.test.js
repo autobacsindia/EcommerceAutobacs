@@ -212,6 +212,36 @@ describe('paging over a mix of dated and undated orders loses nothing', () => {
     expect(seen.sort()).toEqual(all.map(s).sort());
   });
 
+  // The class boundary on page 2, not page 1: a page that starts after a cursor reads
+  // one class, and used to stop there — the other class was never reached
+  // (utils/listQuery.js withOtherClass). 30 dated + 30 undated, three pages.
+  it.each(['newest', 'oldest'])('%s: the boundary falls mid page 2 — all 60 orders, no repeats, in order', async (sort) => {
+    const acc = await staff('accounts');
+    const all = [];
+    for (let i = 0; i < 60; i += 1) all.push(await paidOrder());
+    await Promise.all(all.map((id, i) => {
+      const at = new Date(Date.UTC(2026, 9, 1, i));
+      return i < 30
+        ? Order.collection.updateOne({ _id: id }, { $set: { paidAt: at, listDate: at } })
+        : Order.collection.updateOne({ _id: id }, { $set: { paidAt: at }, $unset: { listDate: '' } });
+    }));
+    const seen = [];
+    let cursor;
+    for (let page = 0; page < 5; page += 1) {
+      const res = await listPaidSalesOrders(acc, { sort, ...(cursor ? { cursor } : {}) });
+      seen.push(...idsOf(res));
+      cursor = res.nextCursor;
+      if (!cursor) break;
+    }
+    expect(seen).toHaveLength(60);
+    expect(new Set(seen).size).toBe(60);
+    const dated = new Set(all.slice(0, 30).map(s));
+    const firstUndated = seen.findIndex((id) => !dated.has(id));
+    // newest: every dated order, then every undated one; oldest: the reverse.
+    expect(firstUndated).toBe(sort === 'newest' ? 30 : 0);
+    if (sort === 'oldest') expect(seen.slice(30).every((id) => dated.has(id))).toBe(true);
+  });
+
   it('the work queue pages through undated orders without repeating one', async () => {
     const proc = await staff('procurement');
     const all = [];

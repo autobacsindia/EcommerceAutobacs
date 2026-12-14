@@ -368,6 +368,9 @@ PaymentRequestSchema.index({ team: 1, createdAt: -1, _id: -1 }, { name: 'payment
 */
 PaymentRequestSchema.index({ status: 1, amount: -1, _id: -1 }, { name: 'payment_request_status_amount' });
 PaymentRequestSchema.index({ status: 1, 'payment.paidAt': -1, _id: -1 }, { name: 'payment_request_status_paid' });
+// The Paid tab's default, "latest payment first": by when the money moved (LIST_SORTS.paid_recent).
+// Prod has autoIndex off: built by scripts/backfill-payment-transaction-at.js --apply.
+PaymentRequestSchema.index({ status: 1, 'payment.transactionAt': -1, _id: -1 }, { name: 'payment_request_status_txn' });
 // The admin's "Below-margin exceptions" list, newest first (keyset on createdAt, _id).
 // Partial: holds only the rare below-margin payments.
 PaymentRequestSchema.index(

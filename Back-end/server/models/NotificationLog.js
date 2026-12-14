@@ -78,6 +78,7 @@ const notificationLogSchema = new mongoose.Schema({
       // WhatsApp order updates (services/whatsapp/orderWhatsAppService.js)
       'order_out_for_delivery',
       'order_delivery_failed',
+      'order_delayed',
       'payment_failed',
       'refund_started',
       // Progress milestones (services/orderProgressService.js)

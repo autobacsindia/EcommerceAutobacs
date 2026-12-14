@@ -75,7 +75,7 @@ const { checkReply, tidyReply, amountsIn } = await import('../services/rexa/guar
 const limits = await import('../services/sprocket/limits.js');
 const { sprocketConfig } = await import('../config/sprocket.js');
 const { assistantConfig, getAiReplyMode, deliveryFor, _resetAssistantWarnings } = await import('../config/whatsappAssistant.js');
-const { FIXED_REPLIES } = await import('../config/rexaPersona.js');
+const { FIXED_REPLIES, PERSONA, SALESMAN_PERSONA } = await import('../config/rexaPersona.js');
 const { _resetClient } = await import('../services/sprocket/claudeLoop.js');
 const { sendWaplifyText } = await import('../services/whatsapp/waplifyClient.js');
 const { toE164India } = await import('../utils/identity.js');
@@ -493,7 +493,6 @@ describe('a price or link is never made up', () => {
   });
 
   it('both personas tell the AI never to mention suppliers', async () => {
-    const { PERSONA, SALESMAN_PERSONA } = await import('../config/rexaPersona.js');
     for (const p of [PERSONA, SALESMAN_PERSONA]) expect(p).toMatch(/Never mention suppliers, vendors, distributors/);
   });
 
@@ -663,12 +662,30 @@ describe('hand-off to a person', () => {
     expect(JSON.stringify(hard)).not.toMatch(/keep helping/i);
   });
 
-  it('a photo or voice note alone: fixed line, hand-over, no model call', async () => {
+  it('a photo or file alone: the owner\'s fixed line, team told, no model call, assistant stays on', async () => {
+    // Owner 2026-12-14: never read customer photos (token cost); say so and keep helping.
     await say(RAVI, null, { message_type: 'image', media_url: 'https://cdn.example/x.jpg' });
     expect(await reply(RAVI)).toMatchObject({ status: 'sent', handoff: 'media' });
     expect(api.calls).toHaveLength(0);
-    expect([FIXED_REPLIES.mediaOpen, FIXED_REPLIES.mediaClosed]).toContain(waplify.sent[0].body.message);
-    expect((await chat(RAVI)).paused).toBe(true);
+    expect(waplify.sent[0].body.message).toBe("I’m unable to view or analyse photos, but our sales team can help you with that. I can still assist you with any questions based on the details you share in the chat. Please let me know what you need!");
+    expect(FIXED_REPLIES.mediaClosed).toBe(FIXED_REPLIES.mediaOpen);
+    expect(await chat(RAVI)).toMatchObject({ paused: false, needsHuman: true, handoff: { reason: 'media' } });
+
+    api.script.push(text('Which car is it for?'));
+    await say(RAVI, 'need seat covers');
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    expect(api.calls).toHaveLength(1);
+  });
+
+  it('a photo never reaches the model, and neither persona may ask for one', async () => {
+    api.script.push(text('Which car is it for?'));
+    await say(RAVI, null, { message_type: 'image', media_url: 'https://cdn.example/y.jpg' });
+    await say(RAVI, 'do you have this for Thar');
+    await reply(RAVI);
+    const sent = JSON.stringify(api.calls[0].params.messages);
+    expect(sent).not.toMatch(/cdn\.example|"type":"image"/);
+    expect(sent).toMatch(/You cannot see it and must not ask for another/);
+    for (const p of [PERSONA, SALESMAN_PERSONA]) expect(p).toMatch(/Never ask the customer to send a photo/);
   });
 
   it('the lead failing does not stop the pause', async () => {

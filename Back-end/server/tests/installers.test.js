@@ -218,9 +218,9 @@ describe('Installer API', () => {
     if (adaptiveThrottlingService?.shutdown) adaptiveThrottlingService.shutdown();
   });
 
-  const loginAs = async (role) => {
-    const email = `${role}-installers@example.com`;
-    await User.create({ name: role, email, passwordHash: await bcrypt.hash(password, 4), role });
+  const loginAs = async (role, staff) => {
+    const email = `${role}-${staff?.team ?? 'x'}-installers@example.com`;
+    await User.create({ name: role, email, passwordHash: await bcrypt.hash(password, 4), role, ...(staff ? { staff } : {}) });
     const agent = request.agent(app);
     const res = await agent.post(`${BASE}/auth/login`).send({ email, password });
     const csrf = extractCsrf(res.headers['set-cookie']);
@@ -304,6 +304,26 @@ describe('Installer API', () => {
     const customer = await loginAs('customer');
     expect((await customer.get('/installers/admin')).status).toBe(403);
     expect((await customer.post('/installers/admin', VALID)).status).toBe(403);
+    expect(await Installer.countDocuments()).toBe(0);
+  });
+
+  it('lets Operations staff add and edit installers, but not delete them', async () => {
+    const ops = await loginAs('staff', { team: 'operations', active: true });
+    const created = await ops.post('/installers/admin', VALID);
+    expect(created.status).toBe(201);
+    const id = created.body.installer._id;
+    expect((await ops.get('/installers/admin')).status).toBe(200);
+    expect((await ops.put(`/installers/admin/${id}`, { city: 'Thrissur' })).status).toBe(200);
+    expect((await ops.del(`/installers/admin/${id}`)).status).toBe(403);
+    expect(await Installer.countDocuments()).toBe(1);
+  });
+
+  it('keeps other teams and former Operations staff out', async () => {
+    const marketing = await loginAs('staff', { team: 'marketing', active: true });
+    expect((await marketing.get('/installers/admin')).status).toBe(403);
+    expect((await marketing.post('/installers/admin', VALID)).status).toBe(403);
+    const former = await loginAs('staff', { team: 'operations', active: false });
+    expect((await former.post('/installers/admin', VALID)).status).toBe(403);
     expect(await Installer.countDocuments()).toBe(0);
   });
 
