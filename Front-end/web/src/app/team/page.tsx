@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Bug, Users, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, Wallet, Truck, Landmark, Contact, Megaphone, Coins, Hourglass, Building2 } from 'lucide-react';
+import { Bug, Users, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, Wallet, Truck, Landmark, Contact, Megaphone, Coins, Hourglass, Building2, MapPin } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { MARKETING_AREAS } from './marketingAreas';
@@ -66,7 +66,11 @@ function shortcutsFor(team: string | undefined, isHead: boolean, canSell: boolea
         PAID, DELIVERED,
       ];
     case 'operations':
-      return [{ href: '/team/deliveries', title: 'Deliveries', text: 'Parcels on their way — follow up and mark them delivered.', icon: Truck }, PAID, DELIVERED];
+      return [
+        { href: '/team/deliveries', title: 'Deliveries', text: 'Parcels on their way — follow up and mark them delivered.', icon: Truck },
+        { href: '/team/installers', title: 'Installers', text: 'Add and update the fitting partners on the website\'s installer map and in the app.', icon: MapPin },
+        PAID, DELIVERED,
+      ];
     case 'developer':
       return [{ href: '/team/site-errors', title: 'Website errors', text: 'Problems customers hit on the website — crashed pages, failed payments, failed careers uploads — with what to fix. Mark each resolved once fixed.', icon: Bug }];
     case 'marketing': {
