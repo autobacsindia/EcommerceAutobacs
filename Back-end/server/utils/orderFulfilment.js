@@ -125,20 +125,26 @@ const quantityByItem = (order, states) => {
 export const partQuantities = (order, itemId, states = COMMITTED) =>
   tallyByItem(order, states).get(idOf(itemId))?.parts || new Map();
 
-/** Units of an item in whole-item parcels (not part parcels) in the given states. */
-const wholeQuantity = (order, itemId, states = COMMITTED) =>
-  tallyByItem(order, states).get(idOf(itemId))?.whole || 0;
+/**
+ * Every item's committed parcels (packed / shipped / delivered), whole and per part —
+ * computed once and handed to `remainingForPart` by a caller asking about many parts.
+ */
+export const committedTally = (order) => tallyByItem(order, COMMITTED);
 
 /**
  * Units of ONE supplier part still to ship: live units, less whole-item parcels
  * (which carried every part), less this part's own parcels.
+ *
+ * @param {{tally?: Map, cancelled?: Map}} [pre] - `committedTally(order)` and the
+ *   cancelled quantities, when the caller already has them (one pass, not one per part).
  */
-export const remainingForPart = (order, itemId, partId) => {
+export const remainingForPart = (order, itemId, partId, { tally = committedTally(order), cancelled = cancelledQuantityByItem(order) } = {}) => {
   const id = idOf(itemId);
   const item = (order?.items || []).find((i) => idOf(i._id) === id);
   if (!item) return 0;
-  const live = (item.quantity || 0) - (cancelledQuantityByItem(order).get(id) || 0);
-  return Math.max(0, live - wholeQuantity(order, id) - (partQuantities(order, id).get(idOf(partId)) || 0));
+  const live = (item.quantity || 0) - (cancelled.get(id) || 0);
+  const t = tally.get(id);
+  return Math.max(0, live - (t?.whole || 0) - (t?.parts.get(idOf(partId)) || 0));
 };
 
 /** Quantity of each item already committed to a parcel (packed/shipped/delivered). */
@@ -507,7 +513,7 @@ export default {
   SHIPMENT_STATUS, SHIPMENT_STATUSES,
   shippedQuantityByItem, deliveredQuantityByItem, remainingToShip,
   deliveredAtForItem, deliveredAtForReward, isItemDelivered,
-  partQuantities, remainingForPart,
+  partQuantities, remainingForPart, committedTally,
   rewardShipped, rewardDelivered, isFullyShipped, isFullyDelivered,
   hasShippedAnything, rollUpStatus, fulfilmentSummary, validateProposedShipment,
 };

@@ -11,7 +11,7 @@
  * Pure functions: no I/O.
  */
 
-import { shippedQuantityByItem, deliveredQuantityByItem, SHIPMENT_STATUS, remainingForPart } from './orderFulfilment.js';
+import { shippedQuantityByItem, deliveredQuantityByItem, SHIPMENT_STATUS, remainingForPart, committedTally } from './orderFulfilment.js';
 import { cancelledQuantityByItem } from './orderCancellation.js';
 import { isSplit, partsState, partsView, waitingText, activeParts } from './supplierParts.js';
 
@@ -265,9 +265,8 @@ export function partParcels(order, itemId) {
 }
 
 /** "(1 of 2 parts shipped)" / "(1 of 2 parts delivered)" while a part-shipped line is part way. */
-function partsShipNote(order, wfLine, stage) {
+function partsShipNote(wfLine, stage, parcels) {
   const active = activeParts(wfLine.parts);
-  const parcels = partParcels(order, wfLine.itemId);
   const went = active.filter((p) => parcels.has(idOf(p._id))).length;
   if (stage === STAGE.SHIPPED) {
     const arrived = active.filter((p) => parcels.get(idOf(p._id))?.status === SHIPMENT_STATUS.DELIVERED).length;
@@ -300,6 +299,9 @@ export function workflowView(order, { returnRefund = RETURN_REFUND.UNKNOWN } = {
     delivered: deliveredQuantityByItem(order),
     cancelled: cancelledQuantityByItem(order),
   };
+  // Counted once per order, and only if some line ships part by part.
+  let committed = null;
+  const tally = () => (committed ??= committedTally(order));
   const finished = FINISHED_ORDER_STATUSES.has(order.status);
   const returned = order.status === 'returned';
   // A cancelled line's label says where ITS refund stands; the order's one pill says the
@@ -330,10 +332,10 @@ export function workflowView(order, { returnRefund = RETURN_REFUND.UNKNOWN } = {
     const parts = split ? partsState(l.parts) : null;
     const byPart = shipsByPart(l);
     // How far a part-shipped line's parcels have got wins; else "(1 of 2 parts ordered)".
-    const shipNote = byPart && !finished ? partsShipNote(order, l, stage) : '';
+    const parcels = byPart ? partParcels(order, l.itemId) : null;
+    const shipNote = byPart && !finished ? partsShipNote(l, stage, parcels) : '';
     const partsNote = shipNote || (parts && parts.active.length > 1 && [STAGE.PAYMENT_PENDING, STAGE.TO_SHIP].includes(stage)
       ? ` (${parts.active.length - parts.waiting.length} of ${parts.active.length} parts ordered)` : '');
-    const parcels = byPart ? partParcels(order, l.itemId) : null;
     let partNo = 0;
     return {
       ...l,
@@ -350,7 +352,7 @@ export function workflowView(order, { returnRefund = RETURN_REFUND.UNKNOWN } = {
           ...p,
           partNo,
           // Units of this part still to dispatch (0 once its parcel has gone).
-          unshipped: finished ? 0 : remainingForPart(order, l.itemId, p.id),
+          unshipped: finished ? 0 : remainingForPart(order, l.itemId, p.id, { tally: tally(), cancelled: quantities.cancelled }),
           parcel: parcel ? {
             id: idOf(parcel._id),
             sequence: parcel.sequence,
