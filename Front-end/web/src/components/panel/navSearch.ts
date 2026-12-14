@@ -44,6 +44,7 @@ const PAGE_KEYWORDS: Record<string, string> = {
   'sales/new': 'create quote estimate new order',
   'sales/pay-first': 'advance payment link prepaid',
   'sales/quotations': 'quotes estimates',
+  'sales/coupons': 'coupon code discount offer one time customer',
   sales: 'my orders team orders sold',
   decisions: 'out of stock call customer choice',
   procurement: 'buy purchase order to do',
