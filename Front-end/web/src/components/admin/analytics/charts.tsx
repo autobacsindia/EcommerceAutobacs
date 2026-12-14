@@ -28,6 +28,11 @@ const shortDate = (iso: string) => {
   return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
 };
 
+// Recharts 3 types tooltip labels/values loosely (ReactNode / ValueType | undefined);
+// coerce once here instead of at every call site.
+const dateLabel = (label: unknown) => shortDate(String(label ?? ''));
+const asNumber = (value: unknown) => (typeof value === 'number' ? value : Number(value));
+
 const compact = (n: number) => {
   if (Math.abs(n) >= 1_00_000) return `${(n / 1_00_000).toFixed(1)}L`;
   if (Math.abs(n) >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
@@ -50,9 +55,9 @@ export function RevenueTrendChart({
         <YAxis yAxisId="left" tickFormatter={compact} fontSize={12} width={48} />
         <YAxis yAxisId="right" orientation="right" allowDecimals={false} fontSize={12} width={32} />
         <Tooltip
-          labelFormatter={shortDate}
-          formatter={(value: number, name: string) =>
-            name === 'Revenue' ? [formatMoney(value), name] : [value, name]
+          labelFormatter={dateLabel}
+          formatter={(value, name) =>
+            name === 'Revenue' ? [formatMoney(asNumber(value)), name] : [value, name]
           }
         />
         <Legend />
@@ -91,7 +96,7 @@ export function HorizontalBarChart({
         <CartesianGrid strokeDasharray="3 3" horizontal={false} />
         <XAxis type="number" tickFormatter={compact} fontSize={12} />
         <YAxis type="category" dataKey={labelKey} width={120} fontSize={12} />
-        <Tooltip formatter={(value: number) => (formatValue ? formatValue(value) : value)} />
+        <Tooltip formatter={(value) => (formatValue ? formatValue(asNumber(value)) : value)} />
         <Bar dataKey={valueKey} fill={color} radius={[0, 4, 4, 0]} />
       </BarChart>
     </ResponsiveContainer>
@@ -118,7 +123,7 @@ export function VerticalBarChart({
         <CartesianGrid strokeDasharray="3 3" vertical={false} />
         <XAxis dataKey={labelKey} tickFormatter={tickAsDate ? (v) => shortDate(String(v)) : undefined} fontSize={12} />
         <YAxis allowDecimals={false} fontSize={12} width={40} />
-        <Tooltip labelFormatter={tickAsDate ? (v) => shortDate(String(v)) : undefined} />
+        <Tooltip labelFormatter={tickAsDate ? dateLabel : undefined} />
         <Bar dataKey={valueKey} fill={color} radius={[4, 4, 0, 0]} />
       </BarChart>
     </ResponsiveContainer>
@@ -154,7 +159,7 @@ export function DonutChart({
             <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
           ))}
         </Pie>
-        <Tooltip formatter={(value: number) => (formatValue ? formatValue(value) : value)} />
+        <Tooltip formatter={(value) => (formatValue ? formatValue(asNumber(value)) : value)} />
         <Legend />
       </PieChart>
     </ResponsiveContainer>
