@@ -19,7 +19,21 @@ const nextConfig: NextConfig = {
   // all Chrome 81/83 Android) and no reload can fix it. Compiling the package to
   // our browser targets fixes the whole class; scripts/check-browser-syntax.mjs
   // (postbuild) fails the build if any shipped chunk needs newer syntax again.
-  transpilePackages: ['@tanstack/query-core', '@tanstack/react-query'],
+  // recharts 3 and its runtime deps (Redux Toolkit, react-redux, reselect, immer, …) ship
+  // ES2021+ syntax (`??=`, class fields) that the ES2020 postbuild check rejects. It is
+  // only loaded lazily on /admin/analytics, so the extra transpile is cheap.
+  transpilePackages: [
+    '@tanstack/query-core',
+    '@tanstack/react-query',
+    'recharts',
+    '@reduxjs/toolkit',
+    'react-redux',
+    'reselect',
+    'immer',
+    'es-toolkit',
+    'eventemitter3',
+    'victory-vendor',
+  ],
   devIndicators: false,
   // PostHog reverse-proxy (ADR-005) sends events to /ingest/* on our own domain; keep the
   // trailing slash intact so PostHog's flags/decide endpoints resolve correctly.
