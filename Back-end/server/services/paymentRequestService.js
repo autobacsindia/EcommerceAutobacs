@@ -2099,8 +2099,17 @@ export const LIST_SORTS = Object.freeze({
   oldest: { field: 'createdAt', dir: 1, type: 'date' },
   amount_desc: { field: 'amount', dir: -1, type: 'number' },
   amount_asc: { field: 'amount', dir: 1, type: 'number' },
-  // Only meaningful for paid requests (the only ones with a paidAt): ignored otherwise.
-  paid_recent: { field: 'payment.paidAt', dir: -1, type: 'date' },
+  /*
+    "Latest payment first" (Accounts, 2026-12-14): when the money actually moved
+    (payment.transactionAt, the date & time on the slip), not when the request was
+    raised (newest) or when someone recorded it here (payment.paidAt) — a payment
+    made on the 10th and recorded on the 14th belongs below one made on the 12th.
+    Every way of paying stamps transactionAt; only requests paid before it existed
+    lack it until scripts/backfill-payment-transaction-at.js copies paidAt in. The
+    fallback keeps such a row pageable meanwhile (it lists after the dated rows).
+    The default sort of the Paid tab (listSort). Paid rows only: ignored otherwise.
+  */
+  paid_recent: { field: 'payment.transactionAt', dir: -1, type: 'date', fallback: ['payment.paidAt'] },
 });
 const SEARCH_FIELDS = Object.freeze([
   'number', 'payee.name', 'payee.upiId', 'payee.cardLast4', 'payee.cardLabel', 'payee.cardName', 'orderNumber', 'requestedByName', 'description', 'category',
@@ -2145,9 +2154,14 @@ export function listQuery(actor, f = {}) {
   );
 }
 
-/** The sort a list asks for; "recently paid" only on the paid list. */
+/**
+ * The sort a list asks for; "latest payment first" only on the paid list, where it
+ * is also what the list opens on when no sort is asked for.
+ */
 export function listSort(f = {}) {
-  const name = LIST_SORTS[f.sort] && (f.sort !== 'paid_recent' || f.status === 'paid') ? f.sort : 'newest';
+  const paidList = f.status === 'paid';
+  const fallback = paidList ? 'paid_recent' : 'newest';
+  const name = LIST_SORTS[f.sort] && (f.sort !== 'paid_recent' || paidList) ? f.sort : fallback;
   return { name, sort: LIST_SORTS[name] };
 }
 
