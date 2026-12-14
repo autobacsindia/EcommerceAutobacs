@@ -96,7 +96,7 @@ jobs:
 
       # mongodb-memory-server downloads mongod 7.0.14 (~70 MB) on first use; cache it.
       - name: Cache mongod binary
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/mongodb-binaries
           key: mongod-7.0.14-${{ runner.os }}-ubuntu2404
