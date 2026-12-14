@@ -1178,6 +1178,24 @@ const OrderSchema = new mongoose.Schema({
       claimHash: String,
       claimedAt: Date
     },
+    /*
+      The last "your order is running late" message the customer got about this
+      parcel — services/parcelDelayNoticeService.js. `key` is what was said
+      ('date-YYYY-MM-DD' = new expected date, 'late-YYYY-MM-DD' = that date has
+      passed), `day` the date it was about, `sentDay` the India day it went out
+      (at most one per parcel per day). `claimKey`/`claimedAt` is a short lease so
+      two workers cannot both send. Customer-facing content only: the staff-only
+      overdue reason is never part of it.
+    */
+    delayNotice: {
+      key: String,
+      day: String,
+      kind: String,
+      sentAt: Date,
+      sentDay: String,
+      claimKey: String,
+      claimedAt: Date
+    },
     estimatedDelivery: Date,
     shippedAt: Date,
     deliveredAt: Date,

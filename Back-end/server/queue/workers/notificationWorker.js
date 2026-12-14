@@ -13,6 +13,8 @@
  *   send-order-progress-email { orderId, kind, shipmentId?, stage? } — preparing / packed / courier booked /
  *                            "still on it" (services/orderProgressService.js), once per key
  *   send-delivery-update-email { orderId, shipmentId } — tracking/courier corrected after dispatch (once per change, ≤1 per parcel per 10 min)
+ *   send-parcel-delay-notice { orderId, shipmentId } — "your delivery is running late": email + WhatsApp + app
+ *                            (services/parcelDelayNoticeService.js), once per decision, ≤1 per parcel per day
  *   send-review-request      { orderId }          — delayed post-delivery review CTA (idempotent)
  *   send-magic-link-email    { email, token, orderId }
  *   notify-back-in-stock       { productId, variantId } — fan out to everyone waiting on a recovered item
@@ -63,6 +65,7 @@ import { processReply, REPLY_JOB } from '../../services/rexa/replyService.js';
 import { processFirstReply, FIRST_REPLY_JOB } from '../../services/rexa/firstReplyService.js';
 import { emailOrderProgress, PROGRESS_EMAIL_JOB } from '../../services/orderProgressService.js';
 import { emailDeliveryUpdate } from '../../services/deliveryUpdateEmailService.js';
+import { sendParcelDelayNotice, DELAY_JOB } from '../../services/parcelDelayNoticeService.js';
 import { emailAffiliateApproved, emailAffiliatePayoutSent } from '../../services/affiliateEmailService.js';
 import { emailReviewRequest } from '../../services/reviewRequestService.js';
 import { fanOutRestock, emailBackInStock } from '../../services/restockNotificationService.js';
@@ -204,6 +207,15 @@ const handlers = {
   'send-delivery-update-email': async (job) => {
     const { orderId, shipmentId } = job.data;
     await emailDeliveryUpdate(orderId, shipmentId || null);
+  },
+
+  // A parcel is running late (date moved later, or passed while in transit).
+  // Decides from the latest data; idempotent per decision, ≤1 per parcel per day.
+  [DELAY_JOB]: async (job) => {
+    const { orderId, shipmentId } = job.data;
+    const res = await sendParcelDelayNotice(orderId, shipmentId);
+    if (res.status !== 'nothing') console.log(`[Notifications] ${DELAY_JOB} ${orderId} ${shipmentId}: ${res.status}`);
+    return res;
   },
 
   'send-review-request': async (job) => {
