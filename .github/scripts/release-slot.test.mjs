@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-  SCHEDULE, REQUIRED_WORKFLOWS, REQUIRED_CHECKS,
-  resolveRun, evaluateGate, decideRelease, remediation, evaluateDeploy, evaluateSite, renderBody,
+  SCHEDULE, SLOTS, OFFSETS, REQUIRED_WORKFLOWS, REQUIRED_CHECKS,
+  resolveRun, runLabel, findLateSlots, evaluateGate, decideRelease, remediation, evaluateDeploy, evaluateSite, renderBody,
 } from './release-slot.mjs';
 
 const SHA = 'a'.repeat(40);
@@ -21,27 +21,80 @@ const facts = (over = {}) => ({
   prHeadSha: SHA, developSha: SHA, gate: evaluateGate({ runs: greenRuns(), checkRuns: greenChecks() }), ...over,
 });
 
-test('the workflow crons and SCHEDULE agree, and the four slots are 8:00, 2:00, 5:30, 10:00 IST', () => {
+test('the workflow crons and SCHEDULE agree; four slots, each with prepare → release → backup', () => {
   const yml = readFileSync(fileURLToPath(new URL('../workflows/release-slots.yml', import.meta.url)), 'utf8');
   const crons = [...yml.matchAll(/- cron: "([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual([...crons].sort(), Object.keys(SCHEDULE).sort());
   const toIst = (cron) => { const [m, h] = cron.split(' ').map(Number); const mins = (h * 60 + m + 330) % 1440; return `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`; };
-  const releases = Object.entries(SCHEDULE).filter(([, v]) => v.mode === 'release').map(([c]) => toIst(c)).sort();
-  assert.deepEqual(releases, ['8:00', '14:00', '17:30', '22:00'].sort());
-  // every slot has a prepare run 45 minutes earlier
-  for (const [cron, v] of Object.entries(SCHEDULE)) {
-    if (v.mode !== 'release') continue;
-    const [m, h] = cron.split(' ').map(Number);
-    const prep = (h * 60 + m - 45 + 1440) % 1440;
-    const key = `${prep % 60} ${Math.floor(prep / 60)} * * *`;
-    assert.deepEqual(SCHEDULE[key], { mode: 'prepare', slot: v.slot }, `prepare for ${v.slot}`);
+  const ist = (mode, backup) => Object.entries(SCHEDULE).filter(([, v]) => v.mode === mode && !!v.backup === backup).map(([c]) => toIst(c)).sort();
+  assert.deepEqual(ist('release', false), ['8:04', '14:04', '17:34', '22:04'].sort());
+  assert.deepEqual(ist('release', true), ['8:27', '14:27', '17:57', '22:27'].sort());
+  assert.deepEqual(ist('prepare', false), ['7:19', '13:19', '16:49', '21:19'].sort());
+  assert.equal(SLOTS.length, 4);
+  assert.ok(OFFSETS.prepare < 0 && OFFSETS.release > 0 && OFFSETS.backup > OFFSETS.release);
+});
+
+test('no run sits on a busy minute (:00 :15 :30 :45) — GitHub drops those', () => {
+  for (const cron of Object.keys(SCHEDULE)) {
+    assert.ok(![0, 15, 30, 45].includes(Number(cron.split(' ')[0])), cron);
   }
 });
 
+test('the workflow names each run so later runs can see which happened', () => {
+  const yml = readFileSync(fileURLToPath(new URL('../workflows/release-slots.yml', import.meta.url)), 'utf8');
+  assert.match(yml, /run-name: .*format\('Release slots · \{0\}', github\.event\.schedule\)/);
+  assert.match(yml, /format\('Release slots · manual \{0\}', inputs\.mode\)/);
+  assert.equal(runLabel({ event: 'schedule', schedule: '34 16 * * *' }), 'Release slots · 34 16 * * *');
+  assert.equal(runLabel({ event: 'workflow_dispatch', inputMode: 'release' }), 'Release slots · manual release');
+});
+
+// Late-release alarms. 10:00 PM IST slot = 16:30 UTC.
+const at = (hhmm, day = '2026-12-15') => Date.parse(`${day}T${hhmm}:00Z`);
+const wr = (cron, hhmm, day, id = Math.floor(Math.random() * 1e6)) => ({ id, display_title: `Release slots · ${cron}`, created_at: `${day || '2026-12-15'}T${hhmm}:00Z` });
+const man = (mode, hhmm) => ({ id: Math.floor(Math.random() * 1e6), display_title: `Release slots · manual ${mode}`, created_at: `2026-12-15T${hhmm}:00Z` });
+const backup10 = resolveRun({ event: 'schedule', schedule: '57 16 * * *' });
+
+test('late: backup finds the slot release never started → primary-missed (backup releases)', () => {
+  const runs = [wr('49 15 * * *', '15:49'), wr('27 12 * * *', '12:27'), wr('4 12 * * *', '12:04')];
+  const late = findLateSlots({ nowMs: at('16:58'), run: backup10, runs, selfId: 1 });
+  assert.deepEqual(late.map((l) => [l.slot, l.kind]), [['10:00 PM', 'primary-missed']]);
+});
+
+test('late: backup is quiet when the slot release ran (even late) or a person released by hand', () => {
+  const prev = [wr('4 12 * * *', '12:04')];
+  assert.deepEqual(findLateSlots({ nowMs: at('16:58'), run: backup10, runs: [...prev, wr('34 16 * * *', '16:40')], selfId: 1 }), []);
+  assert.deepEqual(findLateSlots({ nowMs: at('16:58'), run: backup10, runs: [...prev, man('release', '16:43')], selfId: 1 }), []);
+});
+
+test('late: a manual DRY RUN-style prepare/verify does not count as a release', () => {
+  const late = findLateSlots({ nowMs: at('16:58'), run: backup10, runs: [wr('4 12 * * *', '12:04'), man('verify', '16:40')], selfId: 1 });
+  assert.deepEqual(late.map((l) => l.kind), ['primary-missed']);
+});
+
+test('late: next run finds a whole slot (release AND backup) never ran → slot-missed', () => {
+  // Today's 10:00 PM slot: nothing at all. Checked by the 7:19 AM prepare next morning.
+  const prep8 = resolveRun({ event: 'schedule', schedule: '49 1 * * *' });
+  const late = findLateSlots({ nowMs: at('01:49', '2026-12-16'), run: prep8, runs: [wr('49 15 * * *', '15:49')], selfId: 1 });
+  assert.deepEqual(late.map((l) => [l.slot, l.kind, new Date(l.at).toISOString()]), [['10:00 PM', 'slot-missed', '2026-12-15T16:30:00.000Z']]);
+});
+
+test('late: the backup run alone is enough for the slot to count as run', () => {
+  const prep8 = resolveRun({ event: 'schedule', schedule: '49 1 * * *' });
+  assert.deepEqual(findLateSlots({ nowMs: at('01:49', '2026-12-16'), run: prep8, runs: [wr('57 16 * * *', '16:57')], selfId: 1 }), []);
+});
+
+test('late: a run never counts itself', () => {
+  const late = findLateSlots({ nowMs: at('16:58'), run: backup10, runs: [wr('4 12 * * *', '12:04'), wr('57 16 * * *', '16:57', undefined, 42)], selfId: 42 });
+  assert.deepEqual(late.map((l) => l.kind), ['primary-missed']);
+});
+
 test('resolveRun: schedules map to modes; unknown schedule throws; manual defaults to release', () => {
-  assert.equal(resolveRun({ event: 'schedule', schedule: '0 12 * * *' }).slot, '5:30 PM');
-  assert.equal(resolveRun({ event: 'schedule', schedule: '0 12 * * *' }).mode, 'release');
-  assert.throws(() => resolveRun({ event: 'schedule', schedule: '0 9 * * *' }));
+  assert.equal(resolveRun({ event: 'schedule', schedule: '4 12 * * *' }).slot, '5:30 PM');
+  assert.equal(resolveRun({ event: 'schedule', schedule: '4 12 * * *' }).mode, 'release');
+  assert.equal(resolveRun({ event: 'schedule', schedule: '4 12 * * *' }).backup, false);
+  assert.equal(resolveRun({ event: 'schedule', schedule: '27 12 * * *' }).backup, true);
+  assert.equal(resolveRun({ event: 'schedule', schedule: '27 12 * * *' }).mode, 'release');
+  assert.throws(() => resolveRun({ event: 'schedule', schedule: '0 12 * * *' }), 'old busy-minute cron is gone');
   assert.equal(resolveRun({ event: 'workflow_dispatch' }).mode, 'release');
   assert.equal(resolveRun({ event: 'workflow_dispatch', inputMode: 'verify' }).mode, 'verify');
   assert.throws(() => resolveRun({ event: 'workflow_dispatch', inputMode: 'nuke' }));
@@ -180,4 +233,11 @@ test('PR body lists the commits going live and the pinned head', () => {
   assert.match(body, /def456 fix: y/);
   assert.ok(body.includes(SHA));
   assert.match(body, /2:00 PM IST slot/);
+});
+
+test('late: runs from before run-name existed count as releases (no false alarm on day one)', () => {
+  const legacy = { id: 5, display_title: 'Release slots', event: 'schedule', created_at: '2026-12-15T16:35:00Z' };
+  assert.deepEqual(findLateSlots({ nowMs: at('16:58'), run: backup10, runs: [wr('4 12 * * *', '12:04'), legacy], selfId: 1 }), []);
+  const pushRun = { ...legacy, event: 'push' };
+  assert.equal(findLateSlots({ nowMs: at('16:58'), run: backup10, runs: [wr('4 12 * * *', '12:04'), pushRun], selfId: 1 })[0].kind, 'primary-missed');
 });
