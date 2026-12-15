@@ -29,6 +29,7 @@ import RexaText from './RexaText';
 import { MOOD_LABEL, REXA_FULL_IMAGE, moodImage, type RexaLook, type RexaMood } from './rexaMoods';
 import { REXA, moodForDraft, wordsFor } from './rexaCharacter';
 import RexaDancer from './RexaDancer';
+import RexaIntro, { shouldPlayIntro } from './RexaIntro';
 import { useRexaLook } from './useRexaLook';
 import { isSoundOn, playRexaHello, setSoundOn, stopRexaVoice } from './rexaSound';
 import {
@@ -199,6 +200,14 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
     if (open) playRexaHello();
     else stopRexaVoice();
   }, [open]);
+
+  // Christmas intro: Santa Rexa waves hello the first time the chat opens in this tab.
+  const [intro, setIntro] = useState(false);
+  const endIntro = useCallback(() => setIntro(false), []);
+  useEffect(() => {
+    if (open && look === 'christmas' && shouldPlayIntro()) setIntro(true);
+    else if (!open) setIntro(false);
+  }, [open, look]);
 
   // Who is asking (signed in?) — refreshed on open, so signing in shows "Hi Anu".
   useEffect(() => {
@@ -444,7 +453,9 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
                           <span key={left} className="absolute top-0 text-[10px] text-sky-200 opacity-0 motion-safe:animate-[rexa-snow_3.4s_linear_infinite]" style={{ left: `${left}%`, animationDelay: `${i * 0.7}s` }}>❄</span>
                         ))}
                       </span>
-                      <RexaDancer look="christmas" className="h-[160px] w-[78px] motion-safe:animate-[rexa-in_500ms_ease-out] [@media(min-height:860px)]:h-[196px] [@media(min-height:860px)]:w-[96px]" />
+                      {intro
+                        ? <RexaIntro onDone={endIntro} className="h-[160px] w-[78px] [@media(min-height:860px)]:h-[196px] [@media(min-height:860px)]:w-[96px]" />
+                        : <RexaDancer look="christmas" className="h-[160px] w-[78px] motion-safe:animate-[rexa-in_500ms_ease-out] [@media(min-height:860px)]:h-[196px] [@media(min-height:860px)]:w-[96px]" />}
                     </>
                   ) : (
                     <div className="relative h-[150px] w-[88px] origin-bottom overflow-hidden rounded-[22px] bg-[#c9c9ce] shadow-[0_18px_40px_-14px_rgba(15,17,17,0.55)] ring-4 ring-white motion-safe:animate-[rexa-groove_2.4s_ease-in-out_infinite] [@media(min-height:860px)]:h-[190px] [@media(min-height:860px)]:w-[111px]">
