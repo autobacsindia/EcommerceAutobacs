@@ -2,8 +2,10 @@
 //
 // Four times a day (8:00 AM, 2:00 PM, 5:30 PM, 10:00 PM IST) whatever is on
 // `develop` and not yet on `main` goes live as ONE develop→main release. About
-// 45 minutes before each slot a "prepare" run opens/refreshes the Release PR and
-// starts the full CI on it, so the checks are green by slot time.
+// 41 minutes before each slot a "prepare" run opens/refreshes the Release PR and
+// starts the full CI on it, so the checks are green by slot time. The release
+// run fires 4 min after the slot and a backup release run 27 min after it (see
+// OFFSETS — GitHub drops scheduled runs at busy minutes).
 //
 // Modes
 //   prepare  open/refresh the Release PR; start the full CI on its head
@@ -28,17 +30,101 @@ import { appendFileSync } from 'node:fs';
 
 // ── Configuration ─────────────────────────────────────────────────────────────
 
+/**
+ * The four slots, as UTC minutes after midnight (IST = UTC+5:30).
+ * 8:00 AM IST = 02:30 UTC · 2:00 PM = 08:30 · 5:30 PM = 12:00 · 10:00 PM = 16:30.
+ */
+export const SLOTS = [
+  { slot: '8:00 AM', utcMin: 2 * 60 + 30 },
+  { slot: '2:00 PM', utcMin: 8 * 60 + 30 },
+  { slot: '5:30 PM', utcMin: 12 * 60 },
+  { slot: '10:00 PM', utcMin: 16 * 60 + 30 },
+];
+
+/**
+ * When each run fires, in minutes relative to the slot.
+ *
+ * GitHub starts scheduled workflows "best effort": at busy minutes (:00, :15, :30,
+ * :45 — when everyone's cron fires) runs start late or are DROPPED. On 2026-12-15
+ * the 5:30 PM release started 54 min late and the 9:15 + 10:00 PM runs never
+ * started at all. So every run sits on a quiet minute, and each slot gets a
+ * BACKUP release run: it merges only if the slot's release did not (an already
+ * merged release leaves "nothing new on develop" → skip), and raises a
+ * `release-late` issue when the slot's own run never started.
+ */
+export const OFFSETS = { prepare: -41, release: 4, backup: 27 };
+
+/** How long after the slot a release still counts as "the slot ran". */
+export const LATE_WINDOW_MIN = 90;
+
+const cronOf = (utcMin) => { const m = ((utcMin % 1440) + 1440) % 1440; return `${m % 60} ${Math.floor(m / 60)} * * *`; };
+
 /** UTC cron (as written in the workflow) → what that run does. */
-export const SCHEDULE = {
-  '45 1 * * *': { mode: 'prepare', slot: '8:00 AM' },
-  '30 2 * * *': { mode: 'release', slot: '8:00 AM' },
-  '45 7 * * *': { mode: 'prepare', slot: '2:00 PM' },
-  '30 8 * * *': { mode: 'release', slot: '2:00 PM' },
-  '15 11 * * *': { mode: 'prepare', slot: '5:30 PM' },
-  '0 12 * * *': { mode: 'release', slot: '5:30 PM' },
-  '45 15 * * *': { mode: 'prepare', slot: '10:00 PM' },
-  '30 16 * * *': { mode: 'release', slot: '10:00 PM' },
-};
+export const SCHEDULE = Object.fromEntries(SLOTS.flatMap(({ slot, utcMin }) => [
+  [cronOf(utcMin + OFFSETS.prepare), { mode: 'prepare', slot }],
+  [cronOf(utcMin + OFFSETS.release), { mode: 'release', slot }],
+  [cronOf(utcMin + OFFSETS.backup), { mode: 'release', slot, backup: true }],
+]));
+
+/** The run-name the workflow gives each run (see `run-name:` in the yml), so a
+ *  later run can tell which runs actually happened. */
+export function runLabel({ event, schedule, inputMode }) {
+  if (event === 'schedule') return `Release slots · ${schedule}`;
+  if (event === 'workflow_dispatch') return `Release slots · manual ${inputMode || 'release'}`;
+  return 'Release slots';
+}
+
+/** Did a run that could release (scheduled release/backup, or a manual release) happen? */
+function isReleaseRun(r) {
+  const title = r.display_title || r.name || '';
+  // Runs from before run-name existed carry no label: count them (no false alarm).
+  if (!title.includes(' · ') && ['schedule', 'workflow_dispatch'].includes(r.event)) return true;
+  if (title.endsWith('· manual release')) return true;
+  const cron = title.split(' · ')[1];
+  return SCHEDULE[cron]?.mode === 'release';
+}
+
+/** The slot instance (UTC ms) of `slot` on the day of `nowMs` (or the day before). */
+function slotStartMs(nowMs, utcMin) {
+  const day = new Date(nowMs); day.setUTCHours(0, 0, 0, 0);
+  let t = day.getTime() + utcMin * 60_000;
+  if (t > nowMs + 60 * 60_000) t -= 86_400_000; // e.g. 10 PM slot checked just after UTC midnight
+  return t;
+}
+
+/**
+ * Late-release alarms. Pure: give it now, this run, and the workflow's recent runs.
+ * @param runs  workflow runs of release-slots.yml: {id, display_title, created_at}
+ * @returns {{slot:string, at:number, kind:'primary-missed'|'slot-missed'}[]}
+ *   primary-missed — a backup run found the slot's own release run never started
+ *                    (the backup is releasing instead; informational)
+ *   slot-missed    — no release run at all happened in the slot's window
+ */
+export function findLateSlots({ nowMs, run, runs, selfId }) {
+  const out = [];
+  const others = runs.filter((r) => r.id !== selfId);
+  const ranBetween = (from, to, pred) => others.some((r) => {
+    const t = Date.parse(r.created_at);
+    return t >= from && t <= to && pred(r);
+  });
+  if (run.backup) {
+    const s = SLOTS.find((x) => x.slot === run.slot);
+    const at = slotStartMs(nowMs, s.utcMin);
+    const primary = (r) => isReleaseRun(r) && !(SCHEDULE[(r.display_title || '').split(' · ')[1]]?.backup);
+    if (!ranBetween(at - 15 * 60_000, nowMs, primary)) out.push({ slot: s.slot, at, kind: 'primary-missed' });
+  }
+  // The most recent slot whose whole window (incl. its backup) is over.
+  const done = SLOTS
+    .map((s) => ({ slot: s.slot, at: slotStartMs(nowMs, s.utcMin) }))
+    .map((x) => (x.at + (OFFSETS.backup + 15) * 60_000 > nowMs ? { ...x, at: x.at - 86_400_000 } : x))
+    .sort((a, b) => b.at - a.at)[0];
+  if (done && !ranBetween(done.at - 15 * 60_000, done.at + LATE_WINDOW_MIN * 60_000, isReleaseRun)) {
+    out.push({ ...done, kind: 'slot-missed' });
+  }
+  return out;
+}
+
+export const LATE_LABEL = 'release-late';
 
 /**
  * The CI workflows that must have passed IN FULL on the release head. A plain
@@ -91,11 +177,11 @@ export function resolveRun({ event, schedule, inputMode }) {
   if (event === 'schedule') {
     const hit = SCHEDULE[schedule];
     if (!hit) throw new Error(`Unknown schedule "${schedule}" — SCHEDULE and the workflow crons disagree`);
-    return { ...hit, scheduled: true };
+    return { backup: false, ...hit, scheduled: true };
   }
   const mode = inputMode || 'release';
   if (!['prepare', 'release', 'verify'].includes(mode)) throw new Error(`Unknown mode "${mode}"`);
-  return { mode, slot: 'manual run', scheduled: false };
+  return { mode, slot: 'manual run', scheduled: false, backup: false };
 }
 
 function isAcceptedFullRun(run) {
@@ -284,6 +370,34 @@ async function openPause(api, { dryRun, title, body, owner }) {
   summary(`🚨 Opened issue #${issue.number} — automatic releases paused.`);
 }
 
+async function raiseLateAlarms(api, { run, owner, dryRun, selfId }) {
+  try {
+    const since = new Date(Date.now() - 26 * 3_600_000).toISOString();
+    const runs = (await api('GET', `/actions/workflows/release-slots.yml/runs?created=%3E%3D${since}&per_page=100`)).workflow_runs;
+    const late = findLateSlots({ nowMs: Date.now(), run, runs, selfId });
+    if (!late.length) return;
+    const open = await api('GET', `/issues?labels=${LATE_LABEL}&state=all&per_page=30`);
+    for (const l of late) {
+      const day = new Date(l.at + 330 * 60_000).toISOString().slice(0, 10); // IST date
+      const title = l.kind === 'primary-missed'
+        ? `⏰ GitHub did not start the ${l.slot} release on ${day} — the backup run took over`
+        : `⏰ The ${l.slot} release on ${day} never ran — nothing went live at that slot`;
+      if (open.some((i) => i.title === title)) continue;
+      const body = l.kind === 'primary-missed'
+        ? `@${owner} GitHub skipped (or is very late with) the scheduled ${l.slot} IST release run. The backup run ${run.slot === l.slot ? 'that opened this issue is releasing instead' : 'ran'}, about 27 minutes after the slot. Nothing to do — this is a note, not a pause.\n\nClose this issue whenever you like.`
+        : `@${owner} neither the ${l.slot} IST release run nor its backup started on ${day} (GitHub's scheduler dropped both). Whatever was waiting on \`develop\` goes out at the next slot.\n\nTo release now instead: GitHub → Actions → Release slots → Run workflow → mode **release**, untick **Dry run**.\n\nThis does **not** pause releases. Close it once seen.`;
+      if (dryRun) { summary(`DRY RUN — would open issue: ${title}`); continue; }
+      try { await api('POST', '/labels', { name: LATE_LABEL, color: 'FBCA04', description: 'A release slot ran late or not at all (does not pause releases)' }); } catch (e) { if (e.status !== 422) throw e; }
+      const issue = await api('POST', '/issues', { title, body, labels: [LATE_LABEL] });
+      try { await api('POST', `/issues/${issue.number}/assignees`, { assignees: [owner] }); } catch { /* best effort */ }
+      summary(`⏰ Opened issue #${issue.number}: ${title}`);
+    }
+  } catch (e) {
+    // The alarm must never block a release.
+    summary(`(late-release check skipped: ${e.message})`);
+  }
+}
+
 async function gatherGate(api, sha) {
   const runs = (await api('GET', `/actions/runs?head_sha=${sha}&per_page=100`)).workflow_runs;
   const checkRuns = [];
@@ -406,6 +520,8 @@ export async function main(env = process.env) {
     if (!ok) process.exitCode = 1;
     return;
   }
+
+  await raiseLateAlarms(api, { run, owner, dryRun, selfId: Number(env.GITHUB_RUN_ID) || 0 });
 
   // Facts
   const paused = (await api('GET', `/issues?labels=${PAUSE_LABEL}&state=open&per_page=1`))[0]?.number || null;

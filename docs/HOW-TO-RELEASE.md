@@ -2,24 +2,35 @@
 
 The live website changes at **four fixed times every day (India time)**:
 
-| Slot | What happens 45 min before | At the slot |
-|---|---|---|
-| **8:00 AM** | 7:15 AM — Release PR opened/refreshed, full checks started | goes live if every check is green |
-| **2:00 PM** | 1:15 PM | " |
-| **5:30 PM** | 4:45 PM | " |
-| **10:00 PM** | 9:15 PM | " |
+| Slot | Prepare (~41 min before) | Release | Backup release |
+|---|---|---|---|
+| **8:00 AM** | 7:19 AM — Release PR opened/refreshed, full checks started | 8:04 AM — goes live if every check is green | 8:27 AM |
+| **2:00 PM** | 1:19 PM | 2:04 PM | 2:27 PM |
+| **5:30 PM** | 4:49 PM | 5:34 PM | 5:57 PM |
+| **10:00 PM** | 9:19 PM | 10:04 PM | 10:27 PM |
 
-Nobody has to click anything. GitHub can start a scheduled run a few minutes late (never early),
-so "8:00" can mean 8:05–8:20.
+Nobody has to click anything.
+
+**Why the odd minutes and the backup run.** GitHub starts scheduled runs "best effort": at busy
+minutes (:00, :15, :30, :45) it starts them late or drops them. On 15 Dec 2026 the 5:30 PM run
+started 54 minutes late and the 9:15 and 10:00 PM runs never started. So:
+- every run sits on a quiet minute (the release fires 4 minutes after the slot);
+- each slot has a **backup release run** 27 minutes later. If the release already went out it
+  finds nothing new and does nothing; if it didn't (run dropped, or checks were still running),
+  it releases then. It can never release twice;
+- if a slot's release run never started, a **`release-late`** issue is opened and assigned to the
+  owner (you get a GitHub email). It's a note only: it does **not** pause releases. If both the
+  release and its backup were dropped, the next run opens the issue and the work goes out at the
+  next slot (or run the workflow by hand: mode **release**, untick **Dry run**).
 
 ## The idea in one picture
 
 ```
 Claude sessions ──"merge it"──▶  develop  (test site only, customers see nothing)
                                      │
-            45 min before a slot     ▼  one "Release — 2:00 PM IST (6 change(s))" PR, full checks start
+            41 min before a slot     ▼  one "Release — 2:00 PM IST (6 change(s))" PR, full checks start
                                      │
-            at the slot, if ALL green│  merged automatically, pinned to the exact commit that was checked
+            slot +4 min, if ALL green│  merged automatically, pinned to the exact commit that was checked
                                      ▼
                                    main  ──▶  live site (Railway + Vercel), ~3–5 min
                                      │
@@ -28,8 +39,8 @@ Claude sessions ──"merge it"──▶  develop  (test site only, customers s
 ```
 
 Example: in the morning three PRs are merged into `develop` (a checkout fix, a coupon, a panel tweak).
-At 1:15 PM a PR **"Release — 2:00 PM IST (3 change(s))"** appears listing those three commits.
-At 2:00 PM, all checks are green, so it merges itself → one deploy → the site is checked.
+At 1:19 PM a PR **"Release — 2:00 PM IST (3 change(s))"** appears listing those three commits.
+At 2:04 PM, all checks are green, so it merges itself → one deploy → the site is checked.
 
 ## When a slot is skipped (normal, nothing to do)
 
