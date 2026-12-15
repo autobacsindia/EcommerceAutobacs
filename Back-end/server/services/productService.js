@@ -11,25 +11,15 @@
  */
 
 import productRepository from '../repositories/productRepository.js';
-import elasticsearchService from './elasticsearchService.js';
 import cacheService, { TTL } from './cacheService.js';
 import { STOCK_STATUS, isPurchasable } from '../utils/stockStatus.js';
 
 class ProductService {
   /**
-   * Search products with ES fallback to MongoDB
+   * Search products in MongoDB. (Public catalog search goes through
+   * searchService, which uses Atlas Search; this is the repository path.)
    */
   async searchProducts(queryParams) {
-    // Try Elasticsearch first
-    if (elasticsearchService.enabled) {
-      try {
-        return await elasticsearchService.searchProducts(queryParams);
-      } catch (error) {
-        console.warn('Elasticsearch failed, falling back to MongoDB:', error.message);
-      }
-    }
-
-    // Fallback to MongoDB via repository
     return this._searchWithMongoDB(queryParams);
   }
 
@@ -189,16 +179,6 @@ class ProductService {
       return { suggestions: [], corrections: [] };
     }
 
-    // Try Elasticsearch first
-    if (elasticsearchService.enabled) {
-      try {
-        return await elasticsearchService.getSearchSuggestions(query, limit);
-      } catch {
-        console.warn('ES suggestions failed, using MongoDB fallback');
-      }
-    }
-
-    // Fallback to MongoDB
     const suggestions = await productRepository.getSuggestions(query, limit);
 
     return {

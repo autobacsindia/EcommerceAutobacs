@@ -586,7 +586,7 @@ async function main() {
   }
 
   console.log('\n▸ Product.averageRating / totalReviews — storefront rating badges,');
-  console.log('  rating filters and the ratings-sorted listings (mirrored into Elasticsearch).');
+  console.log('  rating filters and the ratings-sorted listings.');
   if (!productProjections.length) console.log('    (these accounts left no reviews — every product rating is untouched)');
   for (const p of productProjections) {
     console.log(`    ${trim(p.name, 40).padEnd(40)} ${p.ratingBefore}★→${p.ratingAfter}★   reviews ${p.reviewsBefore}→${p.reviewsAfter}`);
@@ -759,18 +759,14 @@ async function main() {
 
 // ── Post-run: the parts a Mongo script cannot do ─────────────────────────────
 
-function printPostRunChecklist({ reviewProductIds, dryRun }) {
+function printPostRunChecklist({ dryRun }) {
   const verb = dryRun ? 'After you apply, you will still need to' : 'Still to do — this script cannot do these';
   console.log('───────────────────────────────────────────────────────────────────');
   console.log(`${verb}:`);
   console.log('');
   console.log('  IN THIS STACK');
-  if (reviewProductIds.length) {
-    console.log('   1. Reindex Elasticsearch — averageRating/totalReviews are mirrored into the');
-    console.log('      search index, so ratings-sorted/filtered results stay stale until then:');
-    console.log('        railway run npm run reindex-products');
-  }
-  console.log(`   ${reviewProductIds.length ? '2' : '1'}. Flush Redis + the edge (product/rating payloads are cached):`);
+  // No search reindex: Atlas Search picks up averageRating/totalReviews via change streams.
+  console.log(`   1. Flush Redis + the edge (product/rating payloads are cached):`);
   console.log('        railway run npm run flush-cache        (or pass --flush-cache above)');
   console.log('');
   console.log('  OUTSIDE THIS STACK — the pixels already fired, and no DB delete can recall them');

@@ -33,9 +33,8 @@
  *     cheerfully empty every gallery in the catalogue.
  *   • Never deletes anything FROM Cloudinary. It only removes DB rows that
  *     point at assets already gone. There is nothing to un-delete.
- *   • Re-indexes each cleaned product in Elasticsearch directly, and refuses to
- *     --apply if ES is unreachable — a clean Mongo alongside an index still
- *     advertising the removed images is worse than the broken images.
+ *   • No search re-index step: Atlas Search indexes the products collection
+ *     itself via change streams, so cleaned galleries reach search on their own.
  *   • Idempotent: a second pass finds nothing.
  *
  * ── Usage ───────────────────────────────────────────────────────────────────
@@ -43,14 +42,13 @@
  *   node ... --check-urls          # also HEAD-check non-Cloudinary/legacy URLs
  *   node ... --max-dead-ratio=0.5  # raise the tripwire (know why first)
  *
- *   # Against prod — needs the real env for Mongo/Cloudinary/Elasticsearch:
+ *   # Against prod — needs the real env for Mongo/Cloudinary:
  *   railway run --environment production --service EcommerceAutobacs -- \
  *     npm run sweep-dead-product-images -- --apply
  *
  * ── Order of operations (learned the hard way) ───────────────────────────────
- * Mongo → Elasticsearch → cache. The script does the first two; run
- * `npm run flush-cache` LAST, in the same environment. Flushing before the
- * re-index just re-caches the stale search result on the next request.
+ * Mongo → cache. The script does the first; run `npm run flush-cache` LAST,
+ * in the same environment.
  *
  * Note `railway run` does not exit cleanly here (an open Redis handle from the
  * imported modules keeps the loop alive) — the work completes, but you may need
@@ -66,7 +64,6 @@ import Product from '../models/Product.js';
 // populate('categories'|'compatibleVehicles') throws MissingSchemaError.
 import '../models/Category.js';
 import '../models/Vehicle.js';
-import elasticsearchService from '../services/elasticsearchService.js';
 import { imageKey, planGalleryCleanup } from '../utils/productGallery.js';
 import { pruneDanglingPointers } from '../utils/variantImage.js';
 
@@ -74,7 +71,6 @@ const TAG = '[sweep-dead-product-images]';
 
 const APPLY             = process.argv.includes('--apply');
 const CHECK_URLS        = process.argv.includes('--check-urls');
-const ALLOW_STALE_SEARCH = process.argv.includes('--allow-stale-search');
 
 /** Read a `--name=value` flag. */
 const flag = (name, fallback) => {
@@ -121,50 +117,6 @@ function assertCloudinaryConfigured() {
     );
   }
   console.log(`${TAG} Cloudinary cloud: ${process.env.CLOUDINARY_CLOUD_NAME}`);
-}
-
-/**
- * Confirm we can actually keep Elasticsearch in step before writing anything.
- *
- * This script indexes ES DIRECTLY rather than going through the search-sync
- * queue, and that is deliberate. The schema's post('updateOne') hook does
- * enqueue a sync, but (a) it is fire-and-forget, so a short-lived script exits
- * before the job reaches Redis, and (b) QUEUE_REDIS_URL in production is
- * `redis.railway.internal` — a private-network host that only resolves from
- * inside Railway, so `railway run` cannot reach the queue at all. Both were
- * observed on the first prod run: Mongo was cleaned while search kept serving
- * the removed images.
- *
- * ES itself is a public hosted cluster, so a direct index works from anywhere.
- */
-async function assertSearchSyncWillFire() {
-  if (!APPLY) return;
-
-  const enabled = process.env.ELASTICSEARCH_ENABLED === 'true';
-  const connected = enabled && await elasticsearchService.isConnected().catch(() => false);
-  if (connected) return;
-
-  const why = enabled
-    ? 'Elasticsearch is enabled but unreachable'
-    : `ELASTICSEARCH_ENABLED=${process.env.ELASTICSEARCH_ENABLED || 'unset'}`;
-
-  if (ALLOW_STALE_SEARCH) {
-    console.warn(
-      `${TAG} ⚠ ${why} — proceeding because --allow-stale-search was passed. ` +
-      'Search will keep serving the removed images until you reindex.'
-    );
-    return;
-  }
-
-  throw new Error(
-    `Refusing to --apply: ${why}, so search would keep serving the dead image ` +
-    'URLs this sweep removes.\n' +
-    '  Run against the real environment instead:\n' +
-    '    railway run --environment production --service EcommerceAutobacs -- \\\n' +
-    '      npm run sweep-dead-product-images -- --apply\n' +
-    '  Or accept the drift and fix search separately:\n' +
-    '    ... -- --apply --allow-stale-search'
-  );
 }
 
 // ── Liveness probes ──────────────────────────────────────────────────────────
@@ -215,52 +167,12 @@ async function findLiveUrls(urls) {
   return alive;
 }
 
-// ── Elasticsearch ────────────────────────────────────────────────────────────
-
-/**
- * OBSOLETE since the move to Atlas Search (2026-08-31), kept as a no-op guard.
- *
- * Atlas Search indexes the products collection directly via change streams, so a
- * cleaned product is searchable with its corrected images without any explicit
- * re-index step. The Elasticsearch path this mirrored — searchSyncWorker's
- * 'es-sync-product' handler — no longer exists. The ELASTICSEARCH_ENABLED guard
- * below is now always false in every environment, so this returns 0 and the
- * caller's cache flush is still what makes the change visible.
- */
-async function syncSearchIndex(ids) {
-  if (!ids.length || process.env.ELASTICSEARCH_ENABLED !== 'true') return 0;
-
-  let synced = 0;
-  for (const id of ids) {
-    try {
-      const product = await Product
-        .findById(id, null, { includeDeleted: true })
-        .populate('categories', 'name slug')
-        .populate('compatibleVehicles', 'make model');
-
-      if (!product || product.deletedAt !== null) {
-        await elasticsearchService.deleteProduct(id, { refresh: 'wait_for' });
-      } else {
-        await elasticsearchService.indexProduct(product, { refresh: 'wait_for' });
-      }
-      synced++;
-    } catch (err) {
-      console.error(`${TAG} ⚠ Elasticsearch sync FAILED for ${id}: ${err.message}`);
-      process.exitCode = 1;
-    }
-  }
-
-  console.log(`${TAG} re-indexed ${synced}/${ids.length} product(s) in Elasticsearch`);
-  return synced;
-}
-
 // ── Run ──────────────────────────────────────────────────────────────────────
 
 async function run() {
   assertCloudinaryConfigured();
   // Checked before any Cloudinary/Mongo work so a misconfigured --apply fails in
   // a second rather than after a few thousand API calls.
-  await assertSearchSyncWillFire();
   await connect();
 
   /*
@@ -376,11 +288,9 @@ async function run() {
 
   // ── Apply ─────────────────────────────────────────────────────────────────
   // updateOne (not save()) so a legacy row that would fail full-document
-  // validation still gets its dead images removed — and because the schema's
-  // post('updateOne') hook enqueues the Elasticsearch sync for this _id.
+  // validation still gets its dead images removed.
   let updated = 0;
   const failures = [];
-  const syncedIds = [];
   for (const { product, survivors } of plans) {
     try {
       /*
@@ -402,7 +312,6 @@ async function run() {
       }
       await Product.updateOne({ _id: product._id }, { $set: update });
       updated++;
-      syncedIds.push(product._id.toString());
     } catch (err) {
       failures.push({ id: product._id, name: product.name, error: err.message });
     }
@@ -415,15 +324,9 @@ async function run() {
     process.exitCode = 1;
   }
 
-  // Search index BEFORE the cache advice below — order matters. Flushing while
-  // ES is still stale just re-caches the stale answer on the next request,
-  // which is exactly what happened on the first prod run.
-  await syncSearchIndex(syncedIds);
-
   console.log(
     `\n${TAG} LAST STEP: run \`npm run flush-cache\` (same environment) so Redis/CDN ` +
-    'stop serving the old galleries. Do it now that search is up to date — flushing ' +
-    'before the re-index above would simply re-cache the stale result.'
+    'stop serving the old galleries.'
   );
 
   await mongoose.disconnect();
