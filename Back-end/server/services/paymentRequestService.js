@@ -29,7 +29,7 @@ import crypto from 'crypto';
 import mongoose from 'mongoose';
 import AppError from '../utils/AppError.js';
 import { slipProvenance, markEdited } from './slipReader/slipReaderService.js';
-import { checkPayProof, claimPayProof, manualNote } from './payProofCheckService.js';
+import { checkPayProof, checkEditProof, claimPayProof, releaseRefClaim, manualNote } from './payProofCheckService.js';
 import auditLogger from './auditLogger.js';
 import paymentRequestRepository from '../repositories/paymentRequestRepository.js';
 import orderRepository from '../repositories/orderRepository.js';
@@ -134,7 +134,7 @@ const mayHold = (u) => mayDecide(u) || mayPay(u);
     declined   edit and send again: the same PR goes back to accounts as submitted.
                Not a supplier deal part or one that used supplier credit — declining
                gave their share / credit back, so those are raised afresh.
-  Approved, paid and cancelled are locked. Every edit needs a reason and is kept
+  For the requester, approved, paid and cancelled are locked. Every edit needs a reason and is kept
   in `edits` (old → new); `rev` makes an edit and an approval at the same moment
   end with exactly one of them landing (update + approve compare-and-set on it).
 */
@@ -144,8 +144,19 @@ const resubmittable = (r) => r.status !== 'declined' || r.kind === 'expense' || 
 // item's own rules, and a declined one reopens the cycle to be marked paid again —
 // resending it as well could pay that cycle twice.
 const fromSubscription = (r) => Boolean(r.subscription?.item);
-const mayEdit = (u, r) => EDITABLE.includes(r.status) && resubmittable(r) && !fromSubscription(r)
-  && (isAdmin(u) || idOf(r.requestedBy) === idOf(u?._id));
+/*
+  Accounts reviews and corrects anyone's entry (owner decision 2026-12-15, "the Accounts
+  team should be able to review and edit information entered by anyone"): Accounts and
+  the admin edit any request, and also one already APPROVED but not yet paid — it stays
+  approved (they are the approvers), the change and its reason go into `edits` and the
+  requester is told in chat. Paying is pinned by payVersion, so an edit and a payment
+  at the same moment cannot both land on different figures. Paid / cancelled stay locked
+  here: a paid one's record is corrected with editPayment, its amount never.
+*/
+const DECIDER_EDITABLE = Object.freeze([...EDITABLE, 'approved']);
+const mayEdit = (u, r) => resubmittable(r) && !fromSubscription(r) && (
+  mayDecide(u) ? DECIDER_EDITABLE.includes(r.status)
+    : EDITABLE.includes(r.status) && idOf(r.requestedBy) === idOf(u?._id));
 /**
  * Who may add / change / remove supplier credit on a waiting supplier payment: the
  * people who see credit (procurement, accounts, admin) — accounts and the admin on any
@@ -727,7 +738,7 @@ export function shape(r, viewer) {
       // Which project / other ID it belongs to: any kind, any status (no money changes).
       linkProject: mayLinkOrder(viewer, r),
       // After paying: the admin may correct how it was paid, the reference and the screenshots.
-      editPayment: mayPay(viewer) && r.status === 'paid' && r.payment?.method !== 'credit',
+      editPayment: mayDecide(viewer) && r.status === 'paid' && r.payment?.method !== 'credit',
     },
     // Only for whoever pays: sent back with "Pay" (see payVersionOf).
     ...(mayPay(viewer) ? { payVersion: payVersionOf(r) } : {}),
@@ -1744,14 +1755,14 @@ const FILE_NOUN = Object.freeze({ bill: 'Bill', qr: 'QR code', proof: 'Payment s
 export async function update(actor, id, input = {}, uploaded = {}, req) {
   const r0 = await loadVisible(actor, id);
   if (!mayEdit(actor, r0)) {
-    if (!EDITABLE.includes(r0.status)) {
+    if (!(mayDecide(actor) ? DECIDER_EDITABLE : EDITABLE).includes(r0.status)) {
       throw fail(r0.status === 'approved'
         ? 'Accounts has approved this payment, so it can no longer be edited. Ask accounts to put it on hold if something is wrong.'
         : 'A paid or cancelled payment cannot be edited.', 403);
     }
     if (fromSubscription(r0)) throw fail('A subscription payment is not edited here — ask accounts to decline it, then mark it paid again with the right details.', 409);
     if (!resubmittable(r0)) throw fail('A declined deal part, supplier bill payment or payment that used supplier credit cannot be sent again — raise a new payment instead.', 409);
-    throw fail('Only whoever raised it, or the admin, can edit it.', 403);
+    throw fail('Only whoever raised it, accounts or the admin can edit it.', 403);
   }
   // A double-submitted edit (same form key): the answer the first one got.
   const formKey = input.formKey ? String(input.formKey).slice(0, 64) : '';
@@ -1867,7 +1878,8 @@ export async function update(actor, id, input = {}, uploaded = {}, req) {
   if (claimChanged && claimNow) change('Reimbursement', claimWas ? `${claims.claimLabel(claimWas)} (${claimWas.on})` : '', `${claims.claimLabel(claimNow)} (${claimNow.on})`);
   for (const f of removing) change('Attachment removed', `${FILE_NOUN[f.kind]}${f.name ? ` (${f.name})` : ''}`, '');
   newFiles.forEach((f, i) => { if (f?.buffer?.length) change('Attachment added', '', `${FILE_NOUN[newKinds[i]]}${f.originalname ? ` (${String(f.originalname).slice(0, 120)})` : ''}`); });
-  const backToAccounts = r0.status !== 'submitted';
+  // Accounts / the admin correcting an approved one keep it approved: they are the approvers.
+  const backToAccounts = r0.status !== 'submitted' && r0.status !== 'approved';
   // Nothing changed on a waiting request: nothing to save. A held / declined one may
   // be sent back with only the reason (e.g. the answer to accounts' query).
   if (!changes.length && !backToAccounts) return shape(r0, actor);
@@ -2035,8 +2047,10 @@ export async function update(actor, id, input = {}, uploaded = {}, req) {
  * (payBatch) is corrected together with them: it was one transfer. One
  * transaction; every change is in each request's history.
  */
-export async function editPayment(actor, id, { method, reference, note, removeFileIds, transactionAt, rupees, accountLabel, slipRead } = {}, proofFiles = [], req) {
-  if (!mayPay(actor)) throw fail('Only the admin can edit a payment record.', 403);
+export async function editPayment(actor, id, { method, reference, note, reason, removeFileIds, transactionAt, rupees, accountLabel, slipRead, formKey } = {}, proofFiles = [], req) {
+  // Accounts corrects the record too (owner decision 2026-12-15) — with a reason, since it
+  // is someone else's payment. The amount stays locked for both (below).
+  if (!mayDecide(actor)) throw fail('Only accounts or the admin can edit a payment record.', 403);
   const r0 = await loadVisible(actor, id);
   if (r0.status !== 'paid') throw fail('Only a paid payment\'s details can be edited here.', 409);
   // Paid by supplier credit: no transfer happened, so there is no method / reference to correct.
@@ -2086,27 +2100,51 @@ export async function editPayment(actor, id, { method, reference, note, removeFi
   if (removing.length) changes.push(`${removing.length} screenshot${removing.length === 1 ? '' : 's'} removed`);
   if (uploads.length) changes.push(`${uploads.length} screenshot${uploads.length === 1 ? '' : 's'} added`);
   const extra = String(note || '').trim().slice(0, 500);
+  // A double-submitted correction (same form key): the answer the first one got.
+  const key = formKey ? `form:${String(formKey).slice(0, 64)}` : '';
+  if (key && (r0.history || []).some((h) => h.action === 'payment_edited' && String(h.note || '').includes(`[${key}]`))) return shape(r0, actor);
   if (!changes.length && !extra) return shape(r0, actor);
+  const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  if (!isAdmin(actor) && why.length < 3) throw fail('Say why you are changing it — the admin sees this.', 400);
+  const batch = r0.payment?.batch || '';
+  const batchRows = batch ? await paymentRequestRepository.findPaidBatch(batch) : [r0];
+  const targets = batchRows.map((r) => r._id);
+  // A new UTR or a new screenshot is checked like a payment: never one already used
+  // elsewhere, and a screenshot whose amount was read must show what was paid (the
+  // whole transfer, when it paid several).
+  const paidPaise = batchRows.reduce((sum, r) => sum + toPaise(idOf(r._id) === idOf(r0._id) && priced ? priced.amount : r.amount), 0);
+  const proof = await checkEditProof(actor, {
+    slipRead, files: uploads, expectedAmount: fromPaise(paidPaise), foreign: Boolean(foreignLine(r0)),
+    reference: ref !== (r0.payment?.reference || '') ? ref : '', excludeId: idOf(r0._id),
+  });
 
   // Checked before anything changes; room is what the record holds after the removals.
   const stored = uploads.length
     ? await storeFiles(uploads, uploads.map(() => 'proof'), actor, { existing: (r0.files || []).length - removing.length })
     : [];
-  const batch = r0.payment?.batch || '';
-  const targets = batch ? (await paymentRequestRepository.findPaidBatch(batch)).map((r) => r._id) : [r0._id];
   const publicIds = removing.map((f) => f.publicId);
-  const log = entry(actor, 'payment_edited', [changes.join(', ') || 'note', extra, batch && targets.length > 1 ? `(whole transfer ${batch}, ${targets.length} payments)` : ''].filter(Boolean).join(' — '));
+  const log = entry(actor, 'payment_edited', [changes.join(', ') || 'note', why && `Reason: ${why}`, extra, batch && targets.length > 1 ? `(whole transfer ${batch}, ${targets.length} payments)` : '', key && `[${key}]`].filter(Boolean).join(' — '));
 
   let updated;
   try {
     updated = await paymentRequestRepository.inTransaction(async (session) => {
       let mine = null;
       for (const tid of targets) {
-        if (publicIds.length) await paymentRequestRepository.pullProofsInSession(tid, publicIds, session);
-        const next = await paymentRequestRepository.editPaidInSession(tid, { 'payment.method': how, 'payment.reference': ref, ...(txAt ? { 'payment.transactionAt': txAt } : {}), ...slipSet, ...(label != null ? { 'payment.fromAccount.label': label } : {}), ...(priced || {}) }, log, stored, session);
+        // This record is pinned to the version that was read: two corrections at once, one
+        // lands. The pin goes on its FIRST write here (the pull, when there is one), since
+        // that write itself moves updatedAt.
+        let pin = idOf(tid) === idOf(r0._id) ? { updatedAt: r0.updatedAt } : {};
+        if (publicIds.length) {
+          if (!await paymentRequestRepository.pullProofsInSession(tid, publicIds, session, pin)) throw fail(MOVED, 409);
+          pin = {};
+        }
+        const next = await paymentRequestRepository.editPaidInSession(tid, { 'payment.method': how, 'payment.reference': ref, ...(txAt ? { 'payment.transactionAt': txAt } : {}), ...slipSet, ...(label != null ? { 'payment.fromAccount.label': label } : {}), ...(priced || {}) }, log, stored, session, pin);
         if (!next) throw fail(MOVED, 409);
         if (idOf(tid) === idOf(r0._id)) mine = next;
       }
+      // The new UTR / screenshot is claimed with the edit; a typo'd old UTR is let go.
+      await claimPayProof(proof.claimKeys, { paymentRequests: targets, label: r0.number, batch, by: actor._id }, session);
+      if (ref !== (r0.payment?.reference || '')) await releaseRefClaim(r0.payment?.reference, targets, session);
       return mine;
     });
   } catch (err) {
@@ -2116,7 +2154,8 @@ export async function editPayment(actor, id, { method, reference, note, removeFi
   // Only now, with no request pointing at them any more, delete the removed screenshots.
   await Promise.all(removing.map((f) => deletePrivateAsset({ publicId: f.publicId, provider: f.provider, resourceType: resourceTypeOf(f) }).catch(() => {})));
   auditLogger.logAction(req, 'UPDATE', 'PaymentRequest', id, { change: 'payment_edited', fields: changes, batch: batch || undefined });
-  await tellChat(updated, 'payment_edited', `✏️ Admin corrected the payment record of ${what(updated)}: ${changes.join(', ') || extra}.`);
+  await tellChat(updated, 'payment_edited', `✏️ ${isAdmin(actor) ? 'Admin' : `${actor.name || 'Accounts'} (accounts)`} corrected the payment record of ${what(updated)}: ${changes.join(', ') || extra}.${why ? ` Reason: “${why.slice(0, 200)}”.` : ''}`,
+    { mentionRequester: idOf(updated.requestedBy) !== idOf(actor._id) });
   return shape(updated, actor);
 }
 

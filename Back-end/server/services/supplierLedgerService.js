@@ -1,7 +1,8 @@
 import crypto from 'crypto';
 import mongoose from 'mongoose';
 import AppError from '../utils/AppError.js';
-import { slipProvenance, markEdited } from './slipReader/slipReaderService.js';
+import { slipProvenance, markEdited, findReferenceUse } from './slipReader/slipReaderService.js';
+import { postSystemMessage } from './chatService.js';
 import auditLogger from './auditLogger.js';
 import supplierLedgerRepository, { LEDGER_SIGN, REFUND_METHODS } from '../repositories/supplierLedgerRepository.js';
 import paymentRequestRepository from '../repositories/paymentRequestRepository.js';
@@ -205,7 +206,32 @@ export async function balancesForSuppliers(supplierIds) {
 /** Which entries can be changed, and how (see the header). */
 const EDITABLE_PENDING = Object.freeze(['refund_due', 'repaid', ...STANDALONE_KINDS]);
 const CORRECTABLE = Object.freeze(['refund_due', 'repaid', 'written_off', ...STANDALONE_KINDS]);
-const mayCorrect = (u, e) => (e.kind === 'written_off' ? isAdmin(u) : mayPropose(u));
+// Accounts corrects procurement's entries too (owner decision 2026-12-15); a write-off stays the admin's.
+const mayCorrect = (u, e) => (e.kind === 'written_off' ? isAdmin(u) : mayPropose(u) || isAccounts(u));
+const mayEditAny = (u) => isAdmin(u) || isAccounts(u);
+
+/** Accounts / the admin edited someone else's entry: tell them, in procurement's space. Best-effort. */
+async function tellOwner(actor, e, changes, reason) {
+  if (!e?.createdBy || idOf(e.createdBy) === idOf(actor._id)) return;
+  try {
+    const said = (changes || []).map((c) => (typeof c === 'string' ? c : c.field)).filter(Boolean).join(', ') || 'details';
+    await postSystemMessage('team:procurement', `✏️ ${actor.name || 'Accounts'} changed a supplier credit entry for ${e.supplierName || 'a supplier'} (${said}). Reason: “${String(reason).slice(0, 200)}”.`, {
+      key: `ledger-${idOf(e._id)}-edited-${e.rev || 0}`, mentions: [idOf(e.createdBy)],
+    });
+  } catch (err) {
+    console.error('[SupplierLedger] chat update failed (ignored):', err.message);
+  }
+}
+
+/** A changed UTR / reference: never one already used on another payment, transfer or refund. */
+async function addRef(c, e0, input) {
+  const ref = text(input.reference, 120);
+  if (ref && ref !== (e0.reference || '')) {
+    const usedOn = await findReferenceUse(ref, { excludeId: idOf(e0._id) });
+    if (usedOn) throw fail(`This UTR / reference is already used on ${usedOn}.`, 409);
+  }
+  c.add('reference', 'Reference', e0.reference, ref);
+}
 
 /**
  * For one approved entry: its amount after its approved corrections, and whether a
@@ -224,7 +250,7 @@ function correctedState(e, corrections = []) {
 
 const canEdit = (e, viewer, mine, fix) => {
   if (e.correctionOf) return false;
-  if (e.status === 'pending') return EDITABLE_PENDING.includes(e.kind) && mayPropose(viewer) && (mine || isAdmin(viewer));
+  if (e.status === 'pending') return EDITABLE_PENDING.includes(e.kind) && ((mayPropose(viewer) && mine) || mayEditAny(viewer));
   if (e.status === 'approved') return CORRECTABLE.includes(e.kind) && mayCorrect(viewer, e) && !fix?.pending;
   return false;
 };
@@ -1001,7 +1027,7 @@ const editRecord = (actor, reason, changes, formKey) => ({
  * → { entry, correction? }
  */
 export async function edit(actor, id, input = {}, req) {
-  if (!mayPropose(actor)) throw fail('Only procurement (or the admin) edits supplier credit.', 403);
+  if (!mayPropose(actor) && !isAccounts(actor)) throw fail('Only procurement, accounts or the admin edit supplier credit.', 403);
   const e0 = await loadEntry(id);
   const reason = text(input.reason, 1000);
   if (!reason) throw fail('Say why it is changed.', 400);
@@ -1020,7 +1046,7 @@ export async function edit(actor, id, input = {}, req) {
 }
 
 async function editPending(actor, e0, input, { reason, formKey, rev }, req) {
-  if (idOf(e0.createdBy) !== idOf(actor._id) && !isAdmin(actor)) throw fail('Only whoever raised it (or the admin) can edit it.', 403);
+  if (idOf(e0.createdBy) !== idOf(actor._id) && !mayEditAny(actor)) throw fail('Only whoever raised it, accounts or the admin can edit it.', 403);
   if (!EDITABLE_PENDING.includes(e0.kind)) throw fail('This entry cannot be edited.', 409);
   const c = changeList();
   let newClaimNumber = '';
@@ -1028,7 +1054,7 @@ async function editPending(actor, e0, input, { reason, formKey, rev }, req) {
     const currency = has(input, 'currency') ? cleanCurrency(input.currency) : e0.currency;
     const amountPaise = has(input, 'amount') ? cleanAmountPaise(input.amount) : e0.amountPaise;
     if (has(input, 'date')) c.add('date', 'Date paid back', e0.date, cleanDay(input.date));
-    if (has(input, 'reference')) c.add('reference', 'Reference', e0.reference, text(input.reference, 120));
+    if (has(input, 'reference')) await addRef(c, e0, input);
     if (e0.paymentRequest && currency !== e0.currency) throw fail(`A refund on ${e0.paymentRequestNumber} is in ${e0.currency}, like the payment.`, 400);
     if (e0.paymentRequest && amountPaise !== e0.amountPaise) {
       const claim = await supplierLedgerRepository.claimFor(e0.paymentRequest);
@@ -1055,7 +1081,7 @@ async function editPending(actor, e0, input, { reason, formKey, rev }, req) {
     const currency = has(input, 'currency') ? cleanCurrency(input.currency) : e0.currency;
     const amountPaise = has(input, 'amount') ? cleanAmountPaise(input.amount) : e0.amountPaise;
     if (has(input, 'date')) c.add('date', 'Date', e0.date, cleanDay(input.date, Date.now(), 'Enter the date.'));
-    if (has(input, 'reference')) c.add('reference', 'Reference', e0.reference, text(input.reference, 120));
+    if (has(input, 'reference')) await addRef(c, e0, input);
     if (LEDGER_SIGN[e0.kind] < 0 && (currency !== e0.currency || amountPaise !== e0.amountPaise)) {
       const owed = await owedPaise(e0.supplier, currency);
       if (amountPaise > owed) {
@@ -1118,6 +1144,7 @@ async function editPending(actor, e0, input, { reason, formKey, rev }, req) {
     throw fail(CHANGED, 409);
   }
   auditLogger.logAction(req, 'UPDATE', 'SupplierLedgerEntry', e._id, { edit: c.changes, reason, kind: e.kind });
+  await tellOwner(actor, e, c.changes, reason);
   return shape(e, actor);
 }
 
@@ -1132,7 +1159,7 @@ async function correctApproved(actor, e0, input, { reason, formKey, rev }, req) 
   }
   const c = changeList();
   if (has(input, 'note')) c.add('note', 'Note', e0.note, text(input.note, 1000));
-  if (has(input, 'reference') && (e0.kind === 'repaid' || STANDALONE_KINDS.includes(e0.kind))) c.add('reference', 'Reference', e0.reference, text(input.reference, 120));
+  if (has(input, 'reference') && (e0.kind === 'repaid' || STANDALONE_KINDS.includes(e0.kind))) await addRef(c, e0, input);
   const newPaise = has(input, 'amount') ? cleanAmountOrZero(input.amount) : null;
   const billPaise = newPaise != null && e0.kind === 'refund_due' && e0.paymentRequest
     ? billPaiseOf(await paymentRequestRepository.findById(e0.paymentRequest) || {}) : null;
@@ -1186,6 +1213,7 @@ async function correctApproved(actor, e0, input, { reason, formKey, rev }, req) 
   });
   if (done.created) {
     auditLogger.logAction(req, 'UPDATE', 'SupplierLedgerEntry', done.entry._id, { edit: done.changes, reason, kind: done.entry.kind });
+    await tellOwner(actor, done.entry, done.changes, reason);
     if (done.correction) {
       auditLogger.logAction(req, 'CREATE', 'SupplierLedgerEntry', done.correction._id, {
         kind: done.correction.kind, amountPaise: done.correction.amountPaise, currency: done.correction.currency, correctionOf: idOf(e0._id),

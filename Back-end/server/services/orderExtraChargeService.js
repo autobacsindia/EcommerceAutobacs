@@ -108,7 +108,7 @@ export function shape(extra, actor, now = Date.now()) {
       by: extra.refund.byName || '',
     } : null,
     can: {
-      edit: extra.status === 'awaiting_accounts' && manage,
+      edit: extra.status === 'awaiting_accounts' && (manage || decide),
       cancel: unpaid && manage && !extra.bankTransferPendingAt,
       decide: extra.status === 'awaiting_accounts' && decide && (isAdmin(actor) || idOf(extra.requestedBy) !== idOf(actor?._id)),
       sendLink: extra.status === 'approved' && manage && !extra.bankTransferPendingAt && !link,
@@ -200,20 +200,37 @@ export async function requestExtra(actor, orderId, input = {}, req) {
   return shape(doc, actor);
 }
 
-/** Amount and reason only, and only until Accounts has decided. */
+/**
+ * Amount and reason only, and only until Accounts has decided — once approved, the
+ * customer's payment link carries the amount, so it is cancelled and raised again.
+ * The seller & co. (mayManage), and Accounts / the admin on anyone's (owner decision
+ * 2026-12-15); someone correcting a charge they did not raise says why (`editReason`).
+ */
 export async function editExtra(actor, id, input = {}, req) {
   const extra = await loadExtra(id);
-  if (!mayManage(actor, extra)) throw fail('Only the seller, the GTM head or the admin can edit this.', 403);
+  const manage = mayManage(actor, extra);
+  if (!manage && !mayDecide(actor)) throw fail('Only the seller, the GTM head, Accounts or the admin can edit this.', 403);
   if (extra.status !== 'awaiting_accounts') throw fail('Accounts has already decided this. Cancel it and raise a new one.', 409);
   const amount = input.amount == null ? extra.amount : cleanAmount(input.amount);
   const reason = input.reason == null ? extra.reason : cleanReason(input.reason);
   if (amount === extra.amount && reason === extra.reason) return shape(extra, actor);
+  const why = String(input.editReason || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  if (!manage && !isAdmin(actor) && why.length < 3) throw fail('Say why you are changing it — whoever raised it is told.', 400);
+  const changed = [
+    amount !== extra.amount ? `${inr(extra.amount)} → ${inr(amount)}` : '',
+    reason !== extra.reason ? `reason “${String(extra.reason).slice(0, 120)}” → “${String(reason).slice(0, 120)}”` : '',
+  ].filter(Boolean).join('; ');
   const saved = await orderExtraChargeRepository.transition(
     { _id: extra._id, status: 'awaiting_accounts', updatedAt: extra.updatedAt },
-    { $set: { amount, reason }, $push: { history: entry(actor, 'edited', `${inr(extra.amount)} → ${inr(amount)}`) } },
+    { $set: { amount, reason }, $push: { history: entry(actor, 'edited', [changed, why && `Why: ${why}`].filter(Boolean).join(' — ')) } },
   );
   if (!saved) throw fail('This extra charge changed just now — reload it.', 409);
-  auditLogger.logAction(req, 'UPDATE', 'OrderExtraCharge', extra._id, { change: 'edited', amount, previous: extra.amount });
+  auditLogger.logAction(req, 'UPDATE', 'OrderExtraCharge', extra._id, { change: 'edited', amount, previous: extra.amount, ...(why ? { reason: why } : {}) });
+  if (!manage) {
+    await tellExtraChat(saved, `edited-${(saved.history || []).length}`,
+      `✏️ ${saved.orderNumber} — ${actor.name} (accounts) corrected the extra charge: ${changed}.${why ? ` Why: “${why.slice(0, 200)}”.` : ''}`,
+      { mention: [idOf(saved.requestedBy)] });
+  }
   return shape(saved, actor);
 }
 

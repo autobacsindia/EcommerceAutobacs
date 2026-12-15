@@ -115,18 +115,36 @@ describe('supplier suggestions (also on "Ordered from supplier")', () => {
 });
 
 describe('the directory', () => {
+  it('accounts (no full account number shown) can save without retyping it — the saved number is kept', async () => {
+    get.mockResolvedValue({ suppliers: [{ ...ARB, payment: { ...ARB.payment, accountNumber: '', accountMasked: 'XXXXXXXX9012' } }], nextAfter: null });
+    put.mockResolvedValue({ supplier: ARB });
+    wrap(<SupplierDirectory canEdit />);
+    fireEvent.click(await screen.findByRole('button', { name: /Edit/ }));
+    expect(screen.getByLabelText('Account number')).not.toBeRequired();
+    expect(screen.getByLabelText('Account number')).toHaveAttribute('placeholder', expect.stringMatching(/leave empty to keep it/));
+    fireEvent.change(screen.getByLabelText('Why the change'), { target: { value: 'New phone number' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save supplier/ }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/suppliers/s1', expect.objectContaining({
+      payment: expect.objectContaining({ accountNumber: '' }), reason: 'New phone number',
+    })));
+    expect(window.confirm).not.toHaveBeenCalled(); // not a change of where they are paid
+  });
+
   it('changing where a supplier is paid asks for confirmation first', async () => {
     get.mockResolvedValue({ suppliers: [{ ...ARB, payment: { ...ARB.payment, accountNumber: '123456789012' } }], nextAfter: null });
     put.mockResolvedValue({ supplier: ARB });
     wrap(<SupplierDirectory canEdit />);
     fireEvent.click(await screen.findByRole('button', { name: /Edit/ }));
     fireEvent.change(screen.getByLabelText('Account number'), { target: { value: '555566667777' } });
+    fireEvent.change(screen.getByLabelText('Why the change'), { target: { value: 'New account letter, confirmed by phone' } });
     expect(screen.getByRole('status')).toHaveTextContent(/changing where this supplier is paid/);
     (window.confirm as jest.Mock).mockReturnValueOnce(false);
     fireEvent.click(screen.getByRole('button', { name: /Save supplier/ }));
     expect(put).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: /Save supplier/ }));
-    await waitFor(() => expect(put).toHaveBeenCalledWith('/suppliers/s1', expect.objectContaining({ payment: expect.objectContaining({ accountNumber: '555566667777' }) })));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/suppliers/s1', expect.objectContaining({
+      payment: expect.objectContaining({ accountNumber: '555566667777' }), reason: 'New account letter, confirmed by phone',
+    })));
   });
 
   it('a foreign supplier is saved with its SWIFT code, not an IFSC', async () => {
@@ -310,6 +328,10 @@ describe('admin corrects a paid payment', () => {
     fireEvent.change(screen.getByLabelText('Paid by'), { target: { value: 'bank' } });
     fireEvent.change(screen.getByLabelText('Reference / UTR'), { target: { value: 'UTR777888' } });
     fireEvent.click(screen.getByLabelText('Remove wrong.jpg'));
+    // A reason is required (accounts corrects others' payments; it goes into the history).
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/ }));
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Why the change'), { target: { value: 'UTR typed wrong' } });
     fireEvent.click(screen.getByRole('button', { name: /Save changes/ }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const [url, init] = fetchMock.mock.calls[0];
@@ -321,6 +343,8 @@ describe('admin corrects a paid payment', () => {
     expect(JSON.parse(form.get('removeFileIds') as string)).toEqual(['f9']);
     expect(form.get('amount')).toBeNull();
     expect(form.get('rupees')).toBeNull();
+    expect(form.get('reason')).toBe('UTR typed wrong');
+    expect(String(form.get('formKey'))).toMatch(/^ep-r1-/);
     // Prefilled from the recorded payment; sent back as an exact instant.
     expect(Number.isNaN(new Date(form.get('transactionAt') as string).getTime())).toBe(false);
     await waitFor(() => expect(onDone).toHaveBeenCalled());
