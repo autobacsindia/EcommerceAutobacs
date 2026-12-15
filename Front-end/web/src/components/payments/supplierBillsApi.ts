@@ -89,6 +89,8 @@ export const billFileHref = (id: string, fileId: string) => `/api/v1/supplier-bi
 export type BillInput = {
   supplierId?: string; billNumber?: string; billDate?: string; dueDate?: string; amount?: string;
   description?: string; orderId?: string | null; clientId?: string; rev?: number;
+  /** Why it was changed (edits): kept in the bill's history; required when accounts edits. */
+  reason?: string;
 };
 
 function billForm(fields: BillInput, files: File[]) {

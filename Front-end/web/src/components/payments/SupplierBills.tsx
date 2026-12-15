@@ -394,6 +394,7 @@ function BillForm({ bill, onCancel, onDone }: { bill?: SupplierBill; onCancel: (
   const [description, setDescription] = useState(bill?.description ?? '');
   const [order, setOrder] = useState<OrderMatch | null>(bill?.order ? { id: bill.order.id, number: bill.order.number, customer: '', total: null, createdAt: '' } : null);
   const [files, setFiles] = useState<File[]>([]);
+  const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [clientId] = useState(newFormKey);
@@ -409,7 +410,7 @@ function BillForm({ bill, onCancel, onDone }: { bill?: SupplierBill; onCancel: (
     try {
       const fields = { billNumber, billDate, dueDate, amount, description, orderId: order?.id ?? null };
       const { bill: saved } = bill
-        ? await editBill(bill.id, { ...fields, rev: bill.rev }, files)
+        ? await editBill(bill.id, { ...fields, rev: bill.rev, reason: reason.trim() }, files)
         : await addBill({ ...fields, supplierId: supplier!.id, clientId }, files);
       await onDone(saved);
     } catch (err) {
@@ -463,6 +464,13 @@ function BillForm({ bill, onCancel, onDone }: { bill?: SupplierBill; onCancel: (
         <label htmlFor={`${id}-file`} className={label}>{editing ? 'Add bill photo / PDF' : 'Bill photo / PDF'}</label>
         <input id={`${id}-file`} type="file" accept="image/*,application/pdf" multiple onChange={(e) => setFiles([...(e.target.files ?? [])])} className="max-w-full text-sm" />
       </div>
+      {editing && (
+        <div>
+          <label htmlFor={`${id}-reason`} className={label}>Why the change</label>
+          <input id={`${id}-reason`} className={input} required minLength={3} maxLength={500} value={reason}
+            placeholder="e.g. amount typed wrong — checked the bill" onChange={(e) => setReason(e.target.value)} />
+        </div>
+      )}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="flex gap-2">
         <button type="submit" className={primary} disabled={busy}>{busy ? 'Saving…' : editing ? 'Save changes' : 'Add bill'}</button>

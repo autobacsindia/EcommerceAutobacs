@@ -130,6 +130,10 @@ const PaymentRequestSchema = new mongoose.Schema(
       name: { type: String, default: '', maxlength: 120 },
       method: { type: String, enum: ['upi', 'bank', 'card', ''], default: '' },
       upiId: { type: String, default: '', maxlength: 100 },
+      // Paid by a courier partner's saved QR (no UPI ID): the picture's sha256, set
+      // only by the server (services/courierPartnerService.js payeeFor), never from
+      // input. Same key = same QR, so those payments may be paid in one transfer.
+      qrKey: { type: String, default: '', maxlength: 64 },
       accountName: { type: String, default: '', maxlength: 120 },
       accountNumber: { type: String, default: '', maxlength: 34 },
       ifsc: { type: String, default: '', maxlength: 11 },
@@ -316,7 +320,8 @@ const PaymentRequestSchema = new mongoose.Schema(
     // Filled when accounts records the payment.
     payment: {
       // 'credit': supplier credit paid the whole bill — no money was transferred (set by the server only).
-      method: { type: String, enum: ['razorpay', 'bank', 'upi', 'card', 'other', 'credit'], default: undefined },
+      // 'cash' / 'cheque': only from Accounts' "Add payment" (a payment made outside the panel).
+      method: { type: String, enum: ['razorpay', 'bank', 'upi', 'card', 'cash', 'cheque', 'other', 'credit'], default: undefined },
       reference: { type: String, default: '', maxlength: 120 },
       paidAt: { type: Date, default: null }, // when it was RECORDED here
       // When the money actually moved (the admin enters it; defaults to paidAt).
@@ -332,6 +337,21 @@ const PaymentRequestSchema = new mongoose.Schema(
       batchKey: { type: String, default: undefined, maxlength: 64 },
       // Which of reference / transaction time were read from the slip vs typed (shared/slipReadSchema.js).
       slipRead: { type: SlipReadSchema, default: null },
+      // The screenshot-amount check made when the admin paid (services/payProofCheckService.js).
+      // 'matched' — the amount read from the screenshot equals what the server says is owed;
+      // 'manual'  — the amount could not be read (or a foreign bill), so the admin typed why
+      //             they are sure: shown to accounts. null on payments made before this check.
+      proofCheck: {
+        type: new mongoose.Schema({
+          status: { type: String, enum: ['matched', 'manual'], required: true },
+          expectedAmount: { type: Number, default: null },
+          amountRead: { type: Number, default: null },
+          referenceRead: { type: String, default: '', maxlength: 60 },
+          reason: { type: String, default: '', maxlength: 300 },
+          checkedAt: { type: Date, required: true },
+        }, { _id: false }),
+        default: null,
+      },
       // Paid from a foreign-currency account (e.g. a Thai bank account): no rupees
       // were debited, so `amount` stays 0 and the bill's own currency is what moved.
       // `amount` here is what was sent, in `currency` (always the bill's currency).
@@ -344,6 +364,32 @@ const PaymentRequestSchema = new mongoose.Schema(
         }, { _id: false }),
         default: undefined,
       },
+    },
+
+    // Added by hand on the Paid list ("Add payment", services/manualPaymentService.js):
+    // money that already left the company outside the panel — never through Razorpay.
+    // It is born paid; `payment` holds how / when / UTR like every other paid record.
+    // Who added it and when are kept here for the "Manually added" tag. Absent on
+    // every request paid the normal way.
+    manual: {
+      type: new mongoose.Schema({
+        addedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        addedByName: { type: String, default: '' },
+        addedAt: { type: Date, required: true },
+        // Which company account / card it left from ("HDFC current", "Amex 1004").
+        paidFrom: { type: String, default: '', maxlength: 80 },
+        // Who actually sent it, when not the person recording it ("Rahul — petty cash").
+        paidBy: { type: String, default: '', maxlength: 80 },
+        // Another payment request this one relates to (information only — it is not paid by this).
+        relatedPayment: {
+          type: new mongoose.Schema({
+            id: { type: mongoose.Schema.Types.ObjectId, ref: 'PaymentRequest', required: true },
+            number: { type: String, required: true },
+          }, { _id: false }),
+          default: undefined,
+        },
+      }, { _id: false }),
+      default: undefined,
     },
 
     approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },

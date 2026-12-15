@@ -87,6 +87,13 @@ export type PaymentRequest = {
     method: string; reference: string; paidAt: string; transactionAt?: string | null; paidByName: string;
     /** Which fields were read from the slip vs typed (server-decided). */
     slipRead?: SlipRead;
+    /** How the admin's screenshot amount was checked when paying (server-decided). */
+    proofCheck?: { status: 'matched' | 'manual'; expectedAmount: number | null; amountRead: number | null; referenceRead: string; reason: string } | null;
+  } | null;
+  /** Added by hand on the Paid list (paid outside the panel): who added it, when, and its extra details. */
+  manual?: {
+    addedByName: string; addedAt: string; paidFrom: string; paidBy: string;
+    relatedPayment: { id: string; number: string } | null;
   } | null;
   decisionNote: string;
   hold?: PaymentHold | null;
@@ -463,7 +470,8 @@ export const setRequestCredit = (id: string, body: { useCredit?: boolean; credit
   apiClient.post<{ request: PaymentRequest }>(`/payment-requests/${id}/credit`, body);
 
 /** How a payment was paid, in words ('credit' = supplier credit paid it all, nothing transferred). */
-export const paidHow = (method: string) => (method === 'credit' ? 'Supplier credit — nothing transferred' : method.toUpperCase());
+const PAID_HOW: Record<string, string> = { credit: 'Supplier credit — nothing transferred', cash: 'Cash', cheque: 'Cheque' };
+export const paidHow = (method: string) => PAID_HOW[method] ?? method.toUpperCase();
 
 export const actOn = (id: string, action: 'approve' | 'decline' | 'hold' | 'release' | 'cancel', note = '', rev?: number, acceptBelowMargin = false) =>
   apiClient.post<{ request: PaymentRequest }>(`/payment-requests/${id}/${action}`, {

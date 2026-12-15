@@ -31,7 +31,7 @@ const TOKEN_LABEL = 'slip-read:v1';
 const MAX_IMAGE_EDGE = 1568;
 
 const idOf = (v) => (v?._id ?? v)?.toString?.() ?? '';
-const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+export const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const str = (v, max = 120) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const inr = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const paise = (n) => Math.round(Number(n) * 100);
@@ -173,13 +173,18 @@ export async function readSlip(actor, file, { expectedAmount, excludeId } = {}) 
   if (!file?.buffer?.length) throw fail('Attach the slip to read.');
   const [checked] = checkAttachments([file], { max: 1, noun: 'slip' });
 
+  // A read that finds no amount is signed too (`s: 'failed'`), for this exact file:
+  // the admin's pay check (payProofCheckService) then lets them pay with a typed
+  // reason instead of a match — but only for a screenshot that really was tried.
+  const failedToken = () => signReadToken({ v: 1, s: 'failed', u: idOf(actor?._id), at: Date.now(), m: cfg.model, h: sha256(file.buffer), f: {} });
+
   let raw;
   try {
     raw = await extractSlipFields({ ...(await prepare(checked).catch(() => { throw new SlipReadError('bad_image'); })), model: cfg.model, timeoutMs: cfg.timeoutMs });
   } catch (err) {
     const reason = err instanceof SlipReadError ? err.reason : 'unavailable';
     if (!(err instanceof SlipReadError)) console.error('[SlipReader] unexpected failure:', err?.name || 'Error');
-    return { status: 'failed', reason, message: READ_FAILED[reason] || READ_FAILED.unavailable };
+    return { status: 'failed', reason, message: READ_FAILED[reason] || READ_FAILED.unavailable, token: failedToken() };
   }
 
   const date = cleanDate(raw.date);
@@ -200,7 +205,7 @@ export async function readSlip(actor, file, { expectedAmount, excludeId } = {}) 
   };
   const found = Boolean(fields.reference || fields.amount || fields.date);
   if (raw.readable === false || !found) {
-    return { status: 'unreadable', message: 'Could not read the details on this slip — please type them.' };
+    return { status: 'unreadable', message: 'Could not read the details on this slip — please type them.', token: failedToken() };
   }
 
   const warnings = [];
@@ -218,6 +223,7 @@ export async function readSlip(actor, file, { expectedAmount, excludeId } = {}) 
 
   const token = signReadToken({
     v: 1,
+    s: 'read',
     u: idOf(actor?._id),
     at: Date.now(),
     m: raw.model || cfg.model,
@@ -245,7 +251,8 @@ const sameDay = (a, b) => Boolean(a && b) && a === b;
 export function slipProvenance(actor, token, { files = [], reference, date, transactionAt, amount } = {}) {
   if (!token) return null;
   const read = verifyReadToken(token);
-  if (!read || read.u !== idOf(actor?._id)) return null;
+  // A failed read claims nothing about any field.
+  if (!read || read.s === 'failed' || read.u !== idOf(actor?._id)) return null;
   // The slip that was read must be one of the files being saved, not some other picture.
   const hashes = new Set((Array.isArray(files) ? files : [files]).filter((f) => f?.buffer?.length).map((f) => sha256(f.buffer)));
   if (!hashes.has(read.h)) return null;

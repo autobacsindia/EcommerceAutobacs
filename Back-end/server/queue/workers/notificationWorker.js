@@ -63,6 +63,7 @@ import { deliver as deliverGstInvoice, GST_INVOICE_JOB } from '../../services/gs
 import { sendOrderWhatsApp, WHATSAPP_JOB } from '../../services/whatsapp/orderWhatsAppService.js';
 import { processReply, REPLY_JOB } from '../../services/rexa/replyService.js';
 import { processFirstReply, FIRST_REPLY_JOB } from '../../services/rexa/firstReplyService.js';
+import { processProviderSend, INBOX_SEND_JOB } from '../../services/rexa/inboxSendService.js';
 import { emailOrderProgress, PROGRESS_EMAIL_JOB } from '../../services/orderProgressService.js';
 import { emailDeliveryUpdate } from '../../services/deliveryUpdateEmailService.js';
 import { sendParcelDelayNotice, DELAY_JOB } from '../../services/parcelDelayNoticeService.js';
@@ -192,6 +193,14 @@ const handlers = {
       { finalAttempt: job.attemptsMade + 1 >= (job.opts?.attempts || 1) },
     );
     console.log(`[Notifications] ${FIRST_REPLY_JOB}: ${res.status}`);
+    return res;
+  },
+
+  // A salesperson replying from the Waplify inbox (services/rexa/inboxSendService.js).
+  // Idempotent on the Waplify message id.
+  [INBOX_SEND_JOB]: async (job) => {
+    const res = await processProviderSend(job.data);
+    if (res.status === 'recorded') console.log(`[Notifications] ${INBOX_SEND_JOB}: recorded`);
     return res;
   },
 

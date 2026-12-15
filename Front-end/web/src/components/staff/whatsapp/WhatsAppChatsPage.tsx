@@ -1,14 +1,17 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Bot, Loader2, Pause, Play, UserRound } from 'lucide-react';
+import {
+  AlertTriangle, ArrowLeft, Bot, Loader2, Maximize2, Minimize2, Pause, Play, UserRound,
+} from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import ReplyBox from './ReplyBox';
+import MessageTranslate from './MessageTranslate';
 import {
   MODE_TEXT, FIRST_REPLY_MODE_TEXT, SALESMAN_MODE_TEXT, STATE_LABEL, isAiMessage, previewText, senderLabel, leadHref, firstReplyLine,
   type ChatDetail, type ReplyStyle, type ChatPage, type ChatPerson, type ChatRow, type ChatSummary, type ChatMessage,
@@ -16,7 +19,7 @@ import {
 
 const pill = (on: boolean) => `rounded-full px-3 py-1.5 text-sm font-medium ${on ? 'bg-gray-900 text-white' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`;
 
-function Bubble({ m, assistantName }: { m: ChatMessage; assistantName: string }) {
+function Bubble({ m, assistantName, phone }: { m: ChatMessage; assistantName: string; phone: string }) {
   const mine = m.dir === 'out';
   const notSent = mine && m.state !== 'sent';
   const tone = !mine
@@ -38,6 +41,7 @@ function Bubble({ m, assistantName }: { m: ChatMessage; assistantName: string })
           )}
         </p>
         <p className="whitespace-pre-wrap break-words">{m.text || (m.type !== 'text' ? 'Photo, voice note or file (open the Waplify inbox to see it)' : '')}</p>
+        <MessageTranslate phone={phone} m={m} />
         {m.note && <p className="mt-1 text-xs text-gray-600">{m.note}</p>}
         <p className="mt-1 text-right text-[11px] text-gray-400">{formatDateTimeIST(m.at)}</p>
       </div>
@@ -87,7 +91,7 @@ function OwnerLine({ chat, onError }: { chat: ChatDetail; onError: (msg: string)
   );
 }
 
-function ChatView({ phone, assistantName, style }: { phone: string; assistantName: string; style: ReplyStyle }) {
+function ChatView({ phone, assistantName, style, onBack }: { phone: string; assistantName: string; style: ReplyStyle; onBack: () => void }) {
   const queryClient = useQueryClient();
   const inAdmin = usePathname()?.startsWith('/admin') ?? false;
   const [error, setError] = useState('');
@@ -111,13 +115,24 @@ function ChatView({ phone, assistantName, style }: { phone: string; assistantNam
   const firstReplyStyle = style === 'first_reply';
   const welcome = firstReplyLine(chat?.firstReply, assistantName, formatDateTimeIST);
 
-  if (q.isLoading) return <p className="flex items-center gap-2 p-6 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading chat…</p>;
-  if (!chat) return <p role="alert" className="p-6 text-sm text-red-700">Could not load this chat.</p>;
+  const back = (
+    <button type="button" onClick={onBack} className="mb-2 inline-flex items-center gap-1 text-sm text-gray-700 hover:underline lg:hidden">
+      <ArrowLeft className="h-4 w-4" aria-hidden /> All chats
+    </button>
+  );
+  if (q.isLoading) return <div className="p-6">{back}<p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading chat…</p></div>;
+  if (!chat) return <div className="p-6">{back}<p role="alert" className="text-sm text-red-700">Could not load this chat.</p></div>;
 
   return (
-    <section aria-label={`Chat with ${chat.name || chat.phone}`} className="flex h-full flex-col">
+    <section aria-label={`Chat with ${chat.name || chat.phone}`} className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 p-4">
-        <div>
+        <div className="flex min-w-0 items-start gap-2">
+          {/* Small screens show one pane at a time: back goes to the list. */}
+          <button type="button" onClick={onBack} aria-label="Back to the chat list"
+            className="-ml-1 rounded-lg p-1.5 text-gray-700 hover:bg-gray-100 lg:hidden">
+            <ArrowLeft className="h-5 w-5" aria-hidden />
+          </button>
+          <div className="min-w-0">
           <h2 className="font-semibold text-gray-900">{chat.name || 'Customer'}</h2>
           <a href={`tel:${chat.phone}`} className="text-sm text-blue-700 underline">{chat.phone}</a>
           {chat.lead ? (
@@ -128,6 +143,7 @@ function ChatView({ phone, assistantName, style }: { phone: string; assistantNam
             </a>
           ) : <p className="mt-1 text-sm text-gray-500">No sales lead for this number yet.</p>}
           <OwnerLine chat={chat} onError={setError} />
+          </div>
         </div>
         {/* first_reply: the only thing to stop is a welcome not sent yet. */}
         {(!firstReplyStyle || (chat.firstReply?.state === 'scheduled' && !chat.paused)) && (
@@ -163,7 +179,7 @@ function ChatView({ phone, assistantName, style }: { phone: string; assistantNam
       {error && <p role="alert" className="bg-red-50 p-3 text-sm text-red-800">{error}</p>}
 
       <ol className="flex-1 space-y-2 overflow-y-auto bg-gray-50 p-4">
-        {chat.messages.map((m) => <Bubble key={m.id} m={m} assistantName={assistantName} />)}
+        {chat.messages.map((m) => <Bubble key={m.id} m={m} assistantName={assistantName} phone={chat.phone} />)}
       </ol>
       <ReplyBox phone={chat.phone} chat={chat} />
     </section>
@@ -175,6 +191,19 @@ export default function WhatsAppChatsPage() {
   const [filter, setFilter] = useState<'all' | 'mine' | 'needs_human'>('all');
   // ?phone=… (from a lead's "Open chat") opens that chat straight away.
   const [open, setOpen] = useState<string | null>(useSearchParams()?.get('phone') || null);
+  // Full screen: the list and the chat fill the window (Esc leaves it).
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    if (!expanded) return undefined;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setExpanded(false); };
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = overflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [expanded]);
 
   const summary = useQuery({
     queryKey: staffKeys.whatsappChatSummary(),
@@ -217,60 +246,83 @@ export default function WhatsAppChatsPage() {
         </p>
       )}
 
-      <div role="tablist" aria-label="Which chats" className="mb-4 flex flex-wrap gap-2">
-        <button type="button" role="tab" aria-selected={filter === 'all'} onClick={() => setFilter('all')} className={pill(filter === 'all')}>All chats</button>
-        <button type="button" role="tab" aria-selected={filter === 'mine'} onClick={() => setFilter('mine')} className={pill(filter === 'mine')}>My chats</button>
-        <button type="button" role="tab" aria-selected={filter === 'needs_human'} onClick={() => setFilter('needs_human')} className={pill(filter === 'needs_human')}>
-          Needs a person{waiting > 0 ? ` (${waiting})` : ''}
-        </button>
-      </div>
-
       {q.isError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{errorMessage(q.error, 'Could not load the chats.')}</p>}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-        <div>
-          {q.isLoading && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading…</p>}
-          {!q.isLoading && !q.isError && rows.length === 0 && (
-            <p className="rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
-              {filter === 'needs_human' ? 'No chat is waiting for a person.' : filter === 'mine' ? 'No chats are yours yet.' : 'No customer chats yet.'}
-            </p>
-          )}
-          <ul className="space-y-2">
-            {rows.map((c) => (
-              <li key={c.phone}>
-                <button
-                  type="button"
-                  onClick={() => setOpen(c.phone)}
-                  aria-current={open === c.phone}
-                  className={`w-full rounded-lg border p-3 text-left hover:bg-gray-50 ${open === c.phone ? 'border-gray-900 bg-gray-50' : 'border-gray-200 bg-white'}`}
-                >
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="truncate font-medium text-gray-900">{c.name || c.phone}</span>
-                    <span className="shrink-0 text-xs text-gray-400">{formatDateTimeIST(c.lastMessageAt)}</span>
-                  </span>
-                  <span className="mt-0.5 block truncate text-sm text-gray-600">{previewText(c)}</span>
-                  <span className="mt-0.5 block truncate text-xs text-gray-500">{c.owner ? `Owner: ${c.owner.name}` : 'No owner yet'}</span>
-                  {c.needsHuman && (
-                    <span className="mt-1 inline-block rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">
-                      Needs a person{c.handoff ? `: ${c.handoff.label}` : ''}
-                    </span>
-                  )}
-                </button>
-              </li>
-            ))}
-          </ul>
-          {q.hasNextPage && (
-            <button type="button" onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage}
-              className="mt-3 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60">
-              {q.isFetchingNextPage ? 'Loading…' : 'Show more'}
+      <div
+        role={expanded ? 'dialog' : undefined}
+        aria-modal={expanded || undefined}
+        aria-label={expanded ? 'WhatsApp chats, full screen' : undefined}
+        className={expanded
+          ? 'fixed inset-0 z-50 flex flex-col bg-white'
+          : 'flex h-[calc(100dvh-12rem)] min-h-[32rem] flex-col overflow-hidden rounded-lg border border-gray-200 bg-white'}
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-gray-200 px-3 py-2">
+          <div role="tablist" aria-label="Which chats" className="flex min-w-0 gap-2 overflow-x-auto">
+            <button type="button" role="tab" aria-selected={filter === 'all'} onClick={() => setFilter('all')} className={pill(filter === 'all')}>All chats</button>
+            <button type="button" role="tab" aria-selected={filter === 'mine'} onClick={() => setFilter('mine')} className={pill(filter === 'mine')}>My chats</button>
+            <button type="button" role="tab" aria-selected={filter === 'needs_human'} onClick={() => setFilter('needs_human')} className={pill(filter === 'needs_human')}>
+              Needs a person{waiting > 0 ? ` (${waiting})` : ''}
             </button>
-          )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            aria-pressed={expanded}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50"
+            title={expanded ? 'Exit full screen (Esc)' : 'Full screen'}
+          >
+            {expanded ? <Minimize2 className="h-4 w-4" aria-hidden /> : <Maximize2 className="h-4 w-4" aria-hidden />}
+            <span className="hidden sm:inline">{expanded ? 'Exit full screen' : 'Full screen'}</span>
+            <span className="sr-only sm:hidden">{expanded ? 'Exit full screen' : 'Full screen'}</span>
+          </button>
         </div>
+        <div className="flex min-h-0 flex-1">
+          {/* Chat list. Small screens: only when no chat is open. */}
+          <div className={`${open ? 'hidden lg:block' : 'block'} w-full shrink-0 overflow-y-auto border-gray-200 p-3 lg:w-[22rem] lg:border-r`}>
+            {q.isLoading && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading…</p>}
+            {!q.isLoading && !q.isError && rows.length === 0 && (
+              <p className="rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
+                {filter === 'needs_human' ? 'No chat is waiting for a person.' : filter === 'mine' ? 'No chats are yours yet.' : 'No customer chats yet.'}
+              </p>
+            )}
+            <ul className="space-y-2">
+              {rows.map((c) => (
+                <li key={c.phone}>
+                  <button
+                    type="button"
+                    onClick={() => setOpen(c.phone)}
+                    aria-current={open === c.phone}
+                    className={`w-full rounded-lg border p-3 text-left hover:bg-gray-50 ${open === c.phone ? 'border-gray-900 bg-gray-50' : 'border-gray-200 bg-white'}`}
+                  >
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="truncate font-medium text-gray-900">{c.name || c.phone}</span>
+                      <span className="shrink-0 text-xs text-gray-400">{formatDateTimeIST(c.lastMessageAt)}</span>
+                    </span>
+                    <span className="mt-0.5 block truncate text-sm text-gray-600">{previewText(c)}</span>
+                    <span className="mt-0.5 block truncate text-xs text-gray-500">{c.owner ? `Owner: ${c.owner.name}` : 'No owner yet'}</span>
+                    {c.needsHuman && (
+                      <span className="mt-1 inline-block rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">
+                        Needs a person{c.handoff ? `: ${c.handoff.label}` : ''}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {q.hasNextPage && (
+              <button type="button" onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage}
+                className="mt-3 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60">
+                {q.isFetchingNextPage ? 'Loading…' : 'Show more'}
+              </button>
+            )}
+          </div>
 
-        <div className="min-h-[24rem] overflow-hidden rounded-lg border border-gray-200 bg-white lg:h-[70vh]">
-          {open
-            ? <ChatView key={open} phone={open} assistantName={name} style={style} />
-            : <p className="p-6 text-sm text-gray-500">Pick a chat to read it.</p>}
+          {/* The open conversation. Small screens: only when a chat is open. */}
+          <div className={`${open ? 'flex' : 'hidden lg:flex'} min-h-0 min-w-0 flex-1 flex-col`}>
+            {open
+              ? <ChatView key={open} phone={open} assistantName={name} style={style} onBack={() => setOpen(null)} />
+              : <p className="p-6 text-sm text-gray-500">Pick a chat to read it.</p>}
+          </div>
         </div>
       </div>
     </div>

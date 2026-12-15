@@ -35,7 +35,7 @@
  *   railway run node --import=dotenv/config scripts/import-seo-from-woocommerce.js --apply --overwrite
  *
  * After --apply: flush Redis route:* / public:* (npm run flush-cache) so the new
- * metadata is served. (npm run reindex-products not needed — seo isn't indexed.)
+ * metadata is served.
  *
  * Requires MONGODB_URI (or MONGO_URI) + WordPress/WooCommerce API config.
  */

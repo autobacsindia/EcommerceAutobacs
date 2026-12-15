@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import WhatsAppConversation from '../models/WhatsAppConversation.js';
 import { CONVERSATION_TTL_DAYS, MAX_STORED_MESSAGES, REPLY_LEASE_MS } from '../config/whatsappAssistant.js';
 
@@ -107,6 +108,31 @@ const whatsappConversationRepository = {
         _id: phone,
         paused: { $ne: true },
         messages: { $not: { $elemMatch: { dir: 'out', by: 'staff', at: { $gte: since } } } },
+      },
+      { $set: { 'messages.$[m].state': 'answered' } },
+      { arrayFilters: [{ 'm.dir': 'in', 'm.waId': { $in: waIds }, 'm.state': 'pending' }] },
+    );
+    return res.modifiedCount === 1;
+  },
+
+  /**
+   * The gate for the small-talk note on a chat the AI handed to the team
+   * (services/rexa/smallTalk.js), in ONE atomic write: still paused by THAT hand-over
+   * (`handoffAt`), no team message since it, and no note in the last `gapMs`. Marks the
+   * messages answered before the send, like commitAiReply.
+   * @returns {Promise<boolean>}
+   */
+  async commitWaitingNote(phone, waIds, { handoffAt, gapMs, note }, now = new Date()) {
+    if (!waIds.length || !handoffAt) return false;
+    const res = await WhatsAppConversation.updateOne(
+      {
+        _id: phone,
+        paused: true,
+        'handoff.at': handoffAt,
+        messages: { $not: { $elemMatch: { dir: 'out', $or: [
+          { by: 'staff', at: { $gte: handoffAt } },
+          { note, at: { $gte: new Date(now.getTime() - gapMs) } },
+        ] } } },
       },
       { $set: { 'messages.$[m].state': 'answered' } },
       { arrayFilters: [{ 'm.dir': 'in', 'm.waId': { $in: waIds }, 'm.state': 'pending' }] },
@@ -308,6 +334,70 @@ const whatsappConversationRepository = {
     ...(afterId ? { _id: { $gt: afterId } } : {}),
   }).select('_id owner ownerName waplifyOwnerId waplifyOwnerName ownerSyncedAt lastMessageAt')
     .sort({ _id: 1 }).limit(limit).lean(),
+
+  /**
+   * A message a person sent from the Waplify inbox (services/rexa/inboxSendService.js).
+   * Stored ONCE per Waplify message id, as a staff reply with no text (Waplify does
+   * not share it). Does not pause the assistant: like a panel reply in salesman style,
+   * the message itself tells the AI a person is on the chat.
+   * @returns {Promise<'new'|'duplicate'>}
+   */
+  async recordInboxSend(phone, { waId, staffName, text }, at = new Date()) {
+    const key = `wa:${String(waId).slice(0, 200)}`;
+    const message = {
+      dir: 'out', by: 'staff', text: String(text ?? '').slice(0, 4096), type: 'text', state: 'sent', at,
+      waId: String(waId).slice(0, 200), staffName: String(staffName || '').slice(0, 100),
+      note: 'Sent from the Waplify inbox',
+    };
+    const res = await WhatsAppConversation.updateOne(
+      { _id: phone, outboundKeys: { $ne: key } },
+      {
+        $push: { messages: pushMessage(message), outboundKeys: { $each: [key], $slice: -MAX_OUTBOUND_KEYS } },
+        $set: { lastMessageAt: at, expiresAt: expiryFrom(at), needsHuman: false },
+      },
+    );
+    return res.matchedCount ? 'new' : 'duplicate';
+  },
+
+  /**
+   * WhatsApp did not deliver a message we sent (Waplify `message.failed`): the chat
+   * shows it as not delivered, with why, and waits for a person. Only a message that
+   * was sent or being sent moves; a retried event changes nothing more.
+   * @returns {Promise<boolean>} true when a message on this chat changed.
+   */
+  async markOutboundFailed(phone, waId, reason) {
+    const match = { dir: 'out', waId: String(waId).slice(0, 200), state: { $in: ['sent', 'sending'] } };
+    const res = await WhatsAppConversation.updateOne(
+      // The element must be there, or needsHuman would be set on any chat.
+      { _id: phone, messages: { $elemMatch: match } },
+      {
+        $set: {
+          'messages.$[m].state': 'failed',
+          'messages.$[m].note': `WhatsApp did not deliver it${reason ? `: ${reason}` : ''}`.slice(0, 300),
+          needsHuman: true,
+        },
+      },
+      { arrayFilters: [{ 'm.dir': match.dir, 'm.waId': match.waId, 'm.state': match.state }] },
+    );
+    return res.modifiedCount === 1;
+  },
+
+  /** One message of a chat by its id (lean), or null. */
+  async findMessage(phone, messageId) {
+    if (!mongoose.isValidObjectId(messageId)) return null;
+    const c = await WhatsAppConversation.findOne(
+      { _id: phone },
+      { messages: { $elemMatch: { _id: new mongoose.Types.ObjectId(String(messageId)) } } },
+    ).lean();
+    return c?.messages?.[0] || null;
+  },
+
+  /** Keep a message's English translation. Only the first one is kept. */
+  setTranslation: (phone, messageId, { text, lang }, at = new Date()) => WhatsAppConversation.updateOne(
+    { _id: phone },
+    { $set: { 'messages.$[m].translation': { text: String(text).slice(0, 4096), lang: String(lang).slice(0, 20), at } } },
+    { arrayFilters: [{ 'm._id': new mongoose.Types.ObjectId(String(messageId)), 'm.translation': { $exists: false } }] },
+  ),
 
   /** Flag a chat for staff without pausing the assistant. */
   flagNeedsHuman: (phone) => WhatsAppConversation.updateOne({ _id: phone }, { $set: { needsHuman: true } }),

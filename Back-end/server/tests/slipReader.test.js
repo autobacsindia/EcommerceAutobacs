@@ -128,10 +128,12 @@ describe('reading a slip', () => {
     expect(ok.fields).toMatchObject({ amount: null, time: '21:07', reference: '431122334455' });
   });
 
-  it('an unreadable slip asks for typing, with no token', async () => {
+  it('an unreadable slip asks for typing; its token says only that it failed, and claims no field', async () => {
     api.next = reply({ ...GPAY, readable: false });
     const res = await svc.readSlip(actor, file());
-    expect(res).toEqual({ status: 'unreadable', message: expect.stringMatching(/type/) });
+    expect(res).toEqual({ status: 'unreadable', message: expect.stringMatching(/type/), token: expect.any(String) });
+    expect(svc.verifyReadToken(res.token)).toMatchObject({ s: 'failed', u: String(actor._id), f: {} });
+    expect(svc.slipProvenance(actor, res.token, { files: [file()], reference: '431122334455' })).toBeNull();
   });
 
   it('warns when the slip amount is not the payment amount', async () => {
@@ -187,7 +189,7 @@ describe('reading a slip', () => {
     ])('%s', async (_label, make, reason) => {
       api.next = make;
       const res = await svc.readSlip(actor, file());
-      expect(res).toEqual({ status: 'failed', reason, message: expect.stringMatching(/type the details/) });
+      expect(res).toEqual({ status: 'failed', reason, message: expect.stringMatching(/type the details/), token: expect.any(String) });
     });
 
     it('a picture that cannot be opened is not sent', async () => {

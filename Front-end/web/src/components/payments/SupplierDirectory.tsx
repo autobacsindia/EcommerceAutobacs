@@ -39,24 +39,37 @@ const toInput = (s: Party): SupplierInput => ({
  * Add or edit one supplier — or, with `noun` and `save`, a courier partner (kept apart
  * from suppliers, same fields). The server checks every field again.
  */
-export function SupplierForm<T extends Party = Supplier>({ supplier, onDone, onCancel, noun = 'supplier', save }: {
+export function SupplierForm<T extends Party = Supplier>({ supplier, onDone, onCancel, noun = 'supplier', save, qr }: {
   supplier?: T;
   onDone: (s: T) => void;
   onCancel: () => void;
   noun?: string;
   save?: (body: SupplierInput, id?: string) => Promise<T>;
+  /** Courier partners: "QR code" as a way to pay — the picture is uploaded after the save. */
+  qr?: { upload: (id: string, file: File, reason: string) => Promise<T>; href: (id: string, version?: string) => string };
 }) {
   const [v, setV] = useState<SupplierInput>(supplier ? toInput(supplier) : EMPTY);
   const [codeKind, setCodeKind] = useState<BankCodeKind>(supplier ? kindOf(supplier.payment) : 'ifsc');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const set = (k: keyof Omit<SupplierInput, 'payment'>) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.value });
+  const [reason, setReason] = useState('');
+  const [qrFile, setQrFile] = useState<File | null>(null);
+  // Saved, but the QR upload failed: "Save" again only uploads the picture (a new
+  // partner is never created twice).
+  const [savedId, setSavedId] = useState(supplier?.id || '');
+  const [savedOnce, setSavedOnce] = useState(false);
+  const isQr = v.payment.method === 'qr';
+  const qrSaved = Boolean(supplier?.payment.hasQr);
+  // Accounts edits without seeing the full account number: empty keeps the saved one.
+  const hiddenAccount = Boolean(supplier && !supplier.payment.accountNumber && supplier.payment.accountMasked);
+  const set = (k: keyof Omit<SupplierInput, 'payment' | 'reason'>) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.value });
   const setPay = (k: keyof SupplierInput['payment']) => (e: React.ChangeEvent<HTMLInputElement>) => setV({ ...v, payment: { ...v.payment, [k]: e.target.value } });
   const bank = v.payment.method === 'bank';
   const code = bankCodePayload(codeKind, v.payment[codeKind]);
   // Adding the first details to an "add later" supplier is not a change (the server agrees).
   const bankEdited = !!supplier && supplier.payment.method !== 'none' && (
     v.payment.method !== supplier.payment.method || v.payment.upiId !== supplier.payment.upiId
+    || (isQr && Boolean(qrFile) && qrSaved)
     || v.payment.accountNumber !== supplier.payment.accountNumber
     || (bank && (code.ifsc !== supplier.payment.ifsc || code.swift !== (supplier.payment.swift || ''))));
 
@@ -65,18 +78,34 @@ export function SupplierForm<T extends Party = Supplier>({ supplier, onDone, onC
     setError('');
     const codeProblem = bank ? bankCodeProblem(codeKind, v.payment[codeKind]) : '';
     if (codeProblem) { setError(codeProblem); return; }
-    if (bankEdited && !window.confirm(`You are changing where this ${noun} is paid. Did you confirm the new details with them by phone? Payments raised in the next 30 days will show a warning to accounts and the admin.`)) return;
+    if (isQr && !qrFile && !qrSaved) { setError('Choose the picture of their QR code.'); return; }
+    if (bankEdited && !savedOnce && !window.confirm(`You are changing where this ${noun} is paid. Did you confirm the new details with them by phone? Payments raised in the next 30 days will show a warning to accounts and the admin.`)) return;
     const body: SupplierInput = {
       ...v,
+      ...(supplier ? { reason: reason.trim() } : {}),
       gstin: v.gstin.trim().toUpperCase(),
       payment: { ...v.payment, accountNumber: v.payment.accountNumber.replace(/\s+/g, ''), ...(bank ? code : { ifsc: '', swift: '' }) },
     };
     setBusy(true);
+    let saved: T | null = null;
     try {
-      const saved = save
-        ? await save(body, supplier?.id)
-        : (supplier ? await updateSupplier(supplier.id, body) : await createSupplier(body)).supplier as unknown as T;
-      onDone(saved);
+      if (!savedOnce) {
+        saved = save
+          ? await save(body, supplier?.id)
+          : (supplier ? await updateSupplier(supplier.id, body) : await createSupplier(body)).supplier as unknown as T;
+        setSavedId(saved.id);
+      }
+      const id = saved?.id || savedId;
+      if (qr && isQr && qrFile) {
+        try {
+          saved = await qr.upload(id, qrFile, supplier ? reason.trim() : '');
+        } catch (err) {
+          setSavedOnce(true);
+          setError(`Saved, but the QR picture did not upload: ${errorMessage(err, 'please try again')}. Press Save again to retry the picture.`);
+          return;
+        }
+      }
+      if (saved) onDone(saved);
     } catch (err) {
       setError(errorMessage(err, `Could not save the ${noun}. Please try again.`));
     } finally {
@@ -105,19 +134,34 @@ export function SupplierForm<T extends Party = Supplier>({ supplier, onDone, onC
       <div>
         <span className={label}>How we pay them</span>
         <div className="flex gap-2" role="radiogroup" aria-label={`${noun === 'supplier' ? 'Supplier' : 'Courier partner'} payment method`}>
-          {(['bank', 'upi', 'none'] as const).map((m) => (
+          {(qr ? (['bank', 'upi', 'qr', 'none'] as const) : (['bank', 'upi', 'none'] as const)).map((m) => (
             <button key={m} type="button" role="radio" aria-checked={v.payment.method === m} onClick={() => setV({ ...v, payment: { ...v.payment, method: m } })}
               className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${v.payment.method === m ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-gray-300 text-gray-700'}`}>
-              {m === 'upi' ? 'UPI' : m === 'none' ? 'Add later' : 'Bank transfer'}
+              {m === 'upi' ? 'UPI' : m === 'qr' ? 'QR code' : m === 'none' ? 'Add later' : 'Bank transfer'}
             </button>
           ))}
         </div>
         {bank ? (
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
             <input aria-label="Account holder" className={input} required value={v.payment.accountName} onChange={setPay('accountName')} placeholder="Account holder name" />
-            <input aria-label="Account number" className={input} required inputMode={codeKind === 'swift' ? 'text' : 'numeric'} value={v.payment.accountNumber} onChange={setPay('accountNumber')} placeholder={codeKind === 'swift' ? 'Account number / IBAN' : 'Account number'} />
+            <input aria-label="Account number" className={input} required={!hiddenAccount} inputMode={codeKind === 'swift' ? 'text' : 'numeric'} value={v.payment.accountNumber} onChange={setPay('accountNumber')}
+              placeholder={hiddenAccount ? `Saved: ${supplier!.payment.accountMasked} — leave empty to keep it` : codeKind === 'swift' ? 'Account number / IBAN' : 'Account number'} />
             <BankCodeField kind={codeKind} value={v.payment[codeKind]} onKind={setCodeKind} onChange={(x) => setV({ ...v, payment: { ...v.payment, [codeKind]: x } })} inputClass={input} />
             <input aria-label="Bank name" className={`${input} sm:self-end`} value={v.payment.bankName} onChange={setPay('bankName')} placeholder="Bank (optional)" />
+          </div>
+        ) : isQr ? (
+          <div className="mt-2 space-y-2">
+            {qrSaved && supplier && !qrFile && (
+              // eslint-disable-next-line @next/next/no-img-element -- a private, signed-in picture streamed by our API
+              <img src={qr?.href(supplier.id, String(supplier.updatedAt || ''))} alt={`${supplier.name} payment QR`} className="h-40 w-40 rounded-lg border border-gray-200 object-contain" />
+            )}
+            {qrFile && <p className="text-sm text-gray-700">New QR: {qrFile.name}</p>}
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50">
+              {qrSaved || qrFile ? 'Change QR picture' : 'Upload their QR picture'}
+              <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label="QR code picture"
+                onChange={(e) => { setQrFile(e.target.files?.[0] || null); setError(''); }} />
+            </label>
+            <p className="text-sm text-gray-600">A photo or screenshot of their payment QR (JPG, PNG or WebP). Every payment recorded for them carries it, so the admin can scan and pay.</p>
           </div>
         ) : v.payment.method === 'none' ? (
           <p className="mt-2 text-sm text-gray-600">{noun === 'supplier' ? 'Fine for asking prices. Add bank or UPI details before raising a payment to this supplier.' : 'Payments can still be recorded; add bank or UPI details before the admin pays them together.'}</p>
@@ -134,6 +178,11 @@ export function SupplierForm<T extends Party = Supplier>({ supplier, onDone, onC
       <div><label className={label} htmlFor="sup-notes">Notes</label>
         <RichTextBox id="sup-notes" ariaLabel="Notes" compact maxLength={1000} value={v.notes} onChange={(notes) => setV((x) => ({ ...x, notes }))} placeholder="What they supply, payment terms…" /></div>
 
+      {supplier && (
+        <div><label className={label} htmlFor="sup-reason">Why the change</label>
+          <input id="sup-reason" className={input} required minLength={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)}
+            placeholder="e.g. phone number changed — confirmed with them" /></div>
+      )}
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <div className="flex gap-2">
         <button type="submit" disabled={busy} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">

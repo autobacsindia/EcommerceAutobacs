@@ -1,0 +1,262 @@
+/**
+ * Accounts' "Add payment" on the Paid list (owner 2026-12-15): money that already left
+ * the company outside the panel (bank / UPI / cash / cheque / card), recorded by hand.
+ *
+ * Invariants: accounts or admin only; server checks every figure; a double click is
+ * one record; a UTR is never recorded twice nor taken from Razorpay; nothing in
+ * Razorpay or on the linked order changes; it shows in the Paid list like any paid
+ * record, tagged "manually added" with who and when; it is audit-logged and can be
+ * corrected later with a reason (editPayment), never turned into a Razorpay payment.
+ */
+import bcrypt from 'bcryptjs';
+import mongoose from 'mongoose';
+import { jest } from '@jest/globals';
+
+jest.setTimeout(120000);
+
+const mockQueue = { add: () => Promise.resolve({}) };
+jest.unstable_mockModule('../queue/queues.js', () => ({
+  getNotificationsQueue: () => mockQueue, getOrderQueue: () => mockQueue, getMediaQueue: () => mockQueue,
+  getSearchSyncQueue: () => mockQueue, variantJobId: (...a) => a.join(':'), enqueueVariantGeneration: () => Promise.resolve(),
+  enqueueNotification: () => {}, closeQueues: () => Promise.resolve(),
+}));
+const stored = new Map();
+const storageMock = {
+  resourceTypeFor: (t) => (String(t).startsWith('image/') ? 'image' : 'raw'),
+  putPrivateAsset: async ({ buffer, folder, basename }) => {
+    const publicId = `${folder}/${basename}`;
+    stored.set(publicId, buffer);
+    return { publicId, provider: 'r2', bytes: buffer.length, resourceType: 'image', url: '' };
+  },
+  deletePrivateAsset: async ({ publicId }) => { stored.delete(publicId); return true; },
+  readPrivateAsset: async (ref) => stored.get(ref.publicId),
+};
+jest.unstable_mockModule('../services/storage/privateUploads.js', () => ({ ...storageMock, default: storageMock }));
+
+const request = (await import('supertest')).default;
+const { app, cronService, adaptiveThrottlingService } = await import('../app.js');
+const dbHandler = await import('./db-handler.js');
+const { default: User } = await import('../models/User.js');
+const { default: PaymentRequest } = await import('../models/PaymentRequest.js');
+const { default: PaymentProofClaim } = await import('../models/PaymentProofClaim.js');
+const { default: Payment } = await import('../models/Payment.js');
+const { default: AuditLog } = await import('../models/AuditLog.js');
+
+const BASE = '/api/v1';
+const PW = 'SecurePass123!';
+const JPEG = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(300, 1)]);
+const JPEG2 = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(300, 2)]);
+const shot = (buffer = JPEG) => [{ field: 'proof', buffer, name: 'transfer.jpg', type: 'image/jpeg' }];
+
+const csrfFrom = (res) => {
+  const x = (res.headers['set-cookie'] || []).find((c) => c.startsWith('XSRF-TOKEN='));
+  return x ? x.split(';')[0].split('=')[1] : '';
+};
+async function signIn(email) {
+  const agent = request.agent(app);
+  const res = await agent.post(`${BASE}/auth/login`).send({ email, password: PW });
+  expect(res.status).toBe(200);
+  const csrf = csrfFrom(res);
+  return {
+    get: (url) => agent.get(`${BASE}${url}`),
+    form: (url, fields = {}, files = [], method = 'post') => {
+      let r = agent[method](`${BASE}${url}`).set('X-XSRF-TOKEN', csrf);
+      for (const [k, v] of Object.entries(fields)) r = r.field(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
+      for (const f of files) r = r.attach(f.field, f.buffer, { filename: f.name, contentType: f.type });
+      return r;
+    },
+  };
+}
+let n = 0;
+const makeUser = async (name, role, staff) => {
+  n += 1;
+  const email = `${name.toLowerCase()}${n}@autobacs.test`;
+  const user = (await User.create({ name, email, role, staff, phone: '9876543210', passwordHash: await bcrypt.hash(PW, 4) })).toObject();
+  return { user, session: await signIn(email) };
+};
+const staff = (team) => ({ team, isHead: false, active: true });
+const hoursAgo = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+
+describe('Accounts adds a payment made outside the panel (owner 2026-12-15)', () => {
+  beforeAll(async () => { await dbHandler.connect(); await Promise.all([PaymentRequest.init(), PaymentProofClaim.init(), Payment.init()]); });
+  afterAll(async () => {
+    await dbHandler.closeDatabase();
+    if (cronService?.shutdown) cronService.shutdown();
+    if (adaptiveThrottlingService?.shutdown) adaptiveThrottlingService.shutdown();
+  });
+  afterEach(async () => { stored.clear(); process.env.PAY_PROOF_CHECK = 'off'; await dbHandler.clearDatabase(); });
+
+  let admin, accounts, ops;
+  beforeEach(async () => {
+    admin = await makeUser('Owner', 'admin');
+    accounts = await makeUser('Anu', 'staff', staff('accounts'));
+    ops = await makeUser('Omar', 'staff', staff('operations'));
+  });
+
+  let k = 0;
+  const fields = (over = {}) => {
+    k += 1;
+    return {
+      team: 'operations', category: 'other', amount: 12500, method: 'bank', transactionAt: hoursAgo(3),
+      reference: `UTR4455${String(k).padStart(5, '0')}`, description: 'Paid Bosch Distributors for bumper',
+      payee: { name: 'Bosch Distributors' }, paidFrom: 'HDFC current', paidBy: 'Rahul', clientId: `manual-${k}-abcdef`, ...over,
+    };
+  };
+  const add = (s, over = {}, files = shot()) => s.form('/payment-requests/manual', fields(over), files);
+
+  test('happy path: born paid, tagged manually added, audit-logged, no Razorpay record', async () => {
+    const res = await add(accounts.session);
+    expect(res.status).toBe(201);
+    const r = res.body.request;
+    expect(r).toMatchObject({ status: 'paid', kind: 'expense', team: 'operations', amount: 12500, currency: 'INR' });
+    expect(r.payment).toMatchObject({ method: 'bank', paidByName: 'Anu' });
+    expect(r.manual).toMatchObject({ addedByName: 'Anu', paidFrom: 'HDFC current', paidBy: 'Rahul', relatedPayment: null });
+    expect(r.manual.addedAt).toBeTruthy();
+    expect(r.files.filter((f) => f.kind === 'proof')).toHaveLength(1);
+    // Accounts may correct it later (reason + history), like any paid record.
+    expect(r.can.editPayment).toBe(true);
+    expect(await Payment.countDocuments()).toBe(0);
+    const claim = await PaymentProofClaim.findOne({ key: `utr:${r.payment.reference}` }).lean();
+    expect(claim?.label).toBe(r.number);
+    const audit = await AuditLog.findOne({ resourceId: r.id }).lean();
+    expect(audit).toBeTruthy();
+  });
+
+  test('admin may add one too; any other team is refused (403)', async () => {
+    expect((await add(admin.session)).status).toBe(201);
+    const res = await add(ops.session);
+    expect(res.status).toBe(403);
+    expect(await PaymentRequest.countDocuments({ requestedBy: ops.user._id })).toBe(0);
+  });
+
+  test('double submit (same clientId) makes one record', async () => {
+    const f = fields();
+    const [a, b] = await Promise.all([
+      accounts.session.form('/payment-requests/manual', f, shot()),
+      accounts.session.form('/payment-requests/manual', f, shot()),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([201, 201]);
+    expect(a.body.request.id).toBe(b.body.request.id);
+    expect(await PaymentRequest.countDocuments({ 'manual.addedBy': accounts.user._id })).toBe(1);
+  });
+
+  test('the same UTR cannot be recorded twice — sequentially or at the same moment', async () => {
+    const first = await add(accounts.session, { reference: 'HDFC00012345' });
+    expect(first.status).toBe(201);
+    const again = await add(accounts.session, { reference: 'hdfc 0001-2345' });
+    expect(again.status).toBe(409);
+    expect(again.body.message).toMatch(/already used/);
+
+    const [a, b] = await Promise.all([
+      add(accounts.session, { reference: 'ICIC99887766' }),
+      add(admin.session, { reference: 'ICIC99887766' }, shot(JPEG2)),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([201, 409]);
+    expect(await PaymentRequest.countDocuments({ 'payment.reference': 'ICIC99887766' })).toBe(1);
+  });
+
+  test('a UTR already on a normally paid request is refused', async () => {
+    await PaymentRequest.create({
+      number: 'PR-9001', kind: 'expense', status: 'paid', team: 'operations', requestedBy: ops.user._id, requestedByName: 'Omar', amount: 500,
+      category: 'other', payment: { method: 'upi', reference: 'UPIREF778899', paidAt: new Date() },
+    });
+    const res = await add(accounts.session, { reference: 'UPIREF778899', method: 'upi' });
+    expect(res.status).toBe(409);
+    expect(res.body.message).toMatch(/PR-9001/);
+  });
+
+  test('Razorpay is never touched: its method, its IDs and a reference we hold from it are refused', async () => {
+    expect((await add(accounts.session, { method: 'razorpay' })).status).toBe(400);
+    const shaped = await add(accounts.session, { reference: 'pay_N3xYzAbCdEf123' });
+    expect(shaped.status).toBe(409);
+    expect(shaped.body.message).toMatch(/Razorpay/);
+    await Payment.create({
+      order: new mongoose.Types.ObjectId(), user: ops.user._id, amount: 999, paymentMethod: 'upi', paymentGateway: 'razorpay',
+      transactionId: 'RZPTXN5566778', gatewayPaymentId: 'GATEWAY5566778',
+    });
+    for (const ref of ['RZPTXN5566778', 'GATEWAY5566778']) {
+      const res = await add(accounts.session, { reference: ref });
+      expect(res.status).toBe(409);
+      expect(res.body.message).toMatch(/Razorpay/);
+    }
+    expect(await PaymentRequest.countDocuments({ 'manual.addedAt': { $exists: true } })).toBe(0);
+  });
+
+  test.each([
+    ['zero amount', { amount: 0 }, /at least ₹1/],
+    ['negative amount', { amount: -50 }, /at least ₹1/],
+    ['absurd amount', { amount: 999999999 }, /too large/],
+    ['not a number', { amount: 'abc' }, /at least ₹1/],
+    ['no date', { transactionAt: '' }, /date and time/],
+    ['bad date', { transactionAt: 'yesterday-ish' }, /valid transaction date/],
+    ['future date', { transactionAt: new Date(Date.now() + 864e5).toISOString() }, /future/],
+    ['over a year ago', { transactionAt: new Date(Date.now() - 400 * 864e5).toISOString() }, /more than a year/],
+    ['no method', { method: '' }, /how it was paid/],
+    ['bank with no UTR', { reference: '' }, /UTR/],
+    ['cheque with no number', { method: 'cheque', reference: '' }, /cheque number/],
+    ['foreign currency', { currency: 'USD' }, /rupee/],
+    ['no payee', { payee: {} }, /who was paid/],
+    ['unknown related payment', { relatedPayment: 'PR-7777' }, /not found/],
+  ])('refuses %s with a 400 and saves nothing', async (_name, over, msg) => {
+    const res = await add(accounts.session, over);
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(msg);
+    expect(await PaymentRequest.countDocuments()).toBe(0);
+    expect(await PaymentProofClaim.countDocuments()).toBe(0);
+    expect(stored.size).toBe(0);
+  });
+
+  test('cash with no screenshot needs a note saying why; then it is saved without a reference', async () => {
+    const bare = await add(accounts.session, { method: 'cash', reference: '', description: '' }, []);
+    expect(bare.status).toBe(400);
+    expect(bare.body.message).toMatch(/screenshot/);
+    const ok = await add(accounts.session, { method: 'cash', reference: '', description: 'Paid in cash at the shop, no receipt' }, []);
+    expect(ok.status).toBe(201);
+    expect(ok.body.request.payment).toMatchObject({ method: 'cash', reference: '' });
+  });
+
+  test('a related payment is linked as information only — it is not changed', async () => {
+    const other = await PaymentRequest.create({
+      number: 'PR-0412', kind: 'expense', status: 'approved', team: 'operations', requestedBy: ops.user._id, requestedByName: 'Omar', amount: 12500, category: 'other',
+    });
+    const res = await add(accounts.session, { relatedPayment: 'pr-0412' });
+    expect(res.status).toBe(201);
+    expect(res.body.request.manual.relatedPayment).toEqual({ id: String(other._id), number: 'PR-0412' });
+    expect((await PaymentRequest.findById(other._id).lean()).status).toBe('approved');
+  });
+
+  test('shows in the Paid list like any paid record, with the manual tag', async () => {
+    const res = await add(accounts.session);
+    const list = await accounts.session.get('/payment-requests?status=paid');
+    expect(list.status).toBe(200);
+    const row = list.body.requests.find((x) => x.id === res.body.request.id);
+    expect(row).toBeTruthy();
+    expect(row.statusLabel).toBe(res.body.request.statusLabel);
+    expect(row.manual.addedByName).toBe('Anu');
+    // Filterable by the new methods like the old ones.
+    await add(accounts.session, { method: 'cheque', reference: '004512' });
+    const cheques = await accounts.session.get('/payment-requests?status=paid&method=cheque');
+    expect(cheques.body.requests).toHaveLength(1);
+  });
+
+  test('the Razorpay lookup reads by index, never a full scan of payments', async () => {
+    const { gatewayPaymentIdFilter } = await import('../repositories/paymentRepository.js');
+    const ref = 'HDFC00012345';
+    const plan = await Payment.find({ $or: [gatewayPaymentIdFilter(ref), { transactionId: ref }] }).select('_id').explain('queryPlanner');
+    const text = JSON.stringify(plan.queryPlanner.winningPlan);
+    expect(text).not.toMatch(/COLLSCAN/);
+    expect(text).toMatch(/IXSCAN/);
+  });
+
+  test('a manual entry can be corrected with a reason, but never into a Razorpay payment', async () => {
+    const r = (await add(accounts.session)).body.request;
+    const toRzp = await accounts.session.form(`/payment-requests/${r.id}/payment`, { method: 'razorpay', reason: 'try' }, [], 'put');
+    expect(toRzp.status).toBe(400);
+    const rzpRef = await accounts.session.form(`/payment-requests/${r.id}/payment`, { reference: 'pay_N3xYzAbCdEf123', reason: 'typo' }, [], 'put');
+    expect(rzpRef.status).toBe(409);
+    const ok = await accounts.session.form(`/payment-requests/${r.id}/payment`, { reference: 'HDFC55554444', reason: 'UTR typo' }, [], 'put');
+    expect(ok.status).toBe(200);
+    expect(ok.body.request.payment.reference).toBe('HDFC55554444');
+    expect(ok.body.request.manual.addedByName).toBe('Anu');
+  });
+});

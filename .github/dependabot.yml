@@ -9,6 +9,10 @@
 # Dependabot *security* auto-fix PRs always target the default branch `main`.)
 #
 # Updates are grouped by app so you get one PR per app per week, not dozens.
+#
+# Patch + minor PRs into `develop` merge themselves once CI is green
+# (.github/workflows/dependabot-automerge.yml). Majors never do: each one is
+# either merged by hand after a review or listed under `ignore` with the reason.
 version: 2
 updates:
   # ── Backend (Express API) ────────────────────────────────────────────────
@@ -48,6 +52,14 @@ updates:
       # commander 15 needs Node 22.12+; only a legacy migration script uses it (closed #1166).
       - dependency-name: "commander"
         update-types: ["version-update:semver-major"]
+      # helmet 9 requires Node 22+; we run Node 20 (closed #1176). Take it with the Node 22 move.
+      - dependency-name: "helmet"
+        update-types: ["version-update:semver-major"]
+      # @elastic/elasticsearch 9 requires Node 22+ (closed #1178). Search runs on
+      # Atlas Search since 2026-08-31; the right move is deleting the leftover
+      # Elasticsearch code and this dependency, not upgrading it.
+      - dependency-name: "@elastic/elasticsearch"
+        update-types: ["version-update:semver-major"]
     groups:
       backend-deps:
         # One PR for all non-major bumps; majors still come as individual PRs
@@ -86,6 +98,13 @@ updates:
       # (closed #1165). 3.19 still receives DOMPurify 3.x fixes via its range.
       - dependency-name: "isomorphic-dompurify"
         update-types: ["version-update:semver-major"]
+      # @sentry/nextjs 11 changes PII collection defaults (dataCollection); move it
+      # together with the backend's @sentry/node 11 as one planned change (closed #1177).
+      - dependency-name: "@sentry/nextjs"
+        update-types: ["version-update:semver-major"]
+      # jest-dom 7+ requires Node 22 and a @testing-library/dom peer (closed #1174).
+      - dependency-name: "@testing-library/jest-dom"
+        update-types: ["version-update:semver-major"]
     groups:
       frontend-deps:
         update-types:
@@ -104,3 +123,8 @@ updates:
     open-pull-requests-limit: 3
     commit-message:
       prefix: "chore(ci)"
+    # Action bumps edit workflow files, so they never auto-merge (a person has to
+    # click Merge). Grouping keeps that to one PR a week.
+    groups:
+      github-actions:
+        patterns: ["*"]

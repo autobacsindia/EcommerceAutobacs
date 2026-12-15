@@ -29,6 +29,10 @@ import crypto from 'crypto';
 import mongoose from 'mongoose';
 import AppError from '../utils/AppError.js';
 import { slipProvenance, markEdited } from './slipReader/slipReaderService.js';
+import { checkPayProof, checkEditProof, claimPayProof, releaseRefClaim, manualNote, claimableRef } from './payProofCheckService.js';
+import { findReferenceUse } from './slipReader/slipReaderService.js';
+import { razorpayClash } from './razorpayRefGuard.js';
+import paymentProofClaimRepository from '../repositories/paymentProofClaimRepository.js';
 import auditLogger from './auditLogger.js';
 import paymentRequestRepository from '../repositories/paymentRequestRepository.js';
 import orderRepository from '../repositories/orderRepository.js';
@@ -133,7 +137,7 @@ const mayHold = (u) => mayDecide(u) || mayPay(u);
     declined   edit and send again: the same PR goes back to accounts as submitted.
                Not a supplier deal part or one that used supplier credit — declining
                gave their share / credit back, so those are raised afresh.
-  Approved, paid and cancelled are locked. Every edit needs a reason and is kept
+  For the requester, approved, paid and cancelled are locked. Every edit needs a reason and is kept
   in `edits` (old → new); `rev` makes an edit and an approval at the same moment
   end with exactly one of them landing (update + approve compare-and-set on it).
 */
@@ -143,8 +147,19 @@ const resubmittable = (r) => r.status !== 'declined' || r.kind === 'expense' || 
 // item's own rules, and a declined one reopens the cycle to be marked paid again —
 // resending it as well could pay that cycle twice.
 const fromSubscription = (r) => Boolean(r.subscription?.item);
-const mayEdit = (u, r) => EDITABLE.includes(r.status) && resubmittable(r) && !fromSubscription(r)
-  && (isAdmin(u) || idOf(r.requestedBy) === idOf(u?._id));
+/*
+  Accounts reviews and corrects anyone's entry (owner decision 2026-12-15, "the Accounts
+  team should be able to review and edit information entered by anyone"): Accounts and
+  the admin edit any request, and also one already APPROVED but not yet paid — it stays
+  approved (they are the approvers), the change and its reason go into `edits` and the
+  requester is told in chat. Paying is pinned by payVersion, so an edit and a payment
+  at the same moment cannot both land on different figures. Paid / cancelled stay locked
+  here: a paid one's record is corrected with editPayment, its amount never.
+*/
+const DECIDER_EDITABLE = Object.freeze([...EDITABLE, 'approved']);
+const mayEdit = (u, r) => resubmittable(r) && !fromSubscription(r) && (
+  mayDecide(u) ? DECIDER_EDITABLE.includes(r.status)
+    : EDITABLE.includes(r.status) && idOf(r.requestedBy) === idOf(u?._id));
 /**
  * Who may add / change / remove supplier credit on a waiting supplier payment: the
  * people who see credit (procurement, accounts, admin) — accounts and the admin on any
@@ -501,7 +516,11 @@ function requireUpiOrQr(payee, kinds, { optional = false } = {}) {
 }
 
 /** How the admin paid it: the same list everywhere (pay, pay in one transfer, correct a payment). */
-export const PAID_METHODS = Object.freeze(['razorpay', 'bank', 'upi', 'card', 'other']);
+export const PAID_METHODS = Object.freeze(['razorpay', 'bank', 'upi', 'card', 'cash', 'cheque', 'other']);
+/** Accounts' "Add payment": money paid outside the panel — never Razorpay (that records itself). */
+export const MANUAL_METHODS = Object.freeze(['bank', 'upi', 'card', 'cash', 'cheque', 'other']);
+/** These always leave a UTR / cheque number behind; cash, a card swipe or "other" may not. */
+const NEEDS_REFERENCE = new Set(['bank', 'upi', 'cheque']);
 const paidMethodOf = (m) => (PAID_METHODS.includes(m) ? m : null);
 
 const nextNumber = async () => `PR-${String(await counterRepository.next('payment_request')).padStart(4, '0')}`;
@@ -693,6 +712,12 @@ export function shape(r, viewer) {
     bankNotice: r.bankNotice?.at ? { at: r.bankNotice.at, byName: r.bankNotice.byName || '' } : null,
     files: (r.files || []).map((f) => ({ id: idOf(f._id), kind: f.kind, name: f.name, contentType: f.contentType, bytes: f.bytes })),
     payment: r.status === 'paid' ? r.payment : null,
+    // Added by hand on the Paid list (addManualPayment): who, when, and the extra details.
+    manual: r.manual?.addedAt ? {
+      addedByName: r.manual.addedByName || '', addedAt: r.manual.addedAt,
+      paidFrom: r.manual.paidFrom || '', paidBy: r.manual.paidBy || '',
+      relatedPayment: r.manual.relatedPayment ? { id: idOf(r.manual.relatedPayment.id), number: r.manual.relatedPayment.number } : null,
+    } : null,
     decisionNote: r.decisionNote || '',
     hold: holdOf(r),
     history: (r.history || []).map((h) => ({ at: h.at, byName: h.byName, role: h.role, action: h.action, note: h.note })),
@@ -726,7 +751,7 @@ export function shape(r, viewer) {
       // Which project / other ID it belongs to: any kind, any status (no money changes).
       linkProject: mayLinkOrder(viewer, r),
       // After paying: the admin may correct how it was paid, the reference and the screenshots.
-      editPayment: mayPay(viewer) && r.status === 'paid' && r.payment?.method !== 'credit',
+      editPayment: mayDecide(viewer) && r.status === 'paid' && r.payment?.method !== 'credit',
     },
     // Only for whoever pays: sent back with "Pay" (see payVersionOf).
     ...(mayPay(viewer) ? { payVersion: payVersionOf(r) } : {}),
@@ -778,7 +803,9 @@ export async function createExpense(actor, input, uploaded, req) {
     if (seen) return shape(seen, actor);
   }
 
-  const { files, kinds } = filesFrom(uploaded);
+  // A courier partner paid by its saved QR: the payment carries its own copy of the
+  // picture (the partner's may be replaced later); a QR sent with it is ignored.
+  const { files, kinds } = filesFrom(courier?.qr ? { ...uploaded, qr: [await couriers.qrUpload(courier.partner)] } : uploaded);
   requireUpiOrQr(payee, kinds, { optional: true });
   if (claim) claims.checkClaimBill(claim.reimbursement, amount, kinds);
   const stored = await storeFiles(files, kinds, actor);
@@ -1405,12 +1432,15 @@ const PAYEE_PINNED = Object.freeze(['name', 'method', 'upiId', 'accountNumber', 
  * request edited after they opened it (a new amount, a new bank account) is
  * refused rather than recorded as paid with figures nobody looked at.
  */
-const payFacts = (r) => [r.amount, r.currency || BASE_CURRENCY, r.foreignAmount ?? null, ...PAYEE_PINNED.map((k) => r.payee?.[k] || '')];
+// A saved-QR payee adds its QR fingerprint (left out otherwise, so every older
+// record keeps the payVersion it had).
+const payFacts = (r) => [r.amount, r.currency || BASE_CURRENCY, r.foreignAmount ?? null, ...PAYEE_PINNED.map((k) => r.payee?.[k] || ''), ...(r.payee?.qrKey ? [r.payee.qrKey] : [])];
 export const payVersionOf = (r) => crypto.createHash('sha256').update(JSON.stringify(payFacts(r))).digest('hex').slice(0, 20);
 /** The same facts as a compare-and-set filter: the write lands only if none changed since the read. */
 function payPinned(r) {
   const f = { amount: r.amount, currency: r.currency ? r.currency : { $in: [BASE_CURRENCY, null] }, foreignAmount: r.foreignAmount ?? null };
   for (const k of PAYEE_PINNED) f[`payee.${k}`] = r.payee?.[k] ? r.payee[k] : { $in: ['', null] };
+  f['payee.qrKey'] = r.payee?.qrKey ? r.payee.qrKey : { $in: ['', null] };
   return f;
 }
 
@@ -1585,7 +1615,7 @@ export async function release(actor, id, { note } = {}, req) {
  * worked out from it. A rupee request's amount is what accounts approved: a
  * different figure is refused, never applied.
  */
-export async function markPaid(actor, id, { method, reference, note, transactionAt, rupees, paidFrom, sentAmount, sentCurrency, accountLabel, payVersion, slipRead } = {}, proofFiles = [], req) {
+export async function markPaid(actor, id, { method, reference, note, transactionAt, rupees, paidFrom, sentAmount, sentCurrency, accountLabel, payVersion, slipRead, proofReason } = {}, proofFiles = [], req) {
   if (!mayPay(actor)) throw fail('Only the admin pays payment requests — accounts approves them.', 403);
   const how = paidMethodOf(method);
   if (!how) throw fail('Choose how it was paid.', 400);
@@ -1623,6 +1653,12 @@ export async function markPaid(actor, id, { method, reference, note, transaction
   // Not on hold: the compare-and-set below refuses a hold that lands after the check above.
   const from = PAYABLE;
   const uploads = (Array.isArray(proofFiles) ? proofFiles : [proofFiles]).filter(Boolean);
+  // The screenshot must show what this request owes (the server's amount, never the
+  // browser's) — checked before anything is stored. A foreign bill is checked by hand.
+  const check = await checkPayProof(actor, {
+    slipRead, files: uploads, expectedAmount: r0.amount, reference: ref, reason: proofReason,
+    foreign: isForeign || fromForeign, excludeId: id,
+  });
   const proof = uploads.length ? await storeFiles(uploads, uploads.map(() => 'proof'), actor, { existing: (r0.files || []).length }) : [];
   const debit = priced ? `${inr(priced.amount)} debited for ${foreignLine({ ...r0, fxRate: null })} (₹${rateText(priced.fxRate)} per ${r0.currency})`
     : fromAccount ? `${fromAccountText(fromAccount)}${r0.amount > 0 ? ` — the earlier estimate of ${inr(r0.amount)} is dropped` : ''}` : '';
@@ -1631,17 +1667,30 @@ export async function markPaid(actor, id, { method, reference, note, transaction
   const unpriced = fromAccount ? { amount: 0, fxRate: null } : null;
   // Pinned to the money and payee read above: an edit landing between that read and
   // this write makes it a lost race (409), never a payment recorded with other figures.
-  const r = await paymentRequestRepository.transitionInSession(id, from, payPinned(r0), {
-      ...(r0.status === 'submitted' ? { approvedBy: actor._id, approvedAt: now } : {}),
-      ...(priced || unpriced || {}),
-      status: 'paid',
-      payment: {
-        method: how, reference: ref.slice(0, 120), paidAt: now, transactionAt: txAt, paidBy: actor._id, paidByName: actor.name || '',
-        ...(fromAccount ? { fromAccount } : {}),
-        slipRead: slipProvenance(actor, slipRead, { files: uploads, reference: ref, transactionAt: txAt }),
-      },
-    }, entry(actor, 'paid', [`${how.toUpperCase()} ${ref}`.trim(), debit, note].filter(Boolean).join(' — ')),
-    proof.length ? { files: { $each: proof } } : {}, undefined);
+  // The payment and its screenshot / UTR claims are written together: a second
+  // payment racing with the same screenshot rolls this one back, never both paid.
+  let r;
+  try {
+    r = await paymentRequestRepository.inTransaction(async (session) => {
+      const next = await paymentRequestRepository.transitionInSession(id, from, payPinned(r0), {
+          ...(r0.status === 'submitted' ? { approvedBy: actor._id, approvedAt: now } : {}),
+          ...(priced || unpriced || {}),
+          status: 'paid',
+          payment: {
+            method: how, reference: ref.slice(0, 120), paidAt: now, transactionAt: txAt, paidBy: actor._id, paidByName: actor.name || '',
+            ...(fromAccount ? { fromAccount } : {}),
+            slipRead: slipProvenance(actor, slipRead, { files: uploads, reference: ref, transactionAt: txAt }),
+            proofCheck: check.proofCheck,
+          },
+        }, entry(actor, 'paid', [`${how.toUpperCase()} ${ref}`.trim(), debit, note, manualNote(check.proofCheck)].filter(Boolean).join(' — ')),
+        proof.length ? { files: { $each: proof } } : {}, session);
+      if (next) await claimPayProof(check.claimKeys, { paymentRequests: [next._id], label: next.number, by: actor._id }, session);
+      return next;
+    });
+  } catch (err) {
+    await Promise.all(proof.map((f) => deletePrivateAsset({ publicId: f.publicId, provider: f.provider, resourceType: resourceTypeOf(f) }).catch(() => {})));
+    throw err;
+  }
   if (!r) {
     // Lost the race: the screenshot belongs to no payment.
     await Promise.all(proof.map((f) => deletePrivateAsset({ publicId: f.publicId, provider: f.provider, resourceType: resourceTypeOf(f) }).catch(() => {})));
@@ -1650,15 +1699,148 @@ export async function markPaid(actor, id, { method, reference, note, transaction
     throw fail(now && from.includes(now.status) && payVersionOf(now) !== payVersionOf(r0) ? PAY_CHANGED : MOVED, 409);
   }
   auditLogger.logAction(req, 'UPDATE', 'PaymentRequest', id, {
-    change: 'paid', method: how, reference: ref,
+    change: 'paid', method: how, reference: ref, ...(check.proofCheck ? { proofCheck: check.proofCheck.status } : {}),
     ...(priced ? { amount: priced.amount, fxRate: priced.fxRate } : {}),
     ...(fromAccount ? { fromAccount } : {}),
   });
   await followOnOrder(r, actor, 'paid');
   await followOnSubscription(r);
   const next = r.kind === 'supplier' ? ' Procurement: get the shipping details from the supplier and upload them.' : '';
-  await tellChat(r, 'paid', `💸 Paid ${what(r)} — ${how.toUpperCase()}${ref ? ` ref ${ref}` : ''}.${next}`, { mentionRequester: true });
+  const byHand = manualNote(check.proofCheck);
+  await tellChat(r, 'paid', `💸 Paid ${what(r)} — ${how.toUpperCase()}${ref ? ` ref ${ref}` : ''}.${next}${byHand ? `\n${byHand}` : ''}`, { mentionRequester: true });
   return shape(r, actor);
+}
+
+/**
+ * Accounts' "Add payment" on the Paid list (owner, 2026-12-15): record money that
+ * ALREADY left the company outside the panel — a bank transfer or UPI from the
+ * company account, cash, a cheque, a card swipe. Nothing is paid here: it is a
+ * record, so it is born `paid`, with the same `payment` block every paid request
+ * has (how / when / UTR / screenshots), and a `manual` block saying who added it
+ * and when — the "Manually added" tag.
+ *
+ * What must hold:
+ *   - Accounts or the admin only (403 for anyone else).
+ *   - Every figure is the server's: amount ₹1 – ₹1 crore, rupees only, a real past
+ *     date (within a year), a method from MANUAL_METHODS.
+ *   - Never Razorpay: method 'razorpay', a Razorpay-shaped ID or one matching a
+ *     Razorpay capture we hold is refused (razorpayRefGuard). Nothing in Razorpay
+ *     is created or changed, and no order is paid or fulfilled by it.
+ *   - One UTR, one payment: a UTR already on any payment, bank transfer or supplier
+ *     refund is refused (findReferenceUse), and the UTR / screenshot is claimed in
+ *     PaymentProofClaim (unique key) in the same transaction as the record, so two
+ *     saves racing with one UTR end with one record.
+ *   - A double click is one record: the browser's clientId (payment_request_client_id).
+ *   - Linking an order or another payment is information only: neither is changed.
+ *   - Audit-logged; later corrections go through editPayment (reason + history).
+ */
+export async function addManualPayment(actor, input = {}, proofFiles = [], req) {
+  if (!mayDecide(actor)) throw fail('Only accounts or the admin can add a payment made outside the panel.', 403);
+  const team = String(input.team || '');
+  if (!EXPENSE_TEAMS.includes(team)) throw fail('Choose the team the payment was for.', 400);
+  const category = checkCategory(team, input.category);
+  if (filled(input.currency) && String(input.currency).trim().toUpperCase() !== BASE_CURRENCY) throw fail('Add payment is for rupee payments only.', 400);
+  const amount = cleanAmount(input.amount);
+  if (input.method === 'razorpay') throw fail('Razorpay payments are recorded by themselves — Add payment is only for money paid outside Razorpay.', 400);
+  const how = MANUAL_METHODS.includes(input.method) ? input.method : null;
+  if (!how) throw fail('Choose how it was paid.', 400);
+  if (!filled(input.transactionAt)) throw fail('Enter the date and time the money was paid.', 400);
+  const now = new Date();
+  const txAt = cleanTransactionAt(input.transactionAt, now.getTime());
+  const ref = String(input.reference ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (NEEDS_REFERENCE.has(how) && !ref) throw fail(how === 'cheque' ? 'Enter the cheque number.' : 'Enter the UTR / transaction ID.', 400);
+  const description = cleanDetails(input.description);
+  const uploads = (Array.isArray(proofFiles) ? proofFiles : [proofFiles]).filter((f) => f?.buffer?.length);
+  // Cash often has no screenshot: then the note says why (and what it was).
+  if (!uploads.length && richTextLength(description) < 5) throw fail('Attach the payment screenshot, or say in the note why there is none (for example: paid in cash).', 400);
+  checkNote(team, category, description);
+  const oneLine = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const paidFrom = oneLine(input.paidFrom);
+  const paidBy = oneLine(input.paidBy);
+
+  // A double-clicked "Save" or a replayed request: the first one, unchanged.
+  const clientId = cleanClientId(input.clientId);
+  if (clientId) {
+    const seen = await paymentRequestRepository.findByClientId(actor._id, clientId);
+    if (seen) return shape(seen, actor);
+  }
+
+  const linked = await expenseSupplier(input, null);
+  const payee = linked ? linked.payee : cleanPayee(input.payee, { optional: true });
+  if (!payee?.name) throw fail('Enter who was paid.', 400);
+  const link = await expenseOrderLink(input.orderId);
+  let relatedPayment;
+  const relatedNo = String(input.relatedPayment ?? '').trim().toUpperCase();
+  if (relatedNo) {
+    const other = /^PR-\d{1,9}$/.test(relatedNo) ? await paymentRequestRepository.findByNumber(relatedNo) : null;
+    if (!other) throw fail(`Payment ${relatedNo.slice(0, 20)} was not found.`, 400);
+    relatedPayment = { id: other._id, number: other.number };
+  }
+
+  // Never Razorpay, never a UTR already used, never a screenshot already used.
+  const rzp = await razorpayClash(ref);
+  if (rzp) throw fail(rzp, 409);
+  const refKey = claimableRef(ref);
+  if (ref) {
+    const usedOn = await findReferenceUse(ref);
+    if (usedOn) throw fail(`This UTR / reference (${ref}) is already used on ${usedOn}. It cannot be added twice.`, 409);
+  }
+  // A screenshot whose amount was read must show this amount (PAY_PROOF_CHECK).
+  const proof = await checkEditProof(actor, { slipRead: input.slipRead, files: uploads, expectedAmount: amount, reference: ref });
+  const claimKeys = [...new Set([...proof.claimKeys, ...(refKey ? [`utr:${refKey}`] : [])])];
+  if (refKey && await paymentProofClaimRepository.findAnyKey([`utr:${refKey}`])) {
+    throw fail(`This UTR / reference (${ref}) is already used on another payment. It cannot be added twice.`, 409);
+  }
+
+  const extra = await otherLinks(actor, input);
+  const stored = uploads.length ? await storeFiles(uploads, uploads.map(() => 'proof'), actor) : [];
+  const drop = () => Promise.all(stored.map((f) => deletePrivateAsset({ publicId: f.publicId, provider: f.provider, resourceType: resourceTypeOf(f) }).catch(() => {})));
+  const said = [`Added by hand — paid outside the panel: ${how.toUpperCase()}${ref ? ` ${ref}` : ''}, ${istTime(txAt)}`, paidFrom && `from ${paidFrom}`, paidBy && `sent by ${paidBy}`, relatedPayment && `related to ${relatedPayment.number}`].filter(Boolean).join(' — ');
+  let doc;
+  try {
+    doc = await paymentRequestRepository.inTransaction(async (session) => {
+      const created = await paymentRequestRepository.create({
+        number: await nextNumber(),
+        kind: 'expense',
+        ...link,
+        ...extra,
+        status: 'paid',
+        team,
+        requestedBy: actor._id,
+        requestedByName: actor.name || '',
+        amount, currency: BASE_CURRENCY, foreignAmount: null, fxRate: null,
+        category, description, payee,
+        ...(linked ? { supplier: linked.supplier._id } : {}),
+        files: stored,
+        approvedBy: actor._id,
+        approvedAt: now,
+        payment: {
+          method: how, reference: ref, paidAt: now, transactionAt: txAt, paidBy: actor._id, paidByName: actor.name || '',
+          slipRead: slipProvenance(actor, input.slipRead, { files: uploads, reference: ref, transactionAt: txAt }),
+        },
+        manual: { addedBy: actor._id, addedByName: actor.name || '', addedAt: now, paidFrom, paidBy, ...(relatedPayment ? { relatedPayment } : {}) },
+        ...(clientId ? { clientId } : {}),
+        history: [entry(actor, 'paid', said)],
+      }, session);
+      await claimPayProof(claimKeys, { paymentRequests: [created._id], label: created.number, by: actor._id }, session);
+      return created;
+    });
+  } catch (err) {
+    await drop();
+    // The same save twice at the same moment: the unique index kept one.
+    if (err?.code === 11000 && clientId) {
+      const seen = await paymentRequestRepository.findByClientId(actor._id, clientId);
+      if (seen) return shape(seen, actor);
+    }
+    throw err;
+  }
+  auditLogger.logAction(req, 'CREATE', 'PaymentRequest', doc._id, {
+    kind: 'expense', manual: true, status: 'paid', amount, method: how, reference: ref, team, category,
+    transactionAt: txAt, ...(linked ? { supplierId: idOf(linked.supplier._id) } : {}), ...(link.order ? { orderId: idOf(link.order) } : {}),
+    ...(relatedPayment ? { relatedPayment: relatedPayment.number } : {}),
+  });
+  await tellChat(doc, 'paid', `🧾 ${actor.name || 'Accounts'} added a payment made outside the panel: ${what(doc)} — ${inr(amount)} by ${how.toUpperCase()}${ref ? ` ref ${ref}` : ''}.`);
+  return shape(doc, actor);
 }
 
 export async function cancel(actor, id, { note } = {}, req) {
@@ -1723,14 +1905,14 @@ const FILE_NOUN = Object.freeze({ bill: 'Bill', qr: 'QR code', proof: 'Payment s
 export async function update(actor, id, input = {}, uploaded = {}, req) {
   const r0 = await loadVisible(actor, id);
   if (!mayEdit(actor, r0)) {
-    if (!EDITABLE.includes(r0.status)) {
+    if (!(mayDecide(actor) ? DECIDER_EDITABLE : EDITABLE).includes(r0.status)) {
       throw fail(r0.status === 'approved'
         ? 'Accounts has approved this payment, so it can no longer be edited. Ask accounts to put it on hold if something is wrong.'
         : 'A paid or cancelled payment cannot be edited.', 403);
     }
     if (fromSubscription(r0)) throw fail('A subscription payment is not edited here — ask accounts to decline it, then mark it paid again with the right details.', 409);
     if (!resubmittable(r0)) throw fail('A declined deal part, supplier bill payment or payment that used supplier credit cannot be sent again — raise a new payment instead.', 409);
-    throw fail('Only whoever raised it, or the admin, can edit it.', 403);
+    throw fail('Only whoever raised it, accounts or the admin can edit it.', 403);
   }
   // A double-submitted edit (same form key): the answer the first one got.
   const formKey = input.formKey ? String(input.formKey).slice(0, 64) : '';
@@ -1806,6 +1988,9 @@ export async function update(actor, id, input = {}, uploaded = {}, req) {
     supplier = picked.supplier._id;
   } else if (input.payee) {
     payee = cleanPayee(input.payee, { optional: isExpense });
+    // The saved-QR fingerprint is the server's own (never input): the same pay details
+    // sent back unchanged keep it.
+    if (r0.payee?.qrKey && PAYEE_PINNED.every((k) => (payee[k] || '') === (r0.payee[k] || ''))) payee = { ...payee, qrKey: r0.payee.qrKey };
     if (payKeyOf(payee, 'x') !== payKeyOf(r0.payee, 'x')) { supplier = null; bankNotice = null; }
   }
   if (customNow) checkCustomPayee(payee);
@@ -1828,6 +2013,9 @@ export async function update(actor, id, input = {}, uploaded = {}, req) {
   const { files: newFiles, kinds: newKinds } = filesFrom(uploaded);
   const kept = (r0.files || []).filter((f) => !removing.includes(f));
   if (newKinds.includes('qr') && kept.some((f) => f.kind === 'qr')) throw fail('Remove the old QR code before attaching a new one.', 400);
+  // The partner's saved QR removed or replaced by hand: no longer provably the same
+  // account as the partner's other payments — this one is paid on its own.
+  if (payee.qrKey && (removing.some((f) => f.kind === 'qr') || newKinds.includes('qr'))) payee = { ...payee, qrKey: '' };
   requireUpiOrQr(payee, [...kept.map((f) => f.kind), ...newKinds], { optional: isExpense });
   // The bill rule is checked on what the request will carry after this edit.
   if (claim) claims.checkClaimBill(claim.reimbursement, amount, [...kept.map((f) => f.kind), ...newKinds]);
@@ -1846,7 +2034,8 @@ export async function update(actor, id, input = {}, uploaded = {}, req) {
   if (claimChanged && claimNow) change('Reimbursement', claimWas ? `${claims.claimLabel(claimWas)} (${claimWas.on})` : '', `${claims.claimLabel(claimNow)} (${claimNow.on})`);
   for (const f of removing) change('Attachment removed', `${FILE_NOUN[f.kind]}${f.name ? ` (${f.name})` : ''}`, '');
   newFiles.forEach((f, i) => { if (f?.buffer?.length) change('Attachment added', '', `${FILE_NOUN[newKinds[i]]}${f.originalname ? ` (${String(f.originalname).slice(0, 120)})` : ''}`); });
-  const backToAccounts = r0.status !== 'submitted';
+  // Accounts / the admin correcting an approved one keep it approved: they are the approvers.
+  const backToAccounts = r0.status !== 'submitted' && r0.status !== 'approved';
   // Nothing changed on a waiting request: nothing to save. A held / declined one may
   // be sent back with only the reason (e.g. the answer to accounts' query).
   if (!changes.length && !backToAccounts) return shape(r0, actor);
@@ -2014,8 +2203,10 @@ export async function update(actor, id, input = {}, uploaded = {}, req) {
  * (payBatch) is corrected together with them: it was one transfer. One
  * transaction; every change is in each request's history.
  */
-export async function editPayment(actor, id, { method, reference, note, removeFileIds, transactionAt, rupees, accountLabel, slipRead } = {}, proofFiles = [], req) {
-  if (!mayPay(actor)) throw fail('Only the admin can edit a payment record.', 403);
+export async function editPayment(actor, id, { method, reference, note, reason, removeFileIds, transactionAt, rupees, accountLabel, slipRead, formKey } = {}, proofFiles = [], req) {
+  // Accounts corrects the record too (owner decision 2026-12-15) — with a reason, since it
+  // is someone else's payment. The amount stays locked for both (below).
+  if (!mayDecide(actor)) throw fail('Only accounts or the admin can edit a payment record.', 403);
   const r0 = await loadVisible(actor, id);
   if (r0.status !== 'paid') throw fail('Only a paid payment\'s details can be edited here.', 409);
   // Paid by supplier credit: no transfer happened, so there is no method / reference to correct.
@@ -2024,6 +2215,14 @@ export async function editPayment(actor, id, { method, reference, note, removeFi
   const how = method ? paidMethodOf(method) : r0.payment?.method;
   if (!how) throw fail('Choose how it was paid.', 400);
   const ref = reference != null ? String(reference).trim().slice(0, 120) : r0.payment?.reference || '';
+  // A payment added by hand stays outside Razorpay, whatever is corrected.
+  if (r0.manual?.addedAt) {
+    if (how === 'razorpay') throw fail('This payment was added by hand — it was not paid through Razorpay.', 400);
+    if (ref !== (r0.payment?.reference || '')) {
+      const rzp = await razorpayClash(ref);
+      if (rzp) throw fail(rzp, 409);
+    }
+  }
   const wasAt = r0.payment?.transactionAt || r0.payment?.paidAt || null;
   const txAt = transactionAt != null && transactionAt !== '' ? cleanTransactionAt(transactionAt) : wasAt;
   let removeIds = removeFileIds;
@@ -2065,27 +2264,51 @@ export async function editPayment(actor, id, { method, reference, note, removeFi
   if (removing.length) changes.push(`${removing.length} screenshot${removing.length === 1 ? '' : 's'} removed`);
   if (uploads.length) changes.push(`${uploads.length} screenshot${uploads.length === 1 ? '' : 's'} added`);
   const extra = String(note || '').trim().slice(0, 500);
+  // A double-submitted correction (same form key): the answer the first one got.
+  const key = formKey ? `form:${String(formKey).slice(0, 64)}` : '';
+  if (key && (r0.history || []).some((h) => h.action === 'payment_edited' && String(h.note || '').includes(`[${key}]`))) return shape(r0, actor);
   if (!changes.length && !extra) return shape(r0, actor);
+  const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  if (!isAdmin(actor) && why.length < 3) throw fail('Say why you are changing it — the admin sees this.', 400);
+  const batch = r0.payment?.batch || '';
+  const batchRows = batch ? await paymentRequestRepository.findPaidBatch(batch) : [r0];
+  const targets = batchRows.map((r) => r._id);
+  // A new UTR or a new screenshot is checked like a payment: never one already used
+  // elsewhere, and a screenshot whose amount was read must show what was paid (the
+  // whole transfer, when it paid several).
+  const paidPaise = batchRows.reduce((sum, r) => sum + toPaise(idOf(r._id) === idOf(r0._id) && priced ? priced.amount : r.amount), 0);
+  const proof = await checkEditProof(actor, {
+    slipRead, files: uploads, expectedAmount: fromPaise(paidPaise), foreign: Boolean(foreignLine(r0)),
+    reference: ref !== (r0.payment?.reference || '') ? ref : '', excludeId: idOf(r0._id),
+  });
 
   // Checked before anything changes; room is what the record holds after the removals.
   const stored = uploads.length
     ? await storeFiles(uploads, uploads.map(() => 'proof'), actor, { existing: (r0.files || []).length - removing.length })
     : [];
-  const batch = r0.payment?.batch || '';
-  const targets = batch ? (await paymentRequestRepository.findPaidBatch(batch)).map((r) => r._id) : [r0._id];
   const publicIds = removing.map((f) => f.publicId);
-  const log = entry(actor, 'payment_edited', [changes.join(', ') || 'note', extra, batch && targets.length > 1 ? `(whole transfer ${batch}, ${targets.length} payments)` : ''].filter(Boolean).join(' — '));
+  const log = entry(actor, 'payment_edited', [changes.join(', ') || 'note', why && `Reason: ${why}`, extra, batch && targets.length > 1 ? `(whole transfer ${batch}, ${targets.length} payments)` : '', key && `[${key}]`].filter(Boolean).join(' — '));
 
   let updated;
   try {
     updated = await paymentRequestRepository.inTransaction(async (session) => {
       let mine = null;
       for (const tid of targets) {
-        if (publicIds.length) await paymentRequestRepository.pullProofsInSession(tid, publicIds, session);
-        const next = await paymentRequestRepository.editPaidInSession(tid, { 'payment.method': how, 'payment.reference': ref, ...(txAt ? { 'payment.transactionAt': txAt } : {}), ...slipSet, ...(label != null ? { 'payment.fromAccount.label': label } : {}), ...(priced || {}) }, log, stored, session);
+        // This record is pinned to the version that was read: two corrections at once, one
+        // lands. The pin goes on its FIRST write here (the pull, when there is one), since
+        // that write itself moves updatedAt.
+        let pin = idOf(tid) === idOf(r0._id) ? { updatedAt: r0.updatedAt } : {};
+        if (publicIds.length) {
+          if (!await paymentRequestRepository.pullProofsInSession(tid, publicIds, session, pin)) throw fail(MOVED, 409);
+          pin = {};
+        }
+        const next = await paymentRequestRepository.editPaidInSession(tid, { 'payment.method': how, 'payment.reference': ref, ...(txAt ? { 'payment.transactionAt': txAt } : {}), ...slipSet, ...(label != null ? { 'payment.fromAccount.label': label } : {}), ...(priced || {}) }, log, stored, session, pin);
         if (!next) throw fail(MOVED, 409);
         if (idOf(tid) === idOf(r0._id)) mine = next;
       }
+      // The new UTR / screenshot is claimed with the edit; a typo'd old UTR is let go.
+      await claimPayProof(proof.claimKeys, { paymentRequests: targets, label: r0.number, batch, by: actor._id }, session);
+      if (ref !== (r0.payment?.reference || '')) await releaseRefClaim(r0.payment?.reference, targets, session);
       return mine;
     });
   } catch (err) {
@@ -2095,7 +2318,8 @@ export async function editPayment(actor, id, { method, reference, note, removeFi
   // Only now, with no request pointing at them any more, delete the removed screenshots.
   await Promise.all(removing.map((f) => deletePrivateAsset({ publicId: f.publicId, provider: f.provider, resourceType: resourceTypeOf(f) }).catch(() => {})));
   auditLogger.logAction(req, 'UPDATE', 'PaymentRequest', id, { change: 'payment_edited', fields: changes, batch: batch || undefined });
-  await tellChat(updated, 'payment_edited', `✏️ Admin corrected the payment record of ${what(updated)}: ${changes.join(', ') || extra}.`);
+  await tellChat(updated, 'payment_edited', `✏️ ${isAdmin(actor) ? 'Admin' : `${actor.name || 'Accounts'} (accounts)`} corrected the payment record of ${what(updated)}: ${changes.join(', ') || extra}.${why ? ` Reason: “${why.slice(0, 200)}”.` : ''}`,
+    { mentionRequester: idOf(updated.requestedBy) !== idOf(actor._id) });
   return shape(updated, actor);
 }
 
@@ -2756,7 +2980,7 @@ export async function supplierPayGroup(actor, groupId) {
  * add up to it (one was held or paid meanwhile), nothing changes.
  * Unticked requests are untouched and stay in the queue.
  */
-export async function payBatch(actor, { ids, expectedTotal, method, reference, note, transactionAt, slipRead, batchKey } = {}, proofFiles = [], req) {
+export async function payBatch(actor, { ids, expectedTotal, method, reference, note, transactionAt, slipRead, proofReason, batchKey } = {}, proofFiles = [], req) {
   if (!mayPay(actor)) throw fail('Only the admin pays payment requests — accounts approves them.', 403);
   let list = ids;
   if (typeof list === 'string') { try { list = JSON.parse(list); } catch { list = [list]; } }
@@ -2808,6 +3032,8 @@ export async function payBatch(actor, { ids, expectedTotal, method, reference, n
   }
 
   const uploads = (Array.isArray(proofFiles) ? proofFiles : [proofFiles]).filter(Boolean);
+  // The screenshot must show the server's total for exactly these requests.
+  const check = await checkPayProof(actor, { slipRead, files: uploads, expectedAmount: total, reference: ref, reason: proofReason });
   const fullest = Math.max(0, ...rows.map((r) => (r.files || []).length));
   const proof = uploads.length ? await storeFiles(uploads, uploads.map(() => 'proof'), actor, { existing: fullest }) : [];
   const batch = `PB-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
@@ -2816,9 +3042,11 @@ export async function payBatch(actor, { ids, expectedTotal, method, reference, n
     method: how, reference: ref.slice(0, 120), paidAt: now, transactionAt: txAt, paidBy: actor._id, paidByName: actor.name || '', batch,
     ...(key ? { batchKey: key } : {}),
     slipRead: slipProvenance(actor, slipRead, { files: uploads, reference: ref, transactionAt: txAt }),
+    proofCheck: check.proofCheck,
   };
   const together = `one transfer for ${rows.length} payment${rows.length === 1 ? '' : 's'}, ${inr(total)}`;
-  const log = entry(actor, 'paid', [`${how.toUpperCase()} ${ref}`.trim(), together, note].filter(Boolean).join(' — '));
+  const byHand = manualNote(check.proofCheck);
+  const log = entry(actor, 'paid', [`${how.toUpperCase()} ${ref}`.trim(), together, note, byHand].filter(Boolean).join(' — '));
 
   let paid;
   try {
@@ -2832,6 +3060,7 @@ export async function payBatch(actor, { ids, expectedTotal, method, reference, n
         if (!next) throw fail(MOVED, 409); // aborts: none of them is marked paid
         out.push(next);
       }
+      await claimPayProof(check.claimKeys, { paymentRequests: out.map((r) => r._id), label: out.map((r) => r.number).join(', '), batch, by: actor._id }, session);
       return out;
     });
   } catch (err) {
@@ -2849,7 +3078,8 @@ export async function payBatch(actor, { ids, expectedTotal, method, reference, n
   for (const r of paid) {
     auditLogger.logAction(req, 'UPDATE', 'PaymentRequest', idOf(r._id), { change: 'paid', method: how, reference: ref, batch });
     await followOnOrder(r, actor, 'paid');
-    await tellChat(r, 'paid', `💸 Paid ${what(r)} — ${how.toUpperCase()}${ref ? ` ref ${ref}` : ''} (${together}).${after}`, { mentionRequester: true });
+    await tellChat(r, 'paid', `💸 Paid ${what(r)} — ${how.toUpperCase()}${ref ? ` ref ${ref}` : ''} (${together}).${after}${byHand ? `
+${byHand}` : ''}`, { mentionRequester: true });
   }
   return { batch, total, count: paid.length, requests: paid.map((r) => shape(r, actor)) };
 }

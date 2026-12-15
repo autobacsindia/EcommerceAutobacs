@@ -14,6 +14,7 @@
  *   - supplier and courier payments are never paid together, nor two partners at once
  *   - nothing ticked → 400
  */
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { jest } from '@jest/globals';
@@ -153,7 +154,9 @@ describe('Courier partner payments', () => {
       expect((await accounts.session.post('/courier-partners', { ...DTDC, name: 'Xpress' })).status).toBe(403);
       expect((await sales.session.post('/courier-partners', { ...DTDC, name: 'Xpress' })).status).toBe(403);
       expect((await operations.session.put(`/courier-partners/${p.id}`, { ...DELHIVERY, contactPerson: 'Anil' })).status).toBe(200);
-      expect((await accounts.session.put(`/courier-partners/${p.id}`, DELHIVERY)).status).toBe(403);
+      // Accounts corrects a partner too (owner 2026-12-15), only with a reason; never adds one.
+      expect((await accounts.session.put(`/courier-partners/${p.id}`, DELHIVERY)).status).toBe(400);
+      expect((await sales.session.put(`/courier-partners/${p.id}`, { ...DELHIVERY, reason: 'x x x' })).status).toBe(403);
       const list = await accounts.session.get('/courier-partners');
       expect(list.status).toBe(200);
       expect(list.body.partners.map((x) => x.name).sort()).toEqual(['Blue Dart', 'DTDC', 'Delhivery']);
@@ -366,6 +369,94 @@ describe('Courier partner payments', () => {
       expect((await pay(['nope'], 0)).status).toBe(404);
       expect((await pay(ids, 3000, { batchKey: 'bad key!' })).status).toBe(400);
       expect((await PaymentRequest.find({ _id: { $in: ids } }).lean()).every((r) => r.status === 'approved')).toBe(true);
+    });
+  });
+  describe('paid by their saved QR (owner, 2026-12-15)', () => {
+    const QR_A = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(300, 7)]);
+    const QR_B = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.alloc(300, 9)]);
+    const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+    const upQr = (who, id, buffer = QR_A, fields = {}) => who.session.form(`/courier-partners/${id}/qr`, fields,
+      [{ field: 'qr', buffer, name: 'qr.jpg', type: 'image/jpeg' }]);
+    const qrPartner = async (buffer = QR_A) => {
+      const p = await addPartner(operations, { name: 'Local Transport', phone: '9800000013', payment: { method: 'qr' } });
+      const res = await upQr(operations, p.id, buffer);
+      expect(res.status).toBe(200);
+      return res.body.partner;
+    };
+
+    it('saves the QR: QR becomes how we pay them; who may upload and see it; photos only', async () => {
+      const p = await addPartner(operations, { name: 'Local Transport', payment: { method: 'qr' } });
+      expect(p.payment).toMatchObject({ method: 'qr', hasQr: false });
+      expect((await upQr(sales, p.id)).status).toBe(403);
+      expect((await upQr(accounts, p.id)).status).toBe(400); // accounts gives a reason
+      expect((await operations.session.form(`/courier-partners/${p.id}/qr`, {}, [{ field: 'qr', buffer: PDF, name: 'qr.pdf', type: 'application/pdf' }])).status).toBe(400);
+      const ok = await upQr(procurement, p.id);
+      expect(ok.status).toBe(200);
+      expect(ok.body.partner.payment).toMatchObject({ method: 'qr', hasQr: true, upiId: '', accountMasked: '' });
+      const img = await accounts.session.get(`/courier-partners/${p.id}/qr`).buffer(true);
+      expect(img.status).toBe(200);
+      expect(Buffer.compare(img.body, QR_A)).toBe(0);
+      expect((await sales.session.get(`/courier-partners/${p.id}/qr`)).status).toBe(403);
+      // A bank partner switched to QR: a change of where the money goes.
+      const d = await addPartner();
+      expect((await upQr(operations, d.id)).body.partner.bankChangedAt).toBeTruthy();
+    });
+
+    it('each payment keeps its own copy of the QR; replacing the partner\'s QR never changes a past payment', async () => {
+      const p = await qrPartner();
+      const r = await recordOk(operations, p.id, 400, { payee: JSON.stringify({ name: 'X', method: 'upi', upiId: 'x@ok' }) });
+      const raw = await PaymentRequest.findById(r.id).lean();
+      expect(raw.payee).toMatchObject({ name: 'Local Transport', method: 'upi', upiId: '', qrKey: sha(QR_A) });
+      const qrFile = raw.files.find((f) => f.kind === 'qr');
+      expect(qrFile).toBeTruthy();
+      expect(Buffer.compare(stored.get(qrFile.publicId), QR_A)).toBe(0);
+      const before = (await mongoose.connection.collection('courierpartners').findOne({})).qr.publicId;
+      expect(qrFile.publicId).not.toBe(before);
+      expect((await upQr(operations, p.id, QR_B)).status).toBe(200);
+      expect(stored.has(before)).toBe(false); // the partner's old picture is gone…
+      expect(Buffer.compare(stored.get(qrFile.publicId), QR_A)).toBe(0); // …the payment's copy is not
+    });
+
+    it('payments with the same saved QR are paid in one transfer; a different QR, or one swapped by hand, is not', async () => {
+      const p = await qrPartner();
+      const a = await approve((await recordOk(operations, p.id, 400)).id);
+      const b = await approve((await recordOk(operations, p.id, 600)).id);
+      const group = await admin.session.get(`/courier-partners/to-pay/${p.id}`);
+      expect(group.status).toBe(200);
+      expect((await pay([a.id, b.id], 1000, { method: 'upi' })).status).toBe(200);
+
+      const c = await approve((await recordOk(operations, p.id, 300)).id);
+      await upQr(operations, p.id, QR_B);
+      const d = await approve((await recordOk(operations, p.id, 200)).id);
+      expect((await pay([c.id, d.id], 500, { method: 'upi' })).status).toBe(400);
+
+      // Accounts swaps the QR on one payment by hand: it is paid on its own from then on.
+      const e = await approve((await recordOk(operations, p.id, 100)).id);
+      const eQr = (await PaymentRequest.findById(e.id).lean()).files.find((f) => f.kind === 'qr');
+      const swapped = await accounts.session.formPut(`/payment-requests/${e.id}`, { reason: 'new QR', removeFileIds: JSON.stringify([String(eQr._id)]) },
+        [{ field: 'qr', buffer: QR_B, name: 'qr.jpg', type: 'image/jpeg' }]);
+      expect(swapped.status).toBe(200);
+      expect((await PaymentRequest.findById(e.id).lean()).payee.qrKey).toBe('');
+      expect((await pay([d.id, e.id], 300, { method: 'upi' })).status).toBe(400);
+      // An edit that leaves the pay details alone keeps the saved QR's key.
+      await accounts.session.formPut(`/payment-requests/${d.id}`, { reason: 'typo', amount: 250, payee: JSON.stringify({ name: 'Local Transport', method: 'upi', upiId: '', phone: '9800000013' }) });
+      expect((await PaymentRequest.findById(d.id).lean()).payee.qrKey).toBe(sha(QR_B));
+    });
+
+    it('a qrKey sent by a client is never stored', async () => {
+      const res = await procurement.session.form('/payment-requests/expenses', {
+        category: 'dispatch', amount: 300, description: 'Boxes', payee: JSON.stringify({ name: 'Shop', method: 'upi', upiId: '', qrKey: sha(QR_A) }),
+      });
+      expect(res.status).toBe(201);
+      expect((await PaymentRequest.findById(res.body.request.id).lean()).payee.qrKey || '').toBe('');
+    });
+
+    it('a QR partner with no picture yet records payments like "add later" (accounts fills them in)', async () => {
+      const p = await addPartner(operations, { name: 'Local Transport', payment: { method: 'qr' } });
+      const r = await recordOk(operations, p.id, 400);
+      const raw = await PaymentRequest.findById(r.id).lean();
+      expect(raw.payee.method).toBe('');
+      expect(raw.files.some((f) => f.kind === 'qr')).toBe(false);
     });
   });
 });

@@ -4,12 +4,13 @@ import EntityLink from '@/components/ui/EntityLink';
 import { useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ChevronLeft, Loader2, Paperclip } from 'lucide-react';
-import { STATUS_TONE, errorMessage, paymentKeys, postForm, rupees, toLocalInput, fromLocalInput } from './api';
+import { STATUS_TONE, errorMessage, fileHref, paymentKeys, postForm, rupees, toLocalInput, fromLocalInput, type PaymentRequest } from './api';
 import { DealLine } from './DealSummary';
 import FilePicker from './FilePicker';
 import HoldLine from './HoldLine';
 import { useSlipReader } from './slipReader';
 import SlipReadStatus, { SlipFieldTag } from './SlipReadStatus';
+import PayProofCheck, { payProofAllows, payProofState } from './PayProofCheck';
 import { MAX_ATTACHMENTS, PHOTO_OR_PDF } from '@/lib/attachments';
 import { getPayGroup, listPayGroups, payQueueKeys, sumRupees } from './suppliers';
 import { formatDateIST } from '@/lib/datetime';
@@ -40,6 +41,24 @@ const newClickKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in cryp
  * One payee's approved payments: tick some, pay them in one transfer. Suppliers by
  * default; the courier queue passes its own `load` / `queryKey` / wording.
  */
+/**
+ * Paid by QR (no UPI ID — e.g. a courier partner's saved QR): the picture to scan.
+ * The server only lets one transfer cover payments with the same saved QR, so the
+ * first ticked payment's QR is the one for all of them.
+ */
+function ScanQr({ rows }: { rows: PaymentRequest[] }) {
+  const r = rows.find((x) => x.payee?.method === 'upi' && !x.payee?.upiId && x.files?.some((f) => f.kind === 'qr'));
+  const f = r?.files.find((x) => x.kind === 'qr');
+  if (!r || !f) return null;
+  return (
+    <div className="flex items-center gap-3">
+      {/* eslint-disable-next-line @next/next/no-img-element -- a private picture streamed by our API */}
+      <img src={fileHref(r.id, f.id)} alt={`${r.payee.name} payment QR`} className="h-40 w-40 rounded-lg border border-gray-200 bg-white object-contain" />
+      <p className="text-sm text-gray-700">Scan this QR to pay <strong>{r.payee.name}</strong>.</p>
+    </div>
+  );
+}
+
 export function GroupDetail({
   id, canPay, onBack, load = getPayGroup, queryKey = payQueueKeys.group(id), backLabel = 'All suppliers', noun = 'supplier',
 }: {
@@ -56,6 +75,7 @@ export function GroupDetail({
   const [reference, setReference] = useState('');
   const [at, setAt] = useState(toLocalInput());
   const [proof, setProof] = useState<File[]>([]);
+  const [proofReason, setProofReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
@@ -76,10 +96,15 @@ export function GroupDetail({
     },
   });
 
+  // The screenshot must show exactly the ticked total (checked again by the server).
+  const proofCheck = payProofState({ slip, hasFiles: proof.length > 0, expectedAmount: total });
+  const proofOk = payProofAllows(proofCheck, proofReason);
+
   async function pay(e: React.FormEvent) {
     e.preventDefault();
     setError('');
     if (!chosen.length) { setError('Tick the payments you are paying.'); return; }
+    if (!proofOk) return;
     if (!window.confirm(`Record ONE transfer of ${rupees(total)} to ${q.data?.group.name} for ${chosen.length} payment${chosen.length === 1 ? '' : 's'}?`)) return;
     const form = new FormData();
     const ids = JSON.stringify(chosen.map((r) => r.id));
@@ -91,12 +116,13 @@ export function GroupDetail({
     form.append('reference', reference.trim());
     form.append('transactionAt', fromLocalInput(at));
     if (slip.token) form.append('slipRead', slip.token);
+    if (proofCheck.kind === 'reason') form.append('proofReason', proofReason.trim());
     for (const f of proof) form.append('proof', f);
     setBusy(true);
     try {
       await postForm('/payment-requests/pay-batch', form);
       setDone(`Recorded ${rupees(total)} for ${chosen.length} payment${chosen.length === 1 ? '' : 's'}.`);
-      setTicked([]); setReference(''); setProof([]);
+      setTicked([]); setReference(''); setProof([]); setProofReason('');
       clickKey.current = null;
       await qc.invalidateQueries({ queryKey: paymentKeys.all });
     } catch (err) {
@@ -158,6 +184,7 @@ export function GroupDetail({
 
           {canPay && (
             <form onSubmit={pay} aria-label="Pay ticked payments" className="space-y-3 rounded-xl border border-gray-200 bg-white p-4">
+              <ScanQr rows={chosen} />
               <p className="text-sm text-gray-800">Ticked: <strong>{chosen.length}</strong> · Total to send: <strong className="text-lg">{rupees(total)}</strong></p>
               <p className="text-xs text-gray-500">Send this amount in one transfer from the company bank / Razorpay, then record it. Unticked payments stay here for later.</p>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -172,8 +199,9 @@ export function GroupDetail({
               </div>
               <FilePicker files={proof} onChange={setProof} max={MAX_ATTACHMENTS} accept={PHOTO_OR_PDF} label="Attach payment screenshots" icon={<Paperclip className="h-4 w-4" />} onError={setError} />
               <SlipReadStatus slip={slip} expectedAmount={chosen.length ? total : undefined} />
+              {chosen.length > 0 && <PayProofCheck state={proofCheck} expectedAmount={total} reason={proofReason} onReason={setProofReason} />}
               {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-              <button type="submit" disabled={busy || !chosen.length} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
+              <button type="submit" disabled={busy || !chosen.length || !proofOk} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />} Record payment of {rupees(total)}
               </button>
             </form>

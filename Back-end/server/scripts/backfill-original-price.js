@@ -33,7 +33,6 @@
  *   railway run node --import=dotenv/config scripts/backfill-original-price.js --apply
  *
  * After --apply against prod, remember to:
- *   - reindex Elasticsearch (originalPrice is an indexed field):  npm run reindex-products
  *   - flush Redis product caches:  route:*  and  public:*  keys
  *
  * Requires MONGODB_URI (or MONGO_URI) in the environment.
@@ -134,7 +133,7 @@ async function main() {
     console.log(`\n[DRY-RUN] ${ops.length} product(s) would be updated. Re-run with --apply to write.`);
   } else {
     console.log(`\n[APPLIED] ${ops.length} product(s) updated.`);
-    console.log('Next: `npm run reindex-products` and flush Redis route:* / public:* caches.');
+    console.log('Next: flush Redis route:* / public:* caches.');
   }
 
   await mongoose.connection.close();

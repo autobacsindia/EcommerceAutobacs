@@ -17,6 +17,11 @@ process.env.WORDPRESS_SITE_URL = 'http://example.com';
 process.env.WORDPRESS_API_KEY = 'ck_test_123';
 process.env.WORDPRESS_API_SECRET = 'cs_test_123';
 
+// The admin's screenshot-amount check (services/payProofCheckService.js) is ON in
+// production. Off here so the many payment suites written before it keep testing what
+// they test without a screenshot; tests/payProofCheck.test.js switches it on.
+process.env.PAY_PROOF_CHECK = 'off';
+
 /*
   Field-encryption key for the affiliate PAN / bank account (utils/fieldEncryption.js).
 

@@ -259,7 +259,8 @@ describe('confirming', () => {
 
   it('accounts confirms → the order is paid, enters the workflow, and the post-payment routine runs once', async () => {
     const { order, t } = await recorded();
-    expect((await bt.getBankTransfer(accounts, t.id)).can).toEqual({ confirm: true, reject: true, edit: false, withdraw: false });
+    // Accounts may correct it (owner 2026-12-15) but never withdraws it.
+    expect((await bt.getBankTransfer(accounts, t.id)).can).toEqual({ confirm: true, reject: true, edit: true, withdraw: false });
     const done = await bt.confirmBankTransfer(accounts, t.id, req);
     expect(done).toMatchObject({ status: 'confirmed', reviewedBy: 'Anu', can: { confirm: false, reject: false } });
 
@@ -497,7 +498,7 @@ describe('correcting a recorded transfer', () => {
     await expect(bt.editBankTransfer(lead2, t.id, { note: 'x' }, req)).rejects.toMatchObject({ statusCode: expect.any(Number) });
   });
 
-  it('no time limit: still editable days later — by the recorder, the GTM head or the admin; closed once accounts has checked it', async () => {
+  it('no time limit: still editable days later — by the recorder, the GTM head or the admin; once checked, only accounts / the admin correct it', async () => {
     const order = await salesOrder(lead);
     const t = await bt.recordBankTransfer(lead, order._id, input(), [shot()], req);
     await BankTransfer.collection.updateOne({ _id: new mongoose.Types.ObjectId(t.id) }, { $set: { createdAt: new Date(Date.now() - 5 * 24 * 3600 * 1000) } });
@@ -506,7 +507,8 @@ describe('correcting a recorded transfer', () => {
     await expect(bt.editBankTransfer(admin, t.id, { note: 'admin fix' }, req)).resolves.toMatchObject({ note: 'admin fix' });
     await expect(bt.editBankTransfer(ops, t.id, { note: 'other team' }, req)).rejects.toMatchObject({ statusCode: expect.any(Number) });
     await bt.confirmBankTransfer(accounts, t.id, req);
-    await expect(bt.editBankTransfer(admin, t.id, { note: 'after' }, req)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(bt.editBankTransfer(lead, t.id, { note: 'after' }, req)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(bt.editBankTransfer(admin, t.id, { note: 'after' }, req)).resolves.toMatchObject({ note: 'after', status: 'confirmed' });
   });
 
   it('a UTR already used on another order is refused', async () => {

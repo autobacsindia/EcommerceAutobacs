@@ -22,9 +22,8 @@ then merge `develop` → `main` to release. Both apps auto-deploy on push.
 Verified isolation (as of 2026-07): test and prod use **separate Atlas clusters**, **separate Redis**
 (every tier uses per-env Railway Redis — private domains are environment-scoped; prod cache moved off
 Upstash 2026-11, see [RUNBOOK-upstash-to-railway-redis.md](RUNBOOK-upstash-to-railway-redis.md)),
-and email in test is caught by `EMAIL_REDIRECT_TO`. Elasticsearch is the one **shared** deployment;
-it's safe only because test has `ELASTICSEARCH_ENABLED=false`. **If you enable ES in test, you MUST set
-`ELASTICSEARCH_INDEX` (e.g. `products_staging`)** or a test reindex will clobber the prod `products` index.
+and email in test is caught by `EMAIL_REDIRECT_TO`. Search is Atlas Search, which lives inside each
+tier's own cluster, so it is isolated too (Elasticsearch was removed 2026-12).
 
 Gotchas specific to the test tier:
 - `NEXT_PUBLIC_API_URL` is **build-time baked** — the Vercel **Preview** scope must set it to the test
@@ -54,7 +53,6 @@ The committed `.env.example` files are the contract — they document every vari
 | MongoDB (Atlas) | separate DB, e.g. `autobacs_dev` (same cluster is fine) | prod DB |
 | Redis cache/sessions (`REDIS_URL`) | local Redis or a dev Railway Redis | prod Railway `Redis-Cache` service (private `redis://`) |
 | Redis queue/rate-limit (`QUEUE_REDIS_URL`) | local Redis or a dev Railway Redis | prod Railway `Redis` service (private `redis://`) |
-| Elasticsearch | dev index/deployment, or `ELASTICSEARCH_ENABLED=false` locally | prod ES |
 | Cloudinary | dedicated `dev/` folder/upload preset (or a dev cloud) | prod cloud |
 | Email (Zoho ZeptoMail) | `EMAIL_REDIRECT_TO=<your inbox>`, or `ENABLE_EMAIL_NOTIFICATIONS=false` | prod ZeptoMail token |
 | Razorpay | `rzp_test_*` + a test-mode webhook | `rzp_test_*` until cutover → `rzp_live_*` + live webhook |
@@ -89,7 +87,6 @@ Three buckets: **A = must differ** dev vs prod (isolation/safety critical), **B 
 | `GOOGLE_CALLBACK_URL` | `http://localhost:8080/api/v1/auth/google/callback` | prod callback | OAuth redirect per host |
 | `FACEBOOK_REDIRECT_URI` | localhost | prod | same |
 | `NODE_ENV` | `development` | `production` | gates validateEnv, cookie flags, logging |
-| `ELASTICSEARCH_NODE` / `_USERNAME` / `_PASSWORD` | dev index (or disabled) | prod ES | dev reindex must not touch prod index |
 | `CLOUDINARY_*` | dev cloud / `dev/` folder | prod | don't pollute prod media |
 | `ANTHROPIC_API_KEY` | empty (slip reader off) or a dev key with a low spend limit | prod key (Railway only) | the payment-slip reader is off until set; every read is a paid API call. `SLIP_READER_MODEL` / `SLIP_READER_ENABLED` / `SLIP_READER_TIMEOUT_MS` are optional |
 | `ZEPTOMAIL_SEND_MAIL_TOKEN` | token (+ `EMAIL_REDIRECT_TO`), or disabled | prod token | dev sends must not hit sender reputation or real customers |

@@ -447,6 +447,8 @@ export const uploadPaymentRequestFiles = staffUpload(['qr']).fields([
 export const uploadPayDetailsQr = staffUpload(['qr'], (file) => `"${file.originalname}" is not a picture. `
   + 'The QR box takes a picture of our GPay / UPI QR only — a customer\'s payment receipt goes under "Customer already paid".')
   .fields([{ name: 'qr', maxCount: 1 }]);
+/** A courier partner's saved payment QR: one picture (field `qr`). */
+export const uploadCourierQr = staffUpload(['qr']).fields([{ name: 'qr', maxCount: 1 }]);
 /** A tool / subscription on Payments → Subscriptions & dues: up to MAX_ATTACHMENTS invoices (field `invoice`). */
 export const uploadSubscriptionInvoices = staffUpload().array('invoice', MAX_ATTACHMENTS);
 /** A supplier bill we owe (services/supplierBillService.js): up to MAX_ATTACHMENTS photos or PDFs (field `bill`). */

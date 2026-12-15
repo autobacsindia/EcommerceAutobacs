@@ -281,6 +281,32 @@ describe('one reply per customer message', () => {
   });
 });
 
+describe('"allow calls" taps get no reply', () => {
+  beforeEach(liveEnv);
+  const tap = (phone) => say(phone, 'Allowed calls for 7 days', { message_type: 'call_permission_reply' });
+
+  it('a tap on its own: stored for the panel, no model call, nothing sent, chat not paused', async () => {
+    expect(await tap(RAVI)).toBe('new');
+    expect(await reply(RAVI)).toEqual({ status: 'call_permission' });
+    expect(api.calls).toHaveLength(0);
+    expect(waplify.sent).toHaveLength(0);
+    const c = await chat(RAVI);
+    expect(c.paused).toBeFalsy();
+    const [m] = c.messages.filter((x) => x.dir === 'in');
+    expect(m).toMatchObject({ text: 'Allowed calls for 7 days', state: 'skipped' });
+  });
+
+  it('a tap next to a real question: only the question reaches the model, one reply', async () => {
+    await say(RAVI, 'Need seat covers');
+    await tap(RAVI);
+    api.script.push(text('Hi! Which car is it for?'));
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    expect(api.calls).toHaveLength(1);
+    expect(JSON.stringify(api.calls[0].params.messages)).not.toMatch(/Allowed calls|photo, voice note/);
+    expect(waplify.sent).toHaveLength(1);
+  });
+});
+
 describe('prices and stock come only from the catalogue', () => {
   beforeEach(liveEnv);
 
@@ -324,8 +350,83 @@ describe('a person takes over', () => {
     await say(RAVI, 'My mats arrived torn!');
     expect(await reply(RAVI)).toMatchObject({ status: 'sent', handoff: 'complaint' });
     await say(RAVI, 'Hello??');
-    expect(await reply(RAVI)).toEqual({ status: 'paused' });
+    expect(await reply(RAVI)).toEqual({ status: 'waiting_note' }); // one fixed "sorry for the wait" line
+    await say(RAVI, 'They are torn on the left side and the box was open');
+    expect(await reply(RAVI)).toEqual({ status: 'paused' }); // real content waits for the person
+    expect(waplify.sent).toHaveLength(2);
+    expect(api.calls).toHaveLength(2); // the note never calls the model
+  });
+});
+
+describe('small talk while the chat waits for the team', () => {
+  // Live 2026-12-15: after a custom-build hand-over, "Sweet, thanks bro", "Bro?" and
+  // "Bruh!!" went unanswered while the customer waited.
+  beforeEach(liveEnv);
+  const handOverSwift = async () => {
+    api.script.push(useTool('hand_to_team', { reason: 'fitting_or_custom', summary: 'Wants the fastest Swift' }));
+    api.script.push(text('That is a big project. A team member will reply to you here shortly.'));
+    await say(RAVI, 'I need to build fastest swift in the world');
+    await reply(RAVI);
+    // The hand-over is stamped with the real clock; line it up with the test clock.
+    await WhatsAppConversation.updateOne({ _id: RAVI }, { $set: { ownerName: 'Nevin P Vinu', 'handoff.at': NOW } });
+  };
+  const later = async (ms, content) => {
+    await rexa.acceptInbound(inbound(RAVI, content), at(ms));
+    return reply(RAVI, { now: at(ms) });
+  };
+
+  it('"thanks bro" gets one friendly line naming the salesperson, with no model call', async () => {
+    await handOverSwift();
+    expect(await later(20_000, 'Sweet, thanks bro')).toEqual({ status: 'waiting_note' });
+    expect(waplify.sent.at(-1).body.message).toBe('Anytime! 😊 Nevin from our team will reply here shortly.');
+    expect(api.calls).toHaveLength(2);
+    const c = await chat(RAVI);
+    expect(c).toMatchObject({ paused: true, needsHuman: true });
+  });
+
+  it('one note per 10 minutes; a nudge after that gets "sorry for the wait"', async () => {
+    await handOverSwift();
+    await later(20_000, 'Sweet, thanks bro');
+    expect(await later(30_000, 'Bro?')).toEqual({ status: 'paused' });
+    expect(await later(11 * MIN, 'Bruh!!')).toEqual({ status: 'waiting_note' });
+    expect(waplify.sent.at(-1).body.message).toBe('Sorry for the wait! Nevin from our team has your message and will reply here shortly 🙏');
+    expect(waplify.sent).toHaveLength(3);
+  });
+
+  it('once a person has replied, small talk is theirs to answer', async () => {
+    await handOverSwift();
+    await conversations.appendOutbound(RAVI, { by: 'staff', text: 'Hi, Nevin here', state: 'sent' }, at(MIN));
+    expect(await later(2 * MIN, 'ok bro')).toEqual({ status: 'paused' });
     expect(waplify.sent).toHaveLength(1);
+  });
+
+  it('a chat a person paused from the panel gets nothing', async () => {
+    await say(RAVI, 'hello');
+    await conversations.pause(RAVI, { reason: 'staff', summary: 'Nevin took over' }, NOW);
+    expect(await later(MIN, 'thanks bro')).toEqual({ status: 'paused' });
+    expect(waplify.sent).toHaveLength(0);
+  });
+
+  it('outside team hours the note says when the team is back', async () => {
+    await handOverSwift();
+    const night = 9 * 60 * MIN; // 20:30 IST
+    expect(await later(night, 'ok thanks')).toEqual({ status: 'waiting_note' });
+    expect(waplify.sent.at(-1).body.message).toMatch(/^Anytime! 😊 Nevin from our team will reply here when the team is back \(Monday to Saturday/);
+  });
+});
+
+describe('isSmallTalk / isNudge', () => {
+  it('spots wind-ups and nudges, not questions with content', async () => {
+    const { isSmallTalk, isNudge } = await import('../services/rexa/smallTalk.js');
+    for (const t of ['ok bro', 'Okkk', 'Sweet, thanks bro', 'Bro?', 'Bruh!!', 'thank you so much', '👍', '??', 'hello?', 'Shari chetta', 'any update']) {
+      expect([t, isSmallTalk(t)]).toEqual([t, true]);
+    }
+    for (const t of ['ok but what about the exhaust?', 'thanks, send the bonnet price', 'bro do you have BMC filter', '']) {
+      expect([t, isSmallTalk(t)]).toEqual([t, false]);
+    }
+    expect(isNudge('Bro?')).toBe(true);
+    expect(isNudge('Bruh!!')).toBe(true);
+    expect(isNudge('Sweet, thanks bro')).toBe(false);
   });
 });
 
@@ -384,6 +485,100 @@ describe('no double greeting: Waplify\'s welcome answers the first message', () 
     await say(RAVI, 'hi');
     api.script.push(text('Which car is it for?'));
     expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+  });
+});
+
+describe('a salesperson replying from the Waplify inbox', () => {
+  // Live 2026-12-15: a salesperson asked a question from Waplify, the customer answered
+  // it, and the AI answered over them — our side never saw the salesperson's message.
+  beforeEach(liveEnv);
+  const inbox = () => import('../services/rexa/inboxSendService.js');
+
+  it('an id we did not send, well after the customer wrote: stored as a staff reply, and the AI stays out', async () => {
+    const { processProviderSend } = await inbox();
+    await say(RAVI, 'Need parts for my Hilux');
+    await WhatsAppConversation.updateOne({ _id: RAVI }, { $set: { ownerName: 'abhijeet Rajan' } });
+    expect(await processProviderSend({ phone: RAVI, waId: 'wamid.inbox1', at: at(2 * MIN).toISOString() })).toEqual({ status: 'recorded' });
+    expect(out(await chat(RAVI)).at(-1)).toMatchObject({ by: 'staff', staffName: 'Abhijeet', state: 'sent', waId: 'wamid.inbox1' });
+
+    // The customer answers the salesperson's question: no AI reply.
+    await say(RAVI, 'Roll bar, bed cover');
+    expect(await reply(RAVI, { now: at(3 * MIN) })).toMatchObject({ status: expect.stringMatching(/staff_replied|human_active/) });
+    expect(api.calls).toHaveLength(0);
+    expect(waplify.sent).toHaveLength(0);
+    expect((await chat(RAVI)).paused).toBe(false);
+  });
+
+  it('the same Waplify message twice is stored once', async () => {
+    const { processProviderSend } = await inbox();
+    await say(RAVI, 'hello');
+    const job = { phone: RAVI, waId: 'wamid.inbox2', at: at(2 * MIN).toISOString() };
+    expect(await processProviderSend(job)).toEqual({ status: 'recorded' });
+    expect(await processProviderSend(job)).toEqual({ status: 'ours' }); // already on the chat
+    expect(out(await chat(RAVI)).filter((m) => m.waId === 'wamid.inbox2')).toHaveLength(1);
+  });
+
+  it("Waplify's own welcome / away reply (seconds after the customer wrote) is not a person", async () => {
+    const { processProviderSend } = await inbox();
+    await say(RAVI, 'Need seat covers');
+    expect(await processProviderSend({ phone: RAVI, waId: 'wamid.auto1', at: at(3000).toISOString() })).toEqual({ status: 'auto_reply' });
+    expect(out(await chat(RAVI))).toHaveLength(0);
+    api.script.push(text('Which car is it for?'));
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+  });
+
+  it('our own sends are recognised: the AI reply on the chat, and an order update in the log', async () => {
+    const { processProviderSend } = await inbox();
+    api.script.push(text('Which car is it for?'));
+    await say(RAVI, 'Need seat covers');
+    await reply(RAVI);
+    const mine = out(await chat(RAVI)).at(-1).waId;
+    expect(mine).toBeTruthy();
+    expect(await processProviderSend({ phone: RAVI, waId: mine, at: at(5 * MIN).toISOString() })).toEqual({ status: 'ours' });
+    const { default: NotificationLog } = await import('../models/NotificationLog.js');
+    await NotificationLog.collection.insertOne({ providerId: 'wamid.order1', type: 'whatsapp' });
+    expect(await processProviderSend({ phone: RAVI, waId: 'wamid.order1', at: at(5 * MIN).toISOString() })).toEqual({ status: 'ours' });
+    expect(out(await chat(RAVI)).filter((m) => m.by === 'staff')).toHaveLength(0);
+  });
+
+  it('no chat for that number, or a garbled job: nothing stored', async () => {
+    const { processProviderSend } = await inbox();
+    expect(await processProviderSend({ phone: MEENA, waId: 'wamid.x', at: NOW.toISOString() })).toEqual({ status: 'no_chat' });
+    expect(await processProviderSend({ phone: 'abc', waId: 'wamid.x', at: NOW.toISOString() })).toEqual({ status: 'invalid' });
+  });
+});
+
+describe('the salesperson by name', () => {
+  beforeEach(liveEnv);
+
+  it('the prompt names the chat\'s salesperson so "Hi Abhineet" is not answered with "I\'m not Abhineet"', async () => {
+    await say(RAVI, 'Hi Abhineet, need a roll bar');
+    await WhatsAppConversation.updateOne({ _id: RAVI }, { $set: { ownerName: 'abhijeet Rajan' } });
+    api.script.push(text('Abhijeet will reply here soon. Which Hilux is it?'));
+    await reply(RAVI);
+    const system = JSON.stringify(api.calls[0].params.system);
+    expect(system).toMatch(/This customer's salesperson is Abhijeet/);
+    expect(system).toMatch(/do not say you are not Abhijeet/);
+  });
+
+  it('no owner: no salesperson line', async () => {
+    api.script.push(text('Which car is it for?'));
+    await say(RAVI, 'Need seat covers');
+    await reply(RAVI);
+    expect(JSON.stringify(api.calls[0].params.system)).not.toMatch(/customer's salesperson is/);
+  });
+});
+
+describe('upgrade suggestions are aftermarket, not general accessories', () => {
+  // Owner 2026-12-15: "what else would you want on your Swift: a performance exhaust,
+  // carbon fibre bonnet, BMC air filter ... not just general accessories".
+  it('the salesman prompt asks for aftermarket upgrades and drops seat covers / floor mats as the default upsell', async () => {
+    const { SALESMAN_PERSONA } = await import('../config/rexaPersona.js');
+    expect(SALESMAN_PERSONA).toMatch(/aftermarket performance and styling shop/);
+    expect(SALESMAN_PERSONA).toMatch(/performance exhaust/);
+    expect(SALESMAN_PERSONA).toMatch(/BMC/);
+    expect(SALESMAN_PERSONA).toMatch(/Do not suggest basic items like seat covers, floor mats/);
+    expect(SALESMAN_PERSONA).not.toMatch(/shall I check seat covers too/);
   });
 });
 

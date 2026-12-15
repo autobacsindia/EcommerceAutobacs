@@ -86,6 +86,71 @@ describe('courier partners list', () => {
   });
 });
 
+describe('paid by their QR code', () => {
+  const png = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'qr.png', { type: 'image/png' });
+  const QR_PARTNER: CourierPartner = { ...DELHIVERY, id: 'c2', name: 'Local Transport', payment: { ...DELHIVERY.payment, method: 'qr', hasQr: true, accountName: '', accountNumber: '', accountMasked: '', ifsc: '', bankName: '' } };
+
+  it('a new partner paid by QR: saves it, then uploads the picture to its own address', async () => {
+    get.mockResolvedValue({ partners: [], nextAfter: null, sort: 'name' });
+    post.mockResolvedValue({ partner: { ...QR_PARTNER, id: 'c9', payment: { ...QR_PARTNER.payment, hasQr: false } } });
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ partner: { ...QR_PARTNER, id: 'c9' } }) });
+    wrap(<CourierPartners canEdit />);
+    fireEvent.click(await screen.findByRole('button', { name: /Add courier partner/ }));
+    fireEvent.change(screen.getByLabelText('Courier partner name'), { target: { value: 'Local Transport' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'QR code' }));
+    // No picture yet: refused before anything is sent.
+    fireEvent.click(screen.getByRole('button', { name: 'Save courier partner' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Choose the picture of their QR code.');
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('QR code picture'), { target: { files: [png()] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save courier partner' }));
+    expect(await screen.findByText('Saved Local Transport.')).toBeInTheDocument();
+    expect(post.mock.calls[0][1]).toMatchObject({ name: 'Local Transport', payment: { method: 'qr' } });
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/courier-partners/c9/qr');
+    expect((fetchMock.mock.calls[0][1].body as FormData).get('qr')).toBeInstanceOf(File);
+  });
+
+  it('the picture fails to upload: says so, and Save again retries only the picture (never a second partner)', async () => {
+    get.mockResolvedValue({ partners: [], nextAfter: null, sort: 'name' });
+    post.mockResolvedValue({ partner: { ...QR_PARTNER, id: 'c9', payment: { ...QR_PARTNER.payment, hasQr: false } } });
+    fetchMock
+      .mockResolvedValueOnce({ ok: false, json: async () => ({ message: 'Network error' }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ partner: { ...QR_PARTNER, id: 'c9' } }) });
+    wrap(<CourierPartners canEdit />);
+    fireEvent.click(await screen.findByRole('button', { name: /Add courier partner/ }));
+    fireEvent.change(screen.getByLabelText('Courier partner name'), { target: { value: 'Local Transport' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'QR code' }));
+    fireEvent.change(screen.getByLabelText('QR code picture'), { target: { files: [png()] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save courier partner' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Saved, but the QR picture did not upload');
+    fireEvent.click(screen.getByRole('button', { name: 'Save courier partner' }));
+    expect(await screen.findByText('Saved Local Transport.')).toBeInTheDocument();
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('lists a QR partner as "QR code (scan to pay)"', async () => {
+    get.mockResolvedValue({ partners: [QR_PARTNER], nextAfter: null, sort: 'name' });
+    wrap(<CourierPartners canEdit />);
+    expect(await screen.findByText(/QR code \(scan to pay\)/)).toBeInTheDocument();
+  });
+
+  it('the admin sees the QR to scan when paying a QR partner', async () => {
+    const qrReq = (id: string, amount: number) => req(id, amount, {
+      payee: { name: 'Local Transport', method: 'upi', upiId: '' },
+      files: [{ id: `f${id}`, kind: 'qr', name: 'qr.png', contentType: 'image/png', bytes: 4 }],
+    });
+    get.mockImplementation((url: string) => Promise.resolve(url === '/courier-partners/to-pay'
+      ? { groups: [{ id: 'c2', name: 'Local Transport', destination: 'UPI by QR (see the request)', count: 2, total: 1000, onHold: 0, onHoldTotal: 0, bankNotice: false, oneTransfer: true, oldestAt: '', newestAt: '' }], summary: { count: 1, total: 1000, onHoldTotal: 0 }, truncated: false }
+      : { group: { id: 'c2', name: 'Local Transport', destination: 'UPI by QR (see the request)', total: 1000, oneTransfer: true, requests: [qrReq('a', 400), qrReq('b', 600)] } }));
+    wrap(<CourierPayQueue canPay />);
+    fireEvent.click(await screen.findByRole('button', { name: /Local Transport/ }));
+    fireEvent.click(await screen.findByLabelText('Tick all'));
+    const img = await screen.findByAltText('Local Transport payment QR');
+    expect(img).toHaveAttribute('src', '/api/v1/payment-requests/a/files/fa');
+  });
+});
+
 describe('recording a courier payment', () => {
   const open = async () => {
     get.mockResolvedValue({ partners: [DELHIVERY], nextAfter: null, sort: 'name' });
@@ -154,6 +219,7 @@ describe('the admin pays a courier partner in one transfer', () => {
     expect(screen.getAllByText('Courier charges')).toHaveLength(3);
     fireEvent.change(screen.getByLabelText(/Reference/), { target: { value: 'UTR3000' } });
     // First try: the answer is lost (network), so the admin clicks again.
+    fireEvent.change(screen.getByLabelText('Why the amount was checked by hand'), { target: { value: 'Checked in the bank app' } }); // no screenshot read: a reason (PayProofCheck)
     fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ message: 'Network error' }) });
     fireEvent.click(screen.getByRole('button', { name: /Record payment of ₹3,000/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Network error');
@@ -173,6 +239,7 @@ describe('the admin pays a courier partner in one transfer', () => {
     setup();
     fireEvent.click(await screen.findByRole('button', { name: /Delhivery/ }));
     fireEvent.click(await screen.findByLabelText('Pay PR-a'));
+    fireEvent.change(screen.getByLabelText('Why the amount was checked by hand'), { target: { value: 'Checked in the bank app' } }); // no screenshot read: a reason (PayProofCheck)
     fetchMock.mockResolvedValue({ ok: false, json: async () => ({ message: 'Refresh' }) });
     fireEvent.click(screen.getByRole('button', { name: /Record payment/ }));
     await screen.findByRole('alert');

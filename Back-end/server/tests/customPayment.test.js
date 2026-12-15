@@ -284,7 +284,7 @@ describe('Custom payments over HTTP', () => {
     expect((await admin.session.get(`/payment-requests/${r.id}/slip`)).status).toBe(200);
   });
 
-  test('editable until approved: new rows recompute the amount; then it is locked', async () => {
+  test('editable until approved: new rows recompute the amount; once approved only accounts / the admin correct it', async () => {
     const r = (await raise(accounts, fields())).body.request;
     const edited = await accounts.session.put(`/payment-requests/${r.id}`, {
       reason: 'Locksmith gave a discount', amount: 99999,
@@ -309,8 +309,10 @@ describe('Custom payments over HTTP', () => {
 
     const ok = await admin.session.post(`/payment-requests/${r.id}/approve`);
     expect(ok.status).toBe(200);
-    const late = await accounts.session.put(`/payment-requests/${r.id}`, { reason: 'Too late', custom: custom() });
-    expect(late.status).toBe(403);
+    // Accounts may still correct an approved one (owner 2026-12-15); it stays approved.
+    const late = await accounts.session.put(`/payment-requests/${r.id}`, { reason: 'Late fix', custom: custom() });
+    expect(late.status).toBe(200);
+    expect(late.body.request.status).toBe('approved');
   });
 
   test('another team’s expense cannot be turned into a custom payment', async () => {

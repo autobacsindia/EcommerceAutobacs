@@ -17,7 +17,9 @@
  * What it does:
  *   message.sent / delivered / read / failed — moves the NotificationLog row forward
  *     (never backwards; notificationLogRepository.advanceDeliveryStatus). An unknown
- *     id is ignored.
+ *     id is ignored. message.failed for a customer-chat message also marks it "not
+ *     delivered" in the sales panel and flags the chat for a person. A message.sent that is not a campaign also queues the check for
+ *     a salesperson replying from the Waplify inbox (services/rexa/inboxSendService.js).
  *   message.received — a customer message. A bare STOP / START is the opt-out
  *     (services/whatsapp/optOutService.js). Anything else is stored for the sales
  *     panel and handed to the customer assistant (services/rexa/replyService.js),
@@ -44,6 +46,9 @@ import { acceptInbound } from '../services/rexa/replyService.js';
 import { syncEnquiryLead } from '../services/rexa/enquiryLeadService.js';
 import { assignOwnerIfNone, applyWaplifyAssignment } from '../services/rexa/chatOwnerService.js';
 import { scheduleFirstReply } from '../services/rexa/firstReplyService.js';
+import { noteProviderSend } from '../services/rexa/inboxSendService.js';
+import conversations from '../repositories/whatsappConversationRepository.js';
+import { toE164India } from '../utils/identity.js';
 
 const STATUS_EVENTS = Object.freeze({
   'message.sent': 'sent',
@@ -92,7 +97,18 @@ export default async function waplifyWebhook(req, res, next) {
         await notificationLogRepository.advanceDeliveryStatus(
           String(msg.message_id), status, parseDate(msg.status_timestamp || payload.timestamp), error,
         );
-        if (status === 'failed') console.warn(`[WaplifyWebhook] Message ${msg.message_id} failed: ${error || 'no reason given'}`);
+        if (status === 'failed') {
+          console.warn(`[WaplifyWebhook] Message ${msg.message_id} failed: ${error || 'no reason given'}`);
+          // A chat message (assistant, Sprocket's welcome, a staff reply): the panel must
+          // not keep saying "sent". It shows "not delivered" and the chat needs a person.
+          const phone = toE164India(msg.contact_phone);
+          if (phone) await conversations.markOutboundFailed(phone, String(msg.message_id), msg.error_message ? String(msg.error_message) : '');
+        }
+        // An outgoing message we may not have sent: a salesperson in the Waplify inbox.
+        // Campaigns carry a campaign_id and are never a person on the chat.
+        if (event === 'message.sent' && msg.contact_phone && !payload.campaign_id) {
+          noteProviderSend({ phone: String(msg.contact_phone), waId: String(msg.message_id), at: parseDate(msg.status_timestamp || payload.timestamp) });
+        }
       } else if (ASSIGNMENT_EVENTS.has(event)) {
         const conv = payload?.conversation || {};
         if (conv.contact_phone && Object.prototype.hasOwnProperty.call(conv, 'assigned_to')) {

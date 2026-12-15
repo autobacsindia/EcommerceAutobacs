@@ -120,6 +120,7 @@ describe('paying', () => {
     wrap(<PaymentRequestDetail id="r1" onClose={jest.fn()} />);
     const panel = await screen.findByRole('complementary', { name: 'Payment request' });
     fireEvent.click(await within(panel).findByRole('button', { name: 'Record payment' }));
+    fireEvent.change(within(panel).getByLabelText('Why the amount was checked by hand'), { target: { value: 'Checked in the bank app' } }); // no screenshot read: a reason (PayProofCheck)
     fireEvent.click(within(panel).getByRole('button', { name: /Mark as paid/ }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect((fetchMock.mock.calls[0][1].body as FormData).get('payVersion')).toBe('v-old');

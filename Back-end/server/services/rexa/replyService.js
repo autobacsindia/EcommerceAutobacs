@@ -8,8 +8,9 @@ import { getWhatsAppConfig } from '../../config/whatsapp.js';
 import { isWithinSupportHours } from '../../config/supportHours.js';
 import {
   assistantConfig, deliveryFor, MAX_INBOUND_CHARS, HISTORY_MESSAGES_IN_PROMPT,
-  SOFT_HANDOFF_REASONS, STAFF_AWAY_WAIT_MS,
+  SOFT_HANDOFF_REASONS, STAFF_AWAY_WAIT_MS, MODEL_HANDOFF_REASONS,
 } from '../../config/whatsappAssistant.js';
+import { isSmallTalk, isNudge, waitingNote, WAITING_NOTE, WAITING_NOTE_GAP_MS } from './smallTalk.js';
 import { personaFor, STORE_FACTS, FIXED_REPLIES, HOURS_TEXT } from '../../config/rexaPersona.js';
 import { runLoop, SprocketError } from '../sprocket/claudeLoop.js';
 import { takeDailyMessage, budgetExhausted, recordUsage } from '../sprocket/limits.js';
@@ -129,7 +130,7 @@ const IST_DATE = new Intl.DateTimeFormat('en-IN', {
  * The customer's WhatsApp display name is deliberately NOT here: they choose it, and
  * the system prompt is no place for text a stranger controls.
  */
-export function systemBlocks(config, { teamOpen, now = new Date(), firstContact = false }) {
+export function systemBlocks(config, { teamOpen, now = new Date(), firstContact = false, salesperson = '' }) {
   const origin = storefrontOrigin();
   return [
     { type: 'text', text: `${personaFor(config.assistantName, config.style)}\n\n${STORE_FACTS}`, cache_control: { type: 'ephemeral' } },
@@ -140,14 +141,33 @@ export function systemBlocks(config, { teamOpen, now = new Date(), firstContact 
         `The team is ${teamOpen ? 'open right now' : 'closed right now'}. Team hours: ${HOURS_TEXT}.`,
         origin ? `The website is ${origin}` : 'The website address is unavailable right now. Do not write any link.',
         ...(firstContact ? [FIRST_CONTACT_NOTE] : []),
+        ...(salesperson ? [salespersonNote(salesperson)] : []),
       ].join('\n'),
     },
   ];
 }
 
+/**
+ * The customer's salesperson, by first name (staff data, never customer text). Live
+ * 2026-12-15: "Hi Abhineet" got "I'm not Abhineet. This is the team's assistant".
+ */
+export const salespersonNote = (name) => `This customer's salesperson is ${name}. If the customer greets or asks for ${name} by name (any spelling), do not say you are not ${name}, do not correct the spelling and do not bring up that you are an assistant. Say ${name} will reply here soon, then help with what they asked.`;
+const firstNameOf = (name) => {
+  const w = String(name || '').trim().split(/\s+/)[0] || '';
+  return /^[A-Za-z][A-Za-z.'-]{1,30}$/.test(w) ? w[0].toUpperCase() + w.slice(1) : '';
+};
+
 /** salesman: Waplify's welcome already greeted this customer — no second greeting. */
 export const FIRST_CONTACT_NOTE = 'This is the customer\'s first message. Our WhatsApp welcome message has already greeted them, so do not greet, welcome or introduce yourself. Start straight with the answer.';
 export const GREETING_ONLY_NOTE = 'Waplify\'s welcome covers this. No AI reply.';
+
+/**
+ * WhatsApp's "allow calls" tap (type `call_permission_reply`, stored cut to 20 chars as
+ * `call_permission_repl`) is a button press, not something the customer said. It stays on
+ * the chat for the panel but the assistant never answers it.
+ */
+export const isCallPermissionTap = (m) => String(m?.type || '').startsWith('call_permission');
+export const CALL_PERMISSION_NOTE = 'Customer allowed WhatsApp calls. No reply needed.';
 
 const MEDIA_NOTE = `[The customer also sent a photo, voice note or file. You cannot see it and must not ask for another. Answer their text. If the file seems to matter, say: "${FIXED_REPLIES.mediaOpen}"]`;
 
@@ -162,11 +182,13 @@ export function buildMessages(history, pending) {
     else turns.push({ role, content: clean });
   };
   for (const m of history.slice(-HISTORY_MESSAGES_IN_PROMPT)) {
+    if (m.dir === 'in' && isCallPermissionTap(m)) continue;
     if (m.dir === 'in') push('user', m.type === 'text' ? m.text.slice(0, MAX_INBOUND_CHARS) : '');
     else if (m.state === 'sent' || m.state === 'shadow') push('assistant', m.text);
   }
   while (turns.length && turns[0].role !== 'user') turns.shift();
   for (const m of pending) {
+    if (isCallPermissionTap(m)) continue;
     push('user', m.type === 'text' ? m.text.slice(0, MAX_INBOUND_CHARS) : MEDIA_NOTE);
   }
   return turns;
@@ -310,7 +332,49 @@ export function humanOnChat(conv, since, config, now = new Date()) {
   return activeUntil > now.getTime() ? { activeUntil, name, lastAt } : {};
 }
 
+/**
+ * A chat the AI handed to the team, still waiting for them: "thanks bro", "Bro?",
+ * "Bruh!!" get one short fixed line (services/rexa/smallTalk.js), not silence.
+ * Only after the AI's OWN hand-over, only before any team reply, only when every new
+ * message is small talk, and at most one note per WAITING_NOTE_GAP_MS.
+ * @returns {Promise<object|null>} null: not for us, fall through to the normal skip.
+ */
+async function smallTalkWhileWaiting(phone, conv, pending, ids, config, { now, fetchImpl }) {
+  const handoff = conv.handoff || {};
+  if (!MODEL_HANDOFF_REASONS.includes(handoff.reason) || !handoff.at) return null;
+  if (!pending.every((m) => m.type === 'text' && isSmallTalk(m.text))) return null;
+  const plan = deliveryPlan(config, phone);
+  if (!plan.send) return null;
+  if (!(await conversations.commitWaitingNote(phone, ids, { handoffAt: handoff.at, gapMs: WAITING_NOTE_GAP_MS, note: WAITING_NOTE }, now))) return null;
+
+  const text = waitingNote({
+    nudge: pending.some((m) => isNudge(m.text)),
+    name: firstNameOf(conv.ownerName || conv.waplifyOwnerName),
+    teamOpen: isWithinSupportHours(now),
+    hours: HOURS_TEXT,
+  });
+  try {
+    const { messageId } = await sendText({ to: phone, text, contactName: conv.contactName }, plan.channel, fetchImpl);
+    await conversations.appendOutbound(phone, { by: 'system', text, state: 'sent', waId: messageId, note: WAITING_NOTE }, now);
+    return { status: 'waiting_note' };
+  } catch (err) {
+    if (!(err instanceof WhatsAppSendError)) throw err;
+    // Not worth a retry: the team is already flagged for this chat.
+    await conversations.appendOutbound(phone, { by: 'system', text, state: 'failed', note: `${WAITING_NOTE}: ${err.message}` }, now);
+    return { status: 'send_failed' };
+  }
+}
+
 async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fetchImpl }) {
+  // "Allowed calls" taps get no reply. Mixed with real messages, only the real ones go on.
+  const taps = pending.filter(isCallPermissionTap);
+  if (taps.length) {
+    const tapIds = taps.map((m) => m.waId).filter(Boolean);
+    await conversations.markInbound(phone, tapIds, 'skipped', CALL_PERMISSION_NOTE);
+    pending = pending.filter((m) => !isCallPermissionTap(m));
+    ids = pending.map((m) => m.waId).filter(Boolean);
+    if (pending.length === 0) return { status: 'call_permission' };
+  }
   // STOP is respected: an opted-out number gets nothing from us, the assistant included.
   if (await isOptedOut(phone)) {
     await conversations.markInbound(phone, ids, 'skipped', 'This customer replied STOP. No automatic reply.');
@@ -319,6 +383,8 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
   }
   // A person is handling this chat.
   if (conv.paused) {
+    const note = await smallTalkWhileWaiting(phone, conv, pending, ids, config, { now, fetchImpl });
+    if (note) return note;
     await conversations.markInbound(phone, ids, 'skipped', 'Assistant paused. A person is handling this chat.');
     await conversations.flagNeedsHuman(phone);
     return { status: 'paused' };
@@ -382,7 +448,7 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
   let out;
   try {
     out = await runLoop({
-      system: systemBlocks(config, { teamOpen, now, firstContact }),
+      system: systemBlocks(config, { teamOpen, now, firstContact, salesperson: firstNameOf(conv.ownerName || conv.waplifyOwnerName) }),
       messages: buildMessages(history, pending),
       tools: REXA_TOOL_DEFS,
       runTool: (name, input) => runRexaTool(name, input, ctx),

@@ -1,5 +1,5 @@
 import apiClient from '@/lib/api-client';
-import type { PaymentRequest } from './api';
+import { postForm, type PaymentRequest } from './api';
 import type { Supplier, SupplierInput } from './suppliers';
 
 /**
@@ -37,6 +37,16 @@ export const listCourierPartners = (params: Record<string, string>, after = '') 
 export const saveCourierPartner = async (body: SupplierInput, id?: string) => (id
   ? await apiClient.put<{ partner: CourierPartner }>(`/courier-partners/${encodeURIComponent(id)}`, body)
   : await apiClient.post<{ partner: CourierPartner }>('/courier-partners', body)).partner;
+/** Save / replace the partner's payment QR (one photo); QR becomes how we pay them. */
+export const uploadCourierQr = async (id: string, file: File, reason = '') => {
+  const form = new FormData();
+  form.append('qr', file);
+  if (reason) form.append('reason', reason);
+  return (await postForm<{ partner: CourierPartner }>(`/courier-partners/${encodeURIComponent(id)}/qr`, form)).partner;
+};
+/** The saved QR picture (streamed by the server, never a public link). */
+export const courierQrHref = (id: string, version = '') =>
+  `/api/v1/courier-partners/${encodeURIComponent(id)}/qr${version ? `?v=${encodeURIComponent(version)}` : ''}`;
 export const setCourierActive = (id: string, active: boolean) =>
   apiClient.post<{ partner: CourierPartner }>(`/courier-partners/${encodeURIComponent(id)}/active`, { active });
 
@@ -75,6 +85,8 @@ export const getCourierPayGroup = (id: string) => apiClient.get<{
 /** Where the money goes, for the list and the record form. */
 export const courierPayLine = (p: Pick<CourierPartner, 'payment'>) => (p.payment.method === 'none'
   ? ''
+  : p.payment.method === 'qr'
+    ? (p.payment.hasQr ? 'QR code (scan to pay)' : 'QR code — picture not uploaded yet')
   : p.payment.method === 'upi'
     ? `UPI · ${p.payment.upiId}`
     : `${p.payment.bankName || 'Bank'} · ${p.payment.accountName} · A/c ${p.payment.accountNumber || p.payment.accountMasked} · ${p.payment.ifsc || p.payment.swift}`);

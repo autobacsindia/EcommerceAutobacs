@@ -108,7 +108,7 @@ Legend: **[C]** customer · **[A]** admin · **[R]** sales rep. Mark ✅/❌ and
 ### 5.1 Infra / read paths
 - [ ] Home `/` renders, nav + footer present, no console errors.
 - [ ] `/products` list, `/products/[slug]` PDP, `/categories`, `/brands`, `/blog` all load.
-- [ ] **Search** (`/products/search`) returns results (Elasticsearch-backed) and suggestions work.
+- [ ] **Search** (`/products/search`) returns results (Atlas Search-backed) and suggestions work.
 - [ ] SEO: view-source on a PDP shows `<title>`, meta description, and JSON-LD; a `noindex` page is absent from `/sitemap.xml`.
 - [ ] `robots.txt` disallows admin/private routes.
 
@@ -214,7 +214,7 @@ It removes convention-tagged users and cascades their orders, payments, carts, w
 ### 7.2 Manual leftovers the script won't handle
 - [ ] Razorpay TEST dashboard: test orders/payments live there (harmless, but you can clear the test data).
 - [ ] Cloudinary: delete any `[SMOKE]` media you uploaded.
-- [ ] Elasticsearch: `node scripts/sync-elasticsearch.js` (or `reindex-products`) so deleted `[SMOKE]` products drop from search.
+- [ ] Search: nothing to do — Atlas Search drops deleted `[SMOKE]` products on its own (change streams).
 - [ ] **Redis:** flush cache so deleted data doesn't serve stale — `node scripts/flush-public-cache.js` (clears `route:*`/`public:*`).
 - [ ] LTV/CRM drift: `node --import=dotenv/config scripts/reconcile-user-ltv.js --apply` to self-heal any denorm you moved.
 

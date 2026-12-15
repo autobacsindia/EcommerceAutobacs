@@ -27,7 +27,7 @@
  *   railway run node --import=dotenv/config scripts/sync-prices-from-woocommerce.js           # dry run
  *   railway run node --import=dotenv/config scripts/sync-prices-from-woocommerce.js --apply   # write
  *
- * After --apply: `npm run reindex-products` then flush Redis route:* / public:* keys.
+ * After --apply: flush Redis route:* / public:* keys.
  *
  * Requires MONGODB_URI (or MONGO_URI) + WordPress/WooCommerce API config.
  */
@@ -185,7 +185,7 @@ async function main() {
 
   console.log(
     APPLY
-      ? `\n[APPLIED] ${ops.length} product(s) updated (price fields only). Next: npm run reindex-products + flush Redis route:* / public:*.`
+      ? `\n[APPLIED] ${ops.length} product(s) updated (price fields only). Next: flush Redis route:* / public:*.`
       : `\n[DRY-RUN] ${ops.length} product(s) would be updated. Re-run with --apply to write.`
   );
 

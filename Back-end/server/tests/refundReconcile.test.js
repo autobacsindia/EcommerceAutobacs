@@ -235,6 +235,121 @@ describe('Check Razorpay', () => {
     expect(fresh.cancellations[0].refund).toMatchObject({ status: 'completed', paymentIncremented: true });
   });
 
+  /*
+    Seen live 15 Dec 2026 (order …a59bcd): staff pressed Refund on two cancelled lines
+    (₹8,500 + ₹1,800), Razorpay refused both with "Access is forbidden", and Accounts
+    then refunded ₹10,300 in ONE dashboard refund. Matching one refund to one line by
+    exact amount never placed it, so both lines said "Refund failed" for ever.
+  */
+  describe('one dashboard refund for several cancelled lines', () => {
+    const cancelBoth = async (order) => {
+      for (const item of order.items) {
+        const res = await cancellationService.cancelLines(
+          String(order._id), { lines: [{ itemId: String(item._id), quantity: 1 }] }, {});
+        expect(res.success).toBe(true);
+      }
+      const fresh = await reload(order);
+      expect(fresh.cancellations).toHaveLength(2);
+      return fresh.cancellations;
+    };
+
+    it('records it on every line when it equals exactly what they owe together', async () => {
+      const { order, payment, paymentId } = await seed();
+      await cancelBoth(order);
+      const dash = dashboardRefund(paymentId, 80000); // ₹500 + ₹300 in one go
+
+      const res = await reconcileOrderRefunds(String(order._id), { userId: new mongoose.Types.ObjectId() });
+
+      expect(res.success).toBe(true);
+      expect(res.unmatched).toHaveLength(0);
+      expect(res.recorded).toEqual([expect.objectContaining({
+        target: 'cancellations', refundId: dash.id, amountRupees: 800, status: 'completed',
+      })]);
+      expect(res.stillOwedRupees).toBe(0);
+      expect(res.message).toMatch(/Found ₹800 refunded on Razorpay/);
+
+      const fresh = await reload(order);
+      expect(fresh.cancellations.map((c) => c.refund)).toEqual([
+        expect.objectContaining({ status: 'completed', razorpayRefundId: dash.id, amountPaise: 50000, paymentIncremented: true }),
+        expect.objectContaining({ status: 'completed', razorpayRefundId: dash.id, amountPaise: 30000, paymentIncremented: true }),
+      ]);
+      // Each line's own share, so the payment adds up to the refund — not 2 × ₹800.
+      expect((await Payment.findById(payment._id).lean()).refundAmount).toBe(800);
+
+      const press = await cancellationService.refundAllDue(String(order._id));
+      expect(press.refundedRupees).toBe(0);
+      expect(gw.created).toHaveLength(0);
+    });
+
+    it('a second check, or two at once, change nothing', async () => {
+      const { order, payment, paymentId } = await seed();
+      await cancelBoth(order);
+      dashboardRefund(paymentId, 80000);
+
+      await reconcileOrderRefunds(String(order._id));
+      const before = await reload(order);
+      const runs = await Promise.all([
+        reconcileOrderRefunds(String(order._id)), reconcileOrderRefunds(String(order._id)),
+      ]);
+      for (const r of runs) {
+        expect(r.recorded).toHaveLength(0);
+        expect(r.unmatched).toHaveLength(0);
+      }
+      expect((await reload(order)).refundSeq).toBe(before.refundSeq);
+      expect((await Payment.findById(payment._id).lean()).refundAmount).toBe(800);
+    });
+
+    it('two checks racing from the start record it once', async () => {
+      const { order, payment, paymentId } = await seed();
+      await cancelBoth(order);
+      dashboardRefund(paymentId, 80000);
+
+      const runs = await Promise.all([
+        reconcileOrderRefunds(String(order._id)), reconcileOrderRefunds(String(order._id)),
+      ]);
+      expect(runs.reduce((n, r) => n + r.recorded.length, 0)).toBe(1);
+      expect((await Payment.findById(payment._id).lean()).refundAmount).toBe(800);
+    });
+
+    it('a refund that is not exactly the total is reported, never split', async () => {
+      const { order, paymentId } = await seed();
+      await cancelBoth(order);
+      dashboardRefund(paymentId, 70000); // ₹700 against ₹800 owed
+
+      const res = await reconcileOrderRefunds(String(order._id));
+      expect(res.recorded).toHaveLength(0);
+      expect(res.unmatched).toEqual([expect.objectContaining({ amountRupees: 700 })]);
+      expect((await reload(order)).cancellations.map((c) => c.refund.status)).toEqual(['pending', 'pending']);
+    });
+
+    it('waits while the refund is still settling at Razorpay, then records it once processed', async () => {
+      const { order, paymentId } = await seed();
+      await cancelBoth(order);
+      const dash = dashboardRefund(paymentId, 80000, 'pending');
+
+      const first = await reconcileOrderRefunds(String(order._id));
+      expect(first.recorded).toHaveLength(0);
+      expect((await reload(order)).cancellations.map((c) => c.refund.status)).toEqual(['pending', 'pending']);
+
+      dash.status = 'processed';
+      const second = await reconcileOrderRefunds(String(order._id));
+      expect(second.recorded).toHaveLength(1);
+      expect((await reload(order)).cancellations.map((c) => c.refund.status)).toEqual(['completed', 'completed']);
+    });
+
+    it('the refund.processed webhook records it too, and its retries add nothing', async () => {
+      const { order, payment, paymentId } = await seed();
+      await cancelBoth(order);
+      const dash = dashboardRefund(paymentId, 80000);
+
+      await razorpayService.applyRefundWebhook(dash, 'completed');
+      await razorpayService.applyRefundWebhook(dash, 'completed'); // Razorpay retries
+      await reconcileOrderRefunds(String(order._id));
+      expect((await Payment.findById(payment._id).lean()).refundAmount).toBe(800);
+      expect((await reload(order)).cancellations.map((c) => c.refund.status)).toEqual(['completed', 'completed']);
+    });
+  });
+
   it('works when Razorpay forbids the per-payment refund list (falls back to the account list)', async () => {
     const { order, paymentId } = await seed();
     await cancelA(order);
