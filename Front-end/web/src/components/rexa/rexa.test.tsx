@@ -4,6 +4,7 @@ import RexaChat, { historyFrom, moodAfterReply, STARTERS, RIDES, CHAT_STORAGE_KE
 import { moodForDraft, wordsFor, REXA } from './rexaCharacter';
 import { MOOD_IMAGE, XMAS_MOOD_IMAGE, XMAS_SPIN, moodImage } from './rexaMoods';
 import RexaDancer, { SPIN_FRAME_MS } from './RexaDancer';
+import { REXA_INTRO_MS, REXA_INTRO_SRC, shouldPlayIntro } from './RexaIntro';
 import { FestivalThemeProvider } from '@/components/festival/FestivalThemeContext';
 import { safeMore } from './rexaApi';
 import { playRexaHello, pickRexaVoice, _resetRexaSound, SOUND_STORAGE_KEY } from './rexaSound';
@@ -406,6 +407,8 @@ describe('Santa Rexa follows the Christmas theme dates', () => {
     serve('');
     await openWith(theme(-DAY, DAY));
     expect(screen.getByTestId('rexa-mood').querySelector('img')!.getAttribute('src')).toMatch(/\/xmas\//);
+    // First open in the tab: the waving intro, then (tap to skip) the dancer.
+    fireEvent.click(screen.getByTestId('rexa-intro'));
     expect(screen.getByTestId('rexa-dancer')).toHaveAttribute('data-look', 'christmas');
     expect(screen.getByText(/Ho ho ho, rider/)).toBeInTheDocument();
     expect(screen.getByText('Sleigh my Hilux 🎄🔥')).toBeInTheDocument();
@@ -429,6 +432,48 @@ describe('Santa Rexa follows the Christmas theme dates', () => {
     act(() => setRexaAvailability('on'));
     render(<FestivalThemeProvider theme={theme(-DAY, DAY)} initialLive><ContactFab /></FestivalThemeProvider>);
     expect(screen.getByTestId('contact-fab-chat').querySelector('img')).toHaveAttribute('src', '/images/rexa/xmas/cool.webp');
+  });
+});
+
+describe('Rexa Christmas intro', () => {
+  afterEach(() => { jest.useRealTimers(); });
+  const live = () => theme(-DAY, DAY);
+  function openWith(t: ReturnType<typeof theme>) {
+    const utils = render(<FestivalThemeProvider theme={t} initialLive><RexaChat /></FestivalThemeProvider>);
+    act(() => { window.dispatchEvent(new Event(OPEN_HELP_BOT_EVENT)); });
+    return utils;
+  }
+
+  it('plays the clear-background wave once, then hands over to the dancer', () => {
+    jest.useFakeTimers();
+    window.matchMedia = (() => ({ matches: false })) as unknown as typeof window.matchMedia;
+    serve('');
+    openWith(live());
+    const intro = screen.getByTestId('rexa-intro');
+    expect(intro.querySelector('img')).toHaveAttribute('src', REXA_INTRO_SRC);
+    expect(screen.queryByTestId('rexa-dancer')).not.toBeInTheDocument();
+    act(() => { jest.advanceTimersByTime(REXA_INTRO_MS); });
+    expect(screen.queryByTestId('rexa-intro')).not.toBeInTheDocument();
+    expect(screen.getByTestId('rexa-dancer')).toBeInTheDocument();
+    expect(shouldPlayIntro()).toBe(false); // remembered for the tab
+  });
+
+  it('does not play again in the same tab', () => {
+    window.matchMedia = (() => ({ matches: false })) as unknown as typeof window.matchMedia;
+    window.sessionStorage.setItem('rexa:intro-seen', '1');
+    serve('');
+    openWith(live());
+    expect(screen.queryByTestId('rexa-intro')).not.toBeInTheDocument();
+    expect(screen.getByTestId('rexa-dancer')).toBeInTheDocument();
+  });
+
+  it('never plays for reduced motion, or outside Christmas', () => {
+    window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
+    expect(shouldPlayIntro()).toBe(false);
+    window.matchMedia = (() => ({ matches: false })) as unknown as typeof window.matchMedia;
+    serve('');
+    openWith(theme(-DAY, DAY, 'diwali'));
+    expect(screen.queryByTestId('rexa-intro')).not.toBeInTheDocument();
   });
 });
 
