@@ -9,6 +9,7 @@ import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import ReplyBox from './ReplyBox';
+import MessageTranslate from './MessageTranslate';
 import {
   MODE_TEXT, FIRST_REPLY_MODE_TEXT, SALESMAN_MODE_TEXT, STATE_LABEL, isAiMessage, previewText, senderLabel, leadHref, firstReplyLine,
   type ChatDetail, type ReplyStyle, type ChatPage, type ChatPerson, type ChatRow, type ChatSummary, type ChatMessage,
@@ -16,7 +17,7 @@ import {
 
 const pill = (on: boolean) => `rounded-full px-3 py-1.5 text-sm font-medium ${on ? 'bg-gray-900 text-white' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`;
 
-function Bubble({ m, assistantName }: { m: ChatMessage; assistantName: string }) {
+function Bubble({ m, assistantName, phone }: { m: ChatMessage; assistantName: string; phone: string }) {
   const mine = m.dir === 'out';
   const notSent = mine && m.state !== 'sent';
   const tone = !mine
@@ -38,6 +39,7 @@ function Bubble({ m, assistantName }: { m: ChatMessage; assistantName: string })
           )}
         </p>
         <p className="whitespace-pre-wrap break-words">{m.text || (m.type !== 'text' ? 'Photo, voice note or file (open the Waplify inbox to see it)' : '')}</p>
+        <MessageTranslate phone={phone} m={m} />
         {m.note && <p className="mt-1 text-xs text-gray-600">{m.note}</p>}
         <p className="mt-1 text-right text-[11px] text-gray-400">{formatDateTimeIST(m.at)}</p>
       </div>
@@ -163,7 +165,7 @@ function ChatView({ phone, assistantName, style }: { phone: string; assistantNam
       {error && <p role="alert" className="bg-red-50 p-3 text-sm text-red-800">{error}</p>}
 
       <ol className="flex-1 space-y-2 overflow-y-auto bg-gray-50 p-4">
-        {chat.messages.map((m) => <Bubble key={m.id} m={m} assistantName={assistantName} />)}
+        {chat.messages.map((m) => <Bubble key={m.id} m={m} assistantName={assistantName} phone={chat.phone} />)}
       </ol>
       <ReplyBox phone={chat.phone} chat={chat} />
     </section>
