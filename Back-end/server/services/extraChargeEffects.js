@@ -21,10 +21,10 @@ const chat = () => import('./chatService.js');
 const queues = () => import('../queue/queues.js');
 const whatsapp = () => import('./whatsapp/orderWhatsAppService.js');
 
-export async function tellExtraChat(extra, action, text, { mentionSeller = false } = {}) {
+export async function tellExtraChat(extra, action, text, { mentionSeller = false, mention = [] } = {}) {
   try {
     const admins = (await userRepository.findChatUsers()).filter((u) => u.role === 'admin').map((u) => idOf(u));
-    const mentions = [...admins, ...(mentionSeller && extra.salesUser ? [idOf(extra.salesUser)] : [])];
+    const mentions = [...new Set([...admins, ...(mentionSeller && extra.salesUser ? [idOf(extra.salesUser)] : []), ...mention.filter(Boolean)])];
     const { postSystemMessage } = await chat();
     await Promise.all(['team:accounts', 'team:sales'].map((space) => postSystemMessage(space, text, {
       key: `extracharge-${idOf(extra._id)}-${action}`,

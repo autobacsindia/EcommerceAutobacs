@@ -6,6 +6,8 @@ const paymentProofClaimRepository = {
   findAnyKey: (keys) => PaymentProofClaim.findOne({ key: { $in: keys } }).select('key label').lean(),
   /** Insert in the caller's transaction; a reused key throws a duplicate-key error (11000). */
   insertInSession: (docs, session) => PaymentProofClaim.insertMany(docs, { session, ordered: true }),
+  /** Let go of one claim, only if it belongs to these payments (a corrected, typo'd UTR). */
+  deleteKeyForInSession: (key, paymentRequests, session) => PaymentProofClaim.deleteOne({ key, paymentRequests: { $in: paymentRequests } }, { session }),
 };
 
 export default paymentProofClaimRepository;

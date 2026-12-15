@@ -129,10 +129,10 @@ describe('Edit a payment until accounts approves it (owner 2026-11-21)', () => {
       expect(res.body.request).toMatchObject({ amount: 1100, status: 'submitted', rev: 1 });
     });
 
-    it('the admin can edit it too; a teammate, the team head and accounts cannot', async () => {
+    it('the admin and accounts can edit it too; a teammate and the team head cannot', async () => {
       const r = await raised();
       expect((await edit(admin.session, r.id, { amount: 900 })).status).toBe(200);
-      for (const s of [opsMate.session, opsHead.session, accounts.session]) {
+      for (const s of [opsMate.session, opsHead.session]) {
         expect((await edit(s, r.id, { amount: 1 })).status).toBe(403);
       }
       const asHead = (await opsHead.session.get(`/payment-requests/${r.id}`)).body.request;
@@ -140,13 +140,14 @@ describe('Edit a payment until accounts approves it (owner 2026-11-21)', () => {
       expect((await PaymentRequest.findById(r.id).lean()).amount).toBe(900);
     });
 
-    it('locked once approved — for the submitter and the admin — and once paid or cancelled', async () => {
+    it('locked once approved for the submitter (accounts / the admin still correct it) — and for everyone once paid or cancelled', async () => {
       const a = await raised();
-      expect((await accounts.session.post(`/payment-requests/${a.id}/approve`)).body.request.can.edit).toBe(false);
+      expect((await accounts.session.post(`/payment-requests/${a.id}/approve`)).body.request.can.edit).toBe(true);
+      expect((await ops.session.get(`/payment-requests/${a.id}`)).body.request.can.edit).toBe(false);
       const mine = await edit(ops.session, a.id, { amount: 1 });
       expect(mine.status).toBe(403);
       expect(mine.body.message).toMatch(/approved this payment/);
-      expect((await edit(admin.session, a.id, { description: 'typo' })).status).toBe(403);
+      expect((await edit(admin.session, a.id, { description: 'typo' })).status).toBe(200);
       await admin.session.form(`/payment-requests/${a.id}/pay`, { method: 'upi', reference: 'UTR1' });
       expect((await edit(admin.session, a.id, { amount: 1 })).status).toBe(403);
       const c = await raised();

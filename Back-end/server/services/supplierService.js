@@ -45,6 +45,43 @@ const PAGE_SIZE = 50;
 const isAdmin = (u) => u?.role === 'admin';
 const onTeam = (u, team) => u?.role === 'staff' && u.staff?.active === true && u.staff.team === team;
 export const mayEditSuppliers = (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.PROCUREMENT);
+/**
+ * Correct a saved supplier (name, contact, pay details, hide / show): the editors above and
+ * Accounts (owner decision 2026-12-15). Accounts gives a reason and procurement is told.
+ * The full account number still reaches Accounts only through the audited reveal: an
+ * empty account-number box from Accounts keeps the saved number.
+ */
+const mayCorrect = (u) => mayEditSuppliers(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS);
+const FIELD_LABELS = Object.freeze({ name: 'name', contactPerson: 'contact person', phone: 'phone', email: 'email', gstin: 'GSTIN', address: 'address', notes: 'notes' });
+/** Which fields an update changes, in words (never the account number itself). */
+function changedFields(before, clean, changedBank) {
+  const out = Object.keys(FIELD_LABELS).filter((k) => k in clean && String(clean[k] ?? '') !== String(before[k] ?? '')).map((k) => FIELD_LABELS[k]);
+  if (changedBank) out.push('payment details');
+  return out;
+}
+/** Accounts (not the usual editors) correcting it: the reason, required. */
+function accountsReason(actor, input) {
+  const why = String(input?.reason || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  if (!mayEditSuppliers(actor) && why.length < 3) throw fail('Say why you are changing it — procurement is told.', 400);
+  return why;
+}
+/** Accounts kept the masked account number (they never saw it): keep the saved one. */
+function keepHiddenAccount(actor, before, input) {
+  const p = input?.payment;
+  if (mayEditSuppliers(actor) || !p || p.method !== 'bank' || before.payment?.method !== 'bank') return input;
+  if (String(p.accountNumber || '').trim()) return input;
+  return { ...input, payment: { ...p, accountNumber: plainAccount(before) } };
+}
+async function tellEdited(actor, doc, fields, why) {
+  try {
+    const { postSystemMessage } = await import('./chatService.js');
+    await postSystemMessage('team:procurement', `✏️ ${actor.name || 'Accounts'} (accounts) corrected supplier ${doc.name}: ${fields.join(', ') || 'no change'}. Reason: “${why.slice(0, 200)}”.`, {
+      key: `Supplier-${idOf(doc._id)}-edited-${new Date(doc.updatedAt || Date.now()).getTime()}`,
+    });
+  } catch (err) {
+    console.error('[Supplier] chat update failed (ignored):', err.message);
+  }
+}
 const maySeeSuppliers = (u) => mayEditSuppliers(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS);
 const isActiveStaff = (u) => u?.role === 'staff' && u.staff?.active === true;
 /** The payment form's picker and "Save as a new supplier" — everyone who raises a supplier payment. */
@@ -124,7 +161,7 @@ export function shape(s, viewer) {
     bankChangedAt: s.bankChangedAt || null,
     bankChangedBy: s.bankChangedByName || '',
     updatedAt: s.updatedAt,
-    can: { edit: full, revealAccount: !full && mayRevealAccount(viewer) && !!s.payment?.accountLast4 },
+    can: { edit: mayCorrect(viewer), revealAccount: !full && mayRevealAccount(viewer) && !!s.payment?.accountLast4 },
   };
 }
 
@@ -175,9 +212,10 @@ async function insert(actor, clean, req) {
 }
 
 export async function update(actor, id, input, req) {
-  if (!mayEditSuppliers(actor)) throw fail('Only procurement (or an admin) edits suppliers.', 403);
+  if (!mayCorrect(actor)) throw fail('Only procurement, accounts or an admin edit suppliers.', 403);
+  const why = accountsReason(actor, input);
   const before = await load(id, { account: true });
-  const clean = cleanSupplier(input);
+  const clean = cleanSupplier(keepHiddenAccount(actor, before, input));
   const set = { ...clean, updatedByName: actor.name || '' };
   if (typeof input.active === 'boolean') set.active = input.active;
   // Adding the first details to a 'none' supplier is not a change of destination (as on create).
@@ -186,7 +224,9 @@ export async function update(actor, id, input, req) {
   if (changedBank) Object.assign(set, { bankChangedAt: new Date(), bankChangedByName: actor.name || '' });
   try {
     const doc = await supplierRepository.update(id, set);
-    auditLogger.logAction(req, 'UPDATE', 'Supplier', id, { bankChanged: changedBank, active: set.active });
+    const fields = changedFields(before, clean, changedBank);
+    auditLogger.logAction(req, 'UPDATE', 'Supplier', id, { bankChanged: changedBank, active: set.active, fields, ...(why ? { reason: why } : {}) });
+    if (!mayEditSuppliers(actor)) await tellEdited(actor, doc, fields, why);
     return shape(doc, actor);
   } catch (err) {
     if (duplicate(err)) throw fail(DUPLICATE, 409);
@@ -196,7 +236,7 @@ export async function update(actor, id, input, req) {
 
 /** Hide from (or bring back to) the picker. Never a delete: payments point here. */
 export async function setActive(actor, id, active, req) {
-  if (!mayEditSuppliers(actor)) throw fail('Only procurement (or an admin) edits suppliers.', 403);
+  if (!mayCorrect(actor)) throw fail('Only procurement, accounts or an admin edit suppliers.', 403);
   await load(id);
   const doc = await supplierRepository.update(id, { active: Boolean(active), updatedByName: actor.name || '' });
   auditLogger.logAction(req, 'UPDATE', 'Supplier', id, { active: Boolean(active) });

@@ -32,7 +32,8 @@ export const REASON_NEEDED = 'The amount on the screenshot could not be checked.
 export const NOT_READ_YET = 'The screenshot has not been checked yet — remove it and attach it again so its amount can be read.';
 export const MIN_REASON = 5;
 
-const fail = (message, status = 400) => new AppError(message, status);
+// Exposed: every message names only what the payer / accounts already see (amount, UTR, PR number).
+const fail = (message, status = 400) => new AppError(message, status, { expose: true });
 const idOf = (v) => (v?._id ?? v)?.toString?.() ?? '';
 const paise = (n) => Math.round(Number(n) * 100);
 const inr = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
@@ -109,6 +110,50 @@ export async function checkPayProof(actor, { slipRead, files = [], expectedAmoun
   };
 }
 
+/**
+ * The same check for a CORRECTION of a paid payment's record (editPayment — the admin
+ * or accounts). Nothing is being paid, so no reason is demanded here (the edit asks
+ * for its own); but a new screenshot whose amount was read must show what was paid,
+ * and a new UTR / screenshot must not be one already used on something else.
+ *
+ * @param {object} actor
+ * @param {object} input
+ * @param {string} [input.slipRead]   the reader's token for a newly attached screenshot
+ * @param {object[]} input.files      newly attached screenshots
+ * @param {number} input.expectedAmount rupees the record says were paid (server-side)
+ * @param {string} [input.reference]  the NEW UTR, only when it changed
+ * @param {boolean} [input.foreign]   a foreign bill: its screenshot is not in rupees
+ * @param {string} [input.excludeId]  the payment being corrected
+ * @returns {Promise<{ claimKeys: string[] }>}
+ */
+export async function checkEditProof(actor, { slipRead, files = [], expectedAmount, reference, foreign = false, excludeId } = {}) {
+  if (!payProofCheckOn()) return { claimKeys: [] };
+  const uploads = (Array.isArray(files) ? files : [files]).filter((f) => f?.buffer?.length);
+  const hashes = uploads.map((f) => sha256(f.buffer));
+  const token = typeof slipRead === 'string' && slipRead ? verifyReadToken(slipRead) : null;
+  const read = token && token.u === idOf(actor?._id) && hashes.includes(token.h) && token.s !== 'failed' ? token : null;
+  const amountRead = read && Number(read.f?.amount) > 0 ? Number(read.f.amount) : null;
+  if (amountRead != null && !foreign && paise(amountRead) !== paise(expectedAmount)) throw fail(AMOUNT_MISMATCH, 400);
+
+  const refKeys = [claimableRef(reference)].filter(Boolean);
+  for (const key of refKeys) {
+    const usedOn = await findReferenceUse(key, { excludeId });
+    if (usedOn) throw fail(`This UTR / reference (${key}) is already used on ${usedOn}. Check you have the right screenshot.`, 409);
+  }
+  const claimKeys = [...new Set([...hashes.map((h) => `img:${h}`), ...refKeys.map((k) => `utr:${k}`)])];
+  const earlier = claimKeys.length ? await paymentProofClaimRepository.findAnyKey(claimKeys) : null;
+  if (earlier) throw fail(reusedMessage(earlier), 409);
+  return { claimKeys };
+}
+
+/** A corrected payment's OLD UTR is no longer theirs: free it, in the edit's transaction. */
+export async function releaseRefClaim(oldReference, paymentRequests = [], session) {
+  const key = claimableRef(oldReference);
+  if (!key || !payProofCheckOn()) return;
+  const ids = paymentRequests.map((r) => new mongoose.Types.ObjectId(idOf(r)));
+  await paymentProofClaimRepository.deleteKeyForInSession(`utr:${key}`, ids, session);
+}
+
 function reusedMessage(claim) {
   const what = claim.key.startsWith('img:') ? 'This payment screenshot' : `This UTR / reference (${claim.key.slice(4)})`;
   return `${what} is already used on ${claim.label || 'another payment'}. Check you have the right screenshot.`;
@@ -138,4 +183,4 @@ export const manualNote = (proofCheck) => (proofCheck?.status === 'manual'
   ? `⚠️ Screenshot amount checked by hand (${inr(proofCheck.expectedAmount || 0)}): “${proofCheck.reason}”`
   : '');
 
-export default { checkPayProof, claimPayProof, manualNote, payProofCheckOn, AMOUNT_MISMATCH };
+export default { checkPayProof, checkEditProof, claimPayProof, releaseRefClaim, manualNote, payProofCheckOn, AMOUNT_MISMATCH };

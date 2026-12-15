@@ -46,6 +46,7 @@ export default function ExtraChargeCard({ extra, showOrder = false, focused = fa
   const [note, setNote] = useState('');
   const [amount, setAmount] = useState(String(extra.amount));
   const [reason, setReason] = useState(extra.reason);
+  const [editReason, setEditReason] = useState('');
   const [utr, setUtr] = useState('');
   const [paidOn, setPaidOn] = useState(todayIso);
   const [files, setFiles] = useState<File[]>([]);
@@ -199,9 +200,11 @@ export default function ExtraChargeCard({ extra, showOrder = false, focused = fa
       </div>
 
       {panel === 'edit' && (
-        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); run.mutate(() => apiClient.put(extraUrl(extra.id), { amount: Number(amount), reason: reason.trim() })); }}>
+        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); run.mutate(() => apiClient.put(extraUrl(extra.id), { amount: Number(amount), reason: reason.trim(), editReason: editReason.trim() })); }}>
           <input className={input} type="number" min={1} step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Amount in rupees" />
           <textarea className={input} rows={2} required minLength={5} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason" />
+          <input className={input} required minLength={3} maxLength={500} value={editReason} onChange={(e) => setEditReason(e.target.value)}
+            aria-label="Why you are changing it" placeholder="Why you are changing it (kept in the history)" />
           <button type="submit" disabled={busy} className={primary}>Save</button>
         </form>
       )}
