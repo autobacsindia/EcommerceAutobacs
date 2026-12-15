@@ -2,15 +2,11 @@
 import { jest } from '@jest/globals';
 import mongoose from 'mongoose';
 
-// Mock dependencies
-jest.unstable_mockModule('../../../services/elasticsearchService.js', () => ({
-  default: {
-    isConnected: jest.fn(),
-    searchProducts: jest.fn(),
-    getIndexedDocumentCount: jest.fn(),
-  }
-}));
+// The engine under test is Atlas Search, selected the same way production
+// selects it. Set before import; getSearchEngine() reads it per call anyway.
+process.env.SEARCH_ENGINE = 'atlas';
 
+// Mock dependencies
 jest.unstable_mockModule('../../../services/categoryMappingService.js', () => ({
   default: {
     initialized: true,
@@ -38,7 +34,17 @@ jest.unstable_mockModule('../../../models/Vehicle.js', () => ({
 
 // Import the module under test using dynamic import to apply mocks
 const { default: SearchService, __resetEsAvailabilityTracker, getSearchPathMetrics, __resetSearchPathMetrics } = await import('../../../services/searchService.js');
-const { default: elasticsearchService } = await import('../../../services/elasticsearchService.js');
+const { default: atlasSearchService } = await import('../../../services/atlasSearchService.js');
+// Spies on the real singleton (rather than a module mock) so searchService keeps
+// the real named exports it imports from the same module, e.g. normalizeList.
+// Re-created before every test: jest.config sets restoreMocks, which undoes
+// spies between tests. Top-level, so it runs before the suite's own beforeEach.
+const engine = {};
+beforeEach(() => {
+  for (const method of ['isConnected', 'searchProducts', 'getIndexedDocumentCount']) {
+    engine[method] = jest.spyOn(atlasSearchService, method);
+  }
+});
 const { default: categoryMappingService } = await import('../../../services/categoryMappingService.js');
 const { default: Product } = await import('../../../models/Product.js');
 const { default: Vehicle } = await import('../../../models/Vehicle.js');
@@ -48,12 +54,12 @@ describe('SearchService Unit Tests', () => {
     jest.clearAllMocks();
     
     // Default mocks setup
-    elasticsearchService.isConnected.mockResolvedValue(false); // Default to MongoDB fallback
+    engine.isConnected.mockResolvedValue(false); // Default to MongoDB fallback
 
     // A healthy, populated index is the normal production state. A zero-hit result
     // is only routed to Mongo when the index looks EMPTY, so any test that wants the
     // fallback has to simulate that outage explicitly.
-    elasticsearchService.getIndexedDocumentCount.mockResolvedValue(930);
+    engine.getIndexedDocumentCount.mockResolvedValue(930);
 
     // Both subtree resolvers return arrays by contract. Defaulting them here (rather
     // than letting the code guard against undefined) keeps a real contract break
@@ -87,8 +93,8 @@ describe('SearchService Unit Tests', () => {
     // rewrite changes the pagination contract the frontend reads. These counters are
     // what turn "probably rare now" into a number worth acting on.
     it('counts an ES-served search and reports a 0% fallback rate', async () => {
-      elasticsearchService.isConnected.mockResolvedValue(true);
-      elasticsearchService.searchProducts.mockResolvedValue({
+      engine.isConnected.mockResolvedValue(true);
+      engine.searchProducts.mockResolvedValue({
         products: [{ _id: '1' }], pagination: { total: 1, page: 1, pages: 1 },
       });
 
@@ -102,7 +108,7 @@ describe('SearchService Unit Tests', () => {
     it('separates an ES outage from an admin listing', async () => {
       // Both reach Mongo, but only one is a fault. Collapsing them would make an
       // outage look like normal admin traffic.
-      elasticsearchService.isConnected.mockResolvedValue(false);
+      engine.isConnected.mockResolvedValue(false);
       await SearchService.searchProducts({ search: 'a' });              // ES down
       await SearchService.searchProducts({ search: 'b' }, { includeInactive: true }); // admin
 
@@ -120,15 +126,15 @@ describe('SearchService Unit Tests', () => {
     // deciding question is now "is the index populated?", not "were there hits?".
     describe('zero-hit handling', () => {
       const emptyEs = () => {
-        elasticsearchService.isConnected.mockResolvedValue(true);
-        elasticsearchService.searchProducts.mockResolvedValue({
+        engine.isConnected.mockResolvedValue(true);
+        engine.searchProducts.mockResolvedValue({
           products: [], pagination: { total: 0, page: 1, pages: 0 },
         });
       };
 
       it('TRUSTS zero hits from a populated index and never touches Mongo', async () => {
         emptyEs();
-        elasticsearchService.getIndexedDocumentCount.mockResolvedValue(930);
+        engine.getIndexedDocumentCount.mockResolvedValue(930);
 
         const res = await SearchService.searchProducts({ search: 'nonexistent-widget' });
 
@@ -145,7 +151,7 @@ describe('SearchService Unit Tests', () => {
       it('FALLS BACK when the index reports zero documents (wiped index)', async () => {
         jest.spyOn(console, 'error').mockImplementation(() => {});
         emptyEs();
-        elasticsearchService.getIndexedDocumentCount.mockResolvedValue(0);
+        engine.getIndexedDocumentCount.mockResolvedValue(0);
 
         await SearchService.searchProducts({ search: 'brake pads' });
 
@@ -159,7 +165,7 @@ describe('SearchService Unit Tests', () => {
       it('FALLS BACK when the document count is unknown (null)', async () => {
         jest.spyOn(console, 'error').mockImplementation(() => {});
         emptyEs();
-        elasticsearchService.getIndexedDocumentCount.mockResolvedValue(null);
+        engine.getIndexedDocumentCount.mockResolvedValue(null);
 
         await SearchService.searchProducts({ search: 'brake pads' });
 
@@ -169,41 +175,41 @@ describe('SearchService Unit Tests', () => {
       });
 
       it('does not consult the index count when ES returned hits', async () => {
-        elasticsearchService.isConnected.mockResolvedValue(true);
-        elasticsearchService.searchProducts.mockResolvedValue({
+        engine.isConnected.mockResolvedValue(true);
+        engine.searchProducts.mockResolvedValue({
           products: [{ _id: 'p1' }], pagination: { total: 1, page: 1, pages: 1 },
         });
 
         await SearchService.searchProducts({ search: 'bumper' });
 
-        expect(elasticsearchService.getIndexedDocumentCount).not.toHaveBeenCalled();
+        expect(engine.getIndexedDocumentCount).not.toHaveBeenCalled();
         expect(getSearchPathMetrics().esServed).toBe(1);
       });
 
       // Admin listings bypass ES entirely (it indexes only active products), so the
       // trust rule must not leak into that path.
       it('leaves the admin includeInactive path on Mongo', async () => {
-        elasticsearchService.getIndexedDocumentCount.mockResolvedValue(930);
+        engine.getIndexedDocumentCount.mockResolvedValue(930);
 
         await SearchService.searchProducts({ search: 'x' }, { includeInactive: true });
 
-        expect(elasticsearchService.searchProducts).not.toHaveBeenCalled();
+        expect(engine.searchProducts).not.toHaveBeenCalled();
         expect(getSearchPathMetrics().adminMongo).toBe(1);
       });
     });
 
     it('counts a zero-hit fallback distinctly from an ES error', async () => {
       jest.spyOn(console, 'error').mockImplementation(() => {});
-      elasticsearchService.isConnected.mockResolvedValue(true);
-      elasticsearchService.searchProducts.mockResolvedValue({
+      engine.isConnected.mockResolvedValue(true);
+      engine.searchProducts.mockResolvedValue({
         products: [], pagination: { total: 0, page: 1, pages: 0 },
       });
       // Zero hits ALONE no longer triggers the fallback — the index must also look
       // empty, which is the wiped-index outage this path exists for.
-      elasticsearchService.getIndexedDocumentCount.mockResolvedValue(0);
+      engine.getIndexedDocumentCount.mockResolvedValue(0);
       await SearchService.searchProducts({ search: 'a' });
 
-      elasticsearchService.searchProducts.mockRejectedValue(new Error('boom'));
+      engine.searchProducts.mockRejectedValue(new Error('boom'));
       await SearchService.searchProducts({ search: 'b' });
 
       const m = getSearchPathMetrics();
@@ -219,25 +225,25 @@ describe('SearchService Unit Tests', () => {
     });
   });
 
-  describe('Elasticsearch availability reporting', () => {
+  describe('Search engine availability reporting', () => {
     // The silent failure mode: isConnected() false means ES is skipped entirely and
     // every public search runs the Mongo fallback with NOTHING in the log. The
     // divergence warning cannot cover it — that only fires when ES was consulted.
     it('reports the outage once when ES becomes unavailable', async () => {
       const err = jest.spyOn(console, 'error').mockImplementation(() => {});
-      elasticsearchService.isConnected.mockResolvedValue(false);
+      engine.isConnected.mockResolvedValue(false);
 
       await SearchService.searchProducts({ search: 'brake' });
 
       expect(err).toHaveBeenCalledTimes(1);
-      expect(err.mock.calls[0][0]).toContain('Elasticsearch UNAVAILABLE');
+      expect(err.mock.calls[0][0]).toContain('Atlas Search UNAVAILABLE');
       err.mockRestore();
     });
 
     it('does not repeat the outage line on every subsequent search', async () => {
       // A multi-hour outage must not write one line per page view.
       const err = jest.spyOn(console, 'error').mockImplementation(() => {});
-      elasticsearchService.isConnected.mockResolvedValue(false);
+      engine.isConnected.mockResolvedValue(false);
 
       await SearchService.searchProducts({ search: 'a' });
       await SearchService.searchProducts({ search: 'b' });
@@ -251,11 +257,11 @@ describe('SearchService Unit Tests', () => {
       const err = jest.spyOn(console, 'error').mockImplementation(() => {});
       const log = jest.spyOn(console, 'log').mockImplementation(() => {});
 
-      elasticsearchService.isConnected.mockResolvedValue(false);
+      engine.isConnected.mockResolvedValue(false);
       await SearchService.searchProducts({ search: 'a' });
 
-      elasticsearchService.isConnected.mockResolvedValue(true);
-      elasticsearchService.searchProducts.mockResolvedValue({
+      engine.isConnected.mockResolvedValue(true);
+      engine.searchProducts.mockResolvedValue({
         products: [{ _id: '1' }], pagination: { total: 1, page: 1, pages: 1 },
       });
       await SearchService.searchProducts({ search: 'a' });
@@ -272,7 +278,7 @@ describe('SearchService Unit Tests', () => {
       await SearchService.searchProducts({ search: 'a' }, { includeInactive: true });
 
       expect(err).not.toHaveBeenCalled();
-      expect(elasticsearchService.isConnected).not.toHaveBeenCalled();
+      expect(engine.isConnected).not.toHaveBeenCalled();
       err.mockRestore();
     });
   });
@@ -301,14 +307,14 @@ describe('SearchService Unit Tests', () => {
     });
 
     it('hands ES the subtree SLUGS, not the raw identifier', async () => {
-      elasticsearchService.isConnected.mockResolvedValue(true);
-      elasticsearchService.searchProducts.mockResolvedValue({
+      engine.isConnected.mockResolvedValue(true);
+      engine.searchProducts.mockResolvedValue({
         products: [{ _id: '1' }], pagination: { total: 1, page: 1, pages: 1 },
       });
 
       await SearchService.searchProducts({ category: 'exterior' });
 
-      const esArg = elasticsearchService.searchProducts.mock.calls[0][0];
+      const esArg = engine.searchProducts.mock.calls[0][0];
       // The whole subtree, so a hub page returns the hub's products AND its
       // children's — the difference between 68 and 394 results in production.
       expect(esArg.categorySlugs).toEqual(['exterior', 'spoiler']);
@@ -351,7 +357,7 @@ describe('SearchService Unit Tests', () => {
     });
 
     it('still applies the subtree ids to the Mongo filter', async () => {
-      elasticsearchService.isConnected.mockResolvedValue(false);
+      engine.isConnected.mockResolvedValue(false);
 
       await SearchService.searchProducts({ category: 'exterior' });
 
@@ -361,9 +367,9 @@ describe('SearchService Unit Tests', () => {
   });
 
   describe('searchProducts', () => {
-    it('should use Elasticsearch when available and it returns hits', async () => {
-      elasticsearchService.isConnected.mockResolvedValue(true);
-      elasticsearchService.searchProducts.mockResolvedValue({
+    it('should use the search engine when available and it returns hits', async () => {
+      engine.isConnected.mockResolvedValue(true);
+      engine.searchProducts.mockResolvedValue({
         products: [{ _id: '1', name: 'Test Product' }],
         pagination: { total: 1, page: 1, pages: 1 }
       });
@@ -371,28 +377,28 @@ describe('SearchService Unit Tests', () => {
       const params = { q: 'test' };
       await SearchService.searchProducts(params);
 
-      expect(elasticsearchService.isConnected).toHaveBeenCalled();
-      expect(elasticsearchService.searchProducts).toHaveBeenCalledWith(expect.objectContaining({ q: 'test' }));
+      expect(engine.isConnected).toHaveBeenCalled();
+      expect(engine.searchProducts).toHaveBeenCalledWith(expect.objectContaining({ q: 'test' }));
       expect(Product.find).not.toHaveBeenCalled();
     });
 
-    it('should fall back to MongoDB when Elasticsearch returns zero hits (empty-index guard)', async () => {
+    it('should fall back to MongoDB when the engine returns zero hits (empty-index guard)', async () => {
       // ES does not throw on an empty/wiped index; it returns zero hits. The
       // service must treat that as a fallback trigger, not surface "no results".
       // The deciding signal is the index document count, NOT the hit count —
       // otherwise every "we don't stock that" search pays a full collection scan.
-      elasticsearchService.isConnected.mockResolvedValue(true);
-      elasticsearchService.searchProducts.mockResolvedValue({
+      engine.isConnected.mockResolvedValue(true);
+      engine.searchProducts.mockResolvedValue({
         products: [],
         pagination: { total: 0, page: 1, pages: 0 }
       });
-      elasticsearchService.getIndexedDocumentCount.mockResolvedValue(0); // wiped index
+      engine.getIndexedDocumentCount.mockResolvedValue(0); // wiped index
       jest.spyOn(console, 'error').mockImplementation(() => {});
 
       const params = { search: 'test' };
       await SearchService.searchProducts(params);
 
-      expect(elasticsearchService.searchProducts).toHaveBeenCalled();
+      expect(engine.searchProducts).toHaveBeenCalled();
       expect(Product.find).toHaveBeenCalled();
     });
 
@@ -401,8 +407,8 @@ describe('SearchService Unit Tests', () => {
       // ES answering zero here is correct, not a fault, and must not be logged —
       // otherwise a real index outage is buried in ambient noise.
       const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-      elasticsearchService.isConnected.mockResolvedValue(true);
-      elasticsearchService.searchProducts.mockResolvedValue({
+      engine.isConnected.mockResolvedValue(true);
+      engine.searchProducts.mockResolvedValue({
         products: [], pagination: { total: 0, page: 1, pages: 0 }
       });
       Product.countDocuments.mockReturnValue({ maxTimeMS: jest.fn().mockResolvedValue(0) });
@@ -417,13 +423,13 @@ describe('SearchService Unit Tests', () => {
       // The actionable signal: ES is empty/stale while Mongo still has the data.
       const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
       jest.spyOn(console, 'error').mockImplementation(() => {});
-      elasticsearchService.isConnected.mockResolvedValue(true);
-      elasticsearchService.searchProducts.mockResolvedValue({
+      engine.isConnected.mockResolvedValue(true);
+      engine.searchProducts.mockResolvedValue({
         products: [], pagination: { total: 0, page: 1, pages: 0 }
       });
       // Drift is only reachable through the outage path now: an index reporting
       // zero documents while Mongo still holds the data is exactly that signal.
-      elasticsearchService.getIndexedDocumentCount.mockResolvedValue(0);
+      engine.getIndexedDocumentCount.mockResolvedValue(0);
       Product.countDocuments.mockReturnValue({ maxTimeMS: jest.fn().mockResolvedValue(29) });
 
       await SearchService.searchProducts({ search: 'brake' });
@@ -441,7 +447,7 @@ describe('SearchService Unit Tests', () => {
       // ES down or admin path: Mongo is the only source, so there is nothing to
       // diverge from and the drift warning would be a false positive.
       const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-      elasticsearchService.isConnected.mockResolvedValue(false);
+      engine.isConnected.mockResolvedValue(false);
       Product.countDocuments.mockReturnValue({ maxTimeMS: jest.fn().mockResolvedValue(29) });
 
       await SearchService.searchProducts({ search: 'brake' });
@@ -455,8 +461,8 @@ describe('SearchService Unit Tests', () => {
       // index drift would misattribute an outage to a stale index.
       const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
       jest.spyOn(console, 'error').mockImplementation(() => {});
-      elasticsearchService.isConnected.mockResolvedValue(true);
-      elasticsearchService.searchProducts.mockRejectedValue(new Error('ES Error'));
+      engine.isConnected.mockResolvedValue(true);
+      engine.searchProducts.mockRejectedValue(new Error('ES Error'));
       Product.countDocuments.mockReturnValue({ maxTimeMS: jest.fn().mockResolvedValue(29) });
 
       await SearchService.searchProducts({ search: 'brake' });
@@ -466,24 +472,24 @@ describe('SearchService Unit Tests', () => {
       console.error.mockRestore();
     });
 
-    it('should fall back to MongoDB when Elasticsearch is unavailable', async () => {
-      elasticsearchService.isConnected.mockResolvedValue(false);
+    it('should fall back to MongoDB when the engine is unavailable', async () => {
+      engine.isConnected.mockResolvedValue(false);
       
       const params = { search: 'test' };
       await SearchService.searchProducts(params);
 
-      expect(elasticsearchService.isConnected).toHaveBeenCalled();
+      expect(engine.isConnected).toHaveBeenCalled();
       expect(Product.find).toHaveBeenCalled();
     });
 
-    it('should fall back to MongoDB when Elasticsearch throws error', async () => {
-      elasticsearchService.isConnected.mockResolvedValue(true);
-      elasticsearchService.searchProducts.mockRejectedValue(new Error('ES Error'));
+    it('should fall back to MongoDB when the engine throws error', async () => {
+      engine.isConnected.mockResolvedValue(true);
+      engine.searchProducts.mockRejectedValue(new Error('ES Error'));
 
       const params = { search: 'test' };
       await SearchService.searchProducts(params);
 
-      expect(elasticsearchService.searchProducts).toHaveBeenCalled();
+      expect(engine.searchProducts).toHaveBeenCalled();
       // Should catch error and call Product.find
       expect(Product.find).toHaveBeenCalled();
     });
@@ -497,11 +503,11 @@ describe('SearchService Unit Tests', () => {
     it('includeInactive drops the isActive filter AND uses Mongo even when ES is up', async () => {
       // ES only indexes active products, so an admin list that must include inactive
       // items has to bypass ES and query the full Mongo collection.
-      elasticsearchService.isConnected.mockResolvedValue(true);
+      engine.isConnected.mockResolvedValue(true);
 
       await SearchService.searchProducts({}, { includeInactive: true });
 
-      expect(elasticsearchService.searchProducts).not.toHaveBeenCalled();
+      expect(engine.searchProducts).not.toHaveBeenCalled();
       expect(Product.find).toHaveBeenCalled();
       const queryArg = Product.find.mock.calls[0][0];
       expect(queryArg.isActive).toBeUndefined(); // no active/inactive constraint = all

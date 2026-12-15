@@ -2,7 +2,6 @@ import mongoose from "mongoose";
 import Product from "../models/Product.js";
 import Vehicle from "../models/Vehicle.js";
 import categoryRepository from "../repositories/categoryRepository.js";
-import elasticsearchService from "./elasticsearchService.js";
 import atlasSearchService, { normalizeList } from "./atlasSearchService.js";
 import categoryMappingService from "./categoryMappingService.js";
 import { expand as expandSynonyms, contentTokens } from "../config/searchSynonyms.js";
@@ -27,26 +26,41 @@ import { resolveSearchTerm } from "../utils/searchHelpers.js";
 let lastEsAvailability = null;
 
 /**
+ * Stand-in for "no search engine configured": always reports unavailable, so
+ * every caller below takes the MongoDB fallback — exactly what the removed
+ * Elasticsearch service did when ELASTICSEARCH_ENABLED was not 'true'. The other
+ * methods are never reached (every call site checks isConnected() first, or
+ * catches); they are here only so the contract is total and a stray call fails
+ * loudly instead of with "undefined is not a function".
+ */
+const NO_ENGINE = Object.freeze({
+  isConnected: async () => false,
+  searchProducts: async () => { throw new Error('No search engine configured (SEARCH_ENGINE is not "atlas")'); },
+  getSearchSuggestions: async () => { throw new Error('No search engine configured (SEARCH_ENGINE is not "atlas")'); },
+  getSearchAnalytics: async () => { throw new Error('No search engine configured (SEARCH_ENGINE is not "atlas")'); },
+  logSearchQuery: async () => {},
+  getIndexedDocumentCount: async () => null,
+});
+
+/**
  * Which search engine backs this deployment.
  *
- * `atlas` = MongoDB Atlas Search, `elastic` (default) = Elasticsearch. Both
- * implement the same six-method contract, so everything below — the fallback
- * ladder, the subtree expansion, the path metrics — is engine-agnostic and is
- * deliberately left untouched by the migration.
+ * `atlas` = MongoDB Atlas Search, the only engine since 2026-08-31 (the
+ * Elasticsearch service was deleted in 2026-12). Any other value, or unset,
+ * means no engine: every search runs the MongoDB fallback, as it did when
+ * Elasticsearch was disabled — dev and test environments rely on that.
  *
  * Resolved per call rather than captured at import time, so the engine can be
- * flipped by an environment variable ALONE. That matters operationally: if Atlas
- * Search misbehaves in production the rollback is a Railway variable change and a
- * restart, not a revert-and-redeploy, and it stays available for as long as both
- * engines are provisioned. It also lets a test exercise both paths in one file.
+ * switched by an environment variable ALONE: unsetting SEARCH_ENGINE and
+ * restarting drops search onto the Mongo fallback without a redeploy.
  */
 export function getSearchEngine() {
-  return process.env.SEARCH_ENGINE === 'atlas' ? atlasSearchService : elasticsearchService;
+  return process.env.SEARCH_ENGINE === 'atlas' ? atlasSearchService : NO_ENGINE;
 }
 
 /** Human-readable engine name, so an outage log names the thing that is actually down. */
 function engineLabel() {
-  return process.env.SEARCH_ENGINE === 'atlas' ? 'Atlas Search' : 'Elasticsearch';
+  return process.env.SEARCH_ENGINE === 'atlas' ? 'Atlas Search' : 'Search engine (none configured)';
 }
 
 /**
@@ -262,7 +276,7 @@ class SearchService {
     }
 
     // Broad text search across product fields + the matching category branch.
-    // Mirrors the Elasticsearch precision model (services/elasticsearchService.js)
+    // Mirrors the Atlas Search precision model (services/atlasSearchService.js)
     // so the fallback returns the same intuitive set. Whole-word match (\b…\b) so
     // short tokens like "led" hit the word "LED" but not substrings ("instal-led").
     if (search) {

@@ -48,10 +48,6 @@ jest.unstable_mockModule('../../services/cacheService.js', () => ({
   TTL: { PRODUCT_FEATURED: 3600, PRODUCT_OFFERS: 1800, BRANDS: 7200 },
 }));
 
-jest.unstable_mockModule('../../services/elasticsearchService.js', () => ({
-  default: { enabled: false }, // Force the MongoDB path
-}));
-
 // Dynamic imports AFTER the mocks are registered — this is the part `jest.mock()`
 // cannot express in ESM.
 const { default: productService } = await import('../../services/productService.js');

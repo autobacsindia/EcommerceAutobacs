@@ -190,9 +190,9 @@ It costs nothing and surfaces problems early. You will repeat it at cutover.
       ```
       ⚠️ Run it via `railway run` — the local `REDIS_URL` is the **queue** Redis,
       not the cache, so running it locally deletes 0 keys and looks like success.
-- [ ] Elasticsearch is a **separate** cluster and is unaffected — but confirm
-      search still works, and reindex if anything looks stale:
-      `npm run reindex-products`.
+- [ ] Search is Atlas Search, which lives in the cluster — the index must be
+      recreated on the new cluster (`npm run create-atlas-search-index -- --apply`),
+      then confirm with `npm run verify-atlas-search`.
 
 ## Phase 6 — Decommission the old account
 

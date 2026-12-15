@@ -18,7 +18,6 @@
  *   railway run node --import=dotenv/config scripts/run-wordpress-sync.js --apply --no-images
  *
  * After an --apply run, refresh read paths:
- *   npm run reindex-products            # originalPrice/price are ES-indexed
  *   # flush Redis route:* / public:* keys
  *
  * Requires MONGODB_URI (or MONGO_URI) + WooCommerce API config in the environment.
@@ -60,7 +59,7 @@ async function main() {
   if (!APPLY) {
     console.log('\n[DRY-RUN] Nothing was written. Re-run with --apply to sync for real.');
   } else {
-    console.log('\n[APPLIED] Sync complete. Next: `npm run reindex-products` and flush Redis route:* / public:* caches.');
+    console.log('\n[APPLIED] Sync complete. Next: flush Redis route:* / public:* caches.');
   }
 
   await mongoose.connection.close();

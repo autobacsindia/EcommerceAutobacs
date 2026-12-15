@@ -2,7 +2,6 @@ import dotenv from "dotenv";
 dotenv.config();
 
 import { connectWithRetry, preFlightIPCheck } from "./config/db.js";
-import elasticsearchService from "./services/elasticsearchService.js";
 import { app, cronService, adaptiveThrottlingService, setCronService } from "./app.js";
 import { initSentry } from "./config/sentry.js";
 import { validateEnvironment, logEnvironmentInfo } from "./config/validateEnv.js";
@@ -206,9 +205,6 @@ async function bootstrap() {
     } catch (e) {
       console.warn('⚠ Queue workers skipped:', e.message);
     }
-
-    // 6. Elasticsearch in background (optional, non-fatal)
-    elasticsearchService.testConnection().catch(() => {});
 
     // 5. Start HTTP server last, after all services are ready
     const PORT = process.env.PORT || 8080;

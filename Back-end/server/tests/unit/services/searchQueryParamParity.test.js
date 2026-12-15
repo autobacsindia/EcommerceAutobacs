@@ -12,10 +12,6 @@ import { jest } from '@jest/globals';
  * and cannot be satisfied by a coincidence in the fixtures.
  */
 
-jest.unstable_mockModule('../../../services/elasticsearchService.js', () => ({
-  default: { isConnected: jest.fn(), searchProducts: jest.fn(), getIndexedDocumentCount: jest.fn() },
-}));
-
 jest.unstable_mockModule('../../../services/categoryMappingService.js', () => ({
   default: {
     initialized: true,
