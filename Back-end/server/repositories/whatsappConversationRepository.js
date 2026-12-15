@@ -358,6 +358,29 @@ const whatsappConversationRepository = {
     return res.matchedCount ? 'new' : 'duplicate';
   },
 
+  /**
+   * WhatsApp did not deliver a message we sent (Waplify `message.failed`): the chat
+   * shows it as not delivered, with why, and waits for a person. Only a message that
+   * was sent or being sent moves; a retried event changes nothing more.
+   * @returns {Promise<boolean>} true when a message on this chat changed.
+   */
+  async markOutboundFailed(phone, waId, reason) {
+    const match = { dir: 'out', waId: String(waId).slice(0, 200), state: { $in: ['sent', 'sending'] } };
+    const res = await WhatsAppConversation.updateOne(
+      // The element must be there, or needsHuman would be set on any chat.
+      { _id: phone, messages: { $elemMatch: match } },
+      {
+        $set: {
+          'messages.$[m].state': 'failed',
+          'messages.$[m].note': `WhatsApp did not deliver it${reason ? `: ${reason}` : ''}`.slice(0, 300),
+          needsHuman: true,
+        },
+      },
+      { arrayFilters: [{ 'm.dir': match.dir, 'm.waId': match.waId, 'm.state': match.state }] },
+    );
+    return res.modifiedCount === 1;
+  },
+
   /** Flag a chat for staff without pausing the assistant. */
   flagNeedsHuman: (phone) => WhatsAppConversation.updateOne({ _id: phone }, { $set: { needsHuman: true } }),
 
