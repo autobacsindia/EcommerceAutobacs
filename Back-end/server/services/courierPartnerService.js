@@ -14,6 +14,7 @@
  * Editing where the money goes stamps bankChangedAt, and payments recorded soon
  * after carry a warning (BANK_CHANGE_WARN_DAYS, the same window as suppliers).
  */
+import crypto from 'node:crypto';
 import AppError from '../utils/AppError.js';
 import auditLogger from './auditLogger.js';
 import courierPartnerRepository from '../repositories/courierPartnerRepository.js';
@@ -22,7 +23,9 @@ import { cleanPayee, maskAccount } from '../utils/payee.js';
 import { STAFF_TEAMS } from '../config/staff.js';
 import { and, keysetPage, plainQuery, searchClauses, searchWords } from '../utils/listQuery.js';
 import { cleanRichTextWithin } from '../utils/richText.js';
-import { BANK_CHANGE_WARN_DAYS, cleanPayment, destination, nameKeyOf } from './supplierService.js';
+import { BANK_CHANGE_WARN_DAYS, cleanPayment, destination as payDestination, nameKeyOf } from './supplierService.js';
+import { checkAttachments } from './storage/attachmentCheck.js';
+import { putPrivateAsset, deletePrivateAsset, readPrivateAsset } from './storage/privateUploads.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
@@ -98,9 +101,16 @@ function cleanPartner(input = {}) {
     gstin,
     address: text(input.address, 500),
     notes: cleanNotes(input.notes),
-    payment: cleanPayment(input.payment, name),
+    payment: cleanPartnerPayment(input.payment, name),
   };
 }
+
+/** How we pay them: bank / UPI / add later as for suppliers, or by their saved QR. */
+const QR_PAYMENT = Object.freeze({ method: 'qr', upiId: '', accountName: '', accountNumber: '', accountLast4: '', ifsc: '', swift: '', bankName: '' });
+const cleanPartnerPayment = (raw, name) => (raw?.method === 'qr' ? { ...QR_PAYMENT } : cleanPayment(raw, name));
+
+/** Where the money goes — for a QR partner, which picture. */
+const destination = (p = {}, qr = null) => `${payDestination(p)}|${p.method === 'qr' ? qr?.sha256 || '' : ''}`;
 
 const plainAccount = (s) => (s?.payment?.accountNumber ? decryptField(s.payment.accountNumber) : '');
 
@@ -125,6 +135,9 @@ export function shape(s, viewer) {
       ifsc: s.payment?.ifsc || '',
       swift: s.payment?.swift || '',
       bankName: s.payment?.bankName || '',
+      // The picture itself: GET /courier-partners/:id/qr.
+      hasQr: Boolean(s.qr?.publicId),
+      qrUpdatedAt: s.qr?.uploadedAt || null,
     },
     active: s.active !== false,
     bankChangedAt: s.bankChangedAt || null,
@@ -158,7 +171,7 @@ export async function update(actor, id, input, req) {
   if (typeof input.active === 'boolean') set.active = input.active;
   // Adding the first details to a 'none' partner is not a change of destination.
   const changedBank = before.payment?.method !== 'none'
-    && destination({ ...before.payment, accountNumber: plainAccount(before) }) !== destination(clean.payment);
+    && destination({ ...before.payment, accountNumber: plainAccount(before) }, before.qr) !== destination(clean.payment, before.qr);
   if (changedBank) Object.assign(set, { bankChangedAt: new Date(), bankChangedByName: actor.name || '' });
   try {
     const doc = await courierPartnerRepository.update(id, set);
@@ -240,17 +253,99 @@ export async function payeeFor(id, now = Date.now()) {
   if (!s) throw fail(missing, 400);
   if (s.active === false) throw fail(`${s.name} is marked inactive — reactivate it in Courier partners first.`, 409);
   const p = s.payment || {};
+  const recent = s.bankChangedAt && now - new Date(s.bankChangedAt).getTime() < BANK_CHANGE_WARN_DAYS * 86400000;
+  const bankNotice = recent ? { at: s.bankChangedAt, byName: s.bankChangedByName || '' } : null;
+  if (p.method === 'qr' && s.qr?.publicId) {
+    // UPI with no ID, plus the QR (copied onto the payment by the caller). `qrKey` is
+    // set here, after cleanPayee, so it can only ever come from the saved picture.
+    const payee = { ...cleanPayee({ name: s.name, method: 'upi', upiId: '', phone: s.phone || '' }), qrKey: s.qr.sha256 };
+    return { partner: s, payee, qr: s.qr, bankNotice };
+  }
   if (p.method !== 'bank' && p.method !== 'upi') {
     return { partner: s, payee: cleanPayee({ name: s.name, method: '', phone: s.phone || '' }, { optional: true }), bankNotice: null };
   }
   const payee = p.method === 'upi'
     ? { name: s.name, method: 'upi', upiId: p.upiId, phone: s.phone || '' }
     : { name: s.name, method: 'bank', accountName: p.accountName, accountNumber: plainAccount(s), ifsc: p.ifsc, swift: p.swift, bankName: p.bankName, phone: s.phone || '' };
-  const recent = s.bankChangedAt && now - new Date(s.bankChangedAt).getTime() < BANK_CHANGE_WARN_DAYS * 86400000;
-  return { partner: s, payee: cleanPayee(payee), bankNotice: recent ? { at: s.bankChangedAt, byName: s.bankChangedByName || '' } : null };
+  return { partner: s, payee: cleanPayee(payee), bankNotice };
+}
+
+// The payment files' private folder (PAYMENT_FILES_FOLDER in paymentRequestService.js,
+// which imports this file — so not imported back).
+const PAYMENT_FILES_FOLDER = 'payment-requests';
+const resourceTypeOf = (contentType) => (contentType === 'application/pdf' ? 'raw' : 'image');
+const fetchUrl = async (url) => {
+  const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw new Error(`QR fetch failed: ${res.status}`);
+  return Buffer.from(await res.arrayBuffer());
+};
+
+/** The saved QR's bytes, shaped as an upload (for the copy each payment keeps). */
+export async function qrUpload(partner) {
+  const qr = partner?.qr;
+  try {
+    const buffer = await readPrivateAsset(qr, fetchUrl);
+    return { buffer, originalname: qr.name || `${partner.name} QR`, mimetype: qr.contentType, size: buffer.length };
+  } catch (err) {
+    console.error('[CourierPartner] saved QR unreadable:', err.message);
+    throw fail(`Could not read ${partner.name}'s saved QR just now — try again, or upload their QR again in Courier partners.`, 503);
+  }
+}
+
+/**
+ * Save (or replace) the partner's payment QR — one photo — and make QR the way we
+ * pay them. A different picture from before counts as a change of where the money
+ * goes (bankChangedAt), exactly like new bank details.
+ */
+export async function setQr(actor, id, file, input, req) {
+  if (!mayCorrect(actor)) throw fail('Only procurement, accounts, operations or an admin edit courier partners.', 403);
+  const why = accountsReason(actor, input);
+  if (!file?.buffer?.length) throw fail('Choose the QR code picture.', 400);
+  const [checked] = checkAttachments([file], { allowPdf: false, max: 1, noun: 'QR code' });
+  const before = await load(id, { account: true });
+  const sha256 = crypto.createHash('sha256').update(file.buffer).digest('hex');
+  const ref = await putPrivateAsset({
+    buffer: file.buffer,
+    folder: PAYMENT_FILES_FOLDER,
+    basename: `courier-qr-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${checked.ext}`,
+    contentType: checked.contentType,
+    cloudinaryPrivate: true,
+  });
+  const qr = {
+    publicId: ref.publicId, provider: ref.provider, url: ref.url || '', contentType: checked.contentType,
+    bytes: ref.bytes ?? file.buffer.length, name: checked.name, sha256, uploadedAt: new Date(), uploadedByName: actor.name || '',
+  };
+  const changedBank = before.payment?.method !== 'none'
+    && destination({ ...before.payment, accountNumber: plainAccount(before) }, before.qr) !== destination(QR_PAYMENT, qr);
+  const set = { qr, payment: { ...QR_PAYMENT }, updatedByName: actor.name || '' };
+  if (changedBank) Object.assign(set, { bankChangedAt: new Date(), bankChangedByName: actor.name || '' });
+  let doc;
+  try {
+    doc = await courierPartnerRepository.update(id, set);
+  } catch (err) {
+    await deletePrivateAsset({ publicId: qr.publicId, provider: qr.provider, resourceType: 'image' }).catch(() => {});
+    throw err;
+  }
+  // The old picture: every payment that used it holds its own copy.
+  if (before.qr?.publicId && before.qr.publicId !== qr.publicId) {
+    await deletePrivateAsset({ publicId: before.qr.publicId, provider: before.qr.provider, resourceType: resourceTypeOf(before.qr.contentType) }).catch(() => {});
+  }
+  const fields = changedBank ? ['payment QR'] : [];
+  auditLogger.logAction(req, 'UPDATE', 'CourierPartner', id, { bankChanged: changedBank, qr: true, ...(why ? { reason: why } : {}) });
+  if (!mayManageCouriers(actor)) await tellEdited(actor, doc, fields.length ? fields : ['payment QR'], why);
+  return shape(doc, actor);
+}
+
+/** The saved QR picture, streamed through us (never a public link). */
+export async function getQr(actor, id) {
+  if (!maySeeCouriers(actor)) throw fail('Not authorized.', 403);
+  const s = await load(id);
+  if (!s.qr?.publicId) throw fail('No QR saved for this courier partner.', 404);
+  const buffer = await readPrivateAsset(s.qr, fetchUrl);
+  return { buffer, contentType: s.qr.contentType, name: s.qr.name || `${s.name}-qr` };
 }
 
 /** Names of several partners (the admin's to-pay rows). */
 export const namesOf = (ids) => courierPartnerRepository.findNames(ids.filter((id) => /^[a-f0-9]{24}$/i.test(String(id))));
 
-export default { create, update, setActive, get, list, payeeFor, shape };
+export default { create, update, setActive, get, list, payeeFor, shape, setQr, getQr, qrUpload };

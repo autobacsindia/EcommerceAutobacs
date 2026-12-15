@@ -130,6 +130,10 @@ const PaymentRequestSchema = new mongoose.Schema(
       name: { type: String, default: '', maxlength: 120 },
       method: { type: String, enum: ['upi', 'bank', 'card', ''], default: '' },
       upiId: { type: String, default: '', maxlength: 100 },
+      // Paid by a courier partner's saved QR (no UPI ID): the picture's sha256, set
+      // only by the server (services/courierPartnerService.js payeeFor), never from
+      // input. Same key = same QR, so those payments may be paid in one transfer.
+      qrKey: { type: String, default: '', maxlength: 64 },
       accountName: { type: String, default: '', maxlength: 120 },
       accountNumber: { type: String, default: '', maxlength: 34 },
       ifsc: { type: String, default: '', maxlength: 11 },

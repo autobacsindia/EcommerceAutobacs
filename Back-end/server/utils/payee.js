@@ -142,6 +142,7 @@ export const payKeyOf = (payee = {}, ownId = '') => (payee.method !== 'upi' && p
   ? (payee.method === 'card' ? `card:${payee.cardLast4 || ''}:${String(payee.cardLabel || '').toLowerCase()}:${ownId}` : `none:${ownId}`)
   : payee.method === 'upi'
   // No UPI ID (paid by QR): nothing proves two such payees are one account, so
-  // each stays on its own (`ownId` = the request id) and is never batched.
-  ? (String(payee.upiId || '').trim() ? `upi:${String(payee.upiId).trim().toLowerCase()}` : `upi-qr:${ownId}`)
+  // each stays on its own (`ownId` = the request id) and is never batched — unless
+  // the server copied the SAME saved QR onto both (`qrKey`, a courier partner's QR).
+  ? (String(payee.upiId || '').trim() ? `upi:${String(payee.upiId).trim().toLowerCase()}` : `upi-qr:${payee.qrKey || ownId}`)
   : `bank:${String(payee.accountNumber || '').replace(/\s+/g, '')}:${String(payee.ifsc || payee.swift || '').trim().toUpperCase()}`);

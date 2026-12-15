@@ -11,7 +11,7 @@ import FilePicker from './FilePicker';
 import HoldLine from './HoldLine';
 import { SupplierForm } from './SupplierDirectory';
 import {
-  COURIER_TABS, courierKeys, courierPayLine, listCourierPartners, listCourierPayments, saveCourierPartner, setCourierActive,
+  COURIER_TABS, courierKeys, courierPayLine, courierQrHref, uploadCourierQr, listCourierPartners, listCourierPayments, saveCourierPartner, setCourierActive,
   type CourierPartner,
 } from './couriers';
 
@@ -172,7 +172,7 @@ export default function CourierPartners({ canEdit }: { canEdit: boolean }) {
 
   if (editing) {
     return (
-      <SupplierForm<CourierPartner> noun="courier partner" supplier={editing === 'new' ? undefined : editing} save={saveCourierPartner}
+      <SupplierForm<CourierPartner> noun="courier partner" supplier={editing === 'new' ? undefined : editing} save={saveCourierPartner} qr={{ upload: uploadCourierQr, href: courierQrHref }}
         onDone={async (p) => { setEditing(null); setNotice(`Saved ${p.name}.`); await refresh(); }} onCancel={() => setEditing(null)} />
     );
   }

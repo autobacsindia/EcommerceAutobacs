@@ -4,7 +4,7 @@ import EntityLink from '@/components/ui/EntityLink';
 import { useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ChevronLeft, Loader2, Paperclip } from 'lucide-react';
-import { STATUS_TONE, errorMessage, paymentKeys, postForm, rupees, toLocalInput, fromLocalInput } from './api';
+import { STATUS_TONE, errorMessage, fileHref, paymentKeys, postForm, rupees, toLocalInput, fromLocalInput, type PaymentRequest } from './api';
 import { DealLine } from './DealSummary';
 import FilePicker from './FilePicker';
 import HoldLine from './HoldLine';
@@ -41,6 +41,24 @@ const newClickKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in cryp
  * One payee's approved payments: tick some, pay them in one transfer. Suppliers by
  * default; the courier queue passes its own `load` / `queryKey` / wording.
  */
+/**
+ * Paid by QR (no UPI ID — e.g. a courier partner's saved QR): the picture to scan.
+ * The server only lets one transfer cover payments with the same saved QR, so the
+ * first ticked payment's QR is the one for all of them.
+ */
+function ScanQr({ rows }: { rows: PaymentRequest[] }) {
+  const r = rows.find((x) => x.payee?.method === 'upi' && !x.payee?.upiId && x.files?.some((f) => f.kind === 'qr'));
+  const f = r?.files.find((x) => x.kind === 'qr');
+  if (!r || !f) return null;
+  return (
+    <div className="flex items-center gap-3">
+      {/* eslint-disable-next-line @next/next/no-img-element -- a private picture streamed by our API */}
+      <img src={fileHref(r.id, f.id)} alt={`${r.payee.name} payment QR`} className="h-40 w-40 rounded-lg border border-gray-200 bg-white object-contain" />
+      <p className="text-sm text-gray-700">Scan this QR to pay <strong>{r.payee.name}</strong>.</p>
+    </div>
+  );
+}
+
 export function GroupDetail({
   id, canPay, onBack, load = getPayGroup, queryKey = payQueueKeys.group(id), backLabel = 'All suppliers', noun = 'supplier',
 }: {
@@ -166,6 +184,7 @@ export function GroupDetail({
 
           {canPay && (
             <form onSubmit={pay} aria-label="Pay ticked payments" className="space-y-3 rounded-xl border border-gray-200 bg-white p-4">
+              <ScanQr rows={chosen} />
               <p className="text-sm text-gray-800">Ticked: <strong>{chosen.length}</strong> · Total to send: <strong className="text-lg">{rupees(total)}</strong></p>
               <p className="text-xs text-gray-500">Send this amount in one transfer from the company bank / Razorpay, then record it. Unticked payments stay here for later.</p>
               <div className="grid gap-3 sm:grid-cols-2">

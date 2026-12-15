@@ -790,7 +790,9 @@ export async function createExpense(actor, input, uploaded, req) {
     if (seen) return shape(seen, actor);
   }
 
-  const { files, kinds } = filesFrom(uploaded);
+  // A courier partner paid by its saved QR: the payment carries its own copy of the
+  // picture (the partner's may be replaced later); a QR sent with it is ignored.
+  const { files, kinds } = filesFrom(courier?.qr ? { ...uploaded, qr: [await couriers.qrUpload(courier.partner)] } : uploaded);
   requireUpiOrQr(payee, kinds, { optional: true });
   if (claim) claims.checkClaimBill(claim.reimbursement, amount, kinds);
   const stored = await storeFiles(files, kinds, actor);
@@ -1417,12 +1419,15 @@ const PAYEE_PINNED = Object.freeze(['name', 'method', 'upiId', 'accountNumber', 
  * request edited after they opened it (a new amount, a new bank account) is
  * refused rather than recorded as paid with figures nobody looked at.
  */
-const payFacts = (r) => [r.amount, r.currency || BASE_CURRENCY, r.foreignAmount ?? null, ...PAYEE_PINNED.map((k) => r.payee?.[k] || '')];
+// A saved-QR payee adds its QR fingerprint (left out otherwise, so every older
+// record keeps the payVersion it had).
+const payFacts = (r) => [r.amount, r.currency || BASE_CURRENCY, r.foreignAmount ?? null, ...PAYEE_PINNED.map((k) => r.payee?.[k] || ''), ...(r.payee?.qrKey ? [r.payee.qrKey] : [])];
 export const payVersionOf = (r) => crypto.createHash('sha256').update(JSON.stringify(payFacts(r))).digest('hex').slice(0, 20);
 /** The same facts as a compare-and-set filter: the write lands only if none changed since the read. */
 function payPinned(r) {
   const f = { amount: r.amount, currency: r.currency ? r.currency : { $in: [BASE_CURRENCY, null] }, foreignAmount: r.foreignAmount ?? null };
   for (const k of PAYEE_PINNED) f[`payee.${k}`] = r.payee?.[k] ? r.payee[k] : { $in: ['', null] };
+  f['payee.qrKey'] = r.payee?.qrKey ? r.payee.qrKey : { $in: ['', null] };
   return f;
 }
 
@@ -1838,6 +1843,9 @@ export async function update(actor, id, input = {}, uploaded = {}, req) {
     supplier = picked.supplier._id;
   } else if (input.payee) {
     payee = cleanPayee(input.payee, { optional: isExpense });
+    // The saved-QR fingerprint is the server's own (never input): the same pay details
+    // sent back unchanged keep it.
+    if (r0.payee?.qrKey && PAYEE_PINNED.every((k) => (payee[k] || '') === (r0.payee[k] || ''))) payee = { ...payee, qrKey: r0.payee.qrKey };
     if (payKeyOf(payee, 'x') !== payKeyOf(r0.payee, 'x')) { supplier = null; bankNotice = null; }
   }
   if (customNow) checkCustomPayee(payee);
@@ -1860,6 +1868,9 @@ export async function update(actor, id, input = {}, uploaded = {}, req) {
   const { files: newFiles, kinds: newKinds } = filesFrom(uploaded);
   const kept = (r0.files || []).filter((f) => !removing.includes(f));
   if (newKinds.includes('qr') && kept.some((f) => f.kind === 'qr')) throw fail('Remove the old QR code before attaching a new one.', 400);
+  // The partner's saved QR removed or replaced by hand: no longer provably the same
+  // account as the partner's other payments — this one is paid on its own.
+  if (payee.qrKey && (removing.some((f) => f.kind === 'qr') || newKinds.includes('qr'))) payee = { ...payee, qrKey: '' };
   requireUpiOrQr(payee, [...kept.map((f) => f.kind), ...newKinds], { optional: isExpense });
   // The bill rule is checked on what the request will carry after this edit.
   if (claim) claims.checkClaimBill(claim.reimbursement, amount, [...kept.map((f) => f.kind), ...newKinds]);

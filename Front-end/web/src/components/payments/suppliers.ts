@@ -8,8 +8,11 @@ import type { CreditBalance } from './credit';
  * people who edit suppliers (procurement, admin).
  */
 export type SupplierPayment = {
-  /** 'none': saved from a price enquiry — bank or UPI must be added before paying them. */
-  method: 'bank' | 'upi' | 'none';
+  /**
+   * 'none': saved from a price enquiry — bank or UPI must be added before paying them.
+   * 'qr': courier partners only — paid by scanning their saved QR (`hasQr`).
+   */
+  method: 'bank' | 'upi' | 'qr' | 'none';
   upiId: string;
   accountName: string;
   /** Empty unless the viewer may edit suppliers. */
@@ -19,6 +22,8 @@ export type SupplierPayment = {
   /** A foreign bank's SWIFT code — set instead of `ifsc` ('' on older suppliers). */
   swift: string;
   bankName: string;
+  /** Courier partners: a QR picture is saved (GET /courier-partners/:id/qr). */
+  hasQr?: boolean;
 };
 
 export type Supplier = {
