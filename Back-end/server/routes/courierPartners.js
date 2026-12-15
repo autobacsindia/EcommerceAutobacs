@@ -3,7 +3,7 @@ import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
 import { authenticatedUserRateLimit } from '../middleware/rateLimitMiddleware.js';
 import {
-  concurrentUploadGuard, attachmentSizeGuard, uploadPaymentRequestFiles, handleAttachmentError,
+  concurrentUploadGuard, attachmentSizeGuard, uploadPaymentRequestFiles, uploadCourierQr, handleAttachmentError,
 } from '../middleware/uploadMiddleware.js';
 import * as partners from '../services/courierPartnerService.js';
 import * as pr from '../services/paymentRequestService.js';
@@ -62,6 +62,23 @@ router.put('/:id', asyncHandler(async (req, res) => {
 // POST /courier-partners/:id/active { active: boolean }
 router.post('/:id/active', asyncHandler(async (req, res) => {
   res.json({ success: true, partner: await partners.setActive(req.user, req.params.id, req.body?.active === true, req) });
+}));
+
+// POST /courier-partners/:id/qr — multipart: qr (one photo), reason (accounts)
+//   Save / replace their payment QR; QR becomes how we pay them.
+router.post('/:id/qr', concurrentUploadGuard, attachmentSizeGuard, uploadCourierQr, handleAttachmentError, asyncHandler(async (req, res) => {
+  res.json({ success: true, partner: await partners.setQr(req.user, req.params.id, req.files?.qr?.[0], req.body || {}, req) });
+}));
+
+// GET /courier-partners/:id/qr — the saved QR picture
+router.get('/:id/qr', asyncHandler(async (req, res) => {
+  const { buffer, contentType, name } = await partners.getQr(req.user, req.params.id);
+  res.set({
+    'Content-Type': contentType,
+    'Content-Disposition': `inline; filename="${String(name).replace(/[^\w.-]+/g, '_')}"`,
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.send(buffer);
 }));
 
 // POST /courier-partners/:id/payments — multipart: amount (₹), description, clientId, team? (admin), bill (files)

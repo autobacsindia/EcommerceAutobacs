@@ -31,7 +31,8 @@ const CourierPartnerSchema = new mongoose.Schema(
     payment: {
       // 'none': saved before we know how to pay them — a payment can still be
       // recorded (accounts fills the details in), but it cannot be paid together.
-      method: { type: String, enum: ['bank', 'upi', 'none'], required: true },
+      // 'qr': paid by scanning their payment QR (`qr` below) — owner, 2026-12-15.
+      method: { type: String, enum: ['bank', 'upi', 'qr', 'none'], required: true },
       upiId: { type: String, default: '', maxlength: 100 },
       accountName: { type: String, default: '', maxlength: 120 },
       accountNumber: { type: String, default: '', select: false, set: encryptField },
@@ -39,6 +40,25 @@ const CourierPartnerSchema = new mongoose.Schema(
       ifsc: { type: String, default: '', maxlength: 11 },
       swift: { type: String, default: '', maxlength: 11 },
       bankName: { type: String, default: '', maxlength: 120 },
+    },
+
+    // Their payment QR picture (private storage). Each payment recorded for the
+    // partner gets its OWN copy, so replacing this never changes a past payment.
+    // `sha256` of the picture names the account: payments carrying the same QR may
+    // be paid in one transfer (utils/payee.js payKeyOf).
+    qr: {
+      type: new mongoose.Schema({
+        publicId: { type: String, required: true },
+        provider: { type: String, required: true },
+        url: { type: String, default: '' },
+        contentType: { type: String, required: true },
+        bytes: { type: Number, required: true },
+        name: { type: String, default: '', maxlength: 200 },
+        sha256: { type: String, required: true },
+        uploadedAt: { type: Date, default: Date.now },
+        uploadedByName: { type: String, default: '' },
+      }, { _id: false }),
+      default: null,
     },
 
     active: { type: Boolean, default: true },
