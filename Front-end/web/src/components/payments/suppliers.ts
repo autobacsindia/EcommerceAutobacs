@@ -43,6 +43,8 @@ export type Supplier = {
 
 export type SupplierInput = Omit<Supplier, 'id' | 'credit' | 'active' | 'bankChangedAt' | 'bankChangedBy' | 'updatedAt' | 'can' | 'payment'> & {
   payment: Omit<SupplierPayment, 'accountMasked'>;
+  /** Why it was changed (edits). Required on the server when Accounts corrects it. */
+  reason?: string;
 };
 
 export type PayGroup = {

@@ -153,7 +153,9 @@ describe('Courier partner payments', () => {
       expect((await accounts.session.post('/courier-partners', { ...DTDC, name: 'Xpress' })).status).toBe(403);
       expect((await sales.session.post('/courier-partners', { ...DTDC, name: 'Xpress' })).status).toBe(403);
       expect((await operations.session.put(`/courier-partners/${p.id}`, { ...DELHIVERY, contactPerson: 'Anil' })).status).toBe(200);
-      expect((await accounts.session.put(`/courier-partners/${p.id}`, DELHIVERY)).status).toBe(403);
+      // Accounts corrects a partner too (owner 2026-12-15), only with a reason; never adds one.
+      expect((await accounts.session.put(`/courier-partners/${p.id}`, DELHIVERY)).status).toBe(400);
+      expect((await sales.session.put(`/courier-partners/${p.id}`, { ...DELHIVERY, reason: 'x x x' })).status).toBe(403);
       const list = await accounts.session.get('/courier-partners');
       expect(list.status).toBe(200);
       expect(list.body.partners.map((x) => x.name).sort()).toEqual(['Blue Dart', 'DTDC', 'Delhivery']);

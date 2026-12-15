@@ -13,7 +13,7 @@ const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:
 const label = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500';
 
 /**
- * Admin: correct a PAID payment's record — how it was paid, the reference / UTR,
+ * Admin or accounts: correct a PAID payment's record — how it was paid, the reference / UTR,
  * the payment screenshots, a note. The amount and who was paid are not here on
  * purpose: the money has left. The one exception is a foreign bill's rupees —
  * the admin's own record of the bank debit, so a typo in it can be fixed (logged).
@@ -34,6 +34,8 @@ export default function EditPaidPayment({ r, onDone, onCancel }: { r: PaymentReq
   const [add, setAdd] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // One id per opened form: a double-pressed Save lands once (the server checks it).
+  const [formKey] = useState(() => `ep-${r.id}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
   // A newly added screenshot is read: correcting the record is why it was added, so its
   // values replace the old ones in the boxes — still only saved when the admin presses Save.
   const slip = useSlipReader({
@@ -55,7 +57,8 @@ export default function EditPaidPayment({ r, onDone, onCancel }: { r: PaymentReq
     form.append('method', method);
     form.append('reference', reference.trim());
     if (at) form.append('transactionAt', fromLocalInput(at));
-    if (note.trim()) form.append('note', note.trim());
+    form.append('reason', note.trim());
+    form.append('formKey', formKey);
     if (foreign && debit.trim() && Number(debit) !== r.amount) form.append('rupees', debit.trim());
     if (abroad && account.trim() !== abroad.label) form.append('accountLabel', account.trim());
     if (remove.length) form.append('removeFileIds', JSON.stringify(remove));
@@ -123,7 +126,7 @@ export default function EditPaidPayment({ r, onDone, onCancel }: { r: PaymentReq
           <p className="text-xs text-gray-600">This payment already has {MAX_ATTACHMENTS_PER_RECORD} files. Tick one to remove before adding another.</p>
         )}
       </div>
-      <textarea aria-label="Why the change" className={input} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why the change (optional, kept in the history)" />
+      <textarea aria-label="Why the change" className={input} rows={2} required minLength={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why the change (kept in the history; whoever raised it is told)" />
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <div className="flex gap-2">
         <button type="submit" disabled={busy} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">

@@ -291,18 +291,18 @@ const paymentRequestRepository = {
   findHistories: (ids) => PaymentRequest.find({ _id: { $in: ids } }).select('history').lean(),
 
   /** The paid requests recorded by one transfer (payBatch). */
-  findPaidBatch: (batch) => PaymentRequest.find({ status: 'paid', 'payment.batch': batch }).select('_id number').lean(),
+  findPaidBatch: (batch) => PaymentRequest.find({ status: 'paid', 'payment.batch': batch }).select('_id number amount').lean(),
 
   /** Inside a transaction: drop payment screenshots (by stored file) from a paid request. */
-  pullProofsInSession: (id, publicIds, session) => PaymentRequest.findOneAndUpdate(
-    { _id: id, status: 'paid' },
+  pullProofsInSession: (id, publicIds, session, pin = {}) => PaymentRequest.findOneAndUpdate(
+    { _id: id, status: 'paid', ...pin },
     { $pull: { files: { kind: 'proof', publicId: { $in: publicIds } } } },
     { new: true, session },
   ).lean(),
 
   /** Inside a transaction: change a paid request's payment details, add screenshots, log it. */
-  editPaidInSession: (id, set, entry, newFiles, session) => PaymentRequest.findOneAndUpdate(
-    { _id: id, status: 'paid' },
+  editPaidInSession: (id, set, entry, newFiles, session, pin = {}) => PaymentRequest.findOneAndUpdate(
+    { _id: id, status: 'paid', ...pin },
     { $set: set, $push: { history: entry, ...(newFiles.length ? { files: { $each: newFiles } } : {}) } },
     { new: true, session },
   ).lean(),

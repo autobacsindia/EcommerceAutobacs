@@ -145,6 +145,16 @@ const mayEdit = (u, t) => t.status === 'pending' && (
   || idOf(t.recordedBy) === idOf(u?._id) || (!!t.salesUser && idOf(t.salesUser) === idOf(u?._id))
 );
 
+/*
+  Accounts corrects anyone's entry (owner decision 2026-12-15): Accounts and the admin may
+  fix the UTR, the date paid and the note while it waits AND after it is confirmed (the
+  order's own record of the transfer follows in the same transaction). The amount is the
+  order total and never edited; withdrawing stays with mayEdit (only while it waits).
+  Someone correcting a transfer they did not record gives a reason.
+*/
+const mayCorrect = (u, t) => mayVerify(u) && ['pending', 'confirmed'].includes(t.status);
+const mayChange = (u, t) => mayEdit(u, t) || mayCorrect(u, t);
+
 export function shape(t, viewer) {
   const open = t.status === 'pending' && mayVerify(viewer);
   return {
@@ -167,7 +177,7 @@ export function shape(t, viewer) {
     reviewNote: t.reviewNote || '',
     files: (t.files || []).map((f) => ({ id: idOf(f._id), name: f.name || '', contentType: f.contentType, bytes: f.bytes })),
     slipRead: t.slipRead || null,
-    can: { confirm: open, reject: open, edit: mayEdit(viewer, t), withdraw: mayEdit(viewer, t) },
+    can: { confirm: open, reject: open, edit: mayChange(viewer, t), withdraw: mayEdit(viewer, t) },
     editableUntil: null, // no time limit any more
   };
 }
@@ -175,10 +185,10 @@ export function shape(t, viewer) {
 // ── Chat ────────────────────────────────────────────────────────────────────
 
 /** #accounts (who confirms) and #GTM (who sold it), threaded by order. Never blocks money. */
-async function tellChat(t, action, text, { mentionSeller = false } = {}) {
+async function tellChat(t, action, text, { mentionSeller = false, mention = [] } = {}) {
   try {
     const admins = (await userRepository.findChatUsers()).filter((u) => u.role === 'admin').map((u) => idOf(u));
-    const mentions = [...admins, ...(mentionSeller && t.salesUser ? [idOf(t.salesUser)] : [])];
+    const mentions = [...new Set([...admins, ...(mentionSeller && t.salesUser ? [idOf(t.salesUser)] : []), ...mention.filter(Boolean)])];
     await Promise.all(['team:accounts', 'team:sales'].map((space) => postSystemMessage(space, text, {
       key: `banktransfer-${idOf(t._id)}-${action}${action === 'edited' ? `-${(t.history || []).length}` : ''}`,
       mentions,
@@ -392,20 +402,27 @@ export async function recordExtraChargeTransfer(actor, extraId, input = {}, file
   return shape(doc, actor);
 }
 
-/** Fix the UTR, the date paid or the note on a transfer accounts has not checked yet. */
+/**
+ * Fix the UTR, the date paid or the note: the recorder & co. while accounts has not
+ * checked it (mayEdit); accounts and the admin also after it is confirmed (mayCorrect).
+ */
 export async function editBankTransfer(actor, id, input = {}, req) {
   const t0 = await loadVisible(actor, id);
-  if (!mayEdit(actor, t0)) {
+  if (!mayChange(actor, t0)) {
     throw fail(t0.status !== 'pending'
-      ? 'Accounts has already checked this transfer, so it can no longer be edited.'
-      : 'Only whoever recorded it, the salesman on the order, the GTM head or the admin can edit it.', 403);
+      ? (t0.status === 'confirmed' ? 'Accounts has already checked this transfer — only accounts or the admin can correct it now.' : 'A rejected or withdrawn transfer cannot be edited — record it again.')
+      : 'Only whoever recorded it, the salesman on the order, the GTM head, accounts or the admin can edit it.', 403);
   }
+  // Accounts correcting an entry they could not otherwise touch (anyone's, or a confirmed
+  // one): say why, and whoever recorded it is told. The recorder & co. edit as before.
+  const viaAccounts = !mayEdit(actor, t0) && !isAdmin(actor);
+  const reason = String(input.reason || '').replace(/\s+/g, ' ').trim().slice(0, 500);
   const set = {};
   const changes = [];
   if (input.reference != null && String(input.reference).trim() !== t0.reference) {
     const { reference, referenceKey } = cleanReference(input.reference);
-    const dup = await bankTransferRepository.findActiveByReference(referenceKey);
-    if (dup && idOf(dup._id) !== idOf(t0._id)) throw fail(`This UTR is already recorded on order ${dup.orderNumber}.`, 409);
+    const dup = await bankTransferRepository.findActiveByReference(referenceKey, t0._id);
+    if (dup) throw fail(`This UTR is already recorded on order ${dup.orderNumber}.`, 409);
     Object.assign(set, { reference, referenceKey });
     changes.push(`UTR ${t0.reference} → ${reference}`);
     markEdited(t0.slipRead, set, 'reference');
@@ -419,19 +436,59 @@ export async function editBankTransfer(actor, id, input = {}, req) {
     changes.push('note');
   }
   if (!changes.length) return shape(t0, actor);
+  if (viaAccounts && reason.length < 3) throw fail('Say why you are changing it — whoever recorded it is told.', 400);
 
+  const entry = { at: new Date(), by: actor._id, byName: actor.name || '', action: 'edited', note: [changes.join(', '), reason && `Reason: ${reason}`].filter(Boolean).join(' — ') };
   let t;
   try {
-    t = await bankTransferRepository.updatePendingIf(t0._id, t0.updatedAt, set,
-      { at: new Date(), by: actor._id, byName: actor.name || '', action: 'edited', note: changes.join(', ') });
+    t = t0.status === 'pending'
+      ? await bankTransferRepository.updatePendingIf(t0._id, t0.updatedAt, set, entry)
+      : await correctConfirmed(t0, set, entry);
   } catch (err) {
     if (err?.code === 11000) throw fail('This UTR was just recorded on another order.', 409);
     throw err;
   }
   if (!t) throw fail('This transfer was just updated — refresh and try again.', 409);
-  auditLogger.logAction(req, 'UPDATE', 'BankTransfer', idOf(t._id), { change: 'edited', fields: changes });
-  await tellChat(t, 'edited', `✏️ ${t.orderNumber} — ${actor.name} corrected the bank transfer: ${changes.join(', ')}.`);
+  auditLogger.logAction(req, 'UPDATE', 'BankTransfer', idOf(t._id), { change: 'edited', fields: changes, fromStatus: t0.status, ...(reason ? { reason } : {}) });
+  await tellChat(t, 'edited', `✏️ ${t.orderNumber} — ${actor.name} corrected the ${t0.status === 'confirmed' ? 'confirmed ' : ''}bank transfer: ${changes.join(', ')}.${reason ? ` Reason: “${reason.slice(0, 200)}”.` : ''}`,
+    { mention: idOf(t0.recordedBy) === idOf(actor?._id) ? [] : [idOf(t0.recordedBy)] });
   return shape(t, actor);
+}
+
+/**
+ * A confirmed transfer's UTR / date, and the order's own copy of them, in one
+ * transaction: the order must never show a different UTR from the transfer. The
+ * order's paid status and amount are not touched.
+ */
+async function correctConfirmed(t0, set, entry) {
+  const session = await mongoose.startSession();
+  let t = null;
+  try {
+    await session.withTransaction(async () => {
+      t = await bankTransferRepository.model.findOneAndUpdate(
+        { _id: t0._id, status: 'confirmed', updatedAt: t0.updatedAt },
+        { $set: set, $push: { history: entry } },
+        { new: true, session },
+      ).lean();
+      if (!t || t0.extraCharge) return;
+      const orderSet = {};
+      if (set.reference) orderSet['offlinePayment.reference'] = set.reference;
+      if (set.paidOn) orderSet['offlinePayment.paidOn'] = set.paidOn;
+      if (Object.keys(orderSet).length) {
+        await orderRepository.model.updateOne({ _id: t0.order, 'offlinePayment.transfer': t0._id }, { $set: orderSet }, { session });
+      }
+      if (set.reference) {
+        await orderRepository.model.updateOne(
+          { _id: t0.order, 'paymentVerification.source': 'bank_transfer', 'paymentVerification.reference': t0.reference },
+          { $set: { 'paymentVerification.reference': set.reference } },
+          { session },
+        );
+      }
+    });
+  } finally {
+    await session.endSession();
+  }
+  return t;
 }
 
 /**

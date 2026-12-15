@@ -58,6 +58,8 @@ const isAdmin = (u) => u?.role === 'admin';
 const onTeam = (u, team) => u?.role === 'staff' && u.staff?.active === true && u.staff.team === team;
 export const mayChange = (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.PROCUREMENT);
 export const maySee = (u) => mayChange(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS);
+/** Correct an open bill: procurement & the admin, and Accounts (owner decision 2026-12-15) — with a reason. */
+export const mayEdit = (u) => mayChange(u) || onTeam(u, STAFF_TEAMS.ACCOUNTS);
 const roleOf = (u) => (isAdmin(u) ? 'admin' : u?.staff?.team || '');
 
 const entry = (actor, action, note = '') => ({
@@ -192,9 +194,9 @@ async function discard(files) {
 // ── Chat ─────────────────────────────────────────────────────────────────────
 
 /** Posted in procurement's and accounts' team spaces. Best-effort: chat never blocks a save. */
-async function tellChat(key, message) {
+async function tellChat(key, message, mentions = []) {
   try {
-    await Promise.all(['team:procurement', 'team:accounts'].map((space) => postSystemMessage(space, message, { key: `${key}-${space}` })));
+    await Promise.all(['team:procurement', 'team:accounts'].map((space) => postSystemMessage(space, message, { key: `${key}-${space}`, mentions: mentions.filter(Boolean) })));
   } catch (err) {
     console.error('[SupplierBill] chat update failed (ignored):', err.message);
   }
@@ -280,7 +282,7 @@ export function shape(bill, viewer, requests = [], { now = new Date(), withHisto
     can: {
       // With no amount yet, Pay first asks for it (the payment itself is refused until then).
       pay: canChange && (!known || leftToAskPaise > 0),
-      edit: canChange,
+      edit: mayEdit(viewer) && bill.status === 'open',
       // Only while nothing is asked for or paid on it.
       cancel: canChange && bill.reservedPaise === 0,
     },
@@ -374,7 +376,7 @@ const MOVED = 'Someone has just changed this bill. Refresh to see the latest, th
  * what is already asked for or paid — checked in the same write (compare-and-set).
  */
 export async function update(actor, id, input = {}, uploaded = [], req) {
-  if (!mayChange(actor)) throw fail('Only procurement changes supplier bills.', 403);
+  if (!mayEdit(actor)) throw fail('Only procurement, accounts or the admin change supplier bills.', 403);
   const b0 = await loadBill(id);
   if (b0.status !== 'open') throw fail('A cancelled bill cannot be changed.', 409);
   if (input.rev != null && input.rev !== '' && Number(input.rev) !== (b0.rev || 0)) throw fail(MOVED, 409);
@@ -425,6 +427,10 @@ export async function update(actor, id, input = {}, uploaded = [], req) {
   const stored = await storeBills(uploaded, actor, { existing: (b0.files || []).length });
   if (stored.length) said.push(`${stored.length} file${stored.length > 1 ? 's' : ''} added`);
   if (!said.length) return shape(b0, actor);
+  // Accounts corrects procurement's bill: why, kept in the history and told in chat.
+  const why = String(input.reason || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  const fromAccounts = !mayChange(actor);
+  if (fromAccounts && why.length < 3) { await discard(stored); throw fail('Say why you are changing it — procurement is told.', 400); }
   if (set.amountPaise != null) set.settled = (b0.paidPaise || 0) >= amountPaise;
 
   let b;
@@ -435,7 +441,7 @@ export async function update(actor, id, input = {}, uploaded = [], req) {
       { rev: b0.rev || 0, status: 'open', reservedPaise: amountPaise == null ? 0 : { $lte: amountPaise } },
       {
         $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}), $inc: { rev: 1 },
-        $push: { history: entry(actor, 'changed', said.join('; ')), ...(stored.length ? { files: { $each: stored } } : {}) },
+        $push: { history: entry(actor, 'changed', [said.join('; '), why && `Reason: ${why}`].filter(Boolean).join(' — ')), ...(stored.length ? { files: { $each: stored } } : {}) },
       });
   } catch (err) {
     await discard(stored);
@@ -453,7 +459,11 @@ export async function update(actor, id, input = {}, uploaded = [], req) {
     }
     throw fail(MOVED, 409);
   }
-  auditLogger.logAction(req, 'UPDATE', 'SupplierBill', b._id, { changes: said });
+  auditLogger.logAction(req, 'UPDATE', 'SupplierBill', b._id, { changes: said, ...(why ? { reason: why } : {}) });
+  if (fromAccounts) {
+    await tellChat(`bill-${idOf(b._id)}-edited-${b.rev}`,
+      `✏️ ${actor.name || 'Accounts'} (accounts) corrected supplier bill ${b.number || ''} (${b.supplierName || 'supplier'}): ${said.join('; ')}. Reason: “${why.slice(0, 200)}”.`, [idOf(b.createdBy)]);
+  }
   const synced = await resync(b);
   return shape(synced?.bill || b, actor, synced?.requests || []);
 }

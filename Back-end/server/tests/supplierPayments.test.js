@@ -184,9 +184,10 @@ describe('Supplier directory and one-transfer payments', () => {
       const seen = (await accounts.session.get('/suppliers')).body.suppliers[0];
       expect(seen.payment.accountNumber).toBe('');
       expect(seen.payment.accountMasked).toMatch(/9012$/);
-      expect(seen.can.edit).toBe(false);
+      // Accounts corrects a saved supplier (owner 2026-12-15) but does not add new ones.
+      expect(seen.can.edit).toBe(true);
       expect((await accounts.session.post('/suppliers', { ...ARB, name: 'X Co' })).status).toBe(403);
-      expect((await accounts.session.post(`/suppliers/${s.id}/active`, { active: false })).status).toBe(403);
+      expect((await accounts.session.post(`/suppliers/${s.id}/active`, { active: false })).status).toBe(200);
       // Other teams: only the payment form's picker (a name start), never the directory.
       expect((await ops.session.get('/suppliers')).body.suppliers).toEqual([]);
       expect((await ops.session.get(`/suppliers/${s.id}`)).status).toBe(403);
@@ -433,16 +434,20 @@ describe('Supplier directory and one-transfer payments', () => {
       expect((await procurement.session.put(`/payment-requests/${r.id}`, { reason: "Correction", amount: 1100 })).status).toBe(200);
       const r2 = (await raised({ amount: 500, payee: OTHER_BANK })).body.request;
       const approved = await accounts.session.post(`/payment-requests/${r2.id}/approve`);
-      expect(approved.body.request.can.edit).toBe(false);
+      // Accounts may still correct it (owner 2026-12-15); the requester may not.
+      expect(approved.body.request.can.edit).toBe(true);
+      expect((await procurement.session.get(`/payment-requests/${r2.id}`)).body.request.can.edit).toBe(false);
       const again = await procurement.session.put(`/payment-requests/${r2.id}`, { reason: "Correction", amount: 600 });
       expect(again.status).toBe(403);
       expect((await PaymentRequest.findById(r2.id).lean()).amount).toBe(500);
     });
 
-    it('the admin cannot edit an approved one either; paid is never edited', async () => {
+    it('the admin and accounts correct an approved one (it stays approved); paid is never edited', async () => {
       const r = (await raised({ amount: 1000, payee: OTHER_BANK })).body.request;
       await accounts.session.post(`/payment-requests/${r.id}/approve`);
-      expect((await admin.session.put(`/payment-requests/${r.id}`, { reason: "Correction", description: 'typo fixed' })).status).toBe(403);
+      const fixed = await admin.session.put(`/payment-requests/${r.id}`, { reason: "Correction", description: 'typo fixed' });
+      expect(fixed.status).toBe(200);
+      expect(fixed.body.request.status).toBe('approved');
       await admin.session.form(`/payment-requests/${r.id}/pay`, { method: 'bank' });
       expect((await admin.session.put(`/payment-requests/${r.id}`, { reason: "Correction", amount: 1 })).status).toBe(403);
     });
@@ -521,9 +526,11 @@ describe('Supplier directory and one-transfer payments', () => {
       expect((await PaymentRequest.findById(r.id).lean()).files).toHaveLength(50);
     });
 
-    it('only the admin, only once paid', async () => {
+    it('the admin, or accounts with a reason (owner 2026-12-15); only once paid', async () => {
       const r = await paidOne();
-      expect((await accounts.session.formPut(`/payment-requests/${r.id}/payment`, { reference: 'X1234' })).status).toBe(403);
+      expect((await procurement.session.formPut(`/payment-requests/${r.id}/payment`, { reference: 'X1234' })).status).toBe(403);
+      expect((await accounts.session.formPut(`/payment-requests/${r.id}/payment`, { reference: 'X1234' })).status).toBe(400); // no reason
+      expect((await accounts.session.formPut(`/payment-requests/${r.id}/payment`, { reference: 'X1234', reason: 'Typo in UTR' })).status).toBe(200);
       const notPaid = await approvedPayment({ amount: 500, payee: OTHER_BANK });
       expect((await admin.session.formPut(`/payment-requests/${notPaid.id}/payment`, { reference: 'X1234' })).status).toBe(409);
     });

@@ -467,12 +467,13 @@ describe('We owe suppliers (supplier bills)', () => {
       expect(full.history.at(-1).note).toMatch(/amount ₹26,000 → ₹21,000; |due /);
     });
 
-    it('a stale form, a supplier change, or accounts are refused', async () => {
+    it('a stale form, a supplier change, or accounts without a reason are refused', async () => {
       await procurement.session.formPut(`/supplier-bills/${b.id}`, { rev: 0, description: 'first' });
       expect((await procurement.session.formPut(`/supplier-bills/${b.id}`, { rev: 0, description: 'second' })).status).toBe(409);
       const other = await addSupplier({ name: 'Tyre World' });
       expect((await procurement.session.formPut(`/supplier-bills/${b.id}`, { supplierId: other.id })).status).toBe(400);
-      expect((await accounts.session.formPut(`/supplier-bills/${b.id}`, { amount: 1 })).status).toBe(403);
+      // Accounts corrects bills too (owner 2026-12-15), but only with a reason.
+      expect((await accounts.session.formPut(`/supplier-bills/${b.id}`, { amount: 1 })).status).toBe(400);
     });
 
     it('cancel: needs a reason; refused while a payment is raised; never deleted', async () => {

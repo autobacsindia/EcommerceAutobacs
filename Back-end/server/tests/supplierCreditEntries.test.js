@@ -272,7 +272,7 @@ describe('Supplier credit added on the Suppliers tab', () => {
     const edit = (who, body) => who.session.post(`/suppliers/credit/${e.id}/edit`, { rev: 0, formKey: fk(), ...body });
     expect((await edit(procurement, { amount: 4500 })).status).toBe(400); // no reason
     expect((await edit(procurement2, { amount: 4500, reason: 'x' })).status).toBe(403); // not theirs
-    expect((await edit(accounts, { amount: 4500, reason: 'x' })).status).toBe(403);
+    // Accounts may correct it too (owner 2026-12-15) — see accountsEditAll.test.js.
     const ok = await edit(procurement, { amount: 4500, reference: 'CN-112A', reason: 'Credit note was revised' });
     expect(ok.status).toBe(200);
     expect(ok.body.entry).toMatchObject({ status: 'pending', amount: 4500, reference: 'CN-112A', rev: 1 });

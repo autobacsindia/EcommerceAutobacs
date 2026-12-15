@@ -136,10 +136,11 @@ describe('supplier credit (pure)', () => {
     const mine = { _id: 'e', kind: 'repaid', status: 'pending', amountPaise: 100, createdBy: 'u1', currency: 'INR' };
     const acc = { _id: 'u2', role: 'staff', staff: { team: 'accounts', active: true } };
     const proc = { _id: 'u1', role: 'staff', staff: { team: 'procurement', active: true } };
-    expect(ledger.shape(mine, acc).can).toEqual({ approve: true, decline: true, cancel: false, edit: false });
+    // Accounts corrects anyone's entry too (owner 2026-12-15).
+    expect(ledger.shape(mine, acc).can).toEqual({ approve: true, decline: true, cancel: false, edit: true });
     expect(ledger.shape(mine, { ...acc, _id: 'u1' }).can.approve).toBe(false); // not their own
     expect(ledger.shape(mine, { _id: 'u1', role: 'admin' }).can).toEqual({ approve: true, decline: true, cancel: true, edit: true });
-    expect(ledger.shape({ ...mine, status: 'approved' }, acc).can).toEqual({ approve: false, decline: false, cancel: false, edit: false });
+    expect(ledger.shape({ ...mine, status: 'approved' }, acc).can).toEqual({ approve: false, decline: false, cancel: false, edit: true });
     // Pending: whoever raised it edits; another procurement person does not. Approved: procurement corrects.
     expect(ledger.shape(mine, proc).can.edit).toBe(true);
     expect(ledger.shape(mine, { ...proc, _id: 'u9' }).can.edit).toBe(false);
@@ -503,7 +504,8 @@ describe('Supplier credit', () => {
     const detail = await accounts.session.get(`/suppliers/${arb}`);
     expect(detail.headers['cache-control']).toMatch(/no-store/);
     expect(detail.body.supplier.payment.accountNumber).toBe('');
-    expect(detail.body.supplier.can).toEqual({ edit: false, revealAccount: true });
+    // Accounts may correct the supplier (owner 2026-12-15) — the number stays masked.
+    expect(detail.body.supplier.can).toEqual({ edit: true, revealAccount: true });
     const shown = await accounts.session.post(`/suppliers/${arb}/account-number`);
     expect(shown.status).toBe(200);
     expect(shown.headers['cache-control']).toMatch(/no-store/);
@@ -513,7 +515,8 @@ describe('Supplier credit', () => {
     expect(String(log.user)).toBe(String(accounts.user._id));
     // Procurement still edits with the full number in the form; accounts cannot edit.
     expect((await procurement.session.get(`/suppliers/${arb}`)).body.supplier.payment.accountNumber).toBe('123456789012');
-    expect((await accounts.session.put(`/suppliers/${arb}`, ARB)).status).toBe(403);
+    // Accounts may correct a supplier (owner 2026-12-15), but only with a reason.
+    expect((await accounts.session.put(`/suppliers/${arb}`, ARB)).status).toBe(400);
     // Any other team, and customers: refused.
     expect((await ops.session.post(`/suppliers/${arb}/account-number`)).status).toBe(403);
     expect((await ops.session.get(`/suppliers/${arb}`)).status).toBe(403);
@@ -538,7 +541,7 @@ describe('Supplier credit', () => {
     expect((await editEntry(procurement.session, rep.id, { rev: 0, amount: 12000 })).status).toBe(400); // no reason
     const procurement2 = await makeUser('Rahul', 'staff', staff('procurement'));
     expect((await editEntry(procurement2.session, rep.id, { rev: 0, amount: 12000, reason: 'x' })).status).toBe(403); // not theirs
-    expect((await editEntry(accounts.session, rep.id, { rev: 0, amount: 12000, reason: 'x' })).status).toBe(403);
+    expect((await editEntry(ops.session, rep.id, { rev: 0, amount: 12000, reason: 'x' })).status).toBe(403); // not procurement / accounts
     expect((await editEntry(procurement.session, rep.id, { rev: 0, amount: 30000.01, reason: 'x' })).status).toBe(409); // more than owed
     expect((await editEntry(procurement.session, rep.id, { rev: 0, amount: 15000, reason: 'same' })).status).toBe(400); // nothing changed
 
