@@ -243,6 +243,57 @@ describe('CartContext', () => {
     consoleSpy.mockRestore();
   });
 
+  // Regression (live check 2026-12-15): a quantity PUT timed out in the browser
+  // after 30 s although the backend had applied it in 60 ms. The blind rollback
+  // left the page showing 1 while the server cart (what checkout prices) held 2.
+  it('re-reads the server cart when a quantity update fails, instead of trusting the rollback', async () => {
+    const UpdateOnly = () => {
+      const { itemCount, updateQuantity, error } = useCart();
+      return (
+        <div>
+          <div data-testid="count">{itemCount}</div>
+          <div data-testid="err">{error}</div>
+          <button onClick={() => updateQuantity('prod1', 2).catch(() => {})}>Bump</button>
+        </div>
+      );
+    };
+    render(<CartProvider><UpdateOnly /></CartProvider>);
+    await waitFor(() => expect(screen.getByTestId('count')).toHaveTextContent('1'));
+
+    (apiClient.put as jest.Mock).mockRejectedValueOnce(new Error('Request timed out'));
+    (apiClient.get as jest.Mock).mockResolvedValueOnce({
+      success: true,
+      cart: { ...mockCartData, items: [{ ...mockCartData.items[0], quantity: 2 }] },
+    });
+
+    await act(async () => { screen.getByText('Bump').click(); });
+
+    await waitFor(() => expect(screen.getByTestId('count')).toHaveTextContent('2'));
+    expect(screen.getByTestId('err')).toHaveTextContent('Request timed out');
+  });
+
+  it('keeps the rollback when the reconcile read also fails', async () => {
+    const UpdateOnly = () => {
+      const { itemCount, updateQuantity } = useCart();
+      return (
+        <div>
+          <div data-testid="count">{itemCount}</div>
+          <button onClick={() => updateQuantity('prod1', 2).catch(() => {})}>Bump</button>
+        </div>
+      );
+    };
+    render(<CartProvider><UpdateOnly /></CartProvider>);
+    await waitFor(() => expect(screen.getByTestId('count')).toHaveTextContent('1'));
+
+    (apiClient.put as jest.Mock).mockRejectedValueOnce(new Error('Request timed out'));
+    (apiClient.get as jest.Mock).mockRejectedValueOnce(new Error('offline'));
+
+    await act(async () => { screen.getByText('Bump').click(); });
+
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId('count')).toHaveTextContent('1');
+  });
+
   it('should handle add to cart error', async () => {
     const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     (apiClient.post as jest.Mock).mockRejectedValue(new Error('Failed to add'));
