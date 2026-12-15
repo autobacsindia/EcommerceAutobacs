@@ -392,6 +392,16 @@ export async function ensureCriticalIndexes() {
     );
     console.log('✓ Careers retention index confirmed');
 
+    // Courier partner name unique — the ONLY thing refusing a second "Delhivery"
+    // (courierPartnerService maps E11000 to "already saved"). Two copies of one courier
+    // would split what we owe them across two rows and break paying them together.
+    // A new, small collection: instant. Same name/spec as models/CourierPartner.js.
+    await db.collection('courierpartners').createIndex(
+      { nameKey: 1 },
+      { unique: true, name: 'courier_partner_name', background: true }
+    );
+    console.log('✓ Courier partner name unique index confirmed');
+
     // Back-in-stock dedup — the ONLY thing enforcing "one pending request per
     // (product, variant, user)". stockNotificationRequestRepository.upsertPending
     // relies on this partial-unique index throwing E11000 on a concurrent double

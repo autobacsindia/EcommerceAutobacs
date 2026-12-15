@@ -43,7 +43,7 @@ import { orderNumber } from './invoiceService.js';
 import { STAFF_TEAMS, STAFF_TEAM_LABELS, STAFF_TEAM_VALUES } from '../config/staff.js';
 import {
   BASE_CURRENCY, MAX_FX_RATE, MIN_FX_RATE, categoriesFor, categoriesNamed, categoryLabel, expenseOptionsFor,
-  filterCategories, findCategory, isCurrencyAllowed, noteRequiredFor, SUBSCRIPTION_CATEGORY, REIMBURSEMENT, REIMBURSEMENT_TYPES, CUSTOM,
+  filterCategories, findCategory, isCurrencyAllowed, noteRequiredFor, SUBSCRIPTION_CATEGORY, REIMBURSEMENT, REIMBURSEMENT_TYPES, CUSTOM, COURIER_CATEGORY,
 } from '../config/expenseCategories.js';
 import * as customPay from './customPayment.js';
 import * as claims from './reimbursement.js';
@@ -55,6 +55,7 @@ import {
   and, amountOf, amountRange, isObjectId, istRange, keysetPage, plainQuery, searchClauses, searchWords,
 } from '../utils/listQuery.js';
 import * as suppliers from './supplierService.js';
+import * as couriers from './courierPartnerService.js';
 import * as deals from './supplierDealService.js';
 import * as bills from './supplierBillService.js';
 import { itemsCancelled } from './supplierAdvanceGuard.js';
@@ -676,6 +677,7 @@ export function shape(r, viewer) {
     customer: r.customer || null,
     closedBy: r.closedBy || '',
     supplier: r.supplier ? { id: idOf(r.supplier) } : null,
+    courierPartner: r.courierPartner ? { id: idOf(r.courierPartner) } : null,
     // Supplier credit used: the bill = what is transferred + this.
     credit: r.credit?.amount ? { amount: r.credit.amount, entryId: idOf(r.credit.entry) } : null,
     // Our margin on a supplier payment for an order (supplierMarginService), as checked by the server.
@@ -742,7 +744,12 @@ export async function createExpense(actor, input, uploaded, req) {
     throw fail('Only active staff raise expense requests.', 403);
   }
   if (!EXPENSE_TEAMS.includes(team)) throw fail('Choose the team the expense is for.', 400);
-  const category = checkCategory(team, input.category);
+  // A courier payment (Courier partners → "Record payment"): its own category, its
+  // partner's pay details. Only the teams that run couriers record one.
+  const courierId = String(input.courierPartnerId ?? '').trim();
+  if (courierId && !couriers.COURIER_TEAMS.includes(team)) throw fail('Only procurement or operations record courier payments.', 403);
+  if (courierId && String(input.supplierId ?? '').trim()) throw fail('A courier payment is paid to its courier partner, not a supplier.', 400);
+  const category = courierId ? COURIER_CATEGORY : checkCategory(team, input.category);
   const description = cleanDetails(input.description);
   // A reimbursement: its details, and for Fuel the server's own amount (km × rate).
   const claim = category === REIMBURSEMENT ? await claimMoney(input) : null;
@@ -752,12 +759,14 @@ export async function createExpense(actor, input, uploaded, req) {
   const custom = category === CUSTOM ? customMoney(input) : null;
   const money = claim ? claim.money : custom ? custom.money : cleanMoney(team, input);
   const { amount } = money;
+  if (courierId && money.currency !== BASE_CURRENCY) throw fail('Courier payments are in rupees.', 400);
   // Every pay detail is optional on an expense: accounts usually fills them in.
   // "Pay to" picked from the saved suppliers: the server checks the supplier and copies
   // its name and pay details (the client's payee is ignored), so the expense shows under
   // that supplier. Typed only (a courier, a shop, a person): the name, with no link.
-  const linked = await expenseSupplier(input, claim);
-  const payee = linked ? linked.payee : cleanPayee(input.payee, { optional: true });
+  const courier = courierId ? await couriers.payeeFor(courierId) : null;
+  const linked = courier ? null : await expenseSupplier(input, claim);
+  const payee = courier ? courier.payee : linked ? linked.payee : cleanPayee(input.payee, { optional: true });
   if (custom) checkCustomPayee(payee);
 
   const link = await expenseOrderLink(input.orderId);
@@ -788,6 +797,7 @@ export async function createExpense(actor, input, uploaded, req) {
       requestedByName: actor.name || '',
       ...money, category, description, payee,
       ...(linked ? { supplier: linked.supplier._id, bankNotice: linked.bankNotice } : {}),
+      ...(courier ? { courierPartner: courier.partner._id, bankNotice: courier.bankNotice } : {}),
       files: stored,
       ...(clientId ? { clientId } : {}),
       history: [entry(actor, 'submitted', extra.projectCode ? `for project ${extra.projectCode}` : '')],
@@ -803,7 +813,7 @@ export async function createExpense(actor, input, uploaded, req) {
     }
     throw err;
   }
-  auditLogger.logAction(req, 'CREATE', 'PaymentRequest', doc._id, { kind: 'expense', amount, team, ...(linked ? { supplierId: idOf(linked.supplier._id) } : {}), currency: money.currency, foreignAmount: money.foreignAmount, ...(link.order ? { orderId: idOf(link.order) } : {}), ...(extra.project ? { projectId: idOf(extra.project) } : {}) });
+  auditLogger.logAction(req, 'CREATE', 'PaymentRequest', doc._id, { kind: 'expense', amount, team, ...(linked ? { supplierId: idOf(linked.supplier._id) } : {}), ...(courier ? { courierPartnerId: idOf(courier.partner._id) } : {}), currency: money.currency, foreignAmount: money.foreignAmount, ...(link.order ? { orderId: idOf(link.order) } : {}), ...(extra.project ? { projectId: idOf(extra.project) } : {}) });
   await tellChat(doc, 'submitted', `🧾 New ${what(doc)} from ${doc.requestedByName} (${STAFF_TEAM_LABELS[team]}). Accounts: please approve or decline.`);
   return shape(doc, actor);
 }
@@ -1731,6 +1741,15 @@ export async function update(actor, id, input = {}, uploaded = {}, req) {
   if (reason.length < 3) throw fail('Say why you are changing it — accounts sees this.', 400);
 
   const isExpense = r0.kind === 'expense';
+  // A courier payment stays one: its category, partner and currency are fixed (cancel
+  // it and record it again to change them). Its pay details may be filled in or
+  // corrected, as on any expense — pay-together still needs one account per partner.
+  if (r0.courierPartner) {
+    if ((input.category != null && String(input.category) !== r0.category) || filled(input.supplierId) || filled(input.courierPartnerId)) {
+      throw fail(`${r0.number} is a courier payment — its courier partner cannot change. Cancel it and record it again under the right partner.`, 409);
+    }
+    if (filled(input.currency) && String(input.currency).trim().toUpperCase() !== BASE_CURRENCY) throw fail('Courier payments are in rupees.', 400);
+  }
   const before = { currency: r0.currency || BASE_CURRENCY, foreignAmount: r0.foreignAmount ?? null, fxRate: r0.fxRate ?? null };
   // Either kind may be a foreign bill (worked out in cleanMoney). A deal part stays
   // in its deal's currency.
@@ -2608,6 +2627,31 @@ const TO_PAY = ['approved', 'on_hold'];
 /** An opaque id for a pay destination: the key itself holds the account number. */
 /** Paid with its supplier's other bills: a supplier payment, or an expense linked to a saved supplier. */
 const paysSavedOrSupplier = (r) => r.kind === 'supplier' || (r.kind === 'expense' && Boolean(r.supplier));
+/**
+ * Which "pay together" a payment belongs to: a courier partner's, or a supplier's.
+ * Never both — couriers and suppliers are paid apart (owner, 2026-12-15). null: paid alone.
+ */
+const payGroupOf = (r) => (r.courierPartner ? 'courier' : paysSavedOrSupplier(r) ? 'supplier' : null);
+/** The compare-and-set's "still in this group" clause, per group. */
+const GROUP_FILTER = Object.freeze({
+  supplier: paymentRequestRepository.SUPPLIER_TO_PAY,
+  courier: Object.freeze({ courierPartner: { $type: 'objectId' } }),
+});
+/** The admin's "Pay" click: letters, digits, '-' and '_' (a UUID fits). */
+const cleanBatchKey = (v) => {
+  const k = String(v ?? '').trim();
+  if (!k) return '';
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(k)) throw fail('Refresh the page and pay again.', 400);
+  return k;
+};
+/** The same click seen again: every ticked payment is paid already, by that click. */
+const replayOf = (rows, key, actor) => {
+  if (!key || !rows.length || !rows.every((r) => r.status === 'paid' && r.payment?.batchKey === key)) return null;
+  return {
+    batch: rows[0].payment.batch, total: round2(rows.reduce((n, r) => n + r.amount, 0)), count: rows.length,
+    requests: rows.map((r) => shape(r, actor)), replayed: true,
+  };
+};
 
 const groupIdOf = (r) => crypto.createHash('sha256').update(payKeyOf(r.payee, idOf(r._id))).digest('hex').slice(0, 16);
 
@@ -2712,7 +2756,7 @@ export async function supplierPayGroup(actor, groupId) {
  * add up to it (one was held or paid meanwhile), nothing changes.
  * Unticked requests are untouched and stay in the queue.
  */
-export async function payBatch(actor, { ids, expectedTotal, method, reference, note, transactionAt, slipRead } = {}, proofFiles = [], req) {
+export async function payBatch(actor, { ids, expectedTotal, method, reference, note, transactionAt, slipRead, batchKey } = {}, proofFiles = [], req) {
   if (!mayPay(actor)) throw fail('Only the admin pays payment requests — accounts approves them.', 403);
   let list = ids;
   if (typeof list === 'string') { try { list = JSON.parse(list); } catch { list = [list]; } }
@@ -2724,15 +2768,19 @@ export async function payBatch(actor, { ids, expectedTotal, method, reference, n
   if (!how) throw fail('Choose how it was paid.', 400);
   const ref = String(reference || '').trim(); // optional, as for a single payment
   const txAt = cleanTransactionAt(transactionAt);
+  const key = cleanBatchKey(batchKey);
 
   const rows = await paymentRequestRepository.findByIds(wanted);
   if (rows.length !== wanted.length) throw fail('Request not found.', 404);
-  // A held payment is listed with the supplier but never paid — release it first.
-  const held = rows.filter((r) => paysSavedOrSupplier(r) && r.status === 'on_hold');
+  // A double click or a retry after a dropped answer: the payment that click made, not a second.
+  const again = replayOf(rows, key, actor);
+  if (again) return again;
+  // A held payment is listed with the supplier / courier but never paid — release it first.
+  const held = rows.filter((r) => payGroupOf(r) && r.status === 'on_hold');
   if (held.length) {
     throw fail(`${held.map((r) => r.number).join(', ')} ${held.length === 1 ? 'is' : 'are'} on hold — release the hold before paying, or untick ${held.length === 1 ? 'it' : 'them'}.`, 409);
   }
-  const notReady = rows.filter((r) => !paysSavedOrSupplier(r) || !TO_PAY.includes(r.status) || creditCovers(r));
+  const notReady = rows.filter((r) => !payGroupOf(r) || !TO_PAY.includes(r.status) || creditCovers(r));
   if (notReady.length) {
     throw fail(`${notReady.map((r) => r.number).join(', ')} ${notReady.length === 1 ? 'is' : 'are'} not waiting to be paid — refresh the list.`, 409);
   }
@@ -2741,8 +2789,16 @@ export async function payBatch(actor, { ids, expectedTotal, method, reference, n
   if (foreign.length) {
     throw fail(`${foreign.map((r) => r.number).join(', ')} ${foreign.length === 1 ? 'is a foreign-currency bill' : 'are foreign-currency bills'} — pay ${foreign.length === 1 ? 'it' : 'each'} on its own and record the rupees the bank debited.`, 400);
   }
+  const groups = new Set(rows.map(payGroupOf));
+  if (groups.size !== 1) throw fail('Supplier and courier payments are paid apart — pay one at a time.', 400);
+  const group = [...groups][0];
+  if (group === 'courier' && new Set(rows.map((r) => idOf(r.courierPartner))).size !== 1) {
+    throw fail('These payments are for different courier partners — pay one partner at a time.', 400);
+  }
   if (new Set(rows.map((r) => payKeyOf(r.payee, idOf(r._id)))).size !== 1) {
-    throw fail('These payments go to different accounts — pay one supplier at a time.', 400);
+    throw fail(group === 'courier'
+      ? 'These payments go to different accounts (or one has no bank / UPI yet) — fill in the pay details, or pay them one at a time.'
+      : 'These payments go to different accounts — pay one supplier at a time.', 400);
   }
   // One cancelled order refuses the whole transfer, before any money is recorded.
   for (const r of rows) await assertOrderLive(r);
@@ -2758,6 +2814,7 @@ export async function payBatch(actor, { ids, expectedTotal, method, reference, n
   const now = new Date();
   const payment = {
     method: how, reference: ref.slice(0, 120), paidAt: now, transactionAt: txAt, paidBy: actor._id, paidByName: actor.name || '', batch,
+    ...(key ? { batchKey: key } : {}),
     slipRead: slipProvenance(actor, slipRead, { files: uploads, reference: ref, transactionAt: txAt }),
   };
   const together = `one transfer for ${rows.length} payment${rows.length === 1 ? '' : 's'}, ${inr(total)}`;
@@ -2768,7 +2825,9 @@ export async function payBatch(actor, { ids, expectedTotal, method, reference, n
     paid = await paymentRequestRepository.inTransaction(async (session) => {
       const out = [];
       for (const r of rows) {
-        const next = await paymentRequestRepository.transitionInSession(r._id, ['approved'], paymentRequestRepository.SUPPLIER_TO_PAY,
+        // Pinned to the amount and payee read above (as a single payment is): an edit
+        // landing in between refuses the whole transfer instead of recording other figures.
+        const next = await paymentRequestRepository.transitionInSession(r._id, ['approved'], { ...GROUP_FILTER[group], ...payPinned(r) },
           { status: 'paid', payment }, log, proof.length ? { files: { $each: proof } } : {}, session);
         if (!next) throw fail(MOVED, 409); // aborts: none of them is marked paid
         out.push(next);
@@ -2778,13 +2837,141 @@ export async function payBatch(actor, { ids, expectedTotal, method, reference, n
   } catch (err) {
     // Nothing was recorded, so the screenshot belongs to no payment.
     await Promise.all(proof.map((f) => deletePrivateAsset({ publicId: f.publicId, provider: f.provider, resourceType: resourceTypeOf(f) }).catch(() => {})));
+    // Two copies of the same click at once: the other one paid them — answer with its payment.
+    if (key && err?.statusCode === 409) {
+      const won = replayOf(await paymentRequestRepository.findByIds(wanted), key, actor);
+      if (won) return won;
+    }
     throw err;
   }
 
+  const after = group === 'courier' ? '' : ' Procurement: get the shipping details from the supplier and upload them.';
   for (const r of paid) {
     auditLogger.logAction(req, 'UPDATE', 'PaymentRequest', idOf(r._id), { change: 'paid', method: how, reference: ref, batch });
     await followOnOrder(r, actor, 'paid');
-    await tellChat(r, 'paid', `💸 Paid ${what(r)} — ${how.toUpperCase()}${ref ? ` ref ${ref}` : ''} (${together}). Procurement: get the shipping details from the supplier and upload them.`, { mentionRequester: true });
+    await tellChat(r, 'paid', `💸 Paid ${what(r)} — ${how.toUpperCase()}${ref ? ` ref ${ref}` : ''} (${together}).${after}`, { mentionRequester: true });
   }
   return { batch, total, count: paid.length, requests: paid.map((r) => shape(r, actor)) };
+}
+
+// ── Courier partner payments (owner, 2026-12-15) ─────────────────────────────
+//
+// A courier payment is an expense (category COURIER_CATEGORY) linked to a saved courier
+// partner (services/courierPartnerService.js): recorded by procurement or operations,
+// approved by accounts, paid by the admin — the same steps, checks and audit as every
+// payment. These views keep couriers apart from suppliers: their own list, totals and
+// "pay together" (payBatch refuses a mix).
+
+/** The courier view's status tabs. "pending" = not paid and still alive. */
+const COURIER_TABS = Object.freeze({
+  pending: ['submitted', 'approved', 'on_hold'],
+  waiting: ['submitted'],
+  approved: ['approved'],
+  on_hold: ['on_hold'],
+  paid: ['paid'],
+  closed: ['declined', 'cancelled'],
+});
+const COURIER_SORTS = Object.freeze({ newest: LIST_SORTS.newest });
+const isCourierTeam = (u) => couriers.COURIER_TEAMS.some((t) => onTeam(u, t));
+
+/**
+ * Courier payments, newest first, cursor-paginated. Accounts and the admin see every
+ * one; procurement / operations their own team's (as on Payments). `tab` pending
+ * (default) | waiting | approved | on_hold | paid | closed | all; `partner` one courier
+ * partner's id; `cursor` from the last page.
+ */
+export async function courierPayments(actor, params = {}) {
+  if (!seesAll(actor) && !isCourierTeam(actor)) throw fail('Not authorized.', 403);
+  const f = plainQuery(params);
+  const tab = f.tab === 'all' ? null : (COURIER_TABS[f.tab] ? f.tab : 'pending');
+  if (f.partner && !isObjectId(f.partner)) throw fail('Courier partner not found.', 404);
+  const query = and(
+    f.partner ? { courierPartner: new mongoose.Types.ObjectId(f.partner) } : { courierPartner: { $type: 'objectId' } },
+    tab ? { status: { $in: COURIER_TABS[tab] } } : null,
+    seesAll(actor) ? null : { team: actor.staff.team },
+  );
+  const { items, ...page } = await keysetPage({
+    query, sorts: COURIER_SORTS, sortName: 'newest', cursor: f.cursor, pageSize: PAGE_SIZE, find: paymentRequestRepository.courierPage,
+  });
+  return { ...page, tab: tab || 'all', requests: (await withHoldHistory(items)).map((r) => shape(r, actor)) };
+}
+
+/**
+ * What each courier partner is owed and has been paid, in rupees: waiting for accounts,
+ * approved (ready to pay), on hold, paid. Accounts, admin, procurement and operations
+ * (the partner list shows it). `partnerIds`: the partners on the page.
+ */
+export async function courierTotals(actor, partnerIds = []) {
+  if (!couriers.maySeeCouriers(actor)) throw fail('Not authorized.', 403);
+  const ids = partnerIds.filter((id) => isObjectId(id)).map((id) => new mongoose.Types.ObjectId(id));
+  const out = new Map(ids.map((id) => [idOf(id), { waiting: 0, approved: 0, onHold: 0, outstanding: 0, paid: 0, pendingCount: 0 }]));
+  if (!ids.length) return out;
+  const key = { submitted: 'waiting', approved: 'approved', on_hold: 'onHold', paid: 'paid' };
+  for (const row of await paymentRequestRepository.courierTotals(ids)) {
+    const t = out.get(idOf(row._id.partner));
+    const k = key[row._id.status];
+    if (!t || !k) continue;
+    t[k] = round2(t[k] + row.amount);
+    if (k !== 'paid') { t.outstanding = round2(t.outstanding + row.amount); t.pendingCount += row.n; }
+  }
+  return out;
+}
+
+/**
+ * The admin's "Pay courier partners": one row per partner with approved payments —
+ * the total ready to pay (held money apart, as for suppliers), how many, and whether
+ * they can go in one transfer (one bank / UPI account between them). Admin and accounts.
+ */
+export async function courierPayGroups(actor) {
+  if (!seesAll(actor)) throw fail('Not authorized.', 403);
+  const rows = await paymentRequestRepository.findCourierToPay(TO_PAY_CAP);
+  const groups = new Map();
+  for (const r of rows) {
+    const id = idOf(r.courierPartner);
+    const g = groups.get(id) || {
+      id, name: r.payee?.name || '', destination: destinationLabel(r.payee),
+      count: 0, total: 0, onHold: 0, onHoldTotal: 0, bankNotice: false, oldestAt: r.createdAt, newestAt: r.createdAt, keys: new Set(),
+    };
+    g.newestAt = r.createdAt;
+    g.count += 1;
+    if (r.status === 'on_hold') { g.onHold += 1; g.onHoldTotal = round2(g.onHoldTotal + r.amount); } else {
+      g.total = round2(g.total + r.amount);
+      g.keys.add(payKeyOf(r.payee, idOf(r._id)));
+      g.name = r.payee?.name || g.name;
+      g.destination = destinationLabel(r.payee);
+    }
+    if (r.bankNotice?.at) g.bankNotice = true;
+    groups.set(id, g);
+  }
+  // The partner's saved name wins over a payment's copy (it may have been renamed).
+  const names = new Map((await couriers.namesOf([...groups.keys()])).map((p) => [idOf(p._id), p.name]));
+  const shown = [...groups.values()].map(({ keys, ...g }) => ({
+    ...g, name: names.get(g.id) || g.name, oneTransfer: keys.size === 1,
+  })).sort((a, b) => new Date(b.newestAt) - new Date(a.newestAt) || (a.id < b.id ? -1 : 1));
+  return {
+    groups: shown,
+    summary: { count: shown.length, total: round2(shown.reduce((n, g) => n + g.total, 0)), onHoldTotal: round2(shown.reduce((n, g) => n + g.onHoldTotal, 0)) },
+    truncated: rows.length >= TO_PAY_CAP,
+  };
+}
+
+/** One courier partner's approved and held payments, newest first. */
+export async function courierPayGroup(actor, partnerId) {
+  if (!seesAll(actor)) throw fail('Not authorized.', 403);
+  if (!isObjectId(partnerId)) throw fail('Courier partner not found.', 404);
+  const all = (await paymentRequestRepository.findCourierToPay(TO_PAY_CAP)).filter((r) => idOf(r.courierPartner) === String(partnerId)).reverse();
+  if (!all.length) throw fail('Nothing left to pay this courier partner.', 404);
+  const rows = await withHoldHistory(all);
+  const ready = rows.filter((r) => r.status !== 'on_hold');
+  const sum = (list) => round2(list.reduce((n, r) => n + r.amount, 0));
+  const [partner] = await couriers.namesOf([partnerId]);
+  return {
+    id: String(partnerId),
+    name: partner?.name || rows[0].payee?.name || '',
+    destination: destinationLabel((ready[0] || rows[0]).payee),
+    total: sum(ready),
+    onHoldTotal: sum(rows.filter((r) => r.status === 'on_hold')),
+    oneTransfer: new Set(ready.map((r) => payKeyOf(r.payee, idOf(r._id)))).size === 1,
+    requests: rows.map((r) => shape(r, actor)),
+  };
 }
