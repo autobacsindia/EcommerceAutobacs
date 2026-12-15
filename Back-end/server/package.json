@@ -188,10 +188,10 @@
     "razorpay": "^2.9.8",
     "sanitize-html": "2.18.2",
     "sharp": "^0.35.5",
-    "twilio": "^5.10.6",
+    "twilio": "^6.4.0",
     "uuid": "^13.0.2",
     "web-push": "^3.6.7",
-    "write-excel-file": "^4.1.12"
+    "write-excel-file": "^4.1.13"
   },
   "devDependencies": {
     "@babel/core": "^7.29.19",
