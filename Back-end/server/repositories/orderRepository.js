@@ -1577,6 +1577,55 @@ class OrderRepository extends BaseRepository {
   }
 
   /**
+   * adoptCancellationGatewayRefund for ONE Razorpay refund that settled SEVERAL lines
+   * (Accounts refunded the total in the dashboard after the per-line presses failed).
+   * Every line is written in ONE conditional update: it matches only while no line yet
+   * carries this refund id AND every named line is still owed, so a second or racing
+   * check writes nothing, and the lines can never be half-recorded. Each line keeps its
+   * own share (`amountPaise`), so the side effects add up to the refund, not N × it.
+   * Only ever called for a refund Razorpay has processed, hence `completed`.
+   *
+   * @param {Array<{ cancellationId: string, amountPaise: number }>} lines
+   * @returns {Promise<object|null>} the updated order, or null when nothing matched
+   */
+  async adoptCancellationsGatewayRefund(orderId, lines, { refundId, createdAt, userId }) {
+    if (!Array.isArray(lines) || lines.length < 2) return null;
+    const now = new Date();
+    const set = {};
+    const arrayFilters = [];
+    lines.forEach((line, i) => {
+      const at = `cancellations.$[c${i}].refund`;
+      Object.assign(set, {
+        [`${at}.status`]: 'completed',
+        [`${at}.amountPaise`]: line.amountPaise,
+        [`${at}.razorpayRefundId`]: refundId,
+        [`${at}.initiatedAt`]: createdAt || now,
+        [`${at}.reconciledAt`]: now,
+        [`${at}.completedAt`]: now,
+        ...(userId ? { [`${at}.reconciledBy`]: userId } : {}),
+      });
+      arrayFilters.push({ [`c${i}._id`]: new mongoose.Types.ObjectId(String(line.cancellationId)) });
+    });
+    return Order.findOneAndUpdate(
+      {
+        _id: orderId,
+        'cancellations.refund.razorpayRefundId': { $ne: refundId },
+        $and: lines.map((line) => ({
+          cancellations: {
+            $elemMatch: { _id: line.cancellationId, 'refund.status': { $in: ['pending', 'failed'] } },
+          },
+        })),
+      },
+      {
+        $set: set,
+        $unset: Object.fromEntries(lines.map((_, i) => [`cancellations.$[c${i}].refund.failureReason`, ''])),
+        $inc: { refundSeq: 1 },
+      },
+      { new: true, arrayFilters },
+    );
+  }
+
+  /**
    * Whole-order twin of adoptCancellationGatewayRefund, for an order cancelled in one go.
    * Flips the payment axis to `refunded` in the same write when the refund is processed,
    * as recordRefundResult does, so the two are never seen disagreeing.

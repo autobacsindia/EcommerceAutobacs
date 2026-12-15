@@ -142,7 +142,16 @@ export async function reconcileOrderRefunds(orderId, { userId = null, automatic 
     const status = localStatusFor(r.status);
     const common = { refundId: r.id, status, createdAt: toDate(r.created_at), userId };
 
-    if (a.kind === 'cancellation') {
+    if (a.kind === 'cancellations') {
+      const saved = await orderRepository.adoptCancellationsGatewayRefund(order._id, a.lines, common);
+      if (!saved) continue; // someone else recorded it first — that is the idempotency
+      for (const line of a.lines) {
+        await applyCancellationRefundSideEffectsOnce(order._id, line.cancellationId, payment._id, line.amountPaise);
+      }
+      recorded.push({
+        target: 'cancellations', cancellationIds: a.lines.map((l) => l.cancellationId), status, ...describeRefund(r),
+      });
+    } else if (a.kind === 'cancellation') {
       const saved = await orderRepository.adoptCancellationGatewayRefund(
         order._id, a.cancellationId, { ...common, amountPaise });
       if (!saved) continue; // someone else recorded it first — that is the idempotency
@@ -161,7 +170,9 @@ export async function reconcileOrderRefunds(orderId, { userId = null, automatic 
     }
 
     console.log(`[RefundReconcile] recorded Razorpay refund ${r.id} (₹${fromPaise(amountPaise)}, ${r.status}) on order ${order._id}`
-      + `${a.kind === 'cancellation' ? ` cancellation ${a.cancellationId}` : ''} by ${userId || 'automatic check'}`);
+      + `${a.kind === 'cancellation' ? ` cancellation ${a.cancellationId}` : ''}`
+      + `${a.kind === 'cancellations' ? ` cancellations ${a.lines.map((l) => l.cancellationId).join(', ')}` : ''}`
+      + ` by ${userId || 'automatic check'}`);
   }
 
   const unmatched = plan.unmatched.map(describeRefund);
