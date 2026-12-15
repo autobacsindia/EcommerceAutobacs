@@ -190,6 +190,23 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // After a failed cart write, re-read the server's cart instead of trusting the
+  // local rollback. A request that timed out in transit (seen live: the backend
+  // answered in 60 ms, the browser gave up at 30 s) may already have been applied,
+  // so the rollback can show a quantity the server no longer holds, and checkout
+  // then prices the server's number. Best effort: on failure keep the rollback and
+  // leave the caller's error message alone.
+  const reconcileWithServer = useCallback(async () => {
+    try {
+      const response: any = await apiClient.get(API_ENDPOINTS.CART);
+      if (response?.success && response.cart) {
+        setCart(mapServerCart(response.cart));
+      }
+    } catch {
+      // Keep the rolled-back cart; the next refresh will correct it.
+    }
+  }, []);
+
   useEffect(() => {
     setIsMounted(true);
   }, []);
@@ -322,6 +339,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       // otherwise callers show a false "Added to cart" toast while the badge
       // never updates.
       setCart(previousCart);
+      void reconcileWithServer();
 
       const errorMessage = err.message || 'Failed to add item to cart';
       setError(errorMessage);
@@ -363,6 +381,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     } catch (err: any) {
       // Roll the optimistic removal back to the last known-good cart.
       setCart(previousCart);
+      void reconcileWithServer();
 
       const errorMessage = err.message || 'Failed to remove item from cart';
       setError(errorMessage);
@@ -403,6 +422,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     } catch (err: any) {
       // Roll the optimistic quantity change back to the last known-good cart.
       setCart(previousCart);
+      void reconcileWithServer();
 
       const errorMessage = err.message || 'Failed to update cart';
       setError(errorMessage);

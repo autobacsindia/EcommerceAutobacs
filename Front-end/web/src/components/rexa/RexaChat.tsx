@@ -28,8 +28,7 @@ import { trackContact } from '@/lib/contactTracking';
 import RexaText from './RexaText';
 import { MOOD_LABEL, REXA_FULL_IMAGE, moodImage, type RexaLook, type RexaMood } from './rexaMoods';
 import { REXA, moodForDraft, wordsFor } from './rexaCharacter';
-import RexaDancer from './RexaDancer';
-import RexaIntro, { shouldPlayIntro } from './RexaIntro';
+import RexaVideo from './RexaVideo';
 import { useRexaLook } from './useRexaLook';
 import { isSoundOn, playRexaHello, setSoundOn, stopRexaVoice } from './rexaSound';
 import {
@@ -201,13 +200,6 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
     else stopRexaVoice();
   }, [open]);
 
-  // Christmas intro: Santa Rexa waves hello the first time the chat opens in this tab.
-  const [intro, setIntro] = useState(false);
-  const endIntro = useCallback(() => setIntro(false), []);
-  useEffect(() => {
-    if (open && look === 'christmas' && shouldPlayIntro()) setIntro(true);
-    else if (!open) setIntro(false);
-  }, [open, look]);
 
   // Who is asking (signed in?) — refreshed on open, so signing in shows "Hi Anu".
   useEffect(() => {
@@ -447,15 +439,13 @@ export default function RexaChat({ initialStatus }: { initialStatus?: RexaStatus
                   <span aria-hidden="true" className="absolute -inset-6 rounded-full bg-[radial-gradient(closest-side,rgba(216,35,42,0.28),transparent)] blur-md" />
                   {look === 'christmas' ? (
                     <>
-                      {/* Santa Rexa: dances and spins (turn-around sprite), with a little snow. */}
+                      {/* Santa Rexa waving (3D video, clear background, on a loop), with a little snow. */}
                       <span aria-hidden="true" className="pointer-events-none absolute -inset-x-8 -top-2 bottom-0 overflow-hidden">
                         {[8, 26, 48, 70, 88].map((left, i) => (
                           <span key={left} className="absolute top-0 text-[10px] text-sky-200 opacity-0 motion-safe:animate-[rexa-snow_3.4s_linear_infinite]" style={{ left: `${left}%`, animationDelay: `${i * 0.7}s` }}>❄</span>
                         ))}
                       </span>
-                      {intro
-                        ? <RexaIntro onDone={endIntro} className="h-[160px] w-[78px] [@media(min-height:860px)]:h-[196px] [@media(min-height:860px)]:w-[96px]" />
-                        : <RexaDancer look="christmas" className="h-[160px] w-[78px] motion-safe:animate-[rexa-in_500ms_ease-out] [@media(min-height:860px)]:h-[196px] [@media(min-height:860px)]:w-[96px]" />}
+                      <RexaVideo className="h-[190px] w-[92px] motion-safe:animate-[rexa-in_500ms_ease-out] [@media(min-height:860px)]:h-[230px] [@media(min-height:860px)]:w-[110px]" />
                     </>
                   ) : (
                     <div className="relative h-[150px] w-[88px] origin-bottom overflow-hidden rounded-[22px] bg-[#c9c9ce] shadow-[0_18px_40px_-14px_rgba(15,17,17,0.55)] ring-4 ring-white motion-safe:animate-[rexa-groove_2.4s_ease-in-out_infinite] [@media(min-height:860px)]:h-[190px] [@media(min-height:860px)]:w-[111px]">
