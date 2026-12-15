@@ -281,6 +281,32 @@ describe('one reply per customer message', () => {
   });
 });
 
+describe('"allow calls" taps get no reply', () => {
+  beforeEach(liveEnv);
+  const tap = (phone) => say(phone, 'Allowed calls for 7 days', { message_type: 'call_permission_reply' });
+
+  it('a tap on its own: stored for the panel, no model call, nothing sent, chat not paused', async () => {
+    expect(await tap(RAVI)).toBe('new');
+    expect(await reply(RAVI)).toEqual({ status: 'call_permission' });
+    expect(api.calls).toHaveLength(0);
+    expect(waplify.sent).toHaveLength(0);
+    const c = await chat(RAVI);
+    expect(c.paused).toBeFalsy();
+    const [m] = c.messages.filter((x) => x.dir === 'in');
+    expect(m).toMatchObject({ text: 'Allowed calls for 7 days', state: 'skipped' });
+  });
+
+  it('a tap next to a real question: only the question reaches the model, one reply', async () => {
+    await say(RAVI, 'Need seat covers');
+    await tap(RAVI);
+    api.script.push(text('Hi! Which car is it for?'));
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    expect(api.calls).toHaveLength(1);
+    expect(JSON.stringify(api.calls[0].params.messages)).not.toMatch(/Allowed calls|photo, voice note/);
+    expect(waplify.sent).toHaveLength(1);
+  });
+});
+
 describe('prices and stock come only from the catalogue', () => {
   beforeEach(liveEnv);
 

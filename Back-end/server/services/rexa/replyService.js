@@ -161,6 +161,14 @@ const firstNameOf = (name) => {
 export const FIRST_CONTACT_NOTE = 'This is the customer\'s first message. Our WhatsApp welcome message has already greeted them, so do not greet, welcome or introduce yourself. Start straight with the answer.';
 export const GREETING_ONLY_NOTE = 'Waplify\'s welcome covers this. No AI reply.';
 
+/**
+ * WhatsApp's "allow calls" tap (type `call_permission_reply`, stored cut to 20 chars as
+ * `call_permission_repl`) is a button press, not something the customer said. It stays on
+ * the chat for the panel but the assistant never answers it.
+ */
+export const isCallPermissionTap = (m) => String(m?.type || '').startsWith('call_permission');
+export const CALL_PERMISSION_NOTE = 'Customer allowed WhatsApp calls. No reply needed.';
+
 const MEDIA_NOTE = `[The customer also sent a photo, voice note or file. You cannot see it and must not ask for another. Answer their text. If the file seems to matter, say: "${FIXED_REPLIES.mediaOpen}"]`;
 
 /** Stored chat → API messages: customer = user, assistant = assistant, merged, starting on a user turn. */
@@ -174,11 +182,13 @@ export function buildMessages(history, pending) {
     else turns.push({ role, content: clean });
   };
   for (const m of history.slice(-HISTORY_MESSAGES_IN_PROMPT)) {
+    if (m.dir === 'in' && isCallPermissionTap(m)) continue;
     if (m.dir === 'in') push('user', m.type === 'text' ? m.text.slice(0, MAX_INBOUND_CHARS) : '');
     else if (m.state === 'sent' || m.state === 'shadow') push('assistant', m.text);
   }
   while (turns.length && turns[0].role !== 'user') turns.shift();
   for (const m of pending) {
+    if (isCallPermissionTap(m)) continue;
     push('user', m.type === 'text' ? m.text.slice(0, MAX_INBOUND_CHARS) : MEDIA_NOTE);
   }
   return turns;
@@ -356,6 +366,15 @@ async function smallTalkWhileWaiting(phone, conv, pending, ids, config, { now, f
 }
 
 async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fetchImpl }) {
+  // "Allowed calls" taps get no reply. Mixed with real messages, only the real ones go on.
+  const taps = pending.filter(isCallPermissionTap);
+  if (taps.length) {
+    const tapIds = taps.map((m) => m.waId).filter(Boolean);
+    await conversations.markInbound(phone, tapIds, 'skipped', CALL_PERMISSION_NOTE);
+    pending = pending.filter((m) => !isCallPermissionTap(m));
+    ids = pending.map((m) => m.waId).filter(Boolean);
+    if (pending.length === 0) return { status: 'call_permission' };
+  }
   // STOP is respected: an opted-out number gets nothing from us, the assistant included.
   if (await isOptedOut(phone)) {
     await conversations.markInbound(phone, ids, 'skipped', 'This customer replied STOP. No automatic reply.');
