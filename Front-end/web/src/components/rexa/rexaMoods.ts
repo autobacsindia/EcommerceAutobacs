@@ -4,8 +4,7 @@
  * Two looks: her regular jacket, and the Santa hat she wears while the store's
  * Christmas theme is live (admin festival switch, inside its dates). The look
  * is chosen by useRexaLook(); nothing here decides it. Faces are small webp
- * squares (~6 KB); the Christmas body is four turn-around views (front,
- * three-quarter, side, back) that RexaDancer flips through to spin her in 3D.
+ * squares (~6 KB). Her Christmas full body is the looping 3D wave (RexaVideo).
  */
 export type RexaMood =
   | 'greeting' | 'idle' | 'thinking' | 'looking' | 'happy' | 'sorry' | 'oh' | 'cool' | 'laugh'
@@ -70,27 +69,3 @@ export function moodImage(mood: RexaMood, look: RexaLook = 'regular'): string {
 }
 
 export const REXA_FULL_IMAGE = '/images/rexa/full.webp';
-
-/** One view of the Christmas turn-around. `flip` mirrors it for the other side. */
-export type BodyFrame = { src: string; flip: boolean };
-
-const front: BodyFrame = { src: `${XMAS}/front.webp`, flip: false };
-const threeQuarter: BodyFrame = { src: `${XMAS}/three-quarter.webp`, flip: false };
-const side: BodyFrame = { src: `${XMAS}/side.webp`, flip: false };
-const back: BodyFrame = { src: `${XMAS}/back.webp`, flip: false };
-
-/** A full 360° turn: front → her left → back → her right → front. */
-export const XMAS_SPIN: readonly BodyFrame[] = [
-  front,
-  threeQuarter,
-  side,
-  back,
-  { ...side, flip: true },
-  { ...threeQuarter, flip: true },
-  front,
-];
-
-/** Full-body picture at rest, by look. */
-export function bodyImage(look: RexaLook): BodyFrame {
-  return look === 'christmas' ? front : { src: REXA_FULL_IMAGE, flip: false };
-}
