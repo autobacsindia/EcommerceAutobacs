@@ -17,7 +17,8 @@
  * What it does:
  *   message.sent / delivered / read / failed — moves the NotificationLog row forward
  *     (never backwards; notificationLogRepository.advanceDeliveryStatus). An unknown
- *     id is ignored.
+ *     id is ignored. A message.sent that is not a campaign also queues the check for
+ *     a salesperson replying from the Waplify inbox (services/rexa/inboxSendService.js).
  *   message.received — a customer message. A bare STOP / START is the opt-out
  *     (services/whatsapp/optOutService.js). Anything else is stored for the sales
  *     panel and handed to the customer assistant (services/rexa/replyService.js),
@@ -44,6 +45,7 @@ import { acceptInbound } from '../services/rexa/replyService.js';
 import { syncEnquiryLead } from '../services/rexa/enquiryLeadService.js';
 import { assignOwnerIfNone, applyWaplifyAssignment } from '../services/rexa/chatOwnerService.js';
 import { scheduleFirstReply } from '../services/rexa/firstReplyService.js';
+import { noteProviderSend } from '../services/rexa/inboxSendService.js';
 
 const STATUS_EVENTS = Object.freeze({
   'message.sent': 'sent',
@@ -93,6 +95,11 @@ export default async function waplifyWebhook(req, res, next) {
           String(msg.message_id), status, parseDate(msg.status_timestamp || payload.timestamp), error,
         );
         if (status === 'failed') console.warn(`[WaplifyWebhook] Message ${msg.message_id} failed: ${error || 'no reason given'}`);
+        // An outgoing message we may not have sent: a salesperson in the Waplify inbox.
+        // Campaigns carry a campaign_id and are never a person on the chat.
+        if (event === 'message.sent' && msg.contact_phone && !payload.campaign_id) {
+          noteProviderSend({ phone: String(msg.contact_phone), waId: String(msg.message_id), at: parseDate(msg.status_timestamp || payload.timestamp) });
+        }
       } else if (ASSIGNMENT_EVENTS.has(event)) {
         const conv = payload?.conversation || {};
         if (conv.contact_phone && Object.prototype.hasOwnProperty.call(conv, 'assigned_to')) {

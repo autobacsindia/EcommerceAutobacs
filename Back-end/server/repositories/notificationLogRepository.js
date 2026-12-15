@@ -99,6 +99,11 @@ class NotificationLogRepository {
    * @param {string} [errorMessage] - for `failed`
    * @returns {Promise<boolean>} true when a row moved
    */
+  /** Did WE send this WhatsApp message (an order update etc.)? Uses the providerId index. */
+  async hasWhatsAppProviderId(providerId) {
+    return !!(await NotificationLog.exists({ providerId: String(providerId), type: 'whatsapp' }));
+  }
+
   async advanceDeliveryStatus(providerId, status, at, errorMessage) {
     let earlier;
     if (status === 'failed') earlier = ['accepted', 'sent'];

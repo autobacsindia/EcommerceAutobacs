@@ -309,6 +309,30 @@ const whatsappConversationRepository = {
   }).select('_id owner ownerName waplifyOwnerId waplifyOwnerName ownerSyncedAt lastMessageAt')
     .sort({ _id: 1 }).limit(limit).lean(),
 
+  /**
+   * A message a person sent from the Waplify inbox (services/rexa/inboxSendService.js).
+   * Stored ONCE per Waplify message id, as a staff reply with no text (Waplify does
+   * not share it). Does not pause the assistant: like a panel reply in salesman style,
+   * the message itself tells the AI a person is on the chat.
+   * @returns {Promise<'new'|'duplicate'>}
+   */
+  async recordInboxSend(phone, { waId, staffName, text }, at = new Date()) {
+    const key = `wa:${String(waId).slice(0, 200)}`;
+    const message = {
+      dir: 'out', by: 'staff', text: String(text ?? '').slice(0, 4096), type: 'text', state: 'sent', at,
+      waId: String(waId).slice(0, 200), staffName: String(staffName || '').slice(0, 100),
+      note: 'Sent from the Waplify inbox',
+    };
+    const res = await WhatsAppConversation.updateOne(
+      { _id: phone, outboundKeys: { $ne: key } },
+      {
+        $push: { messages: pushMessage(message), outboundKeys: { $each: [key], $slice: -MAX_OUTBOUND_KEYS } },
+        $set: { lastMessageAt: at, expiresAt: expiryFrom(at), needsHuman: false },
+      },
+    );
+    return res.matchedCount ? 'new' : 'duplicate';
+  },
+
   /** Flag a chat for staff without pausing the assistant. */
   flagNeedsHuman: (phone) => WhatsAppConversation.updateOne({ _id: phone }, { $set: { needsHuman: true } }),
 

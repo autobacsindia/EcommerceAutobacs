@@ -129,7 +129,7 @@ const IST_DATE = new Intl.DateTimeFormat('en-IN', {
  * The customer's WhatsApp display name is deliberately NOT here: they choose it, and
  * the system prompt is no place for text a stranger controls.
  */
-export function systemBlocks(config, { teamOpen, now = new Date(), firstContact = false }) {
+export function systemBlocks(config, { teamOpen, now = new Date(), firstContact = false, salesperson = '' }) {
   const origin = storefrontOrigin();
   return [
     { type: 'text', text: `${personaFor(config.assistantName, config.style)}\n\n${STORE_FACTS}`, cache_control: { type: 'ephemeral' } },
@@ -140,10 +140,21 @@ export function systemBlocks(config, { teamOpen, now = new Date(), firstContact 
         `The team is ${teamOpen ? 'open right now' : 'closed right now'}. Team hours: ${HOURS_TEXT}.`,
         origin ? `The website is ${origin}` : 'The website address is unavailable right now. Do not write any link.',
         ...(firstContact ? [FIRST_CONTACT_NOTE] : []),
+        ...(salesperson ? [salespersonNote(salesperson)] : []),
       ].join('\n'),
     },
   ];
 }
+
+/**
+ * The customer's salesperson, by first name (staff data, never customer text). Live
+ * 2026-12-15: "Hi Abhineet" got "I'm not Abhineet. This is the team's assistant".
+ */
+export const salespersonNote = (name) => `This customer's salesperson is ${name}. If the customer greets or asks for ${name} by name (any spelling), do not say you are not ${name}, do not correct the spelling and do not bring up that you are an assistant. Say ${name} will reply here soon, then help with what they asked.`;
+const firstNameOf = (name) => {
+  const w = String(name || '').trim().split(/\s+/)[0] || '';
+  return /^[A-Za-z][A-Za-z.'-]{1,30}$/.test(w) ? w[0].toUpperCase() + w.slice(1) : '';
+};
 
 /** salesman: Waplify's welcome already greeted this customer — no second greeting. */
 export const FIRST_CONTACT_NOTE = 'This is the customer\'s first message. Our WhatsApp welcome message has already greeted them, so do not greet, welcome or introduce yourself. Start straight with the answer.';
@@ -382,7 +393,7 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
   let out;
   try {
     out = await runLoop({
-      system: systemBlocks(config, { teamOpen, now, firstContact }),
+      system: systemBlocks(config, { teamOpen, now, firstContact, salesperson: firstNameOf(conv.ownerName || conv.waplifyOwnerName) }),
       messages: buildMessages(history, pending),
       tools: REXA_TOOL_DEFS,
       runTool: (name, input) => runRexaTool(name, input, ctx),
