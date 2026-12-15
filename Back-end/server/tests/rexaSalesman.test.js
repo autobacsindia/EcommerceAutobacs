@@ -468,6 +468,19 @@ describe('the salesperson by name', () => {
   });
 });
 
+describe('upgrade suggestions are aftermarket, not general accessories', () => {
+  // Owner 2026-12-15: "what else would you want on your Swift: a performance exhaust,
+  // carbon fibre bonnet, BMC air filter ... not just general accessories".
+  it('the salesman prompt asks for aftermarket upgrades and drops seat covers / floor mats as the default upsell', async () => {
+    const { SALESMAN_PERSONA } = await import('../config/rexaPersona.js');
+    expect(SALESMAN_PERSONA).toMatch(/aftermarket performance and styling shop/);
+    expect(SALESMAN_PERSONA).toMatch(/performance exhaust/);
+    expect(SALESMAN_PERSONA).toMatch(/BMC/);
+    expect(SALESMAN_PERSONA).toMatch(/Do not suggest basic items like seat covers, floor mats/);
+    expect(SALESMAN_PERSONA).not.toMatch(/shall I check seat covers too/);
+  });
+});
+
 describe('greeting helpers', () => {
   it('isGreetingOnly: greetings and emoji yes; any real word, number or long text no', async () => {
     const { isGreetingOnly } = await import('../services/rexa/greeting.js');
