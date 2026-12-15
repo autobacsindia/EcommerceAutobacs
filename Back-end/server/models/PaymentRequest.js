@@ -306,6 +306,10 @@ const PaymentRequestSchema = new mongoose.Schema(
     // A payment (all or part) of a bill we owe a supplier (models/SupplierBill.js,
     // "We owe suppliers"). Set by the server from the bill; the bill's lock moves with it.
     supplierBill: { type: mongoose.Schema.Types.ObjectId, ref: 'SupplierBill', default: null },
+    // A courier payment (an expense, category 'courier_partner') owed to a saved courier
+    // partner (models/CourierPartner.js). Set by the server from the partner; `payee` is
+    // the copy that is paid. Never set together with `supplier`: couriers are paid apart.
+    courierPartner: { type: mongoose.Schema.Types.ObjectId, ref: 'CourierPartner', default: undefined },
 
     files: { type: [FileSchema], default: [] },
 
@@ -323,6 +327,9 @@ const PaymentRequestSchema = new mongoose.Schema(
       paidByName: { type: String, default: '' },
       // Set when several requests to one payee were paid in one transfer.
       batch: { type: String, default: '' },
+      // The admin's "Pay" click that recorded it (payBatch): the same key sent again —
+      // a double click, a retry after a dropped answer — returns this payment, never a second.
+      batchKey: { type: String, default: undefined, maxlength: 64 },
       // Which of reference / transaction time were read from the slip vs typed (shared/slipReadSchema.js).
       slipRead: { type: SlipReadSchema, default: null },
       // Paid from a foreign-currency account (e.g. a Thai bank account): no rupees
@@ -431,6 +438,16 @@ PaymentRequestSchema.index(
 PaymentRequestSchema.index(
   { deal: 1, createdAt: 1 },
   { name: 'payment_request_deal', partialFilterExpression: { deal: { $type: 'objectId' } } }
+);
+
+// One courier partner's payments, newest first (courierPaymentService). Not partial, for the
+// same reason as payment_request_project. Prod: scripts/create-courier-partner-indexes.js --apply.
+PaymentRequestSchema.index({ courierPartner: 1, createdAt: -1, _id: -1 }, { name: 'payment_request_courier' });
+// Every courier payment, newest first (accounts' "Courier payments", the admin's to-pay read):
+// only courier rows, so a page reads courier rows alone; `status` rides in the key to filter.
+PaymentRequestSchema.index(
+  { createdAt: -1, _id: -1, status: 1 },
+  { name: 'payment_request_courier_recent', partialFilterExpression: { courierPartner: { $type: 'objectId' } } }
 );
 
 // A supplier bill's payments (supplierBillService: paid / waiting / left).
