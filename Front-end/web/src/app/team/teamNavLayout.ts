@@ -63,7 +63,7 @@ const TEAM_GROUPS: Record<string, readonly Group[]> = {
   // Supplier enquiries carry their own hot-soup deadline, so they sit beside Orders.
   procurement: [
     { title: 'Orders', hrefs: ['/team/procurement', '/team/supplier-enquiries', '/team/deliveries', '/team/returns', '/team/orders/delivered'] },
-    { title: 'Suppliers', hrefs: ['/team/suppliers', '/team/partners'] },
+    { title: 'Suppliers', hrefs: ['/team/suppliers', '/team/partners', '/team/couriers'] },
     { title: 'Tools', hrefs: ['/team/price-calculator', '/team/shipping-calculator'] },
   ],
   // "To do today" follows the hot-soup time limits: bank transfers and extra
@@ -71,12 +71,13 @@ const TEAM_GROUPS: Record<string, readonly Group[]> = {
   accounts: [
     { title: 'To do today', hrefs: ['/team/approvals', '/team/bank-transfers', '/team/extra-charges', '/team/refunds', '/team/gst-invoices', '/team/payments'] },
     { title: 'Orders', hrefs: ['/team/orders', '/team/returns', '/team/orders/delivered'] },
-    { title: 'Money to follow', hrefs: ['/team/pay-later', '/team/extra-received', '/team/suppliers'] },
+    { title: 'Money to follow', hrefs: ['/team/pay-later', '/team/extra-received', '/team/suppliers', '/team/couriers'] },
     { title: 'Records', hrefs: ['/team/customers', '/team/roav-points/all'] },
   ],
   // Returns need action; Delivered is a finished list.
   operations: [
     { title: 'Orders', hrefs: ['/team/deliveries', '/team/orders', '/team/returns', '/team/orders/delivered'] },
+    { title: 'Couriers', hrefs: ['/team/couriers'] },
     { title: 'Website', hrefs: ['/team/installers'] },
   ],
   // "Needs my action" is the head's own work (a member has none of these links).

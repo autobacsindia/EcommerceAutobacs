@@ -24,7 +24,10 @@ const EMPTY: SupplierInput = {
   payment: { method: 'bank', upiId: '', accountName: '', accountNumber: '', ifsc: '', swift: '', bankName: '' },
 };
 
-const toInput = (s: Supplier): SupplierInput => ({
+/** What the form edits — a supplier, or a courier partner (the same fields, components/payments/couriers.ts). */
+type Party = Omit<Supplier, 'can' | 'credit'>;
+
+const toInput = (s: Party): SupplierInput => ({
   name: s.name, contactPerson: s.contactPerson, phone: s.phone, email: s.email, gstin: s.gstin, address: s.address, notes: s.notes,
   payment: {
     method: s.payment.method, upiId: s.payment.upiId, accountName: s.payment.accountName,
@@ -32,11 +35,16 @@ const toInput = (s: Supplier): SupplierInput => ({
   },
 });
 
-/** Add or edit one supplier. The server checks every field again. */
-export function SupplierForm({ supplier, onDone, onCancel }: {
-  supplier?: Supplier;
-  onDone: (s: Supplier) => void;
+/**
+ * Add or edit one supplier — or, with `noun` and `save`, a courier partner (kept apart
+ * from suppliers, same fields). The server checks every field again.
+ */
+export function SupplierForm<T extends Party = Supplier>({ supplier, onDone, onCancel, noun = 'supplier', save }: {
+  supplier?: T;
+  onDone: (s: T) => void;
   onCancel: () => void;
+  noun?: string;
+  save?: (body: SupplierInput, id?: string) => Promise<T>;
 }) {
   const [v, setV] = useState<SupplierInput>(supplier ? toInput(supplier) : EMPTY);
   const [codeKind, setCodeKind] = useState<BankCodeKind>(supplier ? kindOf(supplier.payment) : 'ifsc');
@@ -57,7 +65,7 @@ export function SupplierForm({ supplier, onDone, onCancel }: {
     setError('');
     const codeProblem = bank ? bankCodeProblem(codeKind, v.payment[codeKind]) : '';
     if (codeProblem) { setError(codeProblem); return; }
-    if (bankEdited && !window.confirm('You are changing where this supplier is paid. Did you confirm the new details with the supplier by phone? Payments raised in the next 30 days will show a warning to accounts and the admin.')) return;
+    if (bankEdited && !window.confirm(`You are changing where this ${noun} is paid. Did you confirm the new details with them by phone? Payments raised in the next 30 days will show a warning to accounts and the admin.`)) return;
     const body: SupplierInput = {
       ...v,
       gstin: v.gstin.trim().toUpperCase(),
@@ -65,20 +73,22 @@ export function SupplierForm({ supplier, onDone, onCancel }: {
     };
     setBusy(true);
     try {
-      const res = supplier ? await updateSupplier(supplier.id, body) : await createSupplier(body);
-      onDone(res.supplier);
+      const saved = save
+        ? await save(body, supplier?.id)
+        : (supplier ? await updateSupplier(supplier.id, body) : await createSupplier(body)).supplier as unknown as T;
+      onDone(saved);
     } catch (err) {
-      setError(errorMessage(err, 'Could not save the supplier. Please try again.'));
+      setError(errorMessage(err, `Could not save the ${noun}. Please try again.`));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <form onSubmit={submit} aria-label={supplier ? 'Edit supplier' : 'Add supplier'} className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
-      <h3 className="text-base font-semibold text-gray-900">{supplier ? `Edit ${supplier.name}` : 'Add a supplier'}</h3>
+    <form onSubmit={submit} aria-label={supplier ? `Edit ${noun}` : `Add ${noun}`} className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
+      <h3 className="text-base font-semibold text-gray-900">{supplier ? `Edit ${supplier.name}` : `Add a ${noun}`}</h3>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div><label className={label} htmlFor="sup-name">Supplier name</label>
+        <div><label className={label} htmlFor="sup-name">{noun === 'supplier' ? 'Supplier' : 'Courier partner'} name</label>
           <input id="sup-name" className={input} required minLength={2} maxLength={120} value={v.name} onChange={set('name')} /></div>
         <div><label className={label} htmlFor="sup-contact">Contact person</label>
           <input id="sup-contact" className={input} maxLength={120} value={v.contactPerson} onChange={set('contactPerson')} /></div>
@@ -94,7 +104,7 @@ export function SupplierForm({ supplier, onDone, onCancel }: {
 
       <div>
         <span className={label}>How we pay them</span>
-        <div className="flex gap-2" role="radiogroup" aria-label="Supplier payment method">
+        <div className="flex gap-2" role="radiogroup" aria-label={`${noun === 'supplier' ? 'Supplier' : 'Courier partner'} payment method`}>
           {(['bank', 'upi', 'none'] as const).map((m) => (
             <button key={m} type="button" role="radio" aria-checked={v.payment.method === m} onClick={() => setV({ ...v, payment: { ...v.payment, method: m } })}
               className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${v.payment.method === m ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-gray-300 text-gray-700'}`}>
@@ -110,13 +120,13 @@ export function SupplierForm({ supplier, onDone, onCancel }: {
             <input aria-label="Bank name" className={`${input} sm:self-end`} value={v.payment.bankName} onChange={setPay('bankName')} placeholder="Bank (optional)" />
           </div>
         ) : v.payment.method === 'none' ? (
-          <p className="mt-2 text-sm text-gray-600">Fine for asking prices. Add bank or UPI details before raising a payment to this supplier.</p>
+          <p className="mt-2 text-sm text-gray-600">{noun === 'supplier' ? 'Fine for asking prices. Add bank or UPI details before raising a payment to this supplier.' : 'Payments can still be recorded; add bank or UPI details before the admin pays them together.'}</p>
         ) : (
           <div className="mt-2"><input aria-label="UPI ID" className={input} value={v.payment.upiId} onChange={setPay('upiId')} placeholder="UPI ID (optional — or attach their QR on each payment)" autoCapitalize="none" /></div>
         )}
         {bankEdited && (
           <p role="status" className="mt-2 flex items-start gap-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-800">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> You are changing where this supplier is paid. Confirm the new details with the supplier by phone first.
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> You are changing where this {noun} is paid. Confirm the new details with them by phone first.
           </p>
         )}
       </div>
@@ -127,7 +137,7 @@ export function SupplierForm({ supplier, onDone, onCancel }: {
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <div className="flex gap-2">
         <button type="submit" disabled={busy} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
-          {busy && <Loader2 className="h-4 w-4 animate-spin" />} Save supplier
+          {busy && <Loader2 className="h-4 w-4 animate-spin" />} Save {noun}
         </button>
         <button type="button" onClick={onCancel} className="rounded-lg px-3 py-2 text-sm text-gray-700 hover:bg-gray-100">Cancel</button>
       </div>

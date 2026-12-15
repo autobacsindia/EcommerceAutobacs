@@ -125,7 +125,8 @@ router.get('/to-pay/suppliers/:groupId', asyncHandler(async (req, res) => {
   res.json({ success: true, group: await pr.supplierPayGroup(req.user, req.params.groupId) });
 }));
 
-// POST /payment-requests/pay-batch — multipart: ids(JSON), expectedTotal, method, reference, note?, proof
+// POST /payment-requests/pay-batch — multipart: ids(JSON), expectedTotal, method, reference, note?, batchKey?, proof
+//   Supplier OR courier payments to one account, never a mix. batchKey: the same click sent again returns its payment.
 router.post('/pay-batch', concurrentUploadGuard, attachmentSizeGuard, uploadPaymentProof, handleAttachmentError, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await pr.payBatch(req.user, req.body, req.files || [], req)) });
 }));

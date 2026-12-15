@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import PaymentRequestList from '@/components/payments/PaymentRequestList';
 import SupplierPayQueue from '@/components/payments/SupplierPayQueue';
+import CourierPayQueue from '@/components/payments/CourierPayQueue';
 import SubscriptionList from '@/components/payments/subscriptions/SubscriptionList';
 import SupplierCreditTab from '@/components/payments/SupplierCredit';
 import ReimbursementReport from '@/components/payments/ReimbursementReport';
@@ -39,14 +40,14 @@ function PaymentsViews() {
   const router = useRouter();
   const pathname = usePathname();
   // The page opens on "To pay": the one list of everything the admin has to pay.
-  const view = values.view === 'suppliers' || values.view === 'all' || values.view === 'subs' || values.view === 'credit' || values.view === 'owe' || values.view === 'reimb' || values.view === 'imports' ? values.view : 'topay';
+  const view = values.view === 'suppliers' || values.view === 'couriers' || values.view === 'all' || values.view === 'subs' || values.view === 'credit' || values.view === 'owe' || values.view === 'reimb' || values.view === 'imports' ? values.view : 'topay';
   // Each view has its own search and filters; switching starts the other one clean
   // (a search typed in one is not silently applied to the other).
-  const show = (v: 'topay' | 'suppliers' | 'all' | 'subs' | 'credit' | 'owe' | 'reimb' | 'imports') => router.replace(`${pathname}${v === 'topay' ? '' : `?view=${v}`}`, { scroll: false });
+  const show = (v: 'topay' | 'suppliers' | 'couriers' | 'all' | 'subs' | 'credit' | 'owe' | 'reimb' | 'imports') => router.replace(`${pathname}${v === 'topay' ? '' : `?view=${v}`}`, { scroll: false });
   return (
     <>
       <div role="tablist" aria-label="Payments view" className="flex flex-wrap gap-2">
-        {([['topay', 'To pay — everything'], ['suppliers', 'Supplier payments — by supplier'], ['all', 'All requests'], ['subs', 'Subscriptions & dues'], ['owe', 'We owe suppliers'], ['credit', 'Supplier credit'], ['reimb', 'Reimbursements'], ['imports', 'Imports']] as const).map(([v, text]) => (
+        {([['topay', 'To pay — everything'], ['suppliers', 'Supplier payments — by supplier'], ['couriers', 'Courier partners — to pay'], ['all', 'All requests'], ['subs', 'Subscriptions & dues'], ['owe', 'We owe suppliers'], ['credit', 'Supplier credit'], ['reimb', 'Reimbursements'], ['imports', 'Imports']] as const).map(([v, text]) => (
           <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => { if (v !== view) show(v); }}
             className={`rounded-full px-3 py-1.5 text-sm font-medium ${view === v ? 'bg-gray-900 text-white' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`}>
             {text}
@@ -55,7 +56,7 @@ function PaymentsViews() {
       </div>
       {/* On the other views: a customer's bank-transfer refund is not a payment request, so say it waits. */}
       {view !== 'topay' && <RefundsToPayNotice />}
-      {view === 'topay' ? <AdminToPayList /> : view === 'suppliers' ? <SupplierPayQueue canPay /> : view === 'imports' ? <ImportList /> : view === 'credit' ? <SupplierCreditTab /> : view === 'owe' ? <SupplierBillsTab canAdd /> : view === 'reimb' ? <ReimbursementReport canSetRate /> : view === 'subs' ? (
+      {view === 'topay' ? <AdminToPayList /> : view === 'suppliers' ? <SupplierPayQueue canPay /> : view === 'couriers' ? <CourierPayQueue canPay /> : view === 'imports' ? <ImportList /> : view === 'credit' ? <SupplierCreditTab /> : view === 'owe' ? <SupplierBillsTab canAdd /> : view === 'reimb' ? <ReimbursementReport canSetRate /> : view === 'subs' ? (
         <SubscriptionList teams={STAFF_TEAM_OPTIONS} intro="Every team's tools, subscriptions and bills, soonest due first. Accounts verifies them; you can verify, reject, edit or delete any." />
       ) : (
         <PaymentRequestList
