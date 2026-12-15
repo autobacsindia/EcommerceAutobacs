@@ -39,14 +39,16 @@ const fullMonth = () => ({
   daysInMonth: 31, payableDays: 31, lopDays: 0, marks: 0, marksLopDays: 0, lateCount: 0, earlyCount: 0,
   otApprovedMinutes: 0, absentUnapproved: 0, unresolvedDays: 0, shiftMinutes: 540,
 });
-jest.unstable_mockModule('../services/hr/payroll/attendanceSource.js', async () => {
-  const real = await import('../services/hr/attendance/index.js');
-  return {
-    monthAttendanceSummary: async (employeeId) => ({ ...fullMonth(), ...(summaries.get(String(employeeId)) || {}) }),
-    markMonthLocked: real.markMonthLocked,
-    markMonthUnlocked: real.markMonthUnlocked,
-  };
-});
+// Load the real attendance module up front (after the queue/push mocks above), not
+// inside the mock factory: a dynamic import() while Jest is still linking the ESM
+// graph fails on Node 20 with "request for './integrations/http.js' is not in cache"
+// once @sentry/node's ESM entry gained that import (10.78).
+const real = await import('../services/hr/attendance/index.js');
+jest.unstable_mockModule('../services/hr/payroll/attendanceSource.js', () => ({
+  monthAttendanceSummary: async (employeeId) => ({ ...fullMonth(), ...(summaries.get(String(employeeId)) || {}) }),
+  markMonthLocked: real.markMonthLocked,
+  markMonthUnlocked: real.markMonthUnlocked,
+}));
 
 const request = (await import('supertest')).default;
 const { app, cronService, adaptiveThrottlingService } = await import('../app.js');
