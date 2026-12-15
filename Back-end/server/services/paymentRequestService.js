@@ -29,6 +29,7 @@ import crypto from 'crypto';
 import mongoose from 'mongoose';
 import AppError from '../utils/AppError.js';
 import { slipProvenance, markEdited } from './slipReader/slipReaderService.js';
+import { checkPayProof, claimPayProof, manualNote } from './payProofCheckService.js';
 import auditLogger from './auditLogger.js';
 import paymentRequestRepository from '../repositories/paymentRequestRepository.js';
 import orderRepository from '../repositories/orderRepository.js';
@@ -1575,7 +1576,7 @@ export async function release(actor, id, { note } = {}, req) {
  * worked out from it. A rupee request's amount is what accounts approved: a
  * different figure is refused, never applied.
  */
-export async function markPaid(actor, id, { method, reference, note, transactionAt, rupees, paidFrom, sentAmount, sentCurrency, accountLabel, payVersion, slipRead } = {}, proofFiles = [], req) {
+export async function markPaid(actor, id, { method, reference, note, transactionAt, rupees, paidFrom, sentAmount, sentCurrency, accountLabel, payVersion, slipRead, proofReason } = {}, proofFiles = [], req) {
   if (!mayPay(actor)) throw fail('Only the admin pays payment requests — accounts approves them.', 403);
   const how = paidMethodOf(method);
   if (!how) throw fail('Choose how it was paid.', 400);
@@ -1613,6 +1614,12 @@ export async function markPaid(actor, id, { method, reference, note, transaction
   // Not on hold: the compare-and-set below refuses a hold that lands after the check above.
   const from = PAYABLE;
   const uploads = (Array.isArray(proofFiles) ? proofFiles : [proofFiles]).filter(Boolean);
+  // The screenshot must show what this request owes (the server's amount, never the
+  // browser's) — checked before anything is stored. A foreign bill is checked by hand.
+  const check = await checkPayProof(actor, {
+    slipRead, files: uploads, expectedAmount: r0.amount, reference: ref, reason: proofReason,
+    foreign: isForeign || fromForeign, excludeId: id,
+  });
   const proof = uploads.length ? await storeFiles(uploads, uploads.map(() => 'proof'), actor, { existing: (r0.files || []).length }) : [];
   const debit = priced ? `${inr(priced.amount)} debited for ${foreignLine({ ...r0, fxRate: null })} (₹${rateText(priced.fxRate)} per ${r0.currency})`
     : fromAccount ? `${fromAccountText(fromAccount)}${r0.amount > 0 ? ` — the earlier estimate of ${inr(r0.amount)} is dropped` : ''}` : '';
@@ -1621,17 +1628,30 @@ export async function markPaid(actor, id, { method, reference, note, transaction
   const unpriced = fromAccount ? { amount: 0, fxRate: null } : null;
   // Pinned to the money and payee read above: an edit landing between that read and
   // this write makes it a lost race (409), never a payment recorded with other figures.
-  const r = await paymentRequestRepository.transitionInSession(id, from, payPinned(r0), {
-      ...(r0.status === 'submitted' ? { approvedBy: actor._id, approvedAt: now } : {}),
-      ...(priced || unpriced || {}),
-      status: 'paid',
-      payment: {
-        method: how, reference: ref.slice(0, 120), paidAt: now, transactionAt: txAt, paidBy: actor._id, paidByName: actor.name || '',
-        ...(fromAccount ? { fromAccount } : {}),
-        slipRead: slipProvenance(actor, slipRead, { files: uploads, reference: ref, transactionAt: txAt }),
-      },
-    }, entry(actor, 'paid', [`${how.toUpperCase()} ${ref}`.trim(), debit, note].filter(Boolean).join(' — ')),
-    proof.length ? { files: { $each: proof } } : {}, undefined);
+  // The payment and its screenshot / UTR claims are written together: a second
+  // payment racing with the same screenshot rolls this one back, never both paid.
+  let r;
+  try {
+    r = await paymentRequestRepository.inTransaction(async (session) => {
+      const next = await paymentRequestRepository.transitionInSession(id, from, payPinned(r0), {
+          ...(r0.status === 'submitted' ? { approvedBy: actor._id, approvedAt: now } : {}),
+          ...(priced || unpriced || {}),
+          status: 'paid',
+          payment: {
+            method: how, reference: ref.slice(0, 120), paidAt: now, transactionAt: txAt, paidBy: actor._id, paidByName: actor.name || '',
+            ...(fromAccount ? { fromAccount } : {}),
+            slipRead: slipProvenance(actor, slipRead, { files: uploads, reference: ref, transactionAt: txAt }),
+            proofCheck: check.proofCheck,
+          },
+        }, entry(actor, 'paid', [`${how.toUpperCase()} ${ref}`.trim(), debit, note, manualNote(check.proofCheck)].filter(Boolean).join(' — ')),
+        proof.length ? { files: { $each: proof } } : {}, session);
+      if (next) await claimPayProof(check.claimKeys, { paymentRequests: [next._id], label: next.number, by: actor._id }, session);
+      return next;
+    });
+  } catch (err) {
+    await Promise.all(proof.map((f) => deletePrivateAsset({ publicId: f.publicId, provider: f.provider, resourceType: resourceTypeOf(f) }).catch(() => {})));
+    throw err;
+  }
   if (!r) {
     // Lost the race: the screenshot belongs to no payment.
     await Promise.all(proof.map((f) => deletePrivateAsset({ publicId: f.publicId, provider: f.provider, resourceType: resourceTypeOf(f) }).catch(() => {})));
@@ -1640,14 +1660,15 @@ export async function markPaid(actor, id, { method, reference, note, transaction
     throw fail(now && from.includes(now.status) && payVersionOf(now) !== payVersionOf(r0) ? PAY_CHANGED : MOVED, 409);
   }
   auditLogger.logAction(req, 'UPDATE', 'PaymentRequest', id, {
-    change: 'paid', method: how, reference: ref,
+    change: 'paid', method: how, reference: ref, ...(check.proofCheck ? { proofCheck: check.proofCheck.status } : {}),
     ...(priced ? { amount: priced.amount, fxRate: priced.fxRate } : {}),
     ...(fromAccount ? { fromAccount } : {}),
   });
   await followOnOrder(r, actor, 'paid');
   await followOnSubscription(r);
   const next = r.kind === 'supplier' ? ' Procurement: get the shipping details from the supplier and upload them.' : '';
-  await tellChat(r, 'paid', `💸 Paid ${what(r)} — ${how.toUpperCase()}${ref ? ` ref ${ref}` : ''}.${next}`, { mentionRequester: true });
+  const byHand = manualNote(check.proofCheck);
+  await tellChat(r, 'paid', `💸 Paid ${what(r)} — ${how.toUpperCase()}${ref ? ` ref ${ref}` : ''}.${next}${byHand ? `\n${byHand}` : ''}`, { mentionRequester: true });
   return shape(r, actor);
 }
 
@@ -2712,7 +2733,7 @@ export async function supplierPayGroup(actor, groupId) {
  * add up to it (one was held or paid meanwhile), nothing changes.
  * Unticked requests are untouched and stay in the queue.
  */
-export async function payBatch(actor, { ids, expectedTotal, method, reference, note, transactionAt, slipRead } = {}, proofFiles = [], req) {
+export async function payBatch(actor, { ids, expectedTotal, method, reference, note, transactionAt, slipRead, proofReason } = {}, proofFiles = [], req) {
   if (!mayPay(actor)) throw fail('Only the admin pays payment requests — accounts approves them.', 403);
   let list = ids;
   if (typeof list === 'string') { try { list = JSON.parse(list); } catch { list = [list]; } }
@@ -2752,6 +2773,8 @@ export async function payBatch(actor, { ids, expectedTotal, method, reference, n
   }
 
   const uploads = (Array.isArray(proofFiles) ? proofFiles : [proofFiles]).filter(Boolean);
+  // The screenshot must show the server's total for exactly these requests.
+  const check = await checkPayProof(actor, { slipRead, files: uploads, expectedAmount: total, reference: ref, reason: proofReason });
   const fullest = Math.max(0, ...rows.map((r) => (r.files || []).length));
   const proof = uploads.length ? await storeFiles(uploads, uploads.map(() => 'proof'), actor, { existing: fullest }) : [];
   const batch = `PB-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
@@ -2759,9 +2782,11 @@ export async function payBatch(actor, { ids, expectedTotal, method, reference, n
   const payment = {
     method: how, reference: ref.slice(0, 120), paidAt: now, transactionAt: txAt, paidBy: actor._id, paidByName: actor.name || '', batch,
     slipRead: slipProvenance(actor, slipRead, { files: uploads, reference: ref, transactionAt: txAt }),
+    proofCheck: check.proofCheck,
   };
   const together = `one transfer for ${rows.length} payment${rows.length === 1 ? '' : 's'}, ${inr(total)}`;
-  const log = entry(actor, 'paid', [`${how.toUpperCase()} ${ref}`.trim(), together, note].filter(Boolean).join(' — '));
+  const byHand = manualNote(check.proofCheck);
+  const log = entry(actor, 'paid', [`${how.toUpperCase()} ${ref}`.trim(), together, note, byHand].filter(Boolean).join(' — '));
 
   let paid;
   try {
@@ -2773,6 +2798,7 @@ export async function payBatch(actor, { ids, expectedTotal, method, reference, n
         if (!next) throw fail(MOVED, 409); // aborts: none of them is marked paid
         out.push(next);
       }
+      await claimPayProof(check.claimKeys, { paymentRequests: out.map((r) => r._id), label: out.map((r) => r.number).join(', '), batch, by: actor._id }, session);
       return out;
     });
   } catch (err) {
@@ -2784,7 +2810,7 @@ export async function payBatch(actor, { ids, expectedTotal, method, reference, n
   for (const r of paid) {
     auditLogger.logAction(req, 'UPDATE', 'PaymentRequest', idOf(r._id), { change: 'paid', method: how, reference: ref, batch });
     await followOnOrder(r, actor, 'paid');
-    await tellChat(r, 'paid', `💸 Paid ${what(r)} — ${how.toUpperCase()}${ref ? ` ref ${ref}` : ''} (${together}). Procurement: get the shipping details from the supplier and upload them.`, { mentionRequester: true });
+    await tellChat(r, 'paid', `💸 Paid ${what(r)} — ${how.toUpperCase()}${ref ? ` ref ${ref}` : ''} (${together}). Procurement: get the shipping details from the supplier and upload them.${byHand ? `\n${byHand}` : ''}`, { mentionRequester: true });
   }
   return { batch, total, count: paid.length, requests: paid.map((r) => shape(r, actor)) };
 }

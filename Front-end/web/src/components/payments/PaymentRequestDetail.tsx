@@ -15,6 +15,7 @@ import {
 import FilePicker from './FilePicker';
 import { useSlipReader } from './slipReader';
 import SlipReadStatus, { SlipFieldTag, SlipSources } from './SlipReadStatus';
+import PayProofCheck, { payProofAllows, payProofState, proofCheckText } from './PayProofCheck';
 import { MAX_ATTACHMENTS, PHOTO_OR_PDF } from '@/lib/attachments';
 import EditPaymentRequest from './EditPaymentRequest';
 import EditPaidPayment from './EditPaidPayment';
@@ -223,6 +224,7 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
       if (f.transactionAt && new Date(f.transactionAt).getTime() <= Date.now()) setPay((p) => ({ ...p, at: toLocalInput(f.transactionAt) }));
     },
   });
+  const [proofReason, setProofReason] = useState('');
   const [error, setError] = useState('');
   // Below the minimum margin: accounts ticks "I accept the lower margin" before Approve works.
   const [acceptMargin, setAcceptMargin] = useState(false);
@@ -231,8 +233,13 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
     qc.setQueryData(paymentKeys.one(id), { request: r });
     qc.invalidateQueries({ queryKey: [...paymentKeys.all, 'list'] });
     if (r.order) qc.invalidateQueries({ queryKey: paymentKeys.forOrder(r.order.id) });
-    setMode(null); setNote(''); setError(''); setProof([]);
+    setMode(null); setNote(''); setError(''); setProof([]); setProofReason('');
   };
+  // The screenshot must show what this request owes (checked again by the server). A
+  // foreign bill's screenshot is not in rupees, so it is checked by hand with a reason.
+  const toPay = q.data?.request;
+  const proofCheck = payProofState({ slip, hasFiles: proof.length > 0, expectedAmount: toPay?.amount ?? 0, foreign: Boolean(toPay && billAmount(toPay)) });
+  const proofOk = payProofAllows(proofCheck, proofReason);
   const act = useMutation({
     mutationFn: async (a: 'approve' | 'decline' | 'hold' | 'release' | 'cancel' | 'pay') => {
       if (a !== 'pay') return (await actOn(id, a, note, q.data?.request.rev, a === 'approve' && acceptMargin)).request;
@@ -249,6 +256,7 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
       // The figures this screen shows: the server refuses if the request changed since.
       if (q.data?.request.payVersion) form.append('payVersion', q.data.request.payVersion);
       if (slip.token) form.append('slipRead', slip.token);
+      if (proofCheck.kind === 'reason') form.append('proofReason', proofReason.trim());
       for (const f of proof) form.append('proof', f);
       return (await postForm<{ request: PaymentRequest }>(`/payment-requests/${id}/pay`, form)).request;
     },
@@ -344,6 +352,7 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
               {r.paidFrom && <Row k="Paid from" v={`${accountName(r.paidFrom)} · ${money(r.paidFrom.amount, r.paidFrom.currency)} sent`} />}
               {r.payment && <Row k="Transaction" v={formatDateTimeIST(r.payment.transactionAt || r.payment.paidAt)} />}
               {r.payment && <Row k="Recorded" v={formatDateTimeIST(r.payment.paidAt)} />}
+              <Row k="Screenshot" v={proofCheckText(r.payment?.proofCheck)} />
               {r.payment?.slipRead && <div className="sm:col-span-2"><SlipSources slipRead={r.payment.slipRead} /></div>}
               {r.decisionNote && ['declined', 'on_hold'].includes(r.status) && <Row k={r.status === 'declined' ? 'Reason' : 'On hold'} v={r.decisionNote} />}
               {r.hold && heldByText(r.hold) && <Row k="Held" v={heldByText(r.hold).replace(/^Held /, '')} />}
@@ -482,10 +491,11 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
                       <FilePicker files={proof} onChange={setProof} max={MAX_PROOFS} accept={PHOTO_OR_PDF}
                         label="Attach payment screenshots" icon={<Paperclip className="h-4 w-4" />} onError={setError} />
                       <SlipReadStatus slip={slip} expectedAmount={billAmount(r) ? undefined : r.amount} />
+                      <div className="mt-2"><PayProofCheck state={proofCheck} expectedAmount={r.amount} reason={proofReason} onReason={setProofReason} /></div>
                     </div>
                     <textarea aria-label="Note" className={input} rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" />
                     <div className="flex gap-2">
-                      <button type="button" disabled={act.isPending} onClick={() => act.mutate('pay')} className={`${btn} bg-blue-600 text-white hover:bg-blue-700`}>
+                      <button type="button" disabled={act.isPending || !proofOk} onClick={() => act.mutate('pay')} className={`${btn} bg-blue-600 text-white hover:bg-blue-700`}>
                         {act.isPending && <Loader2 className="h-4 w-4 animate-spin" />} Mark as paid
                       </button>
                       <button type="button" onClick={() => setMode(null)} className={`${btn} text-gray-700 hover:bg-gray-100`}>Back</button>
