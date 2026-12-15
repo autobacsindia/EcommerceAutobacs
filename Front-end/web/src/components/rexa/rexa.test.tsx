@@ -2,9 +2,8 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import RexaChat, { historyFrom, moodAfterReply, STARTERS, RIDES, CHAT_STORAGE_KEY, type Turn } from './RexaChat';
 import { moodForDraft, wordsFor, REXA } from './rexaCharacter';
-import { MOOD_IMAGE, XMAS_MOOD_IMAGE, XMAS_SPIN, moodImage } from './rexaMoods';
-import RexaDancer, { SPIN_FRAME_MS } from './RexaDancer';
-import { REXA_INTRO_MS, REXA_INTRO_SRC, shouldPlayIntro } from './RexaIntro';
+import { MOOD_IMAGE, XMAS_MOOD_IMAGE, moodImage } from './rexaMoods';
+import RexaVideo, { REXA_VIDEO_SRC, REXA_STILL_SRC } from './RexaVideo';
 import { FestivalThemeProvider } from '@/components/festival/FestivalThemeContext';
 import { safeMore } from './rexaApi';
 import { playRexaHello, pickRexaVoice, _resetRexaSound, SOUND_STORAGE_KEY } from './rexaSound';
@@ -370,12 +369,6 @@ describe('Rexa looks', () => {
     expect(Object.keys(XMAS_MOOD_IMAGE)).toHaveLength(13);
   });
 
-  it('a full spin starts and ends facing front, and shows both sides', () => {
-    expect(XMAS_SPIN[0]).toEqual(XMAS_SPIN.at(-1));
-    expect(XMAS_SPIN.some((f) => f.src.endsWith('back.webp'))).toBe(true);
-    expect(XMAS_SPIN.some((f) => f.flip)).toBe(true);
-  });
-
   it('her Christmas words never name a price, an offer or a discount', () => {
     const x = wordsFor('christmas');
     const all = [x.tagline, x.greeting(), x.greeting('Anu'), x.intro(true), x.intro(false), x.placeholder, ...x.starters].join(' ');
@@ -407,9 +400,8 @@ describe('Santa Rexa follows the Christmas theme dates', () => {
     serve('');
     await openWith(theme(-DAY, DAY));
     expect(screen.getByTestId('rexa-mood').querySelector('img')!.getAttribute('src')).toMatch(/\/xmas\//);
-    // First open in the tab: the waving intro, then (tap to skip) the dancer.
-    fireEvent.click(screen.getByTestId('rexa-intro'));
-    expect(screen.getByTestId('rexa-dancer')).toHaveAttribute('data-look', 'christmas');
+    // The 3D waving Rexa, with a clear background, stays on the welcome screen.
+    expect(screen.getByTestId('rexa-video').querySelector('img')).toHaveAttribute('src', REXA_VIDEO_SRC);
     expect(screen.getByText(/Ho ho ho, rider/)).toBeInTheDocument();
     expect(screen.getByText('Sleigh my Hilux 🎄🔥')).toBeInTheDocument();
   });
@@ -418,7 +410,7 @@ describe('Santa Rexa follows the Christmas theme dates', () => {
     serve('');
     await openWith(theme(-2 * DAY, -1000));
     await waitFor(() => expect(screen.getByTestId('rexa-mood').querySelector('img')!.getAttribute('src')).toBe('/images/rexa/wink.webp'));
-    expect(screen.queryByTestId('rexa-dancer')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('rexa-video')).not.toBeInTheDocument();
     expect(screen.getByText('Yo rider, I’m Rexa 😎')).toBeInTheDocument();
   });
 
@@ -435,72 +427,25 @@ describe('Santa Rexa follows the Christmas theme dates', () => {
   });
 });
 
-describe('Rexa Christmas intro', () => {
+describe('Santa Rexa video', () => {
   afterEach(() => { jest.useRealTimers(); });
-  const live = () => theme(-DAY, DAY);
-  function openWith(t: ReturnType<typeof theme>) {
-    const utils = render(<FestivalThemeProvider theme={t} initialLive><RexaChat /></FestivalThemeProvider>);
+
+  it('keeps waving: still there long after it opens (never swapped out)', () => {
+    jest.useFakeTimers();
+    window.matchMedia = (() => ({ matches: false })) as unknown as typeof window.matchMedia;
+    serve('');
+    render(<FestivalThemeProvider theme={theme(-DAY, DAY)} initialLive><RexaChat /></FestivalThemeProvider>);
     act(() => { window.dispatchEvent(new Event(OPEN_HELP_BOT_EVENT)); });
-    return utils;
-  }
-
-  it('plays the clear-background wave once, then hands over to the dancer', () => {
-    jest.useFakeTimers();
-    window.matchMedia = (() => ({ matches: false })) as unknown as typeof window.matchMedia;
-    serve('');
-    openWith(live());
-    const intro = screen.getByTestId('rexa-intro');
-    expect(intro.querySelector('img')).toHaveAttribute('src', REXA_INTRO_SRC);
-    expect(screen.queryByTestId('rexa-dancer')).not.toBeInTheDocument();
-    act(() => { jest.advanceTimersByTime(REXA_INTRO_MS); });
-    expect(screen.queryByTestId('rexa-intro')).not.toBeInTheDocument();
-    expect(screen.getByTestId('rexa-dancer')).toBeInTheDocument();
-    expect(shouldPlayIntro()).toBe(false); // remembered for the tab
+    act(() => { jest.advanceTimersByTime(60_000); });
+    const v = screen.getByTestId('rexa-video');
+    expect(v).toHaveAttribute('data-still', 'false');
+    expect(v.querySelector('img')).toHaveAttribute('src', REXA_VIDEO_SRC);
   });
 
-  it('does not play again in the same tab', () => {
-    window.matchMedia = (() => ({ matches: false })) as unknown as typeof window.matchMedia;
-    window.sessionStorage.setItem('rexa:intro-seen', '1');
-    serve('');
-    openWith(live());
-    expect(screen.queryByTestId('rexa-intro')).not.toBeInTheDocument();
-    expect(screen.getByTestId('rexa-dancer')).toBeInTheDocument();
-  });
-
-  it('never plays for reduced motion, or outside Christmas', () => {
+  it('shows her still picture for reduced motion', () => {
     window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
-    expect(shouldPlayIntro()).toBe(false);
+    render(<RexaVideo />);
+    expect(screen.getByTestId('rexa-video').querySelector('img')).toHaveAttribute('src', REXA_STILL_SRC);
     window.matchMedia = (() => ({ matches: false })) as unknown as typeof window.matchMedia;
-    serve('');
-    openWith(theme(-DAY, DAY, 'diwali'));
-    expect(screen.queryByTestId('rexa-intro')).not.toBeInTheDocument();
-  });
-});
-
-describe('RexaDancer', () => {
-  afterEach(() => { jest.useRealTimers(); });
-
-  it('spins all the way round on tap and lands facing front', () => {
-    jest.useFakeTimers();
-    window.matchMedia = (() => ({ matches: false })) as unknown as typeof window.matchMedia;
-    render(<RexaDancer look="christmas" />);
-    const d = screen.getByTestId('rexa-dancer');
-    fireEvent.click(d);
-    expect(d).toHaveAttribute('data-spinning', 'true');
-    act(() => { jest.advanceTimersByTime(SPIN_FRAME_MS * 3); });
-    expect(d).toHaveAttribute('data-frame', '3');
-    act(() => { jest.advanceTimersByTime(SPIN_FRAME_MS * (XMAS_SPIN.length - 3)); });
-    expect(d).toHaveAttribute('data-frame', '0');
-    expect(d).toHaveAttribute('data-spinning', 'false');
-  });
-
-  it('stands still for reduced motion', () => {
-    jest.useFakeTimers();
-    window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia;
-    render(<RexaDancer look="christmas" />);
-    fireEvent.click(screen.getByTestId('rexa-dancer'));
-    act(() => { jest.advanceTimersByTime(10000); });
-    expect(screen.getByTestId('rexa-dancer')).toHaveAttribute('data-spinning', 'false');
-    expect(screen.getByTestId('rexa-dancer')).toHaveAttribute('data-frame', '0');
   });
 });
