@@ -16,7 +16,8 @@
  * and is never matched again, which is what makes a second Check Razorpay a no-op.
  *
  * ⚠️ EXACT AMOUNTS ONLY. A note-less refund is matched to an owed item only when its
- * amount is exactly that item's amount. A partial refund (₹10,000 back against ₹32,000
+ * amount is exactly that item's amount — or, once Razorpay has processed it, exactly the
+ * sum of EVERY cancelled line still owed (one dashboard refund for several lines). A partial refund (₹10,000 back against ₹32,000
  * owed) is reported, never guessed at: splitting it across items, or calling the item
  * settled, would each be wrong in a way nobody notices.
  */
@@ -88,6 +89,7 @@ export const localStatusFor = (gatewayStatus) => (gatewayStatus === 'processed' 
  * @param {number} opts.orderOwedPaise - what a whole-order refund would send (the capture)
  * @returns {{
  *   adopt: Array<{ kind: 'cancellation', cancellationId: string, refund: object }
+ *              | { kind: 'cancellations', lines: Array<{ cancellationId: string, amountPaise: number }>, refund: object }
  *              | { kind: 'order', refund: object }>,
  *   settle: Array<{ cancellationId: string, refund: object, status: 'completed'|'failed' }>,
  *   unmatched: Array<object>,
@@ -164,6 +166,24 @@ export function planReconcile(order, refunds, knownIds, { orderOwedPaise = 0 } =
     if (orderDue && !orderTaken && orderOwedPaise > 0 && amount === orderOwedPaise) {
       orderTaken = true;
       adopt.push({ kind: 'order', refund: r });
+      continue;
+    }
+
+    // ONE dashboard refund for SEVERAL lines: staff pressed Refund on each cancelled
+    // line, Razorpay refused, and Accounts then refunded the total in one go. Still
+    // exact: it must equal what EVERY line still owed adds up to — never a subset, which
+    // could be ambiguous — and Razorpay must have finished it, because a refund still
+    // settling would have its webhook later act on one line with the whole amount.
+    const open = due.filter((x) => !taken.has(str(x._id)));
+    if (r.status === 'processed' && open.length > 1
+      && open.every((x) => cancellationOwedPaise(x) > 0)
+      && open.reduce((n, x) => n + cancellationOwedPaise(x), 0) === amount) {
+      for (const x of open) taken.add(str(x._id));
+      adopt.push({
+        kind: 'cancellations',
+        lines: open.map((x) => ({ cancellationId: str(x._id), amountPaise: cancellationOwedPaise(x) })),
+        refund: r,
+      });
       continue;
     }
     unmatched.push(r);
