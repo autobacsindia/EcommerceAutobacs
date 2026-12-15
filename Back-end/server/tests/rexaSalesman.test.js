@@ -387,6 +387,87 @@ describe('no double greeting: Waplify\'s welcome answers the first message', () 
   });
 });
 
+describe('a salesperson replying from the Waplify inbox', () => {
+  // Live 2026-12-15: a salesperson asked a question from Waplify, the customer answered
+  // it, and the AI answered over them — our side never saw the salesperson's message.
+  beforeEach(liveEnv);
+  const inbox = () => import('../services/rexa/inboxSendService.js');
+
+  it('an id we did not send, well after the customer wrote: stored as a staff reply, and the AI stays out', async () => {
+    const { processProviderSend } = await inbox();
+    await say(RAVI, 'Need parts for my Hilux');
+    await WhatsAppConversation.updateOne({ _id: RAVI }, { $set: { ownerName: 'abhijeet Rajan' } });
+    expect(await processProviderSend({ phone: RAVI, waId: 'wamid.inbox1', at: at(2 * MIN).toISOString() })).toEqual({ status: 'recorded' });
+    expect(out(await chat(RAVI)).at(-1)).toMatchObject({ by: 'staff', staffName: 'Abhijeet', state: 'sent', waId: 'wamid.inbox1' });
+
+    // The customer answers the salesperson's question: no AI reply.
+    await say(RAVI, 'Roll bar, bed cover');
+    expect(await reply(RAVI, { now: at(3 * MIN) })).toMatchObject({ status: expect.stringMatching(/staff_replied|human_active/) });
+    expect(api.calls).toHaveLength(0);
+    expect(waplify.sent).toHaveLength(0);
+    expect((await chat(RAVI)).paused).toBe(false);
+  });
+
+  it('the same Waplify message twice is stored once', async () => {
+    const { processProviderSend } = await inbox();
+    await say(RAVI, 'hello');
+    const job = { phone: RAVI, waId: 'wamid.inbox2', at: at(2 * MIN).toISOString() };
+    expect(await processProviderSend(job)).toEqual({ status: 'recorded' });
+    expect(await processProviderSend(job)).toEqual({ status: 'ours' }); // already on the chat
+    expect(out(await chat(RAVI)).filter((m) => m.waId === 'wamid.inbox2')).toHaveLength(1);
+  });
+
+  it("Waplify's own welcome / away reply (seconds after the customer wrote) is not a person", async () => {
+    const { processProviderSend } = await inbox();
+    await say(RAVI, 'Need seat covers');
+    expect(await processProviderSend({ phone: RAVI, waId: 'wamid.auto1', at: at(3000).toISOString() })).toEqual({ status: 'auto_reply' });
+    expect(out(await chat(RAVI))).toHaveLength(0);
+    api.script.push(text('Which car is it for?'));
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+  });
+
+  it('our own sends are recognised: the AI reply on the chat, and an order update in the log', async () => {
+    const { processProviderSend } = await inbox();
+    api.script.push(text('Which car is it for?'));
+    await say(RAVI, 'Need seat covers');
+    await reply(RAVI);
+    const mine = out(await chat(RAVI)).at(-1).waId;
+    expect(mine).toBeTruthy();
+    expect(await processProviderSend({ phone: RAVI, waId: mine, at: at(5 * MIN).toISOString() })).toEqual({ status: 'ours' });
+    const { default: NotificationLog } = await import('../models/NotificationLog.js');
+    await NotificationLog.collection.insertOne({ providerId: 'wamid.order1', type: 'whatsapp' });
+    expect(await processProviderSend({ phone: RAVI, waId: 'wamid.order1', at: at(5 * MIN).toISOString() })).toEqual({ status: 'ours' });
+    expect(out(await chat(RAVI)).filter((m) => m.by === 'staff')).toHaveLength(0);
+  });
+
+  it('no chat for that number, or a garbled job: nothing stored', async () => {
+    const { processProviderSend } = await inbox();
+    expect(await processProviderSend({ phone: MEENA, waId: 'wamid.x', at: NOW.toISOString() })).toEqual({ status: 'no_chat' });
+    expect(await processProviderSend({ phone: 'abc', waId: 'wamid.x', at: NOW.toISOString() })).toEqual({ status: 'invalid' });
+  });
+});
+
+describe('the salesperson by name', () => {
+  beforeEach(liveEnv);
+
+  it('the prompt names the chat\'s salesperson so "Hi Abhineet" is not answered with "I\'m not Abhineet"', async () => {
+    await say(RAVI, 'Hi Abhineet, need a roll bar');
+    await WhatsAppConversation.updateOne({ _id: RAVI }, { $set: { ownerName: 'abhijeet Rajan' } });
+    api.script.push(text('Abhijeet will reply here soon. Which Hilux is it?'));
+    await reply(RAVI);
+    const system = JSON.stringify(api.calls[0].params.system);
+    expect(system).toMatch(/This customer's salesperson is Abhijeet/);
+    expect(system).toMatch(/do not say you are not Abhijeet/);
+  });
+
+  it('no owner: no salesperson line', async () => {
+    api.script.push(text('Which car is it for?'));
+    await say(RAVI, 'Need seat covers');
+    await reply(RAVI);
+    expect(JSON.stringify(api.calls[0].params.system)).not.toMatch(/customer's salesperson is/);
+  });
+});
+
 describe('greeting helpers', () => {
   it('isGreetingOnly: greetings and emoji yes; any real word, number or long text no', async () => {
     const { isGreetingOnly } = await import('../services/rexa/greeting.js');
