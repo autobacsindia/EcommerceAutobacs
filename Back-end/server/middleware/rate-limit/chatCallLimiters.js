@@ -49,3 +49,14 @@ export const whatsappReplyRateLimit = rateLimit({
   message: 'You are sending WhatsApp replies too quickly. Please wait a moment.',
   keyGenerator: (req) => `rate_limit:wa-reply:${getClientIp(req)}:${req.user?.id || '-'}`,
 });
+
+// The chat translator (routes/whatsappChats.js): per person and real client IP. A
+// salesperson presses Translate a few times a minute; the daily cap in
+// services/rexa/translateService.js is the cost guard behind this.
+export const whatsappTranslateRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  burst: 10,
+  message: 'You are translating too quickly. Please wait a moment.',
+  keyGenerator: (req) => `rate_limit:wa-translate:${getClientIp(req)}:${req.user?.id || '-'}`,
+});

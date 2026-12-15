@@ -2,12 +2,14 @@
 
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Send } from 'lucide-react';
+import { Languages, Loader2, Send, Undo2 } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
-import { fillTemplate, newSendKey, type ChatDetail, type TemplateList } from './chatTypes';
+import {
+  fillTemplate, newSendKey, defaultReplyLanguage, REPLY_LANGUAGES, type ChatDetail, type TemplateList,
+} from './chatTypes';
 
 type SendBody = { text: string } | { template: string; params: string[] };
 interface SendResult { outcome: 'sent' | 'shadow' | 'duplicate' | 'failed'; chat: ChatDetail }
@@ -32,6 +34,9 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
   const [params, setParams] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
+  // Translate to the customer's language: fills the box, never sends.
+  const [lang, setLang] = useState(() => defaultReplyLanguage(chat.customerLanguage));
+  const [original, setOriginal] = useState<string | null>(null);
   const reply = chat.reply;
   const freeText = !!reply?.windowOpen;
 
@@ -53,6 +58,7 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
       setError('');
       setNote(OUTCOME_NOTE[res.outcome] ?? '');
       setText('');
+      setOriginal(null);
       setTemplate('');
       setParams([]);
       queryClient.setQueryData(staffKeys.whatsappChat(phone), { chat: res.chat });
@@ -66,6 +72,23 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
       queryClient.invalidateQueries({ queryKey: staffKeys.whatsappChat(phone) });
     },
   });
+
+  const translate = useMutation({
+    mutationFn: (body: { text: string; language: string }) => apiClient.post<{ text: string; language: string }>(
+      `/staff/whatsapp-chats/${encodeURIComponent(phone)}/translate-reply`, body,
+    ),
+    onSuccess: (res, body) => {
+      setError('');
+      setOriginal(body.text);
+      setText(res.text);
+      setNote(`Translated to ${res.language}. Check it, then press Send.`);
+    },
+    onError: (e: unknown) => {
+      setNote('');
+      setError(errorMessage(e, 'Could not translate. Your text is unchanged.'));
+    },
+  });
+  const langName = REPLY_LANGUAGES.find((l) => l.code === lang)?.name ?? '';
 
   if (!reply) return null;
   if (reply.optedOut) {
@@ -94,13 +117,46 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
           <textarea
             id="wa-reply"
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => { setText(e.target.value); if (original !== null) setOriginal(null); }}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(e); }}
             maxLength={4096}
             rows={3}
             placeholder="Write your reply…"
             className="w-full resize-y rounded-lg border border-gray-300 p-2 text-sm focus:border-gray-900 focus:outline-none"
           />
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="wa-translate-lang" className="sr-only">Language to translate your reply into</label>
+            <select
+              id="wa-translate-lang"
+              value={lang}
+              onChange={(e) => setLang(e.target.value)}
+              className="rounded-lg border border-gray-300 px-2 py-1 text-sm"
+            >
+              <option value="">Translate to…</option>
+              {REPLY_LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+            </select>
+            <button
+              type="button"
+              disabled={!lang || !text.trim() || translate.isPending || send.isPending}
+              onClick={() => translate.mutate({ text, language: lang })}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50"
+            >
+              {translate.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Languages className="h-4 w-4" aria-hidden />}
+              {lang ? `Translate to ${langName.replace(/ \(.*\)$/, '')}` : 'Translate'}
+            </button>
+            {original !== null && (
+              <button
+                type="button"
+                onClick={() => { setText(original); setOriginal(null); setNote(''); }}
+                className="inline-flex items-center gap-1 text-sm text-gray-600 hover:underline"
+              >
+                <Undo2 className="h-4 w-4" aria-hidden /> Back to my text
+              </button>
+            )}
+            {chat.customerLanguage?.name && (
+              <span className="text-xs text-gray-500">Customer writes in {chat.customerLanguage.name}.</span>
+            )}
+          </div>
           {reply.windowClosesAt && (
             <p className="text-xs text-gray-500">You can write freely until {formatDateTimeIST(reply.windowClosesAt)}. After that, WhatsApp allows only an approved template.</p>
           )}

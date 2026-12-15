@@ -59,6 +59,16 @@ const MessageSchema = new mongoose.Schema(
     note: { type: String, default: undefined, maxlength: 300 },
     // What the assistant looked up to write this reply (names only).
     tools: { type: [String], default: undefined },
+    // The English a salesperson asked for (services/rexa/translateService.js), kept so
+    // the same message is never translated twice. lang = the original's language code.
+    translation: {
+      type: new mongoose.Schema({
+        text: { type: String, maxlength: 4096 },
+        lang: { type: String, maxlength: 20 },
+        at: { type: Date },
+      }, { _id: false }),
+      default: undefined,
+    },
     at: { type: Date, default: Date.now },
   },
   { _id: true },

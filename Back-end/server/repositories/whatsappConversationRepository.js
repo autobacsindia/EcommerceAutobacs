@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import WhatsAppConversation from '../models/WhatsAppConversation.js';
 import { CONVERSATION_TTL_DAYS, MAX_STORED_MESSAGES, REPLY_LEASE_MS } from '../config/whatsappAssistant.js';
 
@@ -357,6 +358,23 @@ const whatsappConversationRepository = {
     );
     return res.matchedCount ? 'new' : 'duplicate';
   },
+
+  /** One message of a chat by its id (lean), or null. */
+  async findMessage(phone, messageId) {
+    if (!mongoose.isValidObjectId(messageId)) return null;
+    const c = await WhatsAppConversation.findOne(
+      { _id: phone },
+      { messages: { $elemMatch: { _id: new mongoose.Types.ObjectId(String(messageId)) } } },
+    ).lean();
+    return c?.messages?.[0] || null;
+  },
+
+  /** Keep a message's English translation. Only the first one is kept. */
+  setTranslation: (phone, messageId, { text, lang }, at = new Date()) => WhatsAppConversation.updateOne(
+    { _id: phone },
+    { $set: { 'messages.$[m].translation': { text: String(text).slice(0, 4096), lang: String(lang).slice(0, 20), at } } },
+    { arrayFilters: [{ 'm._id': new mongoose.Types.ObjectId(String(messageId)), 'm.translation': { $exists: false } }] },
+  ),
 
   /** Flag a chat for staff without pausing the assistant. */
   flagNeedsHuman: (phone) => WhatsAppConversation.updateOne({ _id: phone }, { $set: { needsHuman: true } }),

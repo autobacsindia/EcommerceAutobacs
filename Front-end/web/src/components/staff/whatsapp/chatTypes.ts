@@ -24,8 +24,39 @@ export interface ChatMessage {
   staffName?: string | null;
   /** An approved template sent after the 24-hour window. */
   template?: string | null;
+  /** The English a salesperson asked for ("Translate"), kept on the message. */
+  translation?: MessageTranslation | null;
   at: string;
 }
+
+export interface MessageTranslation { text: string; lang: string; language: string | null }
+
+/** POST …/messages/:id/translate. */
+export type TranslateResult = { alreadyEnglish: true } | { translation: MessageTranslation };
+
+/** The languages a reply can be translated into (Back-end config/whatsappTranslate.js). */
+export const REPLY_LANGUAGES: ReadonlyArray<{ code: string; name: string }> = [
+  { code: 'hi', name: 'Hindi' },
+  { code: 'hinglish', name: 'Hinglish (Hindi in English letters)' },
+  { code: 'ta', name: 'Tamil' },
+  { code: 'ml', name: 'Malayalam' },
+  { code: 'te', name: 'Telugu' },
+  { code: 'kn', name: 'Kannada' },
+  { code: 'bn', name: 'Bengali' },
+  { code: 'mr', name: 'Marathi' },
+  { code: 'gu', name: 'Gujarati' },
+  { code: 'pa', name: 'Punjabi' },
+  { code: 'or', name: 'Odia' },
+  { code: 'ur', name: 'Urdu' },
+];
+
+/** The language the reply box offers first: the customer's, unless they write English. */
+export function defaultReplyLanguage(lang: { code: string } | null | undefined): string {
+  return lang && REPLY_LANGUAGES.some((l) => l.code === lang.code) ? lang.code : '';
+}
+
+/** Is there text on this message a person could translate? */
+export const canTranslate = (m: ChatMessage): boolean => !!m.text?.trim() && !m.text.startsWith('[Sent from the Waplify inbox');
 
 /** What the person looking at the chat may do (GET /staff/whatsapp-chats/:phone). */
 export interface ChatReplyState {
@@ -85,6 +116,8 @@ export interface ChatDetail extends Omit<ChatRow, 'preview' | 'lastInboundAt'> {
   reply?: ChatReplyState;
   /** Sprocket's one welcome reply to this chat (AI_REPLY_STYLE=first_reply). */
   firstReply?: FirstReply | null;
+  /** The language the customer writes in, from their recent messages (null = not known). */
+  customerLanguage?: { code: string; name: string | null } | null;
   messages: ChatMessage[];
 }
 export type ReplyStyle = 'first_reply' | 'every_message' | 'salesman';

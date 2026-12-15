@@ -5,6 +5,8 @@ import { OPEN_LEAD_STATUSES, isWhatsAppOnlyLead } from '../../config/leadConstan
 import { assistantConfig, HANDOFF_LABELS } from '../../config/whatsappAssistant.js';
 import { STAFF_TEAMS, gtmRoleOf } from '../../config/staff.js';
 import { isOptedOut } from '../whatsapp/optOutService.js';
+import { customerLanguage } from './translateService.js';
+import { languageName } from '../../config/whatsappTranslate.js';
 
 /**
  * The staff view of customer WhatsApp chats (the panel's "WhatsApp chats" page):
@@ -128,6 +130,7 @@ const messageOf = (m) => ({
   tools: m.tools || [],
   staffName: m.staffName || null,
   template: m.template || null,
+  translation: m.translation?.text ? { text: m.translation.text, lang: m.translation.lang, language: languageName(m.translation.lang) } : null,
   at: m.at,
 });
 
@@ -206,8 +209,17 @@ export async function getChat(rawPhone, { user = null, now = new Date() } = {}) 
       windowClosesAt: windowClosesAt(c, now),
       optedOut: await isOptedOut(phone),
     },
+    // Which language they write in — the reply box offers "Translate to <it>".
+    customerLanguage: customerLanguage(c.messages || []),
     messages: (c.messages || []).slice(-SHOWN_MESSAGES).map(messageOf),
   };
+}
+
+/** May this person reply on the chat? null when there is no such chat. */
+export async function mayReply(rawPhone, user) {
+  const phone = toE164India(rawPhone);
+  const c = phone ? await conversations.summaryOf(phone) : null;
+  return c ? canReplyToChat(user, c) : null;
 }
 
 /** A person takes the chat: the assistant stays quiet on it. */
@@ -227,5 +239,5 @@ export async function resumeChat(rawPhone, user) {
 }
 
 export default {
-  canSeeChats, canReplyToChat, leadForPhone, chatForLeadPhone, windowOpen, windowClosesAt, summary, listChats, getChat, pauseChat, resumeChat,
+  canSeeChats, canReplyToChat, leadForPhone, chatForLeadPhone, windowOpen, windowClosesAt, summary, listChats, getChat, pauseChat, resumeChat, mayReply,
 };

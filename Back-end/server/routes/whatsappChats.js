@@ -1,11 +1,12 @@
 import express from 'express';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
-import { authenticatedUserRateLimit, whatsappReplyRateLimit } from '../middleware/rateLimitMiddleware.js';
+import { authenticatedUserRateLimit, whatsappReplyRateLimit, whatsappTranslateRateLimit } from '../middleware/rateLimitMiddleware.js';
 import {
-  canSeeChats, summary, listChats, getChat, pauseChat, resumeChat,
+  canSeeChats, summary, listChats, getChat, pauseChat, resumeChat, mayReply,
 } from '../services/rexa/chatPanelService.js';
 import { sendStaffReply, listReplyTemplates } from '../services/rexa/staffReplyService.js';
+import { translateMessage, translateReply, TranslateRefused } from '../services/rexa/translateService.js';
 import { moveChat, chatPeople, waplifyAgentLinks, linkWaplifyAgent } from '../services/rexa/chatOwnerService.js';
 
 /**
@@ -93,6 +94,32 @@ router.post('/:phone/reply', whatsappReplyRateLimit, asyncHandler(async (req, re
     return res.status(502).json({ success: false, message: result.reason, outcome: result.outcome, chat: result.chat });
   }
   return res.json({ success: true, outcome: result.outcome, chat: result.chat });
+}));
+
+const translated = (handler) => asyncHandler(async (req, res) => {
+  try {
+    return await handler(req, res);
+  } catch (err) {
+    if (err instanceof TranslateRefused) return res.status(err.status).json({ success: false, message: err.message });
+    throw err;
+  }
+});
+
+// POST /staff/whatsapp-chats/:phone/messages/:messageId/translate — that message in
+// English (kept on the message, so a second press costs nothing)
+router.post('/:phone/messages/:messageId/translate', whatsappTranslateRateLimit, translated(async (req, res) => {
+  const result = await translateMessage(req.params.phone, req.params.messageId, req.user);
+  if (!result) return res.status(404).json({ success: false, message: 'Message not found' });
+  return res.json({ success: true, ...result });
+}));
+
+// POST /staff/whatsapp-chats/:phone/translate-reply { text, language } — the reply in
+// the customer's language, for the salesperson to check. Sends NOTHING.
+router.post('/:phone/translate-reply', whatsappTranslateRateLimit, translated(async (req, res) => {
+  const may = await mayReply(req.params.phone, req.user);
+  if (may === null) return notFound(res);
+  if (!may) return res.status(403).json({ success: false, message: 'Only the chat\'s owner, the GTM head or the admin can reply here' });
+  return res.json({ success: true, ...(await translateReply(req.body?.text, req.body?.language, req.user)) });
 }));
 
 // POST /staff/whatsapp-chats/:phone/owner { userId } — the GTM head or admin moves a chat
