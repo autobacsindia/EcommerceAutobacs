@@ -128,6 +128,8 @@ function navFor(team: string, isHead: boolean, canSell: boolean): NavItem[] {
   if (team === 'accounts' || (team === 'sales' && canSell)) nav.push({ href: '/team/past-sales', label: 'Past sales', icon: History });
   nav.push({ href: '/team/payments', label: 'Payments', icon: Banknote });
   if (team === 'procurement' || team === 'accounts') nav.push({ href: '/team/suppliers', label: 'Suppliers', icon: Factory });
+  // Courier partners (kept apart from suppliers): procurement and operations record, accounts approves.
+  if (team === 'procurement' || team === 'operations' || team === 'accounts') nav.push({ href: '/team/couriers', label: 'Courier partners', icon: Truck });
   // Procurement's own tools: ask suppliers for prices on WhatsApp; work out a price.
   if (team === 'procurement') {
     nav.push(

@@ -1,7 +1,7 @@
 'use client';
 
 import EntityLink from '@/components/ui/EntityLink';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ChevronLeft, Loader2, Paperclip } from 'lucide-react';
 import { STATUS_TONE, errorMessage, paymentKeys, postForm, rupees, toLocalInput, fromLocalInput } from './api';
@@ -30,10 +30,27 @@ const SORTS = [
 ];
 const PAID_TO = [{ value: 'bank', label: 'Bank account' }, { value: 'upi', label: 'UPI' }];
 
-/** One supplier's approved payments: tick some, pay them in one transfer. */
-function GroupDetail({ id, canPay, onBack }: { id: string; canPay: boolean; onBack: () => void }) {
+type GroupData = Awaited<ReturnType<typeof getPayGroup>>;
+
+/** A fresh key per Pay click: sent again on a retry, it records nothing twice (the server answers with that payment). */
+const newClickKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto
+  ? crypto.randomUUID()
+  : `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`);
+
+/**
+ * One payee's approved payments: tick some, pay them in one transfer. Suppliers by
+ * default; the courier queue passes its own `load` / `queryKey` / wording.
+ */
+export function GroupDetail({
+  id, canPay, onBack, load = getPayGroup, queryKey = payQueueKeys.group(id), backLabel = 'All suppliers', noun = 'supplier',
+}: {
+  id: string; canPay: boolean; onBack: () => void;
+  load?: (id: string) => Promise<GroupData>; queryKey?: readonly unknown[]; backLabel?: string; noun?: string;
+}) {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: payQueueKeys.group(id), queryFn: () => getPayGroup(id), retry: false });
+  const q = useQuery({ queryKey, queryFn: () => load(id), retry: false });
+  // One key per intended transfer: kept while retrying the same ticked set, new after a success.
+  const clickKey = useRef<{ key: string; ids: string } | null>(null);
   const rows = useMemo(() => q.data?.group.requests ?? [], [q.data]);
   const [ticked, setTicked] = useState<string[]>([]);
   const [method, setMethod] = useState<'bank' | 'upi' | 'razorpay' | 'other'>('bank');
@@ -72,7 +89,10 @@ function GroupDetail({ id, canPay, onBack }: { id: string; canPay: boolean; onBa
     if (!proofOk) return;
     if (!window.confirm(`Record ONE transfer of ${rupees(total)} to ${q.data?.group.name} for ${chosen.length} payment${chosen.length === 1 ? '' : 's'}?`)) return;
     const form = new FormData();
-    form.append('ids', JSON.stringify(chosen.map((r) => r.id)));
+    const ids = JSON.stringify(chosen.map((r) => r.id));
+    if (!clickKey.current || clickKey.current.ids !== ids) clickKey.current = { key: newClickKey(), ids };
+    form.append('ids', ids);
+    form.append('batchKey', clickKey.current.key);
     form.append('expectedTotal', String(total));
     form.append('method', method);
     form.append('reference', reference.trim());
@@ -85,10 +105,11 @@ function GroupDetail({ id, canPay, onBack }: { id: string; canPay: boolean; onBa
       await postForm('/payment-requests/pay-batch', form);
       setDone(`Recorded ${rupees(total)} for ${chosen.length} payment${chosen.length === 1 ? '' : 's'}.`);
       setTicked([]); setReference(''); setProof([]); setProofReason('');
+      clickKey.current = null;
       await qc.invalidateQueries({ queryKey: paymentKeys.all });
     } catch (err) {
       setError(errorMessage(err, 'Could not record the payment. Refresh and try again.'));
-      await qc.invalidateQueries({ queryKey: payQueueKeys.group(id) });
+      await qc.invalidateQueries({ queryKey });
     } finally {
       setBusy(false);
     }
@@ -96,10 +117,10 @@ function GroupDetail({ id, canPay, onBack }: { id: string; canPay: boolean; onBa
 
   return (
     <div className="space-y-4">
-      <button type="button" onClick={onBack} className="inline-flex items-center gap-1 text-sm font-medium text-blue-700 hover:underline"><ChevronLeft className="h-4 w-4" /> All suppliers</button>
+      <button type="button" onClick={onBack} className="inline-flex items-center gap-1 text-sm font-medium text-blue-700 hover:underline"><ChevronLeft className="h-4 w-4" /> {backLabel}</button>
       {done && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{done}</p>}
       {q.isPending && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>}
-      {q.isError && <p className="rounded-lg bg-gray-50 p-4 text-sm text-gray-600">{errorMessage(q.error, 'Nothing left to pay for this supplier.')}</p>}
+      {q.isError && <p className="rounded-lg bg-gray-50 p-4 text-sm text-gray-600">{errorMessage(q.error, `Nothing left to pay this ${noun}.`)}</p>}
       {q.isSuccess && (
         <>
           <div>
@@ -129,7 +150,7 @@ function GroupDetail({ id, canPay, onBack }: { id: string; canPay: boolean; onBa
                       {r.bankNotice && <span className="mt-1 flex items-center gap-1 text-xs text-amber-700"><AlertTriangle className="h-3 w-3" /> Bank details changed recently</span>}</td>
                     <td className="p-3">
                       {r.order?.number && <EntityLink type="order" id={r.order.id} value={r.order.number} label="Order number" />}
-                      {r.order?.number ? ' · ' : ''}{r.itemNames.length ? r.itemNames.join(', ') : 'Stock / not for one order'}{r.deal && <DealLine d={r.deal} />}
+                      {r.order?.number ? ' · ' : ''}{r.courierPartner ? 'Courier charges' : r.itemNames.length ? r.itemNames.join(', ') : 'Stock / not for one order'}{r.deal && <DealLine d={r.deal} />}
                     </td>
                     <td className="p-3">{r.customer?.name}</td>
                     <td className="p-3">

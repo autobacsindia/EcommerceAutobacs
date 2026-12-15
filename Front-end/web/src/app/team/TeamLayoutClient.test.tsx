@@ -224,21 +224,21 @@ const ROLES: Role[] = [
   },
   {
     name: 'Procurement', args: ['procurement'],
-    visible: [...TOP, 'Orders', 'Supplier enquiries', 'Deliveries', 'Returns', 'Delivered', 'Suppliers', 'Supplier partners', 'Price calculator', 'Shipping calculator', 'Problems', 'Payments'],
+    visible: [...TOP, 'Orders', 'Supplier enquiries', 'Deliveries', 'Returns', 'Delivered', 'Suppliers', 'Supplier partners', 'Courier partners', 'Price calculator', 'Shipping calculator', 'Problems', 'Payments'],
     more: ['Delivery fees', ...MORE],
-    before: [...OLD_TOP, 'Orders', 'Deliveries', 'Delivered', 'Returns', 'Payments', 'Suppliers', 'Supplier partners', 'Supplier enquiries', 'Price calculator', 'Shipping calculator', 'Delivery fees', ...MORE],
+    before: [...OLD_TOP, 'Orders', 'Deliveries', 'Delivered', 'Returns', 'Payments', 'Suppliers', 'Courier partners', 'Supplier partners', 'Supplier enquiries', 'Price calculator', 'Shipping calculator', 'Delivery fees', ...MORE],
   },
   {
     name: 'Accounts', args: ['accounts'],
-    visible: [...TOP, 'Approvals', 'Bank transfers', 'Extra charges', 'Refunds', 'GST invoices', 'Payments', 'Order processing', 'Returns', 'Delivered', 'B2B / B2C · Pay later', 'Extra payments received', 'Suppliers', 'Customers · B2B / B2C', 'Roav Points', 'Problems'],
+    visible: [...TOP, 'Approvals', 'Bank transfers', 'Extra charges', 'Refunds', 'GST invoices', 'Payments', 'Order processing', 'Returns', 'Delivered', 'B2B / B2C · Pay later', 'Extra payments received', 'Suppliers', 'Courier partners', 'Customers · B2B / B2C', 'Roav Points', 'Problems'],
     more: ['Past sales', ...MORE],
-    before: [...OLD_TOP, 'Approvals', 'Refunds', 'Order processing', 'Delivered', 'GST invoices', 'Returns', 'Bank transfers', 'Extra charges', 'Extra payments received', 'B2B / B2C · Pay later', 'Customers · B2B / B2C', 'Past sales', 'Payments', 'Suppliers', 'Roav Points', ...MORE],
+    before: [...OLD_TOP, 'Approvals', 'Refunds', 'Order processing', 'Delivered', 'GST invoices', 'Returns', 'Bank transfers', 'Extra charges', 'Extra payments received', 'B2B / B2C · Pay later', 'Customers · B2B / B2C', 'Past sales', 'Payments', 'Suppliers', 'Courier partners', 'Roav Points', ...MORE],
   },
   {
     name: 'Operations', args: ['operations'],
-    visible: [...TOP, 'Deliveries', 'Order processing', 'Returns', 'Delivered', 'Installers', 'Problems', 'Payments'],
+    visible: [...TOP, 'Deliveries', 'Order processing', 'Returns', 'Delivered', 'Courier partners', 'Installers', 'Problems', 'Payments'],
     more: MORE,
-    before: [...OLD_TOP, 'Deliveries', 'Order processing', 'Delivered', 'Installers', 'Returns', 'Payments', ...MORE],
+    before: [...OLD_TOP, 'Deliveries', 'Order processing', 'Delivered', 'Installers', 'Returns', 'Payments', 'Courier partners', ...MORE],
   },
   {
     name: 'Marketing member', args: ['marketing'],
@@ -314,7 +314,7 @@ it('each team sees its own headings, in order, once the menu is open; a group wi
   // Customer support has no selling tools, so no "Selling" or "After the sale".
   expect(headings('sales', false, false)).toEqual(['Leads', 'Rewards', 'Other']);
   expect(headings('procurement')).toEqual(['Orders', 'Suppliers', 'Tools', 'Other']);
-  expect(headings('operations')).toEqual(['Orders', 'Website', 'Other']);
+  expect(headings('operations')).toEqual(['Orders', 'Couriers', 'Website', 'Other']);
   // "Needs my action" is the marketing head's only.
   expect(headings('marketing')).toEqual(['Check every day', 'Catalogue', 'Offers', 'Content', 'Money', 'Other']);
   expect(headings('marketing', true)).toEqual(['Needs my action', 'Check every day', 'Catalogue', 'Offers', 'Content', 'Money', 'Other']);

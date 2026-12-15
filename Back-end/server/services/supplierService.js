@@ -78,8 +78,8 @@ function cleanSupplier(input = {}) {
   };
 }
 
-/** How we pay them: bank, UPI, or 'none' (not known yet — e.g. saved from a price enquiry). */
-function cleanPayment(raw, name) {
+/** How we pay them: bank, UPI, or 'none' (not known yet — e.g. saved from a price enquiry). Shared with courier partners. */
+export function cleanPayment(raw, name) {
   if (raw?.method === 'none') {
     return { method: 'none', upiId: '', accountName: '', accountNumber: '', accountLast4: '', ifsc: '', swift: '', bankName: '' };
   }
@@ -93,7 +93,7 @@ function cleanPayment(raw, name) {
 }
 
 /** Where the money goes — the fields whose change is worth a warning. */
-const destination = (p = {}) => [p.method, p.upiId, p.accountNumber, p.ifsc, p.swift].map((v) => String(v || '')).join('|');
+export const destination = (p = {}) => [p.method, p.upiId, p.accountNumber, p.ifsc, p.swift].map((v) => String(v || '')).join('|');
 
 const plainAccount = (s) => (s?.payment?.accountNumber ? decryptField(s.payment.accountNumber) : '');
 

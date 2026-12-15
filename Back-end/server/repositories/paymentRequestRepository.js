@@ -267,6 +267,26 @@ const paymentRequestRepository = {
     .select('-history -edits -files.publicId -files.provider')
     .lean(),
 
+  /**
+   * Approved / held courier payments, oldest first (the admin's "Pay courier partners").
+   * Served by the status indexes: the open queue is small (tests/courierIndexUsage.test.js).
+   */
+  findCourierToPay: (limit) => PaymentRequest.find({ courierPartner: { $type: 'objectId' }, status: { $in: ['approved', 'on_hold'] } })
+    .sort({ createdAt: 1, _id: 1 })
+    .limit(limit)
+    .select('-history -edits -files.publicId -files.provider')
+    .lean(),
+
+  /** A keyset page of courier payments (accounts' "Courier payments"); `query` carries the cursor clause. */
+  courierPage: (query, { sort, limit }) => PaymentRequest.find(query).sort(sort).limit(limit)
+    .select('-history -edits -files.publicId -files.provider').lean(),
+
+  /** Per courier partner and status: how many, and the rupees (payment_request_courier). */
+  courierTotals: (partnerIds) => PaymentRequest.aggregate([
+    { $match: { courierPartner: { $in: partnerIds } } },
+    { $group: { _id: { partner: '$courierPartner', status: '$status' }, n: { $sum: 1 }, amount: { $sum: '$amount' } } },
+  ]).option({ maxTimeMS: 5000 }),
+
   /** Just the history of these requests — for the held rows of a list read without it (holdOf). */
   findHistories: (ids) => PaymentRequest.find({ _id: { $in: ids } }).select('history').lean(),
 
