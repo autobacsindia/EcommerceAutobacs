@@ -324,8 +324,83 @@ describe('a person takes over', () => {
     await say(RAVI, 'My mats arrived torn!');
     expect(await reply(RAVI)).toMatchObject({ status: 'sent', handoff: 'complaint' });
     await say(RAVI, 'Hello??');
-    expect(await reply(RAVI)).toEqual({ status: 'paused' });
+    expect(await reply(RAVI)).toEqual({ status: 'waiting_note' }); // one fixed "sorry for the wait" line
+    await say(RAVI, 'They are torn on the left side and the box was open');
+    expect(await reply(RAVI)).toEqual({ status: 'paused' }); // real content waits for the person
+    expect(waplify.sent).toHaveLength(2);
+    expect(api.calls).toHaveLength(2); // the note never calls the model
+  });
+});
+
+describe('small talk while the chat waits for the team', () => {
+  // Live 2026-12-15: after a custom-build hand-over, "Sweet, thanks bro", "Bro?" and
+  // "Bruh!!" went unanswered while the customer waited.
+  beforeEach(liveEnv);
+  const handOverSwift = async () => {
+    api.script.push(useTool('hand_to_team', { reason: 'fitting_or_custom', summary: 'Wants the fastest Swift' }));
+    api.script.push(text('That is a big project. A team member will reply to you here shortly.'));
+    await say(RAVI, 'I need to build fastest swift in the world');
+    await reply(RAVI);
+    // The hand-over is stamped with the real clock; line it up with the test clock.
+    await WhatsAppConversation.updateOne({ _id: RAVI }, { $set: { ownerName: 'Nevin P Vinu', 'handoff.at': NOW } });
+  };
+  const later = async (ms, content) => {
+    await rexa.acceptInbound(inbound(RAVI, content), at(ms));
+    return reply(RAVI, { now: at(ms) });
+  };
+
+  it('"thanks bro" gets one friendly line naming the salesperson, with no model call', async () => {
+    await handOverSwift();
+    expect(await later(20_000, 'Sweet, thanks bro')).toEqual({ status: 'waiting_note' });
+    expect(waplify.sent.at(-1).body.message).toBe('Anytime! 😊 Nevin from our team will reply here shortly.');
+    expect(api.calls).toHaveLength(2);
+    const c = await chat(RAVI);
+    expect(c).toMatchObject({ paused: true, needsHuman: true });
+  });
+
+  it('one note per 10 minutes; a nudge after that gets "sorry for the wait"', async () => {
+    await handOverSwift();
+    await later(20_000, 'Sweet, thanks bro');
+    expect(await later(30_000, 'Bro?')).toEqual({ status: 'paused' });
+    expect(await later(11 * MIN, 'Bruh!!')).toEqual({ status: 'waiting_note' });
+    expect(waplify.sent.at(-1).body.message).toBe('Sorry for the wait! Nevin from our team has your message and will reply here shortly 🙏');
+    expect(waplify.sent).toHaveLength(3);
+  });
+
+  it('once a person has replied, small talk is theirs to answer', async () => {
+    await handOverSwift();
+    await conversations.appendOutbound(RAVI, { by: 'staff', text: 'Hi, Nevin here', state: 'sent' }, at(MIN));
+    expect(await later(2 * MIN, 'ok bro')).toEqual({ status: 'paused' });
     expect(waplify.sent).toHaveLength(1);
+  });
+
+  it('a chat a person paused from the panel gets nothing', async () => {
+    await say(RAVI, 'hello');
+    await conversations.pause(RAVI, { reason: 'staff', summary: 'Nevin took over' }, NOW);
+    expect(await later(MIN, 'thanks bro')).toEqual({ status: 'paused' });
+    expect(waplify.sent).toHaveLength(0);
+  });
+
+  it('outside team hours the note says when the team is back', async () => {
+    await handOverSwift();
+    const night = 9 * 60 * MIN; // 20:30 IST
+    expect(await later(night, 'ok thanks')).toEqual({ status: 'waiting_note' });
+    expect(waplify.sent.at(-1).body.message).toMatch(/^Anytime! 😊 Nevin from our team will reply here when the team is back \(Monday to Saturday/);
+  });
+});
+
+describe('isSmallTalk / isNudge', () => {
+  it('spots wind-ups and nudges, not questions with content', async () => {
+    const { isSmallTalk, isNudge } = await import('../services/rexa/smallTalk.js');
+    for (const t of ['ok bro', 'Okkk', 'Sweet, thanks bro', 'Bro?', 'Bruh!!', 'thank you so much', '👍', '??', 'hello?', 'Shari chetta', 'any update']) {
+      expect([t, isSmallTalk(t)]).toEqual([t, true]);
+    }
+    for (const t of ['ok but what about the exhaust?', 'thanks, send the bonnet price', 'bro do you have BMC filter', '']) {
+      expect([t, isSmallTalk(t)]).toEqual([t, false]);
+    }
+    expect(isNudge('Bro?')).toBe(true);
+    expect(isNudge('Bruh!!')).toBe(true);
+    expect(isNudge('Sweet, thanks bro')).toBe(false);
   });
 });
 
@@ -465,6 +540,19 @@ describe('the salesperson by name', () => {
     await say(RAVI, 'Need seat covers');
     await reply(RAVI);
     expect(JSON.stringify(api.calls[0].params.system)).not.toMatch(/customer's salesperson is/);
+  });
+});
+
+describe('upgrade suggestions are aftermarket, not general accessories', () => {
+  // Owner 2026-12-15: "what else would you want on your Swift: a performance exhaust,
+  // carbon fibre bonnet, BMC air filter ... not just general accessories".
+  it('the salesman prompt asks for aftermarket upgrades and drops seat covers / floor mats as the default upsell', async () => {
+    const { SALESMAN_PERSONA } = await import('../config/rexaPersona.js');
+    expect(SALESMAN_PERSONA).toMatch(/aftermarket performance and styling shop/);
+    expect(SALESMAN_PERSONA).toMatch(/performance exhaust/);
+    expect(SALESMAN_PERSONA).toMatch(/BMC/);
+    expect(SALESMAN_PERSONA).toMatch(/Do not suggest basic items like seat covers, floor mats/);
+    expect(SALESMAN_PERSONA).not.toMatch(/shall I check seat covers too/);
   });
 });
 

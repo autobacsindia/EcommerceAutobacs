@@ -114,6 +114,31 @@ const whatsappConversationRepository = {
     return res.modifiedCount === 1;
   },
 
+  /**
+   * The gate for the small-talk note on a chat the AI handed to the team
+   * (services/rexa/smallTalk.js), in ONE atomic write: still paused by THAT hand-over
+   * (`handoffAt`), no team message since it, and no note in the last `gapMs`. Marks the
+   * messages answered before the send, like commitAiReply.
+   * @returns {Promise<boolean>}
+   */
+  async commitWaitingNote(phone, waIds, { handoffAt, gapMs, note }, now = new Date()) {
+    if (!waIds.length || !handoffAt) return false;
+    const res = await WhatsAppConversation.updateOne(
+      {
+        _id: phone,
+        paused: true,
+        'handoff.at': handoffAt,
+        messages: { $not: { $elemMatch: { dir: 'out', $or: [
+          { by: 'staff', at: { $gte: handoffAt } },
+          { note, at: { $gte: new Date(now.getTime() - gapMs) } },
+        ] } } },
+      },
+      { $set: { 'messages.$[m].state': 'answered' } },
+      { arrayFilters: [{ 'm.dir': 'in', 'm.waId': { $in: waIds }, 'm.state': 'pending' }] },
+    );
+    return res.modifiedCount === 1;
+  },
+
   /** Append what we sent, drafted or blocked. */
   appendOutbound(phone, { by = 'assistant', text, state, waId, note, tools }, at = new Date()) {
     const message = {
