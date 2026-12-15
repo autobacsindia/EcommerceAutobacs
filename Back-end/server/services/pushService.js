@@ -21,7 +21,8 @@
  * A removed device that is still in use re-adds itself the next time the panel
  * opens on it (lib/push.ts resyncPush), so clean-up can never switch anyone off.
  */
-import webpush from 'web-push';
+// web-push 4 is ESM with named exports only (no default export).
+import * as webpush from 'web-push';
 import AppError from '../utils/AppError.js';
 import pushSubscriptionRepository from '../repositories/pushSubscriptionRepository.js';
 
