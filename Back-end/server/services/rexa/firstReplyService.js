@@ -129,7 +129,7 @@ ${STORE_FACTS}`,
 /** The customer's messages so far, as one user turn (photos noted, not described). */
 export function firstReplyMessages(conv) {
   const lines = (conv.messages || [])
-    .filter((m) => m.dir === 'in')
+    .filter((m) => m.dir === 'in' && !String(m.type || '').startsWith('call_permission'))
     .slice(-6)
     .map((m) => (m.type === 'text' ? String(m.text || '').slice(0, MAX_INBOUND_CHARS) : '[sent a photo, voice note or file]'))
     .filter((t) => t.trim());
