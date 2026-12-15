@@ -187,12 +187,15 @@ describe('detail', () => {
     expect(within(panel).getByRole('link', { name: /Bill/ })).toHaveAttribute('href', '/api/v1/payment-requests/r1/files/f1');
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Record payment' }));
+    expect(within(panel).getByRole('button', { name: /Mark as paid/ })).toBeDisabled(); // nothing to check the amount against yet
+    fireEvent.change(within(panel).getByLabelText('Why the amount was checked by hand'), { target: { value: 'Checked in the bank app' } }); // no screenshot read: a reason (PayProofCheck)
     const mark = within(panel).getByRole('button', { name: /Mark as paid/ });
     expect(mark).toBeEnabled(); // the reference is optional
     fireEvent.change(within(panel).getByLabelText('Payment reference'), { target: { value: 'pout_1' } });
     fireEvent.click(mark);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/v1/payment-requests/r1/pay', expect.anything()));
     expect((fetchMock.mock.calls[0][1].body as FormData).get('reference')).toBe('pout_1');
+    expect((fetchMock.mock.calls[0][1].body as FormData).get('proofReason')).toBe('Checked in the bank app');
     expect(await within(panel).findByRole('link', { name: /Payment receipt/ })).toBeInTheDocument();
   });
 
@@ -208,6 +211,7 @@ describe('detail', () => {
     // Full at twenty: the picker hides rather than letting a twenty-first through.
     expect(within(panel).queryByLabelText(/Attach payment screenshots/)).toBeNull();
     fireEvent.change(within(panel).getByLabelText('Payment reference'), { target: { value: 'UTR12345' } });
+    fireEvent.change(within(panel).getByLabelText('Why the amount was checked by hand'), { target: { value: 'Checked in the bank app' } }); // no screenshot read: a reason (PayProofCheck)
     fireEvent.click(within(panel).getByRole('button', { name: /Mark as paid/ }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const sent = (fetchMock.mock.calls[0][1].body as FormData).getAll('proof').map((f) => (f as File).name);
@@ -320,6 +324,7 @@ describe('card and optional pay details', () => {
     expect(screen.getByText('Sachin')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }));
     fireEvent.change(screen.getByLabelText('Paid by'), { target: { value: 'card' } });
+    fireEvent.change(screen.getByLabelText('Why the amount was checked by hand'), { target: { value: 'Checked in the bank app' } }); // no screenshot read: a reason (PayProofCheck)
     fireEvent.click(screen.getByRole('button', { name: /Mark as paid/ }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/v1/payment-requests/r1/pay', expect.anything()));
     expect((fetchMock.mock.calls[0][1].body as FormData).get('method')).toBe('card');
@@ -559,6 +564,7 @@ describe('each team’s own options', () => {
     const debit = within(panel).getByLabelText('Rupees debited');
     expect(debit).toBeRequired();
     fireEvent.change(debit, { target: { value: '56227' } });
+    fireEvent.change(within(panel).getByLabelText('Why the amount was checked by hand'), { target: { value: 'Checked in the bank app' } }); // no screenshot read: a reason (PayProofCheck)
     fireEvent.click(within(panel).getByRole('button', { name: /Mark as paid/ }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const form = fetchMock.mock.calls[0][1].body as FormData;
@@ -586,6 +592,7 @@ describe('each team’s own options', () => {
       expect(sent).toBeRequired();
       fireEvent.change(sent, { target: { value: '10,000' } });
       fireEvent.change(within(panel).getByLabelText('Account paid from'), { target: { value: "HR's Thailand account" } });
+      fireEvent.change(within(panel).getByLabelText('Why the amount was checked by hand'), { target: { value: 'Checked in the bank app' } }); // no screenshot read: a reason (PayProofCheck)
       fireEvent.click(within(panel).getByRole('button', { name: /Mark as paid/ }));
       await waitFor(() => expect(fetchMock).toHaveBeenCalled());
       const form = fetchMock.mock.calls[0][1].body as FormData;

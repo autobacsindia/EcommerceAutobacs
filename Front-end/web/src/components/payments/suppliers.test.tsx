@@ -190,8 +190,10 @@ describe('the admin pays by supplier', () => {
     fireEvent.click(await screen.findByRole('button', { name: /ARB Supplies/ }));
     fireEvent.click(await screen.findByLabelText('Pay PR-a'));
     fireEvent.click(screen.getByLabelText('Pay PR-b'));
+    fireEvent.change(screen.getByLabelText('Why the amount was checked by hand'), { target: { value: 'Checked in the bank app' } }); // no screenshot read: a reason (PayProofCheck)
     expect(screen.getByRole('button', { name: /Record payment of ₹3,500.50/ })).toBeEnabled();
     fireEvent.change(screen.getByLabelText(/Reference/), { target: { value: 'UTR998877' } });
+    fireEvent.change(screen.getByLabelText('Why the amount was checked by hand'), { target: { value: 'Checked in the bank app' } }); // no screenshot read: a reason (PayProofCheck)
     fireEvent.click(screen.getByRole('button', { name: /Record payment/ }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
@@ -216,6 +218,7 @@ describe('the admin pays by supplier', () => {
     fireEvent.click(screen.getByRole('button', { name: /ARB Supplies/ }));
     fireEvent.click(await screen.findByLabelText('Tick all'));
     fireEvent.change(screen.getByLabelText(/Reference/), { target: { value: 'UTR1234' } });
+    fireEvent.change(screen.getByLabelText('Why the amount was checked by hand'), { target: { value: 'Checked in the bank app' } }); // no screenshot read: a reason (PayProofCheck)
     fireEvent.click(screen.getByRole('button', { name: /Record payment/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('The total is now');
   });
