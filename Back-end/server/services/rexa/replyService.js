@@ -8,8 +8,9 @@ import { getWhatsAppConfig } from '../../config/whatsapp.js';
 import { isWithinSupportHours } from '../../config/supportHours.js';
 import {
   assistantConfig, deliveryFor, MAX_INBOUND_CHARS, HISTORY_MESSAGES_IN_PROMPT,
-  SOFT_HANDOFF_REASONS, STAFF_AWAY_WAIT_MS,
+  SOFT_HANDOFF_REASONS, STAFF_AWAY_WAIT_MS, MODEL_HANDOFF_REASONS,
 } from '../../config/whatsappAssistant.js';
+import { isSmallTalk, isNudge, waitingNote, WAITING_NOTE, WAITING_NOTE_GAP_MS } from './smallTalk.js';
 import { personaFor, STORE_FACTS, FIXED_REPLIES, HOURS_TEXT } from '../../config/rexaPersona.js';
 import { runLoop, SprocketError } from '../sprocket/claudeLoop.js';
 import { takeDailyMessage, budgetExhausted, recordUsage } from '../sprocket/limits.js';
@@ -321,6 +322,39 @@ export function humanOnChat(conv, since, config, now = new Date()) {
   return activeUntil > now.getTime() ? { activeUntil, name, lastAt } : {};
 }
 
+/**
+ * A chat the AI handed to the team, still waiting for them: "thanks bro", "Bro?",
+ * "Bruh!!" get one short fixed line (services/rexa/smallTalk.js), not silence.
+ * Only after the AI's OWN hand-over, only before any team reply, only when every new
+ * message is small talk, and at most one note per WAITING_NOTE_GAP_MS.
+ * @returns {Promise<object|null>} null: not for us, fall through to the normal skip.
+ */
+async function smallTalkWhileWaiting(phone, conv, pending, ids, config, { now, fetchImpl }) {
+  const handoff = conv.handoff || {};
+  if (!MODEL_HANDOFF_REASONS.includes(handoff.reason) || !handoff.at) return null;
+  if (!pending.every((m) => m.type === 'text' && isSmallTalk(m.text))) return null;
+  const plan = deliveryPlan(config, phone);
+  if (!plan.send) return null;
+  if (!(await conversations.commitWaitingNote(phone, ids, { handoffAt: handoff.at, gapMs: WAITING_NOTE_GAP_MS, note: WAITING_NOTE }, now))) return null;
+
+  const text = waitingNote({
+    nudge: pending.some((m) => isNudge(m.text)),
+    name: firstNameOf(conv.ownerName || conv.waplifyOwnerName),
+    teamOpen: isWithinSupportHours(now),
+    hours: HOURS_TEXT,
+  });
+  try {
+    const { messageId } = await sendText({ to: phone, text, contactName: conv.contactName }, plan.channel, fetchImpl);
+    await conversations.appendOutbound(phone, { by: 'system', text, state: 'sent', waId: messageId, note: WAITING_NOTE }, now);
+    return { status: 'waiting_note' };
+  } catch (err) {
+    if (!(err instanceof WhatsAppSendError)) throw err;
+    // Not worth a retry: the team is already flagged for this chat.
+    await conversations.appendOutbound(phone, { by: 'system', text, state: 'failed', note: `${WAITING_NOTE}: ${err.message}` }, now);
+    return { status: 'send_failed' };
+  }
+}
+
 async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fetchImpl }) {
   // STOP is respected: an opted-out number gets nothing from us, the assistant included.
   if (await isOptedOut(phone)) {
@@ -330,6 +364,8 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
   }
   // A person is handling this chat.
   if (conv.paused) {
+    const note = await smallTalkWhileWaiting(phone, conv, pending, ids, config, { now, fetchImpl });
+    if (note) return note;
     await conversations.markInbound(phone, ids, 'skipped', 'Assistant paused. A person is handling this chat.');
     await conversations.flagNeedsHuman(phone);
     return { status: 'paused' };
