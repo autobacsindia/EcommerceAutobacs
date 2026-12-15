@@ -316,7 +316,8 @@ const PaymentRequestSchema = new mongoose.Schema(
     // Filled when accounts records the payment.
     payment: {
       // 'credit': supplier credit paid the whole bill — no money was transferred (set by the server only).
-      method: { type: String, enum: ['razorpay', 'bank', 'upi', 'card', 'other', 'credit'], default: undefined },
+      // 'cash' / 'cheque': only from Accounts' "Add payment" (a payment made outside the panel).
+      method: { type: String, enum: ['razorpay', 'bank', 'upi', 'card', 'cash', 'cheque', 'other', 'credit'], default: undefined },
       reference: { type: String, default: '', maxlength: 120 },
       paidAt: { type: Date, default: null }, // when it was RECORDED here
       // When the money actually moved (the admin enters it; defaults to paidAt).
@@ -359,6 +360,32 @@ const PaymentRequestSchema = new mongoose.Schema(
         }, { _id: false }),
         default: undefined,
       },
+    },
+
+    // Added by hand on the Paid list ("Add payment", services/manualPaymentService.js):
+    // money that already left the company outside the panel — never through Razorpay.
+    // It is born paid; `payment` holds how / when / UTR like every other paid record.
+    // Who added it and when are kept here for the "Manually added" tag. Absent on
+    // every request paid the normal way.
+    manual: {
+      type: new mongoose.Schema({
+        addedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        addedByName: { type: String, default: '' },
+        addedAt: { type: Date, required: true },
+        // Which company account / card it left from ("HDFC current", "Amex 1004").
+        paidFrom: { type: String, default: '', maxlength: 80 },
+        // Who actually sent it, when not the person recording it ("Rahul — petty cash").
+        paidBy: { type: String, default: '', maxlength: 80 },
+        // Another payment request this one relates to (information only — it is not paid by this).
+        relatedPayment: {
+          type: new mongoose.Schema({
+            id: { type: mongoose.Schema.Types.ObjectId, ref: 'PaymentRequest', required: true },
+            number: { type: String, required: true },
+          }, { _id: false }),
+          default: undefined,
+        },
+      }, { _id: false }),
+      default: undefined,
     },
 
     approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },

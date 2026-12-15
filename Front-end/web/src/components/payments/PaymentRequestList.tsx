@@ -1,9 +1,10 @@
 'use client';
 
-import { EditedTag } from './EditHistory';
+import { EditedTag, ManualTag } from './EditHistory';
+import AddManualPayment from './AddManualPayment';
 import { useState } from 'react';
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { Loader2, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Loader2, Plus, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { formatDateIST } from '@/lib/datetime';
 import { useListParams } from '@/lib/hooks/useListParams';
 import {
@@ -32,7 +33,8 @@ const PAID_SORT = { value: 'paid_recent', label: 'Latest payment first' } as con
 const KINDS = [{ value: 'supplier', label: 'Supplier payments' }, { value: 'expense', label: 'Expenses' }] as const;
 const PAID_BY = [
   { value: 'bank', label: 'Bank transfer' }, { value: 'upi', label: 'UPI' },
-  { value: 'card', label: 'Card' }, { value: 'razorpay', label: 'Razorpay' }, { value: 'other', label: 'Other' },
+  { value: 'card', label: 'Card' }, { value: 'cheque', label: 'Cheque' }, { value: 'cash', label: 'Cash' },
+  { value: 'razorpay', label: 'Razorpay' }, { value: 'other', label: 'Other' },
 ] as const;
 const DATE_OF = [{ value: 'raised', label: 'Raised on' }, { value: 'paid', label: 'Paid on' }] as const;
 
@@ -51,12 +53,15 @@ export default function PaymentRequestList({
   filters,
   initial,
   teams,
+  canAddPayment = false,
 }: {
   /** The status buttons. */
   filters: ListFilter[];
   initial: string;
   /** Admin / accounts: the team filter (and the "raised by" filter with it). */
   teams?: { value: string; label: string }[];
+  /** Accounts / admin: "Add payment" on the Paid list — a payment made outside the panel. */
+  canAddPayment?: boolean;
 }) {
   const { values: v, set, clear } = useListParams({
     // '' = the tab's own default sort (tabSort below), so the Paid tab can open on another one.
@@ -70,6 +75,8 @@ export default function PaymentRequestList({
   const setOpen = (id: string | null) => set({ open: id || '' });
   // Phones: the filters fold away behind a button so the list is not pushed off screen.
   const [showFilters, setShowFilters] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const qc = useQueryClient();
   const seesAll = !!teams;
 
   // A status the buttons do not offer (an old link) falls back to the page's own start.
@@ -116,10 +123,26 @@ export default function PaymentRequestList({
             {f.label}
           </button>
         ))}
-        <button type="button" onClick={() => q.refetch()} disabled={q.isFetching} className="ml-auto inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50">
+        {canAddPayment && paidList && !adding && (
+          <button type="button" onClick={() => setAdding(true)} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-700">
+            <Plus className="h-4 w-4" /> Add payment
+          </button>
+        )}
+        <button type="button" onClick={() => q.refetch()} disabled={q.isFetching} className={`${canAddPayment && paidList && !adding ? '' : 'ml-auto '}inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50`}>
           <RefreshCw className={`h-4 w-4 ${q.isFetching ? 'animate-spin' : ''}`} /> Refresh
         </button>
       </div>
+
+      {adding && paidList && (
+        <AddManualPayment
+          onCancel={() => setAdding(false)}
+          onDone={(r) => {
+            setAdding(false);
+            qc.invalidateQueries({ queryKey: [...paymentKeys.all, 'list'] });
+            setOpen(r.id);
+          }}
+        />
+      )}
 
       <div role="search" aria-label="Search and filter payments" className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -213,7 +236,7 @@ export default function PaymentRequestList({
                     ? <span className="block text-xs font-normal text-gray-500">₹ when paid</span>
                     : foreignBill(r) && <span className="block text-xs font-normal text-gray-500">{foreignBill(r)}</span>}
                 </span>
-                <span className="shrink-0"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_TONE[r.status]}`}>{r.statusLabel}</span><EditedTag r={r} /></span>
+                <span className="shrink-0"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_TONE[r.status]}`}>{r.statusLabel}</span><EditedTag r={r} /><ManualTag r={r} /></span>
               </button>
             </li>
           ))}

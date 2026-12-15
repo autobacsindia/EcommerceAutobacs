@@ -41,7 +41,7 @@ const inr = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigi
 export const payProofCheckOn = () => String(process.env.PAY_PROOF_CHECK || '').toLowerCase() !== 'off';
 
 /** A reference worth claiming: 6+ letters/digits once spaces and dashes are gone ('NA', 'cash' are not). */
-const claimableRef = (raw) => {
+export const claimableRef = (raw) => {
   const key = referenceKey(raw);
   return /^[A-Z0-9]{6,40}$/.test(key) ? key : '';
 };

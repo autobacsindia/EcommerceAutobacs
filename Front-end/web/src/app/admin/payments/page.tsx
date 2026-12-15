@@ -62,6 +62,7 @@ function PaymentsViews() {
         <PaymentRequestList
           initial="to_pay"
           teams={STAFF_TEAM_OPTIONS}
+          canAddPayment
           /* The admin opens on what they must PAY — accounts has already approved
              it and nothing moves until the money goes out. "Waiting for accounts"
              is there to look at, not to act on. */
