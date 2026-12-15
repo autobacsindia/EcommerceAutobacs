@@ -54,6 +54,11 @@ class PaymentRepository extends BaseRepository {
     return q;
   }
 
+  /** Is this a gateway payment / transaction id we hold? (Both unique-indexed.) Used to keep hand-added payments off Razorpay's. */
+  async existsByGatewayOrTransactionId(ref) {
+    return Boolean(await this.model.findOne({ $or: [gatewayPaymentIdFilter(ref), { transactionId: ref }] }).select('_id').lean());
+  }
+
   async save(payment, session = null) {
     if (session) return payment.save({ session });
     return payment.save();

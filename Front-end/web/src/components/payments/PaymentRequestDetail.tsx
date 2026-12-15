@@ -349,6 +349,10 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
               {r.payee.method === 'card' && <Row k="Name on card" v={r.payee.cardName} />}
               <Row k="Payee phone" v={r.payee.phone} />
               {r.payment && <Row k="Paid" v={`${paidHow(r.payment.method)}${r.payment.reference ? ` · ref ${r.payment.reference}` : ''} · by ${r.payment.paidByName}`} />}
+              {r.manual && <Row k="Manually added" v={`by ${r.manual.addedByName} · ${formatDateTimeIST(r.manual.addedAt)} — paid outside the panel`} />}
+              {r.manual?.paidFrom && <Row k="Paid from" v={r.manual.paidFrom} />}
+              {r.manual?.paidBy && <Row k="Sent by" v={r.manual.paidBy} />}
+              {r.manual?.relatedPayment && <Row k="Related payment" v={r.manual.relatedPayment.number} />}
               {r.paidFrom && <Row k="Paid from" v={`${accountName(r.paidFrom)} · ${money(r.paidFrom.amount, r.paidFrom.currency)} sent`} />}
               {r.payment && <Row k="Transaction" v={formatDateTimeIST(r.payment.transactionAt || r.payment.paidAt)} />}
               {r.payment && <Row k="Recorded" v={formatDateTimeIST(r.payment.paidAt)} />}

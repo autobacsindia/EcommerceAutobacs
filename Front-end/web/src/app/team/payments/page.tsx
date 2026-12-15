@@ -184,6 +184,7 @@ function TeamPayments() {
         <PaymentRequestList
           initial={isAccounts ? 'to_approve' : 'open'}
           teams={isAccounts ? STAFF_TEAM_OPTIONS : undefined}
+          canAddPayment={isAccounts}
           /* Accounts opens on its own job — the requests waiting for a decision.
              "With admin to pay" is the handover it can watch but not act on. */
           filters={isAccounts

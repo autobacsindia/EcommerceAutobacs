@@ -224,3 +224,46 @@ it('two changes before the address catches up keep both (regression: the first w
   expect(addressBar.replace).toHaveBeenLastCalledWith('/team/payments?status=paid&sort=amount_desc&method=bank', { scroll: false });
   await waitFor(() => expect(Object.fromEntries(lastList())).toEqual({ status: 'paid', sort: 'amount_desc', method: 'bank' }));
 });
+
+describe('Add payment (a payment made outside the panel)', () => {
+  it('is offered to accounts on the Paid list only, and opens the form', async () => {
+    addressBar.search = 'status=paid';
+    renderList({ canAddPayment: true });
+    const add = await screen.findByRole('button', { name: /Add payment/ });
+    fireEvent.click(add);
+    expect(await screen.findByRole('form', { name: 'Add a payment made outside the panel' })).toBeInTheDocument();
+    // Razorpay is not a choice: those payments record themselves.
+    const how = screen.getByLabelText('How it was paid') as HTMLSelectElement;
+    expect([...how.options].map((o) => o.value)).toEqual(['bank', 'upi', 'cheque', 'cash', 'card', 'other']);
+  });
+
+  it('is not offered on other tabs, or to anyone not allowed', async () => {
+    renderList({ canAddPayment: true });
+    expect(await screen.findByText(/PR-0007/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add payment/ })).toBeNull();
+  });
+
+  it('is not offered without permission even on the Paid list', async () => {
+    addressBar.search = 'status=paid';
+    renderList();
+    expect(await screen.findByText(/PR-0007/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add payment/ })).toBeNull();
+  });
+
+  it('a manual entry shows in the list like any paid payment, tagged "Manually added"', async () => {
+    addressBar.search = 'status=paid';
+    get.mockImplementation((url: string) => (url === '/payment-requests/filter-options'
+      ? Promise.resolve({ categories: [], people: [] })
+      : Promise.resolve({
+        requests: [row({
+          status: 'paid', statusLabel: 'Paid',
+          payment: { method: 'cheque', reference: '004512', paidAt: '2026-12-15T10:00:00Z', transactionAt: '2026-12-14T09:40:00Z', paidByName: 'Anu' },
+          manual: { addedByName: 'Anu', addedAt: '2026-12-15T10:00:00Z', paidFrom: 'HDFC current', paidBy: '', relatedPayment: null },
+        })],
+        nextCursor: null, sort: 'paid_recent', summary: { count: 1, total: 1250, capped: false },
+      })));
+    renderList({ canAddPayment: true });
+    expect(await screen.findByText('Manually added')).toBeInTheDocument();
+    expect(screen.getByText(/Ref 004512/)).toBeInTheDocument();
+  });
+});

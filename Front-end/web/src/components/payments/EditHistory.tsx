@@ -14,6 +14,16 @@ export function EditedTag({ r }: { r: Pick<PaymentRequest, 'editedAt'> }) {
   );
 }
 
+/** Added by hand on the Paid list (a payment made outside the panel): who and when. */
+export function ManualTag({ r }: { r: Pick<PaymentRequest, 'manual'> }) {
+  if (!r.manual) return null;
+  return (
+    <span className="ml-1 inline-block rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-900" title={`Manually added by ${r.manual.addedByName} · ${formatDateTimeIST(r.manual.addedAt)}`}>
+      Manually added
+    </span>
+  );
+}
+
 const SENT_BACK: Record<string, string> = { on_hold: 'was on hold', declined: 'was declined' };
 
 /**
