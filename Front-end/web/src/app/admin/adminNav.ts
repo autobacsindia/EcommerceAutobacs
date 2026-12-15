@@ -129,6 +129,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     hint: 'Suppliers, partners, enquiries',
     items: [
       { href: '/admin/suppliers', label: 'Suppliers', icon: Factory, keywords: 'vendors credit' },
+      { href: '/admin/couriers', label: 'Courier partners', icon: Truck, keywords: 'courier delhivery dtdc shipping pay' },
       { href: '/admin/supplier-partners', label: 'Supplier partners', icon: Handshake, keywords: 'partner app' },
       { href: '/admin/supplier-enquiries', label: 'Supplier enquiries', icon: MessageSquareQuote, keywords: 'procurement quotes' },
     ],
