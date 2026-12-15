@@ -41,6 +41,13 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@sentry/profiling-node"
         update-types: ["version-update:semver-major"]
+      # Babel 8 needs Node 22.18+; jest uses it only on Node 20 (closed #1132/#1133/#1164).
+      # The three @babel packages move together after the Node 22 move.
+      - dependency-name: "@babel/*"
+        update-types: ["version-update:semver-major"]
+      # commander 15 needs Node 22.12+; only a legacy migration script uses it (closed #1166).
+      - dependency-name: "commander"
+        update-types: ["version-update:semver-major"]
     groups:
       backend-deps:
         # One PR for all non-major bumps; majors still come as individual PRs
@@ -71,6 +78,13 @@ updates:
       # TypeScript 7 (native rewrite) breaks Next.js 15 loading next.config.ts
       # (closed #1157). Revisit when Next.js supports TS 7.
       - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # ESLint 10 is unsupported by eslint-config-next 15; take it with Next 16 (closed #1161).
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      # isomorphic-dompurify 4 = 3.23 re-tagged for Node 22.22+ only; we run Node 20
+      # (closed #1165). 3.19 still receives DOMPurify 3.x fixes via its range.
+      - dependency-name: "isomorphic-dompurify"
         update-types: ["version-update:semver-major"]
     groups:
       frontend-deps:
