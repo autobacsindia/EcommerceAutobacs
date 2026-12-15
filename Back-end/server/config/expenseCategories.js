@@ -127,6 +127,13 @@ const FALLBACK = Object.freeze([reimbursement, others]);
  */
 export const SUBSCRIPTION_CATEGORY = 'subscription';
 
+/**
+ * A payment owed to a saved courier partner (services/courierPaymentService.js, owner
+ * 2026-12-15). Never on a team's list either: it is recorded from Courier partners,
+ * which links the partner, so nobody picks it by hand on the expense form.
+ */
+export const COURIER_CATEGORY = 'courier_partner';
+
 /** The shared list every team used before per-team lists (still on old records). */
 export const LEGACY_LABELS = Object.freeze({
   fuel: 'Fuel',
@@ -192,7 +199,7 @@ const ALL_LABELS = Object.freeze(Object.assign(
   {},
   LEGACY_LABELS,
   ...Object.values(TEAM_EXPENSE_CATEGORIES).map((list) => Object.fromEntries(list.map((x) => [x.value, x.label]))),
-  { supplier: 'Supplier payment', [SUBSCRIPTION_CATEGORY]: 'Subscription / due' },
+  { supplier: 'Supplier payment', [SUBSCRIPTION_CATEGORY]: 'Subscription / due', [COURIER_CATEGORY]: 'Courier partner payment' },
 ));
 
 /** The readable name of any category ever stored — new, old, or 'supplier'. Unknown values show as stored. */
@@ -228,6 +235,7 @@ export function filterCategories(team = null) {
     }
   }
   for (const [value, label] of Object.entries(LEGACY_LABELS)) if (!seen.has(value)) seen.set(value, label);
+  if (!team || ['procurement', 'operations'].includes(team)) seen.set(COURIER_CATEGORY, ALL_LABELS[COURIER_CATEGORY]);
   return [...seen].map(([value, label]) => ({ value, label }));
 }
 

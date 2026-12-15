@@ -77,6 +77,8 @@ export type PaymentRequest = {
   closedBy: string;
   /** Raised from the supplier directory. */
   supplier?: { id: string } | null;
+  /** A courier payment: the courier partner it is owed to (components/payments/couriers.ts). */
+  courierPartner?: { id: string } | null;
   /** The supplier's bank details changed shortly before this was raised. */
   bankNotice?: { at: string; byName: string } | null;
   files: { id: string; kind: 'bill' | 'qr' | 'proof'; name: string; contentType: string; bytes: number }[];

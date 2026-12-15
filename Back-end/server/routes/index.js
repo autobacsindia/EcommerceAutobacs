@@ -115,6 +115,7 @@ import whatsappRoutes from './whatsapp.js';
 import incentiveRoutes from './incentives.js';
 import googleReviewRoutes from './googleReviews.js';
 import supplierRoutes from './suppliers.js';
+import courierPartnerRoutes from './courierPartners.js';
 import supplierEnquiryRoutes from './supplierEnquiries.js';
 import procurementPartnerRoutes from './procurementPartners.js';
 import partnerRoutes from './partner.js';
@@ -292,6 +293,7 @@ apiRouter.use('/incentives', incentiveRoutes);
 // Google review bonus (salesperson sends a screenshot, marketing head / admin verifies → Roav Points).
 apiRouter.use('/google-reviews', googleReviewRoutes);
 apiRouter.use('/suppliers', supplierRoutes);
+apiRouter.use('/courier-partners', courierPartnerRoutes);
 apiRouter.use('/supplier-enquiries', supplierEnquiryRoutes);
 apiRouter.use('/procurement/partners', procurementPartnerRoutes); // Autobacs Partner: procurement review (docs/ADR-supplier-portal.md)
 // Autobacs Partner supplier app (Bearer supplier token; docs/ADR-supplier-portal.md).
