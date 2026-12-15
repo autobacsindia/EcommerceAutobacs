@@ -10,6 +10,7 @@ import FilePicker from './FilePicker';
 import HoldLine from './HoldLine';
 import { useSlipReader } from './slipReader';
 import SlipReadStatus, { SlipFieldTag } from './SlipReadStatus';
+import PayProofCheck, { payProofAllows, payProofState } from './PayProofCheck';
 import { MAX_ATTACHMENTS, PHOTO_OR_PDF } from '@/lib/attachments';
 import { getPayGroup, listPayGroups, payQueueKeys, sumRupees } from './suppliers';
 import { formatDateIST } from '@/lib/datetime';
@@ -56,6 +57,7 @@ export function GroupDetail({
   const [reference, setReference] = useState('');
   const [at, setAt] = useState(toLocalInput());
   const [proof, setProof] = useState<File[]>([]);
+  const [proofReason, setProofReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
@@ -76,10 +78,15 @@ export function GroupDetail({
     },
   });
 
+  // The screenshot must show exactly the ticked total (checked again by the server).
+  const proofCheck = payProofState({ slip, hasFiles: proof.length > 0, expectedAmount: total });
+  const proofOk = payProofAllows(proofCheck, proofReason);
+
   async function pay(e: React.FormEvent) {
     e.preventDefault();
     setError('');
     if (!chosen.length) { setError('Tick the payments you are paying.'); return; }
+    if (!proofOk) return;
     if (!window.confirm(`Record ONE transfer of ${rupees(total)} to ${q.data?.group.name} for ${chosen.length} payment${chosen.length === 1 ? '' : 's'}?`)) return;
     const form = new FormData();
     const ids = JSON.stringify(chosen.map((r) => r.id));
@@ -91,12 +98,13 @@ export function GroupDetail({
     form.append('reference', reference.trim());
     form.append('transactionAt', fromLocalInput(at));
     if (slip.token) form.append('slipRead', slip.token);
+    if (proofCheck.kind === 'reason') form.append('proofReason', proofReason.trim());
     for (const f of proof) form.append('proof', f);
     setBusy(true);
     try {
       await postForm('/payment-requests/pay-batch', form);
       setDone(`Recorded ${rupees(total)} for ${chosen.length} payment${chosen.length === 1 ? '' : 's'}.`);
-      setTicked([]); setReference(''); setProof([]);
+      setTicked([]); setReference(''); setProof([]); setProofReason('');
       clickKey.current = null;
       await qc.invalidateQueries({ queryKey: paymentKeys.all });
     } catch (err) {
@@ -172,8 +180,9 @@ export function GroupDetail({
               </div>
               <FilePicker files={proof} onChange={setProof} max={MAX_ATTACHMENTS} accept={PHOTO_OR_PDF} label="Attach payment screenshots" icon={<Paperclip className="h-4 w-4" />} onError={setError} />
               <SlipReadStatus slip={slip} expectedAmount={chosen.length ? total : undefined} />
+              {chosen.length > 0 && <PayProofCheck state={proofCheck} expectedAmount={total} reason={proofReason} onReason={setProofReason} />}
               {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-              <button type="submit" disabled={busy || !chosen.length} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
+              <button type="submit" disabled={busy || !chosen.length || !proofOk} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />} Record payment of {rupees(total)}
               </button>
             </form>

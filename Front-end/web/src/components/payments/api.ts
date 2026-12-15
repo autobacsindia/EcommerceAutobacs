@@ -87,6 +87,8 @@ export type PaymentRequest = {
     method: string; reference: string; paidAt: string; transactionAt?: string | null; paidByName: string;
     /** Which fields were read from the slip vs typed (server-decided). */
     slipRead?: SlipRead;
+    /** How the admin's screenshot amount was checked when paying (server-decided). */
+    proofCheck?: { status: 'matched' | 'manual'; expectedAmount: number | null; amountRead: number | null; referenceRead: string; reason: string } | null;
   } | null;
   decisionNote: string;
   hold?: PaymentHold | null;

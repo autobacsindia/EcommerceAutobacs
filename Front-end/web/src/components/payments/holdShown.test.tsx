@@ -63,6 +63,7 @@ describe('Supplier payments — by supplier', () => {
     expect(screen.getByLabelText('Pay PR-a')).toBeChecked();
     expect(screen.getByLabelText('Pay PR-c')).toBeChecked();
     expect(screen.getByLabelText('Pay PR-h')).not.toBeChecked();
+    fireEvent.change(screen.getByLabelText('Why the amount was checked by hand'), { target: { value: 'Checked in the bank app' } }); // no screenshot read: a reason (PayProofCheck)
     expect(screen.getByRole('button', { name: /Record payment of ₹1,300/ })).toBeEnabled();
   });
 });

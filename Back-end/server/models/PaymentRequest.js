@@ -332,6 +332,21 @@ const PaymentRequestSchema = new mongoose.Schema(
       batchKey: { type: String, default: undefined, maxlength: 64 },
       // Which of reference / transaction time were read from the slip vs typed (shared/slipReadSchema.js).
       slipRead: { type: SlipReadSchema, default: null },
+      // The screenshot-amount check made when the admin paid (services/payProofCheckService.js).
+      // 'matched' — the amount read from the screenshot equals what the server says is owed;
+      // 'manual'  — the amount could not be read (or a foreign bill), so the admin typed why
+      //             they are sure: shown to accounts. null on payments made before this check.
+      proofCheck: {
+        type: new mongoose.Schema({
+          status: { type: String, enum: ['matched', 'manual'], required: true },
+          expectedAmount: { type: Number, default: null },
+          amountRead: { type: Number, default: null },
+          referenceRead: { type: String, default: '', maxlength: 60 },
+          reason: { type: String, default: '', maxlength: 300 },
+          checkedAt: { type: Date, required: true },
+        }, { _id: false }),
+        default: null,
+      },
       // Paid from a foreign-currency account (e.g. a Thai bank account): no rupees
       // were debited, so `amount` stays 0 and the bill's own currency is what moved.
       // `amount` here is what was sent, in `currency` (always the bill's currency).

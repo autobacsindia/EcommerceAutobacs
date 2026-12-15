@@ -38,7 +38,9 @@ export type SlipWarning = { code: 'amount_mismatch' | 'duplicate_reference' | 'n
 
 export type SlipReadResult =
   | { status: 'read'; fields: SlipFields; warnings: SlipWarning[]; token: string }
-  | { status: 'unreadable' | 'failed'; message: string }
+  // A failed read is signed too: the admin's pay check lets them pay with a typed reason
+  // only for a screenshot that really was tried (services/payProofCheckService.js).
+  | { status: 'unreadable' | 'failed'; message: string; token?: string }
   | { status: 'off' };
 
 export type SlipState = 'idle' | 'reading' | SlipReadResult['status'];
@@ -116,8 +118,8 @@ export function useSlipReader({ files, expectedAmount, excludeId, onRead }: {
   return {
     state,
     result,
-    /** Send with the save as `slipRead` ('' when nothing was read). */
-    token: read?.token || '',
+    /** Send with the save as `slipRead` ('' when nothing was tried) — a failed read's token too. */
+    token: (result && 'token' in result ? result.token : '') || '',
     fields: read?.fields || null,
     warnings: read?.warnings || [],
     /** Whether a box still holds what the slip said: 'slip', 'edited', or null (nothing read for it). */
