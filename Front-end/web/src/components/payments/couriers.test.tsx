@@ -154,6 +154,7 @@ describe('the admin pays a courier partner in one transfer', () => {
     expect(screen.getAllByText('Courier charges')).toHaveLength(3);
     fireEvent.change(screen.getByLabelText(/Reference/), { target: { value: 'UTR3000' } });
     // First try: the answer is lost (network), so the admin clicks again.
+    fireEvent.change(screen.getByLabelText('Why the amount was checked by hand'), { target: { value: 'Checked in the bank app' } }); // no screenshot read: a reason (PayProofCheck)
     fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ message: 'Network error' }) });
     fireEvent.click(screen.getByRole('button', { name: /Record payment of ₹3,000/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Network error');
@@ -173,6 +174,7 @@ describe('the admin pays a courier partner in one transfer', () => {
     setup();
     fireEvent.click(await screen.findByRole('button', { name: /Delhivery/ }));
     fireEvent.click(await screen.findByLabelText('Pay PR-a'));
+    fireEvent.change(screen.getByLabelText('Why the amount was checked by hand'), { target: { value: 'Checked in the bank app' } }); // no screenshot read: a reason (PayProofCheck)
     fetchMock.mockResolvedValue({ ok: false, json: async () => ({ message: 'Refresh' }) });
     fireEvent.click(screen.getByRole('button', { name: /Record payment/ }));
     await screen.findByRole('alert');
