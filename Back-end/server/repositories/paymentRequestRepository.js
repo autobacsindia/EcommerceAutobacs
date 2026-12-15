@@ -269,7 +269,7 @@ const paymentRequestRepository = {
 
   /**
    * Approved / held courier payments, oldest first (the admin's "Pay courier partners").
-   * Rides payment_request_courier_recent (courier rows only), status filtered from its key.
+   * Served by the status indexes: the open queue is small (tests/courierIndexUsage.test.js).
    */
   findCourierToPay: (limit) => PaymentRequest.find({ courierPartner: { $type: 'objectId' }, status: { $in: ['approved', 'on_hold'] } })
     .sort({ createdAt: 1, _id: 1 })

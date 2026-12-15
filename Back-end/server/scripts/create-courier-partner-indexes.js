@@ -7,7 +7,6 @@
  *   courierpartners.courier_partner_active_name   (new, empty collection — instant)
  *   paymentrequests.payment_request_courier       (every payment request, a null key
  *                                                  for non-courier rows — seconds)
- *   paymentrequests.payment_request_courier_recent (partial: courier rows only — instant)
  * Every other declared index on these models reports "already there".
  *
  * Usage (from Back-end/server; prod via `railway run`, no dotenv). Run AFTER the code is deployed:
@@ -15,7 +14,7 @@
  *   node scripts/create-courier-partner-indexes.js --apply   # build
  * Then: npm run audit-index-drift
  *
- * Rollback: drop the four named indexes — nothing else reads them (the courier views
+ * Rollback: drop the three named indexes — nothing else reads them (the courier views
  * then fall back to slower scans; nothing breaks).
  */
 import mongoose from 'mongoose';

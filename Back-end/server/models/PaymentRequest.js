@@ -443,12 +443,9 @@ PaymentRequestSchema.index(
 // One courier partner's payments, newest first (courierPaymentService). Not partial, for the
 // same reason as payment_request_project. Prod: scripts/create-courier-partner-indexes.js --apply.
 PaymentRequestSchema.index({ courierPartner: 1, createdAt: -1, _id: -1 }, { name: 'payment_request_courier' });
-// Every courier payment, newest first (accounts' "Courier payments", the admin's to-pay read):
-// only courier rows, so a page reads courier rows alone; `status` rides in the key to filter.
-PaymentRequestSchema.index(
-  { createdAt: -1, _id: -1, status: 1 },
-  { name: 'payment_request_courier_recent', partialFilterExpression: { courierPartner: { $type: 'objectId' } } }
-);
+// No courier-only index for "every courier payment": measured on 20,000 payments (4,000
+// courier), the planner serves those pages from the status indexes reading 126–200 rows, and
+// never chose a partial courier index when it existed (tests/courierIndexUsage.test.js).
 
 // A supplier bill's payments (supplierBillService: paid / waiting / left).
 PaymentRequestSchema.index(
