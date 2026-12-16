@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Languages, Loader2, Send, Undo2 } from 'lucide-react';
+import { Languages, Loader2, RefreshCw, Send, Undo2 } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
@@ -47,6 +47,13 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
     staleTime: 5 * 60_000,
   });
   const picked = templates.data?.templates.find((t) => t.name === template) ?? null;
+
+  // "Refresh list": Waplify pulls the templates from Meta, then we read them again.
+  // For a template that was approved minutes ago and is not in the list yet.
+  const refresh = useMutation({
+    mutationFn: () => apiClient.get<TemplateList>('/staff/whatsapp-chats/templates?fresh=1'),
+    onSuccess: (res) => queryClient.setQueryData(staffKeys.whatsappTemplates(), res),
+  });
 
   const send = useMutation({
     mutationFn: (body: SendBody) => apiClient.post<SendResult>(
@@ -167,6 +174,22 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
             It has been more than 24 hours since this customer last wrote, so WhatsApp allows only an approved template. Once they reply, you can write freely again.
           </p>
           {templates.isLoading && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading templates…</p>}
+          {!templates.isLoading && (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+              <button
+                type="button"
+                onClick={() => refresh.mutate()}
+                disabled={refresh.isPending}
+                className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-2 py-1 text-xs font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${refresh.isPending ? 'animate-spin' : ''}`} aria-hidden />
+                {refresh.isPending ? 'Checking Waplify…' : 'Refresh list'}
+              </button>
+              <span>Can&apos;t find a template that was just approved? Press Refresh list.</span>
+              {templates.data?.fetchedAt && <span>Last checked {formatDateTimeIST(templates.data.fetchedAt)}.</span>}
+            </div>
+          )}
+          {refresh.isError && <p role="alert" className="text-sm text-red-700">{errorMessage(refresh.error, 'Could not refresh the list. Try again in a minute.')}</p>}
           {templates.data?.reason && <p role="alert" className="text-sm text-red-700">{templates.data.reason}</p>}
           {templates.data && templates.data.templates.length === 0 && !templates.data.reason && (
             <p className="text-sm text-gray-600">No approved templates yet. They are added and approved in Waplify.</p>
@@ -204,6 +227,16 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
                 </>
               )}
             </>
+          )}
+          {!!templates.data?.unavailable?.length && (
+            <details className="text-sm text-gray-600">
+              <summary className="cursor-pointer">{templates.data.unavailable.length} other template{templates.data.unavailable.length === 1 ? '' : 's'} can&apos;t be sent from here — see why</summary>
+              <ul className="mt-1 space-y-1">
+                {templates.data.unavailable.map((u) => (
+                  <li key={u.name}><span className="font-medium text-gray-800">{u.name.replace(/_/g, ' ')}</span>: {u.why}</li>
+                ))}
+              </ul>
+            </details>
           )}
         </div>
       )}
