@@ -14,6 +14,7 @@
 
 import reviewRepository from '../repositories/reviewRepository.js';
 import consultationRepository from '../repositories/consultationRepository.js';
+import { loadPartnerApplication } from './partnerApplicationService.js';
 import jobApplicationRepository from '../repositories/jobApplicationRepository.js';
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
 import orderRepository from '../repositories/orderRepository.js';
@@ -333,6 +334,62 @@ export const emailAdminConsultationAlert = async (consultationId) => {
   const html = renderEmail(subject, intro, htmlRows, 'Manage consultations', adminLink);
 
   return sendToInboxes(consultationRecipients(), { subject, text, html }, `consultation ${consultationId}`);
+};
+
+/**
+ * Notify the sales inbox (same list as consultations, see consultationRecipients)
+ * that a garage / dealer applied on /partnership. The lead is already on the GTM
+ * leads sheet; this is the "someone go and call them" nudge.
+ * Best-effort, safe to retry — a rare duplicate alert is harmless.
+ *
+ * @param {{ leadId: string, submissionId?: string }} ids
+ * @returns {Promise<{status: 'sent'|'skipped-disabled'|'not-found'}>}
+ */
+export const emailAdminPartnerApplicationAlert = async ({ leadId, submissionId } = {}) => {
+  const app = await loadPartnerApplication({ leadId, submissionId });
+  if (!app) return { status: 'not-found' };
+
+  const sheetLink = `${appUrl()}/team/leads`;
+  const waDigits = String(app.phone || '').replace(/[^\d]/g, '');
+  const waLink = waDigits ? `https://wa.me/${waDigits}` : '';
+  const place = [app.city, app.state].filter(Boolean).join(', ');
+
+  const subject = `New partner application — ${app.businessName} (${app.businessTypeLabel})${app.city ? `, ${app.city}` : ''}`;
+  const intro = 'A garage / dealer applied to partner with us on the website. It is on the GTM leads sheet — please call them.';
+
+  const fields = [
+    ['Business', app.businessName],
+    ['Type', app.businessTypeLabel],
+    ['Contact person', app.name],
+    ['Phone', app.phone],
+    ['Email', app.email],
+    ['City / state', place],
+    ['GSTIN', app.gstin || 'Not given'],
+    ['Years in business', app.yearsInBusiness],
+    ['Interested in', app.interests],
+    ['Full application', app.summary],
+  ];
+
+  const text = [
+    intro,
+    '',
+    ...fields.filter(([, v]) => v != null && String(v).trim() !== '').map(([k, v]) => `${k}: ${v}`),
+    '',
+    `Open the leads sheet: ${sheetLink}`,
+  ].join('\n');
+
+  const htmlRows = fields
+    .filter(([, v]) => v != null && String(v).trim() !== '')
+    .map(([k, v]) => {
+      if (k === 'Phone' && waLink) {
+        return [k, `<a href="${escapeHtml(waLink)}" style="color:#b08d3f;">${escapeHtml(String(v))}</a>`];
+      }
+      return [k, escapeHtml(String(v)).replace(/\n/g, '<br>')];
+    });
+
+  const html = renderEmail(subject, intro, htmlRows, 'Open the leads sheet', sheetLink);
+
+  return sendToInboxes(consultationRecipients(), { subject, text, html, replyTo: app.email || undefined }, `partner application ${leadId}`);
 };
 
 /**
@@ -821,6 +878,7 @@ export const emailAdminReturnRefundedAlert = async (returnId) => {
 export default {
   emailAdminReviewAlert,
   emailAdminConsultationAlert,
+  emailAdminPartnerApplicationAlert,
   emailAdminCareersAlert,
   emailAdminOrderPlacedAlert,
   emailAdminOrderCancelledAlert,

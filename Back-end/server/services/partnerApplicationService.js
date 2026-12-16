@@ -11,9 +11,18 @@
  * repeat inside PARTNER_SUBMISSION_DEDUPE_SEC is answered "already received"
  * without a second write. If the write fails the claim is released, so the
  * visitor's retry goes through.
+ *
+ * Alert: a saved application queues `send-admin-partner-application-alert`
+ * ({ leadId, submissionId }), the same way a consultation request does — an
+ * email to the sales inbox plus a line in #sales asking GTM to follow up
+ * (services/adminNotificationService.js, services/chatBusinessUpdates.js).
+ * A duplicate or a honeypot hit queues nothing. The job carries ids only; the
+ * worker reads the details back from the lead, so no applicant data sits in Redis.
  */
 
 import leadSyncService from './leadSyncService.js';
+import leadRepository from '../repositories/leadRepository.js';
+import { enqueueNotification } from '../queue/queues.js';
 import { getRedisClient, isRedisHealthy } from './redisClient.js';
 import { toE164India } from '../utils/identity.js';
 import { normalizeGstin, validateGstin } from '../utils/gstin.js';
@@ -160,17 +169,65 @@ async function releaseSubmission(id) {
  * @returns {Promise<{ status: 'created' | 'duplicate' }>}
  * @throws when the lead write fails (the claim is released first)
  */
-export async function submitPartnerApplication(value) {
+export async function submitPartnerApplication(value, { notify = enqueueNotification } = {}) {
   const first = await claimSubmission(value.submissionId);
   if (!first) return { status: 'duplicate' };
+  let lead;
   try {
-    const lead = await leadSyncService.upsertFromPartnerApplication(value);
+    lead = await leadSyncService.upsertFromPartnerApplication(value);
     if (!lead) throw new Error('lead not saved');
-    return { status: 'created' };
   } catch (err) {
     await releaseSubmission(value.submissionId);
     throw err;
   }
+  // Best-effort and never throws (queue down → logged, the lead is still on the sheet).
+  try {
+    notify(PARTNER_ALERT_JOB, { leadId: String(lead._id), submissionId: value.submissionId });
+  } catch (err) {
+    console.error('[partnership] alert not queued:', err.message);
+  }
+  return { status: 'created' };
+}
+
+/** Queue job that tells sales a partner application arrived. */
+export const PARTNER_ALERT_JOB = 'send-admin-partner-application-alert';
+
+/**
+ * Read an application back from its lead for the alert. The lead's
+ * `partner_application` source holds the latest snapshot; the history line with
+ * this submissionId holds the full text (message included). If the person
+ * re-applied before the job ran, the snapshot is the newer one — still the
+ * right business to call.
+ *
+ * @returns {Promise<null | { leadId: string, name: string, email: string, phone: string,
+ *   businessName: string, businessType: string, businessTypeLabel: string, city: string,
+ *   state: string, gstin: string|null, yearsInBusiness: number, interests: string, summary: string }>}
+ */
+export async function loadPartnerApplication({ leadId, submissionId } = {}) {
+  if (!leadId) return null;
+  const lead = await leadRepository.findById(leadId);
+  if (!lead) return null;
+  const source = (lead.sources || []).find((s) => s.type === 'partner_application');
+  if (!source) return null;
+  const snap = source.snapshot || {};
+  const entry = [...(lead.activities || [])]
+    .reverse()
+    .find((a) => a?.meta?.partnerApplication && (!submissionId || a.meta.submissionId === submissionId));
+  return {
+    leadId: String(lead._id),
+    name: lead.name || '',
+    email: lead.email || '',
+    phone: toE164India(lead.phone || '') || lead.phone || '',
+    businessName: snap.businessName || '',
+    businessType: snap.businessType || '',
+    businessTypeLabel: PARTNER_BUSINESS_TYPES[snap.businessType] || snap.businessType || '',
+    city: snap.city || '',
+    state: snap.state || '',
+    gstin: snap.gstin || null,
+    yearsInBusiness: snap.yearsInBusiness ?? null,
+    interests: snap.interests || '',
+    summary: entry?.notes || '',
+  };
 }
 
 /** Test hook: forget in-process claims between tests. */
