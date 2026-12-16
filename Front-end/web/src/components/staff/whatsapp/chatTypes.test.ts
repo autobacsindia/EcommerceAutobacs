@@ -2,7 +2,7 @@
  * The chat list must never make a draft look like something the customer received.
  */
 import {
-  MODE_TEXT, previewText, senderLabel, fillTemplate, newSendKey, leadHref, firstReplyLine, type ChatRow,
+  MODE_TEXT, previewText, senderLabel, fillTemplate, newSendKey, leadHref, firstReplyLine, aiTimingLine, mmss, type ChatRow,
 } from './chatTypes';
 
 const row = (preview: ChatRow['preview']): ChatRow => ({
@@ -99,5 +99,37 @@ describe('AI messages are marked as AI', () => {
     expect(Object.keys(SALESMAN_MODE_TEXT).sort()).toEqual(['allowlist', 'live', 'off', 'shadow']);
     expect(SALESMAN_MODE_TEXT.shadow).toMatch(/Nothing is sent/);
     expect(SALESMAN_MODE_TEXT.live).toMatch(/\{min\} minutes/);
+  });
+});
+
+describe('aiTimingLine (the AI salesman waits for the team)', () => {
+  const NOW = Date.parse('2026-12-07T06:00:00Z');
+  const fmt = (iso: string) => iso.slice(11, 16);
+
+  it('counts down to the AI reply unless someone answers', () => {
+    const ai = { replyAt: '2026-12-07T06:02:41Z', why: 'wait' as const, pauseEndsAt: null };
+    expect(aiTimingLine(ai, 'Rexa', NOW, fmt)).toBe('Rexa will reply in 2:41 unless you answer.');
+  });
+
+  it('says it is waiting longer when a salesperson was on the chat', () => {
+    const ai = { replyAt: '2026-12-07T06:10:00Z', why: 'grace' as const, pauseEndsAt: null };
+    expect(aiTimingLine(ai, 'Rexa', NOW, fmt)).toMatch(/^Rexa will reply in 10:00 unless you answer\. You were on this chat/);
+  });
+
+  it('time is up: it is answering now', () => {
+    const ai = { replyAt: '2026-12-07T05:59:59Z', why: 'wait' as const, pauseEndsAt: null };
+    expect(aiTimingLine(ai, 'Rexa', NOW, fmt)).toBe('Rexa is answering now, because nobody from the team replied.');
+  });
+
+  it('a paused chat says when it goes back to the AI; nothing to say → null', () => {
+    expect(aiTimingLine({ replyAt: null, why: null, pauseEndsAt: '2026-12-07T08:00:00Z' }, 'Rexa', NOW, fmt))
+      .toBe('You are handling this chat. It goes back to Rexa at 08:00 if nobody from the team writes before then.');
+    expect(aiTimingLine({ replyAt: null, why: null, pauseEndsAt: null }, 'Rexa', NOW, fmt)).toBeNull();
+    expect(aiTimingLine(null, 'Rexa', NOW, fmt)).toBeNull();
+  });
+
+  it('mmss never goes negative', () => {
+    expect(mmss(-5000)).toBe('0:00');
+    expect(mmss(61_000)).toBe('1:01');
   });
 });

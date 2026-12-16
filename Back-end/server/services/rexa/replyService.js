@@ -8,7 +8,7 @@ import { getWhatsAppConfig } from '../../config/whatsapp.js';
 import { isWithinSupportHours } from '../../config/supportHours.js';
 import {
   assistantConfig, deliveryFor, MAX_INBOUND_CHARS, HISTORY_MESSAGES_IN_PROMPT,
-  SOFT_HANDOFF_REASONS, STAFF_AWAY_WAIT_MS, MODEL_HANDOFF_REASONS,
+  SOFT_HANDOFF_REASONS, MODEL_HANDOFF_REASONS, CUSTOMER_WINDOW_MS,
 } from '../../config/whatsappAssistant.js';
 import { isSmallTalk, isNudge, waitingNote, WAITING_NOTE, WAITING_NOTE_GAP_MS } from './smallTalk.js';
 import { personaFor, STORE_FACTS, FIXED_REPLIES, HOURS_TEXT } from '../../config/rexaPersona.js';
@@ -20,6 +20,9 @@ import { isOptedOut } from '../whatsapp/optOutService.js';
 import { REXA_TOOL_DEFS, runRexaTool, newToolContext } from './tools.js';
 import { checkReply, tidyReply, dropRepeats, linksIn } from './guard.js';
 import { isGreetingOnly, isFirstContact, dropOpeningGreeting } from './greeting.js';
+import { baseWaitMs, aiReplyDue, pauseEndsAt, humanOnChat } from './handoverTiming.js';
+
+export { baseWaitMs, aiReplyDue, pauseEndsAt, humanOnChat };
 
 /**
  * Rexa — replies to customers on WhatsApp.
@@ -94,9 +97,13 @@ export async function acceptInbound(msg, now = new Date()) {
   // AI_REPLY_STYLE=first_reply (the default) the webhook books Sprocket's ONE welcome
   // reply instead (services/rexa/firstReplyService.js); Rexa stays quiet.
   if (config.mode !== 'off' && config.style === 'every_message') enqueueReply(phone, waId, config.debounceMs);
-  // salesman: answer at once (the debounce folds "hi" + the question into one reply).
-  // If a salesperson was on the chat recently, answer() gives them a minute first.
-  if (config.mode !== 'off' && config.style === 'salesman') enqueueReply(phone, waId, config.debounceMs);
+  // salesman: the job runs when the wait for a person is over (3 min in office hours,
+  // 30 s after). answer() re-checks everything then, and waits longer if a salesperson
+  // is on the chat. A burst of messages: each queues a job; the first job that finds
+  // the wait over answers them all, the rest find nothing pending.
+  if (config.mode !== 'off' && config.style === 'salesman') {
+    enqueueReply(phone, waId, baseWaitMs(config, now) + config.debounceMs);
+  }
   return outcome;
 }
 
@@ -320,21 +327,6 @@ export async function processReply({ phone }, { finalAttempt = false, now = new 
   }
 }
 
-/**
- * salesman: is a person handling this chat? Their latest panel reply decides.
- *   answered     a team reply came at or after the first unanswered customer message
- *   activeUntil  a team reply came within AI_HUMAN_ACTIVE_MINUTES (ms timestamp)
- */
-export function humanOnChat(conv, since, config, now = new Date()) {
-  const staff = (conv.messages || []).filter((m) => m.dir === 'out' && m.by === 'staff');
-  if (!staff.length) return {};
-  const last = staff.reduce((a, b) => (new Date(b.at) > new Date(a.at) ? b : a));
-  const lastAt = new Date(last.at).getTime();
-  const name = last.staffName || 'A team member';
-  if (lastAt >= since.getTime()) return { answered: true, name, lastAt };
-  const activeUntil = lastAt + config.humanActiveMs;
-  return activeUntil > now.getTime() ? { activeUntil, name, lastAt } : {};
-}
 
 /**
  * A chat the AI handed to the team, still waiting for them: "thanks bro", "Bro?",
@@ -385,6 +377,14 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
     await conversations.flagNeedsHuman(phone);
     return { status: 'opted_out' };
   }
+  // A person's pause has run out (no team message for AI_PAUSE_RESUME_HOURS): the chat
+  // is the AI's again. One atomic write, so two jobs cannot both resume it.
+  if (conv.paused && config.style === 'salesman') {
+    const ends = pauseEndsAt(conv, config);
+    if (ends !== null && now.getTime() >= ends && await conversations.autoResume(phone, conv.handoff.at)) {
+      conv = { ...conv, paused: false, needsHuman: false };
+    }
+  }
   // A person is handling this chat.
   if (conv.paused) {
     const note = await smallTalkWhileWaiting(phone, conv, pending, ids, config, { now, fetchImpl });
@@ -402,15 +402,19 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
       await conversations.markInbound(phone, ids, 'skipped', `${human.name} replied. No automatic reply.`);
       return { status: 'staff_replied' };
     }
-    if (human.activeUntil) {
-      // A salesperson was on this chat recently: give them a minute to answer the newest
-      // message. If they have not by then, they are away and the AI answers.
-      const newest = pending[pending.length - 1];
-      const waitLeft = new Date(newest.at).getTime() + STAFF_AWAY_WAIT_MS - now.getTime();
-      if (waitLeft > 0) {
-        enqueueReply(phone, newest.waId, waitLeft + 1000, `h${human.lastAt}`);
-        return { status: 'human_active' };
-      }
+    const newest = pending[pending.length - 1];
+    // WhatsApp's 24-hour rule: too late for a free-form reply (e.g. after a queue outage).
+    if (now.getTime() - new Date(newest.at).getTime() > CUSTOMER_WINDOW_MS) {
+      await conversations.markInbound(phone, ids, 'skipped', 'Too late for an automatic reply (WhatsApp 24-hour window). Please answer this customer.');
+      await conversations.flagNeedsHuman(phone);
+      return { status: 'window_closed' };
+    }
+    // Give the team time to answer first: the wait, or the longer grace when a
+    // salesperson is on the chat. Too early → come back when it is over.
+    const due = aiReplyDue(conv, pending, config, now);
+    if (due && now.getTime() < due.due) {
+      enqueueReply(phone, newest.waId, due.due - now.getTime() + 1000, `w${due.due}`);
+      return { status: due.why === 'grace' ? 'human_active' : 'waiting', dueAt: new Date(due.due) };
     }
   }
 
@@ -496,4 +500,4 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
 
 export const REPEAT_NOTE = 'The AI would only have repeated what was already sent. No reply.';
 
-export default { acceptInbound, enqueueReply, processReply, humanOnChat, REPLY_JOB };
+export default { acceptInbound, enqueueReply, processReply, humanOnChat, aiReplyDue, pauseEndsAt, REPLY_JOB };
