@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import WhatsAppConversation from '../models/WhatsAppConversation.js';
+import { chatChanged } from '../services/rexa/liveChats.js';
 import { CONVERSATION_TTL_DAYS, MAX_STORED_MESSAGES, REPLY_LEASE_MS } from '../config/whatsappAssistant.js';
 
 /**
@@ -262,15 +263,6 @@ const whatsappConversationRepository = {
     { arrayFilters: [{ 'm.by': 'staff', 'm.key': key }] },
   ),
 
-  /** One message of a chat by its id (for its photo), or null. */
-  async findMessage(phone, messageId) {
-    if (!mongoose.isValidObjectId(messageId)) return null;
-    const c = await WhatsAppConversation.findOne(
-      { _id: phone }, { messages: { $elemMatch: { _id: new mongoose.Types.ObjectId(String(messageId)) } } },
-    ).lean();
-    return c?.messages?.[0] || null;
-  },
-
   /** Replace one message's media ref (our own copy of a customer's photo). */
   setMessageMedia: (phone, messageId, media) => WhatsAppConversation.updateOne(
     { _id: phone },
@@ -477,5 +469,28 @@ const whatsappConversationRepository = {
   /** How many chats are waiting for a person (the menu badge). Bounded count. */
   countNeedsHuman: () => WhatsAppConversation.countDocuments({ needsHuman: true }).limit(100),
 };
+
+/**
+ * Writes a person looking at the panel can see. After each one succeeds, open
+ * panel tabs are told the chat changed (services/rexa/liveChats.js), so new
+ * messages show at once instead of at the next poll. Lease, lead-sync and
+ * first-reply bookkeeping is internal and stays quiet.
+ */
+export const VISIBLE_WRITES = Object.freeze([
+  'recordInbound', 'markInbound', 'commitAiReply', 'commitWaitingNote', 'appendOutbound',
+  'claimStaffSend', 'settleStaffSend', 'settleFirstReply', 'setMessageMedia',
+  'setOwnerIfNone', 'setOwner', 'applyWaplifyOwner', 'recordInboxSend', 'markOutboundFailed',
+  'setTranslation', 'flagNeedsHuman', 'flagForTeam', 'pause', 'resume',
+]);
+
+for (const name of VISIBLE_WRITES) {
+  const write = whatsappConversationRepository[name];
+  if (typeof write !== 'function') throw new Error(`whatsappConversationRepository.${name} is missing`);
+  whatsappConversationRepository[name] = async function notifyingWrite(phone, ...rest) {
+    const out = await write.call(this, phone, ...rest);
+    if (out !== 'duplicate') chatChanged(phone); // a webhook retry changed nothing
+    return out;
+  };
+}
 
 export default whatsappConversationRepository;

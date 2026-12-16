@@ -104,6 +104,12 @@ updates:
       # Next 15 (closed #1202). Take it in the same change as the Next 16 upgrade.
       - dependency-name: "eslint-config-next"
         update-types: ["version-update:semver-major"]
+      # Next.js 16 needs Chrome 111+ / Safari 16.4+ and ships its own runtime with
+      # syntax older phones (< ~Chrome 85) cannot read, failing our ES2020 floor
+      # (scripts/check-browser-syntax.js). Owner decision 2026-12-16: stay on 15
+      # (closed #1212). Taking 16 means first deciding to drop older phones.
+      - dependency-name: "next"
+        update-types: ["version-update:semver-major"]
       # @types/node must match the Node major we run (20). Newer types would let code
       # use Node 22+ APIs that type-check but crash in production (closed #1203).
       # Bump this major only together with the Node runtime.

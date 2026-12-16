@@ -719,6 +719,8 @@ describe('cost limits', () => {
   it('per-number daily cap: the reply after the cap is a fixed hand-over line with no model call', async () => {
     process.env.AI_REPLY_DAILY_PER_NUMBER = '2';
     for (const q of ['one', 'two']) {
+      // Two different answers: the same text twice is never re-sent (dropRepeats).
+      api.script.push(text(`Answer to ${q}.`));
       await say(RAVI, q);
       expect(await reply(RAVI)).toMatchObject({ status: 'sent', handoff: null });
     }

@@ -377,12 +377,16 @@ function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead; you: 
  * phone numbers; the view, search and filters live in the address. The page must
  * wrap this in <Suspense>.
  */
-export default function TeamLeadsList() {
+export default function TeamLeadsList({ source = '' }: {
+  /** Only leads with these signals (comma list, the server checks each) — a Follow-ups tab. */
+  source?: string;
+} = {}) {
   const { values: v, set, clear } = useListParams({
     view: 'all', rep: '', status: 'open', sort: 'score', q: '', followUp: '', open: '', from: '', to: '', channel: '',
   });
   // WhatsApp-only leads are not on Website leads; a chat's "Lead:" link opens them with ?channel=whatsapp.
-  const whatsapp = v.channel === 'whatsapp';
+  // A Follow-ups tab names its own sources, which say their channel.
+  const whatsapp = !source && v.channel === 'whatsapp';
   const view = v.rep ? 'person' : (VIEWS.some((x) => x.value === v.view) ? v.view : 'all');
   const params: Record<string, string> = {
     view,
@@ -395,6 +399,7 @@ export default function TeamLeadsList() {
     ...(v.from ? { from: v.from } : {}),
     ...(v.to ? { to: v.to } : {}),
     ...(whatsapp ? { channel: 'whatsapp' } : {}),
+    ...(source ? { source } : {}),
   };
   const filtered = !!(v.q || v.rep || v.followUp || v.from || v.to || (v.status && v.status !== 'open'));
 

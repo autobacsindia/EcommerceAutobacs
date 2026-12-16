@@ -25,6 +25,7 @@
  *   check-app-push-receipts    { tickets }             — ~15 min after a push: drop phones Apple/Google call gone
  *   send-admin-review-alert          { reviewId }       — notify support inbox of a new customer review
  *   send-admin-consultation-alert    { consultationId } — notify support inbox of a new consultation request
+ *   send-admin-partner-application-alert { leadId, submissionId } — a garage/dealer applied on /partnership: sales inbox + #sales
  *   send-staff-sales-paid-alert      { orderId } — a paid order entered the team workflow: Accounts/Procurement/Operations heads + the seller
  *   send-team-shipped-alert          { orderId, shipmentId } — supplier proof uploaded: sales side + Operations heads
  *   send-team-out-of-stock-alert     { orderId, itemId } — sales side must ask the customer: wait or refund
@@ -76,6 +77,7 @@ import { emailCareersAcknowledgement, emailCareersRejection } from '../../servic
 import {
   emailAdminReviewAlert,
   emailAdminConsultationAlert,
+  emailAdminPartnerApplicationAlert,
   emailAdminCareersAlert,
   emailAdminOrderPlacedAlert,
   emailStaffSalesPaidAlert,
@@ -279,6 +281,10 @@ const handlers = {
   'send-admin-consultation-alert': async (job) => {
     const { consultationId } = job.data;
     await emailAdminConsultationAlert(consultationId);
+  },
+
+  'send-admin-partner-application-alert': async (job) => {
+    await emailAdminPartnerApplicationAlert(job.data);
   },
 
   'send-admin-careers-alert': async (job) => {

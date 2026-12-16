@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import apiClient from '@/lib/api-client';
@@ -37,7 +37,10 @@ const EMPTY_TEXT: Record<string, string> = {
 };
 
 /** Enquiries from the sales lead sheet, and the team's follow-ups on them. The server decides who may do what; filters live in the address. Wrap in <Suspense>. */
-export default function MetaLeadsList() {
+export default function MetaLeadsList({ tabMatch }: {
+  /** Pick the first sheet tab whose name matches (Follow-ups → Project enquiries). */
+  tabMatch?: RegExp;
+} = {}) {
   const { values: v, set, clear } = useListParams({ view: 'all', owner: '', followUp: '', due: '', tab: '', q: '', show: '' });
   const [details, setDetails] = useState<MetaLead | null>(null);
   const view = v.owner ? 'all' : (VIEWS.some((x) => x.value === v.view) ? v.view : 'all');
@@ -73,10 +76,18 @@ export default function MetaLeadsList() {
   const sync = first?.sync;
   const wb = sync?.writeBack;
   const showActivity = v.show === 'activity' && you.canReview;
+  const matchedTab = tabMatch ? (first?.tabs ?? []).find((t) => tabMatch.test(t.name))?.name ?? '' : '';
+  useEffect(() => {
+    if (tabMatch && !v.tab && matchedTab) set({ tab: matchedTab });
+  }, [tabMatch, v.tab, matchedTab, set]);
+  const noMatchingTab = !!tabMatch && q.isSuccess && !v.tab && !matchedTab;
   const pill = (on: boolean) => `rounded-full px-3 py-1.5 text-sm font-medium ${on ? 'bg-gray-900 text-white' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`;
 
   return (
     <div className="space-y-4">
+      {noMatchingTab && (
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">No sheet tab is named for project enquiries yet, so every Meta lead is shown. Pick the right tab with the Tab filter below.</p>
+      )}
       <div role="tablist" aria-label="Which leads" className="flex flex-wrap gap-2">
         {VIEWS.map((tab) => (
           <button key={tab.value} type="button" role="tab" aria-selected={!showActivity && view === tab.value && !v.owner} onClick={() => set({ view: tab.value, owner: '', show: '' })}
