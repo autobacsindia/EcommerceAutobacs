@@ -497,7 +497,7 @@ export const footer = {
       links: [
         { label: 'About Us', href: '/about-us' },
         { label: 'Workshop Network', href: '/consultation' },
-        { label: 'Become a Partner', href: '/contact' },
+        { label: 'Become a Partner', href: '/partnership' },
         // The public half of the affiliate programme. The private dashboard
         // (/account/affiliate) is reached from /profile, never from here — it is
         // noindex and signed-in only.
