@@ -35,9 +35,10 @@ const whatsappConversationRepository = {
    * (a webhook retry) changes nothing.
    * @returns {Promise<'new'|'duplicate'>}
    */
-  async recordInbound(phone, { waId, text, type = 'text', name = '', at = new Date() }) {
+  async recordInbound(phone, { waId, text, type = 'text', name = '', at = new Date(), media = null }) {
     const message = {
       dir: 'in', by: 'customer', text: String(text ?? '').slice(0, 4096), type, waId, state: 'pending', at,
+      ...(media?.url ? { media: { url: String(media.url).slice(0, 2000), ...(media.mime ? { mime: String(media.mime).slice(0, 100) } : {}), ...(media.filename ? { filename: String(media.filename).slice(0, 200) } : {}) } } : {}),
     };
     const filter = { _id: phone, inboundIds: { $ne: waId } };
     const update = {
@@ -160,9 +161,9 @@ const whatsappConversationRepository = {
    * person" clears — someone is answering). Only an existing chat.
    * @returns {Promise<'new'|'duplicate'>}
    */
-  async claimStaffSend(phone, key, { text, template, staff, staffName, pause = true }, at = new Date()) {
+  async claimStaffSend(phone, key, { text, template, staff, staffName, pause = true, type = 'text' }, at = new Date()) {
     const message = {
-      dir: 'out', by: 'staff', text: String(text ?? '').slice(0, 4096), type: 'text', state: 'sending', at, key,
+      dir: 'out', by: 'staff', text: String(text ?? '').slice(0, 4096), type, state: 'sending', at, key,
       ...(template ? { template: String(template).slice(0, 200) } : {}),
       ...(staff ? { staff } : {}),
       ...(staffName ? { staffName: String(staffName).slice(0, 100) } : {}),
@@ -248,16 +249,33 @@ const whatsappConversationRepository = {
   },
 
   /** Record how a claimed staff send ended: sent (with the wamid), shadow or failed. */
-  settleStaffSend: (phone, key, { state, waId, note }) => WhatsAppConversation.updateOne(
+  settleStaffSend: (phone, key, { state, waId, note, media }) => WhatsAppConversation.updateOne(
     { _id: phone },
     {
       $set: {
         'messages.$[m].state': state,
+        ...(media ? { 'messages.$[m].media': media } : {}),
         ...(waId ? { 'messages.$[m].waId': String(waId).slice(0, 200) } : {}),
         ...(note ? { 'messages.$[m].note': String(note).slice(0, 300) } : {}),
       },
     },
     { arrayFilters: [{ 'm.by': 'staff', 'm.key': key }] },
+  ),
+
+  /** One message of a chat by its id (for its photo), or null. */
+  async findMessage(phone, messageId) {
+    if (!mongoose.isValidObjectId(messageId)) return null;
+    const c = await WhatsAppConversation.findOne(
+      { _id: phone }, { messages: { $elemMatch: { _id: new mongoose.Types.ObjectId(String(messageId)) } } },
+    ).lean();
+    return c?.messages?.[0] || null;
+  },
+
+  /** Replace one message's media ref (our own copy of a customer's photo). */
+  setMessageMedia: (phone, messageId, media) => WhatsAppConversation.updateOne(
+    { _id: phone },
+    { $set: { 'messages.$[m].media': media } },
+    { arrayFilters: [{ 'm._id': new mongoose.Types.ObjectId(String(messageId)) }] },
   ),
 
   /** The stored staff message for a panel key, or null. */

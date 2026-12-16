@@ -164,6 +164,60 @@ export async function sendWaplifyText({ to, text, contactName }, cfg, fetchImpl 
 }
 
 /**
+ * Send ONE photo inside the 24-hour window (a salesperson's reply from the panel).
+ *
+ *   POST {baseUrl}/api/v1/messages/send-message
+ *   { contact_phone, message_type: "image", media_url, caption?, waba_phone_id? }
+ *
+ * Waplify takes media by URL only (no upload API): JPEG or PNG, 5 MB at most. The URL
+ * must be fetchable by Waplify/Meta — we pass a short-lived signed link to our private
+ * copy. Same contract and errors as sendWaplifyText (a closed window is permanent).
+ *
+ * @param {{to: string, mediaUrl: string, caption?: string, contactName?: string}} args
+ * @returns {Promise<{messageId: string}>}
+ * @throws {WhatsAppSendError}
+ */
+export async function sendWaplifyImage({ to, mediaUrl, caption, contactName }, cfg, fetchImpl = fetch) {
+  if (!/^https:\/\//i.test(String(mediaUrl || ''))) {
+    throw new WhatsAppSendError('Waplify photo send refused: no https link to the photo', { transient: false });
+  }
+  const name = cleanParam(contactName).slice(0, 100);
+  const text = String(caption ?? '').trim().slice(0, 1024);
+  const body = {
+    contact_phone: String(to).replace(/^\+/, ''),
+    ...(name ? { contact_name: name } : {}),
+    message_type: 'image',
+    media_url: mediaUrl,
+    ...(text ? { caption: text } : {}),
+    ...(cfg.wabaPhoneId ? { waba_phone_id: cfg.wabaPhoneId } : {}),
+  };
+  let res;
+  try {
+    res = await fetchImpl(`${cfg.baseUrl}/api/v1/messages/send-message`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cfg.apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new WhatsAppSendError(`Waplify request failed: ${err.message}`, { transient: true });
+  }
+  let json = null;
+  try { json = await res.json(); } catch { json = null; }
+  const messageId = json?.message_id;
+  if (res.ok && json?.status === 'success' && messageId) return { messageId: String(messageId) };
+  const detail = reasonOf(json, res.status);
+  const windowClosed = res.status === 403 && WINDOW_CLOSED.test(detail);
+  const authRefused = res.status === 401 || (res.status === 403 && !windowClosed);
+  const error = new WhatsAppSendError(
+    `Waplify photo send rejected (HTTP ${res.status}): ${authRefused ? AUTH_REASON : detail}`,
+    { transient: res.status === 429 || res.status >= 500, code: null, httpStatus: res.status },
+  );
+  error.windowClosed = windowClosed;
+  throw error;
+}
+
+/**
  * The account's WhatsApp templates (read-only).
  *
  *   GET {baseUrl}/api/v1/templates/
@@ -178,28 +232,63 @@ export async function sendWaplifyText({ to, text, contactName }, cfg, fetchImpl 
  * @returns {Promise<object[]>}
  * @throws {WhatsAppSendError}
  */
+export const TEMPLATE_PAGE = 100;
+export const TEMPLATE_MAX_PAGES = 20;
+
+/** A template's identity across pages: its id, else name + language. */
+const templateKey = (t) => (t?.id != null && t.id !== '' ? `id:${t.id}` : `n:${t?.name}|${t?.language ?? ''}`);
+
+/**
+ * Every template on the account. Waplify documents this list as complete
+ * (`{ status, templates, total }`, no paging), so one call is the normal case; the
+ * page loop is a guard in case the list is ever paged, and costs nothing when it is
+ * not (it stops when `total` is reached).
+ *
+ * Stops on: a bare array (not paginated), a short page, `total` reached,
+ * `has_more`/`next` saying no more, or a page that brings nothing new (an API that
+ * ignores `page` and repeats page 1 must not loop or duplicate). Capped at
+ * TEMPLATE_MAX_PAGES × TEMPLATE_PAGE templates.
+ */
 export async function listWaplifyTemplates(cfg, fetchImpl = fetch) {
-  let res;
-  try {
-    res = await fetchImpl(`${cfg.baseUrl}/api/v1/templates/`, {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${cfg.apiKey}` },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-  } catch (err) {
-    throw new WhatsAppSendError(`Waplify templates request failed: ${err.message}`, { transient: true });
+  const out = [];
+  const seen = new Set();
+  for (let page = 1; page <= TEMPLATE_MAX_PAGES; page += 1) {
+    const json = await waplifyJson('GET', `/api/v1/templates/?page=${page}&limit=${TEMPLATE_PAGE}`, cfg, fetchImpl);
+    const list = Array.isArray(json) ? json : (json?.templates ?? json?.data ?? json?.results ?? json?.items ?? []);
+    const rows = (Array.isArray(list) ? list : []).filter((t) => t && typeof t === 'object');
+    let added = 0;
+    for (const t of rows) {
+      const k = templateKey(t);
+      if (!seen.has(k)) { seen.add(k); out.push(t); added += 1; }
+    }
+    const total = Number(json?.total ?? json?.count ?? json?.pagination?.total);
+    const noMore = json?.has_more === false || json?.hasMore === false
+      || (json && Object.prototype.hasOwnProperty.call(json, 'next') && !json.next);
+    if (Array.isArray(json) || rows.length < TEMPLATE_PAGE || added === 0 || noMore
+      || (Number.isFinite(total) && out.length >= total)) break;
   }
-  let json = null;
-  try { json = await res.json(); } catch { json = null; }
-  if (!res.ok) {
-    const authRefused = res.status === 401 || res.status === 403;
-    throw new WhatsAppSendError(
-      `Waplify templates refused (HTTP ${res.status}): ${authRefused ? AUTH_REASON : reasonOf(json, res.status)}`,
-      { transient: res.status === 429 || res.status >= 500, code: null, httpStatus: res.status },
-    );
-  }
-  const list = Array.isArray(json) ? json : (json?.templates ?? json?.data ?? json?.results ?? []);
-  return Array.isArray(list) ? list : [];
+  return out;
+}
+
+/**
+ * Ask Waplify to pull the templates from Meta NOW (create missing, update changed,
+ * drop deleted) across every linked WhatsApp account.
+ *
+ *   POST {baseUrl}/api/v1/templates/sync  (no body)
+ *   → { status, summary: { total_meta_templates, synced, created, updated, skipped, deleted } }
+ *
+ * This is the "approved in Meta, missing in Waplify" fix (2026-12-16): Waplify keeps
+ * its own copy of the templates and that copy can lag behind Meta. Read-only on Meta's
+ * side; it sends nothing to any customer.
+ *
+ * @returns {Promise<{total: number|null, created: number|null, updated: number|null, deleted: number|null}>}
+ * @throws {WhatsAppSendError}
+ */
+export async function syncWaplifyTemplates(cfg, fetchImpl = fetch) {
+  const json = await waplifyJson('POST', '/api/v1/templates/sync', cfg, fetchImpl);
+  const s = json?.summary ?? {};
+  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
+  return { total: num(s.total_meta_templates), created: num(s.created), updated: num(s.updated), deleted: num(s.deleted) };
 }
 
 /** One JSON call to Waplify's conversation/agent API. Throws WhatsAppSendError. */
@@ -289,5 +378,5 @@ export async function assignWaplifyConversation({ to, agentUserId, note }, cfg, 
 }
 
 export default {
-  sendWaplifyTemplate, sendWaplifyText, listWaplifyTemplates, listWaplifyAgents, getWaplifyAssignment, assignWaplifyConversation,
+  sendWaplifyTemplate, sendWaplifyText, sendWaplifyImage, listWaplifyTemplates, syncWaplifyTemplates, listWaplifyAgents, getWaplifyAssignment, assignWaplifyConversation,
 };

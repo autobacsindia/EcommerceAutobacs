@@ -60,6 +60,20 @@ export async function ratingsByEarner(month) {
   return new Map(rows.map((r) => [`u:${r._id}`, { count: r.count, avg: Math.round(r.avg * 100) / 100 }]));
 }
 
+/**
+ * How many of THIS month's orders were returned. The return rate is "returned
+ * orders ÷ the month's orders", so a returned order only counts here when it is
+ * also one of the month's orders. A return on an order earned in an earlier,
+ * locked month lands its reversal (the points taken back) in the open month, but
+ * it is not one of that month's orders and must not push its return rate up:
+ * one November return made December read "1 of 3 returned (33%)" and cut the
+ * whole month by ×0.95 on top of the points already taken back.
+ */
+export function returnedOfMonthOrders(orders, returned) {
+  const mine = new Set((orders || []).map(String));
+  return (returned || []).filter((o) => mine.has(String(o))).length;
+}
+
 /** Rank: final points, then higher average rating, then more orders, then name. */
 export const rankStatements = (a, b) => (b.finalPoints - a.finalPoints)
   || ((b.ratingAvg ?? -1) - (a.ratingAvg ?? -1))
@@ -74,13 +88,14 @@ export async function computeStatements(month, { earnerFilter = null } = {}) {
   const statements = totals.map((t) => {
     const rating = ratings.get(t._id) || { count: 0, avg: null };
     const orders = t.orders.length;
+    const returnedOrders = returnedOfMonthOrders(t.orders, t.returned);
     const res = monthResult({
-      centi: t.centi, flatCenti: t.flatCenti, orders, returnedOrders: t.returned.length,
+      centi: t.centi, flatCenti: t.flatCenti, orders, returnedOrders,
       ratingCount: rating.count, ratingAvg: rating.avg,
     }, rules);
     return {
       earnerKey: t._id, earnerUser: t.user || null, earnerRep: t.rep || null, name: t.name || '',
-      orders, returnedOrders: t.returned.length, ratingCount: rating.count, ratingAvg: rating.avg,
+      orders, returnedOrders, ratingCount: rating.count, ratingAvg: rating.avg,
       centi: t.centi, flatCenti: t.flatCenti, rows: t.rows, ...res,
     };
   }).sort(rankStatements);

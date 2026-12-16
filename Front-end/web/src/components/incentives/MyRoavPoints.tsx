@@ -344,7 +344,7 @@ function OrderRow({ o, month, showRating, cols, open, onToggle }: { o: MyOrder; 
         <td className="px-3 py-3 text-right">{o.valueExGst != null ? rupees(o.valueExGst) : '—'}</td>
         <td className="px-3 py-3 text-right">{o.discountPercent != null ? <>{o.discountPercent.toFixed(2)}%<span className="block text-xs text-gray-500">keeps {Math.round((o.discountKeep ?? 1) * 100)}%</span></> : '—'}</td>
         <td className="px-3 py-3 text-right">{pts2(o.basePoints)}</td>
-        <td className="px-3 py-3 text-right">{o.bonusPoints ? `+${pts2(o.bonusPoints)}` : '—'}</td>
+        <td className="px-3 py-3 text-right">{o.bonusPoints ? `${o.bonusPoints > 0 ? '+' : ''}${pts2(o.bonusPoints)}` : '—'}</td>
         <td className={`px-3 py-3 text-right font-semibold ${o.points < 0 ? 'text-red-600' : 'text-gray-900'}`}>{pts2(o.points)}</td>
         <td className="px-3 py-3"><StatusPill status={o.status} /></td>
         {showRating && (
@@ -413,7 +413,7 @@ function OrderCard({ o, month, showRating, open, onToggle }: { o: MyOrder; month
           ].filter(Boolean).join(' · ')}
         </p>
         <div className="mt-2 flex items-end justify-between gap-2">
-          <span className="text-xs text-gray-600">{pts2(o.basePoints)} pts{o.bonusPoints ? ` + ${pts2(o.bonusPoints)} bonus` : ''}</span>
+          <span className="text-xs text-gray-600">{pts2(o.basePoints)} pts{o.bonusPoints ? ` ${o.bonusPoints > 0 ? '+' : '−'} ${pts2(Math.abs(o.bonusPoints))} bonus` : ''}</span>
           <span className={`text-base font-semibold ${o.points < 0 ? 'text-red-600' : 'text-gray-900'}`}>{pts2(o.points)} pts</span>
         </div>
         {showRating && o.rating && (

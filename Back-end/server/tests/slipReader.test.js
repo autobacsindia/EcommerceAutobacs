@@ -147,6 +147,55 @@ describe('reading a slip', () => {
     expect(res.warnings.map((w) => w.code)).toEqual(['not_successful']);
   });
 
+  describe('a UPI success screen with no UTR printed (dark-mode Google Pay, 16 Dec 2026)', () => {
+    // What Claude returns for that receipt: blue tick, ₹4,403, "Paid to Bharti Airtel Limited", no IDs.
+    const NO_UTR = {
+      readable: true, reference: '', referenceLabel: '', otherReferences: [], amount: 4403, currency: 'INR',
+      date: '2026-12-16', time: '12:33', paymentStatus: 'success', payerName: '', payeeName: 'Bharti Airtel Limited',
+      payeeAccount: '', appOrBank: 'Google Pay',
+    };
+
+    it('the prompt says a clear slip without a reference is still readable', async () => {
+      api.next = reply(NO_UTR);
+      await svc.readSlip(actor, file());
+      const { system } = api.calls[0].params;
+      expect(system).toMatch(/no reference printed on it is readable: true/);
+      expect(system).toMatch(/readable: false only when the image is not a payment slip or receipt, or is too unclear to read the amount/);
+      expect(system).not.toMatch(/read the reference or the amount/);
+    });
+
+    it('fills in amount, date, time and payee, and flags "no reference" for Accounts', async () => {
+      api.next = reply(NO_UTR);
+      const res = await svc.readSlip(actor, file(), { expectedAmount: 4403 });
+      expect(res.status).toBe('read');
+      expect(res.fields).toMatchObject({
+        reference: '', amount: 4403, date: '2026-12-16', time: '12:33',
+        transactionAt: '2026-12-16T07:03:00.000Z', paymentStatus: 'success',
+        payeeName: 'Bharti Airtel Limited', appOrBank: 'Google Pay',
+      });
+      expect(res.warnings).toEqual([{ code: 'no_reference', message: expect.stringMatching(/No UTR/) }]);
+      // The signed read carries the amount (so the pay check can match it) and no reference.
+      expect(svc.verifyReadToken(res.token)).toMatchObject({ s: 'read', f: { reference: '', amount: 4403, date: '2026-12-16', time: '12:33' } });
+    });
+
+    it('still warns when the amount is not what this payment is', async () => {
+      api.next = reply(NO_UTR);
+      const res = await svc.readSlip(actor, file(), { expectedAmount: 4304 });
+      expect(res.warnings.map((w) => w.code)).toEqual(['amount_mismatch', 'no_reference']);
+    });
+
+    it('a blank or unrelated picture is still unreadable', async () => {
+      const BLANK = { ...NO_UTR, readable: false, amount: 0, date: '', time: '', paymentStatus: 'unknown', payeeName: '', appOrBank: '', currency: '' };
+      api.next = reply(BLANK);
+      expect((await svc.readSlip(actor, file())).status).toBe('unreadable');
+      // Model says "not a slip" even though something number-like was returned: the veto stands.
+      api.next = reply({ ...BLANK, amount: 4403, date: '2026-12-16' });
+      const res = await svc.readSlip(actor, file());
+      expect(res.status).toBe('unreadable');
+      expect(svc.verifyReadToken(res.token)).toMatchObject({ s: 'failed', f: {} });
+    });
+  });
+
   describe('duplicate UTR', () => {
     afterEach(async () => {
       await Promise.all([BankTransfer.deleteMany({}), PaymentRequest.deleteMany({}), SupplierLedgerEntry.deleteMany({})]);

@@ -130,6 +130,8 @@ const messageOf = (m) => ({
   tools: m.tools || [],
   staffName: m.staffName || null,
   template: m.template || null,
+  // Only THAT there is a photo/file and its type: the bytes come from …/media.
+  media: m.media && (m.media.publicId || m.media.url) ? { mime: m.media.mime || null } : null,
   translation: m.translation?.text ? { text: m.translation.text, lang: m.translation.lang, language: languageName(m.translation.lang) } : null,
   at: m.at,
 });
