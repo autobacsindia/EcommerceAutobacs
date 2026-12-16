@@ -256,6 +256,47 @@ class LeadSyncService {
   }
 
   /**
+   * A garage / workshop / dealer applied on /partnership → a B2B lead on the GTM
+   * sheet. The lead IS the record (no collection of its own), so the card's
+   * snapshot carries the business details and the history line carries the whole
+   * application, message included. One `partner_application` source per person
+   * (singleton): applying again refreshes it instead of stacking sources.
+   *
+   * Unlike the other upserts this one must NOT be wrapped in safeSync by the
+   * caller: if it fails nothing was saved anywhere, so the visitor must be told.
+   *
+   * @param {object} app - validated output of validatePartnerApplication
+   */
+  async upsertFromPartnerApplication(app) {
+    const lead = await this._upsertSource(
+      { name: app.contactName, email: app.email, phone: app.phone },
+      {
+        type: 'partner_application',
+        singleton: true,
+        snapshot: {
+          businessName: app.businessName,
+          businessType: app.businessType,
+          city: app.city,
+          state: app.state,
+          gstin: app.gstin || null,
+          yearsInBusiness: app.yearsInBusiness,
+          interests: app.interests,
+          submissionId: app.submissionId,
+        },
+      },
+    );
+    if (lead) {
+      // 'status_change', not 'note': a note counts as "we contacted them", and nobody has yet.
+      await this.logActivity(lead._id, {
+        type: 'status_change',
+        notes: app.summary,
+        meta: { partnerApplication: true, submissionId: app.submissionId },
+      });
+    }
+    return lead;
+  }
+
+  /**
    * The customer WhatsApp assistant handed a chat to a person (services/rexa) → a
    * warm lead for the phone number that wrote in, so it lands on the GTM leads sheet.
    * Phone is the only identity WhatsApp gives us. One `whatsapp_chat` source per
