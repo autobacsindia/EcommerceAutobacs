@@ -178,28 +178,63 @@ export async function sendWaplifyText({ to, text, contactName }, cfg, fetchImpl 
  * @returns {Promise<object[]>}
  * @throws {WhatsAppSendError}
  */
+export const TEMPLATE_PAGE = 100;
+export const TEMPLATE_MAX_PAGES = 20;
+
+/** A template's identity across pages: its id, else name + language. */
+const templateKey = (t) => (t?.id != null && t.id !== '' ? `id:${t.id}` : `n:${t?.name}|${t?.language ?? ''}`);
+
+/**
+ * Every template on the account. Waplify documents this list as complete
+ * (`{ status, templates, total }`, no paging), so one call is the normal case; the
+ * page loop is a guard in case the list is ever paged, and costs nothing when it is
+ * not (it stops when `total` is reached).
+ *
+ * Stops on: a bare array (not paginated), a short page, `total` reached,
+ * `has_more`/`next` saying no more, or a page that brings nothing new (an API that
+ * ignores `page` and repeats page 1 must not loop or duplicate). Capped at
+ * TEMPLATE_MAX_PAGES × TEMPLATE_PAGE templates.
+ */
 export async function listWaplifyTemplates(cfg, fetchImpl = fetch) {
-  let res;
-  try {
-    res = await fetchImpl(`${cfg.baseUrl}/api/v1/templates/`, {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${cfg.apiKey}` },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-  } catch (err) {
-    throw new WhatsAppSendError(`Waplify templates request failed: ${err.message}`, { transient: true });
+  const out = [];
+  const seen = new Set();
+  for (let page = 1; page <= TEMPLATE_MAX_PAGES; page += 1) {
+    const json = await waplifyJson('GET', `/api/v1/templates/?page=${page}&limit=${TEMPLATE_PAGE}`, cfg, fetchImpl);
+    const list = Array.isArray(json) ? json : (json?.templates ?? json?.data ?? json?.results ?? json?.items ?? []);
+    const rows = (Array.isArray(list) ? list : []).filter((t) => t && typeof t === 'object');
+    let added = 0;
+    for (const t of rows) {
+      const k = templateKey(t);
+      if (!seen.has(k)) { seen.add(k); out.push(t); added += 1; }
+    }
+    const total = Number(json?.total ?? json?.count ?? json?.pagination?.total);
+    const noMore = json?.has_more === false || json?.hasMore === false
+      || (json && Object.prototype.hasOwnProperty.call(json, 'next') && !json.next);
+    if (Array.isArray(json) || rows.length < TEMPLATE_PAGE || added === 0 || noMore
+      || (Number.isFinite(total) && out.length >= total)) break;
   }
-  let json = null;
-  try { json = await res.json(); } catch { json = null; }
-  if (!res.ok) {
-    const authRefused = res.status === 401 || res.status === 403;
-    throw new WhatsAppSendError(
-      `Waplify templates refused (HTTP ${res.status}): ${authRefused ? AUTH_REASON : reasonOf(json, res.status)}`,
-      { transient: res.status === 429 || res.status >= 500, code: null, httpStatus: res.status },
-    );
-  }
-  const list = Array.isArray(json) ? json : (json?.templates ?? json?.data ?? json?.results ?? []);
-  return Array.isArray(list) ? list : [];
+  return out;
+}
+
+/**
+ * Ask Waplify to pull the templates from Meta NOW (create missing, update changed,
+ * drop deleted) across every linked WhatsApp account.
+ *
+ *   POST {baseUrl}/api/v1/templates/sync  (no body)
+ *   → { status, summary: { total_meta_templates, synced, created, updated, skipped, deleted } }
+ *
+ * This is the "approved in Meta, missing in Waplify" fix (2026-12-16): Waplify keeps
+ * its own copy of the templates and that copy can lag behind Meta. Read-only on Meta's
+ * side; it sends nothing to any customer.
+ *
+ * @returns {Promise<{total: number|null, created: number|null, updated: number|null, deleted: number|null}>}
+ * @throws {WhatsAppSendError}
+ */
+export async function syncWaplifyTemplates(cfg, fetchImpl = fetch) {
+  const json = await waplifyJson('POST', '/api/v1/templates/sync', cfg, fetchImpl);
+  const s = json?.summary ?? {};
+  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
+  return { total: num(s.total_meta_templates), created: num(s.created), updated: num(s.updated), deleted: num(s.deleted) };
 }
 
 /** One JSON call to Waplify's conversation/agent API. Throws WhatsAppSendError. */
@@ -289,5 +324,5 @@ export async function assignWaplifyConversation({ to, agentUserId, note }, cfg, 
 }
 
 export default {
-  sendWaplifyTemplate, sendWaplifyText, listWaplifyTemplates, listWaplifyAgents, getWaplifyAssignment, assignWaplifyConversation,
+  sendWaplifyTemplate, sendWaplifyText, listWaplifyTemplates, syncWaplifyTemplates, listWaplifyAgents, getWaplifyAssignment, assignWaplifyConversation,
 };

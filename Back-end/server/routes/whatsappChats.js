@@ -43,10 +43,12 @@ router.get('/', asyncHandler(async (req, res) => {
   })) });
 }));
 
-// GET /staff/whatsapp-chats/templates — approved templates for a chat past 24 hours
+// GET /staff/whatsapp-chats/templates[?fresh=1] — approved templates for a chat past
+// 24 hours, and the ones that exist but cannot be sent here (with why). fresh=1 is the
+// "Refresh list" button: re-reads Waplify (at most every 15 s).
 // (before /:phone, which would otherwise take "templates" for a number)
 router.get('/templates', asyncHandler(async (req, res) => {
-  res.json({ success: true, ...(await listReplyTemplates()) });
+  res.json({ success: true, ...(await listReplyTemplates({ fresh: req.query.fresh === '1' })) });
 }));
 
 // GET /staff/whatsapp-chats/people — who the GTM head / admin can move a chat to
