@@ -793,6 +793,8 @@ export default function TaskDetail({ id, base, onClose, onOpen, nav }: {
                 team={task.team}
                 teamLabel={task.teamLabel}
                 value={task.list}
+                // Older answers have no can.lists: ask as before.
+                canOpen={task.can.lists ?? true}
                 disabled={!task.can.edit || save.isPending}
                 onChange={(listId) => save.mutate({ listId })}
               />
