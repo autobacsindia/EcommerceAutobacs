@@ -82,9 +82,11 @@ export function LateMark({ task }: { task: Pick<Task, 'bucket' | 'danger' | 'mis
 }
 
 /** "Arun gave you this task — due Thu 5 PM." Accept, or say you can't make the date. */
-function AcceptBar({ task }: { task: Task }) {
+function AcceptBar({ task, askNonce = 0 }: { task: Task; askNonce?: number }) {
   const { saved, reload } = useSaved(task);
   const [cant, setCant] = useState(false);
+  // The Due date field's "Ask for a new date": open the "can't make this date" form.
+  useEffect(() => { if (askNonce) setCant(true); }, [askNonce]);
   const lr = task.lateRequest;
   const take = useMutation({
     mutationFn: () => apiClient.post<{ task: Task }>(`/staff/tasks/${encodeURIComponent(task.id)}/accept`, { rev: task.rev }),
@@ -237,12 +239,17 @@ function DecideForm({ task }: { task: Task }) {
 }
 
 /** On the task page: late / asked / decided, and the forms for whoever may act. */
-export function NewDatePanel({ task }: { task: Task }) {
+export function NewDatePanel({ task, askNonce = 0 }: {
+  task: Task;
+  /** Bumped by the Due date field's "Ask for a new date": open the form that fits (can't make it / late / more time). */
+  askNonce?: number;
+}) {
   const [early, setEarly] = useState(false);
+  useEffect(() => { if (askNonce) setEarly(true); }, [askNonce]);
   if (task.bucket !== 'open') return null;
   const lr = task.lateRequest;
   // Not late yet, not answered yet, nothing waiting: take it on (or not).
-  if (task.can.accept && !task.overdue) return <AcceptBar task={task} />;
+  if (task.can.accept && !task.overdue) return <AcceptBar task={task} askNonce={askNonce} />;
   if (!task.dueOn) return null;
   const misses = task.misses ?? 0;
 

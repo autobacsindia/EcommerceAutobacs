@@ -559,6 +559,13 @@ export default function TaskDetail({ id, base, onClose, onOpen, nav }: {
   const projectLists = taskProject.data?.lists ?? [];
 
   const askDue = useAskDue();
+  // "Ask for a new date" from the Due date field, for people doing a task they may not edit.
+  const [askDate, setAskDate] = useState(0);
+  const newDateRef = useRef<HTMLDivElement>(null);
+  const askForDate = () => {
+    setAskDate((n) => n + 1);
+    newDateRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  };
   const save = useMutation({
     mutationFn: (patch: Patch) => apiClient.patch<{ task: Task }>(`/staff/tasks/${encodeURIComponent(id)}`, { rev: task!.rev, ...patch }),
     onSuccess: (res) => {
@@ -678,7 +685,7 @@ export default function TaskDetail({ id, base, onClose, onOpen, nav }: {
 
       <WaitingWarning task={task} onOpen={onOpen} />
       <DueApprovalPanel task={task} />
-      <NewDatePanel task={task} />
+      <div ref={newDateRef} className="empty:hidden"><NewDatePanel task={task} askNonce={askDate} /></div>
       {task.personal && (
         <p className="flex items-center gap-1.5 text-xs font-medium text-gray-500"><Lock aria-hidden className="h-3.5 w-3.5" /> Private — only you can see this task.</p>
       )}
@@ -750,7 +757,22 @@ export default function TaskDetail({ id, base, onClose, onOpen, nav }: {
                   </>
                 )}
               />
-            ) : <DuePill t={task} empty={<span className="text-gray-400">Empty</span>} />}
+            ) : task.can.askNewDate ? (
+              // Doing it, but someone else gave it: the date moves by asking them (lateDates.tsx), never silently.
+              <button
+                type="button"
+                onClick={askForDate}
+                title={`Only ${task.createdBy.name || 'whoever gave it'} can change this date`}
+                className="-mx-1 inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 text-left hover:bg-gray-100"
+              >
+                <DuePill t={task} empty={<span className="text-gray-400">Empty</span>} />
+                <span className="text-xs font-medium text-blue-700">Ask for a new date</span>
+              </button>
+            ) : (
+              <span title={task.dueOn ? `Only ${task.createdBy.name || 'whoever gave it'} can change this date` : undefined}>
+                <DuePill t={task} empty={<span className="text-gray-400">Empty</span>} />
+              </span>
+            )}
           </Field>
           <Field label="Start date" icon={CalendarRange} hidden={blank(emptyFields.start)}>
             {task.can.edit ? (

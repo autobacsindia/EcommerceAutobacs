@@ -138,9 +138,12 @@ export function QuickDate({ t, onSave, busy, variant = 'card' }: { t: Task; onSa
       onPick={(v) => { if (v && v !== t.dueOn) onSave({ dueOn: v }); }}
     >{null}</DatePickerButton>
   );
+  // Someone else's date: a click opens the task (the row's own click), where its doer can ask for a new one.
+  const title = (t.dueOn ? `Due ${formatDue(t.dueOn, t.dueTime)}` : 'No date')
+    + (t.can.edit ? '' : t.can.askNewDate ? ' · open the task to ask for a new date' : ` · only ${t.createdBy?.name || 'whoever gave it'} can change it`);
   if (variant === 'cell') {
     return (
-      <span title={t.dueOn ? `Due ${formatDue(t.dueOn, t.dueTime)}` : 'No date'} className={`${cellClass} ${t.can.edit ? 'cursor-pointer' : 'hover:bg-transparent'}`}>
+      <span title={title} className={`${cellClass} ${t.can.edit ? 'cursor-pointer' : 'hover:bg-transparent'}`}>
         <DuePill t={t} empty={<span className="inline-flex items-center gap-1 text-xs text-gray-400"><CalendarDays aria-hidden className="h-3.5 w-3.5" />No date</span>} />
         {picker}
       </span>
@@ -150,7 +153,7 @@ export function QuickDate({ t, onSave, busy, variant = 'card' }: { t: Task; onSa
   const time = formatDueTime(t.dueTime);
   const text = t.dueOn ? (!done && t.dueToday ? `Today${time ? ` ${time}` : ''}` : formatDue(t.dueOn, t.dueTime)) : null;
   return (
-    <span title={t.dueOn ? `Due ${formatDue(t.dueOn, t.dueTime)}` : 'No date'} data-empty={!t.dueOn || undefined} data-tone={tone} className={`${qa} ${text ? 'px-1.5' : ''}`}>
+    <span title={title} data-empty={!t.dueOn || undefined} data-tone={tone} className={`${qa} ${text ? 'px-1.5' : ''}`}>
       <CalendarDays aria-hidden className="h-3.5 w-3.5 shrink-0" />
       {text ?? <span className="sr-only">No date</span>}
       {picker}
