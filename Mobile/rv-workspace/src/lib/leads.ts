@@ -80,3 +80,18 @@ export function deadlineLine(n: { at: string; overdue: boolean; overdueMinutes: 
   }
   return `Next follow-up ${fmt(n.at)}`;
 }
+
+/**
+ * Website-lead sources, the same tabs as RV web's Follow-ups screen
+ * (Front-end/web/src/components/staff/followups/followUpTabs.ts). `source` is the
+ * leads list's ?source= (the server checks each name); '' = every website lead.
+ */
+export const LEAD_SOURCES: readonly { value: string; label: string }[] = [
+  { value: '', label: 'All' },
+  { value: 'whatsapp_chat', label: 'Rexa' },
+  { value: 'consultation', label: 'Project enquiries' },
+  { value: 'payment_failed,payment_cancelled', label: 'Failed at checkout' },
+  { value: 'payment_pending', label: 'Stuck at payment' },
+  { value: 'cart_abandoned', label: 'Abandoned cart' },
+  { value: 'order_cancelled', label: 'Cancelled orders' },
+];
