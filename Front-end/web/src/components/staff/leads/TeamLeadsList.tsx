@@ -40,6 +40,8 @@ export type TeamLead = {
   detail: {
     total: number | null; itemCount: number | null; productName: string | null;
     makeModel: string | null; city: string | null; orderNumber: string | null;
+    /** A partner application's "Speed Garage (Garage)". Absent from an older server. */
+    business?: string | null;
     /** The products, or null when the signal has none (a consultation). Absent from an older server. */
     items?: LeadItem[] | null;
   };
@@ -107,6 +109,7 @@ function whatTheyDid(l: TeamLead): string {
   const d = l.detail;
   const hasItems = !!d.items?.length;
   const parts = [
+    d.business,
     hasItems ? null : d.productName,
     d.makeModel,
     d.total != null ? rupees(d.total) : null,

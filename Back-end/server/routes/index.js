@@ -22,6 +22,7 @@ import {
   adminRouteRateLimit,
   contactFormRateLimit,
   consultationRateLimit,
+  partnershipRateLimit,
   returnsRateLimit
 } from '../middleware/rateLimitMiddleware.js';
 import { setRequestTimeout } from '../app.js';
@@ -86,6 +87,7 @@ import scheduledTasksRoutes from './scheduledTasks.js';
 
 import contactRoutes from './contact.js';
 import consultationRoutes from './consultation.js';
+import partnershipRoutes from './partnership.js';
 import supportRoutes from './support.js';
 import careersRoutes from './careers.js';
 import clientErrorRoutes from './clientErrors.js';
@@ -314,6 +316,8 @@ apiRouter.use('/admin', adminMarginRoutes);
 // ============================================================================
 apiRouter.use('/contact', contactFormRateLimit, contactRoutes);
 apiRouter.use('/consultation', consultationRateLimit, consultationRoutes);
+// Partnership applications (garages / dealers) → GTM leads sheet. 5/hour per real client IP.
+apiRouter.use('/partnership', partnershipRateLimit, partnershipRoutes);
 // Support tickets. Per-route limiters live inside the router because the
 // customer and agent halves need different budgets. NOTE: /support/inbound (the
 // Postmark webhook) is mounted in app.js AHEAD of CSRF and never reaches here.

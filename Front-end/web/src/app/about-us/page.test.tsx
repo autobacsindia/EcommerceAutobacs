@@ -77,7 +77,7 @@ describe('AboutUsPage', () => {
       [/see our work/i, '/media'],
       [/shop now/i, '/products'],
       [/book a consultation/i, '/consultation'],
-      [/partner with us/i, '/contact?subject=Dealer%20%26%20installation%20partnership'],
+      [/partner with us/i, '/partnership'],
       [/^enquire$/i, '/contact?subject=B2B%20%26%20showroom%20supply%20enquiry'],
       [/contact us/i, '/contact'],
     ];
