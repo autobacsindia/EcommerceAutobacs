@@ -14,6 +14,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteD
 import { api, type NotificationPage } from '../api';
 import { onPushReceived, setAppBadge } from '../push/push';
 import { markPagesRead, unreadAmong } from './inbox';
+import { refreshScreenData } from '../lib/freshness';
 
 export const UNREAD_KEY = ['notifications', 'unread'] as const;
 export const LIST_KEY = ['notifications', 'list'] as const;
@@ -37,7 +38,8 @@ export function useUnreadCount(enabled = true) {
     const app = AppState.addEventListener('change', (s) => {
       if (s === 'active') void qc.invalidateQueries({ queryKey: UNREAD_KEY });
     });
-    const off = onPushReceived(() => void qc.invalidateQueries({ queryKey: ['notifications'] }));
+    // Every screen's data, not just the bell: a payslip / leave push must show without a pull-down.
+    const off = onPushReceived(() => void refreshScreenData(qc));
     return () => {
       app.remove();
       off();

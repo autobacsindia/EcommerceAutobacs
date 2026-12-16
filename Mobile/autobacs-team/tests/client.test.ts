@@ -51,6 +51,31 @@ describe('API client', () => {
     expect(await h.http.isSignedIn()).toBe(false);
   });
 
+  test.each([
+    ['no signal', 'network' as const, 'OFFLINE'],
+    ['429 from a shared shop Wi-Fi IP', { status: 429, body: {} }, undefined],
+    ['a 5xx', { status: 503, body: {} }, undefined],
+  ])('401 → refresh hits %s → stays signed in, tokens kept, a retryable error', async (_n, reply, code) => {
+    const h = harness(
+      { '/hr/me': [{ status: 401, body: {} }], '/auth/refresh': [reply as Reply] },
+      { accessToken: 'old', refreshToken: 'r1', signedIn: true },
+    );
+    const err = await failure(h.http.get('/hr/me'));
+    expect(err.code).not.toBe('SIGNED_OUT');
+    if (code) expect(err.code).toBe(code);
+    expect(h.signedOut).not.toHaveBeenCalled();
+    expect(h.saved()).toMatchObject({ refreshToken: 'r1', signedIn: true });
+  });
+
+  test('401 → refresh answers 403 (session revoked) → signed out', async () => {
+    const h = harness(
+      { '/hr/me': [{ status: 401, body: {} }], '/auth/refresh': [{ status: 403, body: { message: 'revoked' } }] },
+      { accessToken: 'old', refreshToken: 'r1', signedIn: true },
+    );
+    expect((await failure(h.http.get('/hr/me'))).code).toBe('SIGNED_OUT');
+    expect(h.signedOut).toHaveBeenCalledTimes(1);
+  });
+
   test('401 → refresh succeeds → request replayed once with the new token', async () => {
     const h = harness(
       {

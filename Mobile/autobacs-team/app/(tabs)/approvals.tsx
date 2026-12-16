@@ -17,7 +17,7 @@ import { canApproveAnything, useCapabilities } from '../../src/auth/capabilities
 import { canSeeStaff } from '../../src/lib/staff';
 import { formatDay, formatTime } from '../../src/lib/dates';
 import { halfDaysToDays } from '../../src/lib/format';
-import { clampOtMinutes, decisionError, OT_STEP, reviewReasonText, SECTION_LABEL, visibleSections, type Section } from '../../src/lib/approvals';
+import { clampOtMinutes, conflictText, decisionError, OT_STEP, reviewReasonText, SECTION_LABEL, visibleSections, type Section } from '../../src/lib/approvals';
 import { minutesText } from '../../src/lib/marks';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, Field, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
@@ -141,8 +141,6 @@ function DecisionCard({
   );
 }
 
-const conflictText = (err: unknown) =>
-  err instanceof ApiError && (err.status === 409 || err.status === 404) ? 'Someone else already decided this. The list is refreshed.' : errorMessage(err);
 
 // ── leave ─────────────────────────────────────────────────────────────────────
 
