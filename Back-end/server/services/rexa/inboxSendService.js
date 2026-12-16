@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/node';
+import { isWithinSupportHours } from '../../config/supportHours.js';
 import * as queues from '../../queue/queues.js';
 import conversations from '../../repositories/whatsappConversationRepository.js';
 import notificationLogRepository from '../../repositories/notificationLogRepository.js';
@@ -17,7 +18,10 @@ import { toE164India } from '../../utils/identity.js';
  *   ours        the id is on the chat (assistant, Sprocket's welcome, staff panel) or
  *               in NotificationLog (order updates) → nothing to do.
  *   auto_reply  it went out within AUTO_REPLY_WINDOW_MS of the customer's latest
- *               message: Waplify's welcome / away reply, not a person → nothing to do.
+ *               message AND that message could have triggered one: the chat's first
+ *               customer message (welcome) or one outside office hours (away reply).
+ *               Not a person → nothing to do. Owner 2026-12-16: a salesperson's quick
+ *               reply mid-conversation was read as an auto-reply and the AI talked over them.
  *   recorded    otherwise: stored on the chat as a staff reply (no text — Waplify does
  *               not give it), so the AI salesman treats a person as on the chat.
  *
@@ -58,6 +62,9 @@ export function noteProviderSend({ phone, waId, at }) {
   }
 }
 
+/** Waplify replies by itself only to a chat's first message (welcome) or out of hours (away). */
+const mayTriggerAutoReply = (inbound, lastIn) => inbound.length <= 1 || !isWithinSupportHours(new Date(lastIn));
+
 /**
  * Worker side: decide whose message it was, and record a person's.
  * @returns {Promise<{status: 'ours'|'auto_reply'|'recorded'|'duplicate'|'no_chat'|'invalid'}>}
@@ -74,10 +81,11 @@ export async function processProviderSend({ phone, waId, at }) {
   const messages = conv.messages || [];
   if (messages.some((m) => m.waId === id)) return { status: 'ours' };
 
-  const lastIn = messages
-    .filter((m) => m.dir === 'in' && new Date(m.at) <= sentAt)
-    .reduce((max, m) => Math.max(max, new Date(m.at).getTime()), 0);
-  if (lastIn && sentAt.getTime() - lastIn <= AUTO_REPLY_WINDOW_MS) return { status: 'auto_reply' };
+  const before = messages.filter((m) => m.dir === 'in' && new Date(m.at) <= sentAt);
+  const lastIn = before.reduce((max, m) => Math.max(max, new Date(m.at).getTime()), 0);
+  if (lastIn && sentAt.getTime() - lastIn <= AUTO_REPLY_WINDOW_MS && mayTriggerAutoReply(before, lastIn)) {
+    return { status: 'auto_reply' };
+  }
 
   try {
     const staffName = firstName(conv.ownerName || conv.waplifyOwnerName) || 'A team member';
