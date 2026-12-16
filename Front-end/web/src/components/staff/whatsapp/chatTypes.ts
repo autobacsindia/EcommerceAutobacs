@@ -173,12 +173,17 @@ export interface ChatDetail extends Omit<ChatRow, 'preview' | 'lastInboundAt'> {
   reply?: ChatReplyState;
   /** Sprocket's one welcome reply to this chat (AI_REPLY_STYLE=first_reply). */
   firstReply?: FirstReply | null;
+  /** The AI salesman's timing on this chat (AI_REPLY_STYLE=salesman); null when no AI runs. */
+  ai?: AiTiming | null;
   /** The language the customer writes in, from their recent messages (null = not known). */
   customerLanguage?: { code: string; name: string | null } | null;
   messages: ChatMessage[];
 }
 export type ReplyStyle = 'first_reply' | 'every_message' | 'salesman';
-export interface ChatSummary { mode: ChatMode; style?: ReplyStyle; humanActiveMinutes?: number; assistantName: string; needsHuman: number }
+export interface ChatSummary {
+  mode: ChatMode; style?: ReplyStyle; humanActiveMinutes?: number; assistantName: string; needsHuman: number;
+  salesWaitMinutes?: number; humanGraceMinutes?: number; pauseResumeHours?: number;
+}
 
 export interface FirstReply {
   state: 'scheduled' | 'claimed' | 'sending' | 'sent' | 'skipped' | 'shadow' | 'failed';
@@ -209,6 +214,39 @@ export function firstReplyLine(fr: FirstReply | null | undefined, name: string, 
     default:
       return null;
   }
+}
+
+/**
+ * When the AI salesman answers unless a person does first, and when a person's pause
+ * hands the chat back. ISO strings from the server.
+ */
+export interface AiTiming {
+  replyAt: string | null;
+  why: 'wait' | 'grace' | null;
+  pauseEndsAt: string | null;
+}
+
+/** "2:41" from milliseconds (never negative). */
+export const mmss = (ms: number): string => {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+};
+
+/**
+ * The banner over a salesman chat: "AI will reply in 2:41 unless you answer".
+ * null when there is nothing to say (no AI, nothing waiting, paused with no end).
+ */
+export function aiTimingLine(ai: AiTiming | null | undefined, name: string, nowMs: number, fmt: (iso: string) => string): string | null {
+  if (!ai) return null;
+  if (ai.replyAt) {
+    const left = new Date(ai.replyAt).getTime() - nowMs;
+    if (left <= 0) return `${name} is answering now, because nobody from the team replied.`;
+    return ai.why === 'grace'
+      ? `${name} will reply in ${mmss(left)} unless you answer. You were on this chat, so it is waiting longer.`
+      : `${name} will reply in ${mmss(left)} unless you answer.`;
+  }
+  if (ai.pauseEndsAt) return `You are handling this chat. It goes back to ${name} at ${fmt(ai.pauseEndsAt)} if nobody from the team writes before then.`;
+  return null;
 }
 
 /** What staff read on a message that is not a plain sent / received one. */
@@ -258,7 +296,7 @@ export const SALESMAN_MODE_TEXT: Record<ChatMode, string> = {
   off: 'The AI salesman is switched off. Customers get no automatic reply.',
   shadow: 'Practice mode: the AI salesman only writes drafts here, marked AI. Nothing is sent to customers.',
   allowlist: 'Test mode: the AI salesman replies only to the test numbers. For everyone else it writes a draft here.',
-  live: 'The AI salesman answers customers when no one from the team is on the chat: after 5 minutes in office hours, at once when closed. When you reply here it stays quiet for {min} minutes. Messages it wrote are marked AI.',
+  live: 'The AI salesman answers only when nobody from the team does: it waits {wait} minutes in office hours (30 seconds when closed). If you replied on the chat in the last {min} minutes, it waits {grace} minutes. Press "I\'ll handle this" to keep it out; it comes back after {hours} hours with no team message. Messages it wrote are marked AI.',
 };
 
 export const MODE_TEXT: Record<ChatMode, string> = {

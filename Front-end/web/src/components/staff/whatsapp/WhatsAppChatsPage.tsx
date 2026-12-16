@@ -14,7 +14,7 @@ import ReplyBox from './ReplyBox';
 import { useLiveWhatsApp, LIVE_FALLBACK_POLL_MS } from './useLiveWhatsApp';
 import MessageTranslate from './MessageTranslate';
 import {
-  MODE_TEXT, FIRST_REPLY_MODE_TEXT, mediaHref, mediaKind, SALESMAN_MODE_TEXT, STATE_LABEL, isAiMessage, previewText, senderLabel, leadHref, firstReplyLine,
+  MODE_TEXT, FIRST_REPLY_MODE_TEXT, mediaHref, mediaKind, SALESMAN_MODE_TEXT, STATE_LABEL, isAiMessage, previewText, senderLabel, leadHref, firstReplyLine, aiTimingLine,
   type ChatDetail, type ReplyStyle, type ChatPage, type ChatPerson, type ChatRow, type ChatSummary, type ChatMessage,
 } from './chatTypes';
 
@@ -138,6 +138,16 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
   // assistant to "pause" afterwards, so the panel shows that welcome's status instead.
   const firstReplyStyle = style === 'first_reply';
   const welcome = firstReplyLine(chat?.firstReply, assistantName, formatDateTimeIST);
+  // A one-second tick only while a countdown is on screen.
+  const counting = !!chat?.ai?.replyAt && new Date(chat.ai.replyAt).getTime() > Date.now();
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!counting) return undefined;
+    setNowMs(Date.now());
+    const t = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [counting, chat?.ai?.replyAt]);
+  const aiLine = firstReplyStyle ? null : aiTimingLine(chat?.ai, assistantName, nowMs, formatDateTimeIST);
 
   const back = (
     <button type="button" onClick={onBack} className="mb-2 inline-flex items-center gap-1 text-sm text-gray-700 hover:underline lg:hidden">
@@ -180,7 +190,7 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
             {chat.paused ? <Play className="h-4 w-4" aria-hidden /> : <Pause className="h-4 w-4" aria-hidden />}
             {firstReplyStyle
               ? `Don't send ${assistantName}'s welcome reply`
-              : (chat.paused ? `Give back to ${assistantName}` : `Pause ${assistantName} on this chat`)}
+              : (chat.paused ? `Give back to ${assistantName}` : "I'll handle this (pause AI)")}
           </button>
         )}
       </header>
@@ -191,12 +201,19 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
           <span>{welcome}</span>
         </p>
       )}
+      {aiLine && !chat.paused && (
+        <p role="status" className="flex items-start gap-2 bg-blue-50 p-3 text-sm text-blue-900">
+          <Bot className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span>{aiLine}</span>
+        </p>
+      )}
       {chat.paused && !firstReplyStyle && (
         <p className="flex items-start gap-2 bg-amber-50 p-3 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>
             {assistantName} is paused on this chat{chat.handoff ? `: ${chat.handoff.label}.` : '.'}
             {chat.handoff?.summary ? ` ${chat.handoff.summary}` : ''} Reply below. Give the chat back when you are done.
+            {aiLine ? ` ${aiLine}` : ''}
           </span>
         </p>
       )}
@@ -267,7 +284,10 @@ export default function WhatsAppChatsPage() {
 
       {mode && (
         <p className={`mb-4 rounded-lg p-3 text-sm ${mode === 'live' ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'}`}>
-          {modeText[mode]?.replace('{name}', name).replace('{min}', quietMin) ?? mode}
+          {modeText[mode]?.replace('{name}', name).replace('{min}', quietMin)
+            .replace('{wait}', String(summary.data?.salesWaitMinutes ?? 3))
+            .replace('{grace}', String(summary.data?.humanGraceMinutes ?? 10))
+            .replace('{hours}', String(summary.data?.pauseResumeHours ?? 2)) ?? mode}
         </p>
       )}
 

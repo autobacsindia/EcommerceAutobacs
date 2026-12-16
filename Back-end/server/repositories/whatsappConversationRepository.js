@@ -440,6 +440,18 @@ const whatsappConversationRepository = {
     { new: true },
   ).lean(),
 
+  /**
+   * A person's pause ran out: back to the AI, but only if it is still that same pause
+   * (nobody paused or resumed it again since). true when this call resumed it.
+   */
+  async autoResume(phone, pausedAt) {
+    const res = await WhatsAppConversation.updateOne(
+      { _id: phone, paused: true, 'handoff.reason': 'staff', 'handoff.at': pausedAt },
+      { $set: { paused: false, needsHuman: false, 'handoff.summary': 'Given back to the AI automatically: nobody from the team wrote for a while.' } },
+    );
+    return res.modifiedCount === 1;
+  },
+
   /** Staff give the chat back to the assistant. */
   resume: (phone, by = null) => WhatsAppConversation.findOneAndUpdate(
     { _id: phone },
@@ -480,7 +492,7 @@ export const VISIBLE_WRITES = Object.freeze([
   'recordInbound', 'markInbound', 'commitAiReply', 'commitWaitingNote', 'appendOutbound',
   'claimStaffSend', 'settleStaffSend', 'settleFirstReply', 'setMessageMedia',
   'setOwnerIfNone', 'setOwner', 'applyWaplifyOwner', 'recordInboxSend', 'markOutboundFailed',
-  'setTranslation', 'flagNeedsHuman', 'flagForTeam', 'pause', 'resume',
+  'setTranslation', 'flagNeedsHuman', 'flagForTeam', 'pause', 'resume', 'autoResume',
 ]);
 
 for (const name of VISIBLE_WRITES) {

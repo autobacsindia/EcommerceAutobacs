@@ -32,12 +32,17 @@ export const AI_REPLY_MODES = Object.freeze(['off', 'shadow', 'allowlist', 'live
  *                  See services/rexa/firstReplyService.js.
  *   every_message  the earlier behaviour: Rexa answers every customer message.
  *   salesman       (owner 2026-12-12) the 24-hour AI salesman: answers every customer
- *                  message AS THE TEAM. Owner 2026-12-13: it answers AT ONCE (only the
- *                  few-second debounce) when no salesperson is on the chat. If a team
- *                  member replied in the last AI_HUMAN_ACTIVE_MINUTES (default 30), it
- *                  gives them STAFF_AWAY_WAIT_MS (1 minute) to answer the new message
- *                  first, then replies itself. A salesperson who wants the chat to
- *                  themselves presses Pause (hold) in the panel.
+ *                  message AS THE TEAM, but only when the team does not. Owner
+ *                  2026-12-16: "AI should only respond when the sales team is
+ *                  unavailable or not actively handling the conversation ... If there
+ *                  is no response within a specified time, AI can step in."
+ *                  - It waits AI_SALES_WAIT_MINUTES (3) after the customer's newest
+ *                    message in office hours, FIRST_REPLY_CLOSED_WAIT_MS (30 s) after.
+ *                  - A team member who replied in the last AI_HUMAN_ACTIVE_MINUTES (30)
+ *                    is on the chat: the AI waits AI_HUMAN_GRACE_MINUTES (10) instead.
+ *                  - Any team reply in that time → no AI reply at all.
+ *                  - "I'll handle this" (Pause) silences it; the chat goes back to the
+ *                    AI after AI_PAUSE_RESUME_HOURS (2) with no team message.
  * Exactly one style runs, never two, so a customer never gets two automatic
  * replies to one message. Anything unrecognised → first_reply.
  */
@@ -46,11 +51,21 @@ export const AI_REPLY_STYLES = Object.freeze(['first_reply', 'every_message', 's
 /** salesman: a team reply this recent means a person is on the chat — the AI stays quiet. */
 export const DEFAULT_HUMAN_ACTIVE_MS = 30 * 60 * 1000;
 
+/** salesman, office hours: how long a customer message waits for a person before the AI answers. */
+export const DEFAULT_SALES_WAIT_MS = 3 * 60 * 1000;
+
 /**
- * salesman: a team member was on this chat recently but has not answered the newest
- * customer message within this long — they are away, so the AI answers.
+ * salesman: a team member is on this chat (replied within the human window) but has not
+ * answered the newest customer message within this long — they are away, so the AI answers.
+ * Was one minute (2026-12-13); owner 2026-12-16: salespeople were being talked over.
  */
-export const STAFF_AWAY_WAIT_MS = 60 * 1000;
+export const DEFAULT_HUMAN_GRACE_MS = 10 * 60 * 1000;
+
+/** A chat a person paused ("I'll handle this") goes back to the AI after this long with no team message. */
+export const DEFAULT_PAUSE_RESUME_MS = 2 * 60 * 60 * 1000;
+
+/** WhatsApp lets a business reply freely only within 24 hours of the customer's message. */
+export const CUSTOMER_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /** salesman: Haiku unless AI_REPLY_MODEL says otherwise (owner: keep the cost down). */
 export const SALESMAN_DEFAULT_MODEL = 'claude-haiku-5-5';
@@ -214,6 +229,13 @@ export function assistantConfig(toE164) {
     firstReplyWaitMs: Math.floor(num(Number(process.env.AI_FIRST_REPLY_WAIT_MINUTES) * 60_000, DEFAULT_FIRST_REPLY_WAIT_MS)),
     // salesman: a team reply this recent means a person is on the chat.
     humanActiveMs: Math.floor(num(Number(process.env.AI_HUMAN_ACTIVE_MINUTES) * 60_000, DEFAULT_HUMAN_ACTIVE_MS)),
+    // salesman: how long a customer message waits for a person (office hours / closed).
+    salesWaitMs: Math.floor(num(Number(process.env.AI_SALES_WAIT_MINUTES) * 60_000, DEFAULT_SALES_WAIT_MS)),
+    salesWaitClosedMs: FIRST_REPLY_CLOSED_WAIT_MS,
+    // salesman: how long a salesperson on the chat gets before the AI steps in.
+    humanGraceMs: Math.floor(num(Number(process.env.AI_HUMAN_GRACE_MINUTES) * 60_000, DEFAULT_HUMAN_GRACE_MS)),
+    // A person's pause ends by itself after this long with no team message.
+    pauseResumeMs: Math.floor(num(Number(process.env.AI_PAUSE_RESUME_HOURS) * 3_600_000, DEFAULT_PAUSE_RESUME_MS)),
     effort: EFFORTS.includes(process.env.AI_REPLY_EFFORT) ? process.env.AI_REPLY_EFFORT : 'low',
     maxTokens: Math.floor(num(process.env.AI_REPLY_MAX_TOKENS, DEFAULT_MAX_TOKENS)),
     maxToolRounds: Math.floor(num(process.env.AI_REPLY_MAX_TOOL_ROUNDS, DEFAULT_MAX_TOOL_ROUNDS)),

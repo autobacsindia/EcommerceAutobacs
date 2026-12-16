@@ -7,6 +7,7 @@ import { STAFF_TEAMS, gtmRoleOf } from '../../config/staff.js';
 import { isOptedOut } from '../whatsapp/optOutService.js';
 import { customerLanguage } from './translateService.js';
 import { languageName } from '../../config/whatsappTranslate.js';
+import { aiReplyDue, pauseEndsAt } from './handoverTiming.js';
 
 /**
  * The staff view of customer WhatsApp chats (the panel's "WhatsApp chats" page):
@@ -160,6 +161,10 @@ export async function summary() {
     style: config.style,
     // salesman: how long a team reply keeps the AI quiet on that chat.
     humanActiveMinutes: Math.round(config.humanActiveMs / 60_000),
+    // salesman: the waits the panel explains ("waits 3 minutes … 10 if you were on it").
+    salesWaitMinutes: Math.round(config.salesWaitMs / 60_000),
+    humanGraceMinutes: Math.round(config.humanGraceMs / 60_000),
+    pauseResumeHours: Math.round(config.pauseResumeMs / 3_600_000),
     assistantName: config.assistantName,
     needsHuman: await conversations.countNeedsHuman(),
   };
@@ -204,6 +209,8 @@ export async function getChat(rawPhone, { user = null, now = new Date() } = {}) 
     firstReply: c.firstReply?.state
       ? { state: c.firstReply.state, dueAt: c.firstReply.dueAt || null, at: c.firstReply.at || null, note: c.firstReply.note || null }
       : null,
+    // "AI will reply in 2:41 unless you answer" / "Back to the AI at 4:30 pm".
+    ai: aiTimingOf(c, now),
     canMove: !!user && canMove(user),
     reply: {
       allowed: !!user && canReplyToChat(user, c),
@@ -215,6 +222,21 @@ export async function getChat(rawPhone, { user = null, now = new Date() } = {}) 
     customerLanguage: customerLanguage(c.messages || []),
     messages: (c.messages || []).slice(-SHOWN_MESSAGES).map(messageOf),
   };
+}
+
+/**
+ * The AI salesman's timing on one chat, for the panel: when it will answer unless a
+ * person does first, and when a person's pause hands the chat back. Same pure rules as
+ * the reply job (handoverTiming.js), so the countdown never lies. null when no AI runs.
+ */
+export function aiTimingOf(c, now = new Date()) {
+  const config = assistantConfig(toE164India);
+  if (config.mode === 'off' || config.style !== 'salesman') return null;
+  const ends = pauseEndsAt(c, config);
+  if (c.paused) return { replyAt: null, why: null, pauseEndsAt: ends ? new Date(ends) : null };
+  const pending = (c.messages || []).filter((m) => m.dir === 'in' && m.state === 'pending' && !String(m.type || '').startsWith('call_permission'));
+  const due = aiReplyDue(c, pending, config, now);
+  return { replyAt: due ? new Date(due.due) : null, why: due?.why || null, pauseEndsAt: null };
 }
 
 /** May this person reply on the chat? null when there is no such chat. */

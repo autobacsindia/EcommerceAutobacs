@@ -107,7 +107,10 @@ const inbound = (phone, content, extra = {}) => {
   };
 };
 const say = (phone, content, extra) => rexa.acceptInbound(inbound(phone, content, extra), NOW);
-const reply = (phone, opts = {}) => rexa.processReply({ phone }, { now: NOW, fetchImpl, ...opts });
+// The AI waits 3 minutes (office hours) for a person before it answers; by default the
+// job runs just after that, as BullMQ would.
+const READY_MS = 3 * 60_000 + 5000;
+const reply = (phone, opts = {}) => rexa.processReply({ phone }, { now: new Date(NOW.getTime() + READY_MS), fetchImpl, ...opts });
 const chat = (phone) => WhatsAppConversation.findById(phone).lean();
 const out = (c) => c.messages.filter((m) => m.dir === 'out');
 
@@ -189,7 +192,7 @@ describe('the salesperson wins', () => {
     await say(RAVI, 'Hi');
     expect(await staffSays(RAVI, at(-10 * MIN))).toBe('new');
     await say(RAVI, 'Do you have Thar mats?');
-    expect(await reply(RAVI)).toEqual({ status: 'human_active' });
+    expect(await reply(RAVI)).toMatchObject({ status: 'human_active' });
     expect(api.calls).toHaveLength(0);
     expect(waplify.sent).toHaveLength(0);
     const c = await chat(RAVI);
@@ -198,15 +201,16 @@ describe('the salesperson wins', () => {
     expect(c.needsHuman).toBe(false);
   });
 
-  it('the salesperson is away: after ONE minute with no answer from them, the AI answers', async () => {
-    // Owner 2026-12-13: not 30 minutes — one minute, then reply.
+  it('the salesperson is away: after TEN minutes with no answer from them, the AI answers', async () => {
+    // Owner 2026-12-16: one minute talked over salespeople who were checking stock.
     await say(RAVI, 'Hi'); // a chat must exist before anyone can reply to it
     await staffSays(RAVI, at(-10 * MIN));
     await say(RAVI, 'Do you have Thar mats?');
-    expect(await reply(RAVI)).toEqual({ status: 'human_active' });
-    expect(await reply(RAVI, { now: at(40 * 1000) })).toEqual({ status: 'human_active' });
+    expect(await reply(RAVI, { now: at(61 * 1000) })).toMatchObject({ status: 'human_active' });
+    expect(await reply(RAVI, { now: at(9 * MIN) })).toMatchObject({ status: 'human_active', dueAt: at(10 * MIN) });
+    expect(api.calls).toHaveLength(0);
     api.script.push(text('Yes, we have Thar mats. Which year is your Thar?'));
-    expect(await reply(RAVI, { now: at(61 * 1000) })).toMatchObject({ status: 'sent' });
+    expect(await reply(RAVI, { now: at(10 * MIN + 1000) })).toMatchObject({ status: 'sent' });
     expect(waplify.sent).toHaveLength(1);
   });
 
@@ -669,5 +673,155 @@ describe('greeting helpers', () => {
     expect(dropOpeningGreeting('Mats are ₹4,499. Hi-grip rubber.')).toBe('Mats are ₹4,499. Hi-grip rubber.');
     expect(dropOpeningGreeting('Hi!')).toBe('Hi!');
     expect(dropOpeningGreeting('Hi Ravi, the mats fit your Thar.')).toBe('Hi Ravi, the mats fit your Thar.');
+  });
+});
+
+describe('the AI waits for the sales team (owner 2026-12-16)', () => {
+  // "AI should only respond when the sales team is unavailable or not actively handling
+  // the conversation ... If there is no response within a specified time, AI can step in."
+  beforeEach(liveEnv);
+  const sayAt = (phone, content, ms) => rexa.acceptInbound(inbound(phone, content), at(ms));
+  const NIGHT = new Date('2026-12-07T17:00:00Z'); // Monday 22:30 IST, team closed
+  const HOUR = 60 * MIN;
+
+  it('a salesperson replies inside the 3-minute window: no AI reply, no model call', async () => {
+    await say(RAVI, 'Do you have Thar mats?');
+    expect(await reply(RAVI, { now: at(MIN) })).toMatchObject({ status: 'waiting', dueAt: at(3 * MIN) });
+    await staffSays(RAVI, at(2 * MIN));
+    expect(await reply(RAVI)).toEqual({ status: 'staff_replied' });
+    expect(api.calls).toHaveLength(0);
+    expect(waplify.sent).toHaveLength(0);
+    expect((await chat(RAVI)).messages.find((m) => m.dir === 'in').state).toBe('skipped');
+  });
+
+  it('nobody replies: exactly one AI reply, and only after the wait', async () => {
+    await say(RAVI, 'Need seat covers for my Creta');
+    expect(await reply(RAVI, { now: at(10_000) })).toMatchObject({ status: 'waiting' });
+    expect(await reply(RAVI, { now: at(2 * MIN + 59_000) })).toMatchObject({ status: 'waiting' });
+    expect(api.calls).toHaveLength(0);
+    api.script.push(text('Which year is your Creta?'));
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    expect(await reply(RAVI, { now: at(5 * MIN) })).toEqual({ status: 'nothing' });
+    expect(api.calls).toHaveLength(1);
+    expect(waplify.sent).toHaveLength(1);
+  });
+
+  it('a burst of customer messages gets ONE reply, timed from the newest message', async () => {
+    await sayAt(RAVI, 'Hi', 0);
+    await sayAt(RAVI, 'Need mats', 30_000);
+    await sayAt(RAVI, 'for Thar 2023', 60_000);
+    // The first message's job: its own wait is over, but the newest message's is not.
+    expect(await reply(RAVI, { now: at(3 * MIN + 1000) })).toMatchObject({ status: 'waiting', dueAt: at(4 * MIN) });
+    api.script.push(text('Yes, we have 7D mats for the 2023 Thar.'));
+    expect(await reply(RAVI, { now: at(4 * MIN + 1000) })).toMatchObject({ status: 'sent' });
+    // The later messages' jobs find nothing left to answer.
+    expect(await reply(RAVI, { now: at(4 * MIN + 2000) })).toEqual({ status: 'nothing' });
+    expect(api.calls).toHaveLength(1);
+    expect(JSON.stringify(api.calls[0].params.messages)).toMatch(/Need mats[\s\S]*for Thar 2023/);
+    expect(waplify.sent).toHaveLength(1);
+  });
+
+  it('a webhook retry sends nothing extra', async () => {
+    const msg = inbound(RAVI, 'Need seat covers');
+    expect(await rexa.acceptInbound(msg, NOW)).toBe('new');
+    expect(await rexa.acceptInbound(msg, at(30_000))).toBe('duplicate');
+    api.script.push(text('Which car is it for?'));
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    expect(await reply(RAVI)).toEqual({ status: 'nothing' });
+    expect(waplify.sent).toHaveLength(1);
+  });
+
+  it('"I\'ll handle this" (paused) or the AI switched off: the AI never replies', async () => {
+    await say(RAVI, 'Need seat covers');
+    await conversations.pause(RAVI, { reason: 'staff', summary: 'Paused by Akash' }, NOW);
+    expect(await reply(RAVI)).toEqual({ status: 'paused' });
+    expect(await reply(RAVI, { now: at(HOUR) })).toEqual({ status: 'nothing' });
+
+    process.env.AI_REPLY_MODE = 'off';
+    await say(MEENA, 'Need mats');
+    expect(await reply(MEENA)).toEqual({ status: 'off' });
+    expect(api.calls).toHaveLength(0);
+    expect(waplify.sent).toHaveLength(0);
+  });
+
+  it('the chat goes back to the AI once the salesperson has been idle', async () => {
+    // A salesperson on the chat 31 minutes ago is no longer "on it": only the normal wait.
+    await say(RAVI, 'Hi');
+    await staffSays(RAVI, at(-31 * MIN));
+    await say(RAVI, 'Still there?');
+    api.script.push(text('Yes! How can we help you today?'));
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+
+    // A person's pause ends after 2 hours with no team message.
+    await say(MEENA, 'Need mats');
+    await conversations.pause(MEENA, { reason: 'staff', summary: 'Paused by Akash' }, at(-3 * HOUR));
+    await conversations.appendOutbound(MEENA, { by: 'staff', text: 'Checking for you', state: 'sent' }, at(-2 * HOUR - MIN));
+    await rexa.acceptInbound(inbound(MEENA, 'Any update?'), NOW);
+    api.script.push(text('Our 7D mats are in stock. Which car is it for?'));
+    expect(await reply(MEENA)).toMatchObject({ status: 'sent' });
+    expect(await chat(MEENA)).toMatchObject({ paused: false, needsHuman: false });
+  });
+
+  it('a pause with a team message in the last 2 hours stays; an AI hand-over never ends by itself', async () => {
+    await say(RAVI, 'Need mats');
+    await conversations.pause(RAVI, { reason: 'staff' }, at(-3 * HOUR));
+    await conversations.appendOutbound(RAVI, { by: 'staff', text: 'On it', state: 'sent' }, at(-HOUR));
+    await rexa.acceptInbound(inbound(RAVI, 'ok?'), NOW);
+    expect(await reply(RAVI)).toEqual({ status: 'paused' });
+
+    await say(MEENA, 'I want a refund');
+    await conversations.pause(MEENA, { reason: 'refund_or_return' }, at(-5 * HOUR));
+    await rexa.acceptInbound(inbound(MEENA, 'hello??'), NOW);
+    expect(await reply(MEENA)).toMatchObject({ status: expect.stringMatching(/paused|waiting_note/) });
+    expect((await chat(MEENA)).paused).toBe(true);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('after hours the wait is 30 seconds', async () => {
+    await rexa.acceptInbound(inbound(RAVI, 'Need mats'), NIGHT);
+    const night = (ms) => new Date(NIGHT.getTime() + ms);
+    expect(await reply(RAVI, { now: night(10_000) })).toMatchObject({ status: 'waiting', dueAt: night(30_000) });
+    api.script.push(text('Which car is it for?'));
+    expect(await reply(RAVI, { now: night(31_000) })).toMatchObject({ status: 'sent' });
+  });
+
+  it('never replies outside WhatsApp\'s 24-hour window', async () => {
+    await say(RAVI, 'Need mats');
+    expect(await reply(RAVI, { now: at(25 * HOUR) })).toEqual({ status: 'window_closed' });
+    expect(api.calls).toHaveLength(0);
+    expect(waplify.sent).toHaveLength(0);
+    expect(await chat(RAVI)).toMatchObject({ needsHuman: true });
+  });
+
+  it('the panel shows the same countdown the job obeys, and when a pause ends', async () => {
+    const { aiTimingOf } = await import('../services/rexa/chatPanelService.js');
+    await say(RAVI, 'Need mats');
+    expect(aiTimingOf(await chat(RAVI), at(MIN))).toEqual({ replyAt: at(3 * MIN), why: 'wait', pauseEndsAt: null });
+    await staffSays(RAVI, at(-5 * MIN));
+    expect(aiTimingOf(await chat(RAVI), at(MIN))).toEqual({ replyAt: at(10 * MIN), why: 'grace', pauseEndsAt: null });
+    await conversations.pause(RAVI, { reason: 'staff' }, at(MIN));
+    expect(aiTimingOf(await chat(RAVI), at(MIN))).toEqual({ replyAt: null, why: null, pauseEndsAt: at(2 * HOUR + MIN) });
+    process.env.AI_REPLY_MODE = 'off';
+    expect(aiTimingOf(await chat(RAVI), at(MIN))).toBeNull();
+  });
+
+  it('a quick reply from the Waplify inbox mid-conversation is a person, not Waplify\'s welcome', async () => {
+    const { processProviderSend } = await import('../services/rexa/inboxSendService.js');
+    await say(RAVI, 'Need parts for my Hilux');
+    await sayAt(RAVI, 'Roll bar', 2 * MIN);
+    expect(await processProviderSend({ phone: RAVI, waId: 'wamid.fast1', at: at(2 * MIN + 5000).toISOString() })).toEqual({ status: 'recorded' });
+    expect(await reply(RAVI, { now: at(6 * MIN) })).toEqual({ status: 'staff_replied' });
+    expect(waplify.sent).toHaveLength(0);
+  });
+
+  it('the waits are admin-settable through Railway variables', () => {
+    process.env.AI_SALES_WAIT_MINUTES = '5';
+    process.env.AI_HUMAN_GRACE_MINUTES = '15';
+    process.env.AI_PAUSE_RESUME_HOURS = '4';
+    expect(assistantConfig(toE164India)).toMatchObject({ salesWaitMs: 5 * MIN, humanGraceMs: 15 * MIN, pauseResumeMs: 4 * HOUR, salesWaitClosedMs: 30_000 });
+    delete process.env.AI_SALES_WAIT_MINUTES;
+    delete process.env.AI_HUMAN_GRACE_MINUTES;
+    delete process.env.AI_PAUSE_RESUME_HOURS;
+    expect(assistantConfig(toE164India)).toMatchObject({ salesWaitMs: 3 * MIN, humanGraceMs: 10 * MIN, pauseResumeMs: 2 * HOUR });
   });
 });
