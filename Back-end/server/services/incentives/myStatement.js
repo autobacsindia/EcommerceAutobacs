@@ -169,6 +169,8 @@ export async function myTotals(month, earnerKey) {
           bonusCenti: { $sum: { $cond: [{ $eq: ['$component', 'order'] }, '$centi', 0] } },
           reversedCenti: { $sum: { $cond: [isEarn, 0, '$centi'] } },
           earned: { $sum: { $cond: [isEarn, 1, 0] } },
+          // An extra received later on an earlier month's order is not another order (same as the statement).
+          orderEarned: { $sum: { $cond: [{ $and: [isEarn, { $ne: ['$component', 'extra'] }] }, 1, 0] } },
           value: { $max: { $cond: [isEarn, '$inputs.valueExGst', null] } },
         },
       },
@@ -179,7 +181,7 @@ export async function myTotals(month, earnerKey) {
           bonusCenti: { $sum: '$bonusCenti' },
           reversedCenti: { $sum: '$reversedCenti' },
           reviewCenti: { $sum: { $cond: [{ $eq: ['$_id', null] }, '$centi', 0] } },
-          counted: { $sum: { $cond: [{ $and: [{ $ne: ['$_id', null] }, { $gt: ['$centi', 0] }] }, 1, 0] } },
+          counted: { $sum: { $cond: [{ $and: [{ $ne: ['$_id', null] }, { $gt: ['$orderEarned', 0] }, { $gt: ['$centi', 0] }] }, 1, 0] } },
           reversedOrders: { $sum: { $cond: [{ $and: [{ $ne: ['$_id', null] }, { $gt: ['$earned', 0] }, { $lte: ['$centi', 0] }] }, 1, 0] } },
           valuePaise: {
             $sum: { $cond: [{ $and: [{ $ne: ['$_id', null] }, { $gt: ['$centi', 0] }] }, { $round: [{ $multiply: [{ $ifNull: ['$value', 0] }, 100] }, 0] }, 0] },
