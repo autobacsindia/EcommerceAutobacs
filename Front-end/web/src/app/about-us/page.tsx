@@ -51,7 +51,7 @@ const whatWeDo = [
     icon: Handshake,
     title: 'Dealer network',
     body: 'Supply and support for partners nationwide.',
-    href: '/contact?subject=Dealer%20network%20enquiry',
+    href: '/partnership',
   },
   {
     icon: MapPin,
@@ -144,7 +144,7 @@ const closingCtas = [
     title: 'Become a partner',
     body: 'Join our dealer and installation network across India.',
     cta: 'Partner with us',
-    href: '/contact?subject=Dealer%20%26%20installation%20partnership',
+    href: '/partnership',
     variant: 'line' as const,
   },
   {

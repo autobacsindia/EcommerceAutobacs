@@ -330,6 +330,74 @@ describe('prices and stock come only from the catalogue', () => {
   });
 });
 
+describe('each product only once per chat (owner 2026-12-16)', () => {
+  beforeEach(liveEnv);
+  const MATS = `${SITE}/products/thar-7d-floor-mats`;
+  const firstAnswer = async () => {
+    api.script.push(useTool('find_products', { query: 'Thar floor mats' }));
+    api.script.push(text(`Thar 7D Floor Mats ₹4,499, in stock.\n${MATS}`));
+    await say(RAVI, 'Thar mats price?');
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+  };
+
+  it('the search tells the AI the product was already sent, without its link', async () => {
+    await firstAnswer();
+    api.script.push(useTool('find_products', { query: 'Thar floor mats' }));
+    api.script.push(text('Glad to help. The one I sent above is in stock.'));
+    await say(RAVI, 'is it good quality?');
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    const toolResult = JSON.stringify(api.calls.at(-1).params.messages.at(-1));
+    expect(toolResult).toMatch(/alreadySentInThisChat/);
+    expect(toolResult).not.toMatch(/thar-7d-floor-mats/); // the tool result carries no link to repeat
+  });
+
+  it('a reply that would repeat the same product (name, price, link) is cut down to the new part', async () => {
+    await firstAnswer();
+    api.script.push(text(`Sure! Thar 7D Floor Mats ₹4,499\n${MATS}\nThey are waterproof and fit all Thar models.`));
+    await say(RAVI, 'are they waterproof?');
+    await reply(RAVI);
+    const sent = waplify.sent.at(-1).body.message;
+    expect(sent).toMatch(/waterproof and fit/);
+    expect(sent).not.toMatch(/thar-7d-floor-mats/);
+    expect(sent).not.toMatch(/4,499/);
+  });
+
+  it('a reply that is ONLY the same product again sends nothing', async () => {
+    await firstAnswer();
+    api.script.push(text(`Thar 7D Floor Mats ₹4,499\n${MATS}`));
+    await say(RAVI, 'ok');
+    expect(await reply(RAVI)).toMatchObject({ status: 'repeat' });
+    expect(waplify.sent).toHaveLength(1);
+    const c = await chat(RAVI);
+    expect(c.messages.filter((m) => m.dir === 'in').at(-1)).toMatchObject({ state: 'skipped', note: rexa.REPEAT_NOTE });
+  });
+
+  it('the exact same message twice: the second is not sent', async () => {
+    await firstAnswer();
+    api.script.push(text(`Thar 7D Floor Mats ₹4,499, in stock.\n${MATS}`));
+    await say(RAVI, 'hmm');
+    expect(await reply(RAVI)).toMatchObject({ status: 'repeat' });
+    expect(waplify.sent).toHaveLength(1);
+  });
+
+  it('the customer asks for the link again: then it is sent', async () => {
+    await firstAnswer();
+    api.script.push(text(`Here it is again:\n${MATS}`));
+    await say(RAVI, 'send the link again please');
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    expect(waplify.sent.at(-1).body.message).toMatch(/thar-7d-floor-mats/);
+  });
+
+  it('a NEW product is still sent normally', async () => {
+    await firstAnswer();
+    api.script.push(useTool('find_products', { query: 'Thar seat covers' }));
+    api.script.push(text(`Thar Seat Covers Nappa ₹12,499, out of stock right now.\n${SITE}/products/thar-seat-covers-nappa`));
+    await say(RAVI, 'seat covers?');
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    expect(waplify.sent.at(-1).body.message).toMatch(/seat-covers-nappa/);
+  });
+});
+
 describe('a person takes over', () => {
   beforeEach(liveEnv);
 

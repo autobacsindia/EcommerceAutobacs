@@ -41,6 +41,7 @@ import { and, keysetPage, plainQuery, searchWords, searchClauses, isObjectId, is
 import { phoneSearchPattern, normalizePhone, normalizeEmail } from '../utils/identity.js';
 import { cleanRichTextWithin, richTextToPlain } from '../utils/richText.js';
 import { canSeeChats, chatForLeadPhone } from './rexa/chatPanelService.js';
+import { PARTNER_BUSINESS_TYPES } from '../config/partnership.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const DAY = 24 * 60 * 60 * 1000;
@@ -82,6 +83,10 @@ function detailOf(lead, items = null) {
     makeModel: typeof snap.makeModel === 'string' ? snap.makeModel : null,
     city: typeof snap.city === 'string' ? snap.city : null,
     orderNumber: typeof snap.orderNumber === 'string' ? snap.orderNumber : null,
+    // A partner application (/partnership): "Speed Garage (Garage)".
+    business: typeof snap.businessName === 'string' && snap.businessName
+      ? `${snap.businessName}${PARTNER_BUSINESS_TYPES[snap.businessType] ? ` (${PARTNER_BUSINESS_TYPES[snap.businessType]})` : ''}`
+      : null,
     // Which products — [{ name, variantLabel, quantity, removed, productId, variantId }], or null when the
     // signal has none (a consultation, a sign-up). See lineItemsFor.
     items: items ?? itemsFromSnapshot(snap),
