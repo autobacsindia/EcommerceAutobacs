@@ -150,6 +150,8 @@ const MANAGED_PAGES: Array<[string, ChangeFreq, number]> = [
   ['/offers',       'daily',   0.6],
   ['/super-cars',   'monthly', 0.5],
   ['/consultation', 'monthly', 0.5],
+  // B2B lead page for garages / workshops / dealers (applications → GTM leads sheet).
+  ['/partnership',  'monthly', 0.6],
   // The affiliate SIGN-UP page only. /account/affiliate (the portal) is private and
   // is disallowed in robots.ts — recruiting is public, earnings are not.
   ['/affiliates',   'monthly', 0.5],

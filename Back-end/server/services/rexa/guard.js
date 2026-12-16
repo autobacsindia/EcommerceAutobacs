@@ -96,6 +96,50 @@ export function checkReply(reply, { toolResults = [], toolLinks = [], earlierRep
   return { ok: true };
 }
 
+// The customer asks for a link / the details again: then a repeat is what they want.
+const ASKS_AGAIN = /\b(again|resend|re-send|once more|one more time|send (?:the |that |it |me )?(?:link|again)|link)\b|വീണ്ടും|ലിങ്ക്|फिर से|दोबारा|लिंक|மீண்டும்|லிங்க்/i;
+const plain = (t) => String(t ?? '').toLowerCase().replace(/https?:\/\/\S+/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/**
+ * Never send the same product twice in a chat (owner 2026-12-16: "if a customer asks
+ * for one thing, only one time the product should be sent"). Plain code after the
+ * model, so it holds even when the model forgets the rule:
+ *
+ *   - the whole reply is the same as one already sent → nothing is sent;
+ *   - a line with a product link already sent in this chat is removed, and so is the
+ *     line just above it when that is the product's name / price (has a ₹ amount, no
+ *     link) — unless the customer asked for the link or the details again;
+ *   - if what is left is no real message (under MIN_LEFT letters), nothing is sent.
+ *
+ * @param {string} reply
+ * @param {{ earlierReplies?: string[], customerText?: string }} ctx
+ * @returns {{ text: string, skipped: boolean, removed: number }}
+ */
+const MIN_LEFT = 12;
+export function dropRepeats(reply, { earlierReplies = [], customerText = '' } = {}) {
+  const text = String(reply ?? '');
+  const mine = plain(text);
+  if (mine && earlierReplies.some((r) => plain(r) === mine)) return { text: '', skipped: true, removed: 0 };
+  if (ASKS_AGAIN.test(String(customerText))) return { text, skipped: false, removed: 0 };
+  const sent = new Set();
+  for (const r of earlierReplies) for (const l of linksIn(r)) sent.add(l);
+  if (!sent.size) return { text, skipped: false, removed: 0 };
+
+  const lines = text.split('\n');
+  const drop = new Set();
+  lines.forEach((line, i) => {
+    const links = [...linksIn(line)];
+    if (!links.length || !links.every((l) => sent.has(l))) return;
+    drop.add(i);
+    const prev = i > 0 ? lines[i - 1] : '';
+    if (prev && !linksIn(prev).size && amountsIn(prev).size) drop.add(i - 1);
+  });
+  if (!drop.size) return { text, skipped: false, removed: 0 };
+  const left = lines.filter((_, i) => !drop.has(i)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  const letters = plain(left).replace(/\s+/g, '').length;
+  return { text: letters < MIN_LEFT ? '' : left, skipped: letters < MIN_LEFT, removed: drop.size };
+}
+
 /**
  * WhatsApp text: no markdown, no ref markers, bounded length (cut at a sentence end,
  * never through a link).
@@ -117,4 +161,4 @@ export function tidyReply(raw) {
   return text;
 }
 
-export default { checkReply, tidyReply, amountsIn, numbersIn, linksIn };
+export default { checkReply, tidyReply, dropRepeats, amountsIn, numbersIn, linksIn };

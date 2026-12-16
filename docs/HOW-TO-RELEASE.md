@@ -23,6 +23,13 @@ started 54 minutes late and the 9:15 and 10:00 PM runs never started. So:
   release and its backup were dropped, the next run opens the issue and the work goes out at the
   next slot (or run the workflow by hand: mode **release**, untick **Dry run**).
 
+**Who presses "start".** GitHub's own timer is not enough on its own: on 15–16 Dec 2026
+it stopped starting scheduled runs completely for 16+ hours. So our backend server also
+starts each run at the same times (prepare, release and backup), through GitHub's
+"run workflow" button in code (`services/releaseSlots/trigger.js`). If both fire, the
+second finds nothing new and does nothing. It needs `RELEASE_TRIGGER_TOKEN` on the
+**production** Railway service; the server log says `Release-slot trigger enabled` at start.
+
 ## The idea in one picture
 
 ```

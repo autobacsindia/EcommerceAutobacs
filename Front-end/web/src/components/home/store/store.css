@@ -1634,3 +1634,57 @@ html[data-festival-style='christmas'] .sp > div > .sp-crumbs a { color: #b3121f;
   .hrb-avg { font-size: 14px; }
   .sh-rv { scroll-margin-top: 12px; }
 }
+
+/* ── Premium finish (2026-12) ────────────────────────────────────────────────
+   One consistent look for every home section: softer layered card shadow, a
+   brand accent on shelf titles, a pill "See all", and hover lift on tiles.
+   Paint-only changes (shadow, colour, transform): no box sizes move, so CLS is
+   unaffected. Motion only under no-preference. */
+.sh-content > .st-card { border-radius: 14px; box-shadow: 0 1px 2px rgba(15, 17, 17, 0.05), 0 10px 28px -18px rgba(15, 17, 17, 0.28); }
+@media (min-width: 769px) { .sh-content { gap: 24px; } }
+
+/* Shelf titles: a short brand bar before the text (a background, so the
+   festival ::before accents still work on top of it). */
+.st-row-head .st-h2 { padding-left: 14px; letter-spacing: -0.01em;
+  background: linear-gradient(var(--g), var(--g-600)) left center / 4px 72% no-repeat; border-radius: 0; }
+/* Christmas: the gold star IS the accent — it sits in the padding, not over the first letter. */
+html[data-festival-style='christmas'] .st-row-head .st-h2 { padding-left: 26px; background: none; }
+html[data-festival-style='christmas'] .st-row-head .st-h2::before { left: 0; width: 18px; height: 18px; margin-top: -9px; opacity: 0.95; z-index: 0; }
+
+/* "See all": a quiet pill with an arrow, brand colour on hover. */
+.st-row-head .st-link { display: inline-flex; align-items: center; gap: 4px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink-2); font-size: 13px; transition: color 0.2s, border-color 0.2s, background 0.2s; }
+.st-row-head .st-link::after { content: '\203A'; font-size: 17px; line-height: 1; margin-top: -2px; transition: transform 0.2s; }
+.st-row-head .st-link:hover { text-decoration: none; color: var(--g); border-color: var(--g); background: var(--g-50); }
+.st-row-head .st-link:hover::after { transform: translateX(2px); }
+
+/* Product tiles: a hairline frame, and on hover the photo lifts with a soft shadow. */
+.st-tile-media { box-shadow: inset 0 0 0 1px rgba(15, 17, 17, 0.05); transition: box-shadow 0.25s, transform 0.25s; }
+.sh-trust-icon { transition: transform 0.25s, background 0.25s, color 0.25s; }
+.sh-brand { transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s; }
+@media (hover: hover) and (min-width: 769px) {
+  .st-tile:hover .st-tile-media { transform: translateY(-3px); box-shadow: inset 0 0 0 1px rgba(15, 17, 17, 0.05), 0 14px 26px -14px rgba(15, 17, 17, 0.35); }
+  .sh-trust-item:hover .sh-trust-icon { transform: scale(1.08); background: var(--g); color: #fff; }
+  .sh-brand:hover { transform: translateY(-2px); }
+}
+
+/* Sections rise in gently as they scroll into view. Browsers without scroll-
+   driven animations (and anyone asking for less motion) simply see them. Only
+   transform/opacity, so layout and CLS are untouched; a section already on
+   screen at load is past its range and shows fully. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .sh-content > :is(.st-row, .sh-trust, .sh-rv, .if-home) { animation: sh-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 40%; }
+  }
+}
+@keyframes sh-rise { from { opacity: 0.001; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .st-tile-media, .sh-trust-icon, .sh-brand, .st-row-head .st-link, .st-row-head .st-link::after { transition: none; }
+}
+@media (max-width: 768px) {
+  .sh-content > .st-card { border-radius: 12px; }
+  .st-row-head .st-h2 { padding-left: 11px; background-size: 3px 70%; }
+  html[data-festival-style='christmas'] .st-row-head .st-h2 { padding-left: 22px; }
+  html[data-festival-style='christmas'] .st-row-head .st-h2::before { width: 15px; height: 15px; margin-top: -7.5px; }
+  .st-row-head .st-link { padding: 5px 11px; font-size: 12.5px; }
+}

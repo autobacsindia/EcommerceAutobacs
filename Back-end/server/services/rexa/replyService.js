@@ -18,7 +18,7 @@ import { sendText } from '../whatsapp/provider.js';
 import { WhatsAppSendError } from '../whatsapp/whatsappClient.js';
 import { isOptedOut } from '../whatsapp/optOutService.js';
 import { REXA_TOOL_DEFS, runRexaTool, newToolContext } from './tools.js';
-import { checkReply, tidyReply } from './guard.js';
+import { checkReply, tidyReply, dropRepeats, linksIn } from './guard.js';
 import { isGreetingOnly, isFirstContact, dropOpeningGreeting } from './greeting.js';
 
 /**
@@ -84,6 +84,10 @@ export async function acceptInbound(msg, now = new Date()) {
     type: String(msg.message_type || 'text').slice(0, 20),
     name: typeof msg.contact_name === 'string' ? msg.contact_name : '',
     at: now,
+    // A photo / voice note / file: Waplify's link, so the panel can show it.
+    media: typeof msg.media_url === 'string' && /^https:\/\//i.test(msg.media_url)
+      ? { url: msg.media_url, mime: typeof msg.mime_type === 'string' ? msg.mime_type : '', filename: typeof msg.filename === 'string' ? msg.filename : '' }
+      : null,
   });
   // Stored whatever the assistant's mode: the sales panel is where people read and
   // answer these chats. Only the automatic reply waits on AI_REPLY_MODE — and with
@@ -444,7 +448,9 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
   }
 
   const history = conv.messages.filter((m) => !(m.dir === 'in' && m.state === 'pending'));
-  const ctx = newToolContext({ phone, teamOpen, now });
+  // Everything already sent to this customer (assistant, team, welcome): never again.
+  const sentTexts = history.filter((m) => m.dir === 'out' && (m.state === 'sent' || m.state === 'shadow')).map((m) => m.text);
+  const ctx = newToolContext({ phone, teamOpen, now, sentLinks: sentTexts.flatMap((t) => [...linksIn(t)]) });
   let out;
   try {
     out = await runLoop({
@@ -477,7 +483,17 @@ async function answer(phone, conv, pending, ids, config, { finalAttempt, now, fe
     return fixed('handover', 'unverified_reply', `Held back: ${verdict.detail}.`);
   }
 
-  return deliver(phone, conv, ids, { by: 'assistant', text: draft, handoff: ctx.handoff, tools: ctx.used }, plan, opts);
+  // Never the same product twice (owner 2026-12-16).
+  const customerText = pending.filter((m) => m.type === 'text').map((m) => m.text).join('\n');
+  const once = dropRepeats(draft, { earlierReplies: sentTexts, customerText });
+  if (once.skipped) {
+    await conversations.markInbound(phone, ids, 'skipped', REPEAT_NOTE);
+    if (ctx.handoff) await conversations.flagNeedsHuman(phone);
+    return { status: 'repeat' };
+  }
+  return deliver(phone, conv, ids, { by: 'assistant', text: once.text, handoff: ctx.handoff, tools: ctx.used }, plan, opts);
 }
+
+export const REPEAT_NOTE = 'The AI would only have repeated what was already sent. No reply.';
 
 export default { acceptInbound, enqueueReply, processReply, humanOnChat, REPLY_JOB };

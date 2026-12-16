@@ -122,6 +122,39 @@ describe('My Roav Points — own statement, order by order', () => {
     expect(me.body.policy.rating).toMatchObject({ minCount: 3, highMultiplier: 1.05, lowMultiplier: 0.9 });
   });
 
+  test('a return on an earlier month\'s order does not raise this month\'s return rate', async () => {
+    // Shape of the December 2026 report: three orders earned this month, a late
+    // extra on a November order, and a November order returned — its reversal
+    // lands here because November is locked. Before the fix this read
+    // "1 of 3 returned (33%)" and cut the whole month by ×0.95.
+    const dee = await makeUser('Dee', 'staff', { team: 'sales', subRole: 'lead', active: true });
+    const prev = addMonths(month, -1);
+    const mine = await Promise.all([1, 2, 3, 4, 5].map(() => insertOrder({ salesUser: dee.user._id, paymentStatus: 'paid', listDate: new Date() })));
+    const [o1, o2, o3, lateExtra, novReturned] = mine;
+    await IncentiveLedgerEntry.insertMany([
+      ledger(dee.user, o1, 400000, { inputs: earnInputs(200000) }),
+      ledger(dee.user, o2, 100000, { inputs: earnInputs(50000) }),
+      ledger(dee.user, o3, 100000, { inputs: earnInputs(50000) }),
+      ledger(dee.user, lateExtra, 3322, { component: 'extra', inputs: { landedLate: true } }),
+      ledger(dee.user, novReturned, -11571, { type: 'reverse', reason: 'return', inputs: { fraction: 1, earnMonth: prev } }),
+      ledger(dee.user, novReturned, -20000, { type: 'reverse', reason: 'return', component: 'order', inputs: { fraction: 1, earnMonth: prev } }),
+    ]);
+    const [me, totals] = await Promise.all([dee.s.get(`/me?month=${month}`), dee.s.get(`/me/totals?month=${month}`)]);
+    expect(me.body.statement).toMatchObject({ orders: 3, returnedOrders: 0, returnFactor: 1 });
+    // The points taken back still count: 4,000 + 1,000 + 1,000 + 33.22 − 115.71 − 200.
+    expect(me.body.statement.ledgerPoints).toBeCloseTo(5717.51, 2);
+    expect(me.body.statement.finalPoints).toBe(5718);
+    // The header counts the same 3 orders as the returns check (a late extra is not an order).
+    expect(totals.body).toMatchObject({ orders: 3, orderValue: 300000 });
+
+    // A return on one of THIS month's orders still counts: 1 of 3 → ×0.95.
+    await IncentiveLedgerEntry.insertMany([
+      ledger(dee.user, o3, -100000, { type: 'reverse', reason: 'return', inputs: { fraction: 1, earnMonth: month } }),
+    ]);
+    const after = await dee.s.get(`/me?month=${month}`);
+    expect(after.body.statement).toMatchObject({ orders: 3, returnedOrders: 1, returnFactor: 0.95 });
+  });
+
   test('another person\'s points cannot be read by changing an id', async () => {
     // A person parameter on /me/* is ignored: it is always the caller.
     const sneaky = await asha.s.get(`/me/orders?month=${month}&earnerKey=u:${bilal.user._id}`);
