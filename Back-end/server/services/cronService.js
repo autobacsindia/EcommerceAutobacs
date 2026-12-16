@@ -105,6 +105,7 @@ class CronService {
     import('./hr/leave/cronJobs.js').then((m) => m.scheduleHrLeaveJobs(this)).catch((err) => console.error('[CronService] HR leave grants NOT scheduled:', err.message));
     import('./hr/notify/cronJobs.js').then((m) => m.scheduleHrPushJobs(this)).catch((err) => console.error('[CronService] HR push jobs NOT scheduled:', err.message));
     import('./releaseSlots/trigger.js').then((m) => m.scheduleReleaseSlotTriggers(this)).catch((err) => console.error('[CronService] Release-slot trigger NOT scheduled:', err.message));
+    import('./releaseSlots/alertWatcher.js').then((m) => m.scheduleReleaseAlertWatcher(this)).catch((err) => console.error('[CronService] Release alert watcher NOT scheduled:', err.message));
     import('./supplierPortal/cronJobs.js').then((m) => m.schedulePartnerPushJobs(this)).catch((err) => console.error('[CronService] Partner push sweep NOT scheduled:', err.message));
 
     if (process.env.NODE_ENV !== 'test') {
