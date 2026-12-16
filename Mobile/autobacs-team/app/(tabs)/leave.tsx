@@ -13,7 +13,7 @@
  * added later to a waiting request. The server decides whether it is needed.
  */
 import { useRef, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, type LeaveBalance, type LeaveRequest } from '../../src/api';
 import { addDays, formatDay, istDate } from '../../src/lib/dates';
@@ -27,7 +27,7 @@ import {
 } from '../../src/lib/certificate';
 import { askCertificateSource, pickCertificate } from '../../src/ui/pickCertificate';
 import { colors, font, spacing } from '../../src/theme';
-import { Button, Card, Chip, ComingSoon, ErrorState, Field, Li, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
+import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, Field, Li, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
 import { DateField } from '../../src/ui/DateField';
 
 const year = () => Number(istDate().slice(0, 4));
@@ -49,7 +49,14 @@ export default function Leave() {
       ) : (
         <>
           <Balances items={balances.data.filter((b) => b.leaveType.paid)} />
-          <ApplyForm balances={balances.data} />
+          {balances.data.some((b) => b.leaveType.active) ? (
+            <ApplyForm balances={balances.data} />
+          ) : (
+            // No leave type set up: the form had nothing to pick and only said "Pick a leave type."
+            <Card>
+              <EmptyState icon="leaf-outline" title="Leave is not set up yet" message="HR has not added any leave types. Ask HR, then pull down to refresh." />
+            </Card>
+          )}
         </>
       )}
       {mine.data ? (
@@ -123,11 +130,22 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
   const [sent, setSent] = useState<LeaveRequest | null>(null);
   const [cert, setCert] = useState<PickedFile | null>(null);
   const attach = useAttachCertificate((r) => setSent(r));
-  // One id per filled-in form: a double tap or retry is one request.
-  const requestId = useRef(newClientId());
+  // One id per filled-in form: a double tap or a retry of the SAME form is one
+  // request. Changed dates/type/reason get a new id — reusing it made the server
+  // replay the first request and silently drop the edit.
+  const requestId = useRef<{ form: string; id: string } | null>(null);
 
   const leaveType = types.find((t) => t.id === typeId) ?? null;
-  const balance = balances.find((b) => b.leaveType.id === typeId);
+  // The server checks the balance of the year the leave is in: January leave
+  // asked in December must show next year's figure, not this year's.
+  const formYear = Number(from.slice(0, 4)) || year();
+  const yearBalances = useQuery({
+    queryKey: ['leave', 'balances', formYear],
+    queryFn: () => api.leaveBalances(formYear),
+    enabled: formYear !== year(),
+  });
+  const shownBalances = formYear === year() ? balances : yearBalances.data;
+  const balance = shownBalances?.find((b) => b.leaveType.id === typeId);
   const estimate = estimateHalfDays({ from, to, part });
   // The dates as the server will read them (reason does not matter for the clash).
   const draft = validateLeave({ leaveType, from, to, part, reason: 'preview' });
@@ -149,7 +167,7 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
     meta: { haptic: true },
     onSuccess: (r) => {
       setSent(r.request);
-      requestId.current = newClientId();
+      requestId.current = null;
       setReason('');
       // The leave is in; now send the certificate picked with the form (if any).
       // A failed upload never undoes the request: it can be added again later.
@@ -166,7 +184,9 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
       return;
     }
     setErrors({});
-    apply.mutate({ clientRequestId: requestId.current, ...check.input });
+    const form = JSON.stringify(check.input);
+    if (requestId.current?.form !== form) requestId.current = { form, id: newClientId() };
+    apply.mutate({ clientRequestId: requestId.current.id, ...check.input });
   };
 
   if (sent) {
@@ -213,13 +233,13 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
   return (
     <Card style={{ gap: spacing.md }}>
       <T kind="label">Apply for leave</T>
-      <Segmented
+      <TypePicker
+        types={types}
         value={typeId}
         onChange={(v) => {
           setTypeId(v);
           if (!types.find((t) => t.id === v)?.allowHalfDay) setPart('full');
         }}
-        options={types.slice(0, 4).map((t) => ({ value: t.id, label: t.name.replace(/ leave$/i, '') }))}
       />
       {errors.leaveType ? <T style={{ color: colors.bad }}>{errors.leaveType}</T> : null}
       <Row style={{ gap: spacing.md, alignItems: 'flex-start' }}>
@@ -286,6 +306,40 @@ function ApplyForm({ balances }: { balances: LeaveBalance[] }) {
         onPress={submit}
       />
     </Card>
+  );
+}
+
+/**
+ * Every active leave type, wrapping onto more rows. A 4-slot Segmented used to
+ * hide the 5th type (by name) as soon as HR added one, e.g. "Sick" behind "Comp off".
+ */
+function TypePicker({ types, value, onChange }: { types: LeaveBalance['leaveType'][]; value: string | null; onChange: (id: string) => void }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel="Leave type">
+      {types.map((t) => {
+        const on = t.id === value;
+        return (
+          <Pressable
+            key={t.id}
+            onPress={() => onChange(t.id)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: on }}
+            style={{
+              paddingVertical: 8,
+              paddingHorizontal: 14,
+              borderRadius: 999,
+              borderWidth: 1,
+              borderColor: on ? colors.green : colors.line,
+              backgroundColor: on ? colors.greenSoft : colors.card,
+            }}
+          >
+            <Text style={{ fontFamily: on ? font.bold : font.medium, fontSize: 14, color: on ? colors.green : colors.ink }}>
+              {t.name.replace(/ leave$/i, '')}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 

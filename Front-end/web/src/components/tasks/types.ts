@@ -130,6 +130,8 @@ export type Task = {
     decideNewDate?: boolean;
     /** Take on a task someone gave you, at its date. */
     accept?: boolean;
+    /** May open its team's folders and lists (own team, or the admin). Another team's space is a 403. */
+    lists?: boolean;
   };
   /** Set only when the due date needed a manager's approval (more than 9 days away). */
   dueApproval?: DueApproval | null;

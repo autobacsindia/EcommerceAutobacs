@@ -23,6 +23,7 @@ import { AlarmProvider } from '../src/alarms/AlarmProvider';
 import { registerForPush, setForegroundHandler, usePushTaps } from '../src/push/push';
 import { useMarkRead } from '../src/notifications/useInbox';
 import { useOtaUpdate } from '../src/updates/useOtaUpdate';
+import { wireAppFocus } from '../src/lib/freshness';
 import { reportMissingNativeModules } from '../src/lib/nativeModule';
 import { applyTheme, colors, currentTheme, font, spacing } from '../src/theme';
 import { resolveScheme, settingsStore, textScale, themeSwitch, useSettings } from '../src/settings';
@@ -31,6 +32,7 @@ import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui'
 SplashScreen.preventAutoHideAsync().catch(() => {});
 reportMissingNativeModules();
 setForegroundHandler();
+wireAppFocus();
 
 const queryClient = new QueryClient({
   // Haptics for writes, in one place: a failed write buzzes (unless the screen

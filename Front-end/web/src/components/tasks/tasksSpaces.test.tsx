@@ -204,6 +204,20 @@ describe('a task\'s list', () => {
     expect(get.mock.calls.filter((c) => (c[0] as string).startsWith('/staff/tasks/space'))).toHaveLength(1);
   });
 
+  it('another team\'s task (can.lists false) never asks for that team\'s space — the ask is a 403 in the server logs', async () => {
+    serve({ one: task({ list: 'l9', can: { ...can, lists: false } }) });
+    detail(task());
+    expect(await screen.findByText('In a Procurement list')).toBeInTheDocument();
+    expect(get.mock.calls.filter((c) => (c[0] as string).startsWith('/staff/tasks/space'))).toHaveLength(0);
+  });
+
+  it('...and with no list says "No list", still without asking', async () => {
+    serve({ one: task({ can: { ...can, lists: false } }) });
+    detail(task());
+    expect(await screen.findByText('No list')).toBeInTheDocument();
+    expect(get.mock.calls.filter((c) => (c[0] as string).startsWith('/staff/tasks/space'))).toHaveLength(0);
+  });
+
   it('...and one filed in a list there says so', async () => {
     serve({ one: task({ list: 'l9' }) });
     const base = get.getMockImplementation()!;
