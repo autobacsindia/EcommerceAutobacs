@@ -3,7 +3,10 @@ import conversations from '../../repositories/whatsappConversationRepository.js'
 import { toE164India } from '../../utils/identity.js';
 import { getWhatsAppConfig } from '../../config/whatsapp.js';
 import { isOptedOut } from '../whatsapp/optOutService.js';
-import { sendText, sendTemplate } from '../whatsapp/provider.js';
+import crypto from 'crypto';
+import { sendText, sendTemplate, sendImage } from '../whatsapp/provider.js';
+import { putPrivateAsset } from '../storage/privateUploads.js';
+import { r2PrivateUrl } from '../storage/privateAssetUrl.js';
 import { listWaplifyTemplates, syncWaplifyTemplates } from '../whatsapp/waplifyClient.js';
 import { WhatsAppSendError } from '../whatsapp/whatsappClient.js';
 import {
@@ -34,6 +37,20 @@ import { getAiReplyStyle } from '../../config/whatsappAssistant.js';
  */
 
 const KEY_RE = /^[A-Za-z0-9_-]{8,64}$/;
+/** Waplify / WhatsApp: a photo is a JPEG or PNG of 5 MB at most; a caption 1,024 characters. */
+export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+const CAPTION_MAX = 1024;
+export const PHOTO_FOLDER = 'whatsapp-chat'; // a PRIVATE prefix (storage/assetScope.js)
+// How long Waplify / Meta may fetch the photo we send. Meta fetches it at send time.
+const PHOTO_LINK_TTL_S = 2 * 60 * 60;
+
+/** JPEG or PNG by its first bytes (never the file name or the browser's word). */
+export function photoMimeOf(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 8) return null;
+  if (buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) return 'image/jpeg';
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) return 'image/png';
+  return null;
+}
 const MAX_PARAM = 500;
 const TEMPLATE_CACHE_MS = 2 * 60 * 1000;
 // "Refresh list" and a send of a name we do not know re-read Waplify, but never more
@@ -158,9 +175,20 @@ export const fillTemplate = (body, params) => String(body || '')
 
 // ── send ────────────────────────────────────────────────────────────────────
 
-function readInput({ text, template, params, clientKey }) {
+function readInput({ text, template, params, clientKey, photo }) {
   const key = typeof clientKey === 'string' ? clientKey : '';
   if (!KEY_RE.test(key)) throw fail('Missing send key. Reload the page and try again.', 400);
+  if (photo) {
+    if (typeof template === 'string' && template.trim()) throw fail('Send a photo or a template, not both.', 400);
+    const buffer = photo.buffer;
+    if (!Buffer.isBuffer(buffer) || !buffer.length) throw fail('The photo is empty. Try again.', 400);
+    if (buffer.length > PHOTO_MAX_BYTES) throw fail('The photo is too large (5 MB at most).', 400);
+    const mime = photoMimeOf(buffer);
+    if (!mime) throw fail('WhatsApp takes a JPG or PNG photo here.', 400);
+    const caption = typeof text === 'string' ? text.trim() : '';
+    if (caption.length > CAPTION_MAX) throw fail('A photo caption can be 1,024 characters at most.', 400);
+    return { key, photo: { buffer, mime }, caption };
+  }
   const hasText = typeof text === 'string' && text.trim() !== '';
   const hasTemplate = typeof template === 'string' && template.trim() !== '';
   if (hasText === hasTemplate) throw fail('Write a message or pick a template (one of the two).', 400);
@@ -203,7 +231,12 @@ export async function sendStaffReply(rawPhone, user, input, { fetchImpl, now = n
 
   let body;
   let template = null;
-  if (want.text) {
+  if (want.photo) {
+    if (!windowOpen(conv, now)) {
+      throw fail('It has been more than 24 hours since this customer last wrote, so WhatsApp only allows an approved template now. Photos can be sent again once they reply.', 422);
+    }
+    body = want.caption;
+  } else if (want.text) {
     if (!windowOpen(conv, now)) {
       throw fail('It has been more than 24 hours since this customer last wrote, so WhatsApp only allows an approved template now. Pick one under "Send a template".', 422);
     }
@@ -229,6 +262,7 @@ export async function sendStaffReply(rawPhone, user, input, { fetchImpl, now = n
   const claim = await conversations.claimStaffSend(
     phone, want.key, {
       text: body, template: template?.name, staff: user._id, staffName: user.name,
+      ...(want.photo ? { type: 'image' } : {}),
       // salesman: the AI goes quiet on its own while this reply is recent — no pause.
       pause: getAiReplyStyle() !== 'salesman',
     }, now,
@@ -237,10 +271,37 @@ export async function sendStaffReply(rawPhone, user, input, { fetchImpl, now = n
   // Replying on a chat nobody owns makes it yours.
   if (!conv.owner) await claimIfUnowned(phone, user, now).catch((err) => console.warn(`[SalesChat] Could not claim ${tail(phone)}: ${err.message}`));
 
+  // A photo: our private copy first (the panel shows it, and Waplify fetches it from a
+  // short-lived signed link). Stored even in practice mode, so the draft shows the photo.
+  let stored = null;
+  if (want.photo) {
+    try {
+      const ext = want.photo.mime === 'image/png' ? 'png' : 'jpg';
+      stored = await putPrivateAsset({
+        buffer: want.photo.buffer,
+        folder: PHOTO_FOLDER,
+        basename: `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${ext}`,
+        contentType: want.photo.mime,
+        // Cloudinary (dev only; production is R2's private bucket): a public link with a
+        // random name, because Waplify must be able to fetch it.
+        cloudinaryPrivate: false,
+      });
+    } catch (err) {
+      const note = 'Not sent: the photo could not be saved. Try again.';
+      await conversations.settleStaffSend(phone, want.key, { state: 'failed', note }).catch(() => {});
+      console.warn(`[SalesChat] Photo for ${tail(phone)} could not be stored: ${err.message}`);
+      return { outcome: 'failed', reason: note, chat: await getChat(phone, { user, now }) };
+    }
+  }
+  const media = stored
+    ? { publicId: stored.publicId, provider: stored.provider, mime: want.photo.mime, ...(stored.url ? { storedUrl: stored.url } : {}) }
+    : undefined;
+
   const testOnly = cfg.testRecipients && !cfg.testRecipients.has(phone);
   if (cfg.mode !== 'live' || testOnly) {
     await conversations.settleStaffSend(phone, want.key, {
       state: 'shadow',
+      media,
       note: testOnly ? 'Not sent: only the test numbers receive WhatsApp messages right now.' : 'Not sent: WhatsApp is in practice mode.',
     });
     return { outcome: 'shadow', chat: await getChat(phone, { user, now }) };
@@ -248,11 +309,20 @@ export async function sendStaffReply(rawPhone, user, input, { fetchImpl, now = n
 
   try {
     const msg = { to: phone, contactName: conv.contactName };
-    const { messageId } = template
-      ? await sendTemplate({ ...msg, template: template.name, params: want.params, language: cfg.language }, cfg, fetchImpl)
-      : await sendText({ ...msg, text: body }, cfg, fetchImpl);
-    await conversations.settleStaffSend(phone, want.key, { state: 'sent', waId: messageId });
-    console.log(`[SalesChat] Staff reply sent to ${tail(phone)} by ${user._id}${template ? ' (template)' : ''}`);
+    let sent;
+    if (stored) {
+      const mediaUrl = stored.provider === 'r2'
+        ? await r2PrivateUrl({ key: stored.publicId, ttlSeconds: PHOTO_LINK_TTL_S, contentType: want.photo.mime })
+        : stored.url;
+      sent = await sendImage({ ...msg, mediaUrl, caption: body }, cfg, fetchImpl);
+    } else if (template) {
+      sent = await sendTemplate({ ...msg, template: template.name, params: want.params, language: cfg.language }, cfg, fetchImpl);
+    } else {
+      sent = await sendText({ ...msg, text: body }, cfg, fetchImpl);
+    }
+    const { messageId } = sent;
+    await conversations.settleStaffSend(phone, want.key, { state: 'sent', waId: messageId, media });
+    console.log(`[SalesChat] Staff reply sent to ${tail(phone)} by ${user._id}${template ? ' (template)' : ''}${stored ? ' (photo)' : ''}`);
     return { outcome: 'sent', chat: await getChat(phone, { user, now }) };
   } catch (err) {
     let note;
@@ -263,7 +333,7 @@ export async function sendStaffReply(rawPhone, user, input, { fetchImpl, now = n
     } else {
       note = `Not sent: ${String(err.message || 'unknown error').slice(0, 250)}`;
     }
-    await conversations.settleStaffSend(phone, want.key, { state: 'failed', note }).catch(() => {});
+    await conversations.settleStaffSend(phone, want.key, { state: 'failed', note, media }).catch(() => {});
     console.warn(`[SalesChat] Staff reply to ${tail(phone)} failed: ${err.message}`);
     if (!(err instanceof WhatsAppSendError)) throw err;
     return { outcome: 'failed', reason: note, chat: await getChat(phone, { user, now }) };

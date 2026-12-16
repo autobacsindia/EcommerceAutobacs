@@ -26,7 +26,56 @@ export interface ChatMessage {
   template?: string | null;
   /** The English a salesperson asked for ("Translate"), kept on the message. */
   translation?: MessageTranslation | null;
+  /** A photo / voice note / file is on the message; its bytes come from mediaHref(). */
+  media?: { mime: string | null } | null;
   at: string;
+}
+
+/** The photo / file on a message, streamed through our API (never Waplify's link). */
+export const mediaHref = (phone: string, messageId: string) =>
+  `/api/v1/staff/whatsapp-chats/${encodeURIComponent(phone)}/messages/${encodeURIComponent(messageId)}/media`;
+
+/** How to show a message's media: a photo, a voice note / audio, a video, or a file. */
+export function mediaKind(m: Pick<ChatMessage, 'type' | 'media'>): 'image' | 'audio' | 'video' | 'file' | null {
+  if (!m.media) return null;
+  const mime = m.media.mime || '';
+  if (mime.startsWith('image/') || (!mime && (m.type === 'image' || m.type === 'sticker'))) return 'image';
+  if (mime.startsWith('audio/') || (!mime && (m.type === 'audio' || m.type === 'voice'))) return 'audio';
+  if (mime.startsWith('video/') || (!mime && m.type === 'video')) return 'video';
+  return 'file';
+}
+
+/** WhatsApp (through Waplify) takes a JPEG or PNG photo of 5 MB at most. */
+export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+const PHOTO_MAX_SIDE = 2048;
+
+/** Must this picture be re-drawn as a JPEG before sending (wrong type or too big)? */
+export const needsReencode = (file: { type: string; size: number }) =>
+  !['image/jpeg', 'image/png'].includes(file.type) || file.size > PHOTO_MAX_BYTES;
+
+/**
+ * A picture ready to send: JPEG/PNG under 5 MB go as they are; anything else (a WebP,
+ * a huge camera photo, a screenshot paste) is re-drawn as a JPEG, at most 2048 px on
+ * the long side. Throws a plain message when the browser cannot read the picture.
+ */
+export async function preparePhoto(file: File): Promise<Blob> {
+  if (!file.type.startsWith('image/')) throw new Error('Only photos can be sent here.');
+  if (!needsReencode(file)) return file;
+  const bitmap = await createImageBitmap(file).catch(() => { throw new Error('This picture could not be read. Save it as a JPG or PNG and try again.'); });
+  const scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('This picture could not be read. Save it as a JPG or PNG and try again.');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  for (const quality of [0.85, 0.7, 0.5]) {
+    const blob = await new Promise<Blob | null>((r) => { canvas.toBlob(r, 'image/jpeg', quality); });
+    if (blob && blob.size <= PHOTO_MAX_BYTES) return blob;
+  }
+  throw new Error('The photo is too large to send (5 MB at most).');
 }
 
 export interface MessageTranslation { text: string; lang: string; language: string | null }
