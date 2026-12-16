@@ -621,6 +621,9 @@ export function shape(t, viewer, { full = false, today = todayIST(), now = timeI
       askNewDate: open && !!t.dueOn && !t.personal && isDoing(viewer, t) && lr?.status !== 'pending',
       decideNewDate: open && lr?.status === 'pending' && mayDecideNewDate(viewer, t),
       accept: awaitsAccept(viewer, t) && lr?.status !== 'pending',
+      // Open its team's folders and lists (GET /staff/tasks/space): its own team, or the admin.
+      // Without it the panel shows the list as plain text and never asks (that ask is a 403).
+      lists: !!t.team && (isAdmin(viewer) || teamOf(viewer) === t.team),
     },
     ...(full && {
       files: (t.files || []).map((f) => ({

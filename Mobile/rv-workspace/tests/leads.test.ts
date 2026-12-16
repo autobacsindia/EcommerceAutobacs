@@ -1,4 +1,4 @@
-import { asksNextDate, deadlineLine, followUpProblem, istAt, nextChoices, type FollowUpForm } from '../src/lib/leads';
+import { asksNextDate, deadlineLine, followUpProblem, istAt, LEAD_SOURCES, nextChoices, type FollowUpForm } from '../src/lib/leads';
 import { followUpBody, leadListPath } from '../src/api/leads';
 
 const form = (f: Partial<FollowUpForm>): FollowUpForm => ({ status: '', note: '', nextAt: '', lateReason: '', ...f });
@@ -75,5 +75,20 @@ describe('lead requests', () => {
     expect(followUpBody({ status: 'no_response', note: '', nextAt: '2026-12-02T05:30:00.000Z', lateReason: '  ' }))
       .toEqual({ status: 'no_response', note: '', nextAt: '2026-12-02T05:30:00.000Z' });
     expect(followUpBody({ status: 'converted', note: '', lateReason: ' Was on leave ' })).toEqual({ status: 'converted', note: '', lateReason: 'Was on leave' });
+  });
+});
+
+describe('lead sources (same tabs as RV web Follow-ups)', () => {
+  test('a source goes to the website list as ?source=; All sends none', () => {
+    const qs = (path: string) => new URLSearchParams(path.split('?')[1]);
+    expect(qs(leadListPath('website', { view: 'mine', source: 'whatsapp_chat' })).get('source')).toBe('whatsapp_chat');
+    expect(qs(leadListPath('website', { view: 'mine', source: '' })).get('source')).toBeNull();
+    expect(qs(leadListPath('meta', { view: 'mine', source: 'whatsapp_chat' })).get('source')).toBeNull();
+  });
+
+  test('every source is one the server knows', () => {
+    const known = ['consultation', 'payment_pending', 'payment_failed', 'payment_cancelled', 'order_cancelled', 'cart_abandoned', 'whatsapp_chat'];
+    for (const o of LEAD_SOURCES) for (const s of o.value.split(',').filter(Boolean)) expect(known).toContain(s);
+    expect(LEAD_SOURCES[0]).toEqual({ value: '', label: 'All' });
   });
 });

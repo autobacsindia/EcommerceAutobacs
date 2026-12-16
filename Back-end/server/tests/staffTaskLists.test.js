@@ -138,6 +138,19 @@ describe('seeing a space', () => {
     await status(400, () => lists.getSpace(admin));
   });
 
+  it('a task says whether its viewer may open its team\'s space (can.lists): own team and the admin yes, another team no', async () => {
+    // Given to a salesperson by procurement: the task is in Sales, and Priya (procurement) still sees it as its giver.
+    const t = await give(priya, { assigneeId: String(sam._id) });
+    const seen = async (who) => (await tasks.getTask(who, t.id)).can.lists;
+    expect(t.team).toBe('sales');
+    expect(await seen(sam)).toBe(true);
+    expect(await seen(admin)).toBe(true);
+    expect(await seen(priya)).toBe(false);
+    // And that matches the server: Priya asking for the Sales space is the 403 the panel no longer makes.
+    await status(403, () => lists.getSpace(priya, t.team));
+    expect((await tasks.getTask(priya, (await give(priya, { assigneeId: String(arun._id) })).id)).can.lists).toBe(true);
+  });
+
   it('the list filter shows one list, or the tasks in none, inside the team only', async () => {
     const bosch = await add(priya, { name: 'Bosch orders' });
     await give(priya, { assigneeId: String(arun._id), listId: bosch.id, title: 'in bosch' });

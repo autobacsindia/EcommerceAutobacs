@@ -1,12 +1,12 @@
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, ApiError, errorMessage, type SalaryStructure } from '../../src/api';
 import { formatMonth } from '../../src/lib/dates';
 import { formatPaise } from '../../src/lib/format';
 import { colors } from '../../src/theme';
-import { Card, ComingSoon, EmptyState, ErrorState, FadeIn, Li, Screen, SkeletonList, T } from '../../src/ui';
+import { Button, Card, ComingSoon, EmptyState, ErrorState, FadeIn, Li, Screen, SkeletonList, T } from '../../src/ui';
 
 const PAYSLIPS_KEY = ['payslips'] as const;
 const SALARY_KEY = ['my-salary'] as const;
@@ -53,9 +53,17 @@ function MySalary() {
 }
 
 export default function Payslips() {
-  const q = useQuery({ queryKey: PAYSLIPS_KEY, queryFn: () => api.payslips() });
+  const qc = useQueryClient();
+  // Keyset pages of 24: older payslips used to be unreachable past the first page.
+  const q = useInfiniteQuery({
+    queryKey: PAYSLIPS_KEY,
+    queryFn: ({ pageParam }) => api.payslips(pageParam ?? undefined),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor ?? null,
+  });
+  const items = q.data?.pages.flatMap((p) => p.items) ?? [];
   return (
-    <Screen onRefresh={() => q.refetch()}>
+    <Screen onRefresh={() => Promise.all([q.refetch(), qc.refetchQueries({ queryKey: SALARY_KEY })])}>
       <T kind="h1">Pay</T>
       <MySalary />
       <T kind="h2">Payslips</T>
@@ -67,12 +75,12 @@ export default function Payslips() {
         ) : (
           <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
         )
-      ) : q.data.items.length ? (
+      ) : items.length ? (
         <FadeIn>
           <Card style={{ paddingVertical: 4 }}>
-            {q.data.items.map((p, i) => (
+            {items.map((p, i) => (
               <Pressable key={p.id} onPress={() => router.push({ pathname: '/payslip/[id]', params: { id: p.id } })} accessibilityRole="button">
-                <Li last={i === q.data.items.length - 1}>
+                <Li last={i === items.length - 1}>
                   <View>
                     <T kind="bodyBold">{formatMonth(p.month)}</T>
                     <T kind="small">{p.kind === 'final_settlement' ? 'Final settlement' : 'Monthly salary'}</T>
@@ -85,6 +93,9 @@ export default function Payslips() {
               </Pressable>
             ))}
           </Card>
+          {q.hasNextPage ? (
+            <Button label="Show older" variant="ghost" loading={q.isFetchingNextPage} onPress={() => void q.fetchNextPage()} />
+          ) : null}
         </FadeIn>
       ) : (
         <Card>

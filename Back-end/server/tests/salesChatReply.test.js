@@ -18,7 +18,7 @@ const { default: User } = await import('../models/User.js');
 const { default: WhatsAppConversation } = await import('../models/WhatsAppConversation.js');
 const { default: conversations } = await import('../repositories/whatsappConversationRepository.js');
 const { default: optOuts } = await import('../repositories/whatsappOptOutRepository.js');
-const { _resetTemplateCache, fillTemplate } = await import('../services/rexa/staffReplyService.js');
+const { _resetTemplateCache, fillTemplate, listReplyTemplates } = await import('../services/rexa/staffReplyService.js');
 
 jest.setTimeout(120000);
 
@@ -47,6 +47,8 @@ const send = (token, body, phone = RAVI) => request(app).post(`${CHATS}/${encode
 // Waplify double
 let calls;
 let next;
+let templatePage; // (page: number) => response; defaults to TEMPLATES on page 1
+let syncReply; // POST /templates/sync (Waplify pulls the templates from Meta)
 const TEMPLATES = [
   { name: 'follow_up', status: 'APPROVED', body: 'Hi {{1}}, this is {{2}} from Autobacs. Still looking for {{3}}?', variable_count: 3 },
   { name: 'draft_one', status: 'PENDING', body: 'Not yet', variable_count: 0 },
@@ -67,9 +69,13 @@ beforeEach(async () => {
   _resetTemplateCache();
   calls = [];
   next = [];
+  templatePage = (page) => respond(200, { templates: page === 1 ? TEMPLATES : [] });
+  syncReply = () => respond(200, { status: 'success', summary: { total_meta_templates: 3, created: 0, updated: 0, deleted: 0 } });
   jest.spyOn(global, 'fetch').mockImplementation(async (url, init = {}) => {
     calls.push({ url: String(url), method: init.method, body: init.body ? JSON.parse(init.body) : null });
-    if (String(url).endsWith('/api/v1/templates/')) return respond(200, { templates: TEMPLATES });
+    if (String(url).endsWith('/api/v1/templates/sync')) return syncReply();
+    const tpl = String(url).match(/\/api\/v1\/templates\/\?page=(\d+)&limit=(\d+)$/);
+    if (tpl) return templatePage(Number(tpl[1]), Number(tpl[2]));
     // Let a second, concurrent request reach the claim while this one is "on the wire".
     await new Promise((r) => { setTimeout(r, 30); });
     return next.length ? next.shift() : respond(200, { status: 'success', message_id: `wamid.out${calls.length}` });
@@ -81,7 +87,8 @@ beforeEach(async () => {
 afterEach(() => { jest.restoreAllMocks(); });
 afterAll(() => { process.env = ENV; });
 
-const sends = () => calls.filter((c) => c.method === 'POST');
+const sends = () => calls.filter((c) => c.method === 'POST' && !c.url.endsWith('/templates/sync'));
+const syncs = () => calls.filter((c) => c.url.endsWith('/api/v1/templates/sync'));
 
 describe('inside the 24-hour window', () => {
   it('sends free text through Waplify, stores who wrote it, and the assistant goes quiet', async () => {
@@ -171,6 +178,11 @@ describe('after 24 hours', () => {
     expect(list.status).toBe(200);
     expect(list.body.templates.map((t) => t.name)).toEqual(['follow_up']);
     expect(list.body.templates[0].variables).toBe(3);
+    // The others are not hidden: each says why it cannot be sent from here.
+    expect(list.body.unavailable).toEqual([
+      { name: 'draft_one', why: expect.stringMatching(/waiting for meta/i) },
+      { name: 'with_photo', why: expect.stringMatching(/photo/i) },
+    ]);
 
     const res = await send(sales, { template: 'follow_up', params: ['Ravi', 'Anu', 'Thar mats'], clientKey: key() });
     expect(res.status).toBe(200);
@@ -187,6 +199,102 @@ describe('after 24 hours', () => {
     expect((await send(sales, { template: 'with_photo', params: [], clientKey: key() })).status).toBe(422);
     expect((await send(sales, { template: 'follow_up', params: ['Ravi', '', 'mats'], clientKey: key() })).status).toBe(400);
     expect(sends()).toHaveLength(0);
+  });
+});
+
+describe('templates stay in step with Waplify (2026-12-16: "approved but not found")', () => {
+  const tpl = (i) => ({ id: `t${i}`, name: `t_${String(i).padStart(3, '0')}`, status: 'APPROVED', body: 'Hi {{1}}', variable_count: 1 });
+  const templateCalls = () => calls.filter((c) => c.method === 'GET' && c.url.includes('/api/v1/templates/'));
+
+  it('reads EVERY page: a template on page 2 is listed and can be sent', async () => {
+    const all = Array.from({ length: 150 }, (_, i) => tpl(i + 1));
+    templatePage = (page, limit) => respond(200, { templates: all.slice((page - 1) * limit, page * limit), total: all.length });
+    await say(new Date(Date.now() - 25 * HOUR));
+    const list = await request(app).get(`${CHATS}/templates`).set('Authorization', `Bearer ${sales}`);
+    expect(list.body.templates).toHaveLength(150);
+    expect(templateCalls().map((c) => c.url.split('?')[1])).toEqual(['page=1&limit=100', 'page=2&limit=100']);
+    const res = await send(sales, { template: 't_150', params: ['Ravi'], clientKey: key() });
+    expect(res.status).toBe(200);
+    expect(sends()[0].body).toMatchObject({ template_name: 't_150' });
+  });
+
+  it('an API that ignores ?page (same page every time) neither loops nor duplicates', async () => {
+    const page = Array.from({ length: 100 }, (_, i) => tpl(i + 1));
+    templatePage = () => respond(200, { templates: page });
+    const out = await listReplyTemplates();
+    expect(out.templates).toHaveLength(100);
+    expect(templateCalls()).toHaveLength(2);
+  });
+
+  it('approved in Meta but not yet in Waplify: a send asks Waplify to sync, then finds and sends it', async () => {
+    await listReplyTemplates({ now: new Date(Date.now() - 60_000) }); // cached a minute ago
+    let synced = false;
+    syncReply = () => { synced = true; return respond(200, { status: 'success', summary: { total_meta_templates: 4, created: 1 } }); };
+    templatePage = (p) => respond(200, { templates: p === 1 ? [...TEMPLATES, ...(synced ? [tpl(7)] : [])] : [] });
+    await say(new Date(Date.now() - 25 * HOUR));
+    const res = await send(sales, { template: 't_007', params: ['Ravi'], clientKey: key() });
+    expect(res.status).toBe(200);
+    expect(syncs()).toHaveLength(1);
+    expect(sends()).toHaveLength(1);
+    expect(sends()[0].body).toMatchObject({ template_name: 't_007' });
+  });
+
+  it('a failed sync still lists what Waplify has, and a sync is asked at most once a minute', async () => {
+    syncReply = () => respond(500, { detail: 'meta down' });
+    const t0 = Date.now();
+    const out = await listReplyTemplates({ now: new Date(t0), fresh: true });
+    expect(out.templates.map((t) => t.name)).toEqual(['follow_up']);
+    await listReplyTemplates({ now: new Date(t0 + 20_000), fresh: true }); // re-read, no second sync
+    expect(syncs()).toHaveLength(1);
+    await listReplyTemplates({ now: new Date(t0 + 70_000), fresh: true });
+    expect(syncs()).toHaveLength(2);
+  });
+
+  it('a plain list never asks Waplify to sync (only Refresh / a send miss does)', async () => {
+    await request(app).get(`${CHATS}/templates`).set('Authorization', `Bearer ${sales}`);
+    expect(syncs()).toHaveLength(0);
+  });
+
+  it('"Refresh list" re-reads Waplify, but not more than every 15 seconds', async () => {
+    const t0 = Date.now();
+    await listReplyTemplates({ now: new Date(t0) });
+    await listReplyTemplates({ now: new Date(t0 + 5_000), fresh: true }); // too soon: cached
+    expect(templateCalls()).toHaveLength(1);
+    await listReplyTemplates({ now: new Date(t0 + 20_000), fresh: true });
+    expect(templateCalls()).toHaveLength(2);
+    const res = await request(app).get(`${CHATS}/templates?fresh=1`).set('Authorization', `Bearer ${sales}`);
+    expect(res.status).toBe(200);
+    expect(res.body.fetchedAt).toEqual(expect.any(String));
+  });
+
+  it('Waplify down after a good read: the last list is still shown, with why', async () => {
+    const t0 = Date.now();
+    await listReplyTemplates({ now: new Date(t0) });
+    templatePage = () => respond(503, { detail: 'busy' });
+    const out = await listReplyTemplates({ now: new Date(t0 + 10 * 60_000) });
+    expect(out.templates.map((t) => t.name)).toEqual(['follow_up']);
+    expect(out.reason).toMatch(/last list/i);
+  });
+
+  it('Waplify down with nothing cached: an empty list and a clear reason, never a 500', async () => {
+    templatePage = () => respond(401, { detail: 'bad key' });
+    const res = await request(app).get(`${CHATS}/templates`).set('Authorization', `Bearer ${sales}`);
+    expect(res.status).toBe(200);
+    expect(res.body.templates).toEqual([]);
+    expect(res.body.reason).toMatch(/refresh list/i);
+  });
+
+  it('a named-blank template and a rejected one are listed as unavailable with why', async () => {
+    templatePage = (p) => respond(200, p === 1 ? [
+      { name: 'named_one', status: 'APPROVED', body: 'Hi {{name}}', parameter_format: 'NAMED' },
+      { name: 'bad_one', status: 'REJECTED', body: 'x' },
+    ] : []);
+    const out = await listReplyTemplates();
+    expect(out.templates).toEqual([]);
+    expect(out.unavailable).toEqual([
+      { name: 'bad_one', why: expect.stringMatching(/rejected/i) },
+      { name: 'named_one', why: expect.stringMatching(/named blanks/i) },
+    ]);
   });
 });
 

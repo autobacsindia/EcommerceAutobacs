@@ -8,6 +8,7 @@ import { Alert, Linking, Platform, Switch, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
+import { refreshScreenData } from '../src/lib/freshness';
 import { useQueryClient } from '@tanstack/react-query';
 import type { AttendanceStatus } from '../src/api';
 import { useEmployee, useSession } from '../src/auth/session';
@@ -89,7 +90,9 @@ export default function SettingsScreen() {
           } catch {
             // the lists below are still refreshed
           }
-          void qc.resetQueries();
+          // Reload every screen's lists but keep the session (me, caps): a full
+          // reset blanked the whole app and, offline, stuck it on an error card.
+          void refreshScreenData(qc);
           setMsg(freed ? `Cache cleared (${formatBytes(freed)}).` : 'Cache cleared.');
         },
       },

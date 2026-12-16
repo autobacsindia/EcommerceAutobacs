@@ -33,6 +33,8 @@ const STOCK_WORDS = {
   backorder: 'on backorder (can be ordered now, ships when it is back in stock; no date known)',
 };
 
+const normLink = (l) => String(l).replace(/[.,;:!?…।*_~]+$/u, '').replace(/\/+$/, '').toLowerCase();
+
 /** Sprocket's product rows (name, price, stock + a ref) → rows with the public link. */
 function toCustomerProducts(out, refs, ctx) {
   const origin = storefrontOrigin();
@@ -40,7 +42,12 @@ function toCustomerProducts(out, refs, ctx) {
   const products = (out.products || []).slice(0, MAX_PRODUCTS).map((p) => {
     const href = hrefs.get(p.ref);
     const link = origin && href ? `${origin}${href}` : null;
-    if (link) ctx.links.add(link);
+    // Already sent in this chat (owner 2026-12-16): no link again, so it cannot be repeated.
+    const repeat = !!link && ctx.sentLinks?.has(normLink(link));
+    if (link && !repeat) ctx.links.add(link);
+    if (repeat) {
+      return { name: p.name, alreadySentInThisChat: true, note: 'Already sent in this chat. Do not send it again; say "the one I sent above".' };
+    }
     return {
       name: p.name,
       brand: p.brand,
@@ -256,8 +263,11 @@ export function validateRexaInput(name, input) {
  * A fresh per-reply context. `phone` is the sender (from the webhook) and is the only
  * identity any tool acts on.
  */
-export const newToolContext = ({ phone, teamOpen, now = new Date() }) => ({
+export const newToolContext = ({ phone, teamOpen, now = new Date(), sentLinks = [] }) => ({
   phone, teamOpen, now,
+  // Links already sent to this customer in this chat (normalised): products behind them
+  // come back marked alreadySentInThisChat, with no link.
+  sentLinks: new Set([...sentLinks].map(normLink)),
   links: new Set(), // every link a tool returned this reply
   results: [], // every tool result's JSON this reply (the guard reads the amounts)
   used: [], // tool names, for the staff view

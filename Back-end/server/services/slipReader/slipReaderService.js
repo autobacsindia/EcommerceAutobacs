@@ -216,7 +216,11 @@ export async function readSlip(actor, file, { expectedAmount, excludeId } = {}) 
   if (expected && fields.amount && paise(expected) !== paise(fields.amount)) {
     warnings.push({ code: 'amount_mismatch', message: `The slip shows ${inr(fields.amount)}, but this payment is ${inr(expected)}. Check the slip before saving.` });
   }
-  if (fields.reference) {
+  if (!fields.reference) {
+    // Common on UPI success screens. The amount can still be matched, but there is
+    // no UTR to check for reuse — Accounts should know that before trusting it.
+    warnings.push({ code: 'no_reference', message: 'No UTR / transaction ID is shown on this slip — type it from the bank or app history if you have it.' });
+  } else {
     const usedOn = await findReferenceUse(fields.reference, { excludeId });
     if (usedOn) warnings.push({ code: 'duplicate_reference', message: `This UTR / reference is already used on ${usedOn}. Check you have the right slip.` });
   }

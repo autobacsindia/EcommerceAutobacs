@@ -1,17 +1,18 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ClipboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Languages, Loader2, Send, Undo2 } from 'lucide-react';
+import { ImagePlus, Languages, Loader2, RefreshCw, Send, Undo2, X } from 'lucide-react';
+import { postForm } from '@/lib/postForm';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import {
-  fillTemplate, newSendKey, defaultReplyLanguage, REPLY_LANGUAGES, type ChatDetail, type TemplateList,
+  fillTemplate, newSendKey, preparePhoto, defaultReplyLanguage, REPLY_LANGUAGES, type ChatDetail, type TemplateList,
 } from './chatTypes';
 
-type SendBody = { text: string } | { template: string; params: string[] };
+type SendBody = { text: string } | { template: string; params: string[] } | { photo: Blob; caption: string };
 interface SendResult { outcome: 'sent' | 'shadow' | 'duplicate' | 'failed'; chat: ChatDetail }
 
 const OUTCOME_NOTE: Record<string, string> = {
@@ -37,8 +38,31 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
   // Translate to the customer's language: fills the box, never sends.
   const [lang, setLang] = useState(() => defaultReplyLanguage(chat.customerLanguage));
   const [original, setOriginal] = useState<string | null>(null);
+  // A photo to send (pasted, attached or dropped), with its preview. The text box
+  // becomes its caption.
+  const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
   const reply = chat.reply;
   const freeText = !!reply?.windowOpen;
+
+  const takePhoto = async (file: File | null | undefined) => {
+    if (!file) return;
+    try {
+      const blob = await preparePhoto(file);
+      setPhoto({ blob, url: URL.createObjectURL(blob) });
+      setError('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'This picture could not be read.');
+    }
+  };
+  // Paste a screenshot or copied photo straight into the box, like WhatsApp.
+  const onPaste = (e: ClipboardEvent) => {
+    const item = Array.from(e.clipboardData?.items ?? []).find((i) => i.kind === 'file' && i.type.startsWith('image/'));
+    if (!item) return;
+    e.preventDefault();
+    void takePhoto(item.getAsFile());
+  };
 
   const templates = useQuery({
     queryKey: staffKeys.whatsappTemplates(),
@@ -48,11 +72,27 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
   });
   const picked = templates.data?.templates.find((t) => t.name === template) ?? null;
 
+  // "Refresh list": Waplify pulls the templates from Meta, then we read them again.
+  // For a template that was approved minutes ago and is not in the list yet.
+  const refresh = useMutation({
+    mutationFn: () => apiClient.get<TemplateList>('/staff/whatsapp-chats/templates?fresh=1'),
+    onSuccess: (res) => queryClient.setQueryData(staffKeys.whatsappTemplates(), res),
+  });
+
   const send = useMutation({
-    mutationFn: (body: SendBody) => apiClient.post<SendResult>(
-      `/staff/whatsapp-chats/${encodeURIComponent(phone)}/reply`,
-      { ...body, clientKey: key.current },
-    ),
+    mutationFn: (body: SendBody) => {
+      if ('photo' in body) {
+        const form = new FormData();
+        form.append('clientKey', key.current);
+        if (body.caption.trim()) form.append('caption', body.caption);
+        form.append('photo', body.photo, body.photo.type === 'image/png' ? 'photo.png' : 'photo.jpg');
+        return postForm<SendResult>(`/staff/whatsapp-chats/${encodeURIComponent(phone)}/reply-photo`, form);
+      }
+      return apiClient.post<SendResult>(
+        `/staff/whatsapp-chats/${encodeURIComponent(phone)}/reply`,
+        { ...body, clientKey: key.current },
+      );
+    },
     onSuccess: (res) => {
       key.current = newSendKey();
       setError('');
@@ -61,6 +101,7 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
       setOriginal(null);
       setTemplate('');
       setParams([]);
+      setPhoto(null);
       queryClient.setQueryData(staffKeys.whatsappChat(phone), { chat: res.chat });
       queryClient.invalidateQueries({ queryKey: staffKeys.whatsappChats() });
     },
@@ -103,28 +144,62 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
     e.preventDefault();
     if (send.isPending) return;
     if (freeText) {
-      if (text.trim()) send.mutate({ text });
+      if (photo) send.mutate({ photo: photo.blob, caption: text });
+      else if (text.trim()) send.mutate({ text });
     } else if (picked && canSendTemplate) {
       send.mutate({ template: picked.name, params });
     }
   };
 
   return (
-    <form onSubmit={submit} className="space-y-2 border-t border-gray-200 bg-white p-3" aria-label="Reply to the customer">
+    <form
+      onSubmit={submit}
+      onDragOver={(e) => { if (freeText) e.preventDefault(); }}
+      onDrop={(e) => { if (!freeText) return; e.preventDefault(); void takePhoto(e.dataTransfer.files?.[0]); }}
+      className="space-y-2 border-t border-gray-200 bg-white p-3"
+      aria-label="Reply to the customer"
+    >
       {freeText ? (
         <>
-          <label htmlFor="wa-reply" className="sr-only">Your reply</label>
+          {photo && (
+            <div className="flex items-start gap-2">
+              {/* eslint-disable-next-line @next/next/no-img-element -- a local preview (blob: URL) */}
+              <img src={photo.url} alt="Photo to send" className="max-h-40 rounded-md border border-gray-200 object-contain" />
+              <button type="button" onClick={() => setPhoto(null)} aria-label="Remove the photo" className="rounded-full p-1 text-gray-500 hover:bg-gray-100">
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
+          )}
+          <label htmlFor="wa-reply" className="sr-only">{photo ? 'Caption for the photo' : 'Your reply'}</label>
           <textarea
             id="wa-reply"
             value={text}
             onChange={(e) => { setText(e.target.value); if (original !== null) setOriginal(null); }}
-            onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(e); }}
-            maxLength={4096}
+            onPaste={onPaste}
+            // Like WhatsApp: Enter sends, Shift+Enter starts a new line.
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }}
+            maxLength={photo ? 1024 : 4096}
             rows={3}
-            placeholder="Write your reply…"
+            placeholder={photo ? 'Add a caption (optional)…' : 'Write your reply… (paste a photo here too)'}
             className="w-full resize-y rounded-lg border border-gray-300 p-2 text-sm focus:border-gray-900 focus:outline-none"
           />
           <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              aria-label="Choose a photo"
+              onChange={(e) => { void takePhoto(e.target.files?.[0]); e.target.value = ''; }}
+            />
+            <button
+              type="button"
+              onClick={() => fileInput.current?.click()}
+              disabled={send.isPending}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50"
+            >
+              <ImagePlus className="h-4 w-4" aria-hidden /> Photo
+            </button>
             <label htmlFor="wa-translate-lang" className="sr-only">Language to translate your reply into</label>
             <select
               id="wa-translate-lang"
@@ -167,6 +242,22 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
             It has been more than 24 hours since this customer last wrote, so WhatsApp allows only an approved template. Once they reply, you can write freely again.
           </p>
           {templates.isLoading && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading templates…</p>}
+          {!templates.isLoading && (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+              <button
+                type="button"
+                onClick={() => refresh.mutate()}
+                disabled={refresh.isPending}
+                className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-2 py-1 text-xs font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${refresh.isPending ? 'animate-spin' : ''}`} aria-hidden />
+                {refresh.isPending ? 'Checking Waplify…' : 'Refresh list'}
+              </button>
+              <span>Can&apos;t find a template that was just approved? Press Refresh list.</span>
+              {templates.data?.fetchedAt && <span>Last checked {formatDateTimeIST(templates.data.fetchedAt)}.</span>}
+            </div>
+          )}
+          {refresh.isError && <p role="alert" className="text-sm text-red-700">{errorMessage(refresh.error, 'Could not refresh the list. Try again in a minute.')}</p>}
           {templates.data?.reason && <p role="alert" className="text-sm text-red-700">{templates.data.reason}</p>}
           {templates.data && templates.data.templates.length === 0 && !templates.data.reason && (
             <p className="text-sm text-gray-600">No approved templates yet. They are added and approved in Waplify.</p>
@@ -205,6 +296,16 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
               )}
             </>
           )}
+          {!!templates.data?.unavailable?.length && (
+            <details className="text-sm text-gray-600">
+              <summary className="cursor-pointer">{templates.data.unavailable.length} other template{templates.data.unavailable.length === 1 ? '' : 's'} can&apos;t be sent from here — see why</summary>
+              <ul className="mt-1 space-y-1">
+                {templates.data.unavailable.map((u) => (
+                  <li key={u.name}><span className="font-medium text-gray-800">{u.name.replace(/_/g, ' ')}</span>: {u.why}</li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
       )}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
@@ -212,7 +313,7 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
       <div className="flex justify-end">
         <button
           type="submit"
-          disabled={send.isPending || (freeText ? !text.trim() : !canSendTemplate)}
+          disabled={send.isPending || (freeText ? !text.trim() && !photo : !canSendTemplate)}
           className="inline-flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50"
         >
           {send.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}

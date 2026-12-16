@@ -142,6 +142,16 @@ describe('My Roav Points', () => {
     expect(within(cards).getAllByRole('button', { expanded: true })).toHaveLength(1);
   });
 
+  test('a taken-back +200 bonus reads as minus, never "+-200"', () => {
+    const lost = { ...reversed, order: 'o3', orderNumber: '#9999', basePoints: -115.71, bonusPoints: -200, points: -315.71 };
+    orders = { data: { orders: [lost], nextCursor: null, pending: [], ratingDetails: false } };
+    render(<MyRoavPoints />);
+    const row = within(screen.getByRole('table')).getByText('#9999').closest('tr') as HTMLElement;
+    expect(within(row).getByText('-200')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\+-200|\+−200/);
+    expect(screen.getByText(/− 200 bonus/)).toBeInTheDocument();
+  });
+
   test('a closed month says so and drops "estimate"', () => {
     me = { data: { ...myMonth, status: 'approved' } };
     render(<MyRoavPoints />);

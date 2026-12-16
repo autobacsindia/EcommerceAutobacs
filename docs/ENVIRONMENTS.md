@@ -57,6 +57,7 @@ The committed `.env.example` files are the contract — they document every vari
 | Email (Zoho ZeptoMail) | `EMAIL_REDIRECT_TO=<your inbox>`, or `ENABLE_EMAIL_NOTIFICATIONS=false` | prod ZeptoMail token |
 | Razorpay | `rzp_test_*` + a test-mode webhook | `rzp_test_*` until cutover → `rzp_live_*` + live webhook |
 | Google/Facebook OAuth | add `http://localhost:8080/...` redirect URIs to the app | prod redirect URIs |
+| Release-slot trigger (`RELEASE_TRIGGER_TOKEN`) | **never set** (unset = off) | **production service only**: a fine-grained GitHub token for this repo with only *Actions: read and write*. Starts the Release slots workflow at each slot (`services/releaseSlots/trigger.js`). Never set it on the test environment |
 
 > Redis gotcha: `server.js` runs a hard Redis preflight and **exits** if `REDIS_URL` is unreachable.
 > TLS is used only for `rediss://` (hosted Redis such as Upstash); Railway's private network is plain
