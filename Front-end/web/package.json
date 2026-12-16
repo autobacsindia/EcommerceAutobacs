@@ -47,7 +47,7 @@
     "@types/three": "^0.187.0",
     "clsx": "^2.1.1",
     "dexie": "^4.4.6",
-    "framer-motion": "^12.31.1",
+    "framer-motion": "^15.0.2",
     "html-to-image": "1.11.13",
     "isomorphic-dompurify": "^3.7.1",
     "jose": "^6.2.12",
