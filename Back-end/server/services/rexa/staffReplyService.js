@@ -7,7 +7,7 @@ import crypto from 'crypto';
 import { sendText, sendTemplate, sendImage } from '../whatsapp/provider.js';
 import { putPrivateAsset } from '../storage/privateUploads.js';
 import { r2PrivateUrl } from '../storage/privateAssetUrl.js';
-import { listWaplifyTemplates } from '../whatsapp/waplifyClient.js';
+import { listWaplifyTemplates, syncWaplifyTemplates } from '../whatsapp/waplifyClient.js';
 import { WhatsAppSendError } from '../whatsapp/whatsappClient.js';
 import {
   canReplyToChat, getChat, windowOpen, windowClosesAt, WINDOW_MS,
@@ -52,7 +52,12 @@ export function photoMimeOf(buf) {
   return null;
 }
 const MAX_PARAM = 500;
-const TEMPLATE_CACHE_MS = 5 * 60 * 1000;
+const TEMPLATE_CACHE_MS = 2 * 60 * 1000;
+// "Refresh list" and a send of a name we do not know re-read Waplify, but never more
+// often than this (Waplify allows 100 requests a minute per key, shared with sends).
+const TEMPLATE_REFRESH_FLOOR_MS = 15 * 1000;
+// A forced refresh also asks Waplify to pull from Meta, at most this often.
+const TEMPLATE_SYNC_FLOOR_MS = 60 * 1000;
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const tail = (phone) => `…${String(phone).slice(-4)}`;
@@ -61,8 +66,9 @@ export { canReplyToChat, windowOpen, windowClosesAt, WINDOW_MS };
 
 // ── templates ───────────────────────────────────────────────────────────────
 
-let templateCache = null; // { at, list }
-export const _resetTemplateCache = () => { templateCache = null; };
+let templateCache = null; // { at, list, unavailable }
+let lastSyncAt = 0;
+export const _resetTemplateCache = () => { templateCache = null; lastSyncAt = 0; };
 
 const variableCountOf = (t) => {
   const declared = Number(t.variable_count);
@@ -71,32 +77,95 @@ const variableCountOf = (t) => {
   return found.size;
 };
 
-/** Only what a person can send from a text box: approved, no photo/video/document header. */
-const usable = (t) => t && typeof t.name === 'string' && t.name
-  && String(t.status || '').toUpperCase() === 'APPROVED'
-  && !t.requires_media
-  && !['IMAGE', 'VIDEO', 'DOCUMENT'].includes(String(t.header_format || '').toUpperCase())
-  && String(t.parameter_format || 'POSITIONAL').toUpperCase() !== 'NAMED';
+/**
+ * Why an approved-or-not template cannot be sent from the panel's text box, or null
+ * when it can. Before 2026-12-16 these were dropped without a word, so a salesperson
+ * looking for an approved template that needs a photo saw "not found" and assumed
+ * the sync was broken.
+ */
+export function whyUnusable(t) {
+  const status = String(t.status || '').toUpperCase();
+  if (status !== 'APPROVED') {
+    if (status === 'PENDING' || status === 'IN_REVIEW' || status === 'SUBMITTED') return 'Waiting for Meta to approve it.';
+    if (status === 'REJECTED') return 'Meta rejected it. Fix it in Waplify and submit it again.';
+    if (status === 'PAUSED' || status === 'DISABLED') return 'Meta paused it (customers blocked or reported it). Check it in Waplify.';
+    return `Not approved (${status ? status.toLowerCase() : 'no status'}).`;
+  }
+  if (t.requires_media || ['IMAGE', 'VIDEO', 'DOCUMENT'].includes(String(t.header_format || '').toUpperCase())) {
+    return 'Needs a photo, video or file at the top. Send it from Waplify.';
+  }
+  if (String(t.parameter_format || 'POSITIONAL').toUpperCase() === 'NAMED') {
+    return 'Uses named blanks like {{name}}. Send it from Waplify, or re-create it with {{1}}, {{2}}.';
+  }
+  return null;
+}
+
+async function readTemplates(cfg, fetchImpl, now, { sync = false } = {}) {
+  if (sync && now.getTime() - lastSyncAt >= TEMPLATE_SYNC_FLOOR_MS) {
+    lastSyncAt = now.getTime();
+    // Best effort: a failed sync still lets us read what Waplify already has.
+    await syncWaplifyTemplates(cfg, fetchImpl)
+      .then((r) => console.log(`[SalesChat] Waplify template sync: ${r.total ?? '?'} at Meta, ${r.created ?? 0} new, ${r.updated ?? 0} changed, ${r.deleted ?? 0} removed`))
+      .catch((err) => console.warn(`[SalesChat] Waplify template sync failed: ${err.message}`));
+  }
+  const raw = await listWaplifyTemplates(cfg, fetchImpl);
+  const list = [];
+  const unavailable = [];
+  const names = new Set();
+  for (const t of raw) {
+    if (!t || typeof t.name !== 'string' || !t.name) continue;
+    const why = whyUnusable(t);
+    if (why) {
+      unavailable.push({ name: t.name, why });
+    } else if (!names.has(t.name)) {
+      // One entry per name: a send picks the template by name, so a second language
+      // version of the same name adds nothing the picker could tell apart.
+      names.add(t.name);
+      list.push({ name: t.name, body: String(t.body || '').slice(0, 1024), variables: variableCountOf(t) });
+    }
+  }
+  const byName = (x, y) => x.name.localeCompare(y.name);
+  // A name that is usable in one language is not "unavailable".
+  const blocked = unavailable.filter((u) => !names.has(u.name)).sort(byName)
+    .filter((u, i, arr) => i === 0 || arr[i - 1].name !== u.name);
+  templateCache = { at: now.getTime(), list: list.sort(byName), unavailable: blocked };
+  return templateCache;
+}
+
+const shapeOf = (cache, reason = null) => ({
+  templates: cache.list,
+  unavailable: cache.unavailable,
+  fetchedAt: new Date(cache.at).toISOString(),
+  reason,
+});
 
 /**
- * Approved templates a salesperson can send once the 24-hour window has closed.
- * @returns {Promise<{ templates: {name: string, body: string, variables: number}[], reason: string|null }>}
+ * Approved templates a salesperson can send once the 24-hour window has closed, plus
+ * the ones that exist but cannot be sent here and why.
+ *
+ * `fresh: true` first asks Waplify to pull the templates from Meta, then re-reads
+ * them (the "Refresh list" button, and a send of a name the cached list does not have
+ * — a template approved in Meta a minute ago that Waplify had not copied yet). On a failed read the
+ * last good list is still served, with a reason saying so, instead of an empty picker.
+ *
+ * @returns {Promise<{ templates: {name: string, body: string, variables: number}[],
+ *   unavailable: {name: string, why: string}[], fetchedAt: string|null, reason: string|null }>}
  */
-export async function listReplyTemplates({ fetchImpl, now = new Date() } = {}) {
+export async function listReplyTemplates({ fetchImpl, now = new Date(), fresh = false } = {}) {
   const cfg = getWhatsAppConfig(toE164India);
-  if (!cfg) return { templates: [], reason: 'WhatsApp sending is switched off.' };
-  if (cfg.provider !== 'waplify' || !cfg.apiKey) return { templates: [], reason: 'Templates are read from Waplify, which is not connected.' };
-  if (templateCache && now.getTime() - templateCache.at < TEMPLATE_CACHE_MS) return { templates: templateCache.list, reason: null };
+  const none = (reason) => ({ templates: [], unavailable: [], fetchedAt: null, reason });
+  if (!cfg) return none('WhatsApp sending is switched off.');
+  if (cfg.provider !== 'waplify' || !cfg.apiKey) return none('Templates are read from Waplify, which is not connected.');
+  const age = templateCache ? now.getTime() - templateCache.at : Infinity;
+  if (age < (fresh ? TEMPLATE_REFRESH_FLOOR_MS : TEMPLATE_CACHE_MS)) return shapeOf(templateCache);
   try {
-    const raw = await listWaplifyTemplates(cfg, fetchImpl);
-    const list = raw.filter(usable).map((t) => ({
-      name: t.name, body: String(t.body || '').slice(0, 1024), variables: variableCountOf(t),
-    })).sort((a, b) => a.name.localeCompare(b.name));
-    templateCache = { at: now.getTime(), list };
-    return { templates: list, reason: null };
+    return shapeOf(await readTemplates(cfg, fetchImpl, now, { sync: fresh }));
   } catch (err) {
     console.warn(`[SalesChat] Could not read the WhatsApp templates: ${err.message}`);
-    return { templates: [], reason: 'Could not read the templates from Waplify. Try again in a minute.' };
+    if (templateCache) {
+      return shapeOf(templateCache, 'Waplify did not answer just now, so this is the last list we read. Press "Refresh list" in a minute.');
+    }
+    return none('Could not read the templates from Waplify. Press "Refresh list" in a minute.');
   }
 }
 
@@ -173,9 +242,17 @@ export async function sendStaffReply(rawPhone, user, input, { fetchImpl, now = n
     }
     body = want.text;
   } else {
-    const { templates, reason } = await listReplyTemplates({ fetchImpl, now });
-    template = templates.find((t) => t.name === want.template);
-    if (!template) throw fail(reason || 'That template is not approved or no longer exists. Pick another one.', 422);
+    let found = await listReplyTemplates({ fetchImpl, now });
+    template = found.templates.find((t) => t.name === want.template);
+    // Approved since the list was cached: read Waplify again before saying no.
+    if (!template) {
+      found = await listReplyTemplates({ fetchImpl, now, fresh: true });
+      template = found.templates.find((t) => t.name === want.template);
+    }
+    if (!template) {
+      const blocked = found.unavailable.find((u) => u.name === want.template);
+      throw fail(blocked ? `That template cannot be sent from here: ${blocked.why}` : (found.reason || 'That template is not approved or no longer exists. Pick another one.'), 422);
+    }
     if (want.params.length !== template.variables || want.params.some((p) => !p || p.length > MAX_PARAM)) {
       throw fail(`Fill every blank in the template (${template.variables} needed).`, 400);
     }
@@ -263,4 +340,4 @@ export async function sendStaffReply(rawPhone, user, input, { fetchImpl, now = n
   }
 }
 
-export default { sendStaffReply, listReplyTemplates, canReplyToChat, windowOpen, windowClosesAt, fillTemplate };
+export default { sendStaffReply, listReplyTemplates, whyUnusable, canReplyToChat, windowOpen, windowClosesAt, fillTemplate };

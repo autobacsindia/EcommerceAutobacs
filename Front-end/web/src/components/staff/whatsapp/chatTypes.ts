@@ -139,7 +139,15 @@ export function leadHref(lead: ChatLead, phone: string, inAdmin: boolean): strin
 export interface ChatPerson { userId: string; name: string; head: boolean }
 
 export interface ReplyTemplate { name: string; body: string; variables: number }
-export interface TemplateList { templates: ReplyTemplate[]; reason: string | null }
+/** A template that exists in Waplify but cannot be sent from the panel, and why. */
+export interface UnavailableTemplate { name: string; why: string }
+export interface TemplateList {
+  templates: ReplyTemplate[];
+  unavailable?: UnavailableTemplate[];
+  /** When the list was read from Waplify (ISO), or null. */
+  fetchedAt?: string | null;
+  reason: string | null;
+}
 
 /** The salesperson who owns a chat (only they, the GTM head and the admin reply). */
 export interface ChatOwner { id: string; name: string }
