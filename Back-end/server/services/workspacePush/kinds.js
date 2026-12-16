@@ -27,6 +27,8 @@ export const GROUPS = Object.freeze([
   { key: 'approvals', label: 'Date approvals', hint: 'Due dates asked for and decided', channel: 'approvals' },
   { key: 'followups', label: 'Order follow-ups', hint: 'A step on an order you own is due or late', channel: 'reminders' },
   { key: 'soup', label: 'Hot soup summary', hint: 'The 5:30 pm list of what you still hold', channel: 'reminders' },
+  // Developer team only (services/releaseSlots/alertWatcher.js): a website release needs a person.
+  { key: 'releases', label: 'Website releases', hint: 'A release slot needs a person (developer team)', channel: 'reminders' },
 ]);
 export const GROUP_KEYS = Object.freeze(GROUPS.map((g) => g.key));
 export const CHANNELS = Object.freeze([...new Set(GROUPS.map((g) => g.channel))]);
@@ -56,6 +58,7 @@ const KINDS = Object.freeze({
   late_decided: { group: 'approvals', title: () => 'New date decided', body: saidOrAbout },
   followup_due: { group: 'followups', title: (r) => clip(r.title, 100) || 'A follow-up is due', body: (r) => clip(r.text, 200) },
   followup_escalated: { group: 'followups', title: (r) => clip(r.title, 100) || 'A follow-up is late', body: (r) => clip(r.text, 200) },
+  release_alert: { group: 'releases', title: (r) => clip(r.title, 100) || 'Website release needs you', body: (r) => clip(r.text, 300) },
   soup_summary: { group: 'soup', title: (r) => clip(r.title, 100) || 'Your hot soup today', body: (r) => clip(r.text, 200) || 'Open your list.' },
 });
 export const KNOWN_KINDS = Object.freeze(Object.keys(KINDS));
