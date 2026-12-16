@@ -23,6 +23,7 @@
  *   delivered                     #sales         the seller — close the loop
  *   order cancelled               #procurement   procurement — stop sourcing
  *   consultation request          #sales         sales — follow up
+ *   partner application           #sales         sales — call the garage / dealer
  *
  *   RETURNS (job `post-return-update`, services/returnService.js):
  *   return raised                 #operations    operations — check the evidence (1 day)
@@ -70,6 +71,7 @@ import { postSystemMessage } from './chatService.js';
 import orderRepository from '../repositories/orderRepository.js';
 import userRepository from '../repositories/userRepository.js';
 import consultationRepository from '../repositories/consultationRepository.js';
+import { loadPartnerApplication } from './partnerApplicationService.js';
 import returnRequestRepository from '../repositories/returnRequestRepository.js';
 import { orderNumber } from './invoiceService.js';
 import { variantDisplayName } from '../utils/orderLines.js';
@@ -243,6 +245,18 @@ const UPDATES = {
       space: SPACE.sales,
       key: `lead-${consultationId}`,
       text: `💬 New consultation request from ${lead.name}${car}. GTM: please follow up.`,
+    };
+  },
+
+  // A garage / dealer applied on /partnership (already on the GTM leads sheet).
+  'send-admin-partner-application-alert': async ({ leadId, submissionId }) => {
+    const app = await loadPartnerApplication({ leadId, submissionId });
+    if (!app) return null;
+    const where = app.city ? ` · ${app.city}` : '';
+    return {
+      space: SPACE.sales,
+      key: `partner-app-${submissionId || leadId}`,
+      text: `🤝 New partner application — ${app.businessName} (${app.businessTypeLabel})${where}, contact ${app.name} ${app.phone}. GTM: please call them; it is on the leads sheet.`,
     };
   },
 };
