@@ -68,6 +68,20 @@ export const contactFormRateLimit = rateLimit({
   message: 'Too many contact form submissions. Please wait before trying again.'
 });
 
+/**
+ * Partnership applications (POST /partnership). A business applies once, maybe
+ * twice to fix a typo, so 5 an hour per visitor is generous for people and tight
+ * for a script. Keyed on the REAL client IP (getClientIp → cf-connecting-ip /
+ * the storefront-forwarded visitor), never req.ip, which behind Cloudflare is the
+ * edge and would put every applicant in one bucket.
+ */
+export const partnershipRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  message: 'Too many applications from this connection. Please wait an hour, or call us instead.',
+  keyGenerator: (req) => `rate_limit:partnership:${getClientIp(req)}`
+});
+
 export const consultationRateLimit = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 5,
