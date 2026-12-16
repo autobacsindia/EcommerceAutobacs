@@ -50,7 +50,7 @@ it('Rexa lists the AI hand-overs (whatsapp_chat leads)', async () => {
   expect(addressBar.search).toBe('src=rexa');
 });
 
-it('Website: each sub-tab asks for its own sources; Refunds shows cancelled orders with a note', async () => {
+it('Website: each sub-tab asks for its own sources; Cancelled orders says it is not the refunds list', async () => {
   renderPage();
   tab(/^Website$/);
   await waitFor(() => expect(lastCall('/staff/leads?').get('source')).toBe('payment_failed,payment_cancelled'));
@@ -58,9 +58,10 @@ it('Website: each sub-tab asks for its own sources; Refunds shows cancelled orde
   await waitFor(() => expect(lastCall('/staff/leads?').get('source')).toBe('payment_pending'));
   tab(/Abandoned cart/);
   await waitFor(() => expect(lastCall('/staff/leads?').get('source')).toBe('cart_abandoned'));
-  tab(/Refunds/);
+  tab(/Cancelled orders/);
   await waitFor(() => expect(lastCall('/staff/leads?').get('source')).toBe('order_cancelled'));
-  expect(screen.getByText(/handled by Accounts/)).toBeInTheDocument();
+  expect(screen.getByText(/not the refunds list/)).toBeInTheDocument();
+  expect(screen.queryByRole('tab', { name: /Refunds/ })).not.toBeInTheDocument();
 });
 
 it('Project enquiries: website consultations, and on Meta the sheet tab named for projects', async () => {

@@ -29,11 +29,13 @@ export const FOLLOW_UP_TABS: readonly FollowUpTab[] = [
       { key: 'checkout', label: 'Failed at checkout', source: 'payment_failed,payment_cancelled' },
       { key: 'payment', label: 'Stuck at payment', source: 'payment_pending' },
       { key: 'cart', label: 'Abandoned cart', source: 'cart_abandoned' },
+      // Owner 2026-12-16: GTM does NOT see the refunds list (Accounts only). This tab is
+      // customers who cancelled an order, to win back — labelled so nobody takes it for refunds.
       {
-        key: 'refunds',
-        label: 'Refunds',
+        key: 'cancelled',
+        label: 'Cancelled orders',
         source: 'order_cancelled',
-        note: 'Cancelled orders, to win the customer back. Refund money is handled by Accounts; ask them for a refund\'s status.',
+        note: 'Customers who cancelled an order. Call them to win them back. This is not the refunds list: refunds are handled by Accounts only.',
       },
     ],
   },
