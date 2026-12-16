@@ -100,7 +100,7 @@ export function createHttp(deps: HttpDeps) {
   let pair: TokenPair = EMPTY;
   let loaded = false;
   let csrf: string | null = null;
-  let refreshing: Promise<boolean> | null = null;
+  let refreshing: Promise<'ok' | 'rejected'> | null = null;
 
   async function tokens(): Promise<TokenPair> {
     if (!loaded) {
@@ -168,31 +168,37 @@ export function createHttp(deps: HttpDeps) {
     return csrf;
   }
 
-  /** One refresh at a time; concurrent 401s share it. */
-  function refresh(): Promise<boolean> {
+  /**
+   * One refresh at a time; concurrent 401s share it.
+   *
+   * 'ok' = new tokens; 'rejected' = the server said the session is over (400/401/403).
+   * Anything else (no signal, timeout, 429 from a shared shop Wi-Fi IP, 5xx) is
+   * thrown as an ApiError: the refresh token is still good, so the caller must
+   * NOT sign the person out — that used to bounce staff to Login on a blip.
+   */
+  function refresh(): Promise<'ok' | 'rejected'> {
     if (!refreshing) {
       refreshing = (async () => {
         const { refreshToken } = await tokens();
-        try {
-          const res = await raw(
-            '/auth/refresh',
-            {
-              method: 'POST',
-              headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-              body: JSON.stringify(refreshToken ? { refreshToken } : {}),
-            },
-            timeoutMs,
-            !refreshToken,
-          );
-          if (!res.ok) return false;
-          const data = (await parse(res)) as { accessToken?: string; refreshToken?: string } | null;
-          if (data?.accessToken) {
-            await setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken ?? refreshToken, signedIn: true });
-          }
-          return true;
-        } catch {
-          return false;
+        // raw() throws OFFLINE / TIMEOUT ApiErrors itself: let them through.
+        const res = await raw(
+          '/auth/refresh',
+          {
+            method: 'POST',
+            headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+            body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+          },
+          timeoutMs,
+          !refreshToken,
+        );
+        if (res.status === 400 || res.status === 401 || res.status === 403) return 'rejected' as const;
+        const data = await parse(res);
+        if (!res.ok) throw toError(res, data);
+        const t = data as { accessToken?: string; refreshToken?: string } | null;
+        if (t?.accessToken) {
+          await setTokens({ accessToken: t.accessToken, refreshToken: t.refreshToken ?? refreshToken, signedIn: true });
         }
+        return 'ok' as const;
       })().finally(() => {
         refreshing = null;
       });
@@ -259,7 +265,8 @@ export function createHttp(deps: HttpDeps) {
     }
 
     if (res.status === 401 && !options.noAuthRetry && !AUTH_FREE.includes(path)) {
-      if (!attempt.auth && (await refresh())) {
+      // A transient refresh failure throws here and keeps the session.
+      if (!attempt.auth && (await refresh()) === 'ok') {
         return request<T>(path, options, { ...attempt, auth: true });
       }
       await setTokens(EMPTY);
