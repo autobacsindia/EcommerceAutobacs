@@ -2,31 +2,31 @@
 #
 #   8:00 AM · 2:00 PM · 5:30 PM · 10:00 PM IST   (owner guide: docs/HOW-TO-RELEASE.md)
 #
-# • Finished PRs merge into `develop` during the day (test tier only).
-# • ~41 min before each slot, "prepare" opens/refreshes ONE Release PR develop → main
-#   and starts the FULL CI on its head (workflow_dispatch: a PR opened with
-#   GITHUB_TOKEN starts no pull_request workflows, but a dispatch does).
-# • At the slot (+4 min), "release" merges that PR ONLY if every required CI passed in full on
-#   the exact head commit — pinned with `sha` (= --match-head-commit). Nothing new,
-#   anything red/running, or a paused flag → the slot is skipped; the work waits for
-#   the next slot.
-# • After merging: carry main back into develop, wait for Railway + Vercel, then check
-#   api /health 200, www 200, wrong-password login 401. Any failure → a `release-paused`
-#   issue (assigned to the owner) + a red run, and no more automatic releases until the
-#   issue is closed. Nothing is ever reverted automatically.
-# • A release that changes .github/workflows/** is left for a person to merge: GitHub
-#   never lets GITHUB_TOKEN push workflow-file changes.
+# Per slot (measured 16 Dec 2026: full CI ~12 min, worst 24; deploy + checks ~3 min):
+#   −31 min  prepare  CUT-OFF: develop is snapshotted into a `release/…` branch, a Release PR
+#                     is opened from it and the FULL CI starts on it (workflow_dispatch: a PR
+#                     opened with GITHUB_TOKEN starts no pull_request workflows). Merges into
+#                     develop after this go out at the next slot.
+#   −14 min  check    the flaky backend shard is re-run now; anything that will block the
+#                     release is sent to the developer team's phones (RV Workspace, no email).
+#    +4 min  release  merge ONLY if every required CI passed in full on the snapshot commit
+#                     (pinned with `sha` = --match-head-commit). Then carry main back into
+#                     develop, wait for Railway + Vercel, check api /health 200, www 200,
+#                     wrong-password login 401. A failure → a `release-paused` issue and no more
+#                     automatic releases until it is closed. Nothing is ever reverted.
+#   +27 min  backup   same as release; nothing to do if the slot already went out.
+# • A release that changes .github/workflows/** cannot be snapshotted or merged by
+#   GITHUB_TOKEN: it stays a develop → main PR and a person merges it (alerted at the cut-off).
 # • Hotfix lane unchanged: a PR straight to main; `sync-develop` carries it back.
+# • Alerts: the script prints `RELEASE-ALERT {json}` lines; the backend reads them from the
+#   job log and notifies the developer team (Back-end/server/services/releaseSlots/).
 #
 # Logic + tests: .github/scripts/release-slot.mjs / release-slot.test.mjs.
 # Manual "Run workflow" defaults to a DRY RUN (reads everything, changes nothing).
 #
-# GitHub cron is UTC, "best effort": runs at busy minutes start late or are dropped
-# (2026-12-15: 5:30 PM ran 54 min late; 9:15 + 10:00 PM never ran). So runs sit on
-# quiet minutes (release = slot +4 min), each slot has a backup release run at
-# +27 min, and a run that finds a slot's release never started opens a
-# `release-late` issue (a note to the owner — it does NOT pause releases).
-# IST = UTC+5:30.
+# GitHub cron is UTC, "best effort" (16 Dec 2026: a 7:19 AM run started at 6:24 PM), so the
+# backend also starts every run on time (services/releaseSlots/trigger.js). Runs sit on quiet
+# minutes; both firing is harmless. IST = UTC+5:30.
 # The cron strings below must match SCHEDULE in release-slot.mjs (a test checks this).
 
 name: Release slots
@@ -37,24 +37,28 @@ run-name: ${{ github.event_name == 'schedule' && format('Release slots · {0}', 
 on:
   schedule:
     # Quiet minutes on purpose: GitHub drops/delays scheduled runs at :00/:15/:30/:45.
-    - cron: "49 1 * * *"   # 7:19 AM IST  prepare  8:00 AM slot
+    - cron: "59 1 * * *"   # 7:29 AM IST  prepare (cut-off)  8:00 AM slot
+    - cron: "16 2 * * *"   # 7:46 AM IST  check
     - cron: "34 2 * * *"   # 8:04 AM IST  release
     - cron: "57 2 * * *"   # 8:27 AM IST  backup release (no-op if already released)
-    - cron: "49 7 * * *"   # 1:19 PM IST  prepare  2:00 PM slot
+    - cron: "59 7 * * *"   # 1:29 PM IST  prepare (cut-off)  2:00 PM slot
+    - cron: "16 8 * * *"   # 1:46 PM IST  check
     - cron: "34 8 * * *"   # 2:04 PM IST  release
     - cron: "57 8 * * *"   # 2:27 PM IST  backup release
-    - cron: "19 11 * * *"  # 4:49 PM IST  prepare  5:30 PM slot
+    - cron: "29 11 * * *"  # 4:59 PM IST  prepare (cut-off)  5:30 PM slot
+    - cron: "46 11 * * *"  # 5:16 PM IST  check
     - cron: "4 12 * * *"   # 5:34 PM IST  release
     - cron: "27 12 * * *"  # 5:57 PM IST  backup release
-    - cron: "49 15 * * *"  # 9:19 PM IST  prepare  10:00 PM slot
+    - cron: "59 15 * * *"  # 9:29 PM IST  prepare (cut-off)  10:00 PM slot
+    - cron: "16 16 * * *"  # 9:46 PM IST  check
     - cron: "34 16 * * *"  # 10:04 PM IST release
     - cron: "57 16 * * *"  # 10:27 PM IST backup release
   workflow_dispatch:
     inputs:
       mode:
-        description: "prepare = open PR + start checks · release = merge if green · verify = check the live site"
+        description: "prepare = cut-off snapshot + start checks · check = re-run flaky / alert · release = merge if green · verify = check the live site"
         type: choice
-        options: [release, prepare, verify]
+        options: [release, prepare, check, verify]
         default: release
       dry_run:
         description: "Dry run: show what would happen, change nothing"
@@ -66,6 +70,7 @@ on:
     paths:
       - ".github/scripts/release-slot*"
       - ".github/workflows/release-slots.yml"
+      - "Back-end/server/services/releaseSlots/**"
 
 concurrency:
   group: release-slots-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
@@ -84,7 +89,7 @@ jobs:
       checks: read
       statuses: read
       deployments: read
-      issues: write          # the release-paused alert
+      issues: write          # the release-paused switch (opened only if a live check fails)
     env:
       GH_TOKEN: ${{ github.token }}
       EVENT_NAME: ${{ github.event_name }}

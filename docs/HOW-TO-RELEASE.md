@@ -1,53 +1,49 @@
 # How releases work (automatic, four times a day)
 
-The live website changes at **four fixed times every day (India time)**:
+The live website changes at **four fixed times every day (India time)**. Every slot follows the
+same plan, built on measured times (16 Dec 2026: checks take about **12 min**, worst seen **24 min**;
+deploy + site checks about **3 min**):
 
-| Slot | Prepare (~41 min before) | Release | Backup release |
-|---|---|---|---|
-| **8:00 AM** | 7:19 AM — Release PR opened/refreshed, full checks started | 8:04 AM — goes live if every check is green | 8:27 AM |
-| **2:00 PM** | 1:19 PM | 2:04 PM | 2:27 PM |
-| **5:30 PM** | 4:49 PM | 5:34 PM | 5:57 PM |
-| **10:00 PM** | 9:19 PM | 10:04 PM | 10:27 PM |
+| Slot | Cut-off (snapshot + checks start) | Final check | Goes live | Live & checked by | Backup run |
+|---|---|---|---|---|---|
+| **8:00 AM** | 7:29 AM | 7:46 AM | 8:04 AM | ~8:07 AM | 8:27 AM |
+| **2:00 PM** | 1:29 PM | 1:46 PM | 2:04 PM | ~2:07 PM | 2:27 PM |
+| **5:30 PM** | 4:59 PM | 5:16 PM | 5:34 PM | ~5:37 PM | 5:57 PM |
+| **10:00 PM** | 9:29 PM | 9:46 PM | 10:04 PM | ~10:07 PM | 10:27 PM |
 
 Nobody has to click anything.
 
-**Why the odd minutes and the backup run.** GitHub starts scheduled runs "best effort": at busy
-minutes (:00, :15, :30, :45) it starts them late or drops them. On 15 Dec 2026 the 5:30 PM run
-started 54 minutes late and the 9:15 and 10:00 PM runs never started. So:
-- every run sits on a quiet minute (the release fires 4 minutes after the slot);
-- each slot has a **backup release run** 27 minutes later. If the release already went out it
-  finds nothing new and does nothing; if it didn't (run dropped, or checks were still running),
-  it releases then. It can never release twice;
-- if a slot's release run never started, a **`release-late`** issue is opened and assigned to the
-  owner (you get a GitHub email). It's a note only: it does **not** pause releases. If both the
-  release and its backup were dropped, the next run opens the issue and the work goes out at the
-  next slot (or run the workflow by hand: mode **release**, untick **Dry run**).
+**Cut-off (31 min before).** A "photo" of `develop` is taken into a branch `release/<date>-<time>`
+and the Release PR is opened from it. That photo is what goes live — it never changes. Anything
+merged into `develop` after the cut-off simply goes at the next slot, so **nobody has to hold back a
+merge**. *Example:* a fix merged at 1:40 PM goes live at 5:30 PM, not 2:00 PM.
 
-**Who presses "start".** GitHub's own timer is not enough on its own: on 15–16 Dec 2026
-it stopped starting scheduled runs completely for 16+ hours. So our backend server also
-starts each run at the same times (prepare, release and backup), through GitHub's
-"run workflow" button in code (`services/releaseSlots/trigger.js`). If both fire, the
-second finds nothing new and does nothing. It needs `RELEASE_TRIGGER_TOKEN` on the
-**production** Railway service; the server log says `Release-slot trigger enabled` at start.
+**Final check (14 min before).** If the one known flaky backend test failed, it is re-run now so
+the release is still on time. If something will stop the release, the **developer team gets a phone
+notification in RV Workspace** (never an email), e.g. *"10:00 PM release needs you: it changes GitHub
+workflow files — merge Release PR #1233 at the slot."* On a normal day nobody hears anything.
+
+**Why the odd minutes and the backup run.** GitHub starts scheduled runs "best effort": on 16 Dec
+2026 a 7:19 AM run started at 6:24 PM. So our backend server starts every run at the exact time
+(`services/releaseSlots/trigger.js`, needs `RELEASE_TRIGGER_TOKEN` on the production Railway
+service), GitHub's timer is the spare, every run sits on a quiet minute, and each slot has a
+**backup release run** 27 minutes later. If the release already went out the backup does nothing;
+it can never release twice. If a slot never ran at all, the developers get a phone notification.
 
 ## The idea in one picture
 
 ```
 Claude sessions ──"merge it"──▶  develop  (test site only, customers see nothing)
                                      │
-            41 min before a slot     ▼  one "Release — 2:00 PM IST (6 change(s))" PR, full checks start
-                                     │
+            31 min before a slot     ▼  photo → branch release/…, "Release — 2:00 PM IST (6 change(s))" PR, full checks start
+            14 min before            │  final check: flaky test re-run, developers alerted if it will not go
             slot +4 min, if ALL green│  merged automatically, pinned to the exact commit that was checked
                                      ▼
-                                   main  ──▶  live site (Railway + Vercel), ~3–5 min
+                                   main  ──▶  live site (Railway + Vercel), ~3 min
                                      │
                                      ▼  the workflow waits for the deploy, then checks:
                        api /health = 200 · www home page = 200 · a wrong password is refused (401)
 ```
-
-Example: in the morning three PRs are merged into `develop` (a checkout fix, a coupon, a panel tweak).
-At 1:19 PM a PR **"Release — 2:00 PM IST (3 change(s))"** appears listing those three commits.
-At 2:04 PM, all checks are green, so it merges itself → one deploy → the site is checked.
 
 ## When a slot is skipped (normal, nothing to do)
 
@@ -55,7 +51,8 @@ At 2:04 PM, all checks are green, so it merges itself → one deploy → the sit
 - **A check is red or still running** → the work simply waits for the next slot.
   (The one known flaky backend test is re-run once automatically.)
 - **The release changes GitHub workflow files** (`.github/workflows/…`). GitHub does not let the
-  automatic token merge those, so a person merges that Release PR by hand (**Create a merge commit**).
+  automatic token photograph or merge those, so that Release PR comes straight from `develop` and a
+  person merges it at the slot (**Create a merge commit**). The developers are told at the cut-off.
 
 Each run writes a short report: GitHub → **Actions** → **Release slots** → the run → *Summary*.
 

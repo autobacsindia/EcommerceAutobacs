@@ -27,7 +27,7 @@ describe('release-slot trigger', () => {
     const crons = [...yml.matchAll(/- cron: "([^"]+)"/g)].map((m) => m[1]).sort();
     const toUtc = (ist) => { const [h, m] = ist.split(':').map(Number); const t = (h * 60 + m - 330 + 1440) % 1440; return `${t % 60} ${Math.floor(t / 60)} * * *`; };
     expect(SLOT_RUNS.map((r) => toUtc(r.ist)).sort()).toEqual(crons);
-    expect(SLOT_RUNS).toHaveLength(12);
+    expect(SLOT_RUNS).toHaveLength(16);
   });
 
   test('istCron', () => {
