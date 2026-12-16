@@ -1,6 +1,8 @@
 /**
  * Leads tab — the GTM leads sheets from RV web:
- *   Website   people who almost bought or asked for help (/staff/leads, open ones)
+ *   Website   people who almost bought or asked for help (/staff/leads, open ones),
+ *             by source: Rexa (AI hand-overs), project enquiries, failed checkout,
+ *             stuck at payment, abandoned cart, cancelled orders (?source=)
  *   Meta      Facebook/Meta form leads with a "next follow-up by" (/staff/meta-leads)
  * Who sees which is lib/roles.ts; who may follow up is the server's answer.
  * Views: All · Free (nobody following up) · Mine. Meta adds Overdue / Due today.
@@ -14,10 +16,11 @@ import { errorMessage, leadsApi, type LeadView, type MetaLead, type WebsiteLead 
 import { useMe, useAccess } from '../../src/auth/session';
 import { formatWhen } from '../../src/lib/dates';
 import { rupees } from '../../src/lib/format';
-import { deadlineLine } from '../../src/lib/leads';
+import { deadlineLine, LEAD_SOURCES } from '../../src/lib/leads';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, ErrorState, Field, Li, Screen, Segmented, T } from '../../src/ui';
 import { ListSkeleton } from '../../src/ui/kit';
+import { ChipRow, FilterChip } from '../../src/ui/premium';
 
 type Kind = 'website' | 'meta';
 type MetaView = LeadView | 'overdue' | 'today';
@@ -69,10 +72,10 @@ function MetaLine({ l, last }: { l: MetaLead; last: boolean }) {
   );
 }
 
-function WebsiteList({ view, q }: { view: LeadView; q: string }) {
+function WebsiteList({ view, q, source }: { view: LeadView; q: string; source: string }) {
   const query = useInfiniteQuery({
-    queryKey: ['leads', 'website', view, q],
-    queryFn: ({ pageParam }) => leadsApi.websiteList({ view, cursor: pageParam, q }),
+    queryKey: ['leads', 'website', view, q, source],
+    queryFn: ({ pageParam }) => leadsApi.websiteList({ view, cursor: pageParam, q, source }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
@@ -125,6 +128,7 @@ export default function LeadsTab() {
   const [view, setView] = useState<MetaView>(useMe().role === 'admin' ? 'all' : 'mine');
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
+  const [source, setSource] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const qc = useQueryClient();
   const views: { value: MetaView; label: string }[] = [
@@ -152,6 +156,11 @@ export default function LeadsTab() {
         <Segmented value={kind} onChange={setKind} options={[{ value: 'website', label: 'Website' }, { value: 'meta', label: 'Meta' }]} />
       ) : null}
       <Segmented value={safeView} onChange={setView} options={views} />
+      {kind === 'website' ? (
+        <ChipRow>
+          {LEAD_SOURCES.map((o) => <FilterChip key={o.value || 'all'} label={o.label} on={source === o.value} onPress={() => setSource(o.value)} />)}
+        </ChipRow>
+      ) : null}
       <View style={{ gap: spacing.xs }}>
         <Field
           label="Search"
@@ -166,7 +175,7 @@ export default function LeadsTab() {
           autoCorrect={false}
         />
       </View>
-      {kind === 'website' ? <WebsiteList view={safeView as LeadView} q={q} /> : <MetaList view={safeView} q={q} />}
+      {kind === 'website' ? <WebsiteList view={safeView as LeadView} q={q} source={source} /> : <MetaList view={safeView} q={q} />}
     </Screen>
   );
 }
