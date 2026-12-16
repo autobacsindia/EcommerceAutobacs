@@ -11,6 +11,7 @@ import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import ReplyBox from './ReplyBox';
+import { useLiveWhatsApp, LIVE_FALLBACK_POLL_MS } from './useLiveWhatsApp';
 import MessageTranslate from './MessageTranslate';
 import {
   MODE_TEXT, FIRST_REPLY_MODE_TEXT, mediaHref, mediaKind, SALESMAN_MODE_TEXT, STATE_LABEL, isAiMessage, previewText, senderLabel, leadHref, firstReplyLine,
@@ -122,7 +123,7 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
   const q = useQuery({
     queryKey: staffKeys.whatsappChat(phone),
     queryFn: () => apiClient.get<{ chat: ChatDetail }>(path),
-    refetchInterval: 20_000,
+    refetchInterval: LIVE_FALLBACK_POLL_MS, // new messages arrive live (useLiveWhatsApp)
   });
   const toggle = useMutation({
     mutationFn: (action: 'pause' | 'resume') => apiClient.post<{ chat: ChatDetail }>(`${path}/${action}`, {}),
@@ -211,6 +212,7 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
 
 /** Customer WhatsApp chats: what customers wrote, what the assistant sent or only drafted, and Pause / Resume. One screen for the team panel and the admin panel. */
 export default function WhatsAppChatsPage() {
+  useLiveWhatsApp();
   const [filter, setFilter] = useState<'all' | 'mine' | 'needs_human'>('all');
   // ?phone=… (from a lead's "Open chat") opens that chat straight away.
   const [open, setOpen] = useState<string | null>(useSearchParams()?.get('phone') || null);
@@ -242,7 +244,7 @@ export default function WhatsAppChatsPage() {
     initialPageParam: '' as string,
     getNextPageParam: (last) => last.nextCursor || undefined,
     placeholderData: keepPreviousData,
-    refetchInterval: 30_000,
+    refetchInterval: LIVE_FALLBACK_POLL_MS, // new messages arrive live (useLiveWhatsApp)
   });
   const rows: ChatRow[] = q.data?.pages.flatMap((p) => p.chats) ?? [];
   const name = summary.data?.assistantName || 'The assistant';
