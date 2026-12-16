@@ -14,6 +14,8 @@ export const validateTeamLeadList = [
   query('followUp').optional().isIn(['none', ...FOLLOW_UP_STATUS_KEYS]).withMessage('Unknown follow-up status'),
   query('cursor').optional().isString().isLength({ max: 200 }).withMessage('Invalid page cursor'),
   ...['q', 'status', 'sort'].map((n) => query(n).optional().isString().isLength({ max: 60 }).withMessage(`Invalid ${n}`)),
+  // Comma list of lead sources; the service checks each name (teamLeadService.parseLeadSources).
+  query('source').optional().isString().isLength({ max: 120 }).withMessage('Invalid lead source'),
 ];
 
 export const validateTeamLeadId = [

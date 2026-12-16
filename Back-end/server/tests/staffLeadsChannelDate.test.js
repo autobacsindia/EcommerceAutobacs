@@ -56,6 +56,45 @@ async function makeLead(name, types, createdAt = null) {
 }
 const names = (res) => res.body.leads.map((l) => l.name).sort();
 
+describe('?source= (the Follow-ups screen tabs)', () => {
+  it('lists only leads with that signal, WhatsApp hand-overs included', async () => {
+    await makeLead('Failed pay', ['payment_failed']);
+    await makeLead('Cancelled pay', ['payment_cancelled']);
+    await makeLead('Cart', ['cart_abandoned']);
+    await makeLead('Plan my build', ['consultation']);
+    await makeLead('AI hand-over', ['whatsapp_chat']);
+    await makeLead('Chat and cart', ['whatsapp_chat', 'cart_abandoned']);
+    const me = await gtm();
+    const get = (qs) => request(app).get(`${BASE}/staff/leads?status=all&${qs}`).set(me);
+
+    expect(names(await get('source=whatsapp_chat').expect(200))).toEqual(['AI hand-over', 'Chat and cart']);
+    expect(names(await get('source=consultation').expect(200))).toEqual(['Plan my build']);
+    expect(names(await get('source=payment_failed,payment_cancelled').expect(200))).toEqual(['Cancelled pay', 'Failed pay']);
+    expect(names(await get('source=cart_abandoned').expect(200))).toEqual(['Cart', 'Chat and cart']);
+    // A source wins over ?channel (it names its own channel).
+    expect(names(await get('source=cart_abandoned&channel=whatsapp').expect(200))).toEqual(['Cart', 'Chat and cart']);
+  });
+
+  it('refuses an unknown source, or too many, with 400 (never "everything")', async () => {
+    const me = await gtm();
+    await request(app).get(`${BASE}/staff/leads?source=everything`).set(me).expect(400);
+    await request(app).get(`${BASE}/staff/leads?source=payment_failed,nope`).set(me).expect(400);
+    await request(app).get(`${BASE}/staff/leads?source=consultation,payment_failed,payment_pending,payment_cancelled,cart_abandoned`).set(me).expect(400);
+  });
+
+  it('pages by cursor through a source with no duplicates or gaps', async () => {
+    for (let i = 0; i < 25; i += 1) await makeLead(`Cart ${i}`, ['cart_abandoned']);
+    for (let i = 0; i < 10; i += 1) await makeLead(`Other ${i}`, ['consultation']);
+    const me = await gtm();
+    const first = await request(app).get(`${BASE}/staff/leads?status=all&source=cart_abandoned`).set(me).expect(200);
+    expect(first.body.nextCursor).toBeTruthy();
+    const second = await request(app).get(`${BASE}/staff/leads?status=all&source=cart_abandoned&cursor=${encodeURIComponent(first.body.nextCursor)}`).set(me).expect(200);
+    const all = [...names(first), ...names(second)];
+    expect(new Set(all).size).toBe(25);
+    expect(all.every((x) => x.startsWith('Cart '))).toBe(true);
+  });
+});
+
 describe('WhatsApp leads are not Website leads', () => {
   it('Website leads shows only leads with a website signal; ?channel=whatsapp shows the WhatsApp-only ones', async () => {
     await makeLead('Web only', ['payment_failed']);
