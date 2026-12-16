@@ -97,6 +97,7 @@ import staffPastMemberRoutes from './staffPastMembers.js';
 import pastSaleRoutes from './pastSales.js';
 import staffReturnRoutes from './staffReturns.js';
 import staffLeadRoutes from './staffLeads.js';
+import staffGtmMetricsRoutes from './staffGtmMetrics.js';
 import staffMetaLeadRoutes from './staffMetaLeads.js';
 import staffWorkspaceRoutes from './staffWorkspace.js';
 import {
@@ -232,6 +233,8 @@ router.use('/returns', staffReturnRoutes);
 
 // The GTM leads sheet (routes/staffLeads.js) — see, follow up, release, reassign.
 router.use('/leads', staffLeadRoutes);
+// GTM reply time and closing rate: admin + GTM head (routes/staffGtmMetrics.js).
+router.use('/gtm-metrics', staffGtmMetricsRoutes);
 // The Meta leads tab: rows from the sales lead sheet (routes/staffMetaLeads.js).
 router.use('/meta-leads', staffMetaLeadRoutes);
 

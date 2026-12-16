@@ -14,6 +14,7 @@ import {
 } from './chatPanelService.js';
 import { claimIfUnowned } from './chatOwnerService.js';
 import { getAiReplyStyle } from '../../config/whatsappAssistant.js';
+import { recordPanelReply } from '../gtmMetricsService.js';
 
 /**
  * A salesperson replies to a customer's WhatsApp chat from the panel
@@ -322,6 +323,8 @@ export async function sendStaffReply(rawPhone, user, input, { fetchImpl, now = n
     }
     const { messageId } = sent;
     await conversations.settleStaffSend(phone, want.key, { state: 'sent', waId: messageId, media });
+    // GTM reply time + chats responded to (services/gtmMetricsService.js). Never throws.
+    await recordPanelReply({ user, phone, messagesBefore: conv.messages, sentAt: now });
     console.log(`[SalesChat] Staff reply sent to ${tail(phone)} by ${user._id}${template ? ' (template)' : ''}${stored ? ' (photo)' : ''}`);
     return { outcome: 'sent', chat: await getChat(phone, { user, now }) };
   } catch (err) {
