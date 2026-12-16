@@ -399,15 +399,18 @@ export function SpaceTree({ team, label, expanded, onToggle, isCurrent, active, 
  * The list a task is in, as a picker (or plain text for someone who may not
  * move it). Only the lists of the task's own team's space are offered.
  */
-export function ListPicker({ team, teamLabel, value, onChange, disabled, label = 'List', className = '' }: {
+export function ListPicker({ team, teamLabel, value, onChange, disabled, canOpen = true, label = 'List', className = '' }: {
   team: string | null | undefined; teamLabel?: string; value: string | null | undefined; onChange: (listId: string | null) => void;
-  disabled?: boolean; label?: string; className?: string;
+  disabled?: boolean;
+  /** This person may open the team's space. False (another team's task): never ask — the server answers 403. */
+  canOpen?: boolean;
+  label?: string; className?: string;
 }) {
-  const space = useSpace(team);
+  const space = useSpace(team, canOpen);
   const s = space.data;
   if (!team) return null;
   if (!s) {
-    if (space.isPending) return <span className="text-sm text-gray-400">…</span>;
+    if (canOpen && space.isPending) return <span className="text-sm text-gray-400">…</span>;
     // Another team's space is not shown to this person: say where the task is, plainly.
     return <span className="text-sm text-gray-500">{value ? `In a ${teamLabel || 'team'} list` : 'No list'}</span>;
   }
