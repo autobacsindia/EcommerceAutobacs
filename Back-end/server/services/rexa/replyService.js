@@ -84,6 +84,10 @@ export async function acceptInbound(msg, now = new Date()) {
     type: String(msg.message_type || 'text').slice(0, 20),
     name: typeof msg.contact_name === 'string' ? msg.contact_name : '',
     at: now,
+    // A photo / voice note / file: Waplify's link, so the panel can show it.
+    media: typeof msg.media_url === 'string' && /^https:\/\//i.test(msg.media_url)
+      ? { url: msg.media_url, mime: typeof msg.mime_type === 'string' ? msg.mime_type : '', filename: typeof msg.filename === 'string' ? msg.filename : '' }
+      : null,
   });
   // Stored whatever the assistant's mode: the sales panel is where people read and
   // answer these chats. Only the automatic reply waits on AI_REPLY_MODE — and with
