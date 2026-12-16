@@ -6,7 +6,7 @@
  */
 
 import { sendTemplateMessage, WhatsAppSendError } from './whatsappClient.js';
-import { sendWaplifyTemplate, sendWaplifyText } from './waplifyClient.js';
+import { sendWaplifyTemplate, sendWaplifyText, sendWaplifyImage } from './waplifyClient.js';
 
 /** NotificationLog.provider for each WHATSAPP_PROVIDER value. */
 export const LOG_PROVIDER = Object.freeze({ waplify: 'waplify', meta: 'meta' });
@@ -39,4 +39,15 @@ export function sendText(msg, cfg, fetchImpl) {
   return sendWaplifyText(msg, cfg, fetchImpl);
 }
 
-export default { sendTemplate, sendText, LOG_PROVIDER };
+/**
+ * A photo inside the 24-hour window (a salesperson's reply). Waplify only, like sendText.
+ * @param {{to: string, mediaUrl: string, caption?: string, contactName?: string}} msg
+ */
+export function sendImage(msg, cfg, fetchImpl) {
+  if (cfg.provider !== 'waplify') {
+    return Promise.reject(new WhatsAppSendError('Photo replies need WHATSAPP_PROVIDER=waplify', { transient: false }));
+  }
+  return sendWaplifyImage(msg, cfg, fetchImpl);
+}
+
+export default { sendTemplate, sendText, sendImage, LOG_PROVIDER };

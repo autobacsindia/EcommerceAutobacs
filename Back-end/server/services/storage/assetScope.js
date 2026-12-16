@@ -43,6 +43,8 @@ export const PRIVATE_PREFIXES = [
   'order-credit-proof',
   // Google review screenshots (services/googleReviewService.js).
   'google-reviews',
+  // Photos a salesperson sends a customer from the WhatsApp chats panel (services/rexa/staffReplyService.js).
+  'whatsapp-chat',
   // Team chat attachments (services/chatAttachmentService.js), one folder per channel.
   'chat',
   // The GPay / UPI QR a GTM lead shares with a customer (services/salesPayDetailsService.js).

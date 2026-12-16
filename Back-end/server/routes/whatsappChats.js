@@ -1,11 +1,13 @@
 import express from 'express';
+import multer from 'multer';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
 import { authenticatedUserRateLimit, whatsappReplyRateLimit, whatsappTranslateRateLimit } from '../middleware/rateLimitMiddleware.js';
 import {
   canSeeChats, summary, listChats, getChat, pauseChat, resumeChat, mayReply,
 } from '../services/rexa/chatPanelService.js';
-import { sendStaffReply, listReplyTemplates } from '../services/rexa/staffReplyService.js';
+import { sendStaffReply, listReplyTemplates, PHOTO_MAX_BYTES } from '../services/rexa/staffReplyService.js';
+import { getMessageMedia, MediaUnavailable } from '../services/rexa/chatMediaService.js';
 import { translateMessage, translateReply, TranslateRefused } from '../services/rexa/translateService.js';
 import { moveChat, chatPeople, waplifyAgentLinks, linkWaplifyAgent } from '../services/rexa/chatOwnerService.js';
 
@@ -94,6 +96,58 @@ router.post('/:phone/reply', whatsappReplyRateLimit, asyncHandler(async (req, re
     return res.status(502).json({ success: false, message: result.reason, outcome: result.outcome, chat: result.chat });
   }
   return res.json({ success: true, outcome: result.outcome, chat: result.chat });
+}));
+
+// One photo per send, in memory (5 MB). The bytes are checked again in the service
+// (JPEG/PNG by their first bytes), so this only turns multer's errors into plain 400s.
+const uploadPhoto = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: PHOTO_MAX_BYTES, files: 1, fields: 5, fieldSize: 8 * 1024 },
+}).single('photo');
+const readPhoto = (req, res, next) => uploadPhoto(req, res, (err) => {
+  if (!err) return next();
+  if (!(err instanceof multer.MulterError)) return next(err);
+  const message = err.code === 'LIMIT_FILE_SIZE' ? 'The photo is too large (5 MB at most).' : 'Attach one photo.';
+  return res.status(400).json({ success: false, message });
+});
+
+// POST /staff/whatsapp-chats/:phone/reply-photo — multipart: photo (JPEG/PNG ≤ 5 MB),
+// caption?, clientKey. Same rules and answers as /reply (24-hour window, STOP, send once).
+router.post('/:phone/reply-photo', whatsappReplyRateLimit, readPhoto, asyncHandler(async (req, res) => {
+  if (!req.file) return res.status(400).json({ success: false, message: 'Attach one photo.' });
+  const result = await sendStaffReply(req.params.phone, req.user, {
+    text: req.body?.caption, clientKey: req.body?.clientKey, photo: { buffer: req.file.buffer },
+  });
+  if (result.outcome === 'failed') {
+    return res.status(502).json({ success: false, message: result.reason, outcome: result.outcome, chat: result.chat });
+  }
+  return res.json({ success: true, outcome: result.outcome, chat: result.chat });
+}));
+
+// GET /staff/whatsapp-chats/:phone/messages/:messageId/media — the photo / voice note /
+// file on that message. 404 none; 410 Waplify's link no longer works (open it there).
+router.get('/:phone/messages/:messageId/media', asyncHandler(async (req, res) => {
+  let media;
+  try {
+    media = await getMessageMedia(req.params.phone, req.params.messageId);
+  } catch (err) {
+    if (err instanceof MediaUnavailable) {
+      return res.status(410).json({ success: false, message: 'This file is no longer available here. Open the chat in Waplify to see it.' });
+    }
+    throw err;
+  }
+  if (!media) return res.status(404).json({ success: false, message: 'No photo or file on this message' });
+  res.set({
+    'Content-Type': media.contentType,
+    'Content-Length': String(media.buffer.length),
+    // Private to this browser for an hour (the chat polls; never re-download a photo
+    // on every poll). Never on a shared cache.
+    'Cache-Control': 'private, max-age=3600',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Disposition': `${media.inline ? 'inline' : 'attachment'}; filename="${media.filename}"`,
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+  });
+  return res.send(media.buffer);
 }));
 
 const translated = (handler) => asyncHandler(async (req, res) => {
