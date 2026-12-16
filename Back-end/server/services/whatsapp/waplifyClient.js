@@ -164,6 +164,60 @@ export async function sendWaplifyText({ to, text, contactName }, cfg, fetchImpl 
 }
 
 /**
+ * Send ONE photo inside the 24-hour window (a salesperson's reply from the panel).
+ *
+ *   POST {baseUrl}/api/v1/messages/send-message
+ *   { contact_phone, message_type: "image", media_url, caption?, waba_phone_id? }
+ *
+ * Waplify takes media by URL only (no upload API): JPEG or PNG, 5 MB at most. The URL
+ * must be fetchable by Waplify/Meta — we pass a short-lived signed link to our private
+ * copy. Same contract and errors as sendWaplifyText (a closed window is permanent).
+ *
+ * @param {{to: string, mediaUrl: string, caption?: string, contactName?: string}} args
+ * @returns {Promise<{messageId: string}>}
+ * @throws {WhatsAppSendError}
+ */
+export async function sendWaplifyImage({ to, mediaUrl, caption, contactName }, cfg, fetchImpl = fetch) {
+  if (!/^https:\/\//i.test(String(mediaUrl || ''))) {
+    throw new WhatsAppSendError('Waplify photo send refused: no https link to the photo', { transient: false });
+  }
+  const name = cleanParam(contactName).slice(0, 100);
+  const text = String(caption ?? '').trim().slice(0, 1024);
+  const body = {
+    contact_phone: String(to).replace(/^\+/, ''),
+    ...(name ? { contact_name: name } : {}),
+    message_type: 'image',
+    media_url: mediaUrl,
+    ...(text ? { caption: text } : {}),
+    ...(cfg.wabaPhoneId ? { waba_phone_id: cfg.wabaPhoneId } : {}),
+  };
+  let res;
+  try {
+    res = await fetchImpl(`${cfg.baseUrl}/api/v1/messages/send-message`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cfg.apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new WhatsAppSendError(`Waplify request failed: ${err.message}`, { transient: true });
+  }
+  let json = null;
+  try { json = await res.json(); } catch { json = null; }
+  const messageId = json?.message_id;
+  if (res.ok && json?.status === 'success' && messageId) return { messageId: String(messageId) };
+  const detail = reasonOf(json, res.status);
+  const windowClosed = res.status === 403 && WINDOW_CLOSED.test(detail);
+  const authRefused = res.status === 401 || (res.status === 403 && !windowClosed);
+  const error = new WhatsAppSendError(
+    `Waplify photo send rejected (HTTP ${res.status}): ${authRefused ? AUTH_REASON : detail}`,
+    { transient: res.status === 429 || res.status >= 500, code: null, httpStatus: res.status },
+  );
+  error.windowClosed = windowClosed;
+  throw error;
+}
+
+/**
  * The account's WhatsApp templates (read-only).
  *
  *   GET {baseUrl}/api/v1/templates/
@@ -324,5 +378,5 @@ export async function assignWaplifyConversation({ to, agentUserId, note }, cfg, 
 }
 
 export default {
-  sendWaplifyTemplate, sendWaplifyText, listWaplifyTemplates, syncWaplifyTemplates, listWaplifyAgents, getWaplifyAssignment, assignWaplifyConversation,
+  sendWaplifyTemplate, sendWaplifyText, sendWaplifyImage, listWaplifyTemplates, syncWaplifyTemplates, listWaplifyAgents, getWaplifyAssignment, assignWaplifyConversation,
 };
