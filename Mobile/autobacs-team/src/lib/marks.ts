@@ -7,7 +7,11 @@
 import type { AttendanceDay, MonthSummary } from '../api/types';
 import { formatPaise } from './format';
 
-export type MarkRow = { date: string; late: number; early: number; otMinutes: number; otApproved: number; otStatus: string };
+/** `marks` is what the server counted (lateMark/earlyMark); late/early minutes are shown as information. */
+export type MarkRow = { date: string; late: number; early: number; marks: number; otMinutes: number; otApproved: number; otStatus: string };
+
+/** The server's mark flag; an older server without it → the late/early flag. */
+const marked = (flag: boolean | undefined, fallback: boolean | undefined) => (flag ?? fallback ?? false);
 
 /** Days worth showing: a mark, or overtime (pending or decided). Newest first. */
 export function markRows(days: AttendanceDay[]): MarkRow[] {
@@ -17,6 +21,7 @@ export function markRows(days: AttendanceDay[]): MarkRow[] {
       date: d.date,
       late: d.isLate ? d.lateMinutes : 0,
       early: d.isEarly ? d.earlyMinutes ?? 0 : 0,
+      marks: Number(marked(d.lateMark, d.isLate)) + Number(marked(d.earlyMark, d.isEarly)),
       otMinutes: d.overtimeMinutes,
       otApproved: d.overtimeApprovedMinutes ?? 0,
       otStatus: d.overtimeStatus ?? (d.overtimeMinutes > 0 ? 'pending' : 'none'),

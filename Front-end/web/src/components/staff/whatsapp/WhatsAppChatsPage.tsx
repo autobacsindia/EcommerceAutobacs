@@ -13,11 +13,33 @@ import { errorMessage } from '@/components/staff/sales/types';
 import ReplyBox from './ReplyBox';
 import MessageTranslate from './MessageTranslate';
 import {
-  MODE_TEXT, FIRST_REPLY_MODE_TEXT, SALESMAN_MODE_TEXT, STATE_LABEL, isAiMessage, previewText, senderLabel, leadHref, firstReplyLine,
+  MODE_TEXT, FIRST_REPLY_MODE_TEXT, mediaHref, mediaKind, SALESMAN_MODE_TEXT, STATE_LABEL, isAiMessage, previewText, senderLabel, leadHref, firstReplyLine,
   type ChatDetail, type ReplyStyle, type ChatPage, type ChatPerson, type ChatRow, type ChatSummary, type ChatMessage,
 } from './chatTypes';
 
 const pill = (on: boolean) => `rounded-full px-3 py-1.5 text-sm font-medium ${on ? 'bg-gray-900 text-white' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`;
+
+/** The photo / voice note / video / file on a message, from our own API. */
+function MessageMedia({ m, phone }: { m: ChatMessage; phone: string }) {
+  const [broken, setBroken] = useState(false);
+  const kind = mediaKind(m);
+  if (!kind) return null;
+  const href = mediaHref(phone, m.id);
+  if (broken) {
+    return <p className="mb-1 text-xs text-gray-600">This file could not be loaded here. Open the chat in Waplify to see it.</p>;
+  }
+  if (kind === 'image') {
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer" className="mb-1 block">
+        {/* eslint-disable-next-line @next/next/no-img-element -- private, per-user bytes: next/image would proxy and cache them */}
+        <img src={href} alt={m.dir === 'in' ? 'Photo from the customer' : 'Photo you sent'} loading="lazy" onError={() => setBroken(true)} className="max-h-72 max-w-full rounded-md object-contain" />
+      </a>
+    );
+  }
+  if (kind === 'audio') return <audio controls preload="none" src={href} onError={() => setBroken(true)} className="mb-1 w-64 max-w-full" />;
+  if (kind === 'video') return <video controls preload="none" src={href} onError={() => setBroken(true)} className="mb-1 max-h-72 max-w-full rounded-md" />;
+  return <a href={href} target="_blank" rel="noopener noreferrer" className="mb-1 inline-block text-sm font-medium text-emerald-700 underline">Open the file</a>;
+}
 
 function Bubble({ m, assistantName, phone }: { m: ChatMessage; assistantName: string; phone: string }) {
   const mine = m.dir === 'out';
@@ -40,7 +62,8 @@ function Bubble({ m, assistantName, phone }: { m: ChatMessage; assistantName: st
             <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 font-semibold">{STATE_LABEL[m.state] ?? m.state}</span>
           )}
         </p>
-        <p className="whitespace-pre-wrap break-words">{m.text || (m.type !== 'text' ? 'Photo, voice note or file (open the Waplify inbox to see it)' : '')}</p>
+        <MessageMedia m={m} phone={phone} />
+        <p className="whitespace-pre-wrap break-words">{m.text || (m.type !== 'text' && !m.media ? 'Photo, voice note or file (open the Waplify inbox to see it)' : '')}</p>
         <MessageTranslate phone={phone} m={m} />
         {m.note && <p className="mt-1 text-xs text-gray-600">{m.note}</p>}
         <p className="mt-1 text-right text-[11px] text-gray-400">{formatDateTimeIST(m.at)}</p>

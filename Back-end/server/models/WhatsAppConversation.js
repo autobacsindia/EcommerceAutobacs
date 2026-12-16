@@ -69,6 +69,22 @@ const MessageSchema = new mongoose.Schema(
       }, { _id: false }),
       default: undefined,
     },
+    // A photo / voice note / video / file on the message (2026-12-16: the panel shows
+    // and sends photos, so the team no longer opens Waplify for them).
+    //   Inbound:  `url` — the link Waplify's webhook gave (message.media_url). Never sent
+    //             to a browser: staff read it through GET …/messages/:id/media.
+    //   Outbound: `ref` — where WE stored the photo a salesperson sent (private storage).
+    media: {
+      type: new mongoose.Schema({
+        url: { type: String, maxlength: 2000 },
+        publicId: { type: String, maxlength: 300 },
+        provider: { type: String, enum: ['r2', 'cloudinary'] },
+        storedUrl: { type: String, maxlength: 2000 },
+        mime: { type: String, maxlength: 100 },
+        filename: { type: String, maxlength: 200 },
+      }, { _id: false }),
+      default: undefined,
+    },
     at: { type: Date, default: Date.now },
   },
   { _id: true },

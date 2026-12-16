@@ -35,12 +35,13 @@ import userRepository from '../repositories/userRepository.js';
 import { STAFF_TEAMS, gtmRoleOf } from '../config/staff.js';
 import {
   LEAD_STATUSES, OPEN_LEAD_STATUSES, NURTURE_SOURCE, LEAD_QUIET_DAYS, WEBSITE_LEAD, WHATSAPP_ONLY_LEAD,
-  FOLLOW_UP_STATUSES, FOLLOW_UP_STATUS_KEYS, FOLLOW_UP_NOTE_MAX,
+  FOLLOW_UP_STATUSES, FOLLOW_UP_STATUS_KEYS, FOLLOW_UP_NOTE_MAX, SOURCE_TYPES,
 } from '../config/leadConstants.js';
 import { and, keysetPage, plainQuery, searchWords, searchClauses, isObjectId, istDayStart, istRange } from '../utils/listQuery.js';
 import { phoneSearchPattern, normalizePhone, normalizeEmail } from '../utils/identity.js';
 import { cleanRichTextWithin, richTextToPlain } from '../utils/richText.js';
 import { canSeeChats, chatForLeadPhone } from './rexa/chatPanelService.js';
+import { PARTNER_BUSINESS_TYPES } from '../config/partnership.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const DAY = 24 * 60 * 60 * 1000;
@@ -82,6 +83,10 @@ function detailOf(lead, items = null) {
     makeModel: typeof snap.makeModel === 'string' ? snap.makeModel : null,
     city: typeof snap.city === 'string' ? snap.city : null,
     orderNumber: typeof snap.orderNumber === 'string' ? snap.orderNumber : null,
+    // A partner application (/partnership): "Speed Garage (Garage)".
+    business: typeof snap.businessName === 'string' && snap.businessName
+      ? `${snap.businessName}${PARTNER_BUSINESS_TYPES[snap.businessType] ? ` (${PARTNER_BUSINESS_TYPES[snap.businessType]})` : ''}`
+      : null,
     // Which products — [{ name, variantLabel, quantity, removed, productId, variantId }], or null when the
     // signal has none (a consultation, a sign-up). See lineItemsFor.
     items: items ?? itemsFromSnapshot(snap),
@@ -240,6 +245,24 @@ function searchClause(q) {
 export const TEAM_LEAD_CHANNELS = ['website', 'whatsapp'];
 const channelClause = (channel) => (channel === 'whatsapp' ? WHATSAPP_ONLY_LEAD : WEBSITE_LEAD);
 
+/**
+ * ?source=cart_abandoned or ?source=payment_failed,payment_cancelled — only leads that
+ * carry one of these signals (the Follow-ups screen's tabs: Rexa = whatsapp_chat, the
+ * AI's hand-overs; Project enquiries = consultation; Website = checkout / cart / payment).
+ * A source names its own channel, so it replaces the Website-vs-WhatsApp split: a
+ * WhatsApp hand-over is listed even though it is not on Website leads.
+ */
+export const TEAM_LEAD_MAX_SOURCES = 4;
+export function parseLeadSources(raw) {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const list = [...new Set(String(raw).split(',').map((s) => s.trim()).filter(Boolean))];
+  if (!list.length || list.length > TEAM_LEAD_MAX_SOURCES || list.some((s) => !SOURCE_TYPES.includes(s))) {
+    throw fail('Unknown lead source.', 400);
+  }
+  return list;
+}
+const sourceClause = (list) => ({ 'sources.type': list.length === 1 ? list[0] : { $in: list } });
+
 /** A picked range longer than this is refused: the sheet is a worklist, not a report. */
 export const TEAM_LEAD_MAX_RANGE_DAYS = 366;
 
@@ -271,6 +294,7 @@ export async function listTeamLeads(actor, params = {}) {
   const f = plainQuery(params);
   const view = TEAM_LEAD_VIEWS.includes(f.view) ? f.view : 'all';
   const sortName = Object.hasOwn(TEAM_LEAD_SORTS, f.sort || '') ? f.sort : 'score';
+  const sources = parseLeadSources(f.source);
   const myRep = await salesRepRepository.findByUser(actor._id);
 
   let owner = null;
@@ -285,8 +309,9 @@ export async function listTeamLeads(actor, params = {}) {
 
   const query = and(
     { primarySource: { $ne: NURTURE_SOURCE } },
-    // WhatsApp-only leads live on the WhatsApp chats screen, not on Website leads.
-    channelClause(f.channel),
+    // WhatsApp-only leads live on the WhatsApp chats screen, not on Website leads —
+    // unless the list asks for exact sources, which say their own channel.
+    sources ? sourceClause(sources) : channelClause(f.channel),
     dateClause(f.from, f.to),
     statusClause(f.status),
     owner,

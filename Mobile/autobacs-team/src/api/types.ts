@@ -185,6 +185,9 @@ export type AttendanceDay = {
   isLate: boolean;
   earlyMinutes?: number;
   isEarly?: boolean;
+  /** The server's mark: late/early on a `present` day only (a half day is not marked). */
+  lateMark?: boolean;
+  earlyMark?: boolean;
   overtimeMinutes: number;
   overtimeApprovedMinutes?: number;
   overtimeStatus?: 'none' | 'pending' | 'approved' | 'rejected' | string;

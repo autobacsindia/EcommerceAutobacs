@@ -3,6 +3,7 @@
  * may approve and whether a decision stands; these only shape the screen.
  */
 import type { AppCapabilities, Decision, ReviewReason } from '../api/types';
+import { ApiError, errorMessage } from '../api/http';
 
 export type Section = 'leave' | 'fixDay' | 'overtime' | 'facePunch';
 
@@ -55,3 +56,15 @@ export const NO_CAPS: AppCapabilities = {
 export function canApproveAnything(c: AppCapabilities | undefined): boolean {
   return !!c && (c.canApprove.leave || c.canApprove.fixDay || c.canApprove.overtime || c.isHr);
 }
+
+/**
+ * A plain "someone else decided" only for a real race (stale rev / gone). A 409
+ * that carries a reason — a team clash sent to management, dates overlapping
+ * approved leave — keeps the server's words, or the approver never learns why.
+ */
+export const conflictText = (err: unknown) => {
+  if (!(err instanceof ApiError)) return errorMessage(err);
+  const reasoned = err.code === 'TEAM_CLASH' || /overlap/i.test(err.message);
+  if (err.status === 409 && reasoned) return `${err.message} The list is refreshed.`;
+  return err.status === 409 || err.status === 404 ? 'Someone else already decided this. The list is refreshed.' : errorMessage(err);
+};
