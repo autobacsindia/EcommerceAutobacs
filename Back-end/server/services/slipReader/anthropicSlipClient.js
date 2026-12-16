@@ -20,7 +20,10 @@ const SYSTEM = [
   'amount: the amount that was paid, as a number in rupees (no symbol, no commas).',
   'date: YYYY-MM-DD. time: HH:MM in 24-hour time, as printed (Indian slips are in IST).',
   'paymentStatus: "success", "failed", "pending" or "unknown", from what the slip says.',
-  'readable: false when the image is not a payment slip or is too unclear to read the reference or the amount.',
+  'Many success screens (e.g. Google Pay "Paid to …") show no UTR or transaction ID at all: that is normal —',
+  'leave reference "" and still fill in every value that is visible.',
+  'readable: false only when the image is not a payment slip or receipt, or is too unclear to read the amount paid.',
+  'A clear slip that simply has no reference printed on it is readable: true.',
 ].join(' ');
 
 /** Plain strings and numbers (no nulls) keep the schema simple for every model. */
