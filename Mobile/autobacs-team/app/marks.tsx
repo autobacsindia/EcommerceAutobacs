@@ -113,7 +113,7 @@ function Days({ rows }: { rows: ReturnType<typeof markRows> }) {
             </T>
           </View>
           <View style={{ gap: 4, alignItems: 'flex-end' }}>
-            {r.late || r.early ? <Chip label={r.late && r.early ? '2 marks' : '1 mark'} tone="warn" /> : null}
+            {r.marks ? <Chip label={r.marks === 2 ? '2 marks' : '1 mark'} tone="warn" /> : null}
             {r.otMinutes ? <Chip label={OT_CHIP[r.otStatus]?.label ?? 'Overtime'} tone={OT_CHIP[r.otStatus]?.tone ?? 'grey'} /> : null}
           </View>
         </Li>

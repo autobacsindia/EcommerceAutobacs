@@ -40,7 +40,7 @@ type Step =
   | { kind: 'pose'; index: number }
   | { kind: 'sending' }
   | { kind: 'done'; title: string; detail: string }
-  | { kind: 'refused'; message: string; help: string | null; canReview: boolean }
+  | { kind: 'refused'; message: string; help: string | null; canReview: boolean; code?: string }
   | { kind: 'error'; message: string; retry: boolean; settings?: boolean; ref?: string };
 
 const LOOK_MS = 1600;
@@ -268,7 +268,7 @@ export default function FaceCheck() {
           if (canReview) reviewFrame.current = frames[0];
           await deleteFrames(canReview ? frames.slice(1) : frames);
           frames = [];
-          setStep({ kind: 'refused', message: err.message, help: refusalHelp(err.code), canReview });
+          setStep({ kind: 'refused', message: err.message, help: refusalHelp(err.code), canReview, code: err.code });
           return;
         }
         // The punch may have reached the server even though the answer did
@@ -365,13 +365,18 @@ export default function FaceCheck() {
           {step.kind === 'refused' && step.canReview ? (
             <Button label="Ask HR to check my photo" variant="primary" onPress={() => void askReview()} />
           ) : null}
+          {step.kind === 'refused' && step.code === 'not_enrolled' ? (
+            // Face check was upgraded (or the setup is gone): the only way on is a new setup.
+            // It used to offer only Try again, which fails the same way every time.
+            <Button label="Set up face again" variant="primary" icon="scan-outline" onPress={() => router.replace('/face/consent')} />
+          ) : null}
           {step.kind === 'error' && step.settings ? (
             <Button label="Open Settings" variant="primary" icon="settings-outline" onPress={() => void Linking.openSettings()} />
           ) : null}
           {!ok && (step.kind === 'refused' || step.retry) ? (
             <Button
               label="Try again"
-              variant={(step.kind === 'refused' && step.canReview) || (step.kind === 'error' && step.settings) ? 'outline' : 'primary'}
+              variant={(step.kind === 'refused' && (step.canReview || step.code === 'not_enrolled')) || (step.kind === 'error' && step.settings) ? 'outline' : 'primary'}
               onPress={() => {
                 if (reviewFrame.current) void deleteFrames([reviewFrame.current]);
                 reviewFrame.current = null;

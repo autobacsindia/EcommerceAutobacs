@@ -47,4 +47,14 @@ describe('marks wording (server counts, app words)', () => {
     expect(rows[1]).toMatchObject({ otMinutes: 90, otApproved: 60, otStatus: 'approved' });
     expect(rows[2].late).toBe(22);
   });
+  test('the mark chip follows the server (a late half day shows minutes but no mark)', () => {
+    const [halfDay, present, old] = markRows([
+      day({ date: '2026-11-03', status: 'half_day', isLate: true, lateMinutes: 40, lateMark: false }),
+      day({ date: '2026-11-02', isLate: true, lateMinutes: 10, lateMark: true, isEarly: true, earlyMinutes: 5, earlyMark: true }),
+      day({ date: '2026-11-01', isLate: true, lateMinutes: 10 }),
+    ]);
+    expect(halfDay).toMatchObject({ late: 40, marks: 0 });
+    expect(present.marks).toBe(2);
+    expect(old.marks).toBe(1); // older server without lateMark: the late flag
+  });
 });

@@ -93,6 +93,8 @@ export default function FixDay() {
     else if (date > today) e.date = 'That day has not happened yet.';
     const m = TIME_RE.exec(time.trim());
     if (!m) e.time = 'Choose the time.';
+    // The server refuses a time still to come, but words it as a wrong day.
+    else if (!e.date && Date.parse(istInstant(date, `${m[1].padStart(2, '0')}:${m[2]}`)) > Date.now()) e.time = 'That time has not happened yet.';
     if (reason.trim().length < 3) e.reason = 'Please say what happened.';
     setErrors(e);
     if (Object.keys(e).length || !m) return;

@@ -429,6 +429,18 @@ describe('HR leave API', () => {
       expect((await apply(solo, { from: '2027-03-03', to: '2027-03-03' })).body.request.status).toBe('pending_hr');
     });
 
+    test('a request whose head is no longer a head shows in HR\'s inbox (not stuck in nobody\'s)', async () => {
+      const r = (await apply(alice, { from: '2027-03-01', to: '2027-03-01' })).body.request;
+      expect(r.status).toBe('pending_head');
+      expect((await hr.agent.get('/api/v1/hr/leave/inbox')).body.items).toEqual([]);
+      await User.updateOne({ _id: head.id }, { $set: { 'staff.isHead': false } });
+      expect((await hr.agent.get('/api/v1/hr/leave/inbox')).body.items.map((i) => i.id)).toEqual([r.id]);
+      // HR can decide it from there.
+      const d = await hr.agent.post(`/api/v1/hr/leave/${r.id}/decide`).send({ decision: 'approved', rev: r.rev });
+      expect(d.status).toBe(200);
+      await User.updateOne({ _id: head.id }, { $set: { 'staff.isHead': true } });
+    });
+
     test('who may decide: not the employee, not another team\'s head, not HR on their own leave', async () => {
       const r = (await apply(alice, { from: '2027-03-01', to: '2027-03-01' })).body.request;
       for (const who of [alice, bob, otherHead, customer]) {

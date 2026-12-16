@@ -22,6 +22,7 @@ import leaveLedgerRepository from '../../../repositories/hr/leaveLedgerRepositor
 import leaveCalendarRepository from '../../../repositories/hr/leaveCalendarRepository.js';
 import employeeRepository from '../../../repositories/hr/employeeRepository.js';
 import userRepository from '../../../repositories/userRepository.js';
+import { STAFF_TEAMS } from '../../../config/staff.js';
 import counterRepository from '../../../repositories/counterRepository.js';
 import {
   canAccessEmployee, isHrOrAdmin, isAdminUser, isActiveStaffUser,
@@ -567,7 +568,19 @@ export const listEmployeeLeave = (employeeId, opts = {}) => page({ employee: emp
  * HR. A team head: requests waiting for them. Anyone else: 403.
  */
 export async function leaveInbox(actor, opts = {}) {
-  if (isHrOrAdmin(actor)) return page({ status: 'pending_hr' }, NEWEST, 'newest', opts);
+  if (isHrOrAdmin(actor)) {
+    // Also requests still waiting for a head who is no longer an active head
+    // (left, deactivated, head flag removed): no head inbox lists them any
+    // more, and HR may decide that step (deciderStep), so they must show here
+    // or they are stuck forever.
+    const heads = await userRepository.findTeamHeads(Object.values(STAFF_TEAMS));
+    return page({
+      $or: [
+        { status: 'pending_hr' },
+        { status: 'pending_head', approver: { $nin: heads.map((h) => h._id) } },
+      ],
+    }, NEWEST, 'newest', opts);
+  }
   if (isActiveStaffUser(actor) && actor.staff.isHead === true) {
     return page({ approver: actor._id, status: 'pending_head' }, NEWEST, 'newest', opts);
   }
