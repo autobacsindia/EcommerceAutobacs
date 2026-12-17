@@ -267,7 +267,7 @@ export const staffKeys = {
   /** Customer WhatsApp chats (the assistant's conversations) — invalidate after Pause / Resume. */
   whatsappChats: () => [...staffKeys.all, 'whatsapp-chats'] as const,
   whatsappChatLists: () => [...staffKeys.whatsappChats(), 'list'] as const,
-  whatsappChatList: (filter: string) => [...staffKeys.whatsappChatLists(), filter] as const,
+  whatsappChatList: (filter: string, search = '') => [...staffKeys.whatsappChatLists(), filter, search] as const,
   whatsappChat: (phone: string) => [...staffKeys.whatsappChats(), 'one', phone] as const,
   whatsappChatSummary: () => [...staffKeys.whatsappChats(), 'summary'] as const,
   whatsappTemplates: () => [...staffKeys.whatsappChats(), 'templates'] as const,

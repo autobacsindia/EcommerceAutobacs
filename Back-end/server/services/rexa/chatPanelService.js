@@ -172,10 +172,26 @@ export async function summary() {
   };
 }
 
+/**
+ * The search box: a full 10-digit number (with or without +91 / 0) is an exact lookup;
+ * anything else matches part of the name or number. null when empty.
+ */
+export function searchOf(q) {
+  const text = typeof q === 'string' ? q.trim().slice(0, 50) : '';
+  if (!text) return null;
+  const digits = text.replace(/\D/g, '');
+  if (digits.length >= 10 && /^[\d\s+()-]+$/.test(text)) {
+    const phone = toE164India(digits);
+    if (phone) return { phone };
+  }
+  return { text };
+}
+
 /** One page of chats, newest first. filter: needs_human | mine (needs `user`). */
-export async function listChats({ filter, cursor, limit, user = null } = {}) {
+export async function listChats({ filter, cursor, limit, user = null, q = '' } = {}) {
   const size = Math.min(Math.max(Number(limit) || PAGE, 1), MAX_PAGE);
   const rows = await conversations.list({
+    search: searchOf(q),
     needsHuman: filter === 'needs_human',
     hidden: filter === 'hidden',
     owner: filter === 'mine' && user?._id ? user._id : null,

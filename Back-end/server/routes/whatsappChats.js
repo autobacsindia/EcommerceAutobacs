@@ -38,7 +38,8 @@ router.get('/summary', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await summary()) });
 }));
 
-// GET /staff/whatsapp-chats?filter=needs_human|mine|hidden&cursor=… — newest first, cursor-paginated
+// GET /staff/whatsapp-chats?filter=needs_human|mine|hidden&q=…&cursor=… — newest first, cursor-paginated
+// (q: the search box — a full number, or part of a name / number)
 // (hidden: the admin and the GTM head only)
 router.get('/', asyncHandler(async (req, res) => {
   if (req.query.filter === 'hidden' && !canHideChats(req.user)) {
@@ -46,6 +47,7 @@ router.get('/', asyncHandler(async (req, res) => {
   }
   res.json({ success: true, ...(await listChats({
     filter: req.query.filter, cursor: req.query.cursor, limit: req.query.limit, user: req.user,
+    q: typeof req.query.q === 'string' ? req.query.q : '',
   })) });
   return undefined;
 }));

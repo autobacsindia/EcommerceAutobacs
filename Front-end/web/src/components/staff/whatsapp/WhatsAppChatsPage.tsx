@@ -5,7 +5,7 @@ import { noteCallTap } from '@/components/staff/salesActivity/salesActivity';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle, ArrowLeft, Bot, EyeOff, Loader2, Maximize2, Minimize2, Pause, Play, UserRound,
+  AlertTriangle, ArrowLeft, Bot, EyeOff, Loader2, Maximize2, Minimize2, Pause, Play, Search, UserRound, X,
 } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
@@ -316,15 +316,27 @@ export default function WhatsAppChatsPage() {
     };
   }, [expanded]);
 
+  // The search box: typed text, sent to the server a moment after typing stops.
+  const [searchText, setSearchText] = useState('');
+  const [search, setSearch] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setSearch(searchText.trim()), 300);
+    return () => clearTimeout(t);
+  }, [searchText]);
+
   const summary = useQuery({
     queryKey: staffKeys.whatsappChatSummary(),
     queryFn: () => apiClient.get<ChatSummary>('/staff/whatsapp-chats/summary'),
     refetchInterval: 60_000,
   });
   const q = useInfiniteQuery({
-    queryKey: staffKeys.whatsappChatList(filter),
+    queryKey: staffKeys.whatsappChatList(filter, search),
     queryFn: ({ pageParam }) => {
-      const qs = new URLSearchParams({ ...(filter !== 'all' ? { filter } : {}), ...(pageParam ? { cursor: pageParam } : {}) });
+      const qs = new URLSearchParams({
+        ...(filter !== 'all' ? { filter } : {}),
+        ...(search ? { q: search } : {}),
+        ...(pageParam ? { cursor: pageParam } : {}),
+      });
       return apiClient.get<ChatPage>(`/staff/whatsapp-chats?${qs}`);
     },
     initialPageParam: '' as string,
@@ -396,10 +408,28 @@ export default function WhatsAppChatsPage() {
         <div className="flex min-h-0 flex-1">
           {/* Chat list. Small screens: only when no chat is open. */}
           <div className={`${open ? 'hidden lg:block' : 'block'} w-full shrink-0 overflow-y-auto border-gray-200 p-3 lg:w-[22rem] lg:border-r`}>
+            <div className="relative mb-3">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden />
+              <input
+                type="search"
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                placeholder="Search name or number"
+                aria-label="Search chats by customer name or phone number"
+                maxLength={50}
+                className="w-full rounded-lg border border-gray-300 bg-white py-2 pl-8 pr-8 text-sm text-gray-900 placeholder:text-gray-400 focus:border-gray-900 focus:outline-none"
+              />
+              {searchText && (
+                <button type="button" onClick={() => { setSearchText(''); setSearch(''); }} aria-label="Clear search"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-gray-500 hover:bg-gray-100">
+                  <X className="h-4 w-4" aria-hidden />
+                </button>
+              )}
+            </div>
             {q.isLoading && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading…</p>}
             {!q.isLoading && !q.isError && rows.length === 0 && (
               <p className="rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
-                {filter === 'hidden' ? 'No hidden chats.' : filter === 'needs_human' ? 'No customer is waiting for a reply.' : filter === 'mine' ? 'No chats are yours yet.' : 'No customer chats yet.'}
+                {search ? `No chat matches "${search}".` : filter === 'hidden' ? 'No hidden chats.' : filter === 'needs_human' ? 'No customer is waiting for a reply.' : filter === 'mine' ? 'No chats are yours yet.' : 'No customer chats yet.'}
               </p>
             )}
             <ul className="space-y-2">

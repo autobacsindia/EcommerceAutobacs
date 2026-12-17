@@ -29,6 +29,24 @@ const ownerSet = (user, at, agentId) => ({
   ...(agentId ? { waplifyOwnerId: String(agentId), waplifyOwnerName: String(user.name || '').slice(0, 100) } : {}),
 });
 
+const escapeRegex = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The panel's search box. `{ phone }` is an exact number (the _id: one index lookup).
+ * `{ text }` matches part of the customer's name, or part of the number when it holds
+ * 3+ digits. Bounded by the list's own limit and cursor.
+ */
+function searchFilter(search) {
+  if (!search) return {};
+  if (search.phone) return { _id: search.phone };
+  const text = String(search.text || '').trim().slice(0, 50);
+  if (!text) return {};
+  const or = [{ contactName: { $regex: escapeRegex(text), $options: 'i' } }];
+  const digits = text.replace(/\D/g, '');
+  if (digits.length >= 3) or.push({ _id: { $regex: escapeRegex(digits) } });
+  return { $or: or };
+}
+
 const whatsappConversationRepository = {
   model: WhatsAppConversation,
 
@@ -267,6 +285,8 @@ const whatsappConversationRepository = {
         ...(media ? { 'messages.$[m].media': media } : {}),
         ...(waId ? { 'messages.$[m].waId': String(waId).slice(0, 200) } : {}),
         ...(note ? { 'messages.$[m].note': String(note).slice(0, 300) } : {}),
+        // The reply did not go out: the customer is still waiting for the team.
+        ...(state === 'failed' ? { needsHuman: true } : {}),
       },
     },
     { arrayFilters: [{ 'm.by': 'staff', 'm.key': key }] },
@@ -474,8 +494,11 @@ const whatsappConversationRepository = {
    * The panel list, newest first. Keyset on (lastMessageAt, _id) — never skip.
    * @param {{ needsHuman?: boolean, owner?: ObjectId|null, cursor?: {at: Date, id: string}|null, limit: number }} args
    */
-  list({ needsHuman = false, owner = null, hidden = false, cursor = null, limit }) {
+  list({ needsHuman = false, owner = null, hidden = false, cursor = null, limit, search = null }) {
+    const found = searchFilter(search);
     const filter = {
+      // The search's own $or must not collide with the cursor's.
+      ...(found.$or ? { $and: [{ $or: found.$or }] } : found),
       // Hidden chats only in the "Hidden" list; `null` also matches chats from before the field.
       hiddenAt: hidden ? { $type: 'date' } : null,
       ...(needsHuman ? { needsHuman: true } : {}),
@@ -488,6 +511,8 @@ const whatsappConversationRepository = {
       .sort({ lastMessageAt: -1, _id: -1 })
       .limit(limit + 1)
       .select(LIST_FIELDS)
+      // A name search walks the recent-first index; never let it run long.
+      .maxTimeMS(search ? 5000 : 0)
       .lean();
   },
 

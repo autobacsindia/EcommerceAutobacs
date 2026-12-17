@@ -134,3 +134,40 @@ describe('Hide chat', () => {
     expect(post).toHaveBeenCalledWith('/staff/whatsapp-chats/%2B919876543210/unhide', {});
   });
 });
+
+describe('search and the "Waiting for a reply" tab (owner 2026-12-17)', () => {
+  it('typing in the search box asks the server for matching chats; clearing it lists all again', async () => {
+    renderPage();
+    await screen.findByRole('button', { name: /Ravi/ });
+    fireEvent.change(screen.getByLabelText('Search chats by customer name or phone number'), { target: { value: ' 98765 ' } });
+    await screen.findByRole('button', { name: 'Clear search' });
+    await new Promise((r) => { setTimeout(r, 400); });
+    expect(get.mock.calls.some(([p]) => String(p).startsWith('/staff/whatsapp-chats?') && String(p).includes('q=98765'))).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getByLabelText('Search chats by customer name or phone number')).toHaveValue('');
+  });
+
+  it('a waiting chat shows "Waiting for a reply"; the tab counts them', async () => {
+    get.mockImplementation((path: string) => {
+      if (path.endsWith('/summary')) return Promise.resolve({ mode: 'off', style: 'salesman', assistantName: 'Rexa', needsHuman: 3, humanActiveMinutes: 30 });
+      if (path.startsWith('/staff/whatsapp-chats?')) return Promise.resolve({ chats: [{ ...row, needsHuman: true, lastInboundAt: '2026-12-15T06:00:00Z' }], nextCursor: null });
+      return Promise.resolve({});
+    });
+    renderPage();
+    expect(await screen.findByText('Waiting for a reply')).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Waiting for a reply (3)' })).toBeInTheDocument();
+  });
+
+  it('an AI hand-over newer than the last customer message still says why', async () => {
+    get.mockImplementation((path: string) => {
+      if (path.endsWith('/summary')) return Promise.resolve({ mode: 'live', style: 'salesman', assistantName: 'Rexa', needsHuman: 1, humanActiveMinutes: 30 });
+      if (path.startsWith('/staff/whatsapp-chats?')) {
+        return Promise.resolve({ chats: [{ ...row, needsHuman: true, lastInboundAt: '2026-12-15T06:00:00Z', handoff: { reason: 'refund', label: 'Refund', summary: '', at: '2026-12-15T06:01:00Z', leadId: null } }], nextCursor: null });
+      }
+      return Promise.resolve({});
+    });
+    renderPage();
+    expect(await screen.findByText('Needs a person: Refund')).toBeInTheDocument();
+  });
+});

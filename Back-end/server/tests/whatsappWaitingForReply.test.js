@@ -53,6 +53,13 @@ describe('AI off: a customer message waits for the team', () => {
     expect((await chat()).needsHuman).toBe(true);
   });
 
+  it('a panel reply that FAILED to send puts it back in the tab', async () => {
+    await acceptInbound(inbound());
+    await conversations.claimStaffSend(RAVI, 'k1', { text: 'Yes', staffName: 'Anu', pause: false });
+    await conversations.settleStaffSend(RAVI, 'k1', { state: 'failed', note: 'Not sent: refused' });
+    expect((await chat()).needsHuman).toBe(true);
+  });
+
   it('a reply from the Waplify inbox clears it too', async () => {
     await acceptInbound(inbound());
     await conversations.recordInboxSend(RAVI, { waId: 'wamid.out1', staffName: 'Anu', text: '' });
