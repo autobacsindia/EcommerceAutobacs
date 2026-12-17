@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { noteCallTap } from '@/components/staff/salesActivity/salesActivity';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -168,7 +169,7 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
           </button>
           <div className="min-w-0">
           <h2 className="font-semibold text-gray-900">{chat.name || 'Customer'}</h2>
-          <a href={`tel:${chat.phone}`} className="text-sm text-blue-700 underline">{chat.phone}</a>
+          <a onClick={() => noteCallTap('whatsapp', chat.phone, () => queryClient.invalidateQueries({ queryKey: staffKeys.salesActivity() }))} href={`tel:${chat.phone}`} className="text-sm text-blue-700 underline">{chat.phone}</a>
           {chat.lead ? (
             <a href={leadHref(chat.lead, chat.phone, inAdmin)} className="mt-1 flex items-center gap-1.5 text-sm text-gray-700 hover:underline">
               <UserRound className="h-4 w-4 text-gray-500" aria-hidden />

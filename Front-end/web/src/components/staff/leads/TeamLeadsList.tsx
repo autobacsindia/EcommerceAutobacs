@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { noteCallTap } from '@/components/staff/salesActivity/salesActivity';
 import type { InfiniteData } from '@tanstack/react-query';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp, Hand, Loader2, Mail, Phone, UserRoundX, Clock, MessageSquarePlus, Pencil, MessageCircle } from 'lucide-react';
@@ -282,7 +283,7 @@ function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead; you: 
       {contact && (contact.phone || contact.email) && (
         <div className="mt-3 flex flex-wrap gap-2">
           {contact.phone && (
-            <a href={`tel:${contact.phone}`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50">
+            <a onClick={() => noteCallTap('lead', lead.id, () => queryClient.invalidateQueries({ queryKey: staffKeys.salesActivity() }))} href={`tel:${contact.phone}`} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50">
               <Phone className="h-4 w-4 text-emerald-700" /> {contact.phone}
             </a>
           )}

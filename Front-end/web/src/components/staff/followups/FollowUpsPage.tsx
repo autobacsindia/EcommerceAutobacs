@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import TeamLeadsList from '@/components/staff/leads/TeamLeadsList';
 import MetaLeadsList from '@/components/staff/leads/MetaLeadsList';
 import WhatsAppChatsPage from '@/components/staff/whatsapp/WhatsAppChatsPage';
+import DailyTargetCard from '@/components/staff/salesActivity/DailyTargetCard';
 import { FOLLOW_UP_TABS, PROJECT_TAB, subOf, tabOf } from './followUpTabs';
 
 const pill = (on: boolean) => `rounded-full px-3 py-1.5 text-sm font-medium ${on ? 'bg-gray-900 text-white' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`;
@@ -26,6 +27,7 @@ export default function FollowUpsPage() {
 
   return (
     <div className="space-y-4">
+      <DailyTargetCard />
       <div role="tablist" aria-label="Lead source" className="flex flex-wrap gap-2 border-b border-gray-200 pb-3">
         {FOLLOW_UP_TABS.map((t) => (
           <button key={t.key} type="button" role="tab" aria-selected={t.key === tab.key} onClick={() => go(t.key)} className={pill(t.key === tab.key)}>
