@@ -72,11 +72,12 @@ export async function gtmMetrics(actor, params = {}, now = new Date()) {
   const fromDay = istDayKey(from.getTime());
   const toDay = istDayKey(to.getTime() - DAY_MS);
 
-  const [team, replyDays, leadFollowUps, metaEntries, sales] = await Promise.all([
+  const [team, replyDays, leadFollowUps, metaFollowUps, sales] = await Promise.all([
     userRepository.findActiveStaff(STAFF_TEAMS.SALES),
     gtmMetricsRepository.replyDays(fromDay, toDay),
     gtmMetricsRepository.leadFollowUps(from, to),
-    metaLeadRepository.activity(from, to),
+    // Grouped in the database (one row per person), not every log entry of the period.
+    metaLeadRepository.followUpLeadsByPerson(from, to),
     gtmMetricsRepository.paidSales(from, to),
   ]);
 
@@ -96,7 +97,7 @@ export async function gtmMetrics(actor, params = {}, now = new Date()) {
     (d.chats || []).forEach((c) => p.chats.add(c));
   });
   leadFollowUps.forEach((g) => g.leads.forEach((l) => person(g._id).leads.add(idOf(l))));
-  metaEntries.forEach(({ leadId, e }) => { if (e.type === 'follow_up' && e.by) person(e.by, e.byName).metaLeads.add(idOf(leadId)); });
+  metaFollowUps.forEach((r) => r.leads.forEach((l) => person(r._id, r.name).metaLeads.add(idOf(l))));
   sales.forEach((s) => { person(s._id).closed += s.orders; });
 
   const rows = [...people.values()].map((p) => {
