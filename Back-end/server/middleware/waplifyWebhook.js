@@ -42,7 +42,7 @@
 import notificationLogRepository from '../repositories/notificationLogRepository.js';
 import { isValidSignature } from './whatsappWebhook.js';
 import { handleReply } from '../services/whatsapp/optOutService.js';
-import { acceptInbound } from '../services/rexa/replyService.js';
+import { acceptInbound, recordOptChange } from '../services/rexa/replyService.js';
 import { applyWaplifyAssignment } from '../services/rexa/chatOwnerService.js';
 import { followUpNewMessage } from '../services/rexa/newMessageFollowUp.js';
 import { noteProviderSend } from '../services/rexa/inboxSendService.js';
@@ -133,6 +133,9 @@ export default async function waplifyWebhook(req, res, next) {
           // (services/rexa/newMessageFollowUp.js), so Waplify gets its answer at once
           // and never times out and retries while we talk to Waplify's own API.
           if (stored === 'new') await followUpNewMessage(msg);
+        } else {
+          // Shown on the chat, so staff see why replies are now blocked (or open again).
+          await recordOptChange(msg, optOut);
         }
       }
     } catch (err) {
