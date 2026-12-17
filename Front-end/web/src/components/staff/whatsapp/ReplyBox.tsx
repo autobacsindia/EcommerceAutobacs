@@ -2,14 +2,15 @@
 
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ImagePlus, Languages, Loader2, RefreshCw, Send, Undo2, X } from 'lucide-react';
+import { ImagePlus, Languages, Loader2, RefreshCw, Send, Smile, Undo2, X } from 'lucide-react';
+import EmojiPicker from '@/components/chat/EmojiPicker';
 import { postForm } from '@/lib/postForm';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import {
-  fillTemplate, newSendKey, preparePhoto, defaultReplyLanguage, REPLY_LANGUAGES, type ChatDetail, type TemplateList,
+  fillTemplate, insertEmoji, newSendKey, preparePhoto, defaultReplyLanguage, REPLY_LANGUAGES, type ChatDetail, type TemplateList,
 } from './chatTypes';
 
 type SendBody = { text: string } | { template: string; params: string[] } | { photo: Blob; caption: string };
@@ -31,6 +32,10 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
   const queryClient = useQueryClient();
   const key = useRef(newSendKey());
   const [text, setText] = useState('');
+  const [showEmoji, setShowEmoji] = useState(false);
+  const box = useRef<HTMLTextAreaElement>(null);
+  // Where the caret was when the box lost focus to the emoji button.
+  const caret = useRef<{ start: number; end: number } | null>(null);
   const [template, setTemplate] = useState('');
   const [params, setParams] = useState<string[]>([]);
   const [note, setNote] = useState('');
@@ -152,6 +157,17 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
     }
   };
 
+  /** Put the emoji where the caret was (replacing a selection), never past the length limit. */
+  const addEmoji = (emoji: string) => {
+    const at = caret.current ?? { start: text.length, end: text.length };
+    const next = insertEmoji(text, at.start, at.end, emoji);
+    if (next.text.length > (photo ? 1024 : 4096)) return;
+    setText(next.text);
+    if (original !== null) setOriginal(null);
+    caret.current = { start: next.start, end: next.end };
+    requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(next.start, next.end); });
+  };
+
   return (
     <form
       onSubmit={submit}
@@ -174,11 +190,15 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
           <label htmlFor="wa-reply" className="sr-only">{photo ? 'Caption for the photo' : 'Your reply'}</label>
           <textarea
             id="wa-reply"
+            ref={box}
+            onBlur={(e) => { caret.current = { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd }; }}
             value={text}
             onChange={(e) => { setText(e.target.value); if (original !== null) setOriginal(null); }}
             onPaste={onPaste}
             // Like WhatsApp: Enter sends, Shift+Enter starts a new line.
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }}
+            // isComposing / keyCode 229: the Enter that finishes a word in a Malayalam or
+            // Hindi keyboard (Safari reports it only as 229) — not a send.
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) submit(e); }}
             maxLength={photo ? 1024 : 4096}
             rows={3}
             placeholder={photo ? 'Add a caption (optional)…' : 'Write your reply… (paste a photo here too)'}
@@ -201,6 +221,25 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
             >
               <ImagePlus className="h-4 w-4" aria-hidden /> Photo
             </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowEmoji((v) => !v)}
+                disabled={send.isPending}
+                aria-expanded={showEmoji}
+                aria-label="Add an emoji"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50"
+              >
+                <Smile className="h-4 w-4" aria-hidden /> Emoji
+              </button>
+              {showEmoji && (
+                <EmojiPicker
+                  className="absolute bottom-full left-0 mb-2"
+                  onPick={addEmoji}
+                  onClose={() => setShowEmoji(false)}
+                />
+              )}
+            </div>
             <label htmlFor="wa-translate-lang" className="sr-only">Language to translate your reply into</label>
             <select
               id="wa-translate-lang"

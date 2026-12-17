@@ -50,7 +50,7 @@ function FromTheSheet({ lead }: { lead: MetaLead }) {
   );
 }
 
-/** One enquiry: who is following up, the Follow up button, how it went. The server decides who may do each. */
+/** One enquiry: who is following up, the Take lead button, how it went. The server decides who may do each. */
 export default function MetaLeadCard({ lead, you, members, onDetails }: {
   lead: MetaLead;
   you: MetaLeadYou;
@@ -152,7 +152,7 @@ export default function MetaLeadCard({ lead, you, members, onDetails }: {
           ) : you.canFollowUp ? (
             <button type="button" disabled={busy} onClick={() => follow.mutate()}
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 sm:w-auto">
-              {follow.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Hand className="h-4 w-4" />} Follow up
+              {follow.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Hand className="h-4 w-4" />} Take lead
             </button>
           ) : (
             <p className="text-sm text-gray-500">Unclaimed</p>
@@ -186,7 +186,7 @@ export default function MetaLeadCard({ lead, you, members, onDetails }: {
           )}
         </div>
       )}
-      {lead.contactHidden && !f && you.canFollowUp && <p className="mt-2 text-xs text-gray-500">Click Follow up to see the phone number.</p>}
+      {lead.contactHidden && !f && you.canFollowUp && <p className="mt-2 text-xs text-gray-500">Click Take lead to see the phone number.</p>}
 
       {(lead.others.length > 0 || lead.inWebsiteLeads) && (
         <p className="mt-2 flex items-start gap-1.5 text-sm text-indigo-800">

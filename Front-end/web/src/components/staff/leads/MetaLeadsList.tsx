@@ -41,7 +41,7 @@ export default function MetaLeadsList({ tabMatch }: {
   /** Pick the first sheet tab whose name matches (Follow-ups → Project enquiries). */
   tabMatch?: RegExp;
 } = {}) {
-  const { values: v, set, clear } = useListParams({ view: 'all', owner: '', followUp: '', due: '', tab: '', q: '', show: '' });
+  const { values: v, set, clear } = useListParams({ view: 'all', owner: '', followUp: '', due: '', tab: '', q: '', show: '', open: '' });
   const [details, setDetails] = useState<MetaLead | null>(null);
   const view = v.owner ? 'all' : (VIEWS.some((x) => x.value === v.view) ? v.view : 'all');
   const params: Record<string, string> = {
@@ -51,6 +51,8 @@ export default function MetaLeadsList({ tabMatch }: {
     ...(v.due ? { due: v.due } : {}),
     ...(v.tab ? { tab: v.tab } : {}),
     ...(v.q ? { q: v.q } : {}),
+    // ?open=<id> (a hot-soup link): the server lists just that lead.
+    ...(v.open ? { id: v.open } : {}),
   };
   const filtered = !!(v.owner || v.followUp || v.due || v.tab || v.q);
 
@@ -118,6 +120,12 @@ export default function MetaLeadsList({ tabMatch }: {
       )}
 
       {showActivity ? <MetaLeadActivityView /> : (<>
+      {v.open && (
+        <p className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
+          <span>Showing <strong>one Meta lead</strong>, from a link.</span>
+          <button type="button" onClick={() => set({ open: '' })} className="font-medium underline">Show all Meta leads</button>
+        </p>
+      )}
 
       <div role="search" aria-label="Search and filter Meta leads" className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 p-3">
         <ListSearch value={v.q} onChange={(text) => set({ q: text.trim() })} label="Search Meta leads" placeholder="Search name, phone, product or status" />

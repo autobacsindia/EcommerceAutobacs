@@ -10,6 +10,14 @@ import { isWithinSupportHours } from '../../config/supportHours.js';
  * time, AI can step in."
  */
 
+/**
+ * A message from a person on the team that counts as "someone is on this chat".
+ * A reply that failed to send does not: the customer never got it, so the AI must not
+ * stay quiet because of it (the customer would hear from nobody). `sending` counts —
+ * it may already be on its way.
+ */
+export const isTeamMessage = (m) => m?.dir === 'out' && m.by === 'staff' && m.state !== 'failed';
+
 /** salesman: how long a customer message written at `at` waits for a person. */
 export const baseWaitMs = (config, at) => (isWithinSupportHours(at) ? config.salesWaitMs : config.salesWaitClosedMs);
 
@@ -40,7 +48,7 @@ export function aiReplyDue(conv, pending, config, now = new Date()) {
 export function pauseEndsAt(conv, config) {
   if (!conv?.paused || conv.handoff?.reason !== 'staff' || !conv.handoff?.at) return null;
   const lastTeam = (conv.messages || [])
-    .filter((m) => m.dir === 'out' && m.by === 'staff')
+    .filter(isTeamMessage)
     .reduce((max, m) => Math.max(max, new Date(m.at).getTime()), new Date(conv.handoff.at).getTime());
   return lastTeam + config.pauseResumeMs;
 }
@@ -51,7 +59,7 @@ export function pauseEndsAt(conv, config) {
  *   activeUntil  a team reply came within AI_HUMAN_ACTIVE_MINUTES (ms timestamp)
  */
 export function humanOnChat(conv, since, config, now = new Date()) {
-  const staff = (conv.messages || []).filter((m) => m.dir === 'out' && m.by === 'staff');
+  const staff = (conv.messages || []).filter(isTeamMessage);
   if (!staff.length) return {};
   const last = staff.reduce((a, b) => (new Date(b.at) > new Date(a.at) ? b : a));
   const lastAt = new Date(last.at).getTime();
@@ -61,4 +69,4 @@ export function humanOnChat(conv, since, config, now = new Date()) {
   return activeUntil > now.getTime() ? { activeUntil, name, lastAt } : {};
 }
 
-export default { baseWaitMs, aiReplyDue, pauseEndsAt, humanOnChat };
+export default { isTeamMessage, baseWaitMs, aiReplyDue, pauseEndsAt, humanOnChat };

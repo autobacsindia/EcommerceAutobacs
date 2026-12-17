@@ -121,6 +121,11 @@ describe('every source answers the adapter contract', () => {
 
   it('maps each status to the right holder and limit', () => {
     const s = (src, doc, now = at) => src.steps(doc, CFG, now);
+    // Leads: the link opens that exact lead, not the whole list.
+    const meta = FIXTURES.meta_lead[0];
+    expect(s(sources.metaLeadSource, meta)[0]).toMatchObject({ hrefTeam: `/team/meta-leads?open=${meta._id}`, hrefAdmin: `/admin/meta-leads?open=${meta._id}` });
+    const web = FIXTURES.lead[0];
+    expect(s(sources.leadSource, web)[0]).toMatchObject({ hrefTeam: `/team/leads?open=${web._id}`, hrefAdmin: `/admin/leads/${web._id}` });
     // A task: one step per person it is given to, due at the end of its due day; personal tasks are nobody's soup.
     const [a, b] = s(sources.taskSource, FIXTURES.task[0]);
     expect([a.candidate.user, b.candidate.user]).toEqual([String(u1), String(u2)]);

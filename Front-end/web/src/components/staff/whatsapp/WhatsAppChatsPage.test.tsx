@@ -8,9 +8,12 @@ import apiClient from '@/lib/api-client';
 import WhatsAppChatsPage from './WhatsAppChatsPage';
 
 jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn() } }));
+let authUser: { role: string; staff?: { team: string; isHead: boolean } } = { role: 'staff', staff: { team: 'sales', isHead: false } };
+jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: authUser }) }));
 jest.mock('next/navigation', () => ({ usePathname: () => '/team/whatsapp-chats', useSearchParams: () => new URLSearchParams() }));
 
 const get = apiClient.get as jest.Mock;
+const post = apiClient.post as jest.Mock;
 const row = { phone: '+919876543210', name: 'Ravi', paused: false, needsHuman: false, handoff: null, lastMessageAt: '2026-12-15T06:00:00Z', owner: null, preview: { dir: 'in', state: 'pending', text: 'Thar mats?', type: 'text' } };
 const chat = {
   ...row, lead: null, canMove: false, firstReply: null, customerLanguage: null,
@@ -19,6 +22,8 @@ const chat = {
 };
 
 beforeEach(() => {
+  authUser = { role: 'staff', staff: { team: 'sales', isHead: false } };
+  post.mockReset();
   get.mockReset();
   get.mockImplementation((path: string) => {
     if (path.endsWith('/summary')) return Promise.resolve({ mode: 'live', style: 'salesman', assistantName: 'Rexa', needsHuman: 0, humanActiveMinutes: 30 });
@@ -58,4 +63,74 @@ it('full screen covers the window, keeps the filters, and Esc leaves it', async 
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(document.body.style.overflow).toBe('');
+});
+
+it("hides the pause button from someone who may not reply on this chat (the server refuses them too)", async () => {
+  get.mockImplementation((path: string) => {
+    if (path.endsWith('/summary')) return Promise.resolve({ mode: 'live', style: 'salesman', assistantName: 'Rexa', needsHuman: 0, humanActiveMinutes: 30 });
+    if (path.startsWith('/staff/whatsapp-chats?')) return Promise.resolve({ chats: [row], nextCursor: null });
+    if (path.includes('/staff/whatsapp-chats/%2B919876543210')) {
+      return Promise.resolve({ chat: { ...chat, reply: { ...chat.reply, allowed: false } } });
+    }
+    return Promise.resolve({});
+  });
+  renderPage();
+  fireEvent.click(await screen.findByRole('button', { name: /Ravi/ }));
+  await screen.findByRole('region', { name: 'Chat with Ravi' });
+  expect(screen.queryByRole('button', { name: /I'll handle this/ })).not.toBeInTheDocument();
+});
+
+it('shows the pause button to someone who may reply', async () => {
+  renderPage();
+  fireEvent.click(await screen.findByRole('button', { name: /Ravi/ }));
+  expect(await screen.findByRole('button', { name: /I'll handle this/ })).toBeInTheDocument();
+});
+
+
+describe('Hide chat', () => {
+  const withChat = (over: Record<string, unknown>) => get.mockImplementation((path: string) => {
+    if (path.endsWith('/summary')) return Promise.resolve({ mode: 'live', style: 'salesman', assistantName: 'Rexa', needsHuman: 0, humanActiveMinutes: 30 });
+    if (path.startsWith('/staff/whatsapp-chats?')) return Promise.resolve({ chats: [row], nextCursor: null });
+    if (path.includes('/staff/whatsapp-chats/%2B919876543210')) return Promise.resolve({ chat: { ...chat, ...over } });
+    return Promise.resolve({});
+  });
+
+  it('a member sees no Hide button and no Hidden tab', async () => {
+    withChat({ canHide: false });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /Ravi/ }));
+    await screen.findByRole('region', { name: 'Chat with Ravi' });
+    expect(screen.queryByRole('button', { name: /Hide chat/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Hidden' })).not.toBeInTheDocument();
+  });
+
+  it('the head confirms first, then the chat is hidden; Cancel does nothing', async () => {
+    authUser = { role: 'staff', staff: { team: 'sales', isHead: true } };
+    withChat({ canHide: true, hidden: null });
+    post.mockResolvedValue({ chat: { ...chat, canHide: true, hidden: { at: '2026-12-17T08:00:00Z', byName: 'Head' } } });
+    renderPage();
+    expect(await screen.findByRole('tab', { name: 'Hidden' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /Ravi/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Hide chat/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(post).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Hide chat/ }));
+    const ask = screen.getByRole('alertdialog', { name: 'Hide this chat?' });
+    expect(ask).toHaveTextContent(/comes back by itself when the customer writes again/);
+    fireEvent.click(within(ask).getByRole('button', { name: 'Hide' }));
+    expect(await screen.findByText(/Hidden from the list by Head/)).toBeInTheDocument();
+    expect(post).toHaveBeenCalledWith('/staff/whatsapp-chats/%2B919876543210/hide', {});
+  });
+
+  it('a hidden chat can be shown again', async () => {
+    authUser = { role: 'admin' };
+    withChat({ canHide: true, hidden: { at: '2026-12-17T08:00:00Z', byName: 'Head' } });
+    post.mockResolvedValue({ chat: { ...chat, canHide: true, hidden: null } });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /Ravi/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Show in the list again' }));
+    expect(await screen.findByRole('button', { name: /Hide chat/ })).toBeInTheDocument();
+    expect(post).toHaveBeenCalledWith('/staff/whatsapp-chats/%2B919876543210/unhide', {});
+  });
 });

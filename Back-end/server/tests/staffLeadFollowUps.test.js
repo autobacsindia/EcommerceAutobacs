@@ -23,8 +23,11 @@ const { default: Lead } = await import('../models/Lead.js');
 const { default: Order } = await import('../models/Order.js');
 const { default: Cart } = await import('../models/Cart.js');
 const { default: Product } = await import('../models/Product.js');
+const { default: SalesActivity } = await import('../models/SalesActivity.js');
 
 const BASE = '/api/v1';
+// "No response" needs when to try again (two days ahead: inside the 60-day window).
+const NEXT = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
 
 jest.setTimeout(120000);
 beforeAll(async () => { await dbHandler.connect(); });
@@ -167,7 +170,7 @@ describe('2. follow-up statuses', () => {
     const nevin = await gtmLead('Nevin');
     const lead = await makeLead();
     await takeLead(nevin, lead);
-    const first = await record(nevin, lead, { status: 'no_response', note: 'rang twice' }).expect(200);
+    const first = await record(nevin, lead, { status: 'no_response', nextAt: NEXT, note: 'rang twice' }).expect(200);
     expect(first.body.outcome).toBe('saved');
     expect(first.body.lead.followUpStatus).toMatchObject({ status: 'no_response', label: 'No response' });
     await record(nevin, lead, { status: 'whatsapp' }).expect(200);
@@ -181,6 +184,47 @@ describe('2. follow-up statuses', () => {
     expect(one.body.lead.followUpStatus.status).toBe('whatsapp');
     // WhatsApp reached the customer: a new lead becomes contacted. No response did not.
     expect((await Lead.findById(lead._id)).status).toBe('contacted');
+  });
+
+  it('the daily target: "No response" alone counts nothing; a real outcome counts the customer once', async () => {
+    const nevin = await gtmLead('Nevin');
+    const lead = await makeLead();
+    await takeLead(nevin, lead);
+    await record(nevin, lead, { status: 'no_response', nextAt: NEXT }).expect(200);
+    expect(await SalesActivity.countDocuments({ kind: 'follow_up' })).toBe(0);
+    await record(nevin, lead, { status: 'responded' }).expect(200);
+    await record(nevin, lead, { status: 'converted' }).expect(200);
+    const rows = await SalesActivity.find({ kind: 'follow_up' }).lean();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ source: 'lead', subjectId: String(lead._id), outcome: 'responded' });
+  });
+
+  it('No response needs when to try again; it sets the next follow-up and the contact attempt, and the lead stays new', async () => {
+    const nevin = await gtmLead('Nevin');
+    const lead = await makeLead();
+    await takeLead(nevin, lead);
+    for (const nextAt of ['soon', new Date(Date.now() - 60_000).toISOString(), new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString()]) {
+      await record(nevin, lead, { status: 'no_response', ...(nextAt !== undefined && { nextAt }) }).expect(400);
+    }
+    expect((await Lead.findById(lead._id)).followUpStatus ?? null).toBeNull();
+
+    const before = Date.now();
+    await record(nevin, lead, { status: 'no_response', nextAt: NEXT }).expect(200);
+    const saved = await Lead.findById(lead._id).lean();
+    expect(saved.status).toBe('new');
+    expect(saved.nextFollowUpAt.getTime()).toBeGreaterThan(before);
+    expect(saved.lastContactedAt.getTime()).toBeGreaterThanOrEqual(before);
+    expect(saved.activities.at(-1).meta).toMatchObject({ status: 'no_response', nextAt: saved.nextFollowUpAt });
+    // Other outcomes need no date.
+    await record(nevin, lead, { status: 'responded' }).expect(200);
+
+    // A caller that sends no date (the phone app) is not refused: the next working day, 11 am India.
+    const other = await makeLead();
+    await takeLead(nevin, other);
+    await record(nevin, other, { status: 'no_response' }).expect(200);
+    const next = (await Lead.findById(other._id).lean()).nextFollowUpAt;
+    expect(next.getTime()).toBeGreaterThan(Date.now());
+    expect(new Date(next.getTime() + 5.5 * 3_600_000).getUTCHours()).toBeGreaterThanOrEqual(10);
   });
 
   it('rejects "Others" without text, an unknown status and an over-long note — nothing is saved', async () => {
@@ -242,7 +286,7 @@ describe('2. follow-up statuses', () => {
     expect((await Lead.findById(lead._id)).activities.filter((a) => a.type === 'follow_up')).toHaveLength(0);
 
     await record(head, lead, { status: 'responded', note: 'head called' }).expect(200);
-    await record(admin, lead, { status: 'no_response' }).expect(200);
+    await record(admin, lead, { status: 'no_response', nextAt: NEXT }).expect(200);
     const one = await request(app).get(`${BASE}/staff/leads/${lead._id}`).set(as(head)).expect(200);
     expect(one.body.lead.history.filter((h) => h.type === 'follow_up').map((h) => h.who)).toEqual([admin.user.name, 'Head']);
   });
@@ -295,8 +339,8 @@ describe('2. follow-up statuses', () => {
     const nevin = await gtmLead();
     const lead = await makeLead();
     await takeLead(nevin, lead);
-    await record(nevin, lead, { status: 'no_response', note: 'busy' }).expect(200);
-    const again = await record(nevin, lead, { status: 'no_response', note: 'busy' }).expect(200);
+    await record(nevin, lead, { status: 'no_response', nextAt: NEXT, note: 'busy' }).expect(200);
+    const again = await record(nevin, lead, { status: 'no_response', nextAt: NEXT, note: 'busy' }).expect(200);
     expect(again.body.outcome).toBe('duplicate');
     expect((await Lead.findById(lead._id)).activities.filter((a) => a.type === 'follow_up')).toHaveLength(1);
   });
@@ -318,7 +362,7 @@ describe('2. follow-up statuses', () => {
     await makeLead({ leadScore: 70 });
     await takeLead(nevin, a);
     await takeLead(nevin, b);
-    await record(nevin, a, { status: 'no_response' }).expect(200);
+    await record(nevin, a, { status: 'no_response', nextAt: NEXT }).expect(200);
     await record(nevin, b, { status: 'whatsapp' }).expect(200);
     const ids = async (qs) => (await list(nevin, qs).expect(200)).body.leads.map((l) => l.name);
     expect(await ids('?followUp=no_response')).toEqual([a.name]);

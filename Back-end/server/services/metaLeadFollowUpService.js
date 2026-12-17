@@ -20,6 +20,7 @@
  * the admin, Marketing head and GTM head can ask for an explanation.
  */
 import AppError from '../utils/AppError.js';
+import { recordFollowUpOutcome } from './salesActivityService.js';
 import metaLeadRepository from '../repositories/metaLeadRepository.js';
 import userRepository from '../repositories/userRepository.js';
 import { STAFF_TEAMS, gtmRoleOf } from '../config/staff.js';
@@ -168,7 +169,11 @@ export async function recordMetaLeadFollowUp(actor, id, body = {}) {
       late: dueAt ? now > new Date(dueAt) : undefined, minutesSinceClaim: minutesSinceClaim(doc, now),
     }),
   });
-  if (done) return saved('saved', done, actor);
+  if (done) {
+    // The daily target (services/salesActivityService.js decides whether it counts). Never throws.
+    await recordFollowUpOutcome({ user: actor, source: 'meta_lead', subjectId: String(id), phone: doc.phone, outcome: status, at: now });
+    return saved('saved', done, actor);
+  }
 
   const current = await load(id);
   return { outcome: isRepeat(current, actor, status, note, new Date()) ? 'duplicate' : 'changed', lead: await presentRow(current, actor) };

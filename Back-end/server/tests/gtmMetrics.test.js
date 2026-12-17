@@ -139,6 +139,27 @@ describe('the numbers', () => {
     expect(await GtmReplyDay.countDocuments()).toBe(2); // one doc per person per day
   });
 
+  it('Meta leads count once per person per lead: only follow-ups, only in the period, only with a person', async () => {
+    const admin = await login('admin');
+    const { user: priya } = await login('staff', GTM_LEAD);
+    const { user: arjun } = await login('staff', GTM_LEAD);
+    const now = ist(16, 15);
+    const fu = (who, at, type = 'follow_up') => ({ type, by: who._id, byName: who.name, at });
+    await MetaLead.collection.insertMany([
+      // Two follow-ups by Priya on one lead = 1; Arjun on the same lead = 1 for him.
+      { sheetKey: 'a', tab: 't', followUpLog: [fu(priya, ist(15, 11)), fu(priya, ist(16, 11)), fu(arjun, ist(16, 12))] },
+      // A claim and a reschedule are not follow-ups; one outside the 7 days does not count.
+      { sheetKey: 'b', tab: 't', followUpLog: [fu(priya, ist(16, 10), 'claim'), fu(priya, ist(16, 10, 5), 'reschedule'), fu(priya, ist(1, 10))] },
+      // A follow-up with nobody named (old rows) is not credited to anyone.
+      { sheetKey: 'c', tab: 't', followUpLog: [{ type: 'follow_up', at: ist(16, 9) }] },
+      { sheetKey: 'd', tab: 't', followUpLog: [fu(priya, ist(14, 10))] },
+    ]);
+    const body = await metrics.gtmMetrics(admin.user, { days: 7 }, now);
+    const metaOf = (u) => body.people.find((x) => x.userId === String(u._id)).closing.metaLeads;
+    expect(metaOf(priya)).toBe(2);
+    expect(metaOf(arjun)).toBe(1);
+  });
+
   it('a failure to count never breaks the send', async () => {
     const spy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     await expect(metrics.recordPanelReply({ user: { _id: 'not-an-id' }, phone: '+91', messagesBefore: [], sentAt: new Date() })).resolves.toBeUndefined();
