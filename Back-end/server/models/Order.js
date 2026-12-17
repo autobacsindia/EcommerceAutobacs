@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { offlineRefundFields } from "./shared/offlineRefundFields.js";
+import { orderTransferSchema } from "./shared/orderTransferSchema.js";
 import {
   CORRECTION_REASON_VALUES, CORRECTION_STATUS_VALUES, MAX_CORRECTION_NOTE_CHARS,
   MAX_CORRECTION_REFERENCE_CHARS, MAX_CREDIT_NOTE_CHARS, CORRECTION_PAYOUT_METHODS, DELIVERY_FEE_REASON,
@@ -826,6 +827,18 @@ const OrderSchema = new mongoose.Schema({
     refund it by hand — nothing is auto-refunded. Written only by
     razorpayService.processPaymentSuccess, one entry per gateway payment id.
   */
+  /*
+    "Transfer to another order" (services/orderTransferService.js): money the customer
+    paid on one order, moved to another order of the SAME customer instead of refunded.
+    One transfer is written on BOTH orders in one transaction, sharing `transferId`:
+      transfersOut on the order the money left (its refund due falls by `amountPaise`),
+      transfersIn  on the order it went to (counted as paid on it — utils/orderTransfer.js).
+    Records are never deleted; an undo sets status `undone` on both. `clientKey` makes
+    a double-click or a retry one transfer. No default — absent on every other order.
+  */
+  transfersOut: { type: [orderTransferSchema('out')], default: undefined },
+  transfersIn: { type: [orderTransferSchema('in')], default: undefined },
+
   duplicateCaptures: {
     type: [new mongoose.Schema({
       gatewayPaymentId: { type: String, required: true },
@@ -1422,6 +1435,15 @@ const OrderSchema = new mongoose.Schema({
        */
       ltvAdjusted: { type: Boolean, default: false },
       paymentIncremented: { type: Boolean, default: false },
+
+      /*
+        Paise of THIS cancellation's value moved to another order instead of refunded
+        (services/orderTransferService.js — "Transfer to another order"). What is still
+        owed here is productValuePaise − transferredPaise (utils/orderTransfer.js
+        refundableValuePaise). A record fully covered by transfers is `not_applicable`:
+        nothing is left to send back. No default: absent = nothing moved.
+      */
+      transferredPaise: { type: Number },
 
       // Money settled outside the gateway + the admin reversal of that record.
       // Same field set as refundDetails above, from the one shared definition so

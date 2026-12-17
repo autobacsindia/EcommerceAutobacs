@@ -16,6 +16,7 @@ import spinService from './spinService.js';
 import { getOrderQueue, getNotificationsQueue } from '../queue/queues.js';
 import { reviewRequestsEnabled } from './reviewRequestService.js';
 import { enqueueOrderWhatsApp } from './whatsapp/orderWhatsAppService.js';
+import { hasActiveTransfersIn } from '../utils/orderTransfer.js';
 
 const LOYALTY_JOB_BY_STATUS = {
   delivered: 'post-order-delivered',
@@ -287,6 +288,18 @@ class OrderStatusService {
         const byCustomer = (cancelledBy || (isAdmin ? 'admin' : 'customer')) === 'customer';
         const blocked = await advanceBlockReason(order._id, [], { customer: byCustomer });
         if (blocked) return { success: false, blocked: 'supplier_advance', message: blocked };
+      }
+
+      // Money moved here from another order would be stranded on a cancelled, unpaid
+      // order. Undo the transfer first (it goes back to that order's refund due). The
+      // per-line roll-up is not stopped mid-write; the order page then offers the undo.
+      if (newStatus === 'cancelled' && !rollUp && hasActiveTransfersIn(order)) {
+        return {
+          success: false,
+          blocked: 'money_transferred_in',
+          message: 'Money from another order was moved to this order. Undo that transfer on this order first, '
+            + 'so the money goes back to the other order, then cancel.',
+        };
       }
 
       // Validate reason if provided

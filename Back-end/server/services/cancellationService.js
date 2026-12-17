@@ -52,6 +52,7 @@ import { supportsPartialRefund } from '../utils/paymentMethodDetails.js';
 import { toPaise, fromPaise } from '../utils/money.js';
 import * as Sentry from '@sentry/node';
 import { isSplitPaid, SPLIT_REFUND_MESSAGE } from '../utils/splitPayment.js';
+import { refundableValuePaise } from '../utils/orderTransfer.js';
 
 // Bounded retries for the compare-and-set. A conflict means another admin cancelled
 // something while we validated; re-reading resolves it. More than a couple of rounds
@@ -280,7 +281,8 @@ class CancellationService {
     */
     const siblingReturns = await returnRequestRepository.find({ order: order._id }).select('refund').lean();
     const headroom = remainingRefundable(order, siblingReturns, null, payment, record._id);
-    const wantedPaise = Math.max(0, Math.floor(Number(record.refund?.productValuePaise) || 0));
+    // Less anything moved to another order (utils/orderTransfer.js).
+    const wantedPaise = refundableValuePaise(record);
     const amountPaise = Math.min(wantedPaise, toPaise(headroom.remainingRupees));
 
     if (amountPaise <= 0) {

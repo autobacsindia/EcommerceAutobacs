@@ -37,6 +37,7 @@ import { toPaise, fromPaise } from '../utils/money.js';
 import { effectiveFault } from '../config/returnPolicy.js';
 import { cancelledQuantityByItem } from '../utils/orderCancellation.js';
 import { committedCorrectionsPaise, committedFeeCorrectionsPaise, correctionSharePaise } from '../utils/priceCorrection.js';
+import { transferredOutPaise } from '../utils/orderTransfer.js';
 
 /** Refund states that have already committed money (or are about to). */
 const COMMITTED_REFUND_STATUSES = ['processing', 'completed'];
@@ -304,6 +305,13 @@ export function remainingRefundable(
     Integer paise already.
   */
   refundedPaise += committedCorrectionsPaise(order);
+
+  /*
+    Money moved to another order ("Transfer to another order") left this capture just as
+    surely as a refund did — counted always, even for the excluded cancellation, so a
+    refund can never send back money that now pays for a different order.
+  */
+  refundedPaise += transferredOutPaise(order);
 
   // Floor, not a summand — see the note above.
   refundedPaise = Math.max(refundedPaise, toPaise(payment?.refundAmount || 0));

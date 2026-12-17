@@ -6,6 +6,7 @@
  * Owner decision 2026-12-08: Admin, Accounts and the Marketing head.
  */
 import { STAFF_TEAMS } from '../config/staff.js';
+import { refundableValuePaise } from './orderTransfer.js';
 
 /** Refund states that have not finished: owed, sent-but-unconfirmed, or failed. */
 export const OPEN_REFUND_STATUSES = Object.freeze(['pending', 'processing', 'failed']);
@@ -30,7 +31,7 @@ export const maySetRefundStatus = (u, _rupees = 0) => {
 };
 
 /** What a cancellation's refund is worth, in rupees. */
-export const refundOwedRupees = (c) => Math.max(0, Number(c?.refund?.productValuePaise) || 0) / 100;
+export const refundOwedRupees = (c) => refundableValuePaise(c) / 100; // less money moved to another order
 
 /** Panel flag: may this person record this cancellation's refund as paid by hand? */
 export const canMarkRefunded = (u, order, c) => maySetRefundStatus(u, refundOwedRupees(c))

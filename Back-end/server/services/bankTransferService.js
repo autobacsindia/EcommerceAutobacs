@@ -56,6 +56,7 @@ import { publicEmail } from '../utils/customerContact.js';
 import { quotationDetailsForOrder } from './salesQuotationService.js';
 import { slipProvenance, markEdited } from './slipReader/slipReaderService.js';
 import { streetLines } from '../utils/deliveryAddress.js';
+import { hasActiveTransfersIn } from '../utils/orderTransfer.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 
@@ -220,6 +221,10 @@ export async function recordBankTransfer(actor, orderId, input = {}, files = [],
   if (order.bankTransferPendingAt) throw fail('A bank transfer is already waiting for accounts on this order.', 409);
   if ((order.paymentParts || []).some((p) => p.status === 'paid')) {
     throw fail('Part of this order is already paid by link, so a bank transfer cannot cover it. Ask accounts to record the rest.', 409);
+  }
+  // A bank transfer covers the full total; money moved from another order already paid part of it.
+  if (hasActiveTransfersIn(order)) {
+    throw fail('Part of this order is already paid by money moved from another order. Request the balance as a payment link instead.', 409);
   }
   if (!Number.isFinite(Number(input.amount)) || paise(input.amount) !== paise(order.totalAmount)) {
     throw fail(`A bank transfer must be for the full order amount: ${inr(order.totalAmount)}.`, 400);

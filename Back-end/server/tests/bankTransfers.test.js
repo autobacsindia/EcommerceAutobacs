@@ -206,6 +206,13 @@ describe('recording', () => {
   it('refuses a paid, cancelled, website or part-paid order', async () => {
     const paidPart = await salesOrder(lead, { parts: [{ amount: 20000, status: 'paid' }, { amount: 32000 }] });
     await expect(bt.recordBankTransfer(lead, paidPart._id, input(), [shot()], req)).rejects.toMatchObject({ statusCode: 409, message: expect.stringMatching(/already paid by link/) });
+    // Money moved in from another order already paid part of it: a full-amount transfer would charge it twice.
+    const movedIn = await salesOrder(lead, { parts: null });
+    await Order.updateOne({ _id: movedIn._id }, { $set: { transfersIn: [{
+      transferId: new mongoose.Types.ObjectId(), clientKey: 'k-moved-12345', otherOrder: new mongoose.Types.ObjectId(),
+      amountPaise: 2000000, reason: 'Costlier product', status: 'active', createdAt: new Date(),
+    }] } });
+    await expect(bt.recordBankTransfer(lead, movedIn._id, input(), [shot()], req)).rejects.toMatchObject({ statusCode: 409, message: expect.stringMatching(/moved from another order/) });
     const closed = await salesOrder(lead);
     await Order.updateOne({ _id: closed._id }, { status: 'cancelled' });
     await expect(bt.recordBankTransfer(lead, closed._id, input(), [shot()], req)).rejects.toMatchObject({ statusCode: 409 });
