@@ -5,6 +5,10 @@ import CheckoutPage from './page';
 import apiClient from '@/lib/api';
 import { toast } from 'react-hot-toast';
 import { trackPurchase } from '@/lib/analytics';
+import { resetDeliveryPin } from '@/hooks/useDeliveryFeeOffer';
+
+// The PIN from the first step is shared module state: never let one test's PIN leak.
+beforeEach(() => resetDeliveryPin());
 
 // Mock dependencies
 jest.mock('@/hooks/queries/useDeliveryEstimates', () => ({ useDeliveryEstimates: () => ({ estimates: null, pending: false }) }));
@@ -604,6 +608,9 @@ describe('CheckoutPage', () => {
     expect(screen.getByRole('link', { name: 'View order' })).toHaveAttribute('href', '/orders/order_123');
     // Not sent to the (empty) cart.
     expect(mockPush).not.toHaveBeenCalledWith('/cart');
+    // The order exists now: no going back to edit it (only paying it is left).
+    expect(screen.queryByRole('button', { name: /back to payment/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^back to (cart|shipping|payment)$/i })).not.toBeInTheDocument();
 
     mockProcessPayment.mockClear();
     (apiClient.post as jest.Mock).mockClear();
@@ -844,5 +851,163 @@ describe('CheckoutPage — PIN code is required to pay', () => {
     expect(await screen.findByText('Enter a valid 6-digit PIN code')).toBeInTheDocument();
     expect(screen.getByLabelText('PIN code')).toHaveValue('012345');
     expect(screen.queryByTestId('payment-method-selector')).not.toBeInTheDocument();
+  });
+});
+
+describe('CheckoutPage — shipping form (pilot order fixes)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockQuote = null;
+    mockSkipAddressChecks = false;
+    mockGetByEndpoint();
+  });
+
+  const openForm = async () => {
+    render(<CheckoutPage />);
+    fireEvent.click(screen.getByText(/continue to shipping/i));
+    await waitFor(() => expect(screen.getByLabelText('Full name')).toBeInTheDocument());
+  };
+
+  it('marks every address box as required (red star), landmark included', async () => {
+    await openForm();
+    for (const label of ['Full name', 'House name / flat / building no.', 'Street / Area', 'Landmark', 'City', 'State', 'PIN code', 'Mobile number']) {
+      const box = screen.getByLabelText(label);
+      expect(box).toHaveAttribute('aria-required', 'true');
+      expect(document.querySelector(`label[for="${box.id}"]`)!.className).toContain("after:content-['*']");
+    }
+  });
+
+  it('an empty required box blocks Continue with its own message', async () => {
+    await openForm();
+    // The name comes prefilled from the account; empty it to test the rule.
+    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: '' } });
+    fireEvent.click(screen.getByText(/continue to payment/i));
+    expect(await screen.findByText('Enter the name of the person receiving the parcel')).toBeInTheDocument();
+    expect(screen.getByText('Enter the city')).toBeInTheDocument();
+    expect(screen.getByText('Enter the state')).toBeInTheDocument();
+    expect(screen.queryByTestId('payment-method-selector')).not.toBeInTheDocument();
+  });
+
+  it('with no PIN from the first step the PIN box stays editable', async () => {
+    await openForm();
+    expect(screen.getByLabelText('PIN code')).not.toHaveAttribute('readonly');
+  });
+
+  it('locks the PIN quoted on the first step, fills city/state from it, and Change goes back', async () => {
+    window.sessionStorage.setItem('ab:deliveryPin', '682019');
+    (apiClient.post as jest.Mock).mockImplementation(async (url: string) => {
+      if (/quote/i.test(url)) {
+        return { success: true, quote: { totalAmount: 118, subtotalBeforeTax: 100, tax: 18, couponDiscount: 0, deliveryFees: { pin: '682019', place: { district: 'Ernakulam', state: 'Kerala' }, lines: [], total: 0, offer: { available: false, applied: false, requested: false } } } };
+      }
+      return { isValid: true };
+    });
+    await openForm();
+    const pin = screen.getByLabelText('PIN code');
+    expect(pin).toHaveAttribute('readonly');
+    expect(pin).toHaveValue('682019');
+    // Typing cannot change it.
+    fireEvent.change(pin, { target: { value: '110001' } });
+    expect(pin).toHaveValue('682019');
+    await waitFor(() => expect(screen.getByLabelText('City')).toHaveValue('Ernakulam'));
+    expect(screen.getByLabelText('State')).toHaveValue('Kerala');
+    // Still editable: the customer may prefer "Kochi".
+    fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Kochi' } });
+    expect(screen.getByLabelText('City')).toHaveValue('Kochi');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    expect(await screen.findByText('Review Your Cart')).toBeInTheDocument();
+  });
+
+  it('a saved address in another PIN re-prices the first-step quote for that PIN', async () => {
+    window.sessionStorage.setItem('ab:deliveryPin', '682019');
+    (apiClient.get as jest.Mock).mockResolvedValue({
+      success: true,
+      user: { addresses: [{ fullName: 'Delhi Office', houseNumber: 'Flat 2', addressLine1: '5 Janpath Road', landmark: 'Near Metro', city: 'Delhi', state: 'Delhi', postalCode: '110001', country: 'India', phone: '9876543210', isDefault: true }] },
+    });
+    render(<CheckoutPage />);
+    fireEvent.click(screen.getByText(/continue to shipping/i));
+    await waitFor(() => expect(screen.getByText('Delhi Office')).toBeInTheDocument());
+    fireEvent.click(screen.getByText(/deliver to this address/i));
+    await waitFor(() => expect(screen.getByTestId('payment-method-selector')).toBeInTheDocument());
+    expect(window.sessionStorage.getItem('ab:deliveryPin')).toBe('110001');
+  });
+
+  it('invites the customer to become a partner, in a new tab', async () => {
+    await openForm();
+    const link = screen.getByRole('link', { name: /see how it works/i });
+    expect(screen.getByTestId('partner-invite')).toHaveTextContent('Do you want to become our partner?');
+    expect(link).toHaveAttribute('href', '/partnership');
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+});
+
+describe('CheckoutPage — going back from Review keeps everything', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockQuote = null;
+    mockSkipAddressChecks = false;
+    mockGetByEndpoint();
+  });
+
+  const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const reachReview = async () => {
+    render(<CheckoutPage />);
+    fireEvent.click(screen.getByText(/continue to shipping/i));
+    await waitFor(() => expect(screen.getByLabelText('Full name')).toBeInTheDocument());
+    fill('Full name', 'Rahul Menon');
+    fill('House name / flat / building no.', 'Flat 4B');
+    fill('Street / Area', '12 MG Road');
+    fill('Landmark', 'Opp. Lulu Mall');
+    fill('City', 'Kochi');
+    fill('State', 'Kerala');
+    fill('PIN code', '682016');
+    fill('Mobile number', '9876543210');
+    fireEvent.click(screen.getByText(/continue to payment/i));
+    await waitFor(() => expect(screen.getByTestId('payment-method-selector')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('Select EMI'));
+    fireEvent.click(screen.getByText(/continue to review/i));
+    await waitFor(() => expect(screen.getByText('Review Your Order')).toBeInTheDocument());
+  };
+
+  it('Back to Payment: change the method and return, address untouched', async () => {
+    await reachReview();
+    fireEvent.click(screen.getByText('← Back to Payment'));
+    expect(screen.getByTestId('selected-method')).toHaveTextContent('razorpay_emi');
+    fireEvent.click(screen.getByText('Select Razorpay'));
+    fireEvent.click(screen.getByText(/continue to review/i));
+    await waitFor(() => expect(screen.getByText('Review Your Order')).toBeInTheDocument());
+    expect(screen.getByText('Rahul Menon')).toBeInTheDocument();
+    expect(screen.getByText(/Kochi, Kerala 682016/)).toBeInTheDocument();
+  });
+
+  it('the Shipping step circle goes back with every typed box still filled', async () => {
+    await reachReview();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Shipping' }));
+    expect(await screen.findByLabelText('Full name')).toHaveValue('Rahul Menon');
+    expect(screen.getByLabelText('Street / Area')).toHaveValue('12 MG Road');
+    expect(screen.getByLabelText('Mobile number')).toHaveValue('9876543210');
+    // Forward again without retyping; the payment choice is still EMI.
+    fireEvent.click(screen.getByText(/continue to payment/i));
+    await waitFor(() => expect(screen.getByTestId('selected-method')).toHaveTextContent('razorpay_emi'));
+  });
+
+  it('the Cart step circle goes back to the cart; ticked boxes on Review survive the round trip', async () => {
+    await reachReview();
+    acceptTerms();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Cart' }));
+    expect(await screen.findByText('Review Your Cart')).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/continue to shipping/i));
+    await waitFor(() => expect(screen.getByLabelText('Full name')).toHaveValue('Rahul Menon'));
+    fireEvent.click(screen.getByText(/continue to payment/i));
+    await waitFor(() => expect(screen.getByTestId('payment-method-selector')).toBeInTheDocument());
+    fireEvent.click(screen.getByText(/continue to review/i));
+    await waitFor(() => expect(screen.getByText('Review Your Order')).toBeInTheDocument());
+    expect(screen.getByRole('checkbox', { name: /accept the Terms and Conditions/i })).toBeChecked();
+  });
+
+  it('a step not reached yet is not clickable', async () => {
+    render(<CheckoutPage />);
+    await screen.findByText('Review Your Cart');
+    expect(screen.queryByRole('button', { name: /back to (shipping|payment|review)/i })).not.toBeInTheDocument();
   });
 });
