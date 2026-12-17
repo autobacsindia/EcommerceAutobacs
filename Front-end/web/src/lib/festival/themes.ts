@@ -173,9 +173,6 @@ export const FESTIVAL_THEMES: Record<string, FestivalThemeTokens> = {
       { strong: '₹0', text: 'Shipping fee' },
       { strong: '₹0', text: 'Packing fee' },
       { strong: '₹0', text: 'Handling fee' },
-      { strong: '₹0', text: 'Platform fee' },
-      { strong: '₹0', text: 'Fuel surcharge' },
-      { strong: '₹0', text: 'Docket / processing fee' },
       { strong: '₹0', text: 'Remote area fee' },
       { strong: '₹0', text: 'GST on fees' },
     ],
@@ -232,9 +229,6 @@ export const FESTIVAL_THEMES: Record<string, FestivalThemeTokens> = {
     freeDeliverySeal: { top: 'Christmas special', middle: '₹0 shipping & packing', bottom: 'No delivery charges' },
     // Same real fee lines as Black Friday (word for word with checkout).
     perks: [
-      { strong: '₹0', text: 'Platform fee' },
-      { strong: '₹0', text: 'Fuel surcharge' },
-      { strong: '₹0', text: 'Docket / processing fee' },
       { strong: '₹0', text: 'Remote area fee' },
       { strong: '₹0', text: 'GST on fees' },
       { strong: '₹0', text: 'Shipping fee' },

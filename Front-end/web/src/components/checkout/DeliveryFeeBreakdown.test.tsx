@@ -293,3 +293,19 @@ describe('the PIN box is always there when the page asks for a PIN', () => {
     expect(screen.getByLabelText('Delivery PIN code')).toHaveValue('6820');
   });
 });
+
+it('docket, fuel and platform fees are shown inside "Shipping fee"; the total is unchanged (owner 2026-12-17)', () => {
+  render(<DeliveryFeeBreakdown {...props} fees={fees({
+    lines: [
+      { code: 'shipping', label: 'Shipping fee', amount: 500 },
+      { code: 'packing', label: 'Packing fee', amount: 60 },
+      { code: 'docket', label: 'Docket / Processing fee', amount: 150 },
+      { code: 'fuel', label: 'Fuel surcharge', amount: 30 },
+      { code: 'payment', label: 'Platform / Payment fee', amount: 98.93 },
+    ],
+    total: 838.93,
+  })} />);
+  expect(screen.getByText('Shipping fee').nextSibling).toHaveTextContent('778.93');
+  expect(screen.queryByText(/Docket|Fuel surcharge|Platform/)).not.toBeInTheDocument();
+  expect(screen.getByText('Delivery fees total').nextSibling).toHaveTextContent('838.93');
+});

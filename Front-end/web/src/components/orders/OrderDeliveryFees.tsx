@@ -1,5 +1,6 @@
 import { formatRupees } from '@/lib/formatRupees';
 import { saleEventName } from '@/lib/festival/themes';
+import { customerFeeLines } from '@/lib/checkout/customerFeeLines';
 
 /** The delivery-fee snapshot stored on an order (never re-derived from today's rates). */
 export interface OrderDeliveryFeesSnapshot {
@@ -50,7 +51,8 @@ export default function OrderDeliveryFees({ fees, shippingCost, admin = false, l
   const waived = fees.charged < fees.total;
   return (
     <div className="space-y-1.5" data-testid="order-delivery-fees">
-      {fees.lines.map((l) => (
+      {/* Customers see docket / fuel / platform inside "Shipping fee"; staff see every line. */}
+      {(admin ? fees.lines : customerFeeLines(fees.lines)).map((l) => (
         <div key={l.code} className="flex justify-between gap-3">
           <span className="text-ink-muted">{l.label}</span>
           {bf ? (

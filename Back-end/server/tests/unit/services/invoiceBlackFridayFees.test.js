@@ -32,6 +32,12 @@ const LINES = [
   { code: 'payment', label: 'Payment fee', amount: 999 },
 ];
 const FEES_TOTAL = 6915;
+// What the customer reads (owner, 2026-12-17): the payment / platform fee is shown
+// inside "Shipping fee" (₹5,415 + ₹999 = ₹5,415). Same total.
+const SHOWN = [
+  { code: 'shipping', label: 'Shipping fee', amount: 5415 },
+  { code: 'packing', label: 'Packing', amount: 1500 },
+];
 
 const snapshot = (applied, code = 'blackfriday') => ({
   pin: '682019', mode: 'freight', chargedKg: 276, lines: LINES,
@@ -105,7 +111,7 @@ describe('invoice PDF', () => {
     const drawn = await drawCalls(order(true));
     const texts = drawn.map((d) => d.text);
 
-    for (const l of LINES) {
+    for (const l of SHOWN) {
       const amount = drawn.find((d) => d.text === `Rs. ${l.amount.toLocaleString('en-IN')}.00` || d.text.endsWith(`${l.amount.toLocaleString('en-IN')}.00`));
       expect(amount).toBeDefined();
       expect(amount.strike).toBe(true);
@@ -113,7 +119,7 @@ describe('invoice PDF', () => {
       expect(texts).toContain(l.label);
       expect(texts).not.toContain(`${l.label}:`);
     }
-    expect(texts.filter((t) => /\(Black Friday offer\)$/.test(t)).length).toBeGreaterThanOrEqual(LINES.length);
+    expect(texts.filter((t) => /\(Black Friday offer\)$/.test(t)).length).toBeGreaterThanOrEqual(SHOWN.length);
     expect(texts).toContain('Total savings:');
     expect(texts.some((t) => /These fees were not charged and are not part of the total/.test(t))).toBe(true);
     expect(texts.some((t) => /^Payable: products .*5,05,000\.00 \+ delivery fees .*0\.00 = .*5,05,000\.00$/.test(t))).toBe(true);
@@ -123,7 +129,7 @@ describe('invoice PDF', () => {
 
   it('Christmas order: the same box, named for Christmas', async () => {
     const texts = (await drawCalls(order(true, 'christmas'))).map((d) => d.text);
-    expect(texts.filter((t) => /\(Christmas offer\)$/.test(t)).length).toBeGreaterThanOrEqual(LINES.length);
+    expect(texts.filter((t) => /\(Christmas offer\)$/.test(t)).length).toBeGreaterThanOrEqual(SHOWN.length);
     expect(texts).toContain('Christmas offer — delivery fees waived');
     expect(texts.some((t) => /Black Friday/.test(t))).toBe(false);
   });
@@ -131,7 +137,8 @@ describe('invoice PDF', () => {
   it('no offer: fees are normal payable rows, nothing struck through, no savings box', async () => {
     const drawn = await drawCalls(order(false));
     const texts = drawn.map((d) => d.text);
-    for (const l of LINES) expect(texts).toContain(`${l.label}:`);
+    for (const l of SHOWN) expect(texts).toContain(`${l.label}:`);
+    expect(texts).not.toContain('Payment fee:');
     expect(drawn.some((d) => d.strike)).toBe(false);
     expect(texts.some((t) => /You saved/.test(t))).toBe(false);
     expect(texts.some((t) => /Black Friday/.test(t))).toBe(false);
@@ -144,26 +151,26 @@ describe('confirmation email', () => {
 
   it('Black Friday: lists every fee struck through as ₹0 and the saving', () => {
     const { text, html } = orderConfirmationEmail({ order: order(true), company });
-    expect(text).toMatch(/Shipping fee: ₹4,416\.00 → ₹0\.00 \(Black Friday offer\)/);
+    expect(text).toMatch(/Shipping fee: ₹5,415\.00 → ₹0\.00 \(Black Friday offer\)/);
     expect(text).toMatch(/Packing: ₹1,500\.00 → ₹0\.00 \(Black Friday offer\)/);
-    expect(text).toMatch(/Payment fee: ₹999\.00 → ₹0\.00 \(Black Friday offer\)/);
+    expect(text).not.toMatch(/Payment fee/);
     expect(text).toMatch(/Total savings: ₹6,915\.00/);
     expect(text).toMatch(/You paid: products ₹5,05,000\.00 \+ delivery fees ₹0\.00/);
-    expect(html).toContain('<s style="color:#999;">₹4,416.00</s>');
+    expect(html).toContain('<s style="color:#999;">₹5,415.00</s>');
     expect(html).toContain('Total savings');
     expect(text).not.toMatch(/paid on delivery/);
   });
 
   it('Christmas order: fees say "(Christmas offer)"', () => {
     const { text } = orderConfirmationEmail({ order: order(true, 'christmas'), company });
-    expect(text).toMatch(/Shipping fee: ₹4,416\.00 → ₹0\.00 \(Christmas offer\)/);
+    expect(text).toMatch(/Shipping fee: ₹5,415\.00 → ₹0\.00 \(Christmas offer\)/);
     expect(text).not.toMatch(/Black Friday/);
   });
 
   it('no offer: every fee is a payable line, nothing struck through', () => {
     const { text, html } = orderConfirmationEmail({ order: order(false), company });
-    expect(text).toMatch(/Shipping fee: ₹4,416\.00\n/);
-    expect(text).toMatch(/Payment fee: ₹999\.00/);
+    expect(text).toMatch(/Shipping fee: ₹5,415\.00\n/);
+    expect(text).not.toMatch(/Payment fee/);
     expect(text).toMatch(/\+ delivery fees ₹6,915\.00/);
     expect(text).not.toMatch(/Black Friday|You saved|Total savings|→/);
     expect(html).not.toContain('<s ');
