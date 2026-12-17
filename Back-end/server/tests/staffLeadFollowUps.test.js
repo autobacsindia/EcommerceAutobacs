@@ -23,6 +23,7 @@ const { default: Lead } = await import('../models/Lead.js');
 const { default: Order } = await import('../models/Order.js');
 const { default: Cart } = await import('../models/Cart.js');
 const { default: Product } = await import('../models/Product.js');
+const { default: SalesActivity } = await import('../models/SalesActivity.js');
 
 const BASE = '/api/v1';
 
@@ -181,6 +182,19 @@ describe('2. follow-up statuses', () => {
     expect(one.body.lead.followUpStatus.status).toBe('whatsapp');
     // WhatsApp reached the customer: a new lead becomes contacted. No response did not.
     expect((await Lead.findById(lead._id)).status).toBe('contacted');
+  });
+
+  it('the daily target: "No response" alone counts nothing; a real outcome counts the customer once', async () => {
+    const nevin = await gtmLead('Nevin');
+    const lead = await makeLead();
+    await takeLead(nevin, lead);
+    await record(nevin, lead, { status: 'no_response' }).expect(200);
+    expect(await SalesActivity.countDocuments({ kind: 'follow_up' })).toBe(0);
+    await record(nevin, lead, { status: 'responded' }).expect(200);
+    await record(nevin, lead, { status: 'converted' }).expect(200);
+    const rows = await SalesActivity.find({ kind: 'follow_up' }).lean();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ source: 'lead', subjectId: String(lead._id), outcome: 'responded' });
   });
 
   it('rejects "Others" without text, an unknown status and an over-long note — nothing is saved', async () => {

@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import BaseRepository from './baseRepository.js';
 import Lead from '../models/Lead.js';
 
@@ -120,6 +121,13 @@ class LeadRepository extends BaseRepository {
       .sort(sort).limit(limit)
       .populate('assignedRep', 'name user')
       .lean();
+  }
+
+  /** The lead's phone, or null (a Call tap: the number comes from our record, never the browser). */
+  async phoneOf(leadId) {
+    if (!mongoose.isValidObjectId(leadId)) return null;
+    const doc = await Lead.findById(leadId, { phone: 1 }).lean();
+    return doc?.phone || null;
   }
 
   /** One lead for the team panel, with its whole history (newest `historyLimit` lines). */
