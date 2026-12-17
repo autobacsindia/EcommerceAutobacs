@@ -47,9 +47,9 @@ test('a free lead: time in India, a Follow up button, no number yet, the sheet n
   const card = await screen.findByTestId('meta-lead-card');
   expect(within(card).getByText('Asha')).toBeInTheDocument();
   expect(within(card).getByText(/8 Nov 2026.*9:21 am IST/i)).toBeInTheDocument();
-  expect(within(card).getByRole('button', { name: /^Follow up$/ })).toBeInTheDocument();
+  expect(within(card).getByRole('button', { name: /^Take lead$/ })).toBeInTheDocument();
   expect(within(card).queryByRole('link')).not.toBeInTheDocument();
-  expect(within(card).getByText(/Click Follow up to see the phone number/)).toBeInTheDocument();
+  expect(within(card).getByText(/Click Take lead to see the phone number/)).toBeInTheDocument();
   expect(within(card).getByText('From the sheet')).toBeInTheDocument();
   expect(within(card).getByText('msgd')).toBeInTheDocument();
 });
@@ -59,7 +59,7 @@ test('Follow up: the card changes only to what the server confirms, then asks ho
   const mine = lead({ phone: '+919876543210', contactHidden: false, followingUp: { userId: 'u1', name: 'Priya', at: '2026-11-09T04:00:00.000Z', mine: true } });
   api.post.mockImplementation(() => { mockApi(page([mine])); return Promise.resolve({ success: true, outcome: 'claimed', lead: mine }); });
   show();
-  fireEvent.click(await screen.findByRole('button', { name: /^Follow up$/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /^Take lead$/ }));
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/staff/meta-leads/a1/follow-up', {}));
   expect(await screen.findByText(/Following up: You/)).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /9876543210/ })).toHaveAttribute('href', 'tel:+919876543210');
@@ -71,7 +71,7 @@ test('losing the race shows who has it, not an error', async () => {
   const theirs = lead({ followingUp: { userId: 'u2', name: 'Arjun', at: '2026-11-09T04:00:00.000Z', mine: false } });
   api.post.mockImplementation(() => { mockApi(page([theirs])); return Promise.reject(Object.assign(new Error('x'), { rawData: { success: false, outcome: 'taken', message: 'Arjun is already following up on this lead.', lead: theirs } })); });
   show();
-  fireEvent.click(await screen.findByRole('button', { name: /^Follow up$/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /^Take lead$/ }));
   expect(await screen.findByRole('status')).toHaveTextContent('Arjun is already following up');
   expect(screen.getByText(/Following up: Arjun/)).toBeInTheDocument();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -315,4 +315,14 @@ test('members do not get the Team activity tab; the Due filter goes to the serve
   expect(screen.queryByRole('tab', { name: 'Team activity' })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Due'), { target: { value: 'overdue' } });
   await waitFor(() => expect(listUrls().at(-1)).toContain('due=overdue'));
+});
+
+test('opened from a hot-soup link: lists just that lead, and Show all Meta leads goes back', async () => {
+  addressBar.reset('/team/meta-leads', 'open=65a0000000000000000000bb');
+  mockApi(page([lead()]));
+  show();
+  await screen.findByTestId('meta-lead-card');
+  expect(listUrls().at(-1)).toContain('id=65a0000000000000000000bb');
+  fireEvent.click(screen.getByRole('button', { name: 'Show all Meta leads' }));
+  await waitFor(() => expect(listUrls().at(-1)).not.toContain('id='));
 });

@@ -158,6 +158,10 @@ const WhatsAppConversationSchema = new mongoose.Schema(
 
     lastInboundAt: { type: Date, default: null },
     lastMessageAt: { type: Date, default: Date.now },
+    // "Hide chat" (admin / GTM head): off the panel list until the customer writes
+    // again — recordInbound clears it. Nothing is deleted; "Hidden" lists them.
+    hiddenAt: { type: Date, default: null },
+    hiddenByName: { type: String, default: '' },
     expiresAt: { type: Date, required: true },
   },
   { timestamps: true, versionKey: false },

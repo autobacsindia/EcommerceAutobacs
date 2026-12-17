@@ -239,6 +239,26 @@ describe('the salesperson wins', () => {
     expect((await chat(RAVI)).messages.find((m) => m.dir === 'in').state).toBe('skipped');
   });
 
+  it("the salesperson's reply FAILED to send: the AI still answers, so the customer is not left with nobody", async () => {
+    api.script.push(text('Which car is it for?'));
+    await say(RAVI, 'Need seat covers');
+    const key = 'k-failed-reply';
+    await conversations.claimStaffSend(RAVI, key, { text: 'Hi!', staffName: 'Akash', pause: false }, at(1000));
+    await conversations.settleStaffSend(RAVI, key, { state: 'failed', note: 'Not sent: window closed' });
+    expect(await reply(RAVI, { now: at(5 * MIN) })).toMatchObject({ status: 'sent' });
+    expect(waplify.sent).toHaveLength(1);
+  });
+
+  it('a failed reply in commitAiReply does not count as a person on the chat', async () => {
+    await say(RAVI, 'Need seat covers');
+    const c0 = await chat(RAVI);
+    const waIds = c0.messages.filter((m) => m.dir === 'in').map((m) => m.waId);
+    const key = 'k-failed-2';
+    await conversations.claimStaffSend(RAVI, key, { text: 'Hi', staffName: 'Akash', pause: false }, at(1000));
+    await conversations.settleStaffSend(RAVI, key, { state: 'failed', note: 'x' });
+    expect(await conversations.commitAiReply(RAVI, waIds, NOW)).toBe(true);
+  });
+
   it('the salesperson types while the AI is writing: the AI stops, nothing sent, chat not paused', async () => {
     api.script.push(text('Which car is it for?'));
     await say(RAVI, 'Need seat covers');
@@ -266,6 +286,8 @@ describe('the salesperson wins', () => {
       { dir: 'out', by: 'staff', staffName: 'Abhijith', at: at(-5 * MIN) },
     ]), since, config, NOW)).toMatchObject({ name: 'Abhijith', activeUntil: at(25 * MIN).getTime() });
     expect(rexa.humanOnChat(conv([{ dir: 'out', by: 'staff', at: at(MIN) }]), since, config, NOW)).toMatchObject({ answered: true, name: 'A team member' });
+    // A reply that failed to send is not a person on the chat.
+    expect(rexa.humanOnChat(conv([{ dir: 'out', by: 'staff', state: 'failed', at: at(MIN) }]), since, config, NOW)).toEqual({});
   });
 });
 

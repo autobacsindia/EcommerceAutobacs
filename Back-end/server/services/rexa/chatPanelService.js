@@ -8,6 +8,7 @@ import { isOptedOut } from '../whatsapp/optOutService.js';
 import { customerLanguage } from './translateService.js';
 import { languageName } from '../../config/whatsappTranslate.js';
 import { aiReplyDue, pauseEndsAt } from './handoverTiming.js';
+import { cutText } from '../../utils/cutText.js';
 
 /**
  * The staff view of customer WhatsApp chats (the panel's "WhatsApp chats" page):
@@ -94,7 +95,7 @@ export async function chatForLeadPhone(rawPhone) {
     lastMessageAt: c.lastMessageAt,
     lastInboundAt: c.lastInboundAt || null,
     needsHuman: !!c.needsHuman,
-    preview: last ? { dir: last.dir, text: String(last.text || '').slice(0, 140), type: last.type } : null,
+    preview: last ? { dir: last.dir, text: cutText(last.text, 140), type: last.type } : null,
   };
 }
 
@@ -145,10 +146,11 @@ const rowOf = (c) => {
     paused: !!c.paused,
     needsHuman: !!c.needsHuman,
     handoff: handoffOf(c),
+    hidden: !!c.hiddenAt,
     lastMessageAt: c.lastMessageAt,
     lastInboundAt: c.lastInboundAt,
     owner: ownerOf(c),
-    preview: last ? { dir: last.dir, state: last.state, text: String(last.text || '').slice(0, 140), type: last.type } : null,
+    preview: last ? { dir: last.dir, state: last.state, text: cutText(last.text, 140), type: last.type } : null,
   };
 };
 
@@ -175,6 +177,7 @@ export async function listChats({ filter, cursor, limit, user = null } = {}) {
   const size = Math.min(Math.max(Number(limit) || PAGE, 1), MAX_PAGE);
   const rows = await conversations.list({
     needsHuman: filter === 'needs_human',
+    hidden: filter === 'hidden',
     owner: filter === 'mine' && user?._id ? user._id : null,
     cursor: decodeCursor(cursor),
     limit: size,
@@ -212,6 +215,9 @@ export async function getChat(rawPhone, { user = null, now = new Date() } = {}) 
     // "AI will reply in 2:41 unless you answer" / "Back to the AI at 4:30 pm".
     ai: aiTimingOf(c, now),
     canMove: !!user && canMove(user),
+    // "Hide chat": off the list until the customer writes again (admin / GTM head).
+    hidden: c.hiddenAt ? { at: c.hiddenAt, byName: c.hiddenByName || '' } : null,
+    canHide: canHideChats(user),
     reply: {
       allowed: !!user && canReplyToChat(user, c),
       windowOpen: windowOpen(c, now),
@@ -246,6 +252,17 @@ export async function mayReply(rawPhone, user) {
   return c ? canReplyToChat(user, c) : null;
 }
 
+/** Admin and the GTM head may hide a chat from the list (and bring it back). */
+export const canHideChats = (user) => user?.role === 'admin' || gtmRoleOf(user) === 'head';
+
+/** Hide (or unhide) a chat on the list. null when there is no such chat. */
+export async function setChatHidden(rawPhone, hidden, user) {
+  const phone = toE164India(rawPhone);
+  if (!phone) return null;
+  const c = await conversations.setHidden(phone, !!hidden, user?.name || 'staff');
+  return c ? getChat(phone, { user }) : null;
+}
+
 /** A person takes the chat: the assistant stays quiet on it. */
 export async function pauseChat(rawPhone, user) {
   const phone = toE164India(rawPhone);
@@ -263,5 +280,5 @@ export async function resumeChat(rawPhone, user) {
 }
 
 export default {
-  canSeeChats, canReplyToChat, leadForPhone, chatForLeadPhone, windowOpen, windowClosesAt, summary, listChats, getChat, pauseChat, resumeChat, mayReply,
+  canSeeChats, canReplyToChat, canHideChats, setChatHidden, leadForPhone, chatForLeadPhone, windowOpen, windowClosesAt, summary, listChats, getChat, pauseChat, resumeChat, mayReply,
 };
