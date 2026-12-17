@@ -40,7 +40,7 @@ export const SEARCH_MAX = 100;
 
 /** What a customer sees when they try an offer on a business account. */
 export const B2B_NO_OFFERS_MESSAGE =
-  'Offers and coupons are for personal customers. Business (B2B) accounts pay the regular website price.';
+  'Offers and coupons are for personal customers. Business accounts pay the regular website price.';
 export const B2B_OFFER_ERROR_CODE = 'b2b_no_offers';
 
 /** The account's type. Absent / anything unexpected → individual (personal). */

@@ -162,7 +162,7 @@ class OrderService {
     if (seenType && seenType !== quote.accountType) {
       throw new AppError(
         quote.accountType === 'enterprise'
-          ? 'Your account is now a business (B2B) account, so offers no longer apply. Please review your new total.'
+          ? 'Your account is now a business account, so offers no longer apply. Please review your new total.'
           : 'Your account type changed. Please review your new total.',
         409,
         { expose: true },
