@@ -65,6 +65,19 @@ describe('₹0 order with a coupon', () => {
     expect(afterPaid).toHaveBeenCalledWith(String(order._id));
   });
 
+  it('a ₹4,100 coupon on a ₹1,500 order gives exactly ₹0 — never below zero (the owner\'s coupon)', async () => {
+    const [product, user] = await Promise.all([seedProduct(1500), seedUser()]);
+    const big = await Coupon.create({ code: `BIG${++seq}`, type: 'fixed', value: 4100, isActive: true });
+    const order = await orderService.createOrder(
+      user._id, [{ product: product._id, quantity: 1 }], ADDRESS,
+      { couponCode: big.code, confirmFreeOrder: true },
+    );
+    expect(order.totalAmount).toBe(0);
+    expect(order.couponDiscount).toBe(1500); // clamped to the cart, not 4,100
+    expect(order.status).toBe('processing');
+    expect(order.freeCheckout).toMatchObject({ coupon: big.code });
+  });
+
   it('a checkout that did not show ₹0 is refused with 409 and nothing is written', async () => {
     const [product, user, coupon] = await Promise.all([seedProduct(900), seedUser(), seedFullCoupon()]);
     await expect(orderService.createOrder(
