@@ -17,6 +17,7 @@ import {
   MailCheck, Megaphone, MessageSquareQuote, MessagesSquare, Package, Percent, Printer, ReceiptText, ScanSearch, Settings, ShieldCheck,
   ShoppingBag, Sparkles, SquarePen, Star, Tag, Target, ThumbsUp, TicketPercent, Timer, Trophy, Truck, Undo2,
   UserMinus, UserRoundCog, Users, Wallet, Zap,
+  BarChart3,
 } from 'lucide-react';
 import SprocketIcon from '@/components/sprocket/SprocketIcon';
 import type { LucideIcon } from 'lucide-react';
@@ -146,6 +147,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/sales-reps', label: 'Sales reps', icon: UserRoundCog },
       { href: '/admin/incentives', label: 'Roav Points (staff rewards)', icon: Trophy, keywords: 'incentives' },
       { href: '/admin/google-reviews', label: 'Google reviews', icon: ThumbsUp },
+      { href: '/admin/sales-report', label: 'Sales team report', icon: BarChart3 },
       { href: '/admin/sales-ratings', label: 'Service ratings', icon: Star },
       { href: '/admin/past-sales', label: 'Past sales', icon: History, keywords: 'offline import' },
       { href: '/admin/sprocket/facts', label: 'Sprocket facts', icon: SprocketIcon, keywords: 'ai call answers delivery cod returns warranty fitting store policy' },

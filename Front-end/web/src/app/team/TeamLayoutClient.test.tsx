@@ -211,10 +211,10 @@ const ROLES: Role[] = [
   },
   {
     name: 'GTM head', args: ['sales', true, true],
-    visible: [...TOP, 'Follow-ups', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Sales playbook', 'New quotation', 'Quotations', 'Coupons', 'Payment first', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Bank transfers', 'Extra charges', 'Returns', 'B2B / B2C · Pay later', 'My Roav Points', 'Google reviews', 'Problems', 'Payments'],
+    visible: [...TOP, 'Follow-ups', 'Sales team report', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Sales playbook', 'New quotation', 'Quotations', 'Coupons', 'Payment first', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Bank transfers', 'Extra charges', 'Returns', 'B2B / B2C · Pay later', 'My Roav Points', 'Google reviews', 'Problems', 'Payments'],
     // Only the GTM head also gets the customer service ratings (read only).
     more: ['Past sales', ...MORE.slice(0, 4), 'Service ratings', ...MORE.slice(4)],
-    before: [...OLD_TOP, 'Follow-ups', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Sales playbook', 'New quotation', 'Payment first', 'Quotations', 'Coupons', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Returns', 'Bank transfers', 'Extra charges', 'B2B / B2C · Pay later', 'Past sales', 'Payments', 'My Roav Points', 'Google reviews', 'Service ratings', ...MORE],
+    before: [...OLD_TOP, 'Follow-ups', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Sales playbook', 'New quotation', 'Payment first', 'Quotations', 'Coupons', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Returns', 'Bank transfers', 'Extra charges', 'B2B / B2C · Pay later', 'Past sales', 'Payments', 'My Roav Points', 'Google reviews', 'Sales team report', 'Service ratings', ...MORE],
   },
   {
     name: 'GTM customer support', args: ['sales', false, false],
