@@ -40,6 +40,7 @@ const PAGE_KEYWORDS: Record<string, string> = {
   leads: 'enquiries crm prospects',
   'meta-leads': 'facebook instagram ads sheet',
   'whatsapp-chats': 'customer chat waplify bot rexa',
+  calls: 'phone exotel missed call back recording',
   'sales-playbook': 'script how to sell guide',
   'sales/new': 'create quote estimate new order',
   'sales/pay-first': 'advance payment link prepaid',

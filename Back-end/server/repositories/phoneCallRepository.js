@@ -1,0 +1,157 @@
+import PhoneCall, { CALL_STATUSES } from '../models/PhoneCall.js';
+
+export { CALL_STATUSES };
+
+/**
+ * Data access for the call log (models/PhoneCall.js). Every write is keyed by `_id`
+ * (`<provider>:<call id>`), so a replayed webhook updates the same row, and the
+ * conditional updates below never move a call backwards: a late "start" report cannot
+ * undo the final one, and a replayed "missed" report cannot reopen a call somebody
+ * already called back.
+ */
+
+/** A ringing row older than this never got its final report: the caller hung up first. */
+export const RINGING_STALE_MS = 10 * 60 * 1000;
+
+const LIST_FIELDS = {
+  callerPhone: 1, customerName: 1, lead: 1, status: 1, durationSec: 1, startedAt: 1, finalAt: 1,
+  agent: 1, agentName: 1, agentPhone: 1, usualAgent: 1, usualAgentName: 1, callback: 1,
+  // Only whether there is one — the link itself never leaves the server.
+  recordingUrl: 1,
+};
+
+const isDuplicateKey = (err) => err?.code === 11000;
+
+/** status filter → query. 'missed' includes rows that rang and never got a final report. */
+export function statusClause(status, now = new Date()) {
+  const stale = new Date(now.getTime() - RINGING_STALE_MS);
+  if (status === CALL_STATUSES.ANSWERED) return { status: CALL_STATUSES.ANSWERED };
+  if (status === CALL_STATUSES.MISSED) {
+    return { $or: [{ status: CALL_STATUSES.MISSED }, { status: CALL_STATUSES.RINGING, startedAt: { $lt: stale } }] };
+  }
+  return {};
+}
+
+/** Open "to call back" rows, leaving out a call that is still ringing right now. */
+export function openCallbackClause(now = new Date()) {
+  const stale = new Date(now.getTime() - RINGING_STALE_MS);
+  return {
+    'callback.needed': true,
+    $or: [{ status: { $ne: CALL_STATUSES.RINGING } }, { startedAt: { $lt: stale } }],
+  };
+}
+
+const and = (...parts) => {
+  const list = parts.filter((p) => p && Object.keys(p).length);
+  if (!list.length) return {};
+  return list.length === 1 ? list[0] : { $and: list };
+};
+
+const afterClause = (cursor) => (cursor
+  ? { $or: [{ startedAt: { $lt: cursor.at } }, { startedAt: cursor.at, _id: { $lt: cursor.id } }] }
+  : {});
+
+class PhoneCallRepository {
+  /**
+   * Insert the call if it is new; otherwise apply `set` (may be empty). One retry on a
+   * duplicate-key race (two reports for the same call arriving at the same instant).
+   */
+  async upsert(id, { insert, set = {} }) {
+    const update = { $setOnInsert: insert };
+    if (Object.keys(set).length) update.$set = set;
+    // Fields in `set` must not also be in $setOnInsert (MongoDB rejects the conflict).
+    for (const k of Object.keys(set)) delete update.$setOnInsert[k];
+    try {
+      await PhoneCall.updateOne({ _id: id }, update, { upsert: true });
+    } catch (err) {
+      if (!isDuplicateKey(err)) throw err;
+      await PhoneCall.updateOne({ _id: id }, update, { upsert: true });
+    }
+  }
+
+  /** Mark a missed call "to call back" — unless someone already did. */
+  async openCallback(id, { owner, ownerName }) {
+    await PhoneCall.updateOne(
+      { _id: id, 'callback.doneAt': null },
+      { $set: { 'callback.needed': true, 'callback.owner': owner, 'callback.ownerName': ownerName } },
+    );
+  }
+
+  /** An answered call needs no call back. */
+  async clearCallback(id) {
+    await PhoneCall.updateOne(
+      { _id: id, 'callback.doneAt': null },
+      { $set: { 'callback.needed': false } },
+    );
+  }
+
+  /**
+   * This caller got through to someone: their earlier missed calls are done. Only
+   * calls BEFORE the answered one, so an old answered report cannot close a newer miss.
+   */
+  async closeCallbacksAnswered(callerPhone, before, { by, byName, at }) {
+    if (!callerPhone) return 0;
+    const res = await PhoneCall.updateMany(
+      { callerPhone, 'callback.needed': true, startedAt: { $lt: before } },
+      { $set: {
+        'callback.needed': false, 'callback.doneAt': at, 'callback.doneBy': by,
+        'callback.doneByName': byName, 'callback.how': 'answered_later',
+      } },
+    );
+    return res.modifiedCount;
+  }
+
+  /** "Called back" by a person. Returns true if this click closed it. */
+  async markCalledBack(id, { by, byName, at }) {
+    const res = await PhoneCall.updateOne(
+      { _id: id, 'callback.needed': true },
+      { $set: {
+        'callback.needed': false, 'callback.doneAt': at, 'callback.doneBy': by,
+        'callback.doneByName': byName, 'callback.how': 'button',
+      } },
+    );
+    return res.modifiedCount === 1;
+  }
+
+  /** The salesperson who answered this caller last, before `before`. */
+  async lastAnsweredBefore(callerPhone, before) {
+    if (!callerPhone) return null;
+    return PhoneCall.findOne({
+      callerPhone, status: CALL_STATUSES.ANSWERED, agent: { $ne: null }, startedAt: { $lt: before },
+    })
+      .sort({ startedAt: -1 })
+      .select({ agent: 1, agentName: 1 })
+      .lean();
+  }
+
+  async findById(id) {
+    return PhoneCall.findById(String(id)).lean();
+  }
+
+  /** One page, newest first. Returns up to limit + 1 rows (the extra one = there is more). */
+  async list({ query, cursor, limit }) {
+    return PhoneCall.find(and(query, afterClause(cursor)))
+      .sort({ startedAt: -1, _id: -1 })
+      .limit(limit + 1)
+      .select(LIST_FIELDS)
+      .maxTimeMS(5000)
+      .lean();
+  }
+
+  /** A caller's latest calls (lead page). */
+  async forCaller(callerPhone, limit = 10) {
+    if (!callerPhone) return [];
+    return PhoneCall.find({ callerPhone })
+      .sort({ startedAt: -1, _id: -1 })
+      .limit(Math.min(Math.max(limit, 1), 20))
+      .select(LIST_FIELDS)
+      .lean();
+  }
+
+  /** Counted up to `cap` (a badge, not a report), on the indexes. */
+  async count(query, cap = 999) {
+    return PhoneCall.countDocuments(query, { limit: cap }).maxTimeMS(5000);
+  }
+}
+
+export default new PhoneCallRepository();

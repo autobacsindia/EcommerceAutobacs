@@ -42,6 +42,7 @@ import { and, keysetPage, plainQuery, searchWords, searchClauses, isObjectId, is
 import { phoneSearchPattern, normalizePhone, normalizeEmail } from '../utils/identity.js';
 import { cleanRichTextWithin, richTextToPlain } from '../utils/richText.js';
 import { canSeeChats, chatForLeadPhone } from './rexa/chatPanelService.js';
+import { callsForPhone } from './calls/callLogService.js';
 import { PARTNER_BUSINESS_TYPES } from '../config/partnership.js';
 import { readNextAt } from './metaLeadDeadlineService.js';
 import { istMidnight } from './followUp/officeClock.js';
@@ -405,8 +406,12 @@ export async function getTeamLead(actor, leadId) {
   history.sort((a, b) => new Date(b.at) - new Date(a.at));
   const signals = (lead.sources || []).map((s) => ({ type: s.type, at: s.capturedAt }));
   // Their WhatsApp chat with us, for the people who can open the chats page.
-  const whatsapp = canSeeChats(actor) && lead.phone ? await chatForLeadPhone(lead.phone) : null;
-  return { lead: { ...(await rowWithItems(lead, actor)), history, signals, whatsapp } };
+  // Their phone calls to the business number and the orders on that phone (Calls page).
+  const [whatsapp, phone] = await Promise.all([
+    canSeeChats(actor) && lead.phone ? chatForLeadPhone(lead.phone) : null,
+    lead.phone ? callsForPhone(actor, lead.phone) : null,
+  ]);
+  return { lead: { ...(await rowWithItems(lead, actor)), history, signals, whatsapp, phone } };
 }
 
 // ── Writes ────────────────────────────────────────────────────────────────────

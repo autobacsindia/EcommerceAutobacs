@@ -20,6 +20,8 @@ import { FOLLOW_UP_OPTIONS, followUpOption, type FollowUpStatus } from './follow
 import FollowUpRecorder, { type FollowUpDeadline, type FollowUpWrite } from './FollowUpRecorder';
 import RichText from '@/components/ui/RichText';
 import ProductLink from '@/components/staff/ProductLink';
+import LeadPhoneHistory from '@/components/staff/calls/LeadPhoneHistory';
+import type { LeadPhoneHistory as PhoneHistory } from '@/components/staff/calls/callTypes';
 
 /**
  * One product behind the lead. `removed` = the name is gone (product deleted, nothing saved).
@@ -171,7 +173,7 @@ function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead; you: 
 
   const detail = useQuery({
     queryKey: staffKeys.leadOne(lead.id),
-    queryFn: () => apiClient.get<{ lead: TeamLead & { history: HistoryLine[]; whatsapp?: LeadWhatsApp } }>(`/staff/leads/${encodeURIComponent(lead.id)}`),
+    queryFn: () => apiClient.get<{ lead: TeamLead & { history: HistoryLine[]; whatsapp?: LeadWhatsApp; phone?: PhoneHistory | null } }>(`/staff/leads/${encodeURIComponent(lead.id)}`),
     enabled: open,
   });
 
@@ -359,6 +361,7 @@ function LeadCard({ lead, you, sellers, focus = false }: { lead: TeamLead; you: 
           {detail.isPending && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>}
           {detail.isError && <p role="alert" className="text-sm text-red-700">{errorMessage(detail.error, 'Could not load the history.')}</p>}
           {detail.data?.lead.whatsapp && <LeadWhatsAppLink chat={detail.data.lead.whatsapp} />}
+          {detail.data?.lead.phone && <LeadPhoneHistory history={detail.data.lead.phone} />}
           {detail.data && (detail.data.lead.history.length === 0
             ? <p className="text-sm text-gray-500">Nothing logged yet.</p>
             : (

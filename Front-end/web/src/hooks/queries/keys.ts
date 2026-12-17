@@ -272,6 +272,11 @@ export const staffKeys = {
   whatsappChatSummary: () => [...staffKeys.whatsappChats(), 'summary'] as const,
   whatsappTemplates: () => [...staffKeys.whatsappChats(), 'templates'] as const,
   whatsappPeople: () => [...staffKeys.whatsappChats(), 'people'] as const,
+  /** Customer phone calls (Exotel) — invalidate after "Called back". */
+  calls: () => [...staffKeys.all, 'calls'] as const,
+  callList: (params: Record<string, string> = {}) => [...staffKeys.calls(), 'list', params] as const,
+  callSummary: () => [...staffKeys.calls(), 'summary'] as const,
+  callPeople: () => [...staffKeys.calls(), 'people'] as const,
   /** GTM activity + the daily follow-up target — invalidate after a follow-up, message or call tap. */
   salesActivity: () => [...staffKeys.all, 'sales-activity'] as const,
   salesActivityMe: () => [...staffKeys.salesActivity(), 'me'] as const,
