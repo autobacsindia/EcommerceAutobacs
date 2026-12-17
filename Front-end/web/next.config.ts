@@ -44,6 +44,8 @@ const nextConfig: NextConfig = {
     '@sentry/replay',
     '@sentry/replay-canvas',
     '@sentry/feedback',
+    // @sentry/browser-utils 11 imports the web-vitals package (class fields too).
+    'web-vitals',
   ],
   devIndicators: false,
   // PostHog reverse-proxy (ADR-005) sends events to /ingest/* on our own domain; keep the
