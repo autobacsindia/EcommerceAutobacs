@@ -125,6 +125,12 @@ export const API_ENDPOINTS = {
   REFUND_PROCESS: (orderId: string) => `/orders/${orderId}/refund`,
   // The order page's single Refund button: everything still owed, whole-order or per line.
   REFUND_ALL: (orderId: string) => `/orders/${orderId}/refund-all`,
+  // "Transfer to another order": move refund-due money to another unpaid order of the
+  // same customer instead of refunding it (admin only; never calls Razorpay).
+  ORDER_TRANSFERS: (orderId: string) => `/orders/${orderId}/transfers`,
+  ORDER_TRANSFER_OPTIONS: (orderId: string) => `/orders/${orderId}/transfer-options`,
+  ORDER_TRANSFER: (orderId: string) => `/orders/${orderId}/transfer`,
+  ORDER_TRANSFER_UNDO: (orderId: string, transferId: string) => `/orders/${orderId}/transfers/${transferId}/undo`,
   // "Check Razorpay": record refunds Razorpay holds that this order has no record of
   // (e.g. refunded by hand in the dashboard). Reads Razorpay only — never sends money.
   REFUND_CHECK_RAZORPAY: (orderId: string) => `/orders/${orderId}/refunds/check-razorpay`,

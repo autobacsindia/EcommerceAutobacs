@@ -112,6 +112,36 @@ describe('a payment part is paid (payment_link.paid)', () => {
     expect(isSplitPaid(saved)).toBe(true);
   });
 
+  it('money moved in from another order counts: ₹1,85,000 moved + the ₹65,000 part pays a ₹2,50,000 order', async () => {
+    const order = await partsOrder([65000], { total: 250000 });
+    const moved = (status) => ({
+      transferId: new mongoose.Types.ObjectId(), clientKey: `k-${status}-12345`, otherOrder: new mongoose.Types.ObjectId(),
+      amountPaise: 18500000, reason: 'Costlier product', status, createdAt: new Date(),
+    });
+    // An undone transfer is not money: with only that, the part alone does not pay the order.
+    await Order.updateOne({ _id: order._id }, { $set: { transfersIn: [moved('undone')] } });
+    const [p1] = order.paymentParts;
+    const other = await partsOrder([65000], { total: 250000 });
+    await Order.updateOne({ _id: other._id }, { $set: { transfersIn: [moved('undone')] } });
+    await razorpayService.handlePaymentLinkPaid(linkPaid(other, other.paymentParts[0], capture(other, other.paymentParts[0])));
+    expect((await Order.findById(other._id).lean()).paymentStatus).toBe('pending');
+
+    await Order.updateOne({ _id: order._id }, { $push: { transfersIn: moved('active') } });
+    await razorpayService.handlePaymentLinkPaid(linkPaid(order, p1, capture(order, p1)));
+    const saved = await Order.findById(order._id).lean();
+    expect(saved).toMatchObject({ paymentStatus: 'paid', status: 'processing' });
+    expect(afterPaid).toHaveBeenCalledTimes(1);
+  });
+
+  it('a full-amount payment link is refused on an order holding moved money', async () => {
+    const order = await partsOrder([65000], { total: 250000 });
+    order.transfersIn = [{
+      transferId: new mongoose.Types.ObjectId(), clientKey: 'k-active-12345', otherOrder: new mongoose.Types.ObjectId(),
+      amountPaise: 18500000, reason: 'x', status: 'active', createdAt: new Date(),
+    }];
+    await expect(razorpayService.createPaymentLink(order, { phone: '9820917286' })).rejects.toThrow(/moved from another order/);
+  });
+
   it('the same webhook twice → one payment, one part, no second "order paid"', async () => {
     const order = await partsOrder([10000]);
     const [p1] = order.paymentParts;

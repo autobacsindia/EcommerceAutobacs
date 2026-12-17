@@ -58,6 +58,7 @@ import { offlineMethodLabel } from '../config/offlineRefund.js';
 import { toPaise, fromPaise } from '../utils/money.js';
 import AppError from '../utils/AppError.js';
 import * as Sentry from '@sentry/node';
+import { refundableValuePaise } from '../utils/orderTransfer.js';
 
 /**
  * The acting admin's id.
@@ -409,7 +410,8 @@ export const markCancellationRefundOffline = async (req, {
   const siblingReturns = await returnRequestRepository.find({ order: order._id })
     .select('refund').lean();
   const headroom = remainingRefundable(order, siblingReturns, null, payment, record._id);
-  const pricedRupees = fromPaise(Math.max(0, Math.floor(Number(record.refund?.productValuePaise) || 0)));
+  // Less anything moved to another order (utils/orderTransfer.js).
+  const pricedRupees = fromPaise(refundableValuePaise(record));
   const ceiling = Math.min(pricedRupees, headroom.remainingRupees);
 
   if (toPaise(ceiling) <= 0) {

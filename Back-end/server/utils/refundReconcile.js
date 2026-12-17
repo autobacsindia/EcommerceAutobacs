@@ -22,6 +22,8 @@
  * settled, would each be wrong in a way nobody notices.
  */
 
+import { refundableValuePaise } from './orderTransfer.js';
+
 const str = (v) => (v == null ? '' : String(v._id ?? v));
 
 /** Cancellation refund states that still owe the customer money. */
@@ -73,7 +75,7 @@ export function unrecordedGatewayRefunds(refunds, knownIds) {
 /** What a cancellation record is owed, in paise. */
 export const cancellationOwedPaise = (c) => {
   const claimed = Math.floor(Number(c?.refund?.amountPaise) || 0);
-  return claimed > 0 ? claimed : Math.floor(Number(c?.refund?.productValuePaise) || 0);
+  return claimed > 0 ? claimed : refundableValuePaise(c);
 };
 
 /** Our status for a Razorpay refund status. */

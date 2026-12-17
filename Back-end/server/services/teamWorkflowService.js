@@ -86,6 +86,7 @@ import { listDateOf } from '../utils/orderListDate.js';
 import { toPaise, fromPaise } from '../utils/money.js';
 import { refundableForLines, orderGoodsNetPaise } from './refundMathService.js';
 import { saleHistoryOf } from './orderAttributionService.js';
+import { refundableValuePaise } from '../utils/orderTransfer.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 
@@ -496,7 +497,7 @@ function detail(u, o, refunds = null, extras = []) {
       reason: c.reason || '',
       cancelledAt: c.cancelledAt || null,
       refundStatus: c.refund?.status || null,
-      refundAmount: c.refund?.productValuePaise != null ? c.refund.productValuePaise / 100 : null,
+      refundAmount: c.refund?.productValuePaise != null ? refundableValuePaise(c) / 100 : null,
       refundFailure: c.refund?.status === 'failed' ? c.refund.failureReason || '' : '',
       canSendRefund: canSendRefund(u, o, c),
       // Set the status by hand: admin, Accounts, Marketing head (teamRefundStatusService).
@@ -1431,7 +1432,7 @@ const workflowCancellation = (o, cancellationId) =>
 
 /** May this person (re)send this cancellation's refund from the team panel? */
 function canSendRefund(u, o, c) {
-  return can.refund(u, (c.refund?.productValuePaise || 0) / 100)
+  return can.refund(u, refundableValuePaise(c) / 100)
     && ['pending', 'failed'].includes(c.refund?.status)
     && o.paymentStatus === 'paid'
     && workflowCancellation(o, c._id);
@@ -1563,7 +1564,7 @@ export async function retryRefund(actor, orderId, cancellationId, req) {
   if (!record || !workflowCancellation(order, cancellationId)) {
     throw fail('This refund is not one the team panel sends — use Admin → Refunds.', 404);
   }
-  const owed = (record.refund?.productValuePaise || 0) / 100;
+  const owed = refundableValuePaise(record) / 100;
   if (!can.refund(actor, owed)) throw fail(REFUND_LIMIT_MESSAGE(), 403);
   if (!canSendRefund(actor, order, record)) {
     throw fail(record.refund?.status === 'completed' || record.refund?.status === 'processing'

@@ -26,6 +26,7 @@ import couponService from './couponService.js';
 import karmaService from './karmaService.js';
 import { computeLeadScore } from '../utils/leadScore.js';
 import { OPEN_LEAD_STATUSES } from '../config/leadConstants.js';
+import { noActiveTransferInFilter } from '../utils/orderTransfer.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MIN_MS = 60 * 1000;
@@ -91,6 +92,8 @@ export async function sweepAbandonedOrders() {
       // longer than this sweep's 24h expiry, which would mark a live order expired.
       // Their lifecycle is the link's (paymentLinkExpiresAt), managed in /team.
       salesUser: null,
+      // Money moved here from another order: an admin is handling it, not an abandoned checkout.
+      ...noActiveTransferInFilter(),
     },
     { limit: SWEEP_BATCH, sort: { createdAt: 1 } }
   );
