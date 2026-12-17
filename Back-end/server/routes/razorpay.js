@@ -10,7 +10,7 @@ import { getRedisClient } from '../services/cache/redisClient.js';
 import csrfProtection from '../middleware/csrfMiddleware.js';
 import rateLimit from 'express-rate-limit';
 import { buildCookieOptions } from '../utils/cookieOptions.js';
-import { getClientIp } from '../middleware/rate-limit/clientIp.js';
+import { getClientIpKey } from '../middleware/rate-limit/clientIp.js';
 import { isIndianPinCode } from '../middleware/validators/order.js';
 
 const router = express.Router();
@@ -43,7 +43,7 @@ function getUserAgent(req) {
 
 /**
  * Rate-limit identity for the payment endpoints: user > guest session > real IP.
- * The IP is the Cloudflare client header (getClientIp), never bare `req.ip`,
+ * The IP is the Cloudflare client header (getClientIpKey: IPv6 grouped by /64), never bare `req.ip`,
  * which behind Cloudflare is the edge and would put every guest without a
  * session cookie into one shared bucket. Prefix `ip:` kept so existing counters
  * keep their meaning.
@@ -54,7 +54,7 @@ export function paymentIdentityKey(req) {
   return (
     req.user?.id ||
     req.cookies?.guest_session ||
-    `ip:${getClientIp(req) || 'unknown'}`
+    `ip:${getClientIpKey(req) || 'unknown'}`
   );
 }
 
