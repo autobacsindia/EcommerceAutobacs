@@ -167,6 +167,27 @@ const metaLeadRepository = {
     { $project: { _id: 0, leadId: '$_id', tab: 1, product: 1, e: '$followUpLog' } },
   ]).allowDiskUse(true),
 
+  /**
+   * GTM metrics: per person, the Meta leads they recorded a follow-up on in [from, to).
+   * Grouped in the database: one small row per person, instead of every history entry
+   * of the period (activity() above) shipped to Node and sorted there.
+   */
+  followUpLeadsByPerson: (from, to) => MetaLead.aggregate([
+    { $match: { 'followUpLog.at': { $gte: from, $lt: to } } },
+    { $project: { log: { $filter: {
+      input: '$followUpLog',
+      cond: { $and: [
+        { $eq: ['$$this.type', 'follow_up'] },
+        { $gte: ['$$this.at', from] },
+        { $lt: ['$$this.at', to] },
+        { $ne: [{ $ifNull: ['$$this.by', null] }, null] },
+      ] },
+    } } } },
+    { $unwind: '$log' },
+    { $group: { _id: { by: '$log.by', lead: '$_id' }, name: { $last: '$log.byName' } } },
+    { $group: { _id: '$_id.by', name: { $last: '$name' }, leads: { $addToSet: '$_id.lead' } } },
+  ]).allowDiskUse(true),
+
   /** Per person right now: held, overdue, due before `until`, explanations open. */
   holdings: (now, until) => MetaLead.aggregate([
     { $match: { followingUpBy: { $ne: null } } },
