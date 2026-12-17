@@ -16,7 +16,7 @@ const MAX_OUTBOUND_KEYS = 200;
 const pushMessage = (message) => ({ $each: [message], $slice: -MAX_STORED_MESSAGES });
 
 const LIST_FIELDS = {
-  contactName: 1, paused: 1, needsHuman: 1, handoff: 1, lastInboundAt: 1, lastMessageAt: 1, owner: 1, ownerName: 1, waplifyOwnerId: 1, waplifyOwnerName: 1,
+  contactName: 1, paused: 1, needsHuman: 1, handoff: 1, hiddenAt: 1, lastInboundAt: 1, lastMessageAt: 1, owner: 1, ownerName: 1, waplifyOwnerId: 1, waplifyOwnerName: 1,
   // The last message only — the list shows a one-line preview.
   messages: { $slice: -1 },
 };
@@ -49,6 +49,8 @@ const whatsappConversationRepository = {
       $push: { messages: pushMessage(message), inboundIds: { $each: [waId], $slice: -MAX_INBOUND_IDS } },
       $set: {
         lastInboundAt: at, lastMessageAt: at, expiresAt: expiryFrom(at),
+        // The customer wrote again: a hidden chat comes back to the list.
+        hiddenAt: null,
         ...(name ? { contactName: String(name).slice(0, 100) } : {}),
       },
     };
@@ -468,8 +470,10 @@ const whatsappConversationRepository = {
    * The panel list, newest first. Keyset on (lastMessageAt, _id) — never skip.
    * @param {{ needsHuman?: boolean, owner?: ObjectId|null, cursor?: {at: Date, id: string}|null, limit: number }} args
    */
-  list({ needsHuman = false, owner = null, cursor = null, limit }) {
+  list({ needsHuman = false, owner = null, hidden = false, cursor = null, limit }) {
     const filter = {
+      // Hidden chats only in the "Hidden" list; `null` also matches chats from before the field.
+      hiddenAt: hidden ? { $type: 'date' } : null,
       ...(needsHuman ? { needsHuman: true } : {}),
       ...(owner ? { owner } : {}),
       ...(cursor
@@ -484,7 +488,14 @@ const whatsappConversationRepository = {
   },
 
   /** How many chats are waiting for a person (the menu badge). Bounded count. */
-  countNeedsHuman: () => WhatsAppConversation.countDocuments({ needsHuman: true }).limit(100),
+  countNeedsHuman: () => WhatsAppConversation.countDocuments({ needsHuman: true, hiddenAt: null }).limit(100),
+
+  /** Hide / unhide on the panel list (who and when). null when there is no such chat. */
+  setHidden: (phone, hidden, byName = '', at = new Date()) => WhatsAppConversation.findOneAndUpdate(
+    { _id: phone },
+    { $set: hidden ? { hiddenAt: at, hiddenByName: String(byName).slice(0, 100) } : { hiddenAt: null, hiddenByName: '' } },
+    { new: true },
+  ).lean(),
 };
 
 /**
@@ -497,7 +508,7 @@ export const VISIBLE_WRITES = Object.freeze([
   'recordInbound', 'markInbound', 'commitAiReply', 'commitWaitingNote', 'appendOutbound',
   'claimStaffSend', 'settleStaffSend', 'settleFirstReply', 'setMessageMedia',
   'setOwnerIfNone', 'setOwner', 'applyWaplifyOwner', 'recordInboxSend', 'markOutboundFailed',
-  'setTranslation', 'flagNeedsHuman', 'flagForTeam', 'pause', 'resume', 'autoResume',
+  'setTranslation', 'flagNeedsHuman', 'flagForTeam', 'pause', 'resume', 'autoResume', 'setHidden',
 ]);
 
 for (const name of VISIBLE_WRITES) {

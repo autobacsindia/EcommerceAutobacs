@@ -4,12 +4,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle, ArrowLeft, Bot, Loader2, Maximize2, Minimize2, Pause, Play, UserRound,
+  AlertTriangle, ArrowLeft, Bot, EyeOff, Loader2, Maximize2, Minimize2, Pause, Play, UserRound,
 } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
+import { useAuth } from '@/context/AuthContext';
 import ReplyBox from './ReplyBox';
 import { useLiveWhatsApp, LIVE_FALLBACK_POLL_MS } from './useLiveWhatsApp';
 import MessageTranslate from './MessageTranslate';
@@ -133,6 +134,19 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
     },
     onError: (e: unknown) => setError(errorMessage(e, 'Could not change this chat. Please try again.')),
   });
+  const [confirmHide, setConfirmHide] = useState(false);
+  useEffect(() => { setConfirmHide(false); }, [phone]);
+  const hide = useMutation({
+    mutationFn: (action: 'hide' | 'unhide') => apiClient.post<{ chat: ChatDetail }>(`${path}/${action}`, {}),
+    onSuccess: (res) => {
+      setError('');
+      setConfirmHide(false);
+      queryClient.setQueryData(staffKeys.whatsappChat(phone), res);
+      queryClient.invalidateQueries({ queryKey: staffKeys.whatsappChatLists() });
+      queryClient.invalidateQueries({ queryKey: staffKeys.whatsappChatSummary() });
+    },
+    onError: (e: unknown) => setError(errorMessage(e, 'Could not hide this chat. Please try again.')),
+  });
   const chat = q.data?.chat;
   // first_reply (the default): Sprocket sends ONE welcome per new chat; there is no
   // assistant to "pause" afterwards, so the panel shows that welcome's status instead.
@@ -205,7 +219,36 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
               : (chat.paused ? `Give back to ${assistantName}` : "I'll handle this (pause AI)")}
           </button>
         )}
+        {chat.canHide && !chat.hidden && !confirmHide && (
+          <button
+            type="button"
+            onClick={() => setConfirmHide(true)}
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50"
+          >
+            <EyeOff className="h-4 w-4" aria-hidden /> Hide chat
+          </button>
+        )}
       </header>
+      {confirmHide && !chat.hidden && (
+        <div role="alertdialog" aria-label="Hide this chat?" className="flex flex-wrap items-center gap-3 bg-gray-50 p-3 text-sm text-gray-800">
+          <span className="min-w-0 flex-1">Hide this chat from the list for everyone? Nothing is deleted, and it comes back by itself when the customer writes again.</span>
+          <button type="button" disabled={hide.isPending} onClick={() => hide.mutate('hide')}
+            className="rounded-lg bg-gray-900 px-3 py-1.5 font-medium text-white disabled:opacity-60">Hide</button>
+          <button type="button" onClick={() => setConfirmHide(false)} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5">Cancel</button>
+        </div>
+      )}
+      {chat.hidden && (
+        <p className="flex flex-wrap items-center gap-2 bg-gray-50 p-3 text-sm text-gray-800">
+          <EyeOff className="h-4 w-4 shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1">
+            Hidden from the list{chat.hidden.byName ? ` by ${chat.hidden.byName}` : ''}, {formatDateTimeIST(chat.hidden.at)}. It comes back when the customer writes again.
+          </span>
+          {chat.canHide && (
+            <button type="button" disabled={hide.isPending} onClick={() => hide.mutate('unhide')}
+              className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 font-medium disabled:opacity-60">Show in the list again</button>
+          )}
+        </p>
+      )}
 
       {firstReplyStyle && welcome && (
         <p className="flex items-start gap-2 bg-blue-50 p-3 text-sm text-blue-900">
@@ -246,7 +289,10 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
 /** Customer WhatsApp chats: what customers wrote, what the assistant sent or only drafted, and Pause / Resume. One screen for the team panel and the admin panel. */
 export default function WhatsAppChatsPage() {
   useLiveWhatsApp();
-  const [filter, setFilter] = useState<'all' | 'mine' | 'needs_human'>('all');
+  const [filter, setFilter] = useState<'all' | 'mine' | 'needs_human' | 'hidden'>('all');
+  const { user } = useAuth();
+  // Same rule as the server (canHideChats): the admin and the GTM head.
+  const canHide = user?.role === 'admin' || (user?.staff?.team === 'sales' && !!user?.staff?.isHead);
   // ?phone=… (from a lead's "Open chat") opens that chat straight away.
   const [open, setOpen] = useState<string | null>(useSearchParams()?.get('phone') || null);
   // Full screen: the list and the chat fill the window (Esc leaves it).
@@ -324,6 +370,9 @@ export default function WhatsAppChatsPage() {
             <button type="button" role="tab" aria-selected={filter === 'needs_human'} onClick={() => setFilter('needs_human')} className={pill(filter === 'needs_human')}>
               Needs a person{waiting > 0 ? ` (${waiting})` : ''}
             </button>
+            {canHide && (
+              <button type="button" role="tab" aria-selected={filter === 'hidden'} onClick={() => setFilter('hidden')} className={pill(filter === 'hidden')}>Hidden</button>
+            )}
           </div>
           <button
             type="button"
@@ -343,7 +392,7 @@ export default function WhatsAppChatsPage() {
             {q.isLoading && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading…</p>}
             {!q.isLoading && !q.isError && rows.length === 0 && (
               <p className="rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
-                {filter === 'needs_human' ? 'No chat is waiting for a person.' : filter === 'mine' ? 'No chats are yours yet.' : 'No customer chats yet.'}
+                {filter === 'hidden' ? 'No hidden chats.' : filter === 'needs_human' ? 'No chat is waiting for a person.' : filter === 'mine' ? 'No chats are yours yet.' : 'No customer chats yet.'}
               </p>
             )}
             <ul className="space-y-2">
