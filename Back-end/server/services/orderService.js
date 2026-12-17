@@ -15,6 +15,15 @@ import { resolveAttribution } from './affiliateAttributionService.js';
 import AppError from '../utils/AppError.js';
 import { getOrderQueue } from '../queue/queues.js';
 import { whatsappConsentFields } from '../utils/whatsappConsent.js';
+import orderStatusService from './orderStatusService.js';
+import razorpayService from './razorpayService.js';
+import { claimFreeOrder, releaseFreeOrder, FREE_ORDER_CLAIM_SEC } from './freeOrderClaim.js';
+
+// Same cart = same products, variants and quantities (the double-click test).
+const cartKey = (items) => (items || [])
+  .map((i) => `${String(i.product?._id ?? i.product)}|${i.variantId ? String(i.variantId) : ''}|${i.quantity}`)
+  .sort()
+  .join(',');
 
 class OrderService {
   /**
@@ -171,7 +180,22 @@ class OrderService {
     // An explicitly-supplied coupon that turned out invalid is a hard failure here.
     pricingService.assertCouponApplied(quote, couponCode);
 
-    if (quote.totalAmount <= 0) throw new AppError('Order total must be greater than zero', 400);
+    /*
+      ₹0 orders (owner, pilot order 2026-12-17). Allowed ONLY when the server's own
+      total is exactly ₹0 AND a coupon (or campaign) the server validated priced it —
+      never a client number. No Razorpay: the order is confirmed below, inside the
+      same transaction. The checkout must say it showed the customer ₹0
+      (`confirmFreeOrder`); older clients (the phone app) keep the old refusal, since
+      they would otherwise try to open a ₹0 payment.
+    */
+    const totalPaise = toPaise(quote.totalAmount);
+    const freeWithCoupon = totalPaise === 0 && Boolean(quote.appliedCoupon || quote.appliedCampaign);
+    if (totalPaise < 0 || (totalPaise === 0 && !freeWithCoupon)) {
+      throw new AppError('Order total must be greater than zero', 400);
+    }
+    if (freeWithCoupon && orderData.confirmFreeOrder !== true) {
+      throw new AppError('Your total is now ₹0. Please review your order and place it again.', 409, { expose: true });
+    }
 
     /*
       The customer tapped "Apply Black Friday offer" but it is no longer live (the event
@@ -227,6 +251,15 @@ class OrderService {
         phone: orderData.phone,
       },
     });
+
+    // ── ₹0 double-click guard ────────────────────────────────────────────────
+    // One request per customer gets through; a second click gets the same order back.
+    if (freeWithCoupon && !(await claimFreeOrder(userId))) {
+      const since = new Date(Date.now() - 2 * FREE_ORDER_CLAIM_SEC * 1000);
+      const recent = await orderRepository.findRecentFreeOrder(userId, since);
+      if (recent && cartKey(recent.items) === cartKey(quote.orderItems)) return recent;
+      throw new AppError('Your order is already being placed. Please wait a moment and check My Orders.', 409, { expose: true });
+    }
 
     // ── Atomic transaction ───────────────────────────────────────────────────
     const session = await mongoose.startSession();
@@ -318,9 +351,41 @@ class OrderService {
         }
 
         await cartRepository.clearCart(userId, session);
+
+        // ₹0 with a coupon: nothing to pay, so the order is confirmed now, in this
+        // same transaction. `paid` = nothing owed; paymentVerification stays unset
+        // because no money arrived (reports and incentives never count it).
+        if (freeWithCoupon) {
+          order.paymentStatus = 'paid';
+          order.freeCheckout = {
+            coupon: appliedCode || quote.appliedCampaign?.code || undefined,
+            confirmedAt: new Date(),
+          };
+          await orderRepository.save(order, session);
+          const result = await orderStatusService.updateOrderStatus(order._id, 'processing', {
+            userId: null,
+            isAdmin: true,
+            reason: 'free_with_coupon',
+            notes: `Order total ₹0${order.freeCheckout.coupon ? ` with coupon ${order.freeCheckout.coupon}` : ''} — no payment needed.`,
+            session,
+          });
+          if (!result.success) throw new Error(`Failed to confirm the ₹0 order: ${result.message}`);
+        }
       });
+    } catch (err) {
+      // No order was made: let the customer try again at once.
+      if (freeWithCoupon) await releaseFreeOrder(userId);
+      throw err;
     } finally {
       await session.endSession();
+    }
+
+    if (freeWithCoupon) {
+      // The same once-only follow-ups as a paid order (confirmation email + WhatsApp,
+      // admin and team alerts, affiliate, Meta) — run here because no payment webhook
+      // will ever arrive for this order. Once only: only this request created it.
+      razorpayService._afterOrderPaid(order._id.toString());
+      order = (await orderRepository.findById(order._id)) || order;
     }
 
     // ── Post-order background work (best-effort, transaction already committed) ──
