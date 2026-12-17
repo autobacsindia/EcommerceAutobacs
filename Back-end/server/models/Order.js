@@ -162,6 +162,20 @@ const OrderSchema = new mongoose.Schema({
     }, { _id: false }),
     default: undefined,
   },
+  /*
+    "Free with coupon" (owner, pilot order 2026-12-17): a server-validated coupon took
+    the total to exactly ₹0, so no payment was taken — Razorpay never saw this order.
+    paymentStatus is `paid` (nothing is owed) but `paymentVerification` stays unset:
+    no money arrived, so incentives and revenue reports never count it.
+    Written only by orderService.createOrder.
+  */
+  freeCheckout: {
+    type: new mongoose.Schema({
+      coupon: String,
+      confirmedAt: { type: Date, required: true },
+    }, { _id: false }),
+    default: undefined,
+  },
   offlinePayment: {
     type: new mongoose.Schema({
       method: { type: String, enum: ["bank_transfer"], required: true },

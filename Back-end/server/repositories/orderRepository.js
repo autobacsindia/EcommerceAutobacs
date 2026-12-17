@@ -83,6 +83,16 @@ class OrderRepository extends BaseRepository {
     return q.lean();
   }
 
+  /**
+   * The customer's newest ₹0 (free with coupon) order made since `since`, for the
+   * double-click guard in orderService.createOrder. Uses the {user, createdAt} index.
+   */
+  async findRecentFreeOrder(userId, since) {
+    return Order.findOne({ user: userId, createdAt: { $gte: since }, 'freeCheckout.confirmedAt': { $exists: true } })
+      .sort({ createdAt: -1 })
+      .lean();
+  }
+
   async countByUser(userId, session = null) {
     let q = Order.countDocuments({ user: userId });
     if (session) q = q.session(session);
