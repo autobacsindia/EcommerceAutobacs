@@ -65,6 +65,7 @@ import { sendOrderWhatsApp, WHATSAPP_JOB } from '../../services/whatsapp/orderWh
 import { processReply, REPLY_JOB } from '../../services/rexa/replyService.js';
 import { processFirstReply, FIRST_REPLY_JOB } from '../../services/rexa/firstReplyService.js';
 import { processProviderSend, INBOX_SEND_JOB } from '../../services/rexa/inboxSendService.js';
+import { processNewMessage, NEW_MESSAGE_JOB } from '../../services/rexa/newMessageFollowUp.js';
 import { emailOrderProgress, PROGRESS_EMAIL_JOB } from '../../services/orderProgressService.js';
 import { emailDeliveryUpdate } from '../../services/deliveryUpdateEmailService.js';
 import { sendParcelDelayNotice, DELAY_JOB } from '../../services/parcelDelayNoticeService.js';
@@ -205,6 +206,10 @@ const handlers = {
     if (res.status === 'recorded') console.log(`[Notifications] ${INBOX_SEND_JOB}: recorded`);
     return res;
   },
+
+  // A new customer message: lead, chat owner, Sprocket's welcome (newMessageFollowUp.js).
+  // Every step is idempotent, so a retry is safe.
+  [NEW_MESSAGE_JOB]: async (job) => processNewMessage(job.data),
 
   // Progress between "confirmed" and "shipped", and the one "still on it" note per
   // step. Idempotent on Order.notifiedStatuses; re-checks the order before sending.
