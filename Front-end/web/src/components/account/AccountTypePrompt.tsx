@@ -11,8 +11,12 @@ import {
   type AccountChoice, type BusinessForm,
 } from '@/lib/accountType';
 
-/** Pages where a pop-up would get in the way (sign-in itself, staff panels). */
-const SKIP_PREFIXES = ['/login', '/register', '/auth', '/admin', '/team', '/hr', '/thank-you-2026'];
+/**
+ * Pages where a pop-up would get in the way (sign-in itself, staff panels). Also the
+ * profile, where a new account now lands, and checkout, which asks "Who is this
+ * purchase for?" itself (owner, 2026-12-17: the choice belongs at the order step).
+ */
+const SKIP_PREFIXES = ['/login', '/register', '/auth', '/admin', '/team', '/hr', '/thank-you-2026', '/profile', '/checkout'];
 
 /**
  * Asked ONCE after a Google / Facebook sign-up (those skip the sign-up form):

@@ -78,7 +78,7 @@ describe('AboutUsPage', () => {
       [/shop now/i, '/products'],
       [/book a consultation/i, '/consultation'],
       [/partner with us/i, '/partnership'],
-      [/^enquire$/i, '/contact?subject=B2B%20%26%20showroom%20supply%20enquiry'],
+      [/^enquire$/i, '/contact?subject=Business%20%26%20showroom%20supply%20enquiry'],
       [/contact us/i, '/contact'],
     ];
 
@@ -92,7 +92,7 @@ describe('AboutUsPage', () => {
 
     const lines = within(screen.getByTestId('about-what-we-do'));
     ['E-commerce', 'Custom builds', 'Dealer network', 'Installation points',
-      'B2B & showroom supply', 'Government tenders', 'Direct sales']
+      'Business & showroom supply', 'Government tenders', 'Direct sales']
       .forEach((t) => expect(lines.getByRole('heading', { name: t })).toBeInTheDocument());
 
     expect(screen.getByText(/don’t sell counterfeit or replica parts/)).toBeInTheDocument();

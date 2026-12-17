@@ -83,7 +83,7 @@ export default function CheckoutSummary({ items, isAuthenticated, deliveryPin, b
     <div className="space-y-5">
       {businessBuyer && !appliedCode && (
         <p className="text-ink-muted text-xs font-display bg-obsidian border border-hairline rounded-lg px-3 py-2">
-          Business (B2B) purchase: you pay the regular website price. Offers and coupons are for personal customers.
+          Business purchase: you pay the regular website price. Offers and coupons are for personal customers.
         </p>
       )}
       {/* ── Coupon (applied on the cart page; read-only here) ────────────────── */}

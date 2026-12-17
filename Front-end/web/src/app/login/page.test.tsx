@@ -123,7 +123,25 @@ describe('LoginPage', () => {
     });
 
     expect(mockLogin).toHaveBeenCalledWith('test@example.com', 'password123');
-    expect(mockPush).toHaveBeenCalledWith('/');
+    // No page to go back to: a customer lands on their profile (owner, 2026-12-17).
+    expect(mockPush).toHaveBeenCalledWith('/profile');
+  });
+
+  it('a ?redirect= still wins over the profile (checkout gate round-trip)', async () => {
+    render(<LoginPage redirect="/checkout" />);
+    fireEvent.change(screen.getByLabelText(/Email or username/i), { target: { value: 'test@example.com' } });
+    fireEvent.change(screen.getByLabelText(/^Password$/i), { target: { value: 'password123' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Continue/i })); });
+    expect(mockPush).toHaveBeenCalledWith('/checkout');
+  });
+
+  it('staff with no redirect still land on their panel', async () => {
+    mockLogin.mockResolvedValueOnce({ role: 'staff' });
+    render(<LoginPage />);
+    fireEvent.change(screen.getByLabelText(/Email or username/i), { target: { value: 'staff@example.com' } });
+    fireEvent.change(screen.getByLabelText(/^Password$/i), { target: { value: 'password123' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Continue/i })); });
+    expect(mockPush).toHaveBeenCalledWith('/team');
   });
 
   it('displays auth error from context', () => {

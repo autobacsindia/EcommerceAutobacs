@@ -103,7 +103,8 @@ export default function RegisterClient({ redirect, offer }: AuthPageParams = {})
       setIsLoading(true);
       await register(formData.name, formData.email, formData.password, toAccountTypePayload(accountChoice!, businessForm));
       setRegistered(true);
-      setTimeout(() => router.push(redirectTo), 2000);
+      // A new account lands on its profile (owner, 2026-12-17) unless it came from a page, e.g. /checkout.
+      setTimeout(() => router.push(redirectTo !== '/' ? redirectTo : '/profile'), 2000);
     } catch (err: any) {
       if (err.status === 429 && err.rateLimitInfo?.resetTime) {
         setRateLimitResetTime(err.rateLimitInfo.resetTime);

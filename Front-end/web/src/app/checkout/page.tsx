@@ -1142,7 +1142,7 @@ function CheckoutPageContent() {
               {/* Business (B2B) accounts get no offers (owner 2026-11-30): no code box. */}
               {isBusinessAccount ? (
                 <p className="mt-4 text-xs text-ink-muted font-display">
-                  Business (B2B) account: you pay the regular website price and get a GST invoice. Offers and coupons
+                  Business account: you pay the regular website price and get a GST invoice. Offers and coupons
                   are for personal customers.
                 </p>
               ) : (
@@ -1241,7 +1241,7 @@ function CheckoutPageContent() {
 
               {isBusinessAccount && (
                 <p className="text-xs text-ink-muted font-display mt-3">
-                  Your account is a business (B2B) account, so this order is a business purchase at the regular
+                  Your account is a business account, so this order is a business purchase at the regular
                   website price. To change your account type, please contact us.
                 </p>
               )}
