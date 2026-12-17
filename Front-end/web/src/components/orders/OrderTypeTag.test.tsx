@@ -1,5 +1,5 @@
 /**
- * "Purchase order" (a customer buying from us) and "Procurement order" (us
+ * "Customer order" (a customer buying from us) and "Supplier order" (us
  * buying from a supplier) must never look alike, and an expense is neither.
  */
 import { render, screen, within } from '@testing-library/react';
@@ -37,22 +37,22 @@ beforeEach(() => get.mockReset());
 
 it('the two tags read differently and look different', () => {
   render(<><OrderTypeTag type="purchase" /><OrderTypeTag type="procurement" /></>);
-  const purchase = screen.getByText('Purchase order');
-  const procurement = screen.getByText('Procurement order');
+  const purchase = screen.getByText('Customer order');
+  const procurement = screen.getByText('Supplier order');
   expect(purchase).toHaveAttribute('title', 'A customer buying from us');
   expect(procurement).toHaveAttribute('title', 'Us buying from a supplier');
   expect(purchase.className).toMatch(/sky/);
   expect(procurement.className).toMatch(/purple/);
 });
 
-it('the payments list tags a supplier payment as a procurement order, and leaves an expense alone', async () => {
+it('the payments list tags a supplier payment as a supplier order, and leaves an expense alone', async () => {
   get.mockResolvedValue({ requests: [supplier, expense], nextCursor: null });
   wrap(<PaymentRequestList filters={[{ value: 'open', label: 'Open' }]} initial="open" />);
   const supplierRow = (await screen.findByText(/PR-0008/)).closest('li')!;
   const expenseRow = screen.getByText(/PR-0007/).closest('li')!;
-  expect(within(supplierRow).getByText('Procurement order')).toBeInTheDocument();
-  expect(within(expenseRow).queryByText('Procurement order')).toBeNull();
-  expect(within(expenseRow).queryByText('Purchase order')).toBeNull();
+  expect(within(supplierRow).getByText('Supplier order')).toBeInTheDocument();
+  expect(within(expenseRow).queryByText('Supplier order')).toBeNull();
+  expect(within(expenseRow).queryByText('Customer order')).toBeNull();
 });
 
 it('a supplier payment opened on its own carries the tag next to its number', async () => {
@@ -60,5 +60,5 @@ it('a supplier payment opened on its own carries the tag next to its number', as
   wrap(<PaymentRequestDetail id="r2" onClose={() => {}} />);
   const panel = await screen.findByRole('complementary', { name: 'Payment request' });
   await within(panel).findByText('PR-0008');
-  expect(within(panel).getByText('Procurement order')).toBeInTheDocument();
+  expect(within(panel).getByText('Supplier order')).toBeInTheDocument();
 });

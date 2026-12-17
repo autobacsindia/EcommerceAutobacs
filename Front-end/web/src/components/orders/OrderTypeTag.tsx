@@ -1,8 +1,8 @@
 /**
  * Which way the money goes, as a tag the team can read at a glance.
  *
- *   Purchase order    — a customer buying from us (website or a GTM sale).
- *   Procurement order — us buying from a supplier (a supplier payment request).
+ *   Customer order — a customer buying from us (website or a GTM sale).
+ *   Supplier order — us buying from a supplier (a supplier payment request).
  *
  * Two clearly different colours, because the two are easy to mix up in
  * conversation ("the order for the Hilux kit") and act on the wrong one. Sky and
@@ -14,12 +14,12 @@ export type OrderType = 'purchase' | 'procurement';
 
 const TAGS: Record<OrderType, { label: string; title: string; tone: string }> = {
   purchase: {
-    label: 'Purchase order',
+    label: 'Customer order',
     title: 'A customer buying from us',
     tone: 'border-sky-200 bg-sky-50 text-sky-800',
   },
   procurement: {
-    label: 'Procurement order',
+    label: 'Supplier order',
     title: 'Us buying from a supplier',
     tone: 'border-purple-200 bg-purple-50 text-purple-800',
   },
