@@ -351,6 +351,57 @@ describe('admin corrects a paid payment', () => {
   });
 });
 
+// Fathima (Accounts head, 2026-12-17): "we couldn't edit the details we already added". A Save
+// that changed nothing went to the server, came back 200 with nothing recorded, and the form
+// just closed — it looked like the edit had not taken effect.
+describe('accounts corrects a paid UPI payment (PR-0256 shape)', () => {
+  const paidUpi = () => ({
+    ...request('r256', 260), status: 'paid' as const,
+    payment: { method: 'upi', reference: '635098759489', paidAt: '2026-12-16T16:36:25Z', transactionAt: '2026-12-16T16:34:00Z', paidByName: 'Pathumwadee Manu' },
+    files: [{ id: 'p1', kind: 'proof' as const, name: '26-12-16_23-36-01-726.png', contentType: 'image/png', bytes: 10 }],
+  });
+
+  it('says so, and sends nothing, when Save is pressed with nothing changed', async () => {
+    const { default: EditPaidPayment } = await import('./EditPaidPayment');
+    const onDone = jest.fn();
+    wrap(<EditPaidPayment r={paidUpi()} onDone={onDone} onCancel={jest.fn()} />);
+    fireEvent.change(screen.getByLabelText('Why the change'), { target: { value: 'checking the UTR' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Nothing to save yet/);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('sends a changed transaction time with the reason', async () => {
+    const { default: EditPaidPayment } = await import('./EditPaidPayment');
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ request: paidUpi() }) });
+    const onDone = jest.fn();
+    wrap(<EditPaidPayment r={paidUpi()} onDone={onDone} onCancel={jest.fn()} />);
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '21:15' } });
+    fireEvent.change(screen.getByLabelText('Why the change'), { target: { value: 'Time from the bank statement' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/ }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const form = fetchMock.mock.calls[0][1].body as FormData;
+    const sent = new Date(form.get('transactionAt') as string);
+    expect([sent.getHours(), sent.getMinutes()]).toEqual([21, 15]);
+    expect(form.get('reference')).toBe('635098759489');
+    expect(form.get('reason')).toBe('Time from the bank statement');
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+  });
+
+  it('shows the server’s refusal instead of closing', async () => {
+    const { default: EditPaidPayment } = await import('./EditPaidPayment');
+    fetchMock.mockResolvedValue({ ok: false, json: async () => ({ message: 'That UTR is already used on payment PR-0200.' }) });
+    const onDone = jest.fn();
+    wrap(<EditPaidPayment r={paidUpi()} onDone={onDone} onCancel={jest.fn()} />);
+    fireEvent.change(screen.getByLabelText('Reference / UTR'), { target: { value: '635098759400' } });
+    fireEvent.change(screen.getByLabelText('Why the change'), { target: { value: 'From the statement' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('That UTR is already used on payment PR-0200.');
+    expect(onDone).not.toHaveBeenCalled();
+  });
+});
+
 describe('transaction date & time helpers', () => {
   it('round-trip a date through the datetime-local box to the minute', async () => {
     const { toLocalInput, fromLocalInput } = await import('./api');

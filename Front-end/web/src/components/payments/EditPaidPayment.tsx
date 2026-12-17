@@ -50,9 +50,23 @@ export default function EditPaidPayment({ r, onDone, onCancel }: { r: PaymentReq
   // The server's per-save and per-record limits, counting the ones ticked for removal as gone.
   const room = Math.max(0, Math.min(MAX_ATTACHMENTS, MAX_ATTACHMENTS_PER_RECORD - (r.files.length - remove.length)));
 
+  // What the boxes started with: a Save that changes none of it would be a silent no-op on
+  // the server (it answers 200 and records nothing), which reads as "my edit didn't save".
+  const [startAt] = useState(at);
+  const changed = method !== (r.payment?.method || 'bank')
+    || reference.trim() !== (r.payment?.reference || '')
+    || at !== startAt
+    || remove.length > 0 || add.length > 0
+    || (foreign && debit.trim() !== '' && Number(debit) !== r.amount)
+    || (Boolean(abroad) && account.trim() !== (abroad?.label || ''));
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    if (!changed) {
+      setError('Nothing to save yet — paid by, reference / UTR, the date & time and the screenshots are the same as before. Change one of them, then press Save.');
+      return;
+    }
     const form = new FormData();
     form.append('method', method);
     form.append('reference', reference.trim());
@@ -80,7 +94,7 @@ export default function EditPaidPayment({ r, onDone, onCancel }: { r: PaymentReq
       <p className="rounded-lg bg-gray-50 p-2 text-xs text-gray-600">
         {foreign
           ? <>Correct how this was paid, or a typo in the rupees the bank debited for {billAmount(r)}. Who was paid can&apos;t change.</>
-          : <>Correct how this was paid. The amount and who was paid can&apos;t change — the money has already gone.</>}
+          : <>Correct how this was paid: paid by, reference / UTR, the date &amp; time and the screenshots. The details, the amount and who was paid stay as they are once it is paid — the money has already gone.</>}
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div><label className={label} htmlFor="ep-method">Paid by</label>

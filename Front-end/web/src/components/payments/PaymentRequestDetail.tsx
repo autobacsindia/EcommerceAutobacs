@@ -229,6 +229,8 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
   // Below the minimum margin: accounts ticks "I accept the lower margin" before Approve works.
   const [acceptMargin, setAcceptMargin] = useState(false);
 
+  // Confirmation after a paid payment's record is corrected (the form closes on success).
+  const [saved, setSaved] = useState('');
   const done = (r: PaymentRequest) => {
     qc.setQueryData(paymentKeys.one(id), { request: r });
     qc.invalidateQueries({ queryKey: [...paymentKeys.all, 'list'] });
@@ -389,7 +391,7 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
                 {mode === null && (
                   <div className="flex flex-wrap gap-2">
                     {r.can.editPayment && (
-                      <button type="button" onClick={() => setMode('editPayment')} className={`${btn} border border-gray-300 text-gray-800 hover:bg-gray-50`}>
+                      <button type="button" onClick={() => { setSaved(''); setMode('editPayment'); }} className={`${btn} border border-gray-300 text-gray-800 hover:bg-gray-50`}>
                         <Pencil className="h-4 w-4" /> Edit payment
                       </button>
                     )}
@@ -434,8 +436,12 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
                   </div>
                 )}
                 {mode === 'editPayment' && (
-                  <EditPaidPayment r={r} onCancel={() => setMode(null)} onDone={(next) => { setMode(null); done(next); }} />
+                  <EditPaidPayment r={r} onCancel={() => setMode(null)} onDone={(next) => {
+                    setMode(null); done(next);
+                    setSaved(`Saved. The change and your reason are in the history${next.requestedBy ? `, and ${next.requestedBy} has been told` : ''}.`);
+                  }} />
                 )}
+                {mode === null && saved && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{saved}</p>}
                 {mode === 'edit' && (
                   <EditPaymentRequest r={r} onCancel={() => setMode(null)} onDone={(next) => { setMode(null); done(next); }} />
                 )}
