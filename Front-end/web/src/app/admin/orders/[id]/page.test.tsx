@@ -184,10 +184,10 @@ describe('AdminOrderDetailPage', () => {
     expect(await screen.findByTestId('order-journey')).toHaveTextContent('order123');
   });
 
-  it('tags the order as a purchase order (a customer buying from us)', async () => {
+  it('tags the order as a customer order (a customer buying from us)', async () => {
     render(<AdminOrderDetailPage />);
-    expect(await screen.findByText('Purchase order')).toBeInTheDocument();
-    expect(screen.queryByText('Procurement order')).toBeNull();
+    expect(await screen.findByText('Customer order')).toBeInTheDocument();
+    expect(screen.queryByText('Supplier order')).toBeNull();
   });
 
   /**

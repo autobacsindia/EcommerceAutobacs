@@ -85,8 +85,8 @@ export const TEAM_HELP: TeamHelpSection[] = [
         links: [{ label: 'Order processing', href: '/team/orders' }],
       },
       {
-        question: 'What is the difference between "Purchase order" and "Procurement order"?',
-        answer: 'A Purchase order (blue tag) is a customer buying from us. A Procurement order (purple tag) is us buying from a supplier — a supplier payment request.',
+        question: 'What is the difference between "Customer order" and "Supplier order"?',
+        answer: 'A Customer order (blue tag) is a customer buying from us. A Supplier order (purple tag) is us buying from a supplier — a supplier payment request.',
       },
       {
         question: 'I pressed the wrong button. Can I undo it?',
