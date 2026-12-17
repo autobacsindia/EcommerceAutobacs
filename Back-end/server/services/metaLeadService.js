@@ -22,6 +22,7 @@ import { META_LEADS_UNDATED, extraKey, phoneKeyOf } from './metaLeadSync.js';
 import { requestMetaLeadSheetWrite } from './metaLeadSheetWriter.js';
 import { deadlineOf } from './metaLeadDeadlineService.js';
 import { istEndOfDay, formatIsoDateIST } from '../utils/datetime.js';
+import { istMidnight } from './followUp/officeClock.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 
@@ -299,7 +300,8 @@ export async function listMetaLeads(actor, params = {}) {
   const view = VIEWS.includes(f.view) ? f.view : 'all';
   // One small document; the tab filter needs its stored names.
   const state = await metaLeadRepository.getState();
-  const query = and(
+  // ?id= — one lead (a hot-soup link): other filters dropped. Access was checked above.
+  const query = isObjectId(f.id) ? { _id: String(f.id) } : and(
     tabClause(f.tab, state),
     ownerClause({ ...f, view }, actor),
     followUpClause(f.followUp),
@@ -407,6 +409,13 @@ export async function updateMetaLead(actor, id, body = {}) {
 }
 
 const ACTIVITY_DAYS = [1, 7, 30];
+
+/**
+ * Where an activity period starts: India calendar days, not hours. "Today" (1) is
+ * since midnight India time — at 9 am it was counting yesterday's evening too —
+ * and 7 is today plus the six days before it.
+ */
+export const activityWindowStart = (days, now = new Date()) => new Date(istMidnight(now.getTime()) - (days - 1) * DAY_MS);
 const REASONS_SHOWN = 100;
 
 /**
@@ -419,7 +428,7 @@ export async function metaLeadActivity(actor, params = {}) {
   if (!canReviewMetaLeads(actor)) throw fail('Only the admin, the Marketing head and the GTM head can see team activity.', 403);
   const days = ACTIVITY_DAYS.includes(Number(params.days)) ? Number(params.days) : 7;
   const now = new Date();
-  const from = new Date(now.getTime() - days * DAY_MS);
+  const from = activityWindowStart(days, now);
   const tonight = istEndOfDay(formatIsoDateIST(now));
   const [entries, holdings, overdue] = await Promise.all([
     metaLeadRepository.activity(from, now),

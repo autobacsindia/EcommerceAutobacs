@@ -127,7 +127,7 @@ export const metaLeadSource = source({
     return [soupStep(cfg, {
       subject: 'meta_lead', stage: 'follow_up', id: l._id, enteredAt: entered, dueAt: due, team: 'sales',
       candidate: person(l.followingUpBy), title: l.name || 'Meta lead', refLabel: l.name || 'Meta lead',
-      hrefAdmin: '/admin/meta-leads', hrefTeam: '/team/meta-leads',
+      hrefAdmin: `/admin/meta-leads?open=${idOf(l._id)}`, hrefTeam: `/team/meta-leads?open=${idOf(l._id)}`,
     })];
   },
 });
@@ -146,7 +146,7 @@ export const leadSource = source({
     const fresh = l.status === 'new' && !l.assignedRep && !l.lastContactedAt;
     const common = {
       subject: 'lead', id: l._id, team: 'sales', acceptTeams: ['sales'], title: l.name || 'Website lead',
-      refLabel: l.name || 'Website lead', hrefAdmin: `/admin/leads/${idOf(l._id)}`, hrefTeam: '/team/leads',
+      refLabel: l.name || 'Website lead', hrefAdmin: `/admin/leads/${idOf(l._id)}`, hrefTeam: `/team/leads?open=${idOf(l._id)}`,
     };
     if (fresh) return [soupStep(cfg, { ...common, stage: 'new', enteredAt: l.createdAt })];
     const entered = latest([l.lastContactedAt, l.assignedAt, l.createdAt]);
