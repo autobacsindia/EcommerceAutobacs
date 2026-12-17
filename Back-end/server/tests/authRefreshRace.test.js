@@ -71,6 +71,41 @@ describe('POST /auth/refresh — concurrent refreshes for one account', () => {
     expect(user.refreshTokens).toHaveLength(1);
   });
 
+  it('two tabs stay signed in even when the successor is published late (slow Redis)', async () => {
+    // The winner swaps the token out of the user document, THEN publishes the
+    // successor. Delay that publish so the loser is sure to look in the gap —
+    // before the fix it checked the grace cache once, found nothing, and got 401.
+    const grace = new Map();
+    let markSwapped;
+    const swapped = new Promise((r) => { markSwapped = r; });
+    jest.spyOn(sessionStore, 'storeRotationGrace').mockImplementation(async (h, t) => {
+      markSwapped(); // the old token is already out of the user document here
+      await new Promise((r) => setTimeout(r, 200));
+      grace.set(h, t);
+    });
+    jest.spyOn(sessionStore, 'getRotationGrace').mockImplementation(async (h) => grace.get(h) ?? null);
+
+    const device = await signIn();
+    const first = refresh(device).then((r) => r); // start the winner
+    await swapped; // second tab arrives after the swap, before the publish
+    const second = await refresh(device);
+    const results = [await first, second];
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+
+    const user = await User.findOne({ email: USER.email }).lean();
+    expect(user.refreshTokens).toHaveLength(1);
+  });
+
+  it('a token that was never issued is still refused', async () => {
+    jest.spyOn(sessionStore, 'getRotationGrace').mockResolvedValue(null);
+    const device = await signIn();
+    const res = await request(app)
+      .post(`${BASE}/refresh`)
+      .set('X-XSRF-TOKEN', device.csrfToken)
+      .set('Cookie', [`XSRF-TOKEN=${device.csrfToken}`, 'refreshToken=not-a-real-token']);
+    expect(res.status).toBe(401);
+  });
+
   it('a rotated-away token is never written back by a racing request', async () => {
     const devices = [await signIn(), await signIn()];
     const before = (await User.findOne({ email: USER.email }).lean()).refreshTokens.map((t) => t.token);
