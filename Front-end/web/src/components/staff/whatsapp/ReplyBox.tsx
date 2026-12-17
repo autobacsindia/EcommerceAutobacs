@@ -14,7 +14,7 @@ import {
 } from './chatTypes';
 
 type SendBody = { text: string } | { template: string; params: string[] } | { photo: Blob; caption: string };
-interface SendResult { outcome: 'sent' | 'shadow' | 'duplicate' | 'failed'; chat: ChatDetail }
+interface SendResult { outcome: 'sent' | 'shadow' | 'duplicate' | 'failed'; chat: ChatDetail | null }
 
 const OUTCOME_NOTE: Record<string, string> = {
   shadow: 'Saved as a draft. WhatsApp is in practice mode, so nothing was sent.',
@@ -107,7 +107,9 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
       setTemplate('');
       setParams([]);
       setPhoto(null);
-      queryClient.setQueryData(staffKeys.whatsappChat(phone), { chat: res.chat });
+      // A sent reply may come back without the chat (it could not be re-read): fetch it.
+      if (res.chat) queryClient.setQueryData(staffKeys.whatsappChat(phone), { chat: res.chat });
+      else queryClient.invalidateQueries({ queryKey: staffKeys.whatsappChat(phone) });
       queryClient.invalidateQueries({ queryKey: staffKeys.whatsappChats() });
       queryClient.invalidateQueries({ queryKey: staffKeys.salesActivity() });
     },
