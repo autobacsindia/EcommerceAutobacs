@@ -109,6 +109,7 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
       setPhoto(null);
       queryClient.setQueryData(staffKeys.whatsappChat(phone), { chat: res.chat });
       queryClient.invalidateQueries({ queryKey: staffKeys.whatsappChats() });
+      queryClient.invalidateQueries({ queryKey: staffKeys.salesActivity() });
     },
     onError: (e: unknown) => {
       // The server answered (refused or WhatsApp failed): this key is used up.
