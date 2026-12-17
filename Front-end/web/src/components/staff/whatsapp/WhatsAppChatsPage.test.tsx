@@ -59,3 +59,25 @@ it('full screen covers the window, keeps the filters, and Esc leaves it', async 
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(document.body.style.overflow).toBe('');
 });
+
+it("hides the pause button from someone who may not reply on this chat (the server refuses them too)", async () => {
+  get.mockImplementation((path: string) => {
+    if (path.endsWith('/summary')) return Promise.resolve({ mode: 'live', style: 'salesman', assistantName: 'Rexa', needsHuman: 0, humanActiveMinutes: 30 });
+    if (path.startsWith('/staff/whatsapp-chats?')) return Promise.resolve({ chats: [row], nextCursor: null });
+    if (path.includes('/staff/whatsapp-chats/%2B919876543210')) {
+      return Promise.resolve({ chat: { ...chat, reply: { ...chat.reply, allowed: false } } });
+    }
+    return Promise.resolve({});
+  });
+  renderPage();
+  fireEvent.click(await screen.findByRole('button', { name: /Ravi/ }));
+  await screen.findByRole('region', { name: 'Chat with Ravi' });
+  expect(screen.queryByRole('button', { name: /I'll handle this/ })).not.toBeInTheDocument();
+});
+
+it('shows the pause button to someone who may reply', async () => {
+  renderPage();
+  fireEvent.click(await screen.findByRole('button', { name: /Ravi/ }));
+  expect(await screen.findByRole('button', { name: /I'll handle this/ })).toBeInTheDocument();
+});
+

@@ -177,7 +177,9 @@ export default function ReplyBox({ phone, chat }: { phone: string; chat: ChatDet
             onChange={(e) => { setText(e.target.value); if (original !== null) setOriginal(null); }}
             onPaste={onPaste}
             // Like WhatsApp: Enter sends, Shift+Enter starts a new line.
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }}
+            // isComposing / keyCode 229: the Enter that finishes a word in a Malayalam or
+            // Hindi keyboard (Safari reports it only as 229) — not a send.
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) submit(e); }}
             maxLength={photo ? 1024 : 4096}
             rows={3}
             placeholder={photo ? 'Add a caption (optional)…' : 'Write your reply… (paste a photo here too)'}

@@ -2,7 +2,7 @@
  * The chat list must never make a draft look like something the customer received.
  */
 import {
-  MODE_TEXT, previewText, senderLabel, fillTemplate, newSendKey, leadHref, firstReplyLine, aiTimingLine, mmss, type ChatRow,
+  MODE_TEXT, previewText, messageBody, isNearBottom, senderLabel, fillTemplate, newSendKey, leadHref, firstReplyLine, aiTimingLine, mmss, type ChatRow,
 } from './chatTypes';
 
 const row = (preview: ChatRow['preview']): ChatRow => ({
@@ -131,5 +131,21 @@ describe('aiTimingLine (the AI salesman waits for the team)', () => {
   it('mmss never goes negative', () => {
     expect(mmss(-5000)).toBe('0:00');
     expect(mmss(61_000)).toBe('1:01');
+  });
+});
+
+describe('reactions and scrolling', () => {
+  it('a reaction reads as "Reacted 👍", in the list and in the bubble, never as a file', () => {
+    expect(previewText(row({ dir: 'in', state: 'skipped', text: '👍', type: 'reaction' }))).toBe('Reacted 👍');
+    expect(messageBody({ text: '❤️', type: 'reaction', media: undefined })).toBe('Reacted ❤️');
+    expect(messageBody({ text: '', type: 'reaction', media: undefined })).toBe('Reacted');
+    expect(messageBody({ text: '', type: 'image', media: undefined })).toMatch(/Photo, voice note or file/);
+    expect(messageBody({ text: 'hi 😀', type: 'text', media: undefined })).toBe('hi 😀');
+  });
+
+  it('near the bottom = within 120 px of the newest message', () => {
+    expect(isNearBottom({ scrollHeight: 1000, scrollTop: 600, clientHeight: 400 })).toBe(true);
+    expect(isNearBottom({ scrollHeight: 1000, scrollTop: 500, clientHeight: 400 })).toBe(true);
+    expect(isNearBottom({ scrollHeight: 1000, scrollTop: 300, clientHeight: 400 })).toBe(false);
   });
 });
