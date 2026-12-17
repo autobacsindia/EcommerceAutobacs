@@ -30,6 +30,7 @@
  */
 import orderRepository from '../repositories/orderRepository.js';
 import emailHandler from './emailHandler.js';
+import { orderUpdatesEmailTo, emailUpdatesOptedOut } from '../utils/orderUpdatesEmail.js';
 import { getNotificationsQueue } from '../queue/queues.js';
 import { enqueueOrderWhatsApp } from './whatsapp/orderWhatsAppService.js';
 import { notificationKey, stillRelevant, PROGRESS_EVENTS } from './orderNotificationRules.js';
@@ -67,7 +68,8 @@ export async function emailOrderProgress(orderId, kind, { shipmentId = null, sta
   if (!stillRelevant(order, kind, shipment, stage)) return { status: 'stale' };
 
   const user = order.user && typeof order.user === 'object' ? order.user : null;
-  const to = user?.email || order.guestEmail;
+  if (emailUpdatesOptedOut(order)) return { status: 'opted-out' }; // the customer chose WhatsApp only
+  const to = orderUpdatesEmailTo(order, user);
   if (!to) return { status: 'no-recipient' };
 
   const result = await emailHandler.sendOrderProgress({ to, order, user, kind, shipment, stage, logKey: key });

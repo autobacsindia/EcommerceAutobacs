@@ -165,6 +165,21 @@ describe('emailOrderProgress — once per event', () => {
     expect((await Order.findById(order._id).lean()).notifiedStatuses).toContain('preparing');
   });
 
+  // Order-updates choice (owner 2026-12-17, utils/orderUpdatesEmail.js).
+  it('goes to the address the customer typed at checkout, not the login email', async () => {
+    const order = await prepared();
+    await Order.updateOne({ _id: order._id }, { $set: { emailUpdatesOptIn: true, updatesEmail: 'orders@other.test' } });
+    expect(await emailOrderProgress(String(order._id), 'preparing')).toEqual({ status: 'sent' });
+    expect(sent.map((s) => s.to)).toEqual(['orders@other.test']);
+  });
+
+  it('sends nothing when the customer chose WhatsApp only (email unticked)', async () => {
+    const order = await prepared();
+    await Order.updateOne({ _id: order._id }, { $set: { emailUpdatesOptIn: false } });
+    expect(await emailOrderProgress(String(order._id), 'preparing')).toEqual({ status: 'opted-out' });
+    expect(sent).toHaveLength(0);
+  });
+
   it('two more jobs for the same event after it landed (sweep + retry) send nothing', async () => {
     const order = await prepared();
     await emailOrderProgress(String(order._id), 'preparing');

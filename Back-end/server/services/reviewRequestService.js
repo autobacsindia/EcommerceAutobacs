@@ -11,6 +11,7 @@
 
 import orderRepository from '../repositories/orderRepository.js';
 import emailHandler from './emailHandler.js';
+import { orderUpdatesEmailTo, emailUpdatesOptedOut } from '../utils/orderUpdatesEmail.js';
 import { ratingLinkForOrder } from './orderRatingService.js';
 
 /**
@@ -54,6 +55,13 @@ export const emailReviewRequest = async (orderId) => {
   // so a user-less legacy/imported order has no actionable CTA — skip it.
   const user = order.user && typeof order.user === 'object' ? order.user : null;
   if (!user?.email) return { status: 'no-user' };
+  // The customer chose WhatsApp only for this order's updates: no email, and mark it
+  // done so the daily sweep does not pick it up again.
+  if (emailUpdatesOptedOut(order)) {
+    order.reviewRequestedAt = new Date();
+    await orderRepository.save(order);
+    return { status: 'opted-out' };
+  }
 
   // Build the reviewable-product list from the populated line items: dedup by product
   // id, and drop items whose product was deleted or has no slug (no review page to link).
@@ -82,7 +90,7 @@ export const emailReviewRequest = async (orderId) => {
   // "How was our team?" star links (OrderRating, for sales incentives). Null when
   // no signing secret is set, and the email then reads exactly as before.
   const ratingUrl = ratingLinkForOrder(order._id);
-  const result = await emailHandler.sendReviewRequest({ to: user.email, order, user, products, ratingUrl });
+  const result = await emailHandler.sendReviewRequest({ to: orderUpdatesEmailTo(order, user), order, user, products, ratingUrl });
 
   // Only mark as requested when the provider actually accepted it, so a transient
   // failure lets BullMQ retry rather than silently dropping the notification.

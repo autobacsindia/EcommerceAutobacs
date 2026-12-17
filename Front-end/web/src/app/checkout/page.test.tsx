@@ -1011,3 +1011,97 @@ describe('CheckoutPage — going back from Review keeps everything', () => {
     expect(screen.queryByRole('button', { name: /back to (shipping|payment|review)/i })).not.toBeInTheDocument();
   });
 });
+
+describe('CheckoutPage — where order updates go (WhatsApp and/or email)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockQuote = null;
+    mockSkipAddressChecks = false;
+    mockGetByEndpoint();
+  });
+
+  const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const reachReview = async (typeEmail?: string) => {
+    render(<CheckoutPage />);
+    fireEvent.click(screen.getByText(/continue to shipping/i));
+    await waitFor(() => expect(screen.getByLabelText('Full name')).toBeInTheDocument());
+    if (typeEmail !== undefined) fill('Email for order updates', typeEmail);
+    fill('Full name', 'Rahul Menon');
+    fill('House name / flat / building no.', 'Flat 4B');
+    fill('Street / Area', '12 MG Road');
+    fill('Landmark', 'Opp. Lulu Mall');
+    fill('City', 'Kochi');
+    fill('State', 'Kerala');
+    fill('PIN code', '682016');
+    fill('Mobile number', '9876543210');
+    fireEvent.click(screen.getByText(/continue to payment/i));
+    await waitFor(() => expect(screen.getByTestId('payment-method-selector')).toBeInTheDocument());
+    fireEvent.click(screen.getByText(/continue to review/i));
+    await waitFor(() => expect(screen.getByText('Review Your Order')).toBeInTheDocument());
+  };
+  const placeOrder = async () => {
+    (apiClient.post as jest.Mock).mockResolvedValue({ success: true, order: { _id: 'order_9', totalAmount: 118 } });
+    acceptTerms();
+    await act(async () => { fireEvent.click(screen.getByText(/place order/i)); });
+  };
+  const emailBox = () => screen.getByRole('checkbox', { name: /order updates on email/i });
+  const whatsappBox = () => screen.getByRole('checkbox', { name: /order updates on WhatsApp/i });
+
+  it('prefills the login email; both ticks on by default; the order says email + that address', async () => {
+    render(<CheckoutPage />);
+    fireEvent.click(screen.getByText(/continue to shipping/i));
+    expect(await screen.findByLabelText('Email for order updates')).toHaveValue('test@example.com');
+  });
+
+  it('untouched, the order sends the login email with email ticked', async () => {
+    await reachReview();
+    expect(screen.getByText('test@example.com', { selector: 'span' })).toBeInTheDocument();
+    await placeOrder();
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/orders', expect.objectContaining({
+      emailUpdatesOptIn: true, updatesEmail: 'test@example.com', whatsappOptIn: true,
+    })));
+  });
+
+  it('a different email typed on Shipping is what the order sends', async () => {
+    await reachReview('orders@mygarage.in');
+    expect(emailBox()).toBeChecked();
+    expect(whatsappBox()).toBeChecked();
+    expect(screen.getByText('orders@mygarage.in', { selector: 'span' })).toBeInTheDocument();
+    await placeOrder();
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/orders', expect.objectContaining({
+      emailUpdatesOptIn: true, updatesEmail: 'orders@mygarage.in', whatsappOptIn: true,
+    })));
+  });
+
+  it('WhatsApp only: unticking email sends emailUpdatesOptIn: false and no address', async () => {
+    await reachReview();
+    fireEvent.click(emailBox());
+    await placeOrder();
+    await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/orders', expect.objectContaining({ emailUpdatesOptIn: false, whatsappOptIn: true })));
+    const body = (apiClient.post as jest.Mock).mock.calls.find(([url]) => url === '/orders')![1];
+    expect(body).not.toHaveProperty('updatesEmail');
+  });
+
+  it('both unticked: says so, Place Order is disabled and nothing is posted', async () => {
+    await reachReview();
+    fireEvent.click(emailBox());
+    fireEvent.click(whatsappBox());
+    expect(screen.getByTestId('updates-channel-error')).toHaveTextContent(/WhatsApp or email/);
+    acceptTerms();
+    const btn = screen.getByText(/place order/i).closest('button')!;
+    expect(btn).toBeDisabled();
+    (apiClient.post as jest.Mock).mockClear();
+    await act(async () => { fireEvent.click(btn); });
+    expect((apiClient.post as jest.Mock).mock.calls.filter(([u]) => u === '/orders')).toEqual([]);
+  });
+
+  it('a malformed email blocks paying until fixed or email is unticked', async () => {
+    await reachReview('not-an-email');
+    acceptTerms();
+    expect(screen.getByTestId('updates-channel-error')).toHaveTextContent(/valid email/);
+    expect(screen.getByText(/place order/i).closest('button')).toBeDisabled();
+    fireEvent.click(emailBox());
+    expect(screen.queryByTestId('updates-channel-error')).not.toBeInTheDocument();
+    expect(screen.getByText(/place order/i).closest('button')).toBeEnabled();
+  });
+});
