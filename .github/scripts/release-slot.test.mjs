@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   SCHEDULE, SLOTS, OFFSETS, REQUIRED_WORKFLOWS, REQUIRED_CHECKS,
   resolveRun, runLabel, findLateSlots, evaluateGate, decideRelease, remediation, evaluateDeploy, evaluateSite, renderBody,
+  snapshotBranch, isReleasePr, planSnapshot, currentReleasePr, alertForSkip, alertForCheck, alertLine, ALERT_MARK,
 } from './release-slot.mjs';
 
 const SHA = 'a'.repeat(40);
@@ -17,11 +18,11 @@ const run = (path, extra = {}) => ({
 const greenRuns = () => REQUIRED_WORKFLOWS.map((p) => run(p));
 const greenChecks = () => REQUIRED_CHECKS.map((name) => ({ name, status: 'completed', conclusion: 'success', started_at: t(2) }));
 const facts = (over = {}) => ({
-  paused: null, pendingCount: 3, mainInDevelop: true, workflowChanges: [], prNumber: 7,
-  prHeadSha: SHA, developSha: SHA, gate: evaluateGate({ runs: greenRuns(), checkRuns: greenChecks() }), ...over,
+  paused: null, pendingCount: 3, mainInHead: true, workflowChanges: [], prNumber: 7,
+  prHeadSha: SHA, headSha: SHA, gate: evaluateGate({ runs: greenRuns(), checkRuns: greenChecks() }), ...over,
 });
 
-test('the workflow crons and SCHEDULE agree; four slots, each with prepare → release → backup', () => {
+test('the workflow crons and SCHEDULE agree; four slots, each with prepare → check → release → backup', () => {
   const yml = readFileSync(fileURLToPath(new URL('../workflows/release-slots.yml', import.meta.url)), 'utf8');
   const crons = [...yml.matchAll(/- cron: "([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual([...crons].sort(), Object.keys(SCHEDULE).sort());
@@ -29,9 +30,18 @@ test('the workflow crons and SCHEDULE agree; four slots, each with prepare → r
   const ist = (mode, backup) => Object.entries(SCHEDULE).filter(([, v]) => v.mode === mode && !!v.backup === backup).map(([c]) => toIst(c)).sort();
   assert.deepEqual(ist('release', false), ['8:04', '14:04', '17:34', '22:04'].sort());
   assert.deepEqual(ist('release', true), ['8:27', '14:27', '17:57', '22:27'].sort());
-  assert.deepEqual(ist('prepare', false), ['7:19', '13:19', '16:49', '21:19'].sort());
+  assert.deepEqual(ist('prepare', false), ['7:29', '13:29', '16:59', '21:29'].sort());
+  assert.deepEqual(ist('check', false), ['7:46', '13:46', '17:16', '21:46'].sort());
   assert.equal(SLOTS.length, 4);
-  assert.ok(OFFSETS.prepare < 0 && OFFSETS.release > 0 && OFFSETS.backup > OFFSETS.release);
+  assert.ok(OFFSETS.prepare < OFFSETS.check && OFFSETS.check < 0 && OFFSETS.release > 0 && OFFSETS.backup > OFFSETS.release);
+});
+
+test('the cut-off leaves room for the worst CI run measured (24 min) before the release run', () => {
+  // 16 Dec 2026: backend full suite p90 12 min, worst 24 min (42 runs on develop).
+  assert.ok(OFFSETS.release - OFFSETS.prepare >= 24 + 10, 'cut-off → release must cover worst CI + 10 min margin');
+  // the check run comes after a typical CI finished and leaves a flaky re-run (~11 min) time to finish
+  assert.ok(-OFFSETS.prepare - -OFFSETS.check >= 12, 'check after a typical CI run');
+  assert.ok(OFFSETS.release - OFFSETS.check >= 11 + 5, 'flaky re-run fits before the release');
 });
 
 test('no run sits on a busy minute (:00 :15 :30 :45) — GitHub drops those', () => {
@@ -55,7 +65,7 @@ const man = (mode, hhmm) => ({ id: Math.floor(Math.random() * 1e6), display_titl
 const backup10 = resolveRun({ event: 'schedule', schedule: '57 16 * * *' });
 
 test('late: backup finds the slot release never started → primary-missed (backup releases)', () => {
-  const runs = [wr('49 15 * * *', '15:49'), wr('27 12 * * *', '12:27'), wr('4 12 * * *', '12:04')];
+  const runs = [wr('59 15 * * *', '15:59'), wr('27 12 * * *', '12:27'), wr('4 12 * * *', '12:04')];
   const late = findLateSlots({ nowMs: at('16:58'), run: backup10, runs, selfId: 1 });
   assert.deepEqual(late.map((l) => [l.slot, l.kind]), [['10:00 PM', 'primary-missed']]);
 });
@@ -73,14 +83,14 @@ test('late: a manual DRY RUN-style prepare/verify does not count as a release', 
 
 test('late: next run finds a whole slot (release AND backup) never ran → slot-missed', () => {
   // Today's 10:00 PM slot: nothing at all. Checked by the 7:19 AM prepare next morning.
-  const prep8 = resolveRun({ event: 'schedule', schedule: '49 1 * * *' });
-  const late = findLateSlots({ nowMs: at('01:49', '2026-12-16'), run: prep8, runs: [wr('49 15 * * *', '15:49')], selfId: 1 });
+  const prep8 = resolveRun({ event: 'schedule', schedule: '59 1 * * *' });
+  const late = findLateSlots({ nowMs: at('01:59', '2026-12-16'), run: prep8, runs: [wr('59 15 * * *', '15:59')], selfId: 1 });
   assert.deepEqual(late.map((l) => [l.slot, l.kind, new Date(l.at).toISOString()]), [['10:00 PM', 'slot-missed', '2026-12-15T16:30:00.000Z']]);
 });
 
 test('late: the backup run alone is enough for the slot to count as run', () => {
-  const prep8 = resolveRun({ event: 'schedule', schedule: '49 1 * * *' });
-  assert.deepEqual(findLateSlots({ nowMs: at('01:49', '2026-12-16'), run: prep8, runs: [wr('57 16 * * *', '16:57')], selfId: 1 }), []);
+  const prep8 = resolveRun({ event: 'schedule', schedule: '59 1 * * *' });
+  assert.deepEqual(findLateSlots({ nowMs: at('01:59', '2026-12-16'), run: prep8, runs: [wr('57 16 * * *', '16:57')], selfId: 1 }), []);
 });
 
 test('late: a run never counts itself', () => {
@@ -176,7 +186,7 @@ test('decideRelease: merges only when everything holds', () => {
 test('decideRelease: every skip reason', () => {
   assert.match(decideRelease(facts({ paused: 99 })).reason, /paused.*#99/);
   assert.match(decideRelease(facts({ pendingCount: 0 })).reason, /nothing new/);
-  const notSynced = decideRelease(facts({ mainInDevelop: false }));
+  const notSynced = decideRelease(facts({ mainInHead: false }));
   assert.equal(notSynced.action, 'skip'); assert.equal(notSynced.fail, true);
   assert.match(decideRelease(facts({ workflowChanges: ['.github/workflows/ci.yml'] })).reason, /person must merge/);
   assert.equal(decideRelease(facts({ prNumber: undefined })).fail, true);
@@ -240,4 +250,113 @@ test('late: runs from before run-name existed count as releases (no false alarm 
   assert.deepEqual(findLateSlots({ nowMs: at('16:58'), run: backup10, runs: [wr('4 12 * * *', '12:04'), legacy], selfId: 1 }), []);
   const pushRun = { ...legacy, event: 'push' };
   assert.equal(findLateSlots({ nowMs: at('16:58'), run: backup10, runs: [wr('4 12 * * *', '12:04'), pushRun], selfId: 1 })[0].kind, 'primary-missed');
+});
+
+test('the backend trigger fires at the same IST times as the workflow crons', () => {
+  const src = readFileSync(fileURLToPath(new URL('../../Back-end/server/services/releaseSlots/trigger.js', import.meta.url)), 'utf8');
+  const fromTrigger = [...src.matchAll(/mode: '(\w+)', ist: '(\d+:\d+)'/g)].map((m) => `${m[1]} ${m[2]}`).sort();
+  const toIst = (cron) => { const [m, h] = cron.split(' ').map(Number); const mins = (h * 60 + m + 330) % 1440; return `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`; };
+  const fromWorkflow = Object.entries(SCHEDULE).map(([c, v]) => `${v.mode} ${toIst(c)}`).sort();
+  assert.deepEqual(fromTrigger, fromWorkflow);
+});
+
+// ── Cut-off snapshot ──────────────────────────────────────────────────────────
+const pr = (number, ref, sha = SHA, base = 'main') => ({ number, head: { ref, sha }, base: { ref: base } });
+
+test('snapshot branch is named for the IST moment of the cut-off', () => {
+  assert.equal(snapshotBranch(Date.parse('2026-12-16T07:59:10Z')), 'release/20261216-1329');
+  assert.equal(snapshotBranch(Date.parse('2026-12-16T18:40:00Z')), 'release/20261217-0010'); // IST rolls past midnight
+});
+
+test('only develop/release-branch PRs into main are Release PRs', () => {
+  assert.ok(isReleasePr(pr(1, 'develop')));
+  assert.ok(isReleasePr(pr(2, 'release/20261216-1329')));
+  assert.ok(!isReleasePr(pr(3, 'hotfix/x')));
+  assert.ok(!isReleasePr(pr(4, 'release/x', SHA, 'develop')));
+  assert.equal(currentReleasePr([pr(3, 'hotfix/x'), pr(5, 'release/a'), pr(9, 'release/b')]).number, 9);
+  assert.equal(currentReleasePr([pr(3, 'hotfix/x')]), null);
+});
+
+test('cut-off: no Release PR → snapshot develop', () => {
+  assert.deepEqual(planSnapshot({ prs: [], developSha: SHA, workflowChanges: [] }), { action: 'snapshot', keep: null, close: [] });
+});
+
+test('cut-off: a snapshot already at develop head is kept (prepare twice = one PR)', () => {
+  const p = planSnapshot({ prs: [pr(8, 'release/a', SHA)], developSha: SHA, workflowChanges: [] });
+  assert.equal(p.action, 'keep'); assert.equal(p.keep.number, 8); assert.deepEqual(p.close, []);
+});
+
+test('cut-off: an older snapshot (skipped slot) is replaced by a new one and closed', () => {
+  const old = pr(8, 'release/a', 'b'.repeat(40));
+  const p = planSnapshot({ prs: [old, pr(3, 'hotfix/x')], developSha: SHA, workflowChanges: [] });
+  assert.equal(p.action, 'snapshot'); assert.deepEqual(p.close.map((x) => x.number), [8]);
+});
+
+test('cut-off: workflow files change → a develop PR for a person, snapshots closed', () => {
+  const wf = ['.github/workflows/ci.yml'];
+  const p1 = planSnapshot({ prs: [pr(8, 'release/a')], developSha: SHA, workflowChanges: wf });
+  assert.equal(p1.action, 'develop-pr'); assert.deepEqual(p1.close.map((x) => x.number), [8]);
+  const p2 = planSnapshot({ prs: [pr(8, 'release/a'), pr(9, 'develop')], developSha: SHA, workflowChanges: wf });
+  assert.equal(p2.action, 'keep'); assert.equal(p2.keep.number, 9);
+});
+
+test('cut-off: once workflow changes are released, the develop PR gives way to a snapshot', () => {
+  const p = planSnapshot({ prs: [pr(9, 'develop', 'b'.repeat(40))], developSha: SHA, workflowChanges: [] });
+  assert.equal(p.action, 'snapshot'); assert.deepEqual(p.close.map((x) => x.number), [9]);
+});
+
+// ── Alerts (phone, never email) ──────────────────────────────────────────────
+const relRun = (slot = '10:00 PM', backup = false) => ({ mode: 'release', slot, backup });
+const redGate = (paths, rerun = []) => ({ state: 'failed', failed: paths, pending: [], missing: [], rerun, notes: [] });
+const FULL = '.github/workflows/ci-backend-full.yml';
+
+test('alert: workflow-file release always pages (16 Dec 10 PM went out 41 min late, unseen)', () => {
+  const a = alertForSkip({ run: relRun(), decision: decideRelease(facts({ workflowChanges: ['.github/workflows/ci.yml'] })), prNumber: 1233 });
+  assert.equal(a.kind, 'needs-person'); assert.match(a.body, /#1233/); assert.match(a.title, /10:00 PM/);
+});
+
+test('alert: quiet skips — paused, nothing new, head moved', () => {
+  for (const f of [facts({ paused: 1 }), facts({ pendingCount: 0 }), facts({ prHeadSha: 'c' })]) {
+    assert.equal(alertForSkip({ run: relRun(), decision: decideRelease(f), gate: f.gate }), null);
+  }
+});
+
+test('alert: primary release with checks still running or a flaky re-run underway → quiet (backup follows)', () => {
+  const pending = { state: 'pending', failed: [], pending: [FULL], missing: [], rerun: [], notes: [] };
+  assert.equal(alertForSkip({ run: relRun(), decision: { kind: 'not-green' }, gate: pending }), null);
+  assert.equal(alertForSkip({ run: relRun(), decision: { kind: 'not-green' }, gate: redGate([FULL], [42]) }), null);
+});
+
+test('alert: a real failure, or anything at the backup run → page', () => {
+  assert.equal(alertForSkip({ run: relRun(), decision: { kind: 'not-green' }, gate: redGate(['.github/workflows/ci.yml']) }).kind, 'not-green');
+  assert.equal(alertForSkip({ run: relRun(), decision: { kind: 'not-green' }, gate: redGate([FULL]) }).kind, 'not-green', 'flaky shard already re-run once');
+  const pending = { state: 'pending', failed: [], pending: [FULL], missing: [], rerun: [], notes: [] };
+  assert.equal(alertForSkip({ run: relRun('10:00 PM', true), decision: { kind: 'not-green' }, gate: pending }).kind, 'not-green');
+});
+
+test('alert at the check run (slot −14): workflow files, no PR, real failure; flaky being re-run is quiet', () => {
+  const run = { mode: 'check', slot: '2:00 PM' };
+  const green = evaluateGate({ runs: greenRuns(), checkRuns: greenChecks() });
+  assert.equal(alertForCheck({ run, gate: green, prNumber: 7, workflowChanges: [] }), null);
+  assert.equal(alertForCheck({ run, gate: green, prNumber: 7, workflowChanges: ['.github/workflows/x.yml'] }).kind, 'needs-person');
+  assert.equal(alertForCheck({ run, gate: green, prNumber: undefined, workflowChanges: [] }).kind, 'no-pr');
+  assert.equal(alertForCheck({ run, gate: redGate([FULL], [42]), prNumber: 7, workflowChanges: [] }), null);
+  assert.match(alertForCheck({ run, gate: redGate(['.github/workflows/ci-frontend.yml']), prNumber: 7, workflowChanges: [] }).body, /ci-frontend\.yml/);
+});
+
+test('alert line: one key per slot instance and problem, so check + release + backup = one notification', () => {
+  const now = Date.parse('2026-12-16T16:16:00Z');
+  const a = { kind: 'needs-person', title: 't', body: 'b' };
+  const l1 = alertLine({ nowMs: now, run: { slot: '10:00 PM' }, alert: a });
+  const l2 = alertLine({ nowMs: now + 11 * 60_000, run: { slot: '10:00 PM', backup: true }, alert: a });
+  assert.ok(l1.startsWith(`${ALERT_MARK} {`));
+  const key = (l) => JSON.parse(l.slice(ALERT_MARK.length + 1)).key;
+  assert.equal(key(l1), 'release:2026-12-16:10:00 PM:needs-person');
+  assert.equal(key(l1), key(l2));
+  assert.equal(key(alertLine({ nowMs: now, run: { slot: 'x' }, alert: { ...a, key: 'release-broken:abc' } })), 'release-broken:abc');
+});
+
+test('PR body says a snapshot is frozen, and a workflow release needs a person', () => {
+  assert.match(renderBody({ commits: 'a', sha: SHA, slot: '2:00 PM', files: 1 }), /snapshot of `develop` taken at the cut-off/);
+  assert.match(renderBody({ commits: 'a', sha: SHA, slot: '2:00 PM', files: 1, frozen: false }), /a person merges it/);
 });

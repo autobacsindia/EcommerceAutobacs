@@ -27,16 +27,20 @@ import cron from 'node-cron';
 
 /** IST times — must match the crons in .github/workflows/release-slots.yml. */
 export const SLOT_RUNS = [
-  { slot: '8:00 AM', mode: 'prepare', ist: '7:19' },
+  { slot: '8:00 AM', mode: 'prepare', ist: '7:29' },
+  { slot: '8:00 AM', mode: 'check', ist: '7:46' },
   { slot: '8:00 AM', mode: 'release', ist: '8:04' },
   { slot: '8:00 AM', mode: 'release', ist: '8:27', backup: true },
-  { slot: '2:00 PM', mode: 'prepare', ist: '13:19' },
+  { slot: '2:00 PM', mode: 'prepare', ist: '13:29' },
+  { slot: '2:00 PM', mode: 'check', ist: '13:46' },
   { slot: '2:00 PM', mode: 'release', ist: '14:04' },
   { slot: '2:00 PM', mode: 'release', ist: '14:27', backup: true },
-  { slot: '5:30 PM', mode: 'prepare', ist: '16:49' },
+  { slot: '5:30 PM', mode: 'prepare', ist: '16:59' },
+  { slot: '5:30 PM', mode: 'check', ist: '17:16' },
   { slot: '5:30 PM', mode: 'release', ist: '17:34' },
   { slot: '5:30 PM', mode: 'release', ist: '17:57', backup: true },
-  { slot: '10:00 PM', mode: 'prepare', ist: '21:19' },
+  { slot: '10:00 PM', mode: 'prepare', ist: '21:29' },
+  { slot: '10:00 PM', mode: 'check', ist: '21:46' },
   { slot: '10:00 PM', mode: 'release', ist: '22:04' },
   { slot: '10:00 PM', mode: 'release', ist: '22:27', backup: true },
 ];
