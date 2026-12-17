@@ -145,3 +145,21 @@ describe('Check Razorpay', () => {
     expect(screen.queryByRole('button', { name: 'Check Razorpay' })).not.toBeInTheDocument();
   });
 });
+
+describe('money moved to another order', () => {
+  it('owes only what was not moved, and offers the transfer', async () => {
+    serve([cx('c1', 'pending', 18500000, { transferredPaise: 10000000 })]);
+    render(<RefundAllPanel orderId="o1" paymentStatus="paid" />);
+    expect(await screen.findByText('₹85,000.00')).toBeInTheDocument();
+    expect(screen.getByText(/Moved to other orders/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Transfer to another order/ })).toBeInTheDocument();
+  });
+
+  it('all moved: no Refund button, says where the money went', async () => {
+    serve([cx('c1', 'not_applicable', 18500000, { transferredPaise: 18500000 })]);
+    render(<RefundAllPanel orderId="o1" paymentStatus="paid" />);
+    expect(await screen.findByText('Moved to another order')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Refund/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Transfer to another order/ })).not.toBeInTheDocument();
+  });
+});
