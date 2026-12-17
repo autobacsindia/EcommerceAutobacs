@@ -23,6 +23,12 @@ import {
 const pill = (on: boolean) => `rounded-full px-3 py-1.5 text-sm font-medium ${on ? 'bg-gray-900 text-white' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`;
 
 /** The photo / voice note / video / file on a message, from our own API. */
+/** A hand-over (refund, complaint…) is the reason only if nothing came in after it. */
+function handedOver(c: ChatRow): boolean {
+  if (!c.handoff?.at) return false;
+  return !c.lastInboundAt || new Date(c.handoff.at).getTime() >= new Date(c.lastInboundAt).getTime();
+}
+
 function MessageMedia({ m, phone }: { m: ChatMessage; phone: string }) {
   const [broken, setBroken] = useState(false);
   const kind = mediaKind(m);
@@ -369,7 +375,7 @@ export default function WhatsAppChatsPage() {
             <button type="button" role="tab" aria-selected={filter === 'all'} onClick={() => setFilter('all')} className={pill(filter === 'all')}>All chats</button>
             <button type="button" role="tab" aria-selected={filter === 'mine'} onClick={() => setFilter('mine')} className={pill(filter === 'mine')}>My chats</button>
             <button type="button" role="tab" aria-selected={filter === 'needs_human'} onClick={() => setFilter('needs_human')} className={pill(filter === 'needs_human')}>
-              Needs a person{waiting > 0 ? ` (${waiting})` : ''}
+              Waiting for a reply{waiting > 0 ? ` (${waiting})` : ''}
             </button>
             {canHide && (
               <button type="button" role="tab" aria-selected={filter === 'hidden'} onClick={() => setFilter('hidden')} className={pill(filter === 'hidden')}>Hidden</button>
@@ -393,7 +399,7 @@ export default function WhatsAppChatsPage() {
             {q.isLoading && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading…</p>}
             {!q.isLoading && !q.isError && rows.length === 0 && (
               <p className="rounded-lg border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
-                {filter === 'hidden' ? 'No hidden chats.' : filter === 'needs_human' ? 'No chat is waiting for a person.' : filter === 'mine' ? 'No chats are yours yet.' : 'No customer chats yet.'}
+                {filter === 'hidden' ? 'No hidden chats.' : filter === 'needs_human' ? 'No customer is waiting for a reply.' : filter === 'mine' ? 'No chats are yours yet.' : 'No customer chats yet.'}
               </p>
             )}
             <ul className="space-y-2">
@@ -413,7 +419,7 @@ export default function WhatsAppChatsPage() {
                     <span className="mt-0.5 block truncate text-xs text-gray-500">{c.owner ? `Owner: ${c.owner.name}` : 'No owner yet'}</span>
                     {c.needsHuman && (
                       <span className="mt-1 inline-block rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">
-                        Needs a person{c.handoff ? `: ${c.handoff.label}` : ''}
+                        {handedOver(c) ? `Needs a person: ${c.handoff!.label}` : 'Waiting for a reply'}
                       </span>
                     )}
                   </button>

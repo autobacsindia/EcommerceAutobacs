@@ -37,7 +37,7 @@ const whatsappConversationRepository = {
    * (a webhook retry) changes nothing.
    * @returns {Promise<'new'|'duplicate'>}
    */
-  async recordInbound(phone, { waId, text, type = 'text', name = '', at = new Date(), media = null }) {
+  async recordInbound(phone, { waId, text, type = 'text', name = '', at = new Date(), media = null, awaitTeam = false }) {
     const message = {
       // A reaction (👍 on one of our messages) is shown, never answered: stored as
       // `skipped`, so no reply job and no "waiting for a reply" clock picks it up.
@@ -51,6 +51,10 @@ const whatsappConversationRepository = {
         lastInboundAt: at, lastMessageAt: at, expiresAt: expiryFrom(at),
         // The customer wrote again: a hidden chat comes back to the list.
         hiddenAt: null,
+        // No AI answers this chat: it now waits for someone from the team ("Waiting for
+        // a reply" tab + badge) until a staff or Waplify-inbox reply clears it. Not for a
+        // reaction (👍), which needs no answer.
+        ...(awaitTeam && type !== 'reaction' ? { needsHuman: true } : {}),
         ...(name ? { contactName: String(name).slice(0, 100) } : {}),
       },
     };
