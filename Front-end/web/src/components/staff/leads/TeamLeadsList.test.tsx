@@ -51,10 +51,10 @@ it('shows every lead, who is following up, and a Follow up button on free ones',
   serve([{ leads: [LEAD(), LEAD({ id: 'l2', name: 'Sita Mehta', followingUp: { repId: 'r2', name: 'Arjun', at: '2026-11-06T09:42:00.000Z', mine: false } })], nextCursor: null }]);
   renderList();
   const cards = await screen.findAllByTestId('lead-card');
-  expect(within(cards[0]).getByRole('button', { name: /Follow up/ })).toBeInTheDocument();
+  expect(within(cards[0]).getByRole('button', { name: /Take lead/ })).toBeInTheDocument();
   expect(within(cards[0]).getByText(/₹18,400 · 2 items/)).toBeInTheDocument();
   expect(within(cards[1]).getByText('Following up: Arjun')).toBeInTheDocument();
-  expect(within(cards[1]).queryByRole('button', { name: /Follow up/ })).not.toBeInTheDocument();
+  expect(within(cards[1]).queryByRole('button', { name: /Take lead/ })).not.toBeInTheDocument();
   expect(new URLSearchParams(listCalls()[0].split('?')[1]).get('view')).toBe('all');
 });
 
@@ -63,7 +63,7 @@ it('Follow up: the card changes only to what the server confirms', async () => {
   const mine = LEAD({ followingUp: { repId: 'r1', name: 'Priya', at: '2026-11-06T10:00:00.000Z', mine: true }, contact: { phone: '9876543210', email: null } });
   post.mockImplementation(() => { pagesNow = [{ leads: [mine], nextCursor: null }]; return Promise.resolve({ success: true, outcome: 'claimed', lead: mine }); });
   renderList();
-  fireEvent.click(await screen.findByRole('button', { name: /Follow up/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Take lead/ }));
   await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/leads/l1/follow-up', {}));
   expect(await screen.findByText('Following up: You')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /9876543210/ })).toHaveAttribute('href', 'tel:9876543210');
@@ -78,18 +78,18 @@ it('losing the race shows who got it — not an error', async () => {
     return Promise.reject({ status: 409, rawData: { success: false, outcome: 'taken', message: 'Arjun is already following up on this lead.', lead: arjuns } });
   });
   renderList();
-  fireEvent.click(await screen.findByRole('button', { name: /Follow up/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Take lead/ }));
   expect(await screen.findByRole('status')).toHaveTextContent('Arjun is already following up on this lead.');
   expect(screen.getByText('Following up: Arjun')).toBeInTheDocument();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: /Follow up/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Take lead/ })).not.toBeInTheDocument();
 });
 
 it('members who cannot take leads see the sheet without the button', async () => {
   serve([{ leads: [LEAD()], nextCursor: null }], { canFollowUp: false, canReassign: false, repId: null });
   renderList();
   expect(await screen.findByText('Free — nobody yet')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: /Follow up/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Take lead/ })).not.toBeInTheDocument();
   expect(screen.getByText(/Everyone in the GTM team can take a free lead/)).toBeInTheDocument();
 });
 
@@ -183,7 +183,7 @@ describe('follow-up status', () => {
     const mine = LEAD({ followingUp: MINE });
     post.mockImplementation(() => { pagesNow = [{ leads: [mine], nextCursor: null }]; return Promise.resolve({ success: true, outcome: 'claimed', lead: mine }); });
     renderList();
-    fireEvent.click(await screen.findByRole('button', { name: /Follow up/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Take lead/ }));
     expect(await screen.findByRole('radiogroup', { name: 'Follow-up status' })).toBeInTheDocument();
     expect(within(screen.getByRole('radiogroup')).getAllByRole('radio').map((r) => r.textContent)).toEqual([
       'Responded', 'WhatsApp', 'Converted', 'No response', 'Not interested', 'Others',
@@ -210,13 +210,27 @@ describe('follow-up status', () => {
 
   it('a note is optional for the other statuses', async () => {
     serve([{ leads: [LEAD({ followingUp: MINE })], nextCursor: null }]);
+    const saved = LEAD({ followingUp: MINE, followUpStatus: { status: 'responded', label: 'Responded', at: null } });
+    post.mockResolvedValue({ success: true, outcome: 'saved', lead: saved });
+    renderList();
+    fireEvent.click(await screen.findByRole('button', { name: /Update follow-up/ }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Responded' }));
+    expect(screen.queryByRole('radiogroup', { name: 'Next follow-up by' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Save follow-up/ }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/leads/l1/follow-ups', { status: 'responded', note: '' }));
+  });
+
+  it('No response asks when to try again, and sends it', async () => {
+    serve([{ leads: [LEAD({ followingUp: MINE })], nextCursor: null }]);
     const saved = LEAD({ followingUp: MINE, followUpStatus: { status: 'no_response', label: 'No response', at: null } });
     post.mockResolvedValue({ success: true, outcome: 'saved', lead: saved });
     renderList();
     fireEvent.click(await screen.findByRole('button', { name: /Update follow-up/ }));
     fireEvent.click(screen.getByRole('radio', { name: 'No response' }));
+    expect(screen.getByRole('button', { name: /Save follow-up/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: 'Tomorrow 11 am' }));
     fireEvent.click(screen.getByRole('button', { name: /Save follow-up/ }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/leads/l1/follow-ups', { status: 'no_response', note: '' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/leads/l1/follow-ups', { status: 'no_response', note: '', nextAt: expect.any(String) }));
   });
 
   it('a server refusal is shown, and nothing changes on the card', async () => {
@@ -278,6 +292,16 @@ describe('date filter and WhatsApp leads (2026-12-12)', () => {
     await screen.findAllByTestId('lead-card');
     expect(lastQuery().get('channel')).toBeNull();
     expect(screen.queryByText(/WhatsApp leads/)).not.toBeInTheDocument();
+  });
+
+  it('opened from a hot-soup link: lists just that lead, and Show all leads goes back', async () => {
+    addressBar.reset('/team/leads', 'open=65a0000000000000000000aa');
+    serve([{ leads: [LEAD()], nextCursor: null }]);
+    renderList();
+    await screen.findAllByTestId('lead-card');
+    expect(lastQuery().get('id')).toBe('65a0000000000000000000aa');
+    fireEvent.click(screen.getByRole('button', { name: 'Show all leads' }));
+    await waitFor(() => expect(lastQuery().get('id')).toBeNull());
   });
 
   it('opened from a WhatsApp chat: shows the WhatsApp-only leads', async () => {

@@ -706,6 +706,16 @@ describe('API', () => {
     expect((await request(app).get(`${BASE}?q=.*`).set(headers).expect(200)).body.leads).toEqual([]);
   });
 
+  test('?id= (a hot-soup link) shows exactly that lead, other filters ignored', async () => {
+    await seed();
+    const headers = await login('admin');
+    const all = (await request(app).get(BASE).set(headers).expect(200)).body.leads;
+    const asha = all.find((l) => l.name === 'Asha');
+    const one = await request(app).get(`${BASE}?id=${asha.id}&tab=${encodeURIComponent('website lead')}&q=mohan`).set(headers).expect(200);
+    expect(one.body.leads.map((l) => l.name)).toEqual(['Asha']);
+    expect((await request(app).get(`${BASE}?id=nope`).set(headers).expect(200)).body.leads).toHaveLength(all.length);
+  });
+
   test('an edit is recorded and survives the next sync; other fields still update', async () => {
     await seed();
     const headers = await login('admin', undefined, 'Priya');
