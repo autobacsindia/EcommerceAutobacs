@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import MetaLead from '../models/MetaLead.js';
 import MetaLeadSyncState from '../models/MetaLeadSyncState.js';
 
@@ -44,6 +45,12 @@ const metaLeadRepository = {
   page: (query, { sort, limit }) => MetaLead.find(query, LIST_FIELDS).sort(sort).limit(limit).lean(),
 
   findDetail: (id) => MetaLead.findById(id, DETAIL_FIELDS).lean(),
+  /** The enquiry's phone, or null (a Call tap reads it here, never from the browser). */
+  async phoneOf(id) {
+    if (!mongoose.isValidObjectId(id)) return null;
+    const doc = await MetaLead.findById(id, { phone: 1 }).lean();
+    return doc?.phone || null;
+  },
 
   /** Every saved row, by key: the sync needs all of them to notice one that left the sheet. */
   async findAllForSync() {

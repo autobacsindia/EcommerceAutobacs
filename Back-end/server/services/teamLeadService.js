@@ -23,6 +23,7 @@
  * one winner and the history never records a move that did not happen.
  */
 
+import { recordFollowUpOutcome } from './salesActivityService.js';
 import mongoose from 'mongoose';
 import AppError from '../utils/AppError.js';
 import leadRepository from '../repositories/leadRepository.js';
@@ -593,6 +594,8 @@ export async function recordFollowUp(actor, leadId, body = {}) {
     set,
   });
   if (!saved) return { outcome: 'changed', lead: await loadRow(leadId, actor) };
+  // The daily target (services/salesActivityService.js decides whether it counts). Never throws.
+  await recordFollowUpOutcome({ user: actor, source: 'lead', subjectId: String(leadId), phone: current.phone, outcome: status, at: now });
 
   // The lead's own status. The follow-up is already saved; if this step fails the
   // card says so instead of pretending, and choosing the status again finishes it.

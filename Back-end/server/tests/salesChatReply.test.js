@@ -16,6 +16,7 @@ import { jest } from '@jest/globals';
 const { app } = await import('../app.js');
 const { default: User } = await import('../models/User.js');
 const { default: WhatsAppConversation } = await import('../models/WhatsAppConversation.js');
+const { default: SalesActivity } = await import('../models/SalesActivity.js');
 const { default: conversations } = await import('../repositories/whatsappConversationRepository.js');
 const { default: optOuts } = await import('../repositories/whatsappOptOutRepository.js');
 const { _resetTemplateCache, fillTemplate, listReplyTemplates } = await import('../services/rexa/staffReplyService.js');
@@ -109,6 +110,9 @@ describe('inside the 24-hour window', () => {
     expect(c.needsHuman).toBe(false);
     expect(res.body.chat.messages.at(-1)).toMatchObject({ by: 'staff', state: 'sent' });
     expect(res.body.chat.reply).toMatchObject({ allowed: true, windowOpen: true, optedOut: false });
+    // Counted for the daily target: one message, and the customer as one follow-up.
+    expect(await SalesActivity.countDocuments({ kind: 'message', customer: '9876543210' })).toBe(1);
+    expect(await SalesActivity.countDocuments({ kind: 'follow_up', customer: '9876543210', outcome: 'whatsapp' })).toBe(1);
   });
 
   it('AI_REPLY_STYLE=salesman: the reply does NOT pause the AI for good (it goes quiet on time instead)', async () => {
@@ -148,6 +152,8 @@ describe('inside the 24-hour window', () => {
     expect(sends()).toHaveLength(1);
     const out = (await WhatsAppConversation.findById(RAVI).lean()).messages.find((m) => m.by === 'staff');
     expect(out).toMatchObject({ state: 'failed' });
+    // A failed send counts nothing toward the daily target.
+    expect(await SalesActivity.countDocuments()).toBe(0);
   });
 
   it('a timeout is reported as "may or may not have reached the customer", not re-sent', async () => {
