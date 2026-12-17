@@ -110,7 +110,10 @@ describe('CartContext', () => {
       );
     });
 
-    expect(screen.getByTestId('item-count')).toHaveTextContent('1');
+    // The request being SENT is not the reply being rendered: the mocked fetch
+    // resolves on a later tick, so wait for the count itself (flaked on a busy
+    // CI runner on 2026-12-16 when asserted synchronously).
+    await waitFor(() => expect(screen.getByTestId('item-count')).toHaveTextContent('1'));
   });
 
   it('should fetch cart even when not authenticated (guest cart support)', async () => {
