@@ -373,7 +373,10 @@ export const rotateRefreshToken = async (user, oldRefreshToken, ipAddress = null
     // the Edge-middleware refresh and in-flight API 401s with the same cookie).
     // If a successor is still within the grace window, this is a benign race:
     // hand back the same successor rather than nuking the user's sessions.
-    const grace = await sessionStore.getRotationGrace(hashedToken);
+    // Wait for it: a concurrent winner removes the token before it publishes
+    // the successor, and revoking every session on that gap would sign out a
+    // user who only had two tabs open.
+    const grace = await waitForRotationGrace(hashedToken);
     if (grace) {
       return grace;
     }

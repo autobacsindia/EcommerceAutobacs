@@ -56,7 +56,8 @@ import {
   setRefreshTokenCookie,
   clearRefreshTokenCookie,
   setAccessTokenCookie,
-  clearAccessTokenCookie
+  clearAccessTokenCookie,
+  waitForRotationGrace
 } from "../utils/sessionManager.js";
 
 const router = express.Router();
@@ -395,8 +396,11 @@ router.post("/refresh", refreshTokenRateLimit, validateRefreshTokenInput, asyncH
     // case: a lagging request arrives after another request already rotated
     // this token away. If the successor is still within the grace window, replay
     // it so the client stays logged in instead of bouncing to /login.
+    // WAIT for it: the winner swaps the token out of the user document BEFORE it
+    // publishes the successor, so a request landing in that gap would find
+    // neither and sign a two-tab user out (CI flake 2026-12-16, run 49799288709).
     if (!user || !(await validateRefreshToken(user, refreshToken))) {
-      const grace = await sessionStore.getRotationGrace(presentedHash);
+      const grace = await waitForRotationGrace(presentedHash);
       if (grace) {
         return respondWithTokens(grace);
       }
