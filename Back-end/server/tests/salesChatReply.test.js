@@ -91,6 +91,51 @@ afterAll(() => { process.env = ENV; });
 const sends = () => calls.filter((c) => c.method === 'POST' && !c.url.endsWith('/templates/sync'));
 const syncs = () => calls.filter((c) => c.url.endsWith('/api/v1/templates/sync'));
 
+describe('a reply WhatsApp accepted is never shown as "Not sent" (owner 2026-12-17)', () => {
+  it('a database blip while recording it: retried, stays sent, sent ONCE', async () => {
+    await say();
+    const real = conversations.settleStaffSend;
+    let first = true;
+    jest.spyOn(conversations, 'settleStaffSend').mockImplementation(async (...args) => {
+      if (first) { first = false; throw new Error('connection reset'); }
+      return real.apply(conversations, args);
+    });
+    const res = await send(sales, { text: 'Yes, in stock.', clientKey: key() });
+    expect(res.status).toBe(200);
+    expect(res.body.outcome).toBe('sent');
+    expect(sends()).toHaveLength(1);
+    const out = (await WhatsAppConversation.findById(RAVI).lean()).messages.find((m) => m.dir === 'out');
+    expect(out).toMatchObject({ by: 'staff', state: 'sent' });
+    expect(out.note).toBeUndefined();
+  });
+
+  it('it can never be recorded: still "sent" to the salesperson, left as "sending" (may have gone out), not "failed"', async () => {
+    await say();
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const real = conversations.settleStaffSend;
+    jest.spyOn(conversations, 'settleStaffSend').mockImplementation(async (phone, k, fields) => {
+      if (fields.state === 'sent') throw new Error('database down');
+      return real.call(conversations, phone, k, fields);
+    });
+    const res = await send(sales, { text: 'Yes, in stock.', clientKey: key() });
+    expect(res.status).toBe(200);
+    expect(res.body.outcome).toBe('sent');
+    expect(sends()).toHaveLength(1);
+    const out = (await WhatsAppConversation.findById(RAVI).lean()).messages.find((m) => m.dir === 'out');
+    expect(out.state).toBe('sending');
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('WAS sent but could not be recorded'));
+  });
+
+  it('WhatsApp refused it: still "failed" with the reason (unchanged)', async () => {
+    await say();
+    next.push(respond(400, { status: 'error', message: 'Invalid recipient' }));
+    const res = await send(sales, { text: 'Hello', clientKey: key() });
+    expect(res.body.outcome).toBe('failed');
+    const out = (await WhatsAppConversation.findById(RAVI).lean()).messages.find((m) => m.dir === 'out');
+    expect(out.state).toBe('failed');
+  });
+});
+
 describe('inside the 24-hour window', () => {
   it('sends free text through Waplify, stores who wrote it, and the assistant goes quiet', async () => {
     await say();

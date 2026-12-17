@@ -291,7 +291,7 @@ export function newSendKey(): string {
 /** The banner under the title. `{name}` is the assistant's name. */
 /** The banner when Sprocket sends one welcome per new chat (the default style). */
 export const FIRST_REPLY_MODE_TEXT: Record<ChatMode, string> = {
-  off: 'Automatic replies are off. Customers get no welcome message.',
+  off: 'Automatic replies are off: the team answers every chat, and "Waiting for a reply" lists the customers who wrote last.',
   shadow: 'Practice mode: {name} drafts one welcome reply per new chat here. Nothing is sent to customers.',
   allowlist: 'Test mode: {name} sends one welcome reply only to the test numbers. For everyone else it drafts it here.',
   live: '{name} sends ONE welcome reply to each new chat, only if nobody from the team answers first (5 minutes in office hours, at once when closed). After that, the team replies.',
@@ -299,14 +299,14 @@ export const FIRST_REPLY_MODE_TEXT: Record<ChatMode, string> = {
 
 /** The banner for the 24-hour AI salesman. `{min}` is how long a team reply keeps it quiet. */
 export const SALESMAN_MODE_TEXT: Record<ChatMode, string> = {
-  off: 'The AI salesman is switched off. Customers get no automatic reply.',
+  off: 'The AI salesman is switched off. Customers get no automatic reply: the team answers every chat, and "Waiting for a reply" lists the customers who wrote last.',
   shadow: 'Practice mode: the AI salesman only writes drafts here, marked AI. Nothing is sent to customers.',
   allowlist: 'Test mode: the AI salesman replies only to the test numbers. For everyone else it writes a draft here.',
   live: 'The AI salesman answers only when nobody from the team does: it waits {wait} minutes in office hours (30 seconds when closed). If you replied on the chat in the last {min} minutes, it waits {grace} minutes. Press "I\'ll handle this" to keep it out; it comes back after {hours} hours with no team message. Messages it wrote are marked AI.',
 };
 
 export const MODE_TEXT: Record<ChatMode, string> = {
-  off: '{name} is switched off. Customers get no automatic reply.',
+  off: '{name} is switched off. Customers get no automatic reply: the team answers every chat, and "Waiting for a reply" lists the customers who wrote last.',
   shadow: 'Practice mode: {name} only writes drafts here. Nothing is sent to customers.',
   allowlist: 'Test mode: {name} replies only to the test numbers. For everyone else it writes a draft here and sends nothing.',
   live: '{name} is replying to customers. Chats marked "Needs a person" are waiting for you.',
