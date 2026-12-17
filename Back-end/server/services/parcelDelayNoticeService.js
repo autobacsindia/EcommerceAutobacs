@@ -33,6 +33,7 @@
  */
 import orderRepository from '../repositories/orderRepository.js';
 import emailHandler from './emailHandler.js';
+import { orderUpdatesEmailTo, emailUpdatesOptedOut } from '../utils/orderUpdatesEmail.js';
 import { isInternalEmail } from '../utils/customerContact.js';
 import { enqueueOrderWhatsApp } from './whatsapp/orderWhatsAppService.js';
 import { istDay } from '../utils/parcelEta.js';
@@ -136,7 +137,8 @@ export async function sendParcelDelayNotice(orderId, shipmentId, { now = Date.no
 
   // 2. Email.
   const user = order.user && typeof order.user === 'object' ? order.user : null;
-  const to = clean(user?.email || order.guestEmail);
+  if (emailUpdatesOptedOut(order)) return { status: 'opted-out' }; // the customer chose WhatsApp only
+  const to = clean(orderUpdatesEmailTo(order, user));
   // A phone-only customer carries a placeholder `.invalid` address: no mailbox behind it.
   if (to && !isInternalEmail(to)) {
     let result;

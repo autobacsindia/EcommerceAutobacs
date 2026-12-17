@@ -61,6 +61,7 @@ import { pinnedIds, withoutPinned, inPinOrder } from '../services/orderPinServic
 import { isAddressEditable, updateShippingAddress } from '../services/orderAddressService.js';
 import { customerSummary } from '../services/gstInvoiceService.js';
 import { customerNote as importNote } from '../services/importShipmentService.js';
+import { orderUpdatesEmailFields } from '../utils/orderUpdatesEmail.js';
 
 /**
  * Project a populated Payment document down to what a client may see.
@@ -535,6 +536,9 @@ export const createOrder = async (req, res) => {
       { ...req.body, buyer: buyerInputForAccount(req.body?.buyer, req.user, shippingAddress) },
       { ipHash: acceptanceIpHash(req) },
     );
+    // Where order updates go by email (or nowhere by email). 400 on a bad address
+    // or both channels off — before anything is written.
+    const orderUpdates = orderUpdatesEmailFields(req.body, req.user?.email);
 
     const order = await orderService.createOrder(
       req.user.id,
@@ -544,6 +548,7 @@ export const createOrder = async (req, res) => {
         ...req.body,
         buyer,
         legalAcceptance,
+        orderUpdates,
         sessionId: req.headers['x-session-id'],
         tracking: extractMetaTracking(req),
         // The `ab_ref` cookie, read the same way and for the same reason as the Meta
@@ -640,6 +645,9 @@ export const createGuestOrder = async (req, res) => {
         ...req.body,
         buyer,
         legalAcceptance,
+        // Guests type their email on the order itself: no separate choice here,
+        // and never one taken from the raw body.
+        orderUpdates: undefined,
         sessionId: req.headers['x-session-id'],
         /*
           `tracking` was MISSING here until now — a pre-existing gap that silently cost

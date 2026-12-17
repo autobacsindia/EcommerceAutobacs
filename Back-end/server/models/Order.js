@@ -1001,6 +1001,24 @@ const OrderSchema = new mongoose.Schema({
     $addToSet / $pull (orderRepository.claimWhatsAppNotified / releaseWhatsAppNotified).
   */
   whatsappOptIn: { type: Boolean, default: undefined },
+  /*
+    Email order updates (owner, 2026-12-17) — utils/orderUpdatesEmail.js decides the
+    recipient for every order email. emailUpdatesOptIn false = the customer unticked
+    "Send order updates on email"; updatesEmail = a different address they typed
+    (absent → the account email). Both absent on older orders = email as before.
+  */
+  emailUpdatesOptIn: { type: Boolean, default: undefined },
+  updatesEmail: {
+    type: String,
+    lowercase: true,
+    trim: true,
+    maxlength: 254,
+    default: undefined,
+    validate: {
+      validator: (v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
+      message: 'Invalid order-updates email address',
+    },
+  },
   whatsappOptInAt: { type: Date, default: undefined },
   whatsappOptInBy: { type: String, enum: ['customer', 'staff'], default: undefined },
   whatsappNotified: { type: [String], default: undefined },

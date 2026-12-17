@@ -112,6 +112,10 @@ const fromSaved = (addr: SavedAddress): Address => {
   };
 };
 
+const UPDATES_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const NO_UPDATES_CHANNEL = 'Choose WhatsApp or email (or both) for your order updates.';
+const BAD_UPDATES_EMAIL = 'Enter a valid email address for your order updates.';
+
 /** Review step, beside the address and on a blocked pay button. */
 const PIN_MISSING_AT_PAY = 'Your delivery address needs a valid 6-digit PIN code before you can pay.';
 
@@ -386,6 +390,23 @@ function CheckoutPageContent() {
   // never offers. Saved on the order as the consent record; the server sends nothing
   // to an order without an explicit `true`.
   const [whatsappOptIn, setWhatsappOptIn] = useState(true);
+  /*
+    Email order updates (owner, pilot order 2026-12-17): the address is prefilled with
+    the login email and the customer may type another; "Send order updates on email"
+    is ticked by default and can be unticked. At least one of the two ticks must stay
+    on. The server re-checks both (utils/orderUpdatesEmail.js) and every order email
+    goes where this says.
+  */
+  const [updatesEmail, setUpdatesEmail] = useState('');
+  const updatesEmailTouched = useRef(false);
+  const [emailOptIn, setEmailOptIn] = useState(true);
+  useEffect(() => {
+    if (!updatesEmailTouched.current && user?.email) setUpdatesEmail(user.email);
+  }, [user?.email]);
+  const updatesEmailValid = UPDATES_EMAIL_RE.test(updatesEmail.trim());
+  const updatesChannelError = !whatsappOptIn && !emailOptIn
+    ? NO_UPDATES_CHANNEL
+    : emailOptIn && !updatesEmailValid ? BAD_UPDATES_EMAIL : null;
 
   /*
     A BUSINESS (B2B) ACCOUNT (owner 2026-11-30): every order is a business order,
@@ -635,6 +656,10 @@ function CheckoutPageContent() {
       toast.error('Please accept the Terms and Conditions to place your order');
       return;
     }
+    if (updatesChannelError) {
+      toast.error(updatesChannelError);
+      return;
+    }
     setLoading(true);
     setPriceConfirmationPending(false);
     try {
@@ -698,6 +723,10 @@ function CheckoutPageContent() {
       toast.error(PIN_MISSING_AT_PAY);
       return;
     }
+    if (updatesChannelError) {
+      toast.error(updatesChannelError);
+      return;
+    }
     setLoading(true);
     setPriceConfirmationPending(false);
     try {
@@ -732,6 +761,8 @@ function CheckoutPageContent() {
         // that the box was ticked.
         acceptTerms: acceptedTerms,
         whatsappOptIn,
+        emailUpdatesOptIn: emailOptIn,
+        ...(emailOptIn && { updatesEmail: updatesEmail.trim() }),
         shippingAddress: {
           fullName: address.fullName,
           houseNumber: address.houseNumber, addressLine1: address.street,
@@ -1170,6 +1201,29 @@ function CheckoutPageContent() {
           <div>
             <h2 ref={stepHeadingRef} tabIndex={-1} className="text-xl font-display font-bold text-ink tracking-[-0.01em] mb-6 focus:outline-none">Shipping Address</h2>
 
+            {isAuthenticated && (
+              <div className="mb-6 bg-obsidian border border-hairline rounded-lg p-5">
+                <label htmlFor="checkout-updatesEmail" className="mb-1 block text-xs font-display font-semibold text-ink/70">
+                  Email for order updates
+                </label>
+                <input
+                  id="checkout-updatesEmail"
+                  type="email"
+                  autoComplete="email"
+                  value={updatesEmail}
+                  onChange={(e) => { updatesEmailTouched.current = true; setUpdatesEmail(e.target.value); }}
+                  aria-invalid={emailOptIn && updatesEmail.trim() !== '' && !updatesEmailValid ? true : undefined}
+                  aria-describedby="checkout-updatesEmail-hint"
+                  className={inputClass}
+                />
+                <p id="checkout-updatesEmail-hint" className="mt-1 text-xs font-display text-ink-muted">
+                  {emailOptIn && updatesEmail.trim() !== '' && !updatesEmailValid
+                    ? <span className="text-red-600">{BAD_UPDATES_EMAIL}</span>
+                    : 'Your login email is filled in — change it if you want updates somewhere else. You choose WhatsApp and/or email before you pay.'}
+                </p>
+              </div>
+            )}
+
             {!isAuthenticated && (
               <div className="mb-6 bg-obsidian border border-hairline rounded-lg p-6">
                 <h3 className="font-display text-ink tracking-[-0.01em] mb-4 flex items-center gap-2">
@@ -1527,7 +1581,7 @@ function CheckoutPageContent() {
                     <div className="flex gap-3">
                       <button
                         onClick={() => placeOrderWithValidation(serverValidation)}
-                        disabled={loading || isRazorpayProcessing || !acceptedTerms || !hasValidPin}
+                        disabled={loading || isRazorpayProcessing || !acceptedTerms || !hasValidPin || Boolean(updatesChannelError)}
                         className="flex-1 bg-green-600 hover:bg-green-700 text-white font-display font-bold uppercase tracking-[0.12em] py-2.5 rounded-lg disabled:bg-obsidian-deep disabled:text-ink-muted disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-colors text-sm"
                       >
                         {loading || isRazorpayProcessing ? (
@@ -1614,9 +1668,29 @@ function CheckoutPageContent() {
                   Send my order updates on WhatsApp{address.phone ? <> to <span className="text-ink">{address.phone}</span></> : null}
                 </span>
               </label>
+              <label className="mt-3 flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={emailOptIn}
+                  onChange={(e) => setEmailOptIn(e.target.checked)}
+                  className="h-4 w-4 mt-0.5 accent-gold rounded border-hairline bg-obsidian-raised shrink-0"
+                  aria-describedby="whatsapp-detail"
+                />
+                <span className="text-sm text-ink/70 font-display">
+                  Send my order updates on email{updatesEmail.trim() ? <> to <span className="text-ink break-all">{updatesEmail.trim()}</span></> : null}
+                </span>
+              </label>
               <p id="whatsapp-detail" className="text-xs text-ink-muted font-display mt-2 pl-7">
-                Order confirmation, shipping, delivery and refund updates only — no offers. Untick if you prefer email only.
+                Order confirmation, shipping, delivery and refund updates only — no offers. Keep at least one ticked.
               </p>
+              {updatesChannelError && (
+                <p role="alert" data-testid="updates-channel-error" className="mt-2 pl-7 text-sm font-display text-red-600">
+                  {updatesChannelError}{' '}
+                  {updatesChannelError === BAD_UPDATES_EMAIL && (
+                    <button type="button" onClick={() => setCurrentStep('address')} className="underline font-semibold">Change email</button>
+                  )}
+                </p>
+              )}
             </div>
 
             {/* ── Legal acceptance ─────────────────────────────────────────
@@ -1710,7 +1784,7 @@ function CheckoutPageContent() {
             {!priceConfirmationPending && !paymentNotOpened && (
               <button
                 onClick={handlePlaceOrder}
-                disabled={loading || isRazorpayProcessing || !acceptedTerms || !hasValidPin}
+                disabled={loading || isRazorpayProcessing || !acceptedTerms || !hasValidPin || Boolean(updatesChannelError)}
                 className="w-full bg-green-600 hover:bg-green-700 text-white font-display font-bold uppercase tracking-[0.12em] py-3 rounded-lg disabled:bg-obsidian-deep disabled:text-ink-muted disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-colors"
               >
                 {loading || isRazorpayProcessing ? (

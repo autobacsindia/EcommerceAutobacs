@@ -50,6 +50,7 @@ import { discountLabel } from '../utils/quoteDiscount.js';
 import { deliveryFeeBreakdown } from '../utils/deliveryFeeBreakdown.js';
 import { saleEventName } from '../config/festivalThemes.js';
 import { streetLines } from '../utils/deliveryAddress.js';
+import { orderUpdatesEmailTo, emailUpdatesOptedOut } from '../utils/orderUpdatesEmail.js';
 
 /**
  * The order's delivery estimate for the email, or null. Loaded lazily: the estimator
@@ -756,7 +757,8 @@ export const emailExtraChargeReceipt = async (extraId) => {
   if (!claimed) return { status: 'skipped' };
   try {
     const { pdf, filename, extra: withNumber, order, user } = await buildExtraChargeReceipt(claimed);
-    const to = user?.email || order.guestEmail;
+    if (emailUpdatesOptedOut(order)) return { status: 'opted-out' }; // the customer chose WhatsApp only
+    const to = orderUpdatesEmailTo(order, user);
     if (!to) return { status: 'no-recipient' };
     const result = await emailHandler.sendExtraChargeReceipt({
       to, extra: withNumber, order, user,
@@ -786,7 +788,8 @@ export const emailOrderSummary = async (orderId) => {
   if (order.invoiceEmailedAt) return { status: 'skipped' };
 
   const user = order.user && typeof order.user === 'object' ? order.user : null;
-  const to = user?.email || order.guestEmail;
+  if (emailUpdatesOptedOut(order)) return { status: 'opted-out' }; // the customer chose WhatsApp only
+  const to = orderUpdatesEmailTo(order, user);
   if (!to) {
     console.warn(`[Invoice] No recipient email for order ${orderId} — skipping invoice email`);
     return { status: 'no-recipient' };

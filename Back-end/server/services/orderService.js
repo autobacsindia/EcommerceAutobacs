@@ -300,6 +300,9 @@ class OrderService {
             // The checkout's "order updates on WhatsApp" box. Consent, not money: it
             // decides only whether order updates also go by WhatsApp.
             ...whatsappConsentFields(orderData.whatsappOptIn, 'customer'),
+            // The checkout's "order updates on email" box + address, validated by
+            // the controller (utils/orderUpdatesEmail.js). Never read from the body.
+            ...(orderData.orderUpdates || {}),
           },
           session
         );

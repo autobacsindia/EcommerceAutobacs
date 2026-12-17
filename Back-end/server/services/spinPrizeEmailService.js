@@ -12,6 +12,7 @@
 import spinResultRepository from '../repositories/spinResultRepository.js';
 import orderRepository from '../repositories/orderRepository.js';
 import emailHandler from './emailHandler.js';
+import { orderUpdatesEmailTo, emailUpdatesOptedOut } from '../utils/orderUpdatesEmail.js';
 
 /**
  * Email the prize for one spin, once.
@@ -38,7 +39,8 @@ export const emailSpinPrize = async (orderId) => {
 
   const user = order.user && typeof order.user === 'object' ? order.user : null;
   // Guest orders carry the address on the order itself.
-  const email = user?.email || order.guestEmail;
+  if (emailUpdatesOptedOut(order)) return { status: 'opted-out' }; // the customer chose WhatsApp only
+  const email = orderUpdatesEmailTo(order, user);
   if (!email) return { status: 'no-recipient' };
 
   await emailHandler.sendSpinPrizeEmail({
