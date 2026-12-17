@@ -167,18 +167,50 @@ describe('staff panel: WhatsApp chats', () => {
 
     const paused = await sales.post(`/${phone}/pause`);
     expect(paused.status).toBe(200);
-    expect(paused.body.chat).toMatchObject({ paused: true, needsHuman: true, handoff: { reason: 'staff' } });
+    // "I'll handle this": a person has it, so it is NOT waiting for one.
+    expect(paused.body.chat).toMatchObject({ paused: true, needsHuman: false, handoff: { reason: 'staff' } });
+    expect((await sales.get('?filter=needs_human')).body.chats).toEqual([]);
 
+    // An AI hand-over (the customer asked for a person) does land in "Needs a person".
+    await conversations.pause('+919876543201', { reason: 'asked_for_human', summary: 'wants a person' });
     const needs = await sales.get('?filter=needs_human');
-    expect(needs.body.chats.map((c) => c.phone)).toEqual(['+919876543200']);
+    expect(needs.body.chats.map((c) => c.phone)).toEqual(['+919876543201']);
     expect((await sales.get('/summary')).body).toMatchObject({ mode: 'shadow', needsHuman: 1 });
 
     const one = await sales.get(`/${phone}`);
     expect(one.body.chat.messages[0]).toMatchObject({ dir: 'in', text: 'question 0' });
 
-    const resumed = await sales.post(`/${phone}/resume`);
+    const resumed = await sales.post(`/${encodeURIComponent('+919876543201')}/resume`);
     expect(resumed.body.chat).toMatchObject({ paused: false, needsHuman: false });
     expect((await sales.get('?filter=needs_human')).body.chats).toEqual([]);
+  });
+
+  it("only the chat's owner, the GTM head or the admin can pause or resume an owned chat", async () => {
+    await seed(1);
+    const phone = encodeURIComponent('+919876543200');
+    const ownerToken = await tokenFor('staff', { team: 'sales' });
+    const owner = await User.findOne({ email: `rexa${n}@autobacs.test` }).lean();
+    const colleague = as(await tokenFor('staff', { team: 'sales' }));
+    await WhatsAppConversation.updateOne({ _id: '+919876543200' }, { $set: { owner: owner._id, ownerName: owner.name } });
+
+    const blocked = await colleague.post(`/${phone}/pause`);
+    expect(blocked.status).toBe(403);
+    expect((await WhatsAppConversation.findById('+919876543200').lean()).paused).toBeFalsy();
+
+    expect((await as(ownerToken).post(`/${phone}/pause`)).status).toBe(200);
+    expect((await colleague.post(`/${phone}/resume`)).status).toBe(403);
+    expect((await WhatsAppConversation.findById('+919876543200').lean()).paused).toBe(true);
+
+    const admin = as(await tokenFor('admin'));
+    expect((await admin.post(`/${phone}/resume`)).status).toBe(200);
+    expect((await WhatsAppConversation.findById('+919876543200').lean()).paused).toBe(false);
+  });
+
+  it('a reaction is shown but never waits for a reply', async () => {
+    const at = new Date(Date.UTC(2026, 11, 7, 6, 0));
+    await conversations.recordInbound(RAVI, { waId: 'wamid.r1', text: '👍', type: 'reaction', at });
+    const c = await WhatsAppConversation.findById(RAVI).lean();
+    expect(c.messages[0]).toMatchObject({ type: 'reaction', text: '👍', state: 'skipped' });
   });
 
   it('an unknown chat is a 404', async () => {

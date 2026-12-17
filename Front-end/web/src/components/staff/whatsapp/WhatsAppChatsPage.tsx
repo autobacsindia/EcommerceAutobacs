@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -14,7 +14,7 @@ import ReplyBox from './ReplyBox';
 import { useLiveWhatsApp, LIVE_FALLBACK_POLL_MS } from './useLiveWhatsApp';
 import MessageTranslate from './MessageTranslate';
 import {
-  MODE_TEXT, FIRST_REPLY_MODE_TEXT, mediaHref, mediaKind, SALESMAN_MODE_TEXT, STATE_LABEL, isAiMessage, previewText, senderLabel, leadHref, firstReplyLine, aiTimingLine,
+  MODE_TEXT, FIRST_REPLY_MODE_TEXT, isNearBottom, messageBody, mediaHref, mediaKind, SALESMAN_MODE_TEXT, STATE_LABEL, isAiMessage, previewText, senderLabel, leadHref, firstReplyLine, aiTimingLine,
   type ChatDetail, type ReplyStyle, type ChatPage, type ChatPerson, type ChatRow, type ChatSummary, type ChatMessage,
 } from './chatTypes';
 
@@ -59,12 +59,12 @@ function Bubble({ m, assistantName, phone }: { m: ChatMessage; assistantName: st
           {isAiMessage(m) && <span className="mr-1.5 rounded bg-violet-600 px-1.5 py-0.5 text-[10px] font-bold text-white" title="Written by the AI, not by a person">AI</span>}
           {senderLabel(m, assistantName)}{m.template ? ' · template' : ''}
           {notSent && <span className="ml-2 rounded bg-white/70 px-1.5 py-0.5 font-semibold">{STATE_LABEL[m.state] ?? m.state}</span>}
-          {!mine && m.state !== 'answered' && m.state !== 'pending' && (
+          {!mine && m.type !== 'reaction' && m.state !== 'answered' && m.state !== 'pending' && (
             <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 font-semibold">{STATE_LABEL[m.state] ?? m.state}</span>
           )}
         </p>
         <MessageMedia m={m} phone={phone} />
-        <p className="whitespace-pre-wrap break-words">{m.text || (m.type !== 'text' && !m.media ? 'Photo, voice note or file (open the Waplify inbox to see it)' : '')}</p>
+        <p className="whitespace-pre-wrap break-words">{messageBody(m)}</p>
         <MessageTranslate phone={phone} m={m} />
         {m.note && <p className="mt-1 text-xs text-gray-600">{m.note}</p>}
         <p className="mt-1 text-right text-[11px] text-gray-400">{formatDateTimeIST(m.at)}</p>
@@ -149,6 +149,17 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
   }, [counting, chat?.ai?.replyAt]);
   const aiLine = firstReplyStyle ? null : aiTimingLine(chat?.ai, assistantName, nowMs, formatDateTimeIST);
 
+  // Like WhatsApp: a chat opens at its newest message, and a new message scrolls into
+  // view — unless the person scrolled up to read older ones.
+  const listRef = useRef<HTMLOListElement>(null);
+  const stickToBottom = useRef(true);
+  const lastId = chat?.messages[chat.messages.length - 1]?.id;
+  useEffect(() => { stickToBottom.current = true; }, [phone]);
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
+  }, [phone, lastId]);
+
   const back = (
     <button type="button" onClick={onBack} className="mb-2 inline-flex items-center gap-1 text-sm text-gray-700 hover:underline lg:hidden">
       <ArrowLeft className="h-4 w-4" aria-hidden /> All chats
@@ -180,7 +191,8 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
           </div>
         </div>
         {/* first_reply: the only thing to stop is a welcome not sent yet. */}
-        {(!firstReplyStyle || (chat.firstReply?.state === 'scheduled' && !chat.paused)) && (
+        {/* Only someone who may reply here (owner, GTM head, admin): the server refuses anyone else. */}
+        {chat.reply?.allowed && (!firstReplyStyle || (chat.firstReply?.state === 'scheduled' && !chat.paused)) && (
           <button
             type="button"
             disabled={toggle.isPending}
@@ -219,7 +231,11 @@ function ChatView({ phone, assistantName, style, onBack }: { phone: string; assi
       )}
       {error && <p role="alert" className="bg-red-50 p-3 text-sm text-red-800">{error}</p>}
 
-      <ol className="flex-1 space-y-2 overflow-y-auto bg-gray-50 p-4">
+      <ol
+        ref={listRef}
+        onScroll={(e) => { stickToBottom.current = isNearBottom(e.currentTarget); }}
+        className="flex-1 space-y-2 overflow-y-auto bg-gray-50 p-4"
+      >
         {chat.messages.map((m) => <Bubble key={m.id} m={m} assistantName={assistantName} phone={chat.phone} />)}
       </ol>
       <ReplyBox phone={chat.phone} chat={chat} />

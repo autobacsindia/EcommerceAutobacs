@@ -306,10 +306,25 @@ export const MODE_TEXT: Record<ChatMode, string> = {
   live: '{name} is replying to customers. Chats marked "Needs a person" are waiting for you.',
 };
 
+/** What a reaction (a customer's 👍 on one of our messages) reads as. */
+export const reactionText = (emoji: string | undefined): string => `Reacted ${String(emoji || '').trim()}`.trim();
+
 /** One line for the chat list. */
 export function previewText(c: ChatRow): string {
   const p = c.preview;
   if (!p) return '';
+  if (p.type === 'reaction') return reactionText(p.text);
   const who = p.dir === 'in' ? '' : p.state === 'sent' ? 'Sent: ' : `${STATE_LABEL[p.state] ?? 'Draft'}: `;
   return `${who}${p.text || (p.type !== 'text' ? 'Photo, voice note or file' : '')}`;
 }
+
+/** The text in a message bubble. */
+export function messageBody(m: Pick<ChatMessage, 'text' | 'type' | 'media'>): string {
+  if (m.type === 'reaction') return reactionText(m.text);
+  return m.text || (m.type !== 'text' && !m.media ? 'Photo, voice note or file (open the Waplify inbox to see it)' : '');
+}
+
+/** Pixels from the bottom that still count as "reading the newest messages". */
+export const NEAR_BOTTOM_PX = 120;
+export const isNearBottom = (el: { scrollHeight: number; scrollTop: number; clientHeight: number }): boolean =>
+  el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX;

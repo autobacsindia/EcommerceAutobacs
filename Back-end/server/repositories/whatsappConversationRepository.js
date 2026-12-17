@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import WhatsAppConversation from '../models/WhatsAppConversation.js';
 import { chatChanged } from '../services/rexa/liveChats.js';
+import { cutText } from '../utils/cutText.js';
 import { CONVERSATION_TTL_DAYS, MAX_STORED_MESSAGES, REPLY_LEASE_MS } from '../config/whatsappAssistant.js';
 
 /**
@@ -38,7 +39,9 @@ const whatsappConversationRepository = {
    */
   async recordInbound(phone, { waId, text, type = 'text', name = '', at = new Date(), media = null }) {
     const message = {
-      dir: 'in', by: 'customer', text: String(text ?? '').slice(0, 4096), type, waId, state: 'pending', at,
+      // A reaction (👍 on one of our messages) is shown, never answered: stored as
+      // `skipped`, so no reply job and no "waiting for a reply" clock picks it up.
+      dir: 'in', by: 'customer', text: cutText(text, 4096), type, waId, state: type === 'reaction' ? 'skipped' : 'pending', at,
       ...(media?.url ? { media: { url: String(media.url).slice(0, 2000), ...(media.mime ? { mime: String(media.mime).slice(0, 100) } : {}), ...(media.filename ? { filename: String(media.filename).slice(0, 200) } : {}) } } : {}),
     };
     const filter = { _id: phone, inboundIds: { $ne: waId } };
@@ -109,7 +112,7 @@ const whatsappConversationRepository = {
       {
         _id: phone,
         paused: { $ne: true },
-        messages: { $not: { $elemMatch: { dir: 'out', by: 'staff', at: { $gte: since } } } },
+        messages: { $not: { $elemMatch: { dir: 'out', by: 'staff', state: { $ne: 'failed' }, at: { $gte: since } } } },
       },
       { $set: { 'messages.$[m].state': 'answered' } },
       { arrayFilters: [{ 'm.dir': 'in', 'm.waId': { $in: waIds }, 'm.state': 'pending' }] },
@@ -132,7 +135,7 @@ const whatsappConversationRepository = {
         paused: true,
         'handoff.at': handoffAt,
         messages: { $not: { $elemMatch: { dir: 'out', $or: [
-          { by: 'staff', at: { $gte: handoffAt } },
+          { by: 'staff', state: { $ne: 'failed' }, at: { $gte: handoffAt } },
           { note, at: { $gte: new Date(now.getTime() - gapMs) } },
         ] } } },
       },
@@ -145,7 +148,7 @@ const whatsappConversationRepository = {
   /** Append what we sent, drafted or blocked. */
   appendOutbound(phone, { by = 'assistant', text, state, waId, note, tools }, at = new Date()) {
     const message = {
-      dir: 'out', by, text: String(text ?? '').slice(0, 4096), type: 'text', state, at,
+      dir: 'out', by, text: cutText(text, 4096), type: 'text', state, at,
       ...(waId ? { waId: String(waId).slice(0, 200) } : {}),
       ...(note ? { note: String(note).slice(0, 300) } : {}),
       ...(tools?.length ? { tools: tools.slice(0, 10) } : {}),
@@ -164,7 +167,7 @@ const whatsappConversationRepository = {
    */
   async claimStaffSend(phone, key, { text, template, staff, staffName, pause = true, type = 'text' }, at = new Date()) {
     const message = {
-      dir: 'out', by: 'staff', text: String(text ?? '').slice(0, 4096), type, state: 'sending', at, key,
+      dir: 'out', by: 'staff', text: cutText(text, 4096), type, state: 'sending', at, key,
       ...(template ? { template: String(template).slice(0, 200) } : {}),
       ...(staff ? { staff } : {}),
       ...(staffName ? { staffName: String(staffName).slice(0, 100) } : {}),
@@ -233,7 +236,7 @@ const whatsappConversationRepository = {
         _id: phone,
         'firstReply.state': 'claimed',
         paused: { $ne: true },
-        messages: { $not: { $elemMatch: { dir: 'out', by: 'staff' } } },
+        messages: { $not: { $elemMatch: { dir: 'out', by: 'staff', state: { $ne: 'failed' } } } },
       },
       { $set: { 'firstReply.state': 'sending', 'firstReply.at': now } },
     );
@@ -355,7 +358,7 @@ const whatsappConversationRepository = {
   async recordInboxSend(phone, { waId, staffName, text }, at = new Date()) {
     const key = `wa:${String(waId).slice(0, 200)}`;
     const message = {
-      dir: 'out', by: 'staff', text: String(text ?? '').slice(0, 4096), type: 'text', state: 'sent', at,
+      dir: 'out', by: 'staff', text: cutText(text, 4096), type: 'text', state: 'sent', at,
       waId: String(waId).slice(0, 200), staffName: String(staffName || '').slice(0, 100),
       note: 'Sent from the Waplify inbox',
     };
@@ -405,7 +408,7 @@ const whatsappConversationRepository = {
   /** Keep a message's English translation. Only the first one is kept. */
   setTranslation: (phone, messageId, { text, lang }, at = new Date()) => WhatsAppConversation.updateOne(
     { _id: phone },
-    { $set: { 'messages.$[m].translation': { text: String(text).slice(0, 4096), lang: String(lang).slice(0, 20), at } } },
+    { $set: { 'messages.$[m].translation': { text: cutText(text, 4096), lang: String(lang).slice(0, 20), at } } },
     { arrayFilters: [{ 'm._id': new mongoose.Types.ObjectId(String(messageId)), 'm.translation': { $exists: false } }] },
   ),
 
@@ -429,7 +432,9 @@ const whatsappConversationRepository = {
     {
       $set: {
         paused: true,
-        needsHuman: true,
+        // "I'll handle this": a person has it now, so it is not waiting for one. An AI
+        // hand-over (complaint, refund…) still lands in "Needs a person".
+        needsHuman: reason !== 'staff',
         handoff: {
           reason, summary: String(summary).slice(0, 400), at,
           ...(lead ? { lead } : {}),

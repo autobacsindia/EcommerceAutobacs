@@ -8,6 +8,7 @@ import { isOptedOut } from '../whatsapp/optOutService.js';
 import { customerLanguage } from './translateService.js';
 import { languageName } from '../../config/whatsappTranslate.js';
 import { aiReplyDue, pauseEndsAt } from './handoverTiming.js';
+import { cutText } from '../../utils/cutText.js';
 
 /**
  * The staff view of customer WhatsApp chats (the panel's "WhatsApp chats" page):
@@ -94,7 +95,7 @@ export async function chatForLeadPhone(rawPhone) {
     lastMessageAt: c.lastMessageAt,
     lastInboundAt: c.lastInboundAt || null,
     needsHuman: !!c.needsHuman,
-    preview: last ? { dir: last.dir, text: String(last.text || '').slice(0, 140), type: last.type } : null,
+    preview: last ? { dir: last.dir, text: cutText(last.text, 140), type: last.type } : null,
   };
 }
 
@@ -148,7 +149,7 @@ const rowOf = (c) => {
     lastMessageAt: c.lastMessageAt,
     lastInboundAt: c.lastInboundAt,
     owner: ownerOf(c),
-    preview: last ? { dir: last.dir, state: last.state, text: String(last.text || '').slice(0, 140), type: last.type } : null,
+    preview: last ? { dir: last.dir, state: last.state, text: cutText(last.text, 140), type: last.type } : null,
   };
 };
 

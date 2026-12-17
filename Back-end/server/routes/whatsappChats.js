@@ -75,13 +75,27 @@ router.get('/:phone', asyncHandler(async (req, res) => {
 }));
 
 // POST /staff/whatsapp-chats/:phone/pause — a person takes the chat
+// Only someone who may reply on it: its owner, the GTM head, the admin (or anyone in
+// GTM while nobody owns it) — so a colleague cannot hand someone else's chat to the AI.
+const mayActOn = async (req, res) => {
+  const allowed = await mayReply(req.params.phone, req.user);
+  if (allowed === null) { notFound(res); return false; }
+  if (!allowed) {
+    res.status(403).json({ success: false, message: 'Only the person handling this chat, the GTM head or the admin can do this' });
+    return false;
+  }
+  return true;
+};
+
 router.post('/:phone/pause', asyncHandler(async (req, res) => {
+  if (!(await mayActOn(req, res))) return undefined;
   const chat = await pauseChat(req.params.phone, req.user);
   return chat ? res.json({ success: true, chat }) : notFound(res);
 }));
 
 // POST /staff/whatsapp-chats/:phone/resume — give it back to the assistant
 router.post('/:phone/resume', asyncHandler(async (req, res) => {
+  if (!(await mayActOn(req, res))) return undefined;
   const chat = await resumeChat(req.params.phone, req.user);
   return chat ? res.json({ success: true, chat }) : notFound(res);
 }));
