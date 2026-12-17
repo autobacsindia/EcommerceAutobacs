@@ -129,6 +129,42 @@ describe('staff panel: WhatsApp chats', () => {
     expect((await accounts.get('/summary')).status).toBe(403);
   });
 
+  it('Hide chat: off every list until the customer writes again; admin and GTM head only', async () => {
+    await seed(2);
+    const head = as(await tokenFor('staff', { team: 'sales', isHead: true }));
+    const member = as(await tokenFor('staff', { team: 'sales' }));
+    const admin = as(await tokenFor('admin'));
+    const hidden = '+919876543201';
+
+    // A member may neither hide nor see the hidden list.
+    expect((await member.post(`/${hidden}/hide`)).status).toBe(403);
+    expect((await member.get('?filter=hidden')).status).toBe(403);
+    expect((await head.post('/+919811111111/hide')).status).toBe(404);
+
+    const res = await head.post(`/${hidden}/hide`);
+    expect(res.status).toBe(200);
+    expect(res.body.chat.hidden).toMatchObject({ byName: expect.stringMatching(/staff/) });
+    await WhatsAppConversation.updateOne({ _id: hidden }, { $set: { needsHuman: true } });
+    for (const who of [member, head, admin]) {
+      expect((await who.get()).body.chats.map((c) => c.phone)).toEqual(['+919876543200']);
+      expect((await who.get('?filter=needs_human')).body.chats).toEqual([]);
+    }
+    expect((await admin.get('/summary')).body.needsHuman).toBe(0);
+    // Nothing is deleted: the chat still opens, and the hidden list has it.
+    expect((await member.get(`/${hidden}`)).body.chat.messages).toHaveLength(1);
+    expect((await admin.get('?filter=hidden')).body.chats.map((c) => c.phone)).toEqual([hidden]);
+
+    // The customer writes again: it is back, at the top.
+    await conversations.recordInbound(hidden, { waId: 'wamid.back', text: 'hello again', type: 'text', at: new Date(Date.UTC(2026, 11, 8, 6)) });
+    expect((await member.get()).body.chats.map((c) => c.phone)).toEqual([hidden, '+919876543200']);
+    expect((await admin.get('?filter=hidden')).body.chats).toEqual([]);
+
+    // Unhide by hand too.
+    await admin.post('/+919876543200/hide');
+    expect((await admin.post('/+919876543200/unhide')).body.chat.hidden).toBeNull();
+    expect((await member.get()).body.chats).toHaveLength(2);
+  });
+
   it('the GTM team and the admin see the chats, never cached', async () => {
     await seed(2);
     for (const token of [await tokenFor('staff', { team: 'sales' }), await tokenFor('admin')]) {

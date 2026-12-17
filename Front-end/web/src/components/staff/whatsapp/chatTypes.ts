@@ -161,15 +161,21 @@ export interface ChatRow {
   handoff: ChatHandoff | null;
   lastMessageAt: string;
   lastInboundAt?: string;
+  /** Hidden from the list (only in the "Hidden" list). */
+  hidden?: boolean;
   preview: { dir: 'in' | 'out'; state: MessageState; text: string; type: string } | null;
 }
 
 export interface ChatPage { chats: ChatRow[]; nextCursor: string | null }
-export interface ChatDetail extends Omit<ChatRow, 'preview' | 'lastInboundAt'> {
+export interface ChatDetail extends Omit<ChatRow, 'preview' | 'lastInboundAt' | 'hidden'> {
   lastInboundAt?: string | null;
   lead?: ChatLead | null;
   /** The GTM head / admin may move the chat to someone else. */
   canMove?: boolean;
+  /** "Hide chat": who hid it and when; it comes back when the customer writes again. */
+  hidden?: { at: string; byName: string } | null;
+  /** The GTM head / admin may hide or unhide it. */
+  canHide?: boolean;
   reply?: ChatReplyState;
   /** Sprocket's one welcome reply to this chat (AI_REPLY_STYLE=first_reply). */
   firstReply?: FirstReply | null;
@@ -328,3 +334,10 @@ export function messageBody(m: Pick<ChatMessage, 'text' | 'type' | 'media'>): st
 export const NEAR_BOTTOM_PX = 120;
 export const isNearBottom = (el: { scrollHeight: number; scrollTop: number; clientHeight: number }): boolean =>
   el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX;
+
+/** `piece` put at the caret, replacing any selection; the caret ends after it. Pure, for tests. */
+export function insertEmoji(text: string, start: number, end: number, piece: string) {
+  const a = Math.max(0, Math.min(start, text.length));
+  const b = Math.max(a, Math.min(end, text.length));
+  return { text: `${text.slice(0, a)}${piece}${text.slice(b)}`, start: a + piece.length, end: a + piece.length };
+}
