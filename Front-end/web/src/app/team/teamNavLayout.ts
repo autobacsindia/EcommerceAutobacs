@@ -55,7 +55,7 @@ const TEAM_GROUPS: Record<string, readonly Group[]> = {
   sales: [
     // The playbook (how to talk to a lead) is every GTM member's, support included,
     // so it sits with the leads rather than under the sellers-only "Selling".
-    { title: 'Leads', hrefs: ['/team/follow-ups', '/team/leads', '/team/meta-leads', '/team/whatsapp-chats', '/team/sales-playbook'] },
+    { title: 'Leads', hrefs: ['/team/follow-ups', '/team/sales-report', '/team/leads', '/team/meta-leads', '/team/whatsapp-chats', '/team/sales-playbook'] },
     { title: 'Selling', hrefs: ['/team/sales/new', '/team/sales/quotations', '/team/sales/coupons', '/team/sales/pay-first', '/team/sales', '/team/decisions', '/team/orders', '/team/orders/delivered'] },
     { title: 'After the sale', hrefs: ['/team/bank-transfers', '/team/extra-charges', '/team/returns', '/team/pay-later'] },
     { title: 'Rewards', hrefs: ['/team/roav-points', '/team/google-reviews'] },

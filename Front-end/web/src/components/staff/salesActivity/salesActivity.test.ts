@@ -42,3 +42,26 @@ it('a call tap is sent with the source and id only, and a failure never throws',
   post.mockRejectedValueOnce(new Error('offline'));
   expect(() => noteCallTap('whatsapp', '+919876543210')).not.toThrow();
 });
+
+describe('report ranges', () => {
+  const { istToday, addDays, rangeOf, rangeProblem, minutesText } = jest.requireActual('./salesActivity');
+  const at = new Date('2026-12-17T20:00:00Z'); // 01:30 on the 18th in India
+  it('uses the India day, not the computer clock', () => expect(istToday(at)).toBe('2026-12-18'));
+  it('presets', () => {
+    expect(rangeOf('yesterday', at)).toEqual({ from: '2026-12-17', to: '2026-12-17' });
+    expect(rangeOf('week', at)).toEqual({ from: '2026-12-12', to: '2026-12-18' });
+    expect(rangeOf('month', at)).toEqual({ from: '2026-12-01', to: '2026-12-18' });
+    expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
+  });
+  it('range problems', () => {
+    expect(rangeProblem('2026-12-01', '2026-12-31')).toBe('');
+    expect(rangeProblem('2026-12-31', '2026-12-01')).toMatch(/after/);
+    expect(rangeProblem('2026-01-01', '2026-12-31')).toMatch(/at most 92/);
+    expect(rangeProblem('', '2026-12-01')).toMatch(/both/);
+  });
+  it('minutes', () => {
+    expect(minutesText(null)).toBe('—');
+    expect(minutesText(35)).toBe('35 min');
+    expect(minutesText(125)).toBe('2 h 05 min');
+  });
+});
