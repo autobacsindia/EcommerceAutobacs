@@ -6,7 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import apiClient from '@/lib/api-client';
 import AccountTypeFields from '@/components/account/AccountTypeFields';
 import {
-  accountTypeLabel, businessFormErrors, isBusiness, toAccountTypePayload,
+  businessFormErrors, isBusiness, toAccountTypePayload,
   type BusinessForm,
 } from '@/lib/accountType';
 
@@ -26,6 +26,13 @@ export default function AccountTypeCard() {
 
   if (!user || user.role !== 'customer') return null;
   const business = isBusiness(user.accountType);
+  /*
+    Personal customers are not asked "business or personal?" on their profile (owner,
+    2026-12-17): it is only needed at the order step, where "Who is this purchase
+    for?" already takes a GSTIN for that order. A business account (set at sign-up or
+    by our accounts team) still sees its GST details here and can correct them.
+  */
+  if (!business) return null;
 
   const start = () => {
     setForm({
@@ -58,7 +65,7 @@ export default function AccountTypeCard() {
   return (
     <div className="bg-obsidian border border-hairline rounded-lg p-6 mb-6">
       <h3 className="text-sm font-display font-bold text-ink-muted uppercase tracking-[0.12em] mb-3">Account type</h3>
-      <p className="font-display text-ink">{accountTypeLabel(user.accountType)}</p>
+      <p className="font-display text-ink">Business account</p>
       {business && user.business && (
         <p className="text-sm text-ink-muted font-display mt-1">
           {user.business.legalName}{user.business.tradeName ? ` (${user.business.tradeName})` : ''} · GSTIN{' '}

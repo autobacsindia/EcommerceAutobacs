@@ -60,9 +60,9 @@ const whatWeDo = [
   },
   {
     icon: Building2,
-    title: 'B2B & showroom supply',
+    title: 'Business & showroom supply',
     body: 'Accessory and upgrade programmes for car dealerships.',
-    href: '/contact?subject=B2B%20%26%20showroom%20supply%20enquiry',
+    href: '/contact?subject=Business%20%26%20showroom%20supply%20enquiry',
   },
   {
     icon: FileCheck2,
@@ -148,10 +148,10 @@ const closingCtas = [
     variant: 'line' as const,
   },
   {
-    title: 'B2B & showroom supply',
+    title: 'Business & showroom supply',
     body: 'Accessory and upgrade programmes for dealerships and fleets.',
     cta: 'Enquire',
-    href: '/contact?subject=B2B%20%26%20showroom%20supply%20enquiry',
+    href: '/contact?subject=Business%20%26%20showroom%20supply%20enquiry',
     variant: 'line' as const,
   },
   {

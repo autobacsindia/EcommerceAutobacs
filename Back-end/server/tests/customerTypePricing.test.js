@@ -166,7 +166,7 @@ describe('order creation (the authoritative recompute)', () => {
     await expect(orderService.createOrder(
       biz._id, [{ product: p._id, quantity: 1 }], ADDRESS,
       { acceptTerms: true, pricedAccountType: 'individual' },
-    )).rejects.toMatchObject({ statusCode: 409, message: expect.stringMatching(/business \(B2B\) account/) });
+    )).rejects.toMatchObject({ statusCode: 409, message: expect.stringMatching(/now a business account/) });
     expect(await Order.countDocuments({ user: biz._id })).toBe(0);
   });
 

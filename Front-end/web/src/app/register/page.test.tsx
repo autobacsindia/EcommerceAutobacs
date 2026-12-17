@@ -150,7 +150,8 @@ describe('RegisterPage', () => {
     expect(mockPush).not.toHaveBeenCalled();
 
     act(() => { jest.advanceTimersByTime(2000); });
-    expect(mockPush).toHaveBeenCalledWith('/');
+    // A new account lands on its profile (owner, 2026-12-17).
+    expect(mockPush).toHaveBeenCalledWith('/profile');
   });
 
   it('displays auth error from context', () => {
