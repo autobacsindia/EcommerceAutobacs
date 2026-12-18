@@ -12,6 +12,7 @@ import { ChatView } from '@/components/staff/whatsapp/WhatsAppChatsPage';
 import { useLiveWhatsApp } from '@/components/staff/whatsapp/useLiveWhatsApp';
 import type { ChatSummary, ReplyStyle } from '@/components/staff/whatsapp/chatTypes';
 import { MetaLeadPane, WebsiteLeadPane } from './LeadPanes';
+import { ReviewList, ReviewPane, type ReviewRow } from './ReviewsTab';
 import {
   INBOX_TABS, KIND_BADGE, STATUS_CHIP, avatarClass, badgeText, initialsOf, isInboxTab, recordHref, rowTime,
   type InboxCounts, type InboxPage, type InboxRow, type InboxTab, type InboxView,
@@ -127,6 +128,9 @@ export default function SalesInboxPage() {
   }, [searchText]);
 
   const [open, setOpen] = useState<InboxRow | null>(null);
+  const [openReview, setOpenReview] = useState<ReviewRow | null>(null);
+  const reviews = tab === 'reviews';
+  const anyOpen = reviews ? !!openReview : !!open;
 
   const counts = useQuery({
     queryKey: staffKeys.salesInboxCounts(),
@@ -146,6 +150,7 @@ export default function SalesInboxPage() {
     getNextPageParam: (last) => last.nextCursor || undefined,
     placeholderData: keepPreviousData,
     refetchInterval: INBOX_REFRESH_MS,
+    enabled: !reviews, // the Reviews tab has its own list (ReviewsTab.tsx)
   });
   const summary = useQuery({
     queryKey: staffKeys.whatsappChatSummary(),
@@ -162,20 +167,20 @@ export default function SalesInboxPage() {
   return (
     <div className="flex h-[calc(100dvh-8rem)] min-h-[520px] overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
       {/* The list. Small screens: hidden while a lead is open. */}
-      <div className={`${open ? 'hidden lg:flex' : 'flex'} w-full min-w-0 flex-col border-r border-gray-200 lg:w-[420px] lg:shrink-0`}>
+      <div className={`${anyOpen ? 'hidden lg:flex' : 'flex'} w-full min-w-0 flex-col border-r border-gray-200 lg:w-[420px] lg:shrink-0`}>
         <div className="px-4 pt-4">
           <div className="mb-3 flex items-center justify-between gap-2">
             <h1 className="text-xl font-bold text-gray-900">Sales inbox</h1>
-            <div role="group" aria-label="Whose leads" className="flex rounded-full border border-gray-200 p-0.5 text-xs">
+            {!reviews && <div role="group" aria-label="Whose leads" className="flex rounded-full border border-gray-200 p-0.5 text-xs">
               {(['all', 'mine'] as const).map((v) => (
                 <button key={v} type="button" aria-pressed={view === v} onClick={() => setParam({ view: v === 'mine' ? 'mine' : null })}
                   className={`rounded-full px-3 py-1 font-medium ${view === v ? `${GREEN} text-white` : 'text-gray-600'}`}>
                   {v === 'mine' ? 'My leads' : 'Everyone'}
                 </button>
               ))}
-            </div>
+            </div>}
           </div>
-          <label className="flex items-center gap-2 rounded-full bg-gray-100 px-4 py-2.5">
+          {!reviews && <label className="flex items-center gap-2 rounded-full bg-gray-100 px-4 py-2.5">
             <Search className="h-4 w-4 text-gray-400" />
             <input
               value={searchText}
@@ -184,7 +189,7 @@ export default function SalesInboxPage() {
               aria-label="Search leads"
               className="w-full bg-transparent text-sm outline-none placeholder:text-gray-400"
             />
-          </label>
+          </label>}
         </div>
         <div role="tablist" aria-label="Lead source" className="flex flex-wrap gap-1.5 px-4 pb-2 pt-3">
           {INBOX_TABS.map((t) => {
@@ -192,7 +197,7 @@ export default function SalesInboxPage() {
             const badge = badgeText(tabs[t.key], cap);
             return (
               <button key={t.key} type="button" role="tab" aria-selected={on}
-                onClick={() => { setOpen(null); setParam({ tab: t.key === 'all' ? null : t.key }); }}
+                onClick={() => { setOpen(null); setOpenReview(null); setParam({ tab: t.key === 'all' ? null : t.key }); }}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium ${on ? `${GREEN} border-transparent text-white` : badge ? 'border-red-200 bg-red-50 text-gray-800' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'}`}>
                 {t.label}
                 {badge && <span aria-label={`${badge} new`} className={`rounded-full px-1.5 text-[11px] font-bold ${on ? 'bg-white text-[#0A5C33]' : 'bg-red-600 text-white'}`}>{badge}</span>}
@@ -201,9 +206,11 @@ export default function SalesInboxPage() {
           })}
         </div>
         {hint && <p className="px-4 pb-2 text-xs text-gray-500">{hint}</p>}
-        {first?.searchSkipsCalls && <p className="mx-4 mb-2 rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-900">Calls can&apos;t be searched yet. Open the Calls tab to see them.</p>}
+        {!reviews && first?.searchSkipsCalls && <p className="mx-4 mb-2 rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-900">Calls can&apos;t be searched yet. Open the Calls tab to see them.</p>}
 
         <div className="min-h-0 flex-1 overflow-y-auto border-t border-gray-100">
+          {reviews && <ReviewList openKey={openReview?.key ?? null} onOpen={setOpenReview} />}
+          {!reviews && <>
           {list.isPending && <p className="p-4 text-sm text-gray-500">Loading…</p>}
           {list.isError && <p role="alert" className="p-4 text-sm text-red-700">{errorMessage(list.error, 'Could not load the leads.')}</p>}
           {!list.isPending && !list.isError && !rows.length && (
@@ -218,19 +225,21 @@ export default function SalesInboxPage() {
               {list.isFetchingNextPage ? 'Loading…' : 'Show more'}
             </button>
           )}
+          </>}
         </div>
       </div>
 
       {/* The open lead. Small screens: only when one is open. */}
-      <div className={`${open ? 'flex' : 'hidden lg:flex'} min-h-0 min-w-0 flex-1 flex-col`}>
-        {!open && <div className="grid flex-1 place-items-center bg-gray-50 p-6 text-sm text-gray-500">Pick a lead to see the conversation.</div>}
-        {open?.kind === 'whatsapp' && (
+      <div className={`${anyOpen ? 'flex' : 'hidden lg:flex'} min-h-0 min-w-0 flex-1 flex-col`}>
+        {reviews && openReview && <ReviewPane key={openReview.key} row={openReview} onBack={() => setOpenReview(null)} />}
+        {!anyOpen && <div className="grid flex-1 place-items-center bg-gray-50 p-6 text-sm text-gray-500">Pick a lead to see the conversation.</div>}
+        {!reviews && open?.kind === 'whatsapp' && (
           <ChatView key={open.key} phone={open.id} assistantName={summary.data?.assistantName || 'The assistant'}
             style={(summary.data?.style ?? 'every_message') as ReplyStyle} aiOff={summary.data?.mode === 'off'} onBack={() => setOpen(null)} />
         )}
-        {open && (open.kind === 'website' || open.kind === 'partner') && <WebsiteLeadPane key={open.key} row={open} onBack={() => setOpen(null)} />}
-        {open?.kind === 'meta' && <MetaLeadPane key={open.key} row={open} onBack={() => setOpen(null)} />}
-        {open?.kind === 'call' && <LeadPane key={open.key} row={open} onBack={() => setOpen(null)} />}
+        {!reviews && open && (open.kind === 'website' || open.kind === 'partner') && <WebsiteLeadPane key={open.key} row={open} onBack={() => setOpen(null)} />}
+        {!reviews && open?.kind === 'meta' && <MetaLeadPane key={open.key} row={open} onBack={() => setOpen(null)} />}
+        {!reviews && open?.kind === 'call' && <LeadPane key={open.key} row={open} onBack={() => setOpen(null)} />}
       </div>
     </div>
   );

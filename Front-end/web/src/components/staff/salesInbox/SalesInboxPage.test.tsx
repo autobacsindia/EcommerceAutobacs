@@ -49,6 +49,12 @@ beforeEach(() => {
     if (path === '/staff/leads?id=L1') return Promise.resolve({ leads: [{ id: 'L1', name: 'Anjali Nair' }], nextCursor: null, you: { canFollowUp: true, canReassign: false, repId: null } });
     if (path === '/staff/leads/people') return Promise.resolve({ people: [] });
     if (path === '/staff/calls/summary') return Promise.resolve({});
+    if (path === '/staff/sales-inbox/reviews') {
+      return Promise.resolve({
+        rows: [{ key: 'review:O1', kind: 'review', id: 'O1', orderRef: 'AB-0000O001', name: 'Meera Pillai', phone: '9876500001', deliveredAt: '2026-12-01T06:00:00Z', at: '2026-12-01T06:00:00Z', lastAsk: null }],
+        nextCursor: null, maxAsks: 2,
+      });
+    }
     if (path === '/staff/whatsapp-chats/summary') return Promise.resolve({ mode: 'off', style: 'every_message', assistantName: 'Rexa' });
     return Promise.resolve({
       rows: [
@@ -109,4 +115,22 @@ describe('helpers', () => {
     expect(rowTime('2026-12-17T10:00:00Z', now)).toBe('Yesterday');
     expect(rowTime('2026-12-16T10:00:00Z', now)).toBe('16/12/26');
   });
+});
+
+it('the Reviews tab lists delivered customers; Call records the ask and shows who asked', async () => {
+  const post = apiClient.post as jest.Mock;
+  post.mockReset();
+  post.mockResolvedValue({ counted: true, lastAsk: { byName: 'Anu', at: '2026-12-18T06:00:00Z', via: 'call', count: 1 } });
+  search = new URLSearchParams('tab=reviews');
+  renderPage();
+  fireEvent.click(await screen.findByText('Meera Pillai'));
+  // no lead search, no Everyone/My leads on this tab; the lead list was never asked for
+  expect(screen.queryByLabelText('Search leads')).not.toBeInTheDocument();
+  expect(get).not.toHaveBeenCalledWith(expect.stringMatching(/^\/staff\/sales-inbox\?/));
+  const call = screen.getByRole('link', { name: /Call/ });
+  expect(call).toHaveAttribute('href', 'tel:+919876500001');
+  fireEvent.click(call);
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/sales-inbox/reviews/O1/asked', { via: 'call' }));
+  expect(await screen.findByText(/Called by Anu/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /Upload the review screenshot/ })).toHaveAttribute('href', '/team/google-reviews');
 });
