@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ALERT_KINDS, alertAllowed, clampVolume, DEFAULT_SETTINGS, loadSettings, mergeSettings, mutedKinds, parseSettings,
-  resolveScheme, saveSettings, STORAGE_KEY, type SettingsStorage,
+  isLookSafeRoute, nextPhoneScheme, resolveScheme, saveSettings, STORAGE_KEY, type SettingsStorage,
 } from '../src/settings/settings.ts';
 
 function memoryStorage(seed: Record<string, string> = {}): SettingsStorage & { data: Record<string, string> } {
@@ -71,4 +71,14 @@ test('muted kinds go to the server; alerts respect the master switch and each ki
   assert.equal(alertAllowed(s, 'enquiry'), true);
   assert.equal(alertAllowed(s, 'many'), true, 'a summary of several updates still alerts');
   assert.equal(alertAllowed(mergeSettings(s, { notifications: false }), 'enquiry'), false);
+});
+
+// Regression (bug 7): the phone's automatic dark mode re-mounted a form and lost typing.
+test('phone-made look changes wait while a form is open', () => {
+  for (const p of ['/home', '/products', '/settings', '/updates/', '/']) assert.equal(isLookSafeRoute(p), true, p);
+  for (const p of ['/listing/new', '/listing/abc/edit', '/listing/abc', '/enquiry/abc', '/expenses/edit', '/stock-session', '/sign-up', '/onboarding']) {
+    assert.equal(isLookSafeRoute(p), false, p);
+  }
+  assert.equal(nextPhoneScheme('light', 'dark', true), 'light', 'held on a form');
+  assert.equal(nextPhoneScheme('light', 'dark', false), 'dark', 'applies once off the form');
 });

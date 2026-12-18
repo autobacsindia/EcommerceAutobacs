@@ -9,6 +9,9 @@
  * Pure — tests/timeline.test.ts.
  */
 import type { Channel, ChatEvent, Message, Poll, Reaction } from '../api/types';
+import type { OpenView } from '../state/keys';
+import { chatUnread, isOrderUpdate, updatesUnread } from './format';
+import { isOnScreen } from './openView';
 
 const order = (m: Message) => m.activitySeq ?? m.seq ?? Number.MAX_SAFE_INTEGER;
 
@@ -129,25 +132,45 @@ export { upsertBySeq as upsertReply };
 
 /**
  * The chats list after a new message: the preview, the time, and — unless I
- * sent it or I am reading that chat right now — one more unread. The server's
- * next list refresh corrects anything this guesses (mentions-only counts).
+ * sent it or it is on my screen right now — one more unread in the tab it
+ * belongs to, counted the way the server counts (chatService listChannels):
+ *   - an order update (`kind: 'system'`) → the Order updates tab;
+ *   - a thread reply → neither tab (the Threads list counts it), but an
+ *     @mention in it still counts;
+ *   - anything else → the Chat tab.
+ * The badges read `unreadChat` first, so that is the number that must move.
+ * The server's next list refresh corrects anything this guesses.
  */
-export function bumpChannel(channels: Channel[], m: Message, meId: string, openChannelId: string | null): Channel[] {
+export function bumpChannel(channels: Channel[], m: Message, meId: string, open: OpenView | null): Channel[] {
   const i = channels.findIndex((c) => c.id === m.channelId);
   if (i === -1) return channels;
   const c = channels[i];
   if (m.seq <= c.lastMessageSeq) return channels; // already counted (replayed event)
   const mine = m.sender?.id === meId;
-  const reading = openChannelId === m.channelId;
+  const seen = mine || isOnScreen(open, m);
   const mentionsMe = m.mentions.includes(meId) || m.mentionAll;
+  const lane = isOrderUpdate(m) ? 'updates' : m.threadRoot ? 'thread' : 'chat';
+  let chat = chatUnread(c);
+  let updates = updatesUnread(c);
+  let counts: Partial<Channel>;
+  if (lane === 'updates') {
+    updates = seen ? 0 : updates + 1;
+    counts = seen ? { lastReadUpdatesSeq: m.seq } : {};
+  } else if (lane === 'thread') {
+    counts = { unreadMentions: c.unreadMentions + (!seen && mentionsMe ? 1 : 0) };
+  } else {
+    chat = seen ? 0 : chat + 1;
+    counts = seen ? { lastReadSeq: m.seq, unreadMentions: 0 } : { unreadMentions: c.unreadMentions + (mentionsMe ? 1 : 0) };
+  }
   const next: Channel = {
     ...c,
     lastMessageSeq: m.seq,
     lastMessageAt: m.createdAt,
     lastPreview: { by: m.sender?.name ?? '', mine, text: m.text || (m.attachments.length ? (/^audio\//.test(m.attachments[0].mime) ? '🎤 Voice message' : '📎 File') : ''), deleted: false },
-    ...(mine || reading
-      ? { lastReadSeq: m.seq, unread: 0, unreadMentions: 0 }
-      : { unread: c.unread + 1, unreadMentions: c.unreadMentions + (mentionsMe ? 1 : 0) }),
+    ...counts,
+    unreadChat: chat,
+    unreadUpdates: updates,
+    unread: chat + updates,
   };
   // Order is the screen's job (lib/channels sortChannels).
   return channels.map((x, j) => (j === i ? next : x));

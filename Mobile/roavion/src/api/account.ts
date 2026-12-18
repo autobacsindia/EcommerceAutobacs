@@ -6,6 +6,7 @@
  */
 import { api, getRefreshToken, resetGuestSession, setSession } from './client';
 import { readTokenPair } from '../auth/session';
+import { meFailureOutcome } from '../account/sessionCache';
 import type { OrderMomentData } from '../orders/momentCopy';
 import { parseMoment } from '../orders/momentParse';
 import { customerOrderRef } from '../orders/orderRef';
@@ -68,14 +69,18 @@ export async function register(name: string, email: string, password: string, ph
   return toCustomer(res.user);
 }
 
-/** Who am I? Resolves to null when nobody is signed in — never throws for 401. */
-export async function fetchMe(signal?: AbortSignal): Promise<Customer | null> {
+/**
+ * Who am I? `null` when the server says nobody is signed in (401/403);
+ * `'unknown'` when it could not be asked (offline, timeout, server error) —
+ * that says nothing about the session, so the caller keeps what it knew.
+ */
+export async function fetchMe(signal?: AbortSignal): Promise<Customer | null | 'unknown'> {
   try {
     const res = await api.get<AuthResponse>('/auth/me', signal);
     const customer = toCustomer(res.user);
     return customer.id ? customer : null;
-  } catch {
-    return null;
+  } catch (err) {
+    return meFailureOutcome(err as { status?: number }) === 'signed-out' ? null : 'unknown';
   }
 }
 
@@ -163,9 +168,16 @@ const toOrder = (o: RawOrder): Order => ({
   }),
 });
 
-export async function fetchOrders(signal?: AbortSignal): Promise<Order[]> {
-  const res = await api.get<{ orders?: RawOrder[] }>('/orders?limit=30', signal);
-  return (res.orders ?? []).map(toOrder);
+/** Orders per "My orders" page. */
+export const ORDERS_PAGE_SIZE = 30;
+
+/** One page of the customer's orders, newest first, and whether more exist. */
+export async function fetchOrders(page = 1, signal?: AbortSignal): Promise<{ orders: Order[]; hasNext?: boolean }> {
+  const res = await api.get<{ orders?: RawOrder[]; pagination?: { hasNext?: boolean } }>(
+    `/orders?limit=${ORDERS_PAGE_SIZE}&page=${page}`,
+    signal,
+  );
+  return { orders: (res.orders ?? []).map(toOrder), hasNext: res.pagination?.hasNext };
 }
 
 /** One order, plus the server-chosen picture for its latest update. */

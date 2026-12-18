@@ -19,7 +19,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { api, ApiError } from '../src/api/client';
-import { checkoutFingerprint, classifyCreatePaymentError, reusableOrderId, type PendingOrder } from '../src/checkout/pendingOrder';
+import { fetchOrder } from '../src/api/account';
+import { attemptKeyFor, checkoutFingerprint, classifyCreatePaymentError, markPaid, nextPayAction, type AttemptKey, type PendingOrder } from '../src/checkout/pendingOrder';
+import * as Crypto from 'expo-crypto';
 import { Photo } from '../src/components/ui';
 import { colors, elevation, font, inr, radius, spacing, type, fs } from '../src/theme';
 import { Card, EmptyState, Overline, PremiumButton, haptic } from '../src/ui';
@@ -141,6 +143,11 @@ export default function CheckoutScreen() {
    * instead of creating a duplicate order (src/checkout/pendingOrder.ts).
    */
   const pendingRef = useRef<PendingOrder | null>(null);
+  /** Idempotency-Key for POST /orders, kept for the same cart + address until an order exists. */
+  const attemptKeyRef = useRef<AttemptKey | null>(null);
+  // Razorpay took the money but the server has not confirmed it yet: the button
+  // then only re-checks that payment, it never opens a new one.
+  const [unconfirmed, setUnconfirmed] = useState(false);
   // Points were spent (or not) by the order just placed: re-read the balance next time.
   useEffect(() => {
     if (done) queryClient.invalidateQueries({ queryKey: ['karma'] });
@@ -166,8 +173,54 @@ export default function CheckoutScreen() {
    * 3. pay → 4. server verifies the signature. Fulfilment itself is driven by
    * Razorpay's webhook, exactly as on the website.
    */
+  /**
+   * Ask the server to confirm a payment Razorpay already took. If that call
+   * fails, the order itself may already show as paid (the webhook got there
+   * first). Until one of the two says so, the order stays remembered as paid,
+   * so no tap can create or pay another order (2026-12-18 double-charge fix).
+   */
+  const confirmPaid = async (orderId: string, response: Record<string, string>) => {
+    setBusy(true);
+    try {
+      let confirmed = false;
+      let reason = '';
+      try {
+        await api.post('/razorpay/verify-payment', { ...response, orderId });
+        confirmed = true;
+      } catch (err) {
+        reason = (err as Error).message;
+        try {
+          confirmed = (await fetchOrder(orderId)).paymentStatus === 'paid';
+        } catch {
+          // Still offline: keep waiting, the customer can try again.
+        }
+      }
+      if (!confirmed) {
+        setUnconfirmed(true);
+        setError(
+          `Your payment went through, but we could not confirm it yet${reason ? ` (${reason})` : ''}. ` +
+            'Do not pay again — tap “Confirm my payment” when you have signal, or check "My orders" in a minute.',
+        );
+        return;
+      }
+      pendingRef.current = null;
+      setUnconfirmed(false);
+      await refreshCart();
+      haptic.success();
+      setDone(orderId);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const placeOrder = async () => {
+    if (busy) return;
     setError('');
+    // A payment already taken but not yet confirmed: only confirm it, whatever
+    // changed on this screen since. Never create or pay another order here.
+    const prior = nextPayAction(pendingRef.current, '');
+    if (prior.kind === 'confirm') return confirmPaid(prior.orderId, prior.response);
+
     // Same rule as the server (which re-checks): house / flat no., a real
     // street and area, and a landmark.
     const streetProblem = firstAddressProblem(address);
@@ -189,9 +242,13 @@ export default function CheckoutScreen() {
     setBusy(true);
     const fingerprint = checkoutFingerprint(cart.items, address as unknown as Record<string, string>, { couponCode, redeemKarmaPoints });
     try {
-      let orderId = reusableOrderId(pendingRef.current, fingerprint);
+      const action = nextPayAction(pendingRef.current, fingerprint);
+      let orderId = action.kind === 'reuse' ? action.orderId : null;
       if (!orderId) {
-        const created = await api.post<{ order?: { _id: string; totalAmount: number } }>('/orders', {
+        // One key per checkout attempt: a retry after a lost response gets back
+        // the order the first tap made, never a second order.
+        attemptKeyRef.current = attemptKeyFor(attemptKeyRef.current, fingerprint, () => Crypto.randomUUID());
+        const created = await api.postOnce<{ order?: { _id: string; totalAmount: number } }>('/orders', {
           items: cart.items.map((i) => ({ product: i.productId, quantity: i.quantity, ...(i.variantId ? { variantId: i.variantId } : {}) })),
           shippingAddress: {
             fullName: address.fullName.trim(),
@@ -207,7 +264,7 @@ export default function CheckoutScreen() {
           ...(couponCode ? { couponCode } : {}),
           ...(redeemKarmaPoints > 0 ? { redeemKarmaPoints } : {}),
           acceptTerms: true,
-        });
+        }, attemptKeyRef.current.key);
 
         orderId = created.order?._id ?? null;
         if (!orderId) throw new Error('We could not create your order. Please try again.');
@@ -267,23 +324,10 @@ export default function CheckoutScreen() {
     if (msg.type === 'failed') return setError(msg.message || 'Payment failed. Nothing was charged — you can try again.');
 
     if (msg.type === 'paid' && msg.response && orderId) {
-      setBusy(true);
-      try {
-        pendingRef.current = null;
-        await api.post('/razorpay/verify-payment', { ...msg.response, orderId });
-        await refreshCart();
-        haptic.success();
-        setDone(orderId);
-      } catch (err) {
-        // The webhook is the real source of truth, so a failure here is a
-        // reporting problem, not a lost payment — say so plainly.
-        setError(
-          `Your payment went through, but we could not confirm it on screen (${(err as Error).message}). ` +
-            'Check "My orders" in a minute, or contact support with your payment id.',
-        );
-      } finally {
-        setBusy(false);
-      }
+      // Remember the payment BEFORE confirming it, so a failed confirm can never
+      // lead to a second order and a second charge.
+      pendingRef.current = markPaid(pendingRef.current, orderId, msg.response);
+      await confirmPaid(orderId, msg.response);
     }
   };
 
@@ -352,10 +396,10 @@ export default function CheckoutScreen() {
               </Text>
             )}
             <PremiumButton
-              label={busy ? 'Please wait…' : 'Place order and pay'}
+              label={busy ? 'Please wait…' : unconfirmed ? 'Confirm my payment' : 'Place order and pay'}
               onPress={placeOrder}
               loading={busy}
-              disabled={missing.length > 0 || couponBlocked}
+              disabled={!unconfirmed && (missing.length > 0 || couponBlocked)}
               icon="lock-closed"
               variant="green"
               full

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Listing } from '../src/api/types.ts';
-import { currentQty, deltaLabel, matchCode, moveFor, parseMode, parseQty, summarize } from '../src/features/stockSession.ts';
+import { currentQty, deltaLabel, matchCode, moveFor, parseMode, parseQty, sessionQty, summarize } from '../src/features/stockSession.ts';
 
 const listing = (over: Partial<Listing>): Listing => ({
   id: 'a', title: 'Seat cover', sku: 'SC-1', barcode: '8901234567890', variants: [],
@@ -57,4 +57,19 @@ test('the session tally adds up what came in and what was missing', () => {
   assert.equal(deltaLabel(3), '+3');
   assert.equal(deltaLabel(-2), '−2');
   assert.equal(deltaLabel(0), 'no change');
+});
+
+// Regression (bug 4): with several godowns a count replaces ONE godown's number,
+// so the screen shows that godown's quantity and the move names the godown.
+test('with several godowns, the session shows and books the chosen godown', () => {
+  const l = listing({ stock: { tracked: true, qty: 10, lowAt: 2, state: 'ok' }, godownStock: [
+    { godownId: 'main', variantId: null, qty: 6 }, { godownId: 'g2', variantId: null, qty: 4 },
+  ] } as Partial<Listing>);
+  assert.equal(sessionQty(l, null, 'g2', true), 4);
+  assert.equal(sessionQty(l, null, 'main', true), 6);
+  assert.equal(sessionQty(l, null, 'g3', true), 0);
+  assert.equal(sessionQty(l, null, 'main', false), 10, 'one godown: the product total');
+  assert.equal(moveFor('count', 10, null, 'k', 'g2').godown, 'g2');
+  assert.equal('godown' in moveFor('count', 10, null, 'k', 'main'), false, 'main is the server default');
+  assert.equal('godown' in moveFor('receive', 1, null, 'k'), false);
 });

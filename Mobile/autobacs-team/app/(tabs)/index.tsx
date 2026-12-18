@@ -17,6 +17,7 @@ import { useEmployee } from '../../src/auth/session';
 import { usePunchQueue } from '../../src/punch/PunchProvider';
 import { formatClock, formatDay, formatMinutes, formatTime, greeting, istMonth } from '../../src/lib/dates';
 import { PUNCH_LABEL } from '../../src/lib/labels';
+import { faceSetup } from '../../src/lib/faceSetup';
 import { workspaceTaskUrl } from '../../src/push/routes';
 import { fenceSign, fenceText, type FenceSign } from '../../src/lib/geofence';
 import { useLiveLocation } from '../../src/punch/useLiveLocation';
@@ -178,7 +179,8 @@ function PunchPanel({ s, now }: { s: AttendanceStatus; now: number }) {
     );
   }
 
-  const needsSetup = face.status !== 'enrolled';
+  const setup = faceSetup(face);
+  const needsSetup = setup !== 'ready';
   const go = (type: PunchType, breakKind?: BreakKind) => {
     const t = Date.now();
     if (t - lastTap.current < 1200) return;
@@ -212,8 +214,12 @@ function PunchPanel({ s, now }: { s: AttendanceStatus; now: number }) {
 
       {needsSetup ? (
         <View style={{ gap: 8 }}>
-          <T>Set up your face once, then clock in with a quick look at the camera.</T>
-          <BigButton label="Set up face check" icon="scan-outline" onPress={() => go('in')} />
+          <T>
+            {setup === 'redo'
+              ? 'Face check was updated. Set up your face again (about a minute), then clock in as usual.'
+              : 'Set up your face once, then clock in with a quick look at the camera.'}
+          </T>
+          <BigButton label={setup === 'redo' ? 'Set up face again' : 'Set up face check'} icon="scan-outline" onPress={() => go('in')} />
         </View>
       ) : (
         <>

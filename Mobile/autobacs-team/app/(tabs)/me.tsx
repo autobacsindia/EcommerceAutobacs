@@ -13,7 +13,7 @@ import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
 import { useEmployee, useSession } from '../../src/auth/session';
 import { confirmSignOut } from '../../src/auth/confirmSignOut';
-import { formatDay } from '../../src/lib/dates';
+import { formatDay, istDate } from '../../src/lib/dates';
 import { versionLabel } from '../../src/updates/useOtaUpdate';
 import { usePushStatus, type PushResult } from '../../src/push/push';
 import { useAlarms } from '../../src/alarms/AlarmProvider';
@@ -65,7 +65,7 @@ function FaceCard() {
       <T kind="label">Face check</T>
       <T kind="small">
         {on
-          ? `Set up${face.enrolledAt ? ` on ${formatDay(face.enrolledAt.slice(0, 10))}` : ''}. Used only to confirm it is you when you clock in.`
+          ? `Set up${face.enrolledAt ? ` on ${formatDay(istDate(new Date(face.enrolledAt)))}` : ''}. Used only to confirm it is you when you clock in.`
           : 'Not set up. Open Today to set it up before clocking in.'}
       </T>
       {on ? (

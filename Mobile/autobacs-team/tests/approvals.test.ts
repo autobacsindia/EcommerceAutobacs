@@ -1,4 +1,5 @@
-import { canApproveAnything, clampOtMinutes, decisionError, NO_CAPS, reviewReasonText, visibleSections } from '../src/lib/approvals';
+import { ApiError } from '../src/api/http';
+import { canApproveAnything, clampOtMinutes, conflictText, decisionError, NO_CAPS, reviewReasonText, visibleSections } from '../src/lib/approvals';
 import { pushTarget } from '../src/push/routes';
 import { toOvertimePage, toPayslip, toPayslipPage } from '../src/api/hr';
 
@@ -85,5 +86,22 @@ describe('payslip mapping (payroll shape)', () => {
   test('list rows keep only summary fields; unknown kind reads as monthly', () => {
     const page = toPayslipPage({ items: [{ id: 'p1', number: 'n', month: '2026-10', kind: 'x' as never, grossPaise: 1, deductionsPaise: 0, netPaise: 1 }], nextCursor: null });
     expect(page.items[0]).toEqual({ id: 'p1', number: 'n', month: '2026-10', kind: 'monthly', grossPaise: 1, deductionsPaise: 0, netPaise: 1 });
+  });
+});
+
+describe('conflictText', () => {
+  test('a team clash keeps the server reason (it used to say "someone else decided")', () => {
+    const e = new ApiError('Not approved: Ravi is also off. Sent to management.', 409, 'TEAM_CLASH');
+    expect(conflictText(e)).toMatch(/^Not approved: Ravi is also off/);
+  });
+  test('overlapping approved leave keeps the server reason', () => {
+    expect(conflictText(new ApiError('These dates overlap approved leave LV-0009', 409))).toMatch(/overlap approved leave LV-0009/);
+  });
+  test('a plain race (stale rev, gone) is "someone else decided"', () => {
+    expect(conflictText(new ApiError('This request changed', 409))).toMatch(/Someone else already decided/);
+    expect(conflictText(new ApiError('Not found', 404))).toMatch(/Someone else already decided/);
+  });
+  test('other errors keep their message', () => {
+    expect(conflictText(new ApiError('Our server had a problem.', 500))).toBe('Our server had a problem.');
   });
 });

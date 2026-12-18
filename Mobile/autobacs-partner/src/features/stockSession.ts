@@ -62,12 +62,24 @@ export function parseQty(mode: SessionMode, text: string): number | null {
   return mode === 'receive' && n < 1 ? null : n;
 }
 
-export function moveFor(mode: SessionMode, qty: number, variantId: string | null, key: string): StockMoveInput {
+/**
+ * What the shelf holds at the godown this session books into. With more than
+ * one godown a count replaces only THAT godown's number (the server counts per
+ * godown), so the screen must show that godown's number, not the total.
+ */
+export function sessionQty(listing: Listing, variantId: string | null, godown: string, multiGodown: boolean): number {
+  if (!multiGodown) return currentQty(listing, variantId);
+  return (listing.godownStock || []).find((g) => g.godownId === godown && (g.variantId ?? null) === (variantId ?? null))?.qty ?? 0;
+}
+
+/** `godown`: 'main' (the default, left out of the request) or a godown id. */
+export function moveFor(mode: SessionMode, qty: number, variantId: string | null, key: string, godown = 'main'): StockMoveInput {
   return {
     type: mode === 'receive' ? 'in' : 'count',
     qty,
     key,
     ...(variantId ? { variantId } : {}),
+    ...(godown && godown !== 'main' ? { godown } : {}),
     ...(mode === 'receive' ? { reason: 'received' as const } : {}),
   };
 }

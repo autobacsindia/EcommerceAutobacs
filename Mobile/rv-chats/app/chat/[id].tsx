@@ -23,7 +23,7 @@ import { draftKey } from '../../src/lib/drafts';
 import { typingLine, useTyping } from '../../src/live/typing';
 import { channelSubtitle, dmPartnerId } from '../../src/lib/channels';
 import { useOnline } from '../../src/chat/presence';
-import { setOpenChannel } from '../../src/state/keys';
+import { setOpenView } from '../../src/state/keys';
 import { clearChatNotifications } from '../../src/push/push';
 import { colors, font, spacing } from '../../src/theme';
 import { ErrorState } from '../../src/ui';
@@ -68,15 +68,15 @@ export default function ChatScreen() {
   const [focused, setFocused] = useState(false);
   useFocusEffect(
     useCallback(() => {
-      setOpenChannel(id);
+      setOpenView({ channelId: id, view: updatesView ? 'updates' : 'chat' });
       setFocused(true);
       // Reading it: its notifications leave the shade (WhatsApp does the same).
       void clearChatNotifications(id);
       return () => {
-        setOpenChannel(null);
+        setOpenView(null);
         setFocused(false);
       };
-    }, [id]),
+    }, [id, updatesView]),
   );
   // The app itself must be in front too (a message arriving behind the lock screen is not read).
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
@@ -208,6 +208,8 @@ export default function ChatScreen() {
         quote={quote}
         onClearQuote={() => setQuote(null)}
         onCreatePoll={() => setPollOpen(true)}
+        // Until the messages are here a send would have nowhere to show (and be lost if it failed).
+        ready={!!timeline.data}
       />
       )}
       {pollOpen ? <PollSheet onCreate={createPoll} onClose={() => setPollOpen(false)} /> : null}

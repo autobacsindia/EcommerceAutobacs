@@ -185,6 +185,9 @@ export type AttendanceDay = {
   isLate: boolean;
   earlyMinutes?: number;
   isEarly?: boolean;
+  /** The server's mark: late/early on a `present` day only (a half day is not marked). */
+  lateMark?: boolean;
+  earlyMark?: boolean;
   overtimeMinutes: number;
   overtimeApprovedMinutes?: number;
   overtimeStatus?: 'none' | 'pending' | 'approved' | 'rejected' | string;
@@ -198,6 +201,8 @@ export type FaceStatus = {
   consentCurrent: boolean;
   currentConsentVersion: string;
   enrolledAt: string | null;
+  /** The setup was made by an older face engine: every punch would be refused until it is redone (older servers omit it). */
+  needsReenrol?: boolean;
 };
 
 export type WorkSite = { id: string; name: string; lat: number; lng: number; radiusM: number };
