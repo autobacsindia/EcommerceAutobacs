@@ -1,6 +1,7 @@
 import { sortChannels } from '../src/lib/channels';
 import { applySeen, applyToThread, applyToTimeline, bumpChannel, mergeRefetch, sortTimeline, tickFor, totalUnread, upsert } from '../src/lib/timeline';
 import { chan, msg, person } from './fixtures';
+import { chatUnread } from '../src/lib/format';
 
 describe('timeline', () => {
   test('a new message is added once, in order — the same event twice changes nothing', () => {
@@ -78,7 +79,7 @@ describe('chats list after a new message', () => {
   test('my own message, or the chat I am reading: no unread', () => {
     const list = [chan({ lastMessageSeq: 5 })];
     expect(bumpChannel(list, msg({ seq: 6, sender: person(me, 'Me') }), me, null)[0].unread).toBe(0);
-    expect(bumpChannel(list, msg({ seq: 6 }), me, 'c1')[0].unread).toBe(0);
+    expect(bumpChannel(list, msg({ seq: 6 }), me, { channelId: 'c1', view: 'chat' })[0].unread).toBe(0);
   });
 
   test('a replayed (old) event is not counted again', () => {
@@ -172,5 +173,49 @@ describe('re-reading the newest page', () => {
     const replies = [msg({ id: 'r1', seq: 3, threadRoot: 'a' })];
     expect(applyToTimeline(list, { type: 'message_preview', channelId: 'c1', messageId: 'r1', threadRoot: 'a', preview: card })).toBe(list);
     expect(applyToThread('a', replies, { type: 'message_preview', channelId: 'c1', messageId: 'r1', threadRoot: 'a', preview: card })[0].preview).toEqual(card);
+  });
+});
+
+describe('unread counts follow the tab a live message belongs to', () => {
+  const me = 'u1';
+
+  // Bug: live messages moved `unread`, but every badge reads `unreadChat` first
+  // (the server sends it), so badges stood still until the list refreshed.
+  test('a live message moves the Chat-tab count the badges read (unreadChat)', () => {
+    const list = [chan({ lastMessageSeq: 5, unread: 2, unreadChat: 2, unreadUpdates: 0 })];
+    const after = bumpChannel(list, msg({ seq: 6 }), me, null);
+    expect(after[0]).toMatchObject({ unreadChat: 3, unreadUpdates: 0, unread: 3 });
+    expect(chatUnread(after[0])).toBe(3);
+    expect(totalUnread(after)).toBe(3);
+  });
+
+  test('my message sent from the website clears the Chat-tab count', () => {
+    const list = [chan({ lastMessageSeq: 5, unread: 4, unreadChat: 3, unreadUpdates: 1 })];
+    const after = bumpChannel(list, msg({ seq: 6, sender: person(me, 'Me') }), me, null);
+    expect(after[0]).toMatchObject({ unreadChat: 0, unreadUpdates: 1, unread: 1, lastReadSeq: 6 });
+  });
+
+  test('an order update counts in the Order updates tab, not the chat', () => {
+    const list = [chan({ lastMessageSeq: 5, unread: 1, unreadChat: 1, unreadUpdates: 0 })];
+    const after = bumpChannel(list, msg({ seq: 6, kind: 'system', sender: null }), me, null);
+    expect(after[0]).toMatchObject({ unreadChat: 1, unreadUpdates: 1, unread: 2 });
+    // …and reading the Order updates tab reads it there only.
+    const reading = bumpChannel(list, msg({ seq: 6, kind: 'system', sender: null }), me, { channelId: 'c1', view: 'updates' });
+    expect(reading[0]).toMatchObject({ unreadChat: 1, unreadUpdates: 0, lastReadUpdatesSeq: 6 });
+  });
+
+  test('a thread reply is not a Chat-tab unread (the server counts it in Threads), but an @mention in it is', () => {
+    const list = [chan({ lastMessageSeq: 5, unread: 0, unreadChat: 0, unreadMentions: 0 })];
+    const after = bumpChannel(list, msg({ seq: 6, threadRoot: 'root1', mentions: [me] }), me, null);
+    expect(after[0]).toMatchObject({ unreadChat: 0, unread: 0, unreadMentions: 1, lastMessageSeq: 6 });
+  });
+
+  // Bug: with a thread open, the whole chat counted as "being read".
+  test('with a thread open, new messages in the main chat still count as unread', () => {
+    const list = [chan({ lastMessageSeq: 5, unread: 0, unreadChat: 0 })];
+    const thread = { channelId: 'c1', view: 'thread' as const, threadRoot: 'root1' };
+    expect(bumpChannel(list, msg({ seq: 6 }), me, thread)[0]).toMatchObject({ unreadChat: 1, lastReadSeq: list[0].lastReadSeq });
+    // A reply in that same thread is read.
+    expect(bumpChannel(list, msg({ seq: 6, threadRoot: 'root1', mentions: [me] }), me, thread)[0].unreadMentions).toBe(0);
   });
 });

@@ -39,3 +39,39 @@ test('a malformed call id or no action is ignored', () => {
   expect(p.take(A)).toBeNull();
   expect(p.take('../../evil')).toBeNull();
 });
+
+// Bug: with the app open, the call was already ringing on screen when Answer /
+// Decline was pressed on the notification. The screen only looked for a press
+// when the ring began, so the press sat unused and the phone kept ringing.
+describe('a press made while the call is already ringing on screen', () => {
+  const CALL = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+
+  test('the ringing screen is told at once, and the press is there to take', () => {
+    const p = createPendingCallAction(() => 1000);
+    const heard = jest.fn();
+    p.subscribe(heard);
+    p.set(CALL, 'answer');
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(p.take(CALL)).toBe('answer');
+    expect(p.take(CALL)).toBeNull(); // once only
+  });
+
+  test('a tap with no button, or a bad id, tells no one', () => {
+    const p = createPendingCallAction(() => 1000);
+    const heard = jest.fn();
+    p.subscribe(heard);
+    p.set(CALL, null);
+    p.set('not-an-id', 'decline');
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  test('after unsubscribing (the screen went away) nothing is called', () => {
+    const p = createPendingCallAction(() => 1000);
+    const heard = jest.fn();
+    const off = p.subscribe(heard);
+    off();
+    p.set(CALL, 'decline');
+    expect(heard).not.toHaveBeenCalled();
+    expect(p.take(CALL)).toBe('decline');
+  });
+});

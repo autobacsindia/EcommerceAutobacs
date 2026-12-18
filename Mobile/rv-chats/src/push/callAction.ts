@@ -27,10 +27,20 @@ export function actionOf(actionIdentifier: string | null | undefined): CallActio
 
 export function createPendingCallAction(now: () => number = Date.now) {
   let pending: { callId: string; action: CallAction; at: number } | null = null;
+  const listeners = new Set<() => void>();
   return {
     set(callId: unknown, action: CallAction | null): void {
       if (!action || typeof callId !== 'string' || !ID.test(callId)) return;
       pending = { callId, action, at: now() };
+      // The call may already be ringing on screen (the app was open): tell it now.
+      listeners.forEach((l) => l());
+    },
+    /** Called after every press is parked; returns the unsubscribe. */
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
     /** The press for this call, once (then it is gone). */
     take(callId: string | null | undefined): CallAction | null {
