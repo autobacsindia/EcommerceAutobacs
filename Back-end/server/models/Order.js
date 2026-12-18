@@ -1060,6 +1060,10 @@ const OrderSchema = new mongoose.Schema({
   // Set once the +1-day post-delivery review-request email is sent, so the delayed
   // send-review-request job is idempotent (see services/reviewRequestService.js).
   reviewRequestedAt: Date,
+  // Why reviewRequestedAt was set: 'sent', or the reason nothing was sent
+  // ('no-email' = no real address, e.g. a phone-only sales-panel customer;
+  // 'opted-out'; 'nothing-to-review'). Absent on orders handled before 2026-12-18.
+  reviewRequestOutcome: String,
 
   /**
    * The post-purchase Spin-to-Win reward, denormalised onto the order so the packing
