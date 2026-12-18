@@ -59,6 +59,16 @@ describe('reviewRequestEmail', () => {
       expect(html).toContain(p.name);
     }
   });
+
+  test('uses the signed no-login review link when the sender provides one', () => {
+    const signed = [{ ...products[0], reviewUrl: 'https://shop.test/review/abc.def' }, products[1]];
+    const { text, html } = reviewRequestEmail({ order, products: signed, company });
+    expect(html).toContain('href="https://shop.test/review/abc.def"');
+    expect(text).toContain('https://shop.test/review/abc.def');
+    expect(html).not.toContain('/products/ceramic-wax?review=1');
+    // A product without one still gets the product-page link.
+    expect(html).toContain('/products/microfibre-cloth?review=1');
+  });
 });
 
 /**
