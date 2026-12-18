@@ -13,6 +13,7 @@ import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateIST, formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage, quotationHref, quotationPdfHref, rupees } from '@/components/staff/sales/types';
 import ProductLink from '@/components/staff/ProductLink';
+import { PaymentRowsList } from './PaymentRows';
 
 export type BankTransferStatus = 'pending' | 'confirmed' | 'rejected' | 'withdrawn';
 
@@ -36,6 +37,7 @@ type Details = {
   amount: number;
   reference: string;
   paidOn: string;
+  payments?: { reference: string; amount: number; paidOn: string }[];
   /** Which of UTR / date were read from the slip vs typed (server-decided). */
   slipRead?: SlipRead;
   note: string;
@@ -239,6 +241,9 @@ function Body({ d }: { d: Details }) {
           <Row label="Amount">{money(d.amount)}</Row>
           <Row label="UTR / reference"><span className="font-mono">{d.reference}</span></Row>
           <Row label="Date paid">{formatDateIST(d.paidOn)}</Row>
+          {(d.payments?.length ?? 0) > 1 && (
+            <Row label="Payments"><PaymentRowsList payments={d.payments} /></Row>
+          )}
           <Row label="Recorded">{[d.recordedBy, formatDateTimeIST(d.recordedAt)].filter(Boolean).join(', ')}</Row>
           {d.reviewedAt && <Row label={d.status === 'rejected' ? 'Rejected' : 'Confirmed'}>{[d.reviewedBy, formatDateTimeIST(d.reviewedAt)].filter(Boolean).join(', ')}</Row>}
         </dl>

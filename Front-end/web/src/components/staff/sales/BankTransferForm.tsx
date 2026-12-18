@@ -9,6 +9,7 @@ import SlipReadStatus, { SlipFieldTag } from '@/components/payments/SlipReadStat
 import { acceptsFile, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, mb, PHOTO_OR_PDF } from '@/lib/attachments';
 import { errorMessage, rupees, type SalesOrder } from './types';
 import { DateField } from '@/components/ui/DateField';
+import { MAX_PAYMENT_ROWS, PaymentRowsEditor, rowsProblem, toPayload, type PaymentRowInput } from '@/components/payments/PaymentRows';
 
 /** Same as the server's MAX_TRANSFER_FILES (services/bankTransferService.js). */
 export const MAX_TRANSFER_FILES = MAX_ATTACHMENTS;
@@ -27,7 +28,8 @@ function today(): string {
  * Recording it does NOT mark the order paid: the server cancels the payment
  * links (so the customer cannot pay twice) and accounts confirms once the money
  * is in the bank. The amount is always the full order total; the server checks
- * it again.
+ * it again. A customer who paid in pieces (₹1,00,000 by NEFT, then ₹85,000 by
+ * UPI) gets one row per piece — "Add another payment" — adding up to the total.
  *
  * `open` / `onOpenChange` let the page open it from "How will the customer pay?"
  * — the salesman holding a receipt looks there first. `initialFiles` is a
@@ -57,6 +59,10 @@ export default function BankTransferForm({ order, onDone, open, onOpenChange, sh
   const [reference, setReference] = useState('');
   const [paidOn, setPaidOn] = useState(today);
   const [note, setNote] = useState('');
+  // Paid in pieces: the first payment's amount, and the payments after it. None = one payment of the full total.
+  const [firstAmount, setFirstAmount] = useState('');
+  const [more, setMore] = useState<PaymentRowInput[]>([]);
+  const split = more.length > 0;
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -94,11 +100,18 @@ export default function BankTransferForm({ order, onDone, open, onOpenChange, sh
     e.preventDefault();
     setError('');
     if (!files.length) { setError('Add the payment screenshot or receipt from the customer.'); return; }
-    if (!window.confirm(`Record a payment of ${rupees(order.totalAmount)}? The payment links for ${order.orderNumber} will be cancelled, and accounts will check the bank.`)) return;
+    const rows: PaymentRowInput[] = split ? [{ reference, amount: firstAmount, paidOn }, ...more] : [];
+    const problem = split ? rowsProblem(rows, order.totalAmount) : null;
+    if (problem) { setError(problem); return; }
+    const what = split
+      ? `${rows.length} payments adding up to ${rupees(order.totalAmount)} (${rows.map((r) => `${rupees(Number(r.amount))} UTR ${r.reference.trim()}`).join(' + ')})`
+      : `a payment of ${rupees(order.totalAmount)}`;
+    if (!window.confirm(`Record ${what}? The payment links for ${order.orderNumber} will be cancelled, and accounts will check the bank.`)) return;
     const form = new FormData();
     form.append('amount', String(order.totalAmount));
     form.append('reference', reference.trim());
     form.append('paidOn', paidOn);
+    if (split) form.append('payments', JSON.stringify(toPayload(rows)));
     if (note.trim()) form.append('note', note.trim());
     if (slip.token) form.append('slipRead', slip.token);
     for (const f of files) form.append('proof', f);
@@ -135,7 +148,28 @@ export default function BankTransferForm({ order, onDone, open, onOpenChange, sh
           <span className="mb-1 block font-medium text-gray-800">Date paid<SlipFieldTag source={slip.tag('date', paidOn)} /></span>
           <DateField value={paidOn} max={today()} onChange={(v) => setPaidOn(v)} required className={input} />
         </label>
+        {split && (
+          <label className="block text-sm">
+            <span className="mb-1 block font-medium text-gray-800">Amount of this payment (₹)</span>
+            <input value={firstAmount} onChange={(e) => setFirstAmount(e.target.value)} required inputMode="decimal"
+              aria-label="Payment 1 amount" className={input} />
+          </label>
+        )}
       </div>
+
+      {split ? (
+        <div className="space-y-2">
+          <PaymentRowsEditor rows={more} onChange={setMore} max={MAX_PAYMENT_ROWS - 1} first={2} today={today()} />
+          <p className="text-sm text-gray-700" aria-live="polite">
+            {rowsProblem([{ amount: firstAmount }, ...more], order.totalAmount) ?? `All ${more.length + 1} payments add up to ${rupees(order.totalAmount)}.`}
+          </p>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setMore([{ reference: '', amount: '', paidOn: today() }])}
+          className="text-sm font-medium text-emerald-800 hover:underline">
+          Paid in parts? Add another payment
+        </button>
+      )}
 
       <label className="block text-sm">
         <span className="mb-1 block font-medium text-gray-800">Note for accounts <span className="font-normal text-gray-500">(optional)</span></span>
