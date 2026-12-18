@@ -39,6 +39,7 @@ import { contentIdForLineItem } from '../utils/metaCatalogId.js';
 import { customerOrderProgress } from '../utils/customerOrderProgress.js';
 import { orderMoment } from '../utils/orderMoment.js';
 import { IN_FLIGHT_RETURN_STATUSES } from '../config/returnPolicy.js';
+import { parseIdempotencyKey, claimOrderKey, completeOrderKey, releaseOrderKey } from '../services/orderIdempotency.js';
 import { STORE_TZ_OFFSET } from '../utils/storeTime.js';
 import { buildOrderSummaryDownload, summaryAvailable, SUMMARY_NOT_READY_MESSAGE } from '../services/orderSummaryDownload.js';
 import { getNotificationsQueue } from '../queue/queues.js';
@@ -524,6 +525,28 @@ export const createOrder = async (req, res) => {
     return res.status(400).json({ success: false, message: 'No order items provided' });
   }
 
+  // One order per checkout attempt (services/orderIdempotency.js). A retry with
+  // the same key returns the order the first request made — never a second one.
+  const idemKey = parseIdempotencyKey(req.headers['idempotency-key']);
+  if (idemKey) {
+    const claim = await claimOrderKey(req.user.id, idemKey);
+    if (claim.state === 'inflight') {
+      return res.status(409).json({
+        success: false,
+        code: 'ORDER_IN_PROGRESS',
+        message: 'Your order is still being placed. Please wait a moment.',
+      });
+    }
+    if (claim.state === 'done') {
+      const existing = await orderRepository.findWithPopulated(claim.orderId);
+      // Scoped per user already; the owner check is defence in depth.
+      if (existing && String(existing.user?._id ?? existing.user) === String(req.user.id)) {
+        return res.status(200).json({ success: true, message: 'Order already created', order: existing, replayed: true });
+      }
+      await releaseOrderKey(req.user.id, idemKey);
+    }
+  }
+
   try {
     // Buyer category, GSTIN and the accepted terms version are resolved BEFORE
     // anything is written. Throws a 400 on an invalid GSTIN or a missing
@@ -569,12 +592,16 @@ export const createOrder = async (req, res) => {
       );
     }
 
+    if (idemKey) await completeOrderKey(req.user.id, idemKey, order?._id);
+
     res.status(201).json({
       success: true,
       message: 'Order created successfully',
       order
     });
   } catch (err) {
+    // Release the claim so a corrected retry (e.g. after a coupon 400) is not locked out.
+    if (idemKey) await releaseOrderKey(req.user.id, idemKey);
     // AppError carries a numeric statusCode (its .status is 'fail'/'error'); legacy
     // errors set a numeric .status. Prefer statusCode so coupon/karma 400s surface correctly.
     res.status(err.statusCode || (typeof err.status === 'number' ? err.status : 500)).json({ success: false, message: err.message });
