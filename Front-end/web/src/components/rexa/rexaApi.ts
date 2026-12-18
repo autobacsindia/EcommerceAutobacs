@@ -1,6 +1,7 @@
 import { API_BASE_URL } from '@/lib/http/fetchConfig';
 import { tokenManager } from '@/lib/http/tokenManager';
 import { parseSse } from '@/lib/http/parseSse';
+import type { PersonaId } from './rexaCharacter';
 
 /**
  * Rexa's API (/rexa/*). Same SSE shape and parser as Sprocket. Every price shown
@@ -41,7 +42,7 @@ export type RexaEvent =
   | { event: 'cards'; data: { products: RexaCard[]; more?: RexaMore } }
   | { event: 'orders'; data: { orders: RexaOrderLink[] } }
   | { event: 'actions'; data: { team: boolean; signIn: boolean } }
-  | { event: 'done'; data: { mood: 'happy' | 'sorry'; remaining?: number } }
+  | { event: 'done'; data: { mood: 'happy' | 'sorry'; remaining?: number; persona?: PersonaId } }
   | { event: 'error'; data: { code: string; message: string } };
 
 export type HistoryTurn = { role: 'user' | 'assistant'; text: string };
@@ -55,7 +56,8 @@ export async function getRexaStatus(signal?: AbortSignal): Promise<RexaStatus> {
 
 /** Sends one question; calls `onEvent` per streamed event. Resolves when the stream ends. */
 export async function streamRexa(
-  body: { message: string; history: HistoryTurn[] },
+  /** persona: which character answers ('rexa' | 'brian'); the server checks it against its allowlist. */
+  body: { message: string; history: HistoryTurn[]; persona?: PersonaId },
   onEvent: (e: RexaEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {

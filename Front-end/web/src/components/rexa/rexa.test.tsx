@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import RexaChat, { historyFrom, moodAfterReply, STARTERS, RIDES, CHAT_STORAGE_KEY, type Turn } from './RexaChat';
-import { moodForDraft, wordsFor, REXA } from './rexaCharacter';
+import RexaChat, { historyFrom, moodAfterReply, STARTERS, RIDES, CHAT_STORAGE_KEY, PERSONA_STORAGE_KEY, type Turn } from './RexaChat';
+import { moodForDraft, wordsFor, REXA, BRIAN, BRIAN_MOOD_IMAGE, characterFor, isPersonaId } from './rexaCharacter';
 import { MOOD_IMAGE, XMAS_MOOD_IMAGE, moodImage } from './rexaMoods';
 import RexaVideo, { REXA_VIDEO_SRC, REXA_STILL_SRC } from './RexaVideo';
 import { FestivalThemeProvider } from '@/components/festival/FestivalThemeContext';
@@ -73,11 +73,125 @@ function serve(stream: string, status = { enabled: true, signedIn: false }) {
   fetchMock.mockImplementation(async (url: string) => (String(url).includes('/rexa/status') ? statusResponse(status) : sseResponse(stream)));
 }
 
-async function openPanel() {
+/** Opens the chat and (by default) picks Rexa on the picker. `null` = stay on the picker. */
+async function openPanel(persona: 'rexa' | 'brian' | null = 'rexa') {
   render(<RexaChat />);
   act(() => { window.dispatchEvent(new Event(OPEN_HELP_BOT_EVENT)); });
-  return screen.findByTestId('rexa-panel');
+  const panel = await screen.findByTestId('rexa-panel');
+  if (persona) fireEvent.click(screen.getByTestId(`persona-card-${persona}`));
+  return panel;
 }
+
+/** The body of the n-th question sent to the server. */
+const sentBody = (n = 0) => JSON.parse(fetchMock.mock.calls.filter(([u]) => String(u).includes('/rexa/chat/stream'))[n][1].body);
+
+describe('Rexa / Brian picker', () => {
+  it('shows two cards before the first message, with no composer and no sound', async () => {
+    serve('');
+    await openPanel(null);
+    expect(screen.getByTestId('persona-picker')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Who would you like to chat with/ })).toBeInTheDocument();
+    const rexa = screen.getByTestId('persona-card-rexa');
+    const brian = screen.getByTestId('persona-card-brian');
+    expect(rexa).toHaveTextContent('Rexa');
+    expect(rexa).toHaveTextContent(REXA.pickLine);
+    expect(brian).toHaveTextContent('Brian');
+    expect(brian).toHaveTextContent(BRIAN.pickLine);
+    expect(brian.querySelector('img')).toHaveAttribute('src', '/images/brian/full.webp');
+    expect(screen.queryByLabelText(/a question/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('rexa-sound')).not.toBeInTheDocument();
+    expect(mockRev).not.toHaveBeenCalled();
+  });
+
+  it('picking Brian: his face, his words, no voice, and every question says persona=brian', async () => {
+    serve(ev('delta', { text: 'Certainly.' }) + ev('done', { mood: 'happy', persona: 'brian' }));
+    await openPanel('brian');
+    expect(screen.queryByTestId('persona-picker')).not.toBeInTheDocument();
+    expect(screen.getByTestId('rexa-mood')).toHaveAttribute('data-persona', 'brian');
+    expect(screen.getByTestId('rexa-mood').querySelector('img')!.getAttribute('src')).toMatch(/^\/images\/brian\//);
+    expect(screen.getByRole('heading', { name: 'Hello, I’m Brian.' })).toBeInTheDocument();
+    for (const s of BRIAN.starters) expect(screen.getByRole('button', { name: s })).toBeInTheDocument();
+    expect(screen.queryByTestId('rexa-sound')).not.toBeInTheDocument();
+    expect(mockRev).not.toHaveBeenCalled();
+    expect(window.sessionStorage.getItem(PERSONA_STORAGE_KEY)).toBe('brian');
+
+    fireEvent.change(screen.getByLabelText('Ask Brian a question'), { target: { value: 'LED headlights?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByText('Certainly.');
+    fireEvent.change(screen.getByLabelText('Ask Brian a question'), { target: { value: 'For a Fortuner' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('/chat/stream'))).toHaveLength(2));
+    expect(sentBody(0)).toEqual({ message: 'LED headlights?', history: [], persona: 'brian' });
+    expect(sentBody(1).persona).toBe('brian');
+    expect(sentBody(1).history[0]).toEqual({ role: 'user', text: 'LED headlights?' });
+  });
+
+  it('"Chat with Brian instead" switches before the first message', async () => {
+    serve('');
+    await openPanel('rexa');
+    fireEvent.click(screen.getByTestId('rexa-switch'));
+    expect(screen.getByTestId('rexa-mood')).toHaveAttribute('data-persona', 'brian');
+    expect(screen.getByTestId('rexa-switch')).toHaveTextContent('Chat with Rexa instead');
+  });
+
+  it('New chat clears the conversation and goes back to the picker to switch', async () => {
+    serve(ev('delta', { text: 'Sure.' }) + ev('done', { mood: 'happy' }));
+    await openPanel('rexa');
+    fireEvent.click(screen.getByRole('button', { name: /Where’s my order at/ }));
+    await screen.findByText('Sure.');
+    fireEvent.click(screen.getByTestId('rexa-new-chat'));
+    expect(screen.getByTestId('persona-picker')).toBeInTheDocument();
+    expect(window.sessionStorage.getItem(PERSONA_STORAGE_KEY)).toBeNull();
+    fireEvent.click(screen.getByTestId('persona-card-brian'));
+    expect(screen.getByRole('heading', { name: 'Hello, I’m Brian.' })).toBeInTheDocument();
+  });
+
+  it('a reload keeps the picked character; a chat saved before the picker existed stays with Rexa', async () => {
+    window.sessionStorage.setItem(PERSONA_STORAGE_KEY, 'brian');
+    serve('');
+    const { unmount } = render(<RexaChat />);
+    act(() => { window.dispatchEvent(new Event(OPEN_HELP_BOT_EVENT)); });
+    await screen.findByTestId('rexa-panel');
+    expect(screen.getByTestId('rexa-mood')).toHaveAttribute('data-persona', 'brian');
+    unmount();
+
+    window.sessionStorage.clear();
+    window.sessionStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify([{ id: 1, from: 'you', text: 'hi' }, { id: 2, from: 'rexa', text: 'Yo.' }]));
+    render(<RexaChat />);
+    act(() => { window.dispatchEvent(new Event(OPEN_HELP_BOT_EVENT)); });
+    await screen.findByText('Yo.');
+    expect(screen.getByTestId('rexa-mood')).toHaveAttribute('data-persona', 'rexa');
+  });
+
+  it('a tampered stored value is ignored (back to the picker)', async () => {
+    window.sessionStorage.setItem(PERSONA_STORAGE_KEY, 'admin');
+    serve('');
+    await openPanel(null);
+    expect(screen.getByTestId('persona-picker')).toBeInTheDocument();
+  });
+});
+
+describe('characters', () => {
+  it('only the two known ids are valid; anything else is Rexa', () => {
+    expect(isPersonaId('rexa')).toBe(true);
+    expect(isPersonaId('brian')).toBe(true);
+    for (const v of ['Brian', 'admin', '', null, undefined, 3]) expect(isPersonaId(v)).toBe(false);
+    expect(characterFor('nope')).toBe(REXA);
+    expect(characterFor('brian')).toBe(BRIAN);
+  });
+
+  it('Brian has a face for every mood, never an angry one, and polite words with no price or offer', () => {
+    for (const src of Object.values(BRIAN_MOOD_IMAGE)) expect(src).toMatch(/^\/images\/brian\/[a-z]+\.webp$/);
+    expect(Object.values(BRIAN_MOOD_IMAGE).some((s) => /angry/.test(s))).toBe(false);
+    for (const w of [wordsFor('regular', BRIAN), wordsFor('christmas', BRIAN)]) {
+      const all = [w.tagline, w.greeting(), w.greeting('Anu'), w.intro(true), w.intro(false), w.placeholder, ...w.starters].join(' ');
+      expect(all).not.toMatch(/₹|rs\.?\s?\d|%|\boffer|discount|sale|free|deal|coupon/i);
+      expect(all).not.toMatch(/rider|yo\b|😏|💅/i);
+    }
+    expect(moodForDraft('my order came damaged', BRIAN)).toBe('sorry');
+    expect(moodForDraft('something for my car', BRIAN)).toBe('idle');
+  });
+});
 
 describe('RexaChat', () => {
   it('opens on the shared help event with Rexa winking hello, the starters and the big-ride chips', async () => {
@@ -148,7 +262,7 @@ describe('RexaChat', () => {
     // The question went with the CSRF header, and no history on the first turn.
     const [, init] = fetchMock.mock.calls.find(([u]) => String(u).includes('/rexa/chat/stream'))!;
     expect(init.headers['X-XSRF-TOKEN']).toBe('t');
-    expect(JSON.parse(init.body)).toEqual({ message: 'What fits my Mahindra Thar?', history: [] });
+    expect(JSON.parse(init.body)).toEqual({ message: 'What fits my Mahindra Thar?', history: [], persona: 'rexa' });
     fireEvent.click(screen.getByTestId('rexa-see-all'));
     expect(screen.queryByTestId('rexa-panel')).not.toBeInTheDocument(); // the chat steps aside for the results
   });
@@ -393,7 +507,9 @@ describe('Santa Rexa follows the Christmas theme dates', () => {
       </FestivalThemeProvider>,
     );
     act(() => { window.dispatchEvent(new Event(OPEN_HELP_BOT_EVENT)); });
-    return screen.findByTestId('rexa-panel');
+    const panel = await screen.findByTestId('rexa-panel');
+    fireEvent.click(screen.getByTestId('persona-card-rexa'));
+    return panel;
   }
 
   it('wears the Santa hat, dances and talks Christmas while the theme is live', async () => {
@@ -436,6 +552,7 @@ describe('Santa Rexa video', () => {
     serve('');
     render(<FestivalThemeProvider theme={theme(-DAY, DAY)} initialLive><RexaChat /></FestivalThemeProvider>);
     act(() => { window.dispatchEvent(new Event(OPEN_HELP_BOT_EVENT)); });
+    fireEvent.click(screen.getByTestId('persona-card-rexa'));
     act(() => { jest.advanceTimersByTime(60_000); });
     const v = screen.getByTestId('rexa-video');
     expect(v).toHaveAttribute('data-still', 'false');
